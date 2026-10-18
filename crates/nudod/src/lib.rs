@@ -1,0 +1,326 @@
+//! nudod: HTTP/JSON API over the nudo store, plus a server-sent events stream.
+
+use std::convert::Infallible;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use axum::extract::{Path, Query, Request, State};
+use axum::http::{StatusCode, header};
+use axum::middleware::{self, Next};
+use axum::response::sse::{self, Sse};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use nudo_core::model::{NewTask, Project, ProjectSummary, Task, TaskFilter, TaskPatch};
+use nudo_core::project::ProjectIdentity;
+use nudo_core::{Error, Store};
+use serde::{Deserialize, Serialize};
+use tokio::sync::broadcast;
+use tokio_stream::{Stream, StreamExt, wrappers::BroadcastStream};
+use uuid::Uuid;
+
+/// A change pushed to `/events` subscribers so clients can refresh live.
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Event {
+    TaskCreated {
+        task: Task,
+    },
+    TaskUpdated {
+        task: Task,
+    },
+    TaskDeleted {
+        id: Uuid,
+        project_id: Uuid,
+    },
+    ProjectUpdated {
+        project: Project,
+    },
+    /// The subscriber fell behind and missed events: it should reload everything.
+    Resync,
+}
+
+impl Event {
+    fn name(&self) -> &'static str {
+        match self {
+            Event::TaskCreated { .. } => "task_created",
+            Event::TaskUpdated { .. } => "task_updated",
+            Event::TaskDeleted { .. } => "task_deleted",
+            Event::ProjectUpdated { .. } => "project_updated",
+            Event::Resync => "resync",
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct AppState {
+    // SQLite calls take microseconds, so a plain mutex is enough for a single-user server.
+    store: Arc<Mutex<Store>>,
+    events: broadcast::Sender<Event>,
+    token: Option<Arc<str>>,
+}
+
+impl AppState {
+    pub fn new(store: Store, token: Option<String>) -> Self {
+        let (events, _) = broadcast::channel(256);
+        AppState {
+            store: Arc::new(Mutex::new(store)),
+            events,
+            token: token.filter(|t| !t.is_empty()).map(Into::into),
+        }
+    }
+
+    fn store(&self) -> MutexGuard<'_, Store> {
+        // A panic while holding the lock leaves SQLite consistent (each call is atomic).
+        self.store
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn emit(&self, event: Event) {
+        // No subscribers is not an error.
+        let _ = self.events.send(event);
+    }
+}
+
+pub fn router(state: AppState) -> Router {
+    let api = Router::new()
+        .route("/projects", get(list_projects))
+        .route("/projects/resolve", post(resolve_project))
+        .route("/projects/inbox", get(inbox))
+        .route("/projects/{id}/paths", post(link_path))
+        .route("/tasks", get(list_tasks).post(add_task))
+        .route(
+            "/tasks/{task}",
+            get(get_task).patch(update_task).delete(delete_task),
+        )
+        .route("/tasks/{task}/complete", post(complete_task))
+        .route("/tasks/{task}/uncomplete", post(uncomplete_task))
+        .route("/search", get(search))
+        .route("/events", get(events))
+        .route_layer(middleware::from_fn_with_state(state.clone(), require_token));
+
+    Router::new()
+        .route("/health", get(health))
+        .merge(api)
+        .with_state(state)
+}
+
+// ---- Errors and auth ----
+
+pub enum ApiError {
+    Core(Error),
+    Unauthorized,
+}
+
+impl From<Error> for ApiError {
+    fn from(err: Error) -> Self {
+        ApiError::Core(err)
+    }
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        let (status, message) = match self {
+            ApiError::Unauthorized => (StatusCode::UNAUTHORIZED, "missing or invalid token".into()),
+            ApiError::Core(err) => {
+                let status = match &err {
+                    Error::NotFound(_) => StatusCode::NOT_FOUND,
+                    Error::Ambiguous(_) => StatusCode::CONFLICT,
+                    Error::Invalid(_) => StatusCode::BAD_REQUEST,
+                    Error::Db(_) | Error::Migration(_) | Error::Io(_) => {
+                        tracing::error!("{err}");
+                        StatusCode::INTERNAL_SERVER_ERROR
+                    }
+                };
+                (status, err.to_string())
+            }
+        };
+        (status, Json(serde_json::json!({ "error": message }))).into_response()
+    }
+}
+
+type ApiResult<T> = Result<T, ApiError>;
+
+/// When a token is configured, every route except `/health` needs `Authorization: Bearer <token>`.
+async fn require_token(State(state): State<AppState>, req: Request, next: Next) -> Response {
+    if let Some(expected) = &state.token {
+        let given = req
+            .headers()
+            .get(header::AUTHORIZATION)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.strip_prefix("Bearer "));
+        if !given.is_some_and(|g| constant_time_eq(g.as_bytes(), expected.as_bytes())) {
+            return ApiError::Unauthorized.into_response();
+        }
+    }
+    next.run(req).await
+}
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+/// A task can be addressed by its full UUID or by a short fragment of it.
+fn task_id(store: &Store, reference: &str) -> nudo_core::Result<Uuid> {
+    match Uuid::parse_str(reference) {
+        Ok(id) => Ok(id),
+        Err(_) => Ok(store.find_task(reference)?.id),
+    }
+}
+
+// ---- Handlers ----
+
+async fn health() -> Json<serde_json::Value> {
+    Json(serde_json::json!({ "status": "ok", "version": env!("CARGO_PKG_VERSION") }))
+}
+
+async fn list_projects(State(state): State<AppState>) -> ApiResult<Json<Vec<ProjectSummary>>> {
+    Ok(Json(state.store().list_projects()?))
+}
+
+#[derive(Deserialize)]
+struct ResolveRequest {
+    #[serde(flatten)]
+    identity: ProjectIdentity,
+    machine: String,
+}
+
+/// Finds or creates the project for an identity resolved by a client.
+async fn resolve_project(
+    State(state): State<AppState>,
+    Json(req): Json<ResolveRequest>,
+) -> ApiResult<Json<Project>> {
+    let project = state.store().ensure_project(&req.identity, &req.machine)?;
+    state.emit(Event::ProjectUpdated {
+        project: project.clone(),
+    });
+    Ok(Json(project))
+}
+
+async fn inbox(State(state): State<AppState>) -> ApiResult<Json<Project>> {
+    Ok(Json(state.store().inbox()?))
+}
+
+#[derive(Deserialize)]
+struct LinkPathRequest {
+    machine: String,
+    path: PathBuf,
+}
+
+async fn link_path(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+    Json(req): Json<LinkPathRequest>,
+) -> ApiResult<StatusCode> {
+    state
+        .store()
+        .link_path(id, &req.machine, &req.path.to_string_lossy())?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn list_tasks(
+    State(state): State<AppState>,
+    Query(filter): Query<TaskFilter>,
+) -> ApiResult<Json<Vec<Task>>> {
+    Ok(Json(state.store().list_tasks(&filter)?))
+}
+
+async fn add_task(
+    State(state): State<AppState>,
+    Json(new): Json<NewTask>,
+) -> ApiResult<(StatusCode, Json<Task>)> {
+    let task = state.store().add_task(new)?;
+    state.emit(Event::TaskCreated { task: task.clone() });
+    Ok((StatusCode::CREATED, Json(task)))
+}
+
+async fn get_task(
+    State(state): State<AppState>,
+    Path(reference): Path<String>,
+) -> ApiResult<Json<Task>> {
+    let store = state.store();
+    let id = task_id(&store, &reference)?;
+    Ok(Json(store.task(id)?))
+}
+
+async fn update_task(
+    State(state): State<AppState>,
+    Path(reference): Path<String>,
+    Json(patch): Json<TaskPatch>,
+) -> ApiResult<Json<Task>> {
+    let task = {
+        let mut store = state.store();
+        let id = task_id(&store, &reference)?;
+        store.update_task(id, patch)?
+    };
+    state.emit(Event::TaskUpdated { task: task.clone() });
+    Ok(Json(task))
+}
+
+async fn complete_task(
+    State(state): State<AppState>,
+    Path(reference): Path<String>,
+) -> ApiResult<Json<Task>> {
+    let task = {
+        let mut store = state.store();
+        let id = task_id(&store, &reference)?;
+        store.complete_task(id)?
+    };
+    state.emit(Event::TaskUpdated { task: task.clone() });
+    Ok(Json(task))
+}
+
+async fn uncomplete_task(
+    State(state): State<AppState>,
+    Path(reference): Path<String>,
+) -> ApiResult<Json<Task>> {
+    let task = {
+        let mut store = state.store();
+        let id = task_id(&store, &reference)?;
+        store.uncomplete_task(id)?
+    };
+    state.emit(Event::TaskUpdated { task: task.clone() });
+    Ok(Json(task))
+}
+
+async fn delete_task(
+    State(state): State<AppState>,
+    Path(reference): Path<String>,
+) -> ApiResult<StatusCode> {
+    let task = {
+        let mut store = state.store();
+        let id = task_id(&store, &reference)?;
+        let task = store.task(id)?;
+        store.delete_task(id)?;
+        task
+    };
+    state.emit(Event::TaskDeleted {
+        id: task.id,
+        project_id: task.project_id,
+    });
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct SearchQuery {
+    q: String,
+}
+
+async fn search(
+    State(state): State<AppState>,
+    Query(query): Query<SearchQuery>,
+) -> ApiResult<Json<Vec<Task>>> {
+    Ok(Json(state.store().search(&query.q)?))
+}
+
+async fn events(
+    State(state): State<AppState>,
+) -> Sse<impl Stream<Item = Result<sse::Event, Infallible>>> {
+    let stream = BroadcastStream::new(state.events.subscribe()).map(|received| {
+        let event = received.unwrap_or(Event::Resync);
+        let data = serde_json::to_string(&event).expect("events always serialize");
+        Ok(sse::Event::default().event(event.name()).data(data))
+    });
+    Sse::new(stream).keep_alive(sse::KeepAlive::default())
+}
