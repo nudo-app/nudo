@@ -21,6 +21,8 @@ Para no cerrarse puertas: IDs **UUIDv7** y `updated_at`/`deleted_at` (soft delet
 > Aviso sobre tu enfoque anterior: un SQLite *vivo* en una carpeta sincronizada (kDrive, Dropbox…) se puede corromper cuando el sync copia el fichero a medio escribir. Sirve como destino de *snapshots*, no como ubicación de la DB activa.
 
 ## 2. Backups (no negociable)
+> Revisado en «Decisiones»: los backups pasan a ser configurables, con snapshots integrados en `nudod`, destino vía rclone y Litestream opcional.
+
 Tres capas en el servidor:
 1. **Litestream**: replicación continua del WAL (segundos de RPO) a un bucket S3-compatible (Backblaze B2, Cloudflare R2 o MinIO en otra máquina).
 2. **Snapshots diarios** con `VACUUM INTO` (consistente, sin parar el servicio), con retención 7 días / 4 semanas / 12 meses. Destino distinto al de Litestream (por ejemplo, copiar con rclone a kDrive).
@@ -53,7 +55,9 @@ Un *workspace* Cargo con un núcleo común:
   - `nudo add "…" [--due hoy|mañana|2026-10-20] [--parent ID]`
   - `nudo ls [--all] [--today] [--overdue] [--json]`
   - `nudo done ID` / `nudo undo ID` / `nudo edit ID` / `nudo rm ID`
-  - `nudo` **sin argumentos** abre la app de escritorio en el proyecto actual (deep link `nudo://project/<key>`); `nudo --all` la abre en la vista global.
+  - `nudo` **sin argumentos** en una terminal abre la **TUI** en el proyecto actual; `nudo --all` la abre en la vista global.
+  - `nudo app [--all]` abre la app de escritorio (deep link `nudo://project/<key>`).
+- **TUI** (`ratatui`): otro cliente de `nudod`, dentro del mismo binario `nudo`. Muestra las mismas vistas que la app (Today/Overdue/proyecto/global) y se refresca en vivo por SSE. Pensada para quien vive en la consola, por ejemplo como panel lateral en herdr o tmux junto al agente.
 - **App de escritorio: Tauri 2**. Backend en Rust (reutiliza `nudo-core`/el cliente HTTP) y UI web (Svelte o Solid + Tailwind), que es la forma más fiel de replicar el look de Superlist: tema oscuro, tipografía grande, checkboxes redondos, secciones plegables Overdue/Today. Ventana ligera (~10 MB) y atajo global (⌘⇧Espacio) para captura rápida.
   - Alternativa en Go: **Wails** (mismo concepto: Go + UI web). Si prefieres Go, se cambia `nudo-core` a Go con `modernc.org/sqlite` y `chi`. La arquitectura es la misma.
 - **Agentes**: la skill nueva no toca SQLite directamente; llama al CLI (`nudo add … --json`). Hay un solo camino de escritura, con validación y outbox. Como opción, `nudo mcp` expone las mismas operaciones como servidor MCP (herramientas tipadas en lugar de bash).
@@ -71,9 +75,10 @@ Un *workspace* Cargo con un núcleo común:
 
 ## 7. Fases
 1. `nudo-core` + `nudod` + CLI + backups (Litestream, snapshots, test de restauración) en el servidor. Skill de agente apuntando al CLI.
-2. App Tauri de escritorio (vistas Today/Overdue/proyectos/global, subtareas, notas) + SSE en vivo + deep link desde `nudo`.
-3. Outbox offline y pulido: atajo global, búsqueda FTS, import/export.
-4. Móvil: primero la PWA y, si se queda corta, Tauri mobile.
+2. TUI (`nudo` en la terminal): vistas Today/Overdue/proyecto/global, subtareas, notas y SSE en vivo.
+3. App Tauri de escritorio (las mismas vistas) + deep link con `nudo app`.
+4. Outbox offline y pulido: atajo global, búsqueda FTS, import/export.
+5. Móvil: primero la PWA y, si se queda corta, Tauri mobile.
 
 ## 8. Verificación
 - Tests de `nudo-core`: resolución de proyecto (raíz del repo, subdirectorio, worktree, sin remoto, repo movido).
@@ -81,7 +86,13 @@ Un *workspace* Cargo con un núcleo común:
 - Offline: cortar Tailscale, `nudo add`, reconectar → la tarea se sincroniza una sola vez.
 - Backup: borrar la DB del servidor de pruebas, restaurar con `litestream restore` y comprobar `integrity_check` y el número de filas.
 
-## Decisiones abiertas para ti
-- ¿Rust (Tauri) o Go (Wails)? Recomiendo **Rust + Tauri**: la misma tecnología cubre escritorio y móvil.
-- ¿Qué destino de backup externo tienes o prefieres (B2, R2, otra máquina, kDrive para snapshots)?
-- ¿Qué SO tiene el servidor? (Para el servicio systemd o Docker de `nudod` + Litestream.)
+## Decisiones (2026-10-19)
+- **Stack: Rust + Tauri.** La misma tecnología cubre servidor, CLI, escritorio y móvil.
+- **Servidor: Linux + Docker.** El proyecto se publicará en GitHub, así que la instalación de referencia es una imagen Docker con `docker-compose.yml`, más el binario suelto para quien no use Docker. El servidor se sigue llamando `nudod`.
+- **Backups configurables**, porque cada usuario elegirá su destino. Esto sustituye al §2:
+  1. `nudod` hace por sí mismo snapshots periódicos con `VACUUM INTO` (intervalo y retención configurables) en una carpeta local. Funciona sin configurar nada.
+  2. Destino externo opcional mediante **rclone** (kDrive por WebDAV, S3, B2, R2, SFTP…), indicado en la configuración.
+  3. **Litestream opcional**, como servicio extra del compose, desactivado por defecto, para quien quiera RPO de segundos.
+  4. Prueba de restauración periódica integrada, con aviso si falla.
+- **Mis copias**: snapshots cada hora a kDrive, como el resto de copias del servidor host.
+- **TUI antes que Tauri** (fase 2). En una terminal, `nudo` sin argumentos abre la TUI; la app de escritorio se abre con `nudo app`.

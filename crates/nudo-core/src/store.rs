@@ -1,0 +1,438 @@
+//! Database access: projects and tasks. Used by the server (`nudod`).
+
+use std::path::Path;
+
+use chrono::{DateTime, NaiveDate, Utc};
+use rusqlite::{Connection, OptionalExtension, Row, params};
+use uuid::Uuid;
+
+use crate::model::{
+    DueFilter, NewTask, Project, ProjectKind, ProjectSummary, StatusFilter, Task, TaskFilter,
+    TaskPatch,
+};
+use crate::project::ProjectIdentity;
+use crate::{Error, Result};
+
+mod embedded {
+    refinery::embed_migrations!("migrations");
+}
+
+pub const INBOX_KEY: &str = "inbox";
+
+const PROJECT_COLS: &str = "id, key, name, kind, created_at, updated_at, archived_at";
+const TASK_COLS: &str = "id, project_id, parent_id, title, notes_md, due_date, completed_at, \
+                         position, created_at, updated_at, deleted_at";
+
+pub struct Store {
+    conn: Connection,
+}
+
+impl Store {
+    /// Opens (or creates) the database in WAL mode and applies pending migrations.
+    pub fn open(path: impl AsRef<Path>) -> Result<Self> {
+        let conn = Connection::open(path)?;
+        conn.pragma_update(None, "journal_mode", "WAL")?;
+        conn.pragma_update(None, "synchronous", "NORMAL")?;
+        Self::init(conn)
+    }
+
+    pub fn open_in_memory() -> Result<Self> {
+        Self::init(Connection::open_in_memory()?)
+    }
+
+    fn init(mut conn: Connection) -> Result<Self> {
+        conn.pragma_update(None, "foreign_keys", true)?;
+        conn.busy_timeout(std::time::Duration::from_secs(5))?;
+        embedded::migrations::runner().run(&mut conn)?;
+        Ok(Store { conn })
+    }
+
+    // ---- Projects ----
+
+    /// Returns the project for `identity` on `machine`, creating it if needed.
+    ///
+    /// Lookup order:
+    /// 1. By key: the same repo at another path or on another machine is the same project.
+    /// 2. By known path: if the key changed (a directory that now has a remote, or a
+    ///    remote-less repo that was moved and linked with [`Store::link_path`]), update it.
+    /// 3. Otherwise, create it.
+    ///
+    /// In every case the path is recorded as an alias of the project.
+    pub fn ensure_project(&mut self, identity: &ProjectIdentity, machine: &str) -> Result<Project> {
+        let path = identity.root.to_string_lossy();
+        let now = Utc::now();
+        let tx = self.conn.transaction()?;
+
+        let by_key = query_project(&tx, "WHERE key = ?1", params![identity.key])?;
+        let project = match by_key {
+            Some(project) => project,
+            None => {
+                let by_path: Option<Uuid> = tx
+                    .query_row(
+                        "SELECT project_id FROM project_paths WHERE machine = ?1 AND path = ?2",
+                        params![machine, path],
+                        |r| uuid_at(r, 0),
+                    )
+                    .optional()?;
+                match by_path {
+                    Some(id) => {
+                        tx.execute(
+                            "UPDATE projects SET key = ?2, name = ?3, kind = ?4, updated_at = ?5
+                             WHERE id = ?1",
+                            params![
+                                id.to_string(),
+                                identity.key,
+                                identity.name,
+                                identity.kind.as_str(),
+                                now
+                            ],
+                        )?;
+                        get_project_in(&tx, id)?
+                    }
+                    None => insert_project(&tx, &identity.key, &identity.name, identity.kind, now)?,
+                }
+            }
+        };
+
+        tx.execute(
+            "INSERT INTO project_paths (machine, path, project_id) VALUES (?1, ?2, ?3)
+             ON CONFLICT (machine, path) DO UPDATE SET project_id = excluded.project_id",
+            params![machine, path, project.id.to_string()],
+        )?;
+        tx.commit()?;
+        Ok(project)
+    }
+
+    /// Links a path to an existing project (e.g. after moving a repo without a remote).
+    pub fn link_path(&mut self, project_id: Uuid, machine: &str, path: &str) -> Result<()> {
+        self.project(project_id)?;
+        self.conn.execute(
+            "INSERT INTO project_paths (machine, path, project_id) VALUES (?1, ?2, ?3)
+             ON CONFLICT (machine, path) DO UPDATE SET project_id = excluded.project_id",
+            params![machine, path, project_id.to_string()],
+        )?;
+        Ok(())
+    }
+
+    /// The inbox, for tasks without a project. Created on first use.
+    pub fn inbox(&mut self) -> Result<Project> {
+        if let Some(p) = query_project(&self.conn, "WHERE key = ?1", params![INBOX_KEY])? {
+            return Ok(p);
+        }
+        insert_project(
+            &self.conn,
+            INBOX_KEY,
+            "Inbox",
+            ProjectKind::Inbox,
+            Utc::now(),
+        )
+    }
+
+    pub fn project(&self, id: Uuid) -> Result<Project> {
+        get_project_in(&self.conn, id)
+    }
+
+    pub fn project_by_key(&self, key: &str) -> Result<Option<Project>> {
+        query_project(&self.conn, "WHERE key = ?1", params![key])
+    }
+
+    /// Non-archived projects with their number of open (non-deleted) tasks.
+    pub fn list_projects(&self) -> Result<Vec<ProjectSummary>> {
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT {PROJECT_COLS},
+                    (SELECT count(*) FROM tasks t
+                     WHERE t.project_id = p.id AND t.deleted_at IS NULL AND t.completed_at IS NULL)
+             FROM projects p
+             WHERE archived_at IS NULL
+             ORDER BY kind = 'inbox' DESC, name COLLATE NOCASE"
+        ))?;
+        let rows = stmt.query_map([], |r| {
+            Ok(ProjectSummary {
+                project: project_from_row(r)?,
+                open_tasks: r.get::<_, i64>(7)? as u64,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    // ---- Tasks ----
+
+    pub fn add_task(&mut self, new: NewTask) -> Result<Task> {
+        let title = new.title.trim();
+        if title.is_empty() {
+            return Err(Error::Invalid("a task needs a title".into()));
+        }
+        self.project(new.project_id)?;
+        if let Some(parent_id) = new.parent_id {
+            let parent = self.task(parent_id)?;
+            if parent.project_id != new.project_id {
+                return Err(Error::Invalid(
+                    "a subtask must be in the same project as its parent".into(),
+                ));
+            }
+            if parent.parent_id.is_some() {
+                return Err(Error::Invalid(
+                    "only one level of subtasks is supported".into(),
+                ));
+            }
+        }
+
+        let id = Uuid::now_v7();
+        let now = Utc::now();
+        let tx = self.conn.transaction()?;
+        let position: f64 = tx.query_row(
+            "SELECT coalesce(max(position), 0) + 1 FROM tasks
+             WHERE project_id = ?1 AND parent_id IS ?2",
+            params![
+                new.project_id.to_string(),
+                new.parent_id.map(|p| p.to_string())
+            ],
+            |r| r.get(0),
+        )?;
+        tx.execute(
+            "INSERT INTO tasks (id, project_id, parent_id, title, notes_md, due_date, position,
+                                created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)",
+            params![
+                id.to_string(),
+                new.project_id.to_string(),
+                new.parent_id.map(|p| p.to_string()),
+                title,
+                new.notes_md,
+                new.due_date,
+                position,
+                now
+            ],
+        )?;
+        tx.commit()?;
+        self.task(id)
+    }
+
+    /// Task by ID (deleted ones included).
+    pub fn task(&self, id: Uuid) -> Result<Task> {
+        self.conn
+            .query_row(
+                &format!("SELECT {TASK_COLS} FROM tasks WHERE id = ?1"),
+                params![id.to_string()],
+                task_from_row,
+            )
+            .optional()?
+            .ok_or_else(|| Error::NotFound(format!("task {id}")))
+    }
+
+    /// Non-deleted task whose ID starts or ends with `fragment`, for short IDs in the CLI.
+    /// A UUIDv7 starts with a timestamp and ends with random bits, so the last
+    /// characters are the practical ones to show.
+    pub fn find_task(&self, fragment: &str) -> Result<Task> {
+        let fragment = fragment.trim().to_lowercase();
+        if fragment.len() < 4 || !fragment.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
+            return Err(Error::Invalid(format!("invalid ID: '{fragment}'")));
+        }
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT {TASK_COLS} FROM tasks
+             WHERE deleted_at IS NULL AND (id LIKE ?1 || '%' OR id LIKE '%' || ?1)
+             LIMIT 2"
+        ))?;
+        let mut found = stmt
+            .query_map(params![fragment], task_from_row)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        match found.len() {
+            0 => Err(Error::NotFound(format!("task {fragment}"))),
+            1 => Ok(found.remove(0)),
+            _ => Err(Error::Ambiguous(fragment)),
+        }
+    }
+
+    /// Non-deleted tasks matching the filter, in manual order. Parents and subtasks come
+    /// mixed; callers group them by `parent_id`.
+    pub fn list_tasks(&self, filter: &TaskFilter) -> Result<Vec<Task>> {
+        let mut sql = format!("SELECT {TASK_COLS} FROM tasks WHERE deleted_at IS NULL");
+        let mut args: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
+
+        if let Some(project_id) = filter.project_id {
+            args.push(Box::new(project_id.to_string()));
+            sql += &format!(" AND project_id = ?{}", args.len());
+        }
+        match filter.status {
+            StatusFilter::Open => sql += " AND completed_at IS NULL",
+            StatusFilter::Completed => sql += " AND completed_at IS NOT NULL",
+            StatusFilter::All => {}
+        }
+        if let Some(due) = filter.due {
+            if due == DueFilter::NoDate {
+                sql += " AND due_date IS NULL";
+            } else {
+                let today = filter.today.ok_or_else(|| {
+                    Error::Invalid("filtering by due date requires 'today'".into())
+                })?;
+                args.push(Box::new(today));
+                let op = match due {
+                    DueFilter::Today => "=",
+                    DueFilter::Overdue => "<",
+                    DueFilter::Upcoming => ">",
+                    DueFilter::NoDate => unreachable!(),
+                };
+                sql += &format!(" AND due_date {op} ?{}", args.len());
+            }
+        }
+        sql += " ORDER BY project_id, position, id";
+
+        let mut stmt = self.conn.prepare(&sql)?;
+        let rows = stmt.query_map(rusqlite::params_from_iter(args.iter()), task_from_row)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn update_task(&mut self, id: Uuid, patch: TaskPatch) -> Result<Task> {
+        let mut task = self.live_task(id)?;
+        if let Some(title) = patch.title {
+            let title = title.trim();
+            if title.is_empty() {
+                return Err(Error::Invalid("a task needs a title".into()));
+            }
+            task.title = title.to_string();
+        }
+        if let Some(notes) = patch.notes_md {
+            task.notes_md = notes;
+        }
+        if let Some(due) = patch.due_date {
+            task.due_date = due;
+        }
+        self.conn.execute(
+            "UPDATE tasks SET title = ?2, notes_md = ?3, due_date = ?4, updated_at = ?5 WHERE id = ?1",
+            params![id.to_string(), task.title, task.notes_md, task.due_date, Utc::now()],
+        )?;
+        self.task(id)
+    }
+
+    /// Marks a task as done. Subtasks are left alone: a task may be closed with open subtasks.
+    pub fn complete_task(&mut self, id: Uuid) -> Result<Task> {
+        self.live_task(id)?;
+        let now = Utc::now();
+        self.conn.execute(
+            "UPDATE tasks SET completed_at = coalesce(completed_at, ?2), updated_at = ?2 WHERE id = ?1",
+            params![id.to_string(), now],
+        )?;
+        self.task(id)
+    }
+
+    pub fn uncomplete_task(&mut self, id: Uuid) -> Result<Task> {
+        self.live_task(id)?;
+        self.conn.execute(
+            "UPDATE tasks SET completed_at = NULL, updated_at = ?2 WHERE id = ?1",
+            params![id.to_string(), Utc::now()],
+        )?;
+        self.task(id)
+    }
+
+    /// Soft-deletes a task and its subtasks.
+    pub fn delete_task(&mut self, id: Uuid) -> Result<()> {
+        self.live_task(id)?;
+        self.conn.execute(
+            "UPDATE tasks SET deleted_at = ?2, updated_at = ?2
+             WHERE (id = ?1 OR parent_id = ?1) AND deleted_at IS NULL",
+            params![id.to_string(), Utc::now()],
+        )?;
+        Ok(())
+    }
+
+    /// Full-text search over title and notes (FTS5 syntax), ignoring case and accents.
+    pub fn search(&self, query: &str) -> Result<Vec<Task>> {
+        let cols = TASK_COLS
+            .split(", ")
+            .map(|c| format!("t.{}", c.trim()))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT {cols} FROM tasks_fts f JOIN tasks t ON t.rowid = f.rowid
+             WHERE tasks_fts MATCH ?1 AND t.deleted_at IS NULL
+             ORDER BY f.rank"
+        ))?;
+        let rows = stmt.query_map(params![query], task_from_row)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    fn live_task(&self, id: Uuid) -> Result<Task> {
+        let task = self.task(id)?;
+        if task.deleted_at.is_some() {
+            return Err(Error::NotFound(format!("task {id}")));
+        }
+        Ok(task)
+    }
+}
+
+fn insert_project(
+    conn: &Connection,
+    key: &str,
+    name: &str,
+    kind: ProjectKind,
+    now: DateTime<Utc>,
+) -> Result<Project> {
+    let id = Uuid::now_v7();
+    conn.execute(
+        "INSERT INTO projects (id, key, name, kind, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
+        params![id.to_string(), key, name, kind.as_str(), now],
+    )?;
+    get_project_in(conn, id)
+}
+
+fn get_project_in(conn: &Connection, id: Uuid) -> Result<Project> {
+    query_project(conn, "WHERE id = ?1", params![id.to_string()])?
+        .ok_or_else(|| Error::NotFound(format!("project {id}")))
+}
+
+fn query_project(
+    conn: &Connection,
+    filter: &str,
+    args: impl rusqlite::Params,
+) -> Result<Option<Project>> {
+    Ok(conn
+        .query_row(
+            &format!("SELECT {PROJECT_COLS} FROM projects {filter}"),
+            args,
+            project_from_row,
+        )
+        .optional()?)
+}
+
+fn project_from_row(r: &Row) -> rusqlite::Result<Project> {
+    let kind: String = r.get(3)?;
+    Ok(Project {
+        id: uuid_at(r, 0)?,
+        key: r.get(1)?,
+        name: r.get(2)?,
+        kind: ProjectKind::parse(&kind)
+            .ok_or_else(|| conversion_error(3, format!("kind '{kind}'")))?,
+        created_at: r.get(4)?,
+        updated_at: r.get(5)?,
+        archived_at: r.get(6)?,
+    })
+}
+
+fn task_from_row(r: &Row) -> rusqlite::Result<Task> {
+    Ok(Task {
+        id: uuid_at(r, 0)?,
+        project_id: uuid_at(r, 1)?,
+        parent_id: r
+            .get::<_, Option<String>>(2)?
+            .map(|s| Uuid::parse_str(&s).map_err(|e| conversion_error(2, e.to_string())))
+            .transpose()?,
+        title: r.get(3)?,
+        notes_md: r.get(4)?,
+        due_date: r.get::<_, Option<NaiveDate>>(5)?,
+        completed_at: r.get(6)?,
+        position: r.get(7)?,
+        created_at: r.get(8)?,
+        updated_at: r.get(9)?,
+        deleted_at: r.get(10)?,
+    })
+}
+
+fn uuid_at(r: &Row, idx: usize) -> rusqlite::Result<Uuid> {
+    let s: String = r.get(idx)?;
+    Uuid::parse_str(&s).map_err(|e| conversion_error(idx, e.to_string()))
+}
+
+fn conversion_error(idx: usize, msg: String) -> rusqlite::Error {
+    rusqlite::Error::FromSqlConversionFailure(idx, rusqlite::types::Type::Text, msg.into())
+}

@@ -1,0 +1,11 @@
+[workspace]
+resolver = "3"
+members = ["crates/nudo-core", "crates/nudod", "crates/nudo-cli"]
+
+[workspace.package]
+edition = "2024"
+license = "MIT OR Apache-2.0"
+rust-version = "1.95"
+
+[workspace.dependencies]
+nudo-core = { path = "crates/nudo-core" }
