@@ -97,6 +97,11 @@ pub fn stop_server(config: &Config, client: &Client) -> Result<bool, String> {
     match client.post_empty::<()>("/shutdown") {
         Ok(()) => {}
         Err(ClientError::Transport(_)) => return Ok(false),
+        Err(ClientError::Api { code, message }) if code == "forbidden" => {
+            return Err(format!(
+                "{message}; if it runs in a container, stop it with `docker compose stop`"
+            ));
+        }
         Err(err) => return Err(err.to_string()),
     }
     let deadline = Instant::now() + STARTUP_TIMEOUT;

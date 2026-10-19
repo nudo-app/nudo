@@ -2,7 +2,7 @@
 
 Tasks anchored to each repo or directory. Manage them from AI agents (the `nudo` CLI), a terminal UI, a Superlist-style desktop app and, later, your phone. Everything talks to your own server over Tailscale, with configurable backups.
 
-> Early development: the core, the server and the CLI work, locally or against a server; the TUI, Docker images and backups are next. Plan (in Spanish): [docs/PLAN.md](docs/PLAN.md)
+> Early development: the core, the server and the CLI work, locally or against a server; backups are automatic and Docker is supported; the TUI is next. Plan (in Spanish): [docs/PLAN.md](docs/PLAN.md)
 
 ## How it works
 
@@ -80,6 +80,29 @@ Check it is up:
 ```sh
 curl http://127.0.0.1:7878/health
 ```
+
+## Run with Docker
+
+The image holds a single static `nudod` (about 12 MB, nothing else inside). With Docker Compose:
+
+```sh
+cp .env.example .env      # set NUDO_TOKEN (openssl rand -hex 24) and the rest
+docker compose up -d
+```
+
+- **Data** lives in the `nudo-data` volume (`/data/nudo.db` inside the container).
+- **Backups** go to `NUDO_BACKUP_PATH` on the host (`./backups` by default), so your own backup or sync tool can pick them up. `docker compose stop` takes a final backup of unsaved changes.
+- **Network**: `NUDO_BIND` picks the host address to publish on: `127.0.0.1` for this machine only, or the host's Tailscale IP (`tailscale ip -4`) to reach it from your other devices.
+- **Permissions**: the server runs as `NUDO_USER` (`10001:10001` by default), which must be able to write the backup folder. With rootful Docker use your own user (`id -u`:`id -g`); with rootless Docker or Podman use `0:0`, which maps to your user on the host.
+
+Then point clients at it, for example in `~/.config/nudo/config.toml`:
+
+```toml
+server = "http://my-server.tailnet.ts.net:7878"
+token = "<the NUDO_TOKEN from .env>"
+```
+
+`nudo stop` cannot stop a server in a container; use `docker compose stop`.
 
 ## Use the CLI
 

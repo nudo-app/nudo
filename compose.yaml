@@ -1,0 +1,31 @@
+# nudod with Docker Compose. Copy .env.example to .env, set NUDO_TOKEN, then:
+#
+#   docker compose up -d
+#
+# Point clients at it with NUDO_SERVER=http://<host>:7878 and the same NUDO_TOKEN.
+
+services:
+  nudod:
+    build: .
+    image: nudod:local
+    restart: unless-stopped
+    # Which address of the host to publish on: 127.0.0.1 (this machine only), the host's
+    # Tailscale IP (your tailnet), or 0.0.0.0 (every network; not recommended).
+    ports:
+      - "${NUDO_BIND:-127.0.0.1}:${NUDO_PORT:-7878}:7878"
+    environment:
+      NUDO_TOKEN: ${NUDO_TOKEN:?set NUDO_TOKEN in .env}
+      NUDO_BACKUP_KEEP: ${NUDO_BACKUP_KEEP:-10}
+      NUDO_BACKUP_DAYS: ${NUDO_BACKUP_DAYS:-30}
+      NUDO_BACKUP_DELAY: ${NUDO_BACKUP_DELAY:-300}
+    # The container user must be able to write the backup folder on the host. See .env.example.
+    user: "${NUDO_USER:-10001:10001}"
+    volumes:
+      - nudo-data:/data
+      # Backups land on the host, where your own backup or sync tool can pick them up.
+      - "${NUDO_BACKUP_PATH:-./backups}:/backups"
+    # Time for the final backup on `docker compose stop`.
+    stop_grace_period: 30s
+
+volumes:
+  nudo-data:
