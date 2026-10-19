@@ -444,6 +444,31 @@ fn search_ignores_case_and_accents_and_skips_deleted() {
 }
 
 #[test]
+fn search_matches_word_prefixes_and_survives_odd_input() {
+    let (mut store, project) = store_with_project();
+    add(&mut store, &project, "Review the Dockerfile", None);
+    add(&mut store, &project, "Learn C++ templates", None);
+    add(&mut store, &project, "Revisar migración", None);
+
+    assert_eq!(
+        titles(&store.search("docker").unwrap()),
+        ["Review the Dockerfile"]
+    );
+    assert_eq!(
+        titles(&store.search("migra rev").unwrap()),
+        ["Revisar migración"]
+    );
+    assert!(store.search("migracion docker").unwrap().is_empty());
+    for odd in ["C++", "-x", "\"", "a OR", "NEAR(", "*", "   "] {
+        assert!(store.search(odd).is_ok(), "search failed on {odd:?}");
+    }
+    assert_eq!(
+        titles(&store.search("c++").unwrap()),
+        ["Learn C++ templates"]
+    );
+}
+
+#[test]
 fn open_task_counts_per_project() {
     let (mut store, project) = store_with_project();
     let a = add(&mut store, &project, "a", None);

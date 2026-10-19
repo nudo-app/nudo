@@ -88,6 +88,16 @@ nudo export > backup.json
 - `-C <dir>` runs as if started in another directory.
 - `--json` prints JSON (errors go to stderr as JSON too), for scripts and agents.
 
+## AI agents
+
+[`skills/nudo/SKILL.md`](skills/nudo/SKILL.md) teaches an agent to manage your tasks through the CLI ("add a task: …", "what's pending here?"). For Claude Code, link it into your skills:
+
+```sh
+ln -s "$PWD/skills/nudo" ~/.claude/skills/nudo
+```
+
+Any agent can follow the same rules: use `nudo … --json` from the project directory and never touch the database directly.
+
 ## HTTP API
 
 | Route | Purpose |

@@ -397,8 +397,18 @@ impl Store {
         Ok(())
     }
 
-    /// Full-text search over title and notes (FTS5 syntax), ignoring case and accents.
+    /// Full-text search over title and notes, ignoring case and accents. Every word must
+    /// match the start of a word in the task (`docker` finds "Dockerfile").
     pub fn search(&self, query: &str) -> Result<Vec<Task>> {
+        // Quote each word so user input is never parsed as FTS5 syntax (`C++`, `-x`, `"`).
+        let query = query
+            .split_whitespace()
+            .map(|word| format!("\"{}\"*", word.replace('"', "\"\"")))
+            .collect::<Vec<_>>()
+            .join(" ");
+        if query.is_empty() {
+            return Ok(Vec::new());
+        }
         let cols = TASK_COLS
             .split(", ")
             .map(|c| format!("t.{}", c.trim()))
