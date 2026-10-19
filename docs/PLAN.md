@@ -95,6 +95,11 @@ Un *workspace* Cargo con un núcleo común:
   2. Destino externo opcional mediante **rclone** (kDrive por WebDAV, S3, B2, R2, SFTP…), indicado en la configuración.
   3. **Litestream opcional**, como servicio extra del compose, desactivado por defecto, para quien quiera RPO de segundos.
   4. Prueba de restauración periódica integrada, con aviso si falla.
-- **Mis copias**: snapshots cada hora a kDrive, como el resto de copias del servidor host.
+- **Backups, diseño final (2026-10-19)**, pensado primero para el usuario casual en modo local:
+  - `nudod` hace copias con `VACUUM INTO` **cuando hay cambios**: unos minutos después del último cambio y al apagarse. Cada copia se escribe aparte, se renombra al terminar y se verifica con `PRAGMA integrity_check`; la verificación de cada copia sustituye a la prueba de restauración semanal.
+  - El destino es una **carpeta** (`backup.dir`). Por defecto, `backups/` junto a la base de datos. Para sacar las copias de la máquina basta con apuntar a una carpeta que ya se sincronice (iCloud, Dropbox, kDrive…). Retención: las 10 últimas más una por día durante 30 días.
+  - **Configuración compartida:** `~/.config/nudo/config.toml` lo leen `nudo` y `nudod` (sección `[backup]`); también se puede fijar por variables de entorno (Docker) o con `nudo config set backup.dir …`. `nudo backup` hace una copia, muestra el estado y sugiere carpetas de nube si las copias solo están en el disco local.
+  - rclone y Litestream quedan como opciones avanzadas para más adelante.
+- **Mis copias**: `backup.dir` apuntando a donde ya copio a kDrive en el host.
 - **TUI antes que Tauri** (fase 2). En una terminal, `nudo` sin argumentos abre la TUI; la app de escritorio se abre con `nudo app`.
 - **Modo local, sin servidor ni Docker:** `nudod` corre en la propia máquina. Si `nudo` no encuentra el servidor y la dirección es local, lo arranca él mismo en segundo plano y espera a que responda. Se mantiene un único proceso que escribe y el SSE sigue funcionando. Opcional: `nudod service install` (launchd/systemd) para tenerlo siempre encendido. Se descarta que el CLI escriba directamente en SQLite. `nudo` y `nudod` se distribuyen juntos.

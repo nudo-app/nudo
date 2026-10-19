@@ -1,5 +1,7 @@
 //! nudo core: data model, migrations, project identity and task logic.
 
+pub mod backup;
+pub mod config;
 pub mod due;
 mod error;
 pub mod model;

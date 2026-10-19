@@ -132,7 +132,7 @@ fn task_added_from_a_subdirectory_belongs_to_the_repo() {
     let text = env.ok(&repo, &["ls"]);
     assert!(text.starts_with("foo\n"), "{text}");
     assert!(
-        text.contains("○ ") && text.contains("write the cli  today"),
+        text.contains("○ ") && text.contains("write the cli | today"),
         "{text}"
     );
 }
@@ -392,4 +392,146 @@ fn local_server_is_started_on_demand() {
     assert!(tmp.path().join("data/nudo/nudo.db").exists());
     let log = std::fs::read_to_string(tmp.path().join("state/nudo/nudod.log")).unwrap();
     assert!(log.contains("nudod listening on 127.0.0.1"), "{log}");
+}
+
+#[test]
+fn config_set_get_unset_keeps_comments() {
+    let env = Env::new();
+    let config = env.tmp.path().join("conf/config.toml");
+    let nudo = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_nudo"))
+            .args(args)
+            .env("NUDO_CONFIG", &config)
+            .output()
+            .unwrap()
+    };
+    let ok = |args: &[&str]| {
+        let out = nudo(args);
+        assert!(
+            out.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8(out.stdout).unwrap()
+    };
+
+    assert!(
+        ok(&["config"]).contains("backup.dir"),
+        "lists keys when empty"
+    );
+    std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+    std::fs::write(&config, "# my settings\nautostart = true\n").unwrap();
+
+    ok(&["config", "set", "backup.dir", "~/Dropbox/nudo"]);
+    ok(&["config", "set", "backup.keep", "5"]);
+    ok(&["config", "set", "autostart", "no"]);
+    assert_eq!(
+        ok(&["config", "get", "backup.dir"]).trim(),
+        "~/Dropbox/nudo"
+    );
+    assert_eq!(ok(&["config", "get", "backup.keep"]).trim(), "5");
+    assert_eq!(ok(&["config", "get", "autostart"]).trim(), "false");
+
+    let text = std::fs::read_to_string(&config).unwrap();
+    assert!(text.starts_with("# my settings\n"), "{text}");
+    assert!(text.contains("[backup]"), "{text}");
+
+    ok(&["config", "unset", "backup.dir"]);
+    ok(&["config", "unset", "backup.keep"]);
+    assert_eq!(ok(&["config", "get", "backup.dir"]).trim(), "(not set)");
+    assert!(
+        !std::fs::read_to_string(&config)
+            .unwrap()
+            .contains("[backup]")
+    );
+
+    for bad in [
+        &["config", "set", "backup.dri", "x"][..],
+        &["config", "set", "backup.keep", "many"],
+        &["config", "set", "autostart", "maybe"],
+    ] {
+        let out = nudo(bad);
+        assert!(!out.status.success(), "{bad:?} should fail");
+    }
+    let err = String::from_utf8(nudo(&["config", "set", "backup.dri", "x"]).stderr).unwrap();
+    assert!(
+        err.contains("Known keys") && err.contains("backup.dir"),
+        "{err}"
+    );
+}
+
+#[test]
+fn backup_suggests_cloud_folders_and_config_restarts_the_server() {
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    let built = Command::new(cargo)
+        .args(["build", "-q", "-p", "nudod"])
+        .status()
+        .unwrap();
+    assert!(built.success());
+    let nudod = Path::new(env!("CARGO_BIN_EXE_nudo")).with_file_name("nudod");
+
+    let tmp = TempDir::new().unwrap();
+    let home = tmp.path().join("home");
+    let repo = home.join("src/foo");
+    std::fs::create_dir_all(&repo).unwrap();
+    std::fs::create_dir_all(home.join("kDrive")).unwrap();
+    git(&repo, &["init", "-q", "-b", "main"]);
+    git(
+        &repo,
+        &["remote", "add", "origin", "https://example.com/me/foo.git"],
+    );
+
+    let port = free_port();
+    let _server = KillOnDrop(port);
+    let nudo = |args: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_nudo"))
+            .arg("-C")
+            .arg(&repo)
+            .args(args)
+            .env("HOME", &home)
+            .env("NUDO_SERVER", format!("http://127.0.0.1:{port}"))
+            .env("NUDO_NUDOD", &nudod)
+            .env_remove("NUDO_CONFIG")
+            .env_remove("XDG_CONFIG_HOME")
+            .env_remove("XDG_DATA_HOME")
+            .env_remove("XDG_STATE_HOME")
+            .env_remove("NUDO_TOKEN")
+            .env_remove("NUDO_AUTOSTART")
+            .env("NO_COLOR", "1")
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8(out.stdout).unwrap()
+    };
+
+    nudo(&["add", "keep me safe"]);
+    let out = nudo(&["backup"]);
+    assert!(
+        out.starts_with("Saved ~/.local/share/nudo/backups/nudo-"),
+        "{out}"
+    );
+    assert!(out.contains("only on this disk"), "{out}");
+    assert!(
+        out.contains("~/kDrive") && out.contains("nudo config set backup.dir"),
+        "{out}"
+    );
+
+    let out = nudo(&["config", "set", "backup.dir", "~/kDrive/nudo"]);
+    assert!(out.contains("Restarted the local nudod"), "{out}");
+    assert!(home.join(".config/nudo/config.toml").exists());
+
+    let out = nudo(&["backup"]);
+    assert!(out.starts_with("Saved ~/kDrive/nudo/nudo-"), "{out}");
+    assert!(!out.contains("only on this disk"), "{out}");
+
+    let status = nudo(&["backup", "--status", "--json"]);
+    let status: Value = serde_json::from_str(&status).unwrap();
+    assert_eq!(status["synced"], true);
+    assert!(status["snapshot"].is_null());
+    let latest = status["status"]["latest"]["path"].as_str().unwrap();
+    assert_eq!(nudo_core::backup::verify(Path::new(latest)).unwrap(), 1);
 }

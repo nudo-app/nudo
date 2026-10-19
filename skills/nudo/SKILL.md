@@ -11,7 +11,7 @@ nudo keeps the user's tasks anchored to a project: a git repo (any subdirectory 
 
 - Use only the `nudo` CLI, always with `--json`. Never touch the database or the HTTP API directly.
 - The project comes from the working directory. To act on another one, pass `-C <dir>`; for the global view, `ls --all`.
-- Never run `nudo init`, `nudo rm` or `nudo stop` unless the user asked for that. If a command fails with code `no_project`, tell the user and offer `nudo init` there or `--inbox`.
+- Never run `nudo init`, `nudo rm`, `nudo stop`, `nudo backup` or `nudo config set/unset` unless the user asked for that. If a command fails with code `no_project`, tell the user and offer `nudo init` there or `--inbox`.
 - Write titles as the user would: short and imperative, in the user's language. Put details in `--notes` (Markdown), not in the title.
 - Pass due dates as the user said them; the CLI understands `today`, `tomorrow`, weekdays, `+3d`, `+2w`, `2026-10-20`, and Spanish (`hoy`, `mañana`, `viernes`). A bare weekday means the next one, never today.
 - Refer to tasks by their `short_id`, both with the user and in CLI calls. Copy it verbatim from the latest CLI output; never cut it from `id` or retype it from memory.

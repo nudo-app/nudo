@@ -2,10 +2,11 @@ use std::io::IsTerminal;
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 use std::process::Command;
+use std::time::Duration;
 
 use clap::Parser;
-use nudo_core::Store;
-use nudod::{AppState, router};
+use nudo_core::{Store, config};
+use nudod::{AppState, BackupSettings, router};
 
 /// nudo server: owns the task database and serves the HTTP API.
 #[derive(Parser)]
@@ -24,6 +25,60 @@ struct Args {
     /// Optional bearer token required by every route except `/health`.
     #[arg(long, env = "NUDO_TOKEN", hide_env_values = true)]
     token: Option<String>,
+
+    /// Take automatic snapshots (`[backup] enabled` in the config file). Default: true.
+    #[arg(long, env = "NUDO_BACKUP_ENABLED", value_name = "BOOL")]
+    backup_enabled: Option<bool>,
+
+    /// Folder for snapshots (`[backup] dir`). Default: `backups/` next to the database.
+    #[arg(long, env = "NUDO_BACKUP_DIR")]
+    backup_dir: Option<String>,
+
+    /// Most recent snapshots to keep (`[backup] keep`). Default: 10.
+    #[arg(long, env = "NUDO_BACKUP_KEEP")]
+    backup_keep: Option<usize>,
+
+    /// Also keep one snapshot per day for this many days (`[backup] days`). Default: 30.
+    #[arg(long, env = "NUDO_BACKUP_DAYS")]
+    backup_days: Option<u32>,
+
+    /// Seconds without changes before a snapshot (`[backup] delay`). Default: 300.
+    #[arg(long, env = "NUDO_BACKUP_DELAY", value_name = "SECONDS")]
+    backup_delay: Option<u64>,
+}
+
+/// Flags and environment first, then the config file, then defaults.
+fn backup_settings(
+    args: &Args,
+    file: &config::BackupFile,
+    db: &std::path::Path,
+) -> Option<BackupSettings> {
+    if !args.backup_enabled.or(file.enabled).unwrap_or(true) {
+        return None;
+    }
+    let dir = match args.backup_dir.as_deref().or(file.dir.as_deref()) {
+        Some(dir) => config::expand_tilde(dir),
+        None => db
+            .parent()
+            .unwrap_or(std::path::Path::new("."))
+            .join("backups"),
+    };
+    Some(BackupSettings {
+        dir,
+        keep: args
+            .backup_keep
+            .or(file.keep)
+            .unwrap_or(BackupSettings::DEFAULT_KEEP),
+        days: args
+            .backup_days
+            .or(file.days)
+            .unwrap_or(BackupSettings::DEFAULT_DAYS),
+        delay: args
+            .backup_delay
+            .or(file.delay)
+            .map(Duration::from_secs)
+            .unwrap_or(BackupSettings::DEFAULT_DELAY),
+    })
 }
 
 #[tokio::main]
@@ -33,6 +88,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_ansi(std::io::stdout().is_terminal())
         .init();
     let args = Args::parse();
+    let file = config::load()?;
 
     let addr = listen_addr(&args.listen)?;
     // Bind before touching the database: if two servers start at once (e.g. two `nudo`
@@ -41,7 +97,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .await
         .map_err(|e| format!("cannot listen on {addr}: {e}"))?;
 
-    let db = match args.db {
+    let db = match args.db.clone() {
         Some(db) => db,
         None => default_db_path()?,
     };
@@ -51,7 +107,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let store = Store::open(&db)?;
     // Log the absolute path so it is always clear which database is in use.
     let db = db.canonicalize()?;
-    let state = AppState::new(store, args.token.clone());
+    let mut state = AppState::new(store, args.token.clone());
+    match backup_settings(&args, &file.backup, &db) {
+        Some(settings) => {
+            tracing::info!(
+                "backups in {} (keep {}, one a day for {} days, {}s after the last change)",
+                settings.dir.display(),
+                settings.keep,
+                settings.days,
+                settings.delay.as_secs()
+            );
+            state = state.with_backups(settings);
+        }
+        None => tracing::warn!("backups are disabled"),
+    }
 
     if args.token.is_none() && !addr.ip().is_loopback() {
         tracing::warn!(
@@ -60,22 +129,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     tracing::info!("nudod listening on {addr}, database {}", db.display());
+    let backups = tokio::spawn(state.clone().run_backups());
     let app = router(state.clone()).into_make_service_with_connect_info::<SocketAddr>();
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal(state))
         .await?;
+    // The backup loop takes a last snapshot of unsaved changes before ending.
+    backups.await?;
     Ok(())
 }
 
 fn default_db_path() -> Result<PathBuf, Box<dyn std::error::Error>> {
-    let data = match std::env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()) {
-        Some(dir) => PathBuf::from(dir),
-        None => {
-            let home = std::env::var_os("HOME").ok_or("HOME is not set; pass --db")?;
-            PathBuf::from(home).join(".local/share")
-        }
-    };
-    Ok(data.join("nudo/nudo.db"))
+    Ok(config::data_dir()
+        .ok_or("HOME is not set; pass --db")?
+        .join("nudo.db"))
 }
 
 fn listen_addr(listen: &str) -> Result<SocketAddr, Box<dyn std::error::Error>> {

@@ -310,3 +310,81 @@ async fn shutdown_ends_open_event_streams() {
         .await
         .expect("shutdown was requested");
 }
+
+fn backed_up_app(dir: &std::path::Path, delay_ms: u64) -> (AppState, Router) {
+    let state =
+        AppState::new(Store::open_in_memory().unwrap(), None).with_backups(nudod::BackupSettings {
+            dir: dir.to_path_buf(),
+            keep: 10,
+            days: 30,
+            delay: Duration::from_millis(delay_ms),
+        });
+    let app = router(state.clone());
+    (state, app)
+}
+
+#[tokio::test]
+async fn backup_on_demand_and_status() {
+    let tmp = tempfile::TempDir::new().unwrap();
+    let (_, app) = backed_up_app(tmp.path(), 60_000);
+
+    let (_, status) = call(&app, "GET", "/backup", None).await;
+    assert_eq!(status["enabled"], true);
+    assert_eq!(status["count"], 0);
+
+    let project_id = project(&app).await;
+    add(&app, &project_id, "something", None).await;
+    let (_, status) = call(&app, "GET", "/backup", None).await;
+    assert_eq!(status["pending"], true);
+
+    let (code, snapshot) = call(&app, "POST", "/backup", None).await;
+    assert_eq!(code, StatusCode::OK);
+    assert!(std::path::Path::new(snapshot["path"].as_str().unwrap()).exists());
+
+    let (_, status) = call(&app, "GET", "/backup", None).await;
+    assert_eq!(status["count"], 1);
+    assert_eq!(status["pending"], false);
+    assert_eq!(status["latest"]["path"], snapshot["path"]);
+}
+
+#[tokio::test]
+async fn backup_disabled() {
+    let app = app(None);
+    let (_, status) = call(&app, "GET", "/backup", None).await;
+    assert_eq!(status["enabled"], false);
+    let (code, _) = call(&app, "POST", "/backup", None).await;
+    assert_eq!(code, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn backups_follow_changes_and_shutdown() {
+    let tmp = tempfile::TempDir::new().unwrap();
+    let (state, app) = backed_up_app(tmp.path(), 100);
+    let count = || nudo_core::backup::list(tmp.path()).unwrap().len();
+    let runner = tokio::spawn(state.clone().run_backups());
+
+    // A first snapshot when the folder is empty.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(count(), 1);
+
+    // Nothing changed: no new snapshots.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(count(), 1);
+
+    // A change is saved once things are quiet for the delay.
+    let project_id = project(&app).await;
+    add(&app, &project_id, "first", None).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(count(), 2);
+
+    // A change right before shutdown is saved on the way out.
+    add(&app, &project_id, "last", None).await;
+    state.shutdown();
+    tokio::time::timeout(Duration::from_secs(5), runner)
+        .await
+        .expect("the backup loop ends on shutdown")
+        .unwrap();
+    assert_eq!(count(), 3);
+    let latest = &nudo_core::backup::list(tmp.path()).unwrap()[0];
+    assert_eq!(nudo_core::backup::verify(&latest.path).unwrap(), 2);
+}

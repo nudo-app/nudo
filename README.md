@@ -40,6 +40,28 @@ Install both binaries side by side and just use `nudo`. When the configured serv
 
 `nudo stop` stops it (it starts again with the next command). To turn auto-start off, set `NUDO_AUTOSTART=0` or `autostart = false` in the config file. Moving to a server later is a matter of copying `nudo.db` there and pointing `NUDO_SERVER` at it.
 
+## Backups
+
+`nudod` backs up the database by itself: a few minutes after the last change, and when it stops. Each backup is a standalone SQLite file, checked with `PRAGMA integrity_check` before it is kept. It keeps the 10 most recent backups plus one a day for 30 days.
+
+By default backups go to `backups/` next to the database, so they are only on this disk. To keep them somewhere safer, point them at a folder that is already synced to the cloud (iCloud Drive, Dropbox, Google Drive, OneDrive, kDrive…):
+
+```sh
+nudo backup                                       # back up now, show where backups go
+nudo config set backup.dir "~/Library/Mobile Documents/com~apple~CloudDocs/nudo"
+```
+
+`nudo backup` lists the cloud folders it finds on the machine when the backups are only on the local disk. Backups are written under a temporary name and renamed when complete, so sync clients never upload a half-written file. Never point a sync client at the live database itself.
+
+To restore, stop the server, remove the database together with its WAL files, and copy a backup in its place:
+
+```sh
+nudo stop
+cd ~/.local/share/nudo
+rm -f nudo.db nudo.db-wal nudo.db-shm     # stale WAL files would corrupt the restored copy
+cp backups/nudo-<timestamp>.db nudo.db
+```
+
 ## Run the server
 
 ```sh
@@ -67,7 +89,16 @@ Point `nudo` at your server, either with environment variables or in `~/.config/
 server = "http://my-server.tailnet.ts.net:7878"   # env: NUDO_SERVER (default http://127.0.0.1:7878)
 token = "secret"                                  # env: NUDO_TOKEN
 autostart = true                                  # env: NUDO_AUTOSTART (local servers only)
+
+[backup]                                          # read by nudod
+enabled = true                                    # env: NUDO_BACKUP_ENABLED
+dir = "~/Dropbox/nudo"                            # env: NUDO_BACKUP_DIR (default: backups/ next to the database)
+keep = 10                                         # env: NUDO_BACKUP_KEEP
+days = 30                                         # env: NUDO_BACKUP_DAYS
+delay = 300                                       # env: NUDO_BACKUP_DELAY (seconds after the last change)
 ```
+
+You can edit the file by hand or with `nudo config` (`nudo config set <key> <value>`, `get`, `unset`; plain `nudo config` shows the file). Comments in the file are kept. Changing a `backup.*` key restarts a running local server so it takes effect.
 
 Then, from anywhere inside a repo:
 
@@ -81,6 +112,7 @@ nudo edit ca7389 --due friday --notes "…"        # --title, --due, --no-due, -
 nudo search docker                               # every project
 nudo projects
 nudo export > backup.json
+nudo backup                                      # back up the database now
 ```
 
 - In a plain directory, run `nudo init` once first. Projects cannot be nested.
@@ -113,6 +145,7 @@ Any agent can follow the same rules: use `nudo … --json` from the project dire
 | `GET /search?q=…` | Full-text search over titles and notes |
 | `GET /events` | Server-sent events for live updates |
 | `POST /shutdown` | Stop the server (only from its own machine) |
+| `GET /backup`, `POST /backup` | Backup status; back up now |
 
 `{id}` accepts a full task UUID or a short fragment of it (its last characters).
 Errors are JSON: `{"error": "...", "code": "not_found" | "no_project" | ...}`.

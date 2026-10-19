@@ -1,5 +1,9 @@
 //! nudod: HTTP/JSON API over the nudo store, plus a server-sent events stream.
 
+mod backup;
+
+pub use backup::{BackupSettings, BackupStatus};
+
 use std::convert::Infallible;
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -64,6 +68,7 @@ pub struct AppState {
     token: Option<Arc<str>>,
     /// Flips to `true` once the server should stop.
     shutdown: watch::Sender<bool>,
+    backups: Option<Arc<backup::Backups>>,
 }
 
 impl AppState {
@@ -74,7 +79,15 @@ impl AppState {
             events,
             token: token.filter(|t| !t.is_empty()).map(Into::into),
             shutdown: watch::Sender::new(false),
+            backups: None,
         }
+    }
+
+    /// Enables automatic snapshots (see [`AppState::run_backups`]).
+    pub fn with_backups(mut self, settings: BackupSettings) -> Self {
+        let saved_changes = self.store().change_counter();
+        self.backups = Some(Arc::new(backup::Backups::new(settings, saved_changes)));
+        self
     }
 
     fn store(&self) -> MutexGuard<'_, Store> {
@@ -119,6 +132,7 @@ pub fn router(state: AppState) -> Router {
         .route("/search", get(search))
         .route("/events", get(events))
         .route("/shutdown", post(shutdown))
+        .route("/backup", get(backup_status).post(backup_now))
         .route_layer(middleware::from_fn_with_state(state.clone(), require_token));
 
     Router::new()
@@ -133,6 +147,7 @@ pub enum ApiError {
     Core(Error),
     Unauthorized,
     Forbidden(&'static str),
+    Backup(String),
 }
 
 impl From<Error> for ApiError {
@@ -150,6 +165,9 @@ impl IntoResponse for ApiError {
                 "missing or invalid token".into(),
             ),
             ApiError::Forbidden(message) => (StatusCode::FORBIDDEN, "forbidden", message.into()),
+            ApiError::Backup(message) => {
+                (StatusCode::INTERNAL_SERVER_ERROR, "backup_failed", message)
+            }
             ApiError::Core(err) => {
                 let status = match &err {
                     Error::NotFound(_) | Error::NoProject(_) => StatusCode::NOT_FOUND,
@@ -383,4 +401,22 @@ async fn shutdown(State(state): State<AppState>, req: Request) -> ApiResult<Stat
     tracing::info!("shutdown requested");
     state.shutdown();
     Ok(StatusCode::ACCEPTED)
+}
+
+async fn backup_status(State(state): State<AppState>) -> Json<BackupStatus> {
+    Json(state.backup_status())
+}
+
+/// Takes a snapshot right away, whether or not there are changes.
+async fn backup_now(State(state): State<AppState>) -> ApiResult<Json<nudo_core::backup::Snapshot>> {
+    if state.backups.is_none() {
+        return Err(ApiError::Core(Error::Invalid(
+            "backups are disabled".into(),
+        )));
+    }
+    let snapshot = tokio::task::spawn_blocking(move || state.backup_now())
+        .await
+        .map_err(|e| ApiError::Backup(e.to_string()))?
+        .map_err(ApiError::Backup)?;
+    Ok(Json(snapshot))
 }

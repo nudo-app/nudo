@@ -109,6 +109,11 @@ pub fn stop_server(config: &Config, client: &Client) -> Result<bool, String> {
     Ok(true)
 }
 
+/// Whether `server` points at this machine (so nudo may start and stop it).
+pub fn is_local(server: &str) -> bool {
+    local_listen_addr(server).is_some()
+}
+
 /// `host:port` to bind if `server` is a plain-HTTP URL on this machine.
 fn local_listen_addr(server: &str) -> Option<String> {
     let rest = server.strip_prefix("http://")?;
@@ -139,13 +144,7 @@ fn nudod_path() -> PathBuf {
 
 /// `$XDG_STATE_HOME/nudo/nudod.log`, usually `~/.local/state/nudo/nudod.log`.
 pub fn log_path() -> Option<PathBuf> {
-    let base = std::env::var_os("XDG_STATE_HOME")
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| {
-            std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/state"))
-        })?;
-    Some(base.join("nudo/nudod.log"))
+    Some(nudo_core::config::state_dir()?.join("nudod.log"))
 }
 
 #[cfg(test)]
