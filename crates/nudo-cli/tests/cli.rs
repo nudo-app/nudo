@@ -402,6 +402,9 @@ fn config_set_get_unset_keeps_comments() {
         Command::new(env!("CARGO_BIN_EXE_nudo"))
             .args(args)
             .env("NUDO_CONFIG", &config)
+            .env_remove("NUDO_SERVER")
+            .env_remove("NUDO_TOKEN")
+            .env_remove("NUDO_AUTOSTART")
             .output()
             .unwrap()
     };
@@ -465,6 +468,46 @@ fn config_set_get_unset_keeps_comments() {
         err.contains("Known keys") && err.contains("backup.dir"),
         "{err}"
     );
+}
+
+#[test]
+fn config_get_reports_the_server_in_use_and_its_source() {
+    let env = Env::new();
+    let config = env.tmp.path().join("config.toml");
+    let get = |server_env: Option<&str>, args: &[&str]| {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_nudo"));
+        cmd.args(args)
+            .env("NUDO_CONFIG", &config)
+            .env_remove("NUDO_SERVER");
+        if let Some(server) = server_env {
+            cmd.env("NUDO_SERVER", server);
+        }
+        let out = cmd.output().unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8(out.stdout).unwrap().trim().to_string()
+    };
+
+    assert_eq!(
+        get(None, &["config", "get", "server"]),
+        "http://127.0.0.1:7878 (default)"
+    );
+    std::fs::write(&config, "server = \"http://host:7878/\"\n").unwrap();
+    assert_eq!(get(None, &["config", "get", "server"]), "http://host:7878");
+    assert_eq!(
+        get(Some("http://other:7878"), &["config", "get", "server"]),
+        "http://other:7878 (from NUDO_SERVER)"
+    );
+    let json: Value = serde_json::from_str(&get(
+        Some("http://other:7878"),
+        &["--json", "config", "get", "server"],
+    ))
+    .unwrap();
+    assert_eq!(json["value"], "http://other:7878");
+    assert_eq!(json["source"], "env");
 }
 
 #[test]

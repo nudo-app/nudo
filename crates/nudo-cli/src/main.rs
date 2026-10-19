@@ -332,11 +332,30 @@ fn config_cmd(
             return Ok(());
         }
         Some(ConfigAction::Get { key }) => {
-            let value = settings::get(&key).map_err(fail)?;
+            // Client keys report what nudo uses, which may come from the environment
+            // or a default rather than the file.
+            let file_value = settings::get(&key).map_err(fail)?;
+            let (value, source) = match config.effective(&key) {
+                Some((value, source)) => (value, Some(source)),
+                None => (file_value, None),
+            };
             if json {
-                println!("{}", json!({ "key": key, "value": value }));
+                let source = source.map(config::Source::as_str);
+                println!(
+                    "{}",
+                    json!({ "key": key, "value": value, "source": source })
+                );
             } else {
-                println!("{}", value.as_deref().unwrap_or("(not set)"));
+                match (value, source) {
+                    (None, _) => println!("(not set)"),
+                    (Some(value), Some(config::Source::Env)) => {
+                        println!("{value} (from NUDO_{})", key.to_uppercase())
+                    }
+                    (Some(value), Some(config::Source::Default)) => {
+                        println!("{value} (default)")
+                    }
+                    (Some(value), _) => println!("{value}"),
+                }
             }
             return Ok(());
         }

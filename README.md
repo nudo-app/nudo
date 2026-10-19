@@ -122,7 +122,7 @@ days = 30                                         # env: NUDO_BACKUP_DAYS
 delay = 300                                       # env: NUDO_BACKUP_DELAY (seconds after the last change)
 ```
 
-You can edit the file by hand or with `nudo config` (`nudo config set <key> <value>`, `get`, `unset`; plain `nudo config` shows the file). Comments in the file are kept. Changing a `backup.*` key restarts a running local server so it takes effect.
+You can edit the file by hand or with `nudo config` (`nudo config set <key> <value>`, `get`, `unset`; plain `nudo config` shows the file). For `server`, `token` and `autostart`, `get` prints the value in use and says when it comes from the environment or a default: `nudo config get server` tells you which server you are talking to. Comments in the file are kept. Changing a `backup.*` key restarts a running local server so it takes effect.
 
 Then, from anywhere inside a repo:
 
