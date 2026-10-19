@@ -17,5 +17,6 @@ uuid = { version = "1.28.0", features = ["v7", "serde"] }
 
 [dev-dependencies]
 chrono = "0.4.45"
+serde_json = "1.0.154"
 tempfile = "3.27.0"
 uuid = "1.28.0"

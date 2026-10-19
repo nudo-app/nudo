@@ -1,0 +1,296 @@
+//! Terminal UI: `nudo` with no arguments in a terminal, or `nudo tui`.
+
+mod app;
+mod live;
+mod ui;
+
+use std::process::Command as Process;
+use std::time::{Duration, Instant};
+
+use chrono::Local;
+use nudo_core::model::{NewTask, Project, ProjectSummary, Task, TaskPatch};
+use ratatui::DefaultTerminal;
+use ratatui::crossterm::cursor::MoveTo;
+use ratatui::crossterm::event::{self, Event, KeyEventKind};
+use ratatui::crossterm::execute;
+use ratatui::crossterm::terminal::{
+    Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
+};
+use ratatui::layout::Rect;
+use uuid::Uuid;
+
+use crate::client::Client;
+use crate::config::Config;
+use crate::output::short_id;
+use app::{App, Command, Live};
+use live::LiveEvent;
+
+/// Pause between reloads triggered by live events, so bursts reload once.
+const RELOAD_DEBOUNCE: Duration = Duration::from_millis(300);
+
+pub fn run(client: &Client, config: &Config, home_project: Option<Uuid>) -> Result<(), String> {
+    let mut app = App::new(
+        home_project,
+        Local::now().date_naive(),
+        server_label(&config.server),
+    );
+    load(client, &mut app)?;
+    let events = live::spawn(config.server.clone(), config.token.clone());
+
+    let mut terminal =
+        ratatui::try_init().map_err(|e| format!("cannot start the terminal UI: {e}"))?;
+    let result = event_loop(&mut terminal, client, &mut app, &events);
+    ratatui::restore();
+    result
+}
+
+fn event_loop(
+    terminal: &mut DefaultTerminal,
+    client: &Client,
+    app: &mut App,
+    events: &std::sync::mpsc::Receiver<LiveEvent>,
+) -> Result<(), String> {
+    let mut dirty = false;
+    let mut last_reload = Instant::now();
+    while !app.quit {
+        app.today = Local::now().date_naive();
+        terminal
+            .draw(|frame| ui::draw(frame, app))
+            .map_err(|e| e.to_string())?;
+
+        if event::poll(Duration::from_millis(200)).map_err(|e| e.to_string())?
+            && let Event::Key(key) = event::read().map_err(|e| e.to_string())?
+            && key.kind == KeyEventKind::Press
+            && let Some(command) = app.handle_key(key)
+        {
+            execute(terminal, client, app, command);
+            last_reload = Instant::now();
+        }
+
+        while let Ok(event) = events.try_recv() {
+            match event {
+                LiveEvent::Connected => app.live = Live::Connected,
+                LiveEvent::Disconnected => app.live = Live::Offline,
+                LiveEvent::Changed => dirty = true,
+            }
+        }
+        if dirty && last_reload.elapsed() >= RELOAD_DEBOUNCE {
+            dirty = false;
+            last_reload = Instant::now();
+            if let Err(e) = load(client, app) {
+                app.status = Some((e, true));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn load(client: &Client, app: &mut App) -> Result<(), String> {
+    if app.inbox().is_none() {
+        // Created on first use; asking for it makes it show in the sidebar from the start.
+        client
+            .get::<Project>("/projects/inbox", &[])
+            .map_err(|e| e.to_string())?;
+    }
+    let projects: Vec<ProjectSummary> = client.get("/projects", &[]).map_err(|e| e.to_string())?;
+    let status = if app.show_completed { "all" } else { "open" };
+    let tasks: Vec<Task> = client
+        .get("/tasks", &[("status", status.to_string())])
+        .map_err(|e| e.to_string())?;
+    app.set_data(projects, tasks);
+    Ok(())
+}
+
+/// Carries out a command and reloads; failures end up in the footer.
+fn execute(terminal: &mut DefaultTerminal, client: &Client, app: &mut App, command: Command) {
+    let result = match command {
+        Command::Reload => Ok(None),
+        Command::SetDone(id, done) => {
+            let action = if done { "complete" } else { "uncomplete" };
+            client
+                .post_empty::<Task>(&format!("/tasks/{id}/{action}"))
+                .map(|t| {
+                    Some(format!(
+                        "{} {}",
+                        if done { "Done:" } else { "Reopened:" },
+                        t.title
+                    ))
+                })
+                .map_err(|e| e.to_string())
+        }
+        Command::Add {
+            project,
+            parent,
+            title,
+            due_today,
+        } => add(client, app, project, parent, title, due_today),
+        Command::SetTitle(id, title) => patch(
+            client,
+            id,
+            TaskPatch {
+                title: Some(title),
+                ..Default::default()
+            },
+        )
+        .map(|_| None),
+        Command::SetDue(id, raw) => match parse_due(&raw, app) {
+            Ok(due) => patch(
+                client,
+                id,
+                TaskPatch {
+                    due_date: Some(due),
+                    ..Default::default()
+                },
+            )
+            .map(|_| None),
+            Err(e) => Err(e),
+        },
+        Command::EditNotes(id) => edit_notes(terminal, client, app, id),
+        Command::Delete(id) => client
+            .delete(&format!("/tasks/{id}"))
+            .map(|_| Some("Deleted".to_string()))
+            .map_err(|e| e.to_string()),
+    };
+    match result {
+        Ok(message) => {
+            app.status = message.map(|m| (m, false));
+            if let Err(e) = load(client, app) {
+                app.status = Some((e, true));
+            }
+        }
+        Err(e) => app.status = Some((e, true)),
+    }
+}
+
+fn add(
+    client: &Client,
+    app: &mut App,
+    project: Option<Uuid>,
+    parent: Option<Uuid>,
+    title: String,
+    due_today: bool,
+) -> Result<Option<String>, String> {
+    let project_id = match project.or(app.inbox()) {
+        Some(id) => id,
+        None => {
+            let inbox: Project = client
+                .get("/projects/inbox", &[])
+                .map_err(|e| e.to_string())?;
+            inbox.id
+        }
+    };
+    let task: Task = client
+        .post(
+            "/tasks",
+            &NewTask {
+                project_id,
+                parent_id: parent,
+                title,
+                notes_md: String::new(),
+                due_date: due_today.then_some(app.today),
+            },
+        )
+        .map_err(|e| e.to_string())?;
+    load(client, app)?;
+    app.select_task(task.id);
+    Ok(Some(format!("Added {}", short_id(&task.id))))
+}
+
+fn patch(client: &Client, id: Uuid, patch: TaskPatch) -> Result<Task, String> {
+    client
+        .patch(&format!("/tasks/{id}"), &patch)
+        .map_err(|e| e.to_string())
+}
+
+/// Empty clears the date.
+fn parse_due(raw: &str, app: &App) -> Result<Option<chrono::NaiveDate>, String> {
+    if raw.trim().is_empty() {
+        return Ok(None);
+    }
+    nudo_core::due::parse_due(raw, app.today)
+        .map(Some)
+        .map_err(|e| e.to_string())
+}
+
+/// Opens the notes in `$VISUAL`/`$EDITOR` (default `vi`) with the TUI suspended.
+fn edit_notes(
+    terminal: &mut DefaultTerminal,
+    client: &Client,
+    app: &App,
+    id: Uuid,
+) -> Result<Option<String>, String> {
+    let task = app.task(id).ok_or("task not found")?;
+    let path = std::env::temp_dir().join(format!("nudo-{}.md", short_id(&id)));
+    std::fs::write(&path, &task.notes_md).map_err(|e| e.to_string())?;
+
+    let editor = std::env::var("VISUAL")
+        .or_else(|_| std::env::var("EDITOR"))
+        .unwrap_or_else(|_| "vi".into());
+    let mut words = editor.split_whitespace();
+    let program = words.next().unwrap_or("vi");
+
+    let _ = disable_raw_mode();
+    let _ = execute!(
+        std::io::stdout(),
+        LeaveAlternateScreen,
+        Clear(ClearType::All),
+        MoveTo(0, 0)
+    );
+    // A terminal editor covers this; a graphical one (e.g. `code --wait`) leaves the
+    // terminal waiting, so say why and how to get back.
+    println!(
+        "Editing the notes of “{}” in {editor}.\nSave and close the file to return to nudo.",
+        task.title
+    );
+    let status = Process::new(program).args(words).arg(&path).status();
+    let _ = enable_raw_mode();
+    let _ = execute!(std::io::stdout(), EnterAlternateScreen);
+    // Make the next frame redraw everything. `resize` clears the screen without asking
+    // the terminal for the cursor position, which `clear` does and some terminals do not
+    // answer. Best effort: a failed redraw must not lose the notes.
+    if let Ok(size) = terminal.size() {
+        let _ = terminal.resize(Rect::new(0, 0, size.width, size.height));
+    }
+
+    let notes = std::fs::read_to_string(&path).map_err(|e| e.to_string());
+    let _ = std::fs::remove_file(&path);
+    match status {
+        Ok(s) if s.success() => {}
+        Ok(s) => return Err(format!("{program} exited with {s}; notes not saved")),
+        Err(e) => return Err(format!("cannot run {program}: {e}")),
+    }
+    let notes = notes?;
+    if notes == task.notes_md {
+        return Ok(None);
+    }
+    patch(
+        client,
+        id,
+        TaskPatch {
+            notes_md: Some(notes),
+            ..Default::default()
+        },
+    )?;
+    Ok(Some("Notes saved".into()))
+}
+
+/// Short name for the header: `host:7878`, or `local`.
+fn server_label(server: &str) -> String {
+    let rest = server.split_once("://").map_or(server, |(_, r)| r);
+    let authority = rest.split('/').next().unwrap_or(rest);
+    let (host, port) = match authority.rsplit_once(':') {
+        Some((h, p)) if !h.ends_with(']') || h.starts_with('[') => (h, Some(p)),
+        _ => (authority, None),
+    };
+    if matches!(host, "127.0.0.1" | "localhost" | "[::1]") {
+        return "local".into();
+    }
+    let short = host.split('.').next().unwrap_or(host);
+    match port {
+        Some(p) => format!("{short}:{p}"),
+        None => short.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,430 @@
+//! Drawing. Wide terminals get a sidebar of views; narrow ones (e.g. a side panel in
+//! herdr or tmux) only the list.
+
+use chrono::{Days, NaiveDate};
+use ratatui::Frame;
+use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::style::{Color, Modifier, Style};
+use ratatui::text::{Line, Span};
+use ratatui::widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap};
+use unicode_width::UnicodeWidthStr;
+
+use super::app::{App, Live, Mode, Row, SectionKey, View};
+use crate::output::short_id;
+
+/// Below this width the sidebar is hidden.
+pub const SIDEBAR_MIN_WIDTH: u16 = 60;
+const SIDEBAR_WIDTH: u16 = 24;
+const DETAIL_SIDE_MIN_WIDTH: u16 = 80;
+
+const ACCENT: Color = Color::Cyan;
+const DIM: Style = Style::new().fg(Color::DarkGray);
+
+pub fn draw(frame: &mut Frame, app: &App) {
+    let [header, body, footer] = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Min(1),
+        Constraint::Length(1),
+    ])
+    .areas(frame.area());
+
+    draw_header(frame, app, header);
+
+    let main = if body.width >= SIDEBAR_MIN_WIDTH {
+        let [side, main] =
+            Layout::horizontal([Constraint::Length(SIDEBAR_WIDTH), Constraint::Min(1)]).areas(body);
+        draw_sidebar(frame, app, side);
+        main
+    } else {
+        body
+    };
+
+    if app.detail && app.selected_task().is_some() {
+        // Side by side when both fit; otherwise the detail takes the whole width.
+        if main.width >= DETAIL_SIDE_MIN_WIDTH {
+            let [list, detail] =
+                Layout::horizontal([Constraint::Percentage(55), Constraint::Percentage(45)])
+                    .areas(main);
+            draw_list(frame, app, list);
+            draw_detail(frame, app, detail);
+        } else {
+            draw_detail(frame, app, main);
+        }
+    } else {
+        draw_list(frame, app, main);
+    }
+
+    draw_footer(frame, app, footer);
+    if app.mode == Mode::Help {
+        draw_help(frame, frame.area());
+    }
+}
+
+fn draw_header(frame: &mut Frame, app: &App, area: Rect) {
+    let mut left = vec![
+        Span::styled(" nudo", Style::new().bold().fg(ACCENT)),
+        Span::styled(" ▸ ", DIM),
+        Span::styled(app.view_title(app.view), Style::new().bold()),
+    ];
+    if !app.filter.is_empty() {
+        left.push(Span::styled(
+            format!("  /{}", app.filter),
+            Style::new().fg(Color::Yellow),
+        ));
+    }
+    if app.show_completed {
+        left.push(Span::styled("  +completed", DIM));
+    }
+    let (dot, label, color) = match app.live {
+        Live::Connected => ("●", "live", Color::Green),
+        Live::Connecting => ("○", "connecting", Color::Yellow),
+        Live::Offline => ("○", "offline", Color::Red),
+    };
+    let right = Line::from(vec![
+        Span::styled(format!("{dot} {label}"), Style::new().fg(color)),
+        Span::styled(format!("  {} ", app.server_label), DIM),
+    ])
+    .right_aligned();
+    frame.render_widget(Paragraph::new(Line::from(left)), area);
+    frame.render_widget(Paragraph::new(right), area);
+}
+
+fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect) {
+    let block = Block::new().borders(Borders::RIGHT).border_style(DIM);
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+
+    let width = inner.width as usize;
+    let mut lines = Vec::new();
+    for (i, view) in app.views().into_iter().enumerate() {
+        if i == 3 {
+            lines.push(Line::styled("─".repeat(width.saturating_sub(1)), DIM));
+        }
+        let current = view == app.view;
+        let marker = match view {
+            View::Project(id) if Some(id) == app.home_project => "▸ ",
+            _ if current => "› ",
+            _ => "  ",
+        };
+        let name = app.view_title(view);
+        let count = app.view_count(view);
+        let count = if count > 0 {
+            count.to_string()
+        } else {
+            String::new()
+        };
+        let space = width.saturating_sub(marker.width() + count.width() + 1);
+        let name = truncate(&name, space);
+        let pad = space.saturating_sub(name.width());
+        let style = if current {
+            Style::new().bold().fg(ACCENT)
+        } else {
+            Style::new()
+        };
+        lines.push(Line::from(vec![
+            Span::styled(marker, style),
+            Span::styled(name, style),
+            Span::raw(" ".repeat(pad)),
+            Span::styled(count, DIM),
+        ]));
+    }
+    frame.render_widget(Paragraph::new(lines), inner);
+}
+
+fn draw_list(frame: &mut Frame, app: &App, area: Rect) {
+    let rows = app.rows();
+    if rows.is_empty() {
+        let message = if app.filter.is_empty() {
+            "Nothing here. Press a to add a task."
+        } else {
+            "No tasks match the search."
+        };
+        frame.render_widget(
+            Paragraph::new(Line::styled(format!(" {message}"), DIM)),
+            area,
+        );
+        return;
+    }
+    let width = area.width as usize;
+    let items: Vec<ListItem> = rows
+        .iter()
+        .map(|row| ListItem::new(row_line(app, row, width)))
+        .collect();
+    let list = List::new(items).highlight_style(
+        Style::new()
+            .bg(Color::Rgb(40, 44, 60))
+            .add_modifier(Modifier::BOLD),
+    );
+    let mut state = ListState::default().with_selected(Some(app.selected));
+    frame.render_stateful_widget(list, area, &mut state);
+}
+
+fn row_line<'a>(app: &'a App, row: &Row, width: usize) -> Line<'a> {
+    match row {
+        Row::Section {
+            key,
+            title,
+            count,
+            collapsed,
+        } => {
+            let arrow = if *collapsed { "▸" } else { "▾" };
+            let color = match key {
+                SectionKey::Overdue => Color::Red,
+                SectionKey::Today => Color::Yellow,
+                SectionKey::Completed => Color::DarkGray,
+                _ => ACCENT,
+            };
+            Line::from(vec![
+                Span::styled(format!(" {arrow} {title}"), Style::new().bold().fg(color)),
+                Span::styled(format!("  {count}"), DIM),
+            ])
+        }
+        Row::Task { id, depth } => {
+            let Some(task) = app.task(*id) else {
+                return Line::raw("");
+            };
+            let indent = "   ".repeat(1 + *depth as usize);
+            let (check, title_style) = if task.is_completed() {
+                (
+                    Span::styled("✓ ", Style::new().fg(Color::Green)),
+                    DIM.add_modifier(Modifier::CROSSED_OUT),
+                )
+            } else {
+                (Span::raw("○ "), Style::new())
+            };
+            let notes = if task.notes_md.trim().is_empty() {
+                ""
+            } else {
+                " ≡"
+            };
+
+            // Right side: project (in mixed views) and due date.
+            let mut right = Vec::new();
+            if app.is_global() {
+                right.push(Span::styled(
+                    format!(" {}", app.project_name(task.project_id)),
+                    DIM,
+                ));
+            }
+            if let (Some(due), false) = (task.due_date, task.is_completed()) {
+                let (text, style) = due_label(due, app.today);
+                right.push(Span::styled(format!("  {text}"), style));
+            }
+            right.push(Span::raw(" "));
+            let right_width: usize = right.iter().map(|s| s.content.width()).sum();
+
+            let left_width = indent.width() + 2;
+            let space = width.saturating_sub(left_width + right_width + notes.width());
+            let title = truncate(&task.title, space);
+            let pad = space.saturating_sub(title.width());
+
+            let mut spans = vec![
+                Span::raw(indent),
+                check,
+                Span::styled(title, title_style),
+                Span::styled(notes, DIM),
+                Span::raw(" ".repeat(pad)),
+            ];
+            spans.extend(right);
+            Line::from(spans)
+        }
+    }
+}
+
+fn due_label(due: NaiveDate, today: NaiveDate) -> (String, Style) {
+    if due < today {
+        (
+            due.format("%-d %b").to_string(),
+            Style::new().fg(Color::Red),
+        )
+    } else if due == today {
+        ("today".into(), Style::new().fg(Color::Yellow))
+    } else if Some(due) == today.checked_add_days(Days::new(1)) {
+        ("tomorrow".into(), Style::new())
+    } else if due < today.checked_add_days(Days::new(7)).unwrap_or(due) {
+        (due.format("%a").to_string(), Style::new())
+    } else {
+        (due.format("%-d %b").to_string(), DIM)
+    }
+}
+
+fn draw_detail(frame: &mut Frame, app: &App, area: Rect) {
+    let Some(task) = app.selected_task() else {
+        return;
+    };
+    let block = Block::new()
+        .borders(Borders::LEFT)
+        .border_style(DIM)
+        .title(Span::styled(format!(" {} ", short_id(&task.id)), DIM));
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+
+    let mut lines = vec![
+        Line::styled(task.title.clone(), Style::new().bold()),
+        Line::raw(""),
+        Line::from(vec![
+            Span::styled("project  ", DIM),
+            Span::raw(app.project_name(task.project_id).to_string()),
+        ]),
+    ];
+    if let Some(due) = task.due_date {
+        let (text, style) = due_label(due, app.today);
+        lines.push(Line::from(vec![
+            Span::styled("due      ", DIM),
+            Span::styled(format!("{due} ({text})"), style),
+        ]));
+    }
+    if let Some(done) = task.completed_at {
+        lines.push(Line::from(vec![
+            Span::styled("done     ", DIM),
+            Span::raw(done.format("%Y-%m-%d").to_string()),
+        ]));
+    }
+    let subtasks: Vec<_> = app
+        .tasks
+        .iter()
+        .filter(|t| t.parent_id == Some(task.id))
+        .collect();
+    if !subtasks.is_empty() {
+        lines.push(Line::raw(""));
+        for sub in subtasks {
+            let check = if sub.is_completed() { "✓" } else { "○" };
+            lines.push(Line::raw(format!("{check} {}", sub.title)));
+        }
+    }
+    lines.push(Line::raw(""));
+    if task.notes_md.trim().is_empty() {
+        lines.push(Line::styled("No notes. Press n to write some.", DIM));
+    } else {
+        lines.extend(task.notes_md.lines().map(|l| Line::raw(l.to_string())));
+    }
+    frame.render_widget(
+        Paragraph::new(lines).wrap(Wrap { trim: false }),
+        inner.inner(ratatui::layout::Margin::new(1, 0)),
+    );
+}
+
+fn draw_footer(frame: &mut Frame, app: &App, area: Rect) {
+    let line = match &app.mode {
+        Mode::Input(input) => {
+            let before: String = input.text.chars().take(input.cursor).collect();
+            let prompt = format!(" {}: ", input.prompt());
+            let x = area.x + (prompt.width() + before.width()) as u16;
+            frame.set_cursor_position((x.min(area.right().saturating_sub(1)), area.y));
+            Line::from(vec![
+                Span::styled(prompt, Style::new().fg(ACCENT)),
+                Span::raw(input.text.clone()),
+            ])
+        }
+        Mode::ConfirmDelete { title, .. } => Line::from(vec![
+            Span::styled(" Delete ", Style::new().fg(Color::Red)),
+            Span::styled(format!("“{title}”"), Style::new().bold()),
+            Span::styled(" and its subtasks? y/n", Style::new().fg(Color::Red)),
+        ]),
+        _ => match &app.status {
+            Some((message, true)) => {
+                Line::styled(format!(" {message}"), Style::new().fg(Color::Red))
+            }
+            Some((message, false)) => {
+                Line::styled(format!(" {message}"), Style::new().fg(Color::Green))
+            }
+            None => hints(area.width),
+        },
+    };
+    frame.render_widget(Paragraph::new(line), area);
+}
+
+fn hints(width: u16) -> Line<'static> {
+    let all = [
+        ("a", "add"),
+        ("x", "done"),
+        ("d", "due"),
+        ("e", "edit"),
+        ("n", "notes"),
+        ("⏎", "open"),
+        ("tab", "view"),
+        ("/", "search"),
+        ("?", "help"),
+        ("q", "quit"),
+    ];
+    let mut spans = Vec::new();
+    let mut used = 0;
+    for (key, what) in all {
+        let len = key.width() + what.width() + 3;
+        if used + len > width as usize {
+            break;
+        }
+        used += len;
+        spans.push(Span::styled(format!(" {key}"), Style::new().fg(ACCENT)));
+        spans.push(Span::styled(format!(" {what} "), DIM));
+    }
+    Line::from(spans)
+}
+
+fn draw_help(frame: &mut Frame, area: Rect) {
+    let keys = [
+        ("j k ↑ ↓", "move"),
+        ("g G", "top / bottom"),
+        ("tab ⇧tab", "next / prev view"),
+        ("1 2 3 4", "Today Upcoming All Inbox"),
+        ("0", "starting project"),
+        ("⏎", "open task / fold section"),
+        ("x space", "done / not done"),
+        ("a  A", "add task / subtask"),
+        ("e", "edit title"),
+        ("d", "due: today, fri, +3d…"),
+        ("n", "notes in $EDITOR"),
+        ("D", "delete"),
+        ("c", "show completed"),
+        ("/", "search (esc clears)"),
+        ("r", "reload"),
+        ("q", "quit"),
+    ];
+    let lines: Vec<Line> = keys
+        .iter()
+        .map(|(k, what)| {
+            Line::from(vec![
+                Span::styled(format!(" {k:<10}"), Style::new().fg(ACCENT)),
+                Span::raw(*what),
+            ])
+        })
+        .collect();
+    let height = (lines.len() as u16 + 2).min(area.height);
+    let width = 50.min(area.width);
+    let popup = Rect {
+        x: area.x + (area.width - width) / 2,
+        y: area.y + (area.height - height) / 2,
+        width,
+        height,
+    };
+    frame.render_widget(Clear, popup);
+    frame.render_widget(
+        Paragraph::new(lines).block(
+            Block::bordered()
+                .border_style(Style::new().fg(ACCENT))
+                .title(" keys · any key closes "),
+        ),
+        popup,
+    );
+}
+
+/// Cuts `text` to `width` columns, with an ellipsis if it does not fit.
+fn truncate(text: &str, width: usize) -> String {
+    if text.width() <= width {
+        return text.to_string();
+    }
+    let mut out = String::new();
+    let mut used = 0;
+    for c in text.chars() {
+        let w = unicode_width::UnicodeWidthChar::width(c).unwrap_or(0);
+        if used + w + 1 > width {
+            break;
+        }
+        out.push(c);
+        used += w;
+    }
+    if width > 0 {
+        out.push('…');
+    }
+    out
+}

@@ -89,11 +89,15 @@ pub struct NewTask {
 
 /// Partial update of a task. `None` leaves a field unchanged;
 /// for `due_date`, `Some(None)` clears the date.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+///
+/// Unchanged fields are left out of the JSON: for `due_date`, `null` means "clear".
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct TaskPatch {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes_md: Option<String>,
-    #[serde(default, with = "double_option")]
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "double_option")]
     pub due_date: Option<Option<NaiveDate>>,
 }
 
@@ -149,5 +153,29 @@ mod double_option {
         deserializer: D,
     ) -> Result<Option<Option<T>>, D::Error> {
         Option::<T>::deserialize(deserializer).map(Some)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn task_patch_only_sends_what_changes() {
+        let rename = TaskPatch {
+            title: Some("new".into()),
+            ..Default::default()
+        };
+        let json = serde_json::to_value(&rename).unwrap();
+        assert_eq!(json, serde_json::json!({ "title": "new" }));
+        assert_eq!(serde_json::from_value::<TaskPatch>(json).unwrap(), rename);
+
+        let clear = TaskPatch {
+            due_date: Some(None),
+            ..Default::default()
+        };
+        let json = serde_json::to_value(&clear).unwrap();
+        assert_eq!(json, serde_json::json!({ "due_date": null }));
+        assert_eq!(serde_json::from_value::<TaskPatch>(json).unwrap(), clear);
     }
 }

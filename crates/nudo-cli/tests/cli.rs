@@ -222,6 +222,15 @@ fn edit_subtasks_and_show() {
 
     let err = env.fails(&repo, &["edit", &id]);
     assert!(err.contains("nothing to change"), "{err}");
+
+    // Changing the title or the notes keeps the due date.
+    let dated = env.json(&repo, &["add", "dated", "--due", "2026-12-24"]);
+    let dated_id = short(&dated);
+    env.ok(&repo, &["edit", &dated_id, "--title", "renamed"]);
+    env.ok(&repo, &["edit", &dated_id, "--notes", "more"]);
+    let shown = env.json(&repo, &["show", &dated_id]);
+    assert_eq!(shown["task"]["title"], "renamed");
+    assert_eq!(shown["task"]["due_date"], "2026-12-24");
 }
 
 #[test]

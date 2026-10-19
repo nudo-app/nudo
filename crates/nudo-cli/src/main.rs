@@ -4,8 +4,10 @@ mod cloud;
 mod config;
 mod output;
 mod settings;
+mod tui;
 
 use std::collections::HashMap;
+use std::io::IsTerminal;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -106,6 +108,8 @@ enum Command {
     Export,
     /// Stop the local server (it starts again on the next command).
     Stop,
+    /// Open the terminal UI (the default when nudo runs in a terminal with no command).
+    Tui,
     /// Take a backup now and show where backups go.
     Backup {
         /// Only show the status, without taking a backup.
@@ -239,7 +243,11 @@ fn run(cli: Cli) -> Result<()> {
     };
 
     match cli.command {
-        // The TUI will live here; until then, list the current project (or everything).
+        // In a terminal, no command opens the TUI; otherwise (pipes, scripts, --json) list.
+        None if !cli.json && std::io::stdout().is_terminal() && std::io::stdin().is_terminal() => {
+            ctx.tui(&config)
+        }
+        Some(Command::Tui) => ctx.tui(&config),
         None => match ctx.ls(&LsArgs::default()) {
             Err(f) if f.code == "no_project" => ctx.ls(&LsArgs {
                 all: true,
@@ -435,6 +443,16 @@ impl Ctx {
         let mut body = serde_json::to_value(&identity).expect("identity serializes");
         body["machine"] = Value::String(nudo_core::machine_name());
         Ok((identity, body))
+    }
+
+    /// The TUI starts on the project of the current directory, if there is one.
+    fn tui(&self, config: &Config) -> Result<()> {
+        let home = match self.current_project() {
+            Ok(project) => Some(project.id),
+            Err(f) if f.code == "no_project" => None,
+            Err(f) => return Err(f),
+        };
+        tui::run(&self.client, config, home).map_err(|e| Failure::new("tui", e))
     }
 
     fn current_project(&self) -> Result<Project> {

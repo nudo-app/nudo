@@ -2,7 +2,7 @@
 
 Tasks anchored to each repo or directory. Manage them from AI agents (the `nudo` CLI), a terminal UI, a Superlist-style desktop app and, later, your phone. Everything talks to your own server over Tailscale, with configurable backups.
 
-> Early development: the core, the server and the CLI work, locally or against a server; backups are automatic and Docker is supported; the TUI is next. Plan (in Spanish): [docs/PLAN.md](docs/PLAN.md)
+> Early development: the core, the server and the CLI work, locally or against a server; backups are automatic, Docker is supported, and there is a terminal UI. Plan (in Spanish): [docs/PLAN.md](docs/PLAN.md)
 
 ## How it works
 
@@ -143,6 +143,23 @@ nudo backup                                      # back up the database now
 - `--inbox` adds a task to the inbox from anywhere.
 - `-C <dir>` runs as if started in another directory.
 - `--json` prints JSON (errors go to stderr as JSON too), for scripts and agents.
+
+## Terminal UI
+
+Run `nudo` with no arguments in a terminal (or `nudo tui`). It opens on the project of the current directory, or on Today outside any project, and updates live when tasks change elsewhere, for example when an agent adds one.
+
+```
+ nudo ▸ nudo                                              ● live  host:7878
+  Today              3 │ ▾ Overdue  1
+  Upcoming           2 │   ○ Fix something old                       15 Oct
+  All                6 │ ▾ Today  2
+  Inbox                │   ○ Write the Dockerfile                    today
+────────────────────── │   ○ Review the PR                           today
+▸ nudo               5 │       ○ check the changelog
+ a add  x done  d due  e edit  n notes  ⏎ open  tab view  / search  ? help
+```
+
+Below 60 columns the sidebar hides, so it fits a side panel in tmux or herdr next to your agent. Keys: `j`/`k` move, `x` done, `a`/`A` add a task or subtask, `e` title, `d` due date, `n` notes in `$EDITOR`, `⏎` details, `D` delete, `c` show completed, `/` search, `tab` or `1`–`4` switch views, `?` help, `q` quit. Piped or with `--json`, plain `nudo` lists tasks instead.
 
 ## AI agents
 
