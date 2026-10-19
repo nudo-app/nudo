@@ -1,0 +1,312 @@
+//! API tests: requests go straight to the router, no sockets involved.
+
+use std::time::Duration;
+
+use axum::Router;
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use http_body_util::BodyExt;
+use nudo_core::Store;
+use nudod::{AppState, router};
+use serde_json::{Value, json};
+use tower::ServiceExt;
+
+fn app(token: Option<&str>) -> Router {
+    router(AppState::new(
+        Store::open_in_memory().unwrap(),
+        token.map(String::from),
+    ))
+}
+
+async fn call(app: &Router, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
+    let mut req = Request::builder().method(method).uri(uri);
+    let body = match body {
+        Some(json) => {
+            req = req.header(header::CONTENT_TYPE, "application/json");
+            Body::from(json.to_string())
+        }
+        None => Body::empty(),
+    };
+    let res = app.clone().oneshot(req.body(body).unwrap()).await.unwrap();
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    let value = if bytes.is_empty() {
+        Value::Null
+    } else {
+        serde_json::from_slice(&bytes).unwrap()
+    };
+    (status, value)
+}
+
+async fn project(app: &Router) -> String {
+    let (status, project) = call(
+        app,
+        "POST",
+        "/projects/resolve",
+        Some(json!({
+            "key": "forgejo/xleon/foo",
+            "name": "foo",
+            "kind": "git",
+            "root": "/src/foo",
+            "machine": "laptop",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    project["id"].as_str().unwrap().to_string()
+}
+
+async fn add(app: &Router, project_id: &str, title: &str, due: Option<&str>) -> Value {
+    let (status, task) = call(
+        app,
+        "POST",
+        "/tasks",
+        Some(json!({ "project_id": project_id, "title": title, "due_date": due })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    task
+}
+
+#[tokio::test]
+async fn health_is_open() {
+    let (status, body) = call(&app(Some("secret")), "GET", "/health", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["status"], "ok");
+}
+
+#[tokio::test]
+async fn token_is_required_when_configured() {
+    let app = app(Some("secret"));
+    let (status, _) = call(&app, "GET", "/projects", None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let req = |token: &str| {
+        Request::get("/projects")
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .body(Body::empty())
+            .unwrap()
+    };
+    let wrong = app.clone().oneshot(req("nope")).await.unwrap();
+    assert_eq!(wrong.status(), StatusCode::UNAUTHORIZED);
+    let right = app.clone().oneshot(req("secret")).await.unwrap();
+    assert_eq!(right.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn resolve_is_stable_and_projects_are_listed() {
+    let app = app(None);
+    let first = project(&app).await;
+    assert_eq!(project(&app).await, first);
+
+    let (_, projects) = call(&app, "GET", "/projects", None).await;
+    assert_eq!(projects[0]["id"], first.as_str());
+    assert_eq!(projects[0]["open_tasks"], 0);
+}
+
+#[tokio::test]
+async fn task_lifecycle_with_short_ids() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    let task = add(&app, &project_id, "write the server", Some("2026-10-19")).await;
+    let id = task["id"].as_str().unwrap();
+    let short = &id[id.len() - 6..];
+
+    let (status, done) = call(&app, "POST", &format!("/tasks/{short}/complete"), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(done["completed_at"].is_string());
+
+    let (_, open) = call(&app, "GET", "/tasks", None).await;
+    assert_eq!(open.as_array().unwrap().len(), 0);
+    let (_, all) = call(&app, "GET", "/tasks?status=all", None).await;
+    assert_eq!(all.as_array().unwrap().len(), 1);
+
+    let (_, undone) = call(&app, "POST", &format!("/tasks/{short}/uncomplete"), None).await;
+    assert!(undone["completed_at"].is_null());
+
+    let (_, edited) = call(
+        &app,
+        "PATCH",
+        &format!("/tasks/{id}"),
+        Some(json!({ "title": "write nudod", "due_date": null })),
+    )
+    .await;
+    assert_eq!(edited["title"], "write nudod");
+    assert!(edited["due_date"].is_null());
+
+    let (status, _) = call(&app, "DELETE", &format!("/tasks/{short}"), None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) = call(&app, "POST", &format!("/tasks/{short}/complete"), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn filters_by_project_and_due_date() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    let (_, inbox) = call(&app, "GET", "/projects/inbox", None).await;
+    let inbox_id = inbox["id"].as_str().unwrap();
+
+    add(&app, &project_id, "late", Some("2026-10-10")).await;
+    add(&app, &project_id, "today", Some("2026-10-19")).await;
+    add(&app, inbox_id, "inbox today", Some("2026-10-19")).await;
+
+    let titles = |v: Value| -> Vec<String> {
+        v.as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["title"].as_str().unwrap().to_string())
+            .collect()
+    };
+
+    let (_, today) = call(&app, "GET", "/tasks?due=today&today=2026-10-19", None).await;
+    assert_eq!(titles(today).len(), 2);
+
+    let uri = format!("/tasks?project_id={project_id}&due=today&today=2026-10-19");
+    assert_eq!(titles(call(&app, "GET", &uri, None).await.1), ["today"]);
+
+    let (_, overdue) = call(&app, "GET", "/tasks?due=overdue&today=2026-10-19", None).await;
+    assert_eq!(titles(overdue), ["late"]);
+
+    let (status, err) = call(&app, "GET", "/tasks?due=today", None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(err["error"].is_string());
+}
+
+#[tokio::test]
+async fn errors_map_to_http_statuses() {
+    let app = app(None);
+    let project_id = project(&app).await;
+
+    let (status, _) = call(
+        &app,
+        "POST",
+        "/tasks",
+        Some(json!({ "project_id": project_id, "title": " " })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (status, _) = call(&app, "GET", "/tasks/abcdef12", None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+fn dir_identity(root: &str) -> Value {
+    json!({
+        "key": root,
+        "name": root.rsplit('/').next().unwrap(),
+        "kind": "dir",
+        "root": root,
+        "machine": "laptop",
+    })
+}
+
+#[tokio::test]
+async fn plain_directories_need_init_and_cannot_nest() {
+    let app = app(None);
+
+    let (status, err) = call(
+        &app,
+        "POST",
+        "/projects/resolve",
+        Some(dir_identity("/docs/notes")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(err["code"], "no_project");
+
+    let (status, init) = call(
+        &app,
+        "POST",
+        "/projects/init",
+        Some(dir_identity("/docs/notes")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let id = init["project"]["id"].clone();
+
+    let (_, sub) = call(
+        &app,
+        "POST",
+        "/projects/resolve",
+        Some(dir_identity("/docs/notes/2026")),
+    )
+    .await;
+    assert_eq!(sub["id"], id);
+
+    let (status, err) = call(
+        &app,
+        "POST",
+        "/projects/init",
+        Some(dir_identity("/docs/notes/2026")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(err["code"], "nested_project");
+
+    let (_, outer) = call(&app, "POST", "/projects/init", Some(dir_identity("/docs"))).await;
+    assert_eq!(outer["nested_paths"], json!(["/docs/notes"]));
+}
+
+#[tokio::test]
+async fn search_finds_tasks() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    add(&app, &project_id, "Revisar migración", None).await;
+
+    let (_, found) = call(&app, "GET", "/search?q=migracion", None).await;
+    assert_eq!(found.as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn events_stream_task_changes() {
+    let app = app(None);
+    let project_id = project(&app).await;
+
+    let res = app
+        .clone()
+        .oneshot(Request::get("/events").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let mut body = res.into_body();
+
+    add(&app, &project_id, "live", None).await;
+
+    let frame = tokio::time::timeout(Duration::from_secs(2), body.frame())
+        .await
+        .expect("an event within 2s")
+        .unwrap()
+        .unwrap();
+    let text = String::from_utf8(frame.into_data().unwrap().to_vec()).unwrap();
+    assert!(text.starts_with("event: task_created\n"), "{text}");
+    assert!(text.contains(r#""title":"live""#), "{text}");
+}
+
+#[tokio::test]
+async fn shutdown_ends_open_event_streams() {
+    let state = AppState::new(Store::open_in_memory().unwrap(), None);
+    let app = router(state.clone());
+
+    let res = app
+        .clone()
+        .oneshot(Request::get("/events").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let mut body = res.into_body();
+
+    let (status, _) = call(&app, "POST", "/shutdown", None).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+
+    // The stream finishes instead of staying open forever.
+    let end = tokio::time::timeout(Duration::from_secs(2), async {
+        while let Some(frame) = body.frame().await {
+            frame.unwrap();
+        }
+    })
+    .await;
+    assert!(end.is_ok(), "the event stream did not end");
+    tokio::time::timeout(Duration::from_secs(1), state.shutdown_requested())
+        .await
+        .expect("shutdown was requested");
+}

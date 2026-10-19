@@ -1,0 +1,139 @@
+//! Project resolution against real git repos in temporary directories.
+
+use std::path::Path;
+use std::process::Command;
+
+use nudo_core::model::ProjectKind;
+use nudo_core::project::{ProjectIdentity, resolve_with};
+use tempfile::TempDir;
+
+fn git(dir: &Path, args: &[&str]) {
+    let status = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["-c", "user.name=test", "-c", "user.email=test@example.com"])
+        .args(args)
+        .output()
+        .expect("git must be installed");
+    assert!(
+        status.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&status.stderr)
+    );
+}
+
+fn init_repo(dir: &Path, remote: Option<&str>) {
+    std::fs::create_dir_all(dir).unwrap();
+    git(dir, &["init", "-q", "-b", "main"]);
+    git(dir, &["commit", "-q", "--allow-empty", "-m", "init"]);
+    if let Some(url) = remote {
+        git(dir, &["remote", "add", "origin", url]);
+    }
+}
+
+/// Resolves without touching the user's real `~/.ssh/config`.
+fn resolve(dir: &Path) -> ProjectIdentity {
+    resolve_with(dir, |_| None).unwrap()
+}
+
+fn real(path: &Path) -> std::path::PathBuf {
+    path.canonicalize().unwrap()
+}
+
+#[test]
+fn repo_root_uses_the_normalized_remote() {
+    let tmp = TempDir::new().unwrap();
+    let repo = tmp.path().join("foo");
+    init_repo(&repo, Some("git@Forgejo:xleon/foo.git"));
+
+    let id = resolve(&repo);
+    assert_eq!(id.key, "forgejo/xleon/foo");
+    assert_eq!(id.name, "foo");
+    assert_eq!(id.kind, ProjectKind::Git);
+    assert_eq!(id.root, real(&repo));
+}
+
+#[test]
+fn subdirectory_resolves_to_the_repo_root() {
+    let tmp = TempDir::new().unwrap();
+    let repo = tmp.path().join("foo");
+    init_repo(&repo, Some("https://forgejo/xleon/foo.git"));
+    let sub = repo.join("src/deep");
+    std::fs::create_dir_all(&sub).unwrap();
+
+    assert_eq!(resolve(&sub), resolve(&repo));
+}
+
+#[test]
+fn worktree_resolves_to_the_main_repo() {
+    let tmp = TempDir::new().unwrap();
+    let repo = tmp.path().join("foo");
+    init_repo(&repo, Some("git@forgejo:xleon/foo.git"));
+    let worktree = tmp.path().join("foo-feature");
+    git(
+        &repo,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "feature",
+            worktree.to_str().unwrap(),
+        ],
+    );
+
+    let id = resolve(&worktree);
+    assert_eq!(id.root, real(&repo));
+    assert_eq!(id, resolve(&repo));
+}
+
+#[test]
+fn same_remote_in_another_clone_is_the_same_key() {
+    let tmp = TempDir::new().unwrap();
+    let a = tmp.path().join("a/foo");
+    let b = tmp.path().join("b/foo-copy");
+    init_repo(&a, Some("git@forgejo:xleon/foo.git"));
+    init_repo(&b, Some("https://forgejo/xleon/foo"));
+
+    assert_eq!(resolve(&a).key, resolve(&b).key);
+    assert_ne!(resolve(&a).root, resolve(&b).root);
+}
+
+#[test]
+fn ssh_aliases_are_mapped_to_the_real_host() {
+    let tmp = TempDir::new().unwrap();
+    let ssh = tmp.path().join("ssh");
+    let https = tmp.path().join("https");
+    init_repo(&ssh, Some("git@forgejo:xleon/foo.git"));
+    init_repo(&https, Some("https://git.example.com/xleon/foo.git"));
+
+    let alias = |host: &str| (host == "forgejo").then(|| "git.example.com".to_string());
+    let via_ssh = resolve_with(&ssh, alias).unwrap();
+    let via_https = resolve_with(&https, alias).unwrap();
+    assert_eq!(via_ssh.key, "git.example.com/xleon/foo");
+    assert_eq!(via_ssh.key, via_https.key);
+}
+
+#[test]
+fn repo_without_remote_uses_its_root_path() {
+    let tmp = TempDir::new().unwrap();
+    let repo = tmp.path().join("local-only");
+    init_repo(&repo, None);
+    std::fs::create_dir_all(repo.join("sub")).unwrap();
+
+    let id = resolve(&repo.join("sub"));
+    assert_eq!(id.kind, ProjectKind::Git);
+    assert_eq!(id.key, real(&repo).to_string_lossy());
+}
+
+#[test]
+fn plain_directory_uses_its_own_path() {
+    let tmp = TempDir::new().unwrap();
+    let dir = tmp.path().join("notes");
+    std::fs::create_dir_all(&dir).unwrap();
+
+    let id = resolve(&dir);
+    assert_eq!(id.kind, ProjectKind::Dir);
+    assert_eq!(id.name, "notes");
+    assert_eq!(id.key, real(&dir).to_string_lossy());
+}
