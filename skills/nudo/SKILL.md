@@ -1,6 +1,6 @@
 ---
 name: nudo
-description: Persistent task list of the current repo or directory, managed with the `nudo` CLI. Use when the user wants to add, list, complete, edit or delete their tasks or to-dos ("add a task: …", "what's pending here?", "mark … as done", «añade una tarea», «apunta que…», «¿qué tengo pendiente?», «márcala como hecha»), or asks about tasks due today or overdue. Not for your own in-session plan or todo list.
+description: "Persistent task list of the current repo or directory, managed with the `nudo` CLI. Use when the user wants to add, list, complete, edit or delete their tasks or to-dos («add a task: …», «what's pending here?», «mark … as done», «añade una tarea», «apunta que…», «¿qué tengo pendiente?», «márcala como hecha»), or asks about tasks due today or overdue. Not for your own in-session plan or todo list."
 ---
 
 # nudo
