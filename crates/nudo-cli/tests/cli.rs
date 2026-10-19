@@ -423,6 +423,13 @@ fn config_set_get_unset_keeps_comments() {
     std::fs::write(&config, "# my settings\nautostart = true\n").unwrap();
 
     ok(&["config", "set", "backup.dir", "~/Dropbox/nudo"]);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        // The file may hold the token: it stays private even if it was not before.
+        let mode = std::fs::metadata(&config).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+    }
     ok(&["config", "set", "backup.keep", "5"]);
     ok(&["config", "set", "autostart", "no"]);
     assert_eq!(

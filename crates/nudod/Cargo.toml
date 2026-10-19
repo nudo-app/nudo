@@ -19,6 +19,7 @@ tracing-subscriber = "0.3.23"
 uuid = { version = "1.28.0", features = ["serde"] }
 
 [dev-dependencies]
+axum = "0.8.9"
 http-body-util = "0.1.5"
 tempfile = "3.27.0"
 tower = { version = "0.5.3", features = ["util"] }

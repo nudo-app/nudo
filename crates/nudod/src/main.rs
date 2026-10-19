@@ -42,6 +42,11 @@ struct Args {
     #[arg(long, env = "NUDO_BACKUP_DAYS")]
     backup_days: Option<u32>,
 
+    /// Check that a server answers on the --listen address and exit with 0 (healthy) or
+    /// 1. Meant for container healthchecks.
+    #[arg(long)]
+    health_check: bool,
+
     /// Seconds without changes before a snapshot (`[backup] delay`). Default: 300.
     #[arg(long, env = "NUDO_BACKUP_DELAY", value_name = "SECONDS")]
     backup_delay: Option<u64>,
@@ -88,6 +93,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_ansi(std::io::stdout().is_terminal())
         .init();
     let args = Args::parse();
+    if args.health_check {
+        let mut addr = listen_addr(&args.listen)?;
+        // A server bound to every interface is reachable on loopback.
+        if addr.ip().is_unspecified() {
+            addr.set_ip(std::net::Ipv4Addr::LOCALHOST.into());
+        }
+        let healthy = nudod::probe(addr, Duration::from_secs(3));
+        std::process::exit(if healthy { 0 } else { 1 });
+    }
     let file = config::load()?;
 
     let addr = listen_addr(&args.listen)?;

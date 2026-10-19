@@ -388,3 +388,22 @@ async fn backups_follow_changes_and_shutdown() {
     let latest = &nudo_core::backup::list(tmp.path()).unwrap()[0];
     assert_eq!(nudo_core::backup::verify(&latest.path).unwrap(), 2);
 }
+
+#[tokio::test]
+async fn probe_reports_whether_the_server_answers() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let state = AppState::new(Store::open_in_memory().unwrap(), Some("secret".into()));
+    tokio::spawn(axum::serve(listener, router(state)).into_future());
+
+    // /health needs no token, so a server with one is still healthy.
+    let up = tokio::task::spawn_blocking(move || nudod::probe(addr, Duration::from_secs(2)));
+    assert!(up.await.unwrap());
+
+    let closed = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let down = tokio::task::spawn_blocking(move || nudod::probe(closed, Duration::from_secs(2)));
+    assert!(!down.await.unwrap());
+}

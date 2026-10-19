@@ -31,6 +31,9 @@ ENV HOME=/data \
     NUDO_BACKUP_DIR=/backups
 VOLUME ["/data", "/backups"]
 EXPOSE 7878
+# The image has no shell or curl: nudod checks itself.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD ["/nudod", "--health-check"]
 # nudod stops gracefully on SIGTERM and takes a last backup of unsaved changes.
 STOPSIGNAL SIGTERM
 ENTRYPOINT ["/nudod"]
