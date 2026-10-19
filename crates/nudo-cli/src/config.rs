@@ -1,6 +1,6 @@
 //! Where the server is and how to authenticate.
 //!
-//! Precedence: environment (`NUDO_SERVER`, `NUDO_TOKEN`) over the config file
+//! Precedence: environment (`NUDO_SERVER`, `NUDO_TOKEN`, `NUDO_AUTOSTART`) over the config file
 //! (`$NUDO_CONFIG`, else `$XDG_CONFIG_HOME/nudo/config.toml`, else `~/.config/nudo/config.toml`).
 
 use std::path::PathBuf;
@@ -14,12 +14,15 @@ pub const DEFAULT_SERVER: &str = "http://127.0.0.1:7878";
 struct File {
     server: Option<String>,
     token: Option<String>,
+    autostart: Option<bool>,
 }
 
 #[derive(Debug)]
 pub struct Config {
     pub server: String,
     pub token: Option<String>,
+    /// Start a local nudod when the server is on this machine and down (`NUDO_AUTOSTART=0` disables).
+    pub autostart: bool,
 }
 
 impl Config {
@@ -40,6 +43,10 @@ impl Config {
         Ok(Config {
             server: server.trim_end_matches('/').to_string(),
             token: env("NUDO_TOKEN").or(file.token),
+            autostart: match env("NUDO_AUTOSTART") {
+                Some(v) => !matches!(v.as_str(), "0" | "false" | "no"),
+                None => file.autostart.unwrap_or(true),
+            },
         })
     }
 }

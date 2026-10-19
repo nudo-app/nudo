@@ -1,3 +1,4 @@
+mod autostart;
 mod client;
 mod config;
 mod output;
@@ -196,8 +197,10 @@ fn run(cli: Cli) -> Result<()> {
         Some(dir) => dir,
         None => std::env::current_dir().map_err(|e| Failure::new("io", e.to_string()))?,
     };
+    let client = Client::new(&config);
+    autostart::ensure_server(&config, &client).map_err(|e| Failure::new("transport", e))?;
     let ctx = Ctx {
-        client: Client::new(&config),
+        client,
         json: cli.json,
         dir,
         today: Local::now().date_naive(),

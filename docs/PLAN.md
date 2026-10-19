@@ -97,3 +97,4 @@ Un *workspace* Cargo con un núcleo común:
   4. Prueba de restauración periódica integrada, con aviso si falla.
 - **Mis copias**: snapshots cada hora a kDrive, como el resto de copias del servidor host.
 - **TUI antes que Tauri** (fase 2). En una terminal, `nudo` sin argumentos abre la TUI; la app de escritorio se abre con `nudo app`.
+- **Modo local, sin servidor ni Docker:** `nudod` corre en la propia máquina. Si `nudo` no encuentra el servidor y la dirección es local, lo arranca él mismo en segundo plano y espera a que responda. Se mantiene un único proceso que escribe y el SSE sigue funcionando. Opcional: `nudod service install` (launchd/systemd) para tenerlo siempre encendido. Se descarta que el CLI escriba directamente en SQLite. `nudo` y `nudod` se distribuyen juntos.

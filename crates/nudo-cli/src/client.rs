@@ -59,6 +59,10 @@ impl Client {
         }
     }
 
+    pub fn health(&self) -> Result<()> {
+        self.get::<Value>("/health", &[]).map(|_| ())
+    }
+
     pub fn get<T: DeserializeOwned>(&self, path: &str, query: &[(&str, String)]) -> Result<T> {
         let mut req = self.agent.get(self.url(path));
         for (key, value) in query {

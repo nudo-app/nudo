@@ -1,7 +1,7 @@
 //! End to end: the real `nudo` binary against a real nudod on a free local port.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 
 use nudo_core::Store;
 use serde_json::Value;
@@ -56,6 +56,9 @@ impl Env {
             .env("NUDO_CONFIG", self.tmp.path().join("no-config.toml"))
             .env_remove("NUDO_TOKEN")
             .env("NO_COLOR", "1")
+            .env("NUDO_AUTOSTART", "0")
+            .env("XDG_DATA_HOME", self.tmp.path().join("data"))
+            .env("XDG_STATE_HOME", self.tmp.path().join("state"))
             .output()
             .unwrap()
     }
@@ -236,10 +239,105 @@ fn bad_input_and_unreachable_server_fail_cleanly() {
         .args(["ls", "--json"])
         .current_dir(&repo)
         .env("NUDO_SERVER", "http://127.0.0.1:9")
+        .env("NUDO_AUTOSTART", "0")
         .env("NUDO_CONFIG", env.tmp.path().join("no-config.toml"))
         .output()
         .unwrap();
     assert!(!out.status.success());
     let err: Value = serde_json::from_slice(&out.stderr).unwrap();
     assert_eq!(err["code"], "transport");
+}
+
+/// Kills an auto-started server when the test ends, pass or fail.
+struct KillOnDrop(u16);
+
+impl Drop for KillOnDrop {
+    fn drop(&mut self) {
+        let _ = Command::new("pkill")
+            .args(["-f", &format!("nudod --listen 127.0.0.1:{}", self.0)])
+            .status();
+    }
+}
+
+fn free_port() -> u16 {
+    std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
+}
+
+#[test]
+fn local_server_is_started_on_demand() {
+    // The nudod binary is not built for this crate's tests by default.
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    let built = Command::new(cargo)
+        .args(["build", "-q", "-p", "nudod"])
+        .status()
+        .unwrap();
+    assert!(built.success());
+    let nudod = Path::new(env!("CARGO_BIN_EXE_nudo")).with_file_name("nudod");
+
+    let tmp = TempDir::new().unwrap();
+    let repo = tmp.path().join("foo");
+    std::fs::create_dir_all(&repo).unwrap();
+    git(&repo, &["init", "-q", "-b", "main"]);
+    git(
+        &repo,
+        &[
+            "remote",
+            "add",
+            "origin",
+            "https://forgejo.example.com/xleon/foo.git",
+        ],
+    );
+
+    let port = free_port();
+    let _server = KillOnDrop(port);
+    let nudo = |args: &[&str]| {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_nudo"));
+        cmd.arg("-C")
+            .arg(&repo)
+            .args(args)
+            .env("NUDO_SERVER", format!("http://127.0.0.1:{port}"))
+            .env("NUDO_CONFIG", tmp.path().join("no-config.toml"))
+            .env("NUDO_NUDOD", &nudod)
+            .env("XDG_DATA_HOME", tmp.path().join("data"))
+            .env("XDG_STATE_HOME", tmp.path().join("state"))
+            .env_remove("NUDO_TOKEN")
+            .env_remove("NUDO_AUTOSTART");
+        cmd
+    };
+
+    // Several commands at once with no server: one start wins, the rest connect to it.
+    let racers: Vec<_> = (0..4)
+        .map(|i| {
+            nudo(&["add", &format!("task {i}")])
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap()
+        })
+        .collect();
+    for racer in racers {
+        let out = racer.wait_with_output().unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
+    let out = nudo(&["ls", "--json"]).output().unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let tasks: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(tasks.as_array().unwrap().len(), 4);
+
+    assert!(tmp.path().join("data/nudo/nudo.db").exists());
+    let log = std::fs::read_to_string(tmp.path().join("state/nudo/nudod.log")).unwrap();
+    assert!(log.contains("nudod listening on 127.0.0.1"), "{log}");
 }

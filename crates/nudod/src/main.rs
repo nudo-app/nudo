@@ -1,3 +1,4 @@
+use std::io::IsTerminal;
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 use std::process::Command;
@@ -27,10 +28,19 @@ struct Args {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    tracing_subscriber::fmt().init();
+    // No color codes when logging to a file (e.g. when auto-started by `nudo`).
+    tracing_subscriber::fmt()
+        .with_ansi(std::io::stdout().is_terminal())
+        .init();
     let args = Args::parse();
 
     let addr = listen_addr(&args.listen)?;
+    // Bind before touching the database: if two servers start at once (e.g. two `nudo`
+    // commands auto-starting one), the loser fails here and never opens the file.
+    let listener = tokio::net::TcpListener::bind(addr)
+        .await
+        .map_err(|e| format!("cannot listen on {addr}: {e}"))?;
+
     let db = match args.db {
         Some(db) => db,
         None => default_db_path()?,
@@ -49,7 +59,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
     }
 
-    let listener = tokio::net::TcpListener::bind(addr).await?;
     tracing::info!("nudod listening on {addr}, database {}", db.display());
     axum::serve(listener, router(state))
         .with_graceful_shutdown(shutdown_signal())

@@ -2,7 +2,7 @@
 
 Tasks anchored to each repo or directory. Manage them from AI agents (the `nudo` CLI), a terminal UI, a Superlist-style desktop app and, later, your phone. Everything talks to your own server over Tailscale, with configurable backups.
 
-> Early development: the core, the server and the CLI work; the TUI, Docker images and backups are next. Plan (in Spanish): [docs/PLAN.md](docs/PLAN.md)
+> Early development: the core, the server and the CLI work, locally or against a server; the TUI, Docker images and backups are next. Plan (in Spanish): [docs/PLAN.md](docs/PLAN.md)
 
 ## How it works
 
@@ -24,6 +24,12 @@ Then, from the repo:
 cargo build --release     # binaries end up in target/release/{nudod,nudo}
 cargo test                # run the test suite
 ```
+
+## Local mode (one machine, no server)
+
+Install both binaries side by side and just use `nudo`. When the configured server is on this machine (the default, `http://127.0.0.1:7878`) and is not running, `nudo` starts `nudod` in the background and waits for it. The database lives in `~/.local/share/nudo/nudo.db` and the server log in `~/.local/state/nudo/nudod.log` (both follow `XDG_DATA_HOME` / `XDG_STATE_HOME`).
+
+To turn this off, set `NUDO_AUTOSTART=0` or `autostart = false` in the config file. Moving to a server later is a matter of copying `nudo.db` there and pointing `NUDO_SERVER` at it.
 
 ## Run the server
 
@@ -51,6 +57,7 @@ Point `nudo` at your server, either with environment variables or in `~/.config/
 ```toml
 server = "http://my-server.tailnet.ts.net:7878"   # env: NUDO_SERVER (default http://127.0.0.1:7878)
 token = "secret"                                  # env: NUDO_TOKEN
+autostart = true                                  # env: NUDO_AUTOSTART (local servers only)
 ```
 
 Then, from anywhere inside a repo:
