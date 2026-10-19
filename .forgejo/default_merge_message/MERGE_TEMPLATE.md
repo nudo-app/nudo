@@ -1,1 +1,3 @@
-Merge pull request '${PullRequestTitle}' (#${PullRequestIndex}) from ${HeadBranch} into ${BaseBranch}
+${PullRequestTitle} (#${PullRequestIndex})
+
+${PullRequestDescription}
