@@ -48,6 +48,14 @@ pub struct ProjectSummary {
     pub open_tasks: u64,
 }
 
+/// Result of initializing a directory as a project.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct InitOutcome {
+    pub project: Project,
+    /// Paths of existing projects inside the new one (they keep their own tasks).
+    pub nested_paths: Vec<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Task {
     pub id: Uuid,

@@ -11,7 +11,9 @@ use axum::response::sse::{self, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use nudo_core::model::{NewTask, Project, ProjectSummary, Task, TaskFilter, TaskPatch};
+use nudo_core::model::{
+    InitOutcome, NewTask, Project, ProjectSummary, Task, TaskFilter, TaskPatch,
+};
 use nudo_core::project::ProjectIdentity;
 use nudo_core::{Error, Store};
 use serde::{Deserialize, Serialize};
@@ -87,6 +89,7 @@ pub fn router(state: AppState) -> Router {
     let api = Router::new()
         .route("/projects", get(list_projects))
         .route("/projects/resolve", post(resolve_project))
+        .route("/projects/init", post(init_project))
         .route("/projects/inbox", get(inbox))
         .route("/projects/{id}/paths", post(link_path))
         .route("/tasks", get(list_tasks).post(add_task))
@@ -121,22 +124,27 @@ impl From<Error> for ApiError {
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        let (status, message) = match self {
-            ApiError::Unauthorized => (StatusCode::UNAUTHORIZED, "missing or invalid token".into()),
+        let (status, code, message) = match self {
+            ApiError::Unauthorized => (
+                StatusCode::UNAUTHORIZED,
+                "unauthorized",
+                "missing or invalid token".into(),
+            ),
             ApiError::Core(err) => {
                 let status = match &err {
-                    Error::NotFound(_) => StatusCode::NOT_FOUND,
-                    Error::Ambiguous(_) => StatusCode::CONFLICT,
+                    Error::NotFound(_) | Error::NoProject(_) => StatusCode::NOT_FOUND,
+                    Error::Ambiguous(_) | Error::NestedProject { .. } => StatusCode::CONFLICT,
                     Error::Invalid(_) => StatusCode::BAD_REQUEST,
                     Error::Db(_) | Error::Migration(_) | Error::Io(_) => {
                         tracing::error!("{err}");
                         StatusCode::INTERNAL_SERVER_ERROR
                     }
                 };
-                (status, err.to_string())
+                (status, err.code(), err.to_string())
             }
         };
-        (status, Json(serde_json::json!({ "error": message }))).into_response()
+        let body = serde_json::json!({ "error": message, "code": code });
+        (status, Json(body)).into_response()
     }
 }
 
@@ -186,16 +194,26 @@ struct ResolveRequest {
     machine: String,
 }
 
-/// Finds or creates the project for an identity resolved by a client.
+/// Project for an identity resolved by a client. Git repos are created on demand;
+/// plain directories must have been initialized (404 `no_project` otherwise).
 async fn resolve_project(
     State(state): State<AppState>,
     Json(req): Json<ResolveRequest>,
 ) -> ApiResult<Json<Project>> {
-    let project = state.store().ensure_project(&req.identity, &req.machine)?;
-    state.emit(Event::ProjectUpdated {
-        project: project.clone(),
-    });
+    let project = state.store().resolve_project(&req.identity, &req.machine)?;
     Ok(Json(project))
+}
+
+/// Turns a directory into a project (409 `nested_project` if one exists above it).
+async fn init_project(
+    State(state): State<AppState>,
+    Json(req): Json<ResolveRequest>,
+) -> ApiResult<Json<InitOutcome>> {
+    let outcome = state.store().init_project(&req.identity, &req.machine)?;
+    state.emit(Event::ProjectUpdated {
+        project: outcome.project.clone(),
+    });
+    Ok(Json(outcome))
 }
 
 async fn inbox(State(state): State<AppState>) -> ApiResult<Json<Project>> {

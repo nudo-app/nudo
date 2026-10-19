@@ -191,6 +191,63 @@ async fn errors_map_to_http_statuses() {
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
+fn dir_identity(root: &str) -> Value {
+    json!({
+        "key": root,
+        "name": root.rsplit('/').next().unwrap(),
+        "kind": "dir",
+        "root": root,
+        "machine": "laptop",
+    })
+}
+
+#[tokio::test]
+async fn plain_directories_need_init_and_cannot_nest() {
+    let app = app(None);
+
+    let (status, err) = call(
+        &app,
+        "POST",
+        "/projects/resolve",
+        Some(dir_identity("/docs/notes")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(err["code"], "no_project");
+
+    let (status, init) = call(
+        &app,
+        "POST",
+        "/projects/init",
+        Some(dir_identity("/docs/notes")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let id = init["project"]["id"].clone();
+
+    let (_, sub) = call(
+        &app,
+        "POST",
+        "/projects/resolve",
+        Some(dir_identity("/docs/notes/2026")),
+    )
+    .await;
+    assert_eq!(sub["id"], id);
+
+    let (status, err) = call(
+        &app,
+        "POST",
+        "/projects/init",
+        Some(dir_identity("/docs/notes/2026")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(err["code"], "nested_project");
+
+    let (_, outer) = call(&app, "POST", "/projects/init", Some(dir_identity("/docs"))).await;
+    assert_eq!(outer["nested_paths"], json!(["/docs/notes"]));
+}
+
 #[tokio::test]
 async fn search_finds_tasks() {
     let app = app(None);

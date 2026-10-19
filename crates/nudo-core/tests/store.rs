@@ -20,10 +20,19 @@ fn identity(key: &str, root: &str) -> ProjectIdentity {
     }
 }
 
+fn dir(root: &str) -> ProjectIdentity {
+    ProjectIdentity {
+        key: root.into(),
+        name: root.rsplit('/').next().unwrap().into(),
+        kind: ProjectKind::Dir,
+        root: PathBuf::from(root),
+    }
+}
+
 fn store_with_project() -> (Store, Project) {
     let mut store = Store::open_in_memory().unwrap();
     let project = store
-        .ensure_project(&identity("forgejo/xleon/foo", "/src/foo"), MACHINE)
+        .resolve_project(&identity("forgejo/xleon/foo", "/src/foo"), MACHINE)
         .unwrap();
     (store, project)
 }
@@ -45,10 +54,10 @@ fn titles(tasks: &[nudo_core::model::Task]) -> Vec<&str> {
 }
 
 #[test]
-fn ensure_project_is_idempotent() {
+fn resolve_project_is_idempotent() {
     let (mut store, project) = store_with_project();
     let again = store
-        .ensure_project(&identity("forgejo/xleon/foo", "/src/foo"), MACHINE)
+        .resolve_project(&identity("forgejo/xleon/foo", "/src/foo"), MACHINE)
         .unwrap();
     assert_eq!(project.id, again.id);
     assert_eq!(store.list_projects().unwrap().len(), 1);
@@ -58,10 +67,10 @@ fn ensure_project_is_idempotent() {
 fn same_key_at_another_path_or_machine_is_the_same_project() {
     let (mut store, project) = store_with_project();
     let moved = store
-        .ensure_project(&identity("forgejo/xleon/foo", "/elsewhere/foo"), MACHINE)
+        .resolve_project(&identity("forgejo/xleon/foo", "/elsewhere/foo"), MACHINE)
         .unwrap();
     let other_machine = store
-        .ensure_project(&identity("forgejo/xleon/foo", "/home/x/foo"), "server")
+        .resolve_project(&identity("forgejo/xleon/foo", "/home/x/foo"), "server")
         .unwrap();
     assert_eq!(moved.id, project.id);
     assert_eq!(other_machine.id, project.id);
@@ -71,14 +80,14 @@ fn same_key_at_another_path_or_machine_is_the_same_project() {
 fn moved_repo_without_remote_keeps_its_project_once_linked() {
     let mut store = Store::open_in_memory().unwrap();
     let old = store
-        .ensure_project(&identity("/old/place/notes", "/old/place/notes"), MACHINE)
+        .resolve_project(&identity("/old/place/notes", "/old/place/notes"), MACHINE)
         .unwrap();
 
     store
         .link_path(old.id, MACHINE, "/new/place/notes")
         .unwrap();
     let new = store
-        .ensure_project(&identity("/new/place/notes", "/new/place/notes"), MACHINE)
+        .resolve_project(&identity("/new/place/notes", "/new/place/notes"), MACHINE)
         .unwrap();
 
     assert_eq!(new.id, old.id);
@@ -89,13 +98,112 @@ fn moved_repo_without_remote_keeps_its_project_once_linked() {
 fn directory_that_gains_a_remote_keeps_its_project() {
     let mut store = Store::open_in_memory().unwrap();
     let before = store
-        .ensure_project(&identity("/src/bar", "/src/bar"), MACHINE)
-        .unwrap();
+        .init_project(&dir("/src/bar"), MACHINE)
+        .unwrap()
+        .project;
     let after = store
-        .ensure_project(&identity("forgejo/xleon/bar", "/src/bar"), MACHINE)
+        .resolve_project(&identity("forgejo/xleon/bar", "/src/bar"), MACHINE)
         .unwrap();
     assert_eq!(after.id, before.id);
     assert_eq!(after.key, "forgejo/xleon/bar");
+    assert_eq!(after.kind, ProjectKind::Git);
+}
+
+#[test]
+fn plain_directories_need_init() {
+    let mut store = Store::open_in_memory().unwrap();
+    let err = store
+        .resolve_project(&dir("/docs/notes"), MACHINE)
+        .unwrap_err();
+    assert!(matches!(err, Error::NoProject(_)));
+
+    let outcome = store.init_project(&dir("/docs/notes"), MACHINE).unwrap();
+    assert!(outcome.nested_paths.is_empty());
+    let again = store.init_project(&dir("/docs/notes"), MACHINE).unwrap();
+    assert_eq!(again.project.id, outcome.project.id);
+    assert_eq!(
+        store
+            .resolve_project(&dir("/docs/notes"), MACHINE)
+            .unwrap()
+            .id,
+        outcome.project.id
+    );
+}
+
+#[test]
+fn subdirectories_belong_to_the_nearest_project_above() {
+    let mut store = Store::open_in_memory().unwrap();
+    let notes = store
+        .init_project(&dir("/docs/notes"), MACHINE)
+        .unwrap()
+        .project;
+
+    let deep = store
+        .resolve_project(&dir("/docs/notes/2026/oct"), MACHINE)
+        .unwrap();
+    assert_eq!(deep.id, notes.id);
+    // Siblings with a common prefix are not inside it.
+    assert!(
+        store
+            .resolve_project(&dir("/docs/notes-old"), MACHINE)
+            .is_err()
+    );
+    // Paths are per machine.
+    assert!(
+        store
+            .resolve_project(&dir("/docs/notes/2026"), "server")
+            .is_err()
+    );
+}
+
+#[test]
+fn init_refuses_to_nest_inside_a_project() {
+    let mut store = Store::open_in_memory().unwrap();
+    store.init_project(&dir("/docs/notes"), MACHINE).unwrap();
+
+    let err = store
+        .init_project(&dir("/docs/notes/2026"), MACHINE)
+        .unwrap_err();
+    match err {
+        Error::NestedProject { ancestor, name, .. } => {
+            assert_eq!(ancestor, "/docs/notes");
+            assert_eq!(name, "notes");
+        }
+        other => panic!("unexpected error: {other}"),
+    }
+}
+
+#[test]
+fn init_above_existing_projects_reports_them() {
+    let mut store = Store::open_in_memory().unwrap();
+    let notes = store
+        .init_project(&dir("/docs/notes"), MACHINE)
+        .unwrap()
+        .project;
+    store
+        .resolve_project(&identity("forgejo/xleon/site", "/docs/site"), MACHINE)
+        .unwrap();
+
+    let docs = store.init_project(&dir("/docs"), MACHINE).unwrap();
+    assert_eq!(docs.nested_paths, ["/docs/notes", "/docs/site"]);
+
+    // The nearest project wins: notes keeps its own subdirectories.
+    let inner = store
+        .resolve_project(&dir("/docs/notes/2026"), MACHINE)
+        .unwrap();
+    assert_eq!(inner.id, notes.id);
+    let outer = store.resolve_project(&dir("/docs/misc"), MACHINE).unwrap();
+    assert_eq!(outer.id, docs.project.id);
+}
+
+#[test]
+fn git_repos_inside_a_directory_project_are_their_own_project() {
+    let mut store = Store::open_in_memory().unwrap();
+    let docs = store.init_project(&dir("/docs"), MACHINE).unwrap().project;
+    let repo = store
+        .resolve_project(&identity("forgejo/xleon/site", "/docs/site"), MACHINE)
+        .unwrap();
+    assert_ne!(repo.id, docs.id);
 }
 
 #[test]

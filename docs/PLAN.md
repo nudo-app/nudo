@@ -35,6 +35,7 @@ Extra: `nudo export --json` para tener un volcado legible y versionable cuando q
 - **Clave estable**: la URL del remoto `origin`, normalizada (`git@forgejo:xleon/foo.git` → `forgejo/xleon/foo`). Así el mismo repo clonado en otra ruta u otra máquina es el mismo proyecto. Repo sin remoto o directorio normal: se usa la ruta absoluta.
 - Tabla `project_paths` con alias: si mueves el repo, la ruta nueva se asocia al proyecto existente.
 - Bandeja **Inbox** para tareas sin proyecto, por ejemplo las creadas desde el móvil.
+- **Directorios sin git** (decidido el 2026-10-19): solo son proyecto tras `nudo init`, para no crear proyectos por accidente. Desde un subdirectorio se sube al proyecto más cercano, como hace git con `.git`. **No se pueden anidar**: `nudo init` falla si un directorio superior ya es proyecto. Si hay proyectos *por debajo*, se permite con aviso, y cada uno conserva sus tareas. Un repo git dentro de un directorio-proyecto sigue siendo su propio proyecto. Fuera de cualquier proyecto, `nudo add` falla y propone `nudo init` o `--inbox`.
 
 ## 4. Modelo de datos (borrador)
 ```

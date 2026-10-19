@@ -7,8 +7,8 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use uuid::Uuid;
 
 use crate::model::{
-    DueFilter, NewTask, Project, ProjectKind, ProjectSummary, StatusFilter, Task, TaskFilter,
-    TaskPatch,
+    DueFilter, InitOutcome, NewTask, Project, ProjectKind, ProjectSummary, StatusFilter, Task,
+    TaskFilter, TaskPatch,
 };
 use crate::project::ProjectIdentity;
 use crate::{Error, Result};
@@ -49,16 +49,29 @@ impl Store {
 
     // ---- Projects ----
 
-    /// Returns the project for `identity` on `machine`, creating it if needed.
+    /// Returns the project that `identity` belongs to on `machine`.
     ///
-    /// Lookup order:
-    /// 1. By key: the same repo at another path or on another machine is the same project.
-    /// 2. By known path: if the key changed (a directory that now has a remote, or a
-    ///    remote-less repo that was moved and linked with [`Store::link_path`]), update it.
-    /// 3. Otherwise, create it.
+    /// - A git repo is a project automatically: it is found by key (the same repo at another
+    ///   path or on another machine is the same project), then by known path (the key changed:
+    ///   a directory that gained a remote, or a remote-less repo moved and linked with
+    ///   [`Store::link_path`]), and created otherwise.
+    /// - A plain directory belongs to the nearest project at or above it on this machine.
+    ///   It is never created here: that takes an explicit [`Store::init_project`].
     ///
-    /// In every case the path is recorded as an alias of the project.
-    pub fn ensure_project(&mut self, identity: &ProjectIdentity, machine: &str) -> Result<Project> {
+    /// The resolved path is recorded as an alias of the project.
+    pub fn resolve_project(
+        &mut self,
+        identity: &ProjectIdentity,
+        machine: &str,
+    ) -> Result<Project> {
+        if identity.kind != ProjectKind::Git {
+            let path = identity.root.to_string_lossy();
+            return match nearest_project_path(&self.conn, machine, &identity.root)? {
+                Some((id, _)) => self.project(id),
+                None => Err(Error::NoProject(path.into_owned())),
+            };
+        }
+
         let path = identity.root.to_string_lossy();
         let now = Utc::now();
         let tx = self.conn.transaction()?;
@@ -66,52 +79,101 @@ impl Store {
         let by_key = query_project(&tx, "WHERE key = ?1", params![identity.key])?;
         let project = match by_key {
             Some(project) => project,
-            None => {
-                let by_path: Option<Uuid> = tx
-                    .query_row(
-                        "SELECT project_id FROM project_paths WHERE machine = ?1 AND path = ?2",
-                        params![machine, path],
-                        |r| uuid_at(r, 0),
-                    )
-                    .optional()?;
-                match by_path {
-                    Some(id) => {
-                        tx.execute(
-                            "UPDATE projects SET key = ?2, name = ?3, kind = ?4, updated_at = ?5
-                             WHERE id = ?1",
-                            params![
-                                id.to_string(),
-                                identity.key,
-                                identity.name,
-                                identity.kind.as_str(),
-                                now
-                            ],
-                        )?;
-                        get_project_in(&tx, id)?
-                    }
-                    None => insert_project(&tx, &identity.key, &identity.name, identity.kind, now)?,
+            None => match project_at_path(&tx, machine, &path)? {
+                Some(id) => {
+                    tx.execute(
+                        "UPDATE projects SET key = ?2, name = ?3, kind = ?4, updated_at = ?5
+                         WHERE id = ?1",
+                        params![
+                            id.to_string(),
+                            identity.key,
+                            identity.name,
+                            identity.kind.as_str(),
+                            now
+                        ],
+                    )?;
+                    get_project_in(&tx, id)?
                 }
+                None => insert_project(&tx, &identity.key, &identity.name, identity.kind, now)?,
+            },
+        };
+
+        upsert_path(&tx, machine, &path, project.id)?;
+        tx.commit()?;
+        Ok(project)
+    }
+
+    /// Turns a directory into a project (`nudo init`). Idempotent.
+    ///
+    /// Projects cannot be nested: fails if a directory above is already a project.
+    /// Projects *below* are allowed and keep their tasks; they are reported in
+    /// [`InitOutcome::nested_paths`] so the caller can warn about them.
+    /// A git repo needs no init; for one, this is the same as [`Store::resolve_project`].
+    pub fn init_project(
+        &mut self,
+        identity: &ProjectIdentity,
+        machine: &str,
+    ) -> Result<InitOutcome> {
+        if identity.kind == ProjectKind::Git {
+            let project = self.resolve_project(identity, machine)?;
+            return Ok(InitOutcome {
+                project,
+                nested_paths: Vec::new(),
+            });
+        }
+
+        let root = &identity.root;
+        let path = root.to_string_lossy();
+        let tx = self.conn.transaction()?;
+
+        let project = match nearest_project_path(&tx, machine, root)? {
+            Some((id, found)) if found == path => get_project_in(&tx, id)?,
+            Some((id, ancestor)) => {
+                let name = get_project_in(&tx, id)?.name;
+                return Err(Error::NestedProject {
+                    path: path.into_owned(),
+                    ancestor,
+                    name,
+                });
+            }
+            None => {
+                let project = insert_project(
+                    &tx,
+                    &identity.key,
+                    &identity.name,
+                    identity.kind,
+                    Utc::now(),
+                )?;
+                upsert_path(&tx, machine, &path, project.id)?;
+                project
             }
         };
 
-        tx.execute(
-            "INSERT INTO project_paths (machine, path, project_id) VALUES (?1, ?2, ?3)
-             ON CONFLICT (machine, path) DO UPDATE SET project_id = excluded.project_id",
-            params![machine, path, project.id.to_string()],
-        )?;
+        let prefix = if path.ends_with('/') {
+            path.to_string()
+        } else {
+            format!("{path}/")
+        };
+        let nested_paths = tx
+            .prepare(
+                "SELECT path FROM project_paths
+                 WHERE machine = ?1 AND substr(path, 1, length(?2)) = ?2
+                 ORDER BY path",
+            )?
+            .query_map(params![machine, prefix], |r| r.get(0))?
+            .collect::<rusqlite::Result<Vec<String>>>()?;
+
         tx.commit()?;
-        Ok(project)
+        Ok(InitOutcome {
+            project,
+            nested_paths,
+        })
     }
 
     /// Links a path to an existing project (e.g. after moving a repo without a remote).
     pub fn link_path(&mut self, project_id: Uuid, machine: &str, path: &str) -> Result<()> {
         self.project(project_id)?;
-        self.conn.execute(
-            "INSERT INTO project_paths (machine, path, project_id) VALUES (?1, ?2, ?3)
-             ON CONFLICT (machine, path) DO UPDATE SET project_id = excluded.project_id",
-            params![machine, path, project_id.to_string()],
-        )?;
-        Ok(())
+        upsert_path(&self.conn, machine, path, project_id)
     }
 
     /// The inbox, for tasks without a project. Created on first use.
@@ -358,6 +420,40 @@ impl Store {
         }
         Ok(task)
     }
+}
+
+fn upsert_path(conn: &Connection, machine: &str, path: &str, project_id: Uuid) -> Result<()> {
+    conn.execute(
+        "INSERT INTO project_paths (machine, path, project_id) VALUES (?1, ?2, ?3)
+         ON CONFLICT (machine, path) DO UPDATE SET project_id = excluded.project_id",
+        params![machine, path, project_id.to_string()],
+    )?;
+    Ok(())
+}
+
+fn project_at_path(conn: &Connection, machine: &str, path: &str) -> Result<Option<Uuid>> {
+    Ok(conn
+        .query_row(
+            "SELECT project_id FROM project_paths WHERE machine = ?1 AND path = ?2",
+            params![machine, path],
+            |r| uuid_at(r, 0),
+        )
+        .optional()?)
+}
+
+/// The project registered at `path` or the closest directory above it, with that path.
+fn nearest_project_path(
+    conn: &Connection,
+    machine: &str,
+    path: &Path,
+) -> Result<Option<(Uuid, String)>> {
+    for candidate in path.ancestors() {
+        let candidate = candidate.to_string_lossy();
+        if let Some(id) = project_at_path(conn, machine, &candidate)? {
+            return Ok(Some((id, candidate.into_owned())));
+        }
+    }
+    Ok(None)
 }
 
 fn insert_project(

@@ -10,9 +10,10 @@ use nudod::{AppState, router};
 #[derive(Parser)]
 #[command(version)]
 struct Args {
-    /// SQLite database file (created if missing).
-    #[arg(long, env = "NUDO_DB", default_value = "nudo.db")]
-    db: PathBuf,
+    /// SQLite database file, created if missing.
+    /// Default: `$XDG_DATA_HOME/nudo/nudo.db` (usually `~/.local/share/nudo/nudo.db`).
+    #[arg(long, env = "NUDO_DB")]
+    db: Option<PathBuf>,
 
     /// Address to listen on. Use `tailscale:<port>` to bind only to this machine's
     /// Tailscale IPv4 address.
@@ -30,7 +31,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = Args::parse();
 
     let addr = listen_addr(&args.listen)?;
-    let store = Store::open(&args.db)?;
+    let db = match args.db {
+        Some(db) => db,
+        None => default_db_path()?,
+    };
+    if let Some(dir) = db.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::create_dir_all(dir)?;
+    }
+    let store = Store::open(&db)?;
+    // Log the absolute path so it is always clear which database is in use.
+    let db = db.canonicalize()?;
     let state = AppState::new(store, args.token.clone());
 
     if args.token.is_none() && !addr.ip().is_loopback() {
@@ -40,11 +50,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let listener = tokio::net::TcpListener::bind(addr).await?;
-    tracing::info!("nudod listening on {addr}, database {}", args.db.display());
+    tracing::info!("nudod listening on {addr}, database {}", db.display());
     axum::serve(listener, router(state))
         .with_graceful_shutdown(shutdown_signal())
         .await?;
     Ok(())
+}
+
+fn default_db_path() -> Result<PathBuf, Box<dyn std::error::Error>> {
+    let data = match std::env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()) {
+        Some(dir) => PathBuf::from(dir),
+        None => {
+            let home = std::env::var_os("HOME").ok_or("HOME is not set; pass --db")?;
+            PathBuf::from(home).join(".local/share")
+        }
+    };
+    Ok(data.join("nudo/nudo.db"))
 }
 
 fn listen_addr(listen: &str) -> Result<SocketAddr, Box<dyn std::error::Error>> {
