@@ -12,6 +12,7 @@ refinery = { version = "0.10.0", features = ["rusqlite"] }
 rusqlite = { version = "0.40.2", features = ["bundled", "chrono"] }
 serde = { version = "1.0.229", features = ["derive"] }
 thiserror = "2.0.21"
+toml = "1.1.8"
 uuid = { version = "1.28.0", features = ["v7", "serde"] }
 
 [dev-dependencies]

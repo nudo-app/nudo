@@ -24,7 +24,7 @@ const TASK_COLS: &str = "id, project_id, parent_id, title, notes_md, due_date, c
                          position, created_at, updated_at, deleted_at";
 
 pub struct Store {
-    conn: Connection,
+    pub(crate) conn: Connection,
 }
 
 impl Store {
