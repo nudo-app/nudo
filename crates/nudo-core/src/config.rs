@@ -61,7 +61,12 @@ pub fn load() -> Result<File> {
             )));
         }
     };
-    toml::from_str(&text).map_err(|e| Error::Invalid(format!("invalid {}: {e}", path.display())))
+    parse(&text).map_err(|e| Error::Invalid(format!("invalid {}: {e}", path.display())))
+}
+
+/// Parses config text, rejecting unknown keys.
+pub fn parse(text: &str) -> std::result::Result<File, String> {
+    toml::from_str(text).map_err(|e| e.to_string())
 }
 
 /// `$XDG_DATA_HOME/nudo`, usually `~/.local/share/nudo`.
@@ -83,13 +88,22 @@ pub fn expand_tilde(path: &str) -> PathBuf {
     }
 }
 
-/// Replaces the home directory with `~` for display.
+/// Replaces the home directory with `~` for display. Also matches the home directory's
+/// resolved path, since servers log canonical paths (e.g. `/private/var` on macOS).
 pub fn tilde(path: &Path) -> String {
-    match home().and_then(|home| path.strip_prefix(home).ok().map(Path::to_path_buf)) {
-        Some(rest) if rest.as_os_str().is_empty() => "~".into(),
-        Some(rest) => format!("~/{}", rest.display()),
-        None => path.display().to_string(),
+    let Some(home) = home() else {
+        return path.display().to_string();
+    };
+    let homes = [Some(home.clone()), home.canonicalize().ok()];
+    for home in homes.iter().flatten() {
+        if let Ok(rest) = path.strip_prefix(home) {
+            return match rest.as_os_str().is_empty() {
+                true => "~".into(),
+                false => format!("~/{}", rest.display()),
+            };
+        }
     }
+    path.display().to_string()
 }
 
 fn home() -> Option<PathBuf> {
