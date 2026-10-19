@@ -102,6 +102,8 @@ enum Command {
     },
     /// Dump every project and task as JSON.
     Export,
+    /// Stop the local server (it starts again on the next command).
+    Stop,
 }
 
 #[derive(Args, Default)]
@@ -198,6 +200,9 @@ fn run(cli: Cli) -> Result<()> {
         None => std::env::current_dir().map_err(|e| Failure::new("io", e.to_string()))?,
     };
     let client = Client::new(&config);
+    if let Some(Command::Stop) = cli.command {
+        return stop(&config, &client, cli.json);
+    }
     autostart::ensure_server(&config, &client).map_err(|e| Failure::new("transport", e))?;
     let ctx = Ctx {
         client,
@@ -239,7 +244,21 @@ fn run(cli: Cli) -> Result<()> {
         Some(Command::Projects) => ctx.projects(),
         Some(Command::Search { query }) => ctx.search(&query.join(" ")),
         Some(Command::Export) => ctx.export(),
+        Some(Command::Stop) => unreachable!("handled before autostart"),
     }
+}
+
+/// Not a `Ctx` method: stopping must never auto-start a server first.
+fn stop(config: &Config, client: &Client, json: bool) -> Result<()> {
+    let stopped = autostart::stop_server(config, client).map_err(|e| Failure::new("stop", e))?;
+    if json {
+        println!("{}", json!({ "stopped": stopped }));
+    } else if stopped {
+        println!("Stopped nudod at {}", config.server);
+    } else {
+        println!("nudod is not running at {}", config.server);
+    }
+    Ok(())
 }
 
 struct Ctx {

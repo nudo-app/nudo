@@ -1,10 +1,11 @@
 //! nudod: HTTP/JSON API over the nudo store, plus a server-sent events stream.
 
 use std::convert::Infallible;
+use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use axum::extract::{Path, Query, Request, State};
+use axum::extract::{ConnectInfo, Path, Query, Request, State};
 use axum::http::{StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::sse::{self, Sse};
@@ -17,8 +18,9 @@ use nudo_core::model::{
 use nudo_core::project::ProjectIdentity;
 use nudo_core::{Error, Store};
 use serde::{Deserialize, Serialize};
-use tokio::sync::broadcast;
-use tokio_stream::{Stream, StreamExt, wrappers::BroadcastStream};
+use tokio::sync::{broadcast, watch};
+use tokio_stream::wrappers::{BroadcastStream, WatchStream};
+use tokio_stream::{Stream, StreamExt};
 use uuid::Uuid;
 
 /// A change pushed to `/events` subscribers so clients can refresh live.
@@ -60,6 +62,8 @@ pub struct AppState {
     store: Arc<Mutex<Store>>,
     events: broadcast::Sender<Event>,
     token: Option<Arc<str>>,
+    /// Flips to `true` once the server should stop.
+    shutdown: watch::Sender<bool>,
 }
 
 impl AppState {
@@ -69,6 +73,7 @@ impl AppState {
             store: Arc::new(Mutex::new(store)),
             events,
             token: token.filter(|t| !t.is_empty()).map(Into::into),
+            shutdown: watch::Sender::new(false),
         }
     }
 
@@ -82,6 +87,18 @@ impl AppState {
     fn emit(&self, event: Event) {
         // No subscribers is not an error.
         let _ = self.events.send(event);
+    }
+
+    /// Asks the server to stop. Open `/events` streams end, so a graceful shutdown
+    /// does not wait on them forever.
+    pub fn shutdown(&self) {
+        self.shutdown.send_replace(true);
+    }
+
+    /// Resolves once [`AppState::shutdown`] has been called.
+    pub async fn shutdown_requested(&self) {
+        let mut rx = self.shutdown.subscribe();
+        let _ = rx.wait_for(|stop| *stop).await;
     }
 }
 
@@ -101,6 +118,7 @@ pub fn router(state: AppState) -> Router {
         .route("/tasks/{task}/uncomplete", post(uncomplete_task))
         .route("/search", get(search))
         .route("/events", get(events))
+        .route("/shutdown", post(shutdown))
         .route_layer(middleware::from_fn_with_state(state.clone(), require_token));
 
     Router::new()
@@ -114,6 +132,7 @@ pub fn router(state: AppState) -> Router {
 pub enum ApiError {
     Core(Error),
     Unauthorized,
+    Forbidden(&'static str),
 }
 
 impl From<Error> for ApiError {
@@ -130,6 +149,7 @@ impl IntoResponse for ApiError {
                 "unauthorized",
                 "missing or invalid token".into(),
             ),
+            ApiError::Forbidden(message) => (StatusCode::FORBIDDEN, "forbidden", message.into()),
             ApiError::Core(err) => {
                 let status = match &err {
                     Error::NotFound(_) | Error::NoProject(_) => StatusCode::NOT_FOUND,
@@ -335,10 +355,32 @@ async fn search(
 async fn events(
     State(state): State<AppState>,
 ) -> Sse<impl Stream<Item = Result<sse::Event, Infallible>>> {
-    let stream = BroadcastStream::new(state.events.subscribe()).map(|received| {
-        let event = received.unwrap_or(Event::Resync);
+    let events = BroadcastStream::new(state.events.subscribe())
+        .map(|received| Some(received.unwrap_or(Event::Resync)));
+    // `None` marks shutdown and ends the stream.
+    let stop = WatchStream::new(state.shutdown.subscribe())
+        .filter(|stop| *stop)
+        .map(|_| None);
+    let stream = events.merge(stop).take_while(Option::is_some).map(|event| {
+        let event = event.expect("take_while stops at None");
         let data = serde_json::to_string(&event).expect("events always serialize");
         Ok(sse::Event::default().event(event.name()).data(data))
     });
     Sse::new(stream).keep_alive(sse::KeepAlive::default())
+}
+
+/// Stops the server. Only accepted from this machine: a remote server is stopped
+/// where it runs (e.g. `docker stop`).
+async fn shutdown(State(state): State<AppState>, req: Request) -> ApiResult<StatusCode> {
+    // Present when served by `nudod`; absent only when the router is called directly (tests).
+    if let Some(ConnectInfo(peer)) = req.extensions().get::<ConnectInfo<SocketAddr>>()
+        && !peer.ip().is_loopback()
+    {
+        return Err(ApiError::Forbidden(
+            "the server can only be stopped from its own machine",
+        ));
+    }
+    tracing::info!("shutdown requested");
+    state.shutdown();
+    Ok(StatusCode::ACCEPTED)
 }

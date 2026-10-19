@@ -60,8 +60,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     tracing::info!("nudod listening on {addr}, database {}", db.display());
-    axum::serve(listener, router(state))
-        .with_graceful_shutdown(shutdown_signal())
+    let app = router(state.clone()).into_make_service_with_connect_info::<SocketAddr>();
+    axum::serve(listener, app)
+        .with_graceful_shutdown(shutdown_signal(state))
         .await?;
     Ok(())
 }
@@ -98,7 +99,8 @@ fn listen_addr(listen: &str) -> Result<SocketAddr, Box<dyn std::error::Error>> {
     Ok(SocketAddr::new(ip, port.parse()?))
 }
 
-async fn shutdown_signal() {
+/// Waits for Ctrl-C, SIGTERM or `POST /shutdown`, then tells open streams to end.
+async fn shutdown_signal(state: AppState) {
     let ctrl_c = async {
         let _ = tokio::signal::ctrl_c().await;
     };
@@ -116,6 +118,8 @@ async fn shutdown_signal() {
     tokio::select! {
         _ = ctrl_c => {},
         _ = terminate => {},
+        _ = state.shutdown_requested() => {},
     }
     tracing::info!("shutting down");
+    state.shutdown();
 }

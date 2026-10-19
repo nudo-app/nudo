@@ -282,3 +282,31 @@ async fn events_stream_task_changes() {
     assert!(text.starts_with("event: task_created\n"), "{text}");
     assert!(text.contains(r#""title":"live""#), "{text}");
 }
+
+#[tokio::test]
+async fn shutdown_ends_open_event_streams() {
+    let state = AppState::new(Store::open_in_memory().unwrap(), None);
+    let app = router(state.clone());
+
+    let res = app
+        .clone()
+        .oneshot(Request::get("/events").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let mut body = res.into_body();
+
+    let (status, _) = call(&app, "POST", "/shutdown", None).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+
+    // The stream finishes instead of staying open forever.
+    let end = tokio::time::timeout(Duration::from_secs(2), async {
+        while let Some(frame) = body.frame().await {
+            frame.unwrap();
+        }
+    })
+    .await;
+    assert!(end.is_ok(), "the event stream did not end");
+    tokio::time::timeout(Duration::from_secs(1), state.shutdown_requested())
+        .await
+        .expect("shutdown was requested");
+}

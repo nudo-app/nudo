@@ -86,6 +86,29 @@ pub fn ensure_server(config: &Config, client: &Client) -> Result<(), String> {
     }
 }
 
+/// Stops the local server. Returns `false` if it was not running.
+pub fn stop_server(config: &Config, client: &Client) -> Result<bool, String> {
+    if local_listen_addr(&config.server).is_none() {
+        return Err(format!(
+            "nudod at {} is not on this machine; stop it where it runs",
+            config.server
+        ));
+    }
+    match client.post_empty::<()>("/shutdown") {
+        Ok(()) => {}
+        Err(ClientError::Transport(_)) => return Ok(false),
+        Err(err) => return Err(err.to_string()),
+    }
+    let deadline = Instant::now() + STARTUP_TIMEOUT;
+    while client.health().is_ok() {
+        if Instant::now() >= deadline {
+            return Err(format!("nudod at {} did not stop in time", config.server));
+        }
+        std::thread::sleep(POLL_INTERVAL);
+    }
+    Ok(true)
+}
+
 /// `host:port` to bind if `server` is a plain-HTTP URL on this machine.
 fn local_listen_addr(server: &str) -> Option<String> {
     let rest = server.strip_prefix("http://")?;

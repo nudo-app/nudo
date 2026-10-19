@@ -228,6 +228,19 @@ fn inbox_global_view_and_search() {
 }
 
 #[test]
+fn stop_refuses_remote_servers() {
+    let env = Env::new();
+    let out = Command::new(env!("CARGO_BIN_EXE_nudo"))
+        .arg("stop")
+        .env("NUDO_SERVER", "http://host.example.ts.net:7878")
+        .env("NUDO_CONFIG", env.tmp.path().join("no-config.toml"))
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("not on this machine"));
+}
+
+#[test]
 fn bad_input_and_unreachable_server_fail_cleanly() {
     let env = Env::new();
     let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
@@ -334,6 +347,22 @@ fn local_server_is_started_on_demand() {
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
+    let tasks: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(tasks.as_array().unwrap().len(), 4);
+
+    // `stop` shuts it down, and is fine when nothing is running.
+    let out = nudo(&["stop"]).output().unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout).trim(),
+        format!("Stopped nudod at http://127.0.0.1:{port}")
+    );
+    let out = nudo(&["stop"]).output().unwrap();
+    assert!(out.status.success());
+    assert!(String::from_utf8_lossy(&out.stdout).contains("not running"));
+    assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_err());
+
+    // And the next command starts it again, with the same data.
+    let out = nudo(&["ls", "--json"]).output().unwrap();
     let tasks: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(tasks.as_array().unwrap().len(), 4);
 

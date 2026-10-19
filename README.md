@@ -18,10 +18,19 @@ You need Rust. Install it with [rustup](https://rustup.rs) (per user, no sudo):
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 ```
 
-Then, from the repo:
+Then, from the repo, install both binaries:
 
 ```sh
-cargo build --release     # binaries end up in target/release/{nudod,nudo}
+cargo install --path crates/nudo-cli
+cargo install --path crates/nudod
+```
+
+They go to `~/.cargo/bin`, which rustup adds to your `PATH` (in `~/.zshenv`, `~/.profile`…). Open a new terminal, or run `source ~/.cargo/env`, and `nudo` works from any directory. Run the same commands again to update.
+
+For development:
+
+```sh
+cargo build               # binaries in target/debug/{nudo,nudod}
 cargo test                # run the test suite
 ```
 
@@ -29,7 +38,7 @@ cargo test                # run the test suite
 
 Install both binaries side by side and just use `nudo`. When the configured server is on this machine (the default, `http://127.0.0.1:7878`) and is not running, `nudo` starts `nudod` in the background and waits for it. The database lives in `~/.local/share/nudo/nudo.db` and the server log in `~/.local/state/nudo/nudod.log` (both follow `XDG_DATA_HOME` / `XDG_STATE_HOME`).
 
-To turn this off, set `NUDO_AUTOSTART=0` or `autostart = false` in the config file. Moving to a server later is a matter of copying `nudo.db` there and pointing `NUDO_SERVER` at it.
+`nudo stop` stops it (it starts again with the next command). To turn auto-start off, set `NUDO_AUTOSTART=0` or `autostart = false` in the config file. Moving to a server later is a matter of copying `nudo.db` there and pointing `NUDO_SERVER` at it.
 
 ## Run the server
 
@@ -93,6 +102,7 @@ nudo export > backup.json
 | `POST /tasks/{id}/complete`, `POST /tasks/{id}/uncomplete` | Toggle done |
 | `GET /search?q=…` | Full-text search over titles and notes |
 | `GET /events` | Server-sent events for live updates |
+| `POST /shutdown` | Stop the server (only from its own machine) |
 
 `{id}` accepts a full task UUID or a short fragment of it (its last characters).
 Errors are JSON: `{"error": "...", "code": "not_found" | "no_project" | ...}`.
