@@ -14,8 +14,10 @@ nudo keeps the user's tasks anchored to a project: a git repo (any subdirectory 
 - Never run `nudo init`, `nudo rm` or `nudo stop` unless the user asked for that. If a command fails with code `no_project`, tell the user and offer `nudo init` there or `--inbox`.
 - Write titles as the user would: short and imperative, in the user's language. Put details in `--notes` (Markdown), not in the title.
 - Pass due dates as the user said them; the CLI understands `today`, `tomorrow`, weekdays, `+3d`, `+2w`, `2026-10-20`, and Spanish (`hoy`, `mañana`, `viernes`). A bare weekday means the next one, never today.
-- Refer to tasks by the short ID (last 6 characters of `id`) when talking to the user and when calling the CLI.
-- For "what's pending?", list open tasks and group them yourself (overdue, today, upcoming, no date) instead of dumping JSON.
+- Refer to tasks by their `short_id`, both with the user and in CLI calls. Copy it verbatim from the latest CLI output; never cut it from `id` or retype it from memory.
+- For "what's pending?", list open tasks with their `short_id`, grouped (overdue, today, upcoming, no date) and keeping the CLI order inside each group. Do not dump JSON.
+- Relative references ("the last one", "that one", «la última», «esa») mean what you last showed the user, in the order you showed it. If they could point to more than one task (e.g. last shown vs. last created), ask which one before changing anything; do not act first and offer to undo.
+- After a change, report what the CLI returned (title and `short_id`), not what you expected it to do.
 
 ## Commands
 
@@ -25,7 +27,7 @@ nudo ls --json [--all] [--today | --overdue | --upcoming | --no-date] [--done]
 nudo show <id> --json                 # task + subtasks
 nudo done <id>... --json              # undo <id>... reopens
 nudo edit <id> --json [--title "…"] [--due <date> | --no-due] [--notes "…"]
-nudo rm <id>... --json                # soft delete; subtasks too
+nudo rm <id>... --json                # soft delete (subtasks too); returns the deleted tasks
 nudo search <words> --json            # every project
 nudo projects --json                  # projects with open task counts
 nudo init --json                      # make a plain directory a project
@@ -38,8 +40,9 @@ Subtasks are one level deep: `--parent` must be a top-level task.
 A task:
 
 ```json
-{"id": "01a15147-9835-7251-b56c-18344f81213f", "project_id": "…", "parent_id": null,
- "title": "…", "notes_md": "", "due_date": "2026-10-19", "completed_at": null, …}
+{"id": "01a15147-9835-7251-b56c-18344f81213f", "short_id": "81213f", "project_id": "…",
+ "parent_id": null, "title": "…", "notes_md": "", "due_date": "2026-10-19",
+ "completed_at": null, "created_at": "…", …}
 ```
 
 On failure the exit code is non-zero and stderr has `{"error": "…", "code": "…", "hint": "…"}`. Codes: `no_project`, `nested_project`, `not_found`, `ambiguous` (short ID matches several tasks: use more characters), `invalid`, `transport` (server unreachable; relay the message).

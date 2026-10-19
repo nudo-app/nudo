@@ -160,6 +160,29 @@ fn plain_directories_need_init_and_cannot_nest() {
 }
 
 #[test]
+fn json_tasks_carry_their_short_id() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let parent = env.json(&repo, &["add", "parent"]);
+    let id = short(&parent);
+    assert_eq!(parent["short_id"], id.as_str());
+    env.ok(&repo, &["add", "child", "--parent", &id]);
+
+    for task in env.json(&repo, &["ls"]).as_array().unwrap() {
+        assert_eq!(task["short_id"].as_str().unwrap(), short(task));
+    }
+    let shown = env.json(&repo, &["show", &id]);
+    assert_eq!(shown["task"]["short_id"], id.as_str());
+    assert!(shown["subtasks"][0]["short_id"].is_string());
+
+    let deleted = env.json(&repo, &["rm", &id]);
+    assert_eq!(deleted["deleted"][0]["short_id"], id.as_str());
+    assert_eq!(deleted["deleted"][0]["title"], "parent");
+    // Projects are not tasks.
+    assert!(env.json(&repo, &["projects"])[0].get("short_id").is_none());
+}
+
+#[test]
 fn done_undo_and_rm_with_short_ids() {
     let env = Env::new();
     let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");

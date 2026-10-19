@@ -248,6 +248,27 @@ fn run(cli: Cli) -> Result<()> {
     }
 }
 
+/// Adds `short_id` next to the `id` of every task found in `value` (tasks are the
+/// objects that have both `id` and `project_id`).
+fn add_short_ids(value: &mut Value) {
+    match value {
+        Value::Array(items) => items.iter_mut().for_each(add_short_ids),
+        Value::Object(map) => {
+            let short = match (map.get("id"), map.get("project_id")) {
+                (Some(Value::String(id)), Some(_)) => {
+                    Uuid::parse_str(id).ok().map(|id| short_id(&id))
+                }
+                _ => None,
+            };
+            if let Some(short) = short {
+                map.insert("short_id".into(), Value::String(short));
+            }
+            map.values_mut().for_each(add_short_ids);
+        }
+        _ => {}
+    }
+}
+
 /// Not a `Ctx` method: stopping must never auto-start a server first.
 fn stop(config: &Config, client: &Client, json: bool) -> Result<()> {
     let stopped = autostart::stop_server(config, client).map_err(|e| Failure::new("stop", e))?;
@@ -271,11 +292,14 @@ struct Ctx {
 
 impl Ctx {
     /// Prints `value` as JSON with `--json`, or the human rendering otherwise.
+    /// Tasks in JSON output get a `short_id`, so agents never have to cut IDs by hand.
     fn emit<T: Serialize>(&self, value: &T, human: impl FnOnce() -> String) {
         if self.json {
+            let mut value = serde_json::to_value(value).expect("API values always serialize");
+            add_short_ids(&mut value);
             println!(
                 "{}",
-                serde_json::to_string_pretty(value).expect("API values always serialize")
+                serde_json::to_string_pretty(&value).expect("JSON values always serialize")
             );
         } else {
             println!("{}", human());
@@ -498,7 +522,7 @@ impl Ctx {
                     task.title
                 );
             }
-            deleted.push(task.id);
+            deleted.push(task);
         }
         if self.json {
             self.emit(&json!({ "deleted": deleted }), String::new);
