@@ -12,8 +12,13 @@ pub struct CloudFolder {
 /// Cloud folders found under `home`, in a stable order.
 pub fn detect(home: &Path) -> Vec<CloudFolder> {
     let mut found = Vec::new();
+    // The same folder can be reached by several paths (`~/Dropbox` links to
+    // `~/Library/CloudStorage/Dropbox`): list it once, under the first name found.
     let mut add = |path: PathBuf, label: &str| {
-        if path.is_dir() && !found.iter().any(|f: &CloudFolder| f.path == path) {
+        let duplicate = found
+            .iter()
+            .any(|f: &CloudFolder| real_path(&f.path) == real_path(&path));
+        if path.is_dir() && !duplicate {
             found.push(CloudFolder {
                 path,
                 label: label.to_string(),
@@ -80,13 +85,22 @@ mod tests {
         std::fs::create_dir_all(h.join("Library/Mobile Documents/com~apple~CloudDocs")).unwrap();
         std::fs::create_dir_all(h.join("Library/CloudStorage/GoogleDrive-me@example.com")).unwrap();
         std::fs::create_dir_all(h.join("kDrive/backups")).unwrap();
+        std::fs::create_dir_all(h.join("Library/CloudStorage/Dropbox")).unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(h.join("Library/CloudStorage/Dropbox"), h.join("Dropbox"))
+            .unwrap();
         std::fs::create_dir_all(h.join("Documents")).unwrap();
 
         let found = detect(h);
         let labels: Vec<_> = found.iter().map(|f| f.label.as_str()).collect();
         assert_eq!(
             labels,
-            ["iCloud Drive", "GoogleDrive-me@example.com", "kDrive"]
+            [
+                "iCloud Drive",
+                "Dropbox",
+                "GoogleDrive-me@example.com",
+                "kDrive"
+            ]
         );
 
         assert!(is_synced(&h.join("kDrive/backups"), &found));

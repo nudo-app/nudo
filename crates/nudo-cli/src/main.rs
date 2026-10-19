@@ -690,14 +690,15 @@ impl Ctx {
         let status: Value = self.client.get("/backup", &[])?;
 
         let dir = status["dir"].as_str().map(PathBuf::from);
+        // The server's paths are paths on this machine only if it runs here and not in a
+        // container (where the folder would be e.g. `/backups`, missing on this machine).
+        let local_paths = self.server_is_local && dir.as_ref().is_some_and(|d| d.exists());
         let folders = match (&dir, std::env::var_os("HOME")) {
-            (Some(_), Some(home)) if self.server_is_local => {
-                cloud::detect(std::path::Path::new(&home))
-            }
+            (Some(_), Some(home)) if local_paths => cloud::detect(std::path::Path::new(&home)),
             _ => Vec::new(),
         };
         let synced = match &dir {
-            Some(dir) if self.server_is_local => Some(cloud::is_synced(dir, &folders)),
+            Some(dir) if local_paths => Some(cloud::is_synced(dir, &folders)),
             _ => None,
         };
 
@@ -720,7 +721,7 @@ impl Ctx {
             return Ok(());
         };
         let show = |p: &std::path::Path| {
-            if self.server_is_local {
+            if local_paths {
                 nudo_core::config::tilde(p)
             } else {
                 p.display().to_string()

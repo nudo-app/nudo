@@ -1,0 +1,36 @@
+# nudod: the nudo server, as a static binary in an otherwise empty image.
+#
+#   docker build -t nudod .
+#   docker run -d -p 127.0.0.1:7878:7878 -e NUDO_TOKEN=secret -v nudo-data:/data nudod
+
+FROM rust:1.99-alpine AS build
+# musl-dev lets the bundled SQLite compile; musl targets link statically.
+RUN apk add --no-cache musl-dev
+WORKDIR /src
+COPY . .
+# The image already has a pinned toolchain; the repo's file would make rustup fetch another.
+RUN rm -f rust-toolchain.toml
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/src/target \
+    cargo build --release --locked -p nudod \
+ && cp target/release/nudod /usr/local/bin/nudod
+# The final image has no shell, so its folders are prepared here. SQLite needs a
+# writable /tmp for VACUUM INTO.
+RUN mkdir -p /rootfs/data /rootfs/backups /rootfs/tmp \
+ && chown 10001:10001 /rootfs/data /rootfs/backups \
+ && chmod 1777 /rootfs/tmp
+
+FROM scratch
+COPY --from=build /rootfs /
+COPY --from=build /usr/local/bin/nudod /nudod
+
+USER 10001:10001
+ENV HOME=/data \
+    NUDO_DB=/data/nudo.db \
+    NUDO_LISTEN=0.0.0.0:7878 \
+    NUDO_BACKUP_DIR=/backups
+VOLUME ["/data", "/backups"]
+EXPOSE 7878
+# nudod stops gracefully on SIGTERM and takes a last backup of unsaved changes.
+STOPSIGNAL SIGTERM
+ENTRYPOINT ["/nudod"]
