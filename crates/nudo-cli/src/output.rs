@@ -118,7 +118,8 @@ pub fn task_line(task: &Task, today: NaiveDate, depth: usize, style: &Style) -> 
     let due = task
         .due_date
         .filter(|_| !task.is_completed())
-        .map(|d| format!("  {}", due_label(d, today, style)))
+        // A visible separator, so a date is never mistaken for part of the title.
+        .map(|d| format!(" {} {}", style.dim("|"), due_label(d, today, style)))
         .unwrap_or_default();
     format!(
         "{indent}{check} {} {title}{notes}{due}",

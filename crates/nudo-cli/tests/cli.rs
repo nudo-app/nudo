@@ -132,7 +132,7 @@ fn task_added_from_a_subdirectory_belongs_to_the_repo() {
     let text = env.ok(&repo, &["ls"]);
     assert!(text.starts_with("foo\n"), "{text}");
     assert!(
-        text.contains("○ ") && text.contains("write the cli  today"),
+        text.contains("○ ") && text.contains("write the cli | today"),
         "{text}"
     );
 }
