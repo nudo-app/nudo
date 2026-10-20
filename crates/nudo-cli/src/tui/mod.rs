@@ -47,6 +47,7 @@ pub fn run(
     if all {
         app.view = View::All;
     }
+    app.light = light_background();
     load(client, &mut app)?;
     let events = live::spawn(config.server.clone(), config.token.clone());
 
@@ -55,6 +56,17 @@ pub fn run(
     let result = event_loop(&mut terminal, client, &mut app, &events);
     ratatui::restore();
     result
+}
+
+/// Asks the terminal for its background color; dark when it does not answer.
+fn light_background() -> bool {
+    let mut options = terminal_colorsaurus::QueryOptions::default();
+    // Terminals that cannot answer are told apart at once; this only bounds a slow link.
+    options.timeout = Duration::from_millis(300);
+    matches!(
+        terminal_colorsaurus::theme_mode(options),
+        Ok(terminal_colorsaurus::ThemeMode::Light)
+    )
 }
 
 fn event_loop(

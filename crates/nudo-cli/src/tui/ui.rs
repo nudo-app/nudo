@@ -1,7 +1,7 @@
 //! Drawing. Wide terminals get a sidebar of views; narrow ones (e.g. a side panel in
 //! herdr or tmux) only the list.
 
-use chrono::{Days, NaiveDate};
+use chrono::{Days, Local, NaiveDate};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
@@ -48,9 +48,9 @@ pub fn draw(frame: &mut Frame, app: &App) {
                 Layout::horizontal([Constraint::Percentage(55), Constraint::Percentage(45)])
                     .areas(main);
             draw_list(frame, app, list);
-            draw_detail(frame, app, detail);
+            draw_detail(frame, app, detail, true);
         } else {
-            draw_detail(frame, app, main);
+            draw_detail(frame, app, main, false);
         }
     } else {
         draw_list(frame, app, main);
@@ -163,7 +163,13 @@ fn draw_list(frame: &mut Frame, app: &App, area: Rect) {
                 }
             }
         }
-        items.push(ListItem::new(row_text(app, row, section, width)));
+        items.push(ListItem::new(row_text(
+            app,
+            row,
+            section,
+            width,
+            i == app.selected,
+        )));
     }
     // Room below the last task: with the scroll padding, reaching the end shows it.
     items.push(ListItem::new(""));
@@ -171,7 +177,7 @@ fn draw_list(frame: &mut Frame, app: &App, area: Rect) {
     let offset = app.list_offset.get().min(last_offset(&items, area.height));
     let list = List::new(items).scroll_padding(1).highlight_style(
         Style::new()
-            .bg(Color::Rgb(40, 44, 60))
+            .bg(selection_bg(app.light))
             .add_modifier(Modifier::BOLD),
     );
     let mut state = ListState::default()
@@ -179,6 +185,31 @@ fn draw_list(frame: &mut Frame, app: &App, area: Rect) {
         .with_selected(Some(selected));
     frame.render_stateful_widget(list, area, &mut state);
     app.list_offset.set(state.offset());
+}
+
+/// Background of the selected row, a shade off the terminal's own. Terminals without
+/// 24-bit color (macOS Terminal) misread an RGB one, so they get the nearest of the
+/// 256-color palette.
+fn selection_bg(light: bool) -> Color {
+    static TRUECOLOR: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let truecolor = *TRUECOLOR
+        .get_or_init(|| std::env::var("COLORTERM").is_ok_and(|v| v == "truecolor" || v == "24bit"));
+    match (light, truecolor) {
+        (false, true) => Color::Rgb(40, 44, 60),
+        (false, false) => Color::Indexed(236),
+        (true, true) => Color::Rgb(222, 226, 240),
+        (true, false) => Color::Indexed(254),
+    }
+}
+
+/// Title of the selected open task: fixed entries of the 256-color palette, so it
+/// looks the same in every terminal, lighter on dark backgrounds.
+fn selected_fg(light: bool) -> Color {
+    if light {
+        Color::Indexed(62)
+    } else {
+        Color::Indexed(105)
+    }
 }
 
 /// Lowest offset that still fills the area to the bottom.
@@ -195,7 +226,13 @@ fn last_offset(items: &[ListItem], height: u16) -> usize {
 
 /// A list row. Long titles wrap within their column; the project and due date stay on
 /// the first line. The date is left out when the section header already says it.
-fn row_text<'a>(app: &'a App, row: &Row, section: Option<SectionKey>, width: usize) -> Text<'a> {
+fn row_text<'a>(
+    app: &'a App,
+    row: &Row,
+    section: Option<SectionKey>,
+    width: usize,
+    selected: bool,
+) -> Text<'a> {
     match row {
         Row::Section {
             key,
@@ -231,12 +268,24 @@ fn row_text<'a>(app: &'a App, row: &Row, section: Option<SectionKey>, width: usi
                     DIM.add_modifier(Modifier::CROSSED_OUT),
                 )
             } else {
-                (Span::raw("○ "), Style::new())
+                // The selected open task stands out in color, beyond the row's background.
+                let style = if selected {
+                    Style::new().fg(selected_fg(app.light))
+                } else {
+                    Style::new()
+                };
+                (Span::styled("○ ", style), style)
             };
             let notes = if task.notes_md.trim().is_empty() {
                 ""
             } else {
                 " ≡"
+            };
+            // Easy to spot on open tasks; faded with the rest of a completed one.
+            let notes_style = if task.is_completed() {
+                DIM
+            } else {
+                Style::new().fg(ACCENT)
             };
 
             // Right side: project (in mixed views) and due date.
@@ -276,7 +325,7 @@ fn row_text<'a>(app: &'a App, row: &Row, section: Option<SectionKey>, width: usi
                 Span::raw(indent),
                 check,
                 Span::styled(first, title_style),
-                Span::styled(first_notes, DIM),
+                Span::styled(first_notes, notes_style),
                 Span::raw(" ".repeat(pad)),
             ];
             spans.extend(right);
@@ -288,7 +337,7 @@ fn row_text<'a>(app: &'a App, row: &Row, section: Option<SectionKey>, width: usi
                     Span::styled(text, title_style),
                 ];
                 if i + 1 == last {
-                    spans.push(Span::styled(notes, DIM));
+                    spans.push(Span::styled(notes, notes_style));
                 }
                 lines.push(Line::from(spans));
             }
@@ -314,60 +363,166 @@ fn due_label(due: NaiveDate, today: NaiveDate) -> (String, Style) {
     }
 }
 
-fn draw_detail(frame: &mut Frame, app: &App, area: Rect) {
+/// The open task. Beside the list it is set apart by a border; alone, it needs none.
+fn draw_detail(frame: &mut Frame, app: &App, area: Rect, beside: bool) {
     let Some(task) = app.selected_task() else {
         return;
     };
-    let block = Block::new()
-        .borders(Borders::LEFT)
-        .border_style(DIM)
-        .title(Span::styled(format!(" {} ", short_id(&task.id)), DIM));
-    let inner = block.inner(area);
+    let borders = if beside { Borders::LEFT } else { Borders::NONE };
+    let block = Block::new().borders(borders).border_style(DIM);
+    let inner = block.inner(area).inner(ratatui::layout::Margin::new(1, 1));
     frame.render_widget(block, area);
+    let width = inner.width as usize;
+    let rule = || Line::styled("─".repeat(width), DIM);
 
-    let mut lines = vec![
-        Line::styled(task.title.clone(), Style::new().bold()),
-        Line::raw(""),
-        Line::from(vec![
-            Span::styled("project  ", DIM),
-            Span::raw(app.project_name(task.project_id).to_string()),
-        ]),
-    ];
+    // Header: the title with its check, then a rule.
+    let (check, title_style) = if task.is_completed() {
+        (
+            Span::styled("✓ ", Style::new().fg(Color::Green).bold()),
+            Style::new().bold().fg(Color::DarkGray),
+        )
+    } else {
+        (Span::styled("○ ", Style::new().bold()), Style::new().bold())
+    };
+    let mut lines = Vec::new();
+    for (i, text) in wrap(&task.title, width.saturating_sub(2).max(1))
+        .into_iter()
+        .enumerate()
+    {
+        let lead = if i == 0 {
+            check.clone()
+        } else {
+            Span::raw("  ")
+        };
+        lines.push(Line::from(vec![lead, Span::styled(text, title_style)]));
+    }
+    lines.push(rule());
+
+    // Fields.
+    let field = |label: &'static str, value: Vec<Span<'static>>| {
+        let mut spans = vec![Span::styled(format!("{label:<9}"), DIM)];
+        spans.extend(value);
+        Line::from(spans)
+    };
+    lines.push(field("id", vec![Span::styled(short_id(&task.id), DIM)]));
+    lines.push(field(
+        "project",
+        vec![Span::styled(
+            app.project_name(task.project_id).to_string(),
+            Style::new().fg(ACCENT),
+        )],
+    ));
+    if let Some(parent) = task.parent_id.and_then(|id| app.task(id)) {
+        lines.push(field("parent", vec![Span::raw(parent.title.clone())]));
+    }
     if let Some(due) = task.due_date {
-        let (text, style) = due_label(due, app.today);
-        lines.push(Line::from(vec![
-            Span::styled("due      ", DIM),
-            Span::styled(format!("{due} ({text})"), style),
-        ]));
+        let style = match (task.is_completed(), due.cmp(&app.today)) {
+            (true, _) => Style::new(),
+            (false, std::cmp::Ordering::Less) => Style::new().fg(Color::Red),
+            (false, std::cmp::Ordering::Equal) => Style::new().fg(Color::Yellow),
+            (false, std::cmp::Ordering::Greater) => Style::new(),
+        };
+        lines.push(field("due", date_value(due, app.today, style)));
     }
+    let created = task.created_at.with_timezone(&Local).date_naive();
+    lines.push(field(
+        "created",
+        date_value(created, app.today, Style::new()),
+    ));
     if let Some(done) = task.completed_at {
-        lines.push(Line::from(vec![
-            Span::styled("done     ", DIM),
-            Span::raw(done.format("%Y-%m-%d").to_string()),
-        ]));
+        let done = done.with_timezone(&Local).date_naive();
+        lines.push(field(
+            "done",
+            date_value(done, app.today, Style::new().fg(Color::Green)),
+        ));
     }
+
     let subtasks: Vec<_> = app
         .tasks
         .iter()
         .filter(|t| t.parent_id == Some(task.id))
         .collect();
     if !subtasks.is_empty() {
+        let done = subtasks.iter().filter(|t| t.is_completed()).count();
         lines.push(Line::raw(""));
+        lines.push(Line::from(vec![
+            Span::styled("Subtasks", Style::new().bold()),
+            Span::styled(format!("  {done}/{}", subtasks.len()), DIM),
+        ]));
         for sub in subtasks {
-            let check = if sub.is_completed() { "✓" } else { "○" };
-            lines.push(Line::raw(format!("{check} {}", sub.title)));
+            lines.push(if sub.is_completed() {
+                Line::from(vec![
+                    Span::styled("✓ ", Style::new().fg(Color::Green)),
+                    Span::styled(sub.title.clone(), DIM.add_modifier(Modifier::CROSSED_OUT)),
+                ])
+            } else {
+                Line::raw(format!("○ {}", sub.title))
+            });
         }
     }
+
     lines.push(Line::raw(""));
+    lines.push(Line::styled("Notes", Style::new().bold()));
+    lines.push(rule());
     if task.notes_md.trim().is_empty() {
-        lines.push(Line::styled("No notes. Press n to write some.", DIM));
+        lines.push(Line::styled("None yet. Press n to write some.", DIM));
     } else {
-        lines.extend(task.notes_md.lines().map(|l| Line::raw(l.to_string())));
+        lines.extend(task.notes_md.trim_end().lines().map(note_line));
     }
-    frame.render_widget(
-        Paragraph::new(lines).wrap(Wrap { trim: false }),
-        inner.inner(ratatui::layout::Margin::new(1, 0)),
-    );
+    let paragraph = Paragraph::new(lines).wrap(Wrap { trim: false });
+    let last = paragraph
+        .line_count(inner.width)
+        .saturating_sub(inner.height as usize);
+    let scroll = app.detail_scroll.get().min(last);
+    app.detail_scroll.set(scroll);
+    frame.render_widget(paragraph.scroll((scroll as u16, 0)), inner);
+}
+
+/// A date in full, followed by how far it is from today.
+fn date_value(date: NaiveDate, today: NaiveDate, style: Style) -> Vec<Span<'static>> {
+    let days = (date - today).num_days();
+    let relative = match days {
+        0 => "today".to_string(),
+        1 => "tomorrow".to_string(),
+        -1 => "yesterday".to_string(),
+        d if d > 0 => format!("in {d} days"),
+        d => format!("{} days ago", -d),
+    };
+    vec![
+        Span::styled(date.format("%a %-d %b %Y").to_string(), style),
+        Span::styled(format!(" · {relative}"), DIM),
+    ]
+}
+
+/// A line of notes, with the commonest Markdown made readable: headings in bold,
+/// list bullets and checkboxes as symbols.
+fn note_line(line: &str) -> Line<'static> {
+    let indent = &line[..line.len() - line.trim_start().len()];
+    let rest = line.trim_start();
+    if let Some(heading) = rest.strip_prefix('#') {
+        let heading = heading.trim_start_matches('#').trim();
+        return Line::styled(heading.to_string(), Style::new().bold().fg(ACCENT));
+    }
+    let (mark, text) = if let Some(t) = rest
+        .strip_prefix("- [ ] ")
+        .or_else(|| rest.strip_prefix("* [ ] "))
+    {
+        (Span::raw("○ "), t)
+    } else if let Some(t) = ["- [x] ", "- [X] ", "* [x] ", "* [X] "]
+        .iter()
+        .find_map(|p| rest.strip_prefix(p))
+    {
+        (Span::styled("✓ ", Style::new().fg(Color::Green)), t)
+    } else if let Some(t) = rest.strip_prefix("- ").or_else(|| rest.strip_prefix("* ")) {
+        (Span::styled("• ", DIM), t)
+    } else {
+        return Line::raw(line.to_string());
+    };
+    Line::from(vec![
+        Span::raw(indent.to_string()),
+        mark,
+        Span::raw(text.to_string()),
+    ])
 }
 
 fn draw_footer(frame: &mut Frame, app: &App, area: Rect) {
@@ -404,7 +559,7 @@ fn draw_footer(frame: &mut Frame, app: &App, area: Rect) {
             Some((message, false)) => {
                 Line::styled(format!(" {message}"), Style::new().fg(Color::Green))
             }
-            None => hints(area.width),
+            None => hints(area.width, app.detail && app.selected_task().is_some()),
         },
     };
     frame.render_widget(Paragraph::new(line), area);
@@ -412,8 +567,8 @@ fn draw_footer(frame: &mut Frame, app: &App, area: Rect) {
 
 /// Key hints that fit the footer, with `? help` always on the right: the help lists
 /// every key, so it is the one hint that must not be dropped.
-fn hints(width: u16) -> Line<'static> {
-    let all = [
+fn hints(width: u16, detail: bool) -> Line<'static> {
+    let mut all = vec![
         ("a", "add"),
         ("x", "done"),
         ("d", "due"),
@@ -425,6 +580,11 @@ fn hints(width: u16) -> Line<'static> {
         ("c", "completed"),
         ("q", "quit"),
     ];
+    if detail {
+        // First, so a narrow footer still says how to get back to the list.
+        all.retain(|(key, _)| *key != "⏎");
+        all.insert(0, ("⏎", "close"));
+    }
     let hint = |key: &'static str, what: &'static str| {
         [
             Span::styled(format!(" {key}"), Style::new().fg(ACCENT)),
@@ -454,12 +614,12 @@ fn hints(width: u16) -> Line<'static> {
 
 fn draw_help(frame: &mut Frame, area: Rect) {
     let keys = [
-        ("j k ↑ ↓", "move"),
+        ("j k ↑ ↓", "move (scroll an open task)"),
         ("g G", "top / bottom"),
         ("tab ⇧tab", "next / prev view"),
         ("1 2 3 4", "Today Upcoming All Inbox"),
         ("0", "starting project"),
-        ("⏎", "open task / fold section"),
+        ("⏎", "open / close task, fold section"),
         ("x space", "done / not done"),
         ("a  A", "add task / subtask"),
         ("e", "edit title"),

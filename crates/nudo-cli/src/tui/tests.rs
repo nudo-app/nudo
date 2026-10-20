@@ -279,6 +279,42 @@ fn x_toggles_done_and_enter_opens_detail() {
 }
 
 #[test]
+fn moving_in_an_open_task_scrolls_it_and_keeps_the_selection() {
+    let mut f = fixture();
+    let mut tasks = f.app.tasks.clone();
+    let notes: Vec<String> = (1..=30).map(|i| format!("line {i}")).collect();
+    tasks.iter_mut().find(|t| t.id == f.today).unwrap().notes_md = notes.join("\n");
+    set_tasks(&mut f.app, tasks);
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Enter));
+    let selected = f.app.selected;
+
+    assert!(!render(&f.app, 120, 20).contains("line 30"));
+    for _ in 0..5 {
+        f.app.handle_key(key(KeyCode::Down));
+    }
+    assert_eq!(f.app.selected, selected);
+    let screen = render(&f.app, 120, 20);
+    assert!(
+        !screen.contains("│ ○ due today"),
+        "scrolled past the title: {screen}"
+    );
+
+    f.app.handle_key(key(KeyCode::Char('G')));
+    let screen = render(&f.app, 120, 20);
+    assert!(screen.contains("line 30"), "{screen}");
+    // Scrolling past the end is capped, so one step up moves at once.
+    f.app.handle_key(key(KeyCode::Up));
+    assert!(!render(&f.app, 120, 20).contains("line 30"));
+    assert_eq!(f.app.selected, selected);
+
+    // Closed, the arrows move through the list again.
+    f.app.handle_key(key(KeyCode::Esc));
+    f.app.handle_key(key(KeyCode::Down));
+    assert_ne!(f.app.selected, selected);
+}
+
+#[test]
 fn adding_a_task_and_a_subtask() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('a')));
@@ -456,7 +492,18 @@ fn help_and_detail_render() {
     let screen = render(&f.app, 120, 20);
     assert!(screen.contains("project  nudo"), "{screen}");
     assert!(screen.contains("○ a subtask"), "{screen}");
-    assert!(screen.contains("No notes"), "{screen}");
+    assert!(screen.contains("None yet"), "{screen}");
+    assert!(screen.contains("Subtasks  0/1"), "{screen}");
+    let id = crate::output::short_id(&f.today);
+    assert!(screen.contains(&format!("id       {id}")), "{screen}");
+    assert!(
+        screen.contains("○ due today\n") || screen.contains("○ due today "),
+        "{screen}"
+    );
+    assert!(screen.contains("⏎ close"), "{screen}");
+
+    f.app.handle_key(key(KeyCode::Esc));
+    assert!(render(&f.app, 120, 20).contains("⏎ open"));
 }
 
 #[test]

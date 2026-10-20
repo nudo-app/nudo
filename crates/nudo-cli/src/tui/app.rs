@@ -223,10 +223,14 @@ pub struct App {
     /// text only scrolls sideways when the cursor reaches an edge.
     pub input_offset: Cell<usize>,
     pub detail: bool,
+    /// First visible line of the open task; drawing caps it at the last screenful.
+    pub detail_scroll: Cell<usize>,
     pub mode: Mode,
     /// Message for the footer; `true` marks an error.
     pub status: Option<(String, bool)>,
     pub live: Live,
+    /// The terminal has a light background, so the selection is drawn for it.
+    pub light: bool,
     pub server_label: String,
     pub quit: bool,
 }
@@ -248,9 +252,11 @@ impl App {
             list_offset: Cell::new(0),
             input_offset: Cell::new(0),
             detail: false,
+            detail_scroll: Cell::new(0),
             mode: Mode::Normal,
             status: None,
             live: Live::Connecting,
+            light: false,
             server_label,
             quit: false,
         }
@@ -734,6 +740,25 @@ impl App {
         };
         let len = rows.len();
 
+        // With a task open, moving scrolls it instead of changing the selection: a
+        // mouse wheel arrives as arrow keys.
+        if self.detail && task.is_some() {
+            let scroll = self.detail_scroll.get();
+            let next = match key.code {
+                KeyCode::Char('j') | KeyCode::Down => Some(scroll.saturating_add(1)),
+                KeyCode::Char('k') | KeyCode::Up => Some(scroll.saturating_sub(1)),
+                KeyCode::PageDown => Some(scroll.saturating_add(10)),
+                KeyCode::PageUp => Some(scroll.saturating_sub(10)),
+                KeyCode::Char('g') | KeyCode::Home => Some(0),
+                KeyCode::Char('G') | KeyCode::End => Some(usize::MAX / 2),
+                _ => None,
+            };
+            if let Some(next) = next {
+                self.detail_scroll.set(next);
+                return None;
+            }
+        }
+
         match key.code {
             KeyCode::Char('q') => self.quit = true,
             KeyCode::Esc => {
@@ -766,7 +791,10 @@ impl App {
             }
             KeyCode::Enter | KeyCode::Char(' ') | KeyCode::Char('x') => match (row, task) {
                 (Some(Row::Section { key: section, .. }), _) => self.toggle_section(section),
-                (_, Some(_)) if key.code == KeyCode::Enter => self.detail = !self.detail,
+                (_, Some(_)) if key.code == KeyCode::Enter => {
+                    self.detail = !self.detail;
+                    self.detail_scroll.set(0);
+                }
                 (_, Some(task)) => return Some(Command::SetDone(task.id, !task.is_completed())),
                 _ => {}
             },
