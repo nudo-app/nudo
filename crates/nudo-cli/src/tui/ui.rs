@@ -16,6 +16,8 @@ use crate::output::short_id;
 pub const SIDEBAR_MIN_WIDTH: u16 = 60;
 const SIDEBAR_WIDTH: u16 = 24;
 const DETAIL_SIDE_MIN_WIDTH: u16 = 80;
+/// Columns left for typing below which an input prompt is shortened.
+const INPUT_MIN_WIDTH: usize = 20;
 
 const ACCENT: Color = Color::Cyan;
 const DIM: Style = Style::new().fg(Color::DarkGray);
@@ -371,13 +373,23 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect) {
 fn draw_footer(frame: &mut Frame, app: &App, area: Rect) {
     let line = match &app.mode {
         Mode::Input(input) => {
-            let before: String = input.text.chars().take(input.cursor).collect();
-            let prompt = format!(" {}: ", input.prompt());
-            let x = area.x + (prompt.width() + before.width()) as u16;
+            let mut prompt = format!(" {}: ", input.prompt());
+            // Long prompts drop their explanation when it would leave little room to type.
+            if (area.width as usize).saturating_sub(prompt.width()) < INPUT_MIN_WIDTH
+                && let Some((short, _)) = input.prompt().split_once(" (")
+            {
+                prompt = format!(" {short}: ");
+            }
+            let width = (area.width as usize).saturating_sub(prompt.width());
+            let chars: Vec<char> = input.text.chars().collect();
+            let offset = input_offset(&chars, input.cursor, app.input_offset.get(), width);
+            app.input_offset.set(offset);
+            let (visible, cursor_x) = input_window(&chars, input.cursor, offset, width);
+            let x = area.x + (prompt.width() + cursor_x) as u16;
             frame.set_cursor_position((x.min(area.right().saturating_sub(1)), area.y));
             Line::from(vec![
                 Span::styled(prompt, Style::new().fg(ACCENT)),
-                Span::raw(input.text.clone()),
+                Span::raw(visible),
             ])
         }
         Mode::ConfirmDelete { title, .. } => Line::from(vec![
@@ -517,6 +529,58 @@ pub(super) fn wrap(text: &str, width: usize) -> Vec<String> {
         lines.push(line);
     }
     lines
+}
+
+fn char_width(c: char) -> usize {
+    unicode_width::UnicodeWidthChar::width(c).unwrap_or(0)
+}
+
+/// First character to show of an input `width` columns wide. Starts from the previous
+/// frame's offset and moves only as far as needed to keep the cursor in view, with a
+/// column after it and a `…` in front when text is hidden on the left; it moves back
+/// when the text ends before the right edge.
+fn input_offset(chars: &[char], cursor: usize, previous: usize, width: usize) -> usize {
+    let span =
+        |from: usize, to: usize| -> usize { chars[from..to].iter().copied().map(char_width).sum() };
+    let used = |from: usize, to: usize| usize::from(from > 0) + span(from, to) + 1;
+    let mut offset = previous.min(cursor);
+    while offset < cursor && used(offset, cursor) + 1 > width {
+        offset += 1;
+    }
+    while offset > 0 && used(offset - 1, chars.len()) <= width {
+        offset -= 1;
+    }
+    offset
+}
+
+/// The visible part of an input from `offset`, with `…` marking text hidden on either
+/// side, and the cursor's column within it.
+fn input_window(chars: &[char], cursor: usize, offset: usize, width: usize) -> (String, usize) {
+    let mut out = String::new();
+    let mut used = 0;
+    if offset > 0 {
+        out.push('…');
+        used = 1;
+    }
+    let mut cursor_x = used;
+    for (i, &c) in chars.iter().enumerate().skip(offset) {
+        if i == cursor {
+            cursor_x = used;
+        }
+        let w = char_width(c);
+        let last = i + 1 == chars.len();
+        // Room for the character, plus a column for `…` unless it is the last one.
+        if used + w + usize::from(!last) > width {
+            out.push('…');
+            return (out, cursor_x);
+        }
+        out.push(c);
+        used += w;
+    }
+    if cursor >= chars.len() {
+        cursor_x = used;
+    }
+    (out, cursor_x)
 }
 
 fn truncate(text: &str, width: usize) -> String {

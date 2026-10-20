@@ -219,6 +219,9 @@ pub struct App {
     /// First visible row of the list, kept between frames so moving the selection
     /// does not scroll until it reaches an edge.
     pub list_offset: Cell<usize>,
+    /// First visible character of the footer input, kept between frames so the
+    /// text only scrolls sideways when the cursor reaches an edge.
+    pub input_offset: Cell<usize>,
     pub detail: bool,
     pub mode: Mode,
     /// Message for the footer; `true` marks an error.
@@ -243,6 +246,7 @@ impl App {
             collapsed: HashSet::new(),
             selected: 0,
             list_offset: Cell::new(0),
+            input_offset: Cell::new(0),
             detail: false,
             mode: Mode::Normal,
             status: None,

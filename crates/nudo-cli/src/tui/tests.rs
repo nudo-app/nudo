@@ -761,3 +761,33 @@ fn the_footer_always_shows_how_to_get_help() {
     let wide = render(&f.app, 140, 10);
     assert!(wide.lines().last().unwrap().contains("c completed"));
 }
+
+#[test]
+fn long_input_scrolls_sideways_with_the_cursor() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('a')));
+    type_text(&mut f.app, "abcdefghijklmnopqrstuvwxyz");
+    let footer = |app: &App| render(app, 30, 10).lines().last().unwrap().to_string();
+    // The end stays in view, with the hidden start marked.
+    assert_eq!(footer(&f.app), " New task: …jklmnopqrstuvwxyz");
+    // Moving left does not scroll until the cursor reaches the edge.
+    for _ in 0..10 {
+        f.app.handle_key(key(KeyCode::Left));
+    }
+    assert_eq!(footer(&f.app), " New task: …jklmnopqrstuvwxyz");
+    for _ in 0..10 {
+        f.app.handle_key(key(KeyCode::Left));
+    }
+    assert_eq!(footer(&f.app), " New task: …ghijklmnopqrstuvw…");
+    f.app.handle_key(key(KeyCode::Home));
+    assert_eq!(footer(&f.app), " New task: abcdefghijklmnopqr…");
+}
+
+#[test]
+fn long_prompts_shorten_when_narrow() {
+    let mut f = fixture();
+    select(&mut f.app, f.later);
+    f.app.handle_key(key(KeyCode::Char('d')));
+    let footer = render(&f.app, 40, 10).lines().last().unwrap().to_string();
+    assert!(footer.starts_with(" Due: "), "{footer:?}");
+}
