@@ -223,6 +223,8 @@ pub struct App {
     /// text only scrolls sideways when the cursor reaches an edge.
     pub input_offset: Cell<usize>,
     pub detail: bool,
+    /// Show the sidebar when the terminal is wide enough for it.
+    pub sidebar: bool,
     /// First visible line of the open task; drawing caps it at the last screenful.
     pub detail_scroll: Cell<usize>,
     pub mode: Mode,
@@ -252,6 +254,7 @@ impl App {
             list_offset: Cell::new(0),
             input_offset: Cell::new(0),
             detail: false,
+            sidebar: true,
             detail_scroll: Cell::new(0),
             mode: Mode::Normal,
             status: None,
@@ -854,6 +857,7 @@ impl App {
                 self.mode = Mode::Input(Input::new(InputKind::Search, &self.filter));
             }
             KeyCode::Char('r') => return Some(Command::Reload),
+            KeyCode::Char('b') => self.sidebar = !self.sidebar,
             KeyCode::Char('?') => self.mode = Mode::Help,
             _ => {}
         }

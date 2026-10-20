@@ -2,6 +2,7 @@
 
 mod app;
 mod live;
+mod state;
 mod ui;
 
 use std::process::Command as Process;
@@ -48,6 +49,7 @@ pub fn run(
         app.view = View::All;
     }
     app.light = light_background();
+    app.sidebar = state::load().sidebar;
     load(client, &mut app)?;
     let events = live::spawn(config.server.clone(), config.token.clone());
 
@@ -81,7 +83,13 @@ fn event_loop(
     let mut redraw = true;
     // The footer message on screen and since when.
     let mut message: Option<((String, bool), Instant)> = None;
+    // Saved as soon as it changes, so it survives the UI being killed.
+    let mut sidebar = app.sidebar;
     while !app.quit {
+        if app.sidebar != sidebar {
+            sidebar = app.sidebar;
+            state::save(&state::State { sidebar });
+        }
         let today = Local::now().date_naive();
         if today != app.today {
             app.today = today;

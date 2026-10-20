@@ -464,6 +464,28 @@ fn wide_layout_has_a_sidebar() {
     assert!(screen.contains("○ due today"), "{screen}");
     assert!(screen.contains("today"), "{screen}");
     assert!(screen.contains("▾ Overdue"), "{screen}");
+    assert!(screen.contains("╵ ╵ ╰─╯ └─╯ ╰─╯"), "{screen}");
+}
+
+#[test]
+fn b_hides_and_shows_the_sidebar() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('b')));
+    assert!(!f.app.sidebar);
+    let screen = render(&f.app, 100, 16);
+    assert!(!screen.contains("╰─╯"), "{screen}");
+    assert!(screen.contains("○ due today"), "{screen}");
+    f.app.handle_key(key(KeyCode::Char('b')));
+    assert!(render(&f.app, 100, 16).contains("╰─╯"));
+}
+
+#[test]
+fn short_sidebar_drops_the_logo_but_keeps_the_views() {
+    let f = fixture();
+    let screen = render(&f.app, 100, 8);
+    assert!(!screen.contains("╰─╯"), "{screen}");
+    assert!(screen.contains("Today"), "{screen}");
+    assert!(screen.contains("All"), "{screen}");
 }
 
 #[test]
@@ -526,8 +548,9 @@ fn sections_are_separated_by_a_blank_line() {
     let lines: Vec<&str> = screen.lines().collect();
     let today = lines.iter().position(|l| l.contains("▾ Today")).unwrap();
     assert_eq!(lines[today - 1], "", "{screen}");
+    assert_eq!(lines[1], "", "a blank line below the header: {screen}");
     assert!(
-        lines[1].contains("▾ Overdue"),
+        lines[2].contains("▾ Overdue"),
         "no gap above the first: {screen}"
     );
 }
@@ -536,10 +559,10 @@ fn sections_are_separated_by_a_blank_line() {
 fn the_end_of_the_list_leaves_a_blank_line() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('G')));
-    let screen = render(&f.app, 40, 5);
+    let screen = render(&f.app, 40, 6);
     let lines: Vec<&str> = screen.lines().collect();
-    assert!(lines[2].contains("someday"), "{screen}");
-    assert_eq!(lines[3], "", "{screen}");
+    assert!(lines[3].contains("someday"), "{screen}");
+    assert_eq!(lines[4], "", "{screen}");
 }
 
 #[test]
@@ -550,7 +573,7 @@ fn a_taller_window_resets_the_scroll() {
     assert!(!screen.contains("Overdue"), "{screen}");
     let screen = render(&f.app, 40, 30);
     assert!(
-        screen.lines().nth(1).unwrap().contains("Overdue"),
+        screen.lines().nth(2).unwrap().contains("Overdue"),
         "{screen}"
     );
 }

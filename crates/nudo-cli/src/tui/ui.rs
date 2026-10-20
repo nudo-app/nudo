@@ -19,6 +19,14 @@ const DETAIL_SIDE_MIN_WIDTH: u16 = 80;
 /// Columns left for typing below which an input prompt is shortened.
 const INPUT_MIN_WIDTH: usize = 20;
 
+/// Sidebar logo, drawn only when the sidebar is tall enough to keep every view.
+#[rustfmt::skip]
+const LOGO: [&str; 3] = [
+    "╭─╮ ╷ ╷ ┌─╮ ╭─╮",
+    "│ │ │ │ │ │ │ │",
+    "╵ ╵ ╰─╯ └─╯ ╰─╯",
+];
+
 const ACCENT: Color = Color::Cyan;
 const DIM: Style = Style::new().fg(Color::DarkGray);
 
@@ -32,7 +40,7 @@ pub fn draw(frame: &mut Frame, app: &App) {
 
     draw_header(frame, app, header);
 
-    let main = if body.width >= SIDEBAR_MIN_WIDTH {
+    let main = if app.sidebar && body.width >= SIDEBAR_MIN_WIDTH {
         let [side, main] =
             Layout::horizontal([Constraint::Length(SIDEBAR_WIDTH), Constraint::Min(1)]).areas(body);
         draw_sidebar(frame, app, side);
@@ -40,6 +48,8 @@ pub fn draw(frame: &mut Frame, app: &App) {
     } else {
         body
     };
+    // A blank line between the header and the list, like the one above the views.
+    let [_, main] = Layout::vertical([Constraint::Length(1), Constraint::Min(1)]).areas(main);
 
     if app.detail && app.selected_task().is_some() {
         // Side by side when both fit; otherwise the detail takes the whole width.
@@ -97,8 +107,21 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect) {
     frame.render_widget(block, area);
 
     let width = inner.width as usize;
-    let mut lines = Vec::new();
-    for (i, view) in app.views().into_iter().enumerate() {
+    let views = app.views();
+    // A blank line above the views; the logo and another blank above that when the
+    // views still fit below them.
+    let mut lines = vec![Line::raw("")];
+    let view_lines = views.len() + usize::from(views.len() > 3);
+    if inner.height as usize >= 1 + LOGO.len() + 1 + view_lines {
+        for row in LOGO {
+            lines.push(Line::styled(
+                format!("  {row}"),
+                Style::new().bold().fg(ACCENT),
+            ));
+        }
+        lines.push(Line::raw(""));
+    }
+    for (i, view) in views.into_iter().enumerate() {
         if i == 3 {
             lines.push(Line::styled("─".repeat(width.saturating_sub(1)), DIM));
         }
@@ -629,6 +652,7 @@ fn draw_help(frame: &mut Frame, area: Rect) {
         ("c", "done: all, none, today…"),
         ("s /", "search (esc clears)"),
         ("r", "reload"),
+        ("b", "show / hide sidebar"),
         ("q", "quit"),
     ];
     let lines: Vec<Line> = keys
