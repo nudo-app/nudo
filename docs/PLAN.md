@@ -103,3 +103,35 @@ Un *workspace* Cargo con un núcleo común:
 - **Mis copias**: `backup.dir` apuntando a donde ya copio a kDrive en el host.
 - **TUI antes que Tauri** (fase 2). En una terminal, `nudo` sin argumentos abre la TUI; la app de escritorio se abre con `nudo app`.
 - **Modo local, sin servidor ni Docker:** `nudod` corre en la propia máquina. Si `nudo` no encuentra el servidor y la dirección es local, lo arranca él mismo en segundo plano y espera a que responda. Se mantiene un único proceso que escribe y el SSE sigue funcionando. Opcional: `nudod service install` (launchd/systemd) para tenerlo siempre encendido. Se descarta que el CLI escriba directamente en SQLite. `nudo` y `nudod` se distribuyen juntos.
+
+## Decisiones (2026-10-20)
+- **Multiusuario dentro de una instancia** (requisito previo de las notificaciones):
+  - **Usuarios y sesiones:** tabla `users` (con `is_admin`) y un **token por dispositivo** en lugar del `NUDO_TOKEN` global: `sessions(token_hash, user_id, device_name, created_at, last_used_at, revoked_at)`. Cada dispositivo se puede revocar sin tocar los demás. Los agentes usan el token del CLI y actúan como su usuario. En modo local (loopback) hay un usuario implícito y no hace falta iniciar sesión.
+  - **Pendiente: el método de login.** Opciones: contraseña (`argon2`) con altas por invitación de un solo uso creadas por el admin, Tailscale whois (usuario del tailnet → usuario de nudo) u OIDC (Authelia, Authentik…). Todas acaban emitiendo el mismo token por dispositivo, así que el resto del diseño no depende de esta decisión.
+  - **Proyectos compartidos:** cada proyecto tiene dueño y miembros. Cada usuario tiene su Inbox y sus proyectos privados; compartir un proyecto lo convierte en una lista común que todos los miembros ven y editan (por ejemplo, un equipo en el mismo repo).
+    ```
+    projects(..., owner_id)                      -- key único por usuario: UNIQUE(owner_id, key)
+    project_members(project_id, user_id, role)   -- role: owner | editor
+    project_paths(user_id, machine, path, project_id)
+    tasks(..., created_by, assignee_id NULL, completed_by NULL)
+    reminders(task_id, from_user, to_user, remind_at, sent_at)
+    ```
+  - **Asignar** una tarea a un miembro (`assignee_id`) y los **recordatorios** entre usuarios son los eventos que generarán notificaciones. `created_by` y `completed_by` permiten mostrar quién hizo qué.
+  - **Resolución de proyecto:** la clave se busca entre los proyectos accesibles para el usuario, y como mucho puede haber uno por clave. Si al compartir un proyecto el destinatario ya tiene otro con la misma clave, se rechaza con un error claro; no se fusionan, porque no hay un caso de uso real.
+  - Compartir **tareas sueltas** fuera de un proyecto compartido queda para más adelante (`task_shares` y una vista «Compartidas conmigo»).
+  - **Código:** las operaciones del `Store` reciben el usuario que actúa y filtran por acceso desde un único punto (`accessible_projects(user)`). El middleware de `nudod` resuelve el usuario a partir del token. **El SSE `/events` filtra los eventos por usuario**; hoy los emite a todos. «Hoy» sigue viniendo del cliente, los backups siguen copiando la base de datos entera y, ante ediciones simultáneas, gana la última escritura (`updated_at`).
+  - **Migración** (`V2`): crea un usuario admin inicial, le asigna todos los datos existentes y cambia el `UNIQUE(key)` por `UNIQUE(owner_id, key)`. Si existe `NUDO_TOKEN`, se convierte en una sesión de ese admin, así que los clientes actuales siguen funcionando.
+  - **Acceso:** Tailscale (compartiendo el nodo) como ahora, o HTTPS público detrás de un reverse proxy. Esto último pasa a ser razonable con cuentas y tokens por dispositivo, y probablemente sea lo normal para quien use las apps de las tiendas.
+  - Federación entre instancias: fuera de alcance.
+- **Notificaciones push en las apps móviles (multiusuario):** avisos cuando alguien te comparte una tarea o te manda un recordatorio.
+  - **Alcance:** el multiusuario dentro de una instancia descrito arriba. Compartir entre instancias distintas sería federación y queda fuera; si llega a hacer falta, se decidirá aparte.
+  - **Gateway de push propio**, alojado por mí, como hacen Matrix (Sygnal), Nextcloud o Bitwarden. Las credenciales de APNs (`.p8`) y FCM pertenecen a quien publica las apps y no pueden ir dentro de cada `nudod` autoalojado. El flujo:
+    1. La app se registra en APNs/FCM y manda su token al `nudod` donde tiene cuenta.
+    2. `nudod` guarda los tokens (`device_tokens`: token, usuario, plataforma, fecha) y, cuando hay un evento, hace un `POST` al gateway. Solo necesita salida a internet.
+    3. El gateway, el único sitio con las credenciales, reenvía a APNs (`a2`) o FCM HTTP v1 (`gcp_auth` + `reqwest`) y devuelve los errores para que `nudod` borre los tokens muertos (`410 Unregistered`, `UNREGISTERED`).
+  - Los envíos salen de una **outbox** procesada en segundo plano, para que un fallo de APNs/FCM no rompa la petición que los origina.
+  - **Abuso:** límites de envío por IP y por token, y **registro de instancias** (cada `nudod` obtiene un id y un secreto al instalarse) para poder poner cuotas y bloquear.
+  - **Privacidad:** **payload mínimo** desde el principio (`{instance, event_id}`). La app pide el detalle a su `nudod` (en iOS, con una *Notification Service Extension*). Más adelante, cifrado de extremo a extremo con una clave pública que la app entrega a su `nudod` (modelo RFC 8291), sin cambiar la arquitectura.
+  - En Android, **UnifiedPush** puede ser una alternativa opcional para quien no quiera pasar por el gateway ni por Google.
+  - **Coste:** APNs y FCM son gratis. El gateway cabe en un VPS pequeño (~5 €/mes). Apple Developer (99 $/año) y Google Play (25 $ una vez) se pagan igualmente por publicar las apps.
+  - Pendiente: comprobar qué soporte de push tiene Tauri 2 mobile, porque puede condicionar cómo se integra el registro en la app.
