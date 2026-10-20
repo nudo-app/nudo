@@ -29,6 +29,9 @@ use live::LiveEvent;
 const RELOAD_DEBOUNCE: Duration = Duration::from_millis(300);
 /// Longest stretch of key handling between two frames.
 const FRAME_BUDGET: Duration = Duration::from_millis(50);
+/// How long a footer message stays before the key hints come back; errors stay longer.
+const MESSAGE_TIME: Duration = Duration::from_secs(3);
+const ERROR_TIME: Duration = Duration::from_secs(6);
 
 pub fn run(
     client: &Client,
@@ -64,10 +67,22 @@ fn event_loop(
     let mut last_reload = Instant::now();
     // Drawing builds every row, so it only happens when something changed.
     let mut redraw = true;
+    // The footer message on screen and since when.
+    let mut message: Option<((String, bool), Instant)> = None;
     while !app.quit {
         let today = Local::now().date_naive();
         if today != app.today {
             app.today = today;
+            redraw = true;
+        }
+        if message.as_ref().map(|(m, _)| m) != app.status.as_ref() {
+            message = app.status.clone().map(|m| (m, Instant::now()));
+        }
+        if let Some(((_, error), since)) = &message
+            && since.elapsed() >= if *error { ERROR_TIME } else { MESSAGE_TIME }
+        {
+            app.status = None;
+            message = None;
             redraw = true;
         }
         if redraw {

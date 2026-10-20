@@ -398,6 +398,8 @@ fn draw_footer(frame: &mut Frame, app: &App, area: Rect) {
     frame.render_widget(Paragraph::new(line), area);
 }
 
+/// Key hints that fit the footer, with `? help` always on the right: the help lists
+/// every key, so it is the one hint that must not be dropped.
 fn hints(width: u16) -> Line<'static> {
     let all = [
         ("a", "add"),
@@ -408,19 +410,32 @@ fn hints(width: u16) -> Line<'static> {
         ("⏎", "open"),
         ("tab", "view"),
         ("s", "search"),
-        ("?", "help"),
+        ("c", "completed"),
         ("q", "quit"),
     ];
+    let hint = |key: &'static str, what: &'static str| {
+        [
+            Span::styled(format!(" {key}"), Style::new().fg(ACCENT)),
+            Span::styled(format!(" {what} "), DIM),
+        ]
+    };
+    let help = hint("?", "help");
+    let help_width: usize = help.iter().map(|s| s.content.width()).sum();
+    let room = (width as usize).saturating_sub(help_width);
+
     let mut spans = Vec::new();
     let mut used = 0;
     for (key, what) in all {
         let len = key.width() + what.width() + 3;
-        if used + len > width as usize {
+        if used + len > room {
             break;
         }
         used += len;
-        spans.push(Span::styled(format!(" {key}"), Style::new().fg(ACCENT)));
-        spans.push(Span::styled(format!(" {what} "), DIM));
+        spans.extend(hint(key, what));
+    }
+    if help_width <= width as usize {
+        spans.push(Span::raw(" ".repeat(room - used)));
+        spans.extend(help);
     }
     Line::from(spans)
 }

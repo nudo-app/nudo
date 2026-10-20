@@ -749,3 +749,15 @@ fn reaching_the_end_loads_the_next_page() {
     assert_eq!(f.app.handle_key(key(KeyCode::Char('j'))), None);
     assert_eq!(f.app.older_limit, 200);
 }
+
+#[test]
+fn the_footer_always_shows_how_to_get_help() {
+    let f = fixture();
+    for width in [30, 50, 80, 140] {
+        let screen = render(&f.app, width, 10);
+        let footer = screen.lines().last().unwrap();
+        assert!(footer.ends_with("? help"), "{width}: {footer:?}");
+    }
+    let wide = render(&f.app, 140, 10);
+    assert!(wide.lines().last().unwrap().contains("c completed"));
+}
