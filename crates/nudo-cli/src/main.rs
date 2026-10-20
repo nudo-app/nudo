@@ -37,6 +37,10 @@ struct Cli {
     #[arg(short = 'C', global = true, value_name = "DIR")]
     dir: Option<PathBuf>,
 
+    /// Open on every project (in the TUI, the All view; otherwise like `ls --all`).
+    #[arg(short, long)]
+    all: bool,
+
     #[command(subcommand)]
     command: Option<Command>,
 }
@@ -109,7 +113,11 @@ enum Command {
     /// Stop the local server (it starts again on the next command).
     Stop,
     /// Open the terminal UI (the default when nudo runs in a terminal with no command).
-    Tui,
+    Tui {
+        /// Open on every project (the All view).
+        #[arg(short, long)]
+        all: bool,
+    },
     /// Take a backup now and show where backups go.
     Backup {
         /// Only show the status, without taking a backup.
@@ -226,6 +234,12 @@ fn run(cli: Cli) -> Result<()> {
         Some(dir) => dir,
         None => std::env::current_dir().map_err(|e| Failure::new("io", e.to_string()))?,
     };
+    if cli.all && !matches!(cli.command, None | Some(Command::Tui { .. })) {
+        return Err(Failure::new(
+            "usage",
+            "--all goes alone or with `tui`; for a listing use `nudo ls --all`",
+        ));
+    }
     let client = Client::new(&config);
     match cli.command {
         Some(Command::Stop) => return stop(&config, &client, cli.json),
@@ -245,9 +259,13 @@ fn run(cli: Cli) -> Result<()> {
     match cli.command {
         // In a terminal, no command opens the TUI; otherwise (pipes, scripts, --json) list.
         None if !cli.json && std::io::stdout().is_terminal() && std::io::stdin().is_terminal() => {
-            ctx.tui(&config)
+            ctx.tui(&config, cli.all)
         }
-        Some(Command::Tui) => ctx.tui(&config),
+        Some(Command::Tui { all }) => ctx.tui(&config, all || cli.all),
+        None if cli.all => ctx.ls(&LsArgs {
+            all: true,
+            ..Default::default()
+        }),
         None => match ctx.ls(&LsArgs::default()) {
             Err(f) if f.code == "no_project" => ctx.ls(&LsArgs {
                 all: true,
@@ -446,13 +464,13 @@ impl Ctx {
     }
 
     /// The TUI starts on the project of the current directory, if there is one.
-    fn tui(&self, config: &Config) -> Result<()> {
+    fn tui(&self, config: &Config, all: bool) -> Result<()> {
         let home = match self.current_project() {
             Ok(project) => Some(project.id),
             Err(f) if f.code == "no_project" => None,
             Err(f) => return Err(f),
         };
-        tui::run(&self.client, config, home).map_err(|e| Failure::new("tui", e))
+        tui::run(&self.client, config, home, all).map_err(|e| Failure::new("tui", e))
     }
 
     fn current_project(&self) -> Result<Project> {

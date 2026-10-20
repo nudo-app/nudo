@@ -22,18 +22,26 @@ use uuid::Uuid;
 use crate::client::Client;
 use crate::config::Config;
 use crate::output::short_id;
-use app::{App, Command, Live};
+use app::{App, Command, Live, View};
 use live::LiveEvent;
 
 /// Pause between reloads triggered by live events, so bursts reload once.
 const RELOAD_DEBOUNCE: Duration = Duration::from_millis(300);
 
-pub fn run(client: &Client, config: &Config, home_project: Option<Uuid>) -> Result<(), String> {
+pub fn run(
+    client: &Client,
+    config: &Config,
+    home_project: Option<Uuid>,
+    all: bool,
+) -> Result<(), String> {
     let mut app = App::new(
         home_project,
         Local::now().date_naive(),
         server_label(&config.server),
     );
+    if all {
+        app.view = View::All;
+    }
     load(client, &mut app)?;
     let events = live::spawn(config.server.clone(), config.token.clone());
 

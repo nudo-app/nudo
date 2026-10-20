@@ -32,7 +32,10 @@ For development:
 ```sh
 cargo build               # binaries in target/debug/{nudo,nudod}
 cargo test                # run the test suite
+cargo run -p nudo-cli -- ls   # run the working copy without installing it
 ```
+
+The installed `nudo` in `~/.cargo/bin` is a fixed copy: it does not pick up changes in the repo until you run `cargo install --path crates/nudo-cli` again. A TUI that is already open keeps running the old code; quit and reopen it. Changes to `nudod` only take effect where the server runs: reinstall it for local mode, or redeploy it (e.g. rebuild the Docker image) when `nudo` talks to a remote server.
 
 ## Local mode (one machine, no server)
 
@@ -146,7 +149,7 @@ nudo backup                                      # back up the database now
 
 ## Terminal UI
 
-Run `nudo` with no arguments in a terminal (or `nudo tui`). It opens on the project of the current directory, or on Today outside any project, and updates live when tasks change elsewhere, for example when an agent adds one.
+Run `nudo` with no arguments in a terminal (or `nudo tui`). It opens on the project of the current directory, or on Today outside any project (`nudo --all` opens on every project), and updates live when tasks change elsewhere, for example when an agent adds one.
 
 ```
  nudo ▸ nudo                                              ● live  host:7878
