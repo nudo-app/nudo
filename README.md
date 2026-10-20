@@ -159,10 +159,10 @@ Run `nudo` with no arguments in a terminal (or `nudo tui`). It opens on the proj
   Inbox                │   ○ Write the Dockerfile                    today
 ────────────────────── │   ○ Review the PR                           today
 ▸ nudo               5 │       ○ check the changelog
- a add  x done  d due  e edit  n notes  ⏎ open  tab view  / search  ? help
+ a add  x done  d due  e edit  n notes  ⏎ open  tab view  s search  ? help
 ```
 
-Below 60 columns the sidebar hides, so it fits a side panel in tmux or herdr next to your agent. Keys: `j`/`k` move, `x` done, `a`/`A` add a task or subtask, `e` title, `d` due date, `n` notes in `$EDITOR`, `⏎` details, `D` delete, `c` show completed, `/` search, `tab` or `1`–`4` switch views, `?` help, `q` quit. Piped or with `--json`, plain `nudo` lists tasks instead.
+Below 60 columns the sidebar hides, so it fits a side panel in tmux or herdr next to your agent. Keys: `j`/`k` move, `x` done, `a`/`A` add a task or subtask, `e` title, `d` due date, `n` notes in `$EDITOR`, `⏎` details, `D` delete, `c` cycle completed tasks (today's and yesterday's by default → all → none → today's), `s` or `/` search, `tab` or `1`–`4` switch views, `?` help, `q` quit. Piped or with `--json`, plain `nudo` lists tasks instead.
 
 ## AI agents
 
@@ -183,7 +183,8 @@ Any agent can follow the same rules: use `nudo … --json` from the project dire
 | `POST /projects/init` | Turn a plain directory into a project |
 | `GET /projects`, `GET /projects/inbox` | Projects with their open task count; the inbox |
 | `POST /projects/{id}/paths` | Link a new path to a project (e.g. a moved repo) |
-| `GET /tasks?project_id=…&status=open\|completed\|all&due=today\|overdue\|upcoming\|no_date&today=YYYY-MM-DD` | List tasks |
+| `GET /tasks?project_id=…&status=open\|completed\|all&due=today\|overdue\|upcoming\|no_date&today=YYYY-MM-DD&completed_since=RFC3339&completed_before=RFC3339&limit=N` | List tasks; `completed_since` and `completed_before` bound completion times, and with `status=completed` the most recent come first, so `limit` pages back in time |
+| `GET /tasks/count?…` (same filters) | How many tasks match, in total and per project |
 | `POST /tasks`, `GET`/`PATCH`/`DELETE /tasks/{id}` | Create, read, edit, delete |
 | `POST /tasks/{id}/complete`, `POST /tasks/{id}/uncomplete` | Toggle done |
 | `GET /search?q=…` | Full-text search over titles and notes |

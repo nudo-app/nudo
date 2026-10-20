@@ -1,10 +1,12 @@
 //! TUI state and key handling. No terminal or network here: keys turn into state
 //! changes and [`Command`]s, which `tui::run` carries out against the server.
 
+use std::cell::Cell;
+use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 
-use chrono::{Days, NaiveDate};
-use nudo_core::model::{ProjectKind, ProjectSummary, Task};
+use chrono::{Days, Local, NaiveDate};
+use nudo_core::model::{ProjectKind, ProjectSummary, Task, TaskCount};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use uuid::Uuid;
 
@@ -26,8 +28,48 @@ pub enum SectionKey {
     Upcoming,
     Date(NaiveDate),
     NoDate,
+    /// Completed yesterday.
+    Yesterday,
+    /// Completed before yesterday.
     Completed,
 }
+
+/// Which completed tasks the list shows. `c` steps through them in declaration order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Done {
+    /// Today's (at the end of the Today section) and yesterday's (in their own section).
+    Recent,
+    /// Also the older ones, in a Completed section loaded a page at a time.
+    All,
+    Hidden,
+    /// Only today's.
+    Today,
+}
+
+impl Done {
+    fn next(self) -> Self {
+        match self {
+            Done::Recent => Done::All,
+            Done::All => Done::Hidden,
+            Done::Hidden => Done::Today,
+            Done::Today => Done::Recent,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Done::Recent => "today's and yesterday's",
+            Done::All => "all",
+            Done::Hidden => "none",
+            Done::Today => "today's",
+        }
+    }
+}
+
+/// Older completed tasks loaded per page of the Completed section.
+pub const DONE_PAGE: u32 = 100;
+/// The next page loads when the selection gets this close to the end of the list.
+const LOAD_AHEAD: usize = 10;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Row {
@@ -35,6 +77,8 @@ pub enum Row {
         key: SectionKey,
         title: String,
         count: usize,
+        /// Tasks of the section still on the server (older completed ones).
+        more: usize,
         collapsed: bool,
     },
     Task {
@@ -164,10 +208,17 @@ pub struct App {
     pub today: NaiveDate,
     pub view: View,
     pub home_project: Option<Uuid>,
-    pub show_completed: bool,
+    pub done: Done,
+    /// Completed tasks older than yesterday on the server, counted rather than loaded.
+    pub older: TaskCount,
+    /// How many of them to load while they are shown; reaching the end raises it a page.
+    pub older_limit: u32,
     pub filter: String,
     pub collapsed: HashSet<(View, SectionKey)>,
     pub selected: usize,
+    /// First visible row of the list, kept between frames so moving the selection
+    /// does not scroll until it reaches an edge.
+    pub list_offset: Cell<usize>,
     pub detail: bool,
     pub mode: Mode,
     /// Message for the footer; `true` marks an error.
@@ -185,10 +236,13 @@ impl App {
             today,
             view: home_project.map_or(View::Today, View::Project),
             home_project,
-            show_completed: false,
+            done: Done::Recent,
+            older: TaskCount::default(),
+            older_limit: DONE_PAGE,
             filter: String::new(),
             collapsed: HashSet::new(),
             selected: 0,
+            list_offset: Cell::new(0),
             detail: false,
             mode: Mode::Normal,
             status: None,
@@ -284,6 +338,105 @@ impl App {
             .count()
     }
 
+    pub fn yesterday(&self) -> NaiveDate {
+        self.today.pred_opt().unwrap_or(self.today)
+    }
+
+    /// Section of a completed task under `done`, or `None` when it is hidden. The day
+    /// it was completed on is the client's, like "today".
+    fn done_section(&self, task: &Task, done: Done) -> Option<SectionKey> {
+        let day = task.completed_at?.with_timezone(&Local).date_naive();
+        if day >= self.today {
+            (done != Done::Hidden).then_some(SectionKey::Today)
+        } else if day == self.yesterday() {
+            matches!(done, Done::Recent | Done::All).then_some(SectionKey::Yesterday)
+        } else {
+            (done == Done::All).then_some(SectionKey::Completed)
+        }
+    }
+
+    /// Whether the current view lists a task under `done`. Completed tasks show in
+    /// every view but Upcoming, whatever their due date.
+    fn shown(&self, task: &Task, done: Done) -> bool {
+        if !task.is_completed() {
+            return self.in_view(task, self.view);
+        }
+        self.done_section(task, done).is_some() && self.done_in_view(task.project_id)
+    }
+
+    /// Whether the current view lists completed tasks of a project.
+    fn done_in_view(&self, project: Uuid) -> bool {
+        match self.view {
+            View::Upcoming => false,
+            View::Project(id) => project == id,
+            View::Today | View::All => true,
+        }
+    }
+
+    /// Older completed tasks the current view would list, loaded or not.
+    pub fn older_in_view(&self) -> usize {
+        match self.view {
+            View::Upcoming => 0,
+            View::Project(id) => self.older.by_project.get(&id).copied().unwrap_or(0),
+            View::Today | View::All => self.older.total,
+        }
+    }
+
+    /// Older completed tasks of the current view still on the server.
+    pub fn older_not_loaded(&self) -> usize {
+        let loaded = self
+            .tasks
+            .iter()
+            .filter(|t| {
+                self.done_section(t, Done::All) == Some(SectionKey::Completed)
+                    && self.done_in_view(t.project_id)
+            })
+            .count();
+        self.older_in_view().saturating_sub(loaded)
+    }
+
+    /// What the list would show of completed tasks under `done`: the loaded ones, and
+    /// whether older ones (maybe not loaded yet) would appear.
+    fn done_shown(&self, done: Done) -> (HashSet<Uuid>, bool) {
+        let loaded = self
+            .tasks
+            .iter()
+            .filter(|t| t.is_completed() && self.shown(t, done) && self.matches_filter(t))
+            .map(|t| t.id)
+            .collect();
+        (loaded, done == Done::All && self.older_in_view() > 0)
+    }
+
+    /// Moves to the next way of showing completed tasks, skipping those that would not
+    /// change the list.
+    pub fn cycle_done(&mut self) {
+        let current = self.done_shown(self.done);
+        let mut next = self.done.next();
+        while next != self.done {
+            if self.done_shown(next) != current {
+                let selected_id = self.selected_task().map(|t| t.id);
+                self.done = next;
+                if next == Done::All {
+                    self.older_limit = DONE_PAGE;
+                }
+                match selected_id {
+                    Some(id)
+                        if self
+                            .rows()
+                            .iter()
+                            .any(|r| matches!(r, Row::Task { id: t, .. } if *t == id)) =>
+                    {
+                        self.select_task(id)
+                    }
+                    _ => self.selected = self.selected.min(self.rows().len().saturating_sub(1)),
+                }
+                self.status = Some((format!("Completed tasks shown: {}", next.label()), false));
+                return;
+            }
+            next = next.next();
+        }
+    }
+
     fn in_view(&self, task: &Task, view: View) -> bool {
         match view {
             View::Today => task.due_date.is_some_and(|d| d <= self.today),
@@ -308,7 +461,9 @@ impl App {
 
     fn section_of(&self, task: &Task) -> SectionKey {
         if task.is_completed() {
-            return SectionKey::Completed;
+            return self
+                .done_section(task, self.done)
+                .unwrap_or(SectionKey::Completed);
         }
         match task.due_date {
             None => SectionKey::NoDate,
@@ -326,6 +481,7 @@ impl App {
             SectionKey::Upcoming => "Upcoming".into(),
             SectionKey::NoDate => "No date".into(),
             SectionKey::Completed => "Completed".into(),
+            SectionKey::Yesterday => "Yesterday".into(),
             SectionKey::Date(d) if Some(d) == self.today.checked_add_days(Days::new(1)) => {
                 "Tomorrow".into()
             }
@@ -339,8 +495,7 @@ impl App {
         let shown: Vec<&Task> = self
             .tasks
             .iter()
-            .filter(|t| self.show_completed || !t.is_completed())
-            .filter(|t| self.in_view(t, self.view) && self.matches_filter(t))
+            .filter(|t| self.shown(t, self.done) && self.matches_filter(t))
             .collect();
         let ids: HashSet<Uuid> = shown.iter().map(|t| t.id).collect();
         let mut children: HashMap<Uuid, Vec<&Task>> = HashMap::new();
@@ -355,6 +510,11 @@ impl App {
             }
         }
 
+        // Completed tasks after the open ones of their section (today's, under Today),
+        // the most recent first.
+        for tasks in sections.values_mut() {
+            tasks.sort_by_key(|t| (t.is_completed(), Reverse(t.completed_at)));
+        }
         let mut keys: Vec<_> = sections.keys().copied().collect();
         keys.sort();
         let mut rows = Vec::new();
@@ -369,6 +529,10 @@ impl App {
                 key,
                 title: self.section_title(key),
                 count,
+                more: match key {
+                    SectionKey::Completed => self.older_not_loaded(),
+                    _ => 0,
+                },
                 collapsed,
             });
             if collapsed {
@@ -397,8 +561,7 @@ impl App {
         }
     }
 
-    fn move_selection(&mut self, delta: isize) {
-        let len = self.rows().len();
+    fn move_selection(&mut self, delta: isize, len: usize) {
         if len == 0 {
             self.selected = 0;
             return;
@@ -486,9 +649,26 @@ impl App {
                     InputKind::Due(id) => Some(Command::SetDue(id, text)),
                 }
             }
+            // While searching, the arrows (and a mouse wheel) move through the results.
+            KeyCode::Up | KeyCode::Down | KeyCode::PageUp | KeyCode::PageDown
+                if input.kind == InputKind::Search =>
+            {
+                let delta = match key.code {
+                    KeyCode::Up => -1,
+                    KeyCode::Down => 1,
+                    KeyCode::PageUp => -10,
+                    _ => 10,
+                };
+                let len = self.rows().len();
+                self.move_selection(delta, len);
+                self.mode = Mode::Input(input);
+                // Older pages may hold more matches.
+                self.load_more_near_the_end()
+            }
             _ => {
+                let before = input.text.clone();
                 input.edit(key);
-                if input.kind == InputKind::Search {
+                if input.kind == InputKind::Search && input.text != before {
                     // Filter as you type.
                     self.filter = input.text.clone();
                     self.selected = 0;
@@ -500,10 +680,55 @@ impl App {
     }
 
     fn normal_key(&mut self, key: KeyEvent) -> Option<Command> {
+        let view = self.view;
+        let command = self.normal_key_command(key);
+        // Older completed tasks are loaded for the view (one project, or all of them).
+        if command.is_none() && self.view != view && self.done == Done::All {
+            return Some(Command::Reload);
+        }
+        let moves = matches!(
+            key.code,
+            KeyCode::Char('j' | 'k' | 'G')
+                | KeyCode::Down
+                | KeyCode::Up
+                | KeyCode::PageDown
+                | KeyCode::PageUp
+                | KeyCode::End
+        );
+        match command {
+            None if moves => self.load_more_near_the_end(),
+            command => command,
+        }
+    }
+
+    /// Asks for the next page of completed tasks when the selection gets close to the
+    /// end of the list and the server has more.
+    fn load_more_near_the_end(&mut self) -> Option<Command> {
+        if !self.near_the_end() {
+            return None;
+        }
+        self.older_limit += DONE_PAGE;
+        Some(Command::Reload)
+    }
+
+    /// Whether the selection is close enough to the end of the list to load the next
+    /// page of completed tasks, if there is one.
+    fn near_the_end(&self) -> bool {
+        self.done == Done::All
+            && self.older_not_loaded() > 0
+            && self.selected + LOAD_AHEAD >= self.rows().len()
+    }
+
+    fn normal_key_command(&mut self, key: KeyEvent) -> Option<Command> {
         self.status = None;
+        // One pass over the tasks per key: a mouse wheel sends them by the hundred.
         let rows = self.rows();
         let row = rows.get(self.selected).cloned();
-        let task = self.selected_task().cloned();
+        let task = match &row {
+            Some(Row::Task { id, .. }) => self.task(*id).cloned(),
+            _ => None,
+        };
+        let len = rows.len();
 
         match key.code {
             KeyCode::Char('q') => self.quit = true,
@@ -514,12 +739,12 @@ impl App {
                     self.filter.clear();
                 }
             }
-            KeyCode::Char('j') | KeyCode::Down => self.move_selection(1),
-            KeyCode::Char('k') | KeyCode::Up => self.move_selection(-1),
-            KeyCode::PageDown => self.move_selection(10),
-            KeyCode::PageUp => self.move_selection(-10),
+            KeyCode::Char('j') | KeyCode::Down => self.move_selection(1, len),
+            KeyCode::Char('k') | KeyCode::Up => self.move_selection(-1, len),
+            KeyCode::PageDown => self.move_selection(10, len),
+            KeyCode::PageUp => self.move_selection(-10, len),
             KeyCode::Char('g') | KeyCode::Home => self.selected = 0,
-            KeyCode::Char('G') | KeyCode::End => self.move_selection(isize::MAX / 2),
+            KeyCode::Char('G') | KeyCode::End => self.move_selection(isize::MAX / 2, len),
             KeyCode::Tab => self.switch_view(1),
             KeyCode::BackTab => self.switch_view(-1),
             KeyCode::Char('1') => self.set_view(View::Today),
@@ -590,10 +815,10 @@ impl App {
                 }
             }
             KeyCode::Char('c') => {
-                self.show_completed = !self.show_completed;
+                self.cycle_done();
                 return Some(Command::Reload);
             }
-            KeyCode::Char('/') => {
+            KeyCode::Char('s') | KeyCode::Char('/') => {
                 self.mode = Mode::Input(Input::new(InputKind::Search, &self.filter));
             }
             KeyCode::Char('r') => return Some(Command::Reload),

@@ -17,7 +17,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use nudo_core::model::{
-    InitOutcome, NewTask, Project, ProjectSummary, Task, TaskFilter, TaskPatch,
+    InitOutcome, NewTask, Project, ProjectSummary, Task, TaskCount, TaskFilter, TaskPatch,
 };
 use nudo_core::project::ProjectIdentity;
 use nudo_core::{Error, Store};
@@ -25,6 +25,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::{broadcast, watch};
 use tokio_stream::wrappers::{BroadcastStream, WatchStream};
 use tokio_stream::{Stream, StreamExt};
+use tower_http::compression::CompressionLayer;
 use uuid::Uuid;
 
 /// A change pushed to `/events` subscribers so clients can refresh live.
@@ -123,6 +124,7 @@ pub fn router(state: AppState) -> Router {
         .route("/projects/inbox", get(inbox))
         .route("/projects/{id}/paths", post(link_path))
         .route("/tasks", get(list_tasks).post(add_task))
+        .route("/tasks/count", get(count_tasks))
         .route(
             "/tasks/{task}",
             get(get_task).patch(update_task).delete(delete_task),
@@ -135,10 +137,12 @@ pub fn router(state: AppState) -> Router {
         .route("/backup", get(backup_status).post(backup_now))
         .route_layer(middleware::from_fn_with_state(state.clone(), require_token));
 
+    // Gzip when the client asks for it; the default predicate leaves `/events` alone.
     Router::new()
         .route("/health", get(health))
         .merge(api)
         .with_state(state)
+        .layer(CompressionLayer::new())
 }
 
 // ---- Errors and auth ----
@@ -280,6 +284,13 @@ async fn list_tasks(
     Query(filter): Query<TaskFilter>,
 ) -> ApiResult<Json<Vec<Task>>> {
     Ok(Json(state.store().list_tasks(&filter)?))
+}
+
+async fn count_tasks(
+    State(state): State<AppState>,
+    Query(filter): Query<TaskFilter>,
+) -> ApiResult<Json<TaskCount>> {
+    Ok(Json(state.store().count_tasks(&filter)?))
 }
 
 async fn add_task(

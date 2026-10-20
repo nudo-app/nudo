@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=$(jq -r '.tool_response.filePath // .tool_input.file_path'); case \"$f\" in *.rs) cd \"$CLAUDE_PROJECT_DIR\" && cargo fmt ;; esac 2>/dev/null || true",
+            "statusMessage": "cargo fmt"
+          }
+        ]
+      }
+    ]
+  }
+}

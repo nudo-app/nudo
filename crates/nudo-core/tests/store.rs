@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use chrono::{Days, NaiveDate};
+use chrono::{Days, NaiveDate, TimeDelta, Utc};
 use nudo_core::model::{
     DueFilter, NewTask, Project, ProjectKind, StatusFilter, TaskFilter, TaskPatch,
 };
@@ -309,6 +309,67 @@ fn complete_and_uncomplete() {
 
     assert!(!store.uncomplete_task(id).unwrap().is_completed());
     assert_eq!(store.list_tasks(&open).unwrap().len(), 1);
+}
+
+#[test]
+fn completed_since_leaves_out_older_completions() {
+    let (mut store, project) = store_with_project();
+    add(&mut store, &project, "open", None);
+    let done = add(&mut store, &project, "done", None);
+    store.complete_task(done).unwrap();
+
+    let list = |since| {
+        let filter = TaskFilter {
+            status: StatusFilter::All,
+            completed_since: Some(since),
+            ..Default::default()
+        };
+        titles(&store.list_tasks(&filter).unwrap()).join(",")
+    };
+    let now = Utc::now();
+    assert_eq!(list(now - TimeDelta::hours(1)), "open,done");
+    assert_eq!(list(now + TimeDelta::hours(1)), "open");
+}
+
+#[test]
+fn completed_tasks_page_back_in_time_and_count_per_project() {
+    let (mut store, project) = store_with_project();
+    let other = store
+        .resolve_project(&identity("forgejo/xleon/bar", "/src/bar"), MACHINE)
+        .unwrap();
+    add(&mut store, &project, "open", None);
+    for title in ["first", "second", "third"] {
+        let id = add(&mut store, &project, title, None);
+        store.complete_task(id).unwrap();
+    }
+    let elsewhere = add(&mut store, &other, "elsewhere", None);
+    store.complete_task(elsewhere).unwrap();
+
+    let completed = |limit, before| TaskFilter {
+        status: StatusFilter::Completed,
+        project_id: Some(project.id),
+        limit,
+        completed_before: before,
+        ..Default::default()
+    };
+    // Most recent first; a limit keeps the newest.
+    let page = store.list_tasks(&completed(Some(2), None)).unwrap();
+    assert_eq!(titles(&page), ["third", "second"]);
+    // Before an instant: only what was completed earlier.
+    let before = page[1].completed_at;
+    let older = store.list_tasks(&completed(None, before)).unwrap();
+    assert_eq!(titles(&older), ["first"]);
+
+    let count = store
+        .count_tasks(&TaskFilter {
+            status: StatusFilter::Completed,
+            limit: Some(1),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(count.total, 4, "the limit does not apply to counts");
+    assert_eq!(count.by_project[&project.id], 3);
+    assert_eq!(count.by_project[&other.id], 1);
 }
 
 #[test]

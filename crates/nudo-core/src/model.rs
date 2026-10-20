@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -97,7 +99,11 @@ pub struct TaskPatch {
     pub title: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes_md: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none", with = "double_option")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "double_option"
+    )]
     pub due_date: Option<Option<NaiveDate>>,
 }
 
@@ -133,6 +139,20 @@ pub struct TaskFilter {
     pub status: StatusFilter,
     pub due: Option<DueFilter>,
     pub today: Option<NaiveDate>,
+    /// Leaves out tasks completed before this instant; open tasks are unaffected.
+    pub completed_since: Option<DateTime<Utc>>,
+    /// Leaves out tasks completed at or after this instant; open tasks are unaffected.
+    pub completed_before: Option<DateTime<Utc>>,
+    /// At most this many tasks. With `status=completed` the most recently completed come
+    /// first, so a growing limit pages back in time.
+    pub limit: Option<u32>,
+}
+
+/// How many tasks match a filter, in total and per project.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskCount {
+    pub total: usize,
+    pub by_project: BTreeMap<Uuid, usize>,
 }
 
 /// Serde for `Option<Option<T>>`: missing field → `None`, `null` → `Some(None)`.

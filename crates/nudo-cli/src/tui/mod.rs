@@ -8,7 +8,7 @@ use std::process::Command as Process;
 use std::time::{Duration, Instant};
 
 use chrono::Local;
-use nudo_core::model::{NewTask, Project, ProjectSummary, Task, TaskPatch};
+use nudo_core::model::{NewTask, Project, ProjectSummary, Task, TaskCount, TaskPatch};
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::cursor::MoveTo;
 use ratatui::crossterm::event::{self, Event, KeyEventKind};
@@ -22,11 +22,13 @@ use uuid::Uuid;
 use crate::client::Client;
 use crate::config::Config;
 use crate::output::short_id;
-use app::{App, Command, Live, View};
+use app::{App, Command, Done, Live, View};
 use live::LiveEvent;
 
 /// Pause between reloads triggered by live events, so bursts reload once.
 const RELOAD_DEBOUNCE: Duration = Duration::from_millis(300);
+/// Longest stretch of key handling between two frames.
+const FRAME_BUDGET: Duration = Duration::from_millis(50);
 
 pub fn run(
     client: &Client,
@@ -60,22 +62,45 @@ fn event_loop(
 ) -> Result<(), String> {
     let mut dirty = false;
     let mut last_reload = Instant::now();
+    // Drawing builds every row, so it only happens when something changed.
+    let mut redraw = true;
     while !app.quit {
-        app.today = Local::now().date_naive();
-        terminal
-            .draw(|frame| ui::draw(frame, app))
-            .map_err(|e| e.to_string())?;
+        let today = Local::now().date_naive();
+        if today != app.today {
+            app.today = today;
+            redraw = true;
+        }
+        if redraw {
+            redraw = false;
+            terminal
+                .draw(|frame| ui::draw(frame, app))
+                .map_err(|e| e.to_string())?;
+        }
 
-        if event::poll(Duration::from_millis(200)).map_err(|e| e.to_string())?
-            && let Event::Key(key) = event::read().map_err(|e| e.to_string())?
-            && key.kind == KeyEventKind::Press
-            && let Some(command) = app.handle_key(key)
+        // Every pending event before the next frame: a mouse wheel with inertia sends
+        // arrow keys faster than a frame per key could keep up with.
+        // Batches still end every 50 ms, so the list keeps moving while the keys come.
+        let mut wait = Duration::from_millis(200);
+        let mut batch = None;
+        while !app.quit
+            && batch.is_none_or(|start: Instant| start.elapsed() < FRAME_BUDGET)
+            && event::poll(wait).map_err(|e| e.to_string())?
         {
-            execute(terminal, client, app, command);
-            last_reload = Instant::now();
+            wait = Duration::ZERO;
+            batch.get_or_insert_with(Instant::now);
+            // Any event, a resize included, may change the screen.
+            redraw = true;
+            if let Event::Key(key) = event::read().map_err(|e| e.to_string())?
+                && key.kind == KeyEventKind::Press
+                && let Some(command) = app.handle_key(key)
+            {
+                execute(terminal, client, app, command);
+                last_reload = Instant::now();
+            }
         }
 
         while let Ok(event) = events.try_recv() {
+            redraw = true;
             match event {
                 LiveEvent::Connected => app.live = Live::Connected,
                 LiveEvent::Disconnected => app.live = Live::Offline,
@@ -84,6 +109,7 @@ fn event_loop(
         }
         if dirty && last_reload.elapsed() >= RELOAD_DEBOUNCE {
             dirty = false;
+            redraw = true;
             last_reload = Instant::now();
             if let Err(e) = load(client, app) {
                 app.status = Some((e, true));
@@ -93,6 +119,8 @@ fn event_loop(
     Ok(())
 }
 
+/// Loads projects and tasks: the open ones, those completed since yesterday and, while
+/// the Completed section shows, a page of the older ones for the current view.
 fn load(client: &Client, app: &mut App) -> Result<(), String> {
     if app.inbox().is_none() {
         // Created on first use; asking for it makes it show in the sidebar from the start.
@@ -101,10 +129,35 @@ fn load(client: &Client, app: &mut App) -> Result<(), String> {
             .map_err(|e| e.to_string())?;
     }
     let projects: Vec<ProjectSummary> = client.get("/projects", &[]).map_err(|e| e.to_string())?;
-    let status = if app.show_completed { "all" } else { "open" };
-    let tasks: Vec<Task> = client
-        .get("/tasks", &[("status", status.to_string())])
-        .map_err(|e| e.to_string())?;
+    let since = app
+        .yesterday()
+        .and_hms_opt(0, 0, 0)
+        .and_then(|t| t.and_local_timezone(Local).earliest())
+        .map(|t| t.to_utc().to_rfc3339());
+
+    let mut query = vec![("status", "all".to_string())];
+    if let Some(since) = &since {
+        query.push(("completed_since", since.clone()));
+    }
+    let mut tasks: Vec<Task> = client.get("/tasks", &query).map_err(|e| e.to_string())?;
+    app.older = TaskCount::default();
+    if let Some(since) = since {
+        let mut older = vec![
+            ("status", "completed".to_string()),
+            ("completed_before", since),
+        ];
+        app.older = client
+            .get("/tasks/count", &older)
+            .map_err(|e| e.to_string())?;
+        if app.done == Done::All {
+            if let View::Project(id) = app.view {
+                older.push(("project_id", id.to_string()));
+            }
+            older.push(("limit", app.older_limit.to_string()));
+            let page: Vec<Task> = client.get("/tasks", &older).map_err(|e| e.to_string())?;
+            tasks.extend(page);
+        }
+    }
     app.set_data(projects, tasks);
     Ok(())
 }
@@ -161,7 +214,10 @@ fn execute(terminal: &mut DefaultTerminal, client: &Client, app: &mut App, comma
     };
     match result {
         Ok(message) => {
-            app.status = message.map(|m| (m, false));
+            // A plain reload keeps the message set by the key that asked for it.
+            if let Some(message) = message {
+                app.status = Some((message, false));
+            }
             if let Err(e) = load(client, app) {
                 app.status = Some((e, true));
             }

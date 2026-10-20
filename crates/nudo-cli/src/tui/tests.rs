@@ -1,13 +1,13 @@
 //! TUI logic and rendering, without a terminal or a server.
 
 use chrono::{NaiveDate, Utc};
-use nudo_core::model::{Project, ProjectKind, ProjectSummary, Task};
+use nudo_core::model::{Project, ProjectKind, ProjectSummary, Task, TaskCount};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use uuid::Uuid;
 
-use super::app::{App, Command, InputKind, Mode, Row, SectionKey, View};
+use super::app::{App, Command, Done, InputKind, Mode, Row, SectionKey, View};
 use super::ui;
 
 const TODAY: &str = "2026-10-19";
@@ -80,14 +80,15 @@ fn fixture() -> Fixture {
     let later = task("next week", n, Some("2026-10-24"), None);
     let someday = task("someday", n, None, None);
     let mut done = task("finished", n, None, None);
-    done.completed_at = Some(Utc::now());
+    done.completed_at = Some(local_noon("2026-10-01"));
     let elsewhere = task("other today", o, Some(TODAY), None);
     let tomorrow = task("tomorrow thing", o, Some("2026-10-20"), None);
 
     let ids = (late.id, today.id, child.id, later.id);
     let mut app = App::new(Some(n), day(TODAY), "host:7878".into());
-    app.set_data(
-        vec![nudo, other, inbox],
+    app.projects = vec![nudo, other, inbox];
+    set_tasks(
+        &mut app,
         vec![
             late, today, child, later, someday, done, elsewhere, tomorrow,
         ],
@@ -101,6 +102,22 @@ fn fixture() -> Fixture {
         child: ids.2,
         later: ids.3,
     }
+}
+
+/// Replaces the tasks and counts the older completed ones, as the server would.
+fn set_tasks(app: &mut App, tasks: Vec<Task>) {
+    let yesterday = app.yesterday();
+    let mut older = TaskCount::default();
+    for t in &tasks {
+        if let Some(at) = t.completed_at
+            && at.with_timezone(&chrono::Local).date_naive() < yesterday
+        {
+            older.total += 1;
+            *older.by_project.entry(t.project_id).or_default() += 1;
+        }
+    }
+    app.older = older;
+    app.set_data(app.projects.clone(), tasks);
 }
 
 fn sections(app: &App) -> Vec<(SectionKey, usize)> {
@@ -177,11 +194,16 @@ fn starts_on_the_home_project_with_dated_sections() {
 #[test]
 fn completed_tasks_show_on_request() {
     let mut f = fixture();
+    assert!(
+        !sections(&f.app)
+            .iter()
+            .any(|(k, _)| *k == SectionKey::Completed)
+    );
     assert_eq!(
         f.app.handle_key(key(KeyCode::Char('c'))),
         Some(Command::Reload)
     );
-    assert!(f.app.show_completed);
+    assert_eq!(f.app.done, Done::All);
     assert_eq!(sections(&f.app).last(), Some(&(SectionKey::Completed, 1)));
 }
 
@@ -353,13 +375,35 @@ fn due_dates_and_delete_confirmation() {
 fn search_filters_as_you_type_ignoring_accents() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('3')));
-    f.app.handle_key(key(KeyCode::Char('/')));
+    f.app.handle_key(key(KeyCode::Char('s')));
     type_text(&mut f.app, "TODÁY");
     assert_eq!(titles(&f.app), ["due today", "other today"]);
     f.app.handle_key(key(KeyCode::Enter));
     assert_eq!(f.app.filter, "TODÁY", "enter keeps the filter");
     f.app.handle_key(key(KeyCode::Esc));
     assert!(f.app.filter.is_empty(), "esc clears it");
+}
+
+#[test]
+fn arrows_move_through_search_results_while_typing() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('3')));
+    f.app.handle_key(key(KeyCode::Char('s')));
+    type_text(&mut f.app, "today");
+    let first = f.app.selected;
+    f.app.handle_key(key(KeyCode::Down));
+    assert_eq!(f.app.selected, first + 1);
+    assert!(matches!(f.app.mode, Mode::Input(_)), "still typing");
+    f.app.handle_key(key(KeyCode::Left));
+    assert_eq!(
+        f.app.selected,
+        first + 1,
+        "moving the cursor keeps the selection"
+    );
+    f.app.handle_key(key(KeyCode::Up));
+    assert_eq!(f.app.selected, first);
+    type_text(&mut f.app, " ");
+    assert_eq!(f.app.filter, "toda y", "typing still edits the search");
 }
 
 #[test]
@@ -413,4 +457,295 @@ fn help_and_detail_render() {
     assert!(screen.contains("project  nudo"), "{screen}");
     assert!(screen.contains("○ a subtask"), "{screen}");
     assert!(screen.contains("No notes"), "{screen}");
+}
+
+#[test]
+fn moving_up_keeps_the_scroll_until_the_top_edge() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('G')));
+    // Three list rows: header and footer take the other two.
+    let screen = render(&f.app, 40, 5);
+    assert!(screen.contains("someday"), "{screen}");
+    f.app.handle_key(key(KeyCode::Char('k')));
+    let screen = render(&f.app, 40, 5);
+    assert!(screen.contains("someday"), "{screen}");
+    assert!(!screen.contains("Upcoming"), "{screen}");
+}
+
+#[test]
+fn sections_are_separated_by_a_blank_line() {
+    let f = fixture();
+    let screen = render(&f.app, 40, 14);
+    let lines: Vec<&str> = screen.lines().collect();
+    let today = lines.iter().position(|l| l.contains("▾ Today")).unwrap();
+    assert_eq!(lines[today - 1], "", "{screen}");
+    assert!(
+        lines[1].contains("▾ Overdue"),
+        "no gap above the first: {screen}"
+    );
+}
+
+#[test]
+fn the_end_of_the_list_leaves_a_blank_line() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('G')));
+    let screen = render(&f.app, 40, 5);
+    let lines: Vec<&str> = screen.lines().collect();
+    assert!(lines[2].contains("someday"), "{screen}");
+    assert_eq!(lines[3], "", "{screen}");
+}
+
+#[test]
+fn a_taller_window_resets_the_scroll() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('G')));
+    let screen = render(&f.app, 40, 5);
+    assert!(!screen.contains("Overdue"), "{screen}");
+    let screen = render(&f.app, 40, 30);
+    assert!(
+        screen.lines().nth(1).unwrap().contains("Overdue"),
+        "{screen}"
+    );
+}
+
+#[test]
+fn wrap_breaks_between_words_and_splits_long_ones() {
+    assert_eq!(ui::wrap("one two three", 7), ["one two", "three"]);
+    assert_eq!(ui::wrap("abcdefghij", 4), ["abcd", "efgh", "ij"]);
+    assert_eq!(ui::wrap("", 5), [""]);
+}
+
+#[test]
+fn long_titles_wrap_instead_of_being_cut() {
+    let mut f = fixture();
+    let mut tasks = f.app.tasks.clone();
+    tasks.push(task(
+        "a very long title that does not fit on one line",
+        f.nudo,
+        None,
+        None,
+    ));
+    set_tasks(&mut f.app, tasks);
+    let screen = render(&f.app, 30, 30);
+    assert!(!screen.contains('…'), "{screen}");
+    let lines: Vec<&str> = screen.lines().collect();
+    let first = lines
+        .iter()
+        .position(|l| l.contains("a very long"))
+        .unwrap();
+    // Continuation lines line up under the title, after the check mark.
+    assert!(lines[first + 1].starts_with("     ") && !lines[first + 1].trim().is_empty());
+    assert!(screen.contains("one line"), "{screen}");
+}
+
+#[test]
+fn due_dates_are_left_out_when_the_section_says_them() {
+    let f = fixture();
+    let screen = render(&f.app, 40, 20);
+    let line = |text: &str| {
+        screen
+            .lines()
+            .find(|l| l.contains(text))
+            .unwrap_or_else(|| panic!("{text} in {screen}"))
+            .to_string()
+    };
+    assert_eq!(line("○ due today").trim_end(), "   ○ due today", "{screen}");
+    assert!(line("late one").ends_with("15 Oct"), "{screen}");
+    assert!(line("next week").ends_with("Sat"), "{screen}");
+
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('2')));
+    let screen = render(&f.app, 40, 20);
+    // Each day is a section: no date on the tasks.
+    let tomorrow = screen
+        .lines()
+        .find(|l| l.contains("tomorrow thing"))
+        .unwrap();
+    assert!(tomorrow.ends_with("other"), "{screen}");
+}
+
+/// Noon of a day, in the local time zone.
+fn local_noon(date: &str) -> chrono::DateTime<Utc> {
+    day(date)
+        .and_hms_opt(12, 0, 0)
+        .unwrap()
+        .and_local_timezone(chrono::Local)
+        .unwrap()
+        .to_utc()
+}
+
+/// The fixture plus work done today and yesterday.
+fn fixture_with_recent_work() -> Fixture {
+    let mut f = fixture();
+    let mut tasks = f.app.tasks.clone();
+    let mut today = task("done here today", f.nudo, None, None);
+    today.completed_at = Some(local_noon(TODAY));
+    let mut here = task("done here yesterday", f.nudo, None, None);
+    here.completed_at = Some(local_noon("2026-10-18"));
+    let mut there = task("done there yesterday", f.other, Some("2026-10-30"), None);
+    there.completed_at = Some(local_noon("2026-10-18"));
+    tasks.extend([today, here, there]);
+    set_tasks(&mut f.app, tasks);
+    f
+}
+
+#[test]
+fn recent_work_shows_by_default() {
+    let mut f = fixture_with_recent_work();
+    // The starting project: today's at the end of Today, yesterday's last.
+    assert_eq!(
+        titles(&f.app)[1..4],
+        ["due today", "  a subtask", "done here today"]
+    );
+    assert_eq!(sections(&f.app).last(), Some(&(SectionKey::Yesterday, 1)));
+    assert!(
+        !sections(&f.app)
+            .iter()
+            .any(|(k, _)| *k == SectionKey::Completed)
+    );
+
+    // Today lists all of yesterday's work, whatever its due date; Upcoming none.
+    f.app.handle_key(key(KeyCode::Char('1')));
+    assert_eq!(sections(&f.app).last(), Some(&(SectionKey::Yesterday, 2)));
+    f.app.handle_key(key(KeyCode::Char('2')));
+    assert!(
+        !sections(&f.app)
+            .iter()
+            .any(|(k, _)| *k == SectionKey::Yesterday)
+    );
+}
+
+#[test]
+fn c_cycles_through_completed_tasks() {
+    let mut f = fixture_with_recent_work();
+    let done_sections = |app: &App| {
+        let mut keys: Vec<SectionKey> = sections(app)
+            .into_iter()
+            .map(|(k, _)| k)
+            .filter(|k| matches!(k, SectionKey::Yesterday | SectionKey::Completed))
+            .collect();
+        if titles(app).iter().any(|t| t == "done here today") {
+            keys.insert(0, SectionKey::Today);
+        }
+        keys
+    };
+    use SectionKey::{Completed, Today, Yesterday};
+    assert_eq!(done_sections(&f.app), [Today, Yesterday]);
+    f.app.cycle_done();
+    assert_eq!(f.app.done, Done::All);
+    assert_eq!(done_sections(&f.app), [Today, Yesterday, Completed]);
+    assert!(render(&f.app, 60, 30).contains("done: all"));
+    f.app.cycle_done();
+    assert_eq!(f.app.done, Done::Hidden);
+    assert_eq!(done_sections(&f.app), []);
+    f.app.cycle_done();
+    assert_eq!(f.app.done, Done::Today);
+    assert_eq!(done_sections(&f.app), [Today]);
+    f.app.cycle_done();
+    assert_eq!(f.app.done, Done::Recent);
+    assert_eq!(done_sections(&f.app), [Today, Yesterday]);
+}
+
+#[test]
+fn c_skips_steps_that_change_nothing() {
+    // Nothing done today or yesterday: only "all" and "none" differ.
+    let mut f = fixture();
+    f.app.cycle_done();
+    assert_eq!(f.app.done, Done::All);
+    f.app.cycle_done();
+    assert_eq!(f.app.done, Done::Hidden);
+    f.app.cycle_done();
+    assert_eq!(f.app.done, Done::All);
+
+    // No completed task at all: c does nothing.
+    let mut f = fixture();
+    let open: Vec<Task> = f
+        .app
+        .tasks
+        .iter()
+        .filter(|t| !t.is_completed())
+        .cloned()
+        .collect();
+    set_tasks(&mut f.app, open);
+    f.app.cycle_done();
+    assert_eq!(f.app.done, Done::Recent);
+}
+
+#[test]
+fn completed_loads_a_page_at_a_time() {
+    let mut f = fixture();
+    // The server has many more older completed tasks than the one loaded.
+    f.app.older.total = 250;
+    f.app.older.by_project.insert(f.nudo, 240);
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Char('c'))),
+        Some(Command::Reload)
+    );
+    assert_eq!(f.app.done, Done::All);
+    assert_eq!(f.app.older_not_loaded(), 239);
+    assert!(render(&f.app, 60, 30).contains("Completed  1 · 239 more"));
+
+    // The page depends on the view, so switching views reloads.
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Char('3'))),
+        Some(Command::Reload)
+    );
+    assert_eq!(f.app.older_not_loaded(), 249);
+}
+
+#[test]
+fn scrolling_search_results_loads_older_pages() {
+    let mut f = fixture();
+    f.app.older.total = 250;
+    f.app.older.by_project.insert(f.nudo, 240);
+    f.app.handle_key(key(KeyCode::Char('c')));
+    f.app.handle_key(key(KeyCode::Char('s')));
+    type_text(&mut f.app, "fin");
+    assert_eq!(f.app.older_limit, 100, "typing alone loads nothing");
+    assert_eq!(f.app.handle_key(key(KeyCode::Down)), Some(Command::Reload));
+    assert_eq!(f.app.older_limit, 200);
+    assert!(matches!(f.app.mode, Mode::Input(_)), "still typing");
+}
+
+#[test]
+fn c_counts_older_tasks_that_are_not_loaded() {
+    let mut f = fixture();
+    let open: Vec<Task> = f
+        .app
+        .tasks
+        .iter()
+        .filter(|t| !t.is_completed())
+        .cloned()
+        .collect();
+    set_tasks(&mut f.app, open);
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Char('c'))),
+        Some(Command::Reload)
+    );
+    assert_eq!(f.app.done, Done::Recent, "nothing completed at all");
+
+    f.app.older.total = 3;
+    f.app.older.by_project.insert(f.nudo, 3);
+    f.app.handle_key(key(KeyCode::Char('c')));
+    assert_eq!(f.app.done, Done::All);
+}
+
+#[test]
+fn reaching_the_end_loads_the_next_page() {
+    let mut f = fixture();
+    f.app.older.total = 250;
+    f.app.older.by_project.insert(f.nudo, 240);
+    f.app.handle_key(key(KeyCode::Char('c')));
+    assert_eq!(f.app.older_limit, 100);
+    // The fixture's list is short: any move is within ten rows of the end.
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Char('j'))),
+        Some(Command::Reload)
+    );
+    assert_eq!(f.app.older_limit, 200);
+
+    // Everything loaded: moving is just moving.
+    f.app.older.by_project.insert(f.nudo, 1);
+    assert_eq!(f.app.handle_key(key(KeyCode::Char('j'))), None);
+    assert_eq!(f.app.older_limit, 200);
 }

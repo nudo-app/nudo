@@ -5,11 +5,11 @@ use chrono::{Days, NaiveDate};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
-use ratatui::text::{Line, Span};
+use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap};
 use unicode_width::UnicodeWidthStr;
 
-use super::app::{App, Live, Mode, Row, SectionKey, View};
+use super::app::{App, Done, Live, Mode, Row, SectionKey, View};
 use crate::output::short_id;
 
 /// Below this width the sidebar is hidden.
@@ -72,8 +72,8 @@ fn draw_header(frame: &mut Frame, app: &App, area: Rect) {
             Style::new().fg(Color::Yellow),
         ));
     }
-    if app.show_completed {
-        left.push(Span::styled("  +completed", DIM));
+    if app.done != Done::Recent {
+        left.push(Span::styled(format!("  done: {}", app.done.label()), DIM));
     }
     let (dot, label, color) = match app.live {
         Live::Connected => ("●", "live", Color::Green),
@@ -146,42 +146,81 @@ fn draw_list(frame: &mut Frame, app: &App, area: Rect) {
         return;
     }
     let width = area.width as usize;
-    let items: Vec<ListItem> = rows
-        .iter()
-        .map(|row| ListItem::new(row_line(app, row, width)))
-        .collect();
-    let list = List::new(items).highlight_style(
+    // A blank line before every section but the first. Drawing only: the selection
+    // indexes rows, so it is shifted by the gaps above it.
+    let mut items = Vec::new();
+    let mut selected = app.selected;
+    let mut section = None;
+    for (i, row) in rows.iter().enumerate() {
+        if let Row::Section { key, .. } = row {
+            section = Some(*key);
+            if i > 0 {
+                items.push(ListItem::new(""));
+                if i <= app.selected {
+                    selected += 1;
+                }
+            }
+        }
+        items.push(ListItem::new(row_text(app, row, section, width)));
+    }
+    // Room below the last task: with the scroll padding, reaching the end shows it.
+    items.push(ListItem::new(""));
+    // Never scroll past the end, so a taller window (or a shorter list) shows from the top.
+    let offset = app.list_offset.get().min(last_offset(&items, area.height));
+    let list = List::new(items).scroll_padding(1).highlight_style(
         Style::new()
             .bg(Color::Rgb(40, 44, 60))
             .add_modifier(Modifier::BOLD),
     );
-    let mut state = ListState::default().with_selected(Some(app.selected));
+    let mut state = ListState::default()
+        .with_offset(offset)
+        .with_selected(Some(selected));
     frame.render_stateful_widget(list, area, &mut state);
+    app.list_offset.set(state.offset());
 }
 
-fn row_line<'a>(app: &'a App, row: &Row, width: usize) -> Line<'a> {
+/// Lowest offset that still fills the area to the bottom.
+fn last_offset(items: &[ListItem], height: u16) -> usize {
+    let mut rows = 0;
+    for (i, item) in items.iter().enumerate().rev() {
+        rows += item.height();
+        if rows >= height as usize {
+            return i + (rows > height as usize) as usize;
+        }
+    }
+    0
+}
+
+/// A list row. Long titles wrap within their column; the project and due date stay on
+/// the first line. The date is left out when the section header already says it.
+fn row_text<'a>(app: &'a App, row: &Row, section: Option<SectionKey>, width: usize) -> Text<'a> {
     match row {
         Row::Section {
             key,
             title,
             count,
+            more,
             collapsed,
         } => {
             let arrow = if *collapsed { "▸" } else { "▾" };
             let color = match key {
                 SectionKey::Overdue => Color::Red,
                 SectionKey::Today => Color::Yellow,
-                SectionKey::Completed => Color::DarkGray,
+                SectionKey::Completed | SectionKey::Yesterday => Color::DarkGray,
                 _ => ACCENT,
             };
-            Line::from(vec![
+            let mut spans = vec![
                 Span::styled(format!(" {arrow} {title}"), Style::new().bold().fg(color)),
                 Span::styled(format!("  {count}"), DIM),
-            ])
+            ];
+            if *more > 0 {
+                spans.push(Span::styled(format!(" · {more} more"), DIM));
+            }
+            Line::from(spans).into()
         }
         Row::Task { id, depth } => {
             let Some(task) = app.task(*id) else {
-                return Line::raw("");
+                return Text::raw("");
             };
             let indent = "   ".repeat(1 + *depth as usize);
             let (check, title_style) = if task.is_completed() {
@@ -206,7 +245,14 @@ fn row_line<'a>(app: &'a App, row: &Row, width: usize) -> Line<'a> {
                     DIM,
                 ));
             }
-            if let (Some(due), false) = (task.due_date, task.is_completed()) {
+            let section_date = match section {
+                Some(SectionKey::Today) => Some(app.today),
+                Some(SectionKey::Date(d)) => Some(d),
+                _ => None,
+            };
+            if let (Some(due), false) = (task.due_date, task.is_completed())
+                && Some(due) != section_date
+            {
                 let (text, style) = due_label(due, app.today);
                 right.push(Span::styled(format!("  {text}"), style));
             }
@@ -215,18 +261,36 @@ fn row_line<'a>(app: &'a App, row: &Row, width: usize) -> Line<'a> {
 
             let left_width = indent.width() + 2;
             let space = width.saturating_sub(left_width + right_width + notes.width());
-            let title = truncate(&task.title, space);
-            let pad = space.saturating_sub(title.width());
+            let mut title = wrap(&task.title, space.max(1)).into_iter();
+            let first = title.next().unwrap_or_default();
+            let rest: Vec<String> = title.collect();
+            let (first_notes, pad) = if rest.is_empty() {
+                (notes, space.saturating_sub(first.width()))
+            } else {
+                ("", space.saturating_sub(first.width()) + notes.width())
+            };
 
             let mut spans = vec![
                 Span::raw(indent),
                 check,
-                Span::styled(title, title_style),
-                Span::styled(notes, DIM),
+                Span::styled(first, title_style),
+                Span::styled(first_notes, DIM),
                 Span::raw(" ".repeat(pad)),
             ];
             spans.extend(right);
-            Line::from(spans)
+            let mut lines = vec![Line::from(spans)];
+            let last = rest.len();
+            for (i, text) in rest.into_iter().enumerate() {
+                let mut spans = vec![
+                    Span::raw(" ".repeat(left_width)),
+                    Span::styled(text, title_style),
+                ];
+                if i + 1 == last {
+                    spans.push(Span::styled(notes, DIM));
+                }
+                lines.push(Line::from(spans));
+            }
+            Text::from(lines)
         }
     }
 }
@@ -343,7 +407,7 @@ fn hints(width: u16) -> Line<'static> {
         ("n", "notes"),
         ("⏎", "open"),
         ("tab", "view"),
-        ("/", "search"),
+        ("s", "search"),
         ("?", "help"),
         ("q", "quit"),
     ];
@@ -375,8 +439,8 @@ fn draw_help(frame: &mut Frame, area: Rect) {
         ("d", "due: today, fri, +3d…"),
         ("n", "notes in $EDITOR"),
         ("D", "delete"),
-        ("c", "show completed"),
-        ("/", "search (esc clears)"),
+        ("c", "done: all, none, today…"),
+        ("s /", "search (esc clears)"),
         ("r", "reload"),
         ("q", "quit"),
     ];
@@ -409,6 +473,37 @@ fn draw_help(frame: &mut Frame, area: Rect) {
 }
 
 /// Cuts `text` to `width` columns, with an ellipsis if it does not fit.
+/// Splits text into lines of at most `width` columns, breaking between words; a word
+/// longer than a line is split where it overflows.
+pub(super) fn wrap(text: &str, width: usize) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut line = String::new();
+    for word in text.split_whitespace() {
+        let sep = usize::from(!line.is_empty());
+        if line.width() + sep + word.width() <= width {
+            if sep == 1 {
+                line.push(' ');
+            }
+            line.push_str(word);
+            continue;
+        }
+        if !line.is_empty() {
+            lines.push(std::mem::take(&mut line));
+        }
+        for c in word.chars() {
+            let w = unicode_width::UnicodeWidthChar::width(c).unwrap_or(0);
+            if line.width() + w > width && !line.is_empty() {
+                lines.push(std::mem::take(&mut line));
+            }
+            line.push(c);
+        }
+    }
+    if !line.is_empty() || lines.is_empty() {
+        lines.push(line);
+    }
+    lines
+}
+
 fn truncate(text: &str, width: usize) -> String {
     if text.width() <= width {
         return text.to_string();

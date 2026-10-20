@@ -120,6 +120,11 @@ async fn task_lifecycle_with_short_ids() {
     assert_eq!(open.as_array().unwrap().len(), 0);
     let (_, all) = call(&app, "GET", "/tasks?status=all", None).await;
     assert_eq!(all.as_array().unwrap().len(), 1);
+    let since = |at: &str| format!("/tasks?status=all&completed_since={at}");
+    let (_, recent) = call(&app, "GET", &since("2000-01-01T00:00:00Z"), None).await;
+    assert_eq!(recent.as_array().unwrap().len(), 1);
+    let (_, recent) = call(&app, "GET", &since("2999-01-01T00:00:00Z"), None).await;
+    assert_eq!(recent.as_array().unwrap().len(), 0);
 
     let (_, undone) = call(&app, "POST", &format!("/tasks/{short}/uncomplete"), None).await;
     assert!(undone["completed_at"].is_null());
@@ -406,4 +411,53 @@ async fn probe_reports_whether_the_server_answers() {
         .unwrap();
     let down = tokio::task::spawn_blocking(move || nudod::probe(closed, Duration::from_secs(2)));
     assert!(!down.await.unwrap());
+}
+
+#[tokio::test]
+async fn responses_are_gzipped_on_request_but_not_events() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    for i in 0..20 {
+        add(&app, &project_id, &format!("task number {i}"), None).await;
+    }
+    let encoding = |uri: &'static str| {
+        let app = app.clone();
+        async move {
+            let req = Request::get(uri)
+                .header(header::ACCEPT_ENCODING, "gzip")
+                .body(Body::empty())
+                .unwrap();
+            let res = app.oneshot(req).await.unwrap();
+            res.headers()
+                .get(header::CONTENT_ENCODING)
+                .map(|v| v.to_str().unwrap().to_string())
+        }
+    };
+    assert_eq!(encoding("/tasks").await.as_deref(), Some("gzip"));
+    assert_eq!(encoding("/events").await, None);
+}
+
+#[tokio::test]
+async fn completed_tasks_can_be_paged_and_counted() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    for title in ["first", "second", "third"] {
+        let task = add(&app, &project_id, title, None).await;
+        let id = task["id"].as_str().unwrap();
+        call(&app, "POST", &format!("/tasks/{id}/complete"), None).await;
+    }
+    let (status, page) = call(&app, "GET", "/tasks?status=completed&limit=2", None).await;
+    assert_eq!(status, StatusCode::OK);
+    let titles: Vec<&str> = page
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(titles, ["third", "second"]);
+
+    let (status, count) = call(&app, "GET", "/tasks/count?status=completed", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(count["total"], 3);
+    assert_eq!(count["by_project"][&project_id], 3);
 }
