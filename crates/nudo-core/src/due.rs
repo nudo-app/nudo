@@ -76,6 +76,7 @@ pub fn parse_done_at<Tz: TimeZone>(input: &str, now: &DateTime<Tz>) -> Result<Da
             .map(|at| at.with_timezone(&Utc))
             .ok_or_else(invalid)
     };
+    // Lowercase `t`: `s` is normalized (lowercased), so `2026-10-18T21:30` arrives as `2026-10-18t21:30`.
     for format in [
         "%Y-%m-%d %H:%M",
         "%Y-%m-%dt%H:%M",
