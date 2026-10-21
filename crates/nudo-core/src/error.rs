@@ -4,9 +4,11 @@ pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 #[derive(Debug, Error)]
 pub enum Error {
+    #[cfg(feature = "store")]
     #[error("database: {0}")]
     Db(#[from] rusqlite::Error),
 
+    #[cfg(feature = "store")]
     #[error("migrations: {0}")]
     Migration(#[from] refinery::Error),
 
@@ -37,7 +39,9 @@ impl Error {
     /// Stable machine-readable code, used in API error responses.
     pub fn code(&self) -> &'static str {
         match self {
-            Error::Db(_) | Error::Migration(_) | Error::Io(_) => "internal",
+            #[cfg(feature = "store")]
+            Error::Db(_) | Error::Migration(_) => "internal",
+            Error::Io(_) => "internal",
             Error::NotFound(_) => "not_found",
             Error::Ambiguous(_) => "ambiguous",
             Error::Invalid(_) => "invalid",

@@ -5,11 +5,17 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
+[features]
+default = []
+# The SQLite store, migrations and backups. Only nudod enables it, so clients
+# never link SQLite.
+store = ["dep:refinery", "dep:rusqlite"]
+
 [dependencies]
 chrono.workspace = true
 gethostname = "1.1.0"
-refinery = { version = "0.10.0", features = ["rusqlite"] }
-rusqlite = { version = "0.40.2", features = ["bundled", "chrono"] }
+refinery = { version = "0.10.0", features = ["rusqlite"], optional = true }
+rusqlite = { version = "0.40.2", features = ["bundled", "chrono"], optional = true }
 serde.workspace = true
 thiserror = "2.0.21"
 toml = "1.1.8"
@@ -18,3 +24,11 @@ uuid = { workspace = true, features = ["v7"] }
 [dev-dependencies]
 serde_json.workspace = true
 tempfile.workspace = true
+
+[[test]]
+name = "store"
+required-features = ["store"]
+
+[[test]]
+name = "backup"
+required-features = ["store"]
