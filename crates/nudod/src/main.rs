@@ -102,7 +102,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         if addr.ip().is_unspecified() {
             addr.set_ip(std::net::Ipv4Addr::LOCALHOST.into());
         }
-        let healthy = nudod::probe(addr, Duration::from_secs(3));
+        let healthy = probe(addr, Duration::from_secs(3));
         std::process::exit(if healthy { 0 } else { 1 });
     }
     let file = config::load()?;
@@ -183,6 +183,25 @@ fn listen_addr(listen: &str) -> Result<SocketAddr, Box<dyn std::error::Error>> {
     Ok(SocketAddr::new(ip, port.parse()?))
 }
 
+/// Asks the server at `addr` for `/health`. True if it answers 200 within `timeout`.
+/// Used by `nudod --health-check`, which container healthchecks run (the image has no
+/// curl or wget).
+fn probe(addr: SocketAddr, timeout: Duration) -> bool {
+    use std::io::{Read, Write};
+
+    let Ok(mut stream) = std::net::TcpStream::connect_timeout(&addr, timeout) else {
+        return false;
+    };
+    let _ = stream.set_read_timeout(Some(timeout));
+    let _ = stream.set_write_timeout(Some(timeout));
+    let request = "GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n";
+    if stream.write_all(request.as_bytes()).is_err() {
+        return false;
+    }
+    let mut head = [0u8; 12];
+    stream.read_exact(&mut head).is_ok() && head.starts_with(b"HTTP/1.1 200")
+}
+
 /// Waits for Ctrl-C, SIGTERM or `POST /shutdown`, then tells open streams to end.
 async fn shutdown_signal(state: AppState) {
     let ctrl_c = async {
@@ -224,5 +243,24 @@ mod tests {
                 .any(|arg| arg.get_env() == Some(std::ffi::OsStr::new(key.env)));
             assert!(found, "{} has no flag reading {}", key.name, key.env);
         }
+    }
+
+    #[tokio::test]
+    async fn probe_reports_whether_the_server_answers() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let state = AppState::new(Store::open_in_memory().unwrap(), Some("secret".into()));
+        tokio::spawn(axum::serve(listener, router(state)).into_future());
+
+        // /health needs no token, so a server with one is still healthy.
+        let up = tokio::task::spawn_blocking(move || probe(addr, Duration::from_secs(2)));
+        assert!(up.await.unwrap());
+
+        let closed = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap();
+        let down = tokio::task::spawn_blocking(move || probe(closed, Duration::from_secs(2)));
+        assert!(!down.await.unwrap());
     }
 }

@@ -523,22 +523,3 @@ async fn backup_now(State(state): State<AppState>) -> ApiResult<Json<nudo_core::
         .map_err(|e| BackupError::Join(e.to_string()))??;
     Ok(Json(snapshot))
 }
-
-/// Asks the server at `addr` for `/health`. True if it answers 200 within `timeout`.
-/// Used by `nudod --health-check`, which container healthchecks run (the image has no
-/// curl or wget).
-pub fn probe(addr: SocketAddr, timeout: std::time::Duration) -> bool {
-    use std::io::{Read, Write};
-
-    let Ok(mut stream) = std::net::TcpStream::connect_timeout(&addr, timeout) else {
-        return false;
-    };
-    let _ = stream.set_read_timeout(Some(timeout));
-    let _ = stream.set_write_timeout(Some(timeout));
-    let request = "GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n";
-    if stream.write_all(request.as_bytes()).is_err() {
-        return false;
-    }
-    let mut head = [0u8; 12];
-    stream.read_exact(&mut head).is_ok() && head.starts_with(b"HTTP/1.1 200")
-}
