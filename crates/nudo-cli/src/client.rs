@@ -11,6 +11,12 @@ use ureq::http::Response;
 use crate::config::Config;
 use crate::error::{Error, Result};
 
+const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// `POST /backup` runs `VACUUM INTO` and an integrity check, which on a large database
+/// can take well beyond the default timeout.
+pub const BACKUP_TIMEOUT: Duration = Duration::from_secs(600);
+
 pub struct Client {
     agent: Agent,
     server: String,
@@ -19,15 +25,23 @@ pub struct Client {
 
 impl Client {
     pub fn new(config: &Config) -> Self {
+        Self::with_timeout(
+            config.server().to_string(),
+            config.token().map(|t| format!("Bearer {t}")),
+            DEFAULT_TIMEOUT,
+        )
+    }
+
+    fn with_timeout(server: String, auth: Option<String>, timeout: Duration) -> Self {
         let agent = Agent::config_builder()
             .http_status_as_error(false)
-            .timeout_global(Some(Duration::from_secs(10)))
+            .timeout_global(Some(timeout))
             .build()
             .into();
         Client {
             agent,
-            server: config.server().to_string(),
-            auth: config.token().map(|t| format!("Bearer {t}")),
+            server,
+            auth,
         }
     }
 
@@ -56,6 +70,24 @@ impl Client {
 
     pub fn post_empty<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
         let mut req = self.agent.post(self.url(path));
+        if let Some(auth) = &self.auth {
+            req = req.header("Authorization", auth);
+        }
+        self.finish(req.send_empty())
+    }
+
+    /// Like [`Client::post_empty`], but waiting up to `timeout` instead of the default.
+    pub fn post_empty_with_timeout<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        timeout: Duration,
+    ) -> Result<T> {
+        let mut req = self
+            .agent
+            .post(self.url(path))
+            .config()
+            .timeout_global(Some(timeout))
+            .build();
         if let Some(auth) = &self.auth {
             req = req.header("Authorization", auth);
         }
@@ -145,11 +177,46 @@ fn is_unreachable(err: &ureq::Error) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::io::ErrorKind;
+    use std::io::{ErrorKind, Read, Write};
+    use std::net::TcpListener;
+    use std::thread;
+    use std::time::Duration;
 
+    use serde_json::Value;
     use ureq::{Error, Timeout};
 
-    use super::is_unreachable;
+    use super::{Client, is_unreachable};
+
+    /// Serves `requests` connections, each answering `{}` after `delay`.
+    fn slow_server(delay: Duration, requests: usize) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        thread::spawn(move || {
+            for stream in listener.incoming().take(requests) {
+                let mut stream = stream.unwrap();
+                let mut buf = [0; 1024];
+                let _ = stream.read(&mut buf);
+                thread::sleep(delay);
+                let _ = stream.write_all(
+                    b"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}",
+                );
+            }
+        });
+        format!("http://{addr}")
+    }
+
+    #[test]
+    fn per_request_timeout_overrides_the_default() {
+        let server = slow_server(Duration::from_millis(300), 2);
+        let client = Client::with_timeout(server, None, Duration::from_millis(100));
+
+        let err = client.post_empty::<Value>("/backup").unwrap_err();
+        assert!(matches!(err, crate::error::Error::Transport(_)), "{err:?}");
+
+        client
+            .post_empty_with_timeout::<Value>("/backup", Duration::from_secs(5))
+            .unwrap();
+    }
 
     #[test]
     fn only_failed_connections_are_unreachable() {

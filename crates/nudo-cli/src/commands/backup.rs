@@ -4,20 +4,24 @@ use chrono::{Local, Utc};
 use serde_json::{Value, json};
 
 use super::Ctx;
-use crate::cloud;
 use crate::failure::{Failure, Result};
+use crate::{client, cloud};
 
 impl Ctx<'_> {
     pub(crate) fn backup(&self, status_only: bool) -> Result<()> {
         let snapshot: Option<Value> = if status_only {
             None
         } else {
-            Some(self.client.post_empty("/backup").map_err(|f| {
-                Failure::from(f).hint_if(
-                    "invalid",
-                    "enable them with `nudo config set backup.enabled true`",
-                )
-            })?)
+            Some(
+                self.client
+                    .post_empty_with_timeout("/backup", client::BACKUP_TIMEOUT)
+                    .map_err(|f| {
+                        Failure::from(f).hint_if(
+                            "invalid",
+                            "enable them with `nudo config set backup.enabled true`",
+                        )
+                    })?,
+            )
         };
         let status: Value = self.client.get("/backup", &[])?;
 
