@@ -497,6 +497,18 @@ fn backed_up_app(dir: &std::path::Path, delay_ms: u64) -> (AppState, Router) {
     (state, app)
 }
 
+/// Polls `condition` every 10 ms until it holds; panics with `what` after `timeout`.
+async fn wait_until(what: &str, timeout: Duration, mut condition: impl FnMut() -> bool) {
+    let deadline = tokio::time::Instant::now() + timeout;
+    while !condition() {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "timed out waiting for {what}"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
 #[tokio::test]
 async fn backup_on_demand_and_status() {
     let tmp = tempfile::TempDir::new().unwrap();
@@ -572,18 +584,25 @@ async fn backups_follow_changes_and_shutdown() {
     let runner = tokio::spawn(state.clone().run_backups());
 
     // A first snapshot when the folder is empty.
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    assert_eq!(count(), 1);
+    wait_until("the first snapshot", Duration::from_secs(5), || {
+        count() == 1
+    })
+    .await;
 
-    // Nothing changed: no new snapshots.
+    // Nothing changed: no new snapshots. A fixed sleep is fine for a negative check:
+    // a slow machine can only make it miss a stray snapshot, never fail spuriously.
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(count(), 1);
 
     // A change is saved once things are quiet for the delay.
     let project_id = project(&app).await;
     add(&app, &project_id, "first", None).await;
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    assert_eq!(count(), 2);
+    wait_until(
+        "the snapshot after a change",
+        Duration::from_secs(5),
+        || count() == 2,
+    )
+    .await;
 
     // A change right before shutdown is saved on the way out.
     add(&app, &project_id, "last", None).await;
@@ -604,8 +623,10 @@ async fn backups_wait_for_quiet_time() {
     let count = || nudo_core::backup::list(tmp.path()).unwrap().len();
     tokio::spawn(state.clone().run_backups());
 
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    assert_eq!(count(), 1);
+    wait_until("the first snapshot", Duration::from_secs(5), || {
+        count() == 1
+    })
+    .await;
 
     // A burst of changes closer together than the delay: no snapshot until it ends.
     let project_id = project(&app).await;
@@ -616,8 +637,14 @@ async fn backups_wait_for_quiet_time() {
     assert_eq!(count(), 1);
 
     // Then a single snapshot covers the whole burst.
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    assert_eq!(count(), 2);
+    wait_until(
+        "the snapshot after the burst",
+        Duration::from_secs(5),
+        || count() == 2,
+    )
+    .await;
+    let latest = &nudo_core::backup::list(tmp.path()).unwrap()[0];
+    assert_eq!(nudo_core::backup::verify(&latest.path).unwrap(), 3);
     state.shutdown();
 }
 
@@ -628,13 +655,19 @@ async fn backups_follow_writes_without_events() {
     let count = || nudo_core::backup::list(tmp.path()).unwrap().len();
     tokio::spawn(state.clone().run_backups());
 
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    assert_eq!(count(), 1);
+    wait_until("the first snapshot", Duration::from_secs(5), || {
+        count() == 1
+    })
+    .await;
 
     // Resolving a new project writes to the store but emits no event.
     project(&app).await;
-    tokio::time::sleep(Duration::from_millis(400)).await;
-    assert_eq!(count(), 2);
+    wait_until(
+        "the snapshot after the write",
+        Duration::from_secs(5),
+        || count() == 2,
+    )
+    .await;
     state.shutdown();
 }
 
