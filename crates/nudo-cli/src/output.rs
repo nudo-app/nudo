@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::io::IsTerminal;
 
-use chrono::{Days, NaiveDate};
+use chrono::{DateTime, Days, Local, NaiveDate, TimeZone, Utc};
 use nudo_core::model::Task;
 use uuid::Uuid;
 
@@ -134,7 +134,7 @@ pub fn task_detail(
         out.push(style.dim(&format!("due      {due}")));
     }
     if let Some(done) = task.completed_at {
-        out.push(style.dim(&format!("done     {}", done.format("%Y-%m-%d %H:%M UTC"))));
+        out.push(style.dim(&format!("done     {}", done_label(done, &Local))));
     }
     if !task.notes_md.trim().is_empty() {
         out.push(String::new());
@@ -147,6 +147,14 @@ pub fn task_detail(
     out.join("\n")
 }
 
+/// Completion time as shown to the user, in the given time zone.
+fn done_label<Tz: TimeZone>(done: DateTime<Utc>, tz: &Tz) -> String
+where
+    Tz::Offset: std::fmt::Display,
+{
+    done.with_timezone(tz).format("%Y-%m-%d %H:%M").to_string()
+}
+
 fn due_label(due: NaiveDate, today: NaiveDate, style: &Style) -> String {
     let tomorrow = today.checked_add_days(Days::new(1));
     if due < today {
@@ -157,5 +165,22 @@ fn due_label(due: NaiveDate, today: NaiveDate, style: &Style) -> String {
         "tomorrow".to_string()
     } else {
         style.dim(&due.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::FixedOffset;
+
+    use super::*;
+
+    #[test]
+    fn done_label_uses_the_given_time_zone() {
+        let done = DateTime::parse_from_rfc3339("2026-10-20T23:30:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+        let plus_two = FixedOffset::east_opt(2 * 3600).unwrap();
+        assert_eq!(done_label(done, &plus_two), "2026-10-21 01:30");
+        assert_eq!(done_label(done, &Utc), "2026-10-20 23:30");
     }
 }
