@@ -18,6 +18,7 @@
 //! `{"error", "code"}` body.
 
 mod backup;
+pub mod cli;
 
 pub use backup::{BackupError, BackupSettings};
 pub use nudo_core::backup::BackupStatus;

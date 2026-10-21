@@ -23,6 +23,12 @@ uuid.workspace = true
 name = "nudo"
 path = "src/main.rs"
 
+# Doubles as the nudod that `nudo` auto-starts, so it has its own `main`.
+[[test]]
+name = "autostart"
+path = "tests/autostart.rs"
+harness = false
+
 [dev-dependencies]
 axum.workspace = true
 # The tests inspect the database directly; this does not reach the binary.

@@ -1,0 +1,198 @@
+//! End to end with a nudod that `nudo` starts itself. No libtest harness: this binary
+//! doubles as that nudod (see `main`), so the tests need no separately built server.
+
+mod common;
+
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use common::Env;
+use serde_json::Value;
+
+/// Set on the `nudo` commands under test; the nudod they spawn inherits it.
+const AS_NUDOD: &str = "NUDO_TEST_AS_NUDOD";
+
+fn main() {
+    if std::env::var_os(AS_NUDOD).is_some() {
+        if let Err(e) = nudod::cli::main() {
+            eprintln!("Error: {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    let tests: [(&str, fn()); 2] = [
+        (
+            "local_server_is_started_on_demand",
+            local_server_is_started_on_demand,
+        ),
+        (
+            "backup_suggests_cloud_folders_and_config_restarts_the_server",
+            backup_suggests_cloud_folders_and_config_restarts_the_server,
+        ),
+    ];
+    let mut failed = 0;
+    for (name, test) in tests {
+        let passed = std::panic::catch_unwind(test).is_ok();
+        println!("test {name} ... {}", if passed { "ok" } else { "FAILED" });
+        failed += usize::from(!passed);
+    }
+    if failed > 0 {
+        std::process::exit(1);
+    }
+}
+
+/// A free local port for an auto-started nudod, shut down when the test ends,
+/// pass or fail.
+struct LocalServer {
+    port: u16,
+}
+
+impl LocalServer {
+    fn new() -> Self {
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        LocalServer { port }
+    }
+
+    fn url(&self) -> String {
+        format!("http://127.0.0.1:{}", self.port)
+    }
+
+    /// Points `cmd` at this server and enables autostart, with this binary as nudod.
+    fn apply<'a>(&self, cmd: &'a mut Command) -> &'a mut Command {
+        cmd.env("NUDO_SERVER", self.url())
+            .env("NUDO_NUDOD", std::env::current_exe().unwrap())
+            .env(AS_NUDOD, "1")
+            .env_remove("NUDO_AUTOSTART")
+    }
+}
+
+impl Drop for LocalServer {
+    /// `/shutdown` is only accepted from loopback, and only reaches the server on this
+    /// port. Nothing running is fine.
+    fn drop(&mut self) {
+        let _ = ureq::post(format!("{}/shutdown", self.url())).send_empty();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while std::net::TcpStream::connect(("127.0.0.1", self.port)).is_ok()
+            && Instant::now() < deadline
+        {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
+
+fn local_server_is_started_on_demand() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let server = LocalServer::new();
+    let nudo = |args: &[&str]| {
+        let mut cmd = env.cmd(&repo, args);
+        server.apply(&mut cmd);
+        cmd
+    };
+
+    // Several commands at once with no server: one start wins, the rest connect to it.
+    let racers: Vec<_> = (0..4)
+        .map(|i| {
+            nudo(&["add", &format!("task {i}")])
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap()
+        })
+        .collect();
+    for racer in racers {
+        let out = racer.wait_with_output().unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
+    let out = nudo(&["ls", "--json"]).output().unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let tasks: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(tasks.as_array().unwrap().len(), 4);
+
+    // `stop` shuts it down, and is fine when nothing is running.
+    let out = nudo(&["stop"]).output().unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout).trim(),
+        format!("Stopped nudod at {}", server.url())
+    );
+    let out = nudo(&["stop"]).output().unwrap();
+    assert!(out.status.success());
+    assert!(String::from_utf8_lossy(&out.stdout).contains("not running"));
+    assert!(std::net::TcpStream::connect(("127.0.0.1", server.port)).is_err());
+
+    // And the next command starts it again, with the same data.
+    let out = nudo(&["ls", "--json"]).output().unwrap();
+    let tasks: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(tasks.as_array().unwrap().len(), 4);
+
+    assert!(env.tmp.path().join("data/nudo/nudo.db").exists());
+    let log = std::fs::read_to_string(env.tmp.path().join("state/nudo/nudod.log")).unwrap();
+    assert!(log.contains("nudod listening on 127.0.0.1"), "{log}");
+}
+
+fn backup_suggests_cloud_folders_and_config_restarts_the_server() {
+    let env = Env::new();
+    let home = env.path("home");
+    let repo = env.repo("home/src/foo", "https://example.com/me/foo.git");
+    env.path("home/kDrive");
+
+    let server = LocalServer::new();
+    let nudo = |args: &[&str]| {
+        // Paths derive from HOME, as on a real machine.
+        let out = server
+            .apply(&mut env.cmd(&repo, args))
+            .env("HOME", &home)
+            .env_remove("NUDO_CONFIG")
+            .env_remove("XDG_DATA_HOME")
+            .env_remove("XDG_STATE_HOME")
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8(out.stdout).unwrap()
+    };
+
+    nudo(&["add", "keep me safe"]);
+    let out = nudo(&["backup"]);
+    assert!(
+        out.starts_with("Saved ~/.local/share/nudo/backups/nudo-"),
+        "{out}"
+    );
+    assert!(out.contains("only on this disk"), "{out}");
+    assert!(
+        out.contains("~/kDrive") && out.contains("nudo config set backup.dir"),
+        "{out}"
+    );
+
+    let out = nudo(&["config", "set", "backup.dir", "~/kDrive/nudo"]);
+    assert!(out.contains("Restarted the local nudod"), "{out}");
+    assert!(home.join(".config/nudo/config.toml").exists());
+
+    let out = nudo(&["backup"]);
+    assert!(out.starts_with("Saved ~/kDrive/nudo/nudo-"), "{out}");
+    assert!(!out.contains("only on this disk"), "{out}");
+
+    let status = nudo(&["backup", "--status", "--json"]);
+    let status: Value = serde_json::from_str(&status).unwrap();
+    assert_eq!(status["synced"], true);
+    assert!(status["snapshot"].is_null());
+    let latest = status["status"]["latest"]["path"].as_str().unwrap();
+    assert_eq!(nudo_core::backup::verify(Path::new(latest)).unwrap(), 1);
+}
