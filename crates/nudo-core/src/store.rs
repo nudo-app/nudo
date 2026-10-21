@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use uuid::Uuid;
 
@@ -24,6 +24,10 @@ type SqlArgs = Vec<Box<dyn rusqlite::ToSql>>;
 const PROJECT_COLS: &str = "id, key, name, kind, created_at, updated_at, archived_at";
 const TASK_COLS: &str = "id, project_id, parent_id, title, notes_md, due_date, completed_at, \
                          position, created_at, updated_at, deleted_at";
+
+/// How far ahead of the server's clock a completion time may be, to absorb clock skew
+/// between client and server. Times within it are clamped to the server's now.
+const COMPLETION_CLOCK_SKEW: TimeDelta = TimeDelta::minutes(5);
 
 pub struct Store {
     pub(crate) conn: Connection,
@@ -390,14 +394,16 @@ impl Store {
     }
 
     /// Marks a task as done at a given time in the past, replacing any earlier completion time.
+    /// A time slightly ahead of the server's clock is clamped to now.
     pub fn complete_task_at(&mut self, id: Uuid, at: DateTime<Utc>) -> Result<Task> {
         self.live_task(id)?;
         let now = Utc::now();
-        if at > now {
+        if at > now + COMPLETION_CLOCK_SKEW {
             return Err(Error::Invalid(
                 "completion time cannot be in the future".into(),
             ));
         }
+        let at = at.min(now);
         self.conn.execute(
             "UPDATE tasks SET completed_at = ?2, updated_at = ?3 WHERE id = ?1",
             params![id.to_string(), at, now],

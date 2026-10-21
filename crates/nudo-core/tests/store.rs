@@ -351,6 +351,22 @@ fn complete_at_a_past_time() {
 }
 
 #[test]
+fn complete_slightly_ahead_is_clamped_to_now() {
+    let (mut store, project) = store_with_project();
+    let id = add(&mut store, &project, "task", None);
+    let before = Utc::now();
+
+    // A client clock a few seconds ahead of the server's is not an error.
+    let at = before + TimeDelta::seconds(30);
+    let completed_at = store
+        .complete_task_at(id, at)
+        .unwrap()
+        .completed_at
+        .unwrap();
+    assert!(completed_at >= before && completed_at <= Utc::now());
+}
+
+#[test]
 fn completed_since_leaves_out_older_completions() {
     let (mut store, project) = store_with_project();
     add(&mut store, &project, "open", None);

@@ -60,7 +60,8 @@ pub fn parse_due(input: &str, today: NaiveDate) -> Result<NaiveDate> {
 ///
 /// Accepts RFC 3339 (`2026-10-18T21:30:00Z`), a local date and time (`2026-10-18 21:30`),
 /// or a day: `today`/`hoy`, `yesterday`/`ayer` or `2026-10-18`. A past day means noon of
-/// that day; today means `now`. Future times are rejected by the server, not here.
+/// that day; today means `now`. Future times are rejected by the server, not here, beyond a
+/// small tolerance for clock skew.
 pub fn parse_done_at<Tz: TimeZone>(input: &str, now: &DateTime<Tz>) -> Result<DateTime<Utc>> {
     let s = normalize(input);
     let invalid = || Error::Invalid(format!("unrecognized time: '{}'", input.trim()));
