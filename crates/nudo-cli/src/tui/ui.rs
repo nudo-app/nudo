@@ -51,14 +51,15 @@ const ACCENT: Color = Color::Cyan;
 const DIM: Style = Style::new().fg(Color::DarkGray);
 
 pub fn draw(frame: &mut Frame, app: &App) {
+    let header_lines = header_lines(app, frame.area().width);
     let [header, body, footer] = Layout::vertical([
-        Constraint::Length(1),
+        Constraint::Length(header_lines.len() as u16),
         Constraint::Min(1),
         Constraint::Length(1),
     ])
     .areas(frame.area());
 
-    draw_header(frame, app, header);
+    frame.render_widget(Paragraph::new(header_lines), header);
 
     let main = if app.sidebar && body.width >= SIDEBAR_MIN_WIDTH {
         let [side, main] =
@@ -92,11 +93,13 @@ pub fn draw(frame: &mut Frame, app: &App) {
     }
 }
 
-fn draw_header(frame: &mut Frame, app: &App, area: Rect) {
+/// The view on the left and the connection on the right; when both do not fit on one
+/// line, the connection goes above the view.
+fn header_lines(app: &App, width: u16) -> Vec<Line<'static>> {
     let mut left = vec![
         Span::styled(" nudo", Style::new().bold().fg(ACCENT)),
         Span::styled(" ▸ ", DIM),
-        Span::styled(app.view_title(app.view), Style::new().bold()),
+        Span::styled(app.view_title(app.view).to_string(), Style::new().bold()),
     ];
     if !app.filter.is_empty() {
         left.push(Span::styled(
@@ -112,13 +115,22 @@ fn draw_header(frame: &mut Frame, app: &App, area: Rect) {
         Live::Connecting => ("○", "connecting", Color::Yellow),
         Live::Offline => ("○", "offline", Color::Red),
     };
+    let left = Line::from(left);
     let right = Line::from(vec![
         Span::styled(format!("{dot} {label}"), Style::new().fg(color)),
         Span::styled(format!("  {} ", app.server_label), DIM),
-    ])
-    .right_aligned();
-    frame.render_widget(Paragraph::new(Line::from(left)), area);
-    frame.render_widget(Paragraph::new(right), area);
+    ]);
+    if left.width() + 1 + right.width() <= width as usize {
+        let pad = width as usize - left.width() - right.width();
+        let mut spans = left.spans;
+        spans.push(Span::raw(" ".repeat(pad)));
+        spans.extend(right.spans);
+        vec![Line::from(spans)]
+    } else {
+        let mut status = vec![Span::raw(" ")];
+        status.extend(right.spans);
+        vec![Line::from(status), left]
+    }
 }
 
 fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect) {
@@ -320,8 +332,9 @@ fn last_offset(items: &[ListItem], height: u16) -> usize {
     0
 }
 
-/// A list row. Long titles wrap within their column; the project and due date stay on
-/// the first line. The date is left out when the section header already says it.
+/// A list row. The project and due date go beside the title when it fits on one line;
+/// otherwise the title wraps across the whole row and they go on a line below it. The
+/// date is left out when the section header already says it.
 fn row_text<'a>(
     app: &'a App,
     row: &Row,
@@ -403,11 +416,16 @@ fn row_text<'a>(
                 let (text, style) = due_label(due, app.today);
                 right.push(Span::styled(format!("  {text}"), style));
             }
-            right.push(Span::raw(" "));
-            let right_width: usize = right.iter().map(|s| s.content.width()).sum();
+            let right_width: usize = right.iter().map(|s| s.content.width()).sum::<usize>() + 1;
 
             let left_width = indent.width() + 2;
-            let space = width.saturating_sub(left_width + right_width + notes.width());
+            let beside = width.saturating_sub(left_width + right_width + notes.width());
+            let below = !right.is_empty() && task.title.width() > beside;
+            let space = if below {
+                width.saturating_sub(left_width + notes.width())
+            } else {
+                beside
+            };
             let mut title = wrap(&task.title, space.max(1)).into_iter();
             let first = title.next().unwrap_or_default();
             let rest: Vec<String> = title.collect();
@@ -422,9 +440,12 @@ fn row_text<'a>(
                 check,
                 Span::styled(first, title_style),
                 Span::styled(first_notes, notes_style),
-                Span::raw(" ".repeat(pad)),
             ];
-            spans.extend(right);
+            if !below {
+                spans.push(Span::raw(" ".repeat(pad)));
+                spans.extend(right.iter().cloned());
+                spans.push(Span::raw(" "));
+            }
             let mut lines = vec![Line::from(spans)];
             let last = rest.len();
             for (i, text) in rest.into_iter().enumerate() {
@@ -435,6 +456,18 @@ fn row_text<'a>(
                 if i + 1 == last {
                     spans.push(Span::styled(notes, notes_style));
                 }
+                lines.push(Line::from(spans));
+            }
+            if below {
+                let mut spans = vec![Span::raw(" ".repeat(left_width))];
+                spans.extend(right.into_iter().enumerate().map(|(i, span)| {
+                    // Only the gap between the project and the date stays.
+                    if i == 0 {
+                        Span::styled(span.content.trim_start().to_string(), span.style)
+                    } else {
+                        span
+                    }
+                }));
                 lines.push(Line::from(spans));
             }
             Text::from(lines)
@@ -495,13 +528,9 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, beside: bool) {
     lines.push(rule());
 
     // Fields.
-    let field = |label: &'static str, value: Vec<Span<'static>>| {
-        let mut spans = vec![Span::styled(format!("{label:<9}"), DIM)];
-        spans.extend(value);
-        Line::from(spans)
-    };
-    lines.push(field("id", vec![Span::styled(short_id(&task.id), DIM)]));
-    lines.push(field(
+    let field = |label: &'static str, value: Vec<Span<'static>>| field_lines(label, value, width);
+    lines.extend(field("id", vec![Span::styled(short_id(&task.id), DIM)]));
+    lines.extend(field(
         "project",
         vec![Span::styled(
             app.project_name(task.project_id).to_string(),
@@ -509,7 +538,7 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, beside: bool) {
         )],
     ));
     if let Some(parent) = task.parent_id.and_then(|id| app.task(id)) {
-        lines.push(field("parent", vec![Span::raw(parent.title.clone())]));
+        lines.extend(field("parent", vec![Span::raw(parent.title.clone())]));
     }
     if let Some(due) = task.due_date {
         let style = match (task.is_completed(), due.cmp(&app.today)) {
@@ -518,16 +547,16 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, beside: bool) {
             (false, std::cmp::Ordering::Equal) => Style::new().fg(Color::Yellow),
             (false, std::cmp::Ordering::Greater) => Style::new(),
         };
-        lines.push(field("due", date_value(due, app.today, style)));
+        lines.extend(field("due", date_value(due, app.today, style)));
     }
     let created = task.created_at.with_timezone(&Local).date_naive();
-    lines.push(field(
+    lines.extend(field(
         "created",
         date_value(created, app.today, Style::new()),
     ));
     if let Some(done) = task.completed_at {
         let done = done.with_timezone(&Local).date_naive();
-        lines.push(field(
+        lines.extend(field(
             "done",
             date_value(done, app.today, Style::new().fg(Color::Green)),
         ));
@@ -572,6 +601,53 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, beside: bool) {
     let scroll = app.detail_scroll.get().min(last);
     app.detail_scroll.set(scroll);
     frame.render_widget(paragraph.scroll((scroll as u16, 0)), inner);
+}
+
+/// Width of a field's label column in the task detail.
+const LABEL_WIDTH: usize = 9;
+
+/// A field of the task detail: its label, then the value beside it. A value too long for
+/// the line wraps under itself, keeping its parts (a date, how far it is) whole where it
+/// can; when even that leaves too little room, the value goes below the label.
+fn field_lines(label: &'static str, value: Vec<Span<'static>>, width: usize) -> Vec<Line<'static>> {
+    let label = Span::styled(format!("{label:<LABEL_WIDTH$}"), DIM);
+    let value_width: usize = value.iter().map(|s| s.content.width()).sum();
+    if LABEL_WIDTH + value_width <= width {
+        let mut spans = vec![label];
+        spans.extend(value);
+        return vec![Line::from(spans)];
+    }
+    let (mut lines, indent) = if width >= LABEL_WIDTH + 12 {
+        (Vec::new(), LABEL_WIDTH)
+    } else {
+        (vec![Line::from(label.clone())], 2)
+    };
+    let room = width.saturating_sub(indent).max(1);
+    let mut line: Vec<Span<'static>> = Vec::new();
+    let mut used = 0;
+    for span in value {
+        for piece in wrap(&span.content, room) {
+            let sep = usize::from(used > 0);
+            if used > 0 && used + sep + piece.width() > room {
+                lines.push(Line::from(std::mem::take(&mut line)));
+                used = 0;
+            }
+            if line.is_empty() {
+                line.push(if lines.is_empty() {
+                    label.clone()
+                } else {
+                    Span::raw(" ".repeat(indent))
+                });
+            }
+            let text = if used > 0 { format!(" {piece}") } else { piece };
+            used += text.width();
+            line.push(Span::styled(text, span.style));
+        }
+    }
+    if !line.is_empty() {
+        lines.push(Line::from(line));
+    }
+    lines
 }
 
 /// A date in full, followed by how far it is from today.

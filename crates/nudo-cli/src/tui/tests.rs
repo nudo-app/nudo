@@ -609,6 +609,41 @@ fn long_titles_wrap_instead_of_being_cut() {
 }
 
 #[test]
+fn a_title_too_long_for_its_date_puts_the_date_below() {
+    let mut f = fixture();
+    let mut tasks = f.app.tasks.clone();
+    tasks.push(task(
+        "buy biscuits and doughnuts",
+        f.nudo,
+        Some("2026-10-14"),
+        None,
+    ));
+    set_tasks(&mut f.app, tasks);
+    let screen = render(&f.app, 30, 30);
+    let lines: Vec<&str> = screen.lines().collect();
+    let first = lines
+        .iter()
+        .position(|l| l.contains("buy biscuits"))
+        .unwrap();
+    assert_eq!(lines[first], "   ○ buy biscuits and", "{screen}");
+    assert_eq!(lines[first + 1], "     doughnuts", "{screen}");
+    assert_eq!(lines[first + 2], "     14 Oct", "{screen}");
+    // Short titles keep the date beside them.
+    assert!(screen.contains("late one          15 Oct"), "{screen}");
+}
+
+#[test]
+fn a_narrow_header_puts_the_connection_above_the_view() {
+    let f = fixture();
+    let screen = render(&f.app, 30, 12);
+    let lines: Vec<&str> = screen.lines().collect();
+    assert_eq!(lines[0], " ○ connecting  host:7878", "{screen}");
+    assert_eq!(lines[1], " nudo ▸ nudo", "{screen}");
+    assert_eq!(lines[2], "", "{screen}");
+    assert!(lines[3].contains("▾ Overdue"), "{screen}");
+}
+
+#[test]
 fn due_dates_are_left_out_when_the_section_says_them() {
     let f = fixture();
     let screen = render(&f.app, 40, 20);
@@ -871,4 +906,24 @@ fn logo_draws_itself_stroke_by_stroke() {
     assert!(screen.contains("Today"), "{screen}");
     f.app.logo_since = std::time::Instant::now().checked_sub(std::time::Duration::from_secs(5));
     assert!(render(&f.app, 100, 16).contains("╰─╯ └─╯ ╰─╯"));
+}
+
+#[test]
+fn narrow_detail_wraps_values_under_themselves() {
+    let mut f = fixture();
+    select(&mut f.app, f.late);
+    f.app.handle_key(key(KeyCode::Enter));
+    let screen = render(&f.app, 27, 20);
+    let lines: Vec<&str> = screen.lines().collect();
+    let due = lines.iter().position(|l| l.contains(" due")).unwrap();
+    assert_eq!(lines[due], " due      Thu 15 Oct 2026", "{screen}");
+    assert_eq!(lines[due + 1], "          · 4 days ago", "{screen}");
+
+    // Narrower still, values go below their labels.
+    let screen = render(&f.app, 20, 20);
+    let lines: Vec<&str> = screen.lines().collect();
+    let due = lines.iter().position(|l| l.contains(" due")).unwrap();
+    assert_eq!(lines[due], " due", "{screen}");
+    assert_eq!(lines[due + 1], "   Thu 15 Oct 2026", "{screen}");
+    assert_eq!(lines[due + 2], "   · 4 days ago", "{screen}");
 }
