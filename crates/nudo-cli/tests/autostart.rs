@@ -13,6 +13,68 @@ use serde_json::Value;
 /// Set on the `nudo` commands under test; the nudod they spawn inherits it.
 const AS_NUDOD: &str = "NUDO_TEST_AS_NUDOD";
 
+const TESTS: [(&str, fn()); 2] = [
+    (
+        "local_server_is_started_on_demand",
+        local_server_is_started_on_demand,
+    ),
+    (
+        "backup_suggests_cloud_folders_and_config_restarts_the_server",
+        backup_suggests_cloud_folders_and_config_restarts_the_server,
+    ),
+];
+
+/// The subset of libtest's command line this harness honours. Other flags are ignored.
+#[derive(Default)]
+struct Args {
+    list: bool,
+    exact: bool,
+    skip: Vec<String>,
+    filters: Vec<String>,
+}
+
+impl Args {
+    fn parse(args: impl IntoIterator<Item = String>) -> Self {
+        let mut parsed = Args::default();
+        let mut args = args.into_iter();
+        while let Some(arg) = args.next() {
+            match arg.as_str() {
+                "--list" => parsed.list = true,
+                "--exact" => parsed.exact = true,
+                "--skip" => parsed.skip.extend(args.next()),
+                // Flags with a separate value: consume it so it is not taken as a filter.
+                "--test-threads" | "--color" | "--format" | "-Z" | "--logfile"
+                | "--report-time" | "--shuffle-seed" => {
+                    args.next();
+                }
+                _ => {
+                    if let Some(pattern) = arg.strip_prefix("--skip=") {
+                        parsed.skip.push(pattern.to_string());
+                    } else if !arg.starts_with('-') {
+                        parsed.filters.push(arg);
+                    }
+                }
+            }
+        }
+        parsed
+    }
+
+    fn matches(&self, name: &str, pattern: &str) -> bool {
+        if self.exact {
+            name == pattern
+        } else {
+            name.contains(pattern)
+        }
+    }
+
+    /// Whether the test named `name` should run: it matches some filter (or there are
+    /// none) and no `--skip` pattern.
+    fn selects(&self, name: &str) -> bool {
+        (self.filters.is_empty() || self.filters.iter().any(|f| self.matches(name, f)))
+            && !self.skip.iter().any(|s| self.matches(name, s))
+    }
+}
+
 fn main() {
     if std::env::var_os(AS_NUDOD).is_some() {
         if let Err(e) = nudod::cli::main() {
@@ -21,22 +83,34 @@ fn main() {
         }
         return;
     }
-    let tests: [(&str, fn()); 2] = [
-        (
-            "local_server_is_started_on_demand",
-            local_server_is_started_on_demand,
-        ),
-        (
-            "backup_suggests_cloud_folders_and_config_restarts_the_server",
-            backup_suggests_cloud_folders_and_config_restarts_the_server,
-        ),
-    ];
+    let args = Args::parse(std::env::args().skip(1));
+    let selected: Vec<_> = TESTS
+        .iter()
+        .filter(|(name, _)| args.selects(name))
+        .collect();
+    if args.list {
+        for (name, _) in &selected {
+            println!("{name}: test");
+        }
+        return;
+    }
+    println!(
+        "\nrunning {} test{}",
+        selected.len(),
+        if selected.len() == 1 { "" } else { "s" }
+    );
     let mut failed = 0;
-    for (name, test) in tests {
+    for (name, test) in &selected {
         let passed = std::panic::catch_unwind(test).is_ok();
         println!("test {name} ... {}", if passed { "ok" } else { "FAILED" });
         failed += usize::from(!passed);
     }
+    println!(
+        "\ntest result: {}. {} passed; {failed} failed; 0 ignored; 0 measured; {} filtered out\n",
+        if failed == 0 { "ok" } else { "FAILED" },
+        selected.len() - failed,
+        TESTS.len() - selected.len()
+    );
     if failed > 0 {
         std::process::exit(1);
     }
