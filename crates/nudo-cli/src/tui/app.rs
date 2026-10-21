@@ -225,6 +225,17 @@ pub enum Mode {
     Help,
 }
 
+/// What the keys act on: the list, or the open task.
+pub enum Focus {
+    List,
+    /// `scroll` is the first visible line of the open task, capped by drawing at the
+    /// last screenful; `subtask` is the highlighted one, which keys act on instead.
+    Detail {
+        scroll: Cell<usize>,
+        subtask: Option<Uuid>,
+    },
+}
+
 /// Work for the server, produced by key handling.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Command {
@@ -273,15 +284,11 @@ pub struct App {
     /// First visible character of the footer input, kept between frames so the
     /// text only scrolls sideways when the cursor reaches an edge.
     pub input_offset: Cell<usize>,
-    pub detail: bool,
+    pub focus: Focus,
     /// Show the sidebar when the terminal is wide enough for it.
     pub sidebar: bool,
     /// Since when the sidebar logo is being drawn, stroke by stroke.
     pub logo_since: Option<Instant>,
-    /// First visible line of the open task; drawing caps it at the last screenful.
-    pub detail_scroll: Cell<usize>,
-    /// Subtask highlighted in the open task; keys act on it instead of the task.
-    pub detail_cursor: Option<Uuid>,
     pub mode: Mode,
     /// Message for the footer; `true` marks an error.
     pub status: Option<(String, bool)>,
@@ -309,11 +316,9 @@ impl App {
             selected: 0,
             list_offset: Cell::new(0),
             input_offset: Cell::new(0),
-            detail: false,
+            focus: Focus::List,
             sidebar: true,
             logo_since: None,
-            detail_scroll: Cell::new(0),
-            detail_cursor: None,
             mode: Mode::Normal,
             status: None,
             live: Live::Connecting,
@@ -399,12 +404,46 @@ impl App {
         subtasks
     }
 
+    /// A task is open and the selection is on it.
+    pub fn detail_open(&self) -> bool {
+        matches!(self.focus, Focus::Detail { .. }) && self.selected_task().is_some()
+    }
+
+    /// First visible line of the open task.
+    pub fn detail_scroll(&self) -> Option<&Cell<usize>> {
+        match &self.focus {
+            Focus::Detail { scroll, .. } => Some(scroll),
+            Focus::List => None,
+        }
+    }
+
     /// The highlighted subtask, if it still belongs to the open task.
     pub fn detail_subtask(&self) -> Option<&Task> {
+        let Focus::Detail { subtask, .. } = &self.focus else {
+            return None;
+        };
         let open = self.selected_task()?.id;
-        self.detail_cursor
+        subtask
             .and_then(|id| self.task(id))
             .filter(|t| t.parent_id == Some(open))
+    }
+
+    /// Opens the selected task from its top, with no subtask highlighted.
+    fn open_detail(&mut self) {
+        self.focus = Focus::Detail {
+            scroll: Cell::new(0),
+            subtask: None,
+        };
+    }
+
+    fn close_detail(&mut self) {
+        self.focus = Focus::List;
+    }
+
+    fn highlight_subtask(&mut self, id: Option<Uuid>) {
+        if let Focus::Detail { subtask, .. } = &mut self.focus {
+            *subtask = id;
+        }
     }
 
     pub fn project_name(&self, id: Uuid) -> &str {
@@ -681,7 +720,7 @@ impl App {
 
     fn set_view(&mut self, view: View) {
         self.view = view;
-        self.detail = false;
+        self.close_detail();
         self.refresh_rows();
         self.select_first_task();
     }
@@ -828,33 +867,30 @@ impl App {
 
         // With a task open, the arrows go through its subtasks, then scroll it (a mouse
         // wheel arrives as arrow keys); left and right open the previous or next task.
-        if self.detail
+        if let Focus::Detail { scroll, subtask } = &self.focus
             && let Some(open) = &task
         {
+            let (line, cursor) = (scroll.get(), *subtask);
             let subtasks: Vec<Uuid> = self.subtasks(open.id).iter().map(|t| t.id).collect();
-            let at = self
-                .detail_cursor
-                .and_then(|c| subtasks.iter().position(|s| *s == c));
-            let scroll = self.detail_scroll.get();
+            let at = cursor.and_then(|c| subtasks.iter().position(|s| *s == c));
             match action {
                 Action::MoveDown => match at {
-                    None if !subtasks.is_empty() => self.detail_cursor = Some(subtasks[0]),
-                    Some(i) if i + 1 < subtasks.len() => self.detail_cursor = Some(subtasks[i + 1]),
-                    _ => self.detail_scroll.set(scroll.saturating_add(1)),
+                    None if !subtasks.is_empty() => self.highlight_subtask(Some(subtasks[0])),
+                    Some(i) if i + 1 < subtasks.len() => {
+                        self.highlight_subtask(Some(subtasks[i + 1]))
+                    }
+                    _ => scroll.set(line.saturating_add(1)),
                 },
                 Action::MoveUp => match at {
-                    _ if scroll > 0 => self.detail_scroll.set(scroll - 1),
-                    Some(0) => self.detail_cursor = None,
-                    Some(i) => self.detail_cursor = Some(subtasks[i - 1]),
+                    _ if line > 0 => scroll.set(line - 1),
+                    Some(0) => self.highlight_subtask(None),
+                    Some(i) => self.highlight_subtask(Some(subtasks[i - 1])),
                     None => {}
                 },
-                Action::PageDown => self.detail_scroll.set(scroll.saturating_add(10)),
-                Action::PageUp => self.detail_scroll.set(scroll.saturating_sub(10)),
-                Action::Top => {
-                    self.detail_scroll.set(0);
-                    self.detail_cursor = None;
-                }
-                Action::Bottom => self.detail_scroll.set(usize::MAX / 2),
+                Action::PageDown => scroll.set(line.saturating_add(10)),
+                Action::PageUp => scroll.set(line.saturating_sub(10)),
+                Action::Top => self.open_detail(),
+                Action::Bottom => scroll.set(usize::MAX / 2),
                 Action::PrevTask => self.open_next_task(-1),
                 Action::NextTask => self.open_next_task(1),
                 _ => return self.detail_key(action, row, task, len),
@@ -870,8 +906,7 @@ impl App {
         while let Some(row) = usize::try_from(i).ok().and_then(|i| self.rows.get(i)) {
             if matches!(row, Row::Task { .. }) {
                 self.selected = i as usize;
-                self.detail_scroll.set(0);
-                self.detail_cursor = None;
+                self.open_detail();
                 return;
             }
             i += step;
@@ -896,8 +931,7 @@ impl App {
             if self.selected == before {
                 self.status = Some(("That subtask is not in this view".into(), true));
             } else {
-                self.detail_scroll.set(0);
-                self.detail_cursor = None;
+                self.open_detail();
             }
             return None;
         }
@@ -918,8 +952,8 @@ impl App {
         match action {
             Action::Quit => self.quit = true,
             Action::Back => {
-                if self.detail {
-                    self.detail = false;
+                if matches!(self.focus, Focus::Detail { .. }) {
+                    self.close_detail();
                 } else {
                     self.set_filter(String::new());
                 }
@@ -947,11 +981,10 @@ impl App {
             }
             Action::Open | Action::ToggleDone => match (row, task) {
                 (Some(Row::Section { key: section, .. }), _) => self.toggle_section(section),
-                (_, Some(_)) if action == Action::Open => {
-                    self.detail = !self.detail;
-                    self.detail_scroll.set(0);
-                    self.detail_cursor = None;
-                }
+                (_, Some(_)) if action == Action::Open => match self.focus {
+                    Focus::Detail { .. } => self.close_detail(),
+                    Focus::List => self.open_detail(),
+                },
                 (_, Some(task)) => return Some(Command::SetDone(task.id, !task.is_completed())),
                 _ => {}
             },

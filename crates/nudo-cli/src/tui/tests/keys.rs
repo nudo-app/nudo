@@ -92,9 +92,9 @@ fn x_toggles_done_and_enter_opens_detail() {
         Some(Command::SetDone(f.today, true))
     );
     f.app.handle_key(key(KeyCode::Enter));
-    assert!(f.app.detail);
+    assert!(f.app.detail_open());
     f.app.handle_key(key(KeyCode::Esc));
-    assert!(!f.app.detail);
+    assert!(!f.app.detail_open());
 }
 
 #[test]

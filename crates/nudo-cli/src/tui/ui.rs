@@ -74,7 +74,7 @@ pub fn draw(frame: &mut Frame, app: &App) {
     // A blank line between the header and the list, like the one above the views.
     let [_, main] = Layout::vertical([Constraint::Length(1), Constraint::Min(1)]).areas(main);
 
-    if app.detail && app.selected_task().is_some() {
+    if app.detail_open() {
         // Side by side when both fit; otherwise the detail takes the whole width.
         if main.width >= DETAIL_SIDE_MIN_WIDTH {
             let [list, detail] =
@@ -629,8 +629,10 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, beside: bool) {
     let last = paragraph
         .line_count(inner.width)
         .saturating_sub(inner.height as usize);
-    let scroll = app.detail_scroll.get().min(last);
-    app.detail_scroll.set(scroll);
+    let scroll = app.detail_scroll().map_or(0, |cell| {
+        cell.set(cell.get().min(last));
+        cell.get()
+    });
     frame.render_widget(paragraph.scroll((scroll as u16, 0)), inner);
 }
 
@@ -731,7 +733,7 @@ fn draw_footer(frame: &mut Frame, app: &App, area: Rect) {
             Some((message, false)) => {
                 Line::styled(format!(" {message}"), Style::new().fg(Color::Green))
             }
-            None => hints(area.width, app.detail && app.selected_task().is_some()),
+            None => hints(area.width, app.detail_open()),
         },
     };
     frame.render_widget(Paragraph::new(line), area);

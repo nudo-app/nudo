@@ -75,7 +75,7 @@ fn arrows_in_an_open_task_go_through_its_subtasks() {
     // ⏎ opens the highlighted subtask.
     f.app.handle_key(key(KeyCode::Char('j')));
     f.app.handle_key(key(KeyCode::Enter));
-    assert!(f.app.detail);
+    assert!(f.app.detail_open());
     assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.child));
 }
 
@@ -111,14 +111,48 @@ fn left_and_right_open_the_previous_and_next_task() {
 
     f.app.handle_key(key(KeyCode::Right));
     assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.child));
-    assert_eq!(f.app.detail_cursor, None);
+    assert_eq!(f.app.detail_subtask(), None);
     // Over the section header, to the task of the previous one.
     f.app.handle_key(key(KeyCode::Left));
     f.app.handle_key(key(KeyCode::Left));
     assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.late));
     f.app.handle_key(key(KeyCode::Left));
     assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.late));
-    assert!(f.app.detail);
+    assert!(f.app.detail_open());
+}
+
+#[test]
+fn switching_view_closes_the_task_and_forgets_its_place() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Enter));
+    f.app.handle_key(key(KeyCode::Down));
+    f.app.handle_key(key(KeyCode::Down));
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
+    assert_eq!(f.app.detail_scroll().map(|s| s.get()), Some(1));
+
+    f.app.handle_key(key(KeyCode::Char('2')));
+    assert!(matches!(f.app.focus, Focus::List));
+    f.app.handle_key(key(KeyCode::Char('1')));
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Enter));
+    assert_eq!(f.app.detail_subtask(), None);
+    assert_eq!(f.app.detail_scroll().map(|s| s.get()), Some(0));
+}
+
+#[test]
+fn top_in_an_open_task_clears_the_highlight_and_the_scroll() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Enter));
+    f.app.handle_key(key(KeyCode::Down));
+    f.app.handle_key(key(KeyCode::Down));
+    assert_eq!(f.app.detail_scroll().map(|s| s.get()), Some(1));
+
+    f.app.handle_key(key(KeyCode::Char('g')));
+    assert!(f.app.detail_open());
+    assert_eq!(f.app.detail_subtask(), None);
+    assert_eq!(f.app.detail_scroll().map(|s| s.get()), Some(0));
 }
 
 #[test]
