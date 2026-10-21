@@ -7,6 +7,7 @@ pub use nudo_core::backup::BackupStatus;
 
 use std::convert::Infallible;
 use std::net::SocketAddr;
+use std::ops::{Deref, DerefMut};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -72,6 +73,8 @@ impl Event {
 pub struct AppState {
     // SQLite calls take microseconds, so a plain mutex is enough for a single-user server.
     store: Arc<Mutex<Store>>,
+    /// Store change counter, published whenever a store call changed something.
+    changes: watch::Sender<u64>,
     events: broadcast::Sender<Event>,
     token: Option<Arc<str>>,
     /// Flips to `true` once the server should stop.
@@ -83,6 +86,7 @@ impl AppState {
     pub fn new(store: Store, token: Option<String>) -> Self {
         let (events, _) = broadcast::channel(256);
         AppState {
+            changes: watch::Sender::new(store.change_counter()),
             store: Arc::new(Mutex::new(store)),
             events,
             token: token.filter(|t| !t.is_empty()).map(Into::into),
@@ -98,11 +102,17 @@ impl AppState {
         self
     }
 
-    fn store(&self) -> MutexGuard<'_, Store> {
+    fn store(&self) -> StoreGuard<'_> {
         // A panic while holding the lock leaves SQLite consistent (each call is atomic).
-        self.store
+        let guard = self
+            .store
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        StoreGuard {
+            before: guard.change_counter(),
+            guard,
+            changes: &self.changes,
+        }
     }
 
     fn emit(&self, event: Event) {
@@ -120,6 +130,38 @@ impl AppState {
     pub async fn shutdown_requested(&self) {
         let mut rx = self.shutdown.subscribe();
         let _ = rx.wait_for(|stop| *stop).await;
+    }
+}
+
+/// The locked store. Publishes the change counter on release if anything was written,
+/// so every write, with or without an event, wakes the backup loop.
+pub(crate) struct StoreGuard<'a> {
+    guard: MutexGuard<'a, Store>,
+    before: u64,
+    changes: &'a watch::Sender<u64>,
+}
+
+impl Deref for StoreGuard<'_> {
+    type Target = Store;
+
+    fn deref(&self) -> &Store {
+        &self.guard
+    }
+}
+
+impl DerefMut for StoreGuard<'_> {
+    fn deref_mut(&mut self) -> &mut Store {
+        &mut self.guard
+    }
+}
+
+impl Drop for StoreGuard<'_> {
+    fn drop(&mut self) {
+        // Still under the lock: the mutex guard is dropped after this.
+        let now = self.guard.change_counter();
+        if now != self.before {
+            self.changes.send_replace(now);
+        }
     }
 }
 

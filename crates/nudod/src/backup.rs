@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use chrono::Utc;
 use nudo_core::backup::{self, BackupStatus, Snapshot};
@@ -139,31 +139,36 @@ impl AppState {
 
     /// Runs until shutdown: snapshots once the database has been quiet for `delay` after a
     /// change, and once more at the end if anything is still unsaved. Also takes a first
-    /// snapshot when the folder has none.
+    /// snapshot when the folder has none. Sleeps until a store call changes something.
     pub async fn run_backups(self) {
         let Some(backups) = &self.backups else {
             return;
         };
         let delay = backups.settings.delay;
-        let tick = delay.clamp(Duration::from_millis(50), Duration::from_secs(5));
 
         if backup::list(&backups.settings.dir).map_or(true, |s| s.is_empty()) {
             self.backup_blocking().await;
         }
 
-        let mut seen = self.store().change_counter();
-        let mut changed_at = Instant::now();
-        loop {
+        let mut changes = self.changes.subscribe();
+        // Writes made before the loop started.
+        if self.has_pending_changes() {
+            changes.mark_changed();
+        }
+        'run: loop {
             tokio::select! {
-                _ = tokio::time::sleep(tick) => {}
+                changed = changes.changed() => if changed.is_err() { break },
                 _ = self.shutdown_requested() => break,
             }
-            let changes = self.store().change_counter();
-            if changes != seen {
-                seen = changes;
-                changed_at = Instant::now();
+            // Debounce: wait until the store has been quiet for `delay`.
+            loop {
+                tokio::select! {
+                    _ = tokio::time::sleep(delay) => break,
+                    changed = changes.changed() => if changed.is_err() { break 'run },
+                    _ = self.shutdown_requested() => break 'run,
+                }
             }
-            if changed_at.elapsed() >= delay && self.has_pending_changes() {
+            if self.has_pending_changes() {
                 self.backup_blocking().await;
             }
         }

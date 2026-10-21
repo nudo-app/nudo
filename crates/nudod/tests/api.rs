@@ -553,6 +553,47 @@ async fn backups_follow_changes_and_shutdown() {
 }
 
 #[tokio::test]
+async fn backups_wait_for_quiet_time() {
+    let tmp = tempfile::TempDir::new().unwrap();
+    let (state, app) = backed_up_app(tmp.path(), 200);
+    let count = || nudo_core::backup::list(tmp.path()).unwrap().len();
+    tokio::spawn(state.clone().run_backups());
+
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(count(), 1);
+
+    // A burst of changes closer together than the delay: no snapshot until it ends.
+    let project_id = project(&app).await;
+    for title in ["one", "two", "three"] {
+        add(&app, &project_id, title, None).await;
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(count(), 1);
+
+    // Then a single snapshot covers the whole burst.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(count(), 2);
+    state.shutdown();
+}
+
+#[tokio::test]
+async fn backups_follow_writes_without_events() {
+    let tmp = tempfile::TempDir::new().unwrap();
+    let (state, app) = backed_up_app(tmp.path(), 100);
+    let count = || nudo_core::backup::list(tmp.path()).unwrap().len();
+    tokio::spawn(state.clone().run_backups());
+
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(count(), 1);
+
+    // Resolving a new project writes to the store but emits no event.
+    project(&app).await;
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert_eq!(count(), 2);
+    state.shutdown();
+}
+
+#[tokio::test]
 async fn responses_are_gzipped_on_request_but_not_events() {
     let app = app(None);
     let project_id = project(&app).await;
