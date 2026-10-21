@@ -4,7 +4,7 @@
 use std::cell::Cell;
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use chrono::{Days, Local, NaiveDate};
 use nudo_core::model::{ProjectKind, ProjectSummary, Task, TaskCount};
@@ -14,6 +14,7 @@ use uuid::Uuid;
 use super::keymap::{self, Action};
 use super::live::Offline;
 use super::theme::Theme;
+use super::ui;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum View {
@@ -75,6 +76,9 @@ impl Done {
 pub const DONE_PAGE: u32 = 100;
 /// The next page loads when the selection gets this close to the end of the list.
 const LOAD_AHEAD: usize = 10;
+/// How long a footer message stays before the key hints come back; errors stay longer.
+const MESSAGE_TIME: Duration = Duration::from_secs(3);
+const ERROR_TIME: Duration = Duration::from_secs(6);
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Row {
@@ -226,6 +230,20 @@ pub enum Mode {
     Help,
 }
 
+/// Message for the footer, until it expires.
+pub struct Status {
+    pub text: String,
+    pub error: bool,
+    pub since: Instant,
+}
+
+impl Status {
+    pub fn expired(&self, now: Instant) -> bool {
+        let time = if self.error { ERROR_TIME } else { MESSAGE_TIME };
+        now.saturating_duration_since(self.since) >= time
+    }
+}
+
 /// What the keys act on: the list, or the open task.
 pub enum Focus {
     List,
@@ -290,9 +308,13 @@ pub struct App {
     pub sidebar: bool,
     /// Since when the sidebar logo is being drawn, stroke by stroke.
     pub logo_since: Option<Instant>,
+    /// Whether the sidebar was on screen at the last tick: the logo draws itself
+    /// whenever it comes into view, on start included.
+    sidebar_shown: bool,
+    /// Whether the logo was still being drawn at the last tick.
+    animating: bool,
     pub mode: Mode,
-    /// Message for the footer; `true` marks an error.
-    pub status: Option<(String, bool)>,
+    pub status: Option<Status>,
     pub live: Live,
     /// Colors for the terminal's background and what it can show.
     pub theme: Theme,
@@ -320,6 +342,8 @@ impl App {
             focus: Focus::List,
             sidebar: true,
             logo_since: None,
+            sidebar_shown: false,
+            animating: false,
             mode: Mode::Normal,
             status: None,
             live: Live::Connecting,
@@ -345,6 +369,45 @@ impl App {
     pub fn set_today(&mut self, today: NaiveDate) {
         self.today = today;
         self.refresh_rows();
+    }
+
+    /// Shows a message in the footer, its time starting now even if it is already shown.
+    pub fn set_status(&mut self, text: impl Into<String>, error: bool) {
+        self.status = Some(Status {
+            text: text.into(),
+            error,
+            since: Instant::now(),
+        });
+    }
+
+    /// Per-frame bookkeeping: starts the logo when the sidebar comes into view, moves
+    /// to a new day and lets the footer message expire. Returns whether to redraw.
+    pub fn tick(&mut self, now: Instant, today: NaiveDate, sidebar_visible: bool) -> bool {
+        let mut redraw = false;
+        if sidebar_visible && !self.sidebar_shown {
+            self.logo_since = Some(now);
+        }
+        self.sidebar_shown = sidebar_visible;
+        // One more frame after the last one leaves the logo at rest.
+        let was_animating = self.animating;
+        self.animating = ui::logo_animating_at(self, now);
+        if self.animating || was_animating {
+            redraw = true;
+        }
+        if today != self.today {
+            self.set_today(today);
+            redraw = true;
+        }
+        if self.status.as_ref().is_some_and(|s| s.expired(now)) {
+            self.status = None;
+            redraw = true;
+        }
+        redraw
+    }
+
+    /// Whether the logo was still being drawn at the last tick.
+    pub fn animating(&self) -> bool {
+        self.animating
     }
 
     fn set_filter(&mut self, filter: String) {
@@ -568,7 +631,7 @@ impl App {
                     self.older_limit = DONE_PAGE;
                 }
                 self.refresh_rows();
-                self.status = Some((format!("Completed tasks shown: {}", next.label()), false));
+                self.set_status(format!("Completed tasks shown: {}", next.label()), false);
                 return true;
             }
             next = next.next();
@@ -934,7 +997,7 @@ impl App {
             let before = self.selected;
             self.select_task(sub.id);
             if self.selected == before {
-                self.status = Some(("That subtask is not in this view".into(), true));
+                self.set_status("That subtask is not in this view", true);
             } else {
                 self.open_detail();
             }
@@ -1022,7 +1085,7 @@ impl App {
                         "",
                     ));
                 }
-                None => self.status = Some(("Select a task to add a subtask to it".into(), true)),
+                None => self.set_status("Select a task to add a subtask to it", true),
             },
             Action::EditTitle => {
                 if let Some(task) = task {

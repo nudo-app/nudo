@@ -35,9 +35,6 @@ use live::LiveEvent;
 const RELOAD_DEBOUNCE: Duration = Duration::from_millis(300);
 /// Longest stretch of key handling between two frames.
 const FRAME_BUDGET: Duration = Duration::from_millis(50);
-/// How long a footer message stays before the key hints come back; errors stay longer.
-const MESSAGE_TIME: Duration = Duration::from_secs(3);
-const ERROR_TIME: Duration = Duration::from_secs(6);
 
 pub fn run(client: &Client, config: &Config, home_project: Option<Uuid>, all: bool) -> Result<()> {
     let mut app = App::new(
@@ -73,13 +70,8 @@ fn event_loop(
     let mut last_reload = Instant::now();
     // Drawing builds every row, so it only happens when something changed.
     let mut redraw = true;
-    // The footer message on screen and since when.
-    let mut message: Option<((String, bool), Instant)> = None;
     // Saved as soon as it changes, so it survives the UI being killed.
     let mut sidebar = app.sidebar;
-    // The logo draws itself whenever the sidebar comes into view, on start included.
-    let mut sidebar_shown = false;
-    let mut animating = false;
     while !app.quit {
         if app.sidebar != sidebar {
             sidebar = app.sidebar;
@@ -89,32 +81,11 @@ fn event_loop(
             .size()
             .map_err(|e| Error::Terminal(e.to_string()))?
             .width;
-        let shown = app.sidebar && width >= ui::SIDEBAR_MIN_WIDTH;
-        if shown && !sidebar_shown {
-            app.logo_since = Some(Instant::now());
-        }
-        sidebar_shown = shown;
-        // One more frame after the last one leaves the logo at rest.
-        let was_animating = animating;
-        animating = ui::logo_animating(app);
-        if animating || was_animating {
-            redraw = true;
-        }
-        let today = Local::now().date_naive();
-        if today != app.today {
-            app.set_today(today);
-            redraw = true;
-        }
-        if message.as_ref().map(|(m, _)| m) != app.status.as_ref() {
-            message = app.status.clone().map(|m| (m, Instant::now()));
-        }
-        if let Some(((_, error), since)) = &message
-            && since.elapsed() >= if *error { ERROR_TIME } else { MESSAGE_TIME }
-        {
-            app.status = None;
-            message = None;
-            redraw = true;
-        }
+        redraw |= app.tick(
+            Instant::now(),
+            Local::now().date_naive(),
+            app.sidebar && width >= ui::SIDEBAR_MIN_WIDTH,
+        );
         if redraw {
             redraw = false;
             terminal
@@ -125,7 +96,7 @@ fn event_loop(
         // Every pending event before the next frame: a mouse wheel with inertia sends
         // arrow keys faster than a frame per key could keep up with.
         // Batches still end every 50 ms, so the list keeps moving while the keys come.
-        let mut wait = if animating {
+        let mut wait = if app.animating() {
             ui::LOGO_STEP
         } else {
             Duration::from_millis(200)
@@ -161,7 +132,7 @@ fn event_loop(
             redraw = true;
             last_reload = Instant::now();
             if let Err(e) = load(client, app) {
-                app.status = Some((e.to_string(), true));
+                app.set_status(e.to_string(), true);
             }
         }
     }
@@ -264,7 +235,7 @@ fn execute(terminal: &mut DefaultTerminal, client: &Client, app: &mut App, comma
         Ok(message) => {
             // A plain reload keeps the message set by the key that asked for it.
             if let Some(message) = message {
-                app.status = Some((message, false));
+                app.set_status(message, false);
             }
             match load(client, app) {
                 Ok(()) => {
@@ -272,10 +243,10 @@ fn execute(terminal: &mut DefaultTerminal, client: &Client, app: &mut App, comma
                         app.select_task(id);
                     }
                 }
-                Err(e) => app.status = Some((e.to_string(), true)),
+                Err(e) => app.set_status(e.to_string(), true),
             }
         }
-        Err(e) => app.status = Some((e.to_string(), true)),
+        Err(e) => app.set_status(e.to_string(), true),
     }
 }
 

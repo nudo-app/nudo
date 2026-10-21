@@ -1,7 +1,7 @@
 //! Drawing. Wide terminals get a sidebar of views; narrow ones (e.g. a side panel in
 //! herdr or tmux) only the list.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use chrono::{Days, Local, NaiveDate};
 use nudo_core::model::Task;
@@ -12,7 +12,7 @@ use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap};
 use unicode_width::UnicodeWidthStr;
 
-use super::app::{App, Done, Live, Mode, Row, SectionKey, View};
+use super::app::{App, Done, Live, Mode, Row, SectionKey, Status, View};
 use super::keymap::{self, Action};
 use super::markdown;
 use super::text::{char_width, truncate, wrap};
@@ -197,15 +197,20 @@ fn logo_steps() -> u32 {
     logo_schedule().last().map_or(0, |(at, _)| at) + theme::GLOW_LEN as u32 + 1
 }
 
-/// Step of the pen while the logo is being drawn.
-fn logo_step(app: &App) -> Option<u32> {
-    let step = app.logo_since?.elapsed().as_millis() / LOGO_STEP.as_millis();
+/// Step of the pen at `now` while the logo is being drawn.
+fn logo_step_at(app: &App, now: Instant) -> Option<u32> {
+    let elapsed = now.saturating_duration_since(app.logo_since?);
+    let step = elapsed.as_millis() / LOGO_STEP.as_millis();
     u32::try_from(step).ok().filter(|&s| s < logo_steps())
 }
 
-/// Whether the logo still needs frames to finish drawing itself.
-pub fn logo_animating(app: &App) -> bool {
-    logo_step(app).is_some()
+fn logo_step(app: &App) -> Option<u32> {
+    logo_step_at(app, Instant::now())
+}
+
+/// Whether the logo still needs frames at `now` to finish drawing itself.
+pub fn logo_animating_at(app: &App, now: Instant) -> bool {
+    logo_step_at(app, now).is_some()
 }
 
 /// The logo, or as much of it as the pen has drawn, the newest cells glowing.
@@ -688,12 +693,12 @@ fn draw_footer(frame: &mut Frame, app: &App, area: Rect) {
             Span::styled(" and its subtasks? y/n", Style::new().fg(Color::Red)),
         ]),
         _ => match &app.status {
-            Some((message, true)) => {
-                Line::styled(format!(" {message}"), Style::new().fg(Color::Red))
-            }
-            Some((message, false)) => {
-                Line::styled(format!(" {message}"), Style::new().fg(Color::Green))
-            }
+            Some(Status {
+                text, error: true, ..
+            }) => Line::styled(format!(" {text}"), Style::new().fg(Color::Red)),
+            Some(Status {
+                text, error: false, ..
+            }) => Line::styled(format!(" {text}"), Style::new().fg(Color::Green)),
             None => hints(area.width, app.detail_open()),
         },
     };
