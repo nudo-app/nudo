@@ -1,9 +1,11 @@
 //! API tests: requests go straight to the router, no sockets involved.
 
+use std::net::SocketAddr;
 use std::time::Duration;
 
 use axum::Router;
 use axum::body::Body;
+use axum::extract::ConnectInfo;
 use axum::http::{Request, StatusCode, header};
 use http_body_util::BodyExt;
 use nudo_core::Store;
@@ -89,6 +91,26 @@ async fn token_is_required_when_configured() {
     };
     let wrong = app.clone().oneshot(req("nope")).await.unwrap();
     assert_eq!(wrong.status(), StatusCode::UNAUTHORIZED);
+    let right = app.clone().oneshot(req("secret")).await.unwrap();
+    assert_eq!(right.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn token_is_required_on_events() {
+    let app = app(Some("secret"));
+    let (status, err) = call(&app, "GET", "/events", None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(err["code"], "unauthorized");
+
+    let req = |token: &str| {
+        Request::get("/events")
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .body(Body::empty())
+            .unwrap()
+    };
+    let wrong = app.clone().oneshot(req("nope")).await.unwrap();
+    assert_eq!(wrong.status(), StatusCode::UNAUTHORIZED);
+    // The stream never ends, so only the status is checked.
     let right = app.clone().oneshot(req("secret")).await.unwrap();
     assert_eq!(right.status(), StatusCode::OK);
 }
@@ -241,6 +263,50 @@ async fn errors_map_to_http_statuses() {
 
     let (status, _) = call(&app, "GET", "/tasks/abcdef12", None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn ambiguous_short_id_is_a_conflict() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    let first = add(&app, &project_id, "first", None).await;
+    let second = add(&app, &project_id, "second", None).await;
+
+    // UUIDv7 ids created back to back share their leading timestamp characters.
+    let (a, b) = (
+        first["id"].as_str().unwrap(),
+        second["id"].as_str().unwrap(),
+    );
+    let common = a.chars().zip(b.chars()).take_while(|(x, y)| x == y).count();
+    assert!(common >= 4, "{a} and {b} share fewer than 4 characters");
+    let prefix = &a[..4];
+
+    let (status, err) = call(&app, "GET", &format!("/tasks/{prefix}"), None).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(err["code"], "ambiguous");
+
+    let complete = format!("/tasks/{prefix}/complete");
+    let (status, err) = call(&app, "POST", &complete, None).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(err["code"], "ambiguous");
+    let (_, open) = call(&app, "GET", "/tasks", None).await;
+    assert_eq!(open.as_array().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn patch_rejects_an_empty_title() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    let task = add(&app, &project_id, "keep me", None).await;
+    let uri = format!("/tasks/{}", task["id"].as_str().unwrap());
+
+    for title in ["   ", ""] {
+        let (status, err) = call(&app, "PATCH", &uri, Some(json!({ "title": title }))).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{title:?}");
+        assert_eq!(err["code"], "invalid");
+    }
+    let (_, unchanged) = call(&app, "GET", &uri, None).await;
+    assert_eq!(unchanged["title"], "keep me");
 }
 
 /// Sends `body` as is and expects a JSON `invalid` error back.
@@ -458,6 +524,29 @@ async fn link_path_emits_project_updated() {
 }
 
 #[tokio::test]
+async fn link_path_adds_an_alias() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    let link = json!({ "machine": "laptop", "path": "/moved/foo" });
+
+    let uri = format!("/projects/{project_id}/paths");
+    let (status, body) = call(&app, "POST", &uri, Some(link.clone())).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(body, Value::Null);
+
+    // A directory below the alias resolves to the same project.
+    let identity = dir_identity("/moved/foo/sub");
+    let (status, resolved) = call(&app, "POST", "/projects/resolve", Some(identity)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(resolved["id"], project_id.as_str());
+
+    let unknown = format!("/projects/{}/paths", uuid::Uuid::now_v7());
+    let (status, err) = call(&app, "POST", &unknown, Some(link)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(err["code"], "not_found");
+}
+
+#[tokio::test]
 async fn shutdown_ends_open_event_streams() {
     let state = AppState::new(Store::open_in_memory().unwrap(), None);
     let app = router(state.clone());
@@ -480,6 +569,43 @@ async fn shutdown_ends_open_event_streams() {
     })
     .await;
     assert!(end.is_ok(), "the event stream did not end");
+    tokio::time::timeout(Duration::from_secs(1), state.shutdown_requested())
+        .await
+        .expect("shutdown was requested");
+}
+
+/// A `POST /shutdown` as `nudod` serves it, with the peer address attached.
+fn shutdown_from(peer: &str) -> Request<Body> {
+    let mut req = Request::post("/shutdown").body(Body::empty()).unwrap();
+    let peer: SocketAddr = peer.parse().unwrap();
+    req.extensions_mut().insert(ConnectInfo(peer));
+    req
+}
+
+#[tokio::test]
+async fn shutdown_is_refused_from_another_machine() {
+    let state = AppState::new(Store::open_in_memory().unwrap(), None);
+    let app = router(state.clone());
+
+    let res = app
+        .clone()
+        .oneshot(shutdown_from("192.0.2.1:4000"))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::FORBIDDEN);
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    let err: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(err["code"], "forbidden");
+    let requested =
+        tokio::time::timeout(Duration::from_millis(100), state.shutdown_requested()).await;
+    assert!(requested.is_err(), "shutdown was requested");
+
+    let res = app
+        .clone()
+        .oneshot(shutdown_from("127.0.0.1:4000"))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::ACCEPTED);
     tokio::time::timeout(Duration::from_secs(1), state.shutdown_requested())
         .await
         .expect("shutdown was requested");
