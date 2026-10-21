@@ -10,11 +10,19 @@ use tempfile::TempDir;
 
 struct Env {
     server: String,
+    token: Option<String>,
     tmp: TempDir,
 }
 
 impl Env {
     fn new() -> Self {
+        Self::with_token(None)
+    }
+
+    /// A server that requires `token` as bearer token; the CLI sends it.
+    fn with_token(token: Option<&str>) -> Self {
+        let token = token.map(str::to_string);
+        let server_token = token.clone();
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let server = format!("http://{}", listener.local_addr().unwrap());
         listener.set_nonblocking(true).unwrap();
@@ -25,12 +33,13 @@ impl Env {
                 .unwrap();
             runtime.block_on(async {
                 let listener = tokio::net::TcpListener::from_std(listener).unwrap();
-                let state = nudod::AppState::new(Store::open_in_memory().unwrap(), None);
+                let state = nudod::AppState::new(Store::open_in_memory().unwrap(), server_token);
                 axum::serve(listener, nudod::router(state)).await.unwrap();
             });
         });
         Env {
             server,
+            token,
             tmp: TempDir::new().unwrap(),
         }
     }
@@ -57,12 +66,15 @@ impl Env {
             .args(args)
             .env("NUDO_SERVER", &self.server)
             .env("NUDO_CONFIG", self.tmp.path().join("no-config.toml"))
-            .env_remove("NUDO_TOKEN")
             .env("NO_COLOR", "1")
             .env("NUDO_AUTOSTART", "0")
             .env_remove("XDG_CONFIG_HOME")
             .env("XDG_DATA_HOME", self.tmp.path().join("data"))
             .env("XDG_STATE_HOME", self.tmp.path().join("state"));
+        match &self.token {
+            Some(token) => cmd.env("NUDO_TOKEN", token),
+            None => cmd.env_remove("NUDO_TOKEN"),
+        };
         cmd
     }
 
@@ -263,6 +275,28 @@ fn done_undo_and_rm_with_short_ids() {
     assert!(out.starts_with("Deleted"), "{out}");
     assert!(titles(&env.json(&repo, &["ls", "--done"])).is_empty());
     env.fails(&repo, &["done", &id]);
+}
+
+#[test]
+fn token_is_sent_on_every_method() {
+    let env = Env::with_token(Some("s3cret"));
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+
+    // POST, GET, PATCH and DELETE all carry the token.
+    let id = short(&env.json(&repo, &["add", "guarded"]));
+    assert_eq!(titles(&env.json(&repo, &["ls"])), ["guarded"]);
+    env.ok(&repo, &["edit", &id, "--title", "renamed"]);
+    env.ok(&repo, &["done", &id]);
+    env.ok(&repo, &["rm", &id]);
+
+    let out = env
+        .cmd(&repo, &["ls", "--json"])
+        .env("NUDO_TOKEN", "wrong")
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(err["code"], "unauthorized");
 }
 
 #[test]

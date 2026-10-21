@@ -5,8 +5,8 @@ use std::time::Duration;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use ureq::Agent;
 use ureq::http::Response;
+use ureq::{Agent, RequestBuilder};
 
 use crate::config::Config;
 use crate::error::{Error, Result};
@@ -50,29 +50,20 @@ impl Client {
     }
 
     pub fn get<T: DeserializeOwned>(&self, path: &str, query: &[(&str, String)]) -> Result<T> {
-        let mut req = self.agent.get(self.url(path));
+        let mut req = self.prepare(self.agent.get(self.url(path)));
         for (key, value) in query {
             req = req.query(key, value);
-        }
-        if let Some(auth) = &self.auth {
-            req = req.header("Authorization", auth);
         }
         self.finish(req.call())
     }
 
     pub fn post<B: Serialize, T: DeserializeOwned>(&self, path: &str, body: &B) -> Result<T> {
-        let mut req = self.agent.post(self.url(path));
-        if let Some(auth) = &self.auth {
-            req = req.header("Authorization", auth);
-        }
+        let req = self.prepare(self.agent.post(self.url(path)));
         self.finish(req.send_json(body))
     }
 
     pub fn post_empty<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
-        let mut req = self.agent.post(self.url(path));
-        if let Some(auth) = &self.auth {
-            req = req.header("Authorization", auth);
-        }
+        let req = self.prepare(self.agent.post(self.url(path)));
         self.finish(req.send_empty())
     }
 
@@ -82,32 +73,30 @@ impl Client {
         path: &str,
         timeout: Duration,
     ) -> Result<T> {
-        let mut req = self
-            .agent
-            .post(self.url(path))
+        let req = self
+            .prepare(self.agent.post(self.url(path)))
             .config()
             .timeout_global(Some(timeout))
             .build();
-        if let Some(auth) = &self.auth {
-            req = req.header("Authorization", auth);
-        }
         self.finish(req.send_empty())
     }
 
     pub fn patch<B: Serialize, T: DeserializeOwned>(&self, path: &str, body: &B) -> Result<T> {
-        let mut req = self.agent.patch(self.url(path));
-        if let Some(auth) = &self.auth {
-            req = req.header("Authorization", auth);
-        }
+        let req = self.prepare(self.agent.patch(self.url(path)));
         self.finish(req.send_json(body))
     }
 
     pub fn delete(&self, path: &str) -> Result<()> {
-        let mut req = self.agent.delete(self.url(path));
-        if let Some(auth) = &self.auth {
-            req = req.header("Authorization", auth);
-        }
+        let req = self.prepare(self.agent.delete(self.url(path)));
         self.finish(req.call())
+    }
+
+    /// Adds what every request carries: the bearer token, if any.
+    fn prepare<B>(&self, req: RequestBuilder<B>) -> RequestBuilder<B> {
+        match &self.auth {
+            Some(auth) => req.header("Authorization", auth),
+            None => req,
+        }
     }
 
     fn url(&self, path: &str) -> String {
