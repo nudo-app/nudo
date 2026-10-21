@@ -13,6 +13,7 @@ use ratatui::widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragra
 use unicode_width::UnicodeWidthStr;
 
 use super::app::{App, Done, Live, Mode, Row, SectionKey, View};
+use super::markdown;
 use crate::output::short_id;
 
 /// Below this width the sidebar is hidden.
@@ -48,8 +49,8 @@ const LOGO_PAUSE: u32 = 3;
 const GLOW_DARK: [u8; 5] = [231, 195, 159, 123, 87];
 const GLOW_LIGHT: [u8; 5] = [17, 19, 21, 27, 33];
 
-const ACCENT: Color = Color::Cyan;
-const DIM: Style = Style::new().fg(Color::DarkGray);
+pub(super) const ACCENT: Color = Color::Cyan;
+pub(super) const DIM: Style = Style::new().fg(Color::DarkGray);
 
 pub fn draw(frame: &mut Frame, app: &App) {
     let header_lines = header_lines(app, frame.area().width);
@@ -621,7 +622,7 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, beside: bool) {
     if task.notes_md.trim().is_empty() {
         lines.push(Line::styled("None yet. Press n to write some.", DIM));
     } else {
-        lines.extend(task.notes_md.trim_end().lines().map(note_line));
+        lines.extend(markdown::render(&task.notes_md, width, app.light));
     }
     let paragraph = Paragraph::new(lines).wrap(Wrap { trim: false });
     let last = paragraph
@@ -693,37 +694,6 @@ fn date_value(date: NaiveDate, today: NaiveDate, style: Style) -> Vec<Span<'stat
         Span::styled(date.format("%a %-d %b %Y").to_string(), style),
         Span::styled(format!(" · {relative}"), DIM),
     ]
-}
-
-/// A line of notes, with the commonest Markdown made readable: headings in bold,
-/// list bullets and checkboxes as symbols.
-fn note_line(line: &str) -> Line<'static> {
-    let indent = &line[..line.len() - line.trim_start().len()];
-    let rest = line.trim_start();
-    if let Some(heading) = rest.strip_prefix('#') {
-        let heading = heading.trim_start_matches('#').trim();
-        return Line::styled(heading.to_string(), Style::new().bold().fg(ACCENT));
-    }
-    let (mark, text) = if let Some(t) = rest
-        .strip_prefix("- [ ] ")
-        .or_else(|| rest.strip_prefix("* [ ] "))
-    {
-        (Span::raw("○ "), t)
-    } else if let Some(t) = ["- [x] ", "- [X] ", "* [x] ", "* [X] "]
-        .iter()
-        .find_map(|p| rest.strip_prefix(p))
-    {
-        (Span::styled("✓ ", Style::new().fg(Color::Green)), t)
-    } else if let Some(t) = rest.strip_prefix("- ").or_else(|| rest.strip_prefix("* ")) {
-        (Span::styled("• ", DIM), t)
-    } else {
-        return Line::raw(line.to_string());
-    };
-    Line::from(vec![
-        Span::raw(indent.to_string()),
-        mark,
-        Span::raw(text.to_string()),
-    ])
 }
 
 fn draw_footer(frame: &mut Frame, app: &App, area: Rect) {

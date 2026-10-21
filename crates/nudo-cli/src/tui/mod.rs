@@ -2,6 +2,7 @@
 
 mod app;
 mod live;
+mod markdown;
 mod state;
 mod ui;
 
