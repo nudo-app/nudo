@@ -47,7 +47,8 @@ pub(crate) fn run(
                 match (value, source) {
                     (None, _) => println!("(not set)"),
                     (Some(value), Some(Source::Env)) => {
-                        println!("{value} (from NUDO_{})", key.to_uppercase())
+                        let env = nudo_core::config::key(&key).map_or("environment", |k| k.env);
+                        println!("{value} (from {env})")
                     }
                     (Some(value), Some(Source::Default)) => {
                         println!("{value} (default)")
@@ -69,7 +70,7 @@ pub(crate) fn run(
 
     let mut note = None;
     if settings::is_server_key(&changed_key) {
-        if autostart::is_local(&config.server) {
+        if autostart::is_local(config.server()) {
             // Restart a running local server so it reads the new setting.
             let was_running = autostart::stop_server(config, client).map_err(fail)?;
             if was_running {
@@ -79,7 +80,7 @@ pub(crate) fn run(
         } else {
             note = Some(format!(
                 "Note: {changed_key} is read by nudod, which runs at {}; set it there.",
-                config.server
+                config.server()
             ));
         }
     }

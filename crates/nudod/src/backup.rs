@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use chrono::Utc;
 use nudo_core::backup::{self, Snapshot};
+use nudo_core::config;
 use serde::Serialize;
 
 use crate::AppState;
@@ -22,9 +23,9 @@ pub struct BackupSettings {
 }
 
 impl BackupSettings {
-    pub const DEFAULT_KEEP: usize = 10;
-    pub const DEFAULT_DAYS: u32 = 30;
-    pub const DEFAULT_DELAY: Duration = Duration::from_secs(300);
+    pub const DEFAULT_KEEP: usize = config::DEFAULT_BACKUP_KEEP;
+    pub const DEFAULT_DAYS: u32 = config::DEFAULT_BACKUP_DAYS;
+    pub const DEFAULT_DELAY: Duration = Duration::from_secs(config::DEFAULT_BACKUP_DELAY_SECS);
 }
 
 pub(crate) struct Backups {

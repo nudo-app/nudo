@@ -3,12 +3,174 @@
 //! File: `$NUDO_CONFIG`, else `$XDG_CONFIG_HOME/nudo/config.toml`, else
 //! `~/.config/nudo/config.toml`. Each program reads its own keys; environment
 //! variables and command-line flags take precedence over the file.
+//!
+//! [`KEYS`] describes every key once; `nudo config` and the precedence helpers
+//! below derive from it.
 
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
 use crate::{Error, Result};
+
+pub const DEFAULT_SERVER: &str = "http://127.0.0.1:7878";
+pub const DEFAULT_AUTOSTART: bool = true;
+pub const DEFAULT_BACKUP_ENABLED: bool = true;
+pub const DEFAULT_BACKUP_KEEP: usize = 10;
+pub const DEFAULT_BACKUP_DAYS: u32 = 30;
+pub const DEFAULT_BACKUP_DELAY_SECS: u64 = 300;
+
+/// The type of a key's value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Text,
+    Bool,
+    Number,
+}
+
+/// Which program reads a key from the file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Owner {
+    Client,
+    Server,
+}
+
+/// A config key: its name in the file, its environment variable and its default.
+#[derive(Debug)]
+pub struct Key {
+    /// Dotted for keys in a table: `backup.keep` is `keep` under `[backup]`.
+    pub name: &'static str,
+    pub kind: Kind,
+    pub owner: Owner,
+    pub env: &'static str,
+    /// The default, for display; `None` when there is none or it is computed.
+    pub default: Option<&'static str>,
+    pub help: &'static str,
+}
+
+/// Every key of the config file. A new key also needs a field in [`File`], and a
+/// flag in nudod if the server reads it; tests check they agree.
+pub const KEYS: &[Key] = &[
+    Key {
+        name: "server",
+        kind: Kind::Text,
+        owner: Owner::Client,
+        env: "NUDO_SERVER",
+        default: Some(DEFAULT_SERVER),
+        help: "URL of nudod",
+    },
+    // nudod also reads NUDO_TOKEN, but only from its flag or the environment.
+    Key {
+        name: "token",
+        kind: Kind::Text,
+        owner: Owner::Client,
+        env: "NUDO_TOKEN",
+        default: None,
+        help: "token sent to nudod",
+    },
+    Key {
+        name: "autostart",
+        kind: Kind::Bool,
+        owner: Owner::Client,
+        env: "NUDO_AUTOSTART",
+        default: Some("true"),
+        help: "start a local nudod on demand",
+    },
+    Key {
+        name: "backup.enabled",
+        kind: Kind::Bool,
+        owner: Owner::Server,
+        env: "NUDO_BACKUP_ENABLED",
+        default: Some("true"),
+        help: "take automatic snapshots",
+    },
+    // Defaults to `backups/` next to the database.
+    Key {
+        name: "backup.dir",
+        kind: Kind::Text,
+        owner: Owner::Server,
+        env: "NUDO_BACKUP_DIR",
+        default: None,
+        help: "folder for snapshots",
+    },
+    Key {
+        name: "backup.keep",
+        kind: Kind::Number,
+        owner: Owner::Server,
+        env: "NUDO_BACKUP_KEEP",
+        default: Some("10"),
+        help: "most recent snapshots to keep",
+    },
+    Key {
+        name: "backup.days",
+        kind: Kind::Number,
+        owner: Owner::Server,
+        env: "NUDO_BACKUP_DAYS",
+        default: Some("30"),
+        help: "also keep one snapshot a day for this many days",
+    },
+    Key {
+        name: "backup.delay",
+        kind: Kind::Number,
+        owner: Owner::Server,
+        env: "NUDO_BACKUP_DELAY",
+        default: Some("300"),
+        help: "seconds without changes before a snapshot",
+    },
+];
+
+/// The descriptor of a key, by its name in the file.
+pub fn key(name: &str) -> Option<&'static Key> {
+    KEYS.iter().find(|k| k.name == name)
+}
+
+/// Where a setting's value came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Source {
+    /// A command-line flag or an environment variable.
+    Env,
+    File,
+    Default,
+}
+
+impl Source {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Source::Env => "env",
+            Source::File => "file",
+            Source::Default => "default",
+        }
+    }
+}
+
+/// A setting's value and where it came from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Setting<T> {
+    pub value: T,
+    pub source: Source,
+}
+
+/// Flag or environment over file over default.
+pub fn resolve<T>(over: Option<T>, file: Option<T>, default: T) -> Setting<T> {
+    let Setting { value, source } = resolve_opt(over, file);
+    match value {
+        Some(value) => Setting { value, source },
+        None => Setting {
+            value: default,
+            source,
+        },
+    }
+}
+
+/// [`resolve`] for settings with no default: unset is `None` from [`Source::Default`].
+pub fn resolve_opt<T>(over: Option<T>, file: Option<T>) -> Setting<Option<T>> {
+    let (value, source) = match (over, file) {
+        (Some(value), _) => (Some(value), Source::Env),
+        (None, Some(value)) => (Some(value), Source::File),
+        (None, None) => (None, Source::Default),
+    };
+    Setting { value, source }
+}
 
 #[derive(Debug, Default, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -143,5 +305,93 @@ mod tests {
     fn rejects_typos() {
         assert!(toml::from_str::<File>("sever = \"x\"").is_err());
         assert!(toml::from_str::<File>("[backup]\ndri = \"x\"").is_err());
+    }
+
+    /// Whether the field for `name` is set; panics on a key with no field.
+    fn field_is_set(file: &File, name: &str) -> bool {
+        match name {
+            "server" => file.server.is_some(),
+            "token" => file.token.is_some(),
+            "autostart" => file.autostart.is_some(),
+            "backup.enabled" => file.backup.enabled.is_some(),
+            "backup.dir" => file.backup.dir.is_some(),
+            "backup.keep" => file.backup.keep.is_some(),
+            "backup.days" => file.backup.days.is_some(),
+            "backup.delay" => file.backup.delay.is_some(),
+            _ => panic!("key '{name}' has no field in File"),
+        }
+    }
+
+    #[test]
+    fn every_key_parses_into_its_field() {
+        for key in KEYS {
+            let sample = match key.kind {
+                Kind::Text => "\"x\"",
+                Kind::Bool => "true",
+                Kind::Number => "7",
+            };
+            let text = match key.name.split_once('.') {
+                Some((table, name)) => format!("[{table}]\n{name} = {sample}"),
+                None => format!("{} = {sample}", key.name),
+            };
+            let file = parse(&text).unwrap_or_else(|e| panic!("{}: {e}", key.name));
+            assert!(field_is_set(&file, key.name), "{} not set", key.name);
+        }
+    }
+
+    #[test]
+    fn every_field_has_a_key() {
+        // A new field fails to compile here: add the new key to KEYS.
+        let File {
+            server: _,
+            token: _,
+            autostart: _,
+            backup:
+                BackupFile {
+                    enabled: _,
+                    dir: _,
+                    keep: _,
+                    days: _,
+                    delay: _,
+                },
+        } = File::default();
+        assert_eq!(KEYS.len(), 8);
+    }
+
+    #[test]
+    fn keys_match_their_env_vars_and_defaults() {
+        for (i, k) in KEYS.iter().enumerate() {
+            assert!(KEYS[..i].iter().all(|other| other.name != k.name));
+            let env = format!("NUDO_{}", k.name.replace('.', "_").to_uppercase());
+            assert_eq!(k.env, env);
+        }
+        let default = |name| key(name).unwrap().default.map(str::to_string);
+        assert_eq!(default("server"), Some(DEFAULT_SERVER.to_string()));
+        assert_eq!(default("token"), None);
+        assert_eq!(default("autostart"), Some(DEFAULT_AUTOSTART.to_string()));
+        let enabled = DEFAULT_BACKUP_ENABLED.to_string();
+        assert_eq!(default("backup.enabled"), Some(enabled));
+        assert_eq!(default("backup.dir"), None);
+        let keep = DEFAULT_BACKUP_KEEP.to_string();
+        assert_eq!(default("backup.keep"), Some(keep));
+        let days = DEFAULT_BACKUP_DAYS.to_string();
+        assert_eq!(default("backup.days"), Some(days));
+        let delay = DEFAULT_BACKUP_DELAY_SECS.to_string();
+        assert_eq!(default("backup.delay"), Some(delay));
+    }
+
+    #[test]
+    fn flag_or_env_over_file_over_default() {
+        let setting = |value, source| Setting { value, source };
+        assert_eq!(resolve(Some(1), Some(2), 3), setting(1, Source::Env));
+        assert_eq!(resolve(None, Some(2), 3), setting(2, Source::File));
+        assert_eq!(resolve(None, None, 3), setting(3, Source::Default));
+        let setting = |value, source| Setting { value, source };
+        assert_eq!(resolve_opt(Some(1), None), setting(Some(1), Source::Env));
+        assert_eq!(resolve_opt(None, Some(2)), setting(Some(2), Source::File));
+        assert_eq!(
+            resolve_opt::<u8>(None, None),
+            setting(None, Source::Default)
+        );
     }
 }

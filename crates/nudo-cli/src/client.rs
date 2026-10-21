@@ -54,8 +54,8 @@ impl Client {
             .into();
         Client {
             agent,
-            server: config.server.clone(),
-            auth: config.token.as_ref().map(|t| format!("Bearer {t}")),
+            server: config.server().to_string(),
+            auth: config.token().map(|t| format!("Bearer {t}")),
         }
     }
 

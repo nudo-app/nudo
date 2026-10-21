@@ -108,9 +108,9 @@ pub(crate) fn stop(config: &Config, client: &Client, json: bool) -> Result<()> {
     if json {
         println!("{}", json!({ "stopped": stopped }));
     } else if stopped {
-        println!("Stopped nudod at {}", config.server);
+        println!("Stopped nudod at {}", config.server());
     } else {
-        println!("nudod is not running at {}", config.server);
+        println!("nudod is not running at {}", config.server());
     }
     Ok(())
 }

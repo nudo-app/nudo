@@ -66,7 +66,7 @@ fn run(cli: Cli) -> Result<()> {
             dir: dir.clone(),
             today: Local::now().date_naive(),
             style: Style::detect(),
-            server_is_local: autostart::is_local(&config.server),
+            server_is_local: autostart::is_local(config.server()),
         })
     };
 

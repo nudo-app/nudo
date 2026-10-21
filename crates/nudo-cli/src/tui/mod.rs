@@ -44,7 +44,7 @@ pub fn run(
     let mut app = App::new(
         home_project,
         Local::now().date_naive(),
-        server_label(&config.server),
+        server_label(config.server()),
     );
     if all {
         app.view = View::All;
@@ -52,7 +52,10 @@ pub fn run(
     app.light = light_background();
     app.sidebar = state::load().sidebar;
     load(client, &mut app)?;
-    let events = live::spawn(config.server.clone(), config.token.clone());
+    let events = live::spawn(
+        config.server().to_string(),
+        config.token().map(String::from),
+    );
 
     let mut terminal =
         ratatui::try_init().map_err(|e| format!("cannot start the terminal UI: {e}"))?;

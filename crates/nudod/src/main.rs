@@ -5,7 +5,8 @@ use std::process::Command;
 use std::time::Duration;
 
 use clap::Parser;
-use nudo_core::{Store, config};
+use nudo_core::Store;
+use nudo_core::config::{self, resolve, resolve_opt};
 use nudod::{AppState, BackupSettings, router};
 
 /// nudo server: owns the task database and serves the HTTP API.
@@ -58,10 +59,15 @@ fn backup_settings(
     file: &config::BackupFile,
     db: &std::path::Path,
 ) -> Option<BackupSettings> {
-    if !args.backup_enabled.or(file.enabled).unwrap_or(true) {
+    let enabled = resolve(
+        args.backup_enabled,
+        file.enabled,
+        config::DEFAULT_BACKUP_ENABLED,
+    );
+    if !enabled.value {
         return None;
     }
-    let dir = match args.backup_dir.as_deref().or(file.dir.as_deref()) {
+    let dir = match resolve_opt(args.backup_dir.as_deref(), file.dir.as_deref()).value {
         Some(dir) => config::expand_tilde(dir),
         None => db
             .parent()
@@ -70,19 +76,16 @@ fn backup_settings(
     };
     Some(BackupSettings {
         dir,
-        keep: args
-            .backup_keep
-            .or(file.keep)
-            .unwrap_or(BackupSettings::DEFAULT_KEEP),
-        days: args
-            .backup_days
-            .or(file.days)
-            .unwrap_or(BackupSettings::DEFAULT_DAYS),
-        delay: args
-            .backup_delay
-            .or(file.delay)
-            .map(Duration::from_secs)
-            .unwrap_or(BackupSettings::DEFAULT_DELAY),
+        keep: resolve(args.backup_keep, file.keep, BackupSettings::DEFAULT_KEEP).value,
+        days: resolve(args.backup_days, file.days, BackupSettings::DEFAULT_DAYS).value,
+        delay: Duration::from_secs(
+            resolve(
+                args.backup_delay,
+                file.delay,
+                config::DEFAULT_BACKUP_DELAY_SECS,
+            )
+            .value,
+        ),
     })
 }
 
@@ -203,4 +206,23 @@ async fn shutdown_signal(state: AppState) {
     }
     tracing::info!("shutting down");
     state.shutdown();
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::CommandFactory;
+    use config::{KEYS, Owner};
+
+    use super::*;
+
+    #[test]
+    fn every_server_key_has_a_flag_and_env_var() {
+        let command = Args::command();
+        for key in KEYS.iter().filter(|k| k.owner == Owner::Server) {
+            let found = command
+                .get_arguments()
+                .any(|arg| arg.get_env() == Some(std::ffi::OsStr::new(key.env)));
+            assert!(found, "{} has no flag reading {}", key.name, key.env);
+        }
+    }
 }

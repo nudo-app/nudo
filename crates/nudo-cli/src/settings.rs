@@ -3,35 +3,8 @@
 
 use std::path::{Path, PathBuf};
 
-use nudo_core::config;
+use nudo_core::config::{self, KEYS, Kind, Owner};
 use toml_edit::{DocumentMut, Item, Table, value};
-
-#[derive(Clone, Copy)]
-enum Kind {
-    Text,
-    Bool,
-    Number,
-}
-
-/// Every key `nudo config` knows, with its type and what it does.
-const KEYS: &[(&str, Kind, &str)] = &[
-    ("server", Kind::Text, "URL of nudod"),
-    ("token", Kind::Text, "token sent to nudod"),
-    ("autostart", Kind::Bool, "start a local nudod on demand"),
-    ("backup.enabled", Kind::Bool, "take automatic snapshots"),
-    ("backup.dir", Kind::Text, "folder for snapshots"),
-    ("backup.keep", Kind::Number, "most recent snapshots to keep"),
-    (
-        "backup.days",
-        Kind::Number,
-        "also keep one snapshot a day for this many days",
-    ),
-    (
-        "backup.delay",
-        Kind::Number,
-        "seconds without changes before a snapshot",
-    ),
-];
 
 pub fn path() -> Result<PathBuf, String> {
     config::path()
@@ -41,15 +14,14 @@ pub fn path() -> Result<PathBuf, String> {
 /// The keys `nudo config` accepts, for help and error messages.
 pub fn key_list() -> String {
     KEYS.iter()
-        .map(|(key, _, help)| format!("  {key:<16} {help}"))
+        .map(|key| format!("  {:<16} {}", key.name, key.help))
         .collect::<Vec<_>>()
         .join("\n")
 }
 
 fn kind(key: &str) -> Result<Kind, String> {
-    KEYS.iter()
-        .find(|(k, _, _)| *k == key)
-        .map(|(_, kind, _)| *kind)
+    config::key(key)
+        .map(|k| k.kind)
         .ok_or_else(|| format!("unknown key '{key}'. Known keys:\n{}", key_list()))
 }
 
@@ -172,5 +144,5 @@ pub fn show() -> Result<(PathBuf, String), String> {
 
 /// Whether `key` is read by nudod (and so needs the server restarted to apply).
 pub fn is_server_key(key: &str) -> bool {
-    key.starts_with("backup.")
+    config::key(key).is_some_and(|k| k.owner == Owner::Server)
 }
