@@ -227,7 +227,7 @@ impl Store {
         let mut stmt = self.conn.prepare(&format!(
             "SELECT {PROJECT_COLS},
                     (SELECT count(*) FROM tasks t
-                     WHERE t.project_id = p.id AND t.deleted_at IS NULL AND t.completed_at IS NULL)
+                     WHERE t.project_id = p.id AND t.deleted_at IS NULL AND t.completed_at IS NULL) AS open_tasks
              FROM projects p
              WHERE archived_at IS NULL
              ORDER BY kind = 'inbox' DESC, name COLLATE NOCASE"
@@ -235,7 +235,7 @@ impl Store {
         let rows = stmt.query_map([], |r| {
             Ok(ProjectSummary {
                 project: project_from_row(r)?,
-                open_tasks: r.get::<_, i64>(7)? as u64,
+                open_tasks: r.get::<_, i64>("open_tasks")? as u64,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
