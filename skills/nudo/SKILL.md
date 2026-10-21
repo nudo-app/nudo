@@ -5,7 +5,7 @@ description: "Persistent task list of the current repo or directory, managed wit
 
 # nudo
 
-nudo keeps the user's tasks anchored to a project: a git repo (any subdirectory belongs to the repo root) or a directory initialized with `nudo init`. Tasks persist across sessions and are shared with the user's TUI, desktop app and phone.
+nudo keeps the user's tasks anchored to a project: a git repo (any subdirectory belongs to the repo root) or a directory initialized with `nudo init`. Tasks persist across sessions and are shared with the user's own `nudo` CLI and TUI (`nudo tui`).
 
 ## Rules
 
