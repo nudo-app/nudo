@@ -610,23 +610,6 @@ fn task_conditions(filter: &TaskFilter, args: &mut SqlArgs) -> Result<String> {
             args.len()
         );
     }
-    if let Some(due) = filter.due {
-        if due == DueFilter::NoDate {
-            sql += " AND t.due_date IS NULL";
-        } else {
-            let today = filter
-                .today
-                .ok_or_else(|| Error::Invalid("filtering by due date requires 'today'".into()))?;
-            args.push(Box::new(today));
-            let op = match due {
-                DueFilter::Today => "=",
-                DueFilter::Overdue => "<",
-                DueFilter::Upcoming => ">",
-                DueFilter::NoDate => unreachable!(),
-            };
-            sql += &format!(" AND t.due_date {op} ?{}", args.len());
-        }
-    }
     if let Some(before) = filter.completed_before {
         args.push(Box::new(before));
         sql += &format!(
@@ -634,7 +617,29 @@ fn task_conditions(filter: &TaskFilter, args: &mut SqlArgs) -> Result<String> {
             args.len()
         );
     }
+    if let Some(due) = filter.due {
+        match due_comparison(due) {
+            None => sql += " AND t.due_date IS NULL",
+            Some(op) => {
+                let today = filter.today.ok_or_else(|| {
+                    Error::Invalid("filtering by due date requires 'today'".into())
+                })?;
+                args.push(Box::new(today));
+                sql += &format!(" AND t.due_date {op} ?{}", args.len());
+            }
+        }
+    }
     Ok(sql)
+}
+
+/// Comparison against `today` for a due filter; `None` for `NoDate`, which needs no date.
+fn due_comparison(due: DueFilter) -> Option<&'static str> {
+    match due {
+        DueFilter::Today => Some("="),
+        DueFilter::Overdue => Some("<"),
+        DueFilter::Upcoming => Some(">"),
+        DueFilter::NoDate => None,
+    }
 }
 
 fn uuid_at(r: &Row, idx: usize) -> rusqlite::Result<Uuid> {

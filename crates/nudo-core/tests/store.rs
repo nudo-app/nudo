@@ -427,6 +427,34 @@ fn completed_since_leaves_out_older_completions() {
 }
 
 #[test]
+fn due_and_completion_window_filters_combine() {
+    let (mut store, project) = store_with_project();
+    let today = NaiveDate::from_ymd_opt(2026, 10, 19).unwrap();
+    let yesterday = today.checked_sub_days(Days::new(1));
+    let now = Utc::now();
+    add(&mut store, &project, "open", yesterday);
+    add(&mut store, &project, "not due", Some(today));
+    for (title, ago) in [("too old", 5), ("in window", 2), ("too recent", 0)] {
+        let id = add(&mut store, &project, title, yesterday);
+        let at = now - TimeDelta::days(ago) - TimeDelta::minutes(1);
+        store.complete_task_at(id, at).unwrap();
+    }
+
+    let filter = TaskFilter {
+        status: StatusFilter::All,
+        due: Some(DueFilter::Overdue),
+        today: Some(today),
+        completed_since: Some(now - TimeDelta::days(3)),
+        completed_before: Some(now - TimeDelta::days(1)),
+        ..Default::default()
+    };
+    let tasks = store.list_tasks(&filter).unwrap();
+    let mut found = titles(&tasks);
+    found.sort();
+    assert_eq!(found, ["in window", "open"]);
+}
+
+#[test]
 fn completed_tasks_page_back_in_time_and_count_per_project() {
     let (mut store, project) = store_with_project();
     let other = store
