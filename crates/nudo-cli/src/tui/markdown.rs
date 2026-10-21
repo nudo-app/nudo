@@ -6,14 +6,14 @@ use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::text;
-use super::ui::{ACCENT, DIM};
+use super::theme::{ACCENT, DIM, Theme};
 
 /// Renders `md` as lines no wider than `width`. Words wrap whole, so a URL that fits
 /// the width stays on one line and the terminal can still open it.
-pub fn render(md: &str, width: usize, light: bool) -> Vec<Line<'static>> {
+pub fn render(md: &str, width: usize, theme: &Theme) -> Vec<Line<'static>> {
     let mut writer = Writer {
         width: width.max(1),
-        light,
+        theme: *theme,
         lines: Vec::new(),
         spans: Vec::new(),
         styles: Vec::new(),
@@ -32,24 +32,6 @@ pub fn render(md: &str, width: usize, light: bool) -> Vec<Line<'static>> {
     writer.lines
 }
 
-/// Background of code, a shade off the terminal's own.
-fn code_bg(light: bool) -> Color {
-    if light {
-        Color::Indexed(254)
-    } else {
-        Color::Indexed(236)
-    }
-}
-
-fn code_style(light: bool) -> Style {
-    let fg = if light {
-        Color::Indexed(130)
-    } else {
-        Color::Indexed(216)
-    };
-    Style::new().fg(fg).bg(code_bg(light))
-}
-
 /// What the terminal can open is underlined: bare URLs, and the address beside a link.
 const URL: Style = Style::new().fg(ACCENT).add_modifier(Modifier::UNDERLINED);
 const LINK_TEXT: Style = Style::new().fg(ACCENT);
@@ -64,7 +46,7 @@ enum Container {
 
 struct Writer {
     width: usize,
-    light: bool,
+    theme: Theme,
     lines: Vec<Line<'static>>,
     /// The line being built, before wrapping.
     spans: Vec<Span<'static>>,
@@ -91,7 +73,7 @@ impl Writer {
                 Some(code) => code.push_str(&text),
                 None => self.text(&text),
             },
-            Event::Code(code) => self.push(code.to_string(), code_style(self.light)),
+            Event::Code(code) => self.push(code.to_string(), self.theme.code_style()),
             Event::Html(html) | Event::InlineHtml(html) => {
                 for (i, part) in html.trim_end_matches('\n').split('\n').enumerate() {
                     if i > 0 {
@@ -331,7 +313,7 @@ impl Writer {
     fn code_block(&mut self, code: &str) {
         let available = self.available();
         let inner = available.saturating_sub(2).max(1);
-        let style = code_style(self.light);
+        let style = self.theme.code_style();
         for source in code.trim_end_matches('\n').split('\n') {
             for row in text::split_width(&source.replace('\t', "    "), inner) {
                 let pad = available.saturating_sub(row.width() + 1);
@@ -394,9 +376,10 @@ mod tests {
 
     #[test]
     fn inline_code_has_its_own_color() {
-        let lines = render("Set `NUDO_TOKEN` first.", 80, false);
+        let theme = Theme::new(false, false);
+        let lines = render("Set `NUDO_TOKEN` first.", 80, &theme);
         assert_eq!(text(&lines), ["Set NUDO_TOKEN first."]);
-        assert_eq!(span(&lines, "NUDO_TOKEN").style, code_style(false));
+        assert_eq!(span(&lines, "NUDO_TOKEN").style, theme.code_style());
         assert_eq!(span(&lines, "Set ").style, Style::new());
     }
 
@@ -405,7 +388,7 @@ mod tests {
         let lines = render(
             "See https://example.com/a_b, or (https://en.wikipedia.org/wiki/Knot_(unit)).",
             80,
-            false,
+            &Theme::default(),
         );
         assert_eq!(span(&lines, "https://example.com/a_b").style, URL);
         assert_eq!(
@@ -419,7 +402,7 @@ mod tests {
         let lines = render(
             "Read [the plan](https://example.com/plan) and <https://example.com>.",
             80,
-            false,
+            &Theme::default(),
         );
         assert_eq!(
             text(&lines),
@@ -433,7 +416,11 @@ mod tests {
     #[test]
     fn urls_that_fit_are_never_split() {
         let url = "https://example.com/a/fairly/long/path";
-        let lines = render(&format!("Some words before {url} and after"), 45, false);
+        let lines = render(
+            &format!("Some words before {url} and after"),
+            45,
+            &Theme::default(),
+        );
         assert!(
             text(&lines).iter().any(|l| l.contains(url)),
             "{:?}",
@@ -446,7 +433,7 @@ mod tests {
     fn lists_hang_their_text_under_the_marker() {
         let md = "Intro:\n\n- first item that wraps\n  - nested\n- [ ] open\n- [x] done\n-\n\n1. one\n\n2. two";
         assert_eq!(
-            text(&render(md, 16, false)),
+            text(&render(md, 16, &Theme::default())),
             [
                 "Intro:",
                 "",
@@ -466,7 +453,7 @@ mod tests {
     #[test]
     fn line_breaks_and_headings_are_kept() {
         let md = "# Title\nfirst line\nsecond line\n\n> quoted\n> text";
-        let lines = render(md, 40, false);
+        let lines = render(md, 40, &Theme::default());
         assert_eq!(
             text(&lines),
             [
@@ -483,17 +470,18 @@ mod tests {
 
     #[test]
     fn code_blocks_keep_their_spacing_on_a_band() {
-        let lines = render("```sh\ncargo test\n  --workspace\n```\nafter", 20, true);
+        let theme = Theme::new(true, false);
+        let lines = render("```sh\ncargo test\n  --workspace\n```\nafter", 20, &theme);
         assert_eq!(
             text(&lines),
             [" cargo test         ", "   --workspace      ", "", "after",]
         );
-        assert_eq!(lines[0].spans[0].style, code_style(true));
+        assert_eq!(lines[0].spans[0].style, theme.code_style());
     }
 
     #[test]
     fn emphasis_and_strikethrough() {
-        let lines = render("**bold** *it* ~~old~~", 40, false);
+        let lines = render("**bold** *it* ~~old~~", 40, &Theme::default());
         assert_eq!(span(&lines, "bold").style, Style::new().bold());
         assert_eq!(span(&lines, "it").style, Style::new().italic());
         assert_eq!(span(&lines, "old").style, Style::new().crossed_out());

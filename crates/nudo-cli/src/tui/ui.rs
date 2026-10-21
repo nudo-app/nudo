@@ -16,6 +16,7 @@ use super::app::{App, Done, Live, Mode, Row, SectionKey, View};
 use super::keymap::{self, Action};
 use super::markdown;
 use super::text::{char_width, truncate, wrap};
+use super::theme::{self, ACCENT, DIM};
 
 /// Below this width the sidebar is hidden.
 pub const SIDEBAR_MIN_WIDTH: u16 = 60;
@@ -45,13 +46,6 @@ const LOGO_STROKES: [&[(usize, usize)]; 4] = [
 pub const LOGO_STEP: Duration = Duration::from_millis(30);
 const LOGO_DELAY: u32 = 8;
 const LOGO_PAUSE: u32 = 3;
-/// Glow of the pen and of the cells it just drew, brightest first, from the 256-color
-/// palette; past it they settle in the accent. Light backgrounds get deep blues.
-const GLOW_DARK: [u8; 5] = [231, 195, 159, 123, 87];
-const GLOW_LIGHT: [u8; 5] = [17, 19, 21, 27, 33];
-
-pub(super) const ACCENT: Color = Color::Cyan;
-pub(super) const DIM: Style = Style::new().fg(Color::DarkGray);
 
 pub fn draw(frame: &mut Frame, app: &App) {
     let header_lines = header_lines(app, frame.area().width);
@@ -200,7 +194,7 @@ fn logo_schedule() -> impl Iterator<Item = (u32, (usize, usize))> {
 
 /// Steps from the first cell until the last one has stopped glowing.
 fn logo_steps() -> u32 {
-    logo_schedule().last().map_or(0, |(at, _)| at) + GLOW_DARK.len() as u32 + 1
+    logo_schedule().last().map_or(0, |(at, _)| at) + theme::GLOW_LEN as u32 + 1
 }
 
 /// Step of the pen while the logo is being drawn.
@@ -224,7 +218,7 @@ fn logo_lines(app: &App) -> Vec<Line<'static>> {
             .map(|row| Line::styled(format!("  {row}"), accent))
             .collect();
     };
-    let glow = if app.light { GLOW_LIGHT } else { GLOW_DARK };
+    let glow = app.theme.glow();
     let mut styles: Vec<Vec<Option<Style>>> =
         grid.iter().map(|row| vec![None; row.len()]).collect();
     for (at, (row, col)) in logo_schedule().take_while(|&(at, _)| at <= step) {
@@ -290,7 +284,7 @@ fn draw_list(frame: &mut Frame, app: &App, area: Rect) {
     let offset = app.list_offset.get().min(last_offset(&items, area.height));
     let list = List::new(items).scroll_padding(1).highlight_style(
         Style::new()
-            .bg(selection_bg(app.light))
+            .bg(app.theme.selection_bg())
             .add_modifier(Modifier::BOLD),
     );
     let mut state = ListState::default()
@@ -298,40 +292,6 @@ fn draw_list(frame: &mut Frame, app: &App, area: Rect) {
         .with_selected(Some(selected));
     frame.render_stateful_widget(list, area, &mut state);
     app.list_offset.set(state.offset());
-}
-
-/// Background of the selected row, a shade off the terminal's own. Terminals without
-/// 24-bit color (macOS Terminal) misread an RGB one, so they get the nearest of the
-/// 256-color palette.
-fn selection_bg(light: bool) -> Color {
-    static TRUECOLOR: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    let truecolor = *TRUECOLOR
-        .get_or_init(|| std::env::var("COLORTERM").is_ok_and(|v| v == "truecolor" || v == "24bit"));
-    match (light, truecolor) {
-        (false, true) => Color::Rgb(58, 64, 92),
-        (false, false) => Color::Indexed(238),
-        (true, true) => Color::Rgb(204, 212, 238),
-        (true, false) => Color::Indexed(252),
-    }
-}
-
-/// Title of the selected open task: fixed entries of the 256-color palette, so it
-/// looks the same in every terminal, lighter on dark backgrounds.
-fn selected_fg(light: bool) -> Color {
-    if light {
-        Color::Indexed(62)
-    } else {
-        Color::Indexed(105)
-    }
-}
-
-/// Title of the selected completed task: still faded, but readable on the selection.
-fn selected_done_fg(light: bool) -> Color {
-    if light {
-        Color::Indexed(242)
-    } else {
-        Color::Indexed(248)
-    }
 }
 
 /// Lowest offset that still fills the area to the bottom.
@@ -482,7 +442,7 @@ fn check_and_title(app: &App, task: &Task, selected: bool) -> (Span<'static>, St
     if task.is_completed() {
         // Dark gray all but vanishes on the selected row's background.
         let faded = if selected {
-            Style::new().fg(selected_done_fg(app.light))
+            Style::new().fg(app.theme.selected_done_fg())
         } else {
             DIM
         };
@@ -493,7 +453,7 @@ fn check_and_title(app: &App, task: &Task, selected: bool) -> (Span<'static>, St
     } else {
         // The selected open task stands out in color, beyond the row's background.
         let style = if selected {
-            Style::new().fg(selected_fg(app.light))
+            Style::new().fg(app.theme.selected_fg())
         } else {
             Style::new()
         };
@@ -607,7 +567,7 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, beside: bool) {
                 let pad = width.saturating_sub(line.width());
                 let mut line = line.style(
                     Style::new()
-                        .bg(selection_bg(app.light))
+                        .bg(app.theme.selection_bg())
                         .add_modifier(Modifier::BOLD),
                 );
                 line.push_span(Span::raw(" ".repeat(pad)));
@@ -624,7 +584,7 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, beside: bool) {
     if task.notes_md.trim().is_empty() {
         lines.push(Line::styled("None yet. Press n to write some.", DIM));
     } else {
-        lines.extend(markdown::render(&task.notes_md, width, app.light));
+        lines.extend(markdown::render(&task.notes_md, width, &app.theme));
     }
     let paragraph = Paragraph::new(lines).wrap(Wrap { trim: false });
     let last = paragraph

@@ -13,6 +13,7 @@ use uuid::Uuid;
 
 use super::keymap::{self, Action};
 use super::live::Offline;
+use super::theme::Theme;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum View {
@@ -293,8 +294,8 @@ pub struct App {
     /// Message for the footer; `true` marks an error.
     pub status: Option<(String, bool)>,
     pub live: Live,
-    /// The terminal has a light background, so the selection is drawn for it.
-    pub light: bool,
+    /// Colors for the terminal's background and what it can show.
+    pub theme: Theme,
     pub server_label: String,
     pub quit: bool,
 }
@@ -322,7 +323,7 @@ impl App {
             mode: Mode::Normal,
             status: None,
             live: Live::Connecting,
-            light: false,
+            theme: Theme::default(),
             server_label,
             quit: false,
         }
