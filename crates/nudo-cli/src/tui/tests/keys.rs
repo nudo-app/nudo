@@ -42,9 +42,9 @@ fn upcoming_groups_by_date() {
     let names: Vec<String> = f
         .app
         .rows()
-        .into_iter()
+        .iter()
         .filter_map(|r| match r {
-            Row::Section { title, .. } => Some(title),
+            Row::Section { title, .. } => Some(title.clone()),
             _ => None,
         })
         .collect();
@@ -133,6 +133,16 @@ fn arrows_move_through_search_results_while_typing() {
 }
 
 #[test]
+fn typing_a_search_selects_the_first_matching_task() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('3')));
+    f.app.handle_key(key(KeyCode::Char('s')));
+    type_text(&mut f.app, "today");
+    assert_eq!(titles(&f.app), ["due today", "other today"]);
+    assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.today));
+}
+
+#[test]
 fn reload_keeps_the_selection() {
     let mut f = fixture();
     select(&mut f.app, f.later);
@@ -142,4 +152,73 @@ fn reload_keeps_the_selection() {
     tasks.push(task("new and late", f.nudo, Some("2026-10-01"), None));
     f.app.set_data(projects, tasks);
     assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.later));
+}
+
+#[test]
+fn reload_keeps_a_selected_section_header() {
+    let mut f = fixture();
+    f.app.selected = f
+        .app
+        .rows()
+        .iter()
+        .position(|r| {
+            matches!(
+                r,
+                Row::Section {
+                    key: SectionKey::NoDate,
+                    ..
+                }
+            )
+        })
+        .unwrap();
+    let projects = f.app.projects.clone();
+    let mut tasks = f.app.tasks.clone();
+    // A new overdue task shifts rows above the selection.
+    tasks.push(task("new and late", f.nudo, Some("2026-10-01"), None));
+    f.app.set_data(projects, tasks);
+    assert!(matches!(
+        f.app.rows()[f.app.selected],
+        Row::Section {
+            key: SectionKey::NoDate,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn folding_a_section_keeps_its_header_selected() {
+    let mut f = fixture();
+    f.app.selected = f
+        .app
+        .rows()
+        .iter()
+        .position(|r| {
+            matches!(
+                r,
+                Row::Section {
+                    key: SectionKey::Today,
+                    ..
+                }
+            )
+        })
+        .unwrap();
+    f.app.handle_key(key(KeyCode::Enter));
+    assert!(matches!(
+        f.app.rows()[f.app.selected],
+        Row::Section {
+            key: SectionKey::Today,
+            collapsed: true,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn changing_today_moves_tasks_between_sections() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    assert_eq!(selected_section(&f.app), Some(SectionKey::Today));
+    f.app.set_today(day("2026-10-20"));
+    assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.today));
+    assert_eq!(selected_section(&f.app), Some(SectionKey::Overdue));
 }

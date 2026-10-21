@@ -111,7 +111,7 @@ fn event_loop(
         }
         let today = Local::now().date_naive();
         if today != app.today {
-            app.today = today;
+            app.set_today(today);
             redraw = true;
         }
         if message.as_ref().map(|(m, _)| m) != app.status.as_ref() {

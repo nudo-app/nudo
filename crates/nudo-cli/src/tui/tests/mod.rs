@@ -131,8 +131,8 @@ fn set_tasks(app: &mut App, tasks: Vec<Task>) {
 
 fn sections(app: &App) -> Vec<(SectionKey, usize)> {
     app.rows()
-        .into_iter()
-        .filter_map(|r| match r {
+        .iter()
+        .filter_map(|r| match *r {
             Row::Section { key, count, .. } => Some((key, count)),
             _ => None,
         })
@@ -141,8 +141,8 @@ fn sections(app: &App) -> Vec<(SectionKey, usize)> {
 
 fn titles(app: &App) -> Vec<String> {
     app.rows()
-        .into_iter()
-        .filter_map(|r| match r {
+        .iter()
+        .filter_map(|r| match *r {
             Row::Task { id, depth } => Some(format!(
                 "{}{}",
                 "  ".repeat(depth.into()),
@@ -151,6 +151,17 @@ fn titles(app: &App) -> Vec<String> {
             _ => None,
         })
         .collect()
+}
+
+/// The section header of the selected row, or the selected header itself.
+fn selected_section(app: &App) -> Option<SectionKey> {
+    app.rows()[..=app.selected]
+        .iter()
+        .rev()
+        .find_map(|r| match *r {
+            Row::Section { key, .. } => Some(key),
+            _ => None,
+        })
 }
 
 fn select(app: &mut App, id: Uuid) {

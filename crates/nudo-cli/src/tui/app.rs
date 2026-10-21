@@ -91,6 +91,17 @@ pub enum Row {
     },
 }
 
+impl Row {
+    /// Whether two rows stand for the same task or section, whatever their counts.
+    fn same(&self, other: &Row) -> bool {
+        match (self, other) {
+            (Row::Task { id: a, .. }, Row::Task { id: b, .. }) => a == b,
+            (Row::Section { key: a, .. }, Row::Section { key: b, .. }) => a == b,
+            _ => false,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum InputKind {
     Add {
@@ -252,6 +263,9 @@ pub struct App {
     pub older_limit: u32,
     pub filter: String,
     pub collapsed: HashSet<(View, SectionKey)>,
+    /// Rows as shown; rebuilt by `refresh_rows` whenever `tasks`, `projects`, `view`,
+    /// `filter`, `done`, `collapsed`, `today` or `older` change.
+    rows: Vec<Row>,
     pub selected: usize,
     /// First visible row of the list, kept between frames so moving the selection
     /// does not scroll until it reaches an edge.
@@ -291,6 +305,7 @@ impl App {
             older_limit: DONE_PAGE,
             filter: String::new(),
             collapsed: HashSet::new(),
+            rows: Vec::new(),
             selected: 0,
             list_offset: Cell::new(0),
             input_offset: Cell::new(0),
@@ -308,9 +323,8 @@ impl App {
         }
     }
 
-    /// Replaces the data, keeping the selection on the same task when it still exists.
+    /// Replaces the data, keeping the selection on the same row when it still exists.
     pub fn set_data(&mut self, projects: Vec<ProjectSummary>, tasks: Vec<Task>) {
-        let selected_id = self.selected_task().map(|t| t.id);
         self.projects = projects;
         self.tasks = tasks;
         if let View::Project(id) = self.view
@@ -318,14 +332,33 @@ impl App {
         {
             self.view = View::Today;
         }
-        let rows = self.rows();
-        match selected_id.and_then(|id| {
-            rows.iter()
-                .position(|r| matches!(r, Row::Task { id: t, .. } if *t == id))
-        }) {
-            Some(i) => self.selected = i,
-            None if selected_id.is_none() => self.select_first_task(),
-            None => self.selected = self.selected.min(rows.len().saturating_sub(1)),
+        self.refresh_rows();
+    }
+
+    /// Moves to another day, which moves tasks between sections.
+    pub fn set_today(&mut self, today: NaiveDate) {
+        self.today = today;
+        self.refresh_rows();
+    }
+
+    fn set_filter(&mut self, filter: String) {
+        self.filter = filter;
+        self.refresh_rows();
+    }
+
+    /// Rebuilds the rows and puts the selection back on the same task or section
+    /// header. When that row is gone the selection stays where it was, within the
+    /// list; when the list was empty, it goes to the first task.
+    fn refresh_rows(&mut self) {
+        let selected = self.rows.get(self.selected).cloned();
+        self.rows = self.build_rows();
+        let found = selected
+            .as_ref()
+            .and_then(|old| self.rows.iter().position(|r| r.same(old)));
+        match (found, selected) {
+            (Some(i), _) => self.selected = i,
+            (None, None) => self.select_first_task(),
+            (None, Some(_)) => self.selected = self.selected.min(self.rows.len().saturating_sub(1)),
         }
     }
 
@@ -333,7 +366,7 @@ impl App {
     /// first key acts on a task.
     fn select_first_task(&mut self) {
         self.selected = self
-            .rows()
+            .rows
             .iter()
             .position(|r| matches!(r, Row::Task { .. }))
             .unwrap_or(0);
@@ -342,7 +375,7 @@ impl App {
     /// Moves the selection to a task, if the current view shows it.
     pub fn select_task(&mut self, id: Uuid) {
         if let Some(i) = self
-            .rows()
+            .rows
             .iter()
             .position(|r| matches!(r, Row::Task { id: t, .. } if *t == id))
         {
@@ -490,22 +523,11 @@ impl App {
         let mut next = self.done.next();
         while next != self.done {
             if self.done_shown(next) != current {
-                let selected_id = self.selected_task().map(|t| t.id);
                 self.done = next;
                 if next == Done::All {
                     self.older_limit = DONE_PAGE;
                 }
-                match selected_id {
-                    Some(id)
-                        if self
-                            .rows()
-                            .iter()
-                            .any(|r| matches!(r, Row::Task { id: t, .. } if *t == id)) =>
-                    {
-                        self.select_task(id)
-                    }
-                    _ => self.selected = self.selected.min(self.rows().len().saturating_sub(1)),
-                }
+                self.refresh_rows();
                 self.status = Some((format!("Completed tasks shown: {}", next.label()), false));
                 return;
             }
@@ -567,7 +589,11 @@ impl App {
 
     /// The list as shown: section headers, then their tasks with subtasks indented
     /// under the parent.
-    pub fn rows(&self) -> Vec<Row> {
+    pub fn rows(&self) -> &[Row] {
+        &self.rows
+    }
+
+    fn build_rows(&self) -> Vec<Row> {
         let shown: Vec<&Task> = self
             .tasks
             .iter()
@@ -631,7 +657,7 @@ impl App {
     }
 
     pub fn selected_task(&self) -> Option<&Task> {
-        match self.rows().get(self.selected) {
+        match self.rows.get(self.selected) {
             Some(Row::Task { id, .. }) => self.task(*id),
             _ => None,
         }
@@ -656,6 +682,7 @@ impl App {
     fn set_view(&mut self, view: View) {
         self.view = view;
         self.detail = false;
+        self.refresh_rows();
         self.select_first_task();
     }
 
@@ -664,6 +691,7 @@ impl App {
         if !self.collapsed.remove(&entry) {
             self.collapsed.insert(entry);
         }
+        self.refresh_rows();
     }
 
     /// Project for a new task: the current project, else the selected task's, else the
@@ -702,7 +730,7 @@ impl App {
         match key.code {
             KeyCode::Esc => {
                 if input.kind == InputKind::Search {
-                    self.filter.clear();
+                    self.set_filter(String::new());
                 }
                 None
             }
@@ -735,7 +763,7 @@ impl App {
                     KeyCode::PageUp => -10,
                     _ => 10,
                 };
-                let len = self.rows().len();
+                let len = self.rows.len();
                 self.move_selection(delta, len);
                 self.mode = Mode::Input(input);
                 // Older pages may hold more matches.
@@ -746,8 +774,8 @@ impl App {
                 input.edit(key);
                 if input.kind == InputKind::Search && input.text != before {
                     // Filter as you type.
-                    self.filter = input.text.clone();
-                    self.selected = 0;
+                    self.set_filter(input.text.clone());
+                    self.select_first_task();
                 }
                 self.mode = Mode::Input(input);
                 None
@@ -784,20 +812,19 @@ impl App {
     fn near_the_end(&self) -> bool {
         self.done == Done::All
             && self.older_not_loaded() > 0
-            && self.selected + LOAD_AHEAD >= self.rows().len()
+            && self.selected + LOAD_AHEAD >= self.rows.len()
     }
 
     fn normal_key_command(&mut self, action: Option<Action>) -> Option<Command> {
         self.status = None;
         let action = action?;
-        // One pass over the tasks per key: a mouse wheel sends them by the hundred.
-        let rows = self.rows();
-        let row = rows.get(self.selected).cloned();
+        // Rows are cached: a mouse wheel sends keys by the hundred.
+        let row = self.rows.get(self.selected).cloned();
         let task = match &row {
             Some(Row::Task { id, .. }) => self.task(*id).cloned(),
             _ => None,
         };
-        let len = rows.len();
+        let len = self.rows.len();
 
         // With a task open, the arrows go through its subtasks, then scroll it (a mouse
         // wheel arrives as arrow keys); left and right open the previous or next task.
@@ -828,8 +855,8 @@ impl App {
                     self.detail_cursor = None;
                 }
                 Action::Bottom => self.detail_scroll.set(usize::MAX / 2),
-                Action::PrevTask => self.open_next_task(&rows, -1),
-                Action::NextTask => self.open_next_task(&rows, 1),
+                Action::PrevTask => self.open_next_task(-1),
+                Action::NextTask => self.open_next_task(1),
                 _ => return self.detail_key(action, row, task, len),
             }
             return None;
@@ -838,9 +865,9 @@ impl App {
     }
 
     /// Opens the task before or after the open one in the list, if there is one.
-    fn open_next_task(&mut self, rows: &[Row], step: isize) {
+    fn open_next_task(&mut self, step: isize) {
         let mut i = self.selected as isize + step;
-        while let Some(row) = usize::try_from(i).ok().and_then(|i| rows.get(i)) {
+        while let Some(row) = usize::try_from(i).ok().and_then(|i| self.rows.get(i)) {
             if matches!(row, Row::Task { .. }) {
                 self.selected = i as usize;
                 self.detail_scroll.set(0);
@@ -894,7 +921,7 @@ impl App {
                 if self.detail {
                     self.detail = false;
                 } else {
-                    self.filter.clear();
+                    self.set_filter(String::new());
                 }
             }
             Action::MoveDown => self.move_selection(1, len),
