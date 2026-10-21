@@ -48,8 +48,7 @@ fn input_editing_and_cancel() {
     select(&mut f.app, f.later);
     f.app.handle_key(key(KeyCode::Char('e')));
     // Prefilled with the title; ctrl-u clears it.
-    f.app
-        .handle_key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL));
+    f.app.handle_key(ctrl('u'));
     type_text(&mut f.app, "Revisar ñandú");
     f.app.handle_key(key(KeyCode::Left));
     f.app.handle_key(key(KeyCode::Backspace));
@@ -66,12 +65,60 @@ fn input_editing_and_cancel() {
 }
 
 #[test]
+fn input_readline_bindings() {
+    let mut f = fixture();
+    select(&mut f.app, f.later);
+    f.app.handle_key(key(KeyCode::Char('e')));
+    f.app.handle_key(ctrl('u'));
+    type_text(&mut f.app, "uno ñandú  tres");
+    // Ctrl-W deletes the word before the cursor, keeping the spaces before it.
+    f.app.handle_key(ctrl('w'));
+    f.app.handle_key(ctrl('w'));
+    f.app.handle_key(ctrl('a'));
+    type_text(&mut f.app, "X");
+    f.app.handle_key(ctrl('e'));
+    type_text(&mut f.app, "dos ab");
+    // Ctrl-K deletes from the cursor to the end.
+    f.app.handle_key(key(KeyCode::Left));
+    f.app.handle_key(key(KeyCode::Left));
+    f.app.handle_key(ctrl('k'));
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Enter)),
+        Some(Command::SetTitle(f.later, "Xuno dos".into()))
+    );
+
+    // While searching, Ctrl-W updates the live filter.
+    f.app.handle_key(key(KeyCode::Char('/')));
+    type_text(&mut f.app, "uno dos");
+    f.app.handle_key(ctrl('w'));
+    assert_eq!(f.app.filter, "uno ");
+}
+
+#[test]
+fn input_ignores_ctrl_and_alt_chars() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('a')));
+    type_text(&mut f.app, "ab");
+    f.app.handle_key(ctrl('b'));
+    f.app.handle_key(alt('x'));
+    f.app.handle_key(ctrl('z'));
+    // AltGr chars arrive as Ctrl+Alt on Windows and are typed.
+    f.app.handle_key(KeyEvent::new(
+        KeyCode::Char('@'),
+        KeyModifiers::CONTROL | KeyModifiers::ALT,
+    ));
+    match f.app.handle_key(key(KeyCode::Enter)) {
+        Some(Command::Add { title, .. }) => assert_eq!(title, "ab@"),
+        other => panic!("unexpected {other:?}"),
+    }
+}
+
+#[test]
 fn due_dates_and_delete_confirmation() {
     let mut f = fixture();
     select(&mut f.app, f.late);
     f.app.handle_key(key(KeyCode::Char('d')));
-    f.app
-        .handle_key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL));
+    f.app.handle_key(ctrl('u'));
     type_text(&mut f.app, "viernes");
     assert_eq!(
         f.app.handle_key(key(KeyCode::Enter)),

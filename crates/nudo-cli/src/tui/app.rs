@@ -137,14 +137,32 @@ impl Input {
             .map_or(self.text.len(), |(i, _)| i)
     }
 
-    /// Basic line editing. Returns false for keys it does not handle.
+    /// Basic line editing, with the usual readline bindings: Ctrl-A start,
+    /// Ctrl-E end, Ctrl-U clear, Ctrl-K delete to the end and Ctrl-W delete
+    /// the word before the cursor. Other Ctrl or Alt chars are ignored.
+    /// Returns false for keys it does not handle.
     fn edit(&mut self, key: KeyEvent) -> bool {
         let len = self.text.chars().count();
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        let alt = key.modifiers.contains(KeyModifiers::ALT);
         match key.code {
-            KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                self.text.clear();
-                self.cursor = 0;
-            }
+            // AltGr arrives as Ctrl+Alt on Windows and types a char, so only
+            // Ctrl or Alt alone makes a command.
+            KeyCode::Char(c) if ctrl && !alt => match c {
+                'a' => self.cursor = 0,
+                'e' => self.cursor = len,
+                'u' => {
+                    self.text.clear();
+                    self.cursor = 0;
+                }
+                'k' => {
+                    let at = self.byte_at(self.cursor);
+                    self.text.truncate(at);
+                }
+                'w' => self.delete_word_before_cursor(),
+                _ => {}
+            },
+            KeyCode::Char(_) if alt && !ctrl => {}
             KeyCode::Char(c) => {
                 let at = self.byte_at(self.cursor);
                 self.text.insert(at, c);
@@ -167,6 +185,21 @@ impl Input {
             _ => return false,
         }
         true
+    }
+
+    /// Deletes the whitespace before the cursor, then the word before that.
+    fn delete_word_before_cursor(&mut self) {
+        let before: Vec<char> = self.text.chars().take(self.cursor).collect();
+        let mut start = self.cursor;
+        while start > 0 && before[start - 1].is_whitespace() {
+            start -= 1;
+        }
+        while start > 0 && !before[start - 1].is_whitespace() {
+            start -= 1;
+        }
+        let range = self.byte_at(start)..self.byte_at(self.cursor);
+        self.text.replace_range(range, "");
+        self.cursor = start;
     }
 }
 
