@@ -217,6 +217,26 @@ async fn filters_by_project_and_due_date() {
 }
 
 #[tokio::test]
+async fn adding_a_subtask_under_a_deleted_task_is_not_found() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    let parent = add(&app, &project_id, "parent", None).await;
+    let id = parent["id"].as_str().unwrap();
+    let (status, _) = call(&app, "DELETE", &format!("/tasks/{id}"), None).await;
+    assert!(status.is_success());
+
+    let (status, err) = call(
+        &app,
+        "POST",
+        "/tasks",
+        Some(json!({ "project_id": project_id, "parent_id": id, "title": "orphan" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(err["error"].is_string());
+}
+
+#[tokio::test]
 async fn tasks_filter_by_parent() {
     let app = app(None);
     let project_id = project(&app).await;

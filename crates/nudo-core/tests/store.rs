@@ -618,6 +618,24 @@ fn subtasks_are_one_level_and_same_project() {
 }
 
 #[test]
+fn deleted_task_cannot_be_a_parent() {
+    let (mut store, project) = store_with_project();
+    let parent = add(&mut store, &project, "parent", None);
+    store.delete_task(parent).unwrap();
+    let before = store.list_tasks(&TaskFilter::default()).unwrap().len();
+
+    let child = store.add_task(NewTask {
+        project_id: project.id,
+        parent_id: Some(parent),
+        title: "orphan".into(),
+        ..Default::default()
+    });
+    assert!(matches!(child, Err(Error::NotFound(_))));
+    let after = store.list_tasks(&TaskFilter::default()).unwrap().len();
+    assert_eq!(before, after);
+}
+
+#[test]
 fn parent_filter_lists_only_that_tasks_subtasks() {
     let (mut store, project) = store_with_project();
     let a = add(&mut store, &project, "a", None);

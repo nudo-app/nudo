@@ -520,7 +520,7 @@ async fn delete_task(
     let task = {
         let mut store = state.store();
         let id = task_id(&store, &reference)?;
-        let task = store.task(id)?;
+        let task = store.live_task(id)?;
         store.delete_task(id)?;
         task
     };

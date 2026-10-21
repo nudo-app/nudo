@@ -247,7 +247,7 @@ impl Store {
         let title = clean_title(&new.title)?;
         self.project(new.project_id)?;
         if let Some(parent_id) = new.parent_id {
-            let parent = self.task(parent_id)?;
+            let parent = self.live_task(parent_id)?;
             if parent.project_id != new.project_id {
                 return Err(Error::Invalid(
                     "a subtask must be in the same project as its parent".into(),
