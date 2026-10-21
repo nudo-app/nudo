@@ -15,6 +15,7 @@ use unicode_width::UnicodeWidthStr;
 use super::app::{App, Done, Live, Mode, Row, SectionKey, View};
 use super::keymap::{self, Action};
 use super::markdown;
+use super::text::{char_width, truncate, wrap};
 
 /// Below this width the sidebar is hidden.
 pub const SIDEBAR_MIN_WIDTH: u16 = 60;
@@ -811,42 +812,6 @@ fn draw_help(frame: &mut Frame, area: Rect) {
     );
 }
 
-/// Cuts `text` to `width` columns, with an ellipsis if it does not fit.
-/// Splits text into lines of at most `width` columns, breaking between words; a word
-/// longer than a line is split where it overflows.
-pub(super) fn wrap(text: &str, width: usize) -> Vec<String> {
-    let mut lines = Vec::new();
-    let mut line = String::new();
-    for word in text.split_whitespace() {
-        let sep = usize::from(!line.is_empty());
-        if line.width() + sep + word.width() <= width {
-            if sep == 1 {
-                line.push(' ');
-            }
-            line.push_str(word);
-            continue;
-        }
-        if !line.is_empty() {
-            lines.push(std::mem::take(&mut line));
-        }
-        for c in word.chars() {
-            let w = unicode_width::UnicodeWidthChar::width(c).unwrap_or(0);
-            if line.width() + w > width && !line.is_empty() {
-                lines.push(std::mem::take(&mut line));
-            }
-            line.push(c);
-        }
-    }
-    if !line.is_empty() || lines.is_empty() {
-        lines.push(line);
-    }
-    lines
-}
-
-fn char_width(c: char) -> usize {
-    unicode_width::UnicodeWidthChar::width(c).unwrap_or(0)
-}
-
 /// First character to show of an input `width` columns wide. Starts from the previous
 /// frame's offset and moves only as far as needed to keep the cursor in view, with a
 /// column after it and a `…` in front when text is hidden on the left; it moves back
@@ -893,24 +858,4 @@ fn input_window(chars: &[char], cursor: usize, offset: usize, width: usize) -> (
         cursor_x = used;
     }
     (out, cursor_x)
-}
-
-fn truncate(text: &str, width: usize) -> String {
-    if text.width() <= width {
-        return text.to_string();
-    }
-    let mut out = String::new();
-    let mut used = 0;
-    for c in text.chars() {
-        let w = unicode_width::UnicodeWidthChar::width(c).unwrap_or(0);
-        if used + w + 1 > width {
-            break;
-        }
-        out.push(c);
-        used += w;
-    }
-    if width > 0 {
-        out.push('…');
-    }
-    out
 }

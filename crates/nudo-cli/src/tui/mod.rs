@@ -5,6 +5,7 @@ mod keymap;
 mod live;
 mod markdown;
 mod state;
+mod text;
 mod ui;
 
 use std::net::Ipv4Addr;

@@ -3,8 +3,9 @@
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd, TextMergeStream};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+use unicode_width::UnicodeWidthStr;
 
+use super::text;
 use super::ui::{ACCENT, DIM};
 
 /// Renders `md` as lines no wider than `width`. Words wrap whole, so a URL that fits
@@ -309,7 +310,10 @@ impl Writer {
             return;
         }
         let spans = std::mem::take(&mut self.spans);
-        for (i, row) in wrap(spans, self.available()).into_iter().enumerate() {
+        for (i, row) in text::wrap_spans(spans, self.available())
+            .into_iter()
+            .enumerate()
+        {
             let mut line = self.prefix(i == 0);
             for span in row {
                 match line.last_mut() {
@@ -329,7 +333,7 @@ impl Writer {
         let inner = available.saturating_sub(2).max(1);
         let style = code_style(self.light);
         for source in code.trim_end_matches('\n').split('\n') {
-            for row in split_width(&source.replace('\t', "    "), inner) {
+            for row in text::split_width(&source.replace('\t', "    "), inner) {
                 let pad = available.saturating_sub(row.width() + 1);
                 let mut line = self.prefix(false);
                 line.push(Span::styled(format!(" {row}{}", " ".repeat(pad)), style));
@@ -367,92 +371,6 @@ fn find_url(text: &str) -> Option<(usize, usize)> {
         return find_url(&text[end..]).map(|(s, e)| (end + s, end + e));
     }
     Some((start, end))
-}
-
-/// Splits styled text into rows of at most `width` columns, breaking between words;
-/// a word longer than a row is cut.
-fn wrap(spans: Vec<Span<'static>>, width: usize) -> Vec<Vec<Span<'static>>> {
-    // Words and the spaces between them, each a run of spans.
-    let mut tokens: Vec<(bool, Vec<Span<'static>>)> = Vec::new();
-    for span in spans {
-        for c in span.content.chars() {
-            let space = c.is_whitespace();
-            let c = if space { ' ' } else { c };
-            match tokens.last_mut() {
-                Some((kind, run)) if *kind == space => match run.last_mut() {
-                    Some(last) if last.style == span.style => last.content.to_mut().push(c),
-                    _ => run.push(Span::styled(c.to_string(), span.style)),
-                },
-                _ => tokens.push((space, vec![Span::styled(c.to_string(), span.style)])),
-            }
-        }
-    }
-
-    let run_width = |run: &[Span]| run.iter().map(|s| s.width()).sum::<usize>();
-    let mut rows = Vec::new();
-    let mut row: Vec<Span<'static>> = Vec::new();
-    let mut row_width = 0;
-    let mut gap: Vec<Span<'static>> = Vec::new();
-    for (space, run) in tokens {
-        if space {
-            if !row.is_empty() {
-                gap = run;
-            }
-            continue;
-        }
-        let word_width = run_width(&run);
-        let gap_width = run_width(&gap);
-        if row_width + gap_width + word_width <= width {
-            row_width += gap_width + word_width;
-            row.append(&mut gap);
-            row.extend(run);
-            continue;
-        }
-        gap.clear();
-        if !row.is_empty() {
-            rows.push(std::mem::take(&mut row));
-            row_width = 0;
-        }
-        if word_width <= width {
-            row_width = word_width;
-            row = run;
-            continue;
-        }
-        for span in run {
-            for c in span.content.chars() {
-                let w = c.width().unwrap_or(0);
-                if row_width + w > width && row_width > 0 {
-                    rows.push(std::mem::take(&mut row));
-                    row_width = 0;
-                }
-                match row.last_mut() {
-                    Some(last) if last.style == span.style => last.content.to_mut().push(c),
-                    _ => row.push(Span::styled(c.to_string(), span.style)),
-                }
-                row_width += w;
-            }
-        }
-    }
-    if !row.is_empty() || rows.is_empty() {
-        rows.push(row);
-    }
-    rows
-}
-
-/// Cuts `text` into pieces of at most `width` columns.
-fn split_width(text: &str, width: usize) -> Vec<String> {
-    let mut rows = vec![String::new()];
-    let mut row_width = 0;
-    for c in text.chars() {
-        let w = c.width().unwrap_or(0);
-        if row_width + w > width && row_width > 0 {
-            rows.push(String::new());
-            row_width = 0;
-        }
-        rows.last_mut().unwrap().push(c);
-        row_width += w;
-    }
-    rows
 }
 
 #[cfg(test)]

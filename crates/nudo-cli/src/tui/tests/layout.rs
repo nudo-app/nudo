@@ -99,9 +99,9 @@ fn a_taller_window_resets_the_scroll() {
 
 #[test]
 fn wrap_breaks_between_words_and_splits_long_ones() {
-    assert_eq!(ui::wrap("one two three", 7), ["one two", "three"]);
-    assert_eq!(ui::wrap("abcdefghij", 4), ["abcd", "efgh", "ij"]);
-    assert_eq!(ui::wrap("", 5), [""]);
+    assert_eq!(text::wrap("one two three", 7), ["one two", "three"]);
+    assert_eq!(text::wrap("abcdefghij", 4), ["abcd", "efgh", "ij"]);
+    assert_eq!(text::wrap("", 5), [""]);
 }
 
 #[test]

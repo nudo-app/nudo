@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use super::app::{App, Command, Done, Focus, InputKind, Live, Mode, Row, SectionKey, View};
 use super::live::Offline;
-use super::{server_label, ui};
+use super::{server_label, text, ui};
 
 const TODAY: &str = "2026-10-19";
 
