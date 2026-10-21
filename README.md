@@ -196,3 +196,10 @@ Any agent can follow the same rules: use `nudo … --json` from the project dire
 `{id}` accepts a full task UUID or a short fragment of it (its last characters).
 Errors are JSON: `{"error": "...", "code": "not_found" | "no_project" | ...}`.
 Malformed requests (a bad path, query or body) answer 400 with code `invalid`.
+
+Successful responses follow one rule, which new routes keep:
+
+- `201 Created`: a `POST` that always creates a new resource and returns it (`POST /tasks`).
+- `200 OK`: any other success with a body, including action or idempotent `POST`s such as `/projects/resolve`, `/projects/init` (running it again creates nothing), `/tasks/{id}/complete` and `POST /backup`.
+- `204 No Content`: a write with nothing to return (`POST /projects/{id}/paths`, `DELETE /tasks/{id}`).
+- `202 Accepted`: accepted, but it finishes after the response (`POST /shutdown`).

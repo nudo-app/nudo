@@ -1,4 +1,21 @@
 //! nudod: HTTP/JSON API over the nudo store, plus a server-sent events stream.
+//!
+//! # Status codes
+//!
+//! New routes follow the same rule as the existing ones:
+//!
+//! - `201 Created`: a `POST` to a collection that always creates a new resource and
+//!   returns it (`POST /tasks`).
+//! - `200 OK`: any other success with a body: reads, `PATCH`, and action or idempotent
+//!   `POST`s (`/projects/resolve`, `/projects/init`, `/tasks/{id}/complete`,
+//!   `POST /backup`). `init` is 200 because running it again on the same directory
+//!   creates nothing.
+//! - `204 No Content`: a write with nothing to return (`POST /projects/{id}/paths`,
+//!   `DELETE /tasks/{id}`).
+//! - `202 Accepted`: accepted, but it finishes after the response (`POST /shutdown`).
+//!
+//! Errors go through [`ApiError`]: 400, 401, 403, 404, 409 or 500 with a JSON
+//! `{"error", "code"}` body.
 
 mod backup;
 
