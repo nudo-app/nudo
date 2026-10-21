@@ -266,6 +266,42 @@ fn done_undo_and_rm_with_short_ids() {
 }
 
 #[test]
+fn an_unknown_id_among_several_changes_nothing() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let id = short(&env.json(&repo, &["add", "keep me"]));
+
+    for command in ["done", "rm"] {
+        let out = env.run(&repo, &[command, &id, "ffffff", "--json"]);
+        assert!(!out.status.success(), "{command} should have failed");
+        let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+        assert_eq!(err["code"], "not_found", "{command}");
+        assert!(err.get("applied").is_none(), "{command}: {err}");
+        assert_eq!(titles(&env.json(&repo, &["ls"])), ["keep me"], "{command}");
+    }
+}
+
+#[test]
+fn repeated_ids_and_a_parent_with_its_subtask() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let parent = env.json(&repo, &["add", "parent"]);
+    let id = short(&parent);
+    let full_id = parent["id"].as_str().unwrap();
+    let sub = short(&env.json(&repo, &["add", "child", "--parent", &id]));
+
+    assert_eq!(
+        titles(&env.json(&repo, &["done", &id, &id, full_id])),
+        ["parent"]
+    );
+
+    // Deleting the parent takes the subtask with it; naming both is no error.
+    let deleted = env.json(&repo, &["rm", &id, &sub]);
+    assert_eq!(titles(&deleted["deleted"]), ["parent", "child"]);
+    assert!(titles(&env.json(&repo, &["ls", "--done"])).is_empty());
+}
+
+#[test]
 fn edit_subtasks_and_show() {
     let env = Env::new();
     let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");

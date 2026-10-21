@@ -5,7 +5,7 @@ use serde_json::json;
 use super::Ctx;
 use crate::cli::LsArgs;
 use crate::error::Error;
-use crate::failure::Result;
+use crate::failure::{Failure, Result};
 use crate::output;
 
 const NO_PROJECT_ADD_HINT: &str =
@@ -143,12 +143,13 @@ impl Ctx<'_> {
         body: Option<Completion>,
     ) -> Result<()> {
         let mut tasks = Vec::new();
-        for id in ids {
-            let path = format!("/tasks/{id}/{action}");
+        for resolved in self.resolve_all(ids)? {
+            let path = format!("/tasks/{}/{action}", resolved.id);
             let task: Task = match &body {
-                Some(body) => self.client.post(&path, body)?,
-                None => self.client.post_empty(&path)?,
-            };
+                Some(body) => self.client.post(&path, body),
+                None => self.client.post_empty(&path),
+            }
+            .map_err(|e| Failure::from(e).with_applied(&tasks))?;
             if !self.json {
                 println!("{}", output::task_line(&task, self.today, 0, &self.style));
             }
@@ -192,10 +193,17 @@ impl Ctx<'_> {
     }
 
     pub(crate) fn rm(&self, ids: &[String]) -> Result<()> {
-        let mut deleted = Vec::new();
-        for id in ids {
-            let task: Task = self.client.get(&format!("/tasks/{id}"), &[])?;
-            self.client.delete(&format!("/tasks/{}", task.id))?;
+        let mut deleted: Vec<Task> = Vec::new();
+        for task in self.resolve_all(ids)? {
+            // Deleting a parent already took its subtasks with it.
+            let gone_with_parent = task
+                .parent_id
+                .is_some_and(|parent| deleted.iter().any(|d| d.id == parent));
+            if !gone_with_parent {
+                self.client
+                    .delete(&format!("/tasks/{}", task.id))
+                    .map_err(|e| Failure::from(e).with_applied(&deleted))?;
+            }
             if !self.json {
                 println!(
                     "Deleted {} {}",
@@ -209,6 +217,19 @@ impl Ctx<'_> {
             self.emit(&json!({ "deleted": deleted }), String::new);
         }
         Ok(())
+    }
+
+    /// Looks up every ID before anything changes, so a typo fails with no task touched.
+    /// An ID given twice (or as short and full ID) yields its task once.
+    fn resolve_all(&self, ids: &[String]) -> Result<Vec<Task>> {
+        let mut tasks: Vec<Task> = Vec::new();
+        for id in ids {
+            let task: Task = self.client.get(&format!("/tasks/{id}"), &[])?;
+            if !tasks.iter().any(|t| t.id == task.id) {
+                tasks.push(task);
+            }
+        }
+        Ok(tasks)
     }
 
     pub(crate) fn search(&self, query: &str) -> Result<()> {

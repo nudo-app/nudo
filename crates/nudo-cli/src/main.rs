@@ -15,7 +15,6 @@ use std::process::ExitCode;
 
 use chrono::Local;
 use clap::Parser;
-use serde_json::json;
 
 use cli::{Cli, Command, LsArgs};
 use client::Client;
@@ -32,9 +31,7 @@ fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(failure) => {
             if json {
-                let body =
-                    json!({ "error": failure.message, "code": failure.code, "hint": failure.hint });
-                eprintln!("{body}");
+                eprintln!("{}", failure.to_json());
             } else {
                 eprintln!("error: {}", failure.message);
                 if let Some(hint) = failure.hint {

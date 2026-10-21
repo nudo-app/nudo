@@ -47,4 +47,6 @@ A task:
 
 On failure the exit code is non-zero and stderr has `{"error": "…", "code": "…", "hint": "…"}`. Codes: `no_project`, `nested_project`, `not_found`, `ambiguous` (short ID matches several tasks: use more characters), `invalid`, `transport` (server unreachable; relay the message).
 
+`done`, `undo` and `rm` check every ID before changing anything, so a bad ID changes nothing. If they still fail midway, the error carries `applied`: the tasks already changed. Report those and do not retry them.
+
 The server starts by itself on first use when it is local; there is nothing to set up.
