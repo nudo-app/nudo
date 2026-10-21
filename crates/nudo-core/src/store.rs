@@ -191,10 +191,12 @@ impl Store {
         })
     }
 
-    /// Links a path to an existing project (e.g. after moving a repo without a remote).
-    pub fn link_path(&mut self, project_id: Uuid, machine: &str, path: &str) -> Result<()> {
-        self.project(project_id)?;
-        upsert_path(&self.conn, machine, path, project_id)
+    /// Links a path to an existing project (e.g. after moving a repo without a remote)
+    /// and returns that project.
+    pub fn link_path(&mut self, project_id: Uuid, machine: &str, path: &str) -> Result<Project> {
+        let project = self.project(project_id)?;
+        upsert_path(&self.conn, machine, path, project_id)?;
+        Ok(project)
     }
 
     /// The inbox, for tasks without a project. Created on first use.

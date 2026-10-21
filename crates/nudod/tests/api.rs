@@ -350,6 +350,38 @@ async fn events_stream_task_changes() {
 }
 
 #[tokio::test]
+async fn link_path_emits_project_updated() {
+    let app = app(None);
+    let project_id = project(&app).await;
+
+    let res = app
+        .clone()
+        .oneshot(Request::get("/events").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let mut body = res.into_body();
+
+    let (status, _) = call(
+        &app,
+        "POST",
+        &format!("/projects/{project_id}/paths"),
+        Some(json!({ "machine": "laptop", "path": "/moved/here" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let frame = tokio::time::timeout(Duration::from_secs(2), body.frame())
+        .await
+        .expect("an event within 2s")
+        .unwrap()
+        .unwrap();
+    let text = String::from_utf8(frame.into_data().unwrap().to_vec()).unwrap();
+    assert!(text.starts_with("event: project_updated\n"), "{text}");
+    assert!(text.contains(&project_id), "{text}");
+}
+
+#[tokio::test]
 async fn shutdown_ends_open_event_streams() {
     let state = AppState::new(Store::open_in_memory().unwrap(), None);
     let app = router(state.clone());

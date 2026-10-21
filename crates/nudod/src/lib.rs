@@ -346,9 +346,10 @@ async fn link_path(
     ApiPath(id): ApiPath<Uuid>,
     ApiJson(req): ApiJson<LinkPathRequest>,
 ) -> ApiResult<StatusCode> {
-    state
+    let project = state
         .store()
         .link_path(id, &req.machine, &req.path.to_string_lossy())?;
+    state.emit(Event::ProjectUpdated { project });
     Ok(StatusCode::NO_CONTENT)
 }
 
