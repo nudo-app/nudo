@@ -293,6 +293,37 @@ fn empty_titles_are_rejected() {
         })
         .unwrap_err();
     assert!(matches!(err, Error::Invalid(_)));
+
+    let id = add(&mut store, &project, "kept", None);
+    let err = store
+        .update_task(
+            id,
+            TaskPatch {
+                title: Some("   ".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
+    assert!(matches!(err, Error::Invalid(_)));
+    assert_eq!(store.task(id).unwrap().title, "kept");
+}
+
+#[test]
+fn titles_are_trimmed() {
+    let (mut store, project) = store_with_project();
+    let id = add(&mut store, &project, "  padded  ", None);
+    assert_eq!(store.task(id).unwrap().title, "padded");
+
+    let task = store
+        .update_task(
+            id,
+            TaskPatch {
+                title: Some("  renamed  ".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(task.title, "renamed");
 }
 
 #[test]

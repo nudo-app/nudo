@@ -244,10 +244,7 @@ impl Store {
     // ---- Tasks ----
 
     pub fn add_task(&mut self, new: NewTask) -> Result<Task> {
-        let title = new.title.trim();
-        if title.is_empty() {
-            return Err(Error::Invalid("a task needs a title".into()));
-        }
+        let title = clean_title(&new.title)?;
         self.project(new.project_id)?;
         if let Some(parent_id) = new.parent_id {
             let parent = self.task(parent_id)?;
@@ -383,11 +380,7 @@ impl Store {
     pub fn update_task(&mut self, id: Uuid, patch: TaskPatch) -> Result<Task> {
         let mut task = self.live_task(id)?;
         if let Some(title) = patch.title {
-            let title = title.trim();
-            if title.is_empty() {
-                return Err(Error::Invalid("a task needs a title".into()));
-            }
-            task.title = title.to_string();
+            task.title = clean_title(&title)?.to_string();
         }
         if let Some(notes) = patch.notes_md {
             task.notes_md = notes;
@@ -584,6 +577,15 @@ fn task_from_row(r: &Row) -> rusqlite::Result<Task> {
         updated_at: r.get(9)?,
         deleted_at: r.get(10)?,
     })
+}
+
+/// Trims a task title and rejects it if nothing is left.
+fn clean_title(title: &str) -> Result<&str> {
+    let title = title.trim();
+    if title.is_empty() {
+        return Err(Error::Invalid("a task needs a title".into()));
+    }
+    Ok(title)
 }
 
 /// SQL conditions (after `WHERE`, on `tasks t`) for a task filter, `limit` aside. Their
