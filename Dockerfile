@@ -3,12 +3,16 @@
 #   docker build -t nudod .
 #   docker run -d -p 127.0.0.1:7878:7878 -e NUDO_TOKEN=secret -v nudo-data:/data nudod
 
-FROM rust:1.99-alpine AS build
+# Compiler used for the image. Pinned for reproducible builds; must be >= the
+# workspace `rust-version` (MSRV) in Cargo.toml. Bump it on purpose, not by drift.
+ARG RUST_VERSION=1.99
+FROM rust:${RUST_VERSION}-alpine AS build
 # musl-dev lets the bundled SQLite compile; musl targets link statically.
 RUN apk add --no-cache musl-dev
 WORKDIR /src
 COPY . .
-# The image already has a pinned toolchain; the repo's file would make rustup fetch another.
+# The image builds with the pinned compiler above, not the repo's floating
+# `stable`; the repo's file would make rustup fetch another toolchain.
 RUN rm -f rust-toolchain.toml
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \

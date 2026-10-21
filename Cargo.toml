@@ -5,6 +5,8 @@ members = ["crates/nudo-core", "crates/nudod", "crates/nudo-cli"]
 [workspace.package]
 edition = "2024"
 license = "MIT OR Apache-2.0"
+# MSRV: raise it only when the code needs a newer compiler. The Dockerfile's
+# `RUST_VERSION` must stay >= it.
 rust-version = "1.95"
 
 [workspace.dependencies]

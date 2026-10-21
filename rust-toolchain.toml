@@ -1,3 +1,6 @@
+# Development toolchain: latest stable plus components. The MSRV lives in
+# Cargo.toml (`rust-version`); the Docker build pins its own compiler
+# (`RUST_VERSION` in the Dockerfile) and ignores this file.
 [toolchain]
 channel = "stable"
 components = ["rustfmt", "clippy"]
