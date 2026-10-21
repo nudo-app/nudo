@@ -77,11 +77,11 @@ fn c_cycles_through_completed_tasks() {
 fn c_skips_steps_that_change_nothing() {
     // Nothing done today or yesterday: only "all" and "none" differ.
     let mut f = fixture();
-    f.app.cycle_done();
+    assert!(f.app.cycle_done());
     assert_eq!(f.app.done, Done::All);
-    f.app.cycle_done();
+    assert!(f.app.cycle_done());
     assert_eq!(f.app.done, Done::Hidden);
-    f.app.cycle_done();
+    assert!(f.app.cycle_done());
     assert_eq!(f.app.done, Done::All);
 
     // No completed task at all: c does nothing.
@@ -94,8 +94,40 @@ fn c_skips_steps_that_change_nothing() {
         .cloned()
         .collect();
     set_tasks(&mut f.app, open);
-    f.app.cycle_done();
+    assert!(!f.app.cycle_done());
     assert_eq!(f.app.done, Done::Recent);
+}
+
+#[test]
+fn c_reloads_only_to_show_all() {
+    let mut f = fixture();
+    f.app.cycle_done();
+    assert_eq!(f.app.done, Done::All);
+    // Hiding completed tasks filters what is loaded.
+    assert_eq!(f.app.handle_key(key(KeyCode::Char('c'))), None);
+    assert_eq!(f.app.done, Done::Hidden);
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Char('c'))),
+        Some(Command::Reload)
+    );
+    assert_eq!(f.app.done, Done::All);
+}
+
+#[test]
+fn only_a_view_change_reloads_completed_tasks() {
+    let mut f = fixture();
+    f.app.cycle_done();
+    assert_eq!(f.app.done, Done::All);
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Char('3'))),
+        Some(Command::Reload)
+    );
+    assert_eq!(f.app.handle_key(key(KeyCode::Char('3'))), None, "same view");
+    assert_eq!(f.app.handle_key(key(KeyCode::Tab)), Some(Command::Reload));
+
+    // Recent work is always loaded.
+    f.app.done = Done::Recent;
+    assert_eq!(f.app.handle_key(key(KeyCode::Tab)), None);
 }
 
 #[test]
@@ -145,15 +177,15 @@ fn c_counts_older_tasks_that_are_not_loaded() {
         .cloned()
         .collect();
     set_tasks(&mut f.app, open);
-    assert_eq!(
-        f.app.handle_key(key(KeyCode::Char('c'))),
-        Some(Command::Reload)
-    );
+    assert_eq!(f.app.handle_key(key(KeyCode::Char('c'))), None);
     assert_eq!(f.app.done, Done::Recent, "nothing completed at all");
 
     f.app.older.total = 3;
     f.app.older.by_project.insert(f.nudo, 3);
-    f.app.handle_key(key(KeyCode::Char('c')));
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Char('c'))),
+        Some(Command::Reload)
+    );
     assert_eq!(f.app.done, Done::All);
 }
 

@@ -557,8 +557,8 @@ impl App {
     }
 
     /// Moves to the next way of showing completed tasks, skipping those that would not
-    /// change the list.
-    pub fn cycle_done(&mut self) {
+    /// change the list. Returns whether it moved to another one.
+    pub fn cycle_done(&mut self) -> bool {
         let current = self.done_shown(self.done);
         let mut next = self.done.next();
         while next != self.done {
@@ -569,10 +569,11 @@ impl App {
                 }
                 self.refresh_rows();
                 self.status = Some((format!("Completed tasks shown: {}", next.label()), false));
-                return;
+                return true;
             }
             next = next.next();
         }
+        false
     }
 
     fn in_view(&self, task: &Task, view: View) -> bool {
@@ -712,18 +713,27 @@ impl App {
         self.selected = next.clamp(0, len as isize - 1) as usize;
     }
 
-    fn switch_view(&mut self, step: isize) {
+    fn switch_view(&mut self, step: isize) -> bool {
         let views = self.views();
         let current = views.iter().position(|v| *v == self.view).unwrap_or(0) as isize;
         let next = (current + step).rem_euclid(views.len() as isize) as usize;
-        self.set_view(views[next]);
+        self.set_view(views[next])
     }
 
-    fn set_view(&mut self, view: View) {
+    /// Shows a view from its first task. Returns whether it is another view.
+    fn set_view(&mut self, view: View) -> bool {
+        let changed = self.view != view;
         self.view = view;
         self.close_detail();
         self.refresh_rows();
         self.select_first_task();
+        changed
+    }
+
+    /// What a view change needs: older completed tasks are loaded for the view (one
+    /// project, or all of them).
+    fn view_changed(&self, changed: bool) -> Option<Command> {
+        (changed && self.done == Done::All).then_some(Command::Reload)
     }
 
     fn toggle_section(&mut self, key: SectionKey) {
@@ -824,14 +834,8 @@ impl App {
     }
 
     fn normal_key(&mut self, key: KeyEvent) -> Option<Command> {
-        let view = self.view;
         let action = keymap::action(key);
-        let command = self.normal_key_command(action);
-        // Older completed tasks are loaded for the view (one project, or all of them).
-        if command.is_none() && self.view != view && self.done == Done::All {
-            return Some(Command::Reload);
-        }
-        match command {
+        match self.normal_key_command(action) {
             None if action.is_some_and(Action::moves) => self.load_more_near_the_end(),
             command => command,
         }
@@ -965,20 +969,27 @@ impl App {
             Action::PageUp => self.move_selection(-10, len),
             Action::Top => self.selected = 0,
             Action::Bottom => self.move_selection(isize::MAX / 2, len),
-            Action::NextView => self.switch_view(1),
-            Action::PrevView => self.switch_view(-1),
-            Action::ViewToday => self.set_view(View::Today),
-            Action::ViewUpcoming => self.set_view(View::Upcoming),
-            Action::ViewAll => self.set_view(View::All),
-            Action::ViewInbox => {
-                if let Some(inbox) = self.inbox() {
-                    self.set_view(View::Project(inbox));
-                }
-            }
-            Action::ViewHome => {
-                if let Some(home) = self.home_project {
-                    self.set_view(View::Project(home));
-                }
+            Action::NextView
+            | Action::PrevView
+            | Action::ViewToday
+            | Action::ViewUpcoming
+            | Action::ViewAll
+            | Action::ViewInbox
+            | Action::ViewHome => {
+                let changed = match action {
+                    Action::NextView => self.switch_view(1),
+                    Action::PrevView => self.switch_view(-1),
+                    Action::ViewToday => self.set_view(View::Today),
+                    Action::ViewUpcoming => self.set_view(View::Upcoming),
+                    Action::ViewAll => self.set_view(View::All),
+                    Action::ViewInbox => self
+                        .inbox()
+                        .is_some_and(|inbox| self.set_view(View::Project(inbox))),
+                    _ => self
+                        .home_project
+                        .is_some_and(|home| self.set_view(View::Project(home))),
+                };
+                return self.view_changed(changed);
             }
             Action::Open | Action::ToggleDone => match (row, task) {
                 (Some(Row::Section { key: section, .. }), _) => self.toggle_section(section),
@@ -1037,9 +1048,11 @@ impl App {
                     };
                 }
             }
+            // Only "all" needs the server: the other ways filter the loaded tasks.
             Action::CycleDone => {
-                self.cycle_done();
-                return Some(Command::Reload);
+                if self.cycle_done() && self.done == Done::All {
+                    return Some(Command::Reload);
+                }
             }
             Action::Search => {
                 self.mode = Mode::Input(Input::new(InputKind::Search, &self.filter));
