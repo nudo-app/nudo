@@ -18,7 +18,8 @@ services:
       NUDO_BACKUP_KEEP: ${NUDO_BACKUP_KEEP:-10}
       NUDO_BACKUP_DAYS: ${NUDO_BACKUP_DAYS:-30}
       NUDO_BACKUP_DELAY: ${NUDO_BACKUP_DELAY:-300}
-    # The container user must be able to write the backup folder on the host. See .env.example.
+    # The container user must be able to write the backup folder on the host; a new data
+    # volume accepts any user. See .env.example.
     user: "${NUDO_USER:-10001:10001}"
     volumes:
       - nudo-data:/data

@@ -15,10 +15,11 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     cargo build --release --locked -p nudod \
  && cp target/release/nudod /usr/local/bin/nudod
 # The final image has no shell, so its folders are prepared here. SQLite needs a
-# writable /tmp for VACUUM INTO.
+# writable /tmp for VACUUM INTO. /data is world-writable with the sticky bit, like
+# /tmp, so any NUDO_USER can create the database in a fresh volume.
 RUN mkdir -p /rootfs/data /rootfs/backups /rootfs/tmp \
  && chown 10001:10001 /rootfs/data /rootfs/backups \
- && chmod 1777 /rootfs/tmp
+ && chmod 1777 /rootfs/data /rootfs/tmp
 
 FROM scratch
 COPY --from=build /rootfs /
