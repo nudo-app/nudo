@@ -304,10 +304,10 @@ fn selection_bg(light: bool) -> Color {
     let truecolor = *TRUECOLOR
         .get_or_init(|| std::env::var("COLORTERM").is_ok_and(|v| v == "truecolor" || v == "24bit"));
     match (light, truecolor) {
-        (false, true) => Color::Rgb(40, 44, 60),
-        (false, false) => Color::Indexed(236),
-        (true, true) => Color::Rgb(222, 226, 240),
-        (true, false) => Color::Indexed(254),
+        (false, true) => Color::Rgb(58, 64, 92),
+        (false, false) => Color::Indexed(238),
+        (true, true) => Color::Rgb(204, 212, 238),
+        (true, false) => Color::Indexed(252),
     }
 }
 
@@ -318,6 +318,15 @@ fn selected_fg(light: bool) -> Color {
         Color::Indexed(62)
     } else {
         Color::Indexed(105)
+    }
+}
+
+/// Title of the selected completed task: still faded, but readable on the selection.
+fn selected_done_fg(light: bool) -> Color {
+    if light {
+        Color::Indexed(242)
+    } else {
+        Color::Indexed(248)
     }
 }
 
@@ -373,9 +382,15 @@ fn row_text<'a>(
             };
             let indent = "   ".repeat(1 + *depth as usize);
             let (check, title_style) = if task.is_completed() {
+                // Dark gray all but vanishes on the selected row's background.
+                let faded = if selected {
+                    Style::new().fg(selected_done_fg(app.light))
+                } else {
+                    DIM
+                };
                 (
                     Span::styled("✓ ", Style::new().fg(Color::Green)),
-                    DIM.add_modifier(Modifier::CROSSED_OUT),
+                    faded.add_modifier(Modifier::CROSSED_OUT),
                 )
             } else {
                 // The selected open task stands out in color, beyond the row's background.
