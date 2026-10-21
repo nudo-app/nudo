@@ -6,6 +6,7 @@ mod markdown;
 mod state;
 mod ui;
 
+use std::net::Ipv4Addr;
 use std::process::Command as Process;
 use std::time::{Duration, Instant};
 
@@ -393,18 +394,32 @@ fn edit_notes(
     Ok(Some("Notes saved".into()))
 }
 
-/// Short name for the header: `host:7878`, or `local`.
+/// Short name for the header: `host:7878`, or `local`. IPv4 and bracketed
+/// IPv6 hosts are shown whole; only DNS names are cut to their first label.
 fn server_label(server: &str) -> String {
     let rest = server.split_once("://").map_or(server, |(_, r)| r);
     let authority = rest.split('/').next().unwrap_or(rest);
-    let (host, port) = match authority.rsplit_once(':') {
-        Some((h, p)) if !h.ends_with(']') || h.starts_with('[') => (h, Some(p)),
-        _ => (authority, None),
+    let authority = authority.rsplit_once('@').map_or(authority, |(_, a)| a);
+    let (host, port) = if authority.starts_with('[') {
+        match authority.split_once(']') {
+            Some((h, p)) => (&authority[..=h.len()], p.strip_prefix(':')),
+            None => (authority, None),
+        }
+    } else {
+        match authority.rsplit_once(':') {
+            Some((h, p)) => (h, Some(p)),
+            None => (authority, None),
+        }
     };
+    let port = port.filter(|p| !p.is_empty());
     if matches!(host, "127.0.0.1" | "localhost" | "[::1]") {
         return "local".into();
     }
-    let short = host.split('.').next().unwrap_or(host);
+    let short = if host.starts_with('[') || host.parse::<Ipv4Addr>().is_ok() {
+        host
+    } else {
+        host.split('.').next().unwrap_or(host)
+    };
     match port {
         Some(p) => format!("{short}:{p}"),
         None => short.to_string(),
