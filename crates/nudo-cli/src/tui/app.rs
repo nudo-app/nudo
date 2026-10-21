@@ -4,6 +4,7 @@
 use std::cell::Cell;
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
+use std::time::Instant;
 
 use chrono::{Days, Local, NaiveDate};
 use nudo_core::model::{ProjectKind, ProjectSummary, Task, TaskCount};
@@ -225,6 +226,8 @@ pub struct App {
     pub detail: bool,
     /// Show the sidebar when the terminal is wide enough for it.
     pub sidebar: bool,
+    /// Since when the sidebar logo is being drawn, stroke by stroke.
+    pub logo_since: Option<Instant>,
     /// First visible line of the open task; drawing caps it at the last screenful.
     pub detail_scroll: Cell<usize>,
     pub mode: Mode,
@@ -255,6 +258,7 @@ impl App {
             input_offset: Cell::new(0),
             detail: false,
             sidebar: true,
+            logo_since: None,
             detail_scroll: Cell::new(0),
             mode: Mode::Normal,
             status: None,

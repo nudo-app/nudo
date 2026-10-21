@@ -85,10 +85,25 @@ fn event_loop(
     let mut message: Option<((String, bool), Instant)> = None;
     // Saved as soon as it changes, so it survives the UI being killed.
     let mut sidebar = app.sidebar;
+    // The logo draws itself whenever the sidebar comes into view, on start included.
+    let mut sidebar_shown = false;
+    let mut animating = false;
     while !app.quit {
         if app.sidebar != sidebar {
             sidebar = app.sidebar;
             state::save(&state::State { sidebar });
+        }
+        let width = terminal.size().map_err(|e| e.to_string())?.width;
+        let shown = app.sidebar && width >= ui::SIDEBAR_MIN_WIDTH;
+        if shown && !sidebar_shown {
+            app.logo_since = Some(Instant::now());
+        }
+        sidebar_shown = shown;
+        // One more frame after the last one leaves the logo at rest.
+        let was_animating = animating;
+        animating = ui::logo_animating(app);
+        if animating || was_animating {
+            redraw = true;
         }
         let today = Local::now().date_naive();
         if today != app.today {
@@ -115,7 +130,11 @@ fn event_loop(
         // Every pending event before the next frame: a mouse wheel with inertia sends
         // arrow keys faster than a frame per key could keep up with.
         // Batches still end every 50 ms, so the list keeps moving while the keys come.
-        let mut wait = Duration::from_millis(200);
+        let mut wait = if animating {
+            ui::LOGO_STEP
+        } else {
+            Duration::from_millis(200)
+        };
         let mut batch = None;
         while !app.quit
             && batch.is_none_or(|start: Instant| start.elapsed() < FRAME_BUDGET)

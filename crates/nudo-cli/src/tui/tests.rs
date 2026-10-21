@@ -861,3 +861,14 @@ fn long_prompts_shorten_when_narrow() {
     let footer = render(&f.app, 40, 10).lines().last().unwrap().to_string();
     assert!(footer.starts_with(" Due: "), "{footer:?}");
 }
+
+#[test]
+fn logo_draws_itself_stroke_by_stroke() {
+    let mut f = fixture();
+    f.app.logo_since = Some(std::time::Instant::now());
+    let screen = render(&f.app, 100, 16);
+    assert!(!screen.contains("╰─╯"), "{screen}");
+    assert!(screen.contains("Today"), "{screen}");
+    f.app.logo_since = std::time::Instant::now().checked_sub(std::time::Duration::from_secs(5));
+    assert!(render(&f.app, 100, 16).contains("╰─╯ └─╯ ╰─╯"));
+}

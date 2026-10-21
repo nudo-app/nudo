@@ -1,6 +1,8 @@
 //! Drawing. Wide terminals get a sidebar of views; narrow ones (e.g. a side panel in
 //! herdr or tmux) only the list.
 
+use std::time::Duration;
+
 use chrono::{Days, Local, NaiveDate};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -26,6 +28,24 @@ const LOGO: [&str; 3] = [
     "│ │ │ │ │ │ │ │",
     "╵ ╵ ╰─╯ └─╯ ╰─╯",
 ];
+
+/// Pen path through each letter of the logo, as (row, column) in drawing order.
+#[rustfmt::skip]
+const LOGO_STROKES: [&[(usize, usize)]; 4] = [
+    &[(2, 0), (1, 0), (0, 0), (0, 1), (0, 2), (1, 2), (2, 2)],
+    &[(0, 4), (1, 4), (2, 4), (2, 5), (2, 6), (1, 6), (0, 6)],
+    &[(0, 8), (1, 8), (2, 8), (2, 9), (2, 10), (1, 10), (0, 10), (0, 9)],
+    &[(0, 13), (0, 12), (1, 12), (2, 12), (2, 13), (2, 14), (1, 14), (0, 14)],
+];
+/// Time the pen takes per cell; it waits a few steps before the first one and lifts for
+/// a few between letters.
+pub const LOGO_STEP: Duration = Duration::from_millis(30);
+const LOGO_DELAY: u32 = 8;
+const LOGO_PAUSE: u32 = 3;
+/// Glow of the pen and of the cells it just drew, brightest first, from the 256-color
+/// palette; past it they settle in the accent. Light backgrounds get deep blues.
+const GLOW_DARK: [u8; 5] = [231, 195, 159, 123, 87];
+const GLOW_LIGHT: [u8; 5] = [17, 19, 21, 27, 33];
 
 const ACCENT: Color = Color::Cyan;
 const DIM: Style = Style::new().fg(Color::DarkGray);
@@ -113,12 +133,7 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect) {
     let mut lines = vec![Line::raw("")];
     let view_lines = views.len() + usize::from(views.len() > 3);
     if inner.height as usize >= 1 + LOGO.len() + 1 + view_lines {
-        for row in LOGO {
-            lines.push(Line::styled(
-                format!("  {row}"),
-                Style::new().bold().fg(ACCENT),
-            ));
-        }
+        lines.extend(logo_lines(app));
         lines.push(Line::raw(""));
     }
     for (i, view) in views.into_iter().enumerate() {
@@ -154,6 +169,64 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect) {
         ]));
     }
     frame.render_widget(Paragraph::new(lines), inner);
+}
+
+/// Steps of the pen at which each cell of the logo is drawn.
+fn logo_schedule() -> impl Iterator<Item = (u32, (usize, usize))> {
+    let mut step = LOGO_DELAY;
+    LOGO_STROKES.into_iter().flat_map(move |letter| {
+        let start = step;
+        step += letter.len() as u32 + LOGO_PAUSE;
+        (start..).zip(letter.iter().copied())
+    })
+}
+
+/// Steps from the first cell until the last one has stopped glowing.
+fn logo_steps() -> u32 {
+    logo_schedule().last().map_or(0, |(at, _)| at) + GLOW_DARK.len() as u32 + 1
+}
+
+/// Step of the pen while the logo is being drawn.
+fn logo_step(app: &App) -> Option<u32> {
+    let step = app.logo_since?.elapsed().as_millis() / LOGO_STEP.as_millis();
+    u32::try_from(step).ok().filter(|&s| s < logo_steps())
+}
+
+/// Whether the logo still needs frames to finish drawing itself.
+pub fn logo_animating(app: &App) -> bool {
+    logo_step(app).is_some()
+}
+
+/// The logo, or as much of it as the pen has drawn, the newest cells glowing.
+fn logo_lines(app: &App) -> Vec<Line<'static>> {
+    let accent = Style::new().bold().fg(ACCENT);
+    let grid: Vec<Vec<char>> = LOGO.iter().map(|row| row.chars().collect()).collect();
+    let Some(step) = logo_step(app) else {
+        return LOGO
+            .iter()
+            .map(|row| Line::styled(format!("  {row}"), accent))
+            .collect();
+    };
+    let glow = if app.light { GLOW_LIGHT } else { GLOW_DARK };
+    let mut styles: Vec<Vec<Option<Style>>> =
+        grid.iter().map(|row| vec![None; row.len()]).collect();
+    for (at, (row, col)) in logo_schedule().take_while(|&(at, _)| at <= step) {
+        styles[row][col] = Some(match glow.get((step - at) as usize) {
+            Some(&color) => Style::new().bold().fg(Color::Indexed(color)),
+            None => accent,
+        });
+    }
+    grid.iter()
+        .zip(styles)
+        .map(|(row, styles)| {
+            let mut spans = vec![Span::raw("  ")];
+            spans.extend(row.iter().zip(styles).map(|(c, style)| match style {
+                Some(style) => Span::styled(c.to_string(), style),
+                None => Span::raw(" "),
+            }));
+            Line::from(spans)
+        })
+        .collect()
 }
 
 fn draw_list(frame: &mut Frame, app: &App, area: Rect) {
