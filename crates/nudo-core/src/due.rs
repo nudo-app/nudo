@@ -1,6 +1,9 @@
-//! Hand-written due dates: `today`, `mañana`, `viernes`, `+3d`, `2026-10-20`…
+//! Hand-written dates: due dates (`today`, `mañana`, `viernes`, `+3d`, `2026-10-20`…)
+//! and completion times (`yesterday`, `2026-10-18 21:30`, RFC 3339…).
 
-use chrono::{Datelike, Days, NaiveDate, Weekday};
+use chrono::{
+    DateTime, Datelike, Days, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc, Weekday,
+};
 
 use crate::{Error, Result};
 
@@ -51,6 +54,48 @@ pub fn parse_due(input: &str, today: NaiveDate) -> Result<NaiveDate> {
     }
 
     Err(invalid())
+}
+
+/// Parses when a task was completed, in the time zone of `now`.
+///
+/// Accepts RFC 3339 (`2026-10-18T21:30:00Z`), a local date and time (`2026-10-18 21:30`),
+/// or a day: `today`/`hoy`, `yesterday`/`ayer` or `2026-10-18`. A past day means noon of
+/// that day; today means `now`. Future times are rejected by the server, not here.
+pub fn parse_done_at<Tz: TimeZone>(input: &str, now: &DateTime<Tz>) -> Result<DateTime<Utc>> {
+    let s = normalize(input);
+    let invalid = || Error::Invalid(format!("unrecognized time: '{}'", input.trim()));
+
+    if let Ok(at) = DateTime::parse_from_rfc3339(input.trim()) {
+        return Ok(at.with_timezone(&Utc));
+    }
+    let tz = now.timezone();
+    let local = |naive: NaiveDateTime| {
+        tz.from_local_datetime(&naive)
+            .earliest()
+            .map(|at| at.with_timezone(&Utc))
+            .ok_or_else(invalid)
+    };
+    for format in [
+        "%Y-%m-%d %H:%M",
+        "%Y-%m-%dt%H:%M",
+        "%Y-%m-%d %H:%M:%S",
+        "%Y-%m-%dt%H:%M:%S",
+    ] {
+        if let Ok(naive) = NaiveDateTime::parse_from_str(&s, format) {
+            return local(naive);
+        }
+    }
+
+    let today = now.date_naive();
+    let day = match s.as_str() {
+        "hoy" | "today" => today,
+        "ayer" | "yesterday" => today.checked_sub_days(Days::new(1)).ok_or_else(invalid)?,
+        _ => NaiveDate::parse_from_str(&s, "%Y-%m-%d").map_err(|_| invalid())?,
+    };
+    if day == today {
+        return Ok(now.with_timezone(&Utc));
+    }
+    local(day.and_time(NaiveTime::from_hms_opt(12, 0, 0).unwrap()))
 }
 
 fn normalize(input: &str) -> String {
@@ -129,6 +174,28 @@ mod tests {
         assert_eq!(parse_due("+3", today).unwrap(), d("2026-10-22"));
         assert_eq!(parse_due("+2w", today).unwrap(), d("2026-11-02"));
         assert_eq!(parse_due("+1s", today).unwrap(), d("2026-10-26"));
+    }
+
+    fn at(s: &str) -> DateTime<Utc> {
+        DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&Utc)
+    }
+
+    #[test]
+    fn completion_times() {
+        let madrid = chrono::FixedOffset::east_opt(2 * 3600).unwrap();
+        let now = madrid.with_ymd_and_hms(2026, 10, 19, 9, 15, 0).unwrap();
+        let done = |s: &str| parse_done_at(s, &now).unwrap();
+        assert_eq!(done("2026-10-18T21:30:00Z"), at("2026-10-18T21:30:00Z"));
+        assert_eq!(done("2026-10-18 21:30"), at("2026-10-18T19:30:00Z"));
+        assert_eq!(done("2026-10-18T21:30:05"), at("2026-10-18T19:30:05Z"));
+        assert_eq!(done("2026-10-01"), at("2026-10-01T10:00:00Z"));
+        assert_eq!(done("Ayer"), at("2026-10-18T10:00:00Z"));
+        assert_eq!(done("yesterday"), at("2026-10-18T10:00:00Z"));
+        assert_eq!(done("hoy"), at("2026-10-19T07:15:00Z"));
+        assert_eq!(done("2026-10-19"), at("2026-10-19T07:15:00Z"));
+        for bad in ["", "mañana", "+3d", "viernes", "2026-10-18 25:00"] {
+            assert!(parse_done_at(bad, &now).is_err(), "should fail: {bad:?}");
+        }
     }
 
     #[test]

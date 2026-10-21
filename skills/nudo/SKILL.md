@@ -25,7 +25,7 @@ nudo keeps the user's tasks anchored to a project: a git repo (any subdirectory 
 nudo add "Title" --json [--due <date>] [--notes "…"] [--parent <id>] [--inbox]
 nudo ls --json [--all] [--today | --overdue | --upcoming | --no-date] [--done]
 nudo show <id> --json                 # task + subtasks
-nudo done <id>... --json              # undo <id>... reopens
+nudo done <id>... --json [--at <when>] # undo <id>... reopens; --at: yesterday, 2026-10-18, "2026-10-18 21:30", RFC 3339
 nudo edit <id> --json [--title "…"] [--due <date> | --no-due] [--notes "…"]
 nudo rm <id>... --json                # soft delete (subtasks too); returns the deleted tasks
 nudo search <words> --json            # every project

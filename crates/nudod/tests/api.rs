@@ -129,6 +129,17 @@ async fn task_lifecycle_with_short_ids() {
     let (_, undone) = call(&app, "POST", &format!("/tasks/{short}/uncomplete"), None).await;
     assert!(undone["completed_at"].is_null());
 
+    let complete = format!("/tasks/{short}/complete");
+    let at = json!({ "completed_at": "2026-10-18T21:30:00Z" });
+    let (status, done) = call(&app, "POST", &complete, Some(at)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(done["completed_at"], "2026-10-18T21:30:00Z");
+    let future = json!({ "completed_at": "2999-01-01T00:00:00Z" });
+    let (status, err) = call(&app, "POST", &complete, Some(future)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(err["code"], "invalid");
+    call(&app, "POST", &format!("/tasks/{short}/uncomplete"), None).await;
+
     let (_, edited) = call(
         &app,
         "PATCH",

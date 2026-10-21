@@ -379,6 +379,22 @@ impl Store {
         self.task(id)
     }
 
+    /// Marks a task as done at a given time in the past, replacing any earlier completion time.
+    pub fn complete_task_at(&mut self, id: Uuid, at: DateTime<Utc>) -> Result<Task> {
+        self.live_task(id)?;
+        let now = Utc::now();
+        if at > now {
+            return Err(Error::Invalid(
+                "completion time cannot be in the future".into(),
+            ));
+        }
+        self.conn.execute(
+            "UPDATE tasks SET completed_at = ?2, updated_at = ?3 WHERE id = ?1",
+            params![id.to_string(), at, now],
+        )?;
+        self.task(id)
+    }
+
     pub fn uncomplete_task(&mut self, id: Uuid) -> Result<Task> {
         self.live_task(id)?;
         self.conn.execute(

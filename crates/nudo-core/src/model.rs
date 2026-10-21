@@ -107,6 +107,13 @@ pub struct TaskPatch {
     pub due_date: Option<Option<NaiveDate>>,
 }
 
+/// Body of a completion. Without `completed_at`, the task is completed now.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Completion {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completed_at: Option<DateTime<Utc>>,
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum StatusFilter {

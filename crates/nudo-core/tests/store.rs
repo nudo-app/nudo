@@ -312,6 +312,33 @@ fn complete_and_uncomplete() {
 }
 
 #[test]
+fn complete_at_a_past_time() {
+    let (mut store, project) = store_with_project();
+    let id = add(&mut store, &project, "task", None);
+    let at = "2026-10-18T21:30:00Z"
+        .parse::<chrono::DateTime<Utc>>()
+        .unwrap();
+
+    assert_eq!(
+        store.complete_task_at(id, at).unwrap().completed_at,
+        Some(at)
+    );
+    // An explicit time replaces an earlier completion.
+    let earlier = at - TimeDelta::days(3);
+    assert_eq!(
+        store.complete_task_at(id, earlier).unwrap().completed_at,
+        Some(earlier)
+    );
+
+    let future = Utc::now() + TimeDelta::hours(1);
+    assert!(matches!(
+        store.complete_task_at(id, future),
+        Err(Error::Invalid(_))
+    ));
+    assert_eq!(store.task(id).unwrap().completed_at, Some(earlier));
+}
+
+#[test]
 fn completed_since_leaves_out_older_completions() {
     let (mut store, project) = store_with_project();
     add(&mut store, &project, "open", None);

@@ -135,6 +135,7 @@ nudo add "Pin the base image" --parent ca7389    # subtask (IDs are the last 6 c
 nudo ls                                          # open tasks of this project
 nudo ls --all --today                            # every project; also --overdue, --upcoming, --no-date, --done
 nudo done ca7389                                 # also: undo, rm, show
+nudo done ca7389 --at yesterday                  # done at a past time
 nudo edit ca7389 --due friday --notes "…"        # --title, --due, --no-due, --notes
 nudo search docker                               # every project
 nudo projects

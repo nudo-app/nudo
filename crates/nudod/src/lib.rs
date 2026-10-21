@@ -17,7 +17,8 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use nudo_core::model::{
-    InitOutcome, NewTask, Project, ProjectSummary, Task, TaskCount, TaskFilter, TaskPatch,
+    Completion, InitOutcome, NewTask, Project, ProjectSummary, Task, TaskCount, TaskFilter,
+    TaskPatch,
 };
 use nudo_core::project::ProjectIdentity;
 use nudo_core::{Error, Store};
@@ -325,14 +326,20 @@ async fn update_task(
     Ok(Json(task))
 }
 
+/// The body is optional: without one, or without `completed_at`, the task is completed now.
 async fn complete_task(
     State(state): State<AppState>,
     Path(reference): Path<String>,
+    body: Option<Json<Completion>>,
 ) -> ApiResult<Json<Task>> {
+    let at = body.and_then(|Json(c)| c.completed_at);
     let task = {
         let mut store = state.store();
         let id = task_id(&store, &reference)?;
-        store.complete_task(id)?
+        match at {
+            Some(at) => store.complete_task_at(id, at)?,
+            None => store.complete_task(id)?,
+        }
     };
     state.emit(Event::TaskUpdated { task: task.clone() });
     Ok(Json(task))

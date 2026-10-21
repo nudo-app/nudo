@@ -14,7 +14,7 @@ use std::process::ExitCode;
 use chrono::{Local, NaiveDate, Utc};
 use clap::{ArgGroup, Args, Parser, Subcommand};
 use nudo_core::model::{
-    InitOutcome, NewTask, Project, ProjectKind, ProjectSummary, Task, TaskPatch,
+    Completion, InitOutcome, NewTask, Project, ProjectKind, ProjectSummary, Task, TaskPatch,
 };
 use nudo_core::project::{self, ProjectIdentity};
 use serde::Serialize;
@@ -75,6 +75,9 @@ enum Command {
     Done {
         #[arg(required = true)]
         ids: Vec<String>,
+        /// When it was done: yesterday, 2026-10-18, "2026-10-18 21:30", RFC 3339… (default: now).
+        #[arg(long, value_name = "WHEN")]
+        at: Option<String>,
     },
     /// Mark tasks as not done.
     Undo {
@@ -283,8 +286,8 @@ fn run(cli: Cli) -> Result<()> {
         }) => ctx.add(title.join(" "), due, notes, parent, inbox),
         Some(Command::Ls(args)) => ctx.ls(&args),
         Some(Command::Show { id }) => ctx.show(&id),
-        Some(Command::Done { ids }) => ctx.toggle(&ids, "complete"),
-        Some(Command::Undo { ids }) => ctx.toggle(&ids, "uncomplete"),
+        Some(Command::Done { ids, at }) => ctx.complete(&ids, at),
+        Some(Command::Undo { ids }) => ctx.toggle(&ids, "uncomplete", None),
         Some(Command::Edit {
             id,
             title,
@@ -623,11 +626,28 @@ impl Ctx {
         Ok(())
     }
 
-    /// `action` is `complete` or `uncomplete`.
-    fn toggle(&self, ids: &[String], action: &str) -> Result<()> {
+    fn complete(&self, ids: &[String], at: Option<String>) -> Result<()> {
+        let completed_at = at
+            .map(|at| nudo_core::due::parse_done_at(&at, &Local::now()))
+            .transpose()?;
+        self.toggle(
+            ids,
+            "complete",
+            completed_at.map(|at| Completion {
+                completed_at: Some(at),
+            }),
+        )
+    }
+
+    /// `action` is `complete` or `uncomplete`; `body` is sent only when given.
+    fn toggle(&self, ids: &[String], action: &str, body: Option<Completion>) -> Result<()> {
         let mut tasks = Vec::new();
         for id in ids {
-            let task: Task = self.client.post_empty(&format!("/tasks/{id}/{action}"))?;
+            let path = format!("/tasks/{id}/{action}");
+            let task: Task = match &body {
+                Some(body) => self.client.post(&path, body)?,
+                None => self.client.post_empty(&path)?,
+            };
             if !self.json {
                 println!("{}", output::task_line(&task, self.today, 0, &self.style));
             }
