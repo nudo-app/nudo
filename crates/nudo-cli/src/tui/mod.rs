@@ -214,8 +214,10 @@ fn load(client: &Client, app: &mut App) -> Result<()> {
     Ok(())
 }
 
-/// Carries out a command and reloads; failures end up in the footer.
+/// Carries out a command, reloads once and selects what it added; failures
+/// end up in the footer.
 fn execute(terminal: &mut DefaultTerminal, client: &Client, app: &mut App, command: Command) {
+    let mut select = None;
     let result = match command {
         Command::Reload => Ok(None),
         Command::SetDone(id, done) => {
@@ -235,7 +237,10 @@ fn execute(terminal: &mut DefaultTerminal, client: &Client, app: &mut App, comma
             parent,
             title,
             due_today,
-        } => add(client, app, project, parent, title, due_today),
+        } => add(client, app, project, parent, title, due_today).map(|task| {
+            select = Some(task.id);
+            Some(format!("Added {}", task.short_id()))
+        }),
         Command::SetTitle(id, title) => patch(
             client,
             id,
@@ -268,8 +273,13 @@ fn execute(terminal: &mut DefaultTerminal, client: &Client, app: &mut App, comma
             if let Some(message) = message {
                 app.status = Some((message, false));
             }
-            if let Err(e) = load(client, app) {
-                app.status = Some((e.to_string(), true));
+            match load(client, app) {
+                Ok(()) => {
+                    if let Some(id) = select {
+                        app.select_task(id);
+                    }
+                }
+                Err(e) => app.status = Some((e.to_string(), true)),
             }
         }
         Err(e) => app.status = Some((e.to_string(), true)),
@@ -278,12 +288,12 @@ fn execute(terminal: &mut DefaultTerminal, client: &Client, app: &mut App, comma
 
 fn add(
     client: &Client,
-    app: &mut App,
+    app: &App,
     project: Option<Uuid>,
     parent: Option<Uuid>,
     title: String,
     due_today: bool,
-) -> Result<Option<String>> {
+) -> Result<Task> {
     let project_id = match project.or(app.inbox()) {
         Some(id) => id,
         None => {
@@ -291,7 +301,7 @@ fn add(
             inbox.id
         }
     };
-    let task: Task = client.post(
+    client.post(
         "/tasks",
         &NewTask {
             project_id,
@@ -300,10 +310,7 @@ fn add(
             notes_md: String::new(),
             due_date: due_today.then_some(app.today),
         },
-    )?;
-    load(client, app)?;
-    app.select_task(task.id);
-    Ok(Some(format!("Added {}", task.short_id())))
+    )
 }
 
 fn patch(client: &Client, id: Uuid, patch: TaskPatch) -> Result<Task> {
