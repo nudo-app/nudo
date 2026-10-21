@@ -451,10 +451,12 @@ impl Store {
     }
 }
 
+/// Skips no-op updates so that resolving a known project doesn't count as a change for backups.
 fn upsert_path(conn: &Connection, machine: &str, path: &str, project_id: Uuid) -> Result<()> {
     conn.execute(
         "INSERT INTO project_paths (machine, path, project_id) VALUES (?1, ?2, ?3)
-         ON CONFLICT (machine, path) DO UPDATE SET project_id = excluded.project_id",
+         ON CONFLICT (machine, path) DO UPDATE SET project_id = excluded.project_id
+         WHERE project_paths.project_id IS NOT excluded.project_id",
         params![machine, path, project_id.to_string()],
     )?;
     Ok(())

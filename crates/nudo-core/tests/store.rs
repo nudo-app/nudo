@@ -96,6 +96,17 @@ fn moved_repo_without_remote_keeps_its_project_once_linked() {
 }
 
 #[test]
+fn linking_a_path_to_another_project_repoints_it() {
+    let mut store = Store::open_in_memory().unwrap();
+    store.init_project(&dir("/src/a"), MACHINE).unwrap();
+    let b = store.init_project(&dir("/src/b"), MACHINE).unwrap().project;
+
+    store.link_path(b.id, MACHINE, "/src/a").unwrap();
+    let resolved = store.resolve_project(&dir("/src/a/sub"), MACHINE).unwrap();
+    assert_eq!(resolved.id, b.id);
+}
+
+#[test]
 fn directory_that_gains_a_remote_keeps_its_project() {
     let mut store = Store::open_in_memory().unwrap();
     let before = store

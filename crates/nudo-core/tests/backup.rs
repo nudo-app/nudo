@@ -109,6 +109,23 @@ fn change_counter_moves_only_on_writes() {
 }
 
 #[test]
+fn resolving_a_known_project_is_not_a_change() {
+    let tmp = TempDir::new().unwrap();
+    let mut store = store_with_tasks(tmp.path(), 0);
+    let identity = ProjectIdentity {
+        key: "example.com/me/foo".into(),
+        name: "foo".into(),
+        kind: ProjectKind::Git,
+        root: PathBuf::from("/src/foo"),
+    };
+    let before = store.change_counter();
+
+    let project = store.resolve_project(&identity, "laptop").unwrap();
+    store.link_path(project.id, "laptop", "/src/foo").unwrap();
+    assert_eq!(store.change_counter(), before);
+}
+
+#[test]
 fn list_ignores_other_files_and_sorts_newest_first() {
     let tmp = TempDir::new().unwrap();
     fake_snapshot(tmp.path(), "2026-10-18T10:00:00Z");

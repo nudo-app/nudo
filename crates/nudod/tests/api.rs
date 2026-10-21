@@ -365,6 +365,21 @@ async fn backup_on_demand_and_status() {
 }
 
 #[tokio::test]
+async fn resolve_does_not_make_backups_pending() {
+    let tmp = tempfile::TempDir::new().unwrap();
+    let (_, app) = backed_up_app(tmp.path(), 60_000);
+
+    project(&app).await;
+    project(&app).await;
+    let (code, _) = call(&app, "POST", "/backup", None).await;
+    assert_eq!(code, StatusCode::OK);
+
+    project(&app).await;
+    let (_, status) = call(&app, "GET", "/backup", None).await;
+    assert_eq!(status["pending"], false);
+}
+
+#[tokio::test]
 async fn backup_disabled() {
     let app = app(None);
     let (_, status) = call(&app, "GET", "/backup", None).await;
