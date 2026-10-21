@@ -2,7 +2,7 @@
 
 mod backup;
 
-pub use backup::BackupSettings;
+pub use backup::{BackupError, BackupSettings};
 pub use nudo_core::backup::BackupStatus;
 
 use std::convert::Infallible;
@@ -158,7 +158,7 @@ pub enum ApiError {
     Core(Error),
     Unauthorized,
     Forbidden(&'static str),
-    Backup(String),
+    Backup(BackupError),
     /// A request axum could not extract (bad path, query or body).
     BadRequest(String),
 }
@@ -166,6 +166,12 @@ pub enum ApiError {
 impl From<Error> for ApiError {
     fn from(err: Error) -> Self {
         ApiError::Core(err)
+    }
+}
+
+impl From<BackupError> for ApiError {
+    fn from(err: BackupError) -> Self {
+        ApiError::Backup(err)
     }
 }
 
@@ -196,8 +202,19 @@ impl IntoResponse for ApiError {
                 "missing or invalid token".into(),
             ),
             ApiError::Forbidden(message) => (StatusCode::FORBIDDEN, "forbidden", message.into()),
-            ApiError::Backup(message) => {
-                (StatusCode::INTERNAL_SERVER_ERROR, "backup_failed", message)
+            ApiError::Backup(err @ BackupError::Disabled) => {
+                (StatusCode::BAD_REQUEST, "invalid", err.to_string())
+            }
+            ApiError::Backup(err) => {
+                // `backup_now` already logs snapshot failures.
+                if matches!(err, BackupError::Join(_)) {
+                    tracing::error!("backup: {err}");
+                }
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "backup_failed",
+                    err.to_string(),
+                )
             }
             ApiError::BadRequest(message) => (StatusCode::BAD_REQUEST, "invalid", message),
             ApiError::Core(err) => {
@@ -501,15 +518,9 @@ async fn backup_status(State(state): State<AppState>) -> Json<BackupStatus> {
 
 /// Takes a snapshot right away, whether or not there are changes.
 async fn backup_now(State(state): State<AppState>) -> ApiResult<Json<nudo_core::backup::Snapshot>> {
-    if state.backups.is_none() {
-        return Err(ApiError::Core(Error::Invalid(
-            "backups are disabled".into(),
-        )));
-    }
     let snapshot = tokio::task::spawn_blocking(move || state.backup_now())
         .await
-        .map_err(|e| ApiError::Backup(e.to_string()))?
-        .map_err(ApiError::Backup)?;
+        .map_err(|e| BackupError::Join(e.to_string()))??;
     Ok(Json(snapshot))
 }
 

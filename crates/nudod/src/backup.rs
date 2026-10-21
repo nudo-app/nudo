@@ -1,7 +1,7 @@
 //! Automatic snapshots: a while after the last change, and once more on shutdown.
 
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use chrono::Utc;
@@ -9,6 +9,20 @@ use nudo_core::backup::{self, BackupStatus, Snapshot};
 use nudo_core::config;
 
 use crate::AppState;
+
+#[derive(Debug, Clone, thiserror::Error)]
+pub enum BackupError {
+    #[error("backups are disabled")]
+    Disabled,
+    #[error("snapshot into {} failed: {source}", dir.display())]
+    Snapshot {
+        dir: PathBuf,
+        source: Arc<nudo_core::Error>,
+    },
+    /// The blocking task running the snapshot failed (holds the `JoinError` message).
+    #[error("backup task failed: {0}")]
+    Join(String),
+}
 
 #[derive(Debug, Clone)]
 pub struct BackupSettings {
@@ -35,7 +49,7 @@ pub(crate) struct Backups {
 struct State {
     /// Store change counter covered by the last snapshot.
     saved_changes: u64,
-    last_error: Option<String>,
+    last_error: Option<BackupError>,
 }
 
 impl Backups {
@@ -56,8 +70,8 @@ impl Backups {
 
 impl AppState {
     /// Takes a snapshot now and prunes old ones. Blocking: call from a blocking context.
-    pub fn backup_now(&self) -> Result<Snapshot, String> {
-        let backups = self.backups.as_ref().ok_or("backups are disabled")?;
+    pub fn backup_now(&self) -> Result<Snapshot, BackupError> {
+        let backups = self.backups.as_ref().ok_or(BackupError::Disabled)?;
         let settings = &backups.settings;
 
         let result = {
@@ -83,10 +97,13 @@ impl AppState {
                 Ok(snapshot)
             }
             Err(err) => {
-                let message = format!("snapshot into {} failed: {err}", settings.dir.display());
-                tracing::error!("backup: {message}");
-                state.last_error = Some(message.clone());
-                Err(message)
+                let err = BackupError::Snapshot {
+                    dir: settings.dir.clone(),
+                    source: Arc::new(err),
+                };
+                tracing::error!("backup: {err}");
+                state.last_error = Some(err.clone());
+                Err(err)
             }
         }
     }
@@ -108,7 +125,7 @@ impl AppState {
             count: snapshots.len(),
             latest: snapshots.into_iter().next(),
             pending: changes != state.saved_changes,
-            last_error: state.last_error.clone(),
+            last_error: state.last_error.as_ref().map(ToString::to_string),
         }
     }
 
@@ -158,7 +175,9 @@ impl AppState {
 
     async fn backup_blocking(&self) {
         let state = self.clone();
-        // Errors are logged and kept in the status; the loop just tries again later.
-        let _ = tokio::task::spawn_blocking(move || state.backup_now()).await;
+        // Snapshot errors are logged and kept in the status; the loop just tries again later.
+        if let Err(err) = tokio::task::spawn_blocking(move || state.backup_now()).await {
+            tracing::error!("backup: {}", BackupError::Join(err.to_string()));
+        }
     }
 }

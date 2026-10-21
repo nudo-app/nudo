@@ -496,8 +496,27 @@ async fn backup_disabled() {
     let app = app(None);
     let (_, status) = call(&app, "GET", "/backup", None).await;
     assert_eq!(status["enabled"], false);
-    let (code, _) = call(&app, "POST", "/backup", None).await;
+    let (code, body) = call(&app, "POST", "/backup", None).await;
     assert_eq!(code, StatusCode::BAD_REQUEST);
+    assert_eq!(body["code"], "invalid");
+    assert_eq!(body["error"], "backups are disabled");
+}
+
+#[tokio::test]
+async fn backup_failure_is_reported() {
+    let tmp = tempfile::TempDir::new().unwrap();
+    let file = tmp.path().join("not-a-dir");
+    std::fs::write(&file, "").unwrap();
+    let (_, app) = backed_up_app(&file, 60_000);
+
+    let (code, body) = call(&app, "POST", "/backup", None).await;
+    assert_eq!(code, StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(body["code"], "backup_failed");
+    let message = body["error"].as_str().unwrap();
+    assert!(message.starts_with("snapshot into"), "{message}");
+
+    let (_, status) = call(&app, "GET", "/backup", None).await;
+    assert_eq!(status["last_error"], message);
 }
 
 #[tokio::test]
