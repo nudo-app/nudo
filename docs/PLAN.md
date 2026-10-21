@@ -51,7 +51,7 @@ tasks(id, project_id, parent_id NULL, title, notes_md, due_date NULL,
 ## 5. Arquitectura (Rust de punta a punta)
 Un *workspace* Cargo con un núcleo común:
 - `nudo-core`: modelo, migraciones (`rusqlite` + `refinery`) y lógica de negocio.
-- `nudod` (servidor): API REST/JSON con `axum` sobre SQLite en WAL. Escucha **solo en la IP de Tailscale**; la autenticación la da Tailscale (whois/ACLs), con token opcional. Sirve también un endpoint SSE `/events` para que las apps se refresquen en vivo cuando un agente añade una tarea.
+- `nudod` (servidor): API REST/JSON con `axum` sobre SQLite en WAL. Por defecto escucha en `127.0.0.1:7878` (`--listen`/`NUDO_LISTEN`); con `--listen tailscale:<puerto>` escucha solo en la IP de Tailscale, y en Docker en `0.0.0.0:7878` detrás del puerto publicado. La autenticación es un token *bearer* opcional (`--token`/`NUDO_TOKEN`) que se exige en todas las rutas salvo `/health`; si escucha fuera de loopback sin token, avisa en el log. Los tokens por dispositivo y el método de login (Tailscale whois entre las opciones) están en «Decisiones (2026-10-20)». Sirve también un endpoint SSE `/events` para que las apps se refresquen en vivo cuando un agente añade una tarea.
 - `nudo` (CLI, binario único):
   - `nudo add "…" [--due hoy|mañana|2026-10-20] [--parent ID]`
   - `nudo ls [--all] [--today] [--overdue] [--json]`
@@ -75,8 +75,8 @@ Un *workspace* Cargo con un núcleo común:
 - En ambos casos, la app tiene que estar conectada a Tailscale en el móvil.
 
 ## 7. Fases
-1. `nudo-core` + `nudod` + CLI + backups (Litestream, snapshots, test de restauración) en el servidor. Skill de agente apuntando al CLI.
-2. TUI (`nudo` en la terminal): vistas Today/Overdue/proyecto/global, subtareas, notas y SSE en vivo.
+1. `nudo-core` + `nudod` + CLI + backups (copias `VACUUM INTO` al haber cambios, verificadas con `integrity_check`, en una carpeta configurable; ver «Decisiones»). Skill de agente apuntando al CLI. *(Hecho.)*
+2. TUI (`nudo` en la terminal): vistas Today/Overdue/proyecto/global, subtareas, notas y SSE en vivo. *(Hecho.)*
 3. App Tauri de escritorio (las mismas vistas) + deep link con `nudo app`.
 4. Outbox offline y pulido: atajo global, búsqueda FTS, import/export.
 5. Móvil: primero la PWA y, si se queda corta, Tauri mobile.
@@ -85,7 +85,7 @@ Un *workspace* Cargo con un núcleo común:
 - Tests de `nudo-core`: resolución de proyecto (raíz del repo, subdirectorio, worktree, sin remoto, repo movido).
 - E2E: `nudo add` desde un subdirectorio de un repo → aparece bajo el repo en el CLI y en la app (vía SSE) sin recargar.
 - Offline: cortar Tailscale, `nudo add`, reconectar → la tarea se sincroniza una sola vez.
-- Backup: borrar la DB del servidor de pruebas, restaurar con `litestream restore` y comprobar `integrity_check` y el número de filas.
+- Backup: borrar la DB del servidor de pruebas, restaurar copiando encima una de las copias de `backup.dir` y comprobar `integrity_check` y el número de filas.
 
 ## Decisiones (2026-10-19)
 - **Stack: Rust + Tauri.** La misma tecnología cubre servidor, CLI, escritorio y móvil.
