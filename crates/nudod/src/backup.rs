@@ -5,9 +5,8 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use chrono::Utc;
-use nudo_core::backup::{self, Snapshot};
+use nudo_core::backup::{self, BackupStatus, Snapshot};
 use nudo_core::config;
-use serde::Serialize;
 
 use crate::AppState;
 
@@ -37,20 +36,6 @@ struct State {
     /// Store change counter covered by the last snapshot.
     saved_changes: u64,
     last_error: Option<String>,
-}
-
-#[derive(Debug, Serialize)]
-pub struct BackupStatus {
-    pub enabled: bool,
-    pub dir: Option<PathBuf>,
-    pub keep: usize,
-    pub days: u32,
-    pub delay_secs: u64,
-    pub count: usize,
-    pub latest: Option<Snapshot>,
-    /// There are changes not covered by any snapshot yet.
-    pub pending: bool,
-    pub last_error: Option<String>,
 }
 
 impl Backups {
@@ -108,17 +93,7 @@ impl AppState {
 
     pub fn backup_status(&self) -> BackupStatus {
         let Some(backups) = &self.backups else {
-            return BackupStatus {
-                enabled: false,
-                dir: None,
-                keep: 0,
-                days: 0,
-                delay_secs: 0,
-                count: 0,
-                latest: None,
-                pending: false,
-                last_error: None,
-            };
+            return BackupStatus::disabled();
         };
         let settings = &backups.settings;
         let snapshots = backup::list(&settings.dir).unwrap_or_default();

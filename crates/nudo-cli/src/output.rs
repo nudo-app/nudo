@@ -1,11 +1,15 @@
-//! Human-readable rendering of tasks. `--json` bypasses all of this.
+//! Human-readable rendering of tasks and backups. `--json` bypasses all of this.
 
 use std::collections::HashMap;
 use std::io::IsTerminal;
+use std::path::Path;
 
 use chrono::{DateTime, Days, Local, NaiveDate, TimeZone, Utc};
+use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::model::Task;
 use uuid::Uuid;
+
+use crate::cloud::CloudFolder;
 
 pub struct Style {
     color: bool,
@@ -168,6 +172,90 @@ fn due_label(due: NaiveDate, today: NaiveDate, style: &Style) -> String {
     }
 }
 
+/// Result of `nudo backup`: the snapshot just taken, if any, and the backup status.
+/// `synced == Some(false)` adds advice on keeping the copies off this disk, naming the
+/// cloud `folders` found here. With `local_paths`, paths are shown with `~`.
+pub fn backup_report(
+    snapshot: Option<&Snapshot>,
+    status: &BackupStatus,
+    folders: &[CloudFolder],
+    synced: Option<bool>,
+    local_paths: bool,
+    style: &Style,
+) -> String {
+    let Some(dir) = &status.dir else {
+        return "Backups are disabled. Turn them on with `nudo config set backup.enabled true`."
+            .to_string();
+    };
+    let show = |p: &Path| {
+        if local_paths {
+            nudo_core::config::tilde(p)
+        } else {
+            p.display().to_string()
+        }
+    };
+    let mut out = Vec::new();
+    if let Some(snapshot) = snapshot {
+        out.push(format!(
+            "Saved {} ({})",
+            show(&snapshot.path),
+            human_size(snapshot.size)
+        ));
+    }
+    out.push(format!("Folder   {}", show(dir)));
+    out.push(format!(
+        "Kept     {} (the {} most recent + one a day for {} days)",
+        status.count, status.keep, status.days
+    ));
+    if let Some(latest) = &status.latest {
+        out.push(format!(
+            "Latest   {}",
+            latest
+                .taken_at
+                .with_timezone(&Local)
+                .format("%Y-%m-%d %H:%M")
+        ));
+    }
+    if let Some(error) = &status.last_error {
+        out.push(style.bold(&format!("Last error: {error}")));
+    }
+
+    if synced == Some(false) {
+        out.push(String::new());
+        if folders.is_empty() {
+            out.push("These copies are only on this disk. To keep them elsewhere, point".into());
+            out.push("backup.dir at a folder that is synced or backed up:".into());
+            out.push("  nudo config set backup.dir <folder>".into());
+        } else {
+            out.push(
+                "These copies are only on this disk. Folders synced to the cloud here:".into(),
+            );
+            let width = folders
+                .iter()
+                .map(|f| show(&f.path).chars().count())
+                .max()
+                .unwrap_or(0);
+            for f in folders {
+                out.push(format!(
+                    "  {:<width$}  {}",
+                    show(&f.path),
+                    style.dim(&f.label)
+                ));
+            }
+            out.push("To use one: nudo config set backup.dir \"<folder>/nudo\"".into());
+        }
+    }
+    out.join("\n")
+}
+
+fn human_size(bytes: u64) -> String {
+    match bytes {
+        b if b < 1024 => format!("{b} B"),
+        b if b < 1024 * 1024 => format!("{} KB", b / 1024),
+        b => format!("{:.1} MB", b as f64 / (1024.0 * 1024.0)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use chrono::FixedOffset;
@@ -182,5 +270,76 @@ mod tests {
         let plus_two = FixedOffset::east_opt(2 * 3600).unwrap();
         assert_eq!(done_label(done, &plus_two), "2026-10-21 01:30");
         assert_eq!(done_label(done, &Utc), "2026-10-20 23:30");
+    }
+
+    #[test]
+    fn human_size_picks_the_unit() {
+        assert_eq!(human_size(0), "0 B");
+        assert_eq!(human_size(1023), "1023 B");
+        assert_eq!(human_size(1024), "1 KB");
+        assert_eq!(human_size(1024 * 1024 * 3 / 2), "1.5 MB");
+    }
+
+    fn plain() -> Style {
+        Style { color: false }
+    }
+
+    fn status() -> BackupStatus {
+        BackupStatus {
+            enabled: true,
+            dir: Some("/backups".into()),
+            keep: 10,
+            days: 30,
+            delay_secs: 60,
+            count: 3,
+            latest: None,
+            pending: false,
+            last_error: Some("disk full".into()),
+        }
+    }
+
+    #[test]
+    fn backup_report_shows_the_snapshot_and_status() {
+        let snapshot = Snapshot {
+            path: "/backups/nudo-1.db".into(),
+            taken_at: Utc::now(),
+            size: 2048,
+        };
+        let report = backup_report(Some(&snapshot), &status(), &[], None, false, &plain());
+        assert_eq!(
+            report,
+            "Saved /backups/nudo-1.db (2 KB)\n\
+             Folder   /backups\n\
+             Kept     3 (the 10 most recent + one a day for 30 days)\n\
+             Last error: disk full"
+        );
+    }
+
+    #[test]
+    fn backup_report_advises_only_when_not_synced() {
+        let folders = [CloudFolder {
+            path: "/home/me/Dropbox".into(),
+            label: "Dropbox".into(),
+        }];
+        let synced = backup_report(None, &status(), &folders, Some(true), false, &plain());
+        assert!(!synced.contains("only on this disk"), "{synced}");
+
+        let none = backup_report(None, &status(), &[], Some(false), false, &plain());
+        assert!(
+            none.contains("nudo config set backup.dir <folder>"),
+            "{none}"
+        );
+
+        let some = backup_report(None, &status(), &folders, Some(false), false, &plain());
+        assert!(
+            some.contains("  /home/me/Dropbox  Dropbox\nTo use one:"),
+            "{some}"
+        );
+    }
+
+    #[test]
+    fn backup_report_without_a_folder_says_backups_are_disabled() {
+        let report = backup_report(None, &BackupStatus::disabled(), &[], None, false, &plain());
+        assert!(report.starts_with("Backups are disabled."), "{report}");
     }
 }

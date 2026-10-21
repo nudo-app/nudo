@@ -1,8 +1,7 @@
 //! nudo core: data model, project identity and task logic. The SQLite store,
-//! its migrations and backups live behind the `store` feature, which only
+//! its migrations and taking backups live behind the `store` feature, which only
 //! nudod enables.
 
-#[cfg(feature = "store")]
 pub mod backup;
 pub mod config;
 pub mod due;

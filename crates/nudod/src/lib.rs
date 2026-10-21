@@ -2,7 +2,8 @@
 
 mod backup;
 
-pub use backup::{BackupSettings, BackupStatus};
+pub use backup::BackupSettings;
+pub use nudo_core::backup::BackupStatus;
 
 use std::convert::Infallible;
 use std::net::SocketAddr;

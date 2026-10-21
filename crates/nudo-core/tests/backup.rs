@@ -185,3 +185,30 @@ fn snapshot_into_an_unwritable_place_fails_cleanly() {
     let err = store.snapshot(&file.join("backups")).unwrap_err();
     assert!(matches!(err, Error::Io(_)), "{err}");
 }
+
+#[test]
+fn backup_status_round_trips_through_json() {
+    let status = backup::BackupStatus {
+        enabled: true,
+        dir: Some(PathBuf::from("/backups")),
+        keep: 10,
+        days: 30,
+        delay_secs: 60,
+        count: 3,
+        latest: Some(backup::Snapshot {
+            path: PathBuf::from("/backups/nudo-20261019T024553.123Z.db"),
+            taken_at: at("2026-10-19T02:45:53.123Z"),
+            size: 4096,
+        }),
+        pending: true,
+        last_error: Some("disk full".into()),
+    };
+    let json = serde_json::to_value(&status).unwrap();
+    // The CLI reads these names; renaming one must show up here.
+    assert_eq!(json["dir"], "/backups");
+    assert_eq!(json["count"], 3);
+    assert_eq!(json["latest"]["taken_at"], "2026-10-19T02:45:53.123Z");
+    assert_eq!(json["last_error"], "disk full");
+    let back: backup::BackupStatus = serde_json::from_value(json).unwrap();
+    assert_eq!(back, status);
+}
