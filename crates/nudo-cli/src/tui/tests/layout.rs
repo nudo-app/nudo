@@ -219,7 +219,7 @@ fn the_header_spells_out_the_connection_only_when_not_live() {
     let header = screen.lines().next().unwrap();
     assert!(header.ends_with("● host:7878"), "{screen}");
     assert!(!header.contains("live"), "{screen}");
-    f.app.live = Live::Offline;
+    f.app.live = Live::Offline(Offline::Dropped);
     let screen = render(&f.app, 60, 6);
     assert!(
         screen
@@ -229,4 +229,13 @@ fn the_header_spells_out_the_connection_only_when_not_live() {
             .ends_with("○ offline  host:7878"),
         "{screen}"
     );
+}
+
+#[test]
+fn the_header_says_why_the_connection_is_offline() {
+    let mut f = fixture();
+    f.app.live = Live::Offline(Offline::Unauthorized);
+    let screen = render(&f.app, 60, 6);
+    let header = screen.lines().next().unwrap();
+    assert!(header.ends_with("○ unauthorized  host:7878"), "{screen}");
 }

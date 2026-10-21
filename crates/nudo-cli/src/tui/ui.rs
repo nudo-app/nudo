@@ -111,11 +111,12 @@ fn header_lines(app: &App, width: u16) -> Vec<Line<'static>> {
     if app.done != Done::Recent {
         left.push(Span::styled(format!("  done: {}", app.done.label()), DIM));
     }
-    // Connected is the usual state, so the dot alone says it; the others are spelled out.
+    // Connected is the usual state, so the dot alone says it; the others are spelled out,
+    // offline with its reason.
     let (status, color) = match app.live {
-        Live::Connected => ("● ", Color::Green),
-        Live::Connecting => ("○ connecting  ", Color::Yellow),
-        Live::Offline => ("○ offline  ", Color::Red),
+        Live::Connected => ("● ".to_string(), Color::Green),
+        Live::Connecting => ("○ connecting  ".to_string(), Color::Yellow),
+        Live::Offline(why) => (format!("○ {}  ", why.label()), Color::Red),
     };
     let left = Line::from(left);
     let right = Line::from(vec![

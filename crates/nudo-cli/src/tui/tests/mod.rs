@@ -8,6 +8,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use uuid::Uuid;
 
 use super::app::{App, Command, Done, InputKind, Live, Mode, Row, SectionKey, View};
+use super::live::Offline;
 use super::{server_label, ui};
 
 const TODAY: &str = "2026-10-19";

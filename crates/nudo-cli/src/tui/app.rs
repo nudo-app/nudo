@@ -11,6 +11,8 @@ use nudo_core::model::{ProjectKind, ProjectSummary, Task, TaskCount};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use uuid::Uuid;
 
+use super::live::Offline;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum View {
     /// Overdue and due today, every project.
@@ -233,7 +235,7 @@ pub enum Command {
 pub enum Live {
     Connecting,
     Connected,
-    Offline,
+    Offline(Offline),
 }
 
 pub struct App {

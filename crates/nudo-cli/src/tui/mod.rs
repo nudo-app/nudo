@@ -160,7 +160,7 @@ fn event_loop(
             redraw = true;
             match event {
                 LiveEvent::Connected => app.live = Live::Connected,
-                LiveEvent::Disconnected => app.live = Live::Offline,
+                LiveEvent::Disconnected(why) => app.live = Live::Offline(why),
                 LiveEvent::Changed => dirty = true,
             }
         }
