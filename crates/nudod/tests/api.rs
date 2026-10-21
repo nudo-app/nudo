@@ -356,6 +356,51 @@ async fn search_finds_tasks() {
 }
 
 #[tokio::test]
+async fn search_takes_the_task_filter() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    let done = add(&app, &project_id, "Done docker task", None).await;
+    let done_id = done["id"].as_str().unwrap();
+    call(&app, "POST", &format!("/tasks/{done_id}/complete"), None).await;
+    let (_, other) = call(
+        &app,
+        "POST",
+        "/projects/resolve",
+        Some(json!({
+            "key": "forgejo/xleon/bar",
+            "name": "bar",
+            "kind": "git",
+            "root": "/src/bar",
+            "machine": "laptop",
+        })),
+    )
+    .await;
+    add(
+        &app,
+        other["id"].as_str().unwrap(),
+        "Open docker task",
+        None,
+    )
+    .await;
+
+    let titles = |found: Value| {
+        found
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["title"].as_str().unwrap().to_string())
+            .collect::<Vec<_>>()
+    };
+    let (_, found) = call(&app, "GET", "/search?q=docker", None).await;
+    assert_eq!(titles(found), ["Open docker task"]);
+    let (_, found) = call(&app, "GET", "/search?q=docker&status=all", None).await;
+    assert_eq!(titles(found).len(), 2);
+    let uri = format!("/search?q=docker&status=all&project_id={project_id}");
+    let (_, found) = call(&app, "GET", &uri, None).await;
+    assert_eq!(titles(found), ["Done docker task"]);
+}
+
+#[tokio::test]
 async fn events_stream_task_changes() {
     let app = app(None);
     let project_id = project(&app).await;

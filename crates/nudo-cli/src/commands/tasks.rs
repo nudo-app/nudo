@@ -12,6 +12,8 @@ const NO_PROJECT_ADD_HINT: &str =
     "run `nudo init` to make this directory a project, or use `--inbox`";
 const NO_PROJECT_LS_HINT: &str =
     "run `nudo init` to make this directory a project, or use `nudo ls --all`";
+const NO_PROJECT_SEARCH_HINT: &str =
+    "run `nudo init` to make this directory a project, or search without `--here`";
 
 impl Ctx<'_> {
     pub(crate) fn add(
@@ -233,17 +235,40 @@ impl Ctx<'_> {
         Ok(tasks)
     }
 
-    pub(crate) fn search(&self, query: &str) -> Result<()> {
-        let tasks: Vec<Task> = self.client.get("/search", &[("q", query.to_string())])?;
+    pub(crate) fn search(&self, query: &str, here: bool, open: bool, done: bool) -> Result<()> {
+        let status = match (open, done) {
+            (true, _) => "open",
+            (_, true) => "completed",
+            _ => "all",
+        };
+        let mut params = vec![("q", query.to_string()), ("status", status.to_string())];
+        let header = if here {
+            let project = self
+                .current_project()
+                .map_err(|f| f.hint_if("no_project", NO_PROJECT_SEARCH_HINT))?;
+            params.push(("project_id", project.id.to_string()));
+            Some(project.name)
+        } else {
+            None
+        };
+
+        let tasks: Vec<Task> = self.client.get("/search", &params)?;
         if self.json {
             self.emit(&tasks, String::new);
             return Ok(());
         }
-        let names = self.project_names()?;
-        println!(
-            "{}",
-            output::task_list(&tasks, self.today, Some(&names), &self.style)
-        );
+        let list = match &header {
+            Some(name) => format!(
+                "{}\n{}",
+                self.style.bold(name),
+                output::task_list(&tasks, self.today, None, &self.style)
+            ),
+            None => {
+                let names = self.project_names()?;
+                output::task_list(&tasks, self.today, Some(&names), &self.style)
+            }
+        };
+        println!("{list}");
         Ok(())
     }
 }

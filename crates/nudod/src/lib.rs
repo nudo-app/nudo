@@ -538,8 +538,9 @@ struct SearchQuery {
 async fn search(
     State(state): State<AppState>,
     ApiQuery(query): ApiQuery<SearchQuery>,
+    ApiQuery(filter): ApiQuery<TaskFilter>,
 ) -> ApiResult<Json<Vec<Task>>> {
-    Ok(Json(state.store().search(&query.q)?))
+    Ok(Json(state.store().search(&query.q, &filter)?))
 }
 
 async fn events(

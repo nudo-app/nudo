@@ -22,8 +22,9 @@ pub const INBOX_KEY: &str = "inbox";
 type SqlArgs = Vec<Box<dyn rusqlite::ToSql>>;
 
 const PROJECT_COLS: &str = "id, key, name, kind, created_at, updated_at, archived_at";
-const TASK_COLS: &str = "id, project_id, parent_id, title, notes_md, due_date, completed_at, \
-                         position, created_at, updated_at, deleted_at";
+/// Qualified with `t.`, so queries select them `FROM tasks t`.
+const TASK_COLS: &str = "t.id, t.project_id, t.parent_id, t.title, t.notes_md, t.due_date, \
+                         t.completed_at, t.position, t.created_at, t.updated_at, t.deleted_at";
 
 /// How far ahead of the server's clock a completion time may be, to absorb clock skew
 /// between client and server. Times within it are clamped to the server's now.
@@ -297,7 +298,7 @@ impl Store {
     pub fn task(&self, id: Uuid) -> Result<Task> {
         self.conn
             .query_row(
-                &format!("SELECT {TASK_COLS} FROM tasks WHERE id = ?1"),
+                &format!("SELECT {TASK_COLS} FROM tasks t WHERE t.id = ?1"),
                 params![id.to_string()],
                 task_from_row,
             )
@@ -324,8 +325,8 @@ impl Store {
             return Err(Error::Invalid(format!("invalid ID: '{fragment}'")));
         }
         let mut stmt = self.conn.prepare(&format!(
-            "SELECT {TASK_COLS} FROM tasks
-             WHERE deleted_at IS NULL AND (id LIKE ?1 || '%' OR id LIKE '%' || ?1)
+            "SELECT {TASK_COLS} FROM tasks t
+             WHERE t.deleted_at IS NULL AND (t.id LIKE ?1 || '%' OR t.id LIKE '%' || ?1)
              LIMIT 2"
         ))?;
         let mut found = stmt
@@ -341,12 +342,13 @@ impl Store {
     /// Non-deleted tasks matching the filter, in manual order. Parents and subtasks come
     /// mixed; callers group them by `parent_id`.
     pub fn list_tasks(&self, filter: &TaskFilter) -> Result<Vec<Task>> {
-        let (conditions, mut args) = task_conditions(filter)?;
-        let mut sql = format!("SELECT {TASK_COLS} FROM tasks WHERE {conditions}");
+        let mut args = SqlArgs::new();
+        let conditions = task_conditions(filter, &mut args)?;
+        let mut sql = format!("SELECT {TASK_COLS} FROM tasks t WHERE {conditions}");
         sql += if filter.status == StatusFilter::Completed {
-            " ORDER BY completed_at DESC, id DESC"
+            " ORDER BY t.completed_at DESC, t.id DESC"
         } else {
-            " ORDER BY project_id, position, id"
+            " ORDER BY t.project_id, t.position, t.id"
         };
         if let Some(limit) = filter.limit {
             args.push(Box::new(limit));
@@ -360,9 +362,10 @@ impl Store {
 
     /// Tasks matching a filter (its `limit` aside), per project.
     pub fn count_tasks(&self, filter: &TaskFilter) -> Result<TaskCount> {
-        let (conditions, args) = task_conditions(filter)?;
+        let mut args = SqlArgs::new();
+        let conditions = task_conditions(filter, &mut args)?;
         let sql = format!(
-            "SELECT project_id, count(*) FROM tasks WHERE {conditions} GROUP BY project_id"
+            "SELECT t.project_id, count(*) FROM tasks t WHERE {conditions} GROUP BY t.project_id"
         );
         let mut stmt = self.conn.prepare(&sql)?;
         let rows = stmt.query_map(rusqlite::params_from_iter(args.iter()), |r| {
@@ -449,8 +452,9 @@ impl Store {
     }
 
     /// Full-text search over title and notes, ignoring case and accents. Every word must
-    /// match the start of a word in the task (`docker` finds "Dockerfile").
-    pub fn search(&self, query: &str) -> Result<Vec<Task>> {
+    /// match the start of a word in the task (`docker` finds "Dockerfile"). Takes the same
+    /// filter as [`Self::list_tasks`] (so open tasks by default), best matches first.
+    pub fn search(&self, query: &str, filter: &TaskFilter) -> Result<Vec<Task>> {
         // Quote each word so user input is never parsed as FTS5 syntax (`C++`, `-x`, `"`).
         let query = query
             .split_whitespace()
@@ -460,17 +464,20 @@ impl Store {
         if query.is_empty() {
             return Ok(Vec::new());
         }
-        let cols = TASK_COLS
-            .split(", ")
-            .map(|c| format!("t.{}", c.trim()))
-            .collect::<Vec<_>>()
-            .join(", ");
-        let mut stmt = self.conn.prepare(&format!(
-            "SELECT {cols} FROM tasks_fts f JOIN tasks t ON t.rowid = f.rowid
-             WHERE tasks_fts MATCH ?1 AND t.deleted_at IS NULL
+        let mut args: SqlArgs = vec![Box::new(query)];
+        let conditions = task_conditions(filter, &mut args)?;
+        let mut sql = format!(
+            "SELECT {TASK_COLS} FROM tasks_fts f JOIN tasks t ON t.rowid = f.rowid
+             WHERE tasks_fts MATCH ?1 AND {conditions}
              ORDER BY f.rank"
-        ))?;
-        let rows = stmt.query_map(params![query], task_from_row)?;
+        );
+        if let Some(limit) = filter.limit {
+            args.push(Box::new(limit));
+            sql += &format!(" LIMIT ?{}", args.len());
+        }
+
+        let mut stmt = self.conn.prepare(&sql)?;
+        let rows = stmt.query_map(rusqlite::params_from_iter(args.iter()), task_from_row)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 }
@@ -579,33 +586,33 @@ fn task_from_row(r: &Row) -> rusqlite::Result<Task> {
     })
 }
 
-/// SQL conditions (after `WHERE`) and their arguments for a task filter, `limit` aside.
-fn task_conditions(filter: &TaskFilter) -> Result<(String, SqlArgs)> {
-    let mut sql = String::from("deleted_at IS NULL");
-    let mut args = SqlArgs::new();
+/// SQL conditions (after `WHERE`, on `tasks t`) for a task filter, `limit` aside. Their
+/// arguments are appended to `args`, numbered after the ones already there.
+fn task_conditions(filter: &TaskFilter, args: &mut SqlArgs) -> Result<String> {
+    let mut sql = String::from("t.deleted_at IS NULL");
     if let Some(project_id) = filter.project_id {
         args.push(Box::new(project_id.to_string()));
-        sql += &format!(" AND project_id = ?{}", args.len());
+        sql += &format!(" AND t.project_id = ?{}", args.len());
     }
     if let Some(parent_id) = filter.parent_id {
         args.push(Box::new(parent_id.to_string()));
-        sql += &format!(" AND parent_id = ?{}", args.len());
+        sql += &format!(" AND t.parent_id = ?{}", args.len());
     }
     match filter.status {
-        StatusFilter::Open => sql += " AND completed_at IS NULL",
-        StatusFilter::Completed => sql += " AND completed_at IS NOT NULL",
+        StatusFilter::Open => sql += " AND t.completed_at IS NULL",
+        StatusFilter::Completed => sql += " AND t.completed_at IS NOT NULL",
         StatusFilter::All => {}
     }
     if let Some(since) = filter.completed_since {
         args.push(Box::new(since));
         sql += &format!(
-            " AND (completed_at IS NULL OR completed_at >= ?{})",
+            " AND (t.completed_at IS NULL OR t.completed_at >= ?{})",
             args.len()
         );
     }
     if let Some(due) = filter.due {
         if due == DueFilter::NoDate {
-            sql += " AND due_date IS NULL";
+            sql += " AND t.due_date IS NULL";
         } else {
             let today = filter
                 .today
@@ -617,17 +624,17 @@ fn task_conditions(filter: &TaskFilter) -> Result<(String, SqlArgs)> {
                 DueFilter::Upcoming => ">",
                 DueFilter::NoDate => unreachable!(),
             };
-            sql += &format!(" AND due_date {op} ?{}", args.len());
+            sql += &format!(" AND t.due_date {op} ?{}", args.len());
         }
     }
     if let Some(before) = filter.completed_before {
         args.push(Box::new(before));
         sql += &format!(
-            " AND (completed_at IS NULL OR completed_at < ?{})",
+            " AND (t.completed_at IS NULL OR t.completed_at < ?{})",
             args.len()
         );
     }
-    Ok((sql, args))
+    Ok(sql)
 }
 
 fn uuid_at(r: &Row, idx: usize) -> rusqlite::Result<Uuid> {

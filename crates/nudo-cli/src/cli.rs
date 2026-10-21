@@ -83,10 +83,19 @@ pub(crate) enum Command {
     },
     /// List projects with their open task count.
     Projects,
-    /// Search titles and notes in every project.
+    /// Search titles and notes; every project, open and completed, by default.
     Search {
         #[arg(required = true, num_args = 1..)]
         query: Vec<String>,
+        /// Only the current project.
+        #[arg(long)]
+        here: bool,
+        /// Only open tasks.
+        #[arg(long, conflicts_with = "done")]
+        open: bool,
+        /// Only completed tasks.
+        #[arg(long)]
+        done: bool,
     },
     /// Dump every project and task as JSON.
     Export,

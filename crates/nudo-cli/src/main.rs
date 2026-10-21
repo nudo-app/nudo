@@ -113,7 +113,12 @@ fn run(cli: Cli) -> Result<()> {
         }) => connect().edit(&id, title, due, no_due, notes),
         Some(Command::Rm { ids }) => connect().rm(&ids),
         Some(Command::Projects) => connect().projects(),
-        Some(Command::Search { query }) => connect().search(&query.join(" ")),
+        Some(Command::Search {
+            query,
+            here,
+            open,
+            done,
+        }) => connect().search(&query.join(" "), here, open, done),
         Some(Command::Export) => connect().export(),
         Some(Command::Backup { status }) => connect().backup(status),
     }

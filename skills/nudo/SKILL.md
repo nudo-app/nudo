@@ -28,7 +28,7 @@ nudo show <id> --json                 # task + subtasks
 nudo done <id>... --json [--at <when>] # undo <id>... reopens; --at: yesterday, 2026-10-18, "2026-10-18 21:30", RFC 3339
 nudo edit <id> --json [--title "…"] [--due <date> | --no-due] [--notes "…"]
 nudo rm <id>... --json                # soft delete (subtasks too); returns the deleted tasks
-nudo search <words> --json            # every project
+nudo search <words> --json [--here] [--open | --done]  # every project, open and completed, by default
 nudo projects --json                  # projects with open task counts
 nudo init --json                      # make a plain directory a project
 ```

@@ -419,6 +419,33 @@ fn inbox_global_view_and_search() {
 }
 
 #[test]
+fn search_filters_by_project_and_status() {
+    let env = Env::new();
+    let outside = env.path("random");
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    env.ok(&outside, &["add", "build a shed", "--inbox"]);
+    env.ok(&repo, &["add", "fix the build"]);
+    let done = env.json(&repo, &["add", "build docs"]);
+    env.ok(&repo, &["done", &short(&done)]);
+
+    let search = |dir: &Path, args: &[&str]| {
+        let found = env.json(dir, &[&["search", "build"], args].concat());
+        let mut titles = titles(&found)
+            .into_iter()
+            .map(String::from)
+            .collect::<Vec<_>>();
+        titles.sort();
+        titles
+    };
+    assert_eq!(search(&outside, &[]).len(), 3);
+    assert_eq!(search(&repo, &["--here"]), ["build docs", "fix the build"]);
+    assert_eq!(search(&repo, &["--here", "--open"]), ["fix the build"]);
+    assert_eq!(search(&outside, &["--done"]), ["build docs"]);
+    let err = env.fails(&outside, &["search", "build", "--here"]);
+    assert!(err.contains("without `--here`"), "{err}");
+}
+
+#[test]
 fn stop_refuses_remote_servers() {
     let env = Env::new();
     let out = env

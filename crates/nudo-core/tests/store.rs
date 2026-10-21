@@ -616,11 +616,11 @@ fn search_ignores_case_and_accents_and_skips_deleted() {
     add(&mut store, &project, "Something else", None);
 
     assert_eq!(
-        titles(&store.search("migracion").unwrap()),
+        titles(&store.search("migracion", &TaskFilter::default()).unwrap()),
         ["Revisar migración"]
     );
     assert_eq!(
-        titles(&store.search("REVISAR").unwrap()),
+        titles(&store.search("REVISAR", &TaskFilter::default()).unwrap()),
         ["Revisar migración"]
     );
 
@@ -633,10 +633,20 @@ fn search_ignores_case_and_accents_and_skips_deleted() {
             },
         )
         .unwrap();
-    assert!(store.search("migracion").unwrap().is_empty());
+    assert!(
+        store
+            .search("migracion", &TaskFilter::default())
+            .unwrap()
+            .is_empty()
+    );
 
     store.delete_task(id).unwrap();
-    assert!(store.search("renamed").unwrap().is_empty());
+    assert!(
+        store
+            .search("renamed", &TaskFilter::default())
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[test]
@@ -647,20 +657,103 @@ fn search_matches_word_prefixes_and_survives_odd_input() {
     add(&mut store, &project, "Revisar migración", None);
 
     assert_eq!(
-        titles(&store.search("docker").unwrap()),
+        titles(&store.search("docker", &TaskFilter::default()).unwrap()),
         ["Review the Dockerfile"]
     );
     assert_eq!(
-        titles(&store.search("migra rev").unwrap()),
+        titles(&store.search("migra rev", &TaskFilter::default()).unwrap()),
         ["Revisar migración"]
     );
-    assert!(store.search("migracion docker").unwrap().is_empty());
+    assert!(
+        store
+            .search("migracion docker", &TaskFilter::default())
+            .unwrap()
+            .is_empty()
+    );
     for odd in ["C++", "-x", "\"", "a OR", "NEAR(", "*", "   "] {
-        assert!(store.search(odd).is_ok(), "search failed on {odd:?}");
+        assert!(
+            store.search(odd, &TaskFilter::default()).is_ok(),
+            "search failed on {odd:?}"
+        );
     }
     assert_eq!(
-        titles(&store.search("c++").unwrap()),
+        titles(&store.search("c++", &TaskFilter::default()).unwrap()),
         ["Learn C++ templates"]
+    );
+}
+
+#[test]
+fn search_follows_status_filter() {
+    let (mut store, project) = store_with_project();
+    add(&mut store, &project, "Open docker task", None);
+    let done = add(&mut store, &project, "Done docker task", None);
+    store.complete_task(done).unwrap();
+
+    let search = |status| {
+        let filter = TaskFilter {
+            status,
+            ..Default::default()
+        };
+        let mut found = titles(&store.search("docker", &filter).unwrap())
+            .into_iter()
+            .map(String::from)
+            .collect::<Vec<_>>();
+        found.sort();
+        found
+    };
+    assert_eq!(search(StatusFilter::default()), ["Open docker task"]);
+    assert_eq!(search(StatusFilter::Completed), ["Done docker task"]);
+    assert_eq!(
+        search(StatusFilter::All),
+        ["Done docker task", "Open docker task"]
+    );
+}
+
+#[test]
+fn search_can_be_restricted_to_a_project() {
+    let (mut store, project) = store_with_project();
+    let other = store
+        .init_project(&dir("/src/other"), MACHINE)
+        .unwrap()
+        .project;
+    add(&mut store, &project, "Docker here", None);
+    add(&mut store, &other, "Docker there", None);
+
+    let filter = TaskFilter {
+        project_id: Some(other.id),
+        ..Default::default()
+    };
+    assert_eq!(
+        titles(&store.search("docker", &filter).unwrap()),
+        ["Docker there"]
+    );
+    assert_eq!(
+        store
+            .search("docker", &TaskFilter::default())
+            .unwrap()
+            .len(),
+        2
+    );
+}
+
+#[test]
+fn search_honours_limit_keeping_best_matches() {
+    let (mut store, project) = store_with_project();
+    add(
+        &mut store,
+        &project,
+        "Docker networking and more words in the title",
+        None,
+    );
+    add(&mut store, &project, "Docker", None);
+
+    let filter = TaskFilter {
+        limit: Some(1),
+        ..Default::default()
+    };
+    assert_eq!(
+        titles(&store.search("docker", &filter).unwrap()),
+        ["Docker"]
     );
 }
 

@@ -145,7 +145,8 @@ nudo ls --all --today                            # every project; also --overdue
 nudo done ca7389                                 # also: undo, rm, show
 nudo done ca7389 --at yesterday                  # done at a past time
 nudo edit ca7389 --due friday --notes "…"        # --title, --due, --no-due, --notes
-nudo search docker                               # every project
+nudo search docker                               # every project, open and completed
+nudo search docker --here --open                 # this project's open tasks; also --done
 nudo projects
 nudo export > backup.json
 nudo backup                                      # back up the database now
@@ -196,7 +197,7 @@ Any agent can follow the same rules: use `nudo … --json` from the project dire
 | `GET /tasks/count?…` (same filters) | How many tasks match, in total and per project |
 | `POST /tasks`, `GET`/`PATCH`/`DELETE /tasks/{id}` | Create, read, edit, delete |
 | `POST /tasks/{id}/complete`, `POST /tasks/{id}/uncomplete` | Toggle done |
-| `GET /search?q=…` | Full-text search over titles and notes |
+| `GET /search?q=…&…` (same filters as `/tasks`) | Full-text search over titles and notes, best matches first; like `/tasks`, only open tasks unless `status` says otherwise |
 | `GET /events` | Server-sent events for live updates |
 | `POST /shutdown` | Stop the server (only from its own machine) |
 | `GET /backup`, `POST /backup` | Backup status; back up now |
