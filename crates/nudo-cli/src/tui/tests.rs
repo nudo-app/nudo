@@ -7,7 +7,7 @@ use ratatui::backend::TestBackend;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use uuid::Uuid;
 
-use super::app::{App, Command, Done, InputKind, Mode, Row, SectionKey, View};
+use super::app::{App, Command, Done, InputKind, Live, Mode, Row, SectionKey, View};
 use super::ui;
 
 const TODAY: &str = "2026-10-19";
@@ -926,4 +926,24 @@ fn narrow_detail_wraps_values_under_themselves() {
     assert_eq!(lines[due], " due", "{screen}");
     assert_eq!(lines[due + 1], "   Thu 15 Oct 2026", "{screen}");
     assert_eq!(lines[due + 2], "   · 4 days ago", "{screen}");
+}
+
+#[test]
+fn the_header_spells_out_the_connection_only_when_not_live() {
+    let mut f = fixture();
+    f.app.live = Live::Connected;
+    let screen = render(&f.app, 60, 6);
+    let header = screen.lines().next().unwrap();
+    assert!(header.ends_with("● host:7878"), "{screen}");
+    assert!(!header.contains("live"), "{screen}");
+    f.app.live = Live::Offline;
+    let screen = render(&f.app, 60, 6);
+    assert!(
+        screen
+            .lines()
+            .next()
+            .unwrap()
+            .ends_with("○ offline  host:7878"),
+        "{screen}"
+    );
 }

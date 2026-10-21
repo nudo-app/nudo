@@ -110,15 +110,16 @@ fn header_lines(app: &App, width: u16) -> Vec<Line<'static>> {
     if app.done != Done::Recent {
         left.push(Span::styled(format!("  done: {}", app.done.label()), DIM));
     }
-    let (dot, label, color) = match app.live {
-        Live::Connected => ("●", "live", Color::Green),
-        Live::Connecting => ("○", "connecting", Color::Yellow),
-        Live::Offline => ("○", "offline", Color::Red),
+    // Connected is the usual state, so the dot alone says it; the others are spelled out.
+    let (status, color) = match app.live {
+        Live::Connected => ("● ", Color::Green),
+        Live::Connecting => ("○ connecting  ", Color::Yellow),
+        Live::Offline => ("○ offline  ", Color::Red),
     };
     let left = Line::from(left);
     let right = Line::from(vec![
-        Span::styled(format!("{dot} {label}"), Style::new().fg(color)),
-        Span::styled(format!("  {} ", app.server_label), DIM),
+        Span::styled(status, Style::new().fg(color)),
+        Span::styled(format!("{} ", app.server_label), DIM),
     ]);
     if left.width() + 1 + right.width() <= width as usize {
         let pad = width as usize - left.width() - right.width();
