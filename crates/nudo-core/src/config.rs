@@ -48,8 +48,8 @@ pub struct Key {
     pub help: &'static str,
 }
 
-/// Every key of the config file. A new key also needs a field in [`File`], and a
-/// flag in nudod if the server reads it; tests check they agree.
+/// Every key of the config file. A new key also needs a field in [`ConfigFile`], and
+/// a flag in nudod if the server reads it; tests check they agree.
 pub const KEYS: &[Key] = &[
     Key {
         name: "server",
@@ -172,9 +172,10 @@ pub fn resolve_opt<T>(over: Option<T>, file: Option<T>) -> Setting<Option<T>> {
     Setting { value, source }
 }
 
+/// Contents of the config file; env vars, flags and defaults are applied by each program.
 #[derive(Debug, Default, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct File {
+pub struct ConfigFile {
     /// Client: server URL.
     pub server: Option<String>,
     /// Client: bearer token sent to the server.
@@ -183,12 +184,13 @@ pub struct File {
     pub autostart: Option<bool>,
     /// Server: database snapshots.
     #[serde(default)]
-    pub backup: BackupFile,
+    pub backup: BackupSection,
 }
 
+/// The `[backup]` table.
 #[derive(Debug, Default, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct BackupFile {
+pub struct BackupSection {
     pub enabled: Option<bool>,
     /// Folder for snapshots; `~` is expanded.
     pub dir: Option<String>,
@@ -209,13 +211,13 @@ pub fn path() -> Option<PathBuf> {
 }
 
 /// Reads the config file; a missing file is an empty config.
-pub fn load() -> Result<File> {
+pub fn load() -> Result<ConfigFile> {
     let Some(path) = path() else {
-        return Ok(File::default());
+        return Ok(ConfigFile::default());
     };
     let text = match std::fs::read_to_string(&path) {
         Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(File::default()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(ConfigFile::default()),
         Err(e) => {
             return Err(Error::Config(format!(
                 "cannot read {}: {e}",
@@ -227,7 +229,7 @@ pub fn load() -> Result<File> {
 }
 
 /// Parses config text, rejecting unknown keys.
-pub fn parse(text: &str) -> Result<File> {
+pub fn parse(text: &str) -> Result<ConfigFile> {
     toml::from_str(text).map_err(|e| Error::Config(e.to_string()))
 }
 
@@ -287,7 +289,7 @@ mod tests {
 
     #[test]
     fn parses_client_and_backup_keys() {
-        let file: File = toml::from_str(
+        let file: ConfigFile = toml::from_str(
             r#"
             server = "http://127.0.0.1:7878"
             [backup]
@@ -311,7 +313,7 @@ mod tests {
     }
 
     /// Whether the field for `name` is set; panics on a key with no field.
-    fn field_is_set(file: &File, name: &str) -> bool {
+    fn field_is_set(file: &ConfigFile, name: &str) -> bool {
         match name {
             "server" => file.server.is_some(),
             "token" => file.token.is_some(),
@@ -321,7 +323,7 @@ mod tests {
             "backup.keep" => file.backup.keep.is_some(),
             "backup.days" => file.backup.days.is_some(),
             "backup.delay" => file.backup.delay.is_some(),
-            _ => panic!("key '{name}' has no field in File"),
+            _ => panic!("key '{name}' has no field in ConfigFile"),
         }
     }
 
@@ -345,19 +347,19 @@ mod tests {
     #[test]
     fn every_field_has_a_key() {
         // A new field fails to compile here: add the new key to KEYS.
-        let File {
+        let ConfigFile {
             server: _,
             token: _,
             autostart: _,
             backup:
-                BackupFile {
+                BackupSection {
                     enabled: _,
                     dir: _,
                     keep: _,
                     days: _,
                     delay: _,
                 },
-        } = File::default();
+        } = ConfigFile::default();
         assert_eq!(KEYS.len(), 8);
     }
 

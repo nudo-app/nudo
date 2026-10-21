@@ -56,7 +56,7 @@ struct Args {
 /// Flags and environment first, then the config file, then defaults.
 fn backup_settings(
     args: &Args,
-    file: &config::BackupFile,
+    file: &config::BackupSection,
     db: &std::path::Path,
 ) -> Option<BackupSettings> {
     let enabled = resolve(
