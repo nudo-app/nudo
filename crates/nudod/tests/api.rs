@@ -352,6 +352,43 @@ async fn assert_invalid(
 }
 
 #[tokio::test]
+async fn unknown_routes_and_wrong_methods_are_json_errors() {
+    async fn assert_error(app: &Router, method: &str, uri: &str, status: StatusCode, code: &str) {
+        let req = Request::builder()
+            .method(method)
+            .uri(uri)
+            .body(Body::empty())
+            .unwrap();
+        let res = app.clone().oneshot(req).await.unwrap();
+        assert_eq!(res.status(), status, "{method} {uri}");
+        assert_eq!(res.headers()[header::CONTENT_TYPE], "application/json");
+        let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        let error: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(error["code"], code, "{method} {uri}");
+        assert!(error["error"].is_string());
+    }
+
+    let (open, locked) = (app(None), app(Some("secret")));
+    let not_found = StatusCode::NOT_FOUND;
+    let not_allowed = StatusCode::METHOD_NOT_ALLOWED;
+    assert_error(&open, "GET", "/nope", not_found, "not_found").await;
+    assert_error(
+        &open,
+        "DELETE",
+        "/health",
+        not_allowed,
+        "method_not_allowed",
+    )
+    .await;
+    assert_error(&open, "PUT", "/tasks", not_allowed, "method_not_allowed").await;
+    assert_error(&open, "GET", "/shutdown", not_allowed, "method_not_allowed").await;
+
+    // The token layer only wraps matching routes, so these answer without a token too.
+    assert_error(&locked, "GET", "/nope", not_found, "not_found").await;
+    assert_error(&locked, "PUT", "/tasks", not_allowed, "method_not_allowed").await;
+}
+
+#[tokio::test]
 async fn malformed_requests_are_json_errors() {
     let app = app(None);
     let project_id = project(&app).await;

@@ -205,6 +205,7 @@ Any agent can follow the same rules: use `nudo … --json` from the project dire
 `{id}` accepts a full task UUID or a short fragment of it (its last characters).
 Errors are JSON: `{"error": "...", "code": "not_found" | "no_project" | ...}`.
 Malformed requests (a bad path, query or body) answer 400 with code `invalid`.
+An unknown path answers 404 with code `not_found`; a known path with the wrong method answers 405 with code `method_not_allowed`.
 
 Successful responses follow one rule, which new routes keep:
 

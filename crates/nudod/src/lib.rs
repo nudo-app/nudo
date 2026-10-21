@@ -14,8 +14,8 @@
 //!   `DELETE /tasks/{id}`).
 //! - `202 Accepted`: accepted, but it finishes after the response (`POST /shutdown`).
 //!
-//! Errors go through [`ApiError`]: 400, 401, 403, 404, 409 or 500 with a JSON
-//! `{"error", "code"}` body.
+//! Errors go through [`ApiError`]: 400, 401, 403, 404, 405, 409 or 500 with a JSON
+//! `{"error", "code"}` body, including unknown routes (404) and wrong methods (405).
 
 mod backup;
 pub mod cli;
@@ -208,6 +208,8 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/health", get(health))
         .merge(api)
+        .fallback(no_route)
+        .method_not_allowed_fallback(wrong_method)
         .with_state(state)
         .layer(CompressionLayer::new())
 }
@@ -221,6 +223,10 @@ pub enum ApiError {
     Backup(BackupError),
     /// A request axum could not extract (bad path, query or body).
     BadRequest(String),
+    /// No route matches the path.
+    NoRoute,
+    /// The path exists, but not for this method.
+    MethodNotAllowed,
 }
 
 impl From<Error> for ApiError {
@@ -277,6 +283,12 @@ impl IntoResponse for ApiError {
                 )
             }
             ApiError::BadRequest(message) => (StatusCode::BAD_REQUEST, "invalid", message),
+            ApiError::NoRoute => (StatusCode::NOT_FOUND, "not_found", "no such route".into()),
+            ApiError::MethodNotAllowed => (
+                StatusCode::METHOD_NOT_ALLOWED,
+                "method_not_allowed",
+                "method not allowed".into(),
+            ),
             ApiError::Core(err) => {
                 let status = match &err {
                     Error::NotFound(_) | Error::NoProject(_) => StatusCode::NOT_FOUND,
@@ -297,6 +309,14 @@ impl IntoResponse for ApiError {
         let body = serde_json::json!({ "error": message, "code": code });
         (status, Json(body)).into_response()
     }
+}
+
+async fn no_route() -> ApiError {
+    ApiError::NoRoute
+}
+
+async fn wrong_method() -> ApiError {
+    ApiError::MethodNotAllowed
 }
 
 type ApiResult<T> = Result<T, ApiError>;
