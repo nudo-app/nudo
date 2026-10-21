@@ -77,6 +77,14 @@ nudod --listen tailscale:7878 --token <secret>    # reachable over Tailscale
 | `--db` | `NUDO_DB` | `$XDG_DATA_HOME/nudo/nudo.db` (usually `~/.local/share/nudo/nudo.db`) | SQLite file; created and migrated on start. The full path is logged at startup |
 | `--listen` | `NUDO_LISTEN` | `127.0.0.1:7878` | Address to bind. `tailscale:<port>` binds only to this machine's Tailscale IP |
 | `--token` | `NUDO_TOKEN` | none | If set, every route except `/health` requires `Authorization: Bearer <token>` |
+| `--backup-enabled` | `NUDO_BACKUP_ENABLED` | `true` | Take automatic backups |
+| `--backup-dir` | `NUDO_BACKUP_DIR` | `backups/` next to the database | Folder for backups |
+| `--backup-keep` | `NUDO_BACKUP_KEEP` | `10` | Most recent backups to keep |
+| `--backup-days` | `NUDO_BACKUP_DAYS` | `30` | Also keep one backup a day for this many days |
+| `--backup-delay` | `NUDO_BACKUP_DELAY` | `300` | Seconds without changes before a backup |
+| `--health-check` | | | Check that a server answers on the `--listen` address and exit with 0 (healthy) or 1 |
+
+The backup options override `[backup]` in the config file.
 
 Check it is up:
 
@@ -95,7 +103,7 @@ docker compose up -d
 
 - **Health**: the image has a `HEALTHCHECK` (`nudod --health-check`), so `docker ps` and monitoring tools show it as healthy or unhealthy.
 - **Data** lives in the `nudo-data` volume (`/data/nudo.db` inside the container).
-- **Backups** go to `NUDO_BACKUP_PATH` on the host (`./backups` by default), so your own backup or sync tool can pick them up. `docker compose stop` takes a final backup of unsaved changes.
+- **Backups** go to `NUDO_BACKUP_PATH` on the host (`./backups` by default), so your own backup or sync tool can pick them up. `docker compose stop` takes a final backup of unsaved changes. `NUDO_BACKUP_KEEP`, `NUDO_BACKUP_DAYS` and `NUDO_BACKUP_DELAY` in `.env` are optional; unset, nudod's defaults apply.
 - **Network**: `NUDO_BIND` picks the host address to publish on: `127.0.0.1` for this machine only, or the host's Tailscale IP (`tailscale ip -4`) to reach it from your other devices.
 - **Permissions**: the server runs as `NUDO_USER` (`10001:10001` by default), which must be able to write the backup folder. With rootful Docker use your own user (`id -u`:`id -g`); with rootless Docker or Podman use `0:0`, which maps to your user on the host. A new data volume accepts any user, but changing `NUDO_USER` later means handing the existing files to the new user, e.g. `docker run --rm -v <project>_nudo-data:/data alpine chown -R <uid>:<gid> /data`.
 

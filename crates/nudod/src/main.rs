@@ -43,14 +43,14 @@ struct Args {
     #[arg(long, env = "NUDO_BACKUP_DAYS")]
     backup_days: Option<u32>,
 
+    /// Seconds without changes before a snapshot (`[backup] delay`). Default: 300.
+    #[arg(long, env = "NUDO_BACKUP_DELAY", value_name = "SECONDS")]
+    backup_delay: Option<u64>,
+
     /// Check that a server answers on the --listen address and exit with 0 (healthy) or
     /// 1. Meant for container healthchecks.
     #[arg(long)]
     health_check: bool,
-
-    /// Seconds without changes before a snapshot (`[backup] delay`). Default: 300.
-    #[arg(long, env = "NUDO_BACKUP_DELAY", value_name = "SECONDS")]
-    backup_delay: Option<u64>,
 }
 
 /// Flags and environment first, then the config file, then defaults.

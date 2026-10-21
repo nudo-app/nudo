@@ -15,9 +15,10 @@ services:
       - "${NUDO_BIND:-127.0.0.1}:${NUDO_PORT:-7878}:7878"
     environment:
       NUDO_TOKEN: ${NUDO_TOKEN:?set NUDO_TOKEN in .env}
-      NUDO_BACKUP_KEEP: ${NUDO_BACKUP_KEEP:-10}
-      NUDO_BACKUP_DAYS: ${NUDO_BACKUP_DAYS:-30}
-      NUDO_BACKUP_DELAY: ${NUDO_BACKUP_DELAY:-300}
+      # Optional backup tuning; unset means nudod's defaults (see README).
+      NUDO_BACKUP_KEEP:
+      NUDO_BACKUP_DAYS:
+      NUDO_BACKUP_DELAY:
     # The container user must be able to write the backup folder on the host; a new data
     # volume accepts any user. See .env.example.
     user: "${NUDO_USER:-10001:10001}"
