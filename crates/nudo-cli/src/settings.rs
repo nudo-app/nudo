@@ -6,9 +6,15 @@ use std::path::{Path, PathBuf};
 use nudo_core::config::{self, KEYS, Kind, Owner};
 use toml_edit::{DocumentMut, Item, Table, value};
 
-pub fn path() -> Result<PathBuf, String> {
+use crate::error::{Error, Result};
+
+pub fn path() -> Result<PathBuf> {
     config::path()
-        .ok_or_else(|| "cannot find the config file location; set HOME or NUDO_CONFIG".into())
+        .ok_or_else(|| config_err("cannot find the config file location; set HOME or NUDO_CONFIG"))
+}
+
+fn config_err(message: impl Into<String>) -> Error {
+    Error::Config(message.into())
 }
 
 /// The keys `nudo config` accepts, for help and error messages.
@@ -19,29 +25,29 @@ pub fn key_list() -> String {
         .join("\n")
 }
 
-fn kind(key: &str) -> Result<Kind, String> {
+fn kind(key: &str) -> Result<Kind> {
     config::key(key)
         .map(|k| k.kind)
-        .ok_or_else(|| format!("unknown key '{key}'. Known keys:\n{}", key_list()))
+        .ok_or_else(|| config_err(format!("unknown key '{key}'. Known keys:\n{}", key_list())))
 }
 
-fn read(path: &Path) -> Result<DocumentMut, String> {
+fn read(path: &Path) -> Result<DocumentMut> {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(e) => return Err(format!("cannot read {}: {e}", path.display())),
+        Err(e) => return Err(config_err(format!("cannot read {}: {e}", path.display()))),
     };
     text.parse()
-        .map_err(|e| format!("invalid {}: {e}", path.display()))
+        .map_err(|e| config_err(format!("invalid {}: {e}", path.display())))
 }
 
 /// Writes atomically, after checking the result is a valid config.
-fn write(path: &Path, doc: &DocumentMut) -> Result<(), String> {
+fn write(path: &Path, doc: &DocumentMut) -> Result<()> {
     let text = doc.to_string();
-    config::parse(&text).map_err(|e| format!("invalid result: {e}"))?;
+    config::parse(&text).map_err(|e| config_err(format!("invalid result: {e}")))?;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)
-            .map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+            .map_err(|e| config_err(format!("cannot create {}: {e}", dir.display())))?;
     }
     let tmp = path.with_extension("toml.tmp");
     let _ = std::fs::remove_file(&tmp);
@@ -52,11 +58,12 @@ fn write(path: &Path, doc: &DocumentMut) -> Result<(), String> {
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     let mut file = options
         .open(&tmp)
-        .map_err(|e| format!("cannot write {}: {e}", tmp.display()))?;
+        .map_err(|e| config_err(format!("cannot write {}: {e}", tmp.display())))?;
     std::io::Write::write_all(&mut file, text.as_bytes())
-        .map_err(|e| format!("cannot write {}: {e}", tmp.display()))?;
+        .map_err(|e| config_err(format!("cannot write {}: {e}", tmp.display())))?;
     drop(file);
-    std::fs::rename(&tmp, path).map_err(|e| format!("cannot write {}: {e}", path.display()))
+    std::fs::rename(&tmp, path)
+        .map_err(|e| config_err(format!("cannot write {}: {e}", path.display())))
 }
 
 /// `server` → (None, "server"); `backup.dir` → (Some("backup"), "dir").
@@ -67,7 +74,7 @@ fn split(key: &str) -> (Option<&str>, &str) {
     }
 }
 
-pub fn get(key: &str) -> Result<Option<String>, String> {
+pub fn get(key: &str) -> Result<Option<String>> {
     kind(key)?;
     let doc = read(&path()?)?;
     let item = match split(key) {
@@ -80,17 +87,25 @@ pub fn get(key: &str) -> Result<Option<String>, String> {
     }))
 }
 
-pub fn set(key: &str, raw: &str) -> Result<(), String> {
+pub fn set(key: &str, raw: &str) -> Result<()> {
     let item = match kind(key)? {
         Kind::Text => value(raw),
         Kind::Bool => match raw.to_lowercase().as_str() {
             "true" | "yes" | "on" | "1" => value(true),
             "false" | "no" | "off" | "0" => value(false),
-            _ => return Err(format!("'{key}' takes true or false, not '{raw}'")),
+            _ => {
+                return Err(config_err(format!(
+                    "'{key}' takes true or false, not '{raw}'"
+                )));
+            }
         },
         Kind::Number => match raw.parse::<u32>() {
             Ok(n) => value(i64::from(n)),
-            Err(_) => return Err(format!("'{key}' takes a whole number, not '{raw}'")),
+            Err(_) => {
+                return Err(config_err(format!(
+                    "'{key}' takes a whole number, not '{raw}'"
+                )));
+            }
         },
     };
     let path = path()?;
@@ -108,7 +123,7 @@ pub fn set(key: &str, raw: &str) -> Result<(), String> {
 }
 
 /// Removes a key; returns whether it was there.
-pub fn unset(key: &str) -> Result<bool, String> {
+pub fn unset(key: &str) -> Result<bool> {
     kind(key)?;
     let path = path()?;
     let mut doc = read(&path)?;
@@ -137,7 +152,7 @@ pub fn unset(key: &str) -> Result<bool, String> {
 }
 
 /// The file's path and contents, for `nudo config` with no arguments.
-pub fn show() -> Result<(PathBuf, String), String> {
+pub fn show() -> Result<(PathBuf, String)> {
     let path = path()?;
     Ok((path.clone(), read(&path)?.to_string()))
 }

@@ -293,6 +293,16 @@ fn stop_refuses_remote_servers() {
         .unwrap();
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("not on this machine"));
+
+    let out = Command::new(env!("CARGO_BIN_EXE_nudo"))
+        .args(["stop", "--json"])
+        .env("NUDO_SERVER", "http://host.example.ts.net:7878")
+        .env("NUDO_CONFIG", env.tmp.path().join("no-config.toml"))
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(err["code"], "stop");
 }
 
 #[test]
@@ -500,6 +510,9 @@ fn config_set_get_unset_keeps_comments() {
         err.contains("Known keys") && err.contains("backup.dir"),
         "{err}"
     );
+    let out = nudo(&["--json", "config", "set", "backup.dri", "x"]);
+    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(err["code"], "config");
 }
 
 #[test]

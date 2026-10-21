@@ -1,6 +1,5 @@
 //! Blocking HTTP client for the nudod API.
 
-use std::fmt;
 use std::time::Duration;
 
 use serde::Serialize;
@@ -10,34 +9,7 @@ use ureq::Agent;
 use ureq::http::Response;
 
 use crate::config::Config;
-
-#[derive(Debug)]
-pub enum ClientError {
-    /// The server answered with an error.
-    Api { code: String, message: String },
-    /// The server could not be reached, or answered something unexpected.
-    Transport(String),
-}
-
-impl ClientError {
-    pub fn code(&self) -> &str {
-        match self {
-            ClientError::Api { code, .. } => code,
-            ClientError::Transport(_) => "transport",
-        }
-    }
-}
-
-impl fmt::Display for ClientError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            ClientError::Api { message, .. } => f.write_str(message),
-            ClientError::Transport(message) => f.write_str(message),
-        }
-    }
-}
-
-pub type Result<T> = std::result::Result<T, ClientError>;
+use crate::error::{Error, Result};
 
 pub struct Client {
     agent: Agent,
@@ -114,29 +86,28 @@ impl Client {
         &self,
         response: std::result::Result<Response<ureq::Body>, ureq::Error>,
     ) -> Result<T> {
-        let mut response = response.map_err(|e| {
-            ClientError::Transport(format!("cannot reach nudod at {}: {e}", self.server))
-        })?;
+        let mut response = response
+            .map_err(|e| Error::Transport(format!("cannot reach nudod at {}: {e}", self.server)))?;
         let status = response.status();
         let text = response
             .body_mut()
             .read_to_string()
-            .map_err(|e| ClientError::Transport(format!("bad response from nudod: {e}")))?;
+            .map_err(|e| Error::Transport(format!("bad response from nudod: {e}")))?;
         let value: Value = if text.is_empty() {
             Value::Null
         } else {
             serde_json::from_str(&text)
-                .map_err(|e| ClientError::Transport(format!("bad response from nudod: {e}")))?
+                .map_err(|e| Error::Transport(format!("bad response from nudod: {e}")))?
         };
 
         if !status.is_success() {
             let field = |name: &str| value.get(name).and_then(Value::as_str).map(str::to_string);
-            return Err(ClientError::Api {
+            return Err(Error::Api {
                 code: field("code").unwrap_or_else(|| status.as_u16().to_string()),
                 message: field("error").unwrap_or_else(|| format!("nudod answered {status}")),
             });
         }
         serde_json::from_value(value)
-            .map_err(|e| ClientError::Transport(format!("unexpected response from nudod: {e}")))
+            .map_err(|e| Error::Transport(format!("unexpected response from nudod: {e}")))
     }
 }

@@ -4,6 +4,7 @@ mod client;
 mod cloud;
 mod commands;
 mod config;
+mod error;
 mod failure;
 mod output;
 mod settings;
@@ -20,7 +21,8 @@ use cli::{Cli, Command, LsArgs};
 use client::Client;
 use commands::Ctx;
 use config::Config;
-use failure::{Failure, Result};
+use error::Error;
+use failure::Result;
 use output::Style;
 
 fn main() -> ExitCode {
@@ -45,21 +47,21 @@ fn main() -> ExitCode {
 }
 
 fn run(cli: Cli) -> Result<()> {
-    let config = Config::load().map_err(|e| Failure::new("config", e))?;
+    let config = Config::load()?;
     let dir = match cli.dir {
         Some(dir) => dir,
-        None => std::env::current_dir().map_err(|e| Failure::new("io", e.to_string()))?,
+        None => std::env::current_dir().map_err(|e| Error::Io(e.to_string()))?,
     };
     if cli.all && !matches!(cli.command, None | Some(Command::Tui { .. })) {
-        return Err(Failure::new(
-            "usage",
-            "--all goes alone or with `tui`; for a listing use `nudo ls --all`",
-        ));
+        return Err(Error::Usage(
+            "--all goes alone or with `tui`; for a listing use `nudo ls --all`".into(),
+        )
+        .into());
     }
     let client = Client::new(&config);
     // Only commands that talk to the server start it; `stop` and `config` never do.
     let connect = || -> Result<Ctx<'_>> {
-        autostart::ensure_server(&config, &client).map_err(|e| Failure::new("transport", e))?;
+        autostart::ensure_server(&config, &client)?;
         Ok(Ctx {
             client: &client,
             json: cli.json,

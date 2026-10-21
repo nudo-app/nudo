@@ -16,7 +16,7 @@ use uuid::Uuid;
 use crate::autostart;
 use crate::client::Client;
 use crate::config::Config;
-use crate::failure::{Failure, Result};
+use crate::failure::Result;
 use crate::output::{Style, short_id};
 use crate::tui;
 
@@ -60,7 +60,7 @@ impl Ctx<'_> {
             Err(f) if f.code == "no_project" => None,
             Err(f) => return Err(f),
         };
-        tui::run(self.client, config, home, all).map_err(|e| Failure::new("tui", e))
+        Ok(tui::run(self.client, config, home, all)?)
     }
 
     fn current_project(&self) -> Result<Project> {
@@ -104,7 +104,7 @@ fn add_short_ids(value: &mut Value) {
 
 /// Not a `Ctx` method: stopping must never auto-start a server first.
 pub(crate) fn stop(config: &Config, client: &Client, json: bool) -> Result<()> {
-    let stopped = autostart::stop_server(config, client).map_err(|e| Failure::new("stop", e))?;
+    let stopped = autostart::stop_server(config, client)?;
     if json {
         println!("{}", json!({ "stopped": stopped }));
     } else if stopped {

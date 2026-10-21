@@ -5,6 +5,8 @@
 
 use nudo_core::config::{self, Setting, resolve, resolve_opt};
 
+use crate::error::{Error, Result};
+
 pub use nudo_core::config::Source;
 
 #[derive(Debug)]
@@ -16,8 +18,8 @@ pub struct Config {
 }
 
 impl Config {
-    pub fn load() -> Result<Self, String> {
-        let file = config::load().map_err(|e| e.to_string())?;
+    pub fn load() -> Result<Self> {
+        let file = config::load().map_err(|e| Error::Config(e.to_string()))?;
         let env = |name| {
             let key = config::key(name).expect("known key");
             std::env::var(key.env)

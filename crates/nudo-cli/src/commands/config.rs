@@ -4,7 +4,7 @@ use crate::autostart;
 use crate::cli::ConfigAction;
 use crate::client::Client;
 use crate::config::{Config, Source};
-use crate::failure::{Failure, Result};
+use crate::failure::Result;
 use crate::settings;
 
 /// Not a `Ctx` method: settings must be readable and fixable even when the server
@@ -15,10 +15,9 @@ pub(crate) fn run(
     client: &Client,
     json: bool,
 ) -> Result<()> {
-    let fail = |e: String| Failure::new("config", e);
     let changed_key = match action {
         None => {
-            let (path, content) = settings::show().map_err(fail)?;
+            let (path, content) = settings::show()?;
             if json {
                 println!("{}", json!({ "path": path, "content": content }));
             } else if content.trim().is_empty() {
@@ -32,7 +31,7 @@ pub(crate) fn run(
         Some(ConfigAction::Get { key }) => {
             // Client keys report what nudo uses, which may come from the environment
             // or a default rather than the file.
-            let file_value = settings::get(&key).map_err(fail)?;
+            let file_value = settings::get(&key)?;
             let (value, source) = match config.effective(&key) {
                 Some((value, source)) => (value, Some(source)),
                 None => (file_value, None),
@@ -59,11 +58,11 @@ pub(crate) fn run(
             return Ok(());
         }
         Some(ConfigAction::Set { key, value }) => {
-            settings::set(&key, &value).map_err(fail)?;
+            settings::set(&key, &value)?;
             key
         }
         Some(ConfigAction::Unset { key }) => {
-            settings::unset(&key).map_err(fail)?;
+            settings::unset(&key)?;
             key
         }
     };
@@ -72,9 +71,9 @@ pub(crate) fn run(
     if settings::is_server_key(&changed_key) {
         if autostart::is_local(config.server()) {
             // Restart a running local server so it reads the new setting.
-            let was_running = autostart::stop_server(config, client).map_err(fail)?;
+            let was_running = autostart::stop_server(config, client)?;
             if was_running {
-                autostart::ensure_server(config, client).map_err(fail)?;
+                autostart::ensure_server(config, client)?;
                 note = Some("Restarted the local nudod to apply it.".to_string());
             }
         } else {

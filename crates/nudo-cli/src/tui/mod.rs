@@ -23,6 +23,7 @@ use uuid::Uuid;
 
 use crate::client::Client;
 use crate::config::Config;
+use crate::error::{Error, Result};
 use crate::output::short_id;
 use app::{App, Command, Done, Live, View};
 use live::LiveEvent;
@@ -35,12 +36,7 @@ const FRAME_BUDGET: Duration = Duration::from_millis(50);
 const MESSAGE_TIME: Duration = Duration::from_secs(3);
 const ERROR_TIME: Duration = Duration::from_secs(6);
 
-pub fn run(
-    client: &Client,
-    config: &Config,
-    home_project: Option<Uuid>,
-    all: bool,
-) -> Result<(), String> {
+pub fn run(client: &Client, config: &Config, home_project: Option<Uuid>, all: bool) -> Result<()> {
     let mut app = App::new(
         home_project,
         Local::now().date_naive(),
@@ -57,8 +53,8 @@ pub fn run(
         config.token().map(String::from),
     );
 
-    let mut terminal =
-        ratatui::try_init().map_err(|e| format!("cannot start the terminal UI: {e}"))?;
+    let mut terminal = ratatui::try_init()
+        .map_err(|e| Error::Terminal(format!("cannot start the terminal UI: {e}")))?;
     let result = event_loop(&mut terminal, client, &mut app, &events);
     ratatui::restore();
     result
@@ -80,7 +76,7 @@ fn event_loop(
     client: &Client,
     app: &mut App,
     events: &std::sync::mpsc::Receiver<LiveEvent>,
-) -> Result<(), String> {
+) -> Result<()> {
     let mut dirty = false;
     let mut last_reload = Instant::now();
     // Drawing builds every row, so it only happens when something changed.
@@ -97,7 +93,10 @@ fn event_loop(
             sidebar = app.sidebar;
             state::save(&state::State { sidebar });
         }
-        let width = terminal.size().map_err(|e| e.to_string())?.width;
+        let width = terminal
+            .size()
+            .map_err(|e| Error::Terminal(e.to_string()))?
+            .width;
         let shown = app.sidebar && width >= ui::SIDEBAR_MIN_WIDTH;
         if shown && !sidebar_shown {
             app.logo_since = Some(Instant::now());
@@ -128,7 +127,7 @@ fn event_loop(
             redraw = false;
             terminal
                 .draw(|frame| ui::draw(frame, app))
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| Error::Terminal(e.to_string()))?;
         }
 
         // Every pending event before the next frame: a mouse wheel with inertia sends
@@ -142,13 +141,13 @@ fn event_loop(
         let mut batch = None;
         while !app.quit
             && batch.is_none_or(|start: Instant| start.elapsed() < FRAME_BUDGET)
-            && event::poll(wait).map_err(|e| e.to_string())?
+            && event::poll(wait).map_err(|e| Error::Terminal(e.to_string()))?
         {
             wait = Duration::ZERO;
             batch.get_or_insert_with(Instant::now);
             // Any event, a resize included, may change the screen.
             redraw = true;
-            if let Event::Key(key) = event::read().map_err(|e| e.to_string())?
+            if let Event::Key(key) = event::read().map_err(|e| Error::Terminal(e.to_string()))?
                 && key.kind == KeyEventKind::Press
                 && let Some(command) = app.handle_key(key)
             {
@@ -170,7 +169,7 @@ fn event_loop(
             redraw = true;
             last_reload = Instant::now();
             if let Err(e) = load(client, app) {
-                app.status = Some((e, true));
+                app.status = Some((e.to_string(), true));
             }
         }
     }
@@ -179,14 +178,12 @@ fn event_loop(
 
 /// Loads projects and tasks: the open ones, those completed since yesterday and, while
 /// the Completed section shows, a page of the older ones for the current view.
-fn load(client: &Client, app: &mut App) -> Result<(), String> {
+fn load(client: &Client, app: &mut App) -> Result<()> {
     if app.inbox().is_none() {
         // Created on first use; asking for it makes it show in the sidebar from the start.
-        client
-            .get::<Project>("/projects/inbox", &[])
-            .map_err(|e| e.to_string())?;
+        client.get::<Project>("/projects/inbox", &[])?;
     }
-    let projects: Vec<ProjectSummary> = client.get("/projects", &[]).map_err(|e| e.to_string())?;
+    let projects: Vec<ProjectSummary> = client.get("/projects", &[])?;
     let since = app
         .yesterday()
         .and_hms_opt(0, 0, 0)
@@ -197,22 +194,20 @@ fn load(client: &Client, app: &mut App) -> Result<(), String> {
     if let Some(since) = &since {
         query.push(("completed_since", since.clone()));
     }
-    let mut tasks: Vec<Task> = client.get("/tasks", &query).map_err(|e| e.to_string())?;
+    let mut tasks: Vec<Task> = client.get("/tasks", &query)?;
     app.older = TaskCount::default();
     if let Some(since) = since {
         let mut older = vec![
             ("status", "completed".to_string()),
             ("completed_before", since),
         ];
-        app.older = client
-            .get("/tasks/count", &older)
-            .map_err(|e| e.to_string())?;
+        app.older = client.get("/tasks/count", &older)?;
         if app.done == Done::All {
             if let View::Project(id) = app.view {
                 older.push(("project_id", id.to_string()));
             }
             older.push(("limit", app.older_limit.to_string()));
-            let page: Vec<Task> = client.get("/tasks", &older).map_err(|e| e.to_string())?;
+            let page: Vec<Task> = client.get("/tasks", &older)?;
             tasks.extend(page);
         }
     }
@@ -235,7 +230,6 @@ fn execute(terminal: &mut DefaultTerminal, client: &Client, app: &mut App, comma
                         t.title
                     ))
                 })
-                .map_err(|e| e.to_string())
         }
         Command::Add {
             project,
@@ -267,8 +261,7 @@ fn execute(terminal: &mut DefaultTerminal, client: &Client, app: &mut App, comma
         Command::EditNotes(id) => edit_notes(terminal, client, app, id),
         Command::Delete(id) => client
             .delete(&format!("/tasks/{id}"))
-            .map(|_| Some("Deleted".to_string()))
-            .map_err(|e| e.to_string()),
+            .map(|_| Some("Deleted".to_string())),
     };
     match result {
         Ok(message) => {
@@ -277,10 +270,10 @@ fn execute(terminal: &mut DefaultTerminal, client: &Client, app: &mut App, comma
                 app.status = Some((message, false));
             }
             if let Err(e) = load(client, app) {
-                app.status = Some((e, true));
+                app.status = Some((e.to_string(), true));
             }
         }
-        Err(e) => app.status = Some((e, true)),
+        Err(e) => app.status = Some((e.to_string(), true)),
     }
 }
 
@@ -291,47 +284,39 @@ fn add(
     parent: Option<Uuid>,
     title: String,
     due_today: bool,
-) -> Result<Option<String>, String> {
+) -> Result<Option<String>> {
     let project_id = match project.or(app.inbox()) {
         Some(id) => id,
         None => {
-            let inbox: Project = client
-                .get("/projects/inbox", &[])
-                .map_err(|e| e.to_string())?;
+            let inbox: Project = client.get("/projects/inbox", &[])?;
             inbox.id
         }
     };
-    let task: Task = client
-        .post(
-            "/tasks",
-            &NewTask {
-                project_id,
-                parent_id: parent,
-                title,
-                notes_md: String::new(),
-                due_date: due_today.then_some(app.today),
-            },
-        )
-        .map_err(|e| e.to_string())?;
+    let task: Task = client.post(
+        "/tasks",
+        &NewTask {
+            project_id,
+            parent_id: parent,
+            title,
+            notes_md: String::new(),
+            due_date: due_today.then_some(app.today),
+        },
+    )?;
     load(client, app)?;
     app.select_task(task.id);
     Ok(Some(format!("Added {}", short_id(&task.id))))
 }
 
-fn patch(client: &Client, id: Uuid, patch: TaskPatch) -> Result<Task, String> {
-    client
-        .patch(&format!("/tasks/{id}"), &patch)
-        .map_err(|e| e.to_string())
+fn patch(client: &Client, id: Uuid, patch: TaskPatch) -> Result<Task> {
+    client.patch(&format!("/tasks/{id}"), &patch)
 }
 
 /// Empty clears the date.
-fn parse_due(raw: &str, app: &App) -> Result<Option<chrono::NaiveDate>, String> {
+fn parse_due(raw: &str, app: &App) -> Result<Option<chrono::NaiveDate>> {
     if raw.trim().is_empty() {
         return Ok(None);
     }
-    nudo_core::due::parse_due(raw, app.today)
-        .map(Some)
-        .map_err(|e| e.to_string())
+    Ok(Some(nudo_core::due::parse_due(raw, app.today)?))
 }
 
 /// Opens the notes in `$VISUAL`/`$EDITOR` (default `vi`) with the TUI suspended.
@@ -340,10 +325,12 @@ fn edit_notes(
     client: &Client,
     app: &App,
     id: Uuid,
-) -> Result<Option<String>, String> {
-    let task = app.task(id).ok_or("task not found")?;
+) -> Result<Option<String>> {
+    let task = app
+        .task(id)
+        .ok_or_else(|| Error::Invalid("task not found".into()))?;
     let path = std::env::temp_dir().join(format!("nudo-{}.md", short_id(&id)));
-    std::fs::write(&path, &task.notes_md).map_err(|e| e.to_string())?;
+    std::fs::write(&path, &task.notes_md).map_err(|e| Error::Io(e.to_string()))?;
 
     let editor = std::env::var("VISUAL")
         .or_else(|_| std::env::var("EDITOR"))
@@ -374,12 +361,16 @@ fn edit_notes(
         let _ = terminal.resize(Rect::new(0, 0, size.width, size.height));
     }
 
-    let notes = std::fs::read_to_string(&path).map_err(|e| e.to_string());
+    let notes = std::fs::read_to_string(&path).map_err(|e| Error::Io(e.to_string()));
     let _ = std::fs::remove_file(&path);
     match status {
         Ok(s) if s.success() => {}
-        Ok(s) => return Err(format!("{program} exited with {s}; notes not saved")),
-        Err(e) => return Err(format!("cannot run {program}: {e}")),
+        Ok(s) => {
+            return Err(Error::Io(format!(
+                "{program} exited with {s}; notes not saved"
+            )));
+        }
+        Err(e) => return Err(Error::Io(format!("cannot run {program}: {e}"))),
     }
     let notes = notes?;
     if notes == task.notes_md {

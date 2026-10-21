@@ -1,4 +1,4 @@
-use crate::client::ClientError;
+use crate::error::Error;
 
 /// An error to report to the user, with an optional hint on how to fix it.
 pub(crate) struct Failure {
@@ -24,8 +24,8 @@ impl Failure {
     }
 }
 
-impl From<ClientError> for Failure {
-    fn from(err: ClientError) -> Self {
+impl From<Error> for Failure {
+    fn from(err: Error) -> Self {
         Failure::new(err.code(), err.to_string())
     }
 }

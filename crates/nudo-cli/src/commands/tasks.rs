@@ -4,7 +4,8 @@ use serde_json::json;
 
 use super::Ctx;
 use crate::cli::LsArgs;
-use crate::failure::{Failure, Result};
+use crate::error::Error;
+use crate::failure::Result;
 use crate::output::{self, short_id};
 
 const NO_PROJECT_ADD_HINT: &str =
@@ -173,10 +174,10 @@ impl Ctx<'_> {
             due.map(|d| self.parse_due(&d).map(Some)).transpose()?
         };
         if title.is_none() && notes.is_none() && due_date.is_none() {
-            return Err(Failure::new(
-                "invalid",
-                "nothing to change: use --title, --due, --no-due or --notes",
-            ));
+            return Err(Error::Invalid(
+                "nothing to change: use --title, --due, --no-due or --notes".into(),
+            )
+            .into());
         }
         let patch = TaskPatch {
             title,

@@ -6,15 +6,16 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use crate::client::{Client, ClientError};
+use crate::client::Client;
 use crate::config::Config;
+use crate::error::{Error, Result};
 
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(5);
 const POLL_INTERVAL: Duration = Duration::from_millis(50);
 
 /// Makes sure a server is reachable, starting a local one if needed.
 /// Does nothing for remote servers or when autostart is disabled.
-pub fn ensure_server(config: &Config, client: &Client) -> Result<(), String> {
+pub fn ensure_server(config: &Config, client: &Client) -> Result<()> {
     if !config.autostart() {
         return Ok(());
     }
@@ -23,21 +24,25 @@ pub fn ensure_server(config: &Config, client: &Client) -> Result<(), String> {
     };
     match client.health() {
         // Anything that answers HTTP is a server; let the real request report problems.
-        Ok(()) | Err(ClientError::Api { .. }) => return Ok(()),
-        Err(ClientError::Transport(_)) => {}
+        Err(Error::Transport(_)) => {}
+        _ => return Ok(()),
     }
 
-    let log_path = log_path().ok_or("cannot find a directory for the nudod log; set HOME")?;
+    let log_path = log_path().ok_or_else(|| {
+        Error::Transport("cannot find a directory for the nudod log; set HOME".into())
+    })?;
     if let Some(dir) = log_path.parent() {
         std::fs::create_dir_all(dir)
-            .map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+            .map_err(|e| Error::Transport(format!("cannot create {}: {e}", dir.display())))?;
     }
     let log = OpenOptions::new()
         .create(true)
         .append(true)
         .open(&log_path)
-        .map_err(|e| format!("cannot open {}: {e}", log_path.display()))?;
-    let log_err = log.try_clone().map_err(|e| e.to_string())?;
+        .map_err(|e| Error::Transport(format!("cannot open {}: {e}", log_path.display())))?;
+    let log_err = log
+        .try_clone()
+        .map_err(|e| Error::Transport(e.to_string()))?;
 
     let nudod = nudod_path();
     let mut command = Command::new(&nudod);
@@ -54,7 +59,7 @@ pub fn ensure_server(config: &Config, client: &Client) -> Result<(), String> {
     std::os::unix::process::CommandExt::process_group(&mut command, 0);
 
     let mut child = command.spawn().map_err(|e| {
-        if e.kind() == std::io::ErrorKind::NotFound {
+        Error::Transport(if e.kind() == std::io::ErrorKind::NotFound {
             format!(
                 "nudod is not running at {} and could not be started: `{}` not found next to nudo or on PATH",
                 config.server(),
@@ -62,7 +67,7 @@ pub fn ensure_server(config: &Config, client: &Client) -> Result<(), String> {
             )
         } else {
             format!("cannot start {}: {e}", nudod.display())
-        }
+        })
     })?;
 
     let deadline = Instant::now() + STARTUP_TIMEOUT;
@@ -76,38 +81,41 @@ pub fn ensure_server(config: &Config, client: &Client) -> Result<(), String> {
             if client.health().is_ok() {
                 return Ok(());
             }
-            return Err(format!(
+            return Err(Error::Transport(format!(
                 "started nudod but it is not answering at {}; see {}",
                 config.server(),
                 log_path.display()
-            ));
+            )));
         }
         std::thread::sleep(POLL_INTERVAL);
     }
 }
 
 /// Stops the local server. Returns `false` if it was not running.
-pub fn stop_server(config: &Config, client: &Client) -> Result<bool, String> {
+pub fn stop_server(config: &Config, client: &Client) -> Result<bool> {
     if local_listen_addr(config.server()).is_none() {
-        return Err(format!(
+        return Err(Error::Stop(format!(
             "nudod at {} is not on this machine; stop it where it runs",
             config.server()
-        ));
+        )));
     }
     match client.post_empty::<()>("/shutdown") {
         Ok(()) => {}
-        Err(ClientError::Transport(_)) => return Ok(false),
-        Err(ClientError::Api { code, message }) if code == "forbidden" => {
-            return Err(format!(
+        Err(Error::Transport(_)) => return Ok(false),
+        Err(Error::Api { code, message }) if code == "forbidden" => {
+            return Err(Error::Stop(format!(
                 "{message}; if it runs in a container, stop it with `docker compose stop`"
-            ));
+            )));
         }
-        Err(err) => return Err(err.to_string()),
+        Err(err) => return Err(err),
     }
     let deadline = Instant::now() + STARTUP_TIMEOUT;
     while client.health().is_ok() {
         if Instant::now() >= deadline {
-            return Err(format!("nudod at {} did not stop in time", config.server()));
+            return Err(Error::Stop(format!(
+                "nudod at {} did not stop in time",
+                config.server()
+            )));
         }
         std::thread::sleep(POLL_INTERVAL);
     }
