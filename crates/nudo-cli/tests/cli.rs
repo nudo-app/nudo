@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
+use std::sync::OnceLock;
 
 use nudo_core::Store;
 use serde_json::Value;
@@ -47,9 +48,11 @@ impl Env {
         dir
     }
 
-    fn run(&self, dir: &Path, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_nudo"))
-            .arg("-C")
+    /// `nudo -C <dir> <args>` against this server, isolated from the developer's
+    /// environment. Tests override what they need on the returned command.
+    fn cmd(&self, dir: &Path, args: &[&str]) -> Command {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_nudo"));
+        cmd.arg("-C")
             .arg(dir)
             .args(args)
             .env("NUDO_SERVER", &self.server)
@@ -57,10 +60,14 @@ impl Env {
             .env_remove("NUDO_TOKEN")
             .env("NO_COLOR", "1")
             .env("NUDO_AUTOSTART", "0")
+            .env_remove("XDG_CONFIG_HOME")
             .env("XDG_DATA_HOME", self.tmp.path().join("data"))
-            .env("XDG_STATE_HOME", self.tmp.path().join("state"))
-            .output()
-            .unwrap()
+            .env("XDG_STATE_HOME", self.tmp.path().join("state"));
+        cmd
+    }
+
+    fn run(&self, dir: &Path, args: &[&str]) -> Output {
+        self.cmd(dir, args).output().unwrap()
     }
 
     /// Runs and expects success; returns stdout.
@@ -85,6 +92,62 @@ impl Env {
         let mut args = args.to_vec();
         args.push("--json");
         serde_json::from_str(&self.ok(dir, &args)).unwrap()
+    }
+}
+
+/// The nudod binary, which is not built for this crate's tests by default.
+fn build_nudod() -> PathBuf {
+    static NUDOD: OnceLock<PathBuf> = OnceLock::new();
+    NUDOD
+        .get_or_init(|| {
+            let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+            let built = Command::new(cargo)
+                .args(["build", "-q", "-p", "nudod"])
+                .status()
+                .unwrap();
+            assert!(built.success());
+            Path::new(env!("CARGO_BIN_EXE_nudo")).with_file_name("nudod")
+        })
+        .clone()
+}
+
+/// A free local port for an auto-started nudod, killed when the test ends,
+/// pass or fail.
+struct LocalServer {
+    port: u16,
+    nudod: PathBuf,
+}
+
+impl LocalServer {
+    fn new() -> Self {
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        LocalServer {
+            port,
+            nudod: build_nudod(),
+        }
+    }
+
+    fn url(&self) -> String {
+        format!("http://127.0.0.1:{}", self.port)
+    }
+
+    /// Points `cmd` at this server and enables autostart.
+    fn apply<'a>(&self, cmd: &'a mut Command) -> &'a mut Command {
+        cmd.env("NUDO_SERVER", self.url())
+            .env("NUDO_NUDOD", &self.nudod)
+            .env_remove("NUDO_AUTOSTART")
+    }
+}
+
+impl Drop for LocalServer {
+    fn drop(&mut self) {
+        let _ = Command::new("pkill")
+            .args(["-f", &format!("nudod --listen 127.0.0.1:{}", self.port)])
+            .status();
     }
 }
 
@@ -285,19 +348,17 @@ fn inbox_global_view_and_search() {
 #[test]
 fn stop_refuses_remote_servers() {
     let env = Env::new();
-    let out = Command::new(env!("CARGO_BIN_EXE_nudo"))
-        .arg("stop")
+    let out = env
+        .cmd(env.tmp.path(), &["stop"])
         .env("NUDO_SERVER", "http://host.example.ts.net:7878")
-        .env("NUDO_CONFIG", env.tmp.path().join("no-config.toml"))
         .output()
         .unwrap();
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("not on this machine"));
 
-    let out = Command::new(env!("CARGO_BIN_EXE_nudo"))
-        .args(["stop", "--json"])
+    let out = env
+        .cmd(env.tmp.path(), &["stop", "--json"])
         .env("NUDO_SERVER", "http://host.example.ts.net:7878")
-        .env("NUDO_CONFIG", env.tmp.path().join("no-config.toml"))
         .output()
         .unwrap();
     assert!(!out.status.success());
@@ -313,12 +374,9 @@ fn bad_input_and_unreachable_server_fail_cleanly() {
     let err = env.fails(&repo, &["add", "x", "--due", "someday"]);
     assert!(err.contains("unrecognized date"), "{err}");
 
-    let out = Command::new(env!("CARGO_BIN_EXE_nudo"))
-        .args(["ls", "--json"])
-        .current_dir(&repo)
+    let out = env
+        .cmd(&repo, &["ls", "--json"])
         .env("NUDO_SERVER", "http://127.0.0.1:9")
-        .env("NUDO_AUTOSTART", "0")
-        .env("NUDO_CONFIG", env.tmp.path().join("no-config.toml"))
         .output()
         .unwrap();
     assert!(!out.status.success());
@@ -346,14 +404,11 @@ fn autostart_does_not_spawn_over_a_foreign_server() {
         }
     });
 
-    let out = Command::new(env!("CARGO_BIN_EXE_nudo"))
-        .args(["ls", "--json"])
-        .current_dir(&repo)
+    let out = env
+        .cmd(&repo, &["ls", "--json"])
         .env("NUDO_SERVER", format!("http://127.0.0.1:{port}"))
         .env("NUDO_AUTOSTART", "1")
         .env("NUDO_NUDOD", env.tmp.path().join("does-not-exist"))
-        .env("NUDO_CONFIG", env.tmp.path().join("no-config.toml"))
-        .env("XDG_STATE_HOME", env.tmp.path().join("state"))
         .output()
         .unwrap();
     assert!(!out.status.success());
@@ -364,64 +419,14 @@ fn autostart_does_not_spawn_over_a_foreign_server() {
     assert!(!message.contains("started nudod"), "{message}");
 }
 
-/// Kills an auto-started server when the test ends, pass or fail.
-struct KillOnDrop(u16);
-
-impl Drop for KillOnDrop {
-    fn drop(&mut self) {
-        let _ = Command::new("pkill")
-            .args(["-f", &format!("nudod --listen 127.0.0.1:{}", self.0)])
-            .status();
-    }
-}
-
-fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
-}
-
 #[test]
 fn local_server_is_started_on_demand() {
-    // The nudod binary is not built for this crate's tests by default.
-    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
-    let built = Command::new(cargo)
-        .args(["build", "-q", "-p", "nudod"])
-        .status()
-        .unwrap();
-    assert!(built.success());
-    let nudod = Path::new(env!("CARGO_BIN_EXE_nudo")).with_file_name("nudod");
-
-    let tmp = TempDir::new().unwrap();
-    let repo = tmp.path().join("foo");
-    std::fs::create_dir_all(&repo).unwrap();
-    git(&repo, &["init", "-q", "-b", "main"]);
-    git(
-        &repo,
-        &[
-            "remote",
-            "add",
-            "origin",
-            "https://forgejo.example.com/xleon/foo.git",
-        ],
-    );
-
-    let port = free_port();
-    let _server = KillOnDrop(port);
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let server = LocalServer::new();
     let nudo = |args: &[&str]| {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_nudo"));
-        cmd.arg("-C")
-            .arg(&repo)
-            .args(args)
-            .env("NUDO_SERVER", format!("http://127.0.0.1:{port}"))
-            .env("NUDO_CONFIG", tmp.path().join("no-config.toml"))
-            .env("NUDO_NUDOD", &nudod)
-            .env("XDG_DATA_HOME", tmp.path().join("data"))
-            .env("XDG_STATE_HOME", tmp.path().join("state"))
-            .env_remove("NUDO_TOKEN")
-            .env_remove("NUDO_AUTOSTART");
+        let mut cmd = env.cmd(&repo, args);
+        server.apply(&mut cmd);
         cmd
     };
 
@@ -457,20 +462,20 @@ fn local_server_is_started_on_demand() {
     let out = nudo(&["stop"]).output().unwrap();
     assert_eq!(
         String::from_utf8_lossy(&out.stdout).trim(),
-        format!("Stopped nudod at http://127.0.0.1:{port}")
+        format!("Stopped nudod at {}", server.url())
     );
     let out = nudo(&["stop"]).output().unwrap();
     assert!(out.status.success());
     assert!(String::from_utf8_lossy(&out.stdout).contains("not running"));
-    assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_err());
+    assert!(std::net::TcpStream::connect(("127.0.0.1", server.port)).is_err());
 
     // And the next command starts it again, with the same data.
     let out = nudo(&["ls", "--json"]).output().unwrap();
     let tasks: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(tasks.as_array().unwrap().len(), 4);
 
-    assert!(tmp.path().join("data/nudo/nudo.db").exists());
-    let log = std::fs::read_to_string(tmp.path().join("state/nudo/nudod.log")).unwrap();
+    assert!(env.tmp.path().join("data/nudo/nudo.db").exists());
+    let log = std::fs::read_to_string(env.tmp.path().join("state/nudo/nudod.log")).unwrap();
     assert!(log.contains("nudod listening on 127.0.0.1"), "{log}");
 }
 
@@ -479,11 +484,9 @@ fn config_set_get_unset_keeps_comments() {
     let env = Env::new();
     let config = env.tmp.path().join("conf/config.toml");
     let nudo = |args: &[&str]| {
-        Command::new(env!("CARGO_BIN_EXE_nudo"))
-            .args(args)
+        env.cmd(env.tmp.path(), args)
             .env("NUDO_CONFIG", &config)
             .env_remove("NUDO_SERVER")
-            .env_remove("NUDO_TOKEN")
             .env_remove("NUDO_AUTOSTART")
             .output()
             .unwrap()
@@ -558,10 +561,8 @@ fn config_get_reports_the_server_in_use_and_its_source() {
     let env = Env::new();
     let config = env.tmp.path().join("config.toml");
     let get = |server_env: Option<&str>, args: &[&str]| {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_nudo"));
-        cmd.args(args)
-            .env("NUDO_CONFIG", &config)
-            .env_remove("NUDO_SERVER");
+        let mut cmd = env.cmd(env.tmp.path(), args);
+        cmd.env("NUDO_CONFIG", &config).env_remove("NUDO_SERVER");
         if let Some(server) = server_env {
             cmd.env("NUDO_SERVER", server);
         }
@@ -595,42 +596,20 @@ fn config_get_reports_the_server_in_use_and_its_source() {
 
 #[test]
 fn backup_suggests_cloud_folders_and_config_restarts_the_server() {
-    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
-    let built = Command::new(cargo)
-        .args(["build", "-q", "-p", "nudod"])
-        .status()
-        .unwrap();
-    assert!(built.success());
-    let nudod = Path::new(env!("CARGO_BIN_EXE_nudo")).with_file_name("nudod");
+    let env = Env::new();
+    let home = env.path("home");
+    let repo = env.repo("home/src/foo", "https://example.com/me/foo.git");
+    env.path("home/kDrive");
 
-    let tmp = TempDir::new().unwrap();
-    let home = tmp.path().join("home");
-    let repo = home.join("src/foo");
-    std::fs::create_dir_all(&repo).unwrap();
-    std::fs::create_dir_all(home.join("kDrive")).unwrap();
-    git(&repo, &["init", "-q", "-b", "main"]);
-    git(
-        &repo,
-        &["remote", "add", "origin", "https://example.com/me/foo.git"],
-    );
-
-    let port = free_port();
-    let _server = KillOnDrop(port);
+    let server = LocalServer::new();
     let nudo = |args: &[&str]| {
-        let out = Command::new(env!("CARGO_BIN_EXE_nudo"))
-            .arg("-C")
-            .arg(&repo)
-            .args(args)
+        // Paths derive from HOME, as on a real machine.
+        let out = server
+            .apply(&mut env.cmd(&repo, args))
             .env("HOME", &home)
-            .env("NUDO_SERVER", format!("http://127.0.0.1:{port}"))
-            .env("NUDO_NUDOD", &nudod)
             .env_remove("NUDO_CONFIG")
-            .env_remove("XDG_CONFIG_HOME")
             .env_remove("XDG_DATA_HOME")
             .env_remove("XDG_STATE_HOME")
-            .env_remove("NUDO_TOKEN")
-            .env_remove("NUDO_AUTOSTART")
-            .env("NO_COLOR", "1")
             .output()
             .unwrap();
         assert!(
