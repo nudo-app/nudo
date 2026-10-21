@@ -217,18 +217,18 @@ pub fn load() -> Result<File> {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(File::default()),
         Err(e) => {
-            return Err(Error::Invalid(format!(
+            return Err(Error::Config(format!(
                 "cannot read {}: {e}",
                 path.display()
             )));
         }
     };
-    parse(&text).map_err(|e| Error::Invalid(format!("invalid {}: {e}", path.display())))
+    parse(&text).map_err(|e| Error::Config(format!("invalid {}: {e}", path.display())))
 }
 
 /// Parses config text, rejecting unknown keys.
-pub fn parse(text: &str) -> std::result::Result<File, String> {
-    toml::from_str(text).map_err(|e| e.to_string())
+pub fn parse(text: &str) -> Result<File> {
+    toml::from_str(text).map_err(|e| Error::Config(e.to_string()))
 }
 
 /// `$XDG_DATA_HOME/nudo`, usually `~/.local/share/nudo`.
@@ -303,8 +303,11 @@ mod tests {
 
     #[test]
     fn rejects_typos() {
-        assert!(toml::from_str::<File>("sever = \"x\"").is_err());
-        assert!(toml::from_str::<File>("[backup]\ndri = \"x\"").is_err());
+        assert!(matches!(parse("sever = \"x\""), Err(Error::Config(_))));
+        assert!(matches!(
+            parse("[backup]\ndri = \"x\""),
+            Err(Error::Config(_))
+        ));
     }
 
     /// Whether the field for `name` is set; panics on a key with no field.

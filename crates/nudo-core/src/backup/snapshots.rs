@@ -59,7 +59,7 @@ pub fn verify(path: &Path) -> Result<u64> {
     let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     let check: String = conn.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
     if check != "ok" {
-        return Err(Error::Invalid(format!(
+        return Err(Error::Corrupt(format!(
             "snapshot {} failed the integrity check: {check}",
             path.display()
         )));

@@ -31,6 +31,14 @@ pub enum Error {
         name: String,
     },
 
+    /// The config file cannot be read or parsed.
+    #[error("{0}")]
+    Config(String),
+
+    /// A database or snapshot file failed verification.
+    #[error("{0}")]
+    Corrupt(String),
+
     #[error("I/O: {0}")]
     Io(#[from] std::io::Error),
 }
@@ -41,12 +49,23 @@ impl Error {
         match self {
             #[cfg(feature = "store")]
             Error::Db(_) | Error::Migration(_) => "internal",
-            Error::Io(_) => "internal",
+            Error::Config(_) | Error::Corrupt(_) | Error::Io(_) => "internal",
             Error::NotFound(_) => "not_found",
             Error::Ambiguous(_) => "ambiguous",
             Error::Invalid(_) => "invalid",
             Error::NoProject(_) => "no_project",
             Error::NestedProject { .. } => "nested_project",
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn environment_failures_are_internal() {
+        assert_eq!(Error::Config("x".into()).code(), "internal");
+        assert_eq!(Error::Corrupt("x".into()).code(), "internal");
     }
 }

@@ -281,7 +281,11 @@ impl IntoResponse for ApiError {
                     Error::NotFound(_) | Error::NoProject(_) => StatusCode::NOT_FOUND,
                     Error::Ambiguous(_) | Error::NestedProject { .. } => StatusCode::CONFLICT,
                     Error::Invalid(_) => StatusCode::BAD_REQUEST,
-                    Error::Db(_) | Error::Migration(_) | Error::Io(_) => {
+                    Error::Db(_)
+                    | Error::Migration(_)
+                    | Error::Config(_)
+                    | Error::Corrupt(_)
+                    | Error::Io(_) => {
                         tracing::error!("{err}");
                         StatusCode::INTERNAL_SERVER_ERROR
                     }
