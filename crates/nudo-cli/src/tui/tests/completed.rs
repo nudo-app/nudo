@@ -1,0 +1,178 @@
+use super::*;
+
+#[test]
+fn completed_tasks_show_on_request() {
+    let mut f = fixture();
+    assert!(
+        !sections(&f.app)
+            .iter()
+            .any(|(k, _)| *k == SectionKey::Completed)
+    );
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Char('c'))),
+        Some(Command::Reload)
+    );
+    assert_eq!(f.app.done, Done::All);
+    assert_eq!(sections(&f.app).last(), Some(&(SectionKey::Completed, 1)));
+}
+
+#[test]
+fn recent_work_shows_by_default() {
+    let mut f = fixture_with_recent_work();
+    // The starting project: today's at the end of Today, yesterday's last.
+    assert_eq!(
+        titles(&f.app)[1..4],
+        ["due today", "  a subtask", "done here today"]
+    );
+    assert_eq!(sections(&f.app).last(), Some(&(SectionKey::Yesterday, 1)));
+    assert!(
+        !sections(&f.app)
+            .iter()
+            .any(|(k, _)| *k == SectionKey::Completed)
+    );
+
+    // Today lists all of yesterday's work, whatever its due date; Upcoming none.
+    f.app.handle_key(key(KeyCode::Char('1')));
+    assert_eq!(sections(&f.app).last(), Some(&(SectionKey::Yesterday, 2)));
+    f.app.handle_key(key(KeyCode::Char('2')));
+    assert!(
+        !sections(&f.app)
+            .iter()
+            .any(|(k, _)| *k == SectionKey::Yesterday)
+    );
+}
+
+#[test]
+fn c_cycles_through_completed_tasks() {
+    let mut f = fixture_with_recent_work();
+    let done_sections = |app: &App| {
+        let mut keys: Vec<SectionKey> = sections(app)
+            .into_iter()
+            .map(|(k, _)| k)
+            .filter(|k| matches!(k, SectionKey::Yesterday | SectionKey::Completed))
+            .collect();
+        if titles(app).iter().any(|t| t == "done here today") {
+            keys.insert(0, SectionKey::Today);
+        }
+        keys
+    };
+    use SectionKey::{Completed, Today, Yesterday};
+    assert_eq!(done_sections(&f.app), [Today, Yesterday]);
+    f.app.cycle_done();
+    assert_eq!(f.app.done, Done::All);
+    assert_eq!(done_sections(&f.app), [Today, Yesterday, Completed]);
+    assert!(render(&f.app, 60, 30).contains("done: all"));
+    f.app.cycle_done();
+    assert_eq!(f.app.done, Done::Hidden);
+    assert_eq!(done_sections(&f.app), []);
+    f.app.cycle_done();
+    assert_eq!(f.app.done, Done::Today);
+    assert_eq!(done_sections(&f.app), [Today]);
+    f.app.cycle_done();
+    assert_eq!(f.app.done, Done::Recent);
+    assert_eq!(done_sections(&f.app), [Today, Yesterday]);
+}
+
+#[test]
+fn c_skips_steps_that_change_nothing() {
+    // Nothing done today or yesterday: only "all" and "none" differ.
+    let mut f = fixture();
+    f.app.cycle_done();
+    assert_eq!(f.app.done, Done::All);
+    f.app.cycle_done();
+    assert_eq!(f.app.done, Done::Hidden);
+    f.app.cycle_done();
+    assert_eq!(f.app.done, Done::All);
+
+    // No completed task at all: c does nothing.
+    let mut f = fixture();
+    let open: Vec<Task> = f
+        .app
+        .tasks
+        .iter()
+        .filter(|t| !t.is_completed())
+        .cloned()
+        .collect();
+    set_tasks(&mut f.app, open);
+    f.app.cycle_done();
+    assert_eq!(f.app.done, Done::Recent);
+}
+
+#[test]
+fn completed_loads_a_page_at_a_time() {
+    let mut f = fixture();
+    // The server has many more older completed tasks than the one loaded.
+    f.app.older.total = 250;
+    f.app.older.by_project.insert(f.nudo, 240);
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Char('c'))),
+        Some(Command::Reload)
+    );
+    assert_eq!(f.app.done, Done::All);
+    assert_eq!(f.app.older_not_loaded(), 239);
+    assert!(render(&f.app, 60, 30).contains("Completed  1 · 239 more"));
+
+    // The page depends on the view, so switching views reloads.
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Char('3'))),
+        Some(Command::Reload)
+    );
+    assert_eq!(f.app.older_not_loaded(), 249);
+}
+
+#[test]
+fn scrolling_search_results_loads_older_pages() {
+    let mut f = fixture();
+    f.app.older.total = 250;
+    f.app.older.by_project.insert(f.nudo, 240);
+    f.app.handle_key(key(KeyCode::Char('c')));
+    f.app.handle_key(key(KeyCode::Char('s')));
+    type_text(&mut f.app, "fin");
+    assert_eq!(f.app.older_limit, 100, "typing alone loads nothing");
+    assert_eq!(f.app.handle_key(key(KeyCode::Down)), Some(Command::Reload));
+    assert_eq!(f.app.older_limit, 200);
+    assert!(matches!(f.app.mode, Mode::Input(_)), "still typing");
+}
+
+#[test]
+fn c_counts_older_tasks_that_are_not_loaded() {
+    let mut f = fixture();
+    let open: Vec<Task> = f
+        .app
+        .tasks
+        .iter()
+        .filter(|t| !t.is_completed())
+        .cloned()
+        .collect();
+    set_tasks(&mut f.app, open);
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Char('c'))),
+        Some(Command::Reload)
+    );
+    assert_eq!(f.app.done, Done::Recent, "nothing completed at all");
+
+    f.app.older.total = 3;
+    f.app.older.by_project.insert(f.nudo, 3);
+    f.app.handle_key(key(KeyCode::Char('c')));
+    assert_eq!(f.app.done, Done::All);
+}
+
+#[test]
+fn reaching_the_end_loads_the_next_page() {
+    let mut f = fixture();
+    f.app.older.total = 250;
+    f.app.older.by_project.insert(f.nudo, 240);
+    f.app.handle_key(key(KeyCode::Char('c')));
+    assert_eq!(f.app.older_limit, 100);
+    // The fixture's list is short: any move is within ten rows of the end.
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Char('j'))),
+        Some(Command::Reload)
+    );
+    assert_eq!(f.app.older_limit, 200);
+
+    // Everything loaded: moving is just moving.
+    f.app.older.by_project.insert(f.nudo, 1);
+    assert_eq!(f.app.handle_key(key(KeyCode::Char('j'))), None);
+    assert_eq!(f.app.older_limit, 200);
+}

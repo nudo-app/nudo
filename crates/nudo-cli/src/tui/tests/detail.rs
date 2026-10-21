@@ -1,0 +1,162 @@
+use super::*;
+
+#[test]
+fn moving_in_an_open_task_scrolls_it_and_keeps_the_selection() {
+    let mut f = fixture();
+    let mut tasks = f.app.tasks.clone();
+    let notes: Vec<String> = (1..=30).map(|i| format!("line {i}")).collect();
+    tasks.iter_mut().find(|t| t.id == f.today).unwrap().notes_md = notes.join("\n");
+    set_tasks(&mut f.app, tasks);
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Enter));
+    let selected = f.app.selected;
+
+    assert!(!render(&f.app, 120, 20).contains("line 30"));
+    for _ in 0..5 {
+        f.app.handle_key(key(KeyCode::Down));
+    }
+    assert_eq!(f.app.selected, selected);
+    let screen = render(&f.app, 120, 20);
+    assert!(
+        !screen.contains("│ ○ due today"),
+        "scrolled past the title: {screen}"
+    );
+
+    f.app.handle_key(key(KeyCode::Char('G')));
+    let screen = render(&f.app, 120, 20);
+    assert!(screen.contains("line 30"), "{screen}");
+    // Scrolling past the end is capped, so one step up moves at once.
+    f.app.handle_key(key(KeyCode::Up));
+    assert!(!render(&f.app, 120, 20).contains("line 30"));
+    assert_eq!(f.app.selected, selected);
+
+    // Closed, the arrows move through the list again.
+    f.app.handle_key(key(KeyCode::Esc));
+    f.app.handle_key(key(KeyCode::Down));
+    assert_ne!(f.app.selected, selected);
+}
+
+#[test]
+fn arrows_in_an_open_task_go_through_its_subtasks() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Enter));
+    let selected = f.app.selected;
+    let screen = render(&f.app, 120, 20);
+    assert!(screen.contains("Subtasks  0/1"), "{screen}");
+
+    f.app.handle_key(key(KeyCode::Down));
+    assert_eq!(f.app.selected, selected);
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
+    // Keys act on the highlighted subtask.
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Char('x'))),
+        Some(Command::SetDone(f.child, true))
+    );
+    f.app.handle_key(key(KeyCode::Char('e')));
+    assert!(matches!(&f.app.mode, Mode::Input(i) if i.kind == InputKind::Title(f.child)));
+    f.app.handle_key(key(KeyCode::Esc));
+
+    // Up goes back to the task itself.
+    f.app.handle_key(key(KeyCode::Char('k')));
+    assert_eq!(f.app.detail_subtask(), None);
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Char('x'))),
+        Some(Command::SetDone(f.today, true))
+    );
+
+    // ⏎ opens the highlighted subtask.
+    f.app.handle_key(key(KeyCode::Char('j')));
+    f.app.handle_key(key(KeyCode::Enter));
+    assert!(f.app.detail);
+    assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.child));
+}
+
+#[test]
+fn completed_subtasks_go_last_the_most_recent_first() {
+    let mut f = fixture();
+    let mut tasks = f.app.tasks.clone();
+    let mut first = task("done first", f.nudo, None, Some(f.today));
+    first.completed_at = Some(local_noon("2026-10-17"));
+    let mut second = task("done second", f.nudo, None, Some(f.today));
+    second.completed_at = Some(local_noon("2026-10-18"));
+    let open = task("still open", f.nudo, None, Some(f.today));
+    tasks.splice(0..0, [first, second, open]);
+    set_tasks(&mut f.app, tasks);
+    let order: Vec<_> = f
+        .app
+        .subtasks(f.today)
+        .iter()
+        .map(|t| t.title.clone())
+        .collect();
+    assert_eq!(
+        order,
+        ["still open", "a subtask", "done second", "done first"]
+    );
+}
+
+#[test]
+fn left_and_right_open_the_previous_and_next_task() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Enter));
+    f.app.handle_key(key(KeyCode::Down));
+
+    f.app.handle_key(key(KeyCode::Right));
+    assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.child));
+    assert_eq!(f.app.detail_cursor, None);
+    // Over the section header, to the task of the previous one.
+    f.app.handle_key(key(KeyCode::Left));
+    f.app.handle_key(key(KeyCode::Left));
+    assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.late));
+    f.app.handle_key(key(KeyCode::Left));
+    assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.late));
+    assert!(f.app.detail);
+}
+
+#[test]
+fn help_and_detail_render() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('?')));
+    assert!(render(&f.app, 100, 24).contains("keys · any key closes"));
+    f.app.handle_key(key(KeyCode::Char('j')));
+    assert_eq!(f.app.mode, Mode::Normal, "any key closes help");
+
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Enter));
+    let screen = render(&f.app, 120, 20);
+    assert!(screen.contains("project  nudo"), "{screen}");
+    assert!(screen.contains("○ a subtask"), "{screen}");
+    assert!(screen.contains("None yet"), "{screen}");
+    assert!(screen.contains("Subtasks  0/1"), "{screen}");
+    let id = crate::output::short_id(&f.today);
+    assert!(screen.contains(&format!("id       {id}")), "{screen}");
+    assert!(
+        screen.contains("○ due today\n") || screen.contains("○ due today "),
+        "{screen}"
+    );
+    assert!(screen.contains("⏎ close"), "{screen}");
+
+    f.app.handle_key(key(KeyCode::Esc));
+    assert!(render(&f.app, 120, 20).contains("⏎ open"));
+}
+
+#[test]
+fn narrow_detail_wraps_values_under_themselves() {
+    let mut f = fixture();
+    select(&mut f.app, f.late);
+    f.app.handle_key(key(KeyCode::Enter));
+    let screen = render(&f.app, 27, 20);
+    let lines: Vec<&str> = screen.lines().collect();
+    let due = lines.iter().position(|l| l.contains(" due")).unwrap();
+    assert_eq!(lines[due], " due      Thu 15 Oct 2026", "{screen}");
+    assert_eq!(lines[due + 1], "          · 4 days ago", "{screen}");
+
+    // Narrower still, values go below their labels.
+    let screen = render(&f.app, 20, 20);
+    let lines: Vec<&str> = screen.lines().collect();
+    let due = lines.iter().position(|l| l.contains(" due")).unwrap();
+    assert_eq!(lines[due], " due", "{screen}");
+    assert_eq!(lines[due + 1], "   Thu 15 Oct 2026", "{screen}");
+    assert_eq!(lines[due + 2], "   · 4 days ago", "{screen}");
+}
