@@ -86,8 +86,16 @@ impl Client {
         &self,
         response: std::result::Result<Response<ureq::Body>, ureq::Error>,
     ) -> Result<T> {
-        let mut response = response
-            .map_err(|e| Error::Transport(format!("cannot reach nudod at {}: {e}", self.server)))?;
+        let mut response = response.map_err(|e| {
+            if is_unreachable(&e) {
+                Error::Unreachable(format!("cannot reach nudod at {}: {e}", self.server))
+            } else {
+                Error::Transport(format!(
+                    "no valid answer from nudod at {}: {e}",
+                    self.server
+                ))
+            }
+        })?;
         let status = response.status();
         let text = response
             .body_mut()
@@ -109,5 +117,50 @@ impl Client {
         }
         serde_json::from_value(value)
             .map_err(|e| Error::Transport(format!("unexpected response from nudod: {e}")))
+    }
+}
+
+/// Whether the request failed before any connection was made, i.e. nothing is listening.
+/// A server that accepted the connection but answered late or badly is not unreachable.
+fn is_unreachable(err: &ureq::Error) -> bool {
+    use std::io::ErrorKind;
+    match err {
+        ureq::Error::Io(e) => matches!(
+            e.kind(),
+            ErrorKind::ConnectionRefused
+                | ErrorKind::ConnectionReset
+                | ErrorKind::ConnectionAborted
+                | ErrorKind::AddrNotAvailable
+                | ErrorKind::HostUnreachable
+                | ErrorKind::NetworkUnreachable
+                | ErrorKind::NotConnected
+        ),
+        ureq::Error::HostNotFound | ureq::Error::ConnectionFailed => true,
+        ureq::Error::Timeout(timeout) => {
+            matches!(timeout, ureq::Timeout::Resolve | ureq::Timeout::Connect)
+        }
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::ErrorKind;
+
+    use ureq::{Error, Timeout};
+
+    use super::is_unreachable;
+
+    #[test]
+    fn only_failed_connections_are_unreachable() {
+        assert!(is_unreachable(&Error::Io(
+            ErrorKind::ConnectionRefused.into()
+        )));
+        assert!(is_unreachable(&Error::HostNotFound));
+        assert!(is_unreachable(&Error::Timeout(Timeout::Connect)));
+
+        assert!(!is_unreachable(&Error::Timeout(Timeout::Global)));
+        assert!(!is_unreachable(&Error::Timeout(Timeout::RecvResponse)));
+        assert!(!is_unreachable(&Error::StatusCode(500)));
     }
 }

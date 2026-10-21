@@ -9,7 +9,9 @@ pub enum Error {
         code: String,
         message: String,
     },
-    /// nudod cannot be reached, cannot be started, or answered something unexpected.
+    /// Nothing answers at the server address: the connection itself failed.
+    Unreachable(String),
+    /// nudod cannot be started, or was reached but its answer was missing, late or unexpected.
     Transport(String),
     /// The config file: its location, reading, parsing, unknown keys, bad values, writing.
     Config(String),
@@ -28,7 +30,7 @@ impl Error {
     pub fn code(&self) -> &str {
         match self {
             Error::Api { code, .. } => code,
-            Error::Transport(_) => "transport",
+            Error::Unreachable(_) | Error::Transport(_) => "transport",
             Error::Config(_) => "config",
             Error::Stop(_) => "stop",
             Error::Terminal(_) => "tui",
@@ -44,6 +46,7 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Error::Api { message, .. }
+            | Error::Unreachable(message)
             | Error::Transport(message)
             | Error::Config(message)
             | Error::Stop(message)
@@ -78,6 +81,7 @@ mod tests {
             message: text(),
         };
         assert_eq!(api.code(), "not_found");
+        assert_eq!(Error::Unreachable(text()).code(), "transport");
         assert_eq!(Error::Transport(text()).code(), "transport");
         assert_eq!(Error::Config(text()).code(), "config");
         assert_eq!(Error::Stop(text()).code(), "stop");

@@ -23,8 +23,16 @@ pub fn ensure_server(config: &Config, client: &Client) -> Result<()> {
         return Ok(());
     };
     match client.health() {
+        // Nothing is listening: start a server.
+        Err(Error::Unreachable(_)) => {}
+        // Something listens but does not answer like nudod; starting one could not bind.
+        Err(err @ Error::Transport(_)) => {
+            return Err(Error::Transport(format!(
+                "{err}; another program may be using {}",
+                config.server()
+            )));
+        }
         // Anything that answers HTTP is a server; let the real request report problems.
-        Err(Error::Transport(_)) => {}
         _ => return Ok(()),
     }
 
@@ -101,7 +109,7 @@ pub fn stop_server(config: &Config, client: &Client) -> Result<bool> {
     }
     match client.post_empty::<()>("/shutdown") {
         Ok(()) => {}
-        Err(Error::Transport(_)) => return Ok(false),
+        Err(Error::Unreachable(_)) => return Ok(false),
         Err(Error::Api { code, message }) if code == "forbidden" => {
             return Err(Error::Stop(format!(
                 "{message}; if it runs in a container, stop it with `docker compose stop`"

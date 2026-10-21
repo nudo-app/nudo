@@ -326,6 +326,44 @@ fn bad_input_and_unreachable_server_fail_cleanly() {
     assert_eq!(err["code"], "transport");
 }
 
+#[test]
+fn autostart_does_not_spawn_over_a_foreign_server() {
+    use std::io::{Read, Write};
+
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+
+    // Something on the port that answers HTTP, but not like nudod.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let mut buf = [0; 4096];
+            let _ = stream.read(&mut buf);
+            let _ = stream.write_all(
+                b"HTTP/1.1 200 OK\r\nContent-Length: 8\r\nConnection: close\r\n\r\nnot json",
+            );
+        }
+    });
+
+    let out = Command::new(env!("CARGO_BIN_EXE_nudo"))
+        .args(["ls", "--json"])
+        .current_dir(&repo)
+        .env("NUDO_SERVER", format!("http://127.0.0.1:{port}"))
+        .env("NUDO_AUTOSTART", "1")
+        .env("NUDO_NUDOD", env.tmp.path().join("does-not-exist"))
+        .env("NUDO_CONFIG", env.tmp.path().join("no-config.toml"))
+        .env("XDG_STATE_HOME", env.tmp.path().join("state"))
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(err["code"], "transport");
+    let message = err["error"].as_str().unwrap();
+    assert!(!message.contains("could not be started"), "{message}");
+    assert!(!message.contains("started nudod"), "{message}");
+}
+
 /// Kills an auto-started server when the test ends, pass or fail.
 struct KillOnDrop(u16);
 
