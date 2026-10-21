@@ -64,21 +64,22 @@ impl Store {
     /// - A plain directory belongs to the nearest project at or above it on this machine.
     ///   It is never created here: that takes an explicit [`Store::init_project`].
     ///
-    /// The resolved path is recorded as an alias of the project.
+    /// For a git repo, the resolved path is recorded as an alias of the project, unless it
+    /// already belongs to a directory project: that mapping is kept and a warning is logged.
+    /// Nothing is recorded for a plain directory.
     pub fn resolve_project(
         &mut self,
         identity: &ProjectIdentity,
         machine: &str,
     ) -> Result<Project> {
+        let path = identity.root.to_string_lossy();
         if identity.kind != ProjectKind::Git {
-            let path = identity.root.to_string_lossy();
             return match nearest_project_path(&self.conn, machine, &identity.root)? {
                 Some((id, _)) => self.project(id),
                 None => Err(Error::NoProject(path.into_owned())),
             };
         }
 
-        let path = identity.root.to_string_lossy();
         let now = Utc::now();
         let tx = self.conn.transaction()?;
 
@@ -104,7 +105,21 @@ impl Store {
             },
         };
 
-        upsert_path(&tx, machine, &path, project.id)?;
+        match project_at_path(&tx, machine, &path)? {
+            Some(existing)
+                if existing != project.id
+                    && get_project_in(&tx, existing)?.kind == ProjectKind::Dir =>
+            {
+                tracing::warn!(
+                    path = %path,
+                    machine,
+                    dir_project = %existing,
+                    repo_project = %project.id,
+                    "path belongs to a directory project; not re-pointing it to the repo's project"
+                );
+            }
+            _ => upsert_path(&tx, machine, &path, project.id)?,
+        }
         tx.commit()?;
         Ok(project)
     }

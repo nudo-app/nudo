@@ -9,7 +9,7 @@ rust-version.workspace = true
 default = []
 # The SQLite store, migrations and backups. Only nudod enables it, so clients
 # never link SQLite.
-store = ["dep:refinery", "dep:rusqlite"]
+store = ["dep:refinery", "dep:rusqlite", "dep:tracing"]
 
 [dependencies]
 chrono.workspace = true
@@ -19,6 +19,7 @@ rusqlite = { version = "0.40.2", features = ["bundled", "chrono"], optional = tr
 serde.workspace = true
 thiserror = "2.0.21"
 toml = "1.1.8"
+tracing = { version = "0.1.44", optional = true }
 uuid = { workspace = true, features = ["v7"] }
 
 [dev-dependencies]

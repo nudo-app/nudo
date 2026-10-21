@@ -122,6 +122,46 @@ fn directory_that_gains_a_remote_keeps_its_project() {
 }
 
 #[test]
+fn known_repo_in_a_dir_project_keeps_the_dir_mapping() {
+    let mut store = Store::open_in_memory().unwrap();
+    let dir_project = store
+        .init_project(&dir("/src/bar"), MACHINE)
+        .unwrap()
+        .project;
+    let repo = store
+        .resolve_project(&identity("forgejo/xleon/foo", "/src/foo"), MACHINE)
+        .unwrap();
+
+    let cloned = store
+        .resolve_project(&identity("forgejo/xleon/foo", "/src/bar"), MACHINE)
+        .unwrap();
+    assert_eq!(cloned.id, repo.id);
+
+    for path in ["/src/bar", "/src/bar/sub"] {
+        let resolved = store.resolve_project(&dir(path), MACHINE).unwrap();
+        assert_eq!(resolved.id, dir_project.id, "{path}");
+    }
+}
+
+#[test]
+fn known_repo_at_another_repos_path_repoints_it() {
+    let mut store = Store::open_in_memory().unwrap();
+    store
+        .resolve_project(&identity("/x/notes", "/x/notes"), MACHINE)
+        .unwrap();
+    let repo = store
+        .resolve_project(&identity("forgejo/xleon/foo", "/src/foo"), MACHINE)
+        .unwrap();
+    store
+        .resolve_project(&identity("forgejo/xleon/foo", "/x/notes"), MACHINE)
+        .unwrap();
+    let resolved = store
+        .resolve_project(&dir("/x/notes/sub"), MACHINE)
+        .unwrap();
+    assert_eq!(resolved.id, repo.id);
+}
+
+#[test]
 fn plain_directories_need_init() {
     let mut store = Store::open_in_memory().unwrap();
     let err = store
