@@ -493,6 +493,31 @@ fn autostart_does_not_spawn_over_a_foreign_server() {
 }
 
 #[test]
+fn a_request_to_a_down_local_server_tries_to_start_it() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    // A free port: bound and released, so nothing listens there.
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+
+    let out = env
+        .cmd(&repo, &["ls", "--json"])
+        .env("NUDO_SERVER", format!("http://127.0.0.1:{port}"))
+        .env("NUDO_AUTOSTART", "1")
+        .env("NUDO_NUDOD", env.tmp.path().join("does-not-exist"))
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(err["code"], "transport");
+    let message = err["error"].as_str().unwrap();
+    assert!(message.contains("could not be started"), "{message}");
+}
+
+#[test]
 fn local_server_is_started_on_demand() {
     let env = Env::new();
     let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");

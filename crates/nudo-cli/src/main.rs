@@ -56,17 +56,16 @@ fn run(cli: Cli) -> Result<()> {
         .into());
     }
     let client = Client::new(&config);
-    // Only commands that talk to the server start it; `stop` and `config` never do.
-    let connect = || -> Result<Ctx<'_>> {
-        autostart::ensure_server(&config, &client)?;
-        Ok(Ctx {
-            client: &client,
-            json: cli.json,
-            dir: dir.clone(),
-            today: Local::now().date_naive(),
-            style: Style::detect(),
-            server_is_local: autostart::is_local(config.server()),
-        })
+    // Only commands that talk to the server start it, when their first request finds it
+    // down; `stop` and `config` never do.
+    let autostart_client = Client::new(&config).with_autostart(&config);
+    let connect = || Ctx {
+        client: &autostart_client,
+        json: cli.json,
+        dir: dir.clone(),
+        today: Local::now().date_naive(),
+        style: Style::detect(),
+        server_is_local: autostart::is_local(config.server()),
     };
 
     match cli.command {
@@ -76,15 +75,15 @@ fn run(cli: Cli) -> Result<()> {
         }
         // In a terminal, no command opens the TUI; otherwise (pipes, scripts, --json) list.
         None if !cli.json && std::io::stdout().is_terminal() && std::io::stdin().is_terminal() => {
-            connect()?.tui(&config, cli.all)
+            connect().tui(&config, cli.all)
         }
-        Some(Command::Tui { all }) => connect()?.tui(&config, all || cli.all),
-        None if cli.all => connect()?.ls(&LsArgs {
+        Some(Command::Tui { all }) => connect().tui(&config, all || cli.all),
+        None if cli.all => connect().ls(&LsArgs {
             all: true,
             ..Default::default()
         }),
         None => {
-            let ctx = connect()?;
+            let ctx = connect();
             match ctx.ls(&LsArgs::default()) {
                 Err(f) if f.code == "no_project" => ctx.ls(&LsArgs {
                     all: true,
@@ -93,29 +92,29 @@ fn run(cli: Cli) -> Result<()> {
                 other => other,
             }
         }
-        Some(Command::Init) => connect()?.init(),
+        Some(Command::Init) => connect().init(),
         Some(Command::Add {
             title,
             due,
             notes,
             parent,
             inbox,
-        }) => connect()?.add(title.join(" "), due, notes, parent, inbox),
-        Some(Command::Ls(args)) => connect()?.ls(&args),
-        Some(Command::Show { id }) => connect()?.show(&id),
-        Some(Command::Done { ids, at }) => connect()?.complete(&ids, at),
-        Some(Command::Undo { ids }) => connect()?.toggle(&ids, "uncomplete", None),
+        }) => connect().add(title.join(" "), due, notes, parent, inbox),
+        Some(Command::Ls(args)) => connect().ls(&args),
+        Some(Command::Show { id }) => connect().show(&id),
+        Some(Command::Done { ids, at }) => connect().complete(&ids, at),
+        Some(Command::Undo { ids }) => connect().toggle(&ids, "uncomplete", None),
         Some(Command::Edit {
             id,
             title,
             due,
             no_due,
             notes,
-        }) => connect()?.edit(&id, title, due, no_due, notes),
-        Some(Command::Rm { ids }) => connect()?.rm(&ids),
-        Some(Command::Projects) => connect()?.projects(),
-        Some(Command::Search { query }) => connect()?.search(&query.join(" ")),
-        Some(Command::Export) => connect()?.export(),
-        Some(Command::Backup { status }) => connect()?.backup(status),
+        }) => connect().edit(&id, title, due, no_due, notes),
+        Some(Command::Rm { ids }) => connect().rm(&ids),
+        Some(Command::Projects) => connect().projects(),
+        Some(Command::Search { query }) => connect().search(&query.join(" ")),
+        Some(Command::Export) => connect().export(),
+        Some(Command::Backup { status }) => connect().backup(status),
     }
 }

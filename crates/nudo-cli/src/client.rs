@@ -1,5 +1,6 @@
 //! Blocking HTTP client for the nudod API.
 
+use std::cell::Cell;
 use std::time::Duration;
 
 use serde::Serialize;
@@ -8,6 +9,7 @@ use serde_json::Value;
 use ureq::http::Response;
 use ureq::{Agent, RequestBuilder};
 
+use crate::autostart::Starter;
 use crate::config::Config;
 use crate::error::{Error, Result};
 
@@ -21,6 +23,9 @@ pub struct Client {
     agent: Agent,
     server: String,
     auth: Option<String>,
+    /// Starts a local server when a request finds nobody listening; see [`Client::send`].
+    starter: Option<Starter>,
+    start_tried: Cell<bool>,
 }
 
 impl Client {
@@ -42,7 +47,16 @@ impl Client {
             agent,
             server,
             auth,
+            starter: None,
+            start_tried: Cell::new(false),
         }
+    }
+
+    /// Lets requests start the local server if it is down. Does nothing for remote
+    /// servers or when autostart is disabled.
+    pub fn with_autostart(mut self, config: &Config) -> Self {
+        self.starter = Starter::new(config);
+        self
     }
 
     pub fn health(&self) -> Result<()> {
@@ -50,21 +64,24 @@ impl Client {
     }
 
     pub fn get<T: DeserializeOwned>(&self, path: &str, query: &[(&str, String)]) -> Result<T> {
-        let mut req = self.prepare(self.agent.get(self.url(path)));
-        for (key, value) in query {
-            req = req.query(key, value);
-        }
-        self.finish(req.call())
+        self.send(|| {
+            let mut req = self.prepare(self.agent.get(self.url(path)));
+            for (key, value) in query {
+                req = req.query(key, value);
+            }
+            req.call()
+        })
     }
 
     pub fn post<B: Serialize, T: DeserializeOwned>(&self, path: &str, body: &B) -> Result<T> {
-        let req = self.prepare(self.agent.post(self.url(path)));
-        self.finish(req.send_json(body))
+        self.send(|| {
+            self.prepare(self.agent.post(self.url(path)))
+                .send_json(body)
+        })
     }
 
     pub fn post_empty<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
-        let req = self.prepare(self.agent.post(self.url(path)));
-        self.finish(req.send_empty())
+        self.send(|| self.prepare(self.agent.post(self.url(path))).send_empty())
     }
 
     /// Like [`Client::post_empty`], but waiting up to `timeout` instead of the default.
@@ -73,22 +90,43 @@ impl Client {
         path: &str,
         timeout: Duration,
     ) -> Result<T> {
-        let req = self
-            .prepare(self.agent.post(self.url(path)))
-            .config()
-            .timeout_global(Some(timeout))
-            .build();
-        self.finish(req.send_empty())
+        self.send(|| {
+            self.prepare(self.agent.post(self.url(path)))
+                .config()
+                .timeout_global(Some(timeout))
+                .build()
+                .send_empty()
+        })
     }
 
     pub fn patch<B: Serialize, T: DeserializeOwned>(&self, path: &str, body: &B) -> Result<T> {
-        let req = self.prepare(self.agent.patch(self.url(path)));
-        self.finish(req.send_json(body))
+        self.send(|| {
+            self.prepare(self.agent.patch(self.url(path)))
+                .send_json(body)
+        })
     }
 
     pub fn delete(&self, path: &str) -> Result<()> {
-        let req = self.prepare(self.agent.delete(self.url(path)));
-        self.finish(req.call())
+        self.send(|| self.prepare(self.agent.delete(self.url(path))).call())
+    }
+
+    /// Sends the request built by `request`. If nobody is listening and this client may
+    /// start the server, starts it, at most once per client, and sends the request again.
+    /// Only a failed connection is retried, so the server never sees a request twice.
+    fn send<T: DeserializeOwned>(
+        &self,
+        request: impl Fn() -> std::result::Result<Response<ureq::Body>, ureq::Error>,
+    ) -> Result<T> {
+        let result = self.finish(request());
+        if let Err(Error::Unreachable(_)) = result
+            && let Some(starter) = &self.starter
+            // Marked before starting: the start polls `health` on this same client.
+            && !self.start_tried.replace(true)
+        {
+            starter.start(self)?;
+            return self.finish(request());
+        }
+        result
     }
 
     /// Adds what every request carries: the bearer token, if any.
