@@ -29,30 +29,25 @@ pub(crate) fn run(
             return Ok(());
         }
         Some(ConfigAction::Get { key }) => {
-            // Client keys report what nudo uses, which may come from the environment
-            // or a default rather than the file.
-            let file_value = settings::get(&key)?;
-            let (value, source) = match config.effective(&key) {
-                Some((value, source)) => (value, Some(source)),
-                None => (file_value, None),
-            };
+            let (value, source) = config.effective(&key, settings::get(&key)?);
             if json {
-                let source = source.map(Source::as_str);
                 println!(
                     "{}",
-                    json!({ "key": key, "value": value, "source": source })
+                    json!({ "key": key, "value": value, "source": source.as_str() })
                 );
             } else {
                 match (value, source) {
+                    // Only backup.dir: its default is computed by nudod.
+                    (None, Source::Default) if settings::is_server_key(&key) => {
+                        println!("(not set; nudod uses backups/ next to its database)")
+                    }
                     (None, _) => println!("(not set)"),
-                    (Some(value), Some(Source::Env)) => {
+                    (Some(value), Source::Env) => {
                         let env = nudo_core::config::key(&key).map_or("environment", |k| k.env);
                         println!("{value} (from {env})")
                     }
-                    (Some(value), Some(Source::Default)) => {
-                        println!("{value} (default)")
-                    }
-                    (Some(value), _) => println!("{value}"),
+                    (Some(value), Source::Default) => println!("{value} (default)"),
+                    (Some(value), Source::File) => println!("{value}"),
                 }
             }
             return Ok(());

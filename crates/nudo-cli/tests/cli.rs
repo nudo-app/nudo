@@ -621,6 +621,9 @@ fn config_set_get_unset_keeps_comments() {
         "~/Dropbox/nudo"
     );
     assert_eq!(ok(&["config", "get", "backup.keep"]).trim(), "5");
+    let json: Value =
+        serde_json::from_str(&ok(&["--json", "config", "get", "backup.keep"])).unwrap();
+    assert_eq!(json["source"], "file");
     assert_eq!(ok(&["config", "get", "autostart"]).trim(), "false");
 
     let text = std::fs::read_to_string(&config).unwrap();
@@ -629,7 +632,19 @@ fn config_set_get_unset_keeps_comments() {
 
     ok(&["config", "unset", "backup.dir"]);
     ok(&["config", "unset", "backup.keep"]);
-    assert_eq!(ok(&["config", "get", "backup.dir"]).trim(), "(not set)");
+    assert_eq!(
+        ok(&["config", "get", "backup.dir"]).trim(),
+        "(not set; nudod uses backups/ next to its database)"
+    );
+    assert_eq!(ok(&["config", "get", "backup.keep"]).trim(), "10 (default)");
+    assert_eq!(
+        ok(&["config", "get", "backup.enabled"]).trim(),
+        "true (default)"
+    );
+    let json: Value =
+        serde_json::from_str(&ok(&["--json", "config", "get", "backup.keep"])).unwrap();
+    assert_eq!(json["value"], "10");
+    assert_eq!(json["source"], "default");
     assert!(
         !std::fs::read_to_string(&config)
             .unwrap()

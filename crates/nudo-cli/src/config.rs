@@ -53,17 +53,54 @@ impl Config {
         self.autostart.value
     }
 
-    /// The value nudo actually uses for a client key, and where it came from;
-    /// `None` for keys only nudod reads.
-    pub fn effective(&self, key: &str) -> Option<(Option<String>, Source)> {
+    /// The value in use for `key`, and where it came from. Client keys report what
+    /// nudo uses; nudod's keys report `file_value` (the file as the user wrote it)
+    /// or nudod's default, which its own flags or environment may override.
+    pub fn effective(&self, key: &str, file_value: Option<String>) -> (Option<String>, Source) {
         match key {
-            "server" => Some((Some(self.server.value.clone()), self.server.source)),
-            "token" => Some((self.token.value.clone(), self.token.source)),
-            "autostart" => Some((
+            "server" => (Some(self.server.value.clone()), self.server.source),
+            "token" => (self.token.value.clone(), self.token.source),
+            "autostart" => (
                 Some(self.autostart.value.to_string()),
                 self.autostart.source,
-            )),
-            _ => None,
+            ),
+            _ => match file_value {
+                Some(value) => (Some(value), Source::File),
+                None => (
+                    config::key(key).and_then(|k| k.default).map(str::to_string),
+                    Source::Default,
+                ),
+            },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn config() -> Config {
+        Config {
+            server: resolve(None, None, config::DEFAULT_SERVER.to_string()),
+            token: resolve_opt(None, None),
+            autostart: resolve(None, None, config::DEFAULT_AUTOSTART),
+        }
+    }
+
+    #[test]
+    fn server_keys_report_the_file_over_nudods_default() {
+        let config = config();
+        assert_eq!(
+            config.effective("backup.keep", Some("5".to_string())),
+            (Some("5".to_string()), Source::File)
+        );
+        assert_eq!(
+            config.effective("backup.keep", None),
+            (Some("10".to_string()), Source::Default)
+        );
+        assert_eq!(
+            config.effective("backup.dir", None),
+            (None, Source::Default)
+        );
     }
 }
