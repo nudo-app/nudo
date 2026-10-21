@@ -24,7 +24,6 @@ use uuid::Uuid;
 use crate::client::Client;
 use crate::config::Config;
 use crate::error::{Error, Result};
-use crate::output::short_id;
 use app::{App, Command, Done, Live, View};
 use live::LiveEvent;
 
@@ -304,7 +303,7 @@ fn add(
     )?;
     load(client, app)?;
     app.select_task(task.id);
-    Ok(Some(format!("Added {}", short_id(&task.id))))
+    Ok(Some(format!("Added {}", task.short_id())))
 }
 
 fn patch(client: &Client, id: Uuid, patch: TaskPatch) -> Result<Task> {
@@ -329,7 +328,7 @@ fn edit_notes(
     let task = app
         .task(id)
         .ok_or_else(|| Error::Invalid("task not found".into()))?;
-    let path = std::env::temp_dir().join(format!("nudo-{}.md", short_id(&id)));
+    let path = std::env::temp_dir().join(format!("nudo-{}.md", task.short_id()));
     std::fs::write(&path, &task.notes_md).map_err(|e| Error::Io(e.to_string()))?;
 
     let editor = std::env::var("VISUAL")

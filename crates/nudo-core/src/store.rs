@@ -7,8 +7,8 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use uuid::Uuid;
 
 use crate::model::{
-    DueFilter, InitOutcome, NewTask, Project, ProjectKind, ProjectSummary, StatusFilter, Task,
-    TaskCount, TaskFilter, TaskPatch,
+    DueFilter, InitOutcome, MIN_ID_FRAGMENT_LEN, NewTask, Project, ProjectKind, ProjectSummary,
+    StatusFilter, Task, TaskCount, TaskFilter, TaskPatch,
 };
 use crate::project::ProjectIdentity;
 use crate::{Error, Result};
@@ -284,12 +284,13 @@ impl Store {
             .ok_or_else(|| Error::NotFound(format!("task {id}")))
     }
 
-    /// Non-deleted task whose ID starts or ends with `fragment`, for short IDs in the CLI.
-    /// A UUIDv7 starts with a timestamp and ends with random bits, so the last
-    /// characters are the practical ones to show.
+    /// Non-deleted task whose ID starts or ends with `fragment`, for short IDs in the CLI
+    /// (see [`crate::model::short_id`] for the form shown to users).
     pub fn find_task(&self, fragment: &str) -> Result<Task> {
         let fragment = fragment.trim().to_lowercase();
-        if fragment.len() < 4 || !fragment.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
+        if fragment.len() < MIN_ID_FRAGMENT_LEN
+            || !fragment.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
+        {
             return Err(Error::Invalid(format!("invalid ID: '{fragment}'")));
         }
         let mut stmt = self.conn.prepare(&format!(

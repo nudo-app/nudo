@@ -129,7 +129,7 @@ fn help_and_detail_render() {
     assert!(screen.contains("○ a subtask"), "{screen}");
     assert!(screen.contains("None yet"), "{screen}");
     assert!(screen.contains("Subtasks  0/1"), "{screen}");
-    let id = crate::output::short_id(&f.today);
+    let id = nudo_core::model::short_id(&f.today);
     assert!(screen.contains(&format!("id       {id}")), "{screen}");
     assert!(
         screen.contains("○ due today\n") || screen.contains("○ due today "),

@@ -17,7 +17,7 @@ use crate::autostart;
 use crate::client::Client;
 use crate::config::Config;
 use crate::failure::Result;
-use crate::output::{Style, short_id};
+use crate::output::Style;
 use crate::tui;
 
 pub(crate) struct Ctx<'a> {
@@ -32,14 +32,12 @@ pub(crate) struct Ctx<'a> {
 
 impl Ctx<'_> {
     /// Prints `value` as JSON with `--json`, or the human rendering otherwise.
-    /// Tasks in JSON output get a `short_id`, so agents never have to cut IDs by hand.
+    /// Tasks serialize with their `short_id`, so agents never have to cut IDs by hand.
     fn emit<T: Serialize>(&self, value: &T, human: impl FnOnce() -> String) {
         if self.json {
-            let mut value = serde_json::to_value(value).expect("API values always serialize");
-            add_short_ids(&mut value);
             println!(
                 "{}",
-                serde_json::to_string_pretty(&value).expect("JSON values always serialize")
+                serde_json::to_string_pretty(value).expect("API values always serialize")
             );
         } else {
             println!("{}", human());
@@ -78,27 +76,6 @@ impl Ctx<'_> {
 
     fn parse_due(&self, input: &str) -> Result<NaiveDate> {
         Ok(nudo_core::due::parse_due(input, self.today)?)
-    }
-}
-
-/// Adds `short_id` next to the `id` of every task found in `value` (tasks are the
-/// objects that have both `id` and `project_id`).
-fn add_short_ids(value: &mut Value) {
-    match value {
-        Value::Array(items) => items.iter_mut().for_each(add_short_ids),
-        Value::Object(map) => {
-            let short = match (map.get("id"), map.get("project_id")) {
-                (Some(Value::String(id)), Some(_)) => {
-                    Uuid::parse_str(id).ok().map(|id| short_id(&id))
-                }
-                _ => None,
-            };
-            if let Some(short) = short {
-                map.insert("short_id".into(), Value::String(short));
-            }
-            map.values_mut().for_each(add_short_ids);
-        }
-        _ => {}
     }
 }
 

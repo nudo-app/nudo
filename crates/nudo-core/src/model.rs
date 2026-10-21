@@ -58,7 +58,22 @@ pub struct InitOutcome {
     pub nested_paths: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// Length of the short IDs shown to users.
+pub const SHORT_ID_LEN: usize = 6;
+
+/// Shortest ID fragment accepted when looking a task up.
+pub const MIN_ID_FRAGMENT_LEN: usize = 4;
+
+/// Short form of a task ID: its last characters. A UUIDv7 starts with a timestamp and
+/// ends with random bits, so the tail is what tells tasks apart.
+pub fn short_id(id: &Uuid) -> String {
+    let id = id.to_string();
+    id[id.len() - SHORT_ID_LEN..].to_string()
+}
+
+/// Serializes with an extra `short_id` after `id`, so every client gets it without
+/// computing it; deserializing ignores it.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Task {
     pub id: Uuid,
     pub project_id: Uuid,
@@ -76,6 +91,46 @@ pub struct Task {
 impl Task {
     pub fn is_completed(&self) -> bool {
         self.completed_at.is_some()
+    }
+
+    pub fn short_id(&self) -> String {
+        short_id(&self.id)
+    }
+}
+
+impl Serialize for Task {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        /// Wire form of `Task`: keep its fields in sync.
+        #[derive(Serialize)]
+        struct TaskWire<'a> {
+            id: &'a Uuid,
+            short_id: String,
+            project_id: &'a Uuid,
+            parent_id: &'a Option<Uuid>,
+            title: &'a str,
+            notes_md: &'a str,
+            due_date: &'a Option<NaiveDate>,
+            completed_at: &'a Option<DateTime<Utc>>,
+            position: f64,
+            created_at: &'a DateTime<Utc>,
+            updated_at: &'a DateTime<Utc>,
+            deleted_at: &'a Option<DateTime<Utc>>,
+        }
+        TaskWire {
+            id: &self.id,
+            short_id: self.short_id(),
+            project_id: &self.project_id,
+            parent_id: &self.parent_id,
+            title: &self.title,
+            notes_md: &self.notes_md,
+            due_date: &self.due_date,
+            completed_at: &self.completed_at,
+            position: self.position,
+            created_at: &self.created_at,
+            updated_at: &self.updated_at,
+            deleted_at: &self.deleted_at,
+        }
+        .serialize(serializer)
     }
 }
 
@@ -186,6 +241,30 @@ mod double_option {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tasks_serialize_with_their_short_id() {
+        let now = Utc::now();
+        let task = Task {
+            id: Uuid::now_v7(),
+            project_id: Uuid::now_v7(),
+            parent_id: None,
+            title: "write tests".into(),
+            notes_md: String::new(),
+            due_date: NaiveDate::from_ymd_opt(2026, 10, 21),
+            completed_at: None,
+            position: 1.0,
+            created_at: now,
+            updated_at: now,
+            deleted_at: None,
+        };
+        let json = serde_json::to_value(&task).unwrap();
+        let short = json["short_id"].as_str().unwrap();
+        assert_eq!(short, short_id(&task.id));
+        assert_eq!(short.len(), SHORT_ID_LEN);
+        assert!(task.id.to_string().ends_with(short));
+        assert_eq!(serde_json::from_value::<Task>(json).unwrap(), task);
+    }
 
     #[test]
     fn task_patch_only_sends_what_changes() {

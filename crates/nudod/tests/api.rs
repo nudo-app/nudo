@@ -110,7 +110,8 @@ async fn task_lifecycle_with_short_ids() {
     let project_id = project(&app).await;
     let task = add(&app, &project_id, "write the server", Some("2026-10-19")).await;
     let id = task["id"].as_str().unwrap();
-    let short = &id[id.len() - 6..];
+    let short = task["short_id"].as_str().unwrap();
+    assert!(id.ends_with(short));
 
     let (status, done) = call(&app, "POST", &format!("/tasks/{short}/complete"), None).await;
     assert_eq!(status, StatusCode::OK);

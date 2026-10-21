@@ -14,7 +14,6 @@ use unicode_width::UnicodeWidthStr;
 
 use super::app::{App, Done, Live, Mode, Row, SectionKey, View};
 use super::markdown;
-use crate::output::short_id;
 
 /// Below this width the sidebar is hidden.
 pub const SIDEBAR_MIN_WIDTH: u16 = 60;
@@ -553,7 +552,7 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, beside: bool) {
 
     // Fields.
     let field = |label: &'static str, value: Vec<Span<'static>>| field_lines(label, value, width);
-    lines.extend(field("id", vec![Span::styled(short_id(&task.id), DIM)]));
+    lines.extend(field("id", vec![Span::styled(task.short_id(), DIM)]));
     lines.extend(field(
         "project",
         vec![Span::styled(

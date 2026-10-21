@@ -6,7 +6,7 @@ use super::Ctx;
 use crate::cli::LsArgs;
 use crate::error::Error;
 use crate::failure::Result;
-use crate::output::{self, short_id};
+use crate::output;
 
 const NO_PROJECT_ADD_HINT: &str =
     "run `nudo init` to make this directory a project, or use `--inbox`";
@@ -199,7 +199,7 @@ impl Ctx<'_> {
             if !self.json {
                 println!(
                     "Deleted {} {}",
-                    self.style.dim(&short_id(&task.id)),
+                    self.style.dim(&task.short_id()),
                     task.title
                 );
             }

@@ -7,9 +7,6 @@ use chrono::{Days, NaiveDate};
 use nudo_core::model::Task;
 use uuid::Uuid;
 
-/// Length of the short IDs shown to users (the random tail of the UUIDv7).
-const SHORT_ID_LEN: usize = 6;
-
 pub struct Style {
     color: bool,
 }
@@ -48,11 +45,6 @@ impl Style {
     fn yellow(&self, text: &str) -> String {
         self.paint("33", text)
     }
-}
-
-pub fn short_id(id: &Uuid) -> String {
-    let id = id.to_string();
-    id[id.len() - SHORT_ID_LEN..].to_string()
 }
 
 /// One line per task, subtasks indented under their parent. With `projects`, tasks are
@@ -123,7 +115,7 @@ pub fn task_line(task: &Task, today: NaiveDate, depth: usize, style: &Style) -> 
         .unwrap_or_default();
     format!(
         "{indent}{check} {} {title}{notes}{due}",
-        style.dim(&short_id(&task.id))
+        style.dim(&task.short_id())
     )
 }
 

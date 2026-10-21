@@ -4,7 +4,8 @@ use std::path::PathBuf;
 
 use chrono::{Days, NaiveDate, TimeDelta, Utc};
 use nudo_core::model::{
-    DueFilter, NewTask, Project, ProjectKind, StatusFilter, TaskFilter, TaskPatch,
+    DueFilter, MIN_ID_FRAGMENT_LEN, NewTask, Project, ProjectKind, StatusFilter, TaskFilter,
+    TaskPatch, short_id,
 };
 use nudo_core::project::ProjectIdentity;
 use nudo_core::{Error, Store};
@@ -492,8 +493,10 @@ fn find_task_by_id_fragment() {
     let id = add(&mut store, &project, "task", None);
     let full = id.to_string();
 
-    assert_eq!(store.find_task(&full[full.len() - 6..]).unwrap().id, id);
+    assert_eq!(store.find_task(&short_id(&id)).unwrap().id, id);
     assert_eq!(store.find_task(&full[..13]).unwrap().id, id);
+    let too_short = &full[full.len() - (MIN_ID_FRAGMENT_LEN - 1)..];
+    assert!(matches!(store.find_task(too_short), Err(Error::Invalid(_))));
     assert!(matches!(
         store.find_task("ffffffff"),
         Err(Error::NotFound(_))
