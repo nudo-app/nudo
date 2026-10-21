@@ -4,23 +4,17 @@ use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Utc};
 use nudo_core::backup;
-use nudo_core::model::{NewTask, ProjectKind};
-use nudo_core::project::ProjectIdentity;
+use nudo_core::model::NewTask;
 use nudo_core::{Error, Store};
 use tempfile::TempDir;
+
+mod common;
+use common::{MACHINE, git_identity};
 
 fn store_with_tasks(dir: &Path, count: usize) -> Store {
     let mut store = Store::open(dir.join("nudo.db")).unwrap();
     let project = store
-        .resolve_project(
-            &ProjectIdentity {
-                key: "example.com/me/foo".into(),
-                name: "foo".into(),
-                kind: ProjectKind::Git,
-                root: PathBuf::from("/src/foo"),
-            },
-            "laptop",
-        )
+        .resolve_project(&git_identity("example.com/me/foo", "/src/foo"), MACHINE)
         .unwrap();
     for i in 0..count {
         store
@@ -112,16 +106,11 @@ fn change_counter_moves_only_on_writes() {
 fn resolving_a_known_project_is_not_a_change() {
     let tmp = TempDir::new().unwrap();
     let mut store = store_with_tasks(tmp.path(), 0);
-    let identity = ProjectIdentity {
-        key: "example.com/me/foo".into(),
-        name: "foo".into(),
-        kind: ProjectKind::Git,
-        root: PathBuf::from("/src/foo"),
-    };
+    let identity = git_identity("example.com/me/foo", "/src/foo");
     let before = store.change_counter();
 
-    let project = store.resolve_project(&identity, "laptop").unwrap();
-    store.link_path(project.id, "laptop", "/src/foo").unwrap();
+    let project = store.resolve_project(&identity, MACHINE).unwrap();
+    store.link_path(project.id, MACHINE, "/src/foo").unwrap();
     assert_eq!(store.change_counter(), before);
 }
 
