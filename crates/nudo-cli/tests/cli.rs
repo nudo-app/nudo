@@ -112,6 +112,82 @@ fn done_undo_and_rm_with_short_ids() {
 }
 
 #[test]
+fn done_at_sets_a_past_completion_time() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let id = short(&env.json(&repo, &["add", "ship it"]));
+
+    let done = env.json(&repo, &["done", &id, "--at", "2020-01-02T10:00:00Z"]);
+    assert_eq!(done[0]["completed_at"], "2020-01-02T10:00:00Z");
+    assert_eq!(titles(&env.json(&repo, &["ls", "--done"])), ["ship it"]);
+    // Unlike a plain `done`, an explicit time replaces the one already set.
+    let done = env.json(&repo, &["done", &id, "--at", "2020-01-03T08:00:00Z"]);
+    assert_eq!(done[0]["completed_at"], "2020-01-03T08:00:00Z");
+
+    let other = short(&env.json(&repo, &["add", "review it"]));
+    let done = env.json(&repo, &["done", &other, "--at", "yesterday"]);
+    let at = chrono::DateTime::parse_from_rfc3339(done[0]["completed_at"].as_str().unwrap());
+    assert!(at.unwrap() < chrono::Utc::now());
+
+    let open = short(&env.json(&repo, &["add", "still open"]));
+    let err = env.fails(&repo, &["done", &open, "--at", "someday"]);
+    assert!(err.contains("unrecognized time"), "{err}");
+    let err = env.fails(&repo, &["done", &open, "--at", "2999-01-01"]);
+    assert!(err.contains("cannot be in the future"), "{err}");
+    assert_eq!(titles(&env.json(&repo, &["ls"])), ["still open"]);
+}
+
+#[test]
+fn ls_due_filters() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    env.ok(&repo, &["add", "late", "--due", "2020-01-01"]);
+    env.ok(&repo, &["add", "now", "--due", "today"]);
+    env.ok(&repo, &["add", "soon", "--due", "+3d"]);
+    env.ok(&repo, &["add", "someday"]);
+
+    assert_eq!(titles(&env.json(&repo, &["ls", "--overdue"])), ["late"]);
+    assert_eq!(titles(&env.json(&repo, &["ls", "--today"])), ["now"]);
+    assert_eq!(titles(&env.json(&repo, &["ls", "--upcoming"])), ["soon"]);
+    assert_eq!(titles(&env.json(&repo, &["ls", "--no-date"])), ["someday"]);
+    // The global view takes the same filters.
+    let plain = env.path("elsewhere");
+    assert_eq!(
+        titles(&env.json(&plain, &["ls", "--all", "--overdue"])),
+        ["late"]
+    );
+
+    let err = env.fails(&repo, &["ls", "--overdue", "--upcoming"]);
+    assert!(err.contains("cannot be used with"), "{err}");
+}
+
+#[test]
+fn no_project_errors_carry_a_hint_in_json() {
+    let env = Env::new();
+    let plain = env.path("notes");
+
+    let cases: [(&[&str], &str); 2] = [
+        (&["add", "idea", "--json"], "--inbox"),
+        (&["ls", "--json"], "nudo ls --all"),
+    ];
+    for (args, alternative) in cases {
+        let out = env.run(&plain, args);
+        assert!(!out.status.success());
+        let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+        assert_eq!(err["code"], "no_project");
+        assert!(!err["error"].as_str().unwrap().is_empty());
+        let hint = err["hint"].as_str().unwrap();
+        assert!(
+            hint.contains("nudo init") && hint.contains(alternative),
+            "{hint}"
+        );
+    }
+
+    let err = env.fails(&plain, &["add", "idea"]);
+    assert!(err.contains("\nhint: run `nudo init`"), "{err}");
+}
+
+#[test]
 fn token_is_sent_on_every_method() {
     let env = Env::with_token(Some("s3cret"));
     let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
