@@ -587,6 +587,10 @@ fn task_conditions(filter: &TaskFilter) -> Result<(String, SqlArgs)> {
         args.push(Box::new(project_id.to_string()));
         sql += &format!(" AND project_id = ?{}", args.len());
     }
+    if let Some(parent_id) = filter.parent_id {
+        args.push(Box::new(parent_id.to_string()));
+        sql += &format!(" AND parent_id = ?{}", args.len());
+    }
     match filter.status {
         StatusFilter::Open => sql += " AND completed_at IS NULL",
         StatusFilter::Completed => sql += " AND completed_at IS NOT NULL",

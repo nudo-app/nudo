@@ -500,6 +500,43 @@ fn subtasks_are_one_level_and_same_project() {
 }
 
 #[test]
+fn parent_filter_lists_only_that_tasks_subtasks() {
+    let (mut store, project) = store_with_project();
+    let a = add(&mut store, &project, "a", None);
+    let b = add(&mut store, &project, "b", None);
+    add(&mut store, &project, "top level", None);
+    let mut sub = |parent, title: &str| {
+        store
+            .add_task(NewTask {
+                project_id: project.id,
+                parent_id: Some(parent),
+                title: title.into(),
+                ..Default::default()
+            })
+            .unwrap()
+            .id
+    };
+    let a1 = sub(a, "a1");
+    sub(a, "a2");
+    sub(b, "b1");
+    store.complete_task(a1).unwrap();
+
+    let of_a = |status| TaskFilter {
+        parent_id: Some(a),
+        status,
+        ..Default::default()
+    };
+    let all = store.list_tasks(&of_a(StatusFilter::All)).unwrap();
+    assert_eq!(titles(&all), ["a1", "a2"]);
+    let open = store.list_tasks(&of_a(StatusFilter::Open)).unwrap();
+    assert_eq!(titles(&open), ["a2"]);
+
+    let count = store.count_tasks(&of_a(StatusFilter::All)).unwrap();
+    assert_eq!(count.total, 2);
+    assert_eq!(count.by_project[&project.id], 2);
+}
+
+#[test]
 fn delete_is_soft_and_cascades_to_subtasks() {
     let (mut store, project) = store_with_project();
     let parent = add(&mut store, &project, "parent", None);

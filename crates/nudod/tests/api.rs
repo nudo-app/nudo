@@ -195,6 +195,37 @@ async fn filters_by_project_and_due_date() {
 }
 
 #[tokio::test]
+async fn tasks_filter_by_parent() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    let parent = add(&app, &project_id, "parent", None).await;
+    let other = add(&app, &project_id, "other", None).await;
+    let sub = |parent: &Value, title: &str| json!({ "project_id": project_id, "parent_id": parent["id"], "title": title });
+    let (_, done) = call(&app, "POST", "/tasks", Some(sub(&parent, "done child"))).await;
+    call(&app, "POST", "/tasks", Some(sub(&parent, "open child"))).await;
+    call(&app, "POST", "/tasks", Some(sub(&other, "other child"))).await;
+    let done_id = done["id"].as_str().unwrap();
+    call(&app, "POST", &format!("/tasks/{done_id}/complete"), None).await;
+
+    let uri = format!(
+        "/tasks?parent_id={}&status=all",
+        parent["id"].as_str().unwrap()
+    );
+    let (status, children) = call(&app, "GET", &uri, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let titles: Vec<&str> = children
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(titles, ["done child", "open child"]);
+
+    let (status, _) = call(&app, "GET", "/tasks?parent_id=nope", None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
 async fn errors_map_to_http_statuses() {
     let app = app(None);
     let project_id = project(&app).await;

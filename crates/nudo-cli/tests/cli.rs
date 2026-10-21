@@ -308,6 +308,8 @@ fn edit_subtasks_and_show() {
     let parent = env.json(&repo, &["add", "release", "--due", "+3d"]);
     let id = short(&parent);
     env.ok(&repo, &["add", "tag the version", "--parent", &id]);
+    let sibling = short(&env.json(&repo, &["add", "announce"]));
+    env.ok(&repo, &["add", "write the post", "--parent", &sibling]);
 
     let edited = env.json(
         &repo,
@@ -318,6 +320,7 @@ fn edit_subtasks_and_show() {
     let shown = env.ok(&repo, &["show", &id]);
     assert!(shown.contains("check the changelog"), "{shown}");
     assert!(shown.contains("tag the version"), "{shown}");
+    assert!(!shown.contains("write the post"), "{shown}");
 
     let err = env.fails(&repo, &["edit", &id]);
     assert!(err.contains("nothing to change"), "{err}");

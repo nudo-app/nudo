@@ -197,6 +197,8 @@ pub enum DueFilter {
 pub struct TaskFilter {
     /// `None` means every project (global view).
     pub project_id: Option<Uuid>,
+    /// Only subtasks of this task.
+    pub parent_id: Option<Uuid>,
     #[serde(default)]
     pub status: StatusFilter,
     pub due: Option<DueFilter>,

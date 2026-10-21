@@ -99,9 +99,10 @@ impl Ctx<'_> {
     pub(crate) fn show(&self, id: &str) -> Result<()> {
         let task: Task = self.client.get(&format!("/tasks/{id}"), &[])?;
         let query = [
-            ("project_id", task.project_id.to_string()),
+            ("parent_id", task.id.to_string()),
             ("status", "all".to_string()),
         ];
+        // The filter guards against an older nudod, which ignores `parent_id`.
         let subtasks: Vec<Task> = self
             .client
             .get::<Vec<Task>>("/tasks", &query)?

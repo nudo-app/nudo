@@ -184,7 +184,7 @@ Any agent can follow the same rules: use `nudo … --json` from the project dire
 | `POST /projects/init` | Turn a plain directory into a project |
 | `GET /projects`, `GET /projects/inbox` | Projects with their open task count; the inbox |
 | `POST /projects/{id}/paths` | Link a new path to a project (e.g. a moved repo) |
-| `GET /tasks?project_id=…&status=open\|completed\|all&due=today\|overdue\|upcoming\|no_date&today=YYYY-MM-DD&completed_since=RFC3339&completed_before=RFC3339&limit=N` | List tasks; `completed_since` and `completed_before` bound completion times, and with `status=completed` the most recent come first, so `limit` pages back in time |
+| `GET /tasks?project_id=…&parent_id=…&status=open\|completed\|all&due=today\|overdue\|upcoming\|no_date&today=YYYY-MM-DD&completed_since=RFC3339&completed_before=RFC3339&limit=N` | List tasks; `parent_id` keeps only that task's subtasks, `completed_since` and `completed_before` bound completion times, and with `status=completed` the most recent come first, so `limit` pages back in time |
 | `GET /tasks/count?…` (same filters) | How many tasks match, in total and per project |
 | `POST /tasks`, `GET`/`PATCH`/`DELETE /tasks/{id}` | Create, read, edit, delete |
 | `POST /tasks/{id}/complete`, `POST /tasks/{id}/uncomplete` | Toggle done |
