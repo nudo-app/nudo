@@ -34,8 +34,7 @@ fn at(s: &str) -> DateTime<Utc> {
 
 /// Creates an empty file named like a snapshot taken at `when`.
 fn fake_snapshot(dir: &Path, when: &str) {
-    let name = format!("nudo-{}.db", at(when).format("%Y%m%dT%H%M%S%.3fZ"));
-    std::fs::write(dir.join(name), b"").unwrap();
+    std::fs::write(dir.join(backup::file_name(at(when))), b"").unwrap();
 }
 
 fn names(dir: &Path) -> Vec<String> {

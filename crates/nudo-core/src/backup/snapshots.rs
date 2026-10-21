@@ -23,7 +23,7 @@ impl Store {
         std::fs::create_dir_all(dir)?;
         // Truncated to what the file name stores, so `list` reads back the same value.
         let taken_at = Utc::now().trunc_subsecs(3);
-        let name = format!("{PREFIX}{}{SUFFIX}", taken_at.format(STAMP));
+        let name = file_name(taken_at);
         let partial = dir.join(format!(".{name}.partial"));
         let path = dir.join(&name);
         // VACUUM INTO refuses to overwrite; a leftover from a crash is safe to drop.
@@ -116,6 +116,12 @@ pub fn prune(dir: &Path, keep: usize, days: u32, now: DateTime<Utc>) -> Result<V
     Ok(deleted)
 }
 
+/// The file name of a snapshot taken at `at`, to the millisecond. The inverse of
+/// `parse_name`.
+pub fn file_name(at: DateTime<Utc>) -> String {
+    format!("{PREFIX}{}{SUFFIX}", at.format(STAMP))
+}
+
 fn parse_name(name: &str) -> Option<DateTime<Utc>> {
     let stamp = name.strip_prefix(PREFIX)?.strip_suffix(SUFFIX)?;
     let naive = NaiveDateTime::parse_from_str(stamp, STAMP).ok()?;
@@ -129,7 +135,7 @@ mod tests {
     #[test]
     fn names_round_trip() {
         let at = "2026-10-19T02:45:53.123Z".parse::<DateTime<Utc>>().unwrap();
-        let name = format!("{PREFIX}{}{SUFFIX}", at.format(STAMP));
+        let name = file_name(at);
         assert_eq!(name, "nudo-20261019T024553.123Z.db");
         assert_eq!(parse_name(&name), Some(at));
         assert_eq!(parse_name("notes.db"), None);
