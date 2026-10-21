@@ -209,14 +209,14 @@ pub struct TaskFilter {
     pub completed_before: Option<DateTime<Utc>>,
     /// At most this many tasks. With `status=completed` the most recently completed come
     /// first, so a growing limit pages back in time.
-    pub limit: Option<u32>,
+    pub limit: Option<u64>,
 }
 
 /// How many tasks match a filter, in total and per project.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TaskCount {
-    pub total: usize,
-    pub by_project: BTreeMap<Uuid, usize>,
+    pub total: u64,
+    pub by_project: BTreeMap<Uuid, u64>,
 }
 
 /// Serde for `Option<Option<T>>`: missing field → `None`, `null` → `Some(None)`.

@@ -73,7 +73,7 @@ impl Done {
 }
 
 /// Older completed tasks loaded per page of the Completed section.
-pub const DONE_PAGE: u32 = 100;
+pub const DONE_PAGE: u64 = 100;
 /// The next page loads when the selection gets this close to the end of the list.
 const LOAD_AHEAD: usize = 10;
 /// How long a footer message stays before the key hints come back; errors stay longer.
@@ -87,7 +87,7 @@ pub enum Row {
         title: String,
         count: usize,
         /// Tasks of the section still on the server (older completed ones).
-        more: usize,
+        more: u64,
         collapsed: bool,
     },
     Task {
@@ -290,7 +290,7 @@ pub struct App {
     /// Completed tasks older than yesterday on the server, counted rather than loaded.
     pub older: TaskCount,
     /// How many of them to load while they are shown; reaching the end raises it a page.
-    pub older_limit: u32,
+    pub older_limit: u64,
     pub filter: String,
     pub collapsed: HashSet<(View, SectionKey)>,
     /// Rows as shown; rebuilt by `refresh_rows` whenever `tasks`, `projects`, `view`,
@@ -586,7 +586,7 @@ impl App {
     }
 
     /// Older completed tasks the current view would list, loaded or not.
-    pub fn older_in_view(&self) -> usize {
+    pub fn older_in_view(&self) -> u64 {
         match self.view {
             View::Upcoming => 0,
             View::Project(id) => self.older.by_project.get(&id).copied().unwrap_or(0),
@@ -595,7 +595,7 @@ impl App {
     }
 
     /// Older completed tasks of the current view still on the server.
-    pub fn older_not_loaded(&self) -> usize {
+    pub fn older_not_loaded(&self) -> u64 {
         let loaded = self
             .tasks
             .iter()
@@ -604,7 +604,7 @@ impl App {
                     && self.done_in_view(t.project_id)
             })
             .count();
-        self.older_in_view().saturating_sub(loaded)
+        self.older_in_view().saturating_sub(loaded as u64)
     }
 
     /// What the list would show of completed tasks under `done`: the loaded ones, and

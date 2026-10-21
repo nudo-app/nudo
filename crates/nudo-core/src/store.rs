@@ -348,7 +348,7 @@ impl Store {
             " ORDER BY t.project_id, t.position, t.id"
         };
         if let Some(limit) = filter.limit {
-            args.push(Box::new(limit));
+            args.push(Box::new(i64::try_from(limit).unwrap_or(i64::MAX)));
             sql += &format!(" LIMIT ?{}", args.len());
         }
 
@@ -366,7 +366,7 @@ impl Store {
         );
         let mut stmt = self.conn.prepare(&sql)?;
         let rows = stmt.query_map(rusqlite::params_from_iter(args.iter()), |r| {
-            Ok((uuid_at(r, 0)?, r.get::<_, i64>(1)? as usize))
+            Ok((uuid_at(r, 0)?, r.get::<_, i64>(1)? as u64))
         })?;
         let mut count = TaskCount::default();
         for row in rows {
@@ -465,7 +465,7 @@ impl Store {
              ORDER BY f.rank"
         );
         if let Some(limit) = filter.limit {
-            args.push(Box::new(limit));
+            args.push(Box::new(i64::try_from(limit).unwrap_or(i64::MAX)));
             sql += &format!(" LIMIT ?{}", args.len());
         }
 

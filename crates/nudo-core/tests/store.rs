@@ -817,6 +817,19 @@ fn search_honours_limit_keeping_best_matches() {
 }
 
 #[test]
+fn limit_beyond_sqlite_range_returns_everything() {
+    let (mut store, project) = store_with_project();
+    add(&mut store, &project, "a", None);
+    add(&mut store, &project, "b", None);
+
+    let filter = TaskFilter {
+        limit: Some(u64::MAX),
+        ..Default::default()
+    };
+    assert_eq!(titles(&store.list_tasks(&filter).unwrap()), ["a", "b"]);
+}
+
+#[test]
 fn open_task_counts_per_project() {
     let (mut store, project) = store_with_project();
     let a = add(&mut store, &project, "a", None);
