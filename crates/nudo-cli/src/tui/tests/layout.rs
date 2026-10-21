@@ -105,6 +105,56 @@ fn wrap_breaks_between_words_and_splits_long_ones() {
 }
 
 #[test]
+fn a_short_title_keeps_the_right_side_beside_it() {
+    let layout = ui::task_row_layout("milk", 5, 0, 8, 30);
+    assert_eq!(
+        layout,
+        ui::TaskRowLayout {
+            title: vec!["milk".into()],
+            below: false,
+            // 30 columns minus the left, the title, the right side and its free column.
+            pad: 12,
+            notes_on_first: true,
+        }
+    );
+}
+
+#[test]
+fn a_title_too_long_to_sit_beside_the_right_side_wraps_over_the_row() {
+    let layout = ui::task_row_layout("buy biscuits and doughnuts", 5, 0, 8, 30);
+    assert!(layout.below);
+    assert_eq!(layout.title, ["buy biscuits and", "doughnuts"]);
+    assert_eq!(layout.pad, 0);
+}
+
+#[test]
+fn without_a_right_side_a_long_title_wraps_beside() {
+    let layout = ui::task_row_layout("buy biscuits and doughnuts", 5, 0, 0, 20);
+    assert!(!layout.below);
+    assert_eq!(layout.title, ["buy biscuits", "and doughnuts"]);
+}
+
+#[test]
+fn the_notes_marker_follows_the_last_title_line() {
+    let one = ui::task_row_layout("milk", 5, 2, 8, 30);
+    assert!(one.notes_on_first);
+    assert_eq!(one.pad, 10);
+
+    let wrapped = ui::task_row_layout("buy biscuits and doughnuts", 5, 2, 0, 20);
+    assert!(!wrapped.notes_on_first);
+    // The marker's columns go to the padding of the first line instead.
+    assert_eq!(wrapped.title, ["buy biscuits", "and", "doughnuts"]);
+    assert_eq!(wrapped.pad, 2);
+}
+
+#[test]
+fn a_row_narrower_than_its_parts_still_lays_out() {
+    let layout = ui::task_row_layout("milk", 5, 2, 8, 6);
+    assert!(layout.below);
+    assert_eq!(layout.title, ["m", "i", "l", "k"]);
+}
+
+#[test]
 fn long_titles_wrap_instead_of_being_cut() {
     let mut f = fixture();
     let mut tasks = f.app.tasks.clone();

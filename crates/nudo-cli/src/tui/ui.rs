@@ -311,9 +311,8 @@ fn last_offset(items: &[ListItem], height: u16) -> usize {
     0
 }
 
-/// A list row. The project and due date go beside the title when it fits on one line;
-/// otherwise the title wraps across the whole row and they go on a line below it. The
-/// date is left out when the section header already says it.
+/// A list row. A task's due date is left out when the section header already says it;
+/// see [`task_row_layout`] for where the rest goes.
 fn row_text<'a>(
     app: &'a App,
     row: &Row,
@@ -382,63 +381,127 @@ fn row_text<'a>(
                 let (text, style) = due_label(due, app.today);
                 right.push(Span::styled(format!("  {text}"), style));
             }
-            let right_width: usize = right.iter().map(|s| s.content.width()).sum::<usize>() + 1;
+            let right_width = right.iter().map(|s| s.content.width()).sum();
 
             let left_width = indent.width() + 2;
-            let beside = width.saturating_sub(left_width + right_width + notes.width());
-            let below = !right.is_empty() && task.title.width() > beside;
-            let space = if below {
-                width.saturating_sub(left_width + notes.width())
-            } else {
-                beside
-            };
-            let mut title = wrap(&task.title, space.max(1)).into_iter();
-            let first = title.next().unwrap_or_default();
-            let rest: Vec<String> = title.collect();
-            let (first_notes, pad) = if rest.is_empty() {
-                (notes, space.saturating_sub(first.width()))
-            } else {
-                ("", space.saturating_sub(first.width()) + notes.width())
-            };
-
-            let mut spans = vec![
-                Span::raw(indent),
+            let layout =
+                task_row_layout(&task.title, left_width, notes.width(), right_width, width);
+            task_row_text(
+                layout,
+                indent,
                 check,
-                Span::styled(first, title_style),
-                Span::styled(first_notes, notes_style),
-            ];
-            if !below {
-                spans.push(Span::raw(" ".repeat(pad)));
-                spans.extend(right.iter().cloned());
-                spans.push(Span::raw(" "));
-            }
-            let mut lines = vec![Line::from(spans)];
-            let last = rest.len();
-            for (i, text) in rest.into_iter().enumerate() {
-                let mut spans = vec![
-                    Span::raw(" ".repeat(left_width)),
-                    Span::styled(text, title_style),
-                ];
-                if i + 1 == last {
-                    spans.push(Span::styled(notes, notes_style));
-                }
-                lines.push(Line::from(spans));
-            }
-            if below {
-                let mut spans = vec![Span::raw(" ".repeat(left_width))];
-                spans.extend(right.into_iter().enumerate().map(|(i, span)| {
-                    // Only the gap between the project and the date stays.
-                    if i == 0 {
-                        Span::styled(span.content.trim_start().to_string(), span.style)
-                    } else {
-                        span
-                    }
-                }));
-                lines.push(Line::from(spans));
-            }
-            Text::from(lines)
+                title_style,
+                notes,
+                notes_style,
+                right,
+            )
         }
     }
+}
+
+/// Where the parts of a task row go, in columns.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct TaskRowLayout {
+    /// Title lines; the first sits after the check, the rest under it.
+    pub title: Vec<String>,
+    /// Whether the project and date go on their own line below the title.
+    pub below: bool,
+    /// Spaces between the first line (and its notes marker) and the right side; 0 when
+    /// below.
+    pub pad: usize,
+    /// Whether the notes marker follows the first title line (else the last).
+    pub notes_on_first: bool,
+}
+
+/// Lays out a task row `width` columns wide: `left_width` for the indent and check,
+/// `notes_width` for the notes marker and `right_width` for the project and due date (0
+/// when there are none). They go beside the title when it fits on one line; otherwise
+/// the title wraps across the whole row and they go on a line below it.
+pub(super) fn task_row_layout(
+    title: &str,
+    left_width: usize,
+    notes_width: usize,
+    right_width: usize,
+    width: usize,
+) -> TaskRowLayout {
+    // The right side keeps one free column after it.
+    let beside = width.saturating_sub(left_width + right_width + 1 + notes_width);
+    let below = right_width > 0 && title.width() > beside;
+    let space = if below {
+        width.saturating_sub(left_width + notes_width)
+    } else {
+        beside
+    };
+    let title = wrap(title, space.max(1));
+    let first = title.first().map_or(0, |line| line.width());
+    let notes_on_first = title.len() <= 1;
+    let pad = match (below, notes_on_first) {
+        (true, _) => 0,
+        (false, true) => space.saturating_sub(first),
+        (false, false) => space.saturating_sub(first) + notes_width,
+    };
+    TaskRowLayout {
+        title,
+        below,
+        pad,
+        notes_on_first,
+    }
+}
+
+/// Builds a task row from its layout: the first line after the indent and check,
+/// continuation lines under the title, and the project and date beside the first line
+/// or on a line of their own.
+fn task_row_text(
+    layout: TaskRowLayout,
+    indent: String,
+    check: Span<'static>,
+    title_style: Style,
+    notes: &'static str,
+    notes_style: Style,
+    right: Vec<Span<'static>>,
+) -> Text<'static> {
+    let left_width = indent.width() + 2;
+    let mut title = layout.title.into_iter();
+    let first = title.next().unwrap_or_default();
+    let rest: Vec<String> = title.collect();
+    let first_notes = if layout.notes_on_first { notes } else { "" };
+
+    let mut spans = vec![
+        Span::raw(indent),
+        check,
+        Span::styled(first, title_style),
+        Span::styled(first_notes, notes_style),
+    ];
+    if !layout.below {
+        spans.push(Span::raw(" ".repeat(layout.pad)));
+        spans.extend(right.iter().cloned());
+        spans.push(Span::raw(" "));
+    }
+    let mut lines = vec![Line::from(spans)];
+    let last = rest.len();
+    for (i, text) in rest.into_iter().enumerate() {
+        let mut spans = vec![
+            Span::raw(" ".repeat(left_width)),
+            Span::styled(text, title_style),
+        ];
+        if i + 1 == last {
+            spans.push(Span::styled(notes, notes_style));
+        }
+        lines.push(Line::from(spans));
+    }
+    if layout.below {
+        let mut spans = vec![Span::raw(" ".repeat(left_width))];
+        spans.extend(right.into_iter().enumerate().map(|(i, span)| {
+            // Only the gap between the project and the date stays.
+            if i == 0 {
+                Span::styled(span.content.trim_start().to_string(), span.style)
+            } else {
+                span
+            }
+        }));
+        lines.push(Line::from(spans));
+    }
+    Text::from(lines)
 }
 
 /// The check of a task and the style of its title, in the list or among the subtasks
