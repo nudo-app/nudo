@@ -230,6 +230,8 @@ pub struct App {
     pub logo_since: Option<Instant>,
     /// First visible line of the open task; drawing caps it at the last screenful.
     pub detail_scroll: Cell<usize>,
+    /// Subtask highlighted in the open task; keys act on it instead of the task.
+    pub detail_cursor: Option<Uuid>,
     pub mode: Mode,
     /// Message for the footer; `true` marks an error.
     pub status: Option<(String, bool)>,
@@ -260,6 +262,7 @@ impl App {
             sidebar: true,
             logo_since: None,
             detail_scroll: Cell::new(0),
+            detail_cursor: None,
             mode: Mode::Normal,
             status: None,
             live: Live::Connecting,
@@ -313,6 +316,26 @@ impl App {
 
     pub fn task(&self, id: Uuid) -> Option<&Task> {
         self.tasks.iter().find(|t| t.id == id)
+    }
+
+    /// Subtasks of a task, done or not, in the order the detail lists them: the open
+    /// ones first, then the completed ones, the most recent first.
+    pub fn subtasks(&self, id: Uuid) -> Vec<&Task> {
+        let mut subtasks: Vec<&Task> = self
+            .tasks
+            .iter()
+            .filter(|t| t.parent_id == Some(id))
+            .collect();
+        subtasks.sort_by_key(|t| (t.is_completed(), Reverse(t.completed_at)));
+        subtasks
+    }
+
+    /// The highlighted subtask, if it still belongs to the open task.
+    pub fn detail_subtask(&self) -> Option<&Task> {
+        let open = self.selected_task()?.id;
+        self.detail_cursor
+            .and_then(|id| self.task(id))
+            .filter(|t| t.parent_id == Some(open))
     }
 
     pub fn project_name(&self, id: Uuid) -> &str {
@@ -528,8 +551,8 @@ impl App {
         }
 
         // Completed tasks after the open ones of their section (today's, under Today),
-        // the most recent first.
-        for tasks in sections.values_mut() {
+        // the most recent first; subtasks the same under their task.
+        for tasks in sections.values_mut().chain(children.values_mut()) {
             tasks.sort_by_key(|t| (t.is_completed(), Reverse(t.completed_at)));
         }
         let mut keys: Vec<_> = sections.keys().copied().collect();
@@ -747,25 +770,96 @@ impl App {
         };
         let len = rows.len();
 
-        // With a task open, moving scrolls it instead of changing the selection: a
-        // mouse wheel arrives as arrow keys.
-        if self.detail && task.is_some() {
+        // With a task open, the arrows go through its subtasks, then scroll it (a mouse
+        // wheel arrives as arrow keys); left and right open the previous or next task.
+        if self.detail
+            && let Some(open) = &task
+        {
+            let subtasks: Vec<Uuid> = self.subtasks(open.id).iter().map(|t| t.id).collect();
+            let at = self
+                .detail_cursor
+                .and_then(|c| subtasks.iter().position(|s| *s == c));
             let scroll = self.detail_scroll.get();
-            let next = match key.code {
-                KeyCode::Char('j') | KeyCode::Down => Some(scroll.saturating_add(1)),
-                KeyCode::Char('k') | KeyCode::Up => Some(scroll.saturating_sub(1)),
-                KeyCode::PageDown => Some(scroll.saturating_add(10)),
-                KeyCode::PageUp => Some(scroll.saturating_sub(10)),
-                KeyCode::Char('g') | KeyCode::Home => Some(0),
-                KeyCode::Char('G') | KeyCode::End => Some(usize::MAX / 2),
-                _ => None,
-            };
-            if let Some(next) = next {
-                self.detail_scroll.set(next);
-                return None;
+            match key.code {
+                KeyCode::Char('j') | KeyCode::Down => match at {
+                    None if !subtasks.is_empty() => self.detail_cursor = Some(subtasks[0]),
+                    Some(i) if i + 1 < subtasks.len() => self.detail_cursor = Some(subtasks[i + 1]),
+                    _ => self.detail_scroll.set(scroll.saturating_add(1)),
+                },
+                KeyCode::Char('k') | KeyCode::Up => match at {
+                    _ if scroll > 0 => self.detail_scroll.set(scroll - 1),
+                    Some(0) => self.detail_cursor = None,
+                    Some(i) => self.detail_cursor = Some(subtasks[i - 1]),
+                    None => {}
+                },
+                KeyCode::PageDown => self.detail_scroll.set(scroll.saturating_add(10)),
+                KeyCode::PageUp => self.detail_scroll.set(scroll.saturating_sub(10)),
+                KeyCode::Char('g') | KeyCode::Home => {
+                    self.detail_scroll.set(0);
+                    self.detail_cursor = None;
+                }
+                KeyCode::Char('G') | KeyCode::End => self.detail_scroll.set(usize::MAX / 2),
+                KeyCode::Left => self.open_next_task(&rows, -1),
+                KeyCode::Right => self.open_next_task(&rows, 1),
+                _ => return self.detail_key(key, row, task, len),
             }
+            return None;
         }
+        self.list_key(key, row, task, len)
+    }
 
+    /// Opens the task before or after the open one in the list, if there is one.
+    fn open_next_task(&mut self, rows: &[Row], step: isize) {
+        let mut i = self.selected as isize + step;
+        while let Some(row) = usize::try_from(i).ok().and_then(|i| rows.get(i)) {
+            if matches!(row, Row::Task { .. }) {
+                self.selected = i as usize;
+                self.detail_scroll.set(0);
+                self.detail_cursor = None;
+                return;
+            }
+            i += step;
+        }
+    }
+
+    /// A key in the open task: with a subtask highlighted, it acts on the subtask, and
+    /// ⏎ opens it.
+    fn detail_key(
+        &mut self,
+        key: KeyEvent,
+        row: Option<Row>,
+        task: Option<Task>,
+        len: usize,
+    ) -> Option<Command> {
+        let Some(sub) = self.detail_subtask().cloned() else {
+            return self.list_key(key, row, task, len);
+        };
+        if key.code == KeyCode::Enter {
+            let before = self.selected;
+            self.select_task(sub.id);
+            if self.selected == before {
+                self.status = Some(("That subtask is not in this view".into(), true));
+            } else {
+                self.detail_scroll.set(0);
+                self.detail_cursor = None;
+            }
+            return None;
+        }
+        let acts_on_task = matches!(key.code, KeyCode::Char(' ' | 'x' | 'e' | 'd' | 'n' | 'D'));
+        if acts_on_task {
+            self.list_key(key, row, Some(sub), len)
+        } else {
+            self.list_key(key, row, task, len)
+        }
+    }
+
+    fn list_key(
+        &mut self,
+        key: KeyEvent,
+        row: Option<Row>,
+        task: Option<Task>,
+        len: usize,
+    ) -> Option<Command> {
         match key.code {
             KeyCode::Char('q') => self.quit = true,
             KeyCode::Esc => {
@@ -801,6 +895,7 @@ impl App {
                 (_, Some(_)) if key.code == KeyCode::Enter => {
                     self.detail = !self.detail;
                     self.detail_scroll.set(0);
+                    self.detail_cursor = None;
                 }
                 (_, Some(task)) => return Some(Command::SetDone(task.id, !task.is_completed())),
                 _ => {}

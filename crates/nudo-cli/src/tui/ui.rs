@@ -4,6 +4,7 @@
 use std::time::Duration;
 
 use chrono::{Days, Local, NaiveDate};
+use nudo_core::model::Task;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
@@ -381,26 +382,7 @@ fn row_text<'a>(
                 return Text::raw("");
             };
             let indent = "   ".repeat(1 + *depth as usize);
-            let (check, title_style) = if task.is_completed() {
-                // Dark gray all but vanishes on the selected row's background.
-                let faded = if selected {
-                    Style::new().fg(selected_done_fg(app.light))
-                } else {
-                    DIM
-                };
-                (
-                    Span::styled("✓ ", Style::new().fg(Color::Green)),
-                    faded.add_modifier(Modifier::CROSSED_OUT),
-                )
-            } else {
-                // The selected open task stands out in color, beyond the row's background.
-                let style = if selected {
-                    Style::new().fg(selected_fg(app.light))
-                } else {
-                    Style::new()
-                };
-                (Span::styled("○ ", style), style)
-            };
+            let (check, title_style) = check_and_title(app, task, selected);
             let notes = if task.notes_md.trim().is_empty() {
                 ""
             } else {
@@ -491,6 +473,31 @@ fn row_text<'a>(
     }
 }
 
+/// The check of a task and the style of its title, in the list or among the subtasks
+/// of the open task.
+fn check_and_title(app: &App, task: &Task, selected: bool) -> (Span<'static>, Style) {
+    if task.is_completed() {
+        // Dark gray all but vanishes on the selected row's background.
+        let faded = if selected {
+            Style::new().fg(selected_done_fg(app.light))
+        } else {
+            DIM
+        };
+        (
+            Span::styled("✓ ", Style::new().fg(Color::Green)),
+            faded.add_modifier(Modifier::CROSSED_OUT),
+        )
+    } else {
+        // The selected open task stands out in color, beyond the row's background.
+        let style = if selected {
+            Style::new().fg(selected_fg(app.light))
+        } else {
+            Style::new()
+        };
+        (Span::styled("○ ", style), style)
+    }
+}
+
 fn due_label(due: NaiveDate, today: NaiveDate) -> (String, Style) {
     if due < today {
         (
@@ -578,26 +585,32 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, beside: bool) {
         ));
     }
 
-    let subtasks: Vec<_> = app
-        .tasks
-        .iter()
-        .filter(|t| t.parent_id == Some(task.id))
-        .collect();
+    let subtasks = app.subtasks(task.id);
     if !subtasks.is_empty() {
         let done = subtasks.iter().filter(|t| t.is_completed()).count();
+        let highlighted = app.detail_subtask().map(|t| t.id);
         lines.push(Line::raw(""));
         lines.push(Line::from(vec![
             Span::styled("Subtasks", Style::new().bold()),
             Span::styled(format!("  {done}/{}", subtasks.len()), DIM),
         ]));
+        lines.push(rule());
         for sub in subtasks {
-            lines.push(if sub.is_completed() {
-                Line::from(vec![
-                    Span::styled("✓ ", Style::new().fg(Color::Green)),
-                    Span::styled(sub.title.clone(), DIM.add_modifier(Modifier::CROSSED_OUT)),
-                ])
+            let selected = highlighted == Some(sub.id);
+            let (check, title_style) = check_and_title(app, sub, selected);
+            let line = Line::from(vec![check, Span::styled(sub.title.clone(), title_style)]);
+            // Padded to the full width, so the highlight reads as a row like the list's.
+            lines.push(if selected {
+                let pad = width.saturating_sub(line.width());
+                let mut line = line.style(
+                    Style::new()
+                        .bg(selection_bg(app.light))
+                        .add_modifier(Modifier::BOLD),
+                );
+                line.push_span(Span::raw(" ".repeat(pad)));
+                line
             } else {
-                Line::raw(format!("○ {}", sub.title))
+                line
             });
         }
     }
@@ -772,6 +785,7 @@ fn hints(width: u16, detail: bool) -> Line<'static> {
         // First, so a narrow footer still says how to get back to the list.
         all.retain(|(key, _)| *key != "⏎");
         all.insert(0, ("⏎", "close"));
+        all.insert(1, ("← →", "prev/next"));
     }
     let hint = |key: &'static str, what: &'static str| {
         [
@@ -802,7 +816,8 @@ fn hints(width: u16, detail: bool) -> Line<'static> {
 
 fn draw_help(frame: &mut Frame, area: Rect) {
     let keys = [
-        ("j k ↑ ↓", "move (scroll an open task)"),
+        ("j k ↑ ↓", "move (open task: subtasks, scroll)"),
+        ("← →", "open task: previous / next"),
         ("g G", "top / bottom"),
         ("tab ⇧tab", "next / prev view"),
         ("1 2 3 4", "Today Upcoming All Inbox"),

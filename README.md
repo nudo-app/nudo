@@ -163,7 +163,7 @@ Run `nudo` with no arguments in a terminal (or `nudo tui`). It opens on the proj
  a add  x done  d due  e edit  n notes  ⏎ open  tab view  s search  ? help
 ```
 
-Below 60 columns the sidebar hides, so it fits a side panel in tmux or herdr next to your agent. Keys: `j`/`k` move, `x` done, `a`/`A` add a task or subtask, `e` title, `d` due date, `n` notes in `$EDITOR`, `⏎` details, `D` delete, `c` cycle completed tasks (today's and yesterday's by default → all → none → today's), `s` or `/` search, `tab` or `1`–`4` switch views, `?` help, `q` quit. Piped or with `--json`, plain `nudo` lists tasks instead.
+Below 60 columns the sidebar hides, so it fits a side panel in tmux or herdr next to your agent. Keys: `j`/`k` move, `x` done, `a`/`A` add a task or subtask, `e` title, `d` due date, `n` notes in `$EDITOR`, `⏎` details (there, `↑`/`↓` go through the subtasks, which the same keys then act on, and `←`/`→` open the previous or next task), `D` delete, `c` cycle completed tasks (today's and yesterday's by default → all → none → today's), `s` or `/` search, `tab` or `1`–`4` switch views, `?` help, `q` quit. Piped or with `--json`, plain `nudo` lists tasks instead.
 
 ## AI agents
 

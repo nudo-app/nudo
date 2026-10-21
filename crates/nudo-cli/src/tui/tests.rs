@@ -315,6 +315,84 @@ fn moving_in_an_open_task_scrolls_it_and_keeps_the_selection() {
 }
 
 #[test]
+fn arrows_in_an_open_task_go_through_its_subtasks() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Enter));
+    let selected = f.app.selected;
+    let screen = render(&f.app, 120, 20);
+    assert!(screen.contains("Subtasks  0/1"), "{screen}");
+
+    f.app.handle_key(key(KeyCode::Down));
+    assert_eq!(f.app.selected, selected);
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
+    // Keys act on the highlighted subtask.
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Char('x'))),
+        Some(Command::SetDone(f.child, true))
+    );
+    f.app.handle_key(key(KeyCode::Char('e')));
+    assert!(matches!(&f.app.mode, Mode::Input(i) if i.kind == InputKind::Title(f.child)));
+    f.app.handle_key(key(KeyCode::Esc));
+
+    // Up goes back to the task itself.
+    f.app.handle_key(key(KeyCode::Char('k')));
+    assert_eq!(f.app.detail_subtask(), None);
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Char('x'))),
+        Some(Command::SetDone(f.today, true))
+    );
+
+    // ⏎ opens the highlighted subtask.
+    f.app.handle_key(key(KeyCode::Char('j')));
+    f.app.handle_key(key(KeyCode::Enter));
+    assert!(f.app.detail);
+    assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.child));
+}
+
+#[test]
+fn completed_subtasks_go_last_the_most_recent_first() {
+    let mut f = fixture();
+    let mut tasks = f.app.tasks.clone();
+    let mut first = task("done first", f.nudo, None, Some(f.today));
+    first.completed_at = Some(local_noon("2026-10-17"));
+    let mut second = task("done second", f.nudo, None, Some(f.today));
+    second.completed_at = Some(local_noon("2026-10-18"));
+    let open = task("still open", f.nudo, None, Some(f.today));
+    tasks.splice(0..0, [first, second, open]);
+    set_tasks(&mut f.app, tasks);
+    let order: Vec<_> = f
+        .app
+        .subtasks(f.today)
+        .iter()
+        .map(|t| t.title.clone())
+        .collect();
+    assert_eq!(
+        order,
+        ["still open", "a subtask", "done second", "done first"]
+    );
+}
+
+#[test]
+fn left_and_right_open_the_previous_and_next_task() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Enter));
+    f.app.handle_key(key(KeyCode::Down));
+
+    f.app.handle_key(key(KeyCode::Right));
+    assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.child));
+    assert_eq!(f.app.detail_cursor, None);
+    // Over the section header, to the task of the previous one.
+    f.app.handle_key(key(KeyCode::Left));
+    f.app.handle_key(key(KeyCode::Left));
+    assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.late));
+    f.app.handle_key(key(KeyCode::Left));
+    assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.late));
+    assert!(f.app.detail);
+}
+
+#[test]
 fn adding_a_task_and_a_subtask() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('a')));
