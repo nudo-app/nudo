@@ -1,6 +1,7 @@
 //! Terminal UI: `nudo` with no arguments in a terminal, or `nudo tui`.
 
 mod app;
+mod keymap;
 mod live;
 mod markdown;
 mod state;

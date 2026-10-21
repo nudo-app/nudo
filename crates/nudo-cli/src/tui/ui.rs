@@ -13,6 +13,7 @@ use ratatui::widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragra
 use unicode_width::UnicodeWidthStr;
 
 use super::app::{App, Done, Live, Mode, Row, SectionKey, View};
+use super::keymap::{self, Action};
 use super::markdown;
 
 /// Below this width the sidebar is hidden.
@@ -739,31 +740,27 @@ fn draw_footer(frame: &mut Frame, app: &App, area: Rect) {
 /// Key hints that fit the footer, with `? help` always on the right: the help lists
 /// every key, so it is the one hint that must not be dropped.
 fn hints(width: u16, detail: bool) -> Line<'static> {
-    let mut all = vec![
-        ("a", "add"),
-        ("x", "done"),
-        ("d", "due"),
-        ("e", "edit"),
-        ("n", "notes"),
-        ("⏎", "open"),
-        ("tab", "view"),
-        ("s", "search"),
-        ("c", "completed"),
-        ("q", "quit"),
-    ];
+    let mut actions = keymap::HINTS.to_vec();
     if detail {
         // First, so a narrow footer still says how to get back to the list.
-        all.retain(|(key, _)| *key != "⏎");
-        all.insert(0, ("⏎", "close"));
-        all.insert(1, ("← →", "prev/next"));
+        actions.retain(|a| *a != Action::Open);
+        actions.splice(0..0, [Action::Open, Action::PrevTask]);
     }
+    let all = actions.into_iter().filter_map(|action| {
+        let (key, what) = action.hint()?;
+        Some(match action {
+            Action::Open if detail => (key, "close"),
+            _ => (key, what),
+        })
+    });
     let hint = |key: &'static str, what: &'static str| {
         [
             Span::styled(format!(" {key}"), Style::new().fg(ACCENT)),
             Span::styled(format!(" {what} "), DIM),
         ]
     };
-    let help = hint("?", "help");
+    let (key, what) = Action::Help.hint().expect("help has a footer hint");
+    let help = hint(key, what);
     let help_width: usize = help.iter().map(|s| s.content.width()).sum();
     let room = (width as usize).saturating_sub(help_width);
 
@@ -785,32 +782,11 @@ fn hints(width: u16, detail: bool) -> Line<'static> {
 }
 
 fn draw_help(frame: &mut Frame, area: Rect) {
-    let keys = [
-        ("j k ↑ ↓", "move (open task: subtasks, scroll)"),
-        ("← →", "open task: previous / next"),
-        ("g G", "top / bottom"),
-        ("tab ⇧tab", "next / prev view"),
-        ("1 2 3 4", "Today Upcoming All Inbox"),
-        ("0", "starting project"),
-        ("⏎", "open / close task, fold section"),
-        ("x space", "done / not done"),
-        ("a  A", "add task / subtask"),
-        ("e", "edit title"),
-        ("d", "due: today, fri, +3d…"),
-        ("n", "notes in $EDITOR"),
-        ("D", "delete"),
-        ("c", "done: all, none, today…"),
-        ("s /", "search (esc clears)"),
-        ("r", "reload"),
-        ("b", "show / hide sidebar"),
-        ("q", "quit"),
-    ];
-    let lines: Vec<Line> = keys
-        .iter()
+    let lines: Vec<Line> = keymap::help_rows()
         .map(|(k, what)| {
             Line::from(vec![
                 Span::styled(format!(" {k:<10}"), Style::new().fg(ACCENT)),
-                Span::raw(*what),
+                Span::raw(what),
             ])
         })
         .collect();

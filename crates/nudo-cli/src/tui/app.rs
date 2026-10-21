@@ -11,6 +11,7 @@ use nudo_core::model::{ProjectKind, ProjectSummary, Task, TaskCount};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use uuid::Uuid;
 
+use super::keymap::{self, Action};
 use super::live::Offline;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -756,22 +757,14 @@ impl App {
 
     fn normal_key(&mut self, key: KeyEvent) -> Option<Command> {
         let view = self.view;
-        let command = self.normal_key_command(key);
+        let action = keymap::action(key);
+        let command = self.normal_key_command(action);
         // Older completed tasks are loaded for the view (one project, or all of them).
         if command.is_none() && self.view != view && self.done == Done::All {
             return Some(Command::Reload);
         }
-        let moves = matches!(
-            key.code,
-            KeyCode::Char('j' | 'k' | 'G')
-                | KeyCode::Down
-                | KeyCode::Up
-                | KeyCode::PageDown
-                | KeyCode::PageUp
-                | KeyCode::End
-        );
         match command {
-            None if moves => self.load_more_near_the_end(),
+            None if action.is_some_and(Action::moves) => self.load_more_near_the_end(),
             command => command,
         }
     }
@@ -794,8 +787,9 @@ impl App {
             && self.selected + LOAD_AHEAD >= self.rows().len()
     }
 
-    fn normal_key_command(&mut self, key: KeyEvent) -> Option<Command> {
+    fn normal_key_command(&mut self, action: Option<Action>) -> Option<Command> {
         self.status = None;
+        let action = action?;
         // One pass over the tasks per key: a mouse wheel sends them by the hundred.
         let rows = self.rows();
         let row = rows.get(self.selected).cloned();
@@ -815,32 +809,32 @@ impl App {
                 .detail_cursor
                 .and_then(|c| subtasks.iter().position(|s| *s == c));
             let scroll = self.detail_scroll.get();
-            match key.code {
-                KeyCode::Char('j') | KeyCode::Down => match at {
+            match action {
+                Action::MoveDown => match at {
                     None if !subtasks.is_empty() => self.detail_cursor = Some(subtasks[0]),
                     Some(i) if i + 1 < subtasks.len() => self.detail_cursor = Some(subtasks[i + 1]),
                     _ => self.detail_scroll.set(scroll.saturating_add(1)),
                 },
-                KeyCode::Char('k') | KeyCode::Up => match at {
+                Action::MoveUp => match at {
                     _ if scroll > 0 => self.detail_scroll.set(scroll - 1),
                     Some(0) => self.detail_cursor = None,
                     Some(i) => self.detail_cursor = Some(subtasks[i - 1]),
                     None => {}
                 },
-                KeyCode::PageDown => self.detail_scroll.set(scroll.saturating_add(10)),
-                KeyCode::PageUp => self.detail_scroll.set(scroll.saturating_sub(10)),
-                KeyCode::Char('g') | KeyCode::Home => {
+                Action::PageDown => self.detail_scroll.set(scroll.saturating_add(10)),
+                Action::PageUp => self.detail_scroll.set(scroll.saturating_sub(10)),
+                Action::Top => {
                     self.detail_scroll.set(0);
                     self.detail_cursor = None;
                 }
-                KeyCode::Char('G') | KeyCode::End => self.detail_scroll.set(usize::MAX / 2),
-                KeyCode::Left => self.open_next_task(&rows, -1),
-                KeyCode::Right => self.open_next_task(&rows, 1),
-                _ => return self.detail_key(key, row, task, len),
+                Action::Bottom => self.detail_scroll.set(usize::MAX / 2),
+                Action::PrevTask => self.open_next_task(&rows, -1),
+                Action::NextTask => self.open_next_task(&rows, 1),
+                _ => return self.detail_key(action, row, task, len),
             }
             return None;
         }
-        self.list_key(key, row, task, len)
+        self.list_key(action, row, task, len)
     }
 
     /// Opens the task before or after the open one in the list, if there is one.
@@ -861,15 +855,15 @@ impl App {
     /// ⏎ opens it.
     fn detail_key(
         &mut self,
-        key: KeyEvent,
+        action: Action,
         row: Option<Row>,
         task: Option<Task>,
         len: usize,
     ) -> Option<Command> {
         let Some(sub) = self.detail_subtask().cloned() else {
-            return self.list_key(key, row, task, len);
+            return self.list_key(action, row, task, len);
         };
-        if key.code == KeyCode::Enter {
+        if action == Action::Open {
             let before = self.selected;
             self.select_task(sub.id);
             if self.selected == before {
@@ -880,54 +874,53 @@ impl App {
             }
             return None;
         }
-        let acts_on_task = matches!(key.code, KeyCode::Char(' ' | 'x' | 'e' | 'd' | 'n' | 'D'));
-        if acts_on_task {
-            self.list_key(key, row, Some(sub), len)
+        if action.on_subtask() {
+            self.list_key(action, row, Some(sub), len)
         } else {
-            self.list_key(key, row, task, len)
+            self.list_key(action, row, task, len)
         }
     }
 
     fn list_key(
         &mut self,
-        key: KeyEvent,
+        action: Action,
         row: Option<Row>,
         task: Option<Task>,
         len: usize,
     ) -> Option<Command> {
-        match key.code {
-            KeyCode::Char('q') => self.quit = true,
-            KeyCode::Esc => {
+        match action {
+            Action::Quit => self.quit = true,
+            Action::Back => {
                 if self.detail {
                     self.detail = false;
                 } else {
                     self.filter.clear();
                 }
             }
-            KeyCode::Char('j') | KeyCode::Down => self.move_selection(1, len),
-            KeyCode::Char('k') | KeyCode::Up => self.move_selection(-1, len),
-            KeyCode::PageDown => self.move_selection(10, len),
-            KeyCode::PageUp => self.move_selection(-10, len),
-            KeyCode::Char('g') | KeyCode::Home => self.selected = 0,
-            KeyCode::Char('G') | KeyCode::End => self.move_selection(isize::MAX / 2, len),
-            KeyCode::Tab => self.switch_view(1),
-            KeyCode::BackTab => self.switch_view(-1),
-            KeyCode::Char('1') => self.set_view(View::Today),
-            KeyCode::Char('2') => self.set_view(View::Upcoming),
-            KeyCode::Char('3') => self.set_view(View::All),
-            KeyCode::Char('4') => {
+            Action::MoveDown => self.move_selection(1, len),
+            Action::MoveUp => self.move_selection(-1, len),
+            Action::PageDown => self.move_selection(10, len),
+            Action::PageUp => self.move_selection(-10, len),
+            Action::Top => self.selected = 0,
+            Action::Bottom => self.move_selection(isize::MAX / 2, len),
+            Action::NextView => self.switch_view(1),
+            Action::PrevView => self.switch_view(-1),
+            Action::ViewToday => self.set_view(View::Today),
+            Action::ViewUpcoming => self.set_view(View::Upcoming),
+            Action::ViewAll => self.set_view(View::All),
+            Action::ViewInbox => {
                 if let Some(inbox) = self.inbox() {
                     self.set_view(View::Project(inbox));
                 }
             }
-            KeyCode::Char('0') => {
+            Action::ViewHome => {
                 if let Some(home) = self.home_project {
                     self.set_view(View::Project(home));
                 }
             }
-            KeyCode::Enter | KeyCode::Char(' ') | KeyCode::Char('x') => match (row, task) {
+            Action::Open | Action::ToggleDone => match (row, task) {
                 (Some(Row::Section { key: section, .. }), _) => self.toggle_section(section),
-                (_, Some(_)) if key.code == KeyCode::Enter => {
+                (_, Some(_)) if action == Action::Open => {
                     self.detail = !self.detail;
                     self.detail_scroll.set(0);
                     self.detail_cursor = None;
@@ -935,7 +928,7 @@ impl App {
                 (_, Some(task)) => return Some(Command::SetDone(task.id, !task.is_completed())),
                 _ => {}
             },
-            KeyCode::Char('a') => {
+            Action::Add => {
                 self.mode = Mode::Input(Input::new(
                     InputKind::Add {
                         project: self.target_project(),
@@ -945,7 +938,7 @@ impl App {
                     "",
                 ));
             }
-            KeyCode::Char('A') => match task {
+            Action::AddSubtask => match task {
                 Some(task) => {
                     let parent = task.parent_id.unwrap_or(task.id);
                     self.mode = Mode::Input(Input::new(
@@ -959,23 +952,23 @@ impl App {
                 }
                 None => self.status = Some(("Select a task to add a subtask to it".into(), true)),
             },
-            KeyCode::Char('e') => {
+            Action::EditTitle => {
                 if let Some(task) = task {
                     self.mode = Mode::Input(Input::new(InputKind::Title(task.id), &task.title));
                 }
             }
-            KeyCode::Char('d') => {
+            Action::EditDue => {
                 if let Some(task) = task {
                     let current = task.due_date.map(|d| d.to_string()).unwrap_or_default();
                     self.mode = Mode::Input(Input::new(InputKind::Due(task.id), &current));
                 }
             }
-            KeyCode::Char('n') => {
+            Action::EditNotes => {
                 if let Some(task) = task {
                     return Some(Command::EditNotes(task.id));
                 }
             }
-            KeyCode::Char('D') => {
+            Action::Delete => {
                 if let Some(task) = task {
                     self.mode = Mode::ConfirmDelete {
                         id: task.id,
@@ -983,17 +976,18 @@ impl App {
                     };
                 }
             }
-            KeyCode::Char('c') => {
+            Action::CycleDone => {
                 self.cycle_done();
                 return Some(Command::Reload);
             }
-            KeyCode::Char('s') | KeyCode::Char('/') => {
+            Action::Search => {
                 self.mode = Mode::Input(Input::new(InputKind::Search, &self.filter));
             }
-            KeyCode::Char('r') => return Some(Command::Reload),
-            KeyCode::Char('b') => self.sidebar = !self.sidebar,
-            KeyCode::Char('?') => self.mode = Mode::Help,
-            _ => {}
+            Action::Reload => return Some(Command::Reload),
+            Action::ToggleSidebar => self.sidebar = !self.sidebar,
+            Action::Help => self.mode = Mode::Help,
+            // Only bound in the open task.
+            Action::PrevTask | Action::NextTask => {}
         }
         None
     }

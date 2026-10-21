@@ -56,6 +56,13 @@ fn arrows_in_an_open_task_go_through_its_subtasks() {
     f.app.handle_key(key(KeyCode::Char('e')));
     assert!(matches!(&f.app.mode, Mode::Input(i) if i.kind == InputKind::Title(f.child)));
     f.app.handle_key(key(KeyCode::Esc));
+    // A subtask of a subtask is not allowed: A adds a sibling under the open task.
+    f.app.handle_key(key(KeyCode::Char('A')));
+    assert!(matches!(
+        &f.app.mode,
+        Mode::Input(i) if matches!(i.kind, InputKind::Add { parent, .. } if parent == Some(f.today))
+    ));
+    f.app.handle_key(key(KeyCode::Esc));
 
     // Up goes back to the task itself.
     f.app.handle_key(key(KeyCode::Char('k')));
@@ -121,6 +128,13 @@ fn help_and_detail_render() {
     assert!(render(&f.app, 100, 24).contains("keys · any key closes"));
     f.app.handle_key(key(KeyCode::Char('j')));
     assert_eq!(f.app.mode, Mode::Normal, "any key closes help");
+
+    f.app.handle_key(key(KeyCode::Char('?')));
+    let screen = render(&f.app, 120, 30);
+    for (keys, what) in crate::tui::keymap::help_rows() {
+        assert!(screen.contains(&format!(" {keys:<10}{what}")), "{screen}");
+    }
+    f.app.handle_key(key(KeyCode::Esc));
 
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Enter));
