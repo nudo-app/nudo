@@ -103,6 +103,19 @@ fn linking_a_path_to_another_project_repoints_it() {
 }
 
 #[test]
+fn link_path_to_unknown_project_is_not_found() {
+    let mut store = Store::open_in_memory().unwrap();
+    assert!(matches!(
+        store.link_path(uuid::Uuid::now_v7(), MACHINE, "/src/ghost"),
+        Err(Error::NotFound(_))
+    ));
+    assert!(matches!(
+        store.resolve_project(&dir_identity("/src/ghost"), MACHINE),
+        Err(Error::NoProject(_))
+    ));
+}
+
+#[test]
 fn directory_that_gains_a_remote_keeps_its_project() {
     let mut store = Store::open_in_memory().unwrap();
     let before = store
@@ -180,6 +193,24 @@ fn plain_directories_need_init() {
             .id,
         outcome.project.id
     );
+}
+
+#[test]
+fn init_on_a_git_repo_is_resolve() {
+    let mut store = Store::open_in_memory().unwrap();
+    let identity = git_identity("forgejo/xleon/foo", "/src/foo");
+    let outcome = store.init_project(&identity, MACHINE).unwrap();
+    assert_eq!(outcome.project.kind, ProjectKind::Git);
+    assert!(outcome.nested_paths.is_empty());
+    assert_eq!(
+        store.init_project(&identity, MACHINE).unwrap().project.id,
+        outcome.project.id
+    );
+    assert_eq!(
+        store.resolve_project(&identity, MACHINE).unwrap().id,
+        outcome.project.id
+    );
+    assert_eq!(store.list_projects().unwrap().len(), 1);
 }
 
 #[test]
@@ -287,6 +318,27 @@ fn add_and_list_in_manual_order() {
     let tasks = store.list_tasks(&filter).unwrap();
     assert_eq!(titles(&tasks), ["first", "second"]);
     assert!(tasks[0].position < tasks[1].position);
+}
+
+#[test]
+fn list_without_project_groups_by_project_then_position() {
+    let (mut store, foo) = store_with_project();
+    let bar = store
+        .resolve_project(&git_identity("forgejo/xleon/bar", "/src/bar"), MACHINE)
+        .unwrap();
+    add(&mut store, &foo, "a1", None);
+    add(&mut store, &bar, "b1", None);
+    add(&mut store, &foo, "a2", None);
+    add(&mut store, &bar, "b2", None);
+
+    // Projects are ordered by id, not by creation.
+    let expected = if foo.id.to_string() < bar.id.to_string() {
+        ["a1", "a2", "b1", "b2"]
+    } else {
+        ["b1", "b2", "a1", "a2"]
+    };
+    let tasks = store.list_tasks(&TaskFilter::default()).unwrap();
+    assert_eq!(titles(&tasks), expected);
 }
 
 #[test]
@@ -623,6 +675,33 @@ fn delete_is_soft_and_cascades_to_subtasks() {
         store.complete_task(parent),
         Err(Error::NotFound(_))
     ));
+}
+
+#[test]
+fn deleted_tasks_cannot_be_changed() {
+    let (mut store, project) = store_with_project();
+    let id = add(&mut store, &project, "task", None);
+    let completed_at = store.complete_task(id).unwrap().completed_at;
+    store.delete_task(id).unwrap();
+
+    let patch = TaskPatch {
+        title: Some("renamed".into()),
+        ..Default::default()
+    };
+    assert!(matches!(
+        store.update_task(id, patch),
+        Err(Error::NotFound(_))
+    ));
+    assert!(matches!(store.uncomplete_task(id), Err(Error::NotFound(_))));
+    let past = Utc::now() - TimeDelta::days(1);
+    assert!(matches!(
+        store.complete_task_at(id, past),
+        Err(Error::NotFound(_))
+    ));
+
+    let task = store.task(id).unwrap();
+    assert_eq!(task.title, "task");
+    assert_eq!(task.completed_at, completed_at);
 }
 
 #[test]

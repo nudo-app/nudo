@@ -152,6 +152,7 @@ mod tests {
         assert_eq!(parse_due("manana", today).unwrap(), d("2026-10-20"));
         assert_eq!(parse_due("tomorrow", today).unwrap(), d("2026-10-20"));
         assert_eq!(parse_due("pasado  mañana", today).unwrap(), d("2026-10-21"));
+        assert_eq!(parse_due("pasado", today).unwrap(), d("2026-10-21"));
     }
 
     #[test]
@@ -172,6 +173,8 @@ mod tests {
     #[test]
     fn offsets() {
         let today = d(TODAY);
+        assert_eq!(parse_due("+0", today).unwrap(), today);
+        assert_eq!(parse_due("+0d", today).unwrap(), today);
         assert_eq!(parse_due("+3d", today).unwrap(), d("2026-10-22"));
         assert_eq!(parse_due("+3", today).unwrap(), d("2026-10-22"));
         assert_eq!(parse_due("+2w", today).unwrap(), d("2026-11-02"));
