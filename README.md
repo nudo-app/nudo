@@ -7,7 +7,7 @@ Tasks anchored to each repo or directory. Manage them from AI agents (the `nudo`
 ## How it works
 
 - `nudod` is the server. It owns a single SQLite database and exposes an HTTP API.
-- `nudo` is the client (CLI, and later the TUI). It figures out which project you are in and talks to `nudod`.
+- `nudo` is the client: the CLI, and a terminal UI (`nudo` with no arguments, or `nudo tui`). It figures out which project you are in and talks to `nudod`.
 - A git repo is a project automatically: any subdirectory belongs to the repo root, and the same remote cloned elsewhere is the same project. A plain directory becomes a project with `nudo init`; its subdirectories belong to it, and projects cannot be nested.
 
 ## Build from source
