@@ -212,6 +212,51 @@ async fn errors_map_to_http_statuses() {
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
+/// Sends `body` as is and expects a JSON `invalid` error back.
+async fn assert_invalid(
+    app: &Router,
+    method: &str,
+    uri: &str,
+    content_type: Option<&str>,
+    body: &str,
+) {
+    let mut req = Request::builder().method(method).uri(uri);
+    if let Some(content_type) = content_type {
+        req = req.header(header::CONTENT_TYPE, content_type);
+    }
+    let req = req.body(Body::from(body.to_string())).unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::BAD_REQUEST, "{method} {uri}");
+    assert_eq!(res.headers()[header::CONTENT_TYPE], "application/json");
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    let error: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(error["code"], "invalid", "{method} {uri}");
+    assert!(error["error"].is_string());
+}
+
+#[tokio::test]
+async fn malformed_requests_are_json_errors() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    let task = add(&app, &project_id, "Write docs", None).await;
+    let complete = format!("/tasks/{}/complete", task["id"].as_str().unwrap());
+    let json = Some("application/json");
+
+    assert_invalid(&app, "GET", "/tasks?status=bogus", None, "").await;
+    assert_invalid(&app, "GET", "/tasks/count?limit=abc", None, "").await;
+    assert_invalid(&app, "GET", "/search", None, "").await;
+    assert_invalid(&app, "POST", "/tasks", json, r#"{"title":"#).await;
+    let body = json!({ "project_id": project_id, "title": "No content type" }).to_string();
+    assert_invalid(&app, "POST", "/tasks", None, &body).await;
+    let link = r#"{"machine":"laptop","path":"/src/foo"}"#;
+    assert_invalid(&app, "POST", "/projects/not-a-uuid/paths", json, link).await;
+    assert_invalid(&app, "POST", &complete, json, "{").await;
+
+    // Without a body, completing still works.
+    let (status, _) = call(&app, "POST", &complete, None).await;
+    assert_eq!(status, StatusCode::OK);
+}
+
 fn dir_identity(root: &str) -> Value {
     json!({
         "key": root,

@@ -9,7 +9,11 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use axum::extract::{ConnectInfo, Path, Query, Request, State};
+use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
+use axum::extract::{
+    ConnectInfo, FromRequest, FromRequestParts, OptionalFromRequest, Path, Query, Request, State,
+};
+use axum::http::request::Parts;
 use axum::http::{StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::sse::{self, Sse};
@@ -22,6 +26,7 @@ use nudo_core::model::{
 };
 use nudo_core::project::ProjectIdentity;
 use nudo_core::{Error, Store};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tokio::sync::{broadcast, watch};
 use tokio_stream::wrappers::{BroadcastStream, WatchStream};
@@ -153,11 +158,31 @@ pub enum ApiError {
     Unauthorized,
     Forbidden(&'static str),
     Backup(String),
+    /// A request axum could not extract (bad path, query or body).
+    BadRequest(String),
 }
 
 impl From<Error> for ApiError {
     fn from(err: Error) -> Self {
         ApiError::Core(err)
+    }
+}
+
+impl From<JsonRejection> for ApiError {
+    fn from(rejection: JsonRejection) -> Self {
+        ApiError::BadRequest(rejection.body_text())
+    }
+}
+
+impl From<QueryRejection> for ApiError {
+    fn from(rejection: QueryRejection) -> Self {
+        ApiError::BadRequest(rejection.body_text())
+    }
+}
+
+impl From<PathRejection> for ApiError {
+    fn from(rejection: PathRejection) -> Self {
+        ApiError::BadRequest(rejection.body_text())
     }
 }
 
@@ -173,6 +198,7 @@ impl IntoResponse for ApiError {
             ApiError::Backup(message) => {
                 (StatusCode::INTERNAL_SERVER_ERROR, "backup_failed", message)
             }
+            ApiError::BadRequest(message) => (StatusCode::BAD_REQUEST, "invalid", message),
             ApiError::Core(err) => {
                 let status = match &err {
                     Error::NotFound(_) | Error::NoProject(_) => StatusCode::NOT_FOUND,
@@ -220,6 +246,52 @@ fn task_id(store: &Store, reference: &str) -> nudo_core::Result<Uuid> {
     }
 }
 
+// ---- Extractors ----
+// axum's own extractors reject with `text/plain`; these answer with an `ApiError` instead.
+
+struct ApiJson<T>(T);
+
+impl<T: DeserializeOwned, S: Send + Sync> FromRequest<S> for ApiJson<T> {
+    type Rejection = ApiError;
+
+    async fn from_request(req: Request, state: &S) -> Result<Self, Self::Rejection> {
+        let Json(value) = <Json<T> as FromRequest<S>>::from_request(req, state).await?;
+        Ok(ApiJson(value))
+    }
+}
+
+/// `Option<ApiJson<T>>` is `None` without a `Content-Type`, like `Option<Json<T>>`.
+impl<T: DeserializeOwned, S: Send + Sync> OptionalFromRequest<S> for ApiJson<T> {
+    type Rejection = ApiError;
+
+    async fn from_request(req: Request, state: &S) -> Result<Option<Self>, Self::Rejection> {
+        let json = <Json<T> as OptionalFromRequest<S>>::from_request(req, state).await?;
+        Ok(json.map(|Json(value)| ApiJson(value)))
+    }
+}
+
+struct ApiQuery<T>(T);
+
+impl<T: DeserializeOwned, S: Send + Sync> FromRequestParts<S> for ApiQuery<T> {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        let Query(value) = Query::<T>::from_request_parts(parts, state).await?;
+        Ok(ApiQuery(value))
+    }
+}
+
+struct ApiPath<T>(T);
+
+impl<T: DeserializeOwned + Send, S: Send + Sync> FromRequestParts<S> for ApiPath<T> {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        let Path(value) = Path::<T>::from_request_parts(parts, state).await?;
+        Ok(ApiPath(value))
+    }
+}
+
 // ---- Handlers ----
 
 async fn health() -> Json<serde_json::Value> {
@@ -241,7 +313,7 @@ struct ResolveRequest {
 /// plain directories must have been initialized (404 `no_project` otherwise).
 async fn resolve_project(
     State(state): State<AppState>,
-    Json(req): Json<ResolveRequest>,
+    ApiJson(req): ApiJson<ResolveRequest>,
 ) -> ApiResult<Json<Project>> {
     let project = state.store().resolve_project(&req.identity, &req.machine)?;
     Ok(Json(project))
@@ -250,7 +322,7 @@ async fn resolve_project(
 /// Turns a directory into a project (409 `nested_project` if one exists above it).
 async fn init_project(
     State(state): State<AppState>,
-    Json(req): Json<ResolveRequest>,
+    ApiJson(req): ApiJson<ResolveRequest>,
 ) -> ApiResult<Json<InitOutcome>> {
     let outcome = state.store().init_project(&req.identity, &req.machine)?;
     state.emit(Event::ProjectUpdated {
@@ -271,8 +343,8 @@ struct LinkPathRequest {
 
 async fn link_path(
     State(state): State<AppState>,
-    Path(id): Path<Uuid>,
-    Json(req): Json<LinkPathRequest>,
+    ApiPath(id): ApiPath<Uuid>,
+    ApiJson(req): ApiJson<LinkPathRequest>,
 ) -> ApiResult<StatusCode> {
     state
         .store()
@@ -282,21 +354,21 @@ async fn link_path(
 
 async fn list_tasks(
     State(state): State<AppState>,
-    Query(filter): Query<TaskFilter>,
+    ApiQuery(filter): ApiQuery<TaskFilter>,
 ) -> ApiResult<Json<Vec<Task>>> {
     Ok(Json(state.store().list_tasks(&filter)?))
 }
 
 async fn count_tasks(
     State(state): State<AppState>,
-    Query(filter): Query<TaskFilter>,
+    ApiQuery(filter): ApiQuery<TaskFilter>,
 ) -> ApiResult<Json<TaskCount>> {
     Ok(Json(state.store().count_tasks(&filter)?))
 }
 
 async fn add_task(
     State(state): State<AppState>,
-    Json(new): Json<NewTask>,
+    ApiJson(new): ApiJson<NewTask>,
 ) -> ApiResult<(StatusCode, Json<Task>)> {
     let task = state.store().add_task(new)?;
     state.emit(Event::TaskCreated { task: task.clone() });
@@ -305,7 +377,7 @@ async fn add_task(
 
 async fn get_task(
     State(state): State<AppState>,
-    Path(reference): Path<String>,
+    ApiPath(reference): ApiPath<String>,
 ) -> ApiResult<Json<Task>> {
     let store = state.store();
     let id = task_id(&store, &reference)?;
@@ -314,8 +386,8 @@ async fn get_task(
 
 async fn update_task(
     State(state): State<AppState>,
-    Path(reference): Path<String>,
-    Json(patch): Json<TaskPatch>,
+    ApiPath(reference): ApiPath<String>,
+    ApiJson(patch): ApiJson<TaskPatch>,
 ) -> ApiResult<Json<Task>> {
     let task = {
         let mut store = state.store();
@@ -329,10 +401,10 @@ async fn update_task(
 /// The body is optional: without one, or without `completed_at`, the task is completed now.
 async fn complete_task(
     State(state): State<AppState>,
-    Path(reference): Path<String>,
-    body: Option<Json<Completion>>,
+    ApiPath(reference): ApiPath<String>,
+    body: Option<ApiJson<Completion>>,
 ) -> ApiResult<Json<Task>> {
-    let at = body.and_then(|Json(c)| c.completed_at);
+    let at = body.and_then(|ApiJson(c)| c.completed_at);
     let task = {
         let mut store = state.store();
         let id = task_id(&store, &reference)?;
@@ -347,7 +419,7 @@ async fn complete_task(
 
 async fn uncomplete_task(
     State(state): State<AppState>,
-    Path(reference): Path<String>,
+    ApiPath(reference): ApiPath<String>,
 ) -> ApiResult<Json<Task>> {
     let task = {
         let mut store = state.store();
@@ -360,7 +432,7 @@ async fn uncomplete_task(
 
 async fn delete_task(
     State(state): State<AppState>,
-    Path(reference): Path<String>,
+    ApiPath(reference): ApiPath<String>,
 ) -> ApiResult<StatusCode> {
     let task = {
         let mut store = state.store();
@@ -383,7 +455,7 @@ struct SearchQuery {
 
 async fn search(
     State(state): State<AppState>,
-    Query(query): Query<SearchQuery>,
+    ApiQuery(query): ApiQuery<SearchQuery>,
 ) -> ApiResult<Json<Vec<Task>>> {
     Ok(Json(state.store().search(&query.q)?))
 }
