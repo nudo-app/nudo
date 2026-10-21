@@ -58,7 +58,7 @@ enum Command {
         #[arg(short, long)]
         due: Option<String>,
         /// Notes, in Markdown.
-        #[arg(short, long)]
+        #[arg(short, long, allow_hyphen_values = true)]
         notes: Option<String>,
         /// Add as a subtask of this task.
         #[arg(short, long, value_name = "ID")]
@@ -87,7 +87,7 @@ enum Command {
     /// Change a task.
     Edit {
         id: String,
-        #[arg(short, long)]
+        #[arg(short, long, allow_hyphen_values = true)]
         title: Option<String>,
         /// New due date (see `add --due`).
         #[arg(short, long, conflicts_with = "no_due")]
@@ -96,7 +96,7 @@ enum Command {
         #[arg(long)]
         no_due: bool,
         /// Replace the notes.
-        #[arg(short, long)]
+        #[arg(short, long, allow_hyphen_values = true)]
         notes: Option<String>,
     },
     /// Delete tasks (and their subtasks).

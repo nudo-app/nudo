@@ -234,6 +234,29 @@ fn edit_subtasks_and_show() {
 }
 
 #[test]
+fn notes_and_titles_may_start_with_a_hyphen() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let task = env.json(&repo, &["add", "release", "--notes", "- bump the version"]);
+    assert_eq!(task["notes_md"], "- bump the version");
+
+    let id = short(&task);
+    let edited = env.json(
+        &repo,
+        &[
+            "edit",
+            &id,
+            "--title",
+            "-50% on the bill",
+            "--notes",
+            "-- done",
+        ],
+    );
+    assert_eq!(edited["title"], "-50% on the bill");
+    assert_eq!(edited["notes_md"], "-- done");
+}
+
+#[test]
 fn inbox_global_view_and_search() {
     let env = Env::new();
     let outside = env.path("random");
