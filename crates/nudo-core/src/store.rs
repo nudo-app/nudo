@@ -272,7 +272,7 @@ impl Store {
         self.task(id)
     }
 
-    /// Task by ID (deleted ones included).
+    /// Task by ID (deleted ones included; see [`Self::live_task`] to exclude them).
     pub fn task(&self, id: Uuid) -> Result<Task> {
         self.conn
             .query_row(
@@ -282,6 +282,15 @@ impl Store {
             )
             .optional()?
             .ok_or_else(|| Error::NotFound(format!("task {id}")))
+    }
+
+    /// Task by ID, `NotFound` if it was deleted.
+    pub fn live_task(&self, id: Uuid) -> Result<Task> {
+        let task = self.task(id)?;
+        if task.deleted_at.is_some() {
+            return Err(Error::NotFound(format!("task {id}")));
+        }
+        Ok(task)
     }
 
     /// Non-deleted task whose ID starts or ends with `fragment`, for short IDs in the CLI
@@ -440,14 +449,6 @@ impl Store {
         ))?;
         let rows = stmt.query_map(params![query], task_from_row)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
-    }
-
-    fn live_task(&self, id: Uuid) -> Result<Task> {
-        let task = self.task(id)?;
-        if task.deleted_at.is_some() {
-            return Err(Error::NotFound(format!("task {id}")));
-        }
-        Ok(task)
     }
 }
 

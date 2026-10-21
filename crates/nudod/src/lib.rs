@@ -309,7 +309,7 @@ async fn get_task(
 ) -> ApiResult<Json<Task>> {
     let store = state.store();
     let id = task_id(&store, &reference)?;
-    Ok(Json(store.task(id)?))
+    Ok(Json(store.live_task(id)?))
 }
 
 async fn update_task(

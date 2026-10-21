@@ -155,6 +155,10 @@ async fn task_lifecycle_with_short_ids() {
     assert_eq!(status, StatusCode::NO_CONTENT);
     let (status, _) = call(&app, "POST", &format!("/tasks/{short}/complete"), None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+    for reference in [id, short] {
+        let (status, _) = call(&app, "GET", &format!("/tasks/{reference}"), None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
 }
 
 #[tokio::test]

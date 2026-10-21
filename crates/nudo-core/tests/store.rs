@@ -459,6 +459,7 @@ fn delete_is_soft_and_cascades_to_subtasks() {
     store.delete_task(parent).unwrap();
     assert!(store.list_tasks(&TaskFilter::default()).unwrap().is_empty());
     assert!(store.task(child.id).unwrap().deleted_at.is_some());
+    assert!(matches!(store.live_task(child.id), Err(Error::NotFound(_))));
     assert!(matches!(
         store.complete_task(parent),
         Err(Error::NotFound(_))
