@@ -155,6 +155,7 @@ nudo backup                                      # back up the database now
 ```
 
 - In a plain directory, run `nudo init` once first. Projects cannot be nested.
+- If a plain directory or a repo without a remote moves, run `nudo link <project>` from its new location. nudo suggests it when a project with the same directory name has a path that no longer exists, and `nudo projects` marks those projects. A missing path is only a hint (it may be an unmounted disk), so nothing changes on its own. `nudo init --new` creates a new project instead. Paths are per machine, and a repo with a remote needs none of this.
 - `--inbox` adds a task to the inbox from anywhere.
 - `-C <dir>` runs as if started in another directory.
 - `--json` prints JSON (errors go to stderr as JSON too), for scripts and agents.
@@ -193,10 +194,12 @@ Any agent can follow the same rules: use `nudo … --json` from the project dire
 | Route | Purpose |
 |---|---|
 | `GET /health` | Liveness and version (no token needed) |
-| `POST /projects/resolve` | Project for an identity resolved by a client (git repos are created on demand) |
+| `POST /projects/resolve` | Project for an identity resolved by a client (git repos are created on demand, unless `create` is `false`) |
 | `POST /projects/init` | Turn a plain directory into a project |
 | `GET /projects`, `GET /projects/inbox` | Projects with their open task count; the inbox |
-| `POST /projects/{id}/paths` | Link a new path to a project (e.g. a moved repo) |
+| `GET /projects/paths?machine=` | Paths of every project on a machine |
+| `POST /projects/{id}/paths` | Add a path to a project, keeping the others |
+| `POST /projects/{id}/move` | Replace a path of a project (`{machine, from, to}`) |
 | `GET /tasks?project_id=…&parent_id=…&status=open\|completed\|all&due=today\|overdue\|upcoming\|no_date&today=YYYY-MM-DD&completed_since=RFC3339&completed_before=RFC3339&limit=N` | List tasks; `parent_id` keeps only that task's subtasks, `completed_since` and `completed_before` bound completion times, and with `status=completed` the most recent come first, so `limit` pages back in time |
 | `GET /tasks/count?…` (same filters) | How many tasks match, in total and per project |
 | `POST /tasks`, `GET`/`PATCH`/`DELETE /tasks/{id}` | Create, read, edit, delete |

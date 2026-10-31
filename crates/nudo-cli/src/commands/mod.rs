@@ -4,10 +4,10 @@ mod projects;
 mod tasks;
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use chrono::NaiveDate;
-use nudo_core::model::{Project, ProjectSummary};
+use nudo_core::model::{Project, ProjectKind, ProjectSummary};
 use nudo_core::project::{self, ProjectIdentity};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -16,7 +16,7 @@ use uuid::Uuid;
 use crate::autostart;
 use crate::client::Client;
 use crate::config::Config;
-use crate::failure::Result;
+use crate::failure::{Failure, Result};
 use crate::output::Style;
 use crate::tui;
 
@@ -61,9 +61,28 @@ impl Ctx<'_> {
         Ok(tui::run(self.client, config, home, all)?)
     }
 
+    /// A repo keyed by its path gets a new project wherever it goes, so one that moved must
+    /// be caught before that happens: it is resolved without creating anything first.
     fn current_project(&self) -> Result<Project> {
-        let (_, body) = self.identity_request()?;
-        Ok(self.client.post("/projects/resolve", &body)?)
+        let (identity, mut body) = self.identity_request()?;
+        let guarded = identity.kind == ProjectKind::Git && keyed_by_path(&identity);
+        if guarded {
+            body["create"] = Value::Bool(false);
+        }
+        match self.client.post("/projects/resolve", &body) {
+            Err(err) if err.code() == "no_project" => {
+                if let Some(hint) = self.moved_hint(&identity) {
+                    let message = format!("no project at '{}'", identity.root.display());
+                    return Err(Failure::new("no_project", message).with_hint(hint));
+                }
+                if !guarded {
+                    return Err(err.into());
+                }
+                body["create"] = Value::Bool(true);
+                Ok(self.client.post("/projects/resolve", &body)?)
+            }
+            other => Ok(other?),
+        }
     }
 
     fn project_names(&self) -> Result<HashMap<Uuid, String>> {
@@ -77,6 +96,11 @@ impl Ctx<'_> {
     fn parse_due(&self, input: &str) -> Result<NaiveDate> {
         Ok(nudo_core::due::parse_due(input, self.today)?)
     }
+}
+
+/// Whether the project's key is its path: a plain directory or a repo without a remote.
+fn keyed_by_path(identity: &ProjectIdentity) -> bool {
+    Path::new(&identity.key) == identity.root
 }
 
 /// Not a `Ctx` method: stopping must never auto-start a server first.

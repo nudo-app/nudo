@@ -50,6 +50,13 @@ pub struct ProjectSummary {
     pub open_tasks: u64,
 }
 
+/// A path of a project on one machine.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectPath {
+    pub project_id: Uuid,
+    pub path: String,
+}
+
 /// Result of initializing a directory as a project.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct InitOutcome {

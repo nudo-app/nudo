@@ -25,7 +25,19 @@ pub(crate) struct Cli {
 #[derive(Subcommand)]
 pub(crate) enum Command {
     /// Make this directory a project (git repos are projects already).
-    Init,
+    Init {
+        /// Create a new project even if this looks like an existing one that moved.
+        #[arg(long)]
+        new: bool,
+    },
+    /// Point a project whose directory moved to this directory.
+    Link {
+        /// Project name or id.
+        project: String,
+        /// The old path, if the project has several that no longer exist.
+        #[arg(long, value_name = "PATH")]
+        from: Option<PathBuf>,
+    },
     /// Add a task to the current project.
     Add {
         /// Task title (several words are joined).

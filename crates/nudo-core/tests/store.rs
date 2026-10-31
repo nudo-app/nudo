@@ -153,6 +153,146 @@ fn known_repo_in_a_dir_project_keeps_the_dir_mapping() {
 }
 
 #[test]
+fn moving_a_directory_project_replaces_its_path_and_what_derives_from_it() {
+    let mut store = Store::open_in_memory().unwrap();
+    let project = store
+        .init_project(&dir_identity("/docs/notes"), MACHINE)
+        .unwrap()
+        .project;
+
+    let moved = store
+        .move_project(project.id, MACHINE, "/docs/notes", "/areas/journal")
+        .unwrap();
+    assert_eq!(moved.id, project.id);
+    assert_eq!(moved.key, "/areas/journal");
+    assert_eq!(moved.name, "journal");
+    assert_eq!(moved.kind, ProjectKind::Dir);
+
+    let resolved = store
+        .resolve_project(&dir_identity("/areas/journal/2026"), MACHINE)
+        .unwrap();
+    assert_eq!(resolved.id, project.id);
+    assert!(matches!(
+        store.resolve_project(&dir_identity("/docs/notes"), MACHINE),
+        Err(Error::NoProject(_))
+    ));
+    let paths = store.project_paths(MACHINE).unwrap();
+    assert_eq!(paths.len(), 1);
+    assert_eq!(paths[0].path, "/areas/journal");
+    assert!(store.project_paths("server").unwrap().is_empty());
+}
+
+#[test]
+fn moving_a_project_keeps_a_name_or_key_not_derived_from_the_path() {
+    let mut store = Store::open_in_memory().unwrap();
+    let repo = store
+        .resolve_project(&git_identity("forgejo/xleon/foo", "/src/foo"), MACHINE)
+        .unwrap();
+
+    let moved = store
+        .move_project(repo.id, MACHINE, "/src/foo", "/work/bar")
+        .unwrap();
+    assert_eq!(moved.key, "forgejo/xleon/foo");
+    assert_eq!(moved.name, "bar");
+
+    // The name no longer matches this alias, so it isn't taken from it.
+    store.link_path(repo.id, MACHINE, "/old/alias").unwrap();
+    let moved = store
+        .move_project(repo.id, MACHINE, "/old/alias", "/work/baz")
+        .unwrap();
+    assert_eq!(moved.name, "bar");
+}
+
+#[test]
+fn moving_a_project_fails_without_changing_anything() {
+    let mut store = Store::open_in_memory().unwrap();
+    let project = store
+        .init_project(&dir_identity("/docs/notes"), MACHINE)
+        .unwrap()
+        .project;
+    let other = store
+        .init_project(&dir_identity("/docs/other"), MACHINE)
+        .unwrap()
+        .project;
+
+    let result = store.move_project(project.id, MACHINE, "/docs/notes", "/docs/other");
+    assert!(
+        matches!(&result, Err(Error::PathTaken { name, .. }) if name == "other"),
+        "{result:?}"
+    );
+    let result = store.move_project(project.id, MACHINE, "/docs/notes", "/docs/other/sub");
+    assert!(
+        matches!(result, Err(Error::NestedProject { .. })),
+        "{result:?}"
+    );
+    let result = store.move_project(project.id, MACHINE, "/docs/ghost", "/x");
+    assert!(matches!(result, Err(Error::NotFound(_))), "{result:?}");
+    let result = store.move_project(project.id, "server", "/docs/notes", "/x");
+    assert!(matches!(result, Err(Error::NotFound(_))), "{result:?}");
+    let result = store.move_project(other.id, MACHINE, "/docs/notes", "/x");
+    assert!(matches!(result, Err(Error::NotFound(_))), "{result:?}");
+    let result = store.move_project(project.id, MACHINE, "/docs/notes", "/docs/notes");
+    assert!(matches!(result, Err(Error::Invalid(_))), "{result:?}");
+
+    let resolved = store
+        .resolve_project(&dir_identity("/docs/notes"), MACHINE)
+        .unwrap();
+    assert_eq!(resolved, project);
+}
+
+#[test]
+fn moving_a_project_fails_if_the_new_key_is_taken() {
+    let mut store = Store::open_in_memory().unwrap();
+    let project = store
+        .init_project(&dir_identity("/docs/notes"), MACHINE)
+        .unwrap()
+        .project;
+    // Known by that key, but with a path on another machine only.
+    store
+        .init_project(&dir_identity("/areas/notes"), "server")
+        .unwrap();
+
+    let result = store.move_project(project.id, MACHINE, "/docs/notes", "/areas/notes");
+    assert!(matches!(result, Err(Error::PathTaken { .. })), "{result:?}");
+    let resolved = store
+        .resolve_project(&dir_identity("/docs/notes"), MACHINE)
+        .unwrap();
+    assert_eq!(resolved, project);
+}
+
+#[test]
+fn a_repo_may_move_inside_a_directory_project() {
+    let mut store = Store::open_in_memory().unwrap();
+    store.init_project(&dir_identity("/docs"), MACHINE).unwrap();
+    let repo = store
+        .resolve_project(&git_identity("/src/foo", "/src/foo"), MACHINE)
+        .unwrap();
+
+    let moved = store
+        .move_project(repo.id, MACHINE, "/src/foo", "/docs/foo")
+        .unwrap();
+    assert_eq!(moved.key, "/docs/foo");
+    let resolved = store
+        .resolve_project(&git_identity("/docs/foo", "/docs/foo"), MACHINE)
+        .unwrap();
+    assert_eq!(resolved.id, repo.id);
+}
+
+#[test]
+fn resolving_an_existing_project_never_creates_one() {
+    let mut store = Store::open_in_memory().unwrap();
+    let identity = git_identity("/src/foo", "/src/foo");
+
+    let result = store.resolve_existing_project(&identity, MACHINE);
+    assert!(matches!(result, Err(Error::NoProject(_))), "{result:?}");
+    assert!(store.project_by_key("/src/foo").unwrap().is_none());
+
+    let created = store.resolve_project(&identity, MACHINE).unwrap();
+    let found = store.resolve_existing_project(&identity, MACHINE).unwrap();
+    assert_eq!(found.id, created.id);
+}
+
+#[test]
 fn known_repo_at_another_repos_path_repoints_it() {
     let mut store = Store::open_in_memory().unwrap();
     store

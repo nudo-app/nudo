@@ -41,8 +41,8 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use nudo_core::model::{
-    Completion, InitOutcome, NewTask, Project, ProjectSummary, Task, TaskCount, TaskFilter,
-    TaskPatch,
+    Completion, InitOutcome, NewTask, Project, ProjectPath, ProjectSummary, Task, TaskCount,
+    TaskFilter, TaskPatch,
 };
 use nudo_core::project::ProjectIdentity;
 use nudo_core::{Error, Store};
@@ -189,7 +189,9 @@ pub fn router(state: AppState) -> Router {
         .route("/projects/resolve", post(resolve_project))
         .route("/projects/init", post(init_project))
         .route("/projects/inbox", get(inbox))
+        .route("/projects/paths", get(project_paths))
         .route("/projects/{id}/paths", post(link_path))
+        .route("/projects/{id}/move", post(move_project))
         .route("/tasks", get(list_tasks).post(add_task))
         .route("/tasks/count", get(count_tasks))
         .route(
@@ -292,7 +294,9 @@ impl IntoResponse for ApiError {
             ApiError::Core(err) => {
                 let status = match &err {
                     Error::NotFound(_) | Error::NoProject(_) => StatusCode::NOT_FOUND,
-                    Error::Ambiguous(_) | Error::NestedProject { .. } => StatusCode::CONFLICT,
+                    Error::Ambiguous(_) | Error::NestedProject { .. } | Error::PathTaken { .. } => {
+                        StatusCode::CONFLICT
+                    }
                     Error::Invalid(_) => StatusCode::BAD_REQUEST,
                     Error::Db(_)
                     | Error::Migration(_)
@@ -409,15 +413,28 @@ struct ResolveRequest {
     #[serde(flatten)]
     identity: ProjectIdentity,
     machine: String,
+    /// `false` leaves a git repo with no project as 404 `no_project` instead of creating one.
+    #[serde(default = "default_create")]
+    create: bool,
 }
 
-/// Project for an identity resolved by a client. Git repos are created on demand;
-/// plain directories must have been initialized (404 `no_project` otherwise).
+fn default_create() -> bool {
+    true
+}
+
+/// Project for an identity resolved by a client. Git repos are created on demand, unless
+/// the request says otherwise; plain directories must have been initialized
+/// (404 `no_project` otherwise).
 async fn resolve_project(
     State(state): State<AppState>,
     ApiJson(req): ApiJson<ResolveRequest>,
 ) -> ApiResult<Json<Project>> {
-    let project = state.store().resolve_project(&req.identity, &req.machine)?;
+    let mut store = state.store();
+    let project = if req.create {
+        store.resolve_project(&req.identity, &req.machine)?
+    } else {
+        store.resolve_existing_project(&req.identity, &req.machine)?
+    };
     Ok(Json(project))
 }
 
@@ -453,6 +470,46 @@ async fn link_path(
         .link_path(id, &req.machine, &req.path.to_string_lossy())?;
     state.emit(Event::ProjectUpdated { project });
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct MoveProjectRequest {
+    machine: String,
+    from: PathBuf,
+    to: PathBuf,
+}
+
+/// Replaces a path of a project (404 if it isn't one; 409 `path_taken` or `nested_project`
+/// if the new one can't be used).
+async fn move_project(
+    State(state): State<AppState>,
+    ApiPath(id): ApiPath<Uuid>,
+    ApiJson(req): ApiJson<MoveProjectRequest>,
+) -> ApiResult<Json<Project>> {
+    let project = state.store().move_project(
+        id,
+        &req.machine,
+        &req.from.to_string_lossy(),
+        &req.to.to_string_lossy(),
+    )?;
+    state.emit(Event::ProjectUpdated {
+        project: project.clone(),
+    });
+    Ok(Json(project))
+}
+
+#[derive(Deserialize)]
+struct ProjectPathsQuery {
+    machine: String,
+}
+
+/// Paths of every project on a machine. The server can't see that machine's disk: telling
+/// which paths are gone is up to the client.
+async fn project_paths(
+    State(state): State<AppState>,
+    ApiQuery(query): ApiQuery<ProjectPathsQuery>,
+) -> ApiResult<Json<Vec<ProjectPath>>> {
+    Ok(Json(state.store().project_paths(&query.machine)?))
 }
 
 async fn list_tasks(

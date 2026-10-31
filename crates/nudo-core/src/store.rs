@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use crate::model::{
     DueFilter, InitOutcome, MAX_TITLE_CHARS, MIN_ID_FRAGMENT_LEN, NewTask, Project, ProjectKind,
-    ProjectSummary, StatusFilter, Task, TaskCount, TaskFilter, TaskPatch,
+    ProjectPath, ProjectSummary, StatusFilter, Task, TaskCount, TaskFilter, TaskPatch,
 };
 use crate::project::ProjectIdentity;
 use crate::{Error, Result};
@@ -73,6 +73,26 @@ impl Store {
         identity: &ProjectIdentity,
         machine: &str,
     ) -> Result<Project> {
+        self.resolve(identity, machine, true)
+    }
+
+    /// Like [`Store::resolve_project`], but a git repo with no project yet fails with
+    /// [`Error::NoProject`] instead of getting one. A client uses this to check whether a
+    /// repo keyed by its path has moved before a new project is created for it.
+    pub fn resolve_existing_project(
+        &mut self,
+        identity: &ProjectIdentity,
+        machine: &str,
+    ) -> Result<Project> {
+        self.resolve(identity, machine, false)
+    }
+
+    fn resolve(
+        &mut self,
+        identity: &ProjectIdentity,
+        machine: &str,
+        create: bool,
+    ) -> Result<Project> {
         let path = identity.root.to_string_lossy();
         if identity.kind != ProjectKind::Git {
             return match nearest_project_path(&self.conn, machine, &identity.root)? {
@@ -102,7 +122,10 @@ impl Store {
                     )?;
                     get_project_in(&tx, id)?
                 }
-                None => insert_project(&tx, &identity.key, &identity.name, identity.kind, now)?,
+                None if create => {
+                    insert_project(&tx, &identity.key, &identity.name, identity.kind, now)?
+                }
+                None => return Err(Error::NoProject(path.into_owned())),
             },
         };
 
@@ -198,6 +221,104 @@ impl Store {
         let project = self.project(project_id)?;
         upsert_path(&self.conn, machine, path, project_id)?;
         Ok(project)
+    }
+
+    /// Moves a project from `from` to `to` on `machine`: unlike [`Store::link_path`], the old
+    /// path stops belonging to it. What was derived from the old path follows: a key equal
+    /// to `from`, and a name equal to its last component.
+    ///
+    /// Fails, changing nothing, if `from` is not a path of the project, if `to` already
+    /// belongs to another project, or if a directory project would end up nested. A git repo
+    /// may live inside a directory project, so that rule doesn't apply to one.
+    pub fn move_project(
+        &mut self,
+        project_id: Uuid,
+        machine: &str,
+        from: &str,
+        to: &str,
+    ) -> Result<Project> {
+        let tx = self.conn.transaction()?;
+        let project = get_project_in(&tx, project_id)?;
+
+        if from == to {
+            return Err(Error::Invalid(format!("project is already at '{to}'")));
+        }
+        if project_at_path(&tx, machine, from)? != Some(project_id) {
+            return Err(Error::NotFound(format!(
+                "path '{from}' of project '{}'",
+                project.name
+            )));
+        }
+        tx.execute(
+            "DELETE FROM project_paths WHERE machine = ?1 AND path = ?2",
+            params![machine, from],
+        )?;
+
+        if let Some(owner) = project_at_path(&tx, machine, to)?
+            && owner != project_id
+        {
+            return Err(Error::PathTaken {
+                path: to.to_string(),
+                name: get_project_in(&tx, owner)?.name,
+            });
+        }
+        if project.kind == ProjectKind::Dir
+            && let Some((owner, ancestor)) = nearest_project_path(&tx, machine, Path::new(to))?
+            && owner != project_id
+        {
+            return Err(Error::NestedProject {
+                path: to.to_string(),
+                ancestor,
+                name: get_project_in(&tx, owner)?.name,
+            });
+        }
+        upsert_path(&tx, machine, to, project_id)?;
+
+        let key_moves = project.key == from;
+        if key_moves
+            && let Some(owner) = query_project(&tx, "WHERE key = ?1", params![to])?
+            && owner.id != project_id
+        {
+            return Err(Error::PathTaken {
+                path: to.to_string(),
+                name: owner.name,
+            });
+        }
+        let basename = |path: &str| {
+            Path::new(path)
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+        };
+        let name = match (basename(from), basename(to)) {
+            (Some(old), Some(new)) if old == project.name => new,
+            _ => project.name,
+        };
+        tx.execute(
+            "UPDATE projects SET key = ?2, name = ?3, updated_at = ?4 WHERE id = ?1",
+            params![
+                project_id.to_string(),
+                if key_moves { to } else { project.key.as_str() },
+                name,
+                Utc::now()
+            ],
+        )?;
+        let project = get_project_in(&tx, project_id)?;
+        tx.commit()?;
+        Ok(project)
+    }
+
+    /// Every project path on `machine`.
+    pub fn project_paths(&self, machine: &str) -> Result<Vec<ProjectPath>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT project_id, path FROM project_paths WHERE machine = ?1 ORDER BY path",
+        )?;
+        let rows = stmt.query_map(params![machine], |r| {
+            Ok(ProjectPath {
+                project_id: uuid_at(r, 0)?,
+                path: r.get(1)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     /// The inbox, for tasks without a project. Created on first use.

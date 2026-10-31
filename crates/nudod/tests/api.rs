@@ -618,6 +618,113 @@ async fn link_path_adds_an_alias() {
 }
 
 #[tokio::test]
+async fn moving_a_project_replaces_its_path_and_notifies() {
+    let app = app(None);
+    let (_, project) = call(
+        &app,
+        "POST",
+        "/projects/init",
+        Some(dir_identity("/docs/notes")),
+    )
+    .await;
+    let id = project["project"]["id"].as_str().unwrap().to_string();
+
+    let res = app
+        .clone()
+        .oneshot(Request::get("/events").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let mut events = res.into_body();
+
+    let uri = format!("/projects/{id}/move");
+    let body = json!({ "machine": "laptop", "from": "/docs/notes", "to": "/areas/journal" });
+    let (status, moved) = call(&app, "POST", &uri, Some(body.clone())).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(moved["id"], id.as_str());
+    assert_eq!(moved["key"], "/areas/journal");
+    assert_eq!(moved["name"], "journal");
+
+    let frame = tokio::time::timeout(Duration::from_secs(2), events.frame())
+        .await
+        .expect("an event within 2s")
+        .unwrap()
+        .unwrap();
+    let text = String::from_utf8(frame.into_data().unwrap().to_vec()).unwrap();
+    assert!(text.starts_with("event: project_updated\n"), "{text}");
+
+    // The old path is gone, so repeating the move finds nothing.
+    let (status, err) = call(&app, "POST", &uri, Some(body)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(err["code"], "not_found");
+
+    let (status, paths) = call(&app, "GET", "/projects/paths?machine=laptop", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        paths,
+        json!([{ "project_id": id, "path": "/areas/journal" }])
+    );
+    let (_, paths) = call(&app, "GET", "/projects/paths?machine=other", None).await;
+    assert_eq!(paths, json!([]));
+    let (status, err) = call(&app, "GET", "/projects/paths", None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(err["code"], "invalid");
+}
+
+#[tokio::test]
+async fn moving_a_project_onto_a_taken_path_is_a_conflict() {
+    let app = app(None);
+    let (_, notes) = call(
+        &app,
+        "POST",
+        "/projects/init",
+        Some(dir_identity("/docs/notes")),
+    )
+    .await;
+    call(
+        &app,
+        "POST",
+        "/projects/init",
+        Some(dir_identity("/docs/other")),
+    )
+    .await;
+
+    let uri = format!(
+        "/projects/{}/move",
+        notes["project"]["id"].as_str().unwrap()
+    );
+    let cases = [
+        ("/docs/other", "path_taken"),
+        ("/docs/other/sub", "nested_project"),
+    ];
+    for (to, code) in cases {
+        let body = json!({ "machine": "laptop", "from": "/docs/notes", "to": to });
+        let (status, err) = call(&app, "POST", &uri, Some(body)).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{to}");
+        assert_eq!(err["code"], code, "{to}");
+    }
+}
+
+#[tokio::test]
+async fn resolve_can_refuse_to_create_a_repo_project() {
+    let app = app(None);
+    let identity = json!({
+        "key": "/src/foo", "name": "foo", "kind": "git", "root": "/src/foo", "machine": "laptop",
+    });
+    let mut no_create = identity.clone();
+    no_create["create"] = json!(false);
+
+    let (status, err) = call(&app, "POST", "/projects/resolve", Some(no_create.clone())).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(err["code"], "no_project");
+
+    let (status, created) = call(&app, "POST", "/projects/resolve", Some(identity)).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, found) = call(&app, "POST", "/projects/resolve", Some(no_create)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(found["id"], created["id"]);
+}
+
+#[tokio::test]
 async fn shutdown_ends_open_event_streams() {
     let state = AppState::new(Store::open_in_memory().unwrap(), None);
     let app = router(state.clone());

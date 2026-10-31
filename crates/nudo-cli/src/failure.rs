@@ -22,8 +22,14 @@ impl Failure {
         }
     }
 
+    pub(crate) fn with_hint(mut self, hint: impl Into<String>) -> Self {
+        self.hint = Some(hint.into());
+        self
+    }
+
+    /// Adds `hint` if the failure has this `code` and no hint yet.
     pub(crate) fn hint_if(mut self, code: &str, hint: &str) -> Self {
-        if self.code == code {
+        if self.code == code && self.hint.is_none() {
             self.hint = Some(hint.into());
         }
         self

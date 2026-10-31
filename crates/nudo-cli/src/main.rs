@@ -92,7 +92,8 @@ fn run(cli: Cli) -> Result<()> {
                 other => other,
             }
         }
-        Some(Command::Init) => connect().init(),
+        Some(Command::Init { new }) => connect().init(new),
+        Some(Command::Link { project, from }) => connect().link(&project, from),
         Some(Command::Add {
             title,
             due,

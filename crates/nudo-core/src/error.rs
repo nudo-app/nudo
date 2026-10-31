@@ -31,6 +31,9 @@ pub enum Error {
         name: String,
     },
 
+    #[error("'{path}' already belongs to project '{name}'")]
+    PathTaken { path: String, name: String },
+
     /// The config file cannot be read or parsed.
     #[error("{0}")]
     Config(String),
@@ -55,6 +58,7 @@ impl Error {
             Error::Invalid(_) => "invalid",
             Error::NoProject(_) => "no_project",
             Error::NestedProject { .. } => "nested_project",
+            Error::PathTaken { .. } => "path_taken",
         }
     }
 }

@@ -188,6 +188,181 @@ fn no_project_errors_carry_a_hint_in_json() {
 }
 
 #[test]
+fn a_moved_directory_is_pointed_to_its_project_again() {
+    let env = Env::new();
+    let old = env.path("docs/notes");
+    env.ok(&old, &["init"]);
+    env.ok(&old, &["add", "idea"]);
+
+    let new = env.path("areas").join("notes");
+    std::fs::rename(&old, &new).unwrap();
+
+    let out = env.run(&new, &["ls", "--json"]);
+    assert!(!out.status.success());
+    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(err["code"], "no_project");
+    let hint = err["hint"].as_str().unwrap();
+    assert!(hint.contains("`nudo link notes`"), "{hint}");
+
+    let out = env.run(&new, &["init", "--json"]);
+    assert!(!out.status.success());
+    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(err["code"], "project_moved");
+    let projects = env.json(&new, &["projects"]);
+    assert_eq!(projects.as_array().unwrap().len(), 1);
+    assert_eq!(projects[0]["missing_path"], true);
+    assert!(env.ok(&new, &["projects"]).contains("(path missing"));
+
+    let moved = env.json(&new, &["link", "NOTES"]);
+    assert_eq!(moved["key"], new.canonicalize().unwrap().to_str().unwrap());
+
+    assert_eq!(titles(&env.json(&new, &["ls"])), ["idea"]);
+    assert_eq!(env.json(&new, &["projects"])[0]["missing_path"], false);
+    // Already a project: nothing to warn about, and init stays idempotent.
+    env.ok(&new, &["init"]);
+    assert_eq!(env.json(&new, &["projects"]).as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn a_renamed_directory_gets_no_hint_but_can_be_linked() {
+    let env = Env::new();
+    let old = env.path("notes");
+    env.ok(&old, &["init"]);
+    let new = env.tmp.path().join("journal");
+    std::fs::rename(&old, &new).unwrap();
+
+    let err = env.fails(&new, &["ls"]);
+    assert!(!err.contains("nudo link"), "{err}");
+
+    assert_eq!(env.json(&new, &["link", "notes"])["name"], "journal");
+    env.ok(&new, &["ls"]);
+}
+
+#[test]
+fn a_moved_repo_without_a_remote_gets_no_new_project() {
+    let env = Env::new();
+    let old = env.path("foo");
+    common::git(&old, &["init", "-q", "-b", "main"]);
+    env.ok(&old, &["add", "idea"]);
+
+    let new = env.path("elsewhere").join("foo");
+    std::fs::rename(&old, &new).unwrap();
+
+    let err = env.fails(&new, &["ls"]);
+    assert!(err.contains("`nudo link foo`"), "{err}");
+    let err = env.fails(&new, &["add", "another"]);
+    assert!(err.contains("`nudo link foo`"), "{err}");
+    assert_eq!(env.json(&new, &["projects"]).as_array().unwrap().len(), 1);
+
+    env.ok(&new, &["link", "foo"]);
+    assert_eq!(titles(&env.json(&new, &["ls"])), ["idea"]);
+    assert_eq!(env.json(&new, &["projects"]).as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn a_repo_without_a_remote_still_becomes_a_project_on_its_own() {
+    let env = Env::new();
+    let repo = env.path("foo");
+    common::git(&repo, &["init", "-q", "-b", "main"]);
+
+    env.ok(&repo, &["add", "idea"]);
+
+    assert_eq!(titles(&env.json(&repo, &["ls"])), ["idea"]);
+}
+
+#[test]
+fn init_new_creates_a_project_despite_a_lookalike() {
+    let env = Env::new();
+    let old = env.path("docs/notes");
+    env.ok(&old, &["init"]);
+    std::fs::remove_dir_all(&old).unwrap();
+
+    let new = env.path("areas/notes");
+    env.ok(&new, &["init", "--new"]);
+
+    assert_eq!(env.json(&new, &["projects"]).as_array().unwrap().len(), 2);
+    assert_eq!(titles(&env.json(&new, &["ls"])), Vec::<&str>::new());
+}
+
+#[test]
+fn a_directory_with_a_lookalike_alive_is_not_a_move() {
+    let env = Env::new();
+    env.ok(&env.path("docs/notes"), &["init"]);
+
+    let new = env.path("areas/notes");
+    let err = env.fails(&new, &["ls"]);
+    assert!(!err.contains("nudo link"), "{err}");
+    env.ok(&new, &["init"]);
+}
+
+#[test]
+fn link_needs_one_project_and_one_missing_path() {
+    let env = Env::new();
+    let here = env.path("here");
+
+    let err = env.fails(&here, &["link", "ghost"]);
+    assert!(err.contains("no project named 'ghost'"), "{err}");
+
+    // Nothing missing: a live directory keeps its project.
+    env.ok(&env.path("a/notes"), &["init"]);
+    let err = env.fails(&here, &["link", "notes"]);
+    assert!(err.contains("no missing path"), "{err}");
+
+    // Two projects with the same name need the id.
+    let second = env.path("b/notes");
+    env.ok(&second, &["init"]);
+    let err = env.fails(&here, &["link", "notes"]);
+    assert!(err.contains("use its id"), "{err}");
+
+    let id = env.json(&second, &["projects"])[1]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    std::fs::remove_dir_all(env.path("b/notes")).unwrap();
+    env.ok(&here, &["link", &id]);
+}
+
+#[test]
+fn link_asks_which_path_when_several_are_gone() {
+    let env = Env::new();
+    let remote = "https://forgejo.example.com/xleon/foo.git";
+    let first = env.repo("first/foo", remote);
+    let second = env.repo("second/foo", remote);
+    env.ok(&first, &["add", "idea"]);
+    env.ok(&second, &["ls"]);
+    std::fs::remove_dir_all(env.tmp.path().join("first")).unwrap();
+    std::fs::remove_dir_all(env.tmp.path().join("second")).unwrap();
+
+    let here = env.path("here");
+    let err = env.fails(&here, &["link", "foo"]);
+    assert!(err.contains("--from"), "{err}");
+
+    let gone = env.tmp.path().canonicalize().unwrap().join("first/foo");
+    env.ok(
+        &here,
+        &["link", "foo", "--from", &format!("{}/", gone.display())],
+    );
+    assert_eq!(titles(&env.json(&here, &["ls"])), ["idea"]);
+
+    // The name followed the directory.
+    let err = env.fails(&here, &["link", "here", "--from", "/not/one/of/its/paths"]);
+    assert!(err.contains("is not a path of"), "{err}");
+    let live = here.canonicalize().unwrap();
+    let err = env.fails(&here, &["link", "here", "--from", live.to_str().unwrap()]);
+    assert!(err.contains("still exists"), "{err}");
+}
+
+#[test]
+fn link_refuses_a_repo_with_a_remote() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+
+    let err = env.fails(&repo, &["link", "foo"]);
+
+    assert!(err.contains("has a remote"), "{err}");
+}
+
+#[test]
 fn token_is_sent_on_every_method() {
     let env = Env::with_token(Some("s3cret"));
     let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
