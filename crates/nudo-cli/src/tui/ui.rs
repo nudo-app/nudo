@@ -32,19 +32,18 @@ const FOOTER_MAX_ROWS: usize = 5;
 
 /// Sidebar logo, drawn only when the sidebar is tall enough to keep every view.
 #[rustfmt::skip]
-const LOGO: [&str; 3] = [
-    "╭─╮ ╷ ╷ ┌─╮ ╭─╮",
-    "│ │ │ │ │ │ │ │",
-    "╵ ╵ ╰─╯ └─╯ ╰─╯",
+const LOGO: [&str; 2] = [
+    "╭╮ ╷╷ ┌╮ ╭╮",
+    "╵╵ ╰╯ └╯ ╰╯",
 ];
 
 /// Pen path through each letter of the logo, as (row, column) in drawing order.
 #[rustfmt::skip]
 const LOGO_STROKES: [&[(usize, usize)]; 4] = [
-    &[(2, 0), (1, 0), (0, 0), (0, 1), (0, 2), (1, 2), (2, 2)],
-    &[(0, 4), (1, 4), (2, 4), (2, 5), (2, 6), (1, 6), (0, 6)],
-    &[(0, 8), (1, 8), (2, 8), (2, 9), (2, 10), (1, 10), (0, 10), (0, 9)],
-    &[(0, 13), (0, 12), (1, 12), (2, 12), (2, 13), (2, 14), (1, 14), (0, 14)],
+    &[(1, 0), (0, 0), (0, 1), (1, 1)],
+    &[(0, 3), (1, 3), (1, 4), (0, 4)],
+    &[(0, 6), (1, 6), (1, 7), (0, 7)],
+    &[(0, 10), (0, 9), (1, 9), (1, 10)],
 ];
 /// Time the pen takes per cell; it waits a few steps before the first one and lifts for
 /// a few between letters.
@@ -114,11 +113,10 @@ pub fn draw(frame: &mut Frame, app: &App) {
 /// The view on the left and the connection on the right; when both do not fit on one
 /// line, the connection goes above the view.
 fn header_lines(app: &App, width: u16) -> Vec<Line<'static>> {
-    let mut left = vec![
-        Span::styled(" nudo", Style::new().bold().fg(ACCENT)),
-        Span::styled(" ▸ ", DIM),
-        Span::styled(app.view_title(app.view).to_string(), Style::new().bold()),
-    ];
+    let mut left = vec![Span::styled(
+        format!(" {}", app.view_title(app.view)),
+        Style::new().bold(),
+    )];
     if !app.filter.is_empty() {
         left.push(Span::styled(
             format!("  /{}", app.filter),

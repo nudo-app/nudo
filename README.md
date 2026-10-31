@@ -164,7 +164,7 @@ nudo backup                                      # back up the database now
 Run `nudo` with no arguments in a terminal (or `nudo tui`). It opens on the project of the current directory, or on Today outside any project (`nudo --all` opens on every project), and updates live when tasks change elsewhere, for example when an agent adds one.
 
 ```
- nudo ▸ nudo                                              ● live  host:7878
+ nudo                                                     ● live  host:7878
 ╭───────────────────────╮╭─────────────────────────────────────────────────╮
 │  Today              3 ││ ▾ Overdue  1                                    │
 │  Upcoming           2 ││   ○ Fix something old                    15 Oct │

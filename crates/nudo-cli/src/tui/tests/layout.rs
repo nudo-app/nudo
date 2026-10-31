@@ -4,13 +4,13 @@ use super::*;
 fn wide_layout_has_a_sidebar() {
     let f = fixture();
     let screen = render(&f.app, 100, 16);
-    assert!(screen.contains("nudo ▸ nudo"), "{screen}");
+    assert!(screen.starts_with(" nudo  "), "{screen}");
     assert!(screen.contains("host:7878"), "{screen}");
     assert!(screen.contains("Upcoming"), "{screen}");
     assert!(screen.contains("○ due today"), "{screen}");
     assert!(screen.contains("today"), "{screen}");
     assert!(screen.contains("▾ Overdue"), "{screen}");
-    assert!(screen.contains("╵ ╵ ╰─╯ └─╯ ╰─╯"), "{screen}");
+    assert!(screen.contains("╵╵ ╰╯ └╯ ╰╯"), "{screen}");
 }
 
 #[test]
@@ -19,17 +19,17 @@ fn b_hides_and_shows_the_sidebar() {
     f.app.handle_key(key(KeyCode::Char('b')));
     assert!(!f.app.sidebar);
     let screen = render(&f.app, 100, 16);
-    assert!(!screen.contains("╰─╯"), "{screen}");
+    assert!(!screen.contains("└╯"), "{screen}");
     assert!(screen.contains("○ due today"), "{screen}");
     f.app.handle_key(key(KeyCode::Char('b')));
-    assert!(render(&f.app, 100, 16).contains("╰─╯"));
+    assert!(render(&f.app, 100, 16).contains("└╯"));
 }
 
 #[test]
 fn short_sidebar_drops_the_logo_but_keeps_the_views() {
     let f = fixture();
     let screen = render(&f.app, 100, 8);
-    assert!(!screen.contains("╰─╯"), "{screen}");
+    assert!(!screen.contains("└╯"), "{screen}");
     assert!(screen.contains("Today"), "{screen}");
     assert!(screen.contains("All"), "{screen}");
 }
@@ -41,7 +41,7 @@ fn narrow_layout_is_just_the_list() {
     let screen = render(&f.app, 40, 12);
     let body: Vec<&str> = screen.lines().skip(1).collect();
     assert!(!body.iter().any(|l| l.contains("Upcoming")), "{screen}");
-    assert!(screen.contains("nudo ▸ Today"), "{screen}");
+    assert!(screen.starts_with(" Today  "), "{screen}");
     // Mixed views show each task's project.
     assert!(screen.contains("other"), "{screen}");
     assert!(screen.lines().all(|l| l.chars().count() <= 40));
@@ -204,10 +204,10 @@ fn a_title_too_long_for_its_date_puts_the_date_below() {
 #[test]
 fn a_narrow_header_puts_the_connection_above_the_view() {
     let f = fixture();
-    let screen = render(&f.app, 30, 12);
+    let screen = render(&f.app, 28, 12);
     let lines: Vec<&str> = screen.lines().collect();
     assert_eq!(lines[0], " ○ connecting  host:7878", "{screen}");
-    assert_eq!(lines[1], " nudo ▸ nudo", "{screen}");
+    assert_eq!(lines[1], " nudo", "{screen}");
     assert_eq!(lines[2], "", "{screen}");
     assert!(lines[3].contains("▾ Overdue"), "{screen}");
 }
@@ -255,10 +255,10 @@ fn logo_draws_itself_stroke_by_stroke() {
     let mut f = fixture();
     f.app.logo_since = Some(std::time::Instant::now());
     let screen = render(&f.app, 100, 16);
-    assert!(!screen.contains("╰─╯"), "{screen}");
+    assert!(!screen.contains("└╯"), "{screen}");
     assert!(screen.contains("Today"), "{screen}");
     f.app.logo_since = std::time::Instant::now().checked_sub(std::time::Duration::from_secs(5));
-    assert!(render(&f.app, 100, 16).contains("╰─╯ └─╯ ╰─╯"));
+    assert!(render(&f.app, 100, 16).contains("╰╯ └╯ ╰╯"));
 }
 
 #[test]
