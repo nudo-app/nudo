@@ -17,6 +17,10 @@ pub struct Snapshot {
     pub path: PathBuf,
     pub taken_at: DateTime<Utc>,
     pub size: u64,
+    /// Taking it found the search index out of sync and rebuilt it, in the live database
+    /// too. Only known when the snapshot is taken, so false in a listing.
+    #[serde(default)]
+    pub search_index_rebuilt: bool,
 }
 
 /// What `GET /backup` reports.
@@ -32,6 +36,9 @@ pub struct BackupStatus {
     /// There are changes not covered by any snapshot yet.
     pub pending: bool,
     pub last_error: Option<String>,
+    /// When a backup last had to rebuild the search index, since the server started.
+    #[serde(default)]
+    pub search_index_rebuilt_at: Option<DateTime<Utc>>,
 }
 
 impl BackupStatus {
@@ -46,6 +53,7 @@ impl BackupStatus {
             latest: None,
             pending: false,
             last_error: None,
+            search_index_rebuilt_at: None,
         }
     }
 }

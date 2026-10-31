@@ -45,7 +45,7 @@ Install both binaries side by side and just use `nudo`. When the configured serv
 
 ## Backups
 
-`nudod` backs up the database by itself: a few minutes after the last change, and when it stops. Each backup is a standalone SQLite file, checked with `PRAGMA integrity_check` before it is kept. It keeps the 10 most recent backups plus one a day for 30 days.
+`nudod` backs up the database by itself: a few minutes after the last change, and when it stops. Each backup is a standalone SQLite file, checked with `PRAGMA integrity_check` and FTS5's own check of the search index before it is kept. If only the search index is wrong, the backup rebuilds it from the tasks, in the backup and in the live database, and `nudo backup` says so. It keeps the 10 most recent backups plus one a day for 30 days.
 
 By default backups go to `backups/` next to the database, so they are only on this disk. To keep them somewhere safer, point them at a folder that is already synced to the cloud (iCloud Drive, Dropbox, Google Drive, OneDrive, kDrive…):
 
@@ -204,7 +204,7 @@ Any agent can follow the same rules: use `nudo … --json` from the project dire
 | `GET /tasks/count?…` (same filters) | How many tasks match, in total and per project |
 | `POST /tasks`, `GET`/`PATCH`/`DELETE /tasks/{id}` | Create, read, edit, delete |
 | `POST /tasks/{id}/complete`, `POST /tasks/{id}/uncomplete` | Toggle done |
-| `GET /search?q=…&…` (same filters as `/tasks`) | Full-text search over titles and notes, best matches first; like `/tasks`, only open tasks unless `status` says otherwise |
+| `GET /search?q=…&…` (same filters as `/tasks`) | Full-text search over titles and notes, best matches first (title matches before notes matches); like `/tasks`, only open tasks unless `status` says otherwise. Each result is a task plus `snippet`: an excerpt of the notes with the matches in `**bold**` (the only `**` in it), or `null` if the notes don't match |
 | `GET /events` | Server-sent events for live updates |
 | `POST /shutdown` | Stop the server (only from its own machine) |
 | `GET /backup`, `POST /backup` | Backup status; back up now |

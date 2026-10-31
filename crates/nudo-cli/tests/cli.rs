@@ -531,6 +531,54 @@ fn search_filters_by_project_and_status() {
 }
 
 #[test]
+fn search_shows_where_the_notes_match() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let task = env.json(
+        &repo,
+        &["add", "Deploy", "--notes", "Push the docker image"],
+    );
+    env.ok(&repo, &["add", "Docker cleanup"]);
+
+    let found = env.json(&repo, &["search", "docker"]);
+    assert_eq!(titles(&found), ["Docker cleanup", "Deploy"]);
+    assert_eq!(found[1]["snippet"], "Push the **docker** image");
+
+    let out = env.ok(&repo, &["search", "docker", "--here"]);
+    let indent = " ".repeat(3 + short(&task).len());
+    assert!(
+        out.contains(&format!("Deploy ≡\n{indent}Push the docker image")),
+        "{out}"
+    );
+}
+
+#[test]
+fn search_aligns_the_snippet_of_a_subtask_with_its_title() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let parent = env.json(&repo, &["add", "Docker release"]);
+    let id = short(&parent);
+    let child = env.json(
+        &repo,
+        &[
+            "add",
+            "Build",
+            "--parent",
+            &id,
+            "--notes",
+            "the docker image",
+        ],
+    );
+
+    let out = env.ok(&repo, &["search", "docker", "--here"]);
+    let indent = " ".repeat(7 + short(&child).len());
+    assert!(
+        out.contains(&format!("Build ≡\n{indent}the docker image")),
+        "{out}"
+    );
+}
+
+#[test]
 fn stop_refuses_remote_servers() {
     let env = Env::new();
     let out = env

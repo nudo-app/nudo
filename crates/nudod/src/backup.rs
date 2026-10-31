@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use nudo_core::backup::{self, BackupStatus, Snapshot};
 use nudo_core::config;
 
@@ -50,6 +50,7 @@ struct State {
     /// Store change counter covered by the last snapshot.
     saved_changes: u64,
     last_error: Option<BackupError>,
+    search_index_rebuilt_at: Option<DateTime<Utc>>,
 }
 
 impl Backups {
@@ -59,6 +60,7 @@ impl Backups {
             state: Mutex::new(State {
                 saved_changes,
                 last_error: None,
+                search_index_rebuilt_at: None,
             }),
         }
     }
@@ -76,14 +78,20 @@ impl AppState {
 
         let result = {
             let store = self.store();
-            let changes = store.change_counter();
-            store.snapshot(&settings.dir).map(|s| (s, changes))
+            // Read afterwards, under the same lock: a snapshot can rebuild the search index,
+            // and that isn't a change to back up.
+            store
+                .snapshot(&settings.dir)
+                .map(|s| (s, store.change_counter()))
         };
         let mut state = backups.state();
         match result {
             Ok((snapshot, changes)) => {
                 state.saved_changes = changes;
                 state.last_error = None;
+                if snapshot.search_index_rebuilt {
+                    state.search_index_rebuilt_at = Some(snapshot.taken_at);
+                }
                 tracing::info!(
                     "backup: {} ({} bytes)",
                     snapshot.path.display(),
@@ -126,6 +134,7 @@ impl AppState {
             latest: snapshots.into_iter().next(),
             pending: changes != state.saved_changes,
             last_error: state.last_error.as_ref().map(ToString::to_string),
+            search_index_rebuilt_at: state.search_index_rebuilt_at,
         }
     }
 

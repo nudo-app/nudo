@@ -15,7 +15,7 @@ store = ["dep:refinery", "dep:rusqlite", "dep:tracing"]
 chrono.workspace = true
 gethostname = "1.1.0"
 refinery = { version = "0.10.0", features = ["rusqlite"], optional = true }
-rusqlite = { version = "0.40.2", features = ["bundled", "chrono"], optional = true }
+rusqlite = { workspace = true, features = ["bundled", "chrono"], optional = true }
 serde.workspace = true
 thiserror = "2.0.21"
 toml = "1.1.8"

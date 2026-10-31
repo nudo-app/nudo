@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use crate::model::{
     DueFilter, InitOutcome, MAX_TITLE_CHARS, MIN_ID_FRAGMENT_LEN, NewTask, Project, ProjectKind,
-    ProjectPath, ProjectSummary, StatusFilter, Task, TaskCount, TaskFilter, TaskPatch,
+    ProjectPath, ProjectSummary, SearchHit, StatusFilter, Task, TaskCount, TaskFilter, TaskPatch,
 };
 use crate::project::ProjectIdentity;
 use crate::{Error, Result};
@@ -25,6 +25,17 @@ const PROJECT_COLS: &str = "id, key, name, kind, created_at, updated_at, archive
 /// Qualified with `t.`, so queries select them `FROM tasks t`.
 const TASK_COLS: &str = "t.id, t.project_id, t.parent_id, t.title, t.notes_md, t.due_date, \
                          t.completed_at, t.position, t.created_at, t.updated_at, t.deleted_at";
+
+/// Relative weights of title and notes when ranking search results that match in the
+/// same place. bm25 penalises long rows, so no weight alone keeps title matches first.
+const TITLE_WEIGHT: f64 = 10.0;
+const NOTES_WEIGHT: f64 = 1.0;
+/// Match markers in the raw notes snippet, and its length in words (FTS5 caps it at 64).
+/// The markers are Unicode noncharacters, reserved for internal use, so unlike ASCII
+/// control characters they don't turn up in pasted text, where they would read as matches.
+const SNIPPET_OPEN: &str = "\u{FDD0}";
+const SNIPPET_CLOSE: &str = "\u{FDD1}";
+const SNIPPET_TOKENS: u32 = 12;
 
 /// How far ahead of the server's clock a completion time may be, to absorb clock skew
 /// between client and server. Times within it are clamped to the server's now.
@@ -568,8 +579,9 @@ impl Store {
 
     /// Full-text search over title and notes, ignoring case and accents. Every word must
     /// match the start of a word in the task (`docker` finds "Dockerfile"). Takes the same
-    /// filter as [`Self::list_tasks`] (so open tasks by default), best matches first.
-    pub fn search(&self, query: &str, filter: &TaskFilter) -> Result<Vec<Task>> {
+    /// filter as [`Self::list_tasks`] (so open tasks by default), best matches first:
+    /// tasks that match in the title, then those that match only in the notes.
+    pub fn search(&self, query: &str, filter: &TaskFilter) -> Result<Vec<SearchHit>> {
         // Quote each word so user input is never parsed as FTS5 syntax (`C++`, `-x`, `"`).
         let query = query
             .split_whitespace()
@@ -581,10 +593,16 @@ impl Store {
         }
         let mut args: SqlArgs = vec![Box::new(query)];
         let conditions = task_conditions(filter, &mut args)?;
+        // `highlight` changes a column only if it matched.
         let mut sql = format!(
-            "SELECT {TASK_COLS} FROM tasks_fts f JOIN tasks t ON t.rowid = f.rowid
+            "SELECT {TASK_COLS},
+                    CASE WHEN highlight(tasks_fts, 1, '{SNIPPET_OPEN}', '') <> t.notes_md
+                         THEN snippet(tasks_fts, 1, '{SNIPPET_OPEN}', '{SNIPPET_CLOSE}', '…', {SNIPPET_TOKENS})
+                    END
+             FROM tasks_fts f JOIN tasks t ON t.rowid = f.rowid
              WHERE tasks_fts MATCH ?1 AND {conditions}
-             ORDER BY f.rank"
+             ORDER BY highlight(tasks_fts, 0, '{SNIPPET_OPEN}', '') = t.title,
+                      bm25(tasks_fts, {TITLE_WEIGHT}, {NOTES_WEIGHT})"
         );
         if let Some(limit) = filter.limit {
             args.push(Box::new(i64::try_from(limit).unwrap_or(i64::MAX)));
@@ -592,9 +610,35 @@ impl Store {
         }
 
         let mut stmt = self.conn.prepare(&sql)?;
-        let rows = stmt.query_map(rusqlite::params_from_iter(args.iter()), task_from_row)?;
+        let rows = stmt.query_map(rusqlite::params_from_iter(args.iter()), |r| {
+            Ok(SearchHit {
+                task: task_from_row(r)?,
+                snippet: r
+                    .get::<_, Option<String>>(11)?
+                    .as_deref()
+                    .map(notes_snippet),
+            })
+        })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
+}
+
+/// Turns FTS5's snippet of the notes into one line with the matches in `**bold**`.
+fn notes_snippet(raw: &str) -> String {
+    // In the result `**` means a match and nothing else, so the notes' own Markdown
+    // emphasis goes, including a single `*` touching a match. That can leave two matches
+    // touching, as in `docker*compose`, so they get a space.
+    let text = raw
+        .replace("**", "")
+        .replace(&format!("*{SNIPPET_OPEN}"), SNIPPET_OPEN)
+        .replace(&format!("{SNIPPET_CLOSE}*"), SNIPPET_CLOSE)
+        .replace(
+            &format!("{SNIPPET_CLOSE}{SNIPPET_OPEN}"),
+            &format!("{SNIPPET_CLOSE} {SNIPPET_OPEN}"),
+        );
+    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    line.replace(SNIPPET_OPEN, "**")
+        .replace(SNIPPET_CLOSE, "**")
 }
 
 /// Skips no-op updates so that resolving a known project doesn't count as a change for backups.

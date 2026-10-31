@@ -81,6 +81,127 @@ fn verify_rejects_garbage() {
 }
 
 #[test]
+fn verify_leaves_the_snapshot_untouched() {
+    let tmp = TempDir::new().unwrap();
+    let store = store_with_tasks(tmp.path(), 2);
+    let dir = tmp.path().join("backups");
+    let snapshot = store.snapshot(&dir).unwrap();
+    let before = std::fs::read(&snapshot.path).unwrap();
+
+    backup::verify(&snapshot.path).unwrap();
+    assert_eq!(std::fs::read(&snapshot.path).unwrap(), before);
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+}
+
+#[test]
+fn verify_rejects_a_search_index_out_of_sync() {
+    let tmp = TempDir::new().unwrap();
+    let store = store_with_tasks(tmp.path(), 2);
+    let snapshot = store.snapshot(&tmp.path().join("backups")).unwrap();
+
+    // Renumbering rowids skips the triggers, as a VACUUM that didn't keep them would.
+    let conn = rusqlite::Connection::open(&snapshot.path).unwrap();
+    conn.execute("UPDATE tasks SET rowid = rowid + 100", [])
+        .unwrap();
+    drop(conn);
+    assert!(matches!(
+        backup::verify(&snapshot.path),
+        Err(Error::SearchIndex(_))
+    ));
+}
+
+#[test]
+fn verify_doesnt_blame_the_search_index_for_damaged_tasks() {
+    let tmp = TempDir::new().unwrap();
+    let store = store_with_tasks(tmp.path(), 2);
+    let snapshot = store.snapshot(&tmp.path().join("backups")).unwrap();
+
+    let conn = rusqlite::Connection::open(&snapshot.path).unwrap();
+    let (root, page_size): (i64, i64) = conn
+        .query_row(
+            "SELECT rootpage, page_size FROM sqlite_master, pragma_page_size
+             WHERE name = 'tasks'",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    drop(conn);
+    let mut bytes = std::fs::read(&snapshot.path).unwrap();
+    let page_size = page_size as usize;
+    let start = (root as usize - 1) * page_size;
+    bytes[start + 100..start + page_size].fill(0xA5);
+    std::fs::write(&snapshot.path, bytes).unwrap();
+
+    assert!(matches!(
+        backup::verify(&snapshot.path),
+        Err(Error::Corrupt(_))
+    ));
+}
+
+#[test]
+fn snapshot_rebuilds_a_search_index_out_of_sync() {
+    let tmp = TempDir::new().unwrap();
+    let store = store_with_tasks(tmp.path(), 2);
+    // Renumbering rowids skips the triggers, which desyncs the live index.
+    let live = rusqlite::Connection::open(tmp.path().join("nudo.db")).unwrap();
+    live.execute("UPDATE tasks SET rowid = rowid + 100", [])
+        .unwrap();
+    drop(live);
+
+    let snapshot = store.snapshot(&tmp.path().join("backups")).unwrap();
+    assert!(snapshot.search_index_rebuilt);
+    assert_eq!(backup::verify(&snapshot.path).unwrap(), 2);
+    let filter = nudo_core::model::TaskFilter::default();
+    let restored = Store::open(&snapshot.path).unwrap();
+    assert_eq!(restored.search("task", &filter).unwrap().len(), 2);
+    assert_eq!(store.search("task", &filter).unwrap().len(), 2);
+
+    let next = store.snapshot(&tmp.path().join("backups")).unwrap();
+    assert!(!next.search_index_rebuilt, "the live index was repaired");
+}
+
+#[test]
+fn snapshot_rebuilds_a_broken_search_index() {
+    let tmp = TempDir::new().unwrap();
+    let store = store_with_tasks(tmp.path(), 2);
+    let live = rusqlite::Connection::open(tmp.path().join("nudo.db")).unwrap();
+    live.execute("DELETE FROM tasks_fts_data", []).unwrap();
+    drop(live);
+
+    let snapshot = store.snapshot(&tmp.path().join("backups")).unwrap();
+    assert!(snapshot.search_index_rebuilt);
+    let filter = nudo_core::model::TaskFilter::default();
+    assert_eq!(store.search("task", &filter).unwrap().len(), 2);
+}
+
+#[test]
+fn snapshot_of_a_healthy_database_rebuilds_nothing() {
+    let tmp = TempDir::new().unwrap();
+    let store = store_with_tasks(tmp.path(), 2);
+    let snapshot = store.snapshot(&tmp.path().join("backups")).unwrap();
+    assert!(!snapshot.search_index_rebuilt);
+}
+
+#[test]
+fn verify_tells_an_unwritable_snapshot_from_a_corrupt_one() {
+    let tmp = TempDir::new().unwrap();
+    let store = store_with_tasks(tmp.path(), 2);
+    let snapshot = store.snapshot(&tmp.path().join("backups")).unwrap();
+    let mut permissions = std::fs::metadata(&snapshot.path).unwrap().permissions();
+    permissions.set_readonly(true);
+    std::fs::set_permissions(&snapshot.path, permissions).unwrap();
+
+    // Root can write to it anyway, and then there is nothing to tell apart.
+    if std::fs::OpenOptions::new()
+        .write(true)
+        .open(&snapshot.path)
+        .is_err()
+    {
+        assert!(matches!(backup::verify(&snapshot.path), Err(Error::Db(_))));
+    }
+}
+
+#[test]
 fn change_counter_moves_only_on_writes() {
     let tmp = TempDir::new().unwrap();
     let mut store = store_with_tasks(tmp.path(), 1);
@@ -187,9 +308,11 @@ fn backup_status_round_trips_through_json() {
             path: PathBuf::from("/backups/nudo-20261019T024553.123Z.db"),
             taken_at: at("2026-10-19T02:45:53.123Z"),
             size: 4096,
+            search_index_rebuilt: false,
         }),
         pending: true,
         last_error: Some("disk full".into()),
+        search_index_rebuilt_at: Some(at("2026-10-19T02:45:53.123Z")),
     };
     let json = serde_json::to_value(&status).unwrap();
     // The CLI reads these names; renaming one must show up here.

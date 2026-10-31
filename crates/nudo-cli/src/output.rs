@@ -6,7 +6,7 @@ use std::path::Path;
 
 use chrono::{DateTime, Days, Local, NaiveDate, TimeZone, Utc};
 use nudo_core::backup::{BackupStatus, Snapshot};
-use nudo_core::model::Task;
+use nudo_core::model::{SearchHit, Task};
 use uuid::Uuid;
 
 use crate::cloud::CloudFolder;
@@ -59,6 +59,35 @@ pub fn task_list(
     projects: Option<&HashMap<Uuid, String>>,
     style: &Style,
 ) -> String {
+    task_list_with(tasks, today, projects, style, |_| None)
+}
+
+/// Like [`task_list`], with the matching excerpt of the notes under each task that has one.
+pub fn search_results(
+    hits: &[SearchHit],
+    today: NaiveDate,
+    projects: Option<&HashMap<Uuid, String>>,
+    style: &Style,
+) -> String {
+    let tasks: Vec<Task> = hits.iter().map(|h| h.task.clone()).collect();
+    let snippets: HashMap<Uuid, &str> = hits
+        .iter()
+        .filter_map(|h| Some((h.task.id, h.snippet.as_deref()?)))
+        .collect();
+    task_list_with(&tasks, today, projects, style, |task| {
+        snippets.get(&task.id).map(|s| snippet(s, style))
+    })
+}
+
+/// [`task_list`], with the line `below` gives for a task, if any, shown under it and
+/// aligned with its title.
+fn task_list_with(
+    tasks: &[Task],
+    today: NaiveDate,
+    projects: Option<&HashMap<Uuid, String>>,
+    style: &Style,
+    below: impl Fn(&Task) -> Option<String>,
+) -> String {
     if tasks.is_empty() {
         return style.dim("No tasks.");
     }
@@ -89,14 +118,37 @@ pub fn task_list(
         let top = group
             .iter()
             .filter(|t| t.parent_id.is_none_or(|p| !shown.contains(&p)));
+        let mut push = |task: &Task, depth: usize| {
+            out.push(task_line(task, today, depth, style));
+            if let Some(line) = below(task) {
+                // Past the indent, the check mark and the short id.
+                let width = 4 * depth + 2 + task.short_id().chars().count() + 1;
+                out.push(format!("{}{line}", " ".repeat(width)));
+            }
+        };
         for task in top {
-            out.push(task_line(task, today, 0, style));
+            push(task, 0);
             for child in group.iter().filter(|t| t.parent_id == Some(task.id)) {
-                out.push(task_line(child, today, 1, style));
+                push(child, 1);
             }
         }
     }
     out.join("\n")
+}
+
+/// A notes excerpt, dimmed, with its `**bold**` matches in bold.
+fn snippet(text: &str, style: &Style) -> String {
+    text.split("**")
+        .enumerate()
+        .filter(|(_, part)| !part.is_empty())
+        .map(|(i, part)| {
+            if i % 2 == 1 {
+                style.bold(part)
+            } else {
+                style.dim(part)
+            }
+        })
+        .collect()
 }
 
 pub fn task_line(task: &Task, today: NaiveDate, depth: usize, style: &Style) -> String {
@@ -219,6 +271,12 @@ pub fn backup_report(
     if let Some(error) = &status.last_error {
         out.push(style.bold(&format!("Last error: {error}")));
     }
+    if let Some(at) = status.search_index_rebuilt_at {
+        out.push(style.bold(&format!(
+            "Search index last rebuilt {}, after a failed check",
+            at.with_timezone(&Local).format("%Y-%m-%d %H:%M")
+        )));
+    }
 
     if synced == Some(false) {
         out.push(String::new());
@@ -295,7 +353,22 @@ mod tests {
             latest: None,
             pending: false,
             last_error: Some("disk full".into()),
+            search_index_rebuilt_at: None,
         }
+    }
+
+    #[test]
+    fn backup_report_shows_a_rebuilt_search_index() {
+        let status = BackupStatus {
+            search_index_rebuilt_at: Some(Utc::now()),
+            ..status()
+        };
+        let report = backup_report(None, &status, &[], None, false, &plain());
+        assert!(report.contains("Search index last rebuilt"), "{report}");
+        assert!(
+            !backup_report(None, &self::status(), &[], None, false, &plain())
+                .contains("Search index")
+        );
     }
 
     #[test]
@@ -304,6 +377,7 @@ mod tests {
             path: "/backups/nudo-1.db".into(),
             taken_at: Utc::now(),
             size: 2048,
+            search_index_rebuilt: false,
         };
         let report = backup_report(Some(&snapshot), &status(), &[], None, false, &plain());
         assert_eq!(

@@ -34,6 +34,10 @@ fn titles(tasks: &[nudo_core::model::Task]) -> Vec<&str> {
     tasks.iter().map(|t| t.title.as_str()).collect()
 }
 
+fn hit_titles(hits: &[nudo_core::model::SearchHit]) -> Vec<&str> {
+    hits.iter().map(|h| h.task.title.as_str()).collect()
+}
+
 #[test]
 fn resolve_project_is_idempotent() {
     let (mut store, project) = store_with_project();
@@ -948,11 +952,11 @@ fn search_ignores_case_and_accents_and_skips_deleted() {
     add(&mut store, &project, "Something else", None);
 
     assert_eq!(
-        titles(&store.search("migracion", &TaskFilter::default()).unwrap()),
+        hit_titles(&store.search("migracion", &TaskFilter::default()).unwrap()),
         ["Revisar migración"]
     );
     assert_eq!(
-        titles(&store.search("REVISAR", &TaskFilter::default()).unwrap()),
+        hit_titles(&store.search("REVISAR", &TaskFilter::default()).unwrap()),
         ["Revisar migración"]
     );
 
@@ -989,11 +993,11 @@ fn search_matches_word_prefixes_and_survives_odd_input() {
     add(&mut store, &project, "Revisar migración", None);
 
     assert_eq!(
-        titles(&store.search("docker", &TaskFilter::default()).unwrap()),
+        hit_titles(&store.search("docker", &TaskFilter::default()).unwrap()),
         ["Review the Dockerfile"]
     );
     assert_eq!(
-        titles(&store.search("migra rev", &TaskFilter::default()).unwrap()),
+        hit_titles(&store.search("migra rev", &TaskFilter::default()).unwrap()),
         ["Revisar migración"]
     );
     assert!(
@@ -1009,7 +1013,7 @@ fn search_matches_word_prefixes_and_survives_odd_input() {
         );
     }
     assert_eq!(
-        titles(&store.search("c++", &TaskFilter::default()).unwrap()),
+        hit_titles(&store.search("c++", &TaskFilter::default()).unwrap()),
         ["Learn C++ templates"]
     );
 }
@@ -1026,7 +1030,7 @@ fn search_follows_status_filter() {
             status,
             ..Default::default()
         };
-        let mut found = titles(&store.search("docker", &filter).unwrap())
+        let mut found = hit_titles(&store.search("docker", &filter).unwrap())
             .into_iter()
             .map(String::from)
             .collect::<Vec<_>>();
@@ -1056,7 +1060,7 @@ fn search_can_be_restricted_to_a_project() {
         ..Default::default()
     };
     assert_eq!(
-        titles(&store.search("docker", &filter).unwrap()),
+        hit_titles(&store.search("docker", &filter).unwrap()),
         ["Docker there"]
     );
     assert_eq!(
@@ -1084,9 +1088,227 @@ fn search_honours_limit_keeping_best_matches() {
         ..Default::default()
     };
     assert_eq!(
-        titles(&store.search("docker", &filter).unwrap()),
+        hit_titles(&store.search("docker", &filter).unwrap()),
         ["Docker"]
     );
+}
+
+#[test]
+fn search_ranks_title_matches_above_notes_matches() {
+    let (mut store, project) = store_with_project();
+    // bm25 alone puts notes that say little but "docker" above a longer title.
+    let in_notes = add(&mut store, &project, "Set up the server", None);
+    store
+        .update_task(
+            in_notes,
+            TaskPatch {
+                notes_md: Some("docker".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    add(
+        &mut store,
+        &project,
+        "Write the docker compose file for the staging environment",
+        None,
+    );
+
+    assert_eq!(
+        hit_titles(&store.search("docker", &TaskFilter::default()).unwrap()),
+        [
+            "Write the docker compose file for the staging environment",
+            "Set up the server"
+        ]
+    );
+}
+
+#[test]
+fn search_keeps_title_matches_first_whatever_the_length_of_the_notes() {
+    let (mut store, project) = store_with_project();
+    let in_title = add(&mut store, &project, "Docker title", None);
+    let in_notes = add(&mut store, &project, "Set up the server", None);
+    add(&mut store, &project, "Unrelated", None);
+    for (id, notes) in [
+        (in_title, "lorem ipsum ".repeat(500)),
+        (in_notes, "docker".to_string()),
+    ] {
+        store
+            .update_task(
+                id,
+                TaskPatch {
+                    notes_md: Some(notes),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+    }
+
+    assert_eq!(
+        hit_titles(&store.search("docker", &TaskFilter::default()).unwrap()),
+        ["Docker title", "Set up the server"]
+    );
+}
+
+#[test]
+fn search_shows_a_snippet_only_when_the_notes_match() {
+    let (mut store, project) = store_with_project();
+    let id = add(&mut store, &project, "Deploy", None);
+    store
+        .update_task(
+            id,
+            TaskPatch {
+                notes_md: Some("First build the\n\nDocker image, then push it.".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+    let hits = store.search("docker", &TaskFilter::default()).unwrap();
+    assert_eq!(
+        hits[0].snippet.as_deref(),
+        Some("First build the **Docker** image, then push it.")
+    );
+    let hits = store.search("deploy", &TaskFilter::default()).unwrap();
+    assert_eq!(hits[0].snippet, None);
+}
+
+fn snippet_for(notes: &str) -> Option<String> {
+    let (mut store, project) = store_with_project();
+    let id = add(&mut store, &project, "Deploy", None);
+    store
+        .update_task(
+            id,
+            TaskPatch {
+                notes_md: Some(notes.into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let mut hits = store.search("docker", &TaskFilter::default()).unwrap();
+    hits.pop().and_then(|hit| hit.snippet)
+}
+
+#[test]
+fn search_snippet_marks_only_the_matches_as_bold() {
+    for (notes, snippet) in [
+        ("**docker** rules", "**docker** rules"),
+        ("*docker* rules", "**docker** rules"),
+        ("***docker*** rules", "**docker** rules"),
+        ("uses a ** b then docker", "uses a b then **docker**"),
+        ("**Goal:** ship docker", "Goal: ship **docker**"),
+        ("2*3 is docker", "2*3 is **docker**"),
+    ] {
+        assert_eq!(snippet_for(notes).as_deref(), Some(snippet), "{notes}");
+    }
+}
+
+#[test]
+fn search_snippet_separates_matches_that_only_asterisks_kept_apart() {
+    let (mut store, project) = store_with_project();
+    for notes in ["docker*compose", "docker**compose"] {
+        let id = add(&mut store, &project, "Deploy", None);
+        store
+            .update_task(
+                id,
+                TaskPatch {
+                    notes_md: Some(notes.into()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let hits = store
+            .search("docker compose", &TaskFilter::default())
+            .unwrap();
+        assert_eq!(
+            hits.last().unwrap().snippet.as_deref(),
+            Some("**docker** **compose**"),
+            "{notes}"
+        );
+        store.delete_task(id).unwrap();
+    }
+}
+
+#[test]
+fn search_ignores_marker_characters_where_nothing_matched() {
+    let (mut store, project) = store_with_project();
+    let in_notes = add(&mut store, &project, "Odd \u{FDD0} title", None);
+    store
+        .update_task(
+            in_notes,
+            TaskPatch {
+                notes_md: Some("docker".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let in_title = add(&mut store, &project, "Docker", None);
+    store
+        .update_task(
+            in_title,
+            TaskPatch {
+                notes_md: Some("odd \u{FDD0} notes ".repeat(50)),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+    let hits = store.search("docker", &TaskFilter::default()).unwrap();
+    assert_eq!(hit_titles(&hits), ["Docker", "Odd \u{FDD0} title"]);
+    assert_eq!(hits[0].snippet, None);
+}
+
+#[test]
+fn search_uses_the_weights_among_title_matches() {
+    let (mut store, project) = store_with_project();
+    // Both match in the title, but one matches both words there.
+    let split = add(&mut store, &project, "docker", None);
+    store
+        .update_task(
+            split,
+            TaskPatch {
+                notes_md: Some("compose".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    add(
+        &mut store,
+        &project,
+        "write the docker compose file for the staging environment",
+        None,
+    );
+    add(&mut store, &project, "unrelated", None);
+
+    assert_eq!(
+        hit_titles(
+            &store
+                .search("docker compose", &TaskFilter::default())
+                .unwrap()
+        ),
+        [
+            "write the docker compose file for the staging environment",
+            "docker"
+        ]
+    );
+}
+
+#[test]
+fn search_snippet_ignores_control_characters_in_the_notes() {
+    let (mut store, project) = store_with_project();
+    let id = add(&mut store, &project, "Deploy", None);
+    store
+        .update_task(
+            id,
+            TaskPatch {
+                notes_md: Some("unrelated \u{2} text \u{3}".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+    let hits = store.search("deploy", &TaskFilter::default()).unwrap();
+    assert_eq!(hits[0].snippet, None);
 }
 
 #[test]

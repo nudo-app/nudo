@@ -41,8 +41,8 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use nudo_core::model::{
-    Completion, InitOutcome, NewTask, Project, ProjectPath, ProjectSummary, Task, TaskCount,
-    TaskFilter, TaskPatch,
+    Completion, InitOutcome, NewTask, Project, ProjectPath, ProjectSummary, SearchHit, Task,
+    TaskCount, TaskFilter, TaskPatch,
 };
 use nudo_core::project::ProjectIdentity;
 use nudo_core::{Error, Store};
@@ -302,6 +302,7 @@ impl IntoResponse for ApiError {
                     | Error::Migration(_)
                     | Error::Config(_)
                     | Error::Corrupt(_)
+                    | Error::SearchIndex(_)
                     | Error::Io(_) => {
                         tracing::error!("{err}");
                         StatusCode::INTERNAL_SERVER_ERROR
@@ -617,7 +618,7 @@ async fn search(
     State(state): State<AppState>,
     ApiQuery(query): ApiQuery<SearchQuery>,
     ApiQuery(filter): ApiQuery<TaskFilter>,
-) -> ApiResult<Json<Vec<Task>>> {
+) -> ApiResult<Json<Vec<SearchHit>>> {
     Ok(Json(state.store().search(&query.q, &filter)?))
 }
 

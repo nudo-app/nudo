@@ -1374,6 +1374,7 @@ dependencies = [
  "clap",
  "http-body-util",
  "nudo-core",
+ "rusqlite",
  "serde",
  "serde_json",
  "tempfile",

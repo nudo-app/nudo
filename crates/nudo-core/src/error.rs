@@ -42,6 +42,10 @@ pub enum Error {
     #[error("{0}")]
     Corrupt(String),
 
+    /// A snapshot's search index doesn't match its tasks. It can be rebuilt from them.
+    #[error("{0}")]
+    SearchIndex(String),
+
     #[error("I/O: {0}")]
     Io(#[from] std::io::Error),
 }
@@ -52,7 +56,9 @@ impl Error {
         match self {
             #[cfg(feature = "store")]
             Error::Db(_) | Error::Migration(_) => "internal",
-            Error::Config(_) | Error::Corrupt(_) | Error::Io(_) => "internal",
+            Error::Config(_) | Error::Corrupt(_) | Error::SearchIndex(_) | Error::Io(_) => {
+                "internal"
+            }
             Error::NotFound(_) => "not_found",
             Error::Ambiguous(_) => "ambiguous",
             Error::Invalid(_) => "invalid",
@@ -71,5 +77,6 @@ mod tests {
     fn environment_failures_are_internal() {
         assert_eq!(Error::Config("x".into()).code(), "internal");
         assert_eq!(Error::Corrupt("x".into()).code(), "internal");
+        assert_eq!(Error::SearchIndex("x".into()).code(), "internal");
     }
 }

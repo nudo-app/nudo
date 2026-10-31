@@ -144,6 +144,18 @@ impl Serialize for Task {
     }
 }
 
+/// A search result: the task, plus an excerpt of its notes when the match is there.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SearchHit {
+    #[serde(flatten)]
+    pub task: Task,
+    /// A one-line excerpt of the notes with the matched words in `**bold**`, as in
+    /// Markdown. The notes' own emphasis is removed, so `**` only ever marks a match.
+    /// `None` when the notes don't match.
+    #[serde(default)]
+    pub snippet: Option<String>,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct NewTask {
     pub project_id: Uuid,

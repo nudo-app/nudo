@@ -1,5 +1,5 @@
 use chrono::Local;
-use nudo_core::model::{Completion, NewTask, Project, Task, TaskPatch};
+use nudo_core::model::{Completion, NewTask, Project, SearchHit, Task, TaskPatch};
 use serde_json::json;
 
 use super::Ctx;
@@ -252,20 +252,20 @@ impl Ctx<'_> {
             None
         };
 
-        let tasks: Vec<Task> = self.client.get("/search", &params)?;
+        let hits: Vec<SearchHit> = self.client.get("/search", &params)?;
         if self.json {
-            self.emit(&tasks, String::new);
+            self.emit(&hits, String::new);
             return Ok(());
         }
         let list = match &header {
             Some(name) => format!(
                 "{}\n{}",
                 self.style.bold(name),
-                output::task_list(&tasks, self.today, None, &self.style)
+                output::search_results(&hits, self.today, None, &self.style)
             ),
             None => {
                 let names = self.project_names()?;
-                output::task_list(&tasks, self.today, Some(&names), &self.style)
+                output::search_results(&hits, self.today, Some(&names), &self.style)
             }
         };
         println!("{list}");

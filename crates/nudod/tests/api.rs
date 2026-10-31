@@ -490,6 +490,30 @@ async fn search_finds_tasks() {
 
     let (_, found) = call(&app, "GET", "/search?q=migracion", None).await;
     assert_eq!(found.as_array().unwrap().len(), 1);
+    assert!(
+        found[0]["short_id"].is_string(),
+        "the task's fields stay at the top"
+    );
+    assert_eq!(found[0]["snippet"], Value::Null);
+}
+
+#[tokio::test]
+async fn search_returns_a_snippet_of_matching_notes() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    let task = add(&app, &project_id, "Deploy", None).await;
+    let id = task["id"].as_str().unwrap();
+    call(
+        &app,
+        "PATCH",
+        &format!("/tasks/{id}"),
+        Some(json!({ "notes_md": "Push the docker image" })),
+    )
+    .await;
+
+    let (_, found) = call(&app, "GET", "/search?q=docker", None).await;
+    assert_eq!(found[0]["title"], "Deploy");
+    assert_eq!(found[0]["snippet"], "Push the **docker** image");
 }
 
 #[tokio::test]
@@ -878,6 +902,45 @@ async fn backup_failure_is_reported() {
 
     let (_, status) = call(&app, "GET", "/backup", None).await;
     assert_eq!(status["last_error"], message);
+}
+
+#[tokio::test]
+async fn backup_status_reports_a_rebuilt_search_index() {
+    let tmp = tempfile::TempDir::new().unwrap();
+    let db = tmp.path().join("nudo.db");
+    let state =
+        AppState::new(Store::open(&db).unwrap(), None).with_backups(nudod::BackupSettings {
+            dir: tmp.path().join("backups"),
+            keep: 10,
+            days: 30,
+            delay: Duration::from_secs(60),
+        });
+    let app = router(state);
+    let project_id = project(&app).await;
+    add(&app, &project_id, "Deploy", None).await;
+
+    let (code, _) = call(&app, "POST", "/backup", None).await;
+    assert_eq!(code, StatusCode::OK);
+    let (_, status) = call(&app, "GET", "/backup", None).await;
+    assert_eq!(status["search_index_rebuilt_at"], Value::Null);
+
+    // Renumbering rowids skips the triggers, which desyncs the index.
+    let conn = rusqlite::Connection::open(&db).unwrap();
+    conn.execute("UPDATE tasks SET rowid = rowid + 100", [])
+        .unwrap();
+    drop(conn);
+    let (code, snapshot) = call(&app, "POST", "/backup", None).await;
+    assert_eq!(code, StatusCode::OK);
+    let (_, status) = call(&app, "GET", "/backup", None).await;
+    assert_eq!(status["search_index_rebuilt_at"], snapshot["taken_at"]);
+    assert_eq!(status["last_error"], Value::Null);
+    assert_eq!(
+        status["pending"], false,
+        "the rebuild needs no other backup"
+    );
+
+    let (_, found) = call(&app, "GET", "/search?q=deploy", None).await;
+    assert_eq!(found[0]["title"], "Deploy");
 }
 
 #[tokio::test]
