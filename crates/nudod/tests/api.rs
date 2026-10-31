@@ -329,6 +329,20 @@ async fn patch_rejects_an_empty_title() {
     assert_eq!(unchanged["title"], "keep me");
 }
 
+#[tokio::test]
+async fn patch_rejects_a_title_over_the_limit() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    let task = add(&app, &project_id, "keep me", None).await;
+    let uri = format!("/tasks/{}", task["id"].as_str().unwrap());
+
+    let title = "a".repeat(nudo_core::model::MAX_TITLE_CHARS + 1);
+    let (status, err) = call(&app, "PATCH", &uri, Some(json!({ "title": title }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(err["code"], "invalid");
+    assert!(err["error"].as_str().unwrap().contains("notes"), "{err}");
+}
+
 /// Sends `body` as is and expects a JSON `invalid` error back.
 async fn assert_invalid(
     app: &Router,

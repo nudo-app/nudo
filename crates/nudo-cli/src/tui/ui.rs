@@ -4,7 +4,7 @@
 use std::time::{Duration, Instant};
 
 use chrono::{Days, Local, NaiveDate};
-use nudo_core::model::Task;
+use nudo_core::model::{MAX_TITLE_CHARS, Task};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Margin, Rect};
 use ratatui::style::{Color, Modifier, Style};
@@ -14,10 +14,10 @@ use ratatui::widgets::{
 };
 use unicode_width::UnicodeWidthStr;
 
-use super::app::{App, Done, Focus, Live, Mode, Row, SectionKey, Status, View};
+use super::app::{App, Done, Focus, Input, Live, Mode, Row, SectionKey, Status, View};
 use super::keymap::{self, Action};
 use super::markdown;
-use super::text::{char_width, truncate, wrap};
+use super::text::{input_rows, truncate, wrap, wrap_spans};
 use super::theme::{self, ACCENT, DIM};
 
 /// Below this width the sidebar is hidden.
@@ -26,6 +26,9 @@ const SIDEBAR_WIDTH: u16 = 25;
 const DETAIL_SIDE_MIN_WIDTH: u16 = 80;
 /// Columns left for typing below which an input prompt is shortened.
 const INPUT_MIN_WIDTH: usize = 20;
+/// Tallest the footer gets, however long its text; it also stays within a third of
+/// the screen, so that the list keeps most of it.
+const FOOTER_MAX_ROWS: usize = 5;
 
 /// Sidebar logo, drawn only when the sidebar is tall enough to keep every view.
 #[rustfmt::skip]
@@ -51,10 +54,15 @@ const LOGO_PAUSE: u32 = 3;
 
 pub fn draw(frame: &mut Frame, app: &App) {
     let header_lines = header_lines(app, frame.area().width);
-    let [header, body, footer] = Layout::vertical([
+    let footer = footer(
+        app,
+        frame.area().width,
+        footer_max_rows(frame.area().height),
+    );
+    let [header, body, footer_area] = Layout::vertical([
         Constraint::Length(header_lines.len() as u16),
         Constraint::Min(1),
-        Constraint::Length(1),
+        Constraint::Length(footer.lines.len() as u16),
     ])
     .areas(frame.area());
 
@@ -93,7 +101,11 @@ pub fn draw(frame: &mut Frame, app: &App) {
         draw_list(frame, app, main, framed);
     }
 
-    draw_footer(frame, app, footer);
+    if let Some((column, row)) = footer.cursor {
+        let x = (footer_area.x + column).min(footer_area.right().saturating_sub(1));
+        frame.set_cursor_position((x, footer_area.y + row));
+    }
+    frame.render_widget(Paragraph::new(footer.lines), footer_area);
     if app.mode == Mode::Help {
         draw_help(frame, frame.area());
     }
@@ -757,44 +769,154 @@ fn date_value(date: NaiveDate, today: NaiveDate, style: Style) -> Vec<Span<'stat
     ]
 }
 
-fn draw_footer(frame: &mut Frame, app: &App, area: Rect) {
-    let line = match &app.mode {
-        Mode::Input(input) => {
-            let mut prompt = format!(" {}: ", input.prompt());
-            // Long prompts drop their explanation when it would leave little room to type.
-            if (area.width as usize).saturating_sub(prompt.width()) < INPUT_MIN_WIDTH
-                && let Some((short, _)) = input.prompt().split_once(" (")
-            {
-                prompt = format!(" {short}: ");
-            }
-            let width = (area.width as usize).saturating_sub(prompt.width());
-            let chars: Vec<char> = input.text.chars().collect();
-            let offset = input_offset(&chars, input.cursor, app.input_offset.get(), width);
-            app.input_offset.set(offset);
-            let (visible, cursor_x) = input_window(&chars, input.cursor, offset, width);
-            let x = area.x + (prompt.width() + cursor_x) as u16;
-            frame.set_cursor_position((x.min(area.right().saturating_sub(1)), area.y));
-            Line::from(vec![
-                Span::styled(prompt, Style::new().fg(ACCENT)),
-                Span::raw(visible),
-            ])
-        }
-        Mode::ConfirmDelete { title, .. } => Line::from(vec![
-            Span::styled(" Delete ", Style::new().fg(Color::Red)),
-            Span::styled(format!("“{title}”"), Style::new().bold()),
-            Span::styled(" and its subtasks? y/n", Style::new().fg(Color::Red)),
-        ]),
-        _ => match &app.status {
-            Some(Status {
-                text, error: true, ..
-            }) => Line::styled(format!(" {text}"), Style::new().fg(Color::Red)),
-            Some(Status {
-                text, error: false, ..
-            }) => Line::styled(format!(" {text}"), Style::new().fg(Color::Green)),
-            None => hints(area.width, app.focus),
-        },
+/// What the footer shows, one line per row.
+struct Footer {
+    lines: Vec<Line<'static>>,
+    /// Text cursor as (column, row) within the footer.
+    cursor: Option<(u16, u16)>,
+}
+
+fn footer_max_rows(height: u16) -> usize {
+    (height as usize / 3).clamp(1, FOOTER_MAX_ROWS)
+}
+
+fn footer(app: &App, width: u16, max_rows: usize) -> Footer {
+    // Every row starts with this margin.
+    let text_width = (width as usize).saturating_sub(1);
+    let plain = |lines| Footer {
+        lines,
+        cursor: None,
     };
-    frame.render_widget(Paragraph::new(line), area);
+    match &app.mode {
+        Mode::Input(input) => input_footer(app, input, text_width, max_rows),
+        Mode::ConfirmDelete { title, .. } => {
+            plain(confirm_delete_lines(title, text_width, max_rows))
+        }
+        _ => plain(match &app.status {
+            Some(Status { text, error, .. }) => {
+                let color = if *error { Color::Red } else { Color::Green };
+                status_lines(text, text_width, max_rows, color)
+            }
+            None => vec![hints(width, app.focus)],
+        }),
+    }
+}
+
+/// Puts the margin in front of each wrapped row.
+fn margined(rows: Vec<Vec<Span<'static>>>) -> Vec<Line<'static>> {
+    rows.into_iter()
+        .map(|row| {
+            let mut spans = vec![Span::raw(" ")];
+            spans.extend(row);
+            Line::from(spans)
+        })
+        .collect()
+}
+
+/// The question, wrapped. A title too long for `max_rows` is shortened, so that the
+/// keys that answer stay in view.
+fn confirm_delete_lines(title: &str, width: usize, max_rows: usize) -> Vec<Line<'static>> {
+    let red = Style::new().fg(Color::Red);
+    let question = |title: String| {
+        let spans = vec![
+            Span::styled("Delete ", red),
+            Span::styled(format!("“{title}”"), Style::new().bold()),
+            Span::styled(" and its subtasks? y/n", red),
+        ];
+        wrap_spans(spans, width)
+    };
+    let mut rows = question(title.to_string());
+    let mut room = title.width().min(width * max_rows);
+    while rows.len() > max_rows && room > 0 {
+        room -= 1;
+        rows = question(truncate(title, room));
+    }
+    // Too narrow even without the title: the end is what says how to answer.
+    let hidden = rows.len().saturating_sub(max_rows);
+    margined(rows.split_off(hidden))
+}
+
+/// The message, wrapped, ending in `…` if it does not fit in `max_rows`.
+fn status_lines(text: &str, width: usize, max_rows: usize, color: Color) -> Vec<Line<'static>> {
+    let mut rows = wrap(text, width);
+    if rows.len() > max_rows {
+        rows.truncate(max_rows);
+        let last = rows.last_mut().expect("at least one row");
+        if last.width() >= width {
+            last.pop();
+        }
+        last.push('…');
+    }
+    let style = Style::new().fg(color);
+    margined(
+        rows.into_iter()
+            .map(|row| vec![Span::styled(row, style)])
+            .collect(),
+    )
+}
+
+/// The prompt and the text, wrapped. Past `max_rows` it shows the rows around the
+/// cursor, with `…` in the margin next to hidden ones.
+fn input_footer(app: &App, input: &Input, width: usize, max_rows: usize) -> Footer {
+    let mut prompt = format!("{}: ", input.prompt());
+    // Long prompts drop their explanation when it would leave little room to type.
+    if width.saturating_sub(prompt.width()) < INPUT_MIN_WIDTH
+        && let Some((short, _)) = input.prompt().split_once(" (")
+    {
+        prompt = format!("{short}: ");
+    }
+    if let Some(chars) = input.title_chars() {
+        prompt = format!("{} ({chars}/{MAX_TITLE_CHARS}): ", input.prompt());
+    }
+    let prompt_color = if input.title_over_limit() {
+        Color::Red
+    } else {
+        ACCENT
+    };
+    let chars: Vec<char> = input.text.chars().collect();
+    let layout = input_rows(&chars, prompt.width(), input.cursor, width);
+    let total = layout.rows.len();
+    let visible = total.min(max_rows);
+    let first = input_scroll(app.input_offset.get(), layout.cursor_row, total, visible);
+    app.input_offset.set(first);
+
+    let mut prompt = Some(prompt);
+    let lines = layout
+        .rows
+        .into_iter()
+        .enumerate()
+        .skip(first)
+        .take(visible)
+        .map(|(row, text)| {
+            let hidden = (row == first && first > 0)
+                || (row + 1 == first + visible && first + visible < total);
+            let margin = if hidden { "…" } else { " " };
+            let mut spans = vec![Span::styled(margin, DIM)];
+            if row == 0
+                && let Some(prompt) = prompt.take()
+            {
+                spans.push(Span::styled(prompt, Style::new().fg(prompt_color)));
+            }
+            spans.push(Span::raw(text));
+            Line::from(spans)
+        })
+        .collect();
+    Footer {
+        lines,
+        cursor: Some((
+            (1 + layout.cursor_column) as u16,
+            (layout.cursor_row - first) as u16,
+        )),
+    }
+}
+
+/// First row to show of an input with `visible` rows on screen. Starts from the
+/// previous frame's and moves only as far as needed to keep the cursor in view.
+fn input_scroll(previous: usize, cursor_row: usize, total: usize, visible: usize) -> usize {
+    previous
+        .min(total - visible)
+        .min(cursor_row)
+        .max((cursor_row + 1).saturating_sub(visible))
 }
 
 /// Key hints that fit the footer, with `? help` always on the right: the help lists
@@ -875,52 +997,4 @@ fn draw_help(frame: &mut Frame, area: Rect) {
         ),
         popup,
     );
-}
-
-/// First character to show of an input `width` columns wide. Starts from the previous
-/// frame's offset and moves only as far as needed to keep the cursor in view, with a
-/// column after it and a `…` in front when text is hidden on the left; it moves back
-/// when the text ends before the right edge.
-fn input_offset(chars: &[char], cursor: usize, previous: usize, width: usize) -> usize {
-    let span =
-        |from: usize, to: usize| -> usize { chars[from..to].iter().copied().map(char_width).sum() };
-    let used = |from: usize, to: usize| usize::from(from > 0) + span(from, to) + 1;
-    let mut offset = previous.min(cursor);
-    while offset < cursor && used(offset, cursor) + 1 > width {
-        offset += 1;
-    }
-    while offset > 0 && used(offset - 1, chars.len()) <= width {
-        offset -= 1;
-    }
-    offset
-}
-
-/// The visible part of an input from `offset`, with `…` marking text hidden on either
-/// side, and the cursor's column within it.
-fn input_window(chars: &[char], cursor: usize, offset: usize, width: usize) -> (String, usize) {
-    let mut out = String::new();
-    let mut used = 0;
-    if offset > 0 {
-        out.push('…');
-        used = 1;
-    }
-    let mut cursor_x = used;
-    for (i, &c) in chars.iter().enumerate().skip(offset) {
-        if i == cursor {
-            cursor_x = used;
-        }
-        let w = char_width(c);
-        let last = i + 1 == chars.len();
-        // Room for the character, plus a column for `…` unless it is the last one.
-        if used + w + usize::from(!last) > width {
-            out.push('…');
-            return (out, cursor_x);
-        }
-        out.push(c);
-        used += w;
-    }
-    if cursor >= chars.len() {
-        cursor_x = used;
-    }
-    (out, cursor_x)
 }

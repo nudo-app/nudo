@@ -2,8 +2,8 @@
 
 use chrono::{Days, NaiveDate, TimeDelta, Utc};
 use nudo_core::model::{
-    DueFilter, MIN_ID_FRAGMENT_LEN, NewTask, Project, ProjectKind, StatusFilter, TaskFilter,
-    TaskPatch, short_id,
+    DueFilter, MAX_TITLE_CHARS, MIN_ID_FRAGMENT_LEN, NewTask, Project, ProjectKind, StatusFilter,
+    TaskFilter, TaskPatch, short_id,
 };
 use nudo_core::{Error, Store};
 
@@ -365,6 +365,35 @@ fn empty_titles_are_rejected() {
         .unwrap_err();
     assert!(matches!(err, Error::Invalid(_)));
     assert_eq!(store.task(id).unwrap().title, "kept");
+}
+
+#[test]
+fn titles_over_the_limit_are_rejected() {
+    let (mut store, project) = store_with_project();
+    let new_task = |title: String| NewTask {
+        project_id: project.id,
+        title,
+        ..Default::default()
+    };
+    // Characters, not bytes; the spaces around a title do not count.
+    let longest = "ñ".repeat(MAX_TITLE_CHARS);
+    let id = store
+        .add_task(new_task(format!("  {longest}  ")))
+        .unwrap()
+        .id;
+    assert_eq!(store.task(id).unwrap().title, longest);
+
+    let too_long = "ñ".repeat(MAX_TITLE_CHARS + 1);
+    let err = store.add_task(new_task(too_long.clone())).unwrap_err();
+    assert!(matches!(err, Error::Invalid(_)));
+
+    let title = |title: String| TaskPatch {
+        title: Some(title),
+        ..Default::default()
+    };
+    let err = store.update_task(id, title(too_long)).unwrap_err();
+    assert!(matches!(err, Error::Invalid(_)));
+    assert_eq!(store.task(id).unwrap().title, longest);
 }
 
 #[test]

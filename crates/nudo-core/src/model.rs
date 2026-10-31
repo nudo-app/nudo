@@ -64,6 +64,9 @@ pub const SHORT_ID_LEN: usize = 6;
 /// Shortest ID fragment accepted when looking a task up.
 pub const MIN_ID_FRAGMENT_LEN: usize = 4;
 
+/// Longest title a task can be given, in characters; details belong in the notes.
+pub const MAX_TITLE_CHARS: usize = 180;
+
 /// Short form of a task ID: its last characters. A UUIDv7 starts with a timestamp and
 /// ends with random bits, so the tail is what tells tasks apart.
 pub fn short_id(id: &Uuid) -> String {

@@ -125,6 +125,57 @@ pub(super) fn truncate(text: &str, width: usize) -> String {
     out
 }
 
+/// An input laid out in rows, with where its cursor falls.
+#[derive(Debug, PartialEq)]
+pub(super) struct InputRows {
+    pub rows: Vec<String>,
+    pub cursor_row: usize,
+    pub cursor_column: usize,
+}
+
+/// Lays out editable text in rows of at most `width` columns, the first of which
+/// starts at column `start`. Breaks between words like `wrap`, but keeps every
+/// character, so that the cursor (a position in `chars`) has a place in the rows: a
+/// space past the end hangs off its row, which keeps words aligned, and after a full
+/// row the cursor starts a new one.
+pub(super) fn input_rows(chars: &[char], start: usize, cursor: usize, width: usize) -> InputRows {
+    let mut rows = vec![String::new()];
+    let mut column = start;
+    let mut cursor_at = (0, start);
+    for (i, &c) in chars.iter().enumerate() {
+        let w = char_width(c);
+        let starts_word = !c.is_whitespace() && (i == 0 || chars[i - 1].is_whitespace());
+        let word: usize = chars[i..]
+            .iter()
+            .take_while(|c| starts_word && !c.is_whitespace())
+            .copied()
+            .map(char_width)
+            .sum();
+        let word_moves = starts_word && word <= width && column + word > width;
+        if column > 0 && (word_moves || (column + w > width && !c.is_whitespace())) {
+            rows.push(String::new());
+            column = 0;
+        }
+        if i == cursor {
+            cursor_at = (rows.len() - 1, column);
+        }
+        rows.last_mut().unwrap().push(c);
+        column += w;
+    }
+    if cursor >= chars.len() {
+        if column >= width {
+            rows.push(String::new());
+            column = 0;
+        }
+        cursor_at = (rows.len() - 1, column);
+    }
+    InputRows {
+        rows,
+        cursor_row: cursor_at.0,
+        cursor_column: cursor_at.1,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use ratatui::style::{Modifier, Style};
@@ -161,6 +212,65 @@ mod tests {
         assert_eq!(split_width("", 3), [""]);
         assert_eq!(split_width("abcdefg", 3), ["abc", "def", "g"]);
         assert_eq!(split_width("日本語", 3), ["日", "本", "語"]);
+    }
+
+    fn layout(text: &str, start: usize, cursor: usize, width: usize) -> InputRows {
+        let chars: Vec<char> = text.chars().collect();
+        input_rows(&chars, start, cursor, width)
+    }
+
+    #[test]
+    fn input_rows_break_between_words_and_keep_the_spaces() {
+        let at = layout("one two  three", 0, 14, 8);
+        assert_eq!(at.rows, ["one two  ", "three"]);
+        assert_eq!((at.cursor_row, at.cursor_column), (1, 5));
+    }
+
+    #[test]
+    fn input_rows_hang_every_space_past_the_end() {
+        let at = layout("abcdefghij   k", 0, 14, 10);
+        assert_eq!(at.rows, ["abcdefghij   ", "k"]);
+        assert_eq!((at.cursor_row, at.cursor_column), (1, 1));
+    }
+
+    #[test]
+    fn input_rows_leave_the_start_of_the_first_row_to_the_prompt() {
+        let at = layout("abc defg", 5, 0, 10);
+        assert_eq!(at.rows, ["abc ", "defg"]);
+        assert_eq!((at.cursor_row, at.cursor_column), (0, 5));
+        // A word that does not fit after the prompt goes to the next row.
+        assert_eq!(layout("abcdefgh", 5, 8, 10).rows, ["", "abcdefgh"]);
+    }
+
+    #[test]
+    fn input_rows_split_a_word_longer_than_a_row() {
+        let at = layout("abcdefgh", 0, 4, 3);
+        assert_eq!(at.rows, ["abc", "def", "gh"]);
+        assert_eq!((at.cursor_row, at.cursor_column), (1, 1));
+    }
+
+    #[test]
+    fn input_rows_open_a_row_for_a_cursor_after_a_full_one() {
+        let at = layout("abc", 0, 3, 3);
+        assert_eq!(at.rows, ["abc", ""]);
+        assert_eq!((at.cursor_row, at.cursor_column), (1, 0));
+        // On the last character it stays on the row.
+        let at = layout("abc", 0, 2, 3);
+        assert_eq!((at.cursor_row, at.cursor_column), (0, 2));
+    }
+
+    #[test]
+    fn input_rows_count_columns_for_wide_characters() {
+        let at = layout("日本語", 0, 2, 4);
+        assert_eq!(at.rows, ["日本", "語"]);
+        assert_eq!((at.cursor_row, at.cursor_column), (1, 0));
+    }
+
+    #[test]
+    fn input_rows_of_an_empty_text_put_the_cursor_after_the_prompt() {
+        let at = layout("", 5, 0, 10);
+        assert_eq!(at.rows, [""]);
+        assert_eq!((at.cursor_row, at.cursor_column), (0, 5));
     }
 
     #[test]

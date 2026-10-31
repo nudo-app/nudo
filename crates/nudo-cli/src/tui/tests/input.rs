@@ -1,3 +1,5 @@
+use nudo_core::model::MAX_TITLE_CHARS;
+
 use super::*;
 
 #[test]
@@ -141,25 +143,273 @@ fn due_dates_and_delete_confirmation() {
     assert_eq!(f.app.mode, Mode::Normal);
 }
 
+/// The last `rows` lines of the screen.
+fn tail(screen: &str, rows: usize) -> Vec<&str> {
+    let lines: Vec<&str> = screen.lines().collect();
+    lines[lines.len() - rows..].to_vec()
+}
+
+/// Where the text cursor is drawn.
+fn cursor(app: &App, width: u16, height: u16) -> (u16, u16) {
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+    terminal.draw(|f| ui::draw(f, app)).unwrap();
+    let position = terminal.get_cursor_position().unwrap();
+    (position.x, position.y)
+}
+
 #[test]
-fn long_input_scrolls_sideways_with_the_cursor() {
+fn long_input_wraps_and_the_cursor_follows() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('a')));
-    type_text(&mut f.app, "abcdefghijklmnopqrstuvwxyz");
-    let footer = |app: &App| render(app, 30, 10).lines().last().unwrap().to_string();
-    // The end stays in view, with the hidden start marked.
-    assert_eq!(footer(&f.app), " New task: …jklmnopqrstuvwxyz");
-    // Moving left does not scroll until the cursor reaches the edge.
-    for _ in 0..10 {
-        f.app.handle_key(key(KeyCode::Left));
-    }
-    assert_eq!(footer(&f.app), " New task: …jklmnopqrstuvwxyz");
-    for _ in 0..10 {
-        f.app.handle_key(key(KeyCode::Left));
-    }
-    assert_eq!(footer(&f.app), " New task: …ghijklmnopqrstuvw…");
+    type_text(&mut f.app, "configure access to the api");
+    assert_eq!(
+        tail(&render(&f.app, 30, 10), 2),
+        [" New task (27/180): configure", " access to the api"]
+    );
+    assert_eq!(cursor(&f.app, 30, 10), (18, 9));
     f.app.handle_key(key(KeyCode::Home));
-    assert_eq!(footer(&f.app), " New task: abcdefghijklmnopqr…");
+    assert_eq!(cursor(&f.app, 30, 10), (20, 8));
+}
+
+#[test]
+fn the_list_gives_up_rows_to_a_long_input() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('a')));
+    type_text(&mut f.app, &"word ".repeat(30));
+    let screen = render(&f.app, 30, 12);
+    // The tallest footer for this screen: a third of it.
+    assert_eq!(footer_rows(&screen), 4, "{screen}");
+    assert!(screen.contains("late one"), "{screen}");
+}
+
+/// Rows of input at the bottom of the screen, once the text fills the footer.
+fn footer_rows(screen: &str) -> usize {
+    screen
+        .lines()
+        .rev()
+        .take_while(|l| l.contains("word"))
+        .count()
+}
+
+#[test]
+fn input_past_the_tallest_footer_scrolls_rows_with_the_cursor() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('a')));
+    let text: String = (0..40).map(|i| format!("w{i:02} ")).collect();
+    type_text(&mut f.app, text.trim_end());
+    // The end stays in view, with the hidden start marked.
+    let screen = render(&f.app, 24, 9);
+    assert!(tail(&screen, 3)[0].starts_with('…'), "{screen}");
+    assert!(screen.lines().last().unwrap().ends_with("w39"), "{screen}");
+    let (_, bottom) = cursor(&f.app, 24, 9);
+    assert_eq!(bottom, 8);
+    // Moving up does not scroll until the cursor reaches the top row.
+    let end = render(&f.app, 24, 9);
+    while cursor(&f.app, 24, 9).1 > 6 {
+        f.app.handle_key(key(KeyCode::Left));
+    }
+    assert_eq!(render(&f.app, 24, 9), end);
+    while render(&f.app, 24, 9) == end {
+        f.app.handle_key(key(KeyCode::Left));
+    }
+    assert_eq!(cursor(&f.app, 24, 9).1, 6);
+    f.app.handle_key(key(KeyCode::Home));
+    let screen = render(&f.app, 24, 9);
+    assert!(tail(&screen, 3)[0].starts_with(" New task"), "{screen}");
+    assert!(tail(&screen, 3)[2].starts_with('…'), "{screen}");
+    assert_eq!(cursor(&f.app, 24, 9), (21, 6));
+}
+
+#[test]
+fn delete_confirmation_wraps_the_whole_title() {
+    let mut f = fixture();
+    f.app.mode = Mode::ConfirmDelete {
+        id: f.late,
+        title: "Configure access to the API of X".into(),
+    };
+    assert_eq!(
+        tail(&render(&f.app, 30, 12), 3),
+        [
+            " Delete “Configure access to",
+            " the API of X” and its",
+            " subtasks? y/n",
+        ]
+    );
+}
+
+#[test]
+fn delete_confirmation_shortens_a_huge_title_but_not_the_keys() {
+    let mut f = fixture();
+    f.app.mode = Mode::ConfirmDelete {
+        id: f.late,
+        title: "very long title ".repeat(50),
+    };
+    let screen = render(&f.app, 30, 30);
+    let footer = tail(&screen, 5).join("\n");
+    assert!(footer.starts_with(" Delete “very"), "{screen}");
+    assert!(footer.contains('…'), "{screen}");
+    assert!(footer.ends_with("y/n"), "{screen}");
+
+    // Too narrow for anything else, the answer is what stays.
+    let screen = render(&f.app, 20, 5);
+    assert_eq!(screen.lines().last(), Some(" subtasks? y/n"), "{screen}");
+}
+
+#[test]
+fn long_status_wraps_and_is_cut_only_past_the_tallest_footer() {
+    let mut f = fixture();
+    f.app.set_status("could not reach the server at home", true);
+    assert_eq!(
+        tail(&render(&f.app, 20, 12), 2),
+        [" could not reach the", " server at home"]
+    );
+    f.app.set_status("failure ".repeat(40), true);
+    let screen = render(&f.app, 20, 12);
+    assert_eq!(tail(&screen, 4)[3], " failure failure…", "{screen}");
+
+    // On a full row, the `…` takes the last column.
+    f.app.set_status("abcdefgh ".repeat(40), true);
+    let screen = render(&f.app, 9, 12);
+    assert_eq!(tail(&screen, 4)[3], " abcdefg…", "{screen}");
+}
+
+fn input_text(app: &App) -> &str {
+    match &app.mode {
+        Mode::Input(input) => &input.text,
+        mode => panic!("not in an input: {mode:?}"),
+    }
+}
+
+#[test]
+fn title_inputs_count_as_you_type() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('a')));
+    assert!(render(&f.app, 60, 12).contains("New task (0/180):"));
+    type_text(&mut f.app, "añb");
+    assert!(render(&f.app, 60, 12).contains("New task (3/180): añb"));
+    f.app.handle_paste("cd");
+    assert!(render(&f.app, 60, 12).contains("New task (5/180): añbcd"));
+    f.app.handle_key(key(KeyCode::Esc));
+
+    select(&mut f.app, f.late);
+    f.app.handle_key(key(KeyCode::Char('e')));
+    assert!(render(&f.app, 60, 12).contains("Title (8/180): late one"));
+    f.app.handle_key(key(KeyCode::Esc));
+
+    // Other inputs have no limit to count against.
+    f.app.handle_key(key(KeyCode::Char('s')));
+    assert!(!render(&f.app, 60, 12).contains("/180"));
+}
+
+#[test]
+fn typing_stops_at_the_title_limit() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('a')));
+    let longest = "a".repeat(MAX_TITLE_CHARS);
+    type_text(&mut f.app, &longest);
+    type_text(&mut f.app, "b");
+    // Also with the cursor in the middle, and deleting makes room again.
+    f.app.handle_key(key(KeyCode::Home));
+    type_text(&mut f.app, "b");
+    assert_eq!(input_text(&f.app), longest);
+    f.app.handle_key(key(KeyCode::Delete));
+    type_text(&mut f.app, "b");
+    assert_eq!(input_text(&f.app).chars().next(), Some('b'));
+    assert!(matches!(
+        f.app.handle_key(key(KeyCode::Enter)),
+        Some(Command::Add { .. })
+    ));
+}
+
+#[test]
+fn a_paste_is_cut_to_the_title_limit() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('a')));
+    type_text(&mut f.app, "ab");
+    f.app.handle_key(key(KeyCode::Left));
+    f.app.handle_paste(&"ñ".repeat(MAX_TITLE_CHARS));
+    let expected = format!("a{}b", "ñ".repeat(MAX_TITLE_CHARS - 2));
+    assert_eq!(input_text(&f.app), expected);
+    // The cursor stays after what went in, before the `b`.
+    match &f.app.mode {
+        Mode::Input(input) => assert_eq!(input.cursor, MAX_TITLE_CHARS - 1),
+        mode => panic!("not in an input: {mode:?}"),
+    }
+}
+
+#[test]
+fn a_paste_joins_its_lines() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('a')));
+    f.app.handle_paste("first line\r\n\r\nsecond   line\n");
+    assert_eq!(input_text(&f.app), "first line second line");
+}
+
+#[test]
+fn a_paste_keeps_the_spaces_at_its_ends() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('a')));
+    type_text(&mut f.app, "foo bar");
+    for _ in 0..4 {
+        f.app.handle_key(key(KeyCode::Left));
+    }
+    f.app.handle_paste(" baz");
+    assert_eq!(input_text(&f.app), "foo baz bar");
+}
+
+#[test]
+fn a_paste_only_counts_in_an_input() {
+    let mut f = fixture();
+    let before = render(&f.app, 60, 12);
+    f.app.handle_paste("xD");
+    assert_eq!(f.app.mode, Mode::Normal);
+    assert_eq!(render(&f.app, 60, 12), before);
+}
+
+#[test]
+fn a_paste_into_the_search_filters() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('s')));
+    f.app.handle_paste("late");
+    assert_eq!(f.app.filter, "late");
+}
+
+#[test]
+fn a_paste_that_adds_nothing_keeps_the_selection_in_a_search() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('s')));
+    type_text(&mut f.app, "o");
+    let first = f.app.selected;
+    f.app.handle_key(key(KeyCode::Down));
+    let moved = f.app.selected;
+    assert_ne!(moved, first);
+    f.app.handle_paste("\n");
+    assert_eq!(f.app.selected, moved);
+}
+
+#[test]
+fn an_older_title_cannot_grow_and_must_get_under_the_limit() {
+    let mut f = fixture();
+    let old = "a".repeat(MAX_TITLE_CHARS + 20);
+    let mut tasks = f.app.tasks.clone();
+    tasks.iter_mut().find(|t| t.id == f.late).unwrap().title = old.clone();
+    set_tasks(&mut f.app, tasks);
+    select(&mut f.app, f.late);
+
+    // Unchanged, it is fine.
+    f.app.handle_key(key(KeyCode::Char('e')));
+    type_text(&mut f.app, "a");
+    assert_eq!(input_text(&f.app), old);
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Enter)),
+        Some(Command::SetTitle(f.late, old))
+    );
+
+    // Edited, it has to fit.
+    f.app.handle_key(key(KeyCode::Char('e')));
+    f.app.handle_key(key(KeyCode::Backspace));
+    assert_eq!(f.app.handle_key(key(KeyCode::Enter)), None);
+    assert!(render(&f.app, 200, 12).contains("Title (199/180):"));
 }
 
 #[test]

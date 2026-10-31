@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use chrono::{Days, Local, NaiveDate};
-use nudo_core::model::{ProjectKind, ProjectSummary, Task, TaskCount};
+use nudo_core::model::{MAX_TITLE_CHARS, ProjectKind, ProjectSummary, Task, TaskCount};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use uuid::Uuid;
 
@@ -123,6 +123,8 @@ pub enum InputKind {
 pub struct Input {
     pub kind: InputKind,
     pub text: String,
+    /// The text it opened with.
+    initial: String,
     /// Cursor position in characters.
     pub cursor: usize,
 }
@@ -132,6 +134,7 @@ impl Input {
         Input {
             kind,
             text: text.to_string(),
+            initial: text.to_string(),
             cursor: text.chars().count(),
         }
     }
@@ -146,6 +149,46 @@ impl Input {
             InputKind::Due(_) => "Due (today, friday, +3d, 2026-10-20; empty clears)",
             InputKind::Search => "Search",
         }
+    }
+
+    /// Characters typed so far, if this input is a title.
+    pub fn title_chars(&self) -> Option<usize> {
+        matches!(self.kind, InputKind::Add { .. } | InputKind::Title(_))
+            .then(|| self.text.chars().count())
+    }
+
+    /// Characters that can still be added: only titles have a limit.
+    fn room(&self) -> usize {
+        self.title_chars()
+            .map_or(usize::MAX, |chars| MAX_TITLE_CHARS.saturating_sub(chars))
+    }
+
+    /// Inserts pasted text at the cursor, on one line and cut to the room left. Runs
+    /// of whitespace become one space, which keeps a word pasted between two others
+    /// apart from them; only line breaks at the ends go, as copying a line adds them.
+    fn paste(&mut self, text: &str) {
+        let mut line = String::new();
+        for c in text.trim_matches(['\r', '\n']).chars() {
+            if !c.is_whitespace() {
+                line.push(c);
+            } else if !line.ends_with(' ') {
+                line.push(' ');
+            }
+        }
+        let pasted: String = line.chars().take(self.room()).collect();
+        let at = self.byte_at(self.cursor);
+        self.text.insert_str(at, &pasted);
+        self.cursor += pasted.chars().count();
+    }
+
+    /// Whether the server would reject this title for its length, which typing cannot
+    /// reach: only an older title edited down can still be over. The title it opened
+    /// with may predate the limit, so that one passes.
+    pub fn title_over_limit(&self) -> bool {
+        let text = self.text.trim();
+        self.title_chars().is_some()
+            && text.chars().count() > MAX_TITLE_CHARS
+            && text != self.initial
     }
 
     /// Byte offset of the cursor.
@@ -182,6 +225,7 @@ impl Input {
                 _ => {}
             },
             KeyCode::Char(_) if alt && !ctrl => {}
+            KeyCode::Char(_) if self.room() == 0 => {}
             KeyCode::Char(c) => {
                 let at = self.byte_at(self.cursor);
                 self.text.insert(at, c);
@@ -316,8 +360,8 @@ pub struct App {
     /// First visible row of the list, kept between frames so moving the selection
     /// does not scroll until it reaches an edge.
     pub list_offset: Cell<usize>,
-    /// First visible character of the footer input, kept between frames so the
-    /// text only scrolls sideways when the cursor reaches an edge.
+    /// First visible row of the footer input, kept between frames so the text only
+    /// scrolls when the cursor reaches an edge.
     pub input_offset: Cell<usize>,
     pub focus: Focus,
     detail: Option<Detail>,
@@ -915,12 +959,31 @@ impl App {
         }
     }
 
+    /// Pasted text only means something in an input.
+    pub fn handle_paste(&mut self, text: &str) {
+        let Mode::Input(input) = &mut self.mode else {
+            return;
+        };
+        let before = input.text.clone();
+        input.paste(text);
+        if input.kind == InputKind::Search && input.text != before {
+            let filter = input.text.clone();
+            self.set_filter(filter);
+            self.select_first_task();
+        }
+    }
+
     fn input_key(&mut self, mut input: Input, key: KeyEvent) -> Option<Command> {
         match key.code {
             KeyCode::Esc => {
                 if input.kind == InputKind::Search {
                     self.set_filter(String::new());
                 }
+                None
+            }
+            // Kept open, so that the text is not lost.
+            KeyCode::Enter if input.title_over_limit() => {
+                self.mode = Mode::Input(input);
                 None
             }
             KeyCode::Enter => {

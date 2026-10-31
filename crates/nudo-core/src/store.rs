@@ -7,8 +7,8 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use uuid::Uuid;
 
 use crate::model::{
-    DueFilter, InitOutcome, MIN_ID_FRAGMENT_LEN, NewTask, Project, ProjectKind, ProjectSummary,
-    StatusFilter, Task, TaskCount, TaskFilter, TaskPatch,
+    DueFilter, InitOutcome, MAX_TITLE_CHARS, MIN_ID_FRAGMENT_LEN, NewTask, Project, ProjectKind,
+    ProjectSummary, StatusFilter, Task, TaskCount, TaskFilter, TaskPatch,
 };
 use crate::project::ProjectIdentity;
 use crate::{Error, Result};
@@ -379,7 +379,8 @@ impl Store {
 
     pub fn update_task(&mut self, id: Uuid, patch: TaskPatch) -> Result<Task> {
         let mut task = self.live_task(id)?;
-        if let Some(title) = patch.title {
+        // A title longer than the limit may predate it, so only a new one is checked.
+        if let Some(title) = patch.title.filter(|title| title.trim() != task.title) {
             task.title = clean_title(&title)?.to_string();
         }
         if let Some(notes) = patch.notes_md {
@@ -579,11 +580,18 @@ fn task_from_row(r: &Row) -> rusqlite::Result<Task> {
     })
 }
 
-/// Trims a task title and rejects it if nothing is left.
+/// Trims a task title and rejects it if nothing is left or it is too long.
 fn clean_title(title: &str) -> Result<&str> {
     let title = title.trim();
     if title.is_empty() {
         return Err(Error::Invalid("a task needs a title".into()));
+    }
+    let chars = title.chars().count();
+    if chars > MAX_TITLE_CHARS {
+        return Err(Error::Invalid(format!(
+            "a task title can have at most {MAX_TITLE_CHARS} characters (this one has {chars}); \
+             put the details in the notes"
+        )));
     }
     Ok(title)
 }
@@ -651,4 +659,52 @@ fn uuid_at(r: &Row, idx: usize) -> rusqlite::Result<Uuid> {
 
 fn conversion_error(idx: usize, msg: String) -> rusqlite::Error {
     rusqlite::Error::FromSqlConversionFailure(idx, rusqlite::types::Type::Text, msg.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::*;
+
+    #[test]
+    fn a_title_from_before_the_limit_can_stay() {
+        let mut store = Store::open_in_memory().unwrap();
+        let identity = ProjectIdentity {
+            key: "forgejo/xleon/foo".into(),
+            name: "foo".into(),
+            kind: ProjectKind::Git,
+            root: PathBuf::from("/src/foo"),
+        };
+        let project = store.resolve_project(&identity, "laptop").unwrap();
+        let task = NewTask {
+            project_id: project.id,
+            title: "short".into(),
+            ..Default::default()
+        };
+        let id = store.add_task(task).unwrap().id;
+        let old = "a".repeat(MAX_TITLE_CHARS + 1);
+        store
+            .conn
+            .execute("UPDATE tasks SET title = ?1", [&old])
+            .unwrap();
+
+        let patch = TaskPatch {
+            title: Some(format!(" {old} ")),
+            notes_md: Some("notes".into()),
+            ..Default::default()
+        };
+        let task = store.update_task(id, patch).unwrap();
+        assert_eq!(task.title, old);
+        assert_eq!(task.notes_md, "notes");
+
+        let longer = TaskPatch {
+            title: Some(format!("{old}a")),
+            ..Default::default()
+        };
+        assert!(matches!(
+            store.update_task(id, longer),
+            Err(Error::Invalid(_))
+        ));
+    }
 }

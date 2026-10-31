@@ -18,7 +18,8 @@ use nudo_core::model::{NewTask, Project, ProjectSummary, Task, TaskCount, TaskPa
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::cursor::MoveTo;
 use ratatui::crossterm::event::{
-    self, DisableMouseCapture, EnableMouseCapture, Event, KeyEventKind,
+    self, DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture,
+    Event, KeyEventKind,
 };
 use ratatui::crossterm::execute;
 use ratatui::crossterm::terminal::{
@@ -57,9 +58,27 @@ pub fn run(client: &Client, config: &Config, home_project: Option<Uuid>, all: bo
 
     let mut terminal = ratatui::try_init()
         .map_err(|e| Error::Terminal(format!("cannot start the terminal UI: {e}")))?;
+    let _paste = BracketedPaste::enable();
     let result = event_loop(&mut terminal, client, &mut app, &events);
     ratatui::restore();
     result
+}
+
+/// Pasted text as one event, so that its line breaks do not act as Enter and what
+/// follows them as keys. Off again when dropped, like the mouse below.
+struct BracketedPaste;
+
+impl BracketedPaste {
+    fn enable() -> Self {
+        let _ = execute!(std::io::stdout(), EnableBracketedPaste);
+        BracketedPaste
+    }
+}
+
+impl Drop for BracketedPaste {
+    fn drop(&mut self) {
+        let _ = execute!(std::io::stdout(), DisableBracketedPaste);
+    }
 }
 
 /// Mouse reporting, off again when dropped so that no exit leaves it on in the shell.
@@ -146,6 +165,9 @@ fn event_loop(
             let event = event::read().map_err(|e| Error::Terminal(e.to_string()))?;
             // Any other event, a resize included, may change the screen.
             redraw |= !matches!(event, Event::Mouse(_));
+            if let Event::Paste(text) = &event {
+                app.handle_paste(text);
+            }
             if let Event::Key(key) = event
                 && key.kind == KeyEventKind::Press
                 && let Some(command) = app.handle_key(key)
@@ -355,6 +377,7 @@ fn edit_notes(
     let _ = disable_raw_mode();
     let _ = execute!(
         std::io::stdout(),
+        DisableBracketedPaste,
         LeaveAlternateScreen,
         Clear(ClearType::All),
         MoveTo(0, 0)
@@ -367,7 +390,11 @@ fn edit_notes(
     );
     let status = Process::new(program).args(words).arg(&path).status();
     let _ = enable_raw_mode();
-    let _ = execute!(std::io::stdout(), EnterAlternateScreen);
+    let _ = execute!(
+        std::io::stdout(),
+        EnterAlternateScreen,
+        EnableBracketedPaste
+    );
     // Make the next frame redraw everything. `resize` clears the screen without asking
     // the terminal for the cursor position, which `clear` does and some terminals do not
     // answer. Best effort: a failed redraw must not lose the notes.
