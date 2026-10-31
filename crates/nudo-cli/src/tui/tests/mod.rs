@@ -212,6 +212,7 @@ fn fixture_with_recent_work() -> Fixture {
 
 mod completed;
 mod detail;
+mod focus;
 mod input;
 mod keys;
 mod layout;

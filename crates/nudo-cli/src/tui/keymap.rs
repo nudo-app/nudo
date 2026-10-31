@@ -8,7 +8,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Action {
     Quit,
-    /// Closes the open task, or clears the search.
+    /// Closes the open task, clears the search or leaves the sidebar.
     Back,
     MoveDown,
     MoveUp,
@@ -16,9 +16,9 @@ pub enum Action {
     PageUp,
     Top,
     Bottom,
-    /// Only in the open task: opens the previous or next task in the list.
-    PrevTask,
-    NextTask,
+    /// Moves the focus to the panel on the left or right.
+    FocusLeft,
+    FocusRight,
     NextView,
     PrevView,
     ViewToday,
@@ -26,11 +26,11 @@ pub enum Action {
     ViewAll,
     ViewInbox,
     ViewHome,
-    /// Opens or closes the task, or folds the section.
+    /// Opens or closes the task, folds the section, or leaves the sidebar.
     Open,
     ToggleDone,
+    /// Adds a task, or a subtask when the open task has the focus.
     Add,
-    AddSubtask,
     EditTitle,
     EditDue,
     EditNotes,
@@ -50,6 +50,7 @@ pub struct Binding {
     /// Keys and label in the footer, for the actions that have a hint there.
     pub hint: Option<(&'static str, &'static str)>,
     /// With a subtask highlighted in the open task, the action targets that subtask.
+    /// These are the keys for a task, which do nothing in the sidebar.
     pub on_subtask: bool,
 }
 
@@ -92,10 +93,10 @@ pub const BINDINGS: &[Binding] = &[
     bind(&[Char('k'), Up], MoveUp),
     bind(&[KeyCode::PageDown], PageDown),
     bind(&[KeyCode::PageUp], PageUp),
-    bind(&[Left], PrevTask)
-        .help("← →", "open task: previous / next")
-        .hint("← →", "prev/next"),
-    bind(&[Right], NextTask),
+    bind(&[Char('h'), Left], FocusLeft)
+        .help("h l ← →", "focus: sidebar, tasks, open task")
+        .hint("←", "tasks"),
+    bind(&[Char('l'), Right], FocusRight).hint("→", "tasks"),
     bind(&[Char('g'), Home], Top).help("g G", "top / bottom"),
     bind(&[Char('G'), End], Bottom),
     bind(&[Tab], NextView)
@@ -115,9 +116,8 @@ pub const BINDINGS: &[Binding] = &[
         .hint("x", "done")
         .on_subtask(),
     bind(&[Char('a')], Add)
-        .help("a  A", "add task / subtask")
+        .help("a", "add task (open task: subtask)")
         .hint("a", "add"),
-    bind(&[Char('A')], AddSubtask).on_subtask(),
     bind(&[Char('e')], EditTitle)
         .help("e", "edit title")
         .hint("e", "edit")
@@ -205,8 +205,8 @@ mod tests {
             PageUp,
             Top,
             Bottom,
-            PrevTask,
-            NextTask,
+            FocusLeft,
+            FocusRight,
             NextView,
             PrevView,
             ViewToday,
@@ -217,7 +217,6 @@ mod tests {
             Open,
             ToggleDone,
             Add,
-            AddSubtask,
             EditTitle,
             EditDue,
             EditNotes,
@@ -230,11 +229,10 @@ mod tests {
         ];
         for action in &all {
             match action {
-                Quit | Back | MoveDown | MoveUp | PageDown | PageUp | Top | Bottom | PrevTask
-                | NextTask | NextView | PrevView | ViewToday | ViewUpcoming | ViewAll
-                | ViewInbox | ViewHome | Open | ToggleDone | Add | AddSubtask | EditTitle
-                | EditDue | EditNotes | Delete | CycleDone | Search | Reload | ToggleSidebar
-                | Help => {}
+                Quit | Back | MoveDown | MoveUp | PageDown | PageUp | Top | Bottom | FocusLeft
+                | FocusRight | NextView | PrevView | ViewToday | ViewUpcoming | ViewAll
+                | ViewInbox | ViewHome | Open | ToggleDone | Add | EditTitle | EditDue
+                | EditNotes | Delete | CycleDone | Search | Reload | ToggleSidebar | Help => {}
             }
         }
         all
@@ -256,7 +254,7 @@ mod tests {
 
     #[test]
     fn every_footer_hint_has_a_label() {
-        for action in HINTS.iter().chain([&Help, &Open, &PrevTask]) {
+        for action in HINTS.iter().chain([&Help, &Open, &FocusLeft, &FocusRight]) {
             assert!(action.hint().is_some(), "{action:?}");
         }
     }
@@ -272,6 +270,6 @@ mod tests {
                 key => panic!("{key:?}"),
             })
             .collect();
-        assert_eq!(keys, HashSet::from(['x', ' ', 'e', 'd', 'n', 'D', 'A']));
+        assert_eq!(keys, HashSet::from(['x', ' ', 'e', 'd', 'n', 'D']));
     }
 }

@@ -17,7 +17,9 @@ use chrono::Local;
 use nudo_core::model::{NewTask, Project, ProjectSummary, Task, TaskCount, TaskPatch};
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::cursor::MoveTo;
-use ratatui::crossterm::event::{self, Event, KeyEventKind};
+use ratatui::crossterm::event::{
+    self, DisableMouseCapture, EnableMouseCapture, Event, KeyEventKind,
+};
 use ratatui::crossterm::execute;
 use ratatui::crossterm::terminal::{
     Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
@@ -28,7 +30,7 @@ use uuid::Uuid;
 use crate::client::Client;
 use crate::config::Config;
 use crate::error::{Error, Result};
-use app::{App, Command, Done, Live, View};
+use app::{App, Command, Done, Focus, Live, View};
 use live::LiveEvent;
 
 /// Pause between reloads triggered by live events, so bursts reload once.
@@ -60,6 +62,31 @@ pub fn run(client: &Client, config: &Config, home_project: Option<Uuid>, all: bo
     result
 }
 
+/// Mouse reporting, off again when dropped so that no exit leaves it on in the shell.
+#[derive(Default)]
+struct MouseCapture {
+    on: bool,
+}
+
+impl MouseCapture {
+    fn set(&mut self, on: bool) {
+        if on != self.on {
+            self.on = on;
+            let _ = if on {
+                execute!(std::io::stdout(), EnableMouseCapture)
+            } else {
+                execute!(std::io::stdout(), DisableMouseCapture)
+            };
+        }
+    }
+}
+
+impl Drop for MouseCapture {
+    fn drop(&mut self) {
+        self.set(false);
+    }
+}
+
 fn event_loop(
     terminal: &mut DefaultTerminal,
     client: &Client,
@@ -72,6 +99,7 @@ fn event_loop(
     let mut redraw = true;
     // Saved as soon as it changes, so it survives the UI being killed.
     let mut sidebar = app.sidebar;
+    let mut mouse = MouseCapture::default();
     while !app.quit {
         if app.sidebar != sidebar {
             sidebar = app.sidebar;
@@ -81,11 +109,16 @@ fn event_loop(
             .size()
             .map_err(|e| Error::Terminal(e.to_string()))?
             .width;
+        app.sidebar_fits = width >= ui::SIDEBAR_MIN_WIDTH;
         redraw |= app.tick(
             Instant::now(),
             Local::now().date_naive(),
-            app.sidebar && width >= ui::SIDEBAR_MIN_WIDTH,
+            app.sidebar && app.sidebar_fits,
         );
+        // Terminals turn the wheel into arrow keys, which would change the view in the
+        // sidebar. Captured, it arrives as mouse events, which nothing reads; elsewhere
+        // it stays off, so the wheel moves the list and text can be selected.
+        mouse.set(app.focus == Focus::Sidebar);
         if redraw {
             redraw = false;
             terminal
@@ -102,21 +135,32 @@ fn event_loop(
             Duration::from_millis(200)
         };
         let mut batch = None;
+        // One reload for the whole batch: a held key going through the views asks for many.
+        let mut reload = false;
         while !app.quit
             && batch.is_none_or(|start: Instant| start.elapsed() < FRAME_BUDGET)
             && event::poll(wait).map_err(|e| Error::Terminal(e.to_string()))?
         {
             wait = Duration::ZERO;
             batch.get_or_insert_with(Instant::now);
-            // Any event, a resize included, may change the screen.
-            redraw = true;
-            if let Event::Key(key) = event::read().map_err(|e| Error::Terminal(e.to_string()))?
+            let event = event::read().map_err(|e| Error::Terminal(e.to_string()))?;
+            // Any other event, a resize included, may change the screen.
+            redraw |= !matches!(event, Event::Mouse(_));
+            if let Event::Key(key) = event
                 && key.kind == KeyEventKind::Press
                 && let Some(command) = app.handle_key(key)
             {
-                execute(terminal, client, app, command);
-                last_reload = Instant::now();
+                if command == Command::Reload {
+                    reload = true;
+                } else {
+                    execute(terminal, client, app, command);
+                    last_reload = Instant::now();
+                }
             }
+        }
+        if reload {
+            execute(terminal, client, app, Command::Reload);
+            last_reload = Instant::now();
         }
 
         while let Ok(event) = events.try_recv() {
@@ -240,7 +284,7 @@ fn execute(terminal: &mut DefaultTerminal, client: &Client, app: &mut App, comma
             match load(client, app) {
                 Ok(()) => {
                     if let Some(id) = select {
-                        app.select_task(id);
+                        app.select_added(id);
                     }
                 }
                 Err(e) => app.set_status(e.to_string(), true),

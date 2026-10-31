@@ -16,9 +16,10 @@ fn adding_a_task_and_a_subtask() {
     );
     assert_eq!(f.app.mode, Mode::Normal);
 
-    // On a subtask, A adds to its parent (one level only).
+    // In an open subtask, a adds to its parent (one level only).
     select(&mut f.app, f.child);
-    f.app.handle_key(key(KeyCode::Char('A')));
+    f.app.handle_key(key(KeyCode::Enter));
+    f.app.handle_key(key(KeyCode::Char('a')));
     type_text(&mut f.app, "x");
     match f.app.handle_key(key(KeyCode::Enter)) {
         Some(Command::Add { parent, .. }) => assert_eq!(parent, Some(f.today)),

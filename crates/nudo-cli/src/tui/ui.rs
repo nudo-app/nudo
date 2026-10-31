@@ -6,13 +6,15 @@ use std::time::{Duration, Instant};
 use chrono::{Days, Local, NaiveDate};
 use nudo_core::model::Task;
 use ratatui::Frame;
-use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::layout::{Constraint, Layout, Margin, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span, Text};
-use ratatui::widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap};
+use ratatui::widgets::{
+    Block, BorderType, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap,
+};
 use unicode_width::UnicodeWidthStr;
 
-use super::app::{App, Done, Live, Mode, Row, SectionKey, Status, View};
+use super::app::{App, Done, Focus, Live, Mode, Row, SectionKey, Status, View};
 use super::keymap::{self, Action};
 use super::markdown;
 use super::text::{char_width, truncate, wrap};
@@ -20,7 +22,7 @@ use super::theme::{self, ACCENT, DIM};
 
 /// Below this width the sidebar is hidden.
 pub const SIDEBAR_MIN_WIDTH: u16 = 60;
-const SIDEBAR_WIDTH: u16 = 24;
+const SIDEBAR_WIDTH: u16 = 25;
 const DETAIL_SIDE_MIN_WIDTH: u16 = 80;
 /// Columns left for typing below which an input prompt is shortened.
 const INPUT_MIN_WIDTH: usize = 20;
@@ -58,7 +60,8 @@ pub fn draw(frame: &mut Frame, app: &App) {
 
     frame.render_widget(Paragraph::new(header_lines), header);
 
-    let main = if app.sidebar && body.width >= SIDEBAR_MIN_WIDTH {
+    let sidebar = app.sidebar && body.width >= SIDEBAR_MIN_WIDTH;
+    let main = if sidebar {
         let [side, main] =
             Layout::horizontal([Constraint::Length(SIDEBAR_WIDTH), Constraint::Min(1)]).areas(body);
         draw_sidebar(frame, app, side);
@@ -66,22 +69,28 @@ pub fn draw(frame: &mut Frame, app: &App) {
     } else {
         body
     };
-    // A blank line between the header and the list, like the one above the views.
-    let [_, main] = Layout::vertical([Constraint::Length(1), Constraint::Min(1)]).areas(main);
-
-    if app.detail_open() {
-        // Side by side when both fit; otherwise the detail takes the whole width.
-        if main.width >= DETAIL_SIDE_MIN_WIDTH {
-            let [list, detail] =
-                Layout::horizontal([Constraint::Percentage(55), Constraint::Percentage(45)])
-                    .areas(main);
-            draw_list(frame, app, list);
-            draw_detail(frame, app, detail, true);
-        } else {
-            draw_detail(frame, app, main, false);
-        }
+    let beside = app.detail_open() && main.width >= DETAIL_SIDE_MIN_WIDTH;
+    // Frames tell panels apart, and a lone panel keeps their two columns.
+    let framed = sidebar || beside;
+    let main = if framed {
+        main
     } else {
-        draw_list(frame, app, main);
+        // A blank line between the header and the list, like the one above the views.
+        let [_, main] = Layout::vertical([Constraint::Length(1), Constraint::Min(1)]).areas(main);
+        main
+    };
+
+    if beside {
+        let [list, detail] =
+            Layout::horizontal([Constraint::Percentage(55), Constraint::Percentage(45)])
+                .areas(main);
+        draw_list(frame, app, list, framed);
+        draw_detail(frame, app, detail, framed);
+    } else if app.detail_open() && app.focus == Focus::Detail {
+        // Without room for both, the detail takes the whole width while it has the focus.
+        draw_detail(frame, app, main, framed);
+    } else {
+        draw_list(frame, app, main, framed);
     }
 
     draw_footer(frame, app, footer);
@@ -132,11 +141,25 @@ fn header_lines(app: &App, width: u16) -> Vec<Line<'static>> {
     }
 }
 
-fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect) {
-    let block = Block::new().borders(Borders::RIGHT).border_style(DIM);
+/// Draws a panel's frame and returns the area inside it. Every panel keeps its frame,
+/// dim without the focus, so that moving the focus does not rewrap the text.
+fn panel(frame: &mut Frame, area: Rect, focused: bool) -> Rect {
+    let style = if focused {
+        Style::new().fg(ACCENT)
+    } else {
+        DIM
+    };
+    let block = Block::new()
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(style);
     let inner = block.inner(area);
     frame.render_widget(block, area);
+    inner
+}
 
+fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect) {
+    let inner = panel(frame, area, app.focus == Focus::Sidebar);
     let width = inner.width as usize;
     let views = app.views();
     // A blank line above the views; the logo and another blank above that when the
@@ -245,7 +268,12 @@ fn logo_lines(app: &App) -> Vec<Line<'static>> {
         .collect()
 }
 
-fn draw_list(frame: &mut Frame, app: &App, area: Rect) {
+fn draw_list(frame: &mut Frame, app: &App, area: Rect, framed: bool) {
+    let area = if framed {
+        panel(frame, area, app.focus == Focus::List)
+    } else {
+        area
+    };
     let rows = app.rows();
     if rows.is_empty() {
         let message = if app.filter.is_empty() {
@@ -546,15 +574,16 @@ fn due_label(due: NaiveDate, today: NaiveDate) -> (String, Style) {
     }
 }
 
-/// The open task. Beside the list it is set apart by a border; alone, it needs none.
-fn draw_detail(frame: &mut Frame, app: &App, area: Rect, beside: bool) {
-    let Some(task) = app.selected_task() else {
+/// The open task. Beside another panel it has a frame; alone, it needs none.
+fn draw_detail(frame: &mut Frame, app: &App, area: Rect, framed: bool) {
+    let Some(task) = app.open_task() else {
         return;
     };
-    let borders = if beside { Borders::LEFT } else { Borders::NONE };
-    let block = Block::new().borders(borders).border_style(DIM);
-    let inner = block.inner(area).inner(ratatui::layout::Margin::new(1, 1));
-    frame.render_widget(block, area);
+    let inner = if framed {
+        panel(frame, area, app.focus == Focus::Detail).inner(Margin::new(1, 0))
+    } else {
+        area.inner(Margin::new(1, 1))
+    };
     let width = inner.width as usize;
     let rule = || Line::styled("─".repeat(width), DIM);
 
@@ -762,7 +791,7 @@ fn draw_footer(frame: &mut Frame, app: &App, area: Rect) {
             Some(Status {
                 text, error: false, ..
             }) => Line::styled(format!(" {text}"), Style::new().fg(Color::Green)),
-            None => hints(area.width, app.detail_open()),
+            None => hints(area.width, app.focus),
         },
     };
     frame.render_widget(Paragraph::new(line), area);
@@ -770,12 +799,20 @@ fn draw_footer(frame: &mut Frame, app: &App, area: Rect) {
 
 /// Key hints that fit the footer, with `? help` always on the right: the help lists
 /// every key, so it is the one hint that must not be dropped.
-fn hints(width: u16, detail: bool) -> Line<'static> {
+fn hints(width: u16, focus: Focus) -> Line<'static> {
     let mut actions = keymap::HINTS.to_vec();
-    if detail {
-        // First, so a narrow footer still says how to get back to the list.
-        actions.retain(|a| *a != Action::Open);
-        actions.splice(0..0, [Action::Open, Action::PrevTask]);
+    let detail = focus == Focus::Detail;
+    // First, so a narrow footer still says how to get back to the list.
+    match focus {
+        Focus::List => {}
+        Focus::Detail => {
+            actions.retain(|a| *a != Action::Open);
+            actions.splice(0..0, [Action::Open, Action::FocusLeft]);
+        }
+        Focus::Sidebar => {
+            actions.retain(|a| !a.on_subtask() && *a != Action::Open);
+            actions.insert(0, Action::FocusRight);
+        }
     }
     let all = actions.into_iter().filter_map(|action| {
         let (key, what) = action.hint()?;

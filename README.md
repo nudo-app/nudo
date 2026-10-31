@@ -165,16 +165,18 @@ Run `nudo` with no arguments in a terminal (or `nudo tui`). It opens on the proj
 
 ```
  nudo ▸ nudo                                              ● live  host:7878
-  Today              3 │ ▾ Overdue  1
-  Upcoming           2 │   ○ Fix something old                       15 Oct
-  All                6 │ ▾ Today  2
-  Inbox                │   ○ Write the Dockerfile                    today
-────────────────────── │   ○ Review the PR                           today
-▸ nudo               5 │       ○ check the changelog
+╭───────────────────────╮╭─────────────────────────────────────────────────╮
+│  Today              3 ││ ▾ Overdue  1                                    │
+│  Upcoming           2 ││   ○ Fix something old                    15 Oct │
+│  All                6 ││ ▾ Today  2                                      │
+│  Inbox                ││   ○ Write the Dockerfile                  today │
+│────────────────────── ││   ○ Review the PR                         today │
+│▸ nudo               5 ││       ○ check the changelog                     │
+╰───────────────────────╯╰─────────────────────────────────────────────────╯
  a add  x done  d due  e edit  n notes  ⏎ open  tab view  s search  ? help
 ```
 
-Below 60 columns the sidebar hides, so it fits a side panel in tmux or herdr next to your agent. Keys: `j`/`k` move, `x` done, `a`/`A` add a task or subtask, `e` title, `d` due date, `n` notes in `$EDITOR`, `⏎` details (there, `↑`/`↓` go through the subtasks, which the same keys then act on, and `←`/`→` open the previous or next task), `D` delete, `c` cycle completed tasks (today's and yesterday's by default → all → none → today's), `s` or `/` search, `tab` or `1`–`4` switch views, `?` help, `q` quit. Piped or with `--json`, plain `nudo` lists tasks instead.
+Below 60 columns the sidebar hides, so it fits a side panel in tmux or herdr next to your agent. A panel beside another has a frame, in color on the one the keys act on: `←`/`→` (or `h`/`l`) move between the sidebar, the list and the open task, and `←` shows the sidebar if `b` hid it. In the sidebar, `↑`/`↓` change the view; the mouse wheel does nothing there. Keys: `j`/`k` move, `x` done, `a` add a task, or a subtask from the open task, `e` title, `d` due date, `n` notes in `$EDITOR`, `⏎` or `→` details (there, `↑`/`↓` go through the subtasks, which the same keys then act on; back in the list, the open task follows the selection, and `esc` closes it), `D` delete, `c` cycle completed tasks (today's and yesterday's by default → all → none → today's), `s` or `/` search, `tab` or `1`–`4` switch views, `?` help, `q` quit. Piped or with `--json`, plain `nudo` lists tasks instead.
 
 ## AI agents
 

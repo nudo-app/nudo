@@ -244,15 +244,31 @@ impl Status {
     }
 }
 
-/// What the keys act on: the list, or the open task.
+/// The panel the keys act on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Focus {
+    Sidebar,
     List,
-    /// `scroll` is the first visible line of the open task, capped by drawing at the
-    /// last screenful; `subtask` is the highlighted one, which keys act on instead.
-    Detail {
-        scroll: Cell<usize>,
-        subtask: Option<Uuid>,
-    },
+    Detail,
+}
+
+/// The open task. It outlives the focus: moving to the list leaves it on screen.
+pub struct Detail {
+    task: Uuid,
+    /// First visible line, capped by drawing at the last screenful.
+    scroll: Cell<usize>,
+    /// The highlighted subtask, which keys act on instead of the task.
+    subtask: Option<Uuid>,
+}
+
+impl Detail {
+    fn new(task: Uuid) -> Self {
+        Detail {
+            task,
+            scroll: Cell::new(0),
+            subtask: None,
+        }
+    }
 }
 
 /// Work for the server, produced by key handling.
@@ -304,8 +320,11 @@ pub struct App {
     /// text only scrolls sideways when the cursor reaches an edge.
     pub input_offset: Cell<usize>,
     pub focus: Focus,
+    detail: Option<Detail>,
     /// Show the sidebar when the terminal is wide enough for it.
     pub sidebar: bool,
+    /// Whether the terminal is wide enough for the sidebar.
+    pub sidebar_fits: bool,
     /// Since when the sidebar logo is being drawn, stroke by stroke.
     pub logo_since: Option<Instant>,
     /// Whether the sidebar was on screen at the last tick: the logo draws itself
@@ -340,7 +359,9 @@ impl App {
             list_offset: Cell::new(0),
             input_offset: Cell::new(0),
             focus: Focus::List,
+            detail: None,
             sidebar: true,
+            sidebar_fits: true,
             logo_since: None,
             sidebar_shown: false,
             animating: false,
@@ -388,6 +409,11 @@ impl App {
             self.logo_since = Some(now);
         }
         self.sidebar_shown = sidebar_visible;
+        // The window got too narrow for the sidebar under the focus.
+        if !sidebar_visible && self.focus == Focus::Sidebar {
+            self.focus = Focus::List;
+            redraw = true;
+        }
         // One more frame after the last one leaves the logo at rest.
         let was_animating = self.animating;
         self.animating = ui::logo_animating_at(self, now);
@@ -429,6 +455,7 @@ impl App {
             (None, None) => self.select_first_task(),
             (None, Some(_)) => self.selected = self.selected.min(self.rows.len().saturating_sub(1)),
         }
+        self.sync_detail();
     }
 
     /// Puts the selection on the first task rather than on a section header, so the
@@ -468,45 +495,79 @@ impl App {
         subtasks
     }
 
-    /// A task is open and the selection is on it.
+    /// The task shown in the detail panel.
+    pub fn open_task(&self) -> Option<&Task> {
+        self.task(self.detail.as_ref()?.task)
+    }
+
     pub fn detail_open(&self) -> bool {
-        matches!(self.focus, Focus::Detail { .. }) && self.selected_task().is_some()
+        self.open_task().is_some()
     }
 
     /// First visible line of the open task.
     pub fn detail_scroll(&self) -> Option<&Cell<usize>> {
-        match &self.focus {
-            Focus::Detail { scroll, .. } => Some(scroll),
-            Focus::List => None,
-        }
+        self.detail.as_ref().map(|d| &d.scroll)
     }
 
     /// The highlighted subtask, if it still belongs to the open task.
     pub fn detail_subtask(&self) -> Option<&Task> {
-        let Focus::Detail { subtask, .. } = &self.focus else {
-            return None;
-        };
-        let open = self.selected_task()?.id;
-        subtask
+        let detail = self.detail.as_ref()?;
+        detail
+            .subtask
             .and_then(|id| self.task(id))
-            .filter(|t| t.parent_id == Some(open))
+            .filter(|t| t.parent_id == Some(detail.task))
     }
 
     /// Opens the selected task from its top, with no subtask highlighted.
     fn open_detail(&mut self) {
-        self.focus = Focus::Detail {
-            scroll: Cell::new(0),
-            subtask: None,
-        };
+        self.detail = self.selected_task().map(|t| Detail::new(t.id));
+    }
+
+    /// Moves to the open task, opening the selected one if there is none.
+    fn focus_detail(&mut self) {
+        if self.detail.is_none() {
+            self.open_detail();
+        }
+        if self.detail.is_some() {
+            self.focus = Focus::Detail;
+        }
     }
 
     fn close_detail(&mut self) {
-        self.focus = Focus::List;
+        self.detail = None;
+        if self.focus == Focus::Detail {
+            self.focus = Focus::List;
+        }
     }
 
     fn highlight_subtask(&mut self, id: Option<Uuid>) {
-        if let Focus::Detail { subtask, .. } = &mut self.focus {
-            *subtask = id;
+        if let Some(detail) = &mut self.detail {
+            detail.subtask = id;
+        }
+    }
+
+    /// Keeps the detail on the selected task. On a section header there is no selected
+    /// task, so it stays on the last one rather than reflowing the list at every header;
+    /// it closes when that task is gone too.
+    fn sync_detail(&mut self) {
+        let Some(open) = self.detail.as_ref().map(|d| d.task) else {
+            return;
+        };
+        match self.selected_task().map(|t| t.id) {
+            Some(id) if id != open => self.detail = Some(Detail::new(id)),
+            None if self.task(open).is_none() => self.close_detail(),
+            _ => {}
+        }
+    }
+
+    /// Shows a task just added: under the open task when the keys are there, otherwise
+    /// in the list.
+    pub fn select_added(&mut self, id: Uuid) {
+        if self.focus == Focus::Detail {
+            self.highlight_subtask(Some(id));
+        } else {
+            self.select_task(id);
+            self.sync_detail();
         }
     }
 
@@ -783,6 +844,15 @@ impl App {
         self.set_view(views[next])
     }
 
+    /// Moves through the views like a list, stopping at both ends.
+    fn step_view(&mut self, step: isize) -> bool {
+        let views = self.views();
+        let current = views.iter().position(|v| *v == self.view).unwrap_or(0) as isize;
+        let last = views.len() as isize - 1;
+        let next = (current + step).clamp(0, last.max(0)) as usize;
+        views.get(next).is_some_and(|view| self.set_view(*view))
+    }
+
     /// Shows a view from its first task. Returns whether it is another view.
     fn set_view(&mut self, view: View) -> bool {
         let changed = self.view != view;
@@ -820,6 +890,12 @@ impl App {
     }
 
     pub fn handle_key(&mut self, key: KeyEvent) -> Option<Command> {
+        let command = self.dispatch_key(key);
+        self.sync_detail();
+        command
+    }
+
+    fn dispatch_key(&mut self, key: KeyEvent) -> Option<Command> {
         if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
             self.quit = true;
             return None;
@@ -933,65 +1009,84 @@ impl App {
         };
         let len = self.rows.len();
 
-        // With a task open, the arrows go through its subtasks, then scroll it (a mouse
-        // wheel arrives as arrow keys); left and right open the previous or next task.
-        if let Focus::Detail { scroll, subtask } = &self.focus
-            && let Some(open) = &task
-        {
-            let (line, cursor) = (scroll.get(), *subtask);
-            let subtasks: Vec<Uuid> = self.subtasks(open.id).iter().map(|t| t.id).collect();
-            let at = cursor.and_then(|c| subtasks.iter().position(|s| *s == c));
-            match action {
-                Action::MoveDown => match at {
-                    None if !subtasks.is_empty() => self.highlight_subtask(Some(subtasks[0])),
-                    Some(i) if i + 1 < subtasks.len() => {
-                        self.highlight_subtask(Some(subtasks[i + 1]))
-                    }
-                    _ => scroll.set(line.saturating_add(1)),
-                },
-                Action::MoveUp => match at {
-                    _ if line > 0 => scroll.set(line - 1),
-                    Some(0) => self.highlight_subtask(None),
-                    Some(i) => self.highlight_subtask(Some(subtasks[i - 1])),
-                    None => {}
-                },
-                Action::PageDown => scroll.set(line.saturating_add(10)),
-                Action::PageUp => scroll.set(line.saturating_sub(10)),
-                Action::Top => self.open_detail(),
-                Action::Bottom => scroll.set(usize::MAX / 2),
-                Action::PrevTask => self.open_next_task(-1),
-                Action::NextTask => self.open_next_task(1),
-                _ => return self.detail_key(action, row, task, len),
-            }
-            return None;
-        }
-        self.list_key(action, row, task, len)
-    }
-
-    /// Opens the task before or after the open one in the list, if there is one.
-    fn open_next_task(&mut self, step: isize) {
-        let mut i = self.selected as isize + step;
-        while let Some(row) = usize::try_from(i).ok().and_then(|i| self.rows.get(i)) {
-            if matches!(row, Row::Task { .. }) {
-                self.selected = i as usize;
-                self.open_detail();
-                return;
-            }
-            i += step;
+        match self.focus {
+            Focus::Sidebar => self.sidebar_key(action, row, task, len),
+            Focus::Detail => match self.open_task().cloned() {
+                Some(open) => self.open_task_key(action, open, len),
+                None => self.list_key(action, row, task, len),
+            },
+            Focus::List => self.list_key(action, row, task, len),
         }
     }
 
-    /// A key in the open task: with a subtask highlighted, it acts on the subtask, and
-    /// ⏎ opens it.
-    fn detail_key(
+    /// A key in the sidebar: the arrows go through the views. Keys for a task do nothing,
+    /// as the selected one is not what the user is looking at here.
+    fn sidebar_key(
         &mut self,
         action: Action,
         row: Option<Row>,
         task: Option<Task>,
         len: usize,
     ) -> Option<Command> {
+        match action {
+            Action::MoveDown | Action::MoveUp => {
+                let step = if action == Action::MoveDown { 1 } else { -1 };
+                let changed = self.step_view(step);
+                self.view_changed(changed)
+            }
+            Action::FocusRight | Action::Open | Action::Back => {
+                self.focus = Focus::List;
+                None
+            }
+            Action::FocusLeft
+            | Action::PageDown
+            | Action::PageUp
+            | Action::Top
+            | Action::Bottom => None,
+            _ if action.on_subtask() => None,
+            _ => self.list_key(action, row, task, len),
+        }
+    }
+
+    /// A key in the open task: the arrows go through its subtasks, then scroll it (a
+    /// mouse wheel arrives as arrow keys).
+    fn open_task_key(&mut self, action: Action, open: Task, len: usize) -> Option<Command> {
+        let detail = self.detail.as_ref()?;
+        let (line, cursor) = (detail.scroll.get(), detail.subtask);
+        let subtasks: Vec<Uuid> = self.subtasks(open.id).iter().map(|t| t.id).collect();
+        let at = cursor.and_then(|c| subtasks.iter().position(|s| *s == c));
+        let scroll = |line: usize| detail.scroll.set(line);
+        match action {
+            Action::MoveDown => match at {
+                None if !subtasks.is_empty() => self.highlight_subtask(Some(subtasks[0])),
+                Some(i) if i + 1 < subtasks.len() => self.highlight_subtask(Some(subtasks[i + 1])),
+                _ => scroll(line.saturating_add(1)),
+            },
+            Action::MoveUp => match at {
+                _ if line > 0 => scroll(line - 1),
+                Some(0) => self.highlight_subtask(None),
+                Some(i) => self.highlight_subtask(Some(subtasks[i - 1])),
+                None => {}
+            },
+            Action::PageDown => scroll(line.saturating_add(10)),
+            Action::PageUp => scroll(line.saturating_sub(10)),
+            Action::Top => {
+                scroll(0);
+                self.highlight_subtask(None);
+            }
+            Action::Bottom => scroll(usize::MAX / 2),
+            Action::FocusLeft => self.focus = Focus::List,
+            Action::FocusRight => {}
+            _ => return self.detail_key(action, open, len),
+        }
+        None
+    }
+
+    /// A key in the open task: with a subtask highlighted, it acts on the subtask, and
+    /// ⏎ opens it.
+    fn detail_key(&mut self, action: Action, open: Task, len: usize) -> Option<Command> {
         let Some(sub) = self.detail_subtask().cloned() else {
-            return self.list_key(action, row, task, len);
+            return self.list_key(action, None, Some(open), len);
         };
         if action == Action::Open {
             let before = self.selected;
@@ -1003,11 +1098,8 @@ impl App {
             }
             return None;
         }
-        if action.on_subtask() {
-            self.list_key(action, row, Some(sub), len)
-        } else {
-            self.list_key(action, row, task, len)
-        }
+        let target = if action.on_subtask() { sub } else { open };
+        self.list_key(action, None, Some(target), len)
     }
 
     fn list_key(
@@ -1020,7 +1112,7 @@ impl App {
         match action {
             Action::Quit => self.quit = true,
             Action::Back => {
-                if matches!(self.focus, Focus::Detail { .. }) {
+                if self.detail.is_some() {
                     self.close_detail();
                 } else {
                     self.set_filter(String::new());
@@ -1057,36 +1149,28 @@ impl App {
             Action::Open | Action::ToggleDone => match (row, task) {
                 (Some(Row::Section { key: section, .. }), _) => self.toggle_section(section),
                 (_, Some(_)) if action == Action::Open => match self.focus {
-                    Focus::Detail { .. } => self.close_detail(),
-                    Focus::List => self.open_detail(),
+                    Focus::Detail => self.close_detail(),
+                    _ => self.focus_detail(),
                 },
                 (_, Some(task)) => return Some(Command::SetDone(task.id, !task.is_completed())),
                 _ => {}
             },
+            // In the open task, a subtask; one level only, so a subtask gets a sibling.
             Action::Add => {
-                self.mode = Mode::Input(Input::new(
-                    InputKind::Add {
+                let kind = match task.filter(|_| self.focus == Focus::Detail) {
+                    Some(task) => InputKind::Add {
+                        project: Some(task.project_id),
+                        parent: Some(task.parent_id.unwrap_or(task.id)),
+                        due_today: false,
+                    },
+                    None => InputKind::Add {
                         project: self.target_project(),
                         parent: None,
                         due_today: self.view == View::Today,
                     },
-                    "",
-                ));
+                };
+                self.mode = Mode::Input(Input::new(kind, ""));
             }
-            Action::AddSubtask => match task {
-                Some(task) => {
-                    let parent = task.parent_id.unwrap_or(task.id);
-                    self.mode = Mode::Input(Input::new(
-                        InputKind::Add {
-                            project: Some(task.project_id),
-                            parent: Some(parent),
-                            due_today: false,
-                        },
-                        "",
-                    ));
-                }
-                None => self.set_status("Select a task to add a subtask to it", true),
-            },
             Action::EditTitle => {
                 if let Some(task) = task {
                     self.mode = Mode::Input(Input::new(InputKind::Title(task.id), &task.title));
@@ -1121,10 +1205,20 @@ impl App {
                 self.mode = Mode::Input(Input::new(InputKind::Search, &self.filter));
             }
             Action::Reload => return Some(Command::Reload),
-            Action::ToggleSidebar => self.sidebar = !self.sidebar,
+            Action::ToggleSidebar => {
+                self.sidebar = !self.sidebar;
+                if !self.sidebar && self.focus == Focus::Sidebar {
+                    self.focus = Focus::List;
+                }
+            }
             Action::Help => self.mode = Mode::Help,
-            // Only bound in the open task.
-            Action::PrevTask | Action::NextTask => {}
+            Action::FocusLeft => {
+                if self.sidebar_fits {
+                    self.sidebar = true;
+                    self.focus = Focus::Sidebar;
+                }
+            }
+            Action::FocusRight => self.focus_detail(),
         }
         None
     }

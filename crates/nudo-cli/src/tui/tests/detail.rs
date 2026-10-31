@@ -56,8 +56,8 @@ fn arrows_in_an_open_task_go_through_its_subtasks() {
     f.app.handle_key(key(KeyCode::Char('e')));
     assert!(matches!(&f.app.mode, Mode::Input(i) if i.kind == InputKind::Title(f.child)));
     f.app.handle_key(key(KeyCode::Esc));
-    // A subtask of a subtask is not allowed: A adds a sibling under the open task.
-    f.app.handle_key(key(KeyCode::Char('A')));
+    // A subtask of a subtask is not allowed: a adds a sibling under the open task.
+    f.app.handle_key(key(KeyCode::Char('a')));
     assert!(matches!(
         &f.app.mode,
         Mode::Input(i) if matches!(i.kind, InputKind::Add { parent, .. } if parent == Some(f.today))
@@ -100,25 +100,6 @@ fn completed_subtasks_go_last_the_most_recent_first() {
         order,
         ["still open", "a subtask", "done second", "done first"]
     );
-}
-
-#[test]
-fn left_and_right_open_the_previous_and_next_task() {
-    let mut f = fixture();
-    select(&mut f.app, f.today);
-    f.app.handle_key(key(KeyCode::Enter));
-    f.app.handle_key(key(KeyCode::Down));
-
-    f.app.handle_key(key(KeyCode::Right));
-    assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.child));
-    assert_eq!(f.app.detail_subtask(), None);
-    // Over the section header, to the task of the previous one.
-    f.app.handle_key(key(KeyCode::Left));
-    f.app.handle_key(key(KeyCode::Left));
-    assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.late));
-    f.app.handle_key(key(KeyCode::Left));
-    assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.late));
-    assert!(f.app.detail_open());
 }
 
 #[test]
