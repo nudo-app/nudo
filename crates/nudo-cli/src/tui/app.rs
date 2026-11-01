@@ -363,6 +363,11 @@ pub struct App {
     /// First visible row of the footer input, kept between frames so the text only
     /// scrolls when the cursor reaches an edge.
     pub input_offset: Cell<usize>,
+    /// First visible row of the help popup.
+    pub help_offset: Cell<usize>,
+    /// Largest `help_offset` for the current window, 0 when the help fits; set when
+    /// drawing it.
+    pub help_last: Cell<usize>,
     pub focus: Focus,
     detail: Option<Detail>,
     /// Show the sidebar when the terminal is wide enough for it.
@@ -402,6 +407,8 @@ impl App {
             selected: 0,
             list_offset: Cell::new(0),
             input_offset: Cell::new(0),
+            help_offset: Cell::new(0),
+            help_last: Cell::new(0),
             focus: Focus::List,
             detail: None,
             sidebar: true,
@@ -956,7 +963,10 @@ impl App {
         }
         match std::mem::replace(&mut self.mode, Mode::Normal) {
             Mode::Normal => self.normal_key(key),
-            Mode::Help => None,
+            Mode::Help => {
+                self.help_key(key);
+                None
+            }
             Mode::ConfirmDelete { id, title } => match key.code {
                 KeyCode::Char('y') | KeyCode::Char('Y') => Some(Command::Delete(id)),
                 KeyCode::Char('n') | KeyCode::Esc => None,
@@ -967,6 +977,26 @@ impl App {
             },
             Mode::Input(input) => self.input_key(input, key),
         }
+    }
+
+    /// While the help does not fit, the keys that move scroll it; any other key leaves
+    /// the mode closed, as `dispatch_key` left it.
+    fn help_key(&mut self, key: KeyEvent) {
+        let (line, last) = (self.help_offset.get(), self.help_last.get());
+        if last == 0 {
+            return;
+        }
+        let line = match keymap::action(key) {
+            Some(Action::MoveDown) => line + 1,
+            Some(Action::MoveUp) => line.saturating_sub(1),
+            Some(Action::PageDown) => line + 10,
+            Some(Action::PageUp) => line.saturating_sub(10),
+            Some(Action::Top) => 0,
+            Some(Action::Bottom) => last,
+            _ => return,
+        };
+        self.help_offset.set(line.min(last));
+        self.mode = Mode::Help;
     }
 
     /// Pasted text only means something in an input.
@@ -1289,7 +1319,10 @@ impl App {
                     self.focus = Focus::List;
                 }
             }
-            Action::Help => self.mode = Mode::Help,
+            Action::Help => {
+                self.help_offset.set(0);
+                self.mode = Mode::Help;
+            }
             Action::FocusLeft => {
                 if self.sidebar_fits {
                     self.sidebar = true;

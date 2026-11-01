@@ -200,6 +200,40 @@ fn top_in_an_open_task_clears_the_highlight_and_the_scroll() {
 }
 
 #[test]
+fn help_scrolls_when_it_does_not_fit() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('?')));
+    let screen = render(&f.app, 60, 12);
+    assert!(screen.contains("↑↓ scroll"), "{screen}");
+    assert!(!screen.contains("quit"), "{screen}");
+
+    f.app.handle_key(key(KeyCode::Down));
+    assert_eq!(f.app.mode, Mode::Help, "the arrows scroll");
+    let screen = render(&f.app, 60, 12);
+    assert!(!screen.contains("move (open task"), "{screen}");
+
+    f.app.handle_key(key(KeyCode::End));
+    f.app.handle_key(key(KeyCode::Down));
+    assert_eq!(f.app.mode, Mode::Help, "the last row does not close it");
+    let screen = render(&f.app, 60, 12);
+    assert!(screen.contains("quit"), "{screen}");
+
+    // A taller window brings the offset back, and any key closes the help again.
+    let screen = render(&f.app, 60, 30);
+    assert!(screen.contains("any key closes"), "{screen}");
+    assert!(screen.contains("move (open task"), "{screen}");
+    f.app.handle_key(key(KeyCode::Down));
+    assert_eq!(f.app.mode, Mode::Normal);
+
+    // It opens at the top, and a key that does not move closes it.
+    f.app.handle_key(key(KeyCode::Char('?')));
+    let screen = render(&f.app, 60, 12);
+    assert!(screen.contains("move (open task"), "{screen}");
+    f.app.handle_key(key(KeyCode::Char('x')));
+    assert_eq!(f.app.mode, Mode::Normal);
+}
+
+#[test]
 fn help_and_detail_render() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('?')));

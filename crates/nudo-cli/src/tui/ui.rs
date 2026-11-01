@@ -106,7 +106,7 @@ pub fn draw(frame: &mut Frame, app: &App) {
     }
     frame.render_widget(Paragraph::new(footer.lines), footer_area);
     if app.mode == Mode::Help {
-        draw_help(frame, frame.area());
+        draw_help(frame, app, frame.area());
     }
 }
 
@@ -969,7 +969,7 @@ fn hints(width: u16, focus: Focus, to_parent: bool) -> Line<'static> {
     Line::from(spans)
 }
 
-fn draw_help(frame: &mut Frame, area: Rect) {
+fn draw_help(frame: &mut Frame, app: &App, area: Rect) {
     let lines: Vec<Line> = keymap::help_rows()
         .map(|(k, what)| {
             Line::from(vec![
@@ -986,13 +986,27 @@ fn draw_help(frame: &mut Frame, area: Rect) {
         width,
         height,
     };
+    // The borders take two rows. A window resized while the help is open may leave the
+    // offset past the end.
+    let last = lines
+        .len()
+        .saturating_sub(height.saturating_sub(2) as usize);
+    app.help_last.set(last);
+    app.help_offset.set(app.help_offset.get().min(last));
+    let title = if last == 0 {
+        " keys · any key closes "
+    } else {
+        " keys · ↑↓ scroll · other keys close "
+    };
     frame.render_widget(Clear, popup);
     frame.render_widget(
-        Paragraph::new(lines).block(
-            Block::bordered()
-                .border_style(Style::new().fg(ACCENT))
-                .title(" keys · any key closes "),
-        ),
+        Paragraph::new(lines)
+            .scroll((app.help_offset.get() as u16, 0))
+            .block(
+                Block::bordered()
+                    .border_style(Style::new().fg(ACCENT))
+                    .title(title),
+            ),
         popup,
     );
 }
