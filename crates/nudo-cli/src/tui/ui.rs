@@ -412,13 +412,14 @@ fn draw_list(frame: &mut Frame, app: &App, area: Rect, framed: bool) {
                 }
             }
         }
-        items.push(ListItem::new(row_text(
-            app,
-            row,
-            section,
-            width,
-            i == app.selected,
-        )));
+        let item = ListItem::new(row_text(app, row, section, width, i == app.selected));
+        // The selection has its own background, which wins.
+        items.push(match row {
+            Row::Task { id, .. } if i != app.selected && app.is_highlighted(*id) => {
+                item.style(app.theme.highlight())
+            }
+            _ => item,
+        });
     }
     // Room below the last task: with the scroll padding, reaching the end shows it.
     items.push(ListItem::new(""));

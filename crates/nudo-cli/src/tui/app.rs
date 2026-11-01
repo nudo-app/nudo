@@ -13,7 +13,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEventKind}
 use uuid::Uuid;
 
 use super::keymap::{self, Action};
-use super::live::Offline;
+use super::live::{ChangeKind, Offline, TaskChange};
 use super::theme::Theme;
 use super::ui;
 use super::undo::{self, Undo};
@@ -81,6 +81,20 @@ const LOAD_AHEAD: usize = 10;
 /// How long a footer message stays before the key hints come back; errors stay longer.
 const MESSAGE_TIME: Duration = Duration::from_secs(3);
 const ERROR_TIME: Duration = Duration::from_secs(6);
+/// How long a task changed elsewhere stands out.
+const HIGHLIGHT_FOR: Duration = Duration::from_secs(5);
+/// How long the events of a write made here are taken as its own.
+const OWN_WRITE_FOR: Duration = Duration::from_secs(5);
+
+/// Changes outside the list, counted per project in the order they came, for one line
+/// in the footer. It starts over once the footer shows something else.
+#[derive(Default)]
+struct Elsewhere {
+    /// Project, tasks created there, tasks changed or deleted there.
+    counts: Vec<(Uuid, usize, usize)>,
+    /// The footer message these counts were last written as.
+    shown: Option<Instant>,
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Row {
@@ -521,6 +535,14 @@ pub struct App {
     /// The changes made in this session that `u` can revert, newest last.
     pub undo: Vec<Undo>,
     pub live: Live,
+    /// Tasks changed elsewhere that stand out in the list, and since when.
+    highlights: HashMap<Uuid, Instant>,
+    /// Tasks this TUI wrote just now, whose events are not news.
+    own_writes: Vec<(Uuid, Instant)>,
+    /// Changes announced by the server, waiting for the reload that shows what they did.
+    pending_changes: Vec<TaskChange>,
+    /// What the footer says about changes outside the list, and the status it was set as.
+    elsewhere: Elsewhere,
     /// The server's version, while the live connection is up.
     pub server_version: Option<String>,
     /// Colors for the terminal's background and what it can show.
@@ -562,6 +584,10 @@ impl App {
             status: None,
             undo: Vec::new(),
             live: Live::Connecting,
+            highlights: HashMap::new(),
+            own_writes: Vec::new(),
+            pending_changes: Vec::new(),
+            elsewhere: Elsewhere::default(),
             server_version: None,
             theme: Theme::default(),
             server_label,
@@ -609,6 +635,84 @@ impl App {
         });
     }
 
+    /// Remembers that this TUI just wrote the task, so that its events are not news.
+    pub fn note_own_write(&mut self, id: Uuid, now: Instant) {
+        self.own_writes.push((id, now));
+    }
+
+    /// Keeps a change announced by the server until the reload that shows its effect.
+    pub fn queue_change(&mut self, change: TaskChange) {
+        self.pending_changes.push(change);
+    }
+
+    /// Once the data is reloaded: makes the rows of tasks changed elsewhere stand out, and
+    /// tells in the footer about the changes the list does not show. What this TUI wrote
+    /// itself is skipped.
+    pub fn apply_changes(&mut self, now: Instant) {
+        let changes = std::mem::take(&mut self.pending_changes);
+        // A footer message with an error in it is not worth replacing.
+        let footer = !self.status.as_ref().is_some_and(|s| s.error);
+        // The counts go on only while the footer still shows them.
+        if self.status.as_ref().map(|s| s.since) != self.elsewhere.shown {
+            self.elsewhere.counts.clear();
+        }
+        let mut counted = false;
+        for change in changes {
+            if self.own_writes.iter().any(|(id, _)| *id == change.id) {
+                continue;
+            }
+            let in_list = change.kind != ChangeKind::Deleted
+                && self
+                    .rows
+                    .iter()
+                    .any(|row| matches!(row, Row::Task { id, .. } if *id == change.id));
+            if in_list {
+                self.highlights.insert(change.id, now);
+            } else if footer {
+                let counts = &mut self.elsewhere.counts;
+                let at = counts
+                    .iter()
+                    .position(|(project, ..)| *project == change.project_id)
+                    .unwrap_or_else(|| {
+                        counts.push((change.project_id, 0, 0));
+                        counts.len() - 1
+                    });
+                match change.kind {
+                    ChangeKind::Created => counts[at].1 += 1,
+                    ChangeKind::Updated | ChangeKind::Deleted => counts[at].2 += 1,
+                }
+                counted = true;
+            }
+        }
+        if counted {
+            let tasks = |n: usize| if n == 1 { "task" } else { "tasks" };
+            let mut parts = Vec::new();
+            for &(project, created, changed) in &self.elsewhere.counts {
+                let name = self.project_name(project);
+                if created > 0 {
+                    parts.push(format!("+{created} {} in {name}", tasks(created)));
+                }
+                if changed > 0 {
+                    parts.push(format!("{changed} {} changed in {name}", tasks(changed)));
+                }
+            }
+            self.set_status(parts.join(", "), false);
+            self.elsewhere.shown = self.status.as_ref().map(|s| s.since);
+        }
+    }
+
+    pub fn is_highlighted(&self, id: Uuid) -> bool {
+        self.highlights.contains_key(&id)
+    }
+
+    /// Time left until the next highlight fades, so that the screen is repainted then.
+    pub fn next_expiry(&self, now: Instant) -> Option<Duration> {
+        self.highlights
+            .values()
+            .map(|since| (*since + HIGHLIGHT_FOR).saturating_duration_since(now))
+            .min()
+    }
+
     /// Per-frame bookkeeping: starts the logo when the sidebar comes into view, moves
     /// to a new day and lets the footer message expire. Returns whether to redraw.
     pub fn tick(&mut self, now: Instant, today: NaiveDate, sidebar_visible: bool) -> bool {
@@ -632,6 +736,12 @@ impl App {
             self.set_today(today);
             redraw = true;
         }
+        let highlighted = self.highlights.len();
+        self.highlights
+            .retain(|_, since| now.saturating_duration_since(*since) < HIGHLIGHT_FOR);
+        redraw |= self.highlights.len() != highlighted;
+        self.own_writes
+            .retain(|(_, at)| now.saturating_duration_since(*at) < OWN_WRITE_FOR);
         if self.status.as_ref().is_some_and(|s| s.expired(now)) {
             self.status = None;
             redraw = true;

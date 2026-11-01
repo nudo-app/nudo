@@ -169,7 +169,7 @@ nudo backup                                      # back up the database now
 
 ## Terminal UI
 
-Run `nudo` with no arguments in a terminal (or `nudo tui`). It opens on the project of the current directory, or on Today outside any project (`nudo --all` opens on every project), and updates live when tasks change elsewhere, for example when an agent adds one. The header shows the version left of the connection, and the server's as well, in yellow, when its semver differs: the server then needs updating, or the client does. In a narrow window the versions go first, the server's last.
+Run `nudo` with no arguments in a terminal (or `nudo tui`). It opens on the project of the current directory, or on Today outside any project (`nudo --all` opens on every project), and updates live when tasks change elsewhere, for example when an agent adds one. Rows of tasks changed elsewhere stand out for 5 seconds; changes the list does not show are summed up in the footer by project (`+2 tasks in other-project`). What you change in the TUI itself is not highlighted. The header shows the version left of the connection, and the server's as well, in yellow, when its semver differs: the server then needs updating, or the client does. In a narrow window the versions go first, the server's last.
 
 ```
  nudo                                          v0.1.0+8eb107d ● host:7878

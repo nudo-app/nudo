@@ -3,6 +3,7 @@ use nudo_core::api::ResolveRequest;
 use nudo_core::model::{NewTask, Project, ProjectKind, TaskPatch};
 use nudo_core::project::ProjectIdentity;
 
+use super::super::live::{ChangeKind, TaskChange};
 use super::super::undo::{self, Undo};
 use super::*;
 use crate::client::Client;
@@ -386,4 +387,72 @@ fn reverting_fails_when_the_task_or_project_is_gone() {
         project: s.other.id,
     };
     assert!(moved.revert(&s.client).is_err());
+}
+
+/// What the server announces about a task this TUI just wrote must not light it up.
+fn announced_is_ignored(app: &mut App, id: Uuid, project: Uuid, kind: ChangeKind) {
+    app.queue_change(TaskChange {
+        id,
+        project_id: project,
+        kind,
+    });
+    app.apply_changes(std::time::Instant::now());
+    assert!(!app.is_highlighted(id));
+    let footer = app.status.as_ref().map(|s| s.text.as_str());
+    assert!(
+        !footer.is_some_and(|t| t.contains("changed in")),
+        "{footer:?}"
+    );
+}
+
+#[test]
+fn every_write_of_the_tui_counts_as_its_own() {
+    use nudo_core::api::Anchor;
+    let s = server();
+    let first = s.add("first");
+    let second = s.add("second");
+    let mut app = session(&s);
+    let project = s.project.id;
+
+    for command in [
+        Command::SetDone(first.id, true),
+        Command::SetDone(first.id, false),
+        Command::SetTitle(first.id, "renamed".into()),
+        Command::SetDueDate(first.id, day("2026-11-02")),
+        Command::SetDue(first.id, "".into()),
+        Command::SetNotes(first.id, "notes".into()),
+        Command::Move(first.id, s.other.id),
+        Command::Reorder(second.id, Anchor::Before(first.id)),
+    ] {
+        let id = match &command {
+            Command::Reorder(id, _) => *id,
+            _ => first.id,
+        };
+        run(&s, &mut app, command);
+        announced_is_ignored(&mut app, id, project, ChangeKind::Updated);
+    }
+
+    // Adding, even twice in a row.
+    app.view = View::Project(project);
+    for title in ["one", "two"] {
+        run(
+            &s,
+            &mut app,
+            Command::Add {
+                project: Some(project),
+                parent: None,
+                title: title.into(),
+                due_today: false,
+                due: None,
+            },
+        );
+        let added = app.selected_task().unwrap().id;
+        announced_is_ignored(&mut app, added, project, ChangeKind::Created);
+    }
+
+    // Deleting and bringing it back, which the server announces as a creation.
+    run(&s, &mut app, Command::Delete(second.id));
+    announced_is_ignored(&mut app, second.id, project, ChangeKind::Deleted);
+    run(&s, &mut app, Command::Undo);
+    announced_is_ignored(&mut app, second.id, project, ChangeKind::Created);
 }

@@ -216,6 +216,7 @@ mod completed;
 mod deleting;
 mod detail;
 mod focus;
+mod highlight;
 mod input;
 mod keys;
 mod layout;

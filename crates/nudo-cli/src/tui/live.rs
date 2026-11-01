@@ -5,14 +5,56 @@ use std::io::{BufRead, BufReader};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Duration;
 
+use nudo_core::api;
 use ureq::Agent;
+use uuid::Uuid;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LiveEvent {
     Connected,
     Disconnected(Offline),
-    /// Something changed on the server; reload.
+    /// Something changed on the server; reload. It says nothing about what, which is also
+    /// the case for a resync and for the reload after reconnecting.
     Changed,
+    /// A task was created, updated or deleted; reload.
+    Task(TaskChange),
+}
+
+/// What happened to one task, as the server announced it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TaskChange {
+    pub id: Uuid,
+    pub project_id: Uuid,
+    pub kind: ChangeKind,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChangeKind {
+    Created,
+    Updated,
+    Deleted,
+}
+
+/// Turns an event of the stream into what the TUI cares about. Anything that is not a task
+/// event, or does not parse (a newer server's, for one), is just a [`LiveEvent::Changed`].
+fn parse_event(name: &str, data: &str) -> LiveEvent {
+    let Ok(event) = serde_json::from_str::<api::Event>(data) else {
+        return LiveEvent::Changed;
+    };
+    if event.name() != name {
+        return LiveEvent::Changed;
+    }
+    let (id, project_id, kind) = match event {
+        api::Event::TaskCreated { task } => (task.id, task.project_id, ChangeKind::Created),
+        api::Event::TaskUpdated { task } => (task.id, task.project_id, ChangeKind::Updated),
+        api::Event::TaskDeleted { id, project_id } => (id, project_id, ChangeKind::Deleted),
+        _ => return LiveEvent::Changed,
+    };
+    LiveEvent::Task(TaskChange {
+        id,
+        project_id,
+        kind,
+    })
 }
 
 /// Why the live connection is down.
@@ -109,8 +151,23 @@ fn follow(server: &str, token: Option<&str>, tx: &Sender<LiveEvent>) {
                     }
                 });
                 // Ends on silence or when the stream closes.
+                // The `event:` line comes first and its `data:` line follows.
+                let mut name: Option<String> = None;
                 while let Ok(line) = lines.recv_timeout(SILENCE_LIMIT) {
-                    if line.starts_with("event:") && tx.send(LiveEvent::Changed).is_err() {
+                    let event = if let Some(next) = line.strip_prefix("event:") {
+                        // A name whose data never came still means something changed.
+                        name.replace(next.trim().to_string())
+                            .map(|_| LiveEvent::Changed)
+                    } else if let Some(data) = line.strip_prefix("data:") {
+                        name.take().map(|name| parse_event(&name, data.trim()))
+                    } else if line.is_empty() {
+                        name.take().map(|_| LiveEvent::Changed)
+                    } else {
+                        None
+                    };
+                    if let Some(event) = event
+                        && tx.send(event).is_err()
+                    {
                         return;
                     }
                 }
@@ -133,5 +190,74 @@ mod tests {
         assert_eq!(reason_for(401), Offline::Unauthorized);
         assert_eq!(reason_for(403), Offline::Forbidden);
         assert_eq!(reason_for(502), Offline::Status(502));
+    }
+
+    fn task() -> nudo_core::model::Task {
+        let now = chrono::Utc::now();
+        nudo_core::model::Task {
+            id: Uuid::now_v7(),
+            project_id: Uuid::now_v7(),
+            parent_id: None,
+            title: "a task".into(),
+            notes_md: String::new(),
+            due_date: None,
+            completed_at: None,
+            position: 1.0,
+            created_at: now,
+            updated_at: now,
+            deleted_at: None,
+        }
+    }
+
+    fn parsed(event: &api::Event) -> LiveEvent {
+        parse_event(event.name(), &serde_json::to_string(event).unwrap())
+    }
+
+    #[test]
+    fn task_events_say_which_task_and_what_happened() {
+        let task = task();
+        for (event, kind) in [
+            (
+                api::Event::TaskCreated { task: task.clone() },
+                ChangeKind::Created,
+            ),
+            (
+                api::Event::TaskUpdated { task: task.clone() },
+                ChangeKind::Updated,
+            ),
+            (
+                api::Event::TaskDeleted {
+                    id: task.id,
+                    project_id: task.project_id,
+                },
+                ChangeKind::Deleted,
+            ),
+        ] {
+            assert_eq!(
+                parsed(&event),
+                LiveEvent::Task(TaskChange {
+                    id: task.id,
+                    project_id: task.project_id,
+                    kind,
+                })
+            );
+        }
+    }
+
+    #[test]
+    fn other_events_just_say_something_changed() {
+        assert_eq!(parsed(&api::Event::Resync), LiveEvent::Changed);
+        let id = Uuid::now_v7();
+        assert_eq!(
+            parsed(&api::Event::ProjectDeleted { id }),
+            LiveEvent::Changed
+        );
+        let data = serde_json::to_string(&api::Event::TaskDeleted { id, project_id: id }).unwrap();
+        assert_eq!(parse_event("something_new", &data), LiveEvent::Changed);
+        assert_eq!(parse_event("task_created", "{not json"), LiveEvent::Changed);
+        assert_eq!(
+            parse_event("task_created", r#"{"type":"from_the_future"}"#),
+            LiveEvent::Changed
+        );
     }
 }

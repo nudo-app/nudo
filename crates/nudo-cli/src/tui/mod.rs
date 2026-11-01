@@ -219,6 +219,10 @@ fn event_loop(
         } else {
             Duration::from_millis(200)
         };
+        // Wake up for the moment a highlight fades.
+        if let Some(expiry) = app.next_expiry(Instant::now()) {
+            wait = wait.min(expiry);
+        }
         let mut batch = None;
         // One reload for the whole batch: a held key going through the views asks for many.
         let mut reload = false;
@@ -267,14 +271,19 @@ fn event_loop(
                     app.server_version = None;
                 }
                 LiveEvent::Changed => dirty = true,
+                LiveEvent::Task(change) => {
+                    app.queue_change(change);
+                    dirty = true;
+                }
             }
         }
         if dirty && last_reload.elapsed() >= RELOAD_DEBOUNCE {
             dirty = false;
             redraw = true;
             last_reload = Instant::now();
-            if let Err(e) = load(client, app) {
-                app.set_status(e.to_string(), true);
+            match load(client, app) {
+                Ok(()) => app.apply_changes(Instant::now()),
+                Err(e) => app.set_status(e.to_string(), true),
             }
         }
     }
@@ -335,6 +344,19 @@ fn apply(
     command: Command,
     edit_notes: impl FnOnce(&Client, &App, Uuid) -> Result<Option<String>>,
 ) {
+    // Whose events are not news: the task this command writes, whatever the route.
+    let mut written = match command {
+        Command::SetDone(id, _)
+        | Command::SetTitle(id, _)
+        | Command::SetDue(id, _)
+        | Command::SetDueDate(id, _)
+        | Command::EditNotes(id)
+        | Command::SetNotes(id, _)
+        | Command::Move(id, _)
+        | Command::Delete(id)
+        | Command::Reorder(id, _) => Some(id),
+        _ => None,
+    };
     let mut select = None;
     let mut select_moved = None;
     let mut added = false;
@@ -365,6 +387,7 @@ fn apply(
             due_today,
             due,
         } => add(client, app, project, parent, title, due_today, due).map(|task| {
+            written = Some(task.id);
             select = Some(task.id);
             added = true;
             Some(format!("Added {}", task.short_id()))
@@ -426,6 +449,7 @@ fn apply(
         Command::Undo => match app.undo.pop() {
             None => Ok(Some("Nothing to undo".to_string())),
             Some(entry) => entry.revert(client).map(|task| {
+                written = Some(task.id);
                 if matches!(entry, Undo::Deleted { .. }) {
                     select = Some(task.id);
                 }
@@ -440,6 +464,11 @@ fn apply(
         Command::AskDeleteProject(id) => ask_delete_project(client, app, id),
         Command::DeleteProject(id) => delete_project(client, app, id),
     };
+    // Even when it failed: the request may have gone through. Noted before the reload,
+    // and the events of this write are read after it.
+    if let Some(id) = written {
+        app.note_own_write(id, Instant::now());
+    }
     match result {
         Ok(message) => {
             if let Some(entry) = undo {

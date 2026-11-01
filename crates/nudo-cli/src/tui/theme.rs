@@ -53,6 +53,17 @@ impl Theme {
             .add_modifier(Modifier::BOLD)
     }
 
+    /// Background of a row whose task just changed elsewhere: a tint that stands out from
+    /// the terminal's own and from the selection's. The selected row keeps the latter.
+    pub fn highlight(&self) -> Style {
+        Style::new().bg(match (self.light, self.truecolor) {
+            (false, true) => Color::Rgb(28, 62, 78),
+            (false, false) => Color::Indexed(23),
+            (true, true) => Color::Rgb(255, 240, 190),
+            (true, false) => Color::Indexed(229),
+        })
+    }
+
     /// Bar in the first column of a selected row.
     pub fn selection_bar(&self) -> Color {
         self.fixed(87, 31)
@@ -136,6 +147,14 @@ mod tests {
     }
 
     #[test]
+    fn the_highlight_differs_from_the_selection() {
+        for (light, truecolor) in [(false, true), (false, false), (true, true), (true, false)] {
+            let theme = Theme::new(light, truecolor);
+            assert_ne!(theme.highlight().bg, Some(theme.selection_bg()));
+        }
+    }
+
+    #[test]
     fn light_and_dark_backgrounds_get_their_own_colors() {
         let (dark, light) = (Theme::new(false, false), Theme::new(true, false));
         assert_ne!(dark.selection_bar(), light.selection_bar());
@@ -145,6 +164,7 @@ mod tests {
         assert_ne!(dark.selected_done_fg(), light.selected_done_fg());
         assert_ne!(dark.selected_check_fg(), light.selected_check_fg());
         assert_ne!(dark.selected_notes_fg(), light.selected_notes_fg());
+        assert_ne!(dark.highlight(), light.highlight());
         assert_ne!(dark.glow(), light.glow());
         assert_ne!(dark.code_style(), light.code_style());
     }
