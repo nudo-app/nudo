@@ -4,7 +4,7 @@
 use std::time::{Duration, Instant};
 
 use chrono::{Days, Local, NaiveDate};
-use nudo_core::model::{MAX_TITLE_CHARS, Task};
+use nudo_core::model::{MAX_TITLE_CHARS, ProjectKind, Task};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Margin, Rect};
 use ratatui::style::{Color, Modifier, Style};
@@ -15,6 +15,7 @@ use ratatui::widgets::{
     ScrollbarOrientation, ScrollbarState, Wrap,
 };
 use unicode_width::UnicodeWidthStr;
+use uuid::Uuid;
 
 use super::app::{
     App, Done, Focus, HintContext, Input, Live, Mode, Picker, Purpose, Row, SectionKey, Status,
@@ -27,7 +28,7 @@ use super::theme::{self, ACCENT, DIM};
 
 /// Below this width the sidebar is hidden.
 pub const SIDEBAR_MIN_WIDTH: u16 = 60;
-const SIDEBAR_WIDTH: u16 = 25;
+pub const SIDEBAR_WIDTH: u16 = 28;
 const DETAIL_SIDE_MIN_WIDTH: u16 = 80;
 /// Columns left for typing below which an input prompt is shortened.
 const INPUT_MIN_WIDTH: usize = 20;
@@ -272,10 +273,21 @@ fn panel(frame: &mut Frame, area: Rect, focused: bool) -> Rect {
 /// text color, to stand out from the accent color of the focused panel on any background.
 pub(super) const SCROLL_THUMB: &str = "▐";
 
+/// The thumb of a panel without the focus: over the frame's own line, so it only tints it.
+pub(super) const SCROLL_THUMB_THIN: &str = "│";
+
 /// Draws a scrollbar along `content`'s rows in the last column of `panel`: its frame, or
 /// the column every panel without one leaves blank, so nothing moves when it shows. It
 /// shows only if some of the `total` lines don't fit; `top` is the first one in view.
-fn draw_scrollbar(frame: &mut Frame, panel: Rect, content: Rect, total: usize, top: usize) {
+/// Only the `focused` panel gets the thick thumb.
+fn draw_scrollbar(
+    frame: &mut Frame,
+    panel: Rect,
+    content: Rect,
+    total: usize,
+    top: usize,
+    focused: bool,
+) {
     let rows = content.height as usize;
     if total <= rows || panel.width == 0 {
         return;
@@ -294,7 +306,11 @@ fn draw_scrollbar(frame: &mut Frame, panel: Rect, content: Rect, total: usize, t
         .begin_symbol(None)
         .end_symbol(None)
         .track_symbol(None)
-        .thumb_symbol(SCROLL_THUMB)
+        .thumb_symbol(if focused {
+            SCROLL_THUMB
+        } else {
+            SCROLL_THUMB_THIN
+        })
         .thumb_style(Style::new().fg(Color::Reset));
     frame.render_stateful_widget(scrollbar, track, &mut state);
 }
@@ -302,8 +318,19 @@ fn draw_scrollbar(frame: &mut Frame, panel: Rect, content: Rect, total: usize, t
 /// Columns a project name keeps in the sidebar before the open count gives way.
 const MIN_NAME: usize = 3;
 
+/// What goes before a project's name: its kind, in a single cell so names stay aligned.
+/// The inbox has none, but takes the same room.
+fn project_mark(app: &App, id: Uuid) -> &'static str {
+    match app.project_kind(id) {
+        Some(ProjectKind::Git) => "± ",
+        Some(ProjectKind::Dir) => "/ ",
+        Some(ProjectKind::Inbox) | None => "  ",
+    }
+}
+
 fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect, version_below_logo: bool) {
-    let inner = panel(frame, area, app.focus == Focus::Sidebar);
+    let focused = app.focus == Focus::Sidebar;
+    let inner = panel(frame, area, focused);
     let width = inner.width as usize;
     let views = app.views();
     // The logo when the views still fit, followed by the version and a separator, or by a
@@ -332,6 +359,10 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect, version_below_logo: bo
             _ if current => "› ",
             _ => "  ",
         };
+        let mark = match view {
+            View::Project(id) => project_mark(app, id),
+            _ => "",
+        };
         let name = app.view_title(view);
         let count = app.view_count(view);
         let mut count = if count > 0 {
@@ -350,7 +381,7 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect, version_below_logo: bo
         let cells = |overdue: &str, count: &str| {
             overdue.width() + count.width() + usize::from(!overdue.is_empty() && !count.is_empty())
         };
-        let room = width.saturating_sub(marker.width() + 1);
+        let room = width.saturating_sub(marker.width() + mark.width() + 1);
         if cells(&overdue, &count) + MIN_NAME > room {
             count.clear();
         }
@@ -372,6 +403,7 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect, version_below_logo: bo
         };
         lines.push(Line::from(vec![
             Span::styled(marker, style),
+            Span::styled(mark, if current { style } else { DIM }),
             Span::styled(name, style),
             Span::raw(" ".repeat(pad)),
             Span::styled(overdue, Style::new().fg(Color::Red)),
@@ -382,7 +414,7 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect, version_below_logo: bo
     let total = lines.len();
     let offset = sidebar_scroll(app, current_line, total, inner.height);
     frame.render_widget(Paragraph::new(lines).scroll((offset as u16, 0)), inner);
-    draw_scrollbar(frame, area, inner, total, offset);
+    draw_scrollbar(frame, area, inner, total, offset, focused);
 }
 
 /// First visible line of the sidebar. The current view comes into sight when it changes
@@ -471,8 +503,9 @@ fn logo_lines(app: &App) -> Vec<Line<'static>> {
 }
 
 fn draw_list(frame: &mut Frame, app: &App, outer: Rect, framed: bool) {
+    let focused = app.focus == Focus::List;
     let area = if framed {
-        panel(frame, outer, app.focus == Focus::List)
+        panel(frame, outer, focused)
     } else {
         outer
     };
@@ -531,7 +564,14 @@ fn draw_list(frame: &mut Frame, app: &App, outer: Rect, framed: bool) {
     // The room below the last task doesn't count as something to scroll to.
     if content_rows > area.height as usize {
         let top = heights[..state.offset().min(heights.len())].iter().sum();
-        draw_scrollbar(frame, outer, area, content_rows + 1, top);
+        draw_scrollbar(
+            frame,
+            outer,
+            area,
+            content_rows + 1,
+            top,
+            focused || !framed,
+        );
     }
 }
 
@@ -846,8 +886,9 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, framed: bool) {
     let Some(task) = app.open_task() else {
         return;
     };
+    let focused = app.focus == Focus::Detail;
     let inner = if framed {
-        panel(frame, area, app.focus == Focus::Detail).inner(Margin::new(1, 0))
+        panel(frame, area, focused).inner(Margin::new(1, 0))
     } else {
         area.inner(Margin::new(1, 1))
     };
@@ -976,7 +1017,7 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, framed: bool) {
         cell.get()
     });
     frame.render_widget(paragraph.scroll((scroll as u16, 0)), inner);
-    draw_scrollbar(frame, area, inner, total, scroll);
+    draw_scrollbar(frame, area, inner, total, scroll, focused || !framed);
 }
 
 /// Width of a field's label column in the task detail.
@@ -1359,12 +1400,19 @@ fn draw_picker(frame: &mut Frame, app: &App, picker: &Picker, area: Rect) {
             .iter()
             .enumerate()
             .map(|(i, id)| {
-                let name = format!(" {}", truncate(app.project_name(*id), room));
+                let mark = project_mark(app, *id);
+                let name = truncate(app.project_name(*id), room.saturating_sub(mark.width()));
                 ListItem::new(if i == selected {
                     let style = Style::new().fg(app.theme.selected_fg());
-                    with_selection_bar(Line::styled(name, style).into(), app)
+                    let row = Line::styled(format!(" {mark}{name}"), style);
+                    with_selection_bar(row.into(), app)
                 } else {
-                    name.into()
+                    Line::from(vec![
+                        Span::raw(" "),
+                        Span::styled(mark, DIM),
+                        Span::raw(name),
+                    ])
+                    .into()
                 })
             })
             .collect()

@@ -1028,6 +1028,13 @@ impl App {
             .map_or("?", |p| p.project.name.as_str())
     }
 
+    pub fn project_kind(&self, id: Uuid) -> Option<ProjectKind> {
+        self.projects
+            .iter()
+            .find(|p| p.project.id == id)
+            .map(|p| p.project.kind)
+    }
+
     pub fn inbox(&self) -> Option<Uuid> {
         self.projects
             .iter()

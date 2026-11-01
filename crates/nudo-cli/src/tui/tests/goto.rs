@@ -32,6 +32,16 @@ fn g_lists_every_project_in_sidebar_order_and_esc_keeps_the_view() {
 }
 
 #[test]
+fn the_popup_marks_repos_and_plain_directories() {
+    let mut f = fixture();
+    f.app.projects.push(project("notes", ProjectKind::Dir));
+    open_goto(&mut f.app);
+    let screen = render(&f.app, 100, 30);
+    assert!(screen.contains("± nudo"), "{screen}");
+    assert!(screen.contains("/ notes"), "{screen}");
+}
+
+#[test]
 fn typing_filters_by_subsequence_and_word_starts_come_first() {
     let mut f = fixture();
     f.app.projects.push(project("bound", ProjectKind::Dir));

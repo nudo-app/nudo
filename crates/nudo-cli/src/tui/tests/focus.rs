@@ -597,9 +597,9 @@ fn the_focused_panel_has_the_accent_frame() {
     select(&mut f.app, f.today);
     press(&mut f, KeyCode::Right);
     let dim = DIM.fg.unwrap();
-    let list = 25;
-    // The list takes 55% of the 95 columns after the sidebar.
-    let detail = list + 52;
+    let list = ui::SIDEBAR_WIDTH;
+    // The list takes 55% of the 92 columns after the sidebar.
+    let detail = list + 51;
     let colors = |app: &App| {
         [
             frame_color(app, 0),
