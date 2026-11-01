@@ -330,6 +330,7 @@ fn apply(
 ) {
     let mut select = None;
     let mut select_moved = None;
+    let mut added = false;
     // What `u` will revert, kept only if the command worked.
     let mut undo = None;
     let result = match command {
@@ -357,6 +358,7 @@ fn apply(
             due_today,
         } => add(client, app, project, parent, title, due_today).map(|task| {
             select = Some(task.id);
+            added = true;
             Some(format!("Added {}", task.short_id()))
         }),
         Command::SetTitle(id, title) => patch(
@@ -448,6 +450,11 @@ fn apply(
             // A plain reload keeps the message set by the key that asked for it.
             if let Some(message) = message {
                 app.set_status(message, false);
+            }
+            // Before loading: if that fails the task exists, and the text left in the
+            // input would add it twice.
+            if added {
+                app.added();
             }
             match load(client, app) {
                 Ok(()) => {

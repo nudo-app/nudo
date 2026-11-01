@@ -16,6 +16,9 @@ fn adding_a_task_and_a_subtask() {
             due_today: false,
         })
     );
+    // The input stays open until the task is saved.
+    assert!(matches!(&f.app.mode, Mode::Input(input) if input.text == "Write tests"));
+    f.app.handle_key(key(KeyCode::Esc));
     assert_eq!(f.app.mode, Mode::Normal);
 
     // In an open subtask, a adds to its parent (one level only).
@@ -27,6 +30,7 @@ fn adding_a_task_and_a_subtask() {
         Some(Command::Add { parent, .. }) => assert_eq!(parent, Some(f.today)),
         other => panic!("unexpected {other:?}"),
     }
+    f.app.handle_key(key(KeyCode::Esc));
 
     // Adding from Today dates the task today.
     f.app.handle_key(key(KeyCode::Char('1')));
@@ -626,4 +630,112 @@ fn a_long_note_scrolls_with_the_cursor() {
     }
     let screen = render(&f.app, 40, 12);
     assert!(tail(&screen, 4)[0].contains("line 00"), "{screen}");
+}
+
+fn add_title(app: &mut App, title: &str) -> Option<Command> {
+    type_text(app, title);
+    app.handle_key(key(KeyCode::Enter))
+}
+
+#[test]
+fn enter_keeps_the_add_input_open_for_the_next_task() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('a')));
+    assert!(
+        matches!(add_title(&mut f.app, "one"), Some(Command::Add { title, .. }) if title == "one")
+    );
+    // Until the task is saved the text stays, so that a failure loses nothing.
+    assert_eq!(input_text(&f.app), "one");
+    f.app.added();
+    assert_eq!(input_text(&f.app), "");
+    assert!(
+        matches!(add_title(&mut f.app, "two"), Some(Command::Add { title, .. }) if title == "two")
+    );
+    f.app.added();
+    assert_eq!(input_text(&f.app), "");
+    // The cursor is back at the start: typing goes to the empty input.
+    type_text(&mut f.app, "x");
+    assert_eq!(input_text(&f.app), "x");
+}
+
+#[test]
+fn esc_and_an_empty_enter_close_the_add_input() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('a')));
+    assert_eq!(f.app.handle_key(key(KeyCode::Esc)), None);
+    assert_eq!(f.app.mode, Mode::Normal);
+
+    for text in ["", "   "] {
+        f.app.handle_key(key(KeyCode::Char('a')));
+        assert_eq!(add_title(&mut f.app, text), None);
+        assert_eq!(f.app.mode, Mode::Normal);
+    }
+
+    // After one task, an empty enter ends the run.
+    f.app.handle_key(key(KeyCode::Char('a')));
+    assert!(add_title(&mut f.app, "one").is_some());
+    f.app.added();
+    assert_eq!(f.app.handle_key(key(KeyCode::Enter)), None);
+    assert_eq!(f.app.mode, Mode::Normal);
+}
+
+#[test]
+fn subtasks_keep_their_parent_while_the_input_stays_open() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    f.app.handle_key(key(KeyCode::Char('a')));
+    for title in ["s1", "s2"] {
+        match add_title(&mut f.app, title) {
+            Some(Command::Add { parent, .. }) => assert_eq!(parent, Some(f.today)),
+            other => panic!("unexpected {other:?}"),
+        }
+        f.app.added();
+    }
+    assert_eq!(input_text(&f.app), "");
+}
+
+#[test]
+fn editing_inputs_still_close_on_enter() {
+    let mut f = fixture();
+    select(&mut f.app, f.later);
+    for key_char in ['e', 'd', 'n'] {
+        f.app.handle_key(key(KeyCode::Char(key_char)));
+        assert!(matches!(f.app.mode, Mode::Input(_)));
+        assert!(f.app.handle_key(key(KeyCode::Enter)).is_some() || f.app.mode == Mode::Normal);
+        assert_eq!(f.app.mode, Mode::Normal, "{key_char}");
+    }
+}
+
+#[test]
+fn the_add_prompt_says_how_to_close_it() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('a')));
+    let screen = render(&f.app, 100, 20);
+    assert!(screen.contains("esc closes"), "{screen}");
+    type_text(&mut f.app, "abc");
+    let screen = render(&f.app, 100, 20);
+    assert!(
+        screen.contains(&format!(
+            "3/{MAX_TITLE_CHARS}, enter adds another, esc closes"
+        )),
+        "{screen}"
+    );
+    let narrow = render(&f.app, 30, 20);
+    assert!(
+        narrow.contains(&format!("New task (3/{MAX_TITLE_CHARS}): abc")),
+        "{narrow}"
+    );
+}
+
+#[test]
+fn a_failed_add_keeps_the_text_and_shows_the_error_over_the_input() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('a')));
+    add_title(&mut f.app, "keep me");
+    f.app.set_status("boom", true);
+    assert_eq!(input_text(&f.app), "keep me");
+    let screen = render(&f.app, 100, 20);
+    assert!(screen.contains("boom"), "{screen}");
+    assert!(screen.contains("keep me"), "{screen}");
 }

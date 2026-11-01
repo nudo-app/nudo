@@ -143,12 +143,19 @@ impl Input {
         }
     }
 
+    /// Empties the text for the next task, once the one typed is saved.
+    fn clear(&mut self) {
+        self.text.clear();
+        self.initial.clear();
+        self.cursor = 0;
+    }
+
     pub fn prompt(&self) -> &'static str {
         match self.kind {
             InputKind::Add {
                 parent: Some(_), ..
-            } => "New subtask",
-            InputKind::Add { .. } => "New task",
+            } => "New subtask (enter adds another, esc closes)",
+            InputKind::Add { .. } => "New task (enter adds another, esc closes)",
             InputKind::Title(_) => "Title",
             InputKind::Due(_) => "Due (today, friday, +3d, 2026-10-20; empty clears)",
             InputKind::Notes(_) => "Notes (enter saves, alt+enter or ctrl+j for a new line)",
@@ -794,6 +801,17 @@ impl App {
         }
     }
 
+    /// Empties the add input that is still open after a task was saved, ready for the
+    /// next one.
+    pub fn added(&mut self) {
+        if let Mode::Input(input) = &mut self.mode
+            && matches!(input.kind, InputKind::Add { .. })
+        {
+            input.clear();
+            self.input_offset.set(0);
+        }
+    }
+
     /// Shows a task just added: under the open task when the keys are there, otherwise
     /// in the list.
     pub fn select_added(&mut self, id: Uuid) {
@@ -1371,12 +1389,18 @@ impl App {
                         project,
                         parent,
                         due_today,
-                    } => Some(Command::Add {
-                        project,
-                        parent,
-                        title: text,
-                        due_today,
-                    }),
+                    } => {
+                        // Kept open for the next task. It is emptied once the task is
+                        // saved (`added`), so that a failure leaves the text to retry.
+                        let command = Command::Add {
+                            project,
+                            parent,
+                            title: text,
+                            due_today,
+                        };
+                        self.mode = Mode::Input(input);
+                        Some(command)
+                    }
                     InputKind::Title(id) => Some(Command::SetTitle(id, text)),
                     InputKind::Due(id) => Some(Command::SetDue(id, text)),
                     InputKind::Notes(id) => Some(Command::SetNotes(id, text)),

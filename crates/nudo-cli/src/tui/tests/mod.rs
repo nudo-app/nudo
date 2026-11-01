@@ -210,6 +210,7 @@ fn fixture_with_recent_work() -> Fixture {
     f
 }
 
+mod adding;
 mod completed;
 mod deleting;
 mod detail;

@@ -932,7 +932,21 @@ fn footer(app: &App, width: u16, max_rows: usize) -> Footer {
         cursor: None,
     };
     match &app.mode {
-        Mode::Input(input) => input_footer(app, input, text_width, max_rows),
+        Mode::Input(input) => match &app.status {
+            // A failed save leaves the input open: the error goes above it.
+            Some(Status {
+                text, error: true, ..
+            }) if max_rows > 1 => {
+                let mut footer = input_footer(app, input, text_width, max_rows - 1);
+                let mut lines = status_lines(text, text_width, 1, Color::Red);
+                lines.append(&mut footer.lines);
+                Footer {
+                    lines,
+                    cursor: footer.cursor.map(|(column, row)| (column, row + 1)),
+                }
+            }
+            _ => input_footer(app, input, text_width, max_rows),
+        },
         Mode::ConfirmDeleteProject {
             name,
             open,
@@ -1037,7 +1051,19 @@ fn input_footer(app: &App, input: &Input, width: usize, max_rows: usize) -> Foot
         prompt = format!("{short}: ");
     }
     if let Some(chars) = input.title_chars() {
-        prompt = format!("{} ({chars}/{MAX_TITLE_CHARS}): ", input.prompt());
+        let counter = format!("{chars}/{MAX_TITLE_CHARS}");
+        let (name, hint) = match input.prompt().split_once(" (") {
+            Some((name, hint)) => (name, Some(hint.trim_end_matches(')'))),
+            None => (input.prompt(), None),
+        };
+        prompt = match hint {
+            Some(hint) => format!("{name} ({counter}, {hint}): "),
+            None => format!("{name} ({counter}): "),
+        };
+        // Past what leaves room to type, only the counter stays.
+        if width.saturating_sub(prompt.width()) < INPUT_MIN_WIDTH {
+            prompt = format!("{name} ({counter}): ");
+        }
     }
     let prompt_color = if input.title_over_limit() {
         Color::Red
