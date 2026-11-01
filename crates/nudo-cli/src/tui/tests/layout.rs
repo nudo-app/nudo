@@ -626,3 +626,54 @@ fn marked_titles_show_without_their_markers_everywhere() {
     );
     assert!(!screen.contains("**"), "{screen}");
 }
+
+/// The sidebar line of the home project (`nudo`) and the color of the cell holding `needle`.
+fn nudo_line(app: &App, needle: &str) -> (String, Option<ratatui::style::Color>) {
+    let mut terminal = Terminal::new(TestBackend::new(100, 16)).unwrap();
+    terminal.draw(|f| ui::draw(f, app)).unwrap();
+    let buffer = terminal.backend().buffer().clone();
+    for y in 0..16 {
+        let line: String = (1..24).map(|x| buffer[(x, y)].symbol()).collect();
+        if line.starts_with("▸ ") {
+            let color = line
+                .find(needle)
+                .map(|i| line[..i].chars().count())
+                .map(|x| buffer[(x as u16 + 1, y)].fg);
+            return (line, color);
+        }
+    }
+    panic!(
+        "no nudo line
+{}",
+        render(app, 100, 16)
+    );
+}
+
+#[test]
+fn sidebar_shows_the_overdue_count_in_red_before_the_open_one() {
+    let mut f = fixture();
+    let (line, _) = nudo_line(&f.app, "9");
+    assert!(!line.contains('9'), "{line}");
+    f.app.projects[0].overdue_tasks = 9;
+    let (line, color) = nudo_line(&f.app, "9");
+    assert!(line.trim_end().ends_with("9 5"), "{line}");
+    assert_eq!(color, Some(ratatui::style::Color::Red));
+}
+
+#[test]
+fn sidebar_without_overdue_tasks_looks_as_before() {
+    let f = fixture();
+    let (line, _) = nudo_line(&f.app, "5");
+    assert!(line.trim_end().ends_with(" 5"), "{line}");
+    assert!(!line.trim_end().ends_with("0 5"), "{line}");
+}
+
+#[test]
+fn narrow_sidebar_drops_the_open_count_before_the_overdue_one() {
+    let mut f = fixture();
+    f.app.projects[0].overdue_tasks = 12_345_678_901_234_567;
+    let (line, _) = nudo_line(&f.app, "12345");
+    assert!(line.contains("12345678901234567"), "{line}");
+    assert!(!line.trim_end().ends_with(" 5"), "{line}");
+    assert_eq!(line.chars().count(), 23);
+}

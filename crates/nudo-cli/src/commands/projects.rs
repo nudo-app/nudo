@@ -53,7 +53,7 @@ impl Ctx<'_> {
             Err(err) if err.code() == "project_exists" => {
                 let mut failure = Failure::from(err);
                 // The project holding the key, to name it in the hint.
-                let holder = self.client.projects().ok().and_then(|projects| {
+                let holder = self.client.projects(None).ok().and_then(|projects| {
                     projects
                         .into_iter()
                         .find(|p| p.project.key == identity.key)
@@ -182,7 +182,7 @@ impl Ctx<'_> {
     }
 
     fn find_project(&self, wanted: &str) -> Result<Project> {
-        let projects = self.client.projects()?;
+        let projects = self.client.projects(None)?;
         let id = Uuid::parse_str(wanted).ok();
         let name = wanted.to_lowercase();
         let mut found: Vec<Project> = projects
@@ -245,7 +245,7 @@ impl Ctx<'_> {
     }
 
     pub(crate) fn projects(&self) -> Result<()> {
-        let projects = self.client.projects()?;
+        let projects = self.client.projects(None)?;
         // A nicety: a server older than this client has no paths to give.
         let paths = self.project_paths().unwrap_or_default();
         let missing = |id: Uuid| {
@@ -290,7 +290,7 @@ impl Ctx<'_> {
     }
 
     pub(crate) fn export(&self) -> Result<()> {
-        let projects = self.client.projects()?;
+        let projects = self.client.projects(None)?;
         let tasks = self.client.tasks(&TaskFilter {
             status: StatusFilter::All,
             ..Default::default()

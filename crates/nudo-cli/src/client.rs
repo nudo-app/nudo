@@ -5,9 +5,10 @@
 use std::cell::Cell;
 use std::time::Duration;
 
+use chrono::NaiveDate;
 use nudo_core::api::{
-    ErrorBody, Health, LinkPathRequest, MoveProjectRequest, ProjectPathsQuery, ReorderRequest,
-    ResolveRequest, SearchQuery,
+    ErrorBody, Health, LinkPathRequest, MoveProjectRequest, ProjectPathsQuery, ProjectsQuery,
+    ReorderRequest, ResolveRequest, SearchQuery,
 };
 use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::model::{
@@ -76,8 +77,12 @@ impl Client {
         self.get("/health")
     }
 
-    pub fn projects(&self) -> Result<Vec<ProjectSummary>> {
-        self.get("/projects")
+    /// Projects with their counts; given `today`, with the overdue ones too.
+    pub fn projects(&self, today: Option<NaiveDate>) -> Result<Vec<ProjectSummary>> {
+        self.get(&format!(
+            "/projects?{}",
+            query_string(&ProjectsQuery { today })
+        ))
     }
 
     pub fn inbox(&self) -> Result<Project> {
@@ -522,6 +527,8 @@ pub(crate) mod tests {
         request.machine = machine.into();
         let project = client.init(&request).unwrap().project;
         assert_eq!(client.project_paths(machine).unwrap().len(), 1);
+        let today = chrono::NaiveDate::from_ymd_opt(2026, 10, 19);
+        assert_eq!(client.projects(today).unwrap()[0].overdue_tasks, 0);
         for other in ["lap top %41&x=y", "lap+top %41", "lap+top A&x=y"] {
             assert!(client.project_paths(other).unwrap().is_empty(), "{other}");
         }
@@ -555,7 +562,7 @@ pub(crate) mod tests {
             client.resolve(&resolve_request("/tmp/old")).unwrap().id,
             project.id
         );
-        assert_eq!(client.projects().unwrap().len(), 1);
+        assert_eq!(client.projects(None).unwrap().len(), 1);
         client.inbox().unwrap();
 
         let moved = MoveProjectRequest {
@@ -609,7 +616,7 @@ pub(crate) mod tests {
         client.delete_project(project.id).unwrap();
         assert!(
             client
-                .projects()
+                .projects(None)
                 .unwrap()
                 .iter()
                 .all(|p| p.project.id != project.id)
@@ -644,7 +651,7 @@ pub(crate) mod tests {
         });
         let client = Client::with_timeout(server, None, Duration::from_secs(5));
 
-        let err = client.projects().unwrap_err();
+        let err = client.projects(None).unwrap_err();
         assert!(
             matches!(&err, ClientError::Api { code, .. } if code == "502"),
             "{err:?}"

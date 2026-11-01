@@ -88,7 +88,7 @@ impl Ctx<'_> {
     fn project_names(&self) -> Result<HashMap<Uuid, String>> {
         Ok(self
             .client
-            .projects()?
+            .projects(None)?
             .into_iter()
             .map(|p| (p.project.id, p.project.name))
             .collect())

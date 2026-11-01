@@ -77,3 +77,11 @@ fn tick_updates_today() {
     assert_eq!(f.app.today, day("2026-10-20"));
     assert!(!f.app.tick(now, day("2026-10-20"), false));
 }
+
+#[test]
+fn crossing_midnight_moves_today_and_asks_for_a_redraw() {
+    let mut f = fixture();
+    let next = f.app.today.succ_opt().unwrap();
+    assert!(f.app.tick(Instant::now(), next, false));
+    assert_eq!(f.app.today, next);
+}

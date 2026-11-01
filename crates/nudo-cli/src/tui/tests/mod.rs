@@ -29,6 +29,7 @@ fn project(name: &str, kind: ProjectKind) -> ProjectSummary {
             archived_at: None,
         },
         open_tasks: 0,
+        overdue_tasks: 0,
     }
 }
 

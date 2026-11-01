@@ -128,6 +128,21 @@ async fn resolve_is_stable_and_projects_are_listed() {
 }
 
 #[tokio::test]
+async fn projects_count_their_overdue_tasks_for_the_given_today() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    add(&app, &project_id, "late", Some("2026-10-18")).await;
+    add(&app, &project_id, "today", Some("2026-10-19")).await;
+
+    let (_, projects) = call(&app, "GET", "/projects", None).await;
+    assert_eq!(projects[0]["overdue_tasks"], 0);
+    assert_eq!(projects[0]["open_tasks"], 2);
+    let (_, projects) = call(&app, "GET", "/projects?today=2026-10-19", None).await;
+    assert_eq!(projects[0]["overdue_tasks"], 1);
+    assert_invalid(&app, "GET", "/projects?today=soon", None, "").await;
+}
+
+#[tokio::test]
 async fn task_lifecycle_with_short_ids() {
     let app = app(None);
     let project_id = project(&app).await;

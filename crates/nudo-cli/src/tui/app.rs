@@ -884,6 +884,18 @@ impl App {
             .count()
     }
 
+    /// Overdue tasks of a project view, as the server counted them for the sidebar.
+    pub fn overdue_count(&self, view: View) -> u64 {
+        match view {
+            View::Project(id) => self
+                .projects
+                .iter()
+                .find(|p| p.project.id == id)
+                .map_or(0, |p| p.overdue_tasks),
+            _ => 0,
+        }
+    }
+
     pub fn yesterday(&self) -> NaiveDate {
         self.today.pred_opt().unwrap_or(self.today)
     }

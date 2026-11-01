@@ -188,11 +188,18 @@ fn event_loop(
             .map_err(|e| Error::Terminal(e.to_string()))?
             .width;
         app.sidebar_fits = width >= ui::SIDEBAR_MIN_WIDTH;
+        let day = app.today;
         redraw |= app.tick(
             Instant::now(),
             Local::now().date_naive(),
             app.sidebar && app.sidebar_fits,
         );
+        if app.today != day {
+            // The overdue counts of the sidebar come from the server for the new day.
+            execute(terminal, client, app, Command::Reload);
+            last_reload = Instant::now();
+            redraw = true;
+        }
         // Terminals turn the wheel into arrow keys, which would change the view in the
         // sidebar. Captured, it arrives as mouse events, which scroll it; elsewhere it
         // stays off, so the wheel moves the list and text can be selected.
@@ -281,7 +288,7 @@ pub(super) fn load(client: &Client, app: &mut App) -> Result<()> {
         // Created on first use; asking for it makes it show in the sidebar from the start.
         client.inbox()?;
     }
-    let projects = client.projects()?;
+    let projects = client.projects(Some(app.today))?;
     let since = app
         .yesterday()
         .and_hms_opt(0, 0, 0)

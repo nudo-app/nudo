@@ -213,6 +213,9 @@ fn panel(frame: &mut Frame, area: Rect, focused: bool) -> Rect {
     inner
 }
 
+/// Columns a project name keeps in the sidebar before the open count gives way.
+const MIN_NAME: usize = 3;
+
 fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect) {
     let inner = panel(frame, area, app.focus == Focus::Sidebar);
     let width = inner.width as usize;
@@ -240,12 +243,35 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect) {
         };
         let name = app.view_title(view);
         let count = app.view_count(view);
-        let count = if count > 0 {
+        let mut count = if count > 0 {
             count.to_string()
         } else {
             String::new()
         };
-        let space = width.saturating_sub(marker.width() + count.width() + 1);
+        let overdue = app.overdue_count(view);
+        let mut overdue = if overdue > 0 {
+            overdue.to_string()
+        } else {
+            String::new()
+        };
+        // Both counts need a gap between them. When the name would be squeezed too much,
+        // the open count goes first: the overdue one is the actionable one.
+        let cells = |overdue: &str, count: &str| {
+            overdue.width() + count.width() + usize::from(!overdue.is_empty() && !count.is_empty())
+        };
+        let room = width.saturating_sub(marker.width() + 1);
+        if cells(&overdue, &count) + MIN_NAME > room {
+            count.clear();
+        }
+        if cells(&overdue, &count) + MIN_NAME > room && overdue.width() > room {
+            overdue.clear();
+        }
+        let gap = if !overdue.is_empty() && !count.is_empty() {
+            " "
+        } else {
+            ""
+        };
+        let space = room.saturating_sub(cells(&overdue, &count));
         let name = truncate(&name, space);
         let pad = space.saturating_sub(name.width());
         let style = if current {
@@ -257,6 +283,8 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect) {
             Span::styled(marker, style),
             Span::styled(name, style),
             Span::raw(" ".repeat(pad)),
+            Span::styled(overdue, Style::new().fg(Color::Red)),
+            Span::raw(gap),
             Span::styled(count, DIM),
         ]));
     }

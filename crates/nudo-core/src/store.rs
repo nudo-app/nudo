@@ -384,20 +384,25 @@ impl Store {
         query_project(&self.conn, "WHERE key = ?1", params![key])
     }
 
-    /// Non-archived projects with their number of open (non-deleted) tasks.
-    pub fn list_projects(&self) -> Result<Vec<ProjectSummary>> {
+    /// Non-archived projects with their number of open (non-deleted) tasks and, given the
+    /// client's `today`, how many of those are overdue (0 without it).
+    pub fn list_projects(&self, today: Option<NaiveDate>) -> Result<Vec<ProjectSummary>> {
         let mut stmt = self.conn.prepare(&format!(
             "SELECT {PROJECT_COLS},
                     (SELECT count(*) FROM tasks t
-                     WHERE t.project_id = p.id AND t.deleted_at IS NULL AND t.completed_at IS NULL) AS open_tasks
+                     WHERE t.project_id = p.id AND t.deleted_at IS NULL AND t.completed_at IS NULL) AS open_tasks,
+                    (SELECT count(*) FROM tasks t
+                     WHERE t.project_id = p.id AND t.deleted_at IS NULL AND t.completed_at IS NULL
+                       AND ?1 IS NOT NULL AND t.due_date < ?1) AS overdue_tasks
              FROM projects p
              WHERE archived_at IS NULL
              ORDER BY kind = 'inbox' DESC, name COLLATE NOCASE"
         ))?;
-        let rows = stmt.query_map([], |r| {
+        let rows = stmt.query_map(params![today], |r| {
             Ok(ProjectSummary {
                 project: project_from_row(r)?,
                 open_tasks: r.get::<_, i64>("open_tasks")? as u64,
+                overdue_tasks: r.get::<_, i64>("overdue_tasks")? as u64,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)

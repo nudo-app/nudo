@@ -211,7 +211,7 @@ fn change_counter_moves_only_on_writes() {
     store.snapshot(&tmp.path().join("backups")).unwrap();
     assert_eq!(store.change_counter(), before);
 
-    let project = store.list_projects().unwrap()[0].project.id;
+    let project = store.list_projects(None).unwrap()[0].project.id;
     store
         .add_task(NewTask {
             project_id: project,

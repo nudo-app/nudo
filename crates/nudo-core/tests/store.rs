@@ -46,7 +46,7 @@ fn resolve_project_is_idempotent() {
         .resolve_project(&git_identity("forgejo/xleon/foo", "/src/foo"), MACHINE)
         .unwrap();
     assert_eq!(project.id, again.id);
-    assert_eq!(store.list_projects().unwrap().len(), 1);
+    assert_eq!(store.list_projects(None).unwrap().len(), 1);
 }
 
 #[test]
@@ -254,7 +254,7 @@ fn init_fails_if_the_key_belongs_to_a_project_from_another_machine() {
         matches!(&result, Err(Error::ProjectExists { name, .. }) if name == "notes"),
         "{result:?}"
     );
-    assert_eq!(store.list_projects().unwrap().len(), 1);
+    assert_eq!(store.list_projects(None).unwrap().len(), 1);
 }
 
 #[test]
@@ -392,7 +392,7 @@ fn init_on_a_git_repo_is_resolve() {
         store.resolve_project(&identity, MACHINE).unwrap().id,
         outcome.project.id
     );
-    assert_eq!(store.list_projects().unwrap().len(), 1);
+    assert_eq!(store.list_projects(None).unwrap().len(), 1);
 }
 
 #[test]
@@ -692,7 +692,7 @@ fn inbox_is_created_once_and_listed_first() {
     let inbox = store.inbox().unwrap();
     assert_eq!(inbox.kind, ProjectKind::Inbox);
     assert_eq!(store.inbox().unwrap().id, inbox.id);
-    assert_eq!(store.list_projects().unwrap()[0].project.id, inbox.id);
+    assert_eq!(store.list_projects(None).unwrap()[0].project.id, inbox.id);
 }
 
 #[test]
@@ -1656,8 +1656,47 @@ fn open_task_counts_per_project() {
     store.complete_task(a).unwrap();
     store.delete_task(c).unwrap();
 
-    let summary = &store.list_projects().unwrap()[0];
+    let summary = &store.list_projects(None).unwrap()[0];
     assert_eq!(summary.open_tasks, 1);
+}
+
+#[test]
+fn overdue_counts_per_project() {
+    let (mut store, project) = store_with_project();
+    let other = store
+        .resolve_project(&git_identity("forgejo/xleon/bar", "/src/bar"), MACHINE)
+        .unwrap();
+    let today = NaiveDate::from_ymd_opt(2026, 10, 19).unwrap();
+    let before = today.pred_opt().unwrap();
+    let after = today.succ_opt().unwrap();
+    let late = add(&mut store, &project, "late", Some(before));
+    add(&mut store, &project, "today", Some(today));
+    add(&mut store, &project, "later", Some(after));
+    add(&mut store, &project, "no date", None);
+    let done = add(&mut store, &project, "done", Some(before));
+    store.complete_task(done).unwrap();
+    let gone = add(&mut store, &project, "gone", Some(before));
+    store.delete_task(gone).unwrap();
+    store
+        .add_task(NewTask {
+            project_id: project.id,
+            title: "late subtask".into(),
+            due_date: Some(before),
+            parent_id: Some(late),
+            ..Default::default()
+        })
+        .unwrap();
+    add(&mut store, &other, "elsewhere", Some(before));
+
+    let counts = |today| {
+        let mut all = store.list_projects(today).unwrap();
+        all.sort_by_key(|s| s.project.id != project.id);
+        all.iter()
+            .map(|s| (s.open_tasks, s.overdue_tasks))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(counts(Some(today)), [(5, 2), (1, 1)]);
+    assert_eq!(counts(None), [(5, 0), (1, 0)]);
 }
 
 fn move_to(project: &Project) -> TaskPatch {
@@ -1788,7 +1827,7 @@ fn deleting_a_project_removes_its_tasks_and_paths_and_nothing_else() {
     let paths = store.project_paths(MACHINE).unwrap();
     assert_eq!(paths.len(), 1);
     assert_eq!(paths[0].project_id, other.id);
-    let projects = store.list_projects().unwrap();
+    let projects = store.list_projects(None).unwrap();
     assert_eq!(projects.len(), 1);
     assert_eq!(projects[0].project.id, other.id);
 }

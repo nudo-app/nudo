@@ -42,12 +42,15 @@ pub struct Project {
     pub archived_at: Option<DateTime<Utc>>,
 }
 
-/// A project with its number of open tasks, for listings.
+/// A project with its number of open tasks, for listings. `overdue_tasks` counts the open
+/// ones due before the `today` the listing was asked for, and is 0 when none was given.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProjectSummary {
     #[serde(flatten)]
     pub project: Project,
     pub open_tasks: u64,
+    #[serde(default)]
+    pub overdue_tasks: u64,
 }
 
 /// A path of a project on one machine.
@@ -272,6 +275,22 @@ mod double_option {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_summary_from_an_older_server_has_no_overdue_tasks() {
+        let json = serde_json::json!({
+            "id": Uuid::now_v7(),
+            "key": "k",
+            "name": "n",
+            "kind": "git",
+            "created_at": Utc::now(),
+            "updated_at": Utc::now(),
+            "archived_at": null,
+            "open_tasks": 3,
+        });
+        let summary: ProjectSummary = serde_json::from_value(json).unwrap();
+        assert_eq!((summary.open_tasks, summary.overdue_tasks), (3, 0));
+    }
 
     #[test]
     fn tasks_serialize_with_their_short_id() {

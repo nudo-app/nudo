@@ -41,8 +41,8 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use nudo_core::api::{
-    ErrorBody, Health, LinkPathRequest, MoveProjectRequest, ProjectPathsQuery, ReorderRequest,
-    ResolveRequest, SearchQuery,
+    ErrorBody, Health, LinkPathRequest, MoveProjectRequest, ProjectPathsQuery, ProjectsQuery,
+    ReorderRequest, ResolveRequest, SearchQuery,
 };
 use nudo_core::model::{
     Completion, InitOutcome, NewTask, Project, ProjectPath, ProjectSummary, SearchHit, Task,
@@ -385,8 +385,11 @@ async fn health() -> Json<Health> {
     })
 }
 
-async fn list_projects(State(state): State<AppState>) -> ApiResult<Json<Vec<ProjectSummary>>> {
-    Ok(Json(state.store().list_projects()?))
+async fn list_projects(
+    State(state): State<AppState>,
+    ApiQuery(query): ApiQuery<ProjectsQuery>,
+) -> ApiResult<Json<Vec<ProjectSummary>>> {
+    Ok(Json(state.store().list_projects(query.today)?))
 }
 
 /// Project for an identity resolved by a client. Git repos are created on demand, unless
