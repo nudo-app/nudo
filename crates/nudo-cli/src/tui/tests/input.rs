@@ -14,6 +14,7 @@ fn adding_a_task_and_a_subtask() {
             parent: None,
             title: "Write tests".into(),
             due_today: false,
+            due: None,
         })
     );
     // The input stays open until the task is saved.
@@ -726,6 +727,100 @@ fn the_add_prompt_says_how_to_close_it() {
         narrow.contains(&format!("New task (3/{MAX_TITLE_CHARS}): abc")),
         "{narrow}"
     );
+}
+
+/// Opens the add input and submits `text`.
+fn add_with(f: &mut Fixture, text: &str) -> Option<Command> {
+    f.app.handle_key(key(KeyCode::Char('a')));
+    add_title(&mut f.app, text)
+}
+
+fn added(command: Option<Command>) -> (String, Option<NaiveDate>) {
+    match command {
+        Some(Command::Add { title, due, .. }) => (title, due),
+        other => panic!("unexpected {other:?}"),
+    }
+}
+
+#[test]
+fn a_trailing_at_date_sets_the_due_date() {
+    let cases = [
+        ("Review @fri", "2026-10-23"),
+        ("Review @viernes", "2026-10-23"),
+        ("Review @today", TODAY),
+        ("Review @mañana", "2026-10-20"),
+        ("Review @+3d", "2026-10-22"),
+        ("Review @2026-12-01", "2026-12-01"),
+    ];
+    for (text, due) in cases {
+        let mut f = fixture();
+        assert_eq!(
+            added(add_with(&mut f, text)),
+            ("Review".to_string(), Some(day(due))),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn a_good_at_date_clears_the_input_once_saved() {
+    let mut f = fixture();
+    assert!(add_with(&mut f, "Review @fri").is_some());
+    assert_eq!(input_text(&f.app), "Review @fri");
+    f.app.added();
+    assert_eq!(input_text(&f.app), "");
+}
+
+#[test]
+fn an_at_that_is_not_a_trailing_date_stays_in_the_title() {
+    for text in [
+        "Ask @someone about this",
+        "Mail a@b.com",
+        "Call on friday",
+        "Ping @",
+    ] {
+        let mut f = fixture();
+        assert_eq!(added(add_with(&mut f, text)), (text.to_string(), None));
+    }
+}
+
+#[test]
+fn an_unrecognized_at_date_keeps_the_input_as_typed() {
+    let mut f = fixture();
+    assert_eq!(add_with(&mut f, "Review @nonsense"), None);
+    assert_eq!(input_text(&f.app), "Review @nonsense");
+    assert!(f.app.status.as_ref().is_some_and(|s| s.error));
+}
+
+#[test]
+fn a_title_that_is_only_a_date_is_an_error() {
+    let mut f = fixture();
+    assert_eq!(add_with(&mut f, "@fri"), None);
+    assert_eq!(input_text(&f.app), "@fri");
+    assert!(f.app.status.as_ref().is_some_and(|s| s.error));
+}
+
+#[test]
+fn a_subtask_and_the_today_view_take_the_typed_date() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    match add_with(&mut f, "x @fri") {
+        Some(Command::Add { parent, due, .. }) => {
+            assert_eq!(parent, Some(f.today));
+            assert_eq!(due, Some(day("2026-10-23")));
+        }
+        other => panic!("unexpected {other:?}"),
+    }
+    f.app.handle_key(key(KeyCode::Esc));
+
+    f.app.handle_key(key(KeyCode::Char('1')));
+    match add_with(&mut f, "y @+3d") {
+        Some(Command::Add { due_today, due, .. }) => {
+            assert_eq!((due_today, due), (true, Some(day("2026-10-22"))))
+        }
+        other => panic!("unexpected {other:?}"),
+    }
 }
 
 #[test]

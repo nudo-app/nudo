@@ -31,7 +31,10 @@ fn a_failed_add_over_a_server_keeps_the_text() {
     type_text(&mut app, "lost?");
     let command = app.handle_key(key(KeyCode::Enter)).unwrap();
     let Command::Add {
-        parent, due_today, ..
+        parent,
+        due_today,
+        due,
+        ..
     } = command
     else {
         panic!("{command:?}");
@@ -42,6 +45,7 @@ fn a_failed_add_over_a_server_keeps_the_text() {
         parent,
         title: "lost?".into(),
         due_today,
+        due,
     };
     crate::tui::apply(&client, &mut app, command, |_, _, _| Ok(None));
     match &app.mode {

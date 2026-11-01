@@ -129,7 +129,7 @@ pub const BINDINGS: &[Binding] = &[
         .hint("space", "done")
         .on_subtask(),
     bind(&[Char('a')], Add)
-        .help("a", "add task (open task: subtask)")
+        .help("a", "add task or subtask (title @fri: due)")
         .hint("a", "add"),
     bind(&[Char('e')], EditTitle)
         .help("e", "edit title")

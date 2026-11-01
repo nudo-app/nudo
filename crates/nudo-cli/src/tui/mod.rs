@@ -356,7 +356,8 @@ fn apply(
             parent,
             title,
             due_today,
-        } => add(client, app, project, parent, title, due_today).map(|task| {
+            due,
+        } => add(client, app, project, parent, title, due_today, due).map(|task| {
             select = Some(task.id);
             added = true;
             Some(format!("Added {}", task.short_id()))
@@ -515,6 +516,7 @@ fn add(
     parent: Option<Uuid>,
     title: String,
     due_today: bool,
+    due: Option<chrono::NaiveDate>,
 ) -> Result<Task> {
     let project_id = match project.or(app.inbox()) {
         Some(id) => id,
@@ -525,7 +527,7 @@ fn add(
         parent_id: parent,
         title,
         notes_md: String::new(),
-        due_date: due_today.then_some(app.today),
+        due_date: due.or(due_today.then_some(app.today)),
     })
 }
 

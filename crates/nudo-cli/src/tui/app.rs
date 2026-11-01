@@ -439,6 +439,8 @@ pub enum Command {
         parent: Option<Uuid>,
         title: String,
         due_today: bool,
+        /// A date typed after `@`; it wins over `due_today`.
+        due: Option<NaiveDate>,
     },
     SetTitle(Uuid, String),
     /// Raw due text as typed; empty clears the date.
@@ -1392,14 +1394,25 @@ impl App {
                     } => {
                         // Kept open for the next task. It is emptied once the task is
                         // saved (`added`), so that a failure leaves the text to retry.
-                        let command = Command::Add {
-                            project,
-                            parent,
-                            title: text,
-                            due_today,
+                        let command = match split_due(&text, self.today) {
+                            Ok((title, _)) if title.is_empty() => {
+                                self.set_status("the title is empty", true);
+                                None
+                            }
+                            Ok((title, due)) => Some(Command::Add {
+                                project,
+                                parent,
+                                title,
+                                due_today,
+                                due,
+                            }),
+                            Err(e) => {
+                                self.set_status(e.to_string(), true);
+                                None
+                            }
                         };
                         self.mode = Mode::Input(input);
-                        Some(command)
+                        command
                     }
                     InputKind::Title(id) => Some(Command::SetTitle(id, text)),
                     InputKind::Due(id) => Some(Command::SetDue(id, text)),
@@ -1828,4 +1841,18 @@ fn fold(text: &str) -> String {
             c => c,
         })
         .collect()
+}
+
+/// Splits a trailing `@date` word off the text typed to add a task. Only a last word
+/// that starts with `@` counts; anything else, including a lone `@`, stays in the title.
+fn split_due(text: &str, today: NaiveDate) -> nudo_core::Result<(String, Option<NaiveDate>)> {
+    let text = text.trim();
+    let (head, word) = text.rsplit_once(char::is_whitespace).unwrap_or(("", text));
+    match word.strip_prefix('@') {
+        Some(date) if !date.is_empty() => {
+            let due = nudo_core::due::parse_due(date, today)?;
+            Ok((head.trim().to_string(), Some(due)))
+        }
+        _ => Ok((text.to_string(), None)),
+    }
 }
