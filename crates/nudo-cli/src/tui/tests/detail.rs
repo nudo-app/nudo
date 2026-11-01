@@ -268,6 +268,42 @@ fn help_and_detail_render() {
 }
 
 #[test]
+fn long_subtask_title_wraps_under_itself() {
+    let mut f = fixture();
+    let mut tasks = f.app.tasks.clone();
+    let sub = tasks.iter_mut().find(|t| t.id == f.child).unwrap();
+    sub.title = "wrapped ".repeat(10);
+    set_tasks(&mut f.app, tasks);
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+
+    let column = |line: &str| line.chars().position(|c| c == 'w');
+    let rows = |screen: &str| -> Vec<String> {
+        let lines = screen.lines().filter(|l| l.contains("wrapped"));
+        lines.map(String::from).collect()
+    };
+    let screen = render(&f.app, 40, 30);
+    let wrapped = rows(&screen);
+    assert!(wrapped.len() > 1, "{screen}");
+    assert!(wrapped[0].contains("○ wrapped"), "{screen}");
+    let title_column = column(&wrapped[0]);
+    assert!(
+        wrapped.iter().all(|l| column(l) == title_column),
+        "{screen}"
+    );
+
+    // Selected, every row of the subtask is marked.
+    f.app.handle_key(key(KeyCode::Down));
+    let screen = render(&f.app, 40, 30);
+    let wrapped = rows(&screen);
+    assert!(wrapped.iter().all(|l| l.contains('▌')), "{screen}");
+    assert!(
+        wrapped.iter().all(|l| column(l) == title_column),
+        "{screen}"
+    );
+}
+
+#[test]
 fn narrow_detail_wraps_values_under_themselves() {
     let mut f = fixture();
     select(&mut f.app, f.late);

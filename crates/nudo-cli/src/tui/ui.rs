@@ -797,24 +797,35 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, framed: bool) {
         for sub in subtasks {
             let selected = highlighted == Some(sub.id);
             let (check, title_style) = check_and_title(app, sub, selected);
-            // The first column is left for the selection bar.
-            let mut spans = vec![Span::raw(" "), check];
-            spans.extend(title_spans(
-                markdown::inline(&sub.title, &app.theme),
-                title_style,
-                selected || sub.is_completed(),
-            ));
-            let line = Line::from(spans);
-            // Padded to the full width, so the highlight reads as a row like the list's.
-            lines.push(if selected {
-                let pad = width.saturating_sub(line.width());
-                let mut text = with_selection_bar(line.into(), app);
-                let mut line = text.lines.remove(0).style(app.theme.selection());
-                line.push_span(Span::raw(" ".repeat(pad)));
-                line
-            } else {
-                line
-            });
+            let title = markdown::inline(&sub.title, &app.theme);
+            for (i, row) in wrap_spans(title, width.saturating_sub(3).max(1))
+                .into_iter()
+                .enumerate()
+            {
+                let lead = if i == 0 {
+                    check.clone()
+                } else {
+                    Span::raw("  ")
+                };
+                // The first column is left for the selection bar.
+                let mut spans = vec![Span::raw(" "), lead];
+                spans.extend(title_spans(
+                    row,
+                    title_style,
+                    selected || sub.is_completed(),
+                ));
+                let line = Line::from(spans);
+                // Padded to the full width, so the highlight reads as a row like the list's.
+                lines.push(if selected {
+                    let pad = width.saturating_sub(line.width());
+                    let mut text = with_selection_bar(line.into(), app);
+                    let mut line = text.lines.remove(0).style(app.theme.selection());
+                    line.push_span(Span::raw(" ".repeat(pad)));
+                    line
+                } else {
+                    line
+                });
+            }
         }
     }
 
