@@ -8,6 +8,7 @@ use nudo_core::model::{MAX_TITLE_CHARS, Task};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Margin, Rect};
 use ratatui::style::{Color, Modifier, Style};
+use ratatui::symbols::border;
 use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{
     Block, BorderType, Borders, Clear, List, ListItem, ListState, Paragraph, Scrollbar,
@@ -236,26 +237,40 @@ fn header_lines(app: &App, width: u16, version_below_logo: bool) -> Vec<Line<'st
     }
 }
 
+/// The frame of the focused panel: thick lines with the corners of the others, as Unicode
+/// has no thick rounded ones.
+const FOCUSED_BORDER: border::Set = border::Set {
+    top_left: "╭",
+    top_right: "╮",
+    bottom_left: "╰",
+    bottom_right: "╯",
+    vertical_left: "┃",
+    vertical_right: "┃",
+    horizontal_top: "━",
+    horizontal_bottom: "━",
+};
+
 /// Draws a panel's frame and returns the area inside it. Every panel keeps its frame,
-/// dim without the focus, so that moving the focus does not rewrap the text.
+/// dim without the focus and thick with it, so that moving the focus does not rewrap the
+/// text.
 fn panel(frame: &mut Frame, area: Rect, focused: bool) -> Rect {
-    let style = if focused {
-        Style::new().fg(ACCENT)
+    let block = Block::new().borders(Borders::ALL);
+    let block = if focused {
+        block
+            .border_set(FOCUSED_BORDER)
+            .border_style(Style::new().fg(ACCENT))
     } else {
-        DIM
+        block.border_type(BorderType::Rounded).border_style(DIM)
     };
-    let block = Block::new()
-        .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(style);
     let inner = block.inner(area);
     frame.render_widget(block, area);
     inner
 }
 
 /// The part of a scrollbar that shows where the view is; it has no track, so it only adds
-/// a mark to the frame.
-pub(super) const SCROLL_THUMB: &str = "┃";
+/// a mark to the frame. It sits to the right of the frame's line, in the terminal's own
+/// text color, to stand out from the accent color of the focused panel on any background.
+pub(super) const SCROLL_THUMB: &str = "▐";
 
 /// Draws a scrollbar along `content`'s rows in the last column of `panel`: its frame, or
 /// the column every panel without one leaves blank, so nothing moves when it shows. It
@@ -280,7 +295,7 @@ fn draw_scrollbar(frame: &mut Frame, panel: Rect, content: Rect, total: usize, t
         .end_symbol(None)
         .track_symbol(None)
         .thumb_symbol(SCROLL_THUMB)
-        .thumb_style(Style::new().fg(ACCENT));
+        .thumb_style(Style::new().fg(Color::Reset));
     frame.render_stateful_widget(scrollbar, track, &mut state);
 }
 

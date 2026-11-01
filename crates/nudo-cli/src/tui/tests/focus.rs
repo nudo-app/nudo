@@ -620,10 +620,16 @@ fn moving_the_focus_does_not_rewrap_the_panels() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     press(&mut f, KeyCode::Right);
-    // Everything but the footer, which follows the focus.
+    // Everything but the footer, which follows the focus, and the weight of the frames.
     let panels = |app: &App| {
         let screen = render(app, 120, 20);
-        screen.lines().take(19).collect::<Vec<_>>().join("\n")
+        screen
+            .lines()
+            .take(19)
+            .collect::<Vec<_>>()
+            .join("\n")
+            .replace(['━', '┃'], "·")
+            .replace(['─', '│'], "·")
     };
     let in_detail = panels(&f.app);
     press(&mut f, KeyCode::Left);

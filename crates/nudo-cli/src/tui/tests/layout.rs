@@ -764,7 +764,7 @@ fn the_version_goes_below_the_logo_whenever_the_logo_shows() {
     assert!(lines[6].contains("Today"), "{screen}");
 
     assert!(
-        thumb_rows(&screen, 24).is_empty(),
+        thumb_rows(&f.app, 100, height, 24).is_empty(),
         "everything fits: {screen}"
     );
 
@@ -780,7 +780,10 @@ fn the_version_goes_below_the_logo_whenever_the_logo_shows() {
     );
     assert!(lines[6].contains("Today"), "{screen}");
     assert!(!screen.contains("other"), "{screen}");
-    assert!(!thumb_rows(&screen, 24).is_empty(), "{screen}");
+    assert!(
+        !thumb_rows(&f.app, 100, height - 1, 24).is_empty(),
+        "{screen}"
+    );
 
     // Without room for the logo, it stays in the header.
     let screen = render(&f.app, 100, height - 2);
@@ -829,16 +832,15 @@ fn a_different_server_version_stays_in_the_header() {
 }
 
 /// The rows of column `x` that show a scrollbar's thumb.
-fn thumb_rows(screen: &str, x: usize) -> Vec<usize> {
-    screen
-        .lines()
-        .enumerate()
-        .filter(|(_, line)| {
-            line.chars()
-                .nth(x)
-                .is_some_and(|c| c.to_string() == ui::SCROLL_THUMB)
+fn thumb_rows(app: &App, width: u16, height: u16, x: u16) -> Vec<u16> {
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+    terminal.draw(|frame| ui::draw(frame, app)).unwrap();
+    let buffer = terminal.backend().buffer();
+    (0..height)
+        .filter(|y| {
+            let cell = &buffer[(x, *y)];
+            cell.symbol() == ui::SCROLL_THUMB && cell.fg == ratatui::style::Color::Reset
         })
-        .map(|(y, _)| y)
         .collect()
 }
 
@@ -856,14 +858,14 @@ fn with_tasks(count: usize) -> Fixture {
 fn the_list_has_a_scrollbar_on_its_frame_that_follows_the_selection() {
     let mut f = with_tasks(30);
     let screen = render(&f.app, 100, 12);
-    let rows = thumb_rows(&screen, 99);
+    let rows = thumb_rows(&f.app, 100, 12, 99);
     assert_eq!(rows.first(), Some(&2), "starts at the top: {screen}");
     assert!(rows.len() < 8, "{screen}");
 
     f.app.handle_key(key(KeyCode::End));
     let screen = render(&f.app, 100, 12);
     assert_eq!(
-        thumb_rows(&screen, 99).last(),
+        thumb_rows(&f.app, 100, 12, 99).last(),
         Some(&9),
         "ends at the bottom: {screen}"
     );
@@ -876,10 +878,10 @@ fn a_list_that_fits_has_no_scrollbar() {
     let f = with_tasks(7);
     let screen = render(&f.app, 100, 12);
     assert!(screen.contains("task 6"), "{screen}");
-    assert!(!screen.contains(ui::SCROLL_THUMB), "{screen}");
+    assert!(thumb_rows(&f.app, 100, 12, 99).is_empty(), "{screen}");
 
     let f = with_tasks(8);
-    assert!(render(&f.app, 100, 12).contains(ui::SCROLL_THUMB));
+    assert!(!thumb_rows(&f.app, 100, 12, 99).is_empty());
 }
 
 #[test]
@@ -887,7 +889,7 @@ fn a_panel_without_a_frame_has_its_scrollbar_in_the_blank_column() {
     let f = with_tasks(30);
     let screen = render(&f.app, 40, 12);
     assert!(!screen.contains('╭'), "{screen}");
-    assert!(!thumb_rows(&screen, 39).is_empty(), "{screen}");
+    assert!(!thumb_rows(&f.app, 40, 12, 39).is_empty(), "{screen}");
     assert!(screen.contains("task 1"), "{screen}");
 }
 
@@ -898,9 +900,12 @@ fn the_sidebar_has_a_scrollbar_only_when_the_views_do_not_fit() {
     // The views, their separator, the frame, the header and the footer.
     let fits = (views + 1 + 2 + 2) as u16;
     let screen = render(&f.app, 100, fits);
-    assert!(thumb_rows(&screen, 24).is_empty(), "{screen}");
+    assert!(thumb_rows(&f.app, 100, fits, 24).is_empty(), "{screen}");
     let screen = render(&f.app, 100, fits - 1);
-    assert!(!thumb_rows(&screen, 24).is_empty(), "{screen}");
+    assert!(
+        !thumb_rows(&f.app, 100, fits - 1, 24).is_empty(),
+        "{screen}"
+    );
 }
 
 #[test]
@@ -909,16 +914,45 @@ fn the_open_task_has_a_scrollbar_only_when_it_does_not_fit() {
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
     let screen = render(&f.app, 120, 40);
-    assert!(thumb_rows(&screen, 119).is_empty(), "{screen}");
+    assert!(thumb_rows(&f.app, 120, 40, 119).is_empty(), "{screen}");
 
     let mut tasks = f.app.tasks.clone();
     let notes: Vec<String> = (1..=30).map(|i| format!("line {i}")).collect();
     tasks.iter_mut().find(|t| t.id == f.today).unwrap().notes_md = notes.join("\n");
     set_tasks(&mut f.app, tasks);
     let screen = render(&f.app, 120, 20);
-    assert_eq!(thumb_rows(&screen, 119).first(), Some(&2), "{screen}");
+    assert_eq!(
+        thumb_rows(&f.app, 120, 20, 119).first(),
+        Some(&2),
+        "{screen}"
+    );
 
     f.app.handle_key(key(KeyCode::End));
     let screen = render(&f.app, 120, 20);
-    assert_eq!(thumb_rows(&screen, 119).last(), Some(&17), "{screen}");
+    assert_eq!(
+        thumb_rows(&f.app, 120, 20, 119).last(),
+        Some(&17),
+        "{screen}"
+    );
+}
+
+#[test]
+fn the_scrollbar_stands_out_from_the_frame_of_the_focused_panel() {
+    use crate::tui::theme::ACCENT;
+
+    let f = with_tasks(30);
+    let mut terminal = Terminal::new(TestBackend::new(100, 12)).unwrap();
+    terminal.draw(|frame| ui::draw(frame, &f.app)).unwrap();
+    let buffer = terminal.backend().buffer();
+    assert_eq!(buffer[(99, 1)].fg, ACCENT, "the frame");
+    assert_eq!(buffer[(99, 2)].symbol(), ui::SCROLL_THUMB);
+    assert_eq!(buffer[(99, 2)].fg, ratatui::style::Color::Reset);
+    assert_eq!(buffer[(99, 1)].symbol(), "╮", "rounded corners");
+    assert_eq!(buffer[(99, 9)].symbol(), "┃", "a thick frame");
+    assert_eq!(buffer[(99, 9)].fg, ACCENT);
+    assert_eq!(
+        buffer[(24, 9)].symbol(),
+        "│",
+        "a thin one without the focus"
+    );
 }
