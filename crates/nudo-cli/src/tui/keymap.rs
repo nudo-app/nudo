@@ -36,6 +36,8 @@ pub enum Action {
     EditTitle,
     EditDue,
     EditNotes,
+    /// Asks which project to move the task to.
+    Move,
     Delete,
     CycleDone,
     Search,
@@ -132,6 +134,9 @@ pub const BINDINGS: &[Binding] = &[
         .help("n", "notes in $EDITOR")
         .hint("n", "notes")
         .on_subtask(),
+    bind(&[Char('m')], Move)
+        .help("m", "move to another project")
+        .on_subtask(),
     // The key labelled "delete" on a Mac keyboard sends Backspace.
     bind(&[KeyCode::Delete, Backspace], Delete)
         .help("del bksp", "delete")
@@ -223,6 +228,7 @@ mod tests {
             EditTitle,
             EditDue,
             EditNotes,
+            Move,
             Delete,
             CycleDone,
             Search,
@@ -235,7 +241,7 @@ mod tests {
                 Quit | Back | MoveDown | MoveUp | PageDown | PageUp | Top | Bottom | FocusLeft
                 | FocusRight | NextView | PrevView | ViewToday | ViewUpcoming | ViewAll
                 | ViewInbox | ViewHome | ToggleDone | Add | EditTitle | EditDue | EditNotes
-                | Delete | CycleDone | Search | Reload | ToggleSidebar | Help => {}
+                | Move | Delete | CycleDone | Search | Reload | ToggleSidebar | Help => {}
             }
         }
         all
@@ -277,6 +283,7 @@ mod tests {
                 Char('e'),
                 Char('d'),
                 Char('n'),
+                Char('m'),
                 KeyCode::Delete,
                 Backspace,
             ])

@@ -167,7 +167,8 @@ pub struct NewTask {
 }
 
 /// Partial update of a task. `None` leaves a field unchanged;
-/// for `due_date`, `Some(None)` clears the date.
+/// for `due_date`, `Some(None)` clears the date. A new `project_id` moves the task to the
+/// end of that project, with its subtasks; a subtask cannot leave its parent's project.
 ///
 /// Unchanged fields are left out of the JSON: for `due_date`, `null` means "clear".
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -182,6 +183,8 @@ pub struct TaskPatch {
         with = "double_option"
     )]
     pub due_date: Option<Option<NaiveDate>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<Uuid>,
 }
 
 /// Body of a completion. Without `completed_at`, the task is completed now.

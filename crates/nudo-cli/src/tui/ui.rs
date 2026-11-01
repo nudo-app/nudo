@@ -13,6 +13,7 @@ use ratatui::widgets::{
     Block, BorderType, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap,
 };
 use unicode_width::UnicodeWidthStr;
+use uuid::Uuid;
 
 use super::app::{App, Done, Focus, Input, Live, Mode, Row, SectionKey, Status, View};
 use super::keymap::{self, Action};
@@ -29,6 +30,7 @@ const INPUT_MIN_WIDTH: usize = 20;
 /// Tallest the footer gets, however long its text; it also stays within a third of
 /// the screen, so that the list keeps most of it.
 const FOOTER_MAX_ROWS: usize = 5;
+const POPUP_WIDTH: u16 = 50;
 
 /// Sidebar logo, drawn only when the sidebar is tall enough to keep every view.
 #[rustfmt::skip]
@@ -105,8 +107,15 @@ pub fn draw(frame: &mut Frame, app: &App) {
         frame.set_cursor_position((x, footer_area.y + row));
     }
     frame.render_widget(Paragraph::new(footer.lines), footer_area);
-    if app.mode == Mode::Help {
-        draw_help(frame, app, frame.area());
+    match &app.mode {
+        Mode::Help => draw_help(frame, app, frame.area()),
+        Mode::Move {
+            title,
+            targets,
+            selected,
+            ..
+        } => draw_move(frame, app, title, targets, *selected, frame.area()),
+        _ => {}
     }
 }
 
@@ -996,6 +1005,53 @@ fn hints(width: u16, focus: Focus, to_parent: bool) -> Line<'static> {
     Line::from(spans)
 }
 
+/// A centered popup for `rows` rows of text and its borders, as tall as the screen allows.
+fn popup_area(area: Rect, rows: usize) -> Rect {
+    let height = (rows as u16 + 2).min(area.height);
+    let width = POPUP_WIDTH.min(area.width);
+    Rect {
+        x: area.x + (area.width - width) / 2,
+        y: area.y + (area.height - height) / 2,
+        width,
+        height,
+    }
+}
+
+/// The projects a task can go to, with the task on the frame.
+fn draw_move(
+    frame: &mut Frame,
+    app: &App,
+    title: &str,
+    targets: &[Uuid],
+    selected: usize,
+    area: Rect,
+) {
+    let popup = popup_area(area, targets.len());
+    let room = (popup.width as usize).saturating_sub(4);
+    let items: Vec<ListItem> = targets
+        .iter()
+        .map(|id| ListItem::new(format!(" {}", truncate(app.project_name(*id), room))))
+        .collect();
+    let block = Block::bordered()
+        .border_style(Style::new().fg(ACCENT))
+        .title(format!(
+            " Move “{}” ",
+            truncate(title, room.saturating_sub(7))
+        ))
+        .title_bottom(" enter move · esc cancel ");
+    let list = List::new(items).block(block).highlight_style(
+        Style::new()
+            .bg(app.theme.selection_bg())
+            .add_modifier(Modifier::BOLD),
+    );
+    let mut state = ListState::default()
+        .with_offset(app.move_offset.get())
+        .with_selected(Some(selected));
+    frame.render_widget(Clear, popup);
+    frame.render_stateful_widget(list, popup, &mut state);
+    app.move_offset.set(state.offset());
+}
+
 fn draw_help(frame: &mut Frame, app: &App, area: Rect) {
     let lines: Vec<Line> = keymap::help_rows()
         .map(|(k, what)| {
@@ -1005,14 +1061,8 @@ fn draw_help(frame: &mut Frame, app: &App, area: Rect) {
             ])
         })
         .collect();
-    let height = (lines.len() as u16 + 2).min(area.height);
-    let width = 50.min(area.width);
-    let popup = Rect {
-        x: area.x + (area.width - width) / 2,
-        y: area.y + (area.height - height) / 2,
-        width,
-        height,
-    };
+    let popup = popup_area(area, lines.len());
+    let height = popup.height;
     // The borders take two rows. A window resized while the help is open may leave the
     // offset past the end.
     let last = lines

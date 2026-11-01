@@ -1092,3 +1092,18 @@ async fn completed_tasks_can_be_paged_and_counted() {
     assert_eq!(count["total"], 3);
     assert_eq!(count["by_project"][&project_id], 3);
 }
+
+#[tokio::test]
+async fn patch_moves_a_task_to_another_project() {
+    let app = app(None);
+    let from = project(&app).await;
+    let (_, inbox) = call(&app, "GET", "/projects/inbox", None).await;
+    let task = add(&app, &from, "move me", None).await;
+    let uri = format!("/tasks/{}", task["id"].as_str().unwrap());
+
+    let body = json!({ "project_id": inbox["id"] });
+    let (status, moved) = call(&app, "PATCH", &uri, Some(body)).await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(moved["project_id"], inbox["id"]);
+}

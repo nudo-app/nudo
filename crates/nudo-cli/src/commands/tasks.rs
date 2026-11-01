@@ -177,6 +177,7 @@ impl Ctx<'_> {
             title,
             notes_md: notes,
             due_date,
+            ..Default::default()
         };
         let task = self.client.edit_task(id, &patch)?;
         self.emit(&task, || {

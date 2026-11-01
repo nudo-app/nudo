@@ -395,15 +395,7 @@ impl Store {
         let id = Uuid::now_v7();
         let now = Utc::now();
         let tx = self.conn.transaction()?;
-        let position: f64 = tx.query_row(
-            "SELECT coalesce(max(position), 0) + 1 FROM tasks
-             WHERE project_id = ?1 AND parent_id IS ?2",
-            params![
-                new.project_id.to_string(),
-                new.parent_id.map(|p| p.to_string())
-            ],
-            |r| r.get(0),
-        )?;
+        let position = next_position(&tx, new.project_id, new.parent_id)?;
         tx.execute(
             "INSERT INTO tasks (id, project_id, parent_id, title, notes_md, due_date, position,
                                 created_at, updated_at)
@@ -521,10 +513,37 @@ impl Store {
         if let Some(due) = patch.due_date {
             task.due_date = due;
         }
-        self.conn.execute(
+        let target = patch.project_id.filter(|p| *p != task.project_id);
+        if let Some(project) = target {
+            self.project(project)?;
+            if task.parent_id.is_some() {
+                return Err(Error::Invalid("a subtask moves with its parent".into()));
+            }
+        }
+
+        let now = Utc::now();
+        let tx = self.conn.transaction()?;
+        if let Some(project) = target {
+            // Subtasks keep their positions, which only order them under their parent.
+            // Deleted ones go too: a subtask is always in its parent's project.
+            tx.execute(
+                "UPDATE tasks SET project_id = ?2, updated_at = ?3 WHERE parent_id = ?1",
+                params![id.to_string(), project.to_string(), now],
+            )?;
+            tx.execute(
+                "UPDATE tasks SET project_id = ?2, position = ?3 WHERE id = ?1",
+                params![
+                    id.to_string(),
+                    project.to_string(),
+                    next_position(&tx, project, None)?
+                ],
+            )?;
+        }
+        tx.execute(
             "UPDATE tasks SET title = ?2, notes_md = ?3, due_date = ?4, updated_at = ?5 WHERE id = ?1",
-            params![id.to_string(), task.title, task.notes_md, task.due_date, Utc::now()],
+            params![id.to_string(), task.title, task.notes_md, task.due_date, now],
         )?;
+        tx.commit()?;
         self.task(id)
     }
 
@@ -642,6 +661,16 @@ fn notes_snippet(raw: &str) -> String {
 }
 
 /// Skips no-op updates so that resolving a known project doesn't count as a change for backups.
+/// Position after the last task of a project, or of a parent within it.
+fn next_position(conn: &Connection, project: Uuid, parent: Option<Uuid>) -> Result<f64> {
+    Ok(conn.query_row(
+        "SELECT coalesce(max(position), 0) + 1 FROM tasks
+         WHERE project_id = ?1 AND parent_id IS ?2",
+        params![project.to_string(), parent.map(|p| p.to_string())],
+        |r| r.get(0),
+    )?)
+}
+
 fn upsert_path(conn: &Connection, machine: &str, path: &str, project_id: Uuid) -> Result<()> {
     conn.execute(
         "INSERT INTO project_paths (machine, path, project_id) VALUES (?1, ?2, ?3)

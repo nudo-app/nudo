@@ -298,6 +298,15 @@ fn execute(terminal: &mut DefaultTerminal, client: &Client, app: &mut App, comma
             Err(e) => Err(e),
         },
         Command::EditNotes(id) => edit_notes(terminal, client, app, id),
+        Command::Move(id, project) => patch(
+            client,
+            id,
+            TaskPatch {
+                project_id: Some(project),
+                ..Default::default()
+            },
+        )
+        .map(|_| Some(format!("Moved to {}", app.project_name(project)))),
         Command::Delete(id) => client.delete_task(id).map(|_| Some("Deleted".to_string())),
     };
     match result {

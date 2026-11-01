@@ -270,8 +270,18 @@ impl Input {
 pub enum Mode {
     Normal,
     Input(Input),
-    ConfirmDelete { id: Uuid, title: String },
+    ConfirmDelete {
+        id: Uuid,
+        title: String,
+    },
     Help,
+    /// Choosing the project to move a task to, out of `targets`.
+    Move {
+        id: Uuid,
+        title: String,
+        targets: Vec<Uuid>,
+        selected: usize,
+    },
 }
 
 /// Message for the footer, until it expires.
@@ -330,6 +340,8 @@ pub enum Command {
     /// Raw due text as typed; empty clears the date.
     SetDue(Uuid, String),
     EditNotes(Uuid),
+    /// The task, then the project it goes to.
+    Move(Uuid, Uuid),
     Delete(Uuid),
 }
 
@@ -368,6 +380,8 @@ pub struct App {
     /// Largest `help_offset` for the current window, 0 when the help fits; set when
     /// drawing it.
     pub help_last: Cell<usize>,
+    /// First visible row of the popup that chooses a project.
+    pub move_offset: Cell<usize>,
     pub focus: Focus,
     detail: Option<Detail>,
     /// Show the sidebar when the terminal is wide enough for it.
@@ -413,6 +427,7 @@ impl App {
             input_offset: Cell::new(0),
             help_offset: Cell::new(0),
             help_last: Cell::new(0),
+            move_offset: Cell::new(0),
             focus: Focus::List,
             detail: None,
             sidebar: true,
@@ -982,7 +997,73 @@ impl App {
                 }
             },
             Mode::Input(input) => self.input_key(input, key),
+            Mode::Move {
+                id,
+                title,
+                targets,
+                selected,
+            } => self.move_key(id, title, targets, selected, key),
         }
+    }
+
+    /// Opens the popup that chooses where a task goes, with the projects in sidebar
+    /// order, or says why it cannot move.
+    fn start_move(&mut self, task: Task) {
+        if task.parent_id.is_some() {
+            self.set_status("A subtask moves with its parent", true);
+            return;
+        }
+        let targets: Vec<Uuid> = self
+            .views()
+            .into_iter()
+            .filter_map(|view| match view {
+                View::Project(id) if id != task.project_id => Some(id),
+                _ => None,
+            })
+            .collect();
+        if targets.is_empty() {
+            self.set_status("There is no other project to move it to", true);
+            return;
+        }
+        self.move_offset.set(0);
+        self.mode = Mode::Move {
+            id: task.id,
+            title: task.title,
+            targets,
+            selected: 0,
+        };
+    }
+
+    /// Enter moves the task, esc cancels and the keys that move go through the projects.
+    fn move_key(
+        &mut self,
+        id: Uuid,
+        title: String,
+        targets: Vec<Uuid>,
+        selected: usize,
+        key: KeyEvent,
+    ) -> Option<Command> {
+        if key.code == KeyCode::Enter {
+            return Some(Command::Move(id, targets[selected]));
+        }
+        let last = targets.len() - 1;
+        let selected = match keymap::action(key) {
+            Some(Action::Back) => return None,
+            Some(Action::MoveDown) => (selected + 1).min(last),
+            Some(Action::MoveUp) => selected.saturating_sub(1),
+            Some(Action::PageDown) => (selected + 10).min(last),
+            Some(Action::PageUp) => selected.saturating_sub(10),
+            Some(Action::Top) => 0,
+            Some(Action::Bottom) => last,
+            _ => selected,
+        };
+        self.mode = Mode::Move {
+            id,
+            title,
+            targets,
+            selected,
+        };
+        None
     }
 
     /// While the help does not fit, the keys that move scroll it; any other key leaves
@@ -1314,6 +1395,11 @@ impl App {
             Action::EditNotes => {
                 if let Some(task) = task {
                     return Some(Command::EditNotes(task.id));
+                }
+            }
+            Action::Move => {
+                if let Some(task) = task {
+                    self.start_move(task);
                 }
             }
             Action::Delete => {

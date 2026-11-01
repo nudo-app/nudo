@@ -216,5 +216,6 @@ mod focus;
 mod input;
 mod keys;
 mod layout;
+mod moving;
 mod server;
 mod tick;

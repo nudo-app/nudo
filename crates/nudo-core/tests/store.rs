@@ -1336,3 +1336,93 @@ fn open_task_counts_per_project() {
     let summary = &store.list_projects().unwrap()[0];
     assert_eq!(summary.open_tasks, 1);
 }
+
+fn move_to(project: &Project) -> TaskPatch {
+    TaskPatch {
+        project_id: Some(project.id),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_task_moves_to_the_end_of_another_project_with_its_subtasks() {
+    let (mut store, from) = store_with_project();
+    let to = store.inbox().unwrap();
+    let existing = add(&mut store, &to, "already there", None);
+    let parent = add(&mut store, &from, "parent", None);
+    let child = store
+        .add_task(NewTask {
+            project_id: from.id,
+            parent_id: Some(parent),
+            title: "child".into(),
+            ..Default::default()
+        })
+        .unwrap();
+    let gone = store
+        .add_task(NewTask {
+            project_id: from.id,
+            parent_id: Some(parent),
+            title: "deleted child".into(),
+            ..Default::default()
+        })
+        .unwrap();
+    store.delete_task(gone.id).unwrap();
+
+    let moved = store.update_task(parent, move_to(&to)).unwrap();
+
+    assert_eq!(moved.project_id, to.id);
+    assert!(moved.position > store.task(existing).unwrap().position);
+    assert_eq!(store.task(child.id).unwrap().project_id, to.id);
+    assert_eq!(store.task(child.id).unwrap().parent_id, Some(parent));
+    assert_eq!(store.task(gone.id).unwrap().project_id, to.id);
+}
+
+#[test]
+fn moving_a_task_to_its_own_project_changes_nothing() {
+    let (mut store, project) = store_with_project();
+    let first = add(&mut store, &project, "first", None);
+    add(&mut store, &project, "second", None);
+    let position = store.task(first).unwrap().position;
+
+    let same = store.update_task(first, move_to(&project)).unwrap();
+
+    assert_eq!(same.project_id, project.id);
+    assert_eq!(same.position, position);
+}
+
+#[test]
+fn a_subtask_cannot_leave_its_parent() {
+    let (mut store, from) = store_with_project();
+    let to = store.inbox().unwrap();
+    let parent = add(&mut store, &from, "parent", None);
+    let child = store
+        .add_task(NewTask {
+            project_id: from.id,
+            parent_id: Some(parent),
+            title: "child".into(),
+            ..Default::default()
+        })
+        .unwrap();
+
+    let err = store.update_task(child.id, move_to(&to)).unwrap_err();
+
+    assert!(matches!(err, Error::Invalid(_)));
+    assert_eq!(store.task(child.id).unwrap().project_id, from.id);
+}
+
+#[test]
+fn a_task_cannot_move_to_a_project_that_does_not_exist() {
+    let (mut store, project) = store_with_project();
+    let id = add(&mut store, &project, "stays", None);
+    let patch = TaskPatch {
+        project_id: Some(uuid::Uuid::now_v7()),
+        title: Some("renamed".into()),
+        ..Default::default()
+    };
+
+    assert!(matches!(
+        store.update_task(id, patch),
+        Err(Error::NotFound(_))
+    ));
+    assert_eq!(store.task(id).unwrap().title, "stays");
+}
