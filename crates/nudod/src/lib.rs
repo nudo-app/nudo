@@ -21,12 +21,12 @@ mod backup;
 pub mod cli;
 
 pub use backup::{BackupError, BackupSettings};
+pub use nudo_core::api::Event;
 pub use nudo_core::backup::BackupStatus;
 
 use std::convert::Infallible;
 use std::net::SocketAddr;
 use std::ops::{Deref, DerefMut};
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
@@ -40,52 +40,21 @@ use axum::response::sse::{self, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use nudo_core::api::{
+    ErrorBody, Health, LinkPathRequest, MoveProjectRequest, ProjectPathsQuery, ResolveRequest,
+    SearchQuery,
+};
 use nudo_core::model::{
     Completion, InitOutcome, NewTask, Project, ProjectPath, ProjectSummary, SearchHit, Task,
     TaskCount, TaskFilter, TaskPatch,
 };
-use nudo_core::project::ProjectIdentity;
 use nudo_core::{Error, Store};
 use serde::de::DeserializeOwned;
-use serde::{Deserialize, Serialize};
 use tokio::sync::{broadcast, watch};
 use tokio_stream::wrappers::{BroadcastStream, WatchStream};
 use tokio_stream::{Stream, StreamExt};
 use tower_http::compression::CompressionLayer;
 use uuid::Uuid;
-
-/// A change pushed to `/events` subscribers so clients can refresh live.
-#[derive(Debug, Clone, Serialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-pub enum Event {
-    TaskCreated {
-        task: Task,
-    },
-    TaskUpdated {
-        task: Task,
-    },
-    TaskDeleted {
-        id: Uuid,
-        project_id: Uuid,
-    },
-    ProjectUpdated {
-        project: Project,
-    },
-    /// The subscriber fell behind and missed events: it should reload everything.
-    Resync,
-}
-
-impl Event {
-    fn name(&self) -> &'static str {
-        match self {
-            Event::TaskCreated { .. } => "task_created",
-            Event::TaskUpdated { .. } => "task_updated",
-            Event::TaskDeleted { .. } => "task_deleted",
-            Event::ProjectUpdated { .. } => "project_updated",
-            Event::Resync => "resync",
-        }
-    }
-}
 
 #[derive(Clone)]
 pub struct AppState {
@@ -311,7 +280,10 @@ impl IntoResponse for ApiError {
                 (status, err.code(), err.to_string())
             }
         };
-        let body = serde_json::json!({ "error": message, "code": code });
+        let body = ErrorBody {
+            error: message,
+            code: code.to_string(),
+        };
         (status, Json(body)).into_response()
     }
 }
@@ -401,26 +373,15 @@ impl<T: DeserializeOwned + Send, S: Send + Sync> FromRequestParts<S> for ApiPath
 
 // ---- Handlers ----
 
-async fn health() -> Json<serde_json::Value> {
-    Json(serde_json::json!({ "status": "ok", "version": env!("CARGO_PKG_VERSION") }))
+async fn health() -> Json<Health> {
+    Json(Health {
+        status: "ok".into(),
+        version: env!("CARGO_PKG_VERSION").into(),
+    })
 }
 
 async fn list_projects(State(state): State<AppState>) -> ApiResult<Json<Vec<ProjectSummary>>> {
     Ok(Json(state.store().list_projects()?))
-}
-
-#[derive(Deserialize)]
-struct ResolveRequest {
-    #[serde(flatten)]
-    identity: ProjectIdentity,
-    machine: String,
-    /// `false` leaves a git repo with no project as 404 `no_project` instead of creating one.
-    #[serde(default = "default_create")]
-    create: bool,
-}
-
-fn default_create() -> bool {
-    true
 }
 
 /// Project for an identity resolved by a client. Git repos are created on demand, unless
@@ -455,12 +416,6 @@ async fn inbox(State(state): State<AppState>) -> ApiResult<Json<Project>> {
     Ok(Json(state.store().inbox()?))
 }
 
-#[derive(Deserialize)]
-struct LinkPathRequest {
-    machine: String,
-    path: PathBuf,
-}
-
 async fn link_path(
     State(state): State<AppState>,
     ApiPath(id): ApiPath<Uuid>,
@@ -471,13 +426,6 @@ async fn link_path(
         .link_path(id, &req.machine, &req.path.to_string_lossy())?;
     state.emit(Event::ProjectUpdated { project });
     Ok(StatusCode::NO_CONTENT)
-}
-
-#[derive(Deserialize)]
-struct MoveProjectRequest {
-    machine: String,
-    from: PathBuf,
-    to: PathBuf,
 }
 
 /// Replaces a path of a project (404 if it isn't one; 409 `path_taken` or `nested_project`
@@ -497,11 +445,6 @@ async fn move_project(
         project: project.clone(),
     });
     Ok(Json(project))
-}
-
-#[derive(Deserialize)]
-struct ProjectPathsQuery {
-    machine: String,
 }
 
 /// Paths of every project on a machine. The server can't see that machine's disk: telling
@@ -607,11 +550,6 @@ async fn delete_task(
         project_id: task.project_id,
     });
     Ok(StatusCode::NO_CONTENT)
-}
-
-#[derive(Deserialize)]
-struct SearchQuery {
-    q: String,
 }
 
 async fn search(

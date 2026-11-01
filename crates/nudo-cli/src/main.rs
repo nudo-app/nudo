@@ -104,7 +104,7 @@ fn run(cli: Cli) -> Result<()> {
         Some(Command::Ls(args)) => connect().ls(&args),
         Some(Command::Show { id }) => connect().show(&id),
         Some(Command::Done { ids, at }) => connect().complete(&ids, at),
-        Some(Command::Undo { ids }) => connect().toggle(&ids, "uncomplete", None),
+        Some(Command::Undo { ids }) => connect().uncomplete(&ids),
         Some(Command::Edit {
             id,
             title,

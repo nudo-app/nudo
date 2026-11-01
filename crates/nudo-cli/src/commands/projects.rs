@@ -2,7 +2,10 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use chrono::Utc;
-use nudo_core::model::{InitOutcome, Project, ProjectKind, ProjectPath, ProjectSummary, Task};
+use nudo_core::api::MoveProjectRequest;
+use nudo_core::model::{
+    Project, ProjectKind, ProjectPath, ProjectSummary, StatusFilter, TaskFilter,
+};
 use nudo_core::project::ProjectIdentity;
 use serde::Serialize;
 use serde_json::json;
@@ -36,15 +39,16 @@ fn shell_word(name: &str) -> String {
 
 impl Ctx<'_> {
     pub(crate) fn init(&self, new: bool) -> Result<()> {
-        let (identity, body) = self.identity_request()?;
-        if !new && let Some(hint) = self.moved_hint(&identity) {
+        let request = self.identity_request()?;
+        let identity = &request.identity;
+        if !new && let Some(hint) = self.moved_hint(identity) {
             let message = format!(
                 "'{}' looks like a project that moved",
                 identity.root.display()
             );
             return Err(Failure::new("project_moved", message).with_hint(hint));
         }
-        let outcome: InitOutcome = self.client.post("/projects/init", &body)?;
+        let outcome = self.client.init(&request)?;
         self.emit(&outcome, || {
             let mut out = vec![if identity.kind == ProjectKind::Git {
                 format!(
@@ -69,7 +73,7 @@ impl Ctx<'_> {
 
     /// Moves a project to the current directory, from a path of its that no longer exists.
     pub(crate) fn link(&self, wanted: &str, from: Option<PathBuf>) -> Result<()> {
-        let (identity, _) = self.identity_request()?;
+        let identity = self.identity_request()?.identity;
         if !keyed_by_path(&identity) {
             let message = format!(
                 "'{}' has a remote: it finds its project on its own",
@@ -87,9 +91,13 @@ impl Ctx<'_> {
             .collect();
         let from = pick_old_path(&project, &own, from)?;
 
-        let moved: Project = self.client.post(
-            &format!("/projects/{}/move", project.id),
-            &json!({ "machine": machine, "from": from, "to": identity.root }),
+        let moved = self.client.move_project(
+            project.id,
+            &MoveProjectRequest {
+                machine,
+                from: from.into(),
+                to: identity.root.clone(),
+            },
         )?;
         self.emit(&moved, || {
             format!(
@@ -102,7 +110,7 @@ impl Ctx<'_> {
     }
 
     fn find_project(&self, wanted: &str) -> Result<Project> {
-        let projects: Vec<ProjectSummary> = self.client.get("/projects", &[])?;
+        let projects = self.client.projects()?;
         let id = Uuid::parse_str(wanted).ok();
         let name = wanted.to_lowercase();
         let mut found: Vec<Project> = projects
@@ -131,10 +139,7 @@ impl Ctx<'_> {
     }
 
     fn project_paths(&self) -> Result<Vec<ProjectPath>> {
-        let machine = nudo_core::machine_name();
-        Ok(self
-            .client
-            .get("/projects/paths", &[("machine", machine)])?)
+        Ok(self.client.project_paths(&nudo_core::machine_name())?)
     }
 
     /// What to do if `identity` may be a project that moved: one with a path on this machine
@@ -176,7 +181,7 @@ impl Ctx<'_> {
     }
 
     pub(crate) fn projects(&self) -> Result<()> {
-        let projects: Vec<ProjectSummary> = self.client.get("/projects", &[])?;
+        let projects = self.client.projects()?;
         // A nicety: a server older than this client has no paths to give.
         let paths = self.project_paths().unwrap_or_default();
         let missing = |id: Uuid| {
@@ -221,10 +226,11 @@ impl Ctx<'_> {
     }
 
     pub(crate) fn export(&self) -> Result<()> {
-        let projects: Vec<ProjectSummary> = self.client.get("/projects", &[])?;
-        let tasks: Vec<Task> = self
-            .client
-            .get("/tasks", &[("status", "all".to_string())])?;
+        let projects = self.client.projects()?;
+        let tasks = self.client.tasks(&TaskFilter {
+            status: StatusFilter::All,
+            ..Default::default()
+        })?;
         let dump = json!({
             "exported_at": Utc::now(),
             "projects": projects.into_iter().map(|p| p.project).collect::<Vec<_>>(),

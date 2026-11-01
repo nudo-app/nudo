@@ -14,7 +14,7 @@ use std::process::Command as Process;
 use std::time::{Duration, Instant};
 
 use chrono::Local;
-use nudo_core::model::{NewTask, Project, ProjectSummary, Task, TaskCount, TaskPatch};
+use nudo_core::model::{NewTask, StatusFilter, Task, TaskCount, TaskFilter, TaskPatch};
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::cursor::MoveTo;
 use ratatui::crossterm::event::{
@@ -210,34 +210,34 @@ fn event_loop(
 fn load(client: &Client, app: &mut App) -> Result<()> {
     if app.inbox().is_none() {
         // Created on first use; asking for it makes it show in the sidebar from the start.
-        client.get::<Project>("/projects/inbox", &[])?;
+        client.inbox()?;
     }
-    let projects: Vec<ProjectSummary> = client.get("/projects", &[])?;
+    let projects = client.projects()?;
     let since = app
         .yesterday()
         .and_hms_opt(0, 0, 0)
         .and_then(|t| t.and_local_timezone(Local).earliest())
-        .map(|t| t.to_utc().to_rfc3339());
+        .map(|t| t.to_utc());
 
-    let mut query = vec![("status", "all".to_string())];
-    if let Some(since) = &since {
-        query.push(("completed_since", since.clone()));
-    }
-    let mut tasks: Vec<Task> = client.get("/tasks", &query)?;
+    let mut tasks = client.tasks(&TaskFilter {
+        status: StatusFilter::All,
+        completed_since: since,
+        ..Default::default()
+    })?;
     app.older = TaskCount::default();
     if let Some(since) = since {
-        let mut older = vec![
-            ("status", "completed".to_string()),
-            ("completed_before", since),
-        ];
-        app.older = client.get("/tasks/count", &older)?;
+        let mut older = TaskFilter {
+            status: StatusFilter::Completed,
+            completed_before: Some(since),
+            ..Default::default()
+        };
+        app.older = client.count_tasks(&older)?;
         if app.done == Done::All {
             if let View::Project(id) = app.view {
-                older.push(("project_id", id.to_string()));
+                older.project_id = Some(id);
             }
-            older.push(("limit", app.older_limit.to_string()));
-            let page: Vec<Task> = client.get("/tasks", &older)?;
-            tasks.extend(page);
+            older.limit = Some(app.older_limit);
+            tasks.extend(client.tasks(&older)?);
         }
     }
     app.set_data(projects, tasks);
@@ -251,16 +251,18 @@ fn execute(terminal: &mut DefaultTerminal, client: &Client, app: &mut App, comma
     let result = match command {
         Command::Reload => Ok(None),
         Command::SetDone(id, done) => {
-            let action = if done { "complete" } else { "uncomplete" };
-            client
-                .post_empty::<Task>(&format!("/tasks/{id}/{action}"))
-                .map(|t| {
-                    Some(format!(
-                        "{} {}",
-                        if done { "Done:" } else { "Reopened:" },
-                        t.title
-                    ))
-                })
+            let changed = if done {
+                client.complete(id, None)
+            } else {
+                client.uncomplete(id)
+            };
+            changed.map(|t| {
+                Some(format!(
+                    "{} {}",
+                    if done { "Done:" } else { "Reopened:" },
+                    t.title
+                ))
+            })
         }
         Command::Add {
             project,
@@ -293,9 +295,7 @@ fn execute(terminal: &mut DefaultTerminal, client: &Client, app: &mut App, comma
             Err(e) => Err(e),
         },
         Command::EditNotes(id) => edit_notes(terminal, client, app, id),
-        Command::Delete(id) => client
-            .delete(&format!("/tasks/{id}"))
-            .map(|_| Some("Deleted".to_string())),
+        Command::Delete(id) => client.delete_task(id).map(|_| Some("Deleted".to_string())),
     };
     match result {
         Ok(message) => {
@@ -326,25 +326,19 @@ fn add(
 ) -> Result<Task> {
     let project_id = match project.or(app.inbox()) {
         Some(id) => id,
-        None => {
-            let inbox: Project = client.get("/projects/inbox", &[])?;
-            inbox.id
-        }
+        None => client.inbox()?.id,
     };
-    client.post(
-        "/tasks",
-        &NewTask {
-            project_id,
-            parent_id: parent,
-            title,
-            notes_md: String::new(),
-            due_date: due_today.then_some(app.today),
-        },
-    )
+    client.add_task(&NewTask {
+        project_id,
+        parent_id: parent,
+        title,
+        notes_md: String::new(),
+        due_date: due_today.then_some(app.today),
+    })
 }
 
 fn patch(client: &Client, id: Uuid, patch: TaskPatch) -> Result<Task> {
-    client.patch(&format!("/tasks/{id}"), &patch)
+    client.edit_task(&id.to_string(), &patch)
 }
 
 /// Empty clears the date.

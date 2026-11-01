@@ -136,3 +136,6 @@ Un *workspace* Cargo con un núcleo común:
   - En Android, **UnifiedPush** puede ser una alternativa opcional para quien no quiera pasar por el gateway ni por Google.
   - **Coste:** APNs y FCM son gratis. El gateway cabe en un VPS pequeño (~5 €/mes). Apple Developer (99 $/año) y Google Play (25 $ una vez) se pagan igualmente por publicar las apps.
   - Pendiente: comprobar qué soporte de push tiene Tauri 2 mobile, porque puede condicionar cómo se integra el registro en la app.
+
+## Decisiones (2026-11-01)
+- **Tipos de la API compartidos y sin crate `nudo-client`, de momento.** Los tipos de peticiones, respuestas y eventos viven en `nudo_core::api`, y `Client` tiene un método tipado por ruta, en un módulo de `nudo-cli`. No se extrae un crate porque `Client` depende del autoarranque, de la configuración y de los errores de la CLI, así que quedaría como «la CLI sin clap», y solo tendría un consumidor. La app Tauri seguramente tampoco querría un cliente bloqueante ni el SSE de la TUI, hecho con hilos y `mpsc`. Se extraerá cuando exista ese segundo consumidor y se sepa qué API necesita.

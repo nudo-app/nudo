@@ -1,27 +1,23 @@
-use nudo_core::backup::{BackupStatus, Snapshot};
+use nudo_core::backup::Snapshot;
 use serde_json::json;
 
 use super::Ctx;
 use crate::failure::{Failure, Result};
-use crate::{client, cloud, output};
+use crate::{cloud, output};
 
 impl Ctx<'_> {
     pub(crate) fn backup(&self, status_only: bool) -> Result<()> {
         let snapshot: Option<Snapshot> = if status_only {
             None
         } else {
-            Some(
-                self.client
-                    .post_empty_with_timeout("/backup", client::BACKUP_TIMEOUT)
-                    .map_err(|f| {
-                        Failure::from(f).hint_if(
-                            "invalid",
-                            "enable them with `nudo config set backup.enabled true`",
-                        )
-                    })?,
-            )
+            Some(self.client.backup().map_err(|f| {
+                Failure::from(f).hint_if(
+                    "invalid",
+                    "enable them with `nudo config set backup.enabled true`",
+                )
+            })?)
         };
-        let status: BackupStatus = self.client.get("/backup", &[])?;
+        let status = self.client.backup_status()?;
 
         // The server's paths are paths on this machine only if it runs here and not in a
         // container (where the folder would be e.g. `/backups`, missing on this machine).

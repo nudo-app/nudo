@@ -1,13 +1,25 @@
-//! Blocking HTTP client for the nudod API.
+//! Blocking HTTP client for the nudod API: one typed method per route, so routes and
+//! their types are written here and nowhere else in the CLI or the TUI. The exception is
+//! the `/events` stream, which `tui::live` follows on its own long-lived connection.
 
 use std::cell::Cell;
 use std::time::Duration;
 
+use nudo_core::api::{
+    ErrorBody, Health, MoveProjectRequest, ProjectPathsQuery, ResolveRequest, SearchQuery,
+};
+use nudo_core::backup::{BackupStatus, Snapshot};
+use nudo_core::model::{
+    Completion, InitOutcome, NewTask, Project, ProjectPath, ProjectSummary, SearchHit, Task,
+    TaskCount, TaskFilter, TaskPatch,
+};
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use ureq::http::Response;
 use ureq::{Agent, RequestBuilder};
+use uuid::Uuid;
 
 use crate::autostart::Starter;
 use crate::config::Config;
@@ -17,7 +29,7 @@ const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// `POST /backup` runs `VACUUM INTO` and an integrity check, which on a large database
 /// can take well beyond the default timeout.
-pub const BACKUP_TIMEOUT: Duration = Duration::from_secs(600);
+const BACKUP_TIMEOUT: Duration = Duration::from_secs(600);
 
 pub struct Client {
     agent: Agent,
@@ -60,32 +72,112 @@ impl Client {
     }
 
     pub fn health(&self) -> Result<()> {
-        self.get::<Value>("/health", &[]).map(|_| ())
+        self.get::<Health>("/health").map(|_| ())
     }
 
-    pub fn get<T: DeserializeOwned>(&self, path: &str, query: &[(&str, String)]) -> Result<T> {
-        self.send(|| {
-            let mut req = self.prepare(self.agent.get(self.url(path)));
-            for (key, value) in query {
-                req = req.query(key, value);
-            }
-            req.call()
-        })
+    pub fn projects(&self) -> Result<Vec<ProjectSummary>> {
+        self.get("/projects")
     }
 
-    pub fn post<B: Serialize, T: DeserializeOwned>(&self, path: &str, body: &B) -> Result<T> {
+    pub fn inbox(&self) -> Result<Project> {
+        self.get("/projects/inbox")
+    }
+
+    pub fn project_paths(&self, machine: &str) -> Result<Vec<ProjectPath>> {
+        let query = query_string(&ProjectPathsQuery {
+            machine: machine.to_string(),
+        });
+        self.get(&format!("/projects/paths?{query}"))
+    }
+
+    pub fn resolve(&self, request: &ResolveRequest) -> Result<Project> {
+        self.post("/projects/resolve", request)
+    }
+
+    pub fn init(&self, request: &ResolveRequest) -> Result<InitOutcome> {
+        self.post("/projects/init", request)
+    }
+
+    pub fn move_project(&self, id: Uuid, request: &MoveProjectRequest) -> Result<Project> {
+        self.post(&format!("/projects/{id}/move"), request)
+    }
+
+    pub fn tasks(&self, filter: &TaskFilter) -> Result<Vec<Task>> {
+        self.get(&format!("/tasks?{}", query_string(filter)))
+    }
+
+    pub fn count_tasks(&self, filter: &TaskFilter) -> Result<TaskCount> {
+        self.get(&format!("/tasks/count?{}", query_string(filter)))
+    }
+
+    /// `reference` is what users type: a full ID or a fragment of one.
+    pub fn task(&self, reference: &str) -> Result<Task> {
+        self.get(&format!("/tasks/{}", path_segment(reference)))
+    }
+
+    pub fn add_task(&self, task: &NewTask) -> Result<Task> {
+        self.post("/tasks", task)
+    }
+
+    /// `reference` as in [`Client::task`].
+    pub fn edit_task(&self, reference: &str, patch: &TaskPatch) -> Result<Task> {
+        self.patch(&format!("/tasks/{}", path_segment(reference)), patch)
+    }
+
+    pub fn delete_task(&self, id: Uuid) -> Result<()> {
+        self.delete(&format!("/tasks/{id}"))
+    }
+
+    /// Without a body, the task is completed now.
+    pub fn complete(&self, id: Uuid, body: Option<&Completion>) -> Result<Task> {
+        let path = format!("/tasks/{id}/complete");
+        match body {
+            Some(body) => self.post(&path, body),
+            None => self.post_empty(&path),
+        }
+    }
+
+    pub fn uncomplete(&self, id: Uuid) -> Result<Task> {
+        self.post_empty(&format!("/tasks/{id}/uncomplete"))
+    }
+
+    /// Two query strings joined: nudod reads them as two extractors too.
+    pub fn search(&self, query: &str, filter: &TaskFilter) -> Result<Vec<SearchHit>> {
+        let q = query_string(&SearchQuery {
+            q: query.to_string(),
+        });
+        self.get(&format!("/search?{q}&{}", query_string(filter)))
+    }
+
+    pub fn backup_status(&self) -> Result<BackupStatus> {
+        self.get("/backup")
+    }
+
+    pub fn backup(&self) -> Result<Snapshot> {
+        self.post_empty_with_timeout("/backup", BACKUP_TIMEOUT)
+    }
+
+    pub fn shutdown(&self) -> Result<()> {
+        self.post_empty("/shutdown")
+    }
+
+    fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
+        self.send(|| self.prepare(self.agent.get(self.url(path))).call())
+    }
+
+    fn post<B: Serialize, T: DeserializeOwned>(&self, path: &str, body: &B) -> Result<T> {
         self.send(|| {
             self.prepare(self.agent.post(self.url(path)))
                 .send_json(body)
         })
     }
 
-    pub fn post_empty<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
+    fn post_empty<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
         self.send(|| self.prepare(self.agent.post(self.url(path))).send_empty())
     }
 
     /// Like [`Client::post_empty`], but waiting up to `timeout` instead of the default.
-    pub fn post_empty_with_timeout<T: DeserializeOwned>(
+    fn post_empty_with_timeout<T: DeserializeOwned>(
         &self,
         path: &str,
         timeout: Duration,
@@ -99,14 +191,14 @@ impl Client {
         })
     }
 
-    pub fn patch<B: Serialize, T: DeserializeOwned>(&self, path: &str, body: &B) -> Result<T> {
+    fn patch<B: Serialize, T: DeserializeOwned>(&self, path: &str, body: &B) -> Result<T> {
         self.send(|| {
             self.prepare(self.agent.patch(self.url(path)))
                 .send_json(body)
         })
     }
 
-    pub fn delete(&self, path: &str) -> Result<()> {
+    fn delete(&self, path: &str) -> Result<()> {
         self.send(|| self.prepare(self.agent.delete(self.url(path))).call())
     }
 
@@ -168,15 +260,33 @@ impl Client {
         };
 
         if !status.is_success() {
-            let field = |name: &str| value.get(name).and_then(Value::as_str).map(str::to_string);
-            return Err(Error::Api {
-                code: field("code").unwrap_or_else(|| status.as_u16().to_string()),
-                message: field("error").unwrap_or_else(|| format!("nudod answered {status}")),
+            // Something in between, such as a proxy, may answer with JSON of its own.
+            return Err(match serde_json::from_value::<ErrorBody>(value) {
+                Ok(body) => Error::Api {
+                    code: body.code,
+                    message: body.error,
+                },
+                Err(_) => Error::Api {
+                    code: status.as_u16().to_string(),
+                    message: format!("nudod answered {status}"),
+                },
             });
         }
         serde_json::from_value(value)
             .map_err(|e| Error::Transport(format!("unexpected response from nudod: {e}")))
     }
+}
+
+/// Everything but the characters of an ID, so user input stays within its path segment.
+const PATH_SEGMENT: &AsciiSet = &NON_ALPHANUMERIC.remove(b'-');
+
+fn path_segment(input: &str) -> String {
+    utf8_percent_encode(input, PATH_SEGMENT).to_string()
+}
+
+/// Encodes `query` for a URL, leaving out what is `None`.
+fn query_string<Q: Serialize>(query: &Q) -> String {
+    serde_urlencoded::to_string(query).expect("API queries always serialize")
 }
 
 /// Whether the request failed before any connection was made, i.e. nothing is listening.
@@ -209,10 +319,19 @@ mod tests {
     use std::thread;
     use std::time::Duration;
 
+    use chrono::{Days, Utc};
+    use nudo_core::Store;
+    use nudo_core::api::{MoveProjectRequest, ResolveRequest};
+    use nudo_core::model::{
+        Completion, DueFilter, NewTask, ProjectKind, StatusFilter, TaskFilter, TaskPatch,
+    };
+    use nudo_core::project::ProjectIdentity;
     use serde_json::Value;
     use ureq::{Error, Timeout};
+    use uuid::Uuid;
 
-    use super::{Client, is_unreachable};
+    use super::{Client, is_unreachable, query_string};
+    use crate::error::Error as ClientError;
 
     /// Serves `requests` connections, each answering `{}` after `delay`.
     fn slow_server(delay: Duration, requests: usize) -> String {
@@ -230,6 +349,259 @@ mod tests {
             }
         });
         format!("http://{addr}")
+    }
+
+    /// A real nudod on a free local port, for as long as the test process lives.
+    fn nudod() -> Client {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let server = format!("http://{}", listener.local_addr().unwrap());
+        listener.set_nonblocking(true).unwrap();
+        thread::spawn(move || {
+            let runtime = tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+            runtime.block_on(async {
+                let listener = tokio::net::TcpListener::from_std(listener).unwrap();
+                let state = nudod::AppState::new(Store::open_in_memory().unwrap(), None);
+                axum::serve(listener, nudod::router(state)).await.unwrap();
+            });
+        });
+        Client::with_timeout(server, None, Duration::from_secs(5))
+    }
+
+    fn resolve_request(path: &str) -> ResolveRequest {
+        ResolveRequest {
+            identity: ProjectIdentity {
+                key: path.into(),
+                name: "project".into(),
+                kind: ProjectKind::Dir,
+                root: path.into(),
+            },
+            machine: "laptop".into(),
+            create: true,
+        }
+    }
+
+    #[test]
+    fn every_filter_field_survives_the_query_string() {
+        let now = Utc::now();
+        let filter = TaskFilter {
+            project_id: Some(Uuid::now_v7()),
+            parent_id: Some(Uuid::now_v7()),
+            status: StatusFilter::Completed,
+            due: Some(DueFilter::NoDate),
+            today: Some(now.date_naive()),
+            completed_since: Some(now),
+            completed_before: Some(now),
+            limit: Some(20),
+        };
+        let parsed: TaskFilter = serde_urlencoded::from_str(&query_string(&filter)).unwrap();
+
+        assert_eq!(parsed.project_id, filter.project_id);
+        assert_eq!(parsed.parent_id, filter.parent_id);
+        assert_eq!(parsed.status, filter.status);
+        assert_eq!(parsed.due, filter.due);
+        assert_eq!(parsed.today, filter.today);
+        assert_eq!(parsed.completed_since, filter.completed_since);
+        assert_eq!(parsed.completed_before, filter.completed_before);
+        assert_eq!(parsed.limit, filter.limit);
+    }
+
+    /// Each assertion would fail if the server didn't read that field.
+    #[test]
+    fn every_filter_field_reaches_the_server() {
+        let client = nudod();
+        let project = client.init(&resolve_request("/tmp/one")).unwrap().project;
+        let other = client.init(&resolve_request("/tmp/two")).unwrap().project;
+        let today = Utc::now().date_naive();
+        let new = |title: &str| NewTask {
+            project_id: project.id,
+            title: title.into(),
+            ..Default::default()
+        };
+        let parent = NewTask {
+            due_date: Some(today),
+            ..new("parent")
+        };
+        let parent = client.add_task(&parent).unwrap();
+        let child = NewTask {
+            parent_id: Some(parent.id),
+            ..new("child")
+        };
+        client.add_task(&child).unwrap();
+        let elsewhere = NewTask {
+            project_id: other.id,
+            ..new("elsewhere")
+        };
+        client.add_task(&elsewhere).unwrap();
+        let done = client.add_task(&new("done")).unwrap();
+        let completed_at = Utc::now() - Days::new(2);
+        let body = Completion {
+            completed_at: Some(completed_at),
+        };
+        client.complete(done.id, Some(&body)).unwrap();
+
+        let titles = |filter: &TaskFilter| -> Vec<String> {
+            let tasks = client.tasks(filter).unwrap();
+            let mut titles: Vec<String> = tasks.into_iter().map(|t| t.title).collect();
+            titles.sort();
+            titles
+        };
+        let in_project = TaskFilter {
+            project_id: Some(project.id),
+            ..Default::default()
+        };
+        assert_eq!(titles(&in_project), ["child", "parent"]);
+        let children = TaskFilter {
+            parent_id: Some(parent.id),
+            ..Default::default()
+        };
+        assert_eq!(titles(&children), ["child"]);
+        let due_today = TaskFilter {
+            due: Some(DueFilter::Today),
+            today: Some(today),
+            ..Default::default()
+        };
+        assert_eq!(titles(&due_today), ["parent"]);
+        let limited = TaskFilter {
+            limit: Some(1),
+            ..Default::default()
+        };
+        assert_eq!(titles(&limited).len(), 1);
+
+        let completed = TaskFilter {
+            status: StatusFilter::Completed,
+            ..Default::default()
+        };
+        assert_eq!(titles(&completed), ["done"]);
+        let (before, after) = (completed_at - Days::new(1), completed_at + Days::new(1));
+        let since = |at| TaskFilter {
+            completed_since: Some(at),
+            ..completed.clone()
+        };
+        assert_eq!(titles(&since(before)), ["done"]);
+        assert!(titles(&since(after)).is_empty());
+        let until = |at| TaskFilter {
+            completed_before: Some(at),
+            ..completed.clone()
+        };
+        assert_eq!(titles(&until(after)), ["done"]);
+        assert!(titles(&until(before)).is_empty());
+        assert_eq!(client.count_tasks(&until(after)).unwrap().total, 1);
+        assert_eq!(client.count_tasks(&until(before)).unwrap().total, 0);
+    }
+
+    /// Search can't tell `+` from a space, so those are checked on a literal value.
+    #[test]
+    fn query_values_reach_the_server_intact() {
+        let client = nudod();
+        let machine = "lap+top %41&x=y";
+        let mut request = resolve_request("/tmp/project");
+        request.machine = machine.into();
+        let project = client.init(&request).unwrap().project;
+        assert_eq!(client.project_paths(machine).unwrap().len(), 1);
+        for other in ["lap top %41&x=y", "lap+top %41", "lap+top A&x=y"] {
+            assert!(client.project_paths(other).unwrap().is_empty(), "{other}");
+        }
+
+        for title in ["alpha", "alpha & beta"] {
+            let task = NewTask {
+                project_id: project.id,
+                title: title.into(),
+                ..Default::default()
+            };
+            client.add_task(&task).unwrap();
+        }
+        let filter = TaskFilter {
+            project_id: Some(project.id),
+            ..Default::default()
+        };
+        // Cut at the `&`, the query would be just `alpha`, which matches both.
+        let hits = client.search("alpha & beta", &filter).unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].task.title, "alpha & beta");
+    }
+
+    #[test]
+    fn the_rest_of_the_routes_answer_with_their_types() {
+        let client = nudod();
+        client.health().unwrap();
+        let project = client.resolve(&resolve_request("/tmp/old"));
+        assert_eq!(project.unwrap_err().code(), "no_project");
+        let project = client.init(&resolve_request("/tmp/old")).unwrap().project;
+        assert_eq!(
+            client.resolve(&resolve_request("/tmp/old")).unwrap().id,
+            project.id
+        );
+        assert_eq!(client.projects().unwrap().len(), 1);
+        client.inbox().unwrap();
+
+        let moved = MoveProjectRequest {
+            machine: "laptop".into(),
+            from: "/tmp/old".into(),
+            to: "/tmp/new".into(),
+        };
+        client.move_project(project.id, &moved).unwrap();
+        let paths = client.project_paths("laptop").unwrap();
+        assert_eq!(paths.len(), 1);
+        assert_eq!(paths[0].path, "/tmp/new");
+
+        let task = client
+            .add_task(&NewTask {
+                project_id: project.id,
+                title: "a task".into(),
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(client.task(&task.short_id()).unwrap().id, task.id);
+        let patch = TaskPatch {
+            title: Some("renamed".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            client.edit_task(&task.short_id(), &patch).unwrap().title,
+            "renamed"
+        );
+        assert!(client.complete(task.id, None).unwrap().is_completed());
+        assert!(!client.uncomplete(task.id).unwrap().is_completed());
+        client.backup_status().unwrap();
+        client.delete_task(task.id).unwrap();
+    }
+
+    #[test]
+    fn task_references_stay_in_their_path_segment() {
+        let client = nudod();
+        for reference in ["a/b", "a b", "a?b", "..", "%zz"] {
+            match client.task(reference).unwrap_err() {
+                ClientError::Api { code, message } => {
+                    assert_eq!(code, "invalid", "{reference}");
+                    assert!(message.contains(reference), "{message}");
+                }
+                other => panic!("{reference}: {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn an_error_body_not_from_nudod_falls_back_to_the_status() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let server = format!("http://{}", listener.local_addr().unwrap());
+        thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buf = [0; 1024];
+            let _ = stream.read(&mut buf);
+            let _ = stream.write_all(
+                b"HTTP/1.1 502 Bad Gateway\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}",
+            );
+        });
+        let client = Client::with_timeout(server, None, Duration::from_secs(5));
+
+        let err = client.projects().unwrap_err();
+        assert!(
+            matches!(&err, ClientError::Api { code, .. } if code == "502"),
+            "{err:?}"
+        );
     }
 
     #[test]

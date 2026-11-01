@@ -2,6 +2,7 @@
 //! its migrations and taking backups live behind the `store` feature, which only
 //! nudod enables.
 
+pub mod api;
 pub mod backup;
 pub mod config;
 pub mod due;

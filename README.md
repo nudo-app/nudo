@@ -191,6 +191,8 @@ Any agent can follow the same rules: use `nudo … --json` from the project dire
 
 ## HTTP API
 
+Request, response and event types live in `nudo_core::{api,model,backup,project}`.
+
 | Route | Purpose |
 |---|---|
 | `GET /health` | Liveness and version (no token needed) |

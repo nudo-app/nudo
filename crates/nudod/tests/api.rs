@@ -583,6 +583,12 @@ async fn events_stream_task_changes() {
         .unwrap();
     let text = String::from_utf8(frame.into_data().unwrap().to_vec()).unwrap();
     assert!(text.starts_with("event: task_created\n"), "{text}");
+    let data = text
+        .lines()
+        .find_map(|line| line.strip_prefix("data: "))
+        .expect("a data line");
+    let event: nudod::Event = serde_json::from_str(data).unwrap();
+    assert_eq!(event.name(), "task_created");
     assert!(text.contains(r#""title":"live""#), "{text}");
 }
 

@@ -130,7 +130,7 @@ pub fn stop_server(config: &Config, client: &Client) -> Result<bool> {
             config.server()
         )));
     }
-    match client.post_empty::<()>("/shutdown") {
+    match client.shutdown() {
         Ok(()) => {}
         Err(Error::Unreachable(_)) => return Ok(false),
         Err(Error::Api { code, message }) if code == "forbidden" => {

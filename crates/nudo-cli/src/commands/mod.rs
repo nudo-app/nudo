@@ -7,10 +7,11 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use chrono::NaiveDate;
-use nudo_core::model::{Project, ProjectKind, ProjectSummary};
+use nudo_core::api::ResolveRequest;
+use nudo_core::model::{Project, ProjectKind};
 use nudo_core::project::{self, ProjectIdentity};
 use serde::Serialize;
-use serde_json::{Value, json};
+use serde_json::json;
 use uuid::Uuid;
 
 use crate::autostart;
@@ -44,11 +45,12 @@ impl Ctx<'_> {
         }
     }
 
-    fn identity_request(&self) -> Result<(ProjectIdentity, Value)> {
-        let identity = project::resolve(&self.dir)?;
-        let mut body = serde_json::to_value(&identity).expect("identity serializes");
-        body["machine"] = Value::String(nudo_core::machine_name());
-        Ok((identity, body))
+    fn identity_request(&self) -> Result<ResolveRequest> {
+        Ok(ResolveRequest {
+            identity: project::resolve(&self.dir)?,
+            machine: nudo_core::machine_name(),
+            create: true,
+        })
     }
 
     /// The TUI starts on the project of the current directory, if there is one.
@@ -64,30 +66,29 @@ impl Ctx<'_> {
     /// A repo keyed by its path gets a new project wherever it goes, so one that moved must
     /// be caught before that happens: it is resolved without creating anything first.
     fn current_project(&self) -> Result<Project> {
-        let (identity, mut body) = self.identity_request()?;
-        let guarded = identity.kind == ProjectKind::Git && keyed_by_path(&identity);
-        if guarded {
-            body["create"] = Value::Bool(false);
-        }
-        match self.client.post("/projects/resolve", &body) {
+        let mut request = self.identity_request()?;
+        let guarded = request.identity.kind == ProjectKind::Git && keyed_by_path(&request.identity);
+        request.create = !guarded;
+        match self.client.resolve(&request) {
             Err(err) if err.code() == "no_project" => {
-                if let Some(hint) = self.moved_hint(&identity) {
-                    let message = format!("no project at '{}'", identity.root.display());
+                if let Some(hint) = self.moved_hint(&request.identity) {
+                    let message = format!("no project at '{}'", request.identity.root.display());
                     return Err(Failure::new("no_project", message).with_hint(hint));
                 }
                 if !guarded {
                     return Err(err.into());
                 }
-                body["create"] = Value::Bool(true);
-                Ok(self.client.post("/projects/resolve", &body)?)
+                request.create = true;
+                Ok(self.client.resolve(&request)?)
             }
             other => Ok(other?),
         }
     }
 
     fn project_names(&self) -> Result<HashMap<Uuid, String>> {
-        let projects: Vec<ProjectSummary> = self.client.get("/projects", &[])?;
-        Ok(projects
+        Ok(self
+            .client
+            .projects()?
             .into_iter()
             .map(|p| (p.project.id, p.project.name))
             .collect())

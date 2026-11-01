@@ -1,10 +1,11 @@
 use chrono::Local;
-use nudo_core::model::{Completion, NewTask, Project, SearchHit, Task, TaskPatch};
+use nudo_core::model::{Completion, DueFilter, NewTask, StatusFilter, Task, TaskFilter, TaskPatch};
 use serde_json::json;
+use uuid::Uuid;
 
 use super::Ctx;
 use crate::cli::LsArgs;
-use crate::error::Error;
+use crate::error::{self, Error};
 use crate::failure::{Failure, Result};
 use crate::output;
 
@@ -26,10 +27,9 @@ impl Ctx<'_> {
     ) -> Result<()> {
         let due_date = due.map(|d| self.parse_due(&d)).transpose()?;
         let (project_id, parent_id) = if inbox {
-            let inbox: Project = self.client.get("/projects/inbox", &[])?;
-            (inbox.id, None)
+            (self.client.inbox()?.id, None)
         } else if let Some(parent) = parent {
-            let parent: Task = self.client.get(&format!("/tasks/{parent}"), &[])?;
+            let parent = self.client.task(&parent)?;
             (parent.project_id, Some(parent.id))
         } else {
             let project = self
@@ -38,16 +38,13 @@ impl Ctx<'_> {
             (project.id, None)
         };
 
-        let task: Task = self.client.post(
-            "/tasks",
-            &NewTask {
-                project_id,
-                parent_id,
-                title,
-                notes_md: notes.unwrap_or_default(),
-                due_date,
-            },
-        )?;
+        let task = self.client.add_task(&NewTask {
+            project_id,
+            parent_id,
+            title,
+            notes_md: notes.unwrap_or_default(),
+            due_date,
+        })?;
         self.emit(&task, || {
             output::task_line(&task, self.today, 0, &self.style)
         });
@@ -55,22 +52,24 @@ impl Ctx<'_> {
     }
 
     pub(crate) fn ls(&self, args: &LsArgs) -> Result<()> {
-        let mut query = vec![(
-            "status",
-            if args.done { "completed" } else { "open" }.to_string(),
-        )];
         let due = [
-            (args.today, "today"),
-            (args.overdue, "overdue"),
-            (args.upcoming, "upcoming"),
-            (args.no_date, "no_date"),
+            (args.today, DueFilter::Today),
+            (args.overdue, DueFilter::Overdue),
+            (args.upcoming, DueFilter::Upcoming),
+            (args.no_date, DueFilter::NoDate),
         ]
         .into_iter()
-        .find_map(|(on, name)| on.then_some(name));
-        if let Some(due) = due {
-            query.push(("due", due.to_string()));
-            query.push(("today", self.today.to_string()));
-        }
+        .find_map(|(on, due)| on.then_some(due));
+        let mut filter = TaskFilter {
+            status: if args.done {
+                StatusFilter::Completed
+            } else {
+                StatusFilter::Open
+            },
+            due,
+            today: due.map(|_| self.today),
+            ..Default::default()
+        };
 
         let header = if args.all {
             None
@@ -78,11 +77,11 @@ impl Ctx<'_> {
             let project = self
                 .current_project()
                 .map_err(|f| f.hint_if("no_project", NO_PROJECT_LS_HINT))?;
-            query.push(("project_id", project.id.to_string()));
+            filter.project_id = Some(project.id);
             Some(project.name)
         };
 
-        let tasks: Vec<Task> = self.client.get("/tasks", &query)?;
+        let tasks = self.client.tasks(&filter)?;
         let names = match header {
             Some(_) => None,
             None if self.json => None,
@@ -99,15 +98,16 @@ impl Ctx<'_> {
     }
 
     pub(crate) fn show(&self, id: &str) -> Result<()> {
-        let task: Task = self.client.get(&format!("/tasks/{id}"), &[])?;
-        let query = [
-            ("parent_id", task.id.to_string()),
-            ("status", "all".to_string()),
-        ];
+        let task = self.client.task(id)?;
+        let filter = TaskFilter {
+            parent_id: Some(task.id),
+            status: StatusFilter::All,
+            ..Default::default()
+        };
         // The filter guards against an older nudod, which ignores `parent_id`.
         let subtasks: Vec<Task> = self
             .client
-            .get::<Vec<Task>>("/tasks", &query)?
+            .tasks(&filter)?
             .into_iter()
             .filter(|t| t.parent_id == Some(task.id))
             .collect();
@@ -126,33 +126,23 @@ impl Ctx<'_> {
     }
 
     pub(crate) fn complete(&self, ids: &[String], at: Option<String>) -> Result<()> {
-        let completed_at = at
+        let body = at
             .map(|at| nudo_core::due::parse_done_at(&at, &Local::now()))
-            .transpose()?;
-        self.toggle(
-            ids,
-            "complete",
-            completed_at.map(|at| Completion {
+            .transpose()?
+            .map(|at| Completion {
                 completed_at: Some(at),
-            }),
-        )
+            });
+        self.toggle(ids, |id| self.client.complete(id, body.as_ref()))
     }
 
-    /// `action` is `complete` or `uncomplete`; `body` is sent only when given.
-    pub(crate) fn toggle(
-        &self,
-        ids: &[String],
-        action: &str,
-        body: Option<Completion>,
-    ) -> Result<()> {
+    pub(crate) fn uncomplete(&self, ids: &[String]) -> Result<()> {
+        self.toggle(ids, |id| self.client.uncomplete(id))
+    }
+
+    fn toggle(&self, ids: &[String], change: impl Fn(Uuid) -> error::Result<Task>) -> Result<()> {
         let mut tasks = Vec::new();
         for resolved in self.resolve_all(ids)? {
-            let path = format!("/tasks/{}/{action}", resolved.id);
-            let task: Task = match &body {
-                Some(body) => self.client.post(&path, body),
-                None => self.client.post_empty(&path),
-            }
-            .map_err(|e| Failure::from(e).with_applied(&tasks))?;
+            let task = change(resolved.id).map_err(|e| Failure::from(e).with_applied(&tasks))?;
             if !self.json {
                 println!("{}", output::task_line(&task, self.today, 0, &self.style));
             }
@@ -188,7 +178,7 @@ impl Ctx<'_> {
             notes_md: notes,
             due_date,
         };
-        let task: Task = self.client.patch(&format!("/tasks/{id}"), &patch)?;
+        let task = self.client.edit_task(id, &patch)?;
         self.emit(&task, || {
             output::task_line(&task, self.today, 0, &self.style)
         });
@@ -204,7 +194,7 @@ impl Ctx<'_> {
                 .is_some_and(|parent| deleted.iter().any(|d| d.id == parent));
             if !gone_with_parent {
                 self.client
-                    .delete(&format!("/tasks/{}", task.id))
+                    .delete_task(task.id)
                     .map_err(|e| Failure::from(e).with_applied(&deleted))?;
             }
             if !self.json {
@@ -227,7 +217,7 @@ impl Ctx<'_> {
     fn resolve_all(&self, ids: &[String]) -> Result<Vec<Task>> {
         let mut tasks: Vec<Task> = Vec::new();
         for id in ids {
-            let task: Task = self.client.get(&format!("/tasks/{id}"), &[])?;
+            let task = self.client.task(id)?;
             if !tasks.iter().any(|t| t.id == task.id) {
                 tasks.push(task);
             }
@@ -236,23 +226,25 @@ impl Ctx<'_> {
     }
 
     pub(crate) fn search(&self, query: &str, here: bool, open: bool, done: bool) -> Result<()> {
-        let status = match (open, done) {
-            (true, _) => "open",
-            (_, true) => "completed",
-            _ => "all",
+        let mut filter = TaskFilter {
+            status: match (open, done) {
+                (true, _) => StatusFilter::Open,
+                (_, true) => StatusFilter::Completed,
+                _ => StatusFilter::All,
+            },
+            ..Default::default()
         };
-        let mut params = vec![("q", query.to_string()), ("status", status.to_string())];
         let header = if here {
             let project = self
                 .current_project()
                 .map_err(|f| f.hint_if("no_project", NO_PROJECT_SEARCH_HINT))?;
-            params.push(("project_id", project.id.to_string()));
+            filter.project_id = Some(project.id);
             Some(project.name)
         } else {
             None
         };
 
-        let hits: Vec<SearchHit> = self.client.get("/search", &params)?;
+        let hits = self.client.search(query, &filter)?;
         if self.json {
             self.emit(&hits, String::new);
             return Ok(());
