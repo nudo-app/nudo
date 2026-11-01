@@ -532,17 +532,15 @@ fn unmarked_row_text<'a>(
             let right_width = right.iter().map(|s| s.content.width()).sum();
 
             let left_width = indent.width() + 2;
-            let layout =
-                task_row_layout(&task.title, left_width, notes.width(), right_width, width);
-            task_row_text(
-                layout,
-                indent,
-                check,
-                title_style,
-                notes,
-                notes_style,
-                right,
-            )
+            let title = markdown::inline(&task.title, &app.theme);
+            let mut layout = task_row_layout(title, left_width, notes.width(), right_width, width);
+            let plain = selected || task.is_completed();
+            layout.title = layout
+                .title
+                .into_iter()
+                .map(|row| title_spans(row, title_style, plain))
+                .collect();
+            task_row_text(layout, indent, check, notes, notes_style, right)
         }
     }
 }
@@ -551,7 +549,7 @@ fn unmarked_row_text<'a>(
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct TaskRowLayout {
     /// Title lines; the first sits after the check, the rest under it.
-    pub title: Vec<String>,
+    pub title: Vec<Vec<Span<'static>>>,
     /// Whether the project and date go on their own line below the title.
     pub below: bool,
     /// Spaces between the first line (and its notes marker) and the right side; 0 when
@@ -566,7 +564,7 @@ pub(super) struct TaskRowLayout {
 /// when there are none). They go beside the title when it fits on one line; otherwise
 /// the title wraps across the whole row and they go on a line below it.
 pub(super) fn task_row_layout(
-    title: &str,
+    title: Vec<Span<'static>>,
     left_width: usize,
     notes_width: usize,
     right_width: usize,
@@ -574,14 +572,17 @@ pub(super) fn task_row_layout(
 ) -> TaskRowLayout {
     // The right side keeps one free column after it.
     let beside = width.saturating_sub(left_width + right_width + 1 + notes_width);
-    let below = right_width > 0 && title.width() > beside;
+    let title_width: usize = title.iter().map(|s| s.width()).sum();
+    let below = right_width > 0 && title_width > beside;
     let space = if below {
         width.saturating_sub(left_width + notes_width)
     } else {
         beside
     };
-    let title = wrap(title, space.max(1));
-    let first = title.first().map_or(0, |line| line.width());
+    let title = wrap_spans(title, space.max(1));
+    let first = title
+        .first()
+        .map_or(0, |row| row.iter().map(|s| s.width()).sum());
     let notes_on_first = title.len() <= 1;
     let pad = match (below, notes_on_first) {
         (true, _) => 0,
@@ -603,7 +604,6 @@ fn task_row_text(
     layout: TaskRowLayout,
     indent: String,
     check: Span<'static>,
-    title_style: Style,
     notes: &'static str,
     notes_style: Style,
     right: Vec<Span<'static>>,
@@ -611,15 +611,12 @@ fn task_row_text(
     let left_width = indent.width() + 2;
     let mut title = layout.title.into_iter();
     let first = title.next().unwrap_or_default();
-    let rest: Vec<String> = title.collect();
+    let rest: Vec<Vec<Span<'static>>> = title.collect();
     let first_notes = if layout.notes_on_first { notes } else { "" };
 
-    let mut spans = vec![
-        Span::raw(indent),
-        check,
-        Span::styled(first, title_style),
-        Span::styled(first_notes, notes_style),
-    ];
+    let mut spans = vec![Span::raw(indent), check];
+    spans.extend(first);
+    spans.push(Span::styled(first_notes, notes_style));
     if !layout.below {
         spans.push(Span::raw(" ".repeat(layout.pad)));
         spans.extend(right.iter().cloned());
@@ -628,10 +625,8 @@ fn task_row_text(
     let mut lines = vec![Line::from(spans)];
     let last = rest.len();
     for (i, text) in rest.into_iter().enumerate() {
-        let mut spans = vec![
-            Span::raw(" ".repeat(left_width)),
-            Span::styled(text, title_style),
-        ];
+        let mut spans = vec![Span::raw(" ".repeat(left_width))];
+        spans.extend(text);
         if i + 1 == last {
             spans.push(Span::styled(notes, notes_style));
         }
@@ -650,6 +645,26 @@ fn task_row_text(
         lines.push(Line::from(spans));
     }
     Text::from(lines)
+}
+
+/// Puts the row's style under the Markdown styles of a title. With `plain`, the title
+/// keeps its own colors (a selected or completed row) and only bold, italic and the like
+/// show.
+fn title_spans(row: Vec<Span<'static>>, base: Style, plain: bool) -> Vec<Span<'static>> {
+    row.into_iter()
+        .map(|span| {
+            let style = if plain {
+                Style {
+                    fg: None,
+                    bg: None,
+                    ..span.style
+                }
+            } else {
+                span.style
+            };
+            Span::styled(span.content, base.patch(style))
+        })
+        .collect()
 }
 
 /// The check of a task and the style of its title, in the list or among the subtasks
@@ -718,7 +733,8 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, framed: bool) {
         (Span::styled("○ ", Style::new().bold()), Style::new().bold())
     };
     let mut lines = Vec::new();
-    for (i, text) in wrap(&task.title, width.saturating_sub(2).max(1))
+    let title = markdown::inline(&task.title, &app.theme);
+    for (i, row) in wrap_spans(title, width.saturating_sub(2).max(1))
         .into_iter()
         .enumerate()
     {
@@ -727,7 +743,9 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, framed: bool) {
         } else {
             Span::raw("  ")
         };
-        lines.push(Line::from(vec![lead, Span::styled(text, title_style)]));
+        let mut spans = vec![lead];
+        spans.extend(title_spans(row, title_style, task.is_completed()));
+        lines.push(Line::from(spans));
     }
     lines.push(rule());
 
@@ -742,7 +760,7 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, framed: bool) {
         )],
     ));
     if let Some(parent) = task.parent_id.and_then(|id| app.task(id)) {
-        lines.extend(field("parent", vec![Span::raw(parent.title.clone())]));
+        lines.extend(field("parent", markdown::inline(&parent.title, &app.theme)));
     }
     if let Some(due) = task.due_date {
         let style = match (task.is_completed(), due.cmp(&app.today)) {
@@ -780,11 +798,13 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, framed: bool) {
             let selected = highlighted == Some(sub.id);
             let (check, title_style) = check_and_title(app, sub, selected);
             // The first column is left for the selection bar.
-            let line = Line::from(vec![
-                Span::raw(" "),
-                check,
-                Span::styled(sub.title.clone(), title_style),
-            ]);
+            let mut spans = vec![Span::raw(" "), check];
+            spans.extend(title_spans(
+                markdown::inline(&sub.title, &app.theme),
+                title_style,
+                selected || sub.is_completed(),
+            ));
+            let line = Line::from(spans);
             // Padded to the full width, so the highlight reads as a row like the list's.
             lines.push(if selected {
                 let pad = width.saturating_sub(line.width());

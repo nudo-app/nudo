@@ -1,4 +1,9 @@
 use ratatui::crossterm::event::MouseEventKind;
+use ratatui::style::Style;
+use ratatui::text::Span;
+
+use crate::tui::markdown;
+use crate::tui::theme::Theme;
 
 use super::*;
 
@@ -251,13 +256,39 @@ fn wrap_breaks_between_words_and_splits_long_ones() {
     assert_eq!(text::wrap("", 5), [""]);
 }
 
+/// Lays out a plain title; see [`ui::task_row_layout`].
+fn row_layout(
+    title: &str,
+    left_width: usize,
+    notes_width: usize,
+    right_width: usize,
+    width: usize,
+) -> ui::TaskRowLayout {
+    ui::task_row_layout(
+        vec![Span::raw(title.to_string())],
+        left_width,
+        notes_width,
+        right_width,
+        width,
+    )
+}
+
+/// The title rows of a layout as plain text.
+fn rows(layout: &ui::TaskRowLayout) -> Vec<String> {
+    layout
+        .title
+        .iter()
+        .map(|row| row.iter().map(|s| &*s.content).collect())
+        .collect()
+}
+
 #[test]
 fn a_short_title_keeps_the_right_side_beside_it() {
-    let layout = ui::task_row_layout("milk", 5, 0, 8, 30);
+    let layout = row_layout("milk", 5, 0, 8, 30);
     assert_eq!(
         layout,
         ui::TaskRowLayout {
-            title: vec!["milk".into()],
+            title: vec![vec![Span::raw("milk")]],
             below: false,
             // 30 columns minus the left, the title, the right side and its free column.
             pad: 12,
@@ -268,37 +299,37 @@ fn a_short_title_keeps_the_right_side_beside_it() {
 
 #[test]
 fn a_title_too_long_to_sit_beside_the_right_side_wraps_over_the_row() {
-    let layout = ui::task_row_layout("buy biscuits and doughnuts", 5, 0, 8, 30);
+    let layout = row_layout("buy biscuits and doughnuts", 5, 0, 8, 30);
     assert!(layout.below);
-    assert_eq!(layout.title, ["buy biscuits and", "doughnuts"]);
+    assert_eq!(rows(&layout), ["buy biscuits and", "doughnuts"]);
     assert_eq!(layout.pad, 0);
 }
 
 #[test]
 fn without_a_right_side_a_long_title_wraps_beside() {
-    let layout = ui::task_row_layout("buy biscuits and doughnuts", 5, 0, 0, 20);
+    let layout = row_layout("buy biscuits and doughnuts", 5, 0, 0, 20);
     assert!(!layout.below);
-    assert_eq!(layout.title, ["buy biscuits", "and doughnuts"]);
+    assert_eq!(rows(&layout), ["buy biscuits", "and doughnuts"]);
 }
 
 #[test]
 fn the_notes_marker_follows_the_last_title_line() {
-    let one = ui::task_row_layout("milk", 5, 2, 8, 30);
+    let one = row_layout("milk", 5, 2, 8, 30);
     assert!(one.notes_on_first);
     assert_eq!(one.pad, 10);
 
-    let wrapped = ui::task_row_layout("buy biscuits and doughnuts", 5, 2, 0, 20);
+    let wrapped = row_layout("buy biscuits and doughnuts", 5, 2, 0, 20);
     assert!(!wrapped.notes_on_first);
     // The marker's columns go to the padding of the first line instead.
-    assert_eq!(wrapped.title, ["buy biscuits", "and", "doughnuts"]);
+    assert_eq!(rows(&wrapped), ["buy biscuits", "and", "doughnuts"]);
     assert_eq!(wrapped.pad, 2);
 }
 
 #[test]
 fn a_row_narrower_than_its_parts_still_lays_out() {
-    let layout = ui::task_row_layout("milk", 5, 2, 8, 6);
+    let layout = row_layout("milk", 5, 2, 8, 6);
     assert!(layout.below);
-    assert_eq!(layout.title, ["m", "i", "l", "k"]);
+    assert_eq!(rows(&layout), ["m", "i", "l", "k"]);
 }
 
 #[test]
@@ -535,4 +566,63 @@ fn a_subtask_without_its_parent_in_the_view_shows_the_project() {
     f.app.handle_key(key(KeyCode::Char('1')));
 
     assert!(row_of(&f.app, "a subtask").contains("nudo"));
+}
+
+#[test]
+fn markers_in_a_title_do_not_count_as_width() {
+    let bold = Style::new().bold();
+    let marked = markdown::inline("**milk**", &Theme::default());
+    assert_eq!(marked, [Span::styled("milk", bold)]);
+    let styled = ui::task_row_layout(marked, 5, 0, 8, 30);
+    let plain = row_layout("milk", 5, 0, 8, 30);
+    assert!(!styled.below);
+    assert_eq!(styled.pad, plain.pad);
+}
+
+#[test]
+fn a_wrapped_marked_title_keeps_its_style_on_every_row() {
+    let bold = Style::new().bold();
+    let title = markdown::inline("buy **biscuits and doughnuts** now", &Theme::default());
+    let layout = ui::task_row_layout(title, 5, 0, 0, 20);
+    assert_eq!(rows(&layout), ["buy biscuits", "and doughnuts", "now"]);
+    assert!(layout.title[0].contains(&Span::styled("biscuits", bold)));
+    assert!(layout.title[1].iter().all(|span| span.style == bold));
+    assert_eq!(layout.title[2], [Span::raw("now")]);
+}
+
+#[test]
+fn marked_titles_show_without_their_markers_everywhere() {
+    let mut f = fixture();
+    let mut tasks = f.app.tasks.clone();
+    let parent = tasks.iter_mut().find(|t| t.id == f.today).unwrap();
+    parent.title = "due **today**".into();
+    let child = tasks.iter_mut().find(|t| t.id == f.child).unwrap();
+    child.title = "a *sub* task".into();
+    set_tasks(&mut f.app, tasks);
+    let screen = render(&f.app, 140, 20);
+    assert!(
+        screen.contains("due today") && !screen.contains("**"),
+        "{screen}"
+    );
+
+    // Opened: the header, the subtask and, from the subtask, the parent field.
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    let screen = render(&f.app, 140, 20);
+    assert!(
+        screen.contains("○ due today") && screen.contains("a sub task"),
+        "{screen}"
+    );
+    assert!(
+        !screen.contains("**") && !screen.contains("*sub*"),
+        "{screen}"
+    );
+    f.app.handle_key(key(KeyCode::Down));
+    f.app.handle_key(key(KeyCode::Right));
+    let screen = render(&f.app, 140, 20);
+    assert!(
+        screen.contains("a sub task") && screen.contains("due today"),
+        "{screen}"
+    );
+    assert!(!screen.contains("**"), "{screen}");
 }
