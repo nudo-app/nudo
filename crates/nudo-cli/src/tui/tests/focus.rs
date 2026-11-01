@@ -49,15 +49,6 @@ fn the_arrows_walk_the_panels_and_up_and_down_follow_the_focus() {
 }
 
 #[test]
-fn h_and_l_move_the_focus_like_the_arrows() {
-    let mut f = fixture();
-    press(&mut f, KeyCode::Char('h'));
-    assert_eq!(f.app.focus, Focus::Sidebar);
-    press(&mut f, KeyCode::Char('l'));
-    assert_eq!(f.app.focus, Focus::List);
-}
-
-#[test]
 fn left_shows_a_hidden_sidebar_and_hiding_it_gives_the_focus_back() {
     let mut f = fixture();
     press(&mut f, KeyCode::Char('b'));
@@ -107,7 +98,7 @@ fn up_and_down_in_the_sidebar_change_the_view_and_stop_at_the_ends() {
     press(&mut f, KeyCode::Down);
     assert_eq!(f.app.view, View::Upcoming);
     assert_eq!(f.app.focus, Focus::Sidebar);
-    press(&mut f, KeyCode::Char('j'));
+    press(&mut f, KeyCode::Down);
     assert_eq!(f.app.view, View::All);
 
     let views = f.app.views();
@@ -137,8 +128,8 @@ fn changing_view_closes_the_task_and_keeps_the_focus_in_the_sidebar() {
 }
 
 #[test]
-fn enter_and_esc_leave_the_sidebar_for_the_list() {
-    for code in [KeyCode::Enter, KeyCode::Esc] {
+fn right_and_esc_leave_the_sidebar_for_the_list() {
+    for code in [KeyCode::Right, KeyCode::Esc] {
         let mut f = fixture();
         f.app.filter = "due".into();
         press(&mut f, KeyCode::Left);
@@ -153,9 +144,16 @@ fn enter_and_esc_leave_the_sidebar_for_the_list() {
 fn keys_for_a_task_do_nothing_in_the_sidebar() {
     let mut f = fixture();
     press(&mut f, KeyCode::Left);
-    for c in ['x', ' ', 'e', 'd', 'n', 'D'] {
-        assert_eq!(f.app.handle_key(key(KeyCode::Char(c))), None);
-        assert_eq!(f.app.mode, Mode::Normal, "{c}");
+    for code in [
+        KeyCode::Char(' '),
+        KeyCode::Char('e'),
+        KeyCode::Char('d'),
+        KeyCode::Char('n'),
+        KeyCode::Delete,
+        KeyCode::Backspace,
+    ] {
+        assert_eq!(f.app.handle_key(key(code)), None);
+        assert_eq!(f.app.mode, Mode::Normal, "{code:?}");
     }
 }
 
@@ -200,7 +198,7 @@ fn capital_a_adds_nothing() {
     select(&mut f.app, f.today);
     press(&mut f, KeyCode::Char('A'));
     assert_eq!(f.app.mode, Mode::Normal);
-    press(&mut f, KeyCode::Enter);
+    press(&mut f, KeyCode::Right);
     press(&mut f, KeyCode::Char('A'));
     assert_eq!(f.app.mode, Mode::Normal);
 }
@@ -209,8 +207,7 @@ fn capital_a_adds_nothing() {
 fn a_subtask_added_in_the_open_task_stays_there_highlighted() {
     let mut f = fixture();
     select(&mut f.app, f.today);
-    press(&mut f, KeyCode::Enter);
-    press(&mut f, KeyCode::Char('l'));
+    press(&mut f, KeyCode::Right);
 
     let added = task("new one", f.nudo, None, Some(f.today));
     let id = added.id;
@@ -227,7 +224,7 @@ fn a_subtask_added_in_the_open_task_stays_there_highlighted() {
 fn the_open_task_follows_the_list_and_forgets_its_place() {
     let mut f = fixture();
     select(&mut f.app, f.today);
-    press(&mut f, KeyCode::Enter);
+    press(&mut f, KeyCode::Right);
     press(&mut f, KeyCode::Down);
     press(&mut f, KeyCode::Down);
     assert_eq!(f.app.detail_scroll().map(|s| s.get()), Some(1));
@@ -241,10 +238,10 @@ fn the_open_task_follows_the_list_and_forgets_its_place() {
     assert_eq!(f.app.detail_subtask(), None);
     assert_eq!(f.app.detail_scroll().map(|s| s.get()), Some(0));
 
-    // Back to the panel, where ⏎ then closes it.
-    press(&mut f, KeyCode::Enter);
+    // Back to the panel, where esc then closes it.
+    press(&mut f, KeyCode::Right);
     assert_eq!(f.app.focus, Focus::Detail);
-    press(&mut f, KeyCode::Enter);
+    press(&mut f, KeyCode::Esc);
     assert_eq!(f.app.focus, Focus::List);
     assert!(!f.app.detail_open());
 }
@@ -253,7 +250,7 @@ fn the_open_task_follows_the_list_and_forgets_its_place() {
 fn a_section_header_keeps_the_last_task_open() {
     let mut f = fixture();
     select(&mut f.app, f.today);
-    press(&mut f, KeyCode::Enter);
+    press(&mut f, KeyCode::Right);
     press(&mut f, KeyCode::Left);
     press(&mut f, KeyCode::Up);
     assert!(f.app.selected_task().is_none(), "on the Today header");
@@ -264,7 +261,7 @@ fn a_section_header_keeps_the_last_task_open() {
     press(&mut f, KeyCode::Right);
     assert_eq!(f.app.focus, Focus::Detail);
     assert_eq!(
-        f.app.handle_key(key(KeyCode::Char('x'))),
+        f.app.handle_key(key(KeyCode::Char(' '))),
         Some(Command::SetDone(f.today, true))
     );
 
@@ -280,7 +277,7 @@ fn esc_in_the_list_closes_the_open_task_before_clearing_the_search() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     f.app.filter = "due".into();
-    press(&mut f, KeyCode::Enter);
+    press(&mut f, KeyCode::Right);
     press(&mut f, KeyCode::Left);
     press(&mut f, KeyCode::Esc);
     assert!(!f.app.detail_open());
@@ -293,7 +290,7 @@ fn esc_in_the_list_closes_the_open_task_before_clearing_the_search() {
 fn the_open_task_closes_when_it_disappears_with_nothing_else_selected() {
     let mut f = fixture();
     select(&mut f.app, f.today);
-    press(&mut f, KeyCode::Enter);
+    press(&mut f, KeyCode::Right);
     assert_eq!(f.app.focus, Focus::Detail);
     set_tasks(&mut f.app, Vec::new());
     assert!(!f.app.detail_open());
@@ -304,7 +301,7 @@ fn the_open_task_closes_when_it_disappears_with_nothing_else_selected() {
 fn without_room_for_both_only_the_focused_panel_shows() {
     let mut f = fixture();
     select(&mut f.app, f.today);
-    press(&mut f, KeyCode::Enter);
+    press(&mut f, KeyCode::Right);
     let screen = render(&f.app, 60, 20);
     assert!(screen.contains("Subtasks"), "{screen}");
     assert!(!screen.contains("▾ Overdue"), "{screen}");
@@ -318,7 +315,7 @@ fn without_room_for_both_only_the_focused_panel_shows() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     f.app.sidebar = false;
-    press(&mut f, KeyCode::Enter);
+    press(&mut f, KeyCode::Right);
     let screen = render(&f.app, 100, 20);
     assert!(screen.contains("Subtasks") && screen.contains("▾ Overdue"));
     press(&mut f, KeyCode::Left);
@@ -335,18 +332,18 @@ fn the_footer_follows_the_focus() {
     select(&mut f.app, f.today);
     let footer = |app: &App| render(app, 140, 10).lines().last().unwrap().to_string();
 
-    assert!(footer(&f.app).contains("⏎ open"));
-    press(&mut f, KeyCode::Enter);
+    assert!(footer(&f.app).contains("→ open"));
+    press(&mut f, KeyCode::Right);
     let line = footer(&f.app);
     assert!(
-        line.contains("⏎ close") && line.contains("← tasks"),
+        line.contains("esc close") && line.contains("← tasks"),
         "{line}"
     );
     press(&mut f, KeyCode::Left);
     press(&mut f, KeyCode::Left);
     let line = footer(&f.app);
     assert!(line.contains("→ tasks"), "{line}");
-    assert!(!line.contains("x done"), "{line}");
+    assert!(!line.contains("space done"), "{line}");
 }
 
 /// The color of the frame's top-left corner at column `x`, below the header.
@@ -364,7 +361,7 @@ fn the_focused_panel_has_the_accent_frame() {
 
     let mut f = fixture();
     select(&mut f.app, f.today);
-    press(&mut f, KeyCode::Enter);
+    press(&mut f, KeyCode::Right);
     let dim = DIM.fg.unwrap();
     let list = 25;
     // The list takes 55% of the 95 columns after the sidebar.
@@ -388,7 +385,7 @@ fn the_focused_panel_has_the_accent_frame() {
 fn moving_the_focus_does_not_rewrap_the_panels() {
     let mut f = fixture();
     select(&mut f.app, f.today);
-    press(&mut f, KeyCode::Enter);
+    press(&mut f, KeyCode::Right);
     // Everything but the footer, which follows the focus.
     let panels = |app: &App| {
         let screen = render(app, 120, 20);
@@ -404,7 +401,7 @@ fn a_lone_panel_has_no_frame() {
     let mut f = fixture();
     let screen = render(&f.app, 40, 12);
     assert!(!screen.contains('╭'), "{screen}");
-    press(&mut f, KeyCode::Enter);
+    press(&mut f, KeyCode::Right);
     let screen = render(&f.app, 40, 12);
     assert!(!screen.contains('╭'), "{screen}");
 

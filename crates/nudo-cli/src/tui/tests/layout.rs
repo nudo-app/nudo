@@ -50,11 +50,11 @@ fn narrow_layout_is_just_the_list() {
 #[test]
 fn moving_up_keeps_the_scroll_until_the_top_edge() {
     let mut f = fixture();
-    f.app.handle_key(key(KeyCode::Char('G')));
+    f.app.handle_key(key(KeyCode::End));
     // Three list rows: header and footer take the other two.
     let screen = render(&f.app, 40, 5);
     assert!(screen.contains("someday"), "{screen}");
-    f.app.handle_key(key(KeyCode::Char('k')));
+    f.app.handle_key(key(KeyCode::Up));
     let screen = render(&f.app, 40, 5);
     assert!(screen.contains("someday"), "{screen}");
     assert!(!screen.contains("Upcoming"), "{screen}");
@@ -77,7 +77,7 @@ fn sections_are_separated_by_a_blank_line() {
 #[test]
 fn the_end_of_the_list_leaves_a_blank_line() {
     let mut f = fixture();
-    f.app.handle_key(key(KeyCode::Char('G')));
+    f.app.handle_key(key(KeyCode::End));
     let screen = render(&f.app, 40, 6);
     let lines: Vec<&str> = screen.lines().collect();
     assert!(lines[3].contains("someday"), "{screen}");
@@ -87,7 +87,7 @@ fn the_end_of_the_list_leaves_a_blank_line() {
 #[test]
 fn a_taller_window_resets_the_scroll() {
     let mut f = fixture();
-    f.app.handle_key(key(KeyCode::Char('G')));
+    f.app.handle_key(key(KeyCode::End));
     let screen = render(&f.app, 40, 5);
     assert!(!screen.contains("Overdue"), "{screen}");
     let screen = render(&f.app, 40, 30);

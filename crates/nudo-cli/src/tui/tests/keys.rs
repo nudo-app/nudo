@@ -77,24 +77,64 @@ fn sections_fold() {
     // Selection starts on a task, not on a header.
     assert!(f.app.selected_task().is_some());
     f.app.selected = 0; // the Overdue header
-    f.app.handle_key(key(KeyCode::Enter));
+    f.app.handle_key(key(KeyCode::Char(' ')));
     assert!(!titles(&f.app).contains(&"late one".to_string()));
     f.app.handle_key(key(KeyCode::Char(' ')));
     assert!(titles(&f.app).contains(&"late one".to_string()));
 }
 
 #[test]
-fn x_toggles_done_and_enter_opens_detail() {
+fn space_toggles_done_and_right_opens_detail() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     assert_eq!(
-        f.app.handle_key(key(KeyCode::Char('x'))),
+        f.app.handle_key(key(KeyCode::Char(' '))),
         Some(Command::SetDone(f.today, true))
     );
-    f.app.handle_key(key(KeyCode::Enter));
+    f.app.handle_key(key(KeyCode::Right));
     assert!(f.app.detail_open());
     f.app.handle_key(key(KeyCode::Esc));
     assert!(!f.app.detail_open());
+}
+
+#[test]
+fn removed_keys_do_nothing() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    let selected = f.app.selected;
+    for c in ['j', 'k', 'h', 'l', 'g', 'G', 'x', 'D'] {
+        assert_eq!(f.app.handle_key(key(KeyCode::Char(c))), None, "{c}");
+        assert_eq!(f.app.mode, Mode::Normal, "{c}");
+        assert_eq!(f.app.selected, selected, "{c}");
+        assert_eq!(f.app.focus, Focus::List, "{c}");
+    }
+
+    f.app.handle_key(key(KeyCode::Enter));
+    assert!(!f.app.detail_open(), "enter does not open a task");
+    f.app.selected = 0; // the Overdue header
+    f.app.handle_key(key(KeyCode::Enter));
+    assert!(
+        titles(&f.app).contains(&"late one".to_string()),
+        "enter does not fold a section"
+    );
+
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    f.app.handle_key(key(KeyCode::Enter));
+    assert!(f.app.detail_open(), "enter does not close a task");
+    f.app.handle_key(key(KeyCode::Down));
+    f.app.handle_key(key(KeyCode::Enter));
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
+}
+
+#[test]
+fn home_and_end_go_to_the_top_and_the_bottom() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::End));
+    assert_eq!(f.app.selected, f.app.rows().len() - 1);
+    f.app.handle_key(key(KeyCode::Home));
+    assert_eq!(f.app.selected, 0);
 }
 
 #[test]
@@ -202,7 +242,7 @@ fn folding_a_section_keeps_its_header_selected() {
             )
         })
         .unwrap();
-    f.app.handle_key(key(KeyCode::Enter));
+    f.app.handle_key(key(KeyCode::Char(' ')));
     assert!(matches!(
         f.app.rows()[f.app.selected],
         Row::Section {

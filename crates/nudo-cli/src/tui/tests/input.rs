@@ -20,7 +20,7 @@ fn adding_a_task_and_a_subtask() {
 
     // In an open subtask, a adds to its parent (one level only).
     select(&mut f.app, f.child);
-    f.app.handle_key(key(KeyCode::Enter));
+    f.app.handle_key(key(KeyCode::Right));
     f.app.handle_key(key(KeyCode::Char('a')));
     type_text(&mut f.app, "x");
     match f.app.handle_key(key(KeyCode::Enter)) {
@@ -128,7 +128,7 @@ fn due_dates_and_delete_confirmation() {
         Some(Command::SetDue(f.late, "viernes".into()))
     );
 
-    f.app.handle_key(key(KeyCode::Char('D')));
+    f.app.handle_key(key(KeyCode::Delete));
     assert_eq!(
         f.app.handle_key(key(KeyCode::Char('z'))),
         None,
@@ -138,7 +138,9 @@ fn due_dates_and_delete_confirmation() {
         f.app.handle_key(key(KeyCode::Char('y'))),
         Some(Command::Delete(f.late))
     );
-    f.app.handle_key(key(KeyCode::Char('D')));
+    // The key labelled "delete" on a Mac keyboard sends Backspace.
+    f.app.handle_key(key(KeyCode::Backspace));
+    assert!(matches!(f.app.mode, Mode::ConfirmDelete { id, .. } if id == f.late));
     assert_eq!(f.app.handle_key(key(KeyCode::Char('n'))), None);
     assert_eq!(f.app.mode, Mode::Normal);
 }

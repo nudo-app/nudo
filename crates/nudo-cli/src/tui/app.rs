@@ -562,6 +562,16 @@ impl App {
             .filter(|t| t.parent_id == Some(detail.task))
     }
 
+    /// The parent of the open task, when it is a subtask and the view lists the parent:
+    /// where ← goes from the open task, instead of the list.
+    pub fn parent_in_view(&self) -> Option<Uuid> {
+        let parent = self.open_task()?.parent_id?;
+        self.rows
+            .iter()
+            .any(|r| matches!(r, Row::Task { id, .. } if *id == parent))
+            .then_some(parent)
+    }
+
     /// Opens the selected task from its top, with no subtask highlighted.
     fn open_detail(&mut self) {
         self.detail = self.selected_task().map(|t| Detail::new(t.id));
@@ -1097,7 +1107,7 @@ impl App {
                 let changed = self.step_view(step);
                 self.view_changed(changed)
             }
-            Action::FocusRight | Action::Open | Action::Back => {
+            Action::FocusRight | Action::Back => {
                 self.focus = Focus::List;
                 None
             }
@@ -1138,31 +1148,40 @@ impl App {
                 self.highlight_subtask(None);
             }
             Action::Bottom => scroll(usize::MAX / 2),
-            Action::FocusLeft => self.focus = Focus::List,
-            Action::FocusRight => {}
+            Action::FocusLeft => match self.parent_in_view() {
+                Some(parent) => {
+                    self.select_task(parent);
+                    self.open_detail();
+                    self.highlight_subtask(Some(open.id));
+                }
+                None => self.focus = Focus::List,
+            },
+            Action::FocusRight => self.open_highlighted_subtask(),
             _ => return self.detail_key(action, open, len),
         }
         None
     }
 
-    /// A key in the open task: with a subtask highlighted, it acts on the subtask, and
-    /// ⏎ opens it.
+    /// A key in the open task: with a subtask highlighted, it acts on the subtask.
     fn detail_key(&mut self, action: Action, open: Task, len: usize) -> Option<Command> {
         let Some(sub) = self.detail_subtask().cloned() else {
             return self.list_key(action, None, Some(open), len);
         };
-        if action == Action::Open {
-            let before = self.selected;
-            self.select_task(sub.id);
-            if self.selected == before {
-                self.set_status("That subtask is not in this view", true);
-            } else {
-                self.open_detail();
-            }
-            return None;
-        }
         let target = if action.on_subtask() { sub } else { open };
         self.list_key(action, None, Some(target), len)
+    }
+
+    fn open_highlighted_subtask(&mut self) {
+        let Some(id) = self.detail_subtask().map(|t| t.id) else {
+            return;
+        };
+        let before = self.selected;
+        self.select_task(id);
+        if self.selected == before {
+            self.set_status("That subtask is not in this view", true);
+        } else {
+            self.open_detail();
+        }
     }
 
     fn list_key(
@@ -1209,12 +1228,8 @@ impl App {
                 };
                 return self.view_changed(changed);
             }
-            Action::Open | Action::ToggleDone => match (row, task) {
+            Action::ToggleDone => match (row, task) {
                 (Some(Row::Section { key: section, .. }), _) => self.toggle_section(section),
-                (_, Some(_)) if action == Action::Open => match self.focus {
-                    Focus::Detail => self.close_detail(),
-                    _ => self.focus_detail(),
-                },
                 (_, Some(task)) => return Some(Command::SetDone(task.id, !task.is_completed())),
                 _ => {}
             },

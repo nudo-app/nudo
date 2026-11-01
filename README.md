@@ -174,10 +174,10 @@ Run `nudo` with no arguments in a terminal (or `nudo tui`). It opens on the proj
 │────────────────────── ││   ○ Review the PR                         today │
 │▸ nudo               5 ││       ○ check the changelog                     │
 ╰───────────────────────╯╰─────────────────────────────────────────────────╯
- a add  x done  d due  e edit  n notes  ⏎ open  tab view  s search  ? help
+ a add  space done  d due  e edit  n notes  → open  tab view         ? help
 ```
 
-Below 60 columns the sidebar hides, so it fits a side panel in tmux or herdr next to your agent. A panel beside another has a frame, in color on the one the keys act on: `←`/`→` (or `h`/`l`) move between the sidebar, the list and the open task, and `←` shows the sidebar if `b` hid it. In the sidebar, `↑`/`↓` change the view; the mouse wheel does nothing there. Keys: `j`/`k` move, `x` done, `a` add a task, or a subtask from the open task, `e` title, `d` due date, `n` notes in `$EDITOR`, `⏎` or `→` details (there, `↑`/`↓` go through the subtasks, which the same keys then act on; back in the list, the open task follows the selection, and `esc` closes it), `D` delete, `c` cycle completed tasks (today's and yesterday's by default → all → none → today's), `s` or `/` search, `tab` or `1`–`4` switch views, `?` help, `q` quit. Piped or with `--json`, plain `nudo` lists tasks instead.
+Below 60 columns the sidebar hides, so it fits a side panel in tmux or herdr next to your agent. A panel beside another has a frame, in color on the one the keys act on: `←`/`→` move between the sidebar, the list and the open task, and `←` shows the sidebar if `b` hid it. In the sidebar, `↑`/`↓` change the view; the mouse wheel does nothing there. Keys: `↑`/`↓` move, `Home`/`End` top and bottom, `space` done, or fold a section, `a` add a task, or a subtask from the open task, `e` title, `d` due date, `n` notes in `$EDITOR`, `→` details (there, `↑`/`↓` go through the subtasks, which the same keys then act on, `→` opens the highlighted one and `←` goes back to its parent, or to the list if the view does not show the parent; back in the list, the open task follows the selection), `esc` closes the task, `Delete`/`Supr` or `Backspace` delete, `c` cycle completed tasks (today's and yesterday's by default → all → none → today's), `s` or `/` search, `tab` or `1`–`4` switch views, `?` help, `q` quit. Piped or with `--json`, plain `nudo` lists tasks instead.
 
 ## AI agents
 

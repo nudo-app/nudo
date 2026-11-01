@@ -795,7 +795,7 @@ fn footer(app: &App, width: u16, max_rows: usize) -> Footer {
                 let color = if *error { Color::Red } else { Color::Green };
                 status_lines(text, text_width, max_rows, color)
             }
-            None => vec![hints(width, app.focus)],
+            None => vec![hints(width, app.focus, app.parent_in_view().is_some())],
         }),
     }
 }
@@ -919,25 +919,25 @@ fn input_scroll(previous: usize, cursor_row: usize, total: usize, visible: usize
 
 /// Key hints that fit the footer, with `? help` always on the right: the help lists
 /// every key, so it is the one hint that must not be dropped.
-fn hints(width: u16, focus: Focus) -> Line<'static> {
+fn hints(width: u16, focus: Focus, to_parent: bool) -> Line<'static> {
     let mut actions = keymap::HINTS.to_vec();
-    let detail = focus == Focus::Detail;
     // First, so a narrow footer still says how to get back to the list.
     match focus {
         Focus::List => {}
         Focus::Detail => {
-            actions.retain(|a| *a != Action::Open);
-            actions.splice(0..0, [Action::Open, Action::FocusLeft]);
+            actions.retain(|a| *a != Action::FocusRight);
+            actions.splice(0..0, [Action::Back, Action::FocusLeft]);
         }
         Focus::Sidebar => {
-            actions.retain(|a| !a.on_subtask() && *a != Action::Open);
+            actions.retain(|a| !a.on_subtask() && *a != Action::FocusRight);
             actions.insert(0, Action::FocusRight);
         }
     }
     let all = actions.into_iter().filter_map(|action| {
         let (key, what) = action.hint()?;
         Some(match action {
-            Action::Open if detail => (key, "close"),
+            Action::FocusRight if focus == Focus::Sidebar => (key, "tasks"),
+            Action::FocusLeft if to_parent => (key, "parent"),
             _ => (key, what),
         })
     });

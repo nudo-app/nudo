@@ -2,7 +2,7 @@
 //! hints and the help popup all read it, so they cannot drift apart.
 
 use Action::*;
-use KeyCode::{BackTab, Char, Down, End, Enter, Esc, Home, Left, Right, Tab, Up};
+use KeyCode::{BackTab, Backspace, Char, Down, End, Esc, Home, Left, Right, Tab, Up};
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -16,8 +16,11 @@ pub enum Action {
     PageUp,
     Top,
     Bottom,
-    /// Moves the focus to the panel on the left or right.
+    /// Moves the focus to the panel on the left; in an open subtask, goes back to its
+    /// parent.
     FocusLeft,
+    /// Moves the focus to the panel on the right, opening the selected task; in the
+    /// open task, opens the highlighted subtask.
     FocusRight,
     NextView,
     PrevView,
@@ -26,8 +29,7 @@ pub enum Action {
     ViewAll,
     ViewInbox,
     ViewHome,
-    /// Opens or closes the task, folds the section, or leaves the sidebar.
-    Open,
+    /// Marks the task done or not done, or folds the section.
     ToggleDone,
     /// Adds a task, or a subtask when the open task has the focus.
     Add,
@@ -89,16 +91,16 @@ impl Binding {
 
 /// Every binding, in help order.
 pub const BINDINGS: &[Binding] = &[
-    bind(&[Char('j'), Down], MoveDown).help("j k ↑ ↓", "move (open task: subtasks, scroll)"),
-    bind(&[Char('k'), Up], MoveUp),
+    bind(&[Down], MoveDown).help("↑ ↓", "move (open task: subtasks, scroll)"),
+    bind(&[Up], MoveUp),
     bind(&[KeyCode::PageDown], PageDown),
     bind(&[KeyCode::PageUp], PageUp),
-    bind(&[Char('h'), Left], FocusLeft)
-        .help("h l ← →", "focus: sidebar, tasks, open task")
+    bind(&[Left], FocusLeft)
+        .help("← →", "move focus, open task or subtask")
         .hint("←", "tasks"),
-    bind(&[Char('l'), Right], FocusRight).hint("→", "tasks"),
-    bind(&[Char('g'), Home], Top).help("g G", "top / bottom"),
-    bind(&[Char('G'), End], Bottom),
+    bind(&[Right], FocusRight).hint("→", "open"),
+    bind(&[Home], Top).help("home end", "top / bottom"),
+    bind(&[End], Bottom),
     bind(&[Tab], NextView)
         .help("tab ⇧tab", "next / prev view")
         .hint("tab", "view"),
@@ -108,12 +110,12 @@ pub const BINDINGS: &[Binding] = &[
     bind(&[Char('3')], ViewAll),
     bind(&[Char('4')], ViewInbox),
     bind(&[Char('0')], ViewHome).help("0", "starting project"),
-    bind(&[Enter], Open)
-        .help("⏎", "open / close task, fold section")
-        .hint("⏎", "open"),
-    bind(&[Char('x'), Char(' ')], ToggleDone)
-        .help("x space", "done / not done")
-        .hint("x", "done")
+    bind(&[Esc], Back)
+        .help("esc", "close task, clear search")
+        .hint("esc", "close"),
+    bind(&[Char(' ')], ToggleDone)
+        .help("space", "done / not done, fold section")
+        .hint("space", "done")
         .on_subtask(),
     bind(&[Char('a')], Add)
         .help("a", "add task (open task: subtask)")
@@ -130,7 +132,10 @@ pub const BINDINGS: &[Binding] = &[
         .help("n", "notes in $EDITOR")
         .hint("n", "notes")
         .on_subtask(),
-    bind(&[Char('D')], Delete).help("D", "delete").on_subtask(),
+    // The key labelled "delete" on a Mac keyboard sends Backspace.
+    bind(&[KeyCode::Delete, Backspace], Delete)
+        .help("del bksp", "delete")
+        .on_subtask(),
     bind(&[Char('c')], CycleDone)
         .help("c", "done: all, none, today…")
         .hint("c", "completed"),
@@ -140,13 +145,12 @@ pub const BINDINGS: &[Binding] = &[
     bind(&[Char('r')], Reload).help("r", "reload"),
     bind(&[Char('b')], ToggleSidebar).help("b", "show / hide sidebar"),
     bind(&[Char('q')], Quit).help("q", "quit").hint("q", "quit"),
-    bind(&[Esc], Back),
     bind(&[Char('?')], Help).hint("?", "help"),
 ];
 
 /// The footer hints, left to right; a narrow footer drops them from the right.
 pub const HINTS: &[Action] = &[
-    Add, ToggleDone, EditDue, EditTitle, EditNotes, Open, NextView, Search, CycleDone, Quit,
+    Add, ToggleDone, EditDue, EditTitle, EditNotes, FocusRight, NextView, Search, CycleDone, Quit,
 ];
 
 /// The action bound to a key, if any. Modifiers are ignored.
@@ -214,7 +218,6 @@ mod tests {
             ViewAll,
             ViewInbox,
             ViewHome,
-            Open,
             ToggleDone,
             Add,
             EditTitle,
@@ -231,8 +234,8 @@ mod tests {
             match action {
                 Quit | Back | MoveDown | MoveUp | PageDown | PageUp | Top | Bottom | FocusLeft
                 | FocusRight | NextView | PrevView | ViewToday | ViewUpcoming | ViewAll
-                | ViewInbox | ViewHome | Open | ToggleDone | Add | EditTitle | EditDue
-                | EditNotes | Delete | CycleDone | Search | Reload | ToggleSidebar | Help => {}
+                | ViewInbox | ViewHome | ToggleDone | Add | EditTitle | EditDue | EditNotes
+                | Delete | CycleDone | Search | Reload | ToggleSidebar | Help => {}
             }
         }
         all
@@ -254,22 +257,29 @@ mod tests {
 
     #[test]
     fn every_footer_hint_has_a_label() {
-        for action in HINTS.iter().chain([&Help, &Open, &FocusLeft, &FocusRight]) {
+        for action in HINTS.iter().chain([&Help, &Back, &FocusLeft]) {
             assert!(action.hint().is_some(), "{action:?}");
         }
     }
 
     #[test]
     fn keys_for_a_task_act_on_the_highlighted_subtask() {
-        let keys: HashSet<char> = BINDINGS
+        let keys: HashSet<KeyCode> = BINDINGS
             .iter()
             .filter(|b| b.on_subtask)
             .flat_map(|b| b.keys)
-            .map(|key| match key {
-                Char(c) => *c,
-                key => panic!("{key:?}"),
-            })
+            .copied()
             .collect();
-        assert_eq!(keys, HashSet::from(['x', ' ', 'e', 'd', 'n', 'D']));
+        assert_eq!(
+            keys,
+            HashSet::from([
+                Char(' '),
+                Char('e'),
+                Char('d'),
+                Char('n'),
+                KeyCode::Delete,
+                Backspace,
+            ])
+        );
     }
 }
