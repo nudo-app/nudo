@@ -8,7 +8,7 @@ use std::time::Duration;
 use chrono::NaiveDate;
 use nudo_core::api::{
     ErrorBody, Health, LinkPathRequest, MoveProjectRequest, ProjectPathsQuery, ProjectsQuery,
-    ReorderRequest, ResolveRequest, SearchQuery,
+    RenameProjectRequest, ReorderRequest, ResolveRequest, SearchQuery,
 };
 use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::model::{
@@ -111,6 +111,10 @@ impl Client {
 
     pub fn move_project(&self, id: Uuid, request: &MoveProjectRequest) -> Result<Project> {
         self.post(&format!("/projects/{id}/move"), request)
+    }
+
+    pub fn rename_project(&self, id: Uuid, request: &RenameProjectRequest) -> Result<Project> {
+        self.patch(&format!("/projects/{id}"), request)
     }
 
     /// Removes the project and all its tasks for good.

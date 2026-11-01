@@ -38,11 +38,11 @@ use axum::http::{StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::sse::{self, Sse};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, post};
+use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use nudo_core::api::{
     ErrorBody, Health, LinkPathRequest, MoveProjectRequest, ProjectPathsQuery, ProjectsQuery,
-    ReorderRequest, ResolveRequest, SearchQuery,
+    RenameProjectRequest, ReorderRequest, ResolveRequest, SearchQuery,
 };
 use nudo_core::model::{
     Completion, InitOutcome, NewTask, Project, ProjectPath, ProjectSummary, SearchHit, Task,
@@ -159,7 +159,10 @@ pub fn router(state: AppState) -> Router {
         .route("/projects/init", post(init_project))
         .route("/projects/inbox", get(inbox))
         .route("/projects/paths", get(project_paths))
-        .route("/projects/{id}", delete(delete_project))
+        .route(
+            "/projects/{id}",
+            patch(rename_project).delete(delete_project),
+        )
         .route("/projects/{id}/paths", post(link_path))
         .route("/projects/{id}/move", post(move_project))
         .route("/tasks", get(list_tasks).post(add_task))
@@ -452,6 +455,19 @@ async fn move_project(
         &req.from.to_string_lossy(),
         &req.to.to_string_lossy(),
     )?;
+    state.emit(Event::ProjectUpdated {
+        project: project.clone(),
+    });
+    Ok(Json(project))
+}
+
+/// Changes a project's name (400 for the inbox or an invalid name).
+async fn rename_project(
+    State(state): State<AppState>,
+    ApiPath(id): ApiPath<Uuid>,
+    ApiJson(req): ApiJson<RenameProjectRequest>,
+) -> ApiResult<Json<Project>> {
+    let project = state.store().rename_project(id, &req.name)?;
     state.emit(Event::ProjectUpdated {
         project: project.clone(),
     });

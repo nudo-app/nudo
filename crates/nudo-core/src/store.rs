@@ -127,18 +127,13 @@ impl Store {
                 set_kind(&tx, project.id, identity.kind)?
             }
             Some(project) => project,
+            // The name stays: the directory is the same, and it may have been renamed.
             None => match project_at_path(&tx, machine, &path)? {
                 Some(id) => {
                     tx.execute(
-                        "UPDATE projects SET key = ?2, name = ?3, kind = ?4, updated_at = ?5
+                        "UPDATE projects SET key = ?2, kind = ?3, updated_at = ?4
                          WHERE id = ?1",
-                        params![
-                            id.to_string(),
-                            identity.key,
-                            identity.name,
-                            identity.kind.as_str(),
-                            now
-                        ],
+                        params![id.to_string(), identity.key, identity.kind.as_str(), now],
                     )?;
                     get_project_in(&tx, id)?
                 }
@@ -406,6 +401,21 @@ impl Store {
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Changes what a project is called. Only the name: its key, paths and tasks stay, and
+    /// resolving or moving it later keeps the new name. Names need not be unique. The inbox
+    /// can't be renamed.
+    pub fn rename_project(&mut self, id: Uuid, name: &str) -> Result<Project> {
+        if self.project(id)?.kind == ProjectKind::Inbox {
+            return Err(Error::Invalid("the inbox can't be renamed".into()));
+        }
+        let name = clean_project_name(name)?;
+        self.conn.execute(
+            "UPDATE projects SET name = ?2, updated_at = ?3 WHERE id = ?1",
+            params![id.to_string(), name, Utc::now()],
+        )?;
+        self.project(id)
     }
 
     /// Removes a project, its paths and all its tasks, the soft-deleted ones included. Unlike
@@ -1008,6 +1018,27 @@ fn clean_title(title: &str) -> Result<&str> {
         )));
     }
     Ok(title)
+}
+
+/// Trims a project name and rejects it if nothing is left, it is too long or it can't
+/// sit on one line.
+fn clean_project_name(name: &str) -> Result<&str> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(Error::Invalid("a project needs a name".into()));
+    }
+    let chars = name.chars().count();
+    if chars > MAX_TITLE_CHARS {
+        return Err(Error::Invalid(format!(
+            "a project name can have at most {MAX_TITLE_CHARS} characters (this one has {chars})"
+        )));
+    }
+    if name.chars().any(char::is_control) {
+        return Err(Error::Invalid(
+            "a project name can't have line breaks or control characters".into(),
+        ));
+    }
+    Ok(name)
 }
 
 /// SQL conditions (after `WHERE`, on `tasks t`) for a task filter, `limit` aside. Their

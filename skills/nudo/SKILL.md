@@ -11,7 +11,7 @@ nudo keeps the user's tasks anchored to a project: a git repo (any subdirectory 
 
 - Use only the `nudo` CLI, always with `--json`. Never touch the database or the HTTP API directly.
 - The project comes from the working directory. To act on another one, pass `-C <dir>`; for the global view, `ls --all`.
-- Never run `nudo init`, `nudo link`, `nudo rm`, `nudo stop`, `nudo backup` or `nudo config set/unset` unless the user asked for that. If a command fails with code `no_project`, tell the user and offer `nudo init` there or `--inbox`. If its hint mentions `nudo link`, or `nudo init` fails with code `project_moved`, the project may have moved: tell the user and offer the hint's commands instead, and never run them unasked. The same goes for `nudo init` failing with `project_exists`: the project exists but has no path on this machine, so tell the user and offer the hint (`nudo link <project>`).
+- Never run `nudo init`, `nudo link`, `nudo rename`, `nudo rm`, `nudo stop`, `nudo backup` or `nudo config set/unset` unless the user asked for that. If a command fails with code `no_project`, tell the user and offer `nudo init` there or `--inbox`. If its hint mentions `nudo link`, or `nudo init` fails with code `project_moved`, the project may have moved: tell the user and offer the hint's commands instead, and never run them unasked. The same goes for `nudo init` failing with `project_exists`: the project exists but has no path on this machine, so tell the user and offer the hint (`nudo link <project>`).
 - Write titles as the user would: short and imperative, in the user's language. Put details in `--notes` (Markdown), not in the title: titles are limited to 180 characters.
 - Pass due dates as the user said them; the CLI understands `today`, `tomorrow`, weekdays, `+3d`, `+2w`, `2026-10-20`, and Spanish (`hoy`, `mañana`, `viernes`). A bare weekday means the next one, never today.
 - Refer to tasks by their `short_id`, both with the user and in CLI calls. Copy it verbatim from the latest CLI output; never cut it from `id` or retype it from memory.
@@ -33,6 +33,7 @@ nudo search <words> --json [--here] [--open | --done]  # every project, open and
 nudo projects --json                  # projects with open task counts
 nudo init --json                      # make a plain directory a project
 nudo link <project> --json            # point a moved project to this directory, or attach one with no path on this machine
+nudo rename <name> --json [--project <name or id>]  # rename this project, or another one
 ```
 
 Subtasks are one level deep: `--parent` must be a top-level task.

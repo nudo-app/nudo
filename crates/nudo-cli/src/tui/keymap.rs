@@ -135,7 +135,7 @@ pub const BINDINGS: &[Binding] = &[
         .help("a", "add task or subtask (title @fri: due)")
         .hint("a", "add"),
     bind(&[Char('e')], EditTitle)
-        .help("e", "edit title")
+        .help("e", "edit title (sidebar: rename project)")
         .hint("e", "edit")
         .on_subtask(),
     bind(&[Char('d')], EditDue)

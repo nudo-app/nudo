@@ -240,6 +240,30 @@ fn link_says_when_a_project_landed_inside_another() {
 }
 
 #[test]
+fn rename_changes_the_current_project_or_the_one_given() {
+    let env = Env::new();
+    let dir = env.path("docs/notes");
+    env.ok(&dir, &["init"]);
+    let other = env.path("areas/notes");
+    env.ok(&other, &["init"]);
+
+    // Both are called notes: by name it is ambiguous, from the directory it is not.
+    let out = env.ok(&dir, &["rename", "My", "notes"]);
+    assert!(out.contains("Renamed notes to"), "{out}");
+    assert!(out.contains("My notes"), "{out}");
+
+    let out = env.ok(&dir, &["rename", "--project", "notes", "Area notes"]);
+    assert!(out.contains("Area notes"), "{out}");
+    let out = env.ok(&dir, &["projects"]);
+    assert!(out.contains("My notes"), "{out}");
+    assert!(out.contains("Area notes"), "{out}");
+
+    // A later command in the directory does not bring the old name back.
+    env.ok(&dir, &["add", "a task"]);
+    assert!(env.ok(&dir, &["projects"]).contains("My notes"));
+}
+
+#[test]
 fn link_outside_any_project_gives_no_notice() {
     let env = Env::new();
     let old = env.path("docs/notes");

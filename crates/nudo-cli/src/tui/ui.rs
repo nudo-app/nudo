@@ -56,26 +56,31 @@ const LOGO_DELAY: u32 = 8;
 const LOGO_PAUSE: u32 = 3;
 
 pub fn draw(frame: &mut Frame, app: &App) {
-    let header_lines = header_lines(app, frame.area().width);
+    // The version never decides how many lines the header takes, so this one is good for
+    // the layout before knowing whether the version goes to the sidebar.
+    let header_rows = header_lines(app, frame.area().width, false).len();
     let footer = footer(
         app,
         frame.area().width,
         footer_max_rows(frame.area().height),
     );
     let [header, body, footer_area] = Layout::vertical([
-        Constraint::Length(header_lines.len() as u16),
+        Constraint::Length(header_rows as u16),
         Constraint::Min(1),
         Constraint::Length(footer.lines.len() as u16),
     ])
     .areas(frame.area());
 
-    frame.render_widget(Paragraph::new(header_lines), header);
-
     let sidebar = app.sidebar && body.width >= SIDEBAR_MIN_WIDTH;
+    let version_below_logo = sidebar && version_fits_below_logo(app, body.height);
+    frame.render_widget(
+        Paragraph::new(header_lines(app, frame.area().width, version_below_logo)),
+        header,
+    );
     let main = if sidebar {
         let [side, main] =
             Layout::horizontal([Constraint::Length(SIDEBAR_WIDTH), Constraint::Min(1)]).areas(body);
-        draw_sidebar(frame, app, side);
+        draw_sidebar(frame, app, side, version_below_logo);
         main
     } else {
         body
@@ -123,25 +128,54 @@ fn semver(version: &str) -> &str {
 }
 
 /// What can go left of the connection, from the most to the least complete: when the
-/// server's version differs, that warning outlasts our own version.
-fn version_spans(app: &App) -> Vec<Vec<Span<'static>>> {
+/// server's version differs, that warning outlasts our own version, and it stays here
+/// even when ours goes to the sidebar.
+fn version_spans(app: &App, version_below_logo: bool) -> Vec<Vec<Span<'static>>> {
     let own = Span::styled(format!("v{} ", nudo_core::VERSION), DIM);
     match &app.server_version {
         Some(server) if semver(server) != semver(nudo_core::VERSION) => {
             let warning = Span::styled(format!("srv v{server} "), Style::new().fg(Color::Yellow));
-            vec![
-                vec![own, Span::styled("· ", DIM), warning.clone()],
-                vec![warning],
-            ]
+            match version_below_logo {
+                true => vec![vec![warning]],
+                false => vec![
+                    vec![own, Span::styled("· ", DIM), warning.clone()],
+                    vec![warning],
+                ],
+            }
         }
+        _ if version_below_logo => Vec::new(),
         _ => vec![vec![own]],
     }
 }
 
+/// Whether the sidebar, `height` rows tall with its frame, has room below the logo for the
+/// version and its separator, which take one row more than the logo's blank line. Otherwise
+/// the version stays in the header: no view gives way to it.
+fn version_fits_below_logo(app: &App, height: u16) -> bool {
+    let inner = (height as usize).saturating_sub(2);
+    logo_fits(inner.saturating_sub(1), app.views().len())
+        && "  v".len() + nudo_core::VERSION.width() < SIDEBAR_WIDTH as usize - 2
+}
+
+/// Rows the sidebar needs for `views` views and their separator.
+fn view_rows(views: usize) -> usize {
+    views + usize::from(views > 3)
+}
+
+/// Whether a sidebar with `height` rows inside its frame has room for the logo and the
+/// row below it, on top of the views.
+fn logo_fits(height: usize, views: usize) -> bool {
+    height >= LOGO.len() + 1 + view_rows(views)
+}
+
+/// Columns below which a project's path says too little to be worth showing.
+const MIN_PATH_WIDTH: usize = 8;
+
 /// The view on the left, and the versions and the connection on the right. The versions
 /// take whatever room is left, so they never decide the layout; when the view and the
-/// connection do not fit on one line, the connection goes above the view.
-fn header_lines(app: &App, width: u16) -> Vec<Line<'static>> {
+/// connection do not fit on one line, the connection goes above the view. A project's path
+/// comes last: it follows the name, cut to what the rest leaves, always with a gap.
+fn header_lines(app: &App, width: u16, version_below_logo: bool) -> Vec<Line<'static>> {
     let mut left = vec![Span::styled(
         format!(" {}", app.view_title(app.view)),
         Style::new().bold(),
@@ -162,14 +196,14 @@ fn header_lines(app: &App, width: u16) -> Vec<Line<'static>> {
         Live::Connecting => ("○ connecting  ".to_string(), Color::Yellow),
         Live::Offline(why) => (format!("○ {}  ", why.label()), Color::Red),
     };
-    let left = Line::from(left);
+    let mut left = Line::from(left);
     let mut right = Line::from(vec![
         Span::styled(status, Style::new().fg(color)),
         Span::styled(format!("{} ", app.server_label), DIM),
     ]);
     let one_line = left.width() + 1 + right.width() <= width as usize;
     let taken = right.width() + if one_line { left.width() + 1 } else { 1 };
-    let version = version_spans(app)
+    let version = version_spans(app, version_below_logo)
         .into_iter()
         .map(Line::from)
         .find(|version| taken + version.width() <= width as usize);
@@ -177,6 +211,16 @@ fn header_lines(app: &App, width: u16) -> Vec<Line<'static>> {
         let mut spans = version.spans;
         spans.extend(right.spans);
         right = Line::from(spans);
+    }
+    if let Some(path) = app.view_path(app.view) {
+        let used = left.width() + if one_line { right.width() } else { 0 };
+        // Its own " ()", then a gap before the right side and the last column.
+        let room = (width as usize).saturating_sub(used + " ()".len() + 2);
+        if room >= MIN_PATH_WIDTH {
+            let path = truncate(path, room);
+            left.spans
+                .insert(1, Span::styled(format!(" ({path})"), DIM));
+        }
     }
     if one_line {
         let pad = width as usize - left.width() - right.width();
@@ -211,16 +255,21 @@ fn panel(frame: &mut Frame, area: Rect, focused: bool) -> Rect {
 /// Columns a project name keeps in the sidebar before the open count gives way.
 const MIN_NAME: usize = 3;
 
-fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect) {
+fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect, version_below_logo: bool) {
     let inner = panel(frame, area, app.focus == Focus::Sidebar);
     let width = inner.width as usize;
     let views = app.views();
-    // The logo and a blank line below it, when the views still fit.
+    // The logo when the views still fit, followed by the version and a separator, or by a
+    // blank line.
     let mut lines = Vec::new();
-    let view_lines = views.len() + usize::from(views.len() > 3);
-    if inner.height as usize >= LOGO.len() + 1 + view_lines {
+    if logo_fits(inner.height as usize, views.len()) {
         lines.extend(logo_lines(app));
-        lines.push(Line::raw(""));
+        if version_below_logo {
+            lines.push(Line::styled(format!("  v{}", nudo_core::VERSION), DIM));
+            lines.push(Line::styled("─".repeat(width.saturating_sub(1)), DIM));
+        } else {
+            lines.push(Line::raw(""));
+        }
     }
     let mut current_line = None;
     for (i, view) in views.into_iter().enumerate() {
@@ -1172,7 +1221,7 @@ pub fn footer_hints(context: &HintContext) -> Vec<(&'static str, &'static str)> 
         }
         Focus::Sidebar => {
             actions.retain(|a| match a {
-                Action::Delete => project_deletable,
+                Action::Delete | Action::EditTitle => project_deletable,
                 Action::FocusRight => false,
                 _ => !a.on_subtask(),
             });
@@ -1181,6 +1230,7 @@ pub fn footer_hints(context: &HintContext) -> Vec<(&'static str, &'static str)> 
     }
     let label = |action: Action, what| match (action, target) {
         (Action::FocusRight, _) if focus == Focus::Sidebar => "tasks",
+        (Action::EditTitle, _) if focus == Focus::Sidebar => "rename",
         (Action::FocusLeft, _) if to_parent => "parent",
         (Action::Back, _) if focus == Focus::List && !task_open => "clear",
         (Action::ToggleDone, Target::Task { completed: true }) => "undone",

@@ -6,6 +6,7 @@ use nudo_core::model::{
     DueFilter, MAX_TITLE_CHARS, MIN_ID_FRAGMENT_LEN, NewTask, Project, ProjectKind, StatusFilter,
     TaskFilter, TaskPatch, short_id,
 };
+use nudo_core::project::ProjectIdentity;
 use nudo_core::{Error, Store};
 
 mod common;
@@ -2035,6 +2036,110 @@ fn reorder_rejects_what_is_not_a_sibling() {
     ));
     assert!(matches!(
         store.reorder_task(gone, Anchor::After(a)),
+        Err(Error::NotFound(_))
+    ));
+}
+
+#[test]
+fn renaming_a_project_changes_only_its_name_and_lasts() {
+    let mut store = Store::open_in_memory().unwrap();
+    let project = store
+        .init_project(&dir_identity("/docs/notes"), MACHINE)
+        .unwrap()
+        .project;
+
+    let renamed = store.rename_project(project.id, "  Journal  ").unwrap();
+    assert_eq!(renamed.id, project.id);
+    assert_eq!(renamed.key, project.key);
+    assert_eq!(renamed.name, "Journal");
+    assert!(renamed.updated_at > project.updated_at);
+
+    let resolved = store
+        .resolve_project(&dir_identity("/docs/notes"), MACHINE)
+        .unwrap();
+    assert_eq!(resolved.name, "Journal");
+
+    // Moving keeps a name that no longer comes from the path.
+    let moved = store
+        .move_project(project.id, MACHINE, "/docs/notes", "/areas/notes")
+        .unwrap();
+    assert_eq!(moved.name, "Journal");
+}
+
+#[test]
+fn a_repo_that_gains_a_remote_keeps_its_new_name() {
+    let mut store = Store::open_in_memory().unwrap();
+    let local = ProjectIdentity {
+        key: "/code/app".into(),
+        name: "app".into(),
+        kind: ProjectKind::Git,
+        root: "/code/app".into(),
+    };
+    let project = store.resolve_project(&local, MACHINE).unwrap();
+    store.rename_project(project.id, "My app").unwrap();
+
+    let remote = ProjectIdentity {
+        key: "example.com/me/app".into(),
+        ..local
+    };
+    let resolved = store.resolve_project(&remote, MACHINE).unwrap();
+    assert_eq!(resolved.id, project.id);
+    assert_eq!(resolved.key, "example.com/me/app");
+    assert_eq!(resolved.name, "My app");
+}
+
+#[test]
+fn two_projects_can_share_a_name() {
+    let mut store = Store::open_in_memory().unwrap();
+    let one = store
+        .init_project(&dir_identity("/a/one"), MACHINE)
+        .unwrap()
+        .project;
+    let two = store
+        .init_project(&dir_identity("/a/two"), MACHINE)
+        .unwrap()
+        .project;
+    store.rename_project(one.id, "same").unwrap();
+    assert_eq!(store.rename_project(two.id, "same").unwrap().name, "same");
+}
+
+#[test]
+fn renaming_refuses_the_inbox_and_bad_names() {
+    let mut store = Store::open_in_memory().unwrap();
+    let inbox = store.inbox().unwrap();
+    assert!(matches!(
+        store.rename_project(inbox.id, "Other"),
+        Err(Error::Invalid(_))
+    ));
+
+    let project = store
+        .init_project(&dir_identity("/docs/notes"), MACHINE)
+        .unwrap()
+        .project;
+    let longest = "a".repeat(MAX_TITLE_CHARS);
+    assert_eq!(
+        store.rename_project(project.id, &longest).unwrap().name,
+        longest
+    );
+    for name in [
+        "",
+        "   ",
+        "two\nlines",
+        "a\tb",
+        &"a".repeat(MAX_TITLE_CHARS + 1),
+    ] {
+        assert!(
+            matches!(
+                store.rename_project(project.id, name),
+                Err(Error::Invalid(_))
+            ),
+            "{name:?}"
+        );
+    }
+    assert_eq!(store.project(project.id).unwrap().name, longest);
+
+    assert!(matches!(
+        store.rename_project(uuid::Uuid::now_v7(), "x"),
         Err(Error::NotFound(_))
     ));
 }

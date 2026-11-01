@@ -4,11 +4,14 @@
 use std::cell::Cell;
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use chrono::{Days, Local, NaiveDate};
 use nudo_core::api::Anchor;
-use nudo_core::model::{MAX_TITLE_CHARS, ProjectKind, ProjectSummary, Task, TaskCount};
+use nudo_core::model::{
+    MAX_TITLE_CHARS, ProjectKind, ProjectPath, ProjectSummary, Task, TaskCount,
+};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEventKind};
 use uuid::Uuid;
 
@@ -134,6 +137,8 @@ pub enum InputKind {
     Due(Uuid),
     /// The notes of a task: the only input that spans several lines.
     Notes(Uuid),
+    /// The name of a project.
+    ProjectName(Uuid),
     Search,
 }
 
@@ -173,6 +178,7 @@ impl Input {
             InputKind::Title(_) => "Title",
             InputKind::Due(_) => "Due (today, friday, +3d, 2026-10-20; empty clears)",
             InputKind::Notes(_) => "Notes (enter saves, alt+enter or ctrl+j for a new line)",
+            InputKind::ProjectName(_) => "Project name",
             InputKind::Search => "Search",
         }
     }
@@ -232,10 +238,14 @@ impl Input {
         self.cursor = (target_start + column).min(target_end);
     }
 
-    /// Characters typed so far, if this input is a title.
+    /// Characters typed so far, if this input is a title or a project name, which share
+    /// their limit.
     pub fn title_chars(&self) -> Option<usize> {
-        matches!(self.kind, InputKind::Add { .. } | InputKind::Title(_))
-            .then(|| self.text.chars().count())
+        matches!(
+            self.kind,
+            InputKind::Add { .. } | InputKind::Title(_) | InputKind::ProjectName(_)
+        )
+        .then(|| self.text.chars().count())
     }
 
     /// Characters that can still be added: only titles have a limit.
@@ -517,6 +527,7 @@ pub enum Command {
     EditNotes(Uuid),
     /// The notes typed in the TUI, saved as they are.
     SetNotes(Uuid, String),
+    RenameProject(Uuid, String),
     /// The task, then the project it goes to.
     Move(Uuid, Uuid),
     Delete(Uuid),
@@ -545,6 +556,8 @@ pub struct App {
     pub done: Done,
     /// Completed tasks older than yesterday on the server, counted rather than loaded.
     pub older: TaskCount,
+    /// Where each project is on this machine, as shown; one made elsewhere has no entry.
+    pub paths: HashMap<Uuid, String>,
     /// How many of them to load while they are shown; reaching the end raises it a page.
     pub older_limit: u64,
     pub filter: String,
@@ -614,6 +627,7 @@ impl App {
             home_project,
             done: Done::Recent,
             older: TaskCount::default(),
+            paths: HashMap::new(),
             older_limit: DONE_PAGE,
             filter: String::new(),
             collapsed: HashSet::new(),
@@ -1030,6 +1044,34 @@ impl App {
         views
     }
 
+    /// Keeps one path per project: the first by name, so the header doesn't jump between
+    /// the paths of a project that has several on this machine.
+    pub fn set_paths(&mut self, paths: Vec<ProjectPath>) {
+        self.paths.clear();
+        for ProjectPath { project_id, path } in paths {
+            self.paths
+                .entry(project_id)
+                .and_modify(|kept| {
+                    if path < *kept {
+                        kept.clone_from(&path);
+                    }
+                })
+                .or_insert(path);
+        }
+        // Here and not when drawing: it looks at the file system.
+        for path in self.paths.values_mut() {
+            *path = nudo_core::config::tilde(Path::new(path.as_str()));
+        }
+    }
+
+    /// Where the project of a view is on this machine, for the header.
+    pub fn view_path(&self, view: View) -> Option<&str> {
+        match view {
+            View::Project(id) => self.paths.get(&id).map(String::as_str),
+            _ => None,
+        }
+    }
+
     pub fn view_title(&self, view: View) -> String {
         match view {
             View::Today => "Today".into(),
@@ -1333,6 +1375,20 @@ impl App {
         }
     }
 
+    /// Opens the input to rename the project of the view, or says why it can't be.
+    fn rename_project_key(&mut self) {
+        match self.deletable_project() {
+            Some(id) => {
+                let name = self.project_name(id).to_string();
+                self.mode = Mode::Input(Input::new(InputKind::ProjectName(id), &name));
+            }
+            None if matches!(self.view, View::Project(_)) => {
+                self.set_status("The inbox can't be renamed", true);
+            }
+            None => {}
+        }
+    }
+
     /// Asks to delete the project of the view, or says why it can't be.
     fn delete_project_key(&mut self) -> Option<Command> {
         let project = self.deletable_project();
@@ -1610,7 +1666,11 @@ impl App {
                 };
                 match input.kind {
                     InputKind::Search => None,
-                    InputKind::Add { .. } | InputKind::Title(_) if text.is_empty() => None,
+                    InputKind::Add { .. } | InputKind::Title(_) | InputKind::ProjectName(_)
+                        if text.is_empty() =>
+                    {
+                        None
+                    }
                     InputKind::Add {
                         project,
                         parent,
@@ -1641,6 +1701,7 @@ impl App {
                     InputKind::Title(id) => Some(Command::SetTitle(id, text)),
                     InputKind::Due(id) => Some(Command::SetDue(id, text)),
                     InputKind::Notes(id) => Some(Command::SetNotes(id, text)),
+                    InputKind::ProjectName(id) => Some(Command::RenameProject(id, text)),
                 }
             }
             // While searching, the arrows (and a mouse wheel) move through the results.
@@ -1720,8 +1781,8 @@ impl App {
         }
     }
 
-    /// A key in the sidebar: the arrows go through the views and delete acts on the
-    /// project. Other keys for a task do nothing, as the selected one is not what the user
+    /// A key in the sidebar: the arrows go through the views, and edit and delete act on
+    /// the project. Other keys for a task do nothing, as the selected one is not what the user
     /// is looking at here.
     fn sidebar_key(
         &mut self,
@@ -1746,6 +1807,10 @@ impl App {
             | Action::Top
             | Action::Bottom => None,
             Action::Delete => self.delete_project_key(),
+            Action::EditTitle => {
+                self.rename_project_key();
+                None
+            }
             _ if action.on_subtask() => None,
             _ => self.list_key(action, row, task, len),
         }

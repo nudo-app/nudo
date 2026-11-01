@@ -5,6 +5,8 @@ use ratatui::text::Span;
 use crate::tui::markdown;
 use crate::tui::theme::Theme;
 
+use nudo_core::model::ProjectPath;
+
 use super::*;
 
 #[test]
@@ -62,13 +64,8 @@ fn the_logo_shows_as_soon_as_it_fits_with_the_views() {
     let lines: Vec<&str> = screen.lines().collect();
     assert!(lines[3].contains("╵╵"), "{screen}");
     assert!(
-        sidebar_of(&screen)
-            .lines()
-            .nth(3)
-            .unwrap()
-            .trim_matches(['│', ' '])
-            .is_empty(),
-        "{screen}"
+        lines[4].starts_with(&format!("│{}│", " ".repeat(23))),
+        "a blank line below the logo: {screen}"
     );
     let screen = render(&f.app, 100, fits - 1);
     assert!(!screen.contains("└╯"), "{screen}");
@@ -676,4 +673,145 @@ fn narrow_sidebar_drops_the_open_count_before_the_overdue_one() {
     assert!(line.contains("12345678901234567"), "{line}");
     assert!(!line.trim_end().ends_with(" 5"), "{line}");
     assert_eq!(line.chars().count(), 23);
+}
+
+/// The fixture with its starting project at `path` on this machine.
+fn at_path(path: &str) -> Fixture {
+    let mut f = fixture();
+    let project_id = f.nudo;
+    f.app.live = Live::Connected;
+    f.app.set_paths(vec![ProjectPath {
+        project_id,
+        path: path.into(),
+    }]);
+    f
+}
+
+#[test]
+fn the_header_shows_the_path_of_a_project_next_to_its_name() {
+    let f = at_path("/srv/code/nudo");
+    let screen = render(&f.app, 100, 6);
+    let header = screen.lines().next().unwrap();
+    assert!(header.starts_with(" nudo (/srv/code/nudo) "), "{screen}");
+    assert!(header.ends_with("● host:7878"), "{screen}");
+}
+
+#[test]
+fn a_long_path_is_cut_before_it_reaches_the_version() {
+    let f = at_path(&format!("/srv/{}/nudo", "long/".repeat(30)));
+    let version = format!("v{} ● host:7878", nudo_core::VERSION);
+    let width = 60;
+    let screen = render(&f.app, width, 6);
+    let header = screen.lines().next().unwrap();
+    assert!(header.starts_with(" nudo (/srv/long/"), "{screen}");
+    assert!(header.ends_with(&version), "the version stays: {screen}");
+    let (path, _) = header.split_once(&version).unwrap();
+    assert!(path.ends_with("…)  "), "cut, with a gap: {screen:?}");
+    assert_eq!(header.chars().count(), usize::from(width) - 1, "{screen:?}");
+}
+
+#[test]
+fn a_header_with_no_room_leaves_the_path_out() {
+    let f = at_path("/srv/code/nudo");
+    let screen = render(&f.app, 20, 6);
+    assert!(!screen.contains("/srv"), "{screen}");
+}
+
+#[test]
+fn views_without_a_path_show_none() {
+    let mut f = at_path("/srv/code/nudo");
+    f.app.handle_key(key(KeyCode::Char('1')));
+    let screen = render(&f.app, 100, 6);
+    assert!(!screen.contains("/srv"), "{screen}");
+
+    // A project with no path on this machine, as one made on another.
+    f.app.handle_key(key(KeyCode::Tab));
+    f.app.set_paths(Vec::new());
+    assert!(!render(&f.app, 100, 6).contains('('));
+}
+
+#[test]
+fn a_project_with_several_paths_shows_always_the_same() {
+    let mut f = fixture();
+    let project_id = f.nudo;
+    let path = |path: &str| ProjectPath {
+        project_id,
+        path: path.into(),
+    };
+    f.app.set_paths(vec![path("/b"), path("/a"), path("/c")]);
+    assert_eq!(f.app.view_path(f.app.view), Some("/a"));
+}
+
+/// Rows of a screen with room for the logo, the version and its separator in the sidebar.
+fn tall(f: &Fixture) -> u16 {
+    let views = f.app.views().len();
+    // Logo, version, blank line, views and separator, plus borders, header and footer.
+    (2 + 1 + 1 + views + 1 + 2 + 2) as u16
+}
+
+#[test]
+fn the_version_goes_below_the_logo_when_it_fits_with_its_separator() {
+    let mut f = at_path("/srv/code/nudo");
+    let height = tall(&f);
+    let screen = render(&f.app, 100, height);
+    let version = format!("v{}", nudo_core::VERSION);
+    let lines: Vec<&str> = screen.lines().collect();
+    assert!(lines[0].ends_with(" ● host:7878"), "{screen}");
+    assert!(!lines[0].contains(&version), "{screen}");
+    assert!(lines[3].contains("╰╯"), "{screen}");
+    assert!(lines[4].starts_with(&format!("│  {version}")), "{screen}");
+    assert!(
+        lines[5].starts_with(&format!("│{} │", "─".repeat(22))),
+        "a separator below it: {screen}"
+    );
+    assert!(lines[6].contains("Today"), "{screen}");
+
+    // One row less they don't fit: the logo stays, and the version goes to the header.
+    let screen = render(&f.app, 100, height - 1);
+    let lines: Vec<&str> = screen.lines().collect();
+    assert!(lines[0].contains(&version), "{screen}");
+    assert_eq!(screen.matches(&version).count(), 1, "{screen}");
+    assert!(lines[3].contains("╰╯"), "{screen}");
+    assert!(
+        lines[4].starts_with(&format!("│{}│", " ".repeat(23))),
+        "a blank line below the logo: {screen}"
+    );
+    assert!(lines[5].contains("Today"), "{screen}");
+
+    // Without the sidebar, too.
+    f.app.sidebar = false;
+    let screen = render(&f.app, 100, height);
+    assert!(
+        screen.lines().next().unwrap().contains(&version),
+        "{screen}"
+    );
+}
+
+#[test]
+fn the_path_takes_the_room_the_version_leaves() {
+    let f = at_path(&format!("/srv/{}/nudo", "long/".repeat(30)));
+    let width = 60;
+    let height = tall(&f);
+    let short = render(&f.app, width, height - 1);
+    let long = render(&f.app, width, height);
+    let room = |screen: &str| screen.lines().next().unwrap().find('…').unwrap();
+    assert!(room(&long) > room(&short), "{long}\n{short}");
+}
+
+#[test]
+fn a_different_server_version_stays_in_the_header() {
+    let mut f = fixture();
+    f.app.live = Live::Connected;
+    f.app.server_version = Some("999.0.0+0000000".into());
+    let screen = render(&f.app, 100, tall(&f));
+    let header = screen.lines().next().unwrap();
+    assert!(
+        header.ends_with("srv v999.0.0+0000000 ● host:7878"),
+        "{screen}"
+    );
+    assert!(!header.contains('·'), "{screen}");
+    assert!(
+        screen.contains(&format!("v{}", nudo_core::VERSION)),
+        "{screen}"
+    );
 }

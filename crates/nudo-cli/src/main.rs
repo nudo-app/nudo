@@ -94,6 +94,9 @@ fn run(cli: Cli) -> Result<()> {
         }
         Some(Command::Init { new }) => connect().init(new),
         Some(Command::Link { project, from }) => connect().link(&project, from),
+        Some(Command::Rename { name, project }) => {
+            connect().rename(&name.join(" "), project.as_deref())
+        }
         Some(Command::Add {
             title,
             due,

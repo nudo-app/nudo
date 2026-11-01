@@ -187,3 +187,61 @@ fn the_starting_project_is_forgotten_when_another_client_deletes_it() {
     assert_eq!(f.app.handle_key(key(KeyCode::Char('0'))), None);
     assert_eq!(f.app.view, View::Today, "0 has nowhere to go");
 }
+
+#[test]
+fn e_in_the_sidebar_renames_the_project_of_the_view() {
+    let mut f = in_sidebar();
+    f.app.handle_key(key(KeyCode::Char('e')));
+    assert!(matches!(
+        &f.app.mode,
+        Mode::Input(i) if i.kind == InputKind::ProjectName(f.nudo) && i.text == "nudo"
+    ));
+    type_text(&mut f.app, "2");
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Enter)),
+        Some(Command::RenameProject(f.nudo, "nudo2".into()))
+    );
+    assert_eq!(f.app.mode, Mode::Normal);
+    assert_eq!(f.app.focus, Focus::Sidebar);
+}
+
+#[test]
+fn renaming_a_project_to_nothing_or_cancelling_sends_nothing() {
+    let mut f = in_sidebar();
+    f.app.handle_key(key(KeyCode::Char('e')));
+    f.app.handle_key(ctrl('u'));
+    assert_eq!(f.app.handle_key(key(KeyCode::Enter)), None);
+    assert_eq!(f.app.mode, Mode::Normal);
+
+    f.app.handle_key(key(KeyCode::Char('e')));
+    assert_eq!(f.app.handle_key(key(KeyCode::Esc)), None);
+    assert_eq!(f.app.mode, Mode::Normal);
+}
+
+#[test]
+fn e_in_the_sidebar_does_nothing_on_the_smart_views_and_refuses_the_inbox() {
+    let mut f = in_sidebar();
+    f.app.handle_key(key(KeyCode::Char('1')));
+    f.app.handle_key(key(KeyCode::Char('e')));
+    assert_eq!(f.app.mode, Mode::Normal);
+    assert!(!footer(&f.app, 120).contains("rename"));
+
+    f.app.handle_key(key(KeyCode::Char('4')));
+    f.app.handle_key(key(KeyCode::Char('e')));
+    assert_eq!(f.app.mode, Mode::Normal);
+    assert!(footer(&f.app, 120).contains("The inbox can't be renamed"));
+}
+
+#[test]
+fn e_still_edits_the_task_outside_the_sidebar() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Char('e')));
+    assert!(matches!(&f.app.mode, Mode::Input(i) if i.kind == InputKind::Title(f.today)));
+}
+
+#[test]
+fn the_sidebar_footer_offers_to_rename_the_project() {
+    let f = in_sidebar();
+    assert!(footer(&f.app, 120).contains("e rename"));
+}

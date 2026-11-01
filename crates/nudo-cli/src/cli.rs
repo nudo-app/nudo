@@ -39,6 +39,15 @@ pub(crate) enum Command {
         #[arg(long, value_name = "PATH")]
         from: Option<PathBuf>,
     },
+    /// Rename the current project, or the one given with --project.
+    Rename {
+        /// New name (several words are joined).
+        #[arg(required = true, num_args = 1..)]
+        name: Vec<String>,
+        /// Project to rename: its name or id, instead of the current one.
+        #[arg(short, long)]
+        project: Option<String>,
+    },
     /// Add a task to the current project.
     Add {
         /// Task title (several words are joined).

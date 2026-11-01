@@ -146,7 +146,6 @@ fn keys_for_a_task_do_nothing_in_the_sidebar() {
     press(&mut f, KeyCode::Left);
     for code in [
         KeyCode::Char(' '),
-        KeyCode::Char('e'),
         KeyCode::Char('d'),
         KeyCode::Char('t'),
         KeyCode::Char('+'),
@@ -398,11 +397,11 @@ fn the_sidebar_offers_the_way_back_and_the_global_keys() {
 }
 
 #[test]
-fn a_project_in_the_sidebar_also_offers_deleting_it() {
+fn a_project_in_the_sidebar_also_offers_renaming_and_deleting_it() {
     let mut f = fixture();
     press(&mut f, KeyCode::Left);
     let hints = hints(&f.app);
-    assert_eq!(hints[..3], ["→ tasks", "a add", "del delete"]);
+    assert_eq!(hints[..4], ["→ tasks", "a add", "e rename", "del delete"]);
 }
 
 #[test]

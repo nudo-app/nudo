@@ -767,6 +767,48 @@ async fn the_inbox_cannot_be_deleted() {
 }
 
 #[tokio::test]
+async fn renaming_a_project_returns_it_and_tells_subscribers() {
+    let app = app(None);
+    let project_id = project(&app).await;
+
+    let res = app
+        .clone()
+        .oneshot(Request::get("/events").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let mut body = res.into_body();
+
+    let uri = format!("/projects/{project_id}");
+    let (status, renamed) = call(&app, "PATCH", &uri, Some(json!({"name": "New name"}))).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(renamed["name"], "New name");
+
+    let frame = tokio::time::timeout(Duration::from_secs(2), body.frame())
+        .await
+        .expect("an event within 2s")
+        .unwrap()
+        .unwrap();
+    let text = String::from_utf8(frame.into_data().unwrap().to_vec()).unwrap();
+    assert!(text.starts_with("event: project_updated\n"), "{text}");
+    assert!(text.contains("New name"), "{text}");
+
+    let (status, err) = call(&app, "PATCH", &uri, Some(json!({"name": "  "}))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(err["code"], "invalid");
+
+    let (_, inbox) = call(&app, "GET", "/projects/inbox", None).await;
+    let uri = format!("/projects/{}", inbox["id"].as_str().unwrap());
+    let (status, err) = call(&app, "PATCH", &uri, Some(json!({"name": "x"}))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(err["code"], "invalid");
+
+    let uri = format!("/projects/{}", uuid::Uuid::now_v7());
+    let (status, err) = call(&app, "PATCH", &uri, Some(json!({"name": "x"}))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(err["code"], "not_found");
+}
+
+#[tokio::test]
 async fn deleting_a_project_needs_the_token() {
     let app = app(Some("secret"));
     let uri = format!("/projects/{}", uuid::Uuid::now_v7());

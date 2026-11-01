@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use chrono::Utc;
-use nudo_core::api::{LinkPathRequest, MoveProjectRequest};
+use nudo_core::api::{LinkPathRequest, MoveProjectRequest, RenameProjectRequest};
 use nudo_core::model::{
     Project, ProjectKind, ProjectPath, ProjectSummary, StatusFilter, TaskFilter,
 };
@@ -159,6 +159,28 @@ impl Ctx<'_> {
             )];
             out.extend(parent.iter().map(|name| self.inside_notice(name)));
             out.join("\n")
+        });
+        Ok(())
+    }
+
+    /// Renames the project given by name or id, or the current one.
+    pub(crate) fn rename(&self, name: &str, wanted: Option<&str>) -> Result<()> {
+        let project = match wanted {
+            Some(wanted) => self.find_project(wanted)?,
+            None => self.current_project()?,
+        };
+        let renamed = self.client.rename_project(
+            project.id,
+            &RenameProjectRequest {
+                name: name.to_string(),
+            },
+        )?;
+        self.emit(&renamed, || {
+            format!(
+                "Renamed {} to {}",
+                project.name,
+                self.style.bold(&renamed.name)
+            )
         });
         Ok(())
     }

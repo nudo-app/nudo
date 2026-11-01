@@ -16,7 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use chrono::Local;
-use nudo_core::api::{Anchor, ReorderRequest};
+use nudo_core::api::{Anchor, RenameProjectRequest, ReorderRequest};
 use nudo_core::model::{NewTask, StatusFilter, Task, TaskCount, TaskFilter, TaskPatch};
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::cursor::MoveTo;
@@ -325,6 +325,10 @@ pub(super) fn load(client: &Client, app: &mut App) -> Result<()> {
             tasks.extend(client.tasks(&older)?);
         }
     }
+    // Only the header needs them, so a server that can't answer costs just the path.
+    if let Ok(paths) = client.project_paths(&nudo_core::machine_name()) {
+        app.set_paths(paths);
+    }
     app.set_data(projects, tasks);
     Ok(())
 }
@@ -461,6 +465,9 @@ fn apply(
                 Some(format!("Undone: {}{more}", entry.label()))
             }),
         },
+        Command::RenameProject(id, name) => client
+            .rename_project(id, &RenameProjectRequest { name })
+            .map(|project| Some(format!("Renamed to {}", project.name))),
         Command::AskDeleteProject(id) => ask_delete_project(client, app, id),
         Command::DeleteProject(id) => delete_project(client, app, id),
     };

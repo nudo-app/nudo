@@ -56,6 +56,12 @@ pub struct MoveProjectRequest {
     pub to: PathBuf,
 }
 
+/// Body of `PATCH /projects/{id}`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RenameProjectRequest {
+    pub name: String,
+}
+
 /// Where to put a task relative to one of its siblings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Anchor {
