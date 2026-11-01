@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use chrono::{Days, Local, NaiveDate};
 use nudo_core::model::{MAX_TITLE_CHARS, ProjectKind, ProjectSummary, Task, TaskCount};
-use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEventKind};
 use uuid::Uuid;
 
 use super::keymap::{self, Action};
@@ -374,6 +374,10 @@ pub struct App {
     pub sidebar: bool,
     /// Whether the terminal is wide enough for the sidebar.
     pub sidebar_fits: bool,
+    /// First visible line of the sidebar, capped by drawing at the last screenful.
+    pub sidebar_offset: Cell<usize>,
+    /// The view and the sidebar's height when it last brought the view into sight.
+    pub sidebar_shown_view: Cell<Option<(View, u16)>>,
     /// Since when the sidebar logo is being drawn, stroke by stroke.
     pub logo_since: Option<Instant>,
     /// Whether the sidebar was on screen at the last tick: the logo draws itself
@@ -413,6 +417,8 @@ impl App {
             detail: None,
             sidebar: true,
             sidebar_fits: true,
+            sidebar_offset: Cell::new(0),
+            sidebar_shown_view: Cell::new(None),
             logo_since: None,
             sidebar_shown: false,
             animating: false,
@@ -997,6 +1003,21 @@ impl App {
         };
         self.help_offset.set(line.min(last));
         self.mode = Mode::Help;
+    }
+
+    /// The wheel scrolls the sidebar, leaving the view as it is. Other mouse events mean
+    /// nothing. Returns whether to redraw.
+    pub fn handle_mouse(&mut self, kind: MouseEventKind) -> bool {
+        if self.focus != Focus::Sidebar || self.mode != Mode::Normal {
+            return false;
+        }
+        let offset = self.sidebar_offset.get();
+        match kind {
+            MouseEventKind::ScrollDown => self.sidebar_offset.set(offset + 1),
+            MouseEventKind::ScrollUp => self.sidebar_offset.set(offset.saturating_sub(1)),
+            _ => return false,
+        }
+        true
     }
 
     /// Pasted text only means something in an input.

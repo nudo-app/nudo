@@ -135,8 +135,8 @@ fn event_loop(
             app.sidebar && app.sidebar_fits,
         );
         // Terminals turn the wheel into arrow keys, which would change the view in the
-        // sidebar. Captured, it arrives as mouse events, which nothing reads; elsewhere
-        // it stays off, so the wheel moves the list and text can be selected.
+        // sidebar. Captured, it arrives as mouse events, which scroll it; elsewhere it
+        // stays off, so the wheel moves the list and text can be selected.
         mouse.set(app.focus == Focus::Sidebar);
         if redraw {
             redraw = false;
@@ -164,7 +164,10 @@ fn event_loop(
             batch.get_or_insert_with(Instant::now);
             let event = event::read().map_err(|e| Error::Terminal(e.to_string()))?;
             // Any other event, a resize included, may change the screen.
-            redraw |= !matches!(event, Event::Mouse(_));
+            redraw |= match &event {
+                Event::Mouse(mouse) => app.handle_mouse(mouse.kind),
+                _ => true,
+            };
             if let Event::Paste(text) = &event {
                 app.handle_paste(text);
             }

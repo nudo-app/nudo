@@ -172,19 +172,23 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect) {
     let inner = panel(frame, area, app.focus == Focus::Sidebar);
     let width = inner.width as usize;
     let views = app.views();
-    // A blank line above the views; the logo and another blank above that when the
-    // views still fit below them.
-    let mut lines = vec![Line::raw("")];
+    // The logo, a blank line on each side, when the views still fit below it.
+    let mut lines = Vec::new();
     let view_lines = views.len() + usize::from(views.len() > 3);
     if inner.height as usize >= 1 + LOGO.len() + 1 + view_lines {
+        lines.push(Line::raw(""));
         lines.extend(logo_lines(app));
         lines.push(Line::raw(""));
     }
+    let mut current_line = None;
     for (i, view) in views.into_iter().enumerate() {
         if i == 3 {
             lines.push(Line::styled("─".repeat(width.saturating_sub(1)), DIM));
         }
         let current = view == app.view;
+        if current {
+            current_line = Some(lines.len());
+        }
         let marker = match view {
             View::Project(id) if Some(id) == app.home_project => "▸ ",
             _ if current => "› ",
@@ -212,7 +216,30 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect) {
             Span::styled(count, DIM),
         ]));
     }
-    frame.render_widget(Paragraph::new(lines), inner);
+    let offset = sidebar_scroll(app, current_line, lines.len(), inner.height);
+    frame.render_widget(Paragraph::new(lines).scroll((offset as u16, 0)), inner);
+}
+
+/// First visible line of the sidebar. The current view comes into sight when it changes
+/// or the height does, and only then: in between, the wheel can leave it out of sight.
+fn sidebar_scroll(app: &App, current_line: Option<usize>, total: usize, height: u16) -> usize {
+    let mut offset = app.sidebar_offset.get();
+    let shown = Some((app.view, height));
+    // Before the projects load, a project view has no line yet: it waits for them.
+    if let Some(line) = current_line
+        && app.sidebar_shown_view.get() != shown
+    {
+        app.sidebar_shown_view.set(shown);
+        let rows = height as usize;
+        if line < offset {
+            offset = line;
+        } else if line >= offset + rows {
+            offset = line + 1 - rows;
+        }
+    }
+    let offset = offset.min(total.saturating_sub(height as usize));
+    app.sidebar_offset.set(offset);
+    offset
 }
 
 /// Steps of the pen at which each cell of the logo is drawn.

@@ -1,3 +1,5 @@
+use ratatui::crossterm::event::MouseEventKind;
+
 use super::*;
 
 #[test]
@@ -32,6 +34,126 @@ fn short_sidebar_drops_the_logo_but_keeps_the_views() {
     assert!(!screen.contains("└╯"), "{screen}");
     assert!(screen.contains("Today"), "{screen}");
     assert!(screen.contains("All"), "{screen}");
+}
+
+#[test]
+fn short_sidebar_has_no_blank_line_above_the_views() {
+    let mut f = fixture();
+    f.app.view = View::Today;
+    let screen = render(&f.app, 100, 8);
+    let lines: Vec<&str> = screen.lines().collect();
+    assert!(lines[2].contains("› Today"), "{screen}");
+}
+
+/// The sidebar's columns of a rendered screen, without the header's title.
+fn sidebar_of(screen: &str) -> String {
+    let lines = screen.lines().skip(1);
+    let lines = lines.map(|l| l.chars().take(25).collect::<String>());
+    lines.collect::<Vec<_>>().join("\n")
+}
+
+/// The fixture with projects `p00`, `p01`… after its own, too many for a short sidebar.
+fn fixture_with_many_projects() -> (Fixture, Vec<Uuid>) {
+    let mut f = fixture();
+    let extra: Vec<_> = (0..12)
+        .map(|i| project(&format!("p{i:02}"), ProjectKind::Git))
+        .collect();
+    let ids = extra.iter().map(|p| p.project.id).collect();
+    f.app.projects.extend(extra);
+    let tasks = f.app.tasks.clone();
+    set_tasks(&mut f.app, tasks);
+    (f, ids)
+}
+
+#[test]
+fn short_sidebar_starts_scrolled_to_the_current_view() {
+    let (mut f, ids) = fixture_with_many_projects();
+    f.app.view = View::Project(ids[11]);
+    let screen = sidebar_of(&render(&f.app, 100, 8));
+    assert!(screen.contains("› p11"), "{screen}");
+    assert!(!screen.contains("Today"), "{screen}");
+}
+
+#[test]
+fn a_project_view_comes_into_sight_once_the_projects_load() {
+    let (mut f, ids) = fixture_with_many_projects();
+    f.app.view = View::Project(ids[11]);
+    let projects = std::mem::take(&mut f.app.projects);
+    render(&f.app, 100, 8);
+    f.app.projects = projects;
+    assert!(render(&f.app, 100, 8).contains("› p11"));
+}
+
+#[test]
+fn moving_through_the_sidebar_keeps_the_view_in_sight() {
+    let (mut f, _) = fixture_with_many_projects();
+    f.app.view = View::Today;
+    f.app.focus = Focus::Sidebar;
+    render(&f.app, 100, 8);
+    for _ in 0..15 {
+        f.app.handle_key(key(KeyCode::Down));
+        let screen = sidebar_of(&render(&f.app, 100, 8));
+        assert!(screen.contains('›') || screen.contains('▸'), "{screen}");
+    }
+    assert!(!sidebar_of(&render(&f.app, 100, 8)).contains("Today"));
+    for _ in 0..15 {
+        f.app.handle_key(key(KeyCode::Up));
+        let screen = sidebar_of(&render(&f.app, 100, 8));
+        assert!(screen.contains('›') || screen.contains('▸'), "{screen}");
+    }
+    assert!(sidebar_of(&render(&f.app, 100, 8)).contains("› Today"));
+}
+
+#[test]
+fn the_wheel_scrolls_the_sidebar_without_changing_the_view() {
+    let (mut f, _) = fixture_with_many_projects();
+    f.app.view = View::Today;
+    f.app.focus = Focus::Sidebar;
+    render(&f.app, 100, 8);
+    for _ in 0..3 {
+        assert!(f.app.handle_mouse(MouseEventKind::ScrollDown));
+    }
+    let screen = sidebar_of(&render(&f.app, 100, 8));
+    assert_eq!(f.app.view, View::Today);
+    assert!(
+        !screen.contains("Today"),
+        "the view stays out of sight: {screen}"
+    );
+    assert!(screen.contains("nudo"), "{screen}");
+
+    // Stops at the last screenful, and going back up does not wait for the excess.
+    for _ in 0..100 {
+        f.app.handle_mouse(MouseEventKind::ScrollDown);
+    }
+    let screen = sidebar_of(&render(&f.app, 100, 8));
+    assert!(screen.contains("p11"), "{screen}");
+    f.app.handle_mouse(MouseEventKind::ScrollUp);
+    assert!(sidebar_of(&render(&f.app, 100, 8)).contains("p10"));
+
+    // The next view comes back into sight.
+    f.app.handle_key(key(KeyCode::Down));
+    let screen = sidebar_of(&render(&f.app, 100, 8));
+    assert!(screen.contains("› Upcoming"), "{screen}");
+}
+
+#[test]
+fn the_wheel_only_scrolls_the_sidebar_with_the_focus() {
+    let (mut f, _) = fixture_with_many_projects();
+    assert_eq!(f.app.focus, Focus::List);
+    assert!(!f.app.handle_mouse(MouseEventKind::ScrollDown));
+    f.app.focus = Focus::Sidebar;
+    assert!(!f.app.handle_mouse(MouseEventKind::Moved));
+}
+
+#[test]
+fn a_shorter_window_keeps_the_view_in_sight_and_a_taller_one_shows_all() {
+    let (mut f, ids) = fixture_with_many_projects();
+    f.app.view = View::Project(ids[5]);
+    render(&f.app, 100, 30);
+    assert!(render(&f.app, 100, 8).contains("› p05"));
+    let screen = sidebar_of(&render(&f.app, 100, 30));
+    assert!(screen.contains("Today"), "{screen}");
+    assert!(screen.contains("p11"), "{screen}");
 }
 
 #[test]
