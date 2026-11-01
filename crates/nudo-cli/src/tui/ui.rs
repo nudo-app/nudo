@@ -471,9 +471,10 @@ fn unmarked_row_text<'a>(
                 (false, false) => Style::new().fg(ACCENT),
             };
 
-            // Right side: project (in mixed views) and due date.
+            // Right side: project (in mixed views, unless the parent just above shows it)
+            // and due date.
             let mut right = Vec::new();
-            if app.is_global() {
+            if app.is_global() && *depth == 0 {
                 right.push(Span::styled(
                     format!(" {}", app.project_name(task.project_id)),
                     dim,

@@ -411,3 +411,36 @@ fn the_header_says_why_the_connection_is_offline() {
     let header = screen.lines().next().unwrap();
     assert!(header.ends_with("○ unauthorized  host:7878"), "{screen}");
 }
+
+/// The rendered line of the row with this title, in a list without the sidebar.
+fn row_of(app: &App, title: &str) -> String {
+    render(app, 50, 16)
+        .lines()
+        .find(|line| line.contains(title))
+        .unwrap_or_else(|| panic!("no row for {title}"))
+        .to_string()
+}
+
+#[test]
+fn a_subtask_under_its_parent_does_not_repeat_the_project() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('3')));
+    assert_eq!(f.app.view, View::All);
+
+    assert!(row_of(&f.app, "due today").contains("nudo"));
+    assert!(!row_of(&f.app, "a subtask").contains("nudo"));
+}
+
+#[test]
+fn a_subtask_without_its_parent_in_the_view_shows_the_project() {
+    let mut f = fixture();
+    let mut tasks = f.app.tasks.clone();
+    let child = tasks.iter_mut().find(|t| t.id == f.child).unwrap();
+    child.due_date = Some(day(TODAY));
+    let parent = tasks.iter_mut().find(|t| t.id == f.today).unwrap();
+    parent.due_date = Some(day("2026-10-24"));
+    set_tasks(&mut f.app, tasks);
+    f.app.handle_key(key(KeyCode::Char('1')));
+
+    assert!(row_of(&f.app, "a subtask").contains("nudo"));
+}
