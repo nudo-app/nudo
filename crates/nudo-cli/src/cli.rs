@@ -30,7 +30,8 @@ pub(crate) enum Command {
         #[arg(long)]
         new: bool,
     },
-    /// Point a project whose directory moved to this directory.
+    /// Point a project whose directory moved to this directory, or attach a project that
+    /// has no path on this machine (made on another) to it.
     Link {
         /// Project name or id.
         project: String,

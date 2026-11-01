@@ -208,6 +208,13 @@ impl Store {
                 }
             }
             None => {
+                if let Some(existing) = query_project(&tx, "WHERE key = ?1", params![identity.key])?
+                {
+                    return Err(Error::ProjectExists {
+                        key: existing.key,
+                        name: existing.name,
+                    });
+                }
                 refuse_inside_repo(&tx, machine, root)?;
                 let project = insert_project(
                     &tx,
@@ -241,9 +248,18 @@ impl Store {
     }
 
     /// Links a path to an existing project (e.g. after moving a repo without a remote)
-    /// and returns that project. Fails if a directory project would end up inside a git repo.
+    /// and returns that project. Fails if the path belongs to another project, or if a
+    /// directory project would end up inside a git repo.
     pub fn link_path(&mut self, project_id: Uuid, machine: &str, path: &str) -> Result<Project> {
         let project = self.project(project_id)?;
+        if let Some(owner) = project_at_path(&self.conn, machine, path)?
+            && owner != project_id
+        {
+            return Err(Error::PathTaken {
+                path: path.to_string(),
+                name: get_project_in(&self.conn, owner)?.name,
+            });
+        }
         if project.kind == ProjectKind::Dir {
             refuse_inside_repo(&self.conn, machine, Path::new(path))?;
         }

@@ -6,7 +6,8 @@ use std::cell::Cell;
 use std::time::Duration;
 
 use nudo_core::api::{
-    ErrorBody, Health, MoveProjectRequest, ProjectPathsQuery, ResolveRequest, SearchQuery,
+    ErrorBody, Health, LinkPathRequest, MoveProjectRequest, ProjectPathsQuery, ResolveRequest,
+    SearchQuery,
 };
 use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::model::{
@@ -96,6 +97,11 @@ impl Client {
 
     pub fn init(&self, request: &ResolveRequest) -> Result<InitOutcome> {
         self.post("/projects/init", request)
+    }
+
+    /// Adds a path to a project without removing the others.
+    pub fn link_path(&self, id: Uuid, request: &LinkPathRequest) -> Result<()> {
+        self.post(&format!("/projects/{id}/paths"), request)
     }
 
     pub fn move_project(&self, id: Uuid, request: &MoveProjectRequest) -> Result<Project> {

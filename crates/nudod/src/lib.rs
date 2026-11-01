@@ -263,9 +263,10 @@ impl IntoResponse for ApiError {
             ApiError::Core(err) => {
                 let status = match &err {
                     Error::NotFound(_) | Error::NoProject(_) => StatusCode::NOT_FOUND,
-                    Error::Ambiguous(_) | Error::NestedProject { .. } | Error::PathTaken { .. } => {
-                        StatusCode::CONFLICT
-                    }
+                    Error::Ambiguous(_)
+                    | Error::NestedProject { .. }
+                    | Error::PathTaken { .. }
+                    | Error::ProjectExists { .. } => StatusCode::CONFLICT,
                     Error::Invalid(_) => StatusCode::BAD_REQUEST,
                     Error::Db(_)
                     | Error::Migration(_)
@@ -401,7 +402,8 @@ async fn resolve_project(
     Ok(Json(project))
 }
 
-/// Turns a directory into a project (409 `nested_project` if a git repo contains it).
+/// Turns a directory into a project (409 `nested_project` if a git repo contains it,
+/// `project_exists` if its key belongs to a project that has no path here).
 async fn init_project(
     State(state): State<AppState>,
     ApiJson(req): ApiJson<ResolveRequest>,
@@ -417,7 +419,8 @@ async fn inbox(State(state): State<AppState>) -> ApiResult<Json<Project>> {
     Ok(Json(state.store().inbox()?))
 }
 
-/// Adds a path to a project (409 `nested_project` if that puts a directory inside a repo).
+/// Adds a path to a project (409 `path_taken` if another project has it, `nested_project`
+/// if that puts a directory inside a repo).
 async fn link_path(
     State(state): State<AppState>,
     ApiPath(id): ApiPath<Uuid>,

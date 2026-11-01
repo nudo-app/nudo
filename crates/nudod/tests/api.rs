@@ -489,6 +489,54 @@ async fn plain_directories_need_init_and_can_nest() {
 }
 
 #[tokio::test]
+async fn init_with_an_existing_key_conflicts_and_link_path_refuses_taken_paths() {
+    let app = app(None);
+    let (_, notes) = call(
+        &app,
+        "POST",
+        "/projects/init",
+        Some(dir_identity("/docs/notes")),
+    )
+    .await;
+
+    // Same key from another machine: the project exists, it just has no path there.
+    let mut other_machine = dir_identity("/docs/notes");
+    other_machine["machine"] = json!("desktop");
+    let (status, err) = call(&app, "POST", "/projects/init", Some(other_machine)).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(err["code"], "project_exists");
+
+    let (_, journal) = call(
+        &app,
+        "POST",
+        "/projects/init",
+        Some(dir_identity("/docs/journal")),
+    )
+    .await;
+    let uri = format!(
+        "/projects/{}/paths",
+        journal["project"]["id"].as_str().unwrap()
+    );
+    let taken = json!({ "machine": "laptop", "path": "/docs/notes" });
+    let (status, err) = call(&app, "POST", &uri, Some(taken)).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(err["code"], "path_taken");
+
+    // Its own path again is fine, and the other project keeps its path.
+    let own = json!({ "machine": "laptop", "path": "/docs/journal" });
+    let (status, _) = call(&app, "POST", &uri, Some(own)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, resolved) = call(
+        &app,
+        "POST",
+        "/projects/resolve",
+        Some(dir_identity("/docs/notes")),
+    )
+    .await;
+    assert_eq!(resolved["id"], notes["project"]["id"]);
+}
+
+#[tokio::test]
 async fn search_finds_tasks() {
     let app = app(None);
     let project_id = project(&app).await;

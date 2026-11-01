@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use chrono::Utc;
-use nudo_core::api::MoveProjectRequest;
+use nudo_core::api::{LinkPathRequest, MoveProjectRequest};
 use nudo_core::model::{
     Project, ProjectKind, ProjectPath, ProjectSummary, StatusFilter, TaskFilter,
 };
@@ -48,7 +48,27 @@ impl Ctx<'_> {
             );
             return Err(Failure::new("project_moved", message).with_hint(hint));
         }
-        let outcome = self.client.init(&request)?;
+        let outcome = match self.client.init(&request) {
+            Ok(outcome) => outcome,
+            Err(err) if err.code() == "project_exists" => {
+                let mut failure = Failure::from(err);
+                // The project holding the key, to name it in the hint.
+                let holder = self.client.projects().ok().and_then(|projects| {
+                    projects
+                        .into_iter()
+                        .find(|p| p.project.key == identity.key)
+                        .map(|p| p.project.name)
+                });
+                if let Some(name) = holder {
+                    failure = failure.with_hint(format!(
+                        "to use that project here, run `nudo link {}`",
+                        shell_word(&name)
+                    ));
+                }
+                return Err(failure);
+            }
+            Err(err) => return Err(err.into()),
+        };
         self.emit(&outcome, || {
             let mut out = vec![if identity.kind == ProjectKind::Git {
                 format!(
@@ -80,6 +100,7 @@ impl Ctx<'_> {
     }
 
     /// Moves a project to the current directory, from a path of its that no longer exists.
+    /// A project with no path on this machine (one made on another) is attached instead.
     pub(crate) fn link(&self, wanted: &str, from: Option<PathBuf>) -> Result<()> {
         let identity = self.identity_request()?.identity;
         if !keyed_by_path(&identity) {
@@ -97,6 +118,28 @@ impl Ctx<'_> {
             .filter(|p| p.project_id == project.id)
             .map(|p| p.path)
             .collect();
+        if own.is_empty() && from.is_none() {
+            // No path here: another machine's project, attached to this directory.
+            self.client.link_path(
+                project.id,
+                &LinkPathRequest {
+                    machine,
+                    path: identity.root.clone(),
+                },
+            )?;
+            let linked = self.find_project(&project.id.to_string())?;
+            let parent = self.enclosing_project(&identity.root, linked.id);
+            self.emit(&linked, || {
+                let mut out = vec![format!(
+                    "Project {} is now also at {}",
+                    self.style.bold(&linked.name),
+                    identity.root.display()
+                )];
+                out.extend(parent.iter().map(|name| self.inside_notice(name)));
+                out.join("\n")
+            });
+            return Ok(());
+        }
         let from = pick_old_path(&project, &own, from)?;
 
         let moved = self.client.move_project(

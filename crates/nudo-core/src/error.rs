@@ -34,6 +34,9 @@ pub enum Error {
     #[error("'{path}' already belongs to project '{name}'")]
     PathTaken { path: String, name: String },
 
+    #[error("a project named '{name}' already has key '{key}' (it has no path on this machine)")]
+    ProjectExists { key: String, name: String },
+
     /// The config file cannot be read or parsed.
     #[error("{0}")]
     Config(String),
@@ -65,6 +68,7 @@ impl Error {
             Error::NoProject(_) => "no_project",
             Error::NestedProject { .. } => "nested_project",
             Error::PathTaken { .. } => "path_taken",
+            Error::ProjectExists { .. } => "project_exists",
         }
     }
 }

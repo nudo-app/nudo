@@ -441,6 +441,69 @@ fn link_refuses_a_repo_with_a_remote() {
     assert!(err.contains("has a remote"), "{err}");
 }
 
+/// Makes a plain-directory project as another machine would: it has a path there only.
+fn init_on_other_machine(env: &Env, root: &Path) -> Value {
+    let root = root.canonicalize().unwrap();
+    let root = root.to_str().unwrap();
+    let identity = serde_json::json!({
+        "key": root,
+        "name": root.rsplit('/').next().unwrap(),
+        "kind": "dir",
+        "root": root,
+        "machine": "other-machine",
+    });
+    ureq::post(format!("{}/projects/init", env.server))
+        .send_json(identity)
+        .unwrap()
+        .body_mut()
+        .read_json::<Value>()
+        .unwrap()["project"]
+        .clone()
+}
+
+#[test]
+fn link_attaches_a_project_that_has_no_path_on_this_machine() {
+    let env = Env::new();
+    let here = env.path("notes");
+    let project = init_on_other_machine(&env, &here);
+
+    let linked = env.json(&here, &["link", "notes"]);
+    assert_eq!(linked["id"], project["id"]);
+
+    env.ok(&here, &["add", "from here"]);
+    assert_eq!(titles(&env.json(&here, &["ls"])), ["from here"]);
+    let projects = env.ok(&here, &["projects"]);
+    assert!(projects.contains("notes"), "{projects}");
+
+    // It has a live path now, so a second link has nothing to move.
+    let err = env.fails(&here, &["link", "notes"]);
+    assert!(err.contains("no missing path"), "{err}");
+}
+
+#[test]
+fn link_refuses_a_path_of_another_project() {
+    let env = Env::new();
+    let other = env.path("other");
+    env.ok(&other, &["init"]);
+    init_on_other_machine(&env, &env.path("elsewhere/notes"));
+
+    let err = env.fails(&other, &["link", "notes"]);
+    assert!(err.contains("already belongs to project"), "{err}");
+}
+
+#[test]
+fn init_with_the_key_of_a_project_from_another_machine_points_to_link() {
+    let env = Env::new();
+    let here = env.path("notes");
+    init_on_other_machine(&env, &here);
+
+    let err = env.fails(&here, &["init"]);
+    assert!(err.contains("already has key"), "{err}");
+    assert!(err.contains("nudo link notes"), "{err}");
+
+    env.ok(&here, &["link", "notes"]);
+}
+
 #[test]
 fn token_is_sent_on_every_method() {
     let env = Env::with_token(Some("s3cret"));

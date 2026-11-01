@@ -89,21 +89,23 @@ fn moved_repo_without_remote_keeps_its_project_once_linked() {
 }
 
 #[test]
-fn linking_a_path_to_another_project_repoints_it() {
+fn linking_a_path_to_another_project_is_refused() {
     let mut store = Store::open_in_memory().unwrap();
-    store
+    let a = store
         .init_project(&dir_identity("/src/a"), MACHINE)
-        .unwrap();
+        .unwrap()
+        .project;
     let b = store
         .init_project(&dir_identity("/src/b"), MACHINE)
         .unwrap()
         .project;
 
-    store.link_path(b.id, MACHINE, "/src/a").unwrap();
+    let result = store.link_path(b.id, MACHINE, "/src/a");
+    assert!(matches!(result, Err(Error::PathTaken { .. })), "{result:?}");
     let resolved = store
         .resolve_project(&dir_identity("/src/a/sub"), MACHINE)
         .unwrap();
-    assert_eq!(resolved.id, b.id);
+    assert_eq!(resolved.id, a.id);
 }
 
 #[test]
@@ -237,6 +239,46 @@ fn moving_a_project_fails_without_changing_anything() {
         .resolve_project(&dir_identity("/docs/notes"), MACHINE)
         .unwrap();
     assert_eq!(resolved, project);
+}
+
+#[test]
+fn init_fails_if_the_key_belongs_to_a_project_from_another_machine() {
+    let mut store = Store::open_in_memory().unwrap();
+    store
+        .init_project(&dir_identity("/areas/notes"), "server")
+        .unwrap();
+
+    let result = store.init_project(&dir_identity("/areas/notes"), MACHINE);
+    assert!(
+        matches!(&result, Err(Error::ProjectExists { name, .. }) if name == "notes"),
+        "{result:?}"
+    );
+    assert_eq!(store.list_projects().unwrap().len(), 1);
+}
+
+#[test]
+fn link_path_adds_a_path_but_not_one_of_another_project() {
+    let mut store = Store::open_in_memory().unwrap();
+    let notes = store
+        .init_project(&dir_identity("/docs/notes"), MACHINE)
+        .unwrap()
+        .project;
+    let other = store
+        .init_project(&dir_identity("/docs/other"), MACHINE)
+        .unwrap()
+        .project;
+
+    let result = store.link_path(other.id, MACHINE, "/docs/notes");
+    assert!(
+        matches!(&result, Err(Error::PathTaken { name, .. }) if name == "notes"),
+        "{result:?}"
+    );
+    store.link_path(notes.id, MACHINE, "/docs/notes").unwrap();
+    store.link_path(notes.id, "server", "/srv/notes").unwrap();
+    let resolved = store
+        .resolve_project(&dir_identity("/docs/notes"), MACHINE)
+        .unwrap();
+    assert_eq!(resolved, notes);
 }
 
 #[test]

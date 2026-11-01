@@ -162,6 +162,7 @@ nudo backup                                      # back up the database now
 
 - In a plain directory, run `nudo init` once first. It also works inside another directory project, though not inside a git repo: the nearest one wins from then on, but there is no hierarchy. Tasks stay in the project they were added to, and `nudo ls` shows only the current project, not the ones around or inside it. Paths are per machine, so where the inner project hasn't been initialized, its directories still belong to the outer one. If a directory that holds a project later becomes a git repo, the repo takes over its subdirectories, and the inner project's tasks are only reachable from the global views; `nudo init` in the repo lists those projects.
 - If a plain directory or a repo without a remote moves, run `nudo link <project>` from its new location. nudo suggests it when a project with the same directory name has a path that no longer exists, and `nudo projects` marks those projects. A missing path is only a hint (it may be an unmounted disk), so nothing changes on its own. `nudo init --new` creates a new project instead. Paths are per machine, and a repo with a remote needs none of this.
+- To use a plain directory project on another machine, `cd` to the directory there and run `nudo link <project>`: when the project has no path on that machine, `link` adds this one instead of moving anything. `nudo init` there fails with `project_exists` (the key is taken) and points to that command.
 - `--inbox` adds a task to the inbox from anywhere.
 - `-C <dir>` runs as if started in another directory.
 - `--json` prints JSON (errors go to stderr as JSON too), for scripts and agents.
@@ -206,7 +207,7 @@ Request, response and event types live in `nudo_core::{api,model,backup,project}
 | `POST /projects/init` | Turn a plain directory into a project |
 | `GET /projects`, `GET /projects/inbox` | Projects with their open task count; the inbox |
 | `GET /projects/paths?machine=` | Paths of every project on a machine |
-| `POST /projects/{id}/paths` | Add a path to a project, keeping the others |
+| `POST /projects/{id}/paths` | Add a path to a project, keeping the others (409 `path_taken` if another project has it) |
 | `POST /projects/{id}/move` | Replace a path of a project (`{machine, from, to}`) |
 | `GET /tasks?project_id=…&parent_id=…&status=open\|completed\|all&due=today\|overdue\|upcoming\|no_date&today=YYYY-MM-DD&completed_since=RFC3339&completed_before=RFC3339&limit=N` | List tasks; `parent_id` keeps only that task's subtasks, `completed_since` and `completed_before` bound completion times, and with `status=completed` the most recent come first, so `limit` pages back in time |
 | `GET /tasks/count?…` (same filters) | How many tasks match, in total and per project |
