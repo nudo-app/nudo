@@ -146,6 +146,7 @@ pub const BINDINGS: &[Binding] = &[
     // The key labelled "delete" on a Mac keyboard sends Backspace.
     bind(&[KeyCode::Delete, Backspace], Delete)
         .help("del bksp", "delete")
+        .hint("del", "delete")
         .on_subtask(),
     bind(&[Char('c')], CycleDone)
         .help("c", "done: all, none, today…")
@@ -161,7 +162,8 @@ pub const BINDINGS: &[Binding] = &[
 
 /// The footer hints, left to right; a narrow footer drops them from the right.
 pub const HINTS: &[Action] = &[
-    Add, ToggleDone, EditDue, EditTitle, EditNotes, FocusRight, NextView, Search, CycleDone, Quit,
+    Add, ToggleDone, EditDue, EditTitle, EditNotes, Delete, FocusRight, NextView, Search,
+    CycleDone, Quit,
 ];
 
 /// The action bound to a key, if any. Modifiers are ignored.

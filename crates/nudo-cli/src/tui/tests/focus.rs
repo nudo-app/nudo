@@ -333,18 +333,22 @@ fn the_footer_follows_the_focus() {
     select(&mut f.app, f.today);
     let footer = |app: &App| render(app, 140, 10).lines().last().unwrap().to_string();
 
-    assert!(footer(&f.app).contains("→ open"));
+    let line = footer(&f.app);
+    assert!(line.contains("→ open"), "{line}");
+    assert!(line.contains("del delete"), "{line}");
     press(&mut f, KeyCode::Right);
     let line = footer(&f.app);
     assert!(
         line.contains("esc close") && line.contains("← tasks"),
         "{line}"
     );
+    assert!(line.contains("del delete"), "{line}");
     press(&mut f, KeyCode::Left);
     press(&mut f, KeyCode::Left);
     let line = footer(&f.app);
     assert!(line.contains("→ tasks"), "{line}");
     assert!(!line.contains("space done"), "{line}");
+    assert!(!line.contains("del delete"), "{line}");
 }
 
 /// The color of the frame's top-left corner at column `x`, below the header.
