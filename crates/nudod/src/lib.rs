@@ -41,8 +41,8 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use nudo_core::api::{
-    ErrorBody, Health, LinkPathRequest, MoveProjectRequest, ProjectPathsQuery, ResolveRequest,
-    SearchQuery,
+    ErrorBody, Health, LinkPathRequest, MoveProjectRequest, ProjectPathsQuery, ReorderRequest,
+    ResolveRequest, SearchQuery,
 };
 use nudo_core::model::{
     Completion, InitOutcome, NewTask, Project, ProjectPath, ProjectSummary, SearchHit, Task,
@@ -170,6 +170,7 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/tasks/{task}/complete", post(complete_task))
         .route("/tasks/{task}/uncomplete", post(uncomplete_task))
+        .route("/tasks/{task}/reorder", post(reorder_task))
         .route("/tasks/{task}/restore", post(restore_task))
         .route("/search", get(search))
         .route("/events", get(events))
@@ -546,6 +547,24 @@ async fn uncomplete_task(
         let mut store = state.store();
         let id = task_id(&store, &reference)?;
         store.uncomplete_task(id)?
+    };
+    state.emit(Event::TaskUpdated { task: task.clone() });
+    Ok(Json(task))
+}
+
+/// Moves a task next to one of its siblings. Renumbering the siblings, when the gap between
+/// two positions runs out, is not announced: the event carries only the moved task, so a
+/// consumer that tracks positions should reload the list.
+async fn reorder_task(
+    State(state): State<AppState>,
+    ApiPath(reference): ApiPath<String>,
+    ApiJson(request): ApiJson<ReorderRequest>,
+) -> ApiResult<Json<Task>> {
+    let anchor = request.anchor()?;
+    let task = {
+        let mut store = state.store();
+        let id = task_id(&store, &reference)?;
+        store.reorder_task(id, anchor)?
     };
     state.emit(Event::TaskUpdated { task: task.clone() });
     Ok(Json(task))

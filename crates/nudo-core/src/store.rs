@@ -6,6 +6,7 @@ use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use uuid::Uuid;
 
+use crate::api::Anchor;
 use crate::model::{
     DueFilter, InitOutcome, MAX_TITLE_CHARS, MIN_ID_FRAGMENT_LEN, NewTask, Project, ProjectKind,
     ProjectPath, ProjectSummary, SearchHit, StatusFilter, Task, TaskCount, TaskFilter, TaskPatch,
@@ -36,6 +37,10 @@ const NOTES_WEIGHT: f64 = 1.0;
 const SNIPPET_OPEN: &str = "\u{FDD0}";
 const SNIPPET_CLOSE: &str = "\u{FDD1}";
 const SNIPPET_TOKENS: u32 = 12;
+
+/// Below this gap between two neighbours, a new position would lose precision: the siblings
+/// are renumbered instead.
+const MIN_POSITION_GAP: f64 = 1e-6;
 
 /// How far ahead of the server's clock a completion time may be, to absorb clock skew
 /// between client and server. Times within it are clamped to the server's now.
@@ -628,6 +633,87 @@ impl Store {
             "UPDATE tasks SET completed_at = NULL, updated_at = ?2 WHERE id = ?1",
             params![id.to_string(), Utc::now()],
         )?;
+        self.task(id)
+    }
+
+    /// Places a task right next to one of its siblings (same project, same parent), among all
+    /// live siblings, completed ones included. The new position is the midpoint of the two
+    /// tasks around the gap, or one past the end; when the gap is too small, the siblings
+    /// are renumbered in the same transaction. Only the moved task gets a new `updated_at`.
+    /// Subtasks of the moved task keep their positions: those only order them under it.
+    pub fn reorder_task(&mut self, id: Uuid, anchor: Anchor) -> Result<Task> {
+        let task = self.live_task(id)?;
+        let (neighbour_id, after) = match anchor {
+            Anchor::After(n) => (n, true),
+            Anchor::Before(n) => (n, false),
+        };
+        if neighbour_id == id {
+            return Err(Error::Invalid(
+                "a task cannot be placed next to itself".into(),
+            ));
+        }
+        let neighbour = self.live_task(neighbour_id)?;
+        if neighbour.project_id != task.project_id || neighbour.parent_id != task.parent_id {
+            return Err(Error::Invalid(
+                "a task can only be placed next to a sibling".into(),
+            ));
+        }
+
+        let tx = self.conn.transaction()?;
+        let mut siblings: Vec<(String, f64)> = {
+            let mut stmt = tx.prepare(
+                "SELECT id, position FROM tasks
+                 WHERE project_id = ?1 AND parent_id IS ?2 AND deleted_at IS NULL AND id != ?3
+                 ORDER BY position, id",
+            )?;
+            stmt.query_map(
+                params![
+                    task.project_id.to_string(),
+                    task.parent_id.map(|p| p.to_string()),
+                    id.to_string()
+                ],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?
+            .collect::<rusqlite::Result<_>>()?
+        };
+        let at = siblings
+            .iter()
+            .position(|(sibling, _)| *sibling == neighbour_id.to_string())
+            .ok_or_else(|| Error::NotFound(format!("task {neighbour_id}")))?;
+        // Index in `siblings` where the moved task goes.
+        let slot = if after { at + 1 } else { at };
+        let lo = slot.checked_sub(1).map(|i| siblings[i].1);
+        let hi = siblings.get(slot).map(|s| s.1);
+        let position = match (lo, hi) {
+            (Some(lo), Some(hi)) => Some((lo + hi) / 2.0)
+                .filter(|mid| hi - lo >= MIN_POSITION_GAP && *mid > lo && *mid < hi),
+            (Some(lo), None) => Some(lo + 1.0),
+            (None, Some(hi)) => Some(hi - 1.0),
+            (None, None) => Some(1.0),
+        };
+        let now = Utc::now();
+        match position {
+            Some(position) => {
+                tx.execute(
+                    "UPDATE tasks SET position = ?2, updated_at = ?3 WHERE id = ?1",
+                    params![id.to_string(), position, now],
+                )?;
+            }
+            None => {
+                siblings.insert(slot, (id.to_string(), 0.0));
+                for (n, (sibling, _)) in siblings.iter().enumerate() {
+                    tx.execute(
+                        "UPDATE tasks SET position = ?2 WHERE id = ?1",
+                        params![sibling, (n + 1) as f64],
+                    )?;
+                }
+                tx.execute(
+                    "UPDATE tasks SET updated_at = ?2 WHERE id = ?1",
+                    params![id.to_string(), now],
+                )?;
+            }
+        }
+        tx.commit()?;
         self.task(id)
     }
 

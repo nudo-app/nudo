@@ -1290,3 +1290,114 @@ async fn patch_moves_a_task_to_another_project() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(moved["project_id"], inbox["id"]);
 }
+
+#[tokio::test]
+async fn reorder_moves_a_task_next_to_a_sibling_and_announces_it() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    let a = add(&app, &project_id, "a", None).await;
+    let b = add(&app, &project_id, "b", None).await;
+    let c = add(&app, &project_id, "c", None).await;
+    let (a, b, c) = (
+        a["id"].as_str().unwrap(),
+        b["id"].as_str().unwrap(),
+        c["id"].as_str().unwrap(),
+    );
+
+    let res = app
+        .clone()
+        .oneshot(Request::get("/events").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let mut body = res.into_body();
+
+    let short = c;
+    let (status, moved) = call(
+        &app,
+        "POST",
+        &format!("/tasks/{short}/reorder"),
+        Some(json!({ "before": a })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(moved["title"], "c");
+    let (_, tasks) = call(&app, "GET", "/tasks", None).await;
+    let titles: Vec<&str> = tasks
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(titles, ["c", "a", "b"]);
+
+    let frame = tokio::time::timeout(Duration::from_secs(2), body.frame())
+        .await
+        .expect("an event within 2s")
+        .unwrap()
+        .unwrap();
+    let text = String::from_utf8(frame.into_data().unwrap().to_vec()).unwrap();
+    assert!(text.starts_with("event: task_updated\n"), "{text}");
+    assert!(text.contains(r#""title":"c""#), "{text}");
+
+    let (status, _) = call(
+        &app,
+        "POST",
+        &format!("/tasks/{a}/reorder"),
+        Some(json!({ "after": b })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn reorder_rejects_bad_requests() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    let a = add(&app, &project_id, "a", None).await["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let b = add(&app, &project_id, "b", None).await["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let (_, other) = call(
+        &app,
+        "POST",
+        "/projects/resolve",
+        Some(json!({
+            "key": "forgejo/xleon/bar",
+            "name": "bar",
+            "kind": "git",
+            "root": "/src/bar",
+            "machine": "laptop",
+        })),
+    )
+    .await;
+    let elsewhere = add(&app, other["id"].as_str().unwrap(), "x", None).await["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let uri = format!("/tasks/{a}/reorder");
+
+    for body in [
+        json!({}),
+        json!({ "after": b, "before": b }),
+        json!({ "after": elsewhere }),
+        json!({ "after": a }),
+    ] {
+        let (status, error) = call(&app, "POST", &uri, Some(body)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{error}");
+    }
+    let missing = "00000000-0000-7000-8000-000000000000";
+    let (status, _) = call(&app, "POST", &uri, Some(json!({ "after": missing }))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = call(
+        &app,
+        "POST",
+        &format!("/tasks/{missing}/reorder"),
+        Some(json!({ "after": b })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}

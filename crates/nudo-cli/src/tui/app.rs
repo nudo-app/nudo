@@ -7,6 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use chrono::{Days, Local, NaiveDate};
+use nudo_core::api::Anchor;
 use nudo_core::model::{MAX_TITLE_CHARS, ProjectKind, ProjectSummary, Task, TaskCount};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEventKind};
 use uuid::Uuid;
@@ -441,6 +442,8 @@ pub enum Command {
     /// The task, then the project it goes to.
     Move(Uuid, Uuid),
     Delete(Uuid),
+    /// Places the task right next to a sibling.
+    Reorder(Uuid, Anchor),
     /// Reverts the latest change in [`App::undo`].
     Undo,
     /// Counts the tasks of a project, to ask before deleting them with it.
@@ -1550,6 +1553,87 @@ impl App {
         }
     }
 
+    /// `J`/`K`: puts the task next to its neighbour in the direction, if the list shows its
+    /// order. The server places it among all its siblings, so hidden ones stay where they were.
+    fn reorder_key(&mut self, task: &Task, down: bool) -> Option<Command> {
+        if task.is_completed() {
+            self.set_status("Completed tasks have no manual order", true);
+            return None;
+        }
+        let neighbour = match task.parent_id {
+            // The order of subtasks always comes from their position under the parent.
+            Some(parent) => {
+                let open: Vec<Uuid> = self
+                    .subtasks(parent)
+                    .into_iter()
+                    .filter(|t| !t.is_completed())
+                    .map(|t| t.id)
+                    .collect();
+                let at = open.iter().position(|id| *id == task.id)?;
+                neighbour_in(&open, at, down)
+            }
+            None => {
+                if !matches!(self.view, View::Project(_)) {
+                    self.set_status("Order is set within a project; open one", true);
+                    return None;
+                }
+                let at = self
+                    .rows
+                    .iter()
+                    .position(|r| matches!(r, Row::Task { id, .. } if *id == task.id))?;
+                let section = self.rows[..at].iter().rev().find_map(|r| match r {
+                    Row::Section { key, .. } => Some(*key),
+                    _ => None,
+                });
+                if matches!(section, Some(SectionKey::Overdue | SectionKey::Upcoming)) {
+                    self.set_status("Overdue and Upcoming are sorted by due date", true);
+                    return None;
+                }
+                // The top-level tasks of the section, in order.
+                let mut siblings = Vec::new();
+                let mut mine = 0;
+                for (i, row) in self.rows.iter().enumerate() {
+                    match row {
+                        Row::Section { .. } if i < at => siblings.clear(),
+                        Row::Section { .. } => break,
+                        Row::Task { id, depth: 0 } => {
+                            if i == at {
+                                mine = siblings.len();
+                            }
+                            siblings.push(*id);
+                        }
+                        Row::Task { .. } => {}
+                    }
+                }
+                neighbour_in(&siblings, mine, down)
+            }
+        };
+        let neighbour = neighbour?;
+        Some(Command::Reorder(
+            task.id,
+            if down {
+                Anchor::After(neighbour)
+            } else {
+                Anchor::Before(neighbour)
+            },
+        ))
+    }
+
+    /// Shows a task just moved: the highlighted subtask when the open task has the keys,
+    /// otherwise its row.
+    pub fn select_moved(&mut self, id: Uuid) {
+        let parent = self.task(id).and_then(|t| t.parent_id);
+        if self.focus == Focus::Detail
+            && parent.is_some()
+            && parent == self.detail.as_ref().map(|d| d.task)
+        {
+            self.highlight_subtask(Some(id));
+        } else {
+            self.select_task(id);
+            self.sync_detail();
+        }
+    }
+
     fn list_key(
         &mut self,
         action: Action,
@@ -1652,6 +1736,11 @@ impl App {
                     return Some(Command::Delete(task.id));
                 }
             }
+            Action::ReorderDown | Action::ReorderUp => {
+                if let Some(task) = task {
+                    return self.reorder_key(&task, action == Action::ReorderDown);
+                }
+            }
             Action::Undo => {
                 if self.undo.is_empty() {
                     self.set_status("Nothing to undo", false);
@@ -1689,6 +1778,16 @@ impl App {
         }
         None
     }
+}
+
+/// The item next to `at` in the direction, or none at the edge.
+fn neighbour_in(items: &[Uuid], at: usize, down: bool) -> Option<Uuid> {
+    let next = if down {
+        at.checked_add(1)?
+    } else {
+        at.checked_sub(1)?
+    };
+    items.get(next).copied()
 }
 
 /// Lowercase without accents, for forgiving search.

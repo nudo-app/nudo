@@ -6,8 +6,8 @@ use std::cell::Cell;
 use std::time::Duration;
 
 use nudo_core::api::{
-    ErrorBody, Health, LinkPathRequest, MoveProjectRequest, ProjectPathsQuery, ResolveRequest,
-    SearchQuery,
+    ErrorBody, Health, LinkPathRequest, MoveProjectRequest, ProjectPathsQuery, ReorderRequest,
+    ResolveRequest, SearchQuery,
 };
 use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::model::{
@@ -150,6 +150,11 @@ impl Client {
 
     pub fn uncomplete(&self, id: Uuid) -> Result<Task> {
         self.post_empty(&format!("/tasks/{id}/uncomplete"))
+    }
+
+    /// Places a task right after or before one of its siblings.
+    pub fn reorder(&self, id: Uuid, request: &ReorderRequest) -> Result<Task> {
+        self.post(&format!("/tasks/{id}/reorder"), request)
     }
 
     /// Brings back a deleted task and the subtasks deleted with it.
@@ -337,7 +342,7 @@ pub(crate) mod tests {
 
     use chrono::{Days, Utc};
     use nudo_core::Store;
-    use nudo_core::api::{MoveProjectRequest, ResolveRequest};
+    use nudo_core::api::{MoveProjectRequest, ReorderRequest, ResolveRequest};
     use nudo_core::model::{
         Completion, DueFilter, NewTask, ProjectKind, StatusFilter, TaskFilter, TaskPatch,
     };
@@ -581,6 +586,22 @@ pub(crate) mod tests {
         );
         assert!(client.complete(task.id, None).unwrap().is_completed());
         assert!(!client.uncomplete(task.id).unwrap().is_completed());
+        let other = client
+            .add_task(&NewTask {
+                project_id: project.id,
+                title: "another".into(),
+                ..Default::default()
+            })
+            .unwrap();
+        client
+            .reorder(other.id, &ReorderRequest::before(task.id))
+            .unwrap();
+        assert!(
+            client
+                .reorder(other.id, &ReorderRequest::default())
+                .is_err()
+        );
+        client.delete_task(other.id).unwrap();
         client.backup_status().unwrap();
         client.delete_task(task.id).unwrap();
         assert_eq!(client.restore_task(task.id).unwrap().id, task.id);

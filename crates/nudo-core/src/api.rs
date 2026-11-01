@@ -55,6 +55,52 @@ pub struct MoveProjectRequest {
     pub to: PathBuf,
 }
 
+/// Where to put a task relative to one of its siblings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Anchor {
+    After(Uuid),
+    Before(Uuid),
+}
+
+/// Body of `POST /tasks/{task}/reorder`: the sibling to sit next to. Exactly one of the two
+/// must be set.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReorderRequest {
+    /// Place the task right after this sibling.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<Uuid>,
+    /// Place the task right before this sibling.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<Uuid>,
+}
+
+impl ReorderRequest {
+    pub fn after(id: Uuid) -> Self {
+        Self {
+            after: Some(id),
+            before: None,
+        }
+    }
+
+    pub fn before(id: Uuid) -> Self {
+        Self {
+            after: None,
+            before: Some(id),
+        }
+    }
+
+    /// The placement asked for, or an error unless exactly one neighbour is set.
+    pub fn anchor(&self) -> crate::Result<Anchor> {
+        match (self.after, self.before) {
+            (Some(id), None) => Ok(Anchor::After(id)),
+            (None, Some(id)) => Ok(Anchor::Before(id)),
+            _ => Err(crate::Error::Invalid(
+                "give exactly one of 'after' and 'before'".into(),
+            )),
+        }
+    }
+}
+
 /// Query of `GET /projects/paths`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProjectPathsQuery {

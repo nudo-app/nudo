@@ -16,6 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use chrono::Local;
+use nudo_core::api::{Anchor, ReorderRequest};
 use nudo_core::model::{NewTask, StatusFilter, Task, TaskCount, TaskFilter, TaskPatch};
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::cursor::MoveTo;
@@ -328,6 +329,7 @@ fn apply(
     edit_notes: impl FnOnce(&Client, &App, Uuid) -> Result<Option<String>>,
 ) {
     let mut select = None;
+    let mut select_moved = None;
     // What `u` will revert, kept only if the command worked.
     let mut undo = None;
     let result = match command {
@@ -411,6 +413,16 @@ fn apply(
             undo = Some(Undo::Deleted { id });
             Some(undoable("Deleted".to_string()))
         }),
+        Command::Reorder(id, anchor) => {
+            let request = match anchor {
+                Anchor::After(id) => ReorderRequest::after(id),
+                Anchor::Before(id) => ReorderRequest::before(id),
+            };
+            client.reorder(id, &request).map(|_| {
+                select_moved = Some(id);
+                None
+            })
+        }
         Command::Undo => match app.undo.pop() {
             None => Ok(Some("Nothing to undo".to_string())),
             Some(entry) => entry.revert(client).map(|task| {
@@ -441,6 +453,9 @@ fn apply(
                 Ok(()) => {
                     if let Some(id) = select {
                         app.select_added(id);
+                    }
+                    if let Some(id) = select_moved {
+                        app.select_moved(id);
                     }
                 }
                 Err(e) => app.set_status(e.to_string(), true),

@@ -1,6 +1,7 @@
 //! Store behavior on an in-memory database.
 
 use chrono::{Days, NaiveDate, TimeDelta, Utc};
+use nudo_core::api::Anchor;
 use nudo_core::model::{
     DueFilter, MAX_TITLE_CHARS, MIN_ID_FRAGMENT_LEN, NewTask, Project, ProjectKind, StatusFilter,
     TaskFilter, TaskPatch, short_id,
@@ -1824,6 +1825,177 @@ fn deleting_an_unknown_project_is_not_found() {
     let (mut store, _) = store_with_project();
     assert!(matches!(
         store.delete_project(uuid::Uuid::now_v7()),
+        Err(Error::NotFound(_))
+    ));
+}
+
+fn open_titles(store: &Store) -> Vec<String> {
+    store
+        .list_tasks(&TaskFilter::default())
+        .unwrap()
+        .into_iter()
+        .map(|t| t.title)
+        .collect()
+}
+
+#[test]
+fn reorder_places_a_task_between_two_others_and_at_each_end() {
+    let (mut store, project) = store_with_project();
+    let a = add(&mut store, &project, "a", None);
+    let b = add(&mut store, &project, "b", None);
+    let c = add(&mut store, &project, "c", None);
+
+    let moved = store.reorder_task(c, Anchor::Before(b)).unwrap();
+    assert!(moved.position > store.task(a).unwrap().position);
+    assert!(moved.position < store.task(b).unwrap().position);
+    assert_eq!(open_titles(&store), ["a", "c", "b"]);
+
+    store.reorder_task(b, Anchor::Before(a)).unwrap();
+    assert_eq!(open_titles(&store), ["b", "a", "c"]);
+    store.reorder_task(b, Anchor::After(c)).unwrap();
+    assert_eq!(open_titles(&store), ["a", "c", "b"]);
+    store.reorder_task(a, Anchor::After(b)).unwrap();
+    assert_eq!(open_titles(&store), ["c", "b", "a"]);
+    // Next to the neighbour it already sits beside changes nothing visible.
+    store.reorder_task(b, Anchor::After(c)).unwrap();
+    assert_eq!(open_titles(&store), ["c", "b", "a"]);
+}
+
+#[test]
+fn reorder_goes_directly_next_to_the_neighbour_past_hidden_siblings() {
+    let (mut store, project) = store_with_project();
+    let a = add(&mut store, &project, "a", None);
+    let done = add(&mut store, &project, "done", None);
+    let c = add(&mut store, &project, "c", None);
+    store.complete_task(done).unwrap();
+
+    store.reorder_task(c, Anchor::After(a)).unwrap();
+    assert!(store.task(c).unwrap().position < store.task(done).unwrap().position);
+    assert_eq!(open_titles(&store), ["a", "c"]);
+}
+
+#[test]
+fn reorder_leaves_subtasks_alone() {
+    let (mut store, project) = store_with_project();
+    let a = add(&mut store, &project, "a", None);
+    let b = add(&mut store, &project, "b", None);
+    let sub = |store: &mut Store, parent, title: &str| {
+        store
+            .add_task(NewTask {
+                project_id: project.id,
+                parent_id: Some(parent),
+                title: title.into(),
+                ..Default::default()
+            })
+            .unwrap()
+            .id
+    };
+    let a1 = sub(&mut store, a, "a1");
+    let a2 = sub(&mut store, a, "a2");
+    let before = (store.task(a1).unwrap(), store.task(a2).unwrap());
+
+    let children = |store: &Store| -> Vec<String> {
+        store
+            .list_tasks(&TaskFilter::default())
+            .unwrap()
+            .into_iter()
+            .filter(|t| t.parent_id == Some(a))
+            .map(|t| t.title)
+            .collect()
+    };
+    let top = |store: &Store| -> Vec<String> {
+        store
+            .list_tasks(&TaskFilter::default())
+            .unwrap()
+            .into_iter()
+            .filter(|t| t.parent_id.is_none())
+            .map(|t| t.title)
+            .collect()
+    };
+    store.reorder_task(a, Anchor::After(b)).unwrap();
+    assert_eq!(top(&store), ["b", "a"]);
+    assert_eq!(children(&store), ["a1", "a2"]);
+    assert_eq!(store.task(a1).unwrap().position, before.0.position);
+    assert_eq!(store.task(a2).unwrap().position, before.1.position);
+    assert_eq!(store.task(a1).unwrap().updated_at, before.0.updated_at);
+
+    // Subtasks reorder among themselves.
+    store.reorder_task(a2, Anchor::Before(a1)).unwrap();
+    assert_eq!(top(&store), ["b", "a"]);
+    assert_eq!(children(&store), ["a2", "a1"]);
+}
+
+#[test]
+fn reorder_renumbers_the_siblings_when_the_gap_runs_out() {
+    let (mut store, project) = store_with_project();
+    let first = add(&mut store, &project, "first", None);
+    let last = add(&mut store, &project, "last", None);
+    let mut expected = vec!["first".to_string(), "last".to_string()];
+    // Each new task goes right after `first`, halving the gap to `last` every time.
+    for n in 0..60 {
+        let title = format!("t{n}");
+        let id = add(&mut store, &project, &title, None);
+        store.reorder_task(id, Anchor::After(first)).unwrap();
+        expected.insert(1, title);
+        assert_eq!(open_titles(&store), expected, "after {n} moves");
+    }
+    let tasks = store.list_tasks(&TaskFilter::default()).unwrap();
+    assert!(tasks.windows(2).all(|w| w[1].position > w[0].position));
+    assert!(store.task(last).unwrap().position < 100.0);
+}
+
+#[test]
+fn reorder_only_touches_the_updated_at_of_the_moved_task() {
+    let (mut store, project) = store_with_project();
+    let a = add(&mut store, &project, "a", None);
+    let b = add(&mut store, &project, "b", None);
+    let before = store.task(a).unwrap().updated_at;
+    let moved = store.reorder_task(b, Anchor::Before(a)).unwrap();
+    assert!(moved.updated_at > before);
+    assert_eq!(store.task(a).unwrap().updated_at, before);
+}
+
+#[test]
+fn reorder_rejects_what_is_not_a_sibling() {
+    let (mut store, project) = store_with_project();
+    let other = store
+        .resolve_project(&git_identity("forgejo/xleon/bar", "/src/bar"), MACHINE)
+        .unwrap();
+    let a = add(&mut store, &project, "a", None);
+    let b = add(&mut store, &project, "b", None);
+    let elsewhere = add(&mut store, &other, "elsewhere", None);
+    let child = store
+        .add_task(NewTask {
+            project_id: project.id,
+            parent_id: Some(a),
+            title: "child".into(),
+            ..Default::default()
+        })
+        .unwrap()
+        .id;
+    let gone = add(&mut store, &project, "gone", None);
+    store.delete_task(gone).unwrap();
+
+    for anchor in [
+        Anchor::After(elsewhere),
+        Anchor::Before(child),
+        Anchor::After(a),
+    ] {
+        assert!(matches!(
+            store.reorder_task(a, anchor),
+            Err(Error::Invalid(_))
+        ));
+    }
+    assert!(matches!(
+        store.reorder_task(child, Anchor::After(b)),
+        Err(Error::Invalid(_))
+    ));
+    assert!(matches!(
+        store.reorder_task(a, Anchor::After(gone)),
+        Err(Error::NotFound(_))
+    ));
+    assert!(matches!(
+        store.reorder_task(gone, Anchor::After(a)),
         Err(Error::NotFound(_))
     ));
 }

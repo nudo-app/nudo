@@ -47,7 +47,7 @@ tasks(id, project_id, parent_id NULL, title, notes_md, due_date NULL,
       completed_at NULL, position, created_at, updated_at, deleted_at)
 ```
 - `parent_id`: subtareas (un nivel, como Superlist; el esquema admite más).
-- `position`: orden manual por arrastre (fractional indexing para no renumerar).
+- `position`: orden manual (fractional indexing para no renumerar). `POST /tasks/{id}/reorder` recibe el vecino (`after` o `before`, hermano del mismo proyecto y padre) y el servidor calcula la posición: punto medio entre los dos vecinos, o una más allá del extremo. Si el hueco se agota (`f64`), renumera los hermanos en la misma transacción. En la TUI, `J`/`K` mueven un sitio, solo donde el orden sale de `position`: vista de proyecto, fuera de Overdue y Upcoming (que van por fecha); las subtareas, en cualquier vista.
 - FTS5 sobre `title` y `notes_md` para la búsqueda.
 
 ## 5. Arquitectura (Rust de punta a punta)

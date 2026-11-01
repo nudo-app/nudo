@@ -219,6 +219,7 @@ mod keys;
 mod layout;
 mod moving;
 mod ordering;
+mod reordering;
 mod server;
 mod tick;
 mod undo;

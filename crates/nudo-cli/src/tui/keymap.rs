@@ -42,6 +42,9 @@ pub enum Action {
     /// Asks which project to move the task to.
     Move,
     Delete,
+    /// Moves the task one place down or up among its siblings.
+    ReorderDown,
+    ReorderUp,
     /// Takes back the last change made in this session.
     Undo,
     CycleDone,
@@ -151,6 +154,10 @@ pub const BINDINGS: &[Binding] = &[
         .help("del bksp", "delete (sidebar: project)")
         .hint("del", "delete")
         .on_subtask(),
+    bind(&[Char('J')], ReorderDown)
+        .help("J K", "move task down / up")
+        .on_subtask(),
+    bind(&[Char('K')], ReorderUp).on_subtask(),
     bind(&[Char('u')], Undo).help("u", "undo last change"),
     bind(&[Char('c')], CycleDone)
         .help("c", "done: all, none, today…")
@@ -243,6 +250,8 @@ mod tests {
             EditNotesExternal,
             Move,
             Delete,
+            ReorderDown,
+            ReorderUp,
             Undo,
             CycleDone,
             Search,
@@ -255,8 +264,8 @@ mod tests {
                 Quit | Back | MoveDown | MoveUp | PageDown | PageUp | Top | Bottom | FocusLeft
                 | FocusRight | NextView | PrevView | ViewToday | ViewUpcoming | ViewAll
                 | ViewInbox | ViewHome | ToggleDone | Add | EditTitle | EditDue | EditNotes
-                | EditNotesExternal | Move | Delete | Undo | CycleDone | Search | Reload
-                | ToggleSidebar | Help => {}
+                | EditNotesExternal | Move | Delete | ReorderDown | ReorderUp | Undo
+                | CycleDone | Search | Reload | ToggleSidebar | Help => {}
             }
         }
         all
@@ -300,6 +309,8 @@ mod tests {
                 Char('n'),
                 Char('N'),
                 Char('m'),
+                Char('J'),
+                Char('K'),
                 KeyCode::Delete,
                 Backspace,
             ])
