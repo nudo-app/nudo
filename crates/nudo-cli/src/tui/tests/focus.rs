@@ -351,6 +351,223 @@ fn the_footer_follows_the_focus() {
     assert!(!line.contains("del delete"), "{line}");
 }
 
+fn hints(app: &App) -> Vec<String> {
+    ui::footer_hints(&app.hint_context())
+        .into_iter()
+        .map(|(key, what)| format!("{key} {what}"))
+        .collect()
+}
+
+const TASK_HINTS: [&str; 11] = [
+    "a add",
+    "space done",
+    "d due",
+    "e edit",
+    "n notes",
+    "del delete",
+    "→ open",
+    "tab view",
+    "s search",
+    "c completed",
+    "q quit",
+];
+const GLOBAL_HINTS: [&str; 5] = ["a add", "tab view", "s search", "c completed", "q quit"];
+
+/// A copy of `all` with one label replaced.
+fn replacing(all: &[&str], old: &str, new: &str) -> Vec<String> {
+    all.iter()
+        .map(|h| if *h == old { new } else { *h }.to_string())
+        .collect()
+}
+
+/// `first`, then `rest`.
+fn after(first: &[&str], rest: &[&str]) -> Vec<String> {
+    first.iter().chain(rest).map(ToString::to_string).collect()
+}
+
+#[test]
+fn the_sidebar_offers_the_way_back_and_the_global_keys() {
+    let mut f = fixture();
+    press(&mut f, KeyCode::Left);
+    assert_eq!(hints(&f.app), after(&["→ tasks"], &GLOBAL_HINTS));
+}
+
+#[test]
+fn a_selected_task_offers_the_task_keys() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    assert_eq!(hints(&f.app), TASK_HINTS);
+}
+
+#[test]
+fn a_completed_task_offers_undone() {
+    let mut f = fixture_with_recent_work();
+    let done = f
+        .app
+        .tasks
+        .iter()
+        .find(|t| t.title == "done here yesterday")
+        .unwrap()
+        .id;
+    select(&mut f.app, done);
+    assert_eq!(
+        hints(&f.app),
+        replacing(&TASK_HINTS, "space done", "space undone")
+    );
+}
+
+#[test]
+fn a_section_header_offers_folding_it() {
+    let mut f = fixture();
+    f.app.selected = 0;
+    assert_eq!(
+        hints(&f.app),
+        [
+            "a add",
+            "space fold",
+            "tab view",
+            "s search",
+            "c completed",
+            "q quit"
+        ]
+    );
+    press(&mut f, KeyCode::Char(' '));
+    assert!(hints(&f.app).contains(&"space unfold".to_string()));
+}
+
+#[test]
+fn an_empty_list_offers_only_the_global_keys() {
+    let mut f = fixture();
+    press(&mut f, KeyCode::Char('4'));
+    assert!(f.app.rows().is_empty());
+    assert_eq!(hints(&f.app), GLOBAL_HINTS);
+}
+
+#[test]
+fn a_list_of_hidden_completed_tasks_offers_no_task_key() {
+    let mut f = fixture();
+    let mut only = task("finished", f.nudo, None, None);
+    only.completed_at = Some(local_noon(TODAY));
+    f.app.done = Done::Hidden;
+    set_tasks(&mut f.app, vec![only]);
+
+    let line = render(&f.app, 140, 10).lines().last().unwrap().to_string();
+
+    for hint in [
+        "space",
+        "d due",
+        "e edit",
+        "n notes",
+        "del delete",
+        "→ open",
+    ] {
+        assert!(!line.contains(hint), "{hint}: {line}");
+    }
+    assert!(
+        line.contains("a add") && line.contains("c completed"),
+        "{line}"
+    );
+}
+
+#[test]
+fn an_active_search_offers_clearing_it_until_it_is_cleared() {
+    let mut f = fixture();
+    press(&mut f, KeyCode::Char('s'));
+    type_text(&mut f.app, "late");
+    press(&mut f, KeyCode::Enter);
+    assert_eq!(hints(&f.app), after(&["esc clear"], &TASK_HINTS));
+
+    press(&mut f, KeyCode::Esc);
+    assert_eq!(hints(&f.app), TASK_HINTS);
+}
+
+#[test]
+fn a_search_with_no_matches_still_shows_the_way_out() {
+    let mut f = fixture();
+    press(&mut f, KeyCode::Char('s'));
+    type_text(&mut f.app, "zzz");
+    press(&mut f, KeyCode::Enter);
+    assert!(f.app.rows().is_empty());
+    assert_eq!(hints(&f.app), after(&["esc clear"], &GLOBAL_HINTS));
+}
+
+#[test]
+fn a_task_open_beside_the_list_offers_closing_it() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    press(&mut f, KeyCode::Right);
+    press(&mut f, KeyCode::Left);
+    assert_eq!(f.app.focus, Focus::List);
+    assert_eq!(hints(&f.app), after(&["esc close"], &TASK_HINTS));
+
+    // Esc closes the task first, so a search underneath does not change the label.
+    f.app.filter = "due".into();
+    assert_eq!(hints(&f.app)[0], "esc close");
+}
+
+#[test]
+fn a_section_header_with_a_task_open_still_goes_to_it() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    press(&mut f, KeyCode::Right);
+    press(&mut f, KeyCode::Left);
+    f.app.selected = 0;
+    let hints = hints(&f.app);
+    assert_eq!(hints[0], "esc close");
+    assert!(hints.contains(&"→ open".to_string()), "{hints:?}");
+    assert!(!hints.contains(&"d due".to_string()), "{hints:?}");
+
+    assert_eq!(f.app.handle_key(key(KeyCode::Right)), None);
+    assert_eq!(f.app.focus, Focus::Detail);
+}
+
+#[test]
+fn the_open_task_offers_its_keys_and_the_way_back() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    press(&mut f, KeyCode::Right);
+    let mut expected = vec!["esc close".to_string(), "← tasks".to_string()];
+    expected.extend(
+        TASK_HINTS
+            .iter()
+            .filter(|h| **h != "→ open")
+            .map(ToString::to_string),
+    );
+    assert_eq!(hints(&f.app), expected);
+}
+
+#[test]
+fn the_open_task_offers_undone_for_the_completed_subtask_highlighted() {
+    let mut f = fixture();
+    let mut tasks = f.app.tasks.clone();
+    let child = tasks.iter_mut().find(|t| t.id == f.child).unwrap();
+    child.completed_at = Some(local_noon(TODAY));
+    set_tasks(&mut f.app, tasks);
+    select(&mut f.app, f.today);
+    press(&mut f, KeyCode::Right);
+    assert!(hints(&f.app).contains(&"space done".to_string()));
+
+    press(&mut f, KeyCode::Down);
+    assert!(hints(&f.app).contains(&"space undone".to_string()));
+}
+
+#[test]
+fn a_subtask_open_offers_going_back_to_its_parent() {
+    let mut f = fixture();
+    select(&mut f.app, f.child);
+    press(&mut f, KeyCode::Right);
+    assert_eq!(hints(&f.app)[1], "← parent");
+}
+
+#[test]
+fn the_task_keys_come_back_when_a_task_is_selected() {
+    let mut f = fixture();
+    f.app.selected = 0;
+    assert!(!hints(&f.app).contains(&"del delete".to_string()));
+    press(&mut f, KeyCode::Down);
+    assert_eq!(hints(&f.app), TASK_HINTS);
+}
+
 /// The color of the frame's top-left corner at column `x`, below the header.
 fn frame_color(app: &App, x: u16) -> ratatui::style::Color {
     let mut terminal = Terminal::new(TestBackend::new(120, 20)).unwrap();

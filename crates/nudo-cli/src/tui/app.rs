@@ -376,6 +376,26 @@ pub enum Focus {
     Detail,
 }
 
+/// What `space` and the other keys for a task act on right now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Target {
+    Nothing,
+    Section { collapsed: bool },
+    Task { completed: bool },
+}
+
+/// What the footer hints depend on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HintContext {
+    pub focus: Focus,
+    pub target: Target,
+    /// A search is narrowing the list.
+    pub filtered: bool,
+    pub task_open: bool,
+    /// The open task is a subtask whose parent the view lists.
+    pub to_parent: bool,
+}
+
 /// The open task. It outlives the focus: moving to the list leaves it on screen.
 pub struct Detail {
     task: Uuid,
@@ -673,6 +693,32 @@ impl App {
             .iter()
             .any(|r| matches!(r, Row::Task { id, .. } if *id == parent))
             .then_some(parent)
+    }
+
+    /// The state of the keys, for the footer to offer only those that do something.
+    pub fn hint_context(&self) -> HintContext {
+        let task = |t: &Task| Target::Task {
+            completed: t.is_completed(),
+        };
+        let target = if self.focus == Focus::Detail {
+            self.detail_subtask()
+                .or(self.open_task())
+                .map_or(Target::Nothing, task)
+        } else {
+            match self.rows.get(self.selected) {
+                Some(Row::Section { collapsed, .. }) => Target::Section {
+                    collapsed: *collapsed,
+                },
+                _ => self.selected_task().map_or(Target::Nothing, task),
+            }
+        };
+        HintContext {
+            focus: self.focus,
+            target,
+            filtered: !self.filter.is_empty(),
+            task_open: self.detail_open(),
+            to_parent: self.parent_in_view().is_some(),
+        }
     }
 
     /// Opens the selected task from its top, with no subtask highlighted.

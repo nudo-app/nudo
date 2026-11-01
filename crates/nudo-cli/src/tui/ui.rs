@@ -15,7 +15,9 @@ use ratatui::widgets::{
 use unicode_width::UnicodeWidthStr;
 use uuid::Uuid;
 
-use super::app::{App, Done, Focus, Input, Live, Mode, Row, SectionKey, Status, View};
+use super::app::{
+    App, Done, Focus, HintContext, Input, Live, Mode, Row, SectionKey, Status, Target, View,
+};
 use super::keymap::{self, Action};
 use super::markdown;
 use super::text::{input_rows, truncate, wrap, wrap_spans};
@@ -939,7 +941,7 @@ fn footer(app: &App, width: u16, max_rows: usize) -> Footer {
                 let color = if *error { Color::Red } else { Color::Green };
                 status_lines(text, text_width, max_rows, color)
             }
-            None => vec![hints(width, app.focus, app.parent_in_view().is_some())],
+            None => vec![hints(width, &app.hint_context())],
         }),
     }
 }
@@ -1061,13 +1063,31 @@ fn input_scroll(previous: usize, cursor_row: usize, total: usize, visible: usize
         .max((cursor_row + 1).saturating_sub(visible))
 }
 
-/// Key hints that fit the footer, with `? help` always on the right: the help lists
-/// every key, so it is the one hint that must not be dropped.
-fn hints(width: u16, focus: Focus, to_parent: bool) -> Line<'static> {
+/// Keys and labels of the footer, left to right: a key is offered only if pressing it
+/// does something now, and its label says what. The help popup stays the full reference.
+pub fn footer_hints(context: &HintContext) -> Vec<(&'static str, &'static str)> {
+    let &HintContext {
+        focus,
+        target,
+        filtered,
+        task_open,
+        to_parent,
+    } = context;
     let mut actions = keymap::HINTS.to_vec();
     // First, so a narrow footer still says how to get back to the list.
     match focus {
-        Focus::List => {}
+        Focus::List => {
+            let on_task = matches!(target, Target::Task { .. });
+            let on_section = matches!(target, Target::Section { .. });
+            actions.retain(|a| match a {
+                Action::ToggleDone => on_task || on_section,
+                Action::FocusRight => on_task || task_open,
+                _ => on_task || !a.on_subtask(),
+            });
+            if task_open || filtered {
+                actions.insert(0, Action::Back);
+            }
+        }
         Focus::Detail => {
             actions.retain(|a| *a != Action::FocusRight);
             actions.splice(0..0, [Action::Back, Action::FocusLeft]);
@@ -1077,14 +1097,27 @@ fn hints(width: u16, focus: Focus, to_parent: bool) -> Line<'static> {
             actions.insert(0, Action::FocusRight);
         }
     }
-    let all = actions.into_iter().filter_map(|action| {
-        let (key, what) = action.hint()?;
-        Some(match action {
-            Action::FocusRight if focus == Focus::Sidebar => (key, "tasks"),
-            Action::FocusLeft if to_parent => (key, "parent"),
-            _ => (key, what),
+    let label = |action: Action, what| match (action, target) {
+        (Action::FocusRight, _) if focus == Focus::Sidebar => "tasks",
+        (Action::FocusLeft, _) if to_parent => "parent",
+        (Action::Back, _) if focus == Focus::List && !task_open => "clear",
+        (Action::ToggleDone, Target::Task { completed: true }) => "undone",
+        (Action::ToggleDone, Target::Section { collapsed: false }) => "fold",
+        (Action::ToggleDone, Target::Section { collapsed: true }) => "unfold",
+        _ => what,
+    };
+    actions
+        .into_iter()
+        .filter_map(|action| {
+            let (key, what) = action.hint()?;
+            Some((key, label(action, what)))
         })
-    });
+        .collect()
+}
+
+/// Key hints that fit the footer, with `? help` always on the right: the help lists
+/// every key, so it is the one hint that must not be dropped.
+fn hints(width: u16, context: &HintContext) -> Line<'static> {
     let hint = |key: &'static str, what: &'static str| {
         [
             Span::styled(format!(" {key}"), Style::new().fg(ACCENT)),
@@ -1098,7 +1131,7 @@ fn hints(width: u16, focus: Focus, to_parent: bool) -> Line<'static> {
 
     let mut spans = Vec::new();
     let mut used = 0;
-    for (key, what) in all {
+    for (key, what) in footer_hints(context) {
         let len = key.width() + what.width() + 3;
         if used + len > room {
             break;
