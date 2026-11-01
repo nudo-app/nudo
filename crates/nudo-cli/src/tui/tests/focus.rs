@@ -148,6 +148,8 @@ fn keys_for_a_task_do_nothing_in_the_sidebar() {
         KeyCode::Char(' '),
         KeyCode::Char('e'),
         KeyCode::Char('d'),
+        KeyCode::Char('t'),
+        KeyCode::Char('+'),
         KeyCode::Char('n'),
         KeyCode::Char('N'),
     ] {

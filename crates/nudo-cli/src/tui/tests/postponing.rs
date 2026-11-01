@@ -1,0 +1,118 @@
+use super::*;
+
+fn set_due(app: &mut App, id: Uuid, due: Option<&str>) {
+    let mut tasks = app.tasks.clone();
+    tasks.iter_mut().find(|t| t.id == id).unwrap().due_date = due.map(day);
+    set_tasks(app, tasks);
+}
+
+fn press(f: &mut Fixture, c: char) -> Option<Command> {
+    f.app.handle_key(key(KeyCode::Char(c)))
+}
+
+fn someday(f: &Fixture) -> Uuid {
+    f.app
+        .tasks
+        .iter()
+        .find(|t| t.title == "someday")
+        .unwrap()
+        .id
+}
+
+#[test]
+fn t_sets_the_due_date_to_today() {
+    let mut f = fixture();
+    for id in [f.later, f.late, someday(&f)] {
+        select(&mut f.app, id);
+        assert_eq!(
+            press(&mut f, 't'),
+            Some(Command::SetDueDate(id, day(TODAY)))
+        );
+    }
+    // Already due today: nothing to change.
+    select(&mut f.app, f.today);
+    assert_eq!(press(&mut f, 't'), None);
+}
+
+#[test]
+fn plus_postpones_from_the_later_of_the_due_date_and_today() {
+    let mut f = fixture();
+    for (id, expected) in [
+        (f.later, "2026-10-25"),
+        (f.late, "2026-10-20"),
+        (someday(&f), "2026-10-20"),
+        (f.today, "2026-10-20"),
+    ] {
+        select(&mut f.app, id);
+        assert_eq!(
+            press(&mut f, '+'),
+            Some(Command::SetDueDate(id, day(expected)))
+        );
+    }
+}
+
+#[test]
+fn both_keys_act_on_the_highlighted_subtask() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    f.app.handle_key(key(KeyCode::Down));
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
+    assert_eq!(
+        press(&mut f, 't'),
+        Some(Command::SetDueDate(f.child, day(TODAY)))
+    );
+    assert_eq!(
+        press(&mut f, '+'),
+        Some(Command::SetDueDate(f.child, day("2026-10-20")))
+    );
+}
+
+#[test]
+fn both_keys_do_nothing_on_a_section_header() {
+    let mut f = fixture();
+    f.app.selected = 0;
+    assert!(matches!(f.app.rows()[0], Row::Section { .. }));
+    assert_eq!(press(&mut f, 't'), None);
+    assert_eq!(press(&mut f, '+'), None);
+}
+
+#[test]
+fn the_selection_moves_on_when_the_task_leaves_the_view() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('1')));
+    assert_eq!(f.app.view, View::Today);
+    // The only overdue task goes to tomorrow: its section goes with it, and the
+    // selection lands on the next task.
+    select(&mut f.app, f.late);
+    set_due(&mut f.app, f.late, Some("2026-10-20"));
+    assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.today));
+}
+
+#[test]
+fn the_selection_never_rests_on_a_header() {
+    let mut f = fixture();
+    // The last task of the Upcoming section leaves; the header of the next section
+    // takes its place in the list, and the selection moves past it.
+    let mut tasks = f.app.tasks.clone();
+    let mut second = task("next month", f.nudo, Some("2026-11-20"), None);
+    second.position = 2.0;
+    let second_id = second.id;
+    tasks.push(second);
+    set_tasks(&mut f.app, tasks.clone());
+    select(&mut f.app, second_id);
+    tasks.retain(|t| t.id != second_id);
+    set_tasks(&mut f.app, tasks);
+    assert!(f.app.selected_task().is_some());
+    assert!(!matches!(f.app.rows()[f.app.selected], Row::Section { .. }));
+}
+
+#[test]
+fn the_keys_are_in_the_help() {
+    for (key, what) in [("t", "due today"), ("+", "postpone")] {
+        assert!(
+            crate::tui::keymap::help_rows().any(|(k, w)| k == key && w.contains(what)),
+            "{key}"
+        );
+    }
+}

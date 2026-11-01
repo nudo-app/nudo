@@ -35,6 +35,8 @@ pub enum Action {
     Add,
     EditTitle,
     EditDue,
+    DueToday,
+    PostponeDue,
     /// Edits the notes in the TUI, or in the editor when they span several lines.
     EditNotes,
     /// Edits the notes in `$VISUAL`/`$EDITOR`.
@@ -138,6 +140,12 @@ pub const BINDINGS: &[Binding] = &[
     bind(&[Char('d')], EditDue)
         .help("d", "due: today, fri, +3d…")
         .hint("d", "due")
+        .on_subtask(),
+    bind(&[Char('t')], DueToday)
+        .help("t", "due today")
+        .on_subtask(),
+    bind(&[Char('+')], PostponeDue)
+        .help("+", "postpone one day")
         .on_subtask(),
     bind(&[Char('n')], EditNotes)
         .help("n", "quick notes (several lines: $EDITOR)")
@@ -246,6 +254,8 @@ mod tests {
             Add,
             EditTitle,
             EditDue,
+            DueToday,
+            PostponeDue,
             EditNotes,
             EditNotesExternal,
             Move,
@@ -263,9 +273,9 @@ mod tests {
             match action {
                 Quit | Back | MoveDown | MoveUp | PageDown | PageUp | Top | Bottom | FocusLeft
                 | FocusRight | NextView | PrevView | ViewToday | ViewUpcoming | ViewAll
-                | ViewInbox | ViewHome | ToggleDone | Add | EditTitle | EditDue | EditNotes
-                | EditNotesExternal | Move | Delete | ReorderDown | ReorderUp | Undo
-                | CycleDone | Search | Reload | ToggleSidebar | Help => {}
+                | ViewInbox | ViewHome | ToggleDone | Add | EditTitle | EditDue | DueToday
+                | PostponeDue | EditNotes | EditNotesExternal | Move | Delete | ReorderDown
+                | ReorderUp | Undo | CycleDone | Search | Reload | ToggleSidebar | Help => {}
             }
         }
         all
@@ -306,6 +316,8 @@ mod tests {
                 Char(' '),
                 Char('e'),
                 Char('d'),
+                Char('t'),
+                Char('+'),
                 Char('n'),
                 Char('N'),
                 Char('m'),

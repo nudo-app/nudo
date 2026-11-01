@@ -252,6 +252,28 @@ fn changes_record_what_reverts_them() {
     assert_eq!(status(&app), ("Due date cleared, u to undo", false));
     app.undo.clear();
 
+    // The keys `t` and `+` record the same entry, and none when the date stays.
+    run(
+        &s,
+        &mut app,
+        Command::SetDueDate(task.id, day("2026-10-20")),
+    );
+    assert_eq!(
+        app.undo,
+        [Undo::Due {
+            id: task.id,
+            due: None
+        }]
+    );
+    assert_eq!(status(&app), ("Due 2026-10-20, u to undo", false));
+    run(
+        &s,
+        &mut app,
+        Command::SetDueDate(task.id, day("2026-10-20")),
+    );
+    assert_eq!(app.undo.len(), 1);
+    app.undo.clear();
+
     run(&s, &mut app, Command::Move(task.id, s.project.id));
     assert!(
         app.undo.is_empty(),

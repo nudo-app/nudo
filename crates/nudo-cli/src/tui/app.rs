@@ -445,6 +445,8 @@ pub enum Command {
     SetTitle(Uuid, String),
     /// Raw due text as typed; empty clears the date.
     SetDue(Uuid, String),
+    /// A due date picked with a key, no parsing needed.
+    SetDueDate(Uuid, NaiveDate),
     EditNotes(Uuid),
     /// The notes typed in the TUI, saved as they are.
     SetNotes(Uuid, String),
@@ -659,9 +661,26 @@ impl App {
         match (found, selected) {
             (Some(i), _) => self.selected = i,
             (None, None) => self.select_first_task(),
-            (None, Some(_)) => self.selected = self.selected.min(self.rows.len().saturating_sub(1)),
+            (None, Some(_)) => {
+                self.selected = self.selected.min(self.rows.len().saturating_sub(1));
+                self.skip_section_header();
+            }
         }
         self.sync_detail();
+    }
+
+    /// When the selection rests on a section header (the task it was on left and took
+    /// its section along), moves it to the next task, or the previous one if none follows.
+    fn skip_section_header(&mut self) {
+        if !matches!(self.rows.get(self.selected), Some(Row::Section { .. })) {
+            return;
+        }
+        let is_task = |r: &Row| matches!(r, Row::Task { .. });
+        if let Some(i) = self.rows[self.selected..].iter().position(is_task) {
+            self.selected += i;
+        } else if let Some(i) = self.rows[..self.selected].iter().rposition(is_task) {
+            self.selected = i;
+        }
     }
 
     /// Puts the selection on the first task rather than on a section header, so the
@@ -1749,6 +1768,21 @@ impl App {
             }
             // Notes that already span lines were written in an editor, and an inline
             // input would be a poor place to change them.
+            Action::DueToday => {
+                if let Some(task) = task.filter(|t| t.due_date != Some(self.today)) {
+                    return Some(Command::SetDueDate(task.id, self.today));
+                }
+            }
+            Action::PostponeDue => {
+                if let Some(task) = task {
+                    // From the later of the due date and today, so an overdue task
+                    // goes to tomorrow rather than to another past date.
+                    let base = task.due_date.map_or(self.today, |d| d.max(self.today));
+                    if let Some(date) = base.succ_opt() {
+                        return Some(Command::SetDueDate(task.id, date));
+                    }
+                }
+            }
             Action::EditNotes => {
                 if let Some(task) = task {
                     if task.notes_md.contains(['\n', '\r']) {

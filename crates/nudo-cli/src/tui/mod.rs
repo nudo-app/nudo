@@ -371,28 +371,18 @@ fn apply(
             },
         )
         .map(|_| None),
-        Command::SetDue(id, raw) => match parse_due(&raw, app) {
-            Ok(due) => {
-                let before = app.task(id).map(|t| t.due_date);
-                patch(
-                    client,
-                    id,
-                    TaskPatch {
-                        due_date: Some(due),
-                        ..Default::default()
-                    },
-                )
-                .map(|_| {
-                    let before = before.filter(|before| *before != due)?;
-                    undo = Some(Undo::Due { id, due: before });
-                    Some(undoable(match due {
-                        Some(date) => format!("Due {date}"),
-                        None => "Due date cleared".to_string(),
-                    }))
-                })
-            }
-            Err(e) => Err(e),
-        },
+        Command::SetDue(id, raw) => parse_due(&raw, app)
+            .and_then(|due| set_due(client, app, id, due))
+            .map(|change| {
+                let (entry, message) = change?;
+                undo = Some(entry);
+                Some(message)
+            }),
+        Command::SetDueDate(id, date) => set_due(client, app, id, Some(date)).map(|change| {
+            let (entry, message) = change?;
+            undo = Some(entry);
+            Some(message)
+        }),
         Command::EditNotes(id) => edit_notes(client, app, id),
         Command::SetNotes(id, notes) => set_notes(client, app, id, notes),
         Command::Move(id, project) => {
@@ -533,6 +523,32 @@ fn add(
 
 fn patch(client: &Client, id: Uuid, patch: TaskPatch) -> Result<Task> {
     client.edit_task(&id.to_string(), &patch)
+}
+
+/// Sets or clears a due date. Returns what `u` reverts and the status message, or
+/// `None` when the date was already that one.
+fn set_due(
+    client: &Client,
+    app: &App,
+    id: Uuid,
+    due: Option<chrono::NaiveDate>,
+) -> Result<Option<(Undo, String)>> {
+    let before = app.task(id).map(|t| t.due_date);
+    patch(
+        client,
+        id,
+        TaskPatch {
+            due_date: Some(due),
+            ..Default::default()
+        },
+    )?;
+    Ok(before.filter(|before| *before != due).map(|before| {
+        let message = undoable(match due {
+            Some(date) => format!("Due {date}"),
+            None => "Due date cleared".to_string(),
+        });
+        (Undo::Due { id, due: before }, message)
+    }))
 }
 
 /// Empty clears the date.

@@ -244,7 +244,7 @@ fn help_scrolls_when_it_does_not_fit() {
 fn help_and_detail_render() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('?')));
-    assert!(render(&f.app, 100, 24).contains("keys · any key closes"));
+    assert!(render(&f.app, 100, 30).contains("keys · any key closes"));
     f.app.handle_key(key(KeyCode::Down));
     assert_eq!(f.app.mode, Mode::Normal, "any key closes help");
 
