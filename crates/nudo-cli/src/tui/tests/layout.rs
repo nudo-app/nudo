@@ -45,6 +45,31 @@ fn short_sidebar_has_no_blank_line_above_the_views() {
     assert!(lines[2].contains("› Today"), "{screen}");
 }
 
+#[test]
+fn the_logo_shows_as_soon_as_it_fits_with_the_views() {
+    let f = fixture();
+    let views = f.app.views();
+    let view_lines = views.len() + usize::from(views.len() > 3);
+    // Logo rows, one separator and the views, plus the panel borders, header and footer.
+    let fits = (2 + 1 + view_lines + 2 + 2) as u16;
+    let screen = render(&f.app, 100, fits);
+    assert!(screen.contains("└╯"), "{screen}");
+    let lines: Vec<&str> = screen.lines().collect();
+    assert!(lines[3].contains("╵╵"), "{screen}");
+    assert!(
+        sidebar_of(&screen)
+            .lines()
+            .nth(3)
+            .unwrap()
+            .trim_matches(['│', ' '])
+            .is_empty(),
+        "{screen}"
+    );
+    let screen = render(&f.app, 100, fits - 1);
+    assert!(!screen.contains("└╯"), "{screen}");
+    assert!(screen.contains("Today"), "{screen}");
+}
+
 /// The sidebar's columns of a rendered screen, without the header's title.
 fn sidebar_of(screen: &str) -> String {
     let lines = screen.lines().skip(1);

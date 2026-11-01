@@ -215,11 +215,10 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect) {
     let inner = panel(frame, area, app.focus == Focus::Sidebar);
     let width = inner.width as usize;
     let views = app.views();
-    // The logo, a blank line on each side, when the views still fit below it.
+    // The logo and a blank line below it, when the views still fit.
     let mut lines = Vec::new();
     let view_lines = views.len() + usize::from(views.len() > 3);
-    if inner.height as usize >= 1 + LOGO.len() + 1 + view_lines {
-        lines.push(Line::raw(""));
+    if inner.height as usize >= LOGO.len() + 1 + view_lines {
         lines.extend(logo_lines(app));
         lines.push(Line::raw(""));
     }
