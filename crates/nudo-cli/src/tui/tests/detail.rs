@@ -315,14 +315,14 @@ fn narrow_detail_wraps_values_under_themselves() {
     let mut f = fixture();
     select(&mut f.app, f.late);
     f.app.handle_key(key(KeyCode::Right));
-    let screen = render(&f.app, 27, 20);
+    let screen = render_text(&f.app, 27, 20);
     let lines: Vec<&str> = screen.lines().collect();
     let due = lines.iter().position(|l| l.contains(" due")).unwrap();
     assert_eq!(lines[due], " due      Thu 15 Oct 2026", "{screen}");
     assert_eq!(lines[due + 1], "          · 4 days ago", "{screen}");
 
     // Narrower still, values go below their labels.
-    let screen = render(&f.app, 20, 20);
+    let screen = render_text(&f.app, 20, 20);
     let lines: Vec<&str> = screen.lines().collect();
     let due = lines.iter().position(|l| l.contains(" due")).unwrap();
     assert_eq!(lines[due], " due", "{screen}");

@@ -10,7 +10,8 @@ use ratatui::layout::{Constraint, Layout, Margin, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{
-    Block, BorderType, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap,
+    Block, BorderType, Borders, Clear, List, ListItem, ListState, Paragraph, Scrollbar,
+    ScrollbarOrientation, ScrollbarState, Wrap,
 };
 use unicode_width::UnicodeWidthStr;
 
@@ -148,12 +149,12 @@ fn version_spans(app: &App, version_below_logo: bool) -> Vec<Vec<Span<'static>>>
     }
 }
 
-/// Whether the sidebar, `height` rows tall with its frame, has room below the logo for the
-/// version and its separator, which take one row more than the logo's blank line. Otherwise
-/// the version stays in the header: no view gives way to it.
+/// Whether the sidebar, `height` rows tall with its frame, shows the version below the
+/// logo, which it does whenever the logo shows. With its separator it takes one row more
+/// than the logo's blank line, so the last view may need scrolling, and the scrollbar says
+/// so. Otherwise the version stays in the header.
 fn version_fits_below_logo(app: &App, height: u16) -> bool {
-    let inner = (height as usize).saturating_sub(2);
-    logo_fits(inner.saturating_sub(1), app.views().len())
+    logo_fits((height as usize).saturating_sub(2), app.views().len())
         && "  v".len() + nudo_core::VERSION.width() < SIDEBAR_WIDTH as usize - 2
 }
 
@@ -252,6 +253,37 @@ fn panel(frame: &mut Frame, area: Rect, focused: bool) -> Rect {
     inner
 }
 
+/// The part of a scrollbar that shows where the view is; it has no track, so it only adds
+/// a mark to the frame.
+pub(super) const SCROLL_THUMB: &str = "┃";
+
+/// Draws a scrollbar along `content`'s rows in the last column of `panel`: its frame, or
+/// the column every panel without one leaves blank, so nothing moves when it shows. It
+/// shows only if some of the `total` lines don't fit; `top` is the first one in view.
+fn draw_scrollbar(frame: &mut Frame, panel: Rect, content: Rect, total: usize, top: usize) {
+    let rows = content.height as usize;
+    if total <= rows || panel.width == 0 {
+        return;
+    }
+    let track = Rect {
+        x: panel.right() - 1,
+        width: 1,
+        ..content
+    };
+    let last = total - rows;
+    // Positions go from 0 to `content_length - 1`, so the thumb reaches the end at `last`.
+    let mut state = ScrollbarState::new(last + 1)
+        .viewport_content_length(rows)
+        .position(top.min(last));
+    let scrollbar = Scrollbar::new(ScrollbarOrientation::VerticalRight)
+        .begin_symbol(None)
+        .end_symbol(None)
+        .track_symbol(None)
+        .thumb_symbol(SCROLL_THUMB)
+        .thumb_style(Style::new().fg(ACCENT));
+    frame.render_stateful_widget(scrollbar, track, &mut state);
+}
+
 /// Columns a project name keeps in the sidebar before the open count gives way.
 const MIN_NAME: usize = 3;
 
@@ -332,8 +364,10 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect, version_below_logo: bo
             Span::styled(count, DIM),
         ]));
     }
-    let offset = sidebar_scroll(app, current_line, lines.len(), inner.height);
+    let total = lines.len();
+    let offset = sidebar_scroll(app, current_line, total, inner.height);
     frame.render_widget(Paragraph::new(lines).scroll((offset as u16, 0)), inner);
+    draw_scrollbar(frame, area, inner, total, offset);
 }
 
 /// First visible line of the sidebar. The current view comes into sight when it changes
@@ -421,11 +455,11 @@ fn logo_lines(app: &App) -> Vec<Line<'static>> {
         .collect()
 }
 
-fn draw_list(frame: &mut Frame, app: &App, area: Rect, framed: bool) {
+fn draw_list(frame: &mut Frame, app: &App, outer: Rect, framed: bool) {
     let area = if framed {
-        panel(frame, area, app.focus == Focus::List)
+        panel(frame, outer, app.focus == Focus::List)
     } else {
-        area
+        outer
     };
     let rows = app.rows();
     if rows.is_empty() {
@@ -465,8 +499,10 @@ fn draw_list(frame: &mut Frame, app: &App, area: Rect, framed: bool) {
             _ => item,
         });
     }
+    let content_rows: usize = items.iter().map(ListItem::height).sum();
     // Room below the last task: with the scroll padding, reaching the end shows it.
     items.push(ListItem::new(""));
+    let heights: Vec<usize> = items.iter().map(ListItem::height).collect();
     // Never scroll past the end, so a taller window (or a shorter list) shows from the top.
     let offset = app.list_offset.get().min(last_offset(&items, area.height));
     let list = List::new(items)
@@ -477,6 +513,11 @@ fn draw_list(frame: &mut Frame, app: &App, area: Rect, framed: bool) {
         .with_selected(Some(selected));
     frame.render_stateful_widget(list, area, &mut state);
     app.list_offset.set(state.offset());
+    // The room below the last task doesn't count as something to scroll to.
+    if content_rows > area.height as usize {
+        let top = heights[..state.offset().min(heights.len())].iter().sum();
+        draw_scrollbar(frame, outer, area, content_rows + 1, top);
+    }
 }
 
 /// Lowest offset that still fills the area to the bottom.
@@ -913,14 +954,14 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, framed: bool) {
         lines.extend(markdown::render(&task.notes_md, width, &app.theme));
     }
     let paragraph = Paragraph::new(lines).wrap(Wrap { trim: false });
-    let last = paragraph
-        .line_count(inner.width)
-        .saturating_sub(inner.height as usize);
+    let total = paragraph.line_count(inner.width);
+    let last = total.saturating_sub(inner.height as usize);
     let scroll = app.detail_scroll().map_or(0, |cell| {
         cell.set(cell.get().min(last));
         cell.get()
     });
     frame.render_widget(paragraph.scroll((scroll as u16, 0)), inner);
+    draw_scrollbar(frame, area, inner, total, scroll);
 }
 
 /// Width of a field's label column in the task detail.

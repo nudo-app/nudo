@@ -186,6 +186,15 @@ fn render(app: &App, width: u16, height: u16) -> String {
         .join("\n")
 }
 
+/// Like [`render`], without the scrollbars, for tests about what they sit next to.
+fn render_text(app: &App, width: u16, height: u16) -> String {
+    render(app, width, height)
+        .lines()
+        .map(|line| line.replace(ui::SCROLL_THUMB, " ").trim_end().to_string())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// Noon of a day, in the local time zone.
 fn local_noon(date: &str) -> chrono::DateTime<Utc> {
     day(date)

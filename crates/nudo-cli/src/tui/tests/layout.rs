@@ -63,10 +63,7 @@ fn the_logo_shows_as_soon_as_it_fits_with_the_views() {
     assert!(screen.contains("└╯"), "{screen}");
     let lines: Vec<&str> = screen.lines().collect();
     assert!(lines[3].contains("╵╵"), "{screen}");
-    assert!(
-        lines[4].starts_with(&format!("│{}│", " ".repeat(23))),
-        "a blank line below the logo: {screen}"
-    );
+    assert!(lines[4].contains(nudo_core::VERSION), "{screen}");
     let screen = render(&f.app, 100, fits - 1);
     assert!(!screen.contains("└╯"), "{screen}");
     assert!(screen.contains("Today"), "{screen}");
@@ -212,7 +209,7 @@ fn moving_up_keeps_the_scroll_until_the_top_edge() {
 #[test]
 fn sections_are_separated_by_a_blank_line() {
     let f = fixture();
-    let screen = render(&f.app, 40, 14);
+    let screen = render_text(&f.app, 40, 14);
     let lines: Vec<&str> = screen.lines().collect();
     let today = lines.iter().position(|l| l.contains("▾ Today")).unwrap();
     assert_eq!(lines[today - 1], "", "{screen}");
@@ -227,7 +224,7 @@ fn sections_are_separated_by_a_blank_line() {
 fn the_end_of_the_list_leaves_a_blank_line() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::End));
-    let screen = render(&f.app, 40, 6);
+    let screen = render_text(&f.app, 40, 6);
     let lines: Vec<&str> = screen.lines().collect();
     assert!(lines[3].contains("someday"), "{screen}");
     assert_eq!(lines[4], "", "{screen}");
@@ -750,7 +747,7 @@ fn tall(f: &Fixture) -> u16 {
 }
 
 #[test]
-fn the_version_goes_below_the_logo_when_it_fits_with_its_separator() {
+fn the_version_goes_below_the_logo_whenever_the_logo_shows() {
     let mut f = at_path("/srv/code/nudo");
     let height = tall(&f);
     let screen = render(&f.app, 100, height);
@@ -766,17 +763,32 @@ fn the_version_goes_below_the_logo_when_it_fits_with_its_separator() {
     );
     assert!(lines[6].contains("Today"), "{screen}");
 
-    // One row less they don't fit: the logo stays, and the version goes to the header.
+    assert!(
+        thumb_rows(&screen, 24).is_empty(),
+        "everything fits: {screen}"
+    );
+
+    // One row less, they still go there: the last view needs scrolling, and the scrollbar
+    // says so.
     let screen = render(&f.app, 100, height - 1);
     let lines: Vec<&str> = screen.lines().collect();
-    assert!(lines[0].contains(&version), "{screen}");
-    assert_eq!(screen.matches(&version).count(), 1, "{screen}");
-    assert!(lines[3].contains("╰╯"), "{screen}");
+    assert!(!lines[0].contains(&version), "{screen}");
+    assert!(lines[4].starts_with(&format!("│  {version}")), "{screen}");
     assert!(
-        lines[4].starts_with(&format!("│{}│", " ".repeat(23))),
-        "a blank line below the logo: {screen}"
+        lines[5].starts_with(&format!("│{}", "─".repeat(22))),
+        "a separator below it: {screen}"
     );
-    assert!(lines[5].contains("Today"), "{screen}");
+    assert!(lines[6].contains("Today"), "{screen}");
+    assert!(!screen.contains("other"), "{screen}");
+    assert!(!thumb_rows(&screen, 24).is_empty(), "{screen}");
+
+    // Without room for the logo, it stays in the header.
+    let screen = render(&f.app, 100, height - 2);
+    assert!(!screen.contains("╰╯"), "{screen}");
+    assert!(
+        screen.lines().next().unwrap().contains(&version),
+        "{screen}"
+    );
 
     // Without the sidebar, too.
     f.app.sidebar = false;
@@ -792,7 +804,7 @@ fn the_path_takes_the_room_the_version_leaves() {
     let f = at_path(&format!("/srv/{}/nudo", "long/".repeat(30)));
     let width = 60;
     let height = tall(&f);
-    let short = render(&f.app, width, height - 1);
+    let short = render(&f.app, width, height - 2);
     let long = render(&f.app, width, height);
     let room = |screen: &str| screen.lines().next().unwrap().find('…').unwrap();
     assert!(room(&long) > room(&short), "{long}\n{short}");
@@ -814,4 +826,99 @@ fn a_different_server_version_stays_in_the_header() {
         screen.contains(&format!("v{}", nudo_core::VERSION)),
         "{screen}"
     );
+}
+
+/// The rows of column `x` that show a scrollbar's thumb.
+fn thumb_rows(screen: &str, x: usize) -> Vec<usize> {
+    screen
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| {
+            line.chars()
+                .nth(x)
+                .is_some_and(|c| c.to_string() == ui::SCROLL_THUMB)
+        })
+        .map(|(y, _)| y)
+        .collect()
+}
+
+/// The fixture with `count` open tasks and nothing else in the starting project.
+fn with_tasks(count: usize) -> Fixture {
+    let mut f = fixture();
+    let tasks = (0..count)
+        .map(|i| task(&format!("task {i}"), f.nudo, None, None))
+        .collect();
+    set_tasks(&mut f.app, tasks);
+    f
+}
+
+#[test]
+fn the_list_has_a_scrollbar_on_its_frame_that_follows_the_selection() {
+    let mut f = with_tasks(30);
+    let screen = render(&f.app, 100, 12);
+    let rows = thumb_rows(&screen, 99);
+    assert_eq!(rows.first(), Some(&2), "starts at the top: {screen}");
+    assert!(rows.len() < 8, "{screen}");
+
+    f.app.handle_key(key(KeyCode::End));
+    let screen = render(&f.app, 100, 12);
+    assert_eq!(
+        thumb_rows(&screen, 99).last(),
+        Some(&9),
+        "ends at the bottom: {screen}"
+    );
+}
+
+#[test]
+fn a_list_that_fits_has_no_scrollbar() {
+    // Eight rows inside the frame: seven tasks and a header, with no room for the blank
+    // line below them, which is not something to scroll to.
+    let f = with_tasks(7);
+    let screen = render(&f.app, 100, 12);
+    assert!(screen.contains("task 6"), "{screen}");
+    assert!(!screen.contains(ui::SCROLL_THUMB), "{screen}");
+
+    let f = with_tasks(8);
+    assert!(render(&f.app, 100, 12).contains(ui::SCROLL_THUMB));
+}
+
+#[test]
+fn a_panel_without_a_frame_has_its_scrollbar_in_the_blank_column() {
+    let f = with_tasks(30);
+    let screen = render(&f.app, 40, 12);
+    assert!(!screen.contains('╭'), "{screen}");
+    assert!(!thumb_rows(&screen, 39).is_empty(), "{screen}");
+    assert!(screen.contains("task 1"), "{screen}");
+}
+
+#[test]
+fn the_sidebar_has_a_scrollbar_only_when_the_views_do_not_fit() {
+    let f = fixture();
+    let views = f.app.views().len();
+    // The views, their separator, the frame, the header and the footer.
+    let fits = (views + 1 + 2 + 2) as u16;
+    let screen = render(&f.app, 100, fits);
+    assert!(thumb_rows(&screen, 24).is_empty(), "{screen}");
+    let screen = render(&f.app, 100, fits - 1);
+    assert!(!thumb_rows(&screen, 24).is_empty(), "{screen}");
+}
+
+#[test]
+fn the_open_task_has_a_scrollbar_only_when_it_does_not_fit() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    let screen = render(&f.app, 120, 40);
+    assert!(thumb_rows(&screen, 119).is_empty(), "{screen}");
+
+    let mut tasks = f.app.tasks.clone();
+    let notes: Vec<String> = (1..=30).map(|i| format!("line {i}")).collect();
+    tasks.iter_mut().find(|t| t.id == f.today).unwrap().notes_md = notes.join("\n");
+    set_tasks(&mut f.app, tasks);
+    let screen = render(&f.app, 120, 20);
+    assert_eq!(thumb_rows(&screen, 119).first(), Some(&2), "{screen}");
+
+    f.app.handle_key(key(KeyCode::End));
+    let screen = render(&f.app, 120, 20);
+    assert_eq!(thumb_rows(&screen, 119).last(), Some(&17), "{screen}");
 }
