@@ -43,6 +43,7 @@ pub enum Action {
     EditNotesExternal,
     /// Asks which project to move the task to.
     Move,
+    Goto,
     Delete,
     /// Moves the task one place down or up among its siblings.
     ReorderDown,
@@ -157,6 +158,7 @@ pub const BINDINGS: &[Binding] = &[
     bind(&[Char('m')], Move)
         .help("m", "move to another project")
         .on_subtask(),
+    bind(&[Char('g')], Goto).help("g", "go to a project"),
     // The key labelled "delete" on a Mac keyboard sends Backspace.
     bind(&[KeyCode::Delete, Backspace], Delete)
         .help("del bksp", "delete (sidebar: project)")
@@ -259,6 +261,7 @@ mod tests {
             EditNotes,
             EditNotesExternal,
             Move,
+            Goto,
             Delete,
             ReorderDown,
             ReorderUp,
@@ -274,8 +277,9 @@ mod tests {
                 Quit | Back | MoveDown | MoveUp | PageDown | PageUp | Top | Bottom | FocusLeft
                 | FocusRight | NextView | PrevView | ViewToday | ViewUpcoming | ViewAll
                 | ViewInbox | ViewHome | ToggleDone | Add | EditTitle | EditDue | DueToday
-                | PostponeDue | EditNotes | EditNotesExternal | Move | Delete | ReorderDown
-                | ReorderUp | Undo | CycleDone | Search | Reload | ToggleSidebar | Help => {}
+                | PostponeDue | EditNotes | EditNotesExternal | Move | Goto | Delete
+                | ReorderDown | ReorderUp | Undo | CycleDone | Search | Reload | ToggleSidebar
+                | Help => {}
             }
         }
         all

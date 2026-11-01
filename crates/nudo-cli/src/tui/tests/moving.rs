@@ -7,7 +7,8 @@ fn open_move(app: &mut App, id: Uuid) {
 
 fn targets(app: &App) -> Vec<String> {
     match &app.mode {
-        Mode::Move { targets, .. } => targets
+        Mode::Pick(picker) => picker
+            .matches(app)
             .iter()
             .map(|id| app.project_name(*id).to_string())
             .collect(),
@@ -38,22 +39,20 @@ fn enter_moves_the_task_to_the_chosen_project() {
 }
 
 #[test]
-fn j_and_k_choose_the_project_like_the_arrows() {
+fn j_and_k_are_typed_into_the_filter() {
     let mut f = fixture();
     open_move(&mut f.app, f.late);
     f.app.handle_key(key(KeyCode::Char('j')));
-    f.app.handle_key(key(KeyCode::Char('j')));
+    f.app.handle_key(key(KeyCode::Char('k')));
+    assert_eq!(targets(&f.app), Vec::<String>::new());
+    assert_eq!(f.app.handle_key(key(KeyCode::Enter)), None);
+    f.app.handle_key(key(KeyCode::Backspace));
+    f.app.handle_key(key(KeyCode::Backspace));
+    f.app.handle_key(key(KeyCode::Char('t')));
+    assert_eq!(targets(&f.app), ["other"]);
     assert_eq!(
         f.app.handle_key(key(KeyCode::Enter)),
         Some(Command::Move(f.late, f.other))
-    );
-    let inbox = f.app.inbox().unwrap();
-    open_move(&mut f.app, f.late);
-    f.app.handle_key(key(KeyCode::Char('j')));
-    f.app.handle_key(key(KeyCode::Char('k')));
-    assert_eq!(
-        f.app.handle_key(key(KeyCode::Enter)),
-        Some(Command::Move(f.late, inbox))
     );
 }
 
@@ -63,7 +62,7 @@ fn the_arrows_stop_at_both_ends_of_the_projects() {
     let inbox = f.app.inbox().unwrap();
     open_move(&mut f.app, f.late);
     f.app.handle_key(key(KeyCode::Up));
-    f.app.handle_key(key(KeyCode::Char('x')));
+    f.app.handle_key(key(KeyCode::Tab));
     assert_eq!(
         f.app.handle_key(key(KeyCode::Enter)),
         Some(Command::Move(f.late, inbox))
@@ -122,4 +121,18 @@ fn the_popup_shows_the_task_and_the_selected_project_in_a_short_window() {
     assert!(screen.contains("project 19"), "{screen}");
     assert!(!screen.contains("project 09"), "{screen}");
     assert!(screen.contains("enter move · esc cancel"), "{screen}");
+}
+
+#[test]
+fn a_typed_filter_narrows_where_the_task_goes() {
+    let mut f = fixture();
+    open_move(&mut f.app, f.late);
+    for c in "oth".chars() {
+        f.app.handle_key(key(KeyCode::Char(c)));
+    }
+    assert_eq!(targets(&f.app), ["other"]);
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Enter)),
+        Some(Command::Move(f.late, f.other))
+    );
 }

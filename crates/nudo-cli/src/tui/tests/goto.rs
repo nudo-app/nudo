@@ -1,0 +1,142 @@
+use super::*;
+
+fn open_goto(app: &mut App) {
+    assert_eq!(app.handle_key(key(KeyCode::Char('g'))), None);
+}
+
+fn type_text(app: &mut App, text: &str) {
+    for c in text.chars() {
+        app.handle_key(key(KeyCode::Char(c)));
+    }
+}
+
+fn names(app: &App) -> Vec<String> {
+    match &app.mode {
+        Mode::Pick(picker) => picker
+            .matches(app)
+            .iter()
+            .map(|id| app.project_name(*id).to_string())
+            .collect(),
+        mode => panic!("not choosing a project: {mode:?}"),
+    }
+}
+
+#[test]
+fn g_lists_every_project_in_sidebar_order_and_esc_keeps_the_view() {
+    let mut f = fixture();
+    open_goto(&mut f.app);
+    assert_eq!(names(&f.app), ["Inbox", "nudo", "other"]);
+    assert_eq!(f.app.handle_key(key(KeyCode::Esc)), None);
+    assert_eq!(f.app.mode, Mode::Normal);
+    assert_eq!(f.app.view, View::Project(f.nudo));
+}
+
+#[test]
+fn typing_filters_by_subsequence_and_word_starts_come_first() {
+    let mut f = fixture();
+    f.app.projects.push(project("bound", ProjectKind::Dir));
+    f.app.projects.push(project("my-nudo", ProjectKind::Dir));
+    open_goto(&mut f.app);
+    type_text(&mut f.app, "nd");
+    // "nudo" and "my-nudo" start the match at a word start; "bound" only matches in
+    // the middle of a word. Ties keep sidebar (alphabetical) order.
+    assert_eq!(names(&f.app), ["my-nudo", "nudo", "bound"]);
+}
+
+#[test]
+fn case_and_accents_are_ignored() {
+    let mut f = fixture();
+    f.app.projects.push(project("Café", ProjectKind::Dir));
+    open_goto(&mut f.app);
+    type_text(&mut f.app, "CAFE");
+    assert_eq!(names(&f.app), ["Café"]);
+    for _ in 0..4 {
+        f.app.handle_key(key(KeyCode::Backspace));
+    }
+    assert_eq!(names(&f.app), ["Inbox", "Café", "nudo", "other"]);
+}
+
+#[test]
+fn no_match_leaves_the_list_empty_and_enter_does_nothing() {
+    let mut f = fixture();
+    open_goto(&mut f.app);
+    type_text(&mut f.app, "zzz");
+    assert!(names(&f.app).is_empty());
+    assert_eq!(f.app.handle_key(key(KeyCode::Enter)), None);
+    assert!(matches!(f.app.mode, Mode::Pick(_)));
+    let screen = render(&f.app, 80, 20);
+    assert!(screen.contains("No match"), "{screen}");
+}
+
+#[test]
+fn enter_opens_the_chosen_project() {
+    let mut f = fixture();
+    open_goto(&mut f.app);
+    type_text(&mut f.app, "oth");
+    assert_eq!(f.app.handle_key(key(KeyCode::Enter)), None);
+    assert_eq!(f.app.mode, Mode::Normal);
+    assert_eq!(f.app.view, View::Project(f.other));
+}
+
+#[test]
+fn the_arrows_choose_and_q_is_text() {
+    let mut f = fixture();
+    open_goto(&mut f.app);
+    f.app.handle_key(key(KeyCode::Down));
+    f.app.handle_key(key(KeyCode::Down));
+    f.app.handle_key(key(KeyCode::Down));
+    f.app.handle_key(key(KeyCode::Enter));
+    assert_eq!(f.app.view, View::Project(f.other));
+    open_goto(&mut f.app);
+    type_text(&mut f.app, "q");
+    assert!(!f.app.quit);
+    assert!(names(&f.app).is_empty());
+}
+
+#[test]
+fn it_works_from_the_sidebar_the_open_task_and_without_a_sidebar() {
+    let mut f = fixture();
+    select(&mut f.app, f.late);
+    f.app.handle_key(key(KeyCode::Left));
+    assert_eq!(f.app.focus, Focus::Sidebar);
+    open_goto(&mut f.app);
+    type_text(&mut f.app, "oth");
+    f.app.handle_key(key(KeyCode::Enter));
+    assert_eq!(f.app.view, View::Project(f.other));
+
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    assert_eq!(f.app.focus, Focus::Detail);
+    open_goto(&mut f.app);
+    type_text(&mut f.app, "oth");
+    f.app.handle_key(key(KeyCode::Enter));
+    assert_eq!(f.app.view, View::Project(f.other));
+
+    let mut f = fixture();
+    f.app.sidebar_fits = false;
+    open_goto(&mut f.app);
+    type_text(&mut f.app, "oth");
+    f.app.handle_key(key(KeyCode::Enter));
+    assert_eq!(f.app.view, View::Project(f.other));
+}
+
+#[test]
+fn opening_a_project_reloads_when_all_completed_tasks_are_shown() {
+    let mut f = fixture();
+    f.app.done = Done::All;
+    open_goto(&mut f.app);
+    type_text(&mut f.app, "oth");
+    assert_eq!(f.app.handle_key(key(KeyCode::Enter)), Some(Command::Reload));
+}
+
+#[test]
+fn the_popup_shows_the_input_and_the_matches() {
+    let mut f = fixture();
+    open_goto(&mut f.app);
+    type_text(&mut f.app, "o");
+    let screen = render(&f.app, 80, 20);
+    assert!(screen.contains("Go to project"), "{screen}");
+    assert!(screen.contains("> o"), "{screen}");
+    assert!(screen.contains("enter open · esc cancel"), "{screen}");
+}

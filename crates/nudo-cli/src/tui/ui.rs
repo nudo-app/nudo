@@ -13,10 +13,10 @@ use ratatui::widgets::{
     Block, BorderType, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap,
 };
 use unicode_width::UnicodeWidthStr;
-use uuid::Uuid;
 
 use super::app::{
-    App, Done, Focus, HintContext, Input, Live, Mode, Row, SectionKey, Status, Target, View,
+    App, Done, Focus, HintContext, Input, Live, Mode, Picker, Purpose, Row, SectionKey, Status,
+    Target, View,
 };
 use super::keymap::{self, Action};
 use super::markdown;
@@ -111,12 +111,7 @@ pub fn draw(frame: &mut Frame, app: &App) {
     frame.render_widget(Paragraph::new(footer.lines), footer_area);
     match &app.mode {
         Mode::Help => draw_help(frame, app, frame.area()),
-        Mode::Move {
-            title,
-            targets,
-            selected,
-            ..
-        } => draw_move(frame, app, title, targets, *selected, frame.area()),
+        Mode::Pick(picker) => draw_picker(frame, app, picker, frame.area()),
         _ => {}
     }
 }
@@ -1245,45 +1240,53 @@ fn popup_area(area: Rect, rows: usize) -> Rect {
     }
 }
 
-/// The projects a task can go to, with the task on the frame.
-fn draw_move(
-    frame: &mut Frame,
-    app: &App,
-    title: &str,
-    targets: &[Uuid],
-    selected: usize,
-    area: Rect,
-) {
-    let popup = popup_area(area, targets.len());
+/// The projects that match what is typed, under an input row.
+fn draw_picker(frame: &mut Frame, app: &App, picker: &Picker, area: Rect) {
+    let matches = picker.matches(app);
+    let selected = picker.selected.min(matches.len().saturating_sub(1));
+    let popup = popup_area(area, matches.len().max(1) + 1);
     let room = (popup.width as usize).saturating_sub(4);
-    let items: Vec<ListItem> = targets
-        .iter()
-        .enumerate()
-        .map(|(i, id)| {
-            let name = format!(" {}", truncate(app.project_name(*id), room));
-            ListItem::new(if i == selected {
-                let style = Style::new().fg(app.theme.selected_fg());
-                with_selection_bar(Line::styled(name, style).into(), app)
-            } else {
-                name.into()
+    let items: Vec<ListItem> = if matches.is_empty() {
+        vec![ListItem::new(Line::styled(" No match", Style::new().dim()))]
+    } else {
+        matches
+            .iter()
+            .enumerate()
+            .map(|(i, id)| {
+                let name = format!(" {}", truncate(app.project_name(*id), room));
+                ListItem::new(if i == selected {
+                    let style = Style::new().fg(app.theme.selected_fg());
+                    with_selection_bar(Line::styled(name, style).into(), app)
+                } else {
+                    name.into()
+                })
             })
-        })
-        .collect();
+            .collect()
+    };
+    let (title, bottom) = match &picker.purpose {
+        Purpose::Move { title, .. } => (
+            format!(" Move “{}” ", truncate(title, room.saturating_sub(7))),
+            " enter move · esc cancel ",
+        ),
+        Purpose::Goto => (" Go to project ".to_string(), " enter open · esc cancel "),
+    };
     let block = Block::bordered()
         .border_style(Style::new().fg(ACCENT))
-        .title(format!(
-            " Move “{}” ",
-            truncate(title, room.saturating_sub(7))
-        ))
-        .title_bottom(" enter move · esc cancel ");
-    let list = List::new(items)
-        .block(block)
-        .highlight_style(app.theme.selection());
+        .title(title)
+        .title_bottom(bottom);
+    let inner = block.inner(popup);
+    let list = List::new(items).highlight_style(app.theme.selection());
     let mut state = ListState::default()
         .with_offset(app.move_offset.get())
-        .with_selected(Some(selected));
+        .with_selected((!matches.is_empty()).then_some(selected));
     frame.render_widget(Clear, popup);
-    frame.render_stateful_widget(list, popup, &mut state);
+    frame.render_widget(block, popup);
+    let [input, rows] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(inner);
+    let typed = format!("> {}", picker.query);
+    let cursor = input.x + typed.chars().count() as u16;
+    frame.render_widget(Paragraph::new(typed), input);
+    frame.set_cursor_position((cursor.min(input.right().saturating_sub(1)), input.y));
+    frame.render_stateful_widget(list, rows, &mut state);
     app.move_offset.set(state.offset());
 }
 

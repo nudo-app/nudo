@@ -371,13 +371,66 @@ pub enum Mode {
         completed: u64,
     },
     Help,
-    /// Choosing the project to move a task to, out of `targets`.
-    Move {
-        id: Uuid,
-        title: String,
-        targets: Vec<Uuid>,
-        selected: usize,
-    },
+    /// Choosing a project by typing part of its name.
+    Pick(Picker),
+}
+
+/// What choosing a project in the picker does.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Purpose {
+    /// Move the task to the project.
+    Move { id: Uuid, title: String },
+    /// Open the project as the view.
+    Goto,
+}
+
+/// The popup that chooses a project: `targets` are all the candidates in sidebar order
+/// and `query` narrows them down.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Picker {
+    pub purpose: Purpose,
+    pub targets: Vec<Uuid>,
+    pub query: String,
+    pub selected: usize,
+}
+
+impl Picker {
+    /// The candidates that match the query, best first; ties keep sidebar order.
+    pub fn matches(&self, app: &App) -> Vec<Uuid> {
+        let mut ranked: Vec<(usize, Uuid)> = self
+            .targets
+            .iter()
+            .filter_map(|id| Some((rank(app.project_name(*id), &self.query)?, *id)))
+            .collect();
+        ranked.sort_by_key(|(score, _)| *score);
+        ranked.into_iter().map(|(_, id)| id).collect()
+    }
+}
+
+/// How well `query` matches `name`, ignoring case and accents: `None` unless the query
+/// is a subsequence of the name, 0 when the match starts at the start of a word, and
+/// otherwise one more than where it starts.
+fn rank(name: &str, query: &str) -> Option<usize> {
+    let name: Vec<char> = fold(name).chars().collect();
+    let query: Vec<char> = fold(query).chars().collect();
+    let Some(first) = query.first() else {
+        return Some(0);
+    };
+    let fits = |start: usize| {
+        let mut rest = query.iter().peekable();
+        for c in &name[start..] {
+            if rest.peek() == Some(&c) {
+                rest.next();
+            }
+        }
+        rest.peek().is_none()
+    };
+    let starts: Vec<usize> = (0..name.len()).filter(|i| name[*i] == *first).collect();
+    let word_start = |i: usize| i == 0 || matches!(name[i - 1], ' ' | '-' | '_' | '/' | '.');
+    if starts.iter().any(|i| word_start(*i) && fits(*i)) {
+        return Some(0);
+    }
+    starts.into_iter().find(|i| fits(*i)).map(|i| i + 1)
 }
 
 /// Message for the footer, until it expires.
@@ -1376,12 +1429,7 @@ impl App {
                 }
             },
             Mode::Input(input) => self.input_key(input, key),
-            Mode::Move {
-                id,
-                title,
-                targets,
-                selected,
-            } => self.move_key(id, title, targets, selected, key),
+            Mode::Pick(picker) => self.pick_key(picker, key),
         }
     }
 
@@ -1404,44 +1452,79 @@ impl App {
             self.set_status("There is no other project to move it to", true);
             return;
         }
-        self.move_offset.set(0);
-        self.mode = Mode::Move {
+        let purpose = Purpose::Move {
             id: task.id,
             title: task.title,
-            targets,
-            selected: 0,
         };
+        self.open_picker(purpose, targets);
     }
 
-    /// Enter moves the task, esc cancels and the keys that move go through the projects.
-    fn move_key(
-        &mut self,
-        id: Uuid,
-        title: String,
-        targets: Vec<Uuid>,
-        selected: usize,
-        key: KeyEvent,
-    ) -> Option<Command> {
-        if key.code == KeyCode::Enter {
-            return Some(Command::Move(id, targets[selected]));
-        }
-        let last = targets.len() - 1;
-        let selected = match keymap::action(key) {
-            Some(Action::Back) => return None,
-            Some(Action::MoveDown) => (selected + 1).min(last),
-            Some(Action::MoveUp) => selected.saturating_sub(1),
-            Some(Action::PageDown) => (selected + 10).min(last),
-            Some(Action::PageUp) => selected.saturating_sub(10),
-            Some(Action::Top) => 0,
-            Some(Action::Bottom) => last,
-            _ => selected,
-        };
-        self.mode = Mode::Move {
-            id,
-            title,
+    /// Opens the popup that jumps to a project: all of them, inbox first.
+    fn start_goto(&mut self) {
+        let targets: Vec<Uuid> = self
+            .views()
+            .into_iter()
+            .filter_map(|view| match view {
+                View::Project(id) => Some(id),
+                _ => None,
+            })
+            .collect();
+        self.open_picker(Purpose::Goto, targets);
+    }
+
+    fn open_picker(&mut self, purpose: Purpose, targets: Vec<Uuid>) {
+        self.move_offset.set(0);
+        self.mode = Mode::Pick(Picker {
+            purpose,
             targets,
-            selected,
-        };
+            query: String::new(),
+            selected: 0,
+        });
+    }
+
+    /// Enter chooses, esc cancels, the arrows go through the matches and any other
+    /// character is typed into the filter (so `j`, `k` and `q` are text here).
+    fn pick_key(&mut self, mut picker: Picker, key: KeyEvent) -> Option<Command> {
+        let matches = picker.matches(self);
+        let last = matches.len().saturating_sub(1);
+        let selected = picker.selected.min(last);
+        picker.selected = selected;
+        match key.code {
+            KeyCode::Esc => return None,
+            KeyCode::Enter => {
+                if let Some(&target) = matches.get(selected) {
+                    return match picker.purpose {
+                        Purpose::Move { id, .. } => Some(Command::Move(id, target)),
+                        Purpose::Goto => {
+                            let changed = self.set_view(View::Project(target));
+                            self.view_changed(changed)
+                        }
+                    };
+                }
+            }
+            KeyCode::Down => picker.selected = (selected + 1).min(last),
+            KeyCode::Up => picker.selected = selected.saturating_sub(1),
+            KeyCode::PageDown => picker.selected = (selected + 10).min(last),
+            KeyCode::PageUp => picker.selected = selected.saturating_sub(10),
+            KeyCode::Home => picker.selected = 0,
+            KeyCode::End => picker.selected = last,
+            KeyCode::Backspace => {
+                picker.query.pop();
+                picker.selected = 0;
+                self.move_offset.set(0);
+            }
+            KeyCode::Char(c)
+                if !key
+                    .modifiers
+                    .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) =>
+            {
+                picker.query.push(c);
+                picker.selected = 0;
+                self.move_offset.set(0);
+            }
+            _ => {}
+        }
+        self.mode = Mode::Pick(picker);
         None
     }
 
@@ -1923,6 +2006,7 @@ impl App {
                     self.start_move(task);
                 }
             }
+            Action::Goto => self.start_goto(),
             // No confirmation: `u` brings the task back.
             Action::Delete => {
                 if let Some(task) = task {
