@@ -298,7 +298,8 @@ async fn wrong_method() -> ApiError {
 
 type ApiResult<T> = Result<T, ApiError>;
 
-/// When a token is configured, every route except `/health` needs `Authorization: Bearer <token>`.
+/// When a token is configured, every existing route except `/health` needs `Authorization: Bearer <token>`.
+/// Unknown paths and wrong methods never reach this layer, so they answer 404/405 without it.
 async fn require_token(State(state): State<AppState>, req: Request, next: Next) -> Response {
     if let Some(expected) = &state.token {
         let given = req

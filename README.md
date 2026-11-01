@@ -76,7 +76,7 @@ nudod --listen tailscale:7878 --token <secret>    # reachable over Tailscale
 |---|---|---|---|
 | `--db` | `NUDO_DB` | `$XDG_DATA_HOME/nudo/nudo.db` (usually `~/.local/share/nudo/nudo.db`) | SQLite file; created and migrated on start. The full path is logged at startup |
 | `--listen` | `NUDO_LISTEN` | `127.0.0.1:7878` | Address to bind. `tailscale:<port>` binds only to this machine's Tailscale IP |
-| `--token` | `NUDO_TOKEN` | none | If set, every route except `/health` requires `Authorization: Bearer <token>` |
+| `--token` | `NUDO_TOKEN` | none | If set, every existing route except `/health` requires `Authorization: Bearer <token>`. Unknown paths and wrong methods answer 404/405 without it |
 | `--backup-enabled` | `NUDO_BACKUP_ENABLED` | `true` | Take automatic backups |
 | `--backup-dir` | `NUDO_BACKUP_DIR` | `backups/` next to the database | Folder for backups |
 | `--backup-keep` | `NUDO_BACKUP_KEEP` | `10` | Most recent backups to keep |

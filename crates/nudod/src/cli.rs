@@ -26,7 +26,7 @@ struct Args {
     #[arg(long, env = "NUDO_LISTEN", default_value = "127.0.0.1:7878")]
     listen: String,
 
-    /// Optional bearer token required by every route except `/health`.
+    /// Optional bearer token required by every existing route except `/health`.
     #[arg(long, env = "NUDO_TOKEN", hide_env_values = true)]
     token: Option<String>,
 
