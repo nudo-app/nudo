@@ -631,7 +631,7 @@ impl Store {
         self.task(id)
     }
 
-    /// Soft-deletes a task and its subtasks.
+    /// Soft-deletes a task and its subtasks. [`Self::restore_task`] brings them back.
     pub fn delete_task(&mut self, id: Uuid) -> Result<()> {
         self.live_task(id)?;
         self.conn.execute(
@@ -640,6 +640,27 @@ impl Store {
             params![id.to_string(), Utc::now()],
         )?;
         Ok(())
+    }
+
+    /// Undoes [`Self::delete_task`]: brings back the task and the subtasks that delete
+    /// removed with it, which share its `deleted_at`. Subtasks deleted earlier stay deleted.
+    pub fn restore_task(&mut self, id: Uuid) -> Result<Task> {
+        let task = self.task(id)?;
+        let Some(deleted_at) = task.deleted_at else {
+            return Err(Error::Invalid("task is not deleted".into()));
+        };
+        if let Some(parent) = task.parent_id
+            && self.task(parent)?.deleted_at.is_some()
+        {
+            return Err(Error::Invalid("its parent task is deleted".into()));
+        }
+        self.project(task.project_id)?;
+        self.conn.execute(
+            "UPDATE tasks SET deleted_at = NULL, updated_at = ?3
+             WHERE id = ?1 OR (parent_id = ?1 AND deleted_at = ?2)",
+            params![id.to_string(), deleted_at, Utc::now()],
+        )?;
+        self.task(id)
     }
 
     /// Full-text search over title and notes, ignoring case and accents. Every word must

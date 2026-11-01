@@ -42,6 +42,8 @@ pub enum Action {
     /// Asks which project to move the task to.
     Move,
     Delete,
+    /// Takes back the last change made in this session.
+    Undo,
     CycleDone,
     Search,
     Reload,
@@ -149,6 +151,7 @@ pub const BINDINGS: &[Binding] = &[
         .help("del bksp", "delete (sidebar: project)")
         .hint("del", "delete")
         .on_subtask(),
+    bind(&[Char('u')], Undo).help("u", "undo last change"),
     bind(&[Char('c')], CycleDone)
         .help("c", "done: all, none, today…")
         .hint("c", "completed"),
@@ -240,6 +243,7 @@ mod tests {
             EditNotesExternal,
             Move,
             Delete,
+            Undo,
             CycleDone,
             Search,
             Reload,
@@ -251,7 +255,7 @@ mod tests {
                 Quit | Back | MoveDown | MoveUp | PageDown | PageUp | Top | Bottom | FocusLeft
                 | FocusRight | NextView | PrevView | ViewToday | ViewUpcoming | ViewAll
                 | ViewInbox | ViewHome | ToggleDone | Add | EditTitle | EditDue | EditNotes
-                | EditNotesExternal | Move | Delete | CycleDone | Search | Reload
+                | EditNotesExternal | Move | Delete | Undo | CycleDone | Search | Reload
                 | ToggleSidebar | Help => {}
             }
         }

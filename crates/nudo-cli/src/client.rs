@@ -152,6 +152,11 @@ impl Client {
         self.post_empty(&format!("/tasks/{id}/uncomplete"))
     }
 
+    /// Brings back a deleted task and the subtasks deleted with it.
+    pub fn restore_task(&self, id: Uuid) -> Result<Task> {
+        self.post_empty(&format!("/tasks/{id}/restore"))
+    }
+
     /// Two query strings joined: nudod reads them as two extractors too.
     pub fn search(&self, query: &str, filter: &TaskFilter) -> Result<Vec<SearchHit>> {
         let q = query_string(&SearchQuery {
@@ -324,7 +329,7 @@ fn is_unreachable(err: &ureq::Error) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::io::{ErrorKind, Read, Write};
     use std::net::TcpListener;
     use std::thread;
@@ -363,7 +368,7 @@ mod tests {
     }
 
     /// A real nudod on a free local port, for as long as the test process lives.
-    fn nudod() -> Client {
+    pub(crate) fn nudod() -> Client {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let server = format!("http://{}", listener.local_addr().unwrap());
         listener.set_nonblocking(true).unwrap();
@@ -577,6 +582,8 @@ mod tests {
         assert!(client.complete(task.id, None).unwrap().is_completed());
         assert!(!client.uncomplete(task.id).unwrap().is_completed());
         client.backup_status().unwrap();
+        client.delete_task(task.id).unwrap();
+        assert_eq!(client.restore_task(task.id).unwrap().id, task.id);
         client.delete_task(task.id).unwrap();
         client.delete_project(project.id).unwrap();
         assert!(

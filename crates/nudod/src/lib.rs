@@ -170,6 +170,7 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/tasks/{task}/complete", post(complete_task))
         .route("/tasks/{task}/uncomplete", post(uncomplete_task))
+        .route("/tasks/{task}/restore", post(restore_task))
         .route("/search", get(search))
         .route("/events", get(events))
         .route("/shutdown", post(shutdown))
@@ -547,6 +548,18 @@ async fn uncomplete_task(
         store.uncomplete_task(id)?
     };
     state.emit(Event::TaskUpdated { task: task.clone() });
+    Ok(Json(task))
+}
+
+/// Undoes a delete. Short IDs don't reach deleted tasks, so this takes a full ID.
+async fn restore_task(
+    State(state): State<AppState>,
+    ApiPath(reference): ApiPath<String>,
+) -> ApiResult<Json<Task>> {
+    let id = Uuid::parse_str(&reference)
+        .map_err(|_| nudo_core::Error::Invalid(format!("invalid ID: '{reference}'")))?;
+    let task = state.store().restore_task(id)?;
+    state.emit(Event::TaskCreated { task: task.clone() });
     Ok(Json(task))
 }
 

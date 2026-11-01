@@ -128,20 +128,16 @@ fn due_dates_and_delete_confirmation() {
         Some(Command::SetDue(f.late, "viernes".into()))
     );
 
-    f.app.handle_key(key(KeyCode::Delete));
+    // No confirmation: `u` undoes it.
     assert_eq!(
-        f.app.handle_key(key(KeyCode::Char('z'))),
-        None,
-        "other keys wait"
-    );
-    assert_eq!(
-        f.app.handle_key(key(KeyCode::Char('y'))),
+        f.app.handle_key(key(KeyCode::Delete)),
         Some(Command::Delete(f.late))
     );
     // The key labelled "delete" on a Mac keyboard sends Backspace.
-    f.app.handle_key(key(KeyCode::Backspace));
-    assert!(matches!(f.app.mode, Mode::ConfirmDelete { id, .. } if id == f.late));
-    assert_eq!(f.app.handle_key(key(KeyCode::Char('n'))), None);
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Backspace)),
+        Some(Command::Delete(f.late))
+    );
     assert_eq!(f.app.mode, Mode::Normal);
 }
 
@@ -225,16 +221,18 @@ fn input_past_the_tallest_footer_scrolls_rows_with_the_cursor() {
 #[test]
 fn delete_confirmation_wraps_the_whole_title() {
     let mut f = fixture();
-    f.app.mode = Mode::ConfirmDelete {
-        id: f.late,
-        title: "Configure access to the API of X".into(),
+    f.app.mode = Mode::ConfirmDeleteProject {
+        id: f.nudo,
+        name: "Configure access to the API of X".into(),
+        open: 1,
+        completed: 0,
     };
     assert_eq!(
         tail(&render(&f.app, 30, 12), 3),
         [
-            " Delete “Configure access to",
-            " the API of X” and its",
-            " subtasks? y/n",
+            " Delete project “Configure",
+            " access to the API of X” and",
+            " its 1 task (1 open)? y/n",
         ]
     );
 }
@@ -242,19 +240,21 @@ fn delete_confirmation_wraps_the_whole_title() {
 #[test]
 fn delete_confirmation_shortens_a_huge_title_but_not_the_keys() {
     let mut f = fixture();
-    f.app.mode = Mode::ConfirmDelete {
-        id: f.late,
-        title: "very long title ".repeat(50),
+    f.app.mode = Mode::ConfirmDeleteProject {
+        id: f.nudo,
+        name: "very long title ".repeat(50),
+        open: 1,
+        completed: 0,
     };
     let screen = render(&f.app, 30, 30);
     let footer = tail(&screen, 5).join("\n");
-    assert!(footer.starts_with(" Delete “very"), "{screen}");
+    assert!(footer.starts_with(" Delete project “very"), "{screen}");
     assert!(footer.contains('…'), "{screen}");
     assert!(footer.ends_with("y/n"), "{screen}");
 
     // Too narrow for anything else, the answer is what stays.
     let screen = render(&f.app, 20, 5);
-    assert_eq!(screen.lines().last(), Some(" subtasks? y/n"), "{screen}");
+    assert_eq!(screen.lines().last(), Some(" open)? y/n"), "{screen}");
 }
 
 #[test]

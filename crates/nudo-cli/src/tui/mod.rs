@@ -8,6 +8,7 @@ mod state;
 mod text;
 mod theme;
 mod ui;
+mod undo;
 
 use std::net::Ipv4Addr;
 use std::process::Command as Process;
@@ -36,6 +37,7 @@ use crate::config::Config;
 use crate::error::{Error, Result};
 use app::{App, Command, Done, Focus, Live, Mode, View};
 use live::LiveEvent;
+use undo::Undo;
 
 /// Pause between reloads triggered by live events, so bursts reload once.
 const RELOAD_DEBOUNCE: Duration = Duration::from_millis(300);
@@ -273,7 +275,7 @@ fn event_loop(
 
 /// Loads projects and tasks: the open ones, those completed since yesterday and, while
 /// the Completed section shows, a page of the older ones for the current view.
-fn load(client: &Client, app: &mut App) -> Result<()> {
+pub(super) fn load(client: &Client, app: &mut App) -> Result<()> {
     if app.inbox().is_none() {
         // Created on first use; asking for it makes it show in the sidebar from the start.
         client.inbox()?;
@@ -313,21 +315,37 @@ fn load(client: &Client, app: &mut App) -> Result<()> {
 /// Carries out a command, reloads once and selects what it added; failures
 /// end up in the footer.
 fn execute(terminal: &mut DefaultTerminal, client: &Client, app: &mut App, command: Command) {
+    apply(client, app, command, |client, app, id| {
+        edit_notes(terminal, client, app, id)
+    });
+}
+
+/// [`execute`] without the terminal, which only editing notes in `$EDITOR` needs.
+fn apply(
+    client: &Client,
+    app: &mut App,
+    command: Command,
+    edit_notes: impl FnOnce(&Client, &App, Uuid) -> Result<Option<String>>,
+) {
     let mut select = None;
+    // What `u` will revert, kept only if the command worked.
+    let mut undo = None;
     let result = match command {
         Command::Reload => Ok(None),
         Command::SetDone(id, done) => {
+            let before = app.task(id).map(|t| t.completed_at);
             let changed = if done {
                 client.complete(id, None)
             } else {
                 client.uncomplete(id)
             };
             changed.map(|t| {
-                Some(format!(
+                undo = before.map(|completed_at| Undo::Done { id, completed_at });
+                Some(undoable(format!(
                     "{} {}",
                     if done { "Done:" } else { "Reopened:" },
                     t.title
-                ))
+                )))
             })
         }
         Command::Add {
@@ -349,34 +367,72 @@ fn execute(terminal: &mut DefaultTerminal, client: &Client, app: &mut App, comma
         )
         .map(|_| None),
         Command::SetDue(id, raw) => match parse_due(&raw, app) {
-            Ok(due) => patch(
+            Ok(due) => {
+                let before = app.task(id).map(|t| t.due_date);
+                patch(
+                    client,
+                    id,
+                    TaskPatch {
+                        due_date: Some(due),
+                        ..Default::default()
+                    },
+                )
+                .map(|_| {
+                    let before = before.filter(|before| *before != due)?;
+                    undo = Some(Undo::Due { id, due: before });
+                    Some(undoable(match due {
+                        Some(date) => format!("Due {date}"),
+                        None => "Due date cleared".to_string(),
+                    }))
+                })
+            }
+            Err(e) => Err(e),
+        },
+        Command::EditNotes(id) => edit_notes(client, app, id),
+        Command::SetNotes(id, notes) => set_notes(client, app, id, notes),
+        Command::Move(id, project) => {
+            let before = app.task(id).map(|t| t.project_id);
+            patch(
                 client,
                 id,
                 TaskPatch {
-                    due_date: Some(due),
+                    project_id: Some(project),
                     ..Default::default()
                 },
             )
-            .map(|_| None),
-            Err(e) => Err(e),
+            .map(|_| {
+                undo = before
+                    .filter(|before| *before != project)
+                    .map(|project| Undo::Moved { id, project });
+                Some(undoable(format!("Moved to {}", app.project_name(project))))
+            })
+        }
+        Command::Delete(id) => client.delete_task(id).map(|_| {
+            undo = Some(Undo::Deleted { id });
+            Some(undoable("Deleted".to_string()))
+        }),
+        Command::Undo => match app.undo.pop() {
+            None => Ok(Some("Nothing to undo".to_string())),
+            Some(entry) => entry.revert(client).map(|task| {
+                if matches!(entry, Undo::Deleted { .. }) {
+                    select = Some(task.id);
+                }
+                let more = if app.undo.is_empty() {
+                    ""
+                } else {
+                    ", u to undo more"
+                };
+                Some(format!("Undone: {}{more}", entry.label()))
+            }),
         },
-        Command::EditNotes(id) => edit_notes(terminal, client, app, id),
-        Command::SetNotes(id, notes) => set_notes(client, app, id, notes),
-        Command::Move(id, project) => patch(
-            client,
-            id,
-            TaskPatch {
-                project_id: Some(project),
-                ..Default::default()
-            },
-        )
-        .map(|_| Some(format!("Moved to {}", app.project_name(project)))),
-        Command::Delete(id) => client.delete_task(id).map(|_| Some("Deleted".to_string())),
         Command::AskDeleteProject(id) => ask_delete_project(client, app, id),
         Command::DeleteProject(id) => delete_project(client, app, id),
     };
     match result {
         Ok(message) => {
+            if let Some(entry) = undo {
+                app.push_undo(entry);
+            }
             // A plain reload keeps the message set by the key that asked for it.
             if let Some(message) = message {
                 app.set_status(message, false);
@@ -392,6 +448,11 @@ fn execute(terminal: &mut DefaultTerminal, client: &Client, app: &mut App, comma
         }
         Err(e) => app.set_status(e.to_string(), true),
     }
+}
+
+/// Tells that the change can be taken back.
+fn undoable(message: String) -> String {
+    format!("{message}, u to undo")
 }
 
 /// Asks before deleting a project with tasks, counted on the server because only part of

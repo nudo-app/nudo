@@ -933,13 +933,6 @@ fn footer(app: &App, width: u16, max_rows: usize) -> Footer {
     };
     match &app.mode {
         Mode::Input(input) => input_footer(app, input, text_width, max_rows),
-        Mode::ConfirmDelete { title, .. } => plain(confirm_delete_lines(
-            "Delete ",
-            title,
-            " and its subtasks? y/n",
-            text_width,
-            max_rows,
-        )),
         Mode::ConfirmDeleteProject {
             name,
             open,

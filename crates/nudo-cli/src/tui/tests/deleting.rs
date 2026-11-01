@@ -64,14 +64,28 @@ fn the_inbox_is_refused_in_the_footer() {
 fn delete_still_acts_on_tasks_outside_the_sidebar() {
     let mut f = fixture();
     select(&mut f.app, f.today);
-    f.app.handle_key(key(KeyCode::Delete));
-    assert!(matches!(f.app.mode, Mode::ConfirmDelete { id, .. } if id == f.today));
-    f.app.handle_key(key(KeyCode::Esc));
+    // A task is deleted straight away: `u` brings it back.
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Delete)),
+        Some(Command::Delete(f.today))
+    );
+    assert_eq!(f.app.mode, Mode::Normal);
 
     f.app.handle_key(key(KeyCode::Right));
     assert_eq!(f.app.focus, Focus::Detail);
-    f.app.handle_key(key(KeyCode::Delete));
-    assert!(matches!(f.app.mode, Mode::ConfirmDelete { id, .. } if id == f.today));
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Delete)),
+        Some(Command::Delete(f.today))
+    );
+    assert_eq!(f.app.mode, Mode::Normal);
+}
+
+#[test]
+fn deleting_a_project_still_asks() {
+    let mut f = in_sidebar();
+    f.app.mode = asking(f.nudo, 2, 1);
+    assert_eq!(f.app.handle_key(key(KeyCode::Delete)), None);
+    assert_eq!(f.app.mode, asking(f.nudo, 2, 1), "only y deletes");
 }
 
 #[test]

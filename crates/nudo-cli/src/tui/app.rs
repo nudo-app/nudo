@@ -15,6 +15,7 @@ use super::keymap::{self, Action};
 use super::live::Offline;
 use super::theme::Theme;
 use super::ui;
+use super::undo::{self, Undo};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum View {
@@ -340,10 +341,6 @@ impl Input {
 pub enum Mode {
     Normal,
     Input(Input),
-    ConfirmDelete {
-        id: Uuid,
-        title: String,
-    },
     /// Asking about a project with tasks, counted on the server.
     ConfirmDeleteProject {
         id: Uuid,
@@ -444,6 +441,8 @@ pub enum Command {
     /// The task, then the project it goes to.
     Move(Uuid, Uuid),
     Delete(Uuid),
+    /// Reverts the latest change in [`App::undo`].
+    Undo,
     /// Counts the tasks of a project, to ask before deleting them with it.
     AskDeleteProject(Uuid),
     DeleteProject(Uuid),
@@ -505,6 +504,8 @@ pub struct App {
     animating: bool,
     pub mode: Mode,
     pub status: Option<Status>,
+    /// The changes made in this session that `u` can revert, newest last.
+    pub undo: Vec<Undo>,
     pub live: Live,
     /// The server's version, while the live connection is up.
     pub server_version: Option<String>,
@@ -545,6 +546,7 @@ impl App {
             animating: false,
             mode: Mode::Normal,
             status: None,
+            undo: Vec::new(),
             live: Live::Connecting,
             server_version: None,
             theme: Theme::default(),
@@ -574,6 +576,14 @@ impl App {
     pub fn set_today(&mut self, today: NaiveDate) {
         self.today = today;
         self.refresh_rows();
+    }
+
+    /// Remembers a change for `u`, forgetting the oldest beyond [`undo::LIMIT`].
+    pub fn push_undo(&mut self, entry: Undo) {
+        self.undo.push(entry);
+        if self.undo.len() > undo::LIMIT {
+            self.undo.remove(0);
+        }
     }
 
     /// Shows a message in the footer, its time starting now even if it is already shown.
@@ -1183,14 +1193,6 @@ impl App {
                 self.help_key(key);
                 None
             }
-            Mode::ConfirmDelete { id, title } => match key.code {
-                KeyCode::Char('y') | KeyCode::Char('Y') => Some(Command::Delete(id)),
-                KeyCode::Char('n') | KeyCode::Esc => None,
-                _ => {
-                    self.mode = Mode::ConfirmDelete { id, title };
-                    None
-                }
-            },
             Mode::ConfirmDeleteProject {
                 id,
                 name,
@@ -1644,12 +1646,17 @@ impl App {
                     self.start_move(task);
                 }
             }
+            // No confirmation: `u` brings the task back.
             Action::Delete => {
                 if let Some(task) = task {
-                    self.mode = Mode::ConfirmDelete {
-                        id: task.id,
-                        title: task.title.clone(),
-                    };
+                    return Some(Command::Delete(task.id));
+                }
+            }
+            Action::Undo => {
+                if self.undo.is_empty() {
+                    self.set_status("Nothing to undo", false);
+                } else {
+                    return Some(Command::Undo);
                 }
             }
             // Only "all" needs the server: the other ways filter the loaded tasks.

@@ -1035,6 +1035,83 @@ fn subtasks_are_one_level_and_same_project() {
     assert!(matches!(elsewhere, Err(Error::Invalid(_))));
 }
 
+fn add_subtask(
+    store: &mut Store,
+    project: &Project,
+    parent: uuid::Uuid,
+    title: &str,
+) -> uuid::Uuid {
+    store
+        .add_task(NewTask {
+            project_id: project.id,
+            parent_id: Some(parent),
+            title: title.into(),
+            ..Default::default()
+        })
+        .unwrap()
+        .id
+}
+
+#[test]
+fn restoring_brings_back_the_task_and_the_subtasks_of_that_delete() {
+    let (mut store, project) = store_with_project();
+    let parent = add(&mut store, &project, "restorable parent", None);
+    let earlier = add_subtask(&mut store, &project, parent, "restorable earlier");
+    let child = add_subtask(&mut store, &project, parent, "restorable child");
+    store.delete_task(earlier).unwrap();
+    store.delete_task(parent).unwrap();
+    let filter = TaskFilter::default();
+    assert!(store.search("restorable", &filter).unwrap().is_empty());
+
+    let restored = store.restore_task(parent).unwrap();
+
+    assert_eq!(restored.id, parent);
+    assert!(restored.deleted_at.is_none());
+    assert!(store.task(child).unwrap().deleted_at.is_none());
+    assert!(store.task(earlier).unwrap().deleted_at.is_some());
+    let hits = store.search("restorable", &filter).unwrap();
+    let found = hit_titles(&hits);
+    assert!(found.contains(&"restorable parent"), "{found:?}");
+    assert!(found.contains(&"restorable child"), "{found:?}");
+    assert!(!found.contains(&"restorable earlier"), "{found:?}");
+    assert_eq!(store.list_tasks(&filter).unwrap().len(), 2);
+}
+
+#[test]
+fn restoring_a_live_or_unknown_task_is_an_error() {
+    let (mut store, project) = store_with_project();
+    let id = add(&mut store, &project, "alive", None);
+    assert!(matches!(store.restore_task(id), Err(Error::Invalid(_))));
+    assert!(matches!(
+        store.restore_task(uuid::Uuid::from_u128(1)),
+        Err(Error::NotFound(_))
+    ));
+}
+
+#[test]
+fn restoring_a_subtask_needs_its_parent() {
+    let (mut store, project) = store_with_project();
+    let parent = add(&mut store, &project, "parent", None);
+    let child = add_subtask(&mut store, &project, parent, "child");
+    store.delete_task(child).unwrap();
+    store.delete_task(parent).unwrap();
+
+    assert!(matches!(store.restore_task(child), Err(Error::Invalid(_))));
+    store.restore_task(parent).unwrap();
+    store.restore_task(child).unwrap();
+    assert!(store.task(child).unwrap().deleted_at.is_none());
+}
+
+#[test]
+fn restoring_after_the_project_is_gone_is_an_error() {
+    let (mut store, project) = store_with_project();
+    let id = add(&mut store, &project, "task", None);
+    store.delete_task(id).unwrap();
+    store.delete_project(project.id).unwrap();
+
+    assert!(store.restore_task(id).is_err());
+}
+
 #[test]
 fn deleted_task_cannot_be_a_parent() {
     let (mut store, project) = store_with_project();

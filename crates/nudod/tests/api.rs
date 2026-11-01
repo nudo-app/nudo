@@ -684,6 +684,62 @@ async fn deleting_a_project_removes_it_and_tells_subscribers() {
 }
 
 #[tokio::test]
+async fn restoring_a_task_brings_it_back_and_tells_subscribers() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    let task = add(&app, &project_id, "back again", None).await;
+    let id = task["id"].as_str().unwrap();
+    let uri = format!("/tasks/{id}");
+    let (status, _) = call(&app, "DELETE", &uri, None).await;
+    assert!(status.is_success());
+    let (status, _) = call(&app, "GET", &uri, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let res = app
+        .clone()
+        .oneshot(Request::get("/events").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let mut body = res.into_body();
+
+    let (status, restored) = call(&app, "POST", &format!("{uri}/restore"), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(restored["id"], task["id"]);
+    assert!(restored["deleted_at"].is_null());
+    let (status, _) = call(&app, "GET", &uri, None).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let frame = tokio::time::timeout(Duration::from_secs(2), body.frame())
+        .await
+        .expect("an event within 2s")
+        .unwrap()
+        .unwrap();
+    let text = String::from_utf8(frame.into_data().unwrap().to_vec()).unwrap();
+    assert!(text.starts_with("event: task_created\n"), "{text}");
+    assert!(text.contains(r#""title":"back again""#), "{text}");
+}
+
+#[tokio::test]
+async fn restoring_needs_a_deleted_task_and_a_full_id() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    let task = add(&app, &project_id, "alive", None).await;
+    let id = task["id"].as_str().unwrap();
+
+    let (status, err) = call(&app, "POST", &format!("/tasks/{id}/restore"), None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(err["error"].is_string());
+
+    let unknown = "00000000-0000-4000-8000-000000000000";
+    let (status, _) = call(&app, "POST", &format!("/tasks/{unknown}/restore"), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let short = &id[..8];
+    let (status, _) = call(&app, "POST", &format!("/tasks/{short}/restore"), None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
 async fn the_inbox_cannot_be_deleted() {
     let app = app(None);
     let (_, inbox) = call(&app, "GET", "/projects/inbox", None).await;
