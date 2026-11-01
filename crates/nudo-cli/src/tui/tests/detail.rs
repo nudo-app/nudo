@@ -212,6 +212,13 @@ fn help_scrolls_when_it_does_not_fit() {
     let screen = render(&f.app, 60, 12);
     assert!(!screen.contains("move (open task"), "{screen}");
 
+    f.app.handle_key(key(KeyCode::Char('k')));
+    assert_eq!(f.app.mode, Mode::Help, "k scrolls back up");
+    let screen = render(&f.app, 60, 12);
+    assert!(screen.contains("move (open task"), "{screen}");
+    f.app.handle_key(key(KeyCode::Char('j')));
+    assert_eq!(f.app.mode, Mode::Help, "j scrolls down");
+
     f.app.handle_key(key(KeyCode::End));
     f.app.handle_key(key(KeyCode::Down));
     assert_eq!(f.app.mode, Mode::Help, "the last row does not close it");

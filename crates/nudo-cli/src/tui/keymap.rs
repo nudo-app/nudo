@@ -97,8 +97,8 @@ impl Binding {
 
 /// Every binding, in help order.
 pub const BINDINGS: &[Binding] = &[
-    bind(&[Down], MoveDown).help("↑ ↓", "move (open task: subtasks, scroll)"),
-    bind(&[Up], MoveUp),
+    bind(&[Down, Char('j')], MoveDown).help("↑ ↓ j k", "move (open task: subtasks, scroll)"),
+    bind(&[Up, Char('k')], MoveUp),
     bind(&[KeyCode::PageDown], PageDown),
     bind(&[KeyCode::PageUp], PageUp),
     bind(&[Left], FocusLeft)

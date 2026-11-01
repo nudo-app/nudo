@@ -102,7 +102,7 @@ fn removed_keys_do_nothing() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     let selected = f.app.selected;
-    for c in ['j', 'k', 'h', 'l', 'g', 'G', 'x', 'D'] {
+    for c in ['h', 'l', 'g', 'G', 'x', 'D'] {
         assert_eq!(f.app.handle_key(key(KeyCode::Char(c))), None, "{c}");
         assert_eq!(f.app.mode, Mode::Normal, "{c}");
         assert_eq!(f.app.selected, selected, "{c}");
@@ -125,6 +125,50 @@ fn removed_keys_do_nothing() {
     f.app.handle_key(key(KeyCode::Down));
     f.app.handle_key(key(KeyCode::Enter));
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
+}
+
+#[test]
+fn j_and_k_are_bound_like_the_down_and_up_arrows() {
+    use crate::tui::keymap::{Action, action};
+    assert_eq!(action(key(KeyCode::Char('j'))), Some(Action::MoveDown));
+    assert_eq!(action(key(KeyCode::Char('k'))), Some(Action::MoveUp));
+}
+
+#[test]
+fn j_and_k_move_in_the_list_the_open_task_and_the_sidebar() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    let selected = f.app.selected;
+    f.app.handle_key(key(KeyCode::Char('j')));
+    assert_eq!(f.app.selected, selected + 1);
+    f.app.handle_key(key(KeyCode::Char('k')));
+    assert_eq!(f.app.selected, selected);
+
+    // The open task: they go through its subtasks.
+    f.app.handle_key(key(KeyCode::Right));
+    f.app.handle_key(key(KeyCode::Char('j')));
+    assert_eq!(f.app.selected, selected);
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
+    f.app.handle_key(key(KeyCode::Char('k')));
+    assert_eq!(f.app.detail_subtask(), None);
+}
+
+#[test]
+fn j_and_k_change_the_view_in_the_sidebar_like_the_arrows() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Left));
+    assert_eq!(f.app.focus, Focus::Sidebar);
+    let start = f.app.view;
+    f.app.handle_key(key(KeyCode::Up));
+    let above = f.app.view;
+    assert_ne!(above, start);
+    f.app.handle_key(key(KeyCode::Down));
+    assert_eq!(f.app.view, start);
+
+    f.app.handle_key(key(KeyCode::Char('k')));
+    assert_eq!(f.app.view, above);
+    f.app.handle_key(key(KeyCode::Char('j')));
+    assert_eq!(f.app.view, start);
 }
 
 #[test]

@@ -38,6 +38,26 @@ fn enter_moves_the_task_to_the_chosen_project() {
 }
 
 #[test]
+fn j_and_k_choose_the_project_like_the_arrows() {
+    let mut f = fixture();
+    open_move(&mut f.app, f.late);
+    f.app.handle_key(key(KeyCode::Char('j')));
+    f.app.handle_key(key(KeyCode::Char('j')));
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Enter)),
+        Some(Command::Move(f.late, f.other))
+    );
+    let inbox = f.app.inbox().unwrap();
+    open_move(&mut f.app, f.late);
+    f.app.handle_key(key(KeyCode::Char('j')));
+    f.app.handle_key(key(KeyCode::Char('k')));
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Enter)),
+        Some(Command::Move(f.late, inbox))
+    );
+}
+
+#[test]
 fn the_arrows_stop_at_both_ends_of_the_projects() {
     let mut f = fixture();
     let inbox = f.app.inbox().unwrap();

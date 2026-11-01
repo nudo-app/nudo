@@ -283,6 +283,26 @@ fn input_text(app: &App) -> &str {
 }
 
 #[test]
+fn j_and_k_are_text_in_every_input() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    let selected = f.app.selected;
+    for open in ['a', 'e', 'd', 'n'] {
+        f.app.handle_key(key(KeyCode::Char(open)));
+        assert!(matches!(f.app.mode, Mode::Input(_)), "{open}");
+        let before = input_text(&f.app).to_string();
+        type_text(&mut f.app, "jk");
+        assert_eq!(input_text(&f.app), format!("{before}jk"), "{open}");
+        assert_eq!(f.app.selected, selected, "{open}");
+        f.app.handle_key(key(KeyCode::Esc));
+    }
+
+    f.app.handle_key(key(KeyCode::Char('s')));
+    type_text(&mut f.app, "jk");
+    assert_eq!(f.app.filter, "jk");
+}
+
+#[test]
 fn title_inputs_count_as_you_type() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('a')));
