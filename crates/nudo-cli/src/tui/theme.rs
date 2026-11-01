@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use ratatui::style::{Color, Style};
+use ratatui::style::{Color, Modifier, Style};
 
 pub const ACCENT: Color = Color::Cyan;
 pub const DIM: Style = Style::new().fg(Color::DarkGray);
@@ -34,35 +34,64 @@ impl Theme {
         Theme::new(light_background(), truecolor)
     }
 
-    /// Background of the selected row, a shade off the terminal's own. Terminals without
-    /// 24-bit color (macOS Terminal) misread an RGB one, so they get the nearest of the
-    /// 256-color palette.
+    /// Background of the selected row, barely off the terminal's own: the bar marks the
+    /// row. Terminals without 24-bit color (macOS Terminal) misread an RGB one, so they
+    /// get the nearest of the 256-color palette.
     pub fn selection_bg(&self) -> Color {
         match (self.light, self.truecolor) {
-            (false, true) => Color::Rgb(58, 64, 92),
-            (false, false) => Color::Indexed(238),
-            (true, true) => Color::Rgb(204, 212, 238),
-            (true, false) => Color::Indexed(252),
+            (false, true) => Color::Rgb(42, 46, 54),
+            (false, false) => Color::Indexed(236),
+            (true, true) => Color::Rgb(236, 238, 242),
+            (true, false) => Color::Indexed(255),
         }
     }
 
-    /// Title of the selected open task: fixed entries of the 256-color palette, so it
-    /// looks the same in every terminal, lighter on dark backgrounds.
+    /// Background and weight of a selected row.
+    pub fn selection(&self) -> Style {
+        Style::new()
+            .bg(self.selection_bg())
+            .add_modifier(Modifier::BOLD)
+    }
+
+    /// Bar in the first column of a selected row.
+    pub fn selection_bar(&self) -> Color {
+        self.fixed(87, 31)
+    }
+
+    /// Title of the selected open task.
     pub fn selected_fg(&self) -> Color {
-        if self.light {
-            Color::Indexed(62)
-        } else {
-            Color::Indexed(105)
-        }
+        self.fixed(231, 16)
+    }
+
+    /// Project of the selected task, and any other secondary text on its row.
+    pub fn selected_meta_fg(&self) -> Color {
+        self.fixed(250, 238)
+    }
+
+    /// Overdue date of the selected task.
+    pub fn selected_overdue_fg(&self) -> Color {
+        self.fixed(217, 124)
     }
 
     /// Title of the selected completed task: still faded, but readable on the selection.
     pub fn selected_done_fg(&self) -> Color {
-        if self.light {
-            Color::Indexed(242)
-        } else {
-            Color::Indexed(248)
-        }
+        self.fixed(250, 239)
+    }
+
+    /// Check of the selected completed task.
+    pub fn selected_check_fg(&self) -> Color {
+        self.fixed(157, 22)
+    }
+
+    /// Notes marker of the selected open task.
+    pub fn selected_notes_fg(&self) -> Color {
+        self.fixed(159, 24)
+    }
+
+    /// A fixed entry of the 256-color palette, so that what is drawn on the selection
+    /// keeps its contrast whatever the terminal's own colors are.
+    fn fixed(&self, dark: u8, light: u8) -> Color {
+        Color::Indexed(if self.light { light } else { dark })
     }
 
     pub fn glow(&self) -> [u8; GLOW_LEN] {
@@ -97,10 +126,10 @@ mod tests {
     #[test]
     fn the_selection_follows_the_background_and_the_colors_available() {
         for (light, truecolor, bg) in [
-            (false, true, Color::Rgb(58, 64, 92)),
-            (false, false, Color::Indexed(238)),
-            (true, true, Color::Rgb(204, 212, 238)),
-            (true, false, Color::Indexed(252)),
+            (false, true, Color::Rgb(42, 46, 54)),
+            (false, false, Color::Indexed(236)),
+            (true, true, Color::Rgb(236, 238, 242)),
+            (true, false, Color::Indexed(255)),
         ] {
             assert_eq!(Theme::new(light, truecolor).selection_bg(), bg);
         }
@@ -109,8 +138,13 @@ mod tests {
     #[test]
     fn light_and_dark_backgrounds_get_their_own_colors() {
         let (dark, light) = (Theme::new(false, false), Theme::new(true, false));
+        assert_ne!(dark.selection_bar(), light.selection_bar());
         assert_ne!(dark.selected_fg(), light.selected_fg());
+        assert_ne!(dark.selected_meta_fg(), light.selected_meta_fg());
+        assert_ne!(dark.selected_overdue_fg(), light.selected_overdue_fg());
         assert_ne!(dark.selected_done_fg(), light.selected_done_fg());
+        assert_ne!(dark.selected_check_fg(), light.selected_check_fg());
+        assert_ne!(dark.selected_notes_fg(), light.selected_notes_fg());
         assert_ne!(dark.glow(), light.glow());
         assert_ne!(dark.code_style(), light.code_style());
     }

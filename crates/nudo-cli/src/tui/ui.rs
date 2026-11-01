@@ -361,11 +361,9 @@ fn draw_list(frame: &mut Frame, app: &App, area: Rect, framed: bool) {
     items.push(ListItem::new(""));
     // Never scroll past the end, so a taller window (or a shorter list) shows from the top.
     let offset = app.list_offset.get().min(last_offset(&items, area.height));
-    let list = List::new(items).scroll_padding(1).highlight_style(
-        Style::new()
-            .bg(app.theme.selection_bg())
-            .add_modifier(Modifier::BOLD),
-    );
+    let list = List::new(items)
+        .scroll_padding(1)
+        .highlight_style(app.theme.selection());
     let mut state = ListState::default()
         .with_offset(offset)
         .with_selected(Some(selected));
@@ -385,8 +383,7 @@ fn last_offset(items: &[ListItem], height: u16) -> usize {
     0
 }
 
-/// A list row. A task's due date is left out when the section header already says it;
-/// see [`task_row_layout`] for where the rest goes.
+/// A list row, with the selection bar when it is the selected one.
 fn row_text<'a>(
     app: &'a App,
     row: &Row,
@@ -394,6 +391,44 @@ fn row_text<'a>(
     width: usize,
     selected: bool,
 ) -> Text<'a> {
+    let text = unmarked_row_text(app, row, section, width, selected);
+    if selected {
+        with_selection_bar(text, app)
+    } else {
+        text
+    }
+}
+
+/// Puts the selection bar in the first column of a row, which every row keeps blank.
+fn with_selection_bar<'a>(mut text: Text<'a>, app: &App) -> Text<'a> {
+    let bar = Style::new().fg(app.theme.selection_bar());
+    for line in &mut text.lines {
+        if let Some(first) = line.spans.first_mut()
+            && let Some(rest) = first.content.strip_prefix(' ')
+        {
+            first.content = rest.to_string().into();
+            line.spans.insert(0, Span::styled("▌", bar));
+        }
+    }
+    text
+}
+
+/// A list row without the selection bar. A task's due date is left out when the section
+/// header already says it; see [`task_row_layout`] for where the rest goes.
+fn unmarked_row_text<'a>(
+    app: &'a App,
+    row: &Row,
+    section: Option<SectionKey>,
+    width: usize,
+    selected: bool,
+) -> Text<'a> {
+    // Dark gray all but vanishes on the selected row's background.
+    let faded = if selected {
+        app.theme.selected_meta_fg()
+    } else {
+        Color::DarkGray
+    };
+    let dim = Style::new().fg(faded);
     match row {
         Row::Section {
             key,
@@ -406,15 +441,15 @@ fn row_text<'a>(
             let color = match key {
                 SectionKey::Overdue => Color::Red,
                 SectionKey::Today => Color::Yellow,
-                SectionKey::Completed | SectionKey::Yesterday => Color::DarkGray,
+                SectionKey::Completed | SectionKey::Yesterday => faded,
                 _ => ACCENT,
             };
             let mut spans = vec![
                 Span::styled(format!(" {arrow} {title}"), Style::new().bold().fg(color)),
-                Span::styled(format!("  {count}"), DIM),
+                Span::styled(format!("  {count}"), dim),
             ];
             if *more > 0 {
-                spans.push(Span::styled(format!(" · {more} more"), DIM));
+                spans.push(Span::styled(format!(" · {more} more"), dim));
             }
             Line::from(spans).into()
         }
@@ -430,10 +465,10 @@ fn row_text<'a>(
                 " ≡"
             };
             // Easy to spot on open tasks; faded with the rest of a completed one.
-            let notes_style = if task.is_completed() {
-                DIM
-            } else {
-                Style::new().fg(ACCENT)
+            let notes_style = match (task.is_completed(), selected) {
+                (true, _) => dim,
+                (false, true) => Style::new().fg(app.theme.selected_notes_fg()),
+                (false, false) => Style::new().fg(ACCENT),
             };
 
             // Right side: project (in mixed views) and due date.
@@ -441,7 +476,7 @@ fn row_text<'a>(
             if app.is_global() {
                 right.push(Span::styled(
                     format!(" {}", app.project_name(task.project_id)),
-                    DIM,
+                    dim,
                 ));
             }
             let section_date = match section {
@@ -453,6 +488,11 @@ fn row_text<'a>(
                 && Some(due) != section_date
             {
                 let (text, style) = due_label(due, app.today);
+                let style = match (selected, due < app.today) {
+                    (true, true) => Style::new().fg(app.theme.selected_overdue_fg()),
+                    (true, false) => dim,
+                    (false, _) => style,
+                };
                 right.push(Span::styled(format!("  {text}"), style));
             }
             let right_width = right.iter().map(|s| s.content.width()).sum();
@@ -582,18 +622,19 @@ fn task_row_text(
 /// of the open task.
 fn check_and_title(app: &App, task: &Task, selected: bool) -> (Span<'static>, Style) {
     if task.is_completed() {
-        // Dark gray all but vanishes on the selected row's background.
-        let faded = if selected {
-            Style::new().fg(app.theme.selected_done_fg())
+        let (check, faded) = if selected {
+            (
+                Style::new().fg(app.theme.selected_check_fg()),
+                Style::new().fg(app.theme.selected_done_fg()),
+            )
         } else {
-            DIM
+            (Style::new().fg(Color::Green), DIM)
         };
         (
-            Span::styled("✓ ", Style::new().fg(Color::Green)),
+            Span::styled("✓ ", check),
             faded.add_modifier(Modifier::CROSSED_OUT),
         )
     } else {
-        // The selected open task stands out in color, beyond the row's background.
         let style = if selected {
             Style::new().fg(app.theme.selected_fg())
         } else {
@@ -704,15 +745,17 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, framed: bool) {
         for sub in subtasks {
             let selected = highlighted == Some(sub.id);
             let (check, title_style) = check_and_title(app, sub, selected);
-            let line = Line::from(vec![check, Span::styled(sub.title.clone(), title_style)]);
+            // The first column is left for the selection bar.
+            let line = Line::from(vec![
+                Span::raw(" "),
+                check,
+                Span::styled(sub.title.clone(), title_style),
+            ]);
             // Padded to the full width, so the highlight reads as a row like the list's.
             lines.push(if selected {
                 let pad = width.saturating_sub(line.width());
-                let mut line = line.style(
-                    Style::new()
-                        .bg(app.theme.selection_bg())
-                        .add_modifier(Modifier::BOLD),
-                );
+                let mut text = with_selection_bar(line.into(), app);
+                let mut line = text.lines.remove(0).style(app.theme.selection());
                 line.push_span(Span::raw(" ".repeat(pad)));
                 line
             } else {
@@ -1030,7 +1073,16 @@ fn draw_move(
     let room = (popup.width as usize).saturating_sub(4);
     let items: Vec<ListItem> = targets
         .iter()
-        .map(|id| ListItem::new(format!(" {}", truncate(app.project_name(*id), room))))
+        .enumerate()
+        .map(|(i, id)| {
+            let name = format!(" {}", truncate(app.project_name(*id), room));
+            ListItem::new(if i == selected {
+                let style = Style::new().fg(app.theme.selected_fg());
+                with_selection_bar(Line::styled(name, style).into(), app)
+            } else {
+                name.into()
+            })
+        })
         .collect();
     let block = Block::bordered()
         .border_style(Style::new().fg(ACCENT))
@@ -1039,11 +1091,9 @@ fn draw_move(
             truncate(title, room.saturating_sub(7))
         ))
         .title_bottom(" enter move · esc cancel ");
-    let list = List::new(items).block(block).highlight_style(
-        Style::new()
-            .bg(app.theme.selection_bg())
-            .add_modifier(Modifier::BOLD),
-    );
+    let list = List::new(items)
+        .block(block)
+        .highlight_style(app.theme.selection());
     let mut state = ListState::default()
         .with_offset(app.move_offset.get())
         .with_selected(Some(selected));

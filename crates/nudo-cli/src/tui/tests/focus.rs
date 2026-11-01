@@ -409,3 +409,14 @@ fn a_lone_panel_has_no_frame() {
     f.app.sidebar = true;
     assert!(render(&f.app, 70, 12).contains('╭'));
 }
+
+#[test]
+fn only_the_selected_row_has_the_selection_bar() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    let title = f.app.selected_task().unwrap().title.clone();
+    let screen = render(&f.app, 120, 20);
+    let marked: Vec<&str> = screen.lines().filter(|l| l.contains('▌')).collect();
+    assert_eq!(marked.len(), 1, "{screen}");
+    assert!(marked[0].contains(&title), "{screen}");
+}
