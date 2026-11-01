@@ -84,6 +84,9 @@ pub enum Event {
     ProjectUpdated {
         project: Project,
     },
+    ProjectDeleted {
+        id: Uuid,
+    },
     /// The subscriber fell behind and missed events: it should reload everything.
     Resync,
 }
@@ -96,6 +99,7 @@ impl Event {
             Event::TaskUpdated { .. } => "task_updated",
             Event::TaskDeleted { .. } => "task_deleted",
             Event::ProjectUpdated { .. } => "project_updated",
+            Event::ProjectDeleted { .. } => "project_deleted",
             Event::Resync => "resync",
         }
     }
@@ -147,6 +151,7 @@ mod tests {
                 project_id: Uuid::now_v7(),
             },
             Event::ProjectUpdated { project: project() },
+            Event::ProjectDeleted { id: Uuid::now_v7() },
             Event::Resync,
         ];
         for event in events {

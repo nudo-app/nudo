@@ -150,8 +150,6 @@ fn keys_for_a_task_do_nothing_in_the_sidebar() {
         KeyCode::Char('d'),
         KeyCode::Char('n'),
         KeyCode::Char('N'),
-        KeyCode::Delete,
-        KeyCode::Backspace,
     ] {
         assert_eq!(f.app.handle_key(key(code)), None);
         assert_eq!(f.app.mode, Mode::Normal, "{code:?}");
@@ -348,7 +346,6 @@ fn the_footer_follows_the_focus() {
     let line = footer(&f.app);
     assert!(line.contains("→ tasks"), "{line}");
     assert!(!line.contains("space done"), "{line}");
-    assert!(!line.contains("del delete"), "{line}");
 }
 
 fn hints(app: &App) -> Vec<String> {
@@ -388,8 +385,22 @@ fn after(first: &[&str], rest: &[&str]) -> Vec<String> {
 #[test]
 fn the_sidebar_offers_the_way_back_and_the_global_keys() {
     let mut f = fixture();
+    press(&mut f, KeyCode::Char('1'));
     press(&mut f, KeyCode::Left);
     assert_eq!(hints(&f.app), after(&["→ tasks"], &GLOBAL_HINTS));
+
+    press(&mut f, KeyCode::Right);
+    press(&mut f, KeyCode::Char('4'));
+    press(&mut f, KeyCode::Left);
+    assert_eq!(hints(&f.app), after(&["→ tasks"], &GLOBAL_HINTS));
+}
+
+#[test]
+fn a_project_in_the_sidebar_also_offers_deleting_it() {
+    let mut f = fixture();
+    press(&mut f, KeyCode::Left);
+    let hints = hints(&f.app);
+    assert_eq!(hints[..3], ["→ tasks", "a add", "del delete"]);
 }
 
 #[test]

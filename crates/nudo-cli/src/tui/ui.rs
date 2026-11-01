@@ -933,9 +933,25 @@ fn footer(app: &App, width: u16, max_rows: usize) -> Footer {
     };
     match &app.mode {
         Mode::Input(input) => input_footer(app, input, text_width, max_rows),
-        Mode::ConfirmDelete { title, .. } => {
-            plain(confirm_delete_lines(title, text_width, max_rows))
-        }
+        Mode::ConfirmDelete { title, .. } => plain(confirm_delete_lines(
+            "Delete ",
+            title,
+            " and its subtasks? y/n",
+            text_width,
+            max_rows,
+        )),
+        Mode::ConfirmDeleteProject {
+            name,
+            open,
+            completed,
+            ..
+        } => plain(confirm_delete_lines(
+            "Delete project ",
+            name,
+            &format!(" and {}? y/n", project_tasks(*open, *completed)),
+            text_width,
+            max_rows,
+        )),
         _ => plain(match &app.status {
             Some(Status { text, error, .. }) => {
                 let color = if *error { Color::Red } else { Color::Green };
@@ -957,15 +973,33 @@ fn margined(rows: Vec<Vec<Span<'static>>>) -> Vec<Line<'static>> {
         .collect()
 }
 
+/// What goes with a project: `its 12 tasks (3 open, 9 completed)`.
+fn project_tasks(open: u64, completed: u64) -> String {
+    let total = open + completed;
+    let noun = if total == 1 { "task" } else { "tasks" };
+    let parts: Vec<String> = [(open, "open"), (completed, "completed")]
+        .into_iter()
+        .filter(|(count, _)| *count > 0)
+        .map(|(count, state)| format!("{count} {state}"))
+        .collect();
+    format!("its {total} {noun} ({})", parts.join(", "))
+}
+
 /// The question, wrapped. A title too long for `max_rows` is shortened, so that the
 /// keys that answer stay in view.
-fn confirm_delete_lines(title: &str, width: usize, max_rows: usize) -> Vec<Line<'static>> {
+fn confirm_delete_lines(
+    start: &str,
+    title: &str,
+    end: &str,
+    width: usize,
+    max_rows: usize,
+) -> Vec<Line<'static>> {
     let red = Style::new().fg(Color::Red);
     let question = |title: String| {
         let spans = vec![
-            Span::styled("Delete ", red),
+            Span::styled(start.to_string(), red),
             Span::styled(format!("“{title}”"), Style::new().bold()),
-            Span::styled(" and its subtasks? y/n", red),
+            Span::styled(end.to_string(), red),
         ];
         wrap_spans(spans, width)
     };
@@ -1071,6 +1105,7 @@ pub fn footer_hints(context: &HintContext) -> Vec<(&'static str, &'static str)> 
         target,
         filtered,
         task_open,
+        project_deletable,
         to_parent,
     } = context;
     let mut actions = keymap::HINTS.to_vec();
@@ -1093,7 +1128,11 @@ pub fn footer_hints(context: &HintContext) -> Vec<(&'static str, &'static str)> 
             actions.splice(0..0, [Action::Back, Action::FocusLeft]);
         }
         Focus::Sidebar => {
-            actions.retain(|a| !a.on_subtask() && *a != Action::FocusRight);
+            actions.retain(|a| match a {
+                Action::Delete => project_deletable,
+                Action::FocusRight => false,
+                _ => !a.on_subtask(),
+            });
             actions.insert(0, Action::FocusRight);
         }
     }

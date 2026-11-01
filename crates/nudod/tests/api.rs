@@ -647,6 +647,63 @@ async fn events_stream_task_changes() {
 }
 
 #[tokio::test]
+async fn deleting_a_project_removes_it_and_tells_subscribers() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    let task = add(&app, &project_id, "goes with it", None).await;
+
+    let res = app
+        .clone()
+        .oneshot(Request::get("/events").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let mut body = res.into_body();
+
+    let uri = format!("/projects/{project_id}");
+    let (status, _) = call(&app, "DELETE", &uri, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let frame = tokio::time::timeout(Duration::from_secs(2), body.frame())
+        .await
+        .expect("an event within 2s")
+        .unwrap()
+        .unwrap();
+    let text = String::from_utf8(frame.into_data().unwrap().to_vec()).unwrap();
+    assert!(text.starts_with("event: project_deleted\n"), "{text}");
+    assert!(text.contains(&project_id), "{text}");
+
+    let (_, projects) = call(&app, "GET", "/projects", None).await;
+    assert_eq!(projects, json!([]));
+    let task_uri = format!("/tasks/{}", task["id"].as_str().unwrap());
+    let (status, _) = call(&app, "GET", &task_uri, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, err) = call(&app, "DELETE", &uri, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(err["code"], "not_found");
+}
+
+#[tokio::test]
+async fn the_inbox_cannot_be_deleted() {
+    let app = app(None);
+    let (_, inbox) = call(&app, "GET", "/projects/inbox", None).await;
+    let uri = format!("/projects/{}", inbox["id"].as_str().unwrap());
+
+    let (status, err) = call(&app, "DELETE", &uri, None).await;
+
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(err["code"], "invalid");
+}
+
+#[tokio::test]
+async fn deleting_a_project_needs_the_token() {
+    let app = app(Some("secret"));
+    let uri = format!("/projects/{}", uuid::Uuid::now_v7());
+    let (status, _) = call(&app, "DELETE", &uri, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
 async fn link_path_emits_project_updated() {
     let app = app(None);
     let project_id = project(&app).await;

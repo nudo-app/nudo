@@ -38,7 +38,7 @@ use axum::http::{StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::sse::{self, Sse};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use nudo_core::api::{
     ErrorBody, Health, LinkPathRequest, MoveProjectRequest, ProjectPathsQuery, ResolveRequest,
@@ -159,6 +159,7 @@ pub fn router(state: AppState) -> Router {
         .route("/projects/init", post(init_project))
         .route("/projects/inbox", get(inbox))
         .route("/projects/paths", get(project_paths))
+        .route("/projects/{id}", delete(delete_project))
         .route("/projects/{id}/paths", post(link_path))
         .route("/projects/{id}/move", post(move_project))
         .route("/tasks", get(list_tasks).post(add_task))
@@ -450,6 +451,16 @@ async fn move_project(
         project: project.clone(),
     });
     Ok(Json(project))
+}
+
+/// Removes a project and all its tasks for good (400 for the inbox).
+async fn delete_project(
+    State(state): State<AppState>,
+    ApiPath(id): ApiPath<Uuid>,
+) -> ApiResult<StatusCode> {
+    state.store().delete_project(id)?;
+    state.emit(Event::ProjectDeleted { id });
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Paths of every project on a machine. The server can't see that machine's disk: telling

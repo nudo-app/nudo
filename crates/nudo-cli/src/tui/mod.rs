@@ -34,7 +34,7 @@ use uuid::Uuid;
 use crate::client::Client;
 use crate::config::Config;
 use crate::error::{Error, Result};
-use app::{App, Command, Done, Focus, Live, View};
+use app::{App, Command, Done, Focus, Live, Mode, View};
 use live::LiveEvent;
 
 /// Pause between reloads triggered by live events, so bursts reload once.
@@ -372,6 +372,8 @@ fn execute(terminal: &mut DefaultTerminal, client: &Client, app: &mut App, comma
         )
         .map(|_| Some(format!("Moved to {}", app.project_name(project)))),
         Command::Delete(id) => client.delete_task(id).map(|_| Some("Deleted".to_string())),
+        Command::AskDeleteProject(id) => ask_delete_project(client, app, id),
+        Command::DeleteProject(id) => delete_project(client, app, id),
     };
     match result {
         Ok(message) => {
@@ -390,6 +392,37 @@ fn execute(terminal: &mut DefaultTerminal, client: &Client, app: &mut App, comma
         }
         Err(e) => app.set_status(e.to_string(), true),
     }
+}
+
+/// Asks before deleting a project with tasks, counted on the server because only part of
+/// the completed ones are loaded here. With none there is nothing to lose, so it just goes.
+fn ask_delete_project(client: &Client, app: &mut App, id: Uuid) -> Result<Option<String>> {
+    let count = |status| {
+        let filter = TaskFilter {
+            project_id: Some(id),
+            status,
+            ..Default::default()
+        };
+        client.count_tasks(&filter).map(|count| count.total)
+    };
+    let (open, completed) = (count(StatusFilter::Open)?, count(StatusFilter::Completed)?);
+    if open + completed == 0 {
+        return delete_project(client, app, id);
+    }
+    app.mode = Mode::ConfirmDeleteProject {
+        id,
+        name: app.project_name(id).to_string(),
+        open,
+        completed,
+    };
+    Ok(None)
+}
+
+fn delete_project(client: &Client, app: &mut App, id: Uuid) -> Result<Option<String>> {
+    client.delete_project(id)?;
+    let message = format!("Deleted {}", app.project_name(id));
+    app.leave_project(id);
+    Ok(Some(message))
 }
 
 fn add(

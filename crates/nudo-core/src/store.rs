@@ -398,6 +398,27 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// Removes a project, its paths and all its tasks, the soft-deleted ones included. Unlike
+    /// a deleted task this is for good: its key is free again, so a git repo gets a new,
+    /// empty project the next time it is resolved. The inbox can't be deleted.
+    pub fn delete_project(&mut self, id: Uuid) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        if get_project_in(&tx, id)?.kind == ProjectKind::Inbox {
+            return Err(Error::Invalid("the inbox can't be deleted".into()));
+        }
+        let id = id.to_string();
+        // A subtask is always in its parent's project, and foreign keys are checked at the
+        // end of the statement, so parents and subtasks can go in the same one.
+        tx.execute("DELETE FROM tasks WHERE project_id = ?1", params![id])?;
+        tx.execute(
+            "DELETE FROM project_paths WHERE project_id = ?1",
+            params![id],
+        )?;
+        tx.execute("DELETE FROM projects WHERE id = ?1", params![id])?;
+        tx.commit()?;
+        Ok(())
+    }
+
     // ---- Tasks ----
 
     pub fn add_task(&mut self, new: NewTask) -> Result<Task> {

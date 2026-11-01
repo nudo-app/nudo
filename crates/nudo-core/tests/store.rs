@@ -1671,3 +1671,82 @@ fn a_task_cannot_move_to_a_project_that_does_not_exist() {
     ));
     assert_eq!(store.task(id).unwrap().title, "stays");
 }
+
+#[test]
+fn deleting_a_project_removes_its_tasks_and_paths_and_nothing_else() {
+    let (mut store, project) = store_with_project();
+    let other = store
+        .resolve_project(&git_identity("forgejo/xleon/bar", "/src/bar"), MACHINE)
+        .unwrap();
+    let parent = add(&mut store, &project, "findme parent", None);
+    let child = store
+        .add_task(NewTask {
+            project_id: project.id,
+            parent_id: Some(parent),
+            title: "findme child".into(),
+            ..Default::default()
+        })
+        .unwrap()
+        .id;
+    let done = add(&mut store, &project, "findme done", None);
+    store.complete_task(done).unwrap();
+    let gone = add(&mut store, &project, "findme soft-deleted", None);
+    store.delete_task(gone).unwrap();
+    let kept = add(&mut store, &other, "findme kept", None);
+
+    store.delete_project(project.id).unwrap();
+
+    assert!(matches!(store.project(project.id), Err(Error::NotFound(_))));
+    for id in [parent, child, done, gone] {
+        assert!(matches!(store.task(id), Err(Error::NotFound(_))));
+    }
+    let all = TaskFilter {
+        status: StatusFilter::All,
+        ..Default::default()
+    };
+    let hits = store.search("findme", &all).unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].task.id, kept);
+    let paths = store.project_paths(MACHINE).unwrap();
+    assert_eq!(paths.len(), 1);
+    assert_eq!(paths[0].project_id, other.id);
+    let projects = store.list_projects().unwrap();
+    assert_eq!(projects.len(), 1);
+    assert_eq!(projects[0].project.id, other.id);
+}
+
+#[test]
+fn a_deleted_project_leaves_its_key_free() {
+    let (mut store, project) = store_with_project();
+    add(&mut store, &project, "old task", None);
+
+    store.delete_project(project.id).unwrap();
+
+    let again = store
+        .resolve_project(&git_identity("forgejo/xleon/foo", "/src/foo"), MACHINE)
+        .unwrap();
+    assert_ne!(again.id, project.id);
+    assert!(store.list_tasks(&TaskFilter::default()).unwrap().is_empty());
+}
+
+#[test]
+fn the_inbox_cannot_be_deleted() {
+    let mut store = Store::open_in_memory().unwrap();
+    let inbox = store.inbox().unwrap();
+    add(&mut store, &inbox, "kept", None);
+
+    assert!(matches!(
+        store.delete_project(inbox.id),
+        Err(Error::Invalid(_))
+    ));
+    assert_eq!(store.list_tasks(&TaskFilter::default()).unwrap().len(), 1);
+}
+
+#[test]
+fn deleting_an_unknown_project_is_not_found() {
+    let (mut store, _) = store_with_project();
+    assert!(matches!(
+        store.delete_project(uuid::Uuid::now_v7()),
+        Err(Error::NotFound(_))
+    ));
+}

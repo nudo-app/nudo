@@ -344,6 +344,13 @@ pub enum Mode {
         id: Uuid,
         title: String,
     },
+    /// Asking about a project with tasks, counted on the server.
+    ConfirmDeleteProject {
+        id: Uuid,
+        name: String,
+        open: u64,
+        completed: u64,
+    },
     Help,
     /// Choosing the project to move a task to, out of `targets`.
     Move {
@@ -392,6 +399,8 @@ pub struct HintContext {
     /// A search is narrowing the list.
     pub filtered: bool,
     pub task_open: bool,
+    /// The view is a project that can be deleted.
+    pub project_deletable: bool,
     /// The open task is a subtask whose parent the view lists.
     pub to_parent: bool,
 }
@@ -435,6 +444,9 @@ pub enum Command {
     /// The task, then the project it goes to.
     Move(Uuid, Uuid),
     Delete(Uuid),
+    /// Counts the tasks of a project, to ask before deleting them with it.
+    AskDeleteProject(Uuid),
+    DeleteProject(Uuid),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -549,6 +561,11 @@ impl App {
             && !self.projects.iter().any(|p| p.project.id == id)
         {
             self.view = View::Today;
+        }
+        if let Some(home) = self.home_project
+            && !self.projects.iter().any(|p| p.project.id == home)
+        {
+            self.home_project = None;
         }
         self.refresh_rows();
     }
@@ -717,6 +734,7 @@ impl App {
             target,
             filtered: !self.filter.is_empty(),
             task_open: self.detail_open(),
+            project_deletable: self.deletable_project().is_some(),
             to_parent: self.parent_in_view().is_some(),
         }
     }
@@ -1080,6 +1098,38 @@ impl App {
         views.get(next).is_some_and(|view| self.set_view(*view))
     }
 
+    /// The project of the view, if it is one that can be deleted.
+    fn deletable_project(&self) -> Option<Uuid> {
+        match self.view {
+            View::Project(id) if Some(id) != self.inbox() => Some(id),
+            _ => None,
+        }
+    }
+
+    /// Asks to delete the project of the view, or says why it can't be.
+    fn delete_project_key(&mut self) -> Option<Command> {
+        let project = self.deletable_project();
+        if project.is_none() && matches!(self.view, View::Project(_)) {
+            self.set_status("The inbox can't be deleted", true);
+        }
+        project.map(Command::AskDeleteProject)
+    }
+
+    /// Forgets a project just deleted, going to the next view, or the previous one if it
+    /// was the last. Before the reload, as older completed tasks are loaded for the view.
+    pub fn leave_project(&mut self, id: Uuid) {
+        if self.home_project == Some(id) {
+            self.home_project = None;
+        }
+        if self.view != View::Project(id) {
+            return;
+        }
+        let views = self.views();
+        let at = views.iter().position(|v| *v == self.view).unwrap_or(0);
+        let neighbour = views.get(at + 1).or(views.get(at.saturating_sub(1)));
+        self.set_view(neighbour.copied().unwrap_or(View::Today));
+    }
+
     /// Shows a view from its first task. Returns whether it is another view.
     fn set_view(&mut self, view: View) -> bool {
         let changed = self.view != view;
@@ -1138,6 +1188,24 @@ impl App {
                 KeyCode::Char('n') | KeyCode::Esc => None,
                 _ => {
                     self.mode = Mode::ConfirmDelete { id, title };
+                    None
+                }
+            },
+            Mode::ConfirmDeleteProject {
+                id,
+                name,
+                open,
+                completed,
+            } => match key.code {
+                KeyCode::Char('y') | KeyCode::Char('Y') => Some(Command::DeleteProject(id)),
+                KeyCode::Char('n') | KeyCode::Esc => None,
+                _ => {
+                    self.mode = Mode::ConfirmDeleteProject {
+                        id,
+                        name,
+                        open,
+                        completed,
+                    };
                     None
                 }
             },
@@ -1386,8 +1454,9 @@ impl App {
         }
     }
 
-    /// A key in the sidebar: the arrows go through the views. Keys for a task do nothing,
-    /// as the selected one is not what the user is looking at here.
+    /// A key in the sidebar: the arrows go through the views and delete acts on the
+    /// project. Other keys for a task do nothing, as the selected one is not what the user
+    /// is looking at here.
     fn sidebar_key(
         &mut self,
         action: Action,
@@ -1410,6 +1479,7 @@ impl App {
             | Action::PageUp
             | Action::Top
             | Action::Bottom => None,
+            Action::Delete => self.delete_project_key(),
             _ if action.on_subtask() => None,
             _ => self.list_key(action, row, task, len),
         }

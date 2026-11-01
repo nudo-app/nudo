@@ -108,6 +108,11 @@ impl Client {
         self.post(&format!("/projects/{id}/move"), request)
     }
 
+    /// Removes the project and all its tasks for good.
+    pub fn delete_project(&self, id: Uuid) -> Result<()> {
+        self.delete(&format!("/projects/{id}"))
+    }
+
     pub fn tasks(&self, filter: &TaskFilter) -> Result<Vec<Task>> {
         self.get(&format!("/tasks?{}", query_string(filter)))
     }
@@ -573,6 +578,14 @@ mod tests {
         assert!(!client.uncomplete(task.id).unwrap().is_completed());
         client.backup_status().unwrap();
         client.delete_task(task.id).unwrap();
+        client.delete_project(project.id).unwrap();
+        assert!(
+            client
+                .projects()
+                .unwrap()
+                .iter()
+                .all(|p| p.project.id != project.id)
+        );
     }
 
     #[test]

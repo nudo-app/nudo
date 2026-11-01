@@ -57,7 +57,8 @@ pub struct Binding {
     /// Keys and label in the footer, for the actions that have a hint there.
     pub hint: Option<(&'static str, &'static str)>,
     /// With a subtask highlighted in the open task, the action targets that subtask.
-    /// These are the keys for a task, which do nothing in the sidebar.
+    /// These are the keys for a task, which do nothing in the sidebar, except delete: there
+    /// it acts on the project.
     pub on_subtask: bool,
 }
 
@@ -145,7 +146,7 @@ pub const BINDINGS: &[Binding] = &[
         .on_subtask(),
     // The key labelled "delete" on a Mac keyboard sends Backspace.
     bind(&[KeyCode::Delete, Backspace], Delete)
-        .help("del bksp", "delete")
+        .help("del bksp", "delete (sidebar: project)")
         .hint("del", "delete")
         .on_subtask(),
     bind(&[Char('c')], CycleDone)
