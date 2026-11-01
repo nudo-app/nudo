@@ -14,7 +14,7 @@ use crate::{AppState, BackupSettings, router};
 
 /// nudo server: owns the task database and serves the HTTP API.
 #[derive(Parser)]
-#[command(version)]
+#[command(version = nudo_core::VERSION)]
 struct Args {
     /// SQLite database file, created if missing.
     /// Default: `$XDG_DATA_HOME/nudo/nudo.db` (usually `~/.local/share/nudo/nudo.db`).

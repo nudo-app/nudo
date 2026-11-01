@@ -39,6 +39,8 @@ cargo run -p nudo-cli -- ls   # run the working copy without installing it
 
 The installed `nudo` in `~/.cargo/bin` is a fixed copy: it does not pick up changes in the repo until you run `cargo install --path crates/nudo-cli` again. A TUI that is already open keeps running the old code; quit and reopen it. Changes to `nudod` only take effect where the server runs: reinstall it for local mode, or redeploy it (e.g. rebuild the Docker image) when `nudo` talks to a remote server.
 
+`nudo --version` and `nudod --version` print the workspace version, set in the root `Cargo.toml`, plus the commit they were built from, like `0.1.0+8eb107d`.
+
 ## Local mode (one machine, no server)
 
 Install both binaries side by side and just use `nudo`. When the configured server is on this machine (the default, `http://127.0.0.1:7878`) and is not running, `nudo` starts `nudod` in the background and waits for it. The database lives in `~/.local/share/nudo/nudo.db` and the server log in `~/.local/state/nudo/nudod.log` (both follow `XDG_DATA_HOME` / `XDG_STATE_HOME`).
@@ -103,6 +105,8 @@ cp .env.example .env      # set NUDO_TOKEN (openssl rand -hex 24) and the rest
 docker compose up -d
 ```
 
+The image has no `.git`, so the server's version has no commit unless the build gets it: `NUDO_COMMIT=$(git rev-parse --short HEAD) docker compose up -d --build`.
+
 - **Health**: the image has a `HEALTHCHECK` (`nudod --health-check`), so `docker ps` and monitoring tools show it as healthy or unhealthy.
 - **Data** lives in the `nudo-data` volume (`/data/nudo.db` inside the container).
 - **Backups** go to `NUDO_BACKUP_PATH` on the host (`./backups` by default), so your own backup or sync tool can pick them up. `docker compose stop` takes a final backup of unsaved changes. `NUDO_BACKUP_KEEP`, `NUDO_BACKUP_DAYS` and `NUDO_BACKUP_DELAY` in `.env` are optional; unset, nudod's defaults apply.
@@ -164,10 +168,10 @@ nudo backup                                      # back up the database now
 
 ## Terminal UI
 
-Run `nudo` with no arguments in a terminal (or `nudo tui`). It opens on the project of the current directory, or on Today outside any project (`nudo --all` opens on every project), and updates live when tasks change elsewhere, for example when an agent adds one.
+Run `nudo` with no arguments in a terminal (or `nudo tui`). It opens on the project of the current directory, or on Today outside any project (`nudo --all` opens on every project), and updates live when tasks change elsewhere, for example when an agent adds one. The header shows the version left of the connection, and the server's as well, in yellow, when its semver differs: the server then needs updating, or the client does. In a narrow window the versions go first, the server's last.
 
 ```
- nudo                                                     ● live  host:7878
+ nudo                                          v0.1.0+8eb107d ● host:7878
 ╭───────────────────────╮╭─────────────────────────────────────────────────╮
 │  Today              3 ││ ▾ Overdue  1                                    │
 │  Upcoming           2 ││   ○ Fix something old                    15 Oct │

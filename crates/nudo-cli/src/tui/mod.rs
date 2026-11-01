@@ -191,8 +191,15 @@ fn event_loop(
         while let Ok(event) = events.try_recv() {
             redraw = true;
             match event {
-                LiveEvent::Connected => app.live = Live::Connected,
-                LiveEvent::Disconnected(why) => app.live = Live::Offline(why),
+                LiveEvent::Connected => {
+                    app.live = Live::Connected;
+                    // On every connection: it may be a new server after a deploy.
+                    app.server_version = client.health().ok().map(|health| health.version);
+                }
+                LiveEvent::Disconnected(why) => {
+                    app.live = Live::Offline(why);
+                    app.server_version = None;
+                }
                 LiveEvent::Changed => dirty = true,
             }
         }

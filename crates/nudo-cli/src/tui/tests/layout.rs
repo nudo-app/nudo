@@ -404,6 +404,73 @@ fn the_header_spells_out_the_connection_only_when_not_live() {
 }
 
 #[test]
+fn the_header_shows_the_version_left_of_the_connection() {
+    let mut f = fixture();
+    f.app.live = Live::Connected;
+    let screen = render(&f.app, 80, 6);
+    let header = screen.lines().next().unwrap();
+    assert!(
+        header.ends_with(&format!("v{} ● host:7878", nudo_core::VERSION)),
+        "{screen}"
+    );
+}
+
+#[test]
+fn a_narrow_header_drops_the_version_before_moving_the_connection() {
+    let mut f = fixture();
+    f.app.live = Live::Connected;
+    let title = f.app.view_title(f.app.view);
+    let width = " ".len() + title.chars().count() + " ".len() + "● host:7878 ".chars().count();
+    let screen = render(&f.app, width as u16, 6);
+    let header = screen.lines().next().unwrap();
+    assert!(header.starts_with(&format!(" {title}")), "{screen}");
+    assert!(header.ends_with("● host:7878"), "{screen}");
+    assert!(!screen.contains(nudo_core::VERSION), "{screen}");
+}
+
+#[test]
+fn a_narrow_header_keeps_the_server_version_over_its_own() {
+    let mut f = fixture();
+    f.app.live = Live::Connected;
+    f.app.server_version = Some("999.0.0+0000000".into());
+    let screen = render(&f.app, 45, 6);
+    let header = screen.lines().next().unwrap();
+    assert!(
+        header.ends_with("srv v999.0.0+0000000 ● host:7878"),
+        "{screen}"
+    );
+    assert!(!header.contains('·'), "{screen}");
+}
+
+#[test]
+fn a_long_view_puts_the_version_with_the_connection() {
+    let mut f = fixture();
+    f.app.live = Live::Connected;
+    f.app.filter = "x".repeat(60);
+    let screen = render(&f.app, 60, 6);
+    let header = screen.lines().next().unwrap();
+    assert!(
+        header.ends_with(&format!("v{} ● host:7878", nudo_core::VERSION)),
+        "{screen}"
+    );
+}
+
+#[test]
+fn the_header_shows_the_server_version_only_when_the_semver_differs() {
+    let (semver, _) = nudo_core::VERSION
+        .split_once('+')
+        .unwrap_or((nudo_core::VERSION, ""));
+    let mut f = fixture();
+    f.app.server_version = Some(format!("{semver}+0000000"));
+    assert!(!render(&f.app, 100, 6).contains("srv"));
+    f.app.server_version = Some(semver.to_string());
+    assert!(!render(&f.app, 100, 6).contains("srv"));
+    f.app.server_version = Some("999.0.0+0000000".into());
+    let screen = render(&f.app, 100, 6);
+    assert!(screen.contains("· srv v999.0.0+0000000 "), "{screen}");
+}
+
+#[test]
 fn the_header_says_why_the_connection_is_offline() {
     let mut f = fixture();
     f.app.live = Live::Offline(Offline::Unauthorized);

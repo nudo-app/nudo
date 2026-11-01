@@ -75,6 +75,7 @@ async fn health_is_open() {
     let (status, body) = call(&app(Some("secret")), "GET", "/health", None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["status"], "ok");
+    assert_eq!(body["version"], nudo_core::VERSION);
 }
 
 #[tokio::test]

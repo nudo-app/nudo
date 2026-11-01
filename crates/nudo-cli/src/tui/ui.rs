@@ -119,8 +119,31 @@ pub fn draw(frame: &mut Frame, app: &App) {
     }
 }
 
-/// The view on the left and the connection on the right; when both do not fit on one
-/// line, the connection goes above the view.
+/// A version without its commit. Releases are compared by this: a different commit
+/// alone is normal after a change that only touches the client.
+fn semver(version: &str) -> &str {
+    version.split('+').next().unwrap_or(version)
+}
+
+/// What can go left of the connection, from the most to the least complete: when the
+/// server's version differs, that warning outlasts our own version.
+fn version_spans(app: &App) -> Vec<Vec<Span<'static>>> {
+    let own = Span::styled(format!("v{} ", nudo_core::VERSION), DIM);
+    match &app.server_version {
+        Some(server) if semver(server) != semver(nudo_core::VERSION) => {
+            let warning = Span::styled(format!("srv v{server} "), Style::new().fg(Color::Yellow));
+            vec![
+                vec![own, Span::styled("· ", DIM), warning.clone()],
+                vec![warning],
+            ]
+        }
+        _ => vec![vec![own]],
+    }
+}
+
+/// The view on the left, and the versions and the connection on the right. The versions
+/// take whatever room is left, so they never decide the layout; when the view and the
+/// connection do not fit on one line, the connection goes above the view.
 fn header_lines(app: &App, width: u16) -> Vec<Line<'static>> {
     let mut left = vec![Span::styled(
         format!(" {}", app.view_title(app.view)),
@@ -143,11 +166,22 @@ fn header_lines(app: &App, width: u16) -> Vec<Line<'static>> {
         Live::Offline(why) => (format!("○ {}  ", why.label()), Color::Red),
     };
     let left = Line::from(left);
-    let right = Line::from(vec![
+    let mut right = Line::from(vec![
         Span::styled(status, Style::new().fg(color)),
         Span::styled(format!("{} ", app.server_label), DIM),
     ]);
-    if left.width() + 1 + right.width() <= width as usize {
+    let one_line = left.width() + 1 + right.width() <= width as usize;
+    let taken = right.width() + if one_line { left.width() + 1 } else { 1 };
+    let version = version_spans(app)
+        .into_iter()
+        .map(Line::from)
+        .find(|version| taken + version.width() <= width as usize);
+    if let Some(version) = version {
+        let mut spans = version.spans;
+        spans.extend(right.spans);
+        right = Line::from(spans);
+    }
+    if one_line {
         let pad = width as usize - left.width() - right.width();
         let mut spans = left.spans;
         spans.push(Span::raw(" ".repeat(pad)));

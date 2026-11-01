@@ -4,7 +4,7 @@ use clap::{ArgGroup, Args, Parser, Subcommand};
 
 /// Tasks anchored to each repo or directory.
 #[derive(Parser)]
-#[command(name = "nudo", version)]
+#[command(name = "nudo", version = nudo_core::VERSION)]
 pub(crate) struct Cli {
     /// Print JSON instead of text (for scripts and agents).
     #[arg(long, global = true)]

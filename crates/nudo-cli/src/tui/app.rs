@@ -402,6 +402,8 @@ pub struct App {
     pub mode: Mode,
     pub status: Option<Status>,
     pub live: Live,
+    /// The server's version, while the live connection is up.
+    pub server_version: Option<String>,
     /// Colors for the terminal's background and what it can show.
     pub theme: Theme,
     pub server_label: String,
@@ -440,6 +442,7 @@ impl App {
             mode: Mode::Normal,
             status: None,
             live: Live::Connecting,
+            server_version: None,
             theme: Theme::default(),
             server_label,
             quit: false,

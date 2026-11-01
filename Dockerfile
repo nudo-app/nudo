@@ -1,6 +1,6 @@
 # nudod: the nudo server, as a static binary in an otherwise empty image.
 #
-#   docker build -t nudod .
+#   docker build -t nudod --build-arg NUDO_COMMIT=$(git rev-parse --short HEAD) .
 #   docker run -d -p 127.0.0.1:7878:7878 -e NUDO_TOKEN=secret -v nudo-data:/data nudod
 
 # Compiler used for the image. Pinned for reproducible builds; must be >= the
@@ -14,6 +14,8 @@ COPY . .
 # The image builds with the pinned compiler above, not the repo's floating
 # `stable`; the repo's file would make rustup fetch another toolchain.
 RUN rm -f rust-toolchain.toml
+# .git stays out of the image, so the commit for the version comes from the build.
+ARG NUDO_COMMIT=
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
     cargo build --release --locked -p nudod \

@@ -16,6 +16,10 @@ pub use error::{Error, Result};
 #[cfg(feature = "store")]
 pub use store::Store;
 
+/// Version of this build: the workspace's semver plus the short commit hash when the
+/// build knows it, like `0.1.0+8eb107d`. See `build.rs`.
+pub const VERSION: &str = env!("NUDO_VERSION");
+
 /// Name of this machine, used to record where each project lives on disk.
 pub fn machine_name() -> String {
     gethostname::gethostname().to_string_lossy().into_owned()

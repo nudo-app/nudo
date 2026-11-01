@@ -2,11 +2,18 @@
 #
 #   docker compose up -d
 #
+# To have the server report its commit along with its version:
+#
+#   NUDO_COMMIT=$(git rev-parse --short HEAD) docker compose up -d --build
+#
 # Point clients at it with NUDO_SERVER=http://<host>:7878 and the same NUDO_TOKEN.
 
 services:
   nudod:
-    build: .
+    build:
+      context: .
+      args:
+        NUDO_COMMIT: ${NUDO_COMMIT:-}
     image: nudod:local
     restart: unless-stopped
     # Which address of the host to publish on: 127.0.0.1 (this machine only), the host's

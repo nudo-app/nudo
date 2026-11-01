@@ -71,8 +71,8 @@ impl Client {
         self
     }
 
-    pub fn health(&self) -> Result<()> {
-        self.get::<Health>("/health").map(|_| ())
+    pub fn health(&self) -> Result<Health> {
+        self.get("/health")
     }
 
     pub fn projects(&self) -> Result<Vec<ProjectSummary>> {
@@ -526,7 +526,7 @@ mod tests {
     #[test]
     fn the_rest_of_the_routes_answer_with_their_types() {
         let client = nudod();
-        client.health().unwrap();
+        assert_eq!(client.health().unwrap().version, nudo_core::VERSION);
         let project = client.resolve(&resolve_request("/tmp/old"));
         assert_eq!(project.unwrap_err().code(), "no_project");
         let project = client.init(&resolve_request("/tmp/old")).unwrap().project;
