@@ -224,11 +224,6 @@ fn moving_a_project_fails_without_changing_anything() {
         matches!(&result, Err(Error::PathTaken { name, .. }) if name == "other"),
         "{result:?}"
     );
-    let result = store.move_project(project.id, MACHINE, "/docs/notes", "/docs/other/sub");
-    assert!(
-        matches!(result, Err(Error::NestedProject { .. })),
-        "{result:?}"
-    );
     let result = store.move_project(project.id, MACHINE, "/docs/ghost", "/x");
     assert!(matches!(result, Err(Error::NotFound(_))), "{result:?}");
     let result = store.move_project(project.id, "server", "/docs/notes", "/x");
@@ -384,22 +379,230 @@ fn subdirectories_belong_to_the_nearest_project_above() {
 }
 
 #[test]
-fn init_refuses_to_nest_inside_a_project() {
+fn init_inside_a_project_makes_a_separate_one() {
     let mut store = Store::open_in_memory().unwrap();
+    let notes = store
+        .init_project(&dir_identity("/docs/notes"), MACHINE)
+        .unwrap()
+        .project;
+    let kept = store
+        .add_task(NewTask {
+            project_id: notes.id,
+            title: "kept".into(),
+            ..Default::default()
+        })
+        .unwrap();
+
+    let inner = store
+        .init_project(&dir_identity("/docs/notes/2026"), MACHINE)
+        .unwrap();
+    assert_ne!(inner.project.id, notes.id);
+    assert_eq!(inner.parent.map(|p| p.id), Some(notes.id));
+
+    // The nearest project wins, on both sides of the new one.
+    let below = store
+        .resolve_project(&dir_identity("/docs/notes/2026/oct"), MACHINE)
+        .unwrap();
+    assert_eq!(below.id, inner.project.id);
+    let beside = store
+        .resolve_project(&dir_identity("/docs/notes/2025"), MACHINE)
+        .unwrap();
+    assert_eq!(beside.id, notes.id);
+
+    // Tasks stay in the project they were added to.
+    assert_eq!(store.task(kept.id).unwrap().project_id, notes.id);
+
+    // Doing it again changes nothing.
+    let again = store
+        .init_project(&dir_identity("/docs/notes/2026"), MACHINE)
+        .unwrap();
+    assert_eq!(again.project.id, inner.project.id);
+    assert_eq!(again.parent.map(|p| p.id), Some(notes.id));
+    let top = store
+        .init_project(&dir_identity("/docs/notes"), MACHINE)
+        .unwrap();
+    assert_eq!(top.parent, None);
+}
+
+#[test]
+fn a_project_with_a_path_inside_another_of_its_own_has_no_parent() {
+    let mut store = Store::open_in_memory().unwrap();
+    let docs = store
+        .init_project(&dir_identity("/docs"), MACHINE)
+        .unwrap()
+        .project;
+    store.link_path(docs.id, MACHINE, "/docs/sub").unwrap();
+
+    let outcome = store
+        .init_project(&dir_identity("/docs/sub"), MACHINE)
+        .unwrap();
+    assert_eq!(outcome.project.id, docs.id);
+    assert_eq!(outcome.parent, None);
+
+    let top = store.init_project(&dir_identity("/docs"), MACHINE).unwrap();
+    assert!(top.nested_paths.is_empty());
+}
+
+#[test]
+fn a_git_repo_cannot_contain_projects() {
+    let mut store = Store::open_in_memory().unwrap();
+    store
+        .resolve_project(&git_identity("forgejo/xleon/foo", "/src/foo"), MACHINE)
+        .unwrap();
+
+    let err = store
+        .init_project(&dir_identity("/src/foo/docs"), MACHINE)
+        .unwrap_err();
+    match err {
+        Error::NestedProject { ancestor, name, .. } => {
+            assert_eq!(ancestor, "/src/foo");
+            assert_eq!(name, "foo");
+        }
+        other => panic!("unexpected error: {other}"),
+    }
+
+    let notes = store
+        .init_project(&dir_identity("/docs/notes"), MACHINE)
+        .unwrap()
+        .project;
+    let result = store.move_project(notes.id, MACHINE, "/docs/notes", "/src/foo/deep/notes");
+    assert!(
+        matches!(result, Err(Error::NestedProject { .. })),
+        "{result:?}"
+    );
+
+    let result = store.link_path(notes.id, MACHINE, "/src/foo/notes");
+    assert!(
+        matches!(result, Err(Error::NestedProject { .. })),
+        "{result:?}"
+    );
+
+    // A failed move leaves the project where it was.
+    let found = store
+        .resolve_project(&dir_identity("/docs/notes"), MACHINE)
+        .unwrap();
+    assert_eq!(found.id, notes.id);
+}
+
+#[test]
+fn a_directory_that_becomes_a_repo_stops_holding_projects() {
+    let mut store = Store::open_in_memory().unwrap();
+    let docs = store
+        .init_project(&dir_identity("/docs"), MACHINE)
+        .unwrap()
+        .project;
+
+    // Without a remote, the repo is keyed by the same path as the directory.
+    let repo = store
+        .resolve_project(&git_identity("/docs", "/docs"), MACHINE)
+        .unwrap();
+    assert_eq!(repo.id, docs.id);
+    assert_eq!(repo.kind, ProjectKind::Git);
+
+    let result = store.init_project(&dir_identity("/docs/notes"), MACHINE);
+    assert!(
+        matches!(result, Err(Error::NestedProject { .. })),
+        "{result:?}"
+    );
+}
+
+#[test]
+fn a_repo_that_is_gone_turns_back_into_a_directory() {
+    let mut store = Store::open_in_memory().unwrap();
+    store.init_project(&dir_identity("/docs"), MACHINE).unwrap();
+    store
+        .resolve_project(&git_identity("/docs", "/docs"), MACHINE)
+        .unwrap();
+
+    let docs = store.init_project(&dir_identity("/docs"), MACHINE).unwrap();
+    assert_eq!(docs.project.kind, ProjectKind::Dir);
     store
         .init_project(&dir_identity("/docs/notes"), MACHINE)
         .unwrap();
 
-    let err = store
+    // With a remote, the repo is still known by that remote.
+    store
+        .resolve_project(&git_identity("forgejo/xleon/foo", "/src/foo"), MACHINE)
+        .unwrap();
+    let foo = store
+        .init_project(&dir_identity("/src/foo"), MACHINE)
+        .unwrap();
+    assert_eq!(foo.project.kind, ProjectKind::Git);
+}
+
+#[test]
+fn init_in_a_repo_lists_the_directory_projects_left_inside() {
+    let mut store = Store::open_in_memory().unwrap();
+    store.init_project(&dir_identity("/docs"), MACHINE).unwrap();
+    store
+        .init_project(&dir_identity("/docs/notes"), MACHINE)
+        .unwrap();
+    store
+        .resolve_project(&git_identity("forgejo/xleon/site", "/docs/site"), MACHINE)
+        .unwrap();
+
+    let repo = store
+        .init_project(&git_identity("forgejo/xleon/docs", "/docs"), MACHINE)
+        .unwrap();
+    assert_eq!(repo.project.kind, ProjectKind::Git);
+    assert_eq!(repo.nested_paths, ["/docs/notes"]);
+}
+
+#[test]
+fn a_directory_project_can_still_hold_a_git_repo() {
+    let mut store = Store::open_in_memory().unwrap();
+    let docs = store
+        .init_project(&dir_identity("/docs"), MACHINE)
+        .unwrap()
+        .project;
+    let site = store
+        .resolve_project(&git_identity("forgejo/xleon/site", "/docs/site"), MACHINE)
+        .unwrap();
+    assert_ne!(site.id, docs.id);
+}
+
+#[test]
+fn another_machine_keeps_resolving_to_the_outer_project() {
+    let mut store = Store::open_in_memory().unwrap();
+    let notes = store
+        .init_project(&dir_identity("/docs/notes"), MACHINE)
+        .unwrap()
+        .project;
+    store.link_path(notes.id, "other", "/docs/notes").unwrap();
+    store
         .init_project(&dir_identity("/docs/notes/2026"), MACHINE)
-        .unwrap_err();
-    match err {
-        Error::NestedProject { ancestor, name, .. } => {
-            assert_eq!(ancestor, "/docs/notes");
-            assert_eq!(name, "notes");
-        }
-        other => panic!("unexpected error: {other}"),
-    }
+        .unwrap();
+
+    let there = store
+        .resolve_project(&dir_identity("/docs/notes/2026"), "other")
+        .unwrap();
+    assert_eq!(there.id, notes.id);
+}
+
+#[test]
+fn a_directory_project_can_move_inside_another() {
+    let mut store = Store::open_in_memory().unwrap();
+    let notes = store
+        .init_project(&dir_identity("/docs/notes"), MACHINE)
+        .unwrap()
+        .project;
+    let other = store
+        .init_project(&dir_identity("/docs/other"), MACHINE)
+        .unwrap()
+        .project;
+
+    store
+        .move_project(notes.id, MACHINE, "/docs/notes", "/docs/other/notes")
+        .unwrap();
+
+    let inner = store
+        .resolve_project(&dir_identity("/docs/other/notes/2026"), MACHINE)
+        .unwrap();
+    assert_eq!(inner.id, notes.id);
+    let outer = store
+        .resolve_project(&dir_identity("/docs/other/misc"), MACHINE)
+        .unwrap();
+    assert_eq!(outer.id, other.id);
 }
 
 #[test]

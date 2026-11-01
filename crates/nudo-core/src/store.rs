@@ -117,6 +117,10 @@ impl Store {
 
         let by_key = query_project(&tx, "WHERE key = ?1", params![identity.key])?;
         let project = match by_key {
+            // A directory project that became a repo without a remote keeps its key.
+            Some(project) if project.kind != identity.kind => {
+                set_kind(&tx, project.id, identity.kind)?
+            }
             Some(project) => project,
             None => match project_at_path(&tx, machine, &path)? {
                 Some(id) => {
@@ -161,10 +165,13 @@ impl Store {
 
     /// Turns a directory into a project (`nudo init`). Idempotent.
     ///
-    /// Projects cannot be nested: fails if a directory above is already a project.
-    /// Projects *below* are allowed and keep their tasks; they are reported in
-    /// [`InitOutcome::nested_paths`] so the caller can warn about them.
-    /// A git repo needs no init; for one, this is the same as [`Store::resolve_project`].
+    /// A directory may sit inside another directory project: from then on it wins over that
+    /// project for its own subdirectories, and tasks stay where they are in both directions.
+    /// Projects around and below it are reported in [`InitOutcome::parent`] and
+    /// [`InitOutcome::nested_paths`] so the caller can tell. A git repo can't contain
+    /// projects, so a new one can't be created inside it.
+    /// A git repo needs no init; for one, this is the same as [`Store::resolve_project`], and
+    /// `nested_paths` tells which directory projects were left inside it.
     pub fn init_project(
         &mut self,
         identity: &ProjectIdentity,
@@ -172,9 +179,17 @@ impl Store {
     ) -> Result<InitOutcome> {
         if identity.kind == ProjectKind::Git {
             let project = self.resolve_project(identity, machine)?;
+            let nested_paths = paths_below(
+                &self.conn,
+                machine,
+                &identity.root,
+                project.id,
+                Some(ProjectKind::Dir),
+            )?;
             return Ok(InitOutcome {
                 project,
-                nested_paths: Vec::new(),
+                nested_paths,
+                parent: None,
             });
         }
 
@@ -182,17 +197,18 @@ impl Store {
         let path = root.to_string_lossy();
         let tx = self.conn.transaction()?;
 
-        let project = match nearest_project_path(&tx, machine, root)? {
-            Some((id, found)) if found == path => get_project_in(&tx, id)?,
-            Some((id, ancestor)) => {
-                let name = get_project_in(&tx, id)?.name;
-                return Err(Error::NestedProject {
-                    path: path.into_owned(),
-                    ancestor,
-                    name,
-                });
+        let project = match project_at_path(&tx, machine, &path)? {
+            Some(id) => {
+                let project = get_project_in(&tx, id)?;
+                // A repo keyed by this path is gone if the directory no longer is one.
+                if project.kind == ProjectKind::Git && project.key == path {
+                    set_kind(&tx, id, identity.kind)?
+                } else {
+                    project
+                }
             }
             None => {
+                refuse_inside_repo(&tx, machine, root)?;
                 let project = insert_project(
                     &tx,
                     &identity.key,
@@ -205,31 +221,32 @@ impl Store {
             }
         };
 
-        let prefix = if path.ends_with('/') {
-            path.to_string()
-        } else {
-            format!("{path}/")
+        let nested_paths = paths_below(&tx, machine, root, project.id, None)?;
+
+        let parent = match root.parent() {
+            Some(dir) => nearest_project_path(&tx, machine, dir)?,
+            None => None,
         };
-        let nested_paths = tx
-            .prepare(
-                "SELECT path FROM project_paths
-                 WHERE machine = ?1 AND substr(path, 1, length(?2)) = ?2
-                 ORDER BY path",
-            )?
-            .query_map(params![machine, prefix], |r| r.get(0))?
-            .collect::<rusqlite::Result<Vec<String>>>()?;
+        let parent = parent
+            .filter(|(id, _)| *id != project.id)
+            .map(|(id, _)| get_project_in(&tx, id))
+            .transpose()?;
 
         tx.commit()?;
         Ok(InitOutcome {
             project,
             nested_paths,
+            parent,
         })
     }
 
     /// Links a path to an existing project (e.g. after moving a repo without a remote)
-    /// and returns that project.
+    /// and returns that project. Fails if a directory project would end up inside a git repo.
     pub fn link_path(&mut self, project_id: Uuid, machine: &str, path: &str) -> Result<Project> {
         let project = self.project(project_id)?;
+        if project.kind == ProjectKind::Dir {
+            refuse_inside_repo(&self.conn, machine, Path::new(path))?;
+        }
         upsert_path(&self.conn, machine, path, project_id)?;
         Ok(project)
     }
@@ -239,8 +256,7 @@ impl Store {
     /// to `from`, and a name equal to its last component.
     ///
     /// Fails, changing nothing, if `from` is not a path of the project, if `to` already
-    /// belongs to another project, or if a directory project would end up nested. A git repo
-    /// may live inside a directory project, so that rule doesn't apply to one.
+    /// belongs to another project, or if a directory project would end up inside a git repo.
     pub fn move_project(
         &mut self,
         project_id: Uuid,
@@ -273,15 +289,8 @@ impl Store {
                 name: get_project_in(&tx, owner)?.name,
             });
         }
-        if project.kind == ProjectKind::Dir
-            && let Some((owner, ancestor)) = nearest_project_path(&tx, machine, Path::new(to))?
-            && owner != project_id
-        {
-            return Err(Error::NestedProject {
-                path: to.to_string(),
-                ancestor,
-                name: get_project_in(&tx, owner)?.name,
-            });
+        if project.kind == ProjectKind::Dir {
+            refuse_inside_repo(&tx, machine, Path::new(to))?;
         }
         upsert_path(&tx, machine, to, project_id)?;
 
@@ -704,6 +713,68 @@ fn nearest_project_path(
         }
     }
     Ok(None)
+}
+
+fn set_kind(conn: &Connection, id: Uuid, kind: ProjectKind) -> Result<Project> {
+    conn.execute(
+        "UPDATE projects SET kind = ?2, updated_at = ?3 WHERE id = ?1",
+        params![id.to_string(), kind.as_str(), Utc::now()],
+    )?;
+    get_project_in(conn, id)
+}
+
+/// Paths below `root` that belong to other projects, optionally of one kind only.
+fn paths_below(
+    conn: &Connection,
+    machine: &str,
+    root: &Path,
+    project_id: Uuid,
+    kind: Option<ProjectKind>,
+) -> Result<Vec<String>> {
+    let path = root.to_string_lossy();
+    let prefix = if path.ends_with('/') {
+        path.to_string()
+    } else {
+        format!("{path}/")
+    };
+    let paths = conn
+        .prepare(
+            "SELECT pp.path FROM project_paths pp
+             JOIN projects p ON p.id = pp.project_id
+             WHERE pp.machine = ?1 AND substr(pp.path, 1, length(?2)) = ?2
+               AND pp.project_id <> ?3 AND (?4 IS NULL OR p.kind = ?4)
+             ORDER BY pp.path",
+        )?
+        .query_map(
+            params![
+                machine,
+                prefix,
+                project_id.to_string(),
+                kind.map(ProjectKind::as_str)
+            ],
+            |r| r.get(0),
+        )?
+        .collect::<rusqlite::Result<Vec<String>>>()?;
+    Ok(paths)
+}
+
+/// Fails if a git repo project contains `path`, however far up.
+fn refuse_inside_repo(conn: &Connection, machine: &str, path: &Path) -> Result<()> {
+    for candidate in path.ancestors().skip(1) {
+        let candidate = candidate.to_string_lossy();
+        let Some(id) = project_at_path(conn, machine, &candidate)? else {
+            continue;
+        };
+        let owner = get_project_in(conn, id)?;
+        if owner.kind == ProjectKind::Git {
+            return Err(Error::NestedProject {
+                path: path.to_string_lossy().into_owned(),
+                ancestor: candidate.into_owned(),
+                name: owner.name,
+            });
+        }
+    }
+    Ok(())
 }
 
 fn insert_project(

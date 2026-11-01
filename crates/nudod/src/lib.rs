@@ -401,7 +401,7 @@ async fn resolve_project(
     Ok(Json(project))
 }
 
-/// Turns a directory into a project (409 `nested_project` if one exists above it).
+/// Turns a directory into a project (409 `nested_project` if a git repo contains it).
 async fn init_project(
     State(state): State<AppState>,
     ApiJson(req): ApiJson<ResolveRequest>,
@@ -417,6 +417,7 @@ async fn inbox(State(state): State<AppState>) -> ApiResult<Json<Project>> {
     Ok(Json(state.store().inbox()?))
 }
 
+/// Adds a path to a project (409 `nested_project` if that puts a directory inside a repo).
 async fn link_path(
     State(state): State<AppState>,
     ApiPath(id): ApiPath<Uuid>,

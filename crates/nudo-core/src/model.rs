@@ -61,8 +61,12 @@ pub struct ProjectPath {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct InitOutcome {
     pub project: Project,
-    /// Paths of existing projects inside the new one (they keep their own tasks).
+    /// Paths of other projects inside this one, which keep their own tasks. For a git repo,
+    /// only directory projects: a repo inside a repo is a project on its own.
     pub nested_paths: Vec<String>,
+    /// Nearest project around it, whose tasks stay there.
+    #[serde(default)]
+    pub parent: Option<Project>,
 }
 
 /// Length of the short IDs shown to users.

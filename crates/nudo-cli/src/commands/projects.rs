@@ -62,8 +62,16 @@ impl Ctx<'_> {
                     identity.root.display()
                 )
             }];
+            if let Some(parent) = &outcome.parent {
+                out.push(self.inside_notice(&parent.name));
+            }
             if !outcome.nested_paths.is_empty() {
-                out.push("These projects inside it keep their own tasks:".into());
+                out.push(if identity.kind == ProjectKind::Git {
+                    "The repo took over these projects; their tasks only show in global views:"
+                        .into()
+                } else {
+                    "These projects inside it keep their own tasks:".to_string()
+                });
                 out.extend(outcome.nested_paths.iter().map(|p| format!("  {p}")));
             }
             out.join("\n")
@@ -99,14 +107,35 @@ impl Ctx<'_> {
                 to: identity.root.clone(),
             },
         )?;
+        let parent = self.enclosing_project(&identity.root, moved.id);
         self.emit(&moved, || {
-            format!(
+            let mut out = vec![format!(
                 "Project {} is now at {}",
                 self.style.bold(&moved.name),
                 identity.root.display()
-            )
+            )];
+            out.extend(parent.iter().map(|name| self.inside_notice(name)));
+            out.join("\n")
         });
         Ok(())
+    }
+
+    fn inside_notice(&self, parent: &str) -> String {
+        format!(
+            "It is inside project {}, whose tasks stay there.",
+            self.style.bold(parent)
+        )
+    }
+
+    /// Name of the nearest other project around `root`. Only a notice, so a server that
+    /// can't answer just means no notice.
+    fn enclosing_project(&self, root: &Path, id: Uuid) -> Option<String> {
+        let paths = self.project_paths().ok()?;
+        let nearest = paths
+            .iter()
+            .filter(|p| p.project_id != id && root.starts_with(&p.path))
+            .max_by_key(|p| p.path.len())?;
+        self.project_names().ok()?.remove(&nearest.project_id)
     }
 
     fn find_project(&self, wanted: &str) -> Result<Project> {
@@ -151,15 +180,7 @@ impl Ctx<'_> {
             return None;
         }
         let paths = self.project_paths().ok()?;
-        let known = paths.iter().any(|p| {
-            let path = Path::new(&p.path);
-            if identity.kind == ProjectKind::Git {
-                path == identity.root
-            } else {
-                identity.root.starts_with(path)
-            }
-        });
-        if known {
+        if paths.iter().any(|p| Path::new(&p.path) == identity.root) {
             return None;
         }
         let names: HashMap<Uuid, String> = self.project_names().ok()?;

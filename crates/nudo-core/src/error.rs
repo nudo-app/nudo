@@ -24,7 +24,7 @@ pub enum Error {
     #[error("'{0}' is not inside a git repo or an initialized project")]
     NoProject(String),
 
-    #[error("'{path}' is inside project '{name}' ({ancestor}); projects cannot be nested")]
+    #[error("'{path}' is inside git repo '{name}' ({ancestor}); a repo cannot contain projects")]
     NestedProject {
         path: String,
         ancestor: String,

@@ -47,7 +47,7 @@ fn task_added_from_a_subdirectory_belongs_to_the_repo() {
 }
 
 #[test]
-fn plain_directories_need_init_and_cannot_nest() {
+fn plain_directories_need_init_and_can_nest() {
     let env = Env::new();
     let notes = env.path("docs/notes");
     let deep = env.path("docs/notes/2026/oct");
@@ -59,8 +59,12 @@ fn plain_directories_need_init_and_cannot_nest() {
     env.ok(&deep, &["add", "idea"]);
     assert_eq!(titles(&env.json(&notes, &["ls"])), ["idea"]);
 
-    let err = env.fails(&deep, &["init"]);
-    assert!(err.contains("cannot be nested"), "{err}");
+    let out = env.ok(&deep, &["init"]);
+    assert!(out.contains("inside project"), "{out}");
+    assert!(out.contains("notes"), "{out}");
+    env.ok(&deep, &["add", "deeper"]);
+    assert_eq!(titles(&env.json(&deep, &["ls"])), ["deeper"]);
+    assert_eq!(titles(&env.json(&notes, &["ls"])), ["idea"]);
 
     let docs = env.path("docs");
     let out = env.ok(&docs, &["init"]);
@@ -185,6 +189,81 @@ fn no_project_errors_carry_a_hint_in_json() {
 
     let err = env.fails(&plain, &["add", "idea"]);
     assert!(err.contains("\nhint: run `nudo init`"), "{err}");
+}
+
+#[test]
+fn init_below_a_repo_root_stays_on_the_repo() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let sub = repo.join("docs");
+    std::fs::create_dir_all(&sub).unwrap();
+
+    let out = env.ok(&sub, &["init"]);
+    assert!(out.contains("is a git repo"), "{out}");
+    assert_eq!(env.json(&sub, &["projects"]).as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn a_project_moved_into_another_is_still_pointed_to_itself() {
+    let env = Env::new();
+    let old = env.path("docs/notes");
+    env.ok(&old, &["init"]);
+    let areas = env.path("areas");
+    env.ok(&areas, &["init"]);
+
+    let new = areas.join("notes");
+    std::fs::rename(&old, &new).unwrap();
+
+    // `areas` covers it, so nothing fails until a project would be duplicated.
+    let out = env.run(&new, &["init", "--json"]);
+    assert!(!out.status.success());
+    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(err["code"], "project_moved");
+
+    let out = env.ok(&new, &["init", "--new"]);
+    assert!(out.contains("inside project"), "{out}");
+}
+
+#[test]
+fn link_says_when_a_project_landed_inside_another() {
+    let env = Env::new();
+    let old = env.path("docs/notes");
+    env.ok(&old, &["init"]);
+    let areas = env.path("areas");
+    env.ok(&areas, &["init"]);
+    let new = areas.join("notes");
+    std::fs::rename(&old, &new).unwrap();
+
+    let out = env.ok(&new, &["link", "notes"]);
+    assert!(out.contains("is now at"), "{out}");
+    assert!(out.contains("inside project areas"), "{out}");
+}
+
+#[test]
+fn link_outside_any_project_gives_no_notice() {
+    let env = Env::new();
+    let old = env.path("docs/notes");
+    env.ok(&old, &["init"]);
+    let new = env.path("areas").join("notes");
+    std::fs::rename(&old, &new).unwrap();
+
+    let out = env.ok(&new, &["link", "notes"]);
+    assert!(!out.contains("inside project"), "{out}");
+}
+
+#[test]
+fn init_in_a_repo_tells_which_projects_it_took_over() {
+    let env = Env::new();
+    let docs = env.path("docs");
+    env.ok(&docs, &["init"]);
+    let notes = env.path("docs/notes");
+    env.ok(&notes, &["init"]);
+
+    env.repo("docs", "https://forgejo.example.com/xleon/docs.git");
+    let out = env.ok(&docs, &["init"]);
+    assert!(out.contains("is a git repo"), "{out}");
+    assert!(out.contains("global views"), "{out}");
+    assert!(out.contains("docs/notes"), "{out}");
 }
 
 #[test]

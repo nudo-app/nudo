@@ -437,7 +437,7 @@ fn dir_identity(root: &str) -> Value {
 }
 
 #[tokio::test]
-async fn plain_directories_need_init_and_cannot_nest() {
+async fn plain_directories_need_init_and_can_nest() {
     let app = app(None);
 
     let (status, err) = call(
@@ -469,18 +469,23 @@ async fn plain_directories_need_init_and_cannot_nest() {
     .await;
     assert_eq!(sub["id"], id);
 
-    let (status, err) = call(
+    let (status, inner) = call(
         &app,
         "POST",
         "/projects/init",
         Some(dir_identity("/docs/notes/2026")),
     )
     .await;
-    assert_eq!(status, StatusCode::CONFLICT);
-    assert_eq!(err["code"], "nested_project");
+    assert_eq!(status, StatusCode::OK);
+    assert_ne!(inner["project"]["id"], id);
+    assert_eq!(inner["parent"]["id"], id);
 
     let (_, outer) = call(&app, "POST", "/projects/init", Some(dir_identity("/docs"))).await;
-    assert_eq!(outer["nested_paths"], json!(["/docs/notes"]));
+    assert_eq!(
+        outer["nested_paths"],
+        json!(["/docs/notes", "/docs/notes/2026"])
+    );
+    assert_eq!(outer["parent"], json!(null));
 }
 
 #[tokio::test]
@@ -723,16 +728,32 @@ async fn moving_a_project_onto_a_taken_path_is_a_conflict() {
         "/projects/{}/move",
         notes["project"]["id"].as_str().unwrap()
     );
-    let cases = [
-        ("/docs/other", "path_taken"),
-        ("/docs/other/sub", "nested_project"),
-    ];
-    for (to, code) in cases {
-        let body = json!({ "machine": "laptop", "from": "/docs/notes", "to": to });
-        let (status, err) = call(&app, "POST", &uri, Some(body)).await;
-        assert_eq!(status, StatusCode::CONFLICT, "{to}");
-        assert_eq!(err["code"], code, "{to}");
-    }
+    let body = json!({ "machine": "laptop", "from": "/docs/notes", "to": "/docs/other" });
+    let (status, err) = call(&app, "POST", &uri, Some(body)).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(err["code"], "path_taken");
+
+    let repo = json!({
+        "key": "/src/foo", "name": "foo", "kind": "git", "root": "/src/foo", "machine": "laptop",
+    });
+    call(&app, "POST", "/projects/resolve", Some(repo)).await;
+    let body = json!({ "machine": "laptop", "from": "/docs/notes", "to": "/src/foo/notes" });
+    let (status, err) = call(&app, "POST", &uri, Some(body)).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(err["code"], "nested_project");
+    let (status, err) = call(
+        &app,
+        "POST",
+        "/projects/init",
+        Some(dir_identity("/src/foo/docs")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(err["code"], "nested_project");
+
+    let body = json!({ "machine": "laptop", "from": "/docs/notes", "to": "/docs/other/sub" });
+    let (status, _) = call(&app, "POST", &uri, Some(body)).await;
+    assert_eq!(status, StatusCode::OK);
 }
 
 #[tokio::test]
