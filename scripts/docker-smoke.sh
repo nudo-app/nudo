@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Smoke test for the container's /data permissions (see Dockerfile, .env.example).
+# Smoke test for the container's /data and /backups permissions (see Dockerfile, .env.example).
 #
 #   scripts/docker-smoke.sh
 #
@@ -50,13 +50,16 @@ new_volume() {
     VOLUMES+=("$1")
 }
 
-# start <name> <user> <data volume>: runs nudod with a host folder for backups, like
-# compose.yaml does. The folder is world-writable so any user can write it.
+# start <name> <user> <data volume> [backups volume]: runs nudod with a host folder for
+# backups, like compose.yaml does, or with a named volume when one is given. The host
+# folder is world-writable so any user can write it.
 start() {
-    local name="$PREFIX-$1" user="$2" volume="$3"
-    local backups="$WORK/$1-backups"
-    mkdir -p "$backups"
-    chmod 777 "$backups"
+    local name="$PREFIX-$1" user="$2" volume="$3" backups="${4:-}"
+    if [ -z "$backups" ]; then
+        backups="$WORK/$1-backups"
+        mkdir -p "$backups"
+        chmod 777 "$backups"
+    fi
     CONTAINERS+=("$name")
     docker run -d --name "$name" --user "$user" -e "NUDO_TOKEN=$TOKEN" \
         -p 127.0.0.1:0:7878 -v "$volume:/data" -v "$backups:/backups" "$IMAGE" >/dev/null
@@ -90,6 +93,18 @@ write_task() {
     [ -n "$inbox" ] && curl -fs -o /dev/null -X POST \
         -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
         -d "{\"project_id\":\"$inbox\",\"title\":\"smoke\"}" "http://127.0.0.1:$port/tasks"
+}
+
+# write_backup <name>: true when the server can write a backup file (POST /backup).
+write_backup() {
+    local name="$PREFIX-$1" port
+    port="$(docker port "$name" 7878/tcp | head -n1 | sed 's/.*://')"
+    curl -fs -o /dev/null -X POST -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:$port/backup"
+}
+
+# has_backup <volume>: true when the volume holds a nudo-*.db file.
+has_backup() {
+    docker run --rm -v "$1:/backups" alpine sh -c 'ls /backups/nudo-*.db >/dev/null 2>&1'
 }
 
 # has_db <volume>: the image has no shell, so look with a throwaway container.
@@ -134,6 +149,19 @@ if wait_healthy existing-after && write_task existing-after; then
 else
     fail "existing volume as 1000:1000 after the documented chown"
     docker logs "$PREFIX-existing-after" 2>&1 | tail -n 5 || true
+fi
+
+# A fresh named backups volume accepts any user, like the data volume.
+data="$PREFIX-data-named"
+backups="$PREFIX-backups-named"
+new_volume "$data"
+new_volume "$backups"
+start named 1000:1000 "$data" "$backups"
+if wait_healthy named && write_backup named && has_backup "$backups"; then
+    pass "fresh named backups volume as 1000:1000: backup written"
+else
+    fail "fresh named backups volume as 1000:1000"
+    docker logs "$PREFIX-named" 2>&1 | tail -n 5 || true
 fi
 
 if [ "$FAILED" -ne 0 ]; then

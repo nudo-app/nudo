@@ -105,9 +105,9 @@ docker compose up -d
 - **Data** lives in the `nudo-data` volume (`/data/nudo.db` inside the container).
 - **Backups** go to `NUDO_BACKUP_PATH` on the host (`./backups` by default), so your own backup or sync tool can pick them up. `docker compose stop` takes a final backup of unsaved changes. `NUDO_BACKUP_KEEP`, `NUDO_BACKUP_DAYS` and `NUDO_BACKUP_DELAY` in `.env` are optional; unset, nudod's defaults apply.
 - **Network**: `NUDO_BIND` picks the host address to publish on: `127.0.0.1` for this machine only, or the host's Tailscale IP (`tailscale ip -4`) to reach it from your other devices.
-- **Permissions**: the server runs as `NUDO_USER` (`10001:10001` by default), which must be able to write the backup folder. With rootful Docker use your own user (`id -u`:`id -g`); with rootless Docker or Podman use `0:0`, which maps to your user on the host. A new data volume accepts any user, but changing `NUDO_USER` later means handing the existing files to the new user, e.g. `docker run --rm -v <project>_nudo-data:/data alpine chown -R <uid>:<gid> /data`.
+- **Permissions**: the server runs as `NUDO_USER` (`10001:10001` by default), which must be able to write the backup folder. With rootful Docker use your own user (`id -u`:`id -g`); with rootless Docker or Podman use `0:0`, which maps to your user on the host. A new data volume, or a new named volume mounted at `/backups` with plain `docker run`, accepts any user, but changing `NUDO_USER` later means handing the existing files to the new user, e.g. `docker run --rm -v <project>_nudo-data:/data alpine chown -R <uid>:<gid> /data` (the same for a `/backups` volume).
 
-`scripts/docker-smoke.sh` builds the image and checks these permissions against a real Docker daemon (default user, `1000:1000`, `0:0`, and an existing volume before and after the `chown`). It removes everything it creates.
+`scripts/docker-smoke.sh` builds the image and checks these permissions against a real Docker daemon (default user, `1000:1000`, `0:0`, an existing volume before and after the `chown`, and a named `/backups` volume). It removes everything it creates.
 
 Then point clients at it, for example in `~/.config/nudo/config.toml`:
 
