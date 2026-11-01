@@ -11,6 +11,7 @@ mod ui;
 
 use std::net::Ipv4Addr;
 use std::process::Command as Process;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use chrono::Local;
@@ -19,11 +20,13 @@ use ratatui::DefaultTerminal;
 use ratatui::crossterm::cursor::MoveTo;
 use ratatui::crossterm::event::{
     self, DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture,
-    Event, KeyEventKind,
+    Event, KeyEventKind, KeyboardEnhancementFlags, PopKeyboardEnhancementFlags,
+    PushKeyboardEnhancementFlags,
 };
 use ratatui::crossterm::execute;
 use ratatui::crossterm::terminal::{
-    Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
+    Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode,
+    enable_raw_mode, supports_keyboard_enhancement,
 };
 use ratatui::layout::Rect;
 use uuid::Uuid;
@@ -59,9 +62,62 @@ pub fn run(client: &Client, config: &Config, home_project: Option<Uuid>, all: bo
     let mut terminal = ratatui::try_init()
         .map_err(|e| Error::Terminal(format!("cannot start the terminal UI: {e}")))?;
     let _paste = BracketedPaste::enable();
+    let keyboard = KeyboardEnhancement::enable();
     let result = event_loop(&mut terminal, client, &mut app, &events);
+    // Still on the alternate screen, where the flags were pushed: the stack of the main
+    // screen is another one.
+    drop(keyboard);
     ratatui::restore();
     result
+}
+
+/// Whether the keyboard enhancement flags are pushed on the terminal right now.
+static KEYBOARD_PUSHED: AtomicBool = AtomicBool::new(false);
+
+/// Asks the terminal to tell `shift+enter` from `enter` (the kitty keyboard protocol),
+/// when it speaks it; the other keys for a new line work either way. Popped again when
+/// dropped, on a panic and around the editor, so that no exit leaves the shell
+/// receiving escape sequences for its keys.
+struct KeyboardEnhancement;
+
+impl KeyboardEnhancement {
+    fn enable() -> Self {
+        if supports_keyboard_enhancement().unwrap_or(false) {
+            push_keyboard();
+            // The panic message and the terminal restore come after this.
+            let previous = std::panic::take_hook();
+            std::panic::set_hook(Box::new(move |info| {
+                pop_keyboard();
+                previous(info);
+            }));
+        }
+        KeyboardEnhancement
+    }
+}
+
+impl Drop for KeyboardEnhancement {
+    fn drop(&mut self) {
+        pop_keyboard();
+    }
+}
+
+fn push_keyboard() {
+    if !KEYBOARD_PUSHED.swap(true, Ordering::SeqCst)
+        && execute!(
+            std::io::stdout(),
+            PushKeyboardEnhancementFlags(KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES)
+        )
+        .is_err()
+    {
+        KEYBOARD_PUSHED.store(false, Ordering::SeqCst);
+    }
+}
+
+/// Does nothing unless the flags are pushed, so that it never pops what is not ours.
+fn pop_keyboard() {
+    if KEYBOARD_PUSHED.swap(false, Ordering::SeqCst) {
+        let _ = execute!(std::io::stdout(), PopKeyboardEnhancementFlags);
+    }
 }
 
 /// Pasted text as one event, so that its line breaks do not act as Enter and what
@@ -305,6 +361,7 @@ fn execute(terminal: &mut DefaultTerminal, client: &Client, app: &mut App, comma
             Err(e) => Err(e),
         },
         Command::EditNotes(id) => edit_notes(terminal, client, app, id),
+        Command::SetNotes(id, notes) => set_notes(client, app, id, notes),
         Command::Move(id, project) => patch(
             client,
             id,
@@ -368,6 +425,25 @@ fn parse_due(raw: &str, app: &App) -> Result<Option<chrono::NaiveDate>> {
     Ok(Some(nudo_core::due::parse_due(raw, app.today)?))
 }
 
+/// Saves notes typed in the TUI, as they are.
+fn set_notes(client: &Client, app: &App, id: Uuid, notes: String) -> Result<Option<String>> {
+    let task = app
+        .task(id)
+        .ok_or_else(|| Error::Invalid("task not found".into()))?;
+    if notes == task.notes_md {
+        return Ok(None);
+    }
+    patch(
+        client,
+        id,
+        TaskPatch {
+            notes_md: Some(notes),
+            ..Default::default()
+        },
+    )?;
+    Ok(Some("Notes saved".into()))
+}
+
 /// Opens the notes in `$VISUAL`/`$EDITOR` (default `vi`) with the TUI suspended.
 fn edit_notes(
     terminal: &mut DefaultTerminal,
@@ -387,6 +463,9 @@ fn edit_notes(
     let mut words = editor.split_whitespace();
     let program = words.next().unwrap_or("vi");
 
+    // Popped while still on the alternate screen, and pushed again once back on it.
+    let enhanced = KEYBOARD_PUSHED.load(Ordering::SeqCst);
+    pop_keyboard();
     let _ = disable_raw_mode();
     let _ = execute!(
         std::io::stdout(),
@@ -408,6 +487,9 @@ fn edit_notes(
         EnterAlternateScreen,
         EnableBracketedPaste
     );
+    if enhanced {
+        push_keyboard();
+    }
     // Make the next frame redraw everything. `resize` clears the screen without asking
     // the terminal for the cursor position, which `clear` does and some terminals do not
     // answer. Best effort: a failed redraw must not lose the notes.

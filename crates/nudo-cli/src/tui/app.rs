@@ -116,6 +116,8 @@ pub enum InputKind {
     },
     Title(Uuid),
     Due(Uuid),
+    /// The notes of a task: the only input that spans several lines.
+    Notes(Uuid),
     Search,
 }
 
@@ -147,8 +149,64 @@ impl Input {
             InputKind::Add { .. } => "New task",
             InputKind::Title(_) => "Title",
             InputKind::Due(_) => "Due (today, friday, +3d, 2026-10-20; empty clears)",
+            InputKind::Notes(_) => "Notes (enter saves, alt+enter or ctrl+j for a new line)",
             InputKind::Search => "Search",
         }
+    }
+
+    /// Whether the text may hold line breaks.
+    fn multiline(&self) -> bool {
+        matches!(self.kind, InputKind::Notes(_))
+    }
+
+    /// Inserts `text` at the cursor.
+    fn insert(&mut self, text: &str) {
+        let at = self.byte_at(self.cursor);
+        self.text.insert_str(at, text);
+        self.cursor += text.chars().count();
+    }
+
+    /// Cursor positions (in characters) where the cursor's line starts and ends.
+    fn line_bounds(&self) -> (usize, usize) {
+        let chars: Vec<char> = self.text.chars().collect();
+        let start = chars[..self.cursor]
+            .iter()
+            .rposition(|&c| c == '\n')
+            .map_or(0, |i| i + 1);
+        let end = chars[self.cursor..]
+            .iter()
+            .position(|&c| c == '\n')
+            .map_or(chars.len(), |i| self.cursor + i);
+        (start, end)
+    }
+
+    /// Moves the cursor to the previous or next line, keeping its column when the line
+    /// is long enough and going to the end of it otherwise.
+    fn move_line(&mut self, down: bool) {
+        let (start, end) = self.line_bounds();
+        let column = self.cursor - start;
+        let chars: Vec<char> = self.text.chars().collect();
+        let (target_start, target_end) = if down {
+            if end >= chars.len() {
+                return;
+            }
+            let next = end + 1;
+            let next_end = chars[next..]
+                .iter()
+                .position(|&c| c == '\n')
+                .map_or(chars.len(), |i| next + i);
+            (next, next_end)
+        } else {
+            if start == 0 {
+                return;
+            }
+            let prev_start = chars[..start - 1]
+                .iter()
+                .rposition(|&c| c == '\n')
+                .map_or(0, |i| i + 1);
+            (prev_start, start - 1)
+        };
+        self.cursor = (target_start + column).min(target_end);
     }
 
     /// Characters typed so far, if this input is a title.
@@ -167,6 +225,12 @@ impl Input {
     /// of whitespace become one space, which keeps a word pasted between two others
     /// apart from them; only line breaks at the ends go, as copying a line adds them.
     fn paste(&mut self, text: &str) {
+        if self.multiline() {
+            // Notes keep what was pasted, line breaks included.
+            let text = text.replace("\r\n", "\n").replace('\r', "\n");
+            self.insert(&text);
+            return;
+        }
         let mut line = String::new();
         for c in text.trim_matches(['\r', '\n']).chars() {
             if !c.is_whitespace() {
@@ -211,16 +275,19 @@ impl Input {
             // AltGr arrives as Ctrl+Alt on Windows and types a char, so only
             // Ctrl or Alt alone makes a command.
             KeyCode::Char(c) if ctrl && !alt => match c {
-                'a' => self.cursor = 0,
-                'e' => self.cursor = len,
+                'a' => self.cursor = self.line_bounds().0,
+                'e' => self.cursor = self.line_bounds().1,
                 'u' => {
-                    self.text.clear();
-                    self.cursor = 0;
+                    let (start, end) = self.line_bounds();
+                    let range = self.byte_at(start)..self.byte_at(end);
+                    self.text.replace_range(range, "");
+                    self.cursor = start;
                 }
                 'k' => {
-                    let at = self.byte_at(self.cursor);
-                    self.text.truncate(at);
+                    let range = self.byte_at(self.cursor)..self.byte_at(self.line_bounds().1);
+                    self.text.replace_range(range, "");
                 }
+                'j' if self.multiline() => self.insert("\n"),
                 'w' => self.delete_word_before_cursor(),
                 _ => {}
             },
@@ -242,8 +309,11 @@ impl Input {
             }
             KeyCode::Left => self.cursor = self.cursor.saturating_sub(1),
             KeyCode::Right => self.cursor = (self.cursor + 1).min(len),
-            KeyCode::Home => self.cursor = 0,
-            KeyCode::End => self.cursor = len,
+            KeyCode::Home => self.cursor = self.line_bounds().0,
+            KeyCode::End => self.cursor = self.line_bounds().1,
+            KeyCode::Up | KeyCode::Down if self.multiline() => {
+                self.move_line(key.code == KeyCode::Down)
+            }
             KeyCode::Backspace | KeyCode::Delete => {}
             _ => return false,
         }
@@ -340,6 +410,8 @@ pub enum Command {
     /// Raw due text as typed; empty clears the date.
     SetDue(Uuid, String),
     EditNotes(Uuid),
+    /// The notes typed in the TUI, saved as they are.
+    SetNotes(Uuid, String),
     /// The task, then the project it goes to.
     Move(Uuid, Uuid),
     Delete(Uuid),
@@ -1126,13 +1198,29 @@ impl App {
                 }
                 None
             }
+            // A new line in the notes. Shift only arrives on terminals that report it.
+            KeyCode::Enter
+                if input.multiline()
+                    && key
+                        .modifiers
+                        .intersects(KeyModifiers::SHIFT | KeyModifiers::ALT) =>
+            {
+                input.insert("\n");
+                self.mode = Mode::Input(input);
+                None
+            }
             // Kept open, so that the text is not lost.
             KeyCode::Enter if input.title_over_limit() => {
                 self.mode = Mode::Input(input);
                 None
             }
             KeyCode::Enter => {
-                let text = input.text.trim().to_string();
+                // Only the end of the notes is trimmed: indentation and inner blank lines
+                // are Markdown.
+                let text = match input.kind {
+                    InputKind::Notes(_) => input.text.trim_end().to_string(),
+                    _ => input.text.trim().to_string(),
+                };
                 match input.kind {
                     InputKind::Search => None,
                     InputKind::Add { .. } | InputKind::Title(_) if text.is_empty() => None,
@@ -1148,6 +1236,7 @@ impl App {
                     }),
                     InputKind::Title(id) => Some(Command::SetTitle(id, text)),
                     InputKind::Due(id) => Some(Command::SetDue(id, text)),
+                    InputKind::Notes(id) => Some(Command::SetNotes(id, text)),
                 }
             }
             // While searching, the arrows (and a mouse wheel) move through the results.
@@ -1395,7 +1484,17 @@ impl App {
                     self.mode = Mode::Input(Input::new(InputKind::Due(task.id), &current));
                 }
             }
+            // Notes that already span lines were written in an editor, and an inline
+            // input would be a poor place to change them.
             Action::EditNotes => {
+                if let Some(task) = task {
+                    if task.notes_md.contains(['\n', '\r']) {
+                        return Some(Command::EditNotes(task.id));
+                    }
+                    self.mode = Mode::Input(Input::new(InputKind::Notes(task.id), &task.notes_md));
+                }
+            }
+            Action::EditNotesExternal => {
                 if let Some(task) = task {
                     return Some(Command::EditNotes(task.id));
                 }

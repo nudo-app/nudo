@@ -422,3 +422,188 @@ fn long_prompts_shorten_when_narrow() {
     let footer = render(&f.app, 40, 10).lines().last().unwrap().to_string();
     assert!(footer.starts_with(" Due: "), "{footer:?}");
 }
+
+/// Gives a task notes.
+fn with_notes(f: &mut Fixture, id: Uuid, notes: &str) {
+    let mut tasks = f.app.tasks.clone();
+    tasks.iter_mut().find(|t| t.id == id).unwrap().notes_md = notes.into();
+    set_tasks(&mut f.app, tasks);
+}
+
+fn shift_enter() -> KeyEvent {
+    KeyEvent::new(KeyCode::Enter, KeyModifiers::SHIFT)
+}
+
+fn alt_enter() -> KeyEvent {
+    KeyEvent::new(KeyCode::Enter, KeyModifiers::ALT)
+}
+
+fn notes_input(app: &App) -> (&super::super::app::Input, Uuid) {
+    match &app.mode {
+        Mode::Input(input) => match input.kind {
+            InputKind::Notes(id) => (input, id),
+            _ => panic!("unexpected {:?}", input.kind),
+        },
+        other => panic!("unexpected {other:?}"),
+    }
+}
+
+#[test]
+fn n_opens_the_notes_in_an_input_and_enter_saves_them() {
+    let mut f = fixture();
+    select(&mut f.app, f.later);
+    // Empty notes.
+    assert_eq!(f.app.handle_key(key(KeyCode::Char('n'))), None);
+    let (input, id) = notes_input(&f.app);
+    assert_eq!((id, input.text.as_str()), (f.later, ""));
+    type_text(&mut f.app, "call Ana");
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Enter)),
+        Some(Command::SetNotes(f.later, "call Ana".into()))
+    );
+    assert_eq!(f.app.mode, Mode::Normal);
+
+    // Single-line notes come prefilled, with the cursor at the end.
+    let later = f.later;
+    with_notes(&mut f, later, "call Ana");
+    f.app.handle_key(key(KeyCode::Char('n')));
+    let (input, _) = notes_input(&f.app);
+    assert_eq!((input.text.as_str(), input.cursor), ("call Ana", 8));
+    type_text(&mut f.app, " today");
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Enter)),
+        Some(Command::SetNotes(f.later, "call Ana today".into()))
+    );
+}
+
+#[test]
+fn esc_cancels_the_notes_without_a_command() {
+    let mut f = fixture();
+    select(&mut f.app, f.later);
+    f.app.handle_key(key(KeyCode::Char('n')));
+    type_text(&mut f.app, "x");
+    assert_eq!(f.app.handle_key(key(KeyCode::Esc)), None);
+    assert_eq!(f.app.mode, Mode::Normal);
+}
+
+#[test]
+fn the_notes_take_new_lines_with_shift_alt_enter_and_ctrl_j() {
+    let mut f = fixture();
+    select(&mut f.app, f.later);
+    f.app.handle_key(key(KeyCode::Char('n')));
+    type_text(&mut f.app, "a");
+    assert_eq!(f.app.handle_key(shift_enter()), None);
+    type_text(&mut f.app, "b");
+    assert_eq!(f.app.handle_key(alt_enter()), None);
+    type_text(&mut f.app, "c");
+    assert_eq!(f.app.handle_key(ctrl('j')), None);
+    assert_eq!(f.app.handle_key(ctrl('j')), None);
+    type_text(&mut f.app, "d");
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Enter)),
+        Some(Command::SetNotes(f.later, "a\nb\nc\n\nd".into()))
+    );
+}
+
+#[test]
+fn only_the_end_of_the_notes_is_trimmed() {
+    let mut f = fixture();
+    select(&mut f.app, f.later);
+    f.app.handle_key(key(KeyCode::Char('n')));
+    f.app.handle_paste("  - item\r\n\r\n    indented\n\n");
+    f.app.handle_key(ctrl('j'));
+    type_text(&mut f.app, "  ");
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Enter)),
+        Some(Command::SetNotes(
+            f.later,
+            "  - item\n\n    indented".into()
+        ))
+    );
+
+    // Nothing but whitespace clears the notes.
+    f.app.handle_key(key(KeyCode::Char('n')));
+    f.app.handle_key(ctrl('j'));
+    type_text(&mut f.app, "  ");
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Enter)),
+        Some(Command::SetNotes(f.later, String::new()))
+    );
+}
+
+#[test]
+fn a_paste_into_the_notes_keeps_its_line_breaks() {
+    let mut f = fixture();
+    select(&mut f.app, f.later);
+    f.app.handle_key(key(KeyCode::Char('n')));
+    f.app.handle_paste("one\r\ntwo\rthree  four");
+    let (input, _) = notes_input(&f.app);
+    assert_eq!(input.text, "one\ntwo\nthree  four");
+    assert_eq!(input.cursor, input.text.chars().count());
+}
+
+#[test]
+fn up_and_down_move_between_the_lines_of_the_notes() {
+    let mut f = fixture();
+    select(&mut f.app, f.later);
+    f.app.handle_key(key(KeyCode::Char('n')));
+    f.app.handle_paste("abcd\nx\nefgh");
+    // From the end of "efgh" (column 4) up to the short line, then the long one.
+    f.app.handle_key(key(KeyCode::Up));
+    assert_eq!(notes_input(&f.app).0.cursor, 6);
+    f.app.handle_key(key(KeyCode::Up));
+    assert_eq!(notes_input(&f.app).0.cursor, 1);
+    f.app.handle_key(key(KeyCode::Up));
+    assert_eq!(notes_input(&f.app).0.cursor, 1, "the first line stays");
+    f.app.handle_key(key(KeyCode::Down));
+    f.app.handle_key(key(KeyCode::Down));
+    assert_eq!(notes_input(&f.app).0.cursor, 8);
+    f.app.handle_key(key(KeyCode::Down));
+    assert_eq!(notes_input(&f.app).0.cursor, 8, "the last line stays");
+    // Home, End and ctrl-a/e/k/u act on the line.
+    f.app.handle_key(key(KeyCode::Home));
+    assert_eq!(notes_input(&f.app).0.cursor, 7);
+    f.app.handle_key(key(KeyCode::Right));
+    f.app.handle_key(ctrl('k'));
+    assert_eq!(notes_input(&f.app).0.text, "abcd\nx\ne");
+    f.app.handle_key(ctrl('u'));
+    assert_eq!(notes_input(&f.app).0.text, "abcd\nx\n");
+    f.app.handle_key(key(KeyCode::Up));
+    f.app.handle_key(ctrl('e'));
+    assert_eq!(notes_input(&f.app).0.cursor, 6);
+    f.app.handle_key(ctrl('a'));
+    assert_eq!(notes_input(&f.app).0.cursor, 5);
+}
+
+#[test]
+fn a_title_ignores_new_line_keys_and_up_down() {
+    let mut f = fixture();
+    select(&mut f.app, f.later);
+    f.app.handle_key(key(KeyCode::Char('e')));
+    f.app.handle_key(key(KeyCode::Up));
+    f.app.handle_key(ctrl('j'));
+    assert_eq!(
+        f.app.handle_key(alt_enter()),
+        Some(Command::SetTitle(f.later, "next week".into()))
+    );
+}
+
+#[test]
+fn a_long_note_scrolls_with_the_cursor() {
+    let mut f = fixture();
+    select(&mut f.app, f.later);
+    f.app.handle_key(key(KeyCode::Char('n')));
+    let text: Vec<String> = (0..12).map(|i| format!("line {i:02}")).collect();
+    f.app.handle_paste(&text.join("\n"));
+    let screen = render(&f.app, 40, 12);
+    assert!(
+        screen.lines().last().unwrap().ends_with("line 11"),
+        "{screen}"
+    );
+    assert!(tail(&screen, 4)[0].starts_with('…'), "{screen}");
+    for _ in 0..11 {
+        f.app.handle_key(key(KeyCode::Up));
+    }
+    let screen = render(&f.app, 40, 12);
+    assert!(tail(&screen, 4)[0].contains("line 00"), "{screen}");
+}

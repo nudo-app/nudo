@@ -149,6 +149,7 @@ fn keys_for_a_task_do_nothing_in_the_sidebar() {
         KeyCode::Char('e'),
         KeyCode::Char('d'),
         KeyCode::Char('n'),
+        KeyCode::Char('N'),
         KeyCode::Delete,
         KeyCode::Backspace,
     ] {

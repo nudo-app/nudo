@@ -143,6 +143,15 @@ pub(super) fn input_rows(chars: &[char], start: usize, cursor: usize, width: usi
     let mut column = start;
     let mut cursor_at = (0, start);
     for (i, &c) in chars.iter().enumerate() {
+        if c == '\n' {
+            // A hard break: the line break itself is never part of a row.
+            if i == cursor {
+                cursor_at = (rows.len() - 1, column.min(width.saturating_sub(1)));
+            }
+            rows.push(String::new());
+            column = 0;
+            continue;
+        }
         let w = char_width(c);
         let starts_word = !c.is_whitespace() && (i == 0 || chars[i - 1].is_whitespace());
         let word: usize = chars[i..]
@@ -271,6 +280,35 @@ mod tests {
         let at = layout("", 5, 0, 10);
         assert_eq!(at.rows, [""]);
         assert_eq!((at.cursor_row, at.cursor_column), (0, 5));
+    }
+
+    #[test]
+    fn input_rows_break_at_line_breaks() {
+        let at = layout("ab\ncd", 0, 2, 10);
+        assert_eq!(at.rows, ["ab", "cd"]);
+        assert_eq!((at.cursor_row, at.cursor_column), (0, 2));
+        let at = layout("ab\ncd", 0, 3, 10);
+        assert_eq!((at.cursor_row, at.cursor_column), (1, 0));
+        let at = layout("ab\ncd", 0, 5, 10);
+        assert_eq!((at.cursor_row, at.cursor_column), (1, 2));
+    }
+
+    #[test]
+    fn input_rows_open_a_row_after_a_trailing_break() {
+        let at = layout("ab\n", 0, 3, 10);
+        assert_eq!(at.rows, ["ab", ""]);
+        assert_eq!((at.cursor_row, at.cursor_column), (1, 0));
+        // Blank lines stay.
+        assert_eq!(layout("a\n\nb", 0, 5, 10).rows, ["a", "", "b"]);
+    }
+
+    #[test]
+    fn input_rows_wrap_and_count_wide_characters_after_a_break() {
+        let at = layout("日\n日本語", 0, 6, 4);
+        assert_eq!(at.rows, ["日", "日本", "語"]);
+        assert_eq!((at.cursor_row, at.cursor_column), (2, 2));
+        // The first row's start only counts before the first break.
+        assert_eq!(layout("a\nbcdef", 6, 7, 8).rows, ["a", "bcdef"]);
     }
 
     #[test]

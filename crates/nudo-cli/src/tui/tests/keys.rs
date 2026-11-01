@@ -262,3 +262,48 @@ fn changing_today_moves_tasks_between_sections() {
     assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.today));
     assert_eq!(selected_section(&f.app), Some(SectionKey::Overdue));
 }
+
+#[test]
+fn n_on_multi_line_notes_goes_to_the_editor_and_capital_n_always_does() {
+    let mut f = fixture();
+    select(&mut f.app, f.later);
+    // N skips the inline input whatever the notes are.
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Char('N'))),
+        Some(Command::EditNotes(f.later))
+    );
+    assert_eq!(f.app.mode, Mode::Normal);
+    assert_eq!(f.app.handle_key(key(KeyCode::Char('n'))), None);
+    assert!(matches!(f.app.mode, Mode::Input(_)));
+    f.app.handle_key(key(KeyCode::Esc));
+
+    let mut tasks = f.app.tasks.clone();
+    tasks.iter_mut().find(|t| t.id == f.later).unwrap().notes_md = "one\ntwo".into();
+    set_tasks(&mut f.app, tasks);
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Char('n'))),
+        Some(Command::EditNotes(f.later))
+    );
+    assert_eq!(f.app.mode, Mode::Normal);
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Char('N'))),
+        Some(Command::EditNotes(f.later))
+    );
+}
+
+#[test]
+fn both_notes_keys_act_on_the_highlighted_subtask() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    f.app.handle_key(key(KeyCode::Down));
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Char('N'))),
+        Some(Command::EditNotes(f.child))
+    );
+    assert_eq!(f.app.handle_key(key(KeyCode::Char('n'))), None);
+    match &f.app.mode {
+        Mode::Input(input) => assert_eq!(input.kind, InputKind::Notes(f.child)),
+        other => panic!("unexpected {other:?}"),
+    }
+}

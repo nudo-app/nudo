@@ -35,7 +35,10 @@ pub enum Action {
     Add,
     EditTitle,
     EditDue,
+    /// Edits the notes in the TUI, or in the editor when they span several lines.
     EditNotes,
+    /// Edits the notes in `$VISUAL`/`$EDITOR`.
+    EditNotesExternal,
     /// Asks which project to move the task to.
     Move,
     Delete,
@@ -131,8 +134,11 @@ pub const BINDINGS: &[Binding] = &[
         .hint("d", "due")
         .on_subtask(),
     bind(&[Char('n')], EditNotes)
-        .help("n", "notes in $EDITOR")
+        .help("n", "quick notes (several lines: $EDITOR)")
         .hint("n", "notes")
+        .on_subtask(),
+    bind(&[Char('N')], EditNotesExternal)
+        .help("N", "notes in $EDITOR")
         .on_subtask(),
     bind(&[Char('m')], Move)
         .help("m", "move to another project")
@@ -228,6 +234,7 @@ mod tests {
             EditTitle,
             EditDue,
             EditNotes,
+            EditNotesExternal,
             Move,
             Delete,
             CycleDone,
@@ -241,7 +248,8 @@ mod tests {
                 Quit | Back | MoveDown | MoveUp | PageDown | PageUp | Top | Bottom | FocusLeft
                 | FocusRight | NextView | PrevView | ViewToday | ViewUpcoming | ViewAll
                 | ViewInbox | ViewHome | ToggleDone | Add | EditTitle | EditDue | EditNotes
-                | Move | Delete | CycleDone | Search | Reload | ToggleSidebar | Help => {}
+                | EditNotesExternal | Move | Delete | CycleDone | Search | Reload
+                | ToggleSidebar | Help => {}
             }
         }
         all
@@ -283,6 +291,7 @@ mod tests {
                 Char('e'),
                 Char('d'),
                 Char('n'),
+                Char('N'),
                 Char('m'),
                 KeyCode::Delete,
                 Backspace,
