@@ -86,6 +86,7 @@ nudod --listen tailscale:7878 --token <secret>    # reachable over Tailscale
 | `--backup-keep` | `NUDO_BACKUP_KEEP` | `10` | Most recent backups to keep |
 | `--backup-days` | `NUDO_BACKUP_DAYS` | `30` | Also keep one backup a day for this many days |
 | `--backup-delay` | `NUDO_BACKUP_DELAY` | `300` | Seconds without changes before a backup |
+| `--delay` | `NUDO_DELAY` | none | Seconds added to every request except `/health`, to try clients on a slow connection. Accepts fractions, such as `0.3` |
 | `--health-check` | | | Check that a server answers on the `--listen` address and exit with 0 (healthy) or 1 |
 
 The backup options override `[backup]` in the config file.

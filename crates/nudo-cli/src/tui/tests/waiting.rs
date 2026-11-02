@@ -164,6 +164,20 @@ fn a_slow_write_is_explained_over_an_open_input() {
 }
 
 #[test]
+fn the_message_of_the_last_add_does_not_hide_the_explanation_over_an_input() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('a')));
+    type_text(&mut f.app, "milk");
+    f.app.set_status("Added", false);
+    let start = Instant::now();
+    f.app.set_work(true, true, start);
+    tick(&mut f.app, start, 1000);
+    let saving = fl!("tui-saving");
+    let short: String = saving.chars().take(8).collect();
+    assert!(render(&f.app, 100, 24).contains(&short));
+}
+
+#[test]
 fn a_one_row_footer_keeps_the_input_over_the_explanation() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('a')));

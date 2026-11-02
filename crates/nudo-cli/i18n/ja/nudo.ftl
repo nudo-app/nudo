@@ -272,6 +272,7 @@ tui-error-unsent = 保存に失敗した後の操作は保存されていませ�
 tui-error-worker = バックグラウンド処理が停止しました。nudo を再起動してください
 # Printed after leaving with a second ctrl+c while a save had not ended.
 tui-write-unknown = 保存の途中で終了しました。サーバーに届いたかどうかは不明です。
+tui-write-no-answer = 保存の応答がありませんでした。サーバーに届いたかどうかは不明です。
 tui-error-terminal = ターミナル画面を起動できません：{ $error }
 tui-error-editor-exited = { $program } がステータス { $status } で終了しました。メモは保存されていません
 tui-error-editor-run = { $program } を実行できません：{ $error }

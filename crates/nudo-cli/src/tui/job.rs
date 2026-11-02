@@ -471,16 +471,32 @@ fn delete_project(client: &Client, id: Uuid, name: &str) -> Result<Outcome> {
     })
 }
 
+/// Whether a failed job may have gone through all the same: it wrote, and the server was
+/// reached but its answer never came or made no sense.
+pub fn outcome_unknown(why: &Error, writes: bool) -> bool {
+    writes && matches!(why, Error::Transport(_))
+}
+
+/// The reason to show for a failed job.
+fn reason(why: &Error, writes: bool) -> String {
+    if outcome_unknown(why, writes) {
+        fl!("tui-write-no-answer")
+    } else {
+        why.localized()
+    }
+}
+
 /// Why a write failed, for someone who no longer has the input it came from: the text of
 /// a task that could not be added goes with it.
-pub fn failure(sent: &Sent, why: &Error) -> String {
+pub fn failure(sent: &Sent, why: &Error, writes: bool) -> String {
+    let reason = reason(why, writes);
     match &sent.text {
         Some(title) => fl!(
             "tui-error-add-failed",
             title = title.as_str(),
-            error = why.localized()
+            error = reason
         ),
-        None => why.localized(),
+        None => reason,
     }
 }
 
@@ -516,9 +532,9 @@ pub fn finish(
                 .as_deref()
                 .is_some_and(|text| app.restore_added(text));
             let why = if restored {
-                e.localized()
+                reason(&e, writes)
             } else {
-                failure(&sent, &e)
+                failure(&sent, &e, writes)
             };
             app.set_status(why, true);
             return None;

@@ -302,7 +302,9 @@ impl Worker {
             return;
         };
         if let Err(e) = &result {
-            self.write_failed(job::failure(&sent, e));
+            self.write_failed(job::failure(&sent, e, self.writes));
+            // The screen may be behind a write that went through.
+            self.wanted |= job::outcome_unknown(e, self.writes);
         }
         self.after = job::finish(app, sent, result, self.writes);
         if self.after.is_some() {

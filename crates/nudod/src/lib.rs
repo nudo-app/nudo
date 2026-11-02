@@ -28,6 +28,7 @@ use std::convert::Infallible;
 use std::net::SocketAddr;
 use std::ops::{Deref, DerefMut};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::extract::{
@@ -67,6 +68,8 @@ pub struct AppState {
     /// Flips to `true` once the server should stop.
     shutdown: watch::Sender<bool>,
     backups: Option<Arc<backup::Backups>>,
+    /// Added to every request; see [`AppState::with_delay`].
+    delay: Duration,
 }
 
 impl AppState {
@@ -79,7 +82,15 @@ impl AppState {
             token: token.filter(|t| !t.is_empty()).map(Into::into),
             shutdown: watch::Sender::new(false),
             backups: None,
+            delay: Duration::ZERO,
         }
+    }
+
+    /// Makes every request but `/health` take this much longer, to try clients on a slow
+    /// connection. See [`slow_down`].
+    pub fn with_delay(mut self, delay: Duration) -> Self {
+        self.delay = delay;
+        self
     }
 
     /// Enables automatic snapshots (see [`AppState::run_backups`]).
@@ -187,8 +198,23 @@ pub fn router(state: AppState) -> Router {
         .merge(api)
         .fallback(no_route)
         .method_not_allowed_fallback(wrong_method)
-        .with_state(state)
+        .with_state(state.clone())
         .layer(CompressionLayer::new())
+        .layer(middleware::from_fn_with_state(state, slow_down))
+}
+
+/// Waits half the delay on the way in and half on the way out, as a slow link does: a write
+/// lands and its event goes out before the response arrives. `/events` is only delayed
+/// when it opens, not event by event. `/health` is left alone: the health check and the
+/// CLI's autostart read a late answer as a dead or foreign server.
+async fn slow_down(State(state): State<AppState>, req: Request, next: Next) -> Response {
+    if state.delay.is_zero() || req.uri().path() == "/health" {
+        return next.run(req).await;
+    }
+    tokio::time::sleep(state.delay / 2).await;
+    let response = next.run(req).await;
+    tokio::time::sleep(state.delay / 2).await;
+    response
 }
 
 // ---- Errors and auth ----

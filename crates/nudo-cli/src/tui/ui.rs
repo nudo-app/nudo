@@ -1158,8 +1158,9 @@ fn footer(app: &App, width: u16, max_rows: usize) -> Footer {
                 max_rows,
                 status_lines(text, text_width, 1, Color::Red),
             ),
-            // A slow save leaves it open too: say why the next `enter` waits.
-            None if app.slow_write && max_rows > 1 => over_input(
+            // A slow save leaves it open too: say why the next `enter` waits. No other
+            // message shows here, so none can stand in for this one.
+            _ if app.slow_write && max_rows > 1 => over_input(
                 app,
                 input,
                 text_width,

@@ -50,10 +50,22 @@ struct Args {
     #[arg(long, env = "NUDO_BACKUP_DELAY", value_name = "SECONDS")]
     backup_delay: Option<u64>,
 
+    /// Seconds added to every request except `/health`, to try clients on a slow
+    /// connection. Accepts fractions, such as 0.3. Default: none.
+    #[arg(long, env = "NUDO_DELAY", value_name = "SECONDS", value_parser = parse_delay)]
+    delay: Option<Duration>,
+
     /// Check that a server answers on the --listen address and exit with 0 (healthy) or
     /// 1. Meant for container healthchecks.
     #[arg(long)]
     health_check: bool,
+}
+
+fn parse_delay(seconds: &str) -> Result<Duration, String> {
+    let seconds: f64 = seconds
+        .parse()
+        .map_err(|e: std::num::ParseFloatError| e.to_string())?;
+    Duration::try_from_secs_f64(seconds).map_err(|e| e.to_string())
 }
 
 /// Flags and environment first, then the config file, then defaults.
@@ -147,6 +159,10 @@ async fn serve(args: Args) -> Result<(), Box<dyn std::error::Error>> {
             state = state.with_backups(settings);
         }
         None => tracing::warn!("backups are disabled"),
+    }
+    if let Some(delay) = args.delay.filter(|delay| !delay.is_zero()) {
+        tracing::warn!("every request but /health takes {delay:?} longer (--delay)");
+        state = state.with_delay(delay);
     }
 
     if args.token.is_none() && !addr.ip().is_loopback() {
@@ -252,6 +268,15 @@ mod tests {
                 .get_arguments()
                 .any(|arg| arg.get_env() == Some(std::ffi::OsStr::new(key.env)));
             assert!(found, "{} has no flag reading {}", key.name, key.env);
+        }
+    }
+
+    #[test]
+    fn the_delay_takes_fractions_of_a_second() {
+        assert_eq!(parse_delay("3"), Ok(Duration::from_secs(3)));
+        assert_eq!(parse_delay("0.3"), Ok(Duration::from_millis(300)));
+        for wrong in ["-1", "NaN", "soon", ""] {
+            assert!(parse_delay(wrong).is_err(), "{wrong}");
         }
     }
 

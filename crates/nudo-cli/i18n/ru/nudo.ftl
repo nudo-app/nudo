@@ -310,6 +310,7 @@ tui-error-unsent = То, что вы сделали после неудачно�
 tui-error-worker = фоновый процесс остановился; перезапустите nudo
 # Printed after leaving with a second ctrl+c while a save had not ended.
 tui-write-unknown = Выход во время сохранения: оно могло дойти до сервера, а могло и нет.
+tui-write-no-answer = Ответ на сохранение не получен: оно могло дойти до сервера, а могло и нет.
 tui-error-terminal = не удаётся запустить интерфейс терминала: { $error }
 tui-error-editor-exited = { $program } завершился с { $status }; заметки не сохранены
 tui-error-editor-run = не удаётся запустить { $program }: { $error }

@@ -305,6 +305,7 @@ tui-error-unsent = Ce que vous avez fait après l'enregistrement échoué n'a pa
 tui-error-worker = le processus d'arrière-plan s'est arrêté ; relancez nudo
 # Printed after leaving with a second ctrl+c while a save had not ended.
 tui-write-unknown = Vous avez quitté pendant un enregistrement : il a pu atteindre le serveur ou non.
+tui-write-no-answer = L'enregistrement n'a pas reçu de réponse : il a pu atteindre le serveur ou non.
 tui-error-terminal = impossible de démarrer l'interface du terminal : { $error }
 tui-error-editor-exited = { $program } s'est terminé avec { $status } ; notes non enregistrées
 tui-error-editor-run = impossible d'exécuter { $program } : { $error }

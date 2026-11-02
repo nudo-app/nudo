@@ -1,7 +1,7 @@
 //! API tests: requests go straight to the router, no sockets involved.
 
 use std::net::SocketAddr;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use axum::Router;
 use axum::body::Body;
@@ -1457,4 +1457,48 @@ async fn reorder_rejects_bad_requests() {
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn the_delay_holds_a_write_on_both_sides_of_the_handler() {
+    let delay = Duration::from_secs(1);
+    let state = AppState::new(Store::open_in_memory().unwrap(), None);
+    let fast = router(state.clone());
+    let slow = router(state.with_delay(delay));
+    let project_id = project(&fast).await;
+
+    let start = Instant::now();
+    let write = tokio::spawn(async move { add(&slow, &project_id, "slow", None).await });
+    loop {
+        let (_, tasks) = call(&fast, "GET", "/tasks", None).await;
+        if !tasks.as_array().unwrap().is_empty() {
+            break;
+        }
+        assert!(start.elapsed() < delay, "the write never landed");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(start.elapsed() >= delay / 2);
+    assert!(!write.is_finished(), "landed but already answered");
+
+    write.await.unwrap();
+    assert!(start.elapsed() >= delay);
+}
+
+#[tokio::test]
+async fn the_delay_covers_errors_but_not_health() {
+    let delay = Duration::from_millis(200);
+    let state = AppState::new(Store::open_in_memory().unwrap(), None);
+    let app = router(state.with_delay(delay));
+    let start = Instant::now();
+    let (status, _) = call(&app, "GET", "/nowhere", None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(start.elapsed() >= delay);
+
+    let state = AppState::new(Store::open_in_memory().unwrap(), None);
+    let app = router(state.with_delay(Duration::from_secs(600)));
+    let health = call(&app, "GET", "/health", None);
+    let (status, _) = tokio::time::timeout(Duration::from_secs(5), health)
+        .await
+        .expect("/health waited for the delay");
+    assert_eq!(status, StatusCode::OK);
 }

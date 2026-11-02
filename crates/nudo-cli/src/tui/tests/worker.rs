@@ -546,6 +546,37 @@ fn failed() -> Response {
 }
 
 #[test]
+fn a_write_without_an_answer_says_it_may_have_gone_through_and_reloads() {
+    let (mut f, mut worker, mut turns, responses, requests) = fake_worker();
+    turns.push(Event::Key(key(KeyCode::Char(' '))), &worker, &f.app);
+    turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    requests.try_iter().for_each(drop);
+
+    let late = Error::Transport("timeout".into());
+    responses.send(Response::Done(Box::new(Err(late)))).unwrap();
+    worker.poll(&mut f.app);
+
+    let status = f.app.status.as_ref().expect("a message");
+    assert!(status.error);
+    assert_eq!(status.text, fl!("tui-write-no-answer"));
+    assert!(matches!(requests.try_recv(), Ok(Request::Load { .. })));
+}
+
+#[test]
+fn a_refused_write_does_not_reload() {
+    let (mut f, mut worker, mut turns, responses, requests) = fake_worker();
+    turns.push(Event::Key(key(KeyCode::Char(' '))), &worker, &f.app);
+    turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    requests.try_iter().for_each(drop);
+
+    responses.send(failed()).unwrap();
+    worker.poll(&mut f.app);
+
+    assert_eq!(f.app.status.as_ref().unwrap().text, "no");
+    assert!(requests.try_recv().is_err());
+}
+
+#[test]
 fn a_write_that_fails_with_nobody_looking_is_told_on_the_way_out() {
     let (mut f, mut worker, mut turns, responses, _requests) = fake_worker();
     let press = |turns: &mut Turns, worker: &mut Worker, app: &mut App, code| {

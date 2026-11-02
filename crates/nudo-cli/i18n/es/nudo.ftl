@@ -303,6 +303,7 @@ tui-error-unsent = Lo que hiciste después del guardado fallido no se guardó
 tui-error-worker = el proceso en segundo plano se ha detenido; reinicia nudo
 # Printed after leaving with a second ctrl+c while a save had not ended.
 tui-write-unknown = Has salido con un guardado en curso: puede haber llegado al servidor o no.
+tui-write-no-answer = El guardado se ha quedado sin respuesta: puede haber llegado al servidor o no.
 tui-error-terminal = no se puede iniciar la interfaz de terminal: { $error }
 tui-error-editor-exited = { $program } ha terminado con { $status }; notas sin guardar
 tui-error-editor-run = no se puede ejecutar { $program }: { $error }

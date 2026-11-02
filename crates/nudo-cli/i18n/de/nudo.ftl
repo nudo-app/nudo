@@ -297,6 +297,7 @@ tui-error-unsent = Was du nach dem fehlgeschlagenen Speichern getan hast, wurde 
 tui-error-worker = der Hintergrundprozess wurde beendet; starte nudo neu
 # Printed after leaving with a second ctrl+c while a save had not ended.
 tui-write-unknown = Beendet, während noch ein Speichern lief: Es ist möglicherweise nicht beim Server angekommen.
+tui-write-no-answer = Keine Antwort auf das Speichern: Es ist möglicherweise beim Server angekommen, vielleicht aber auch nicht.
 tui-error-terminal = Terminal-Oberfläche kann nicht gestartet werden: { $error }
 tui-error-editor-exited = { $program } beendet mit { $status }; Notizen nicht gespeichert
 tui-error-editor-run = { $program } kann nicht ausgeführt werden: { $error }

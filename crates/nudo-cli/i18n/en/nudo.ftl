@@ -380,6 +380,7 @@ tui-error-unsent = What you did after the failed save was not saved
 tui-error-worker = the background worker stopped; restart nudo
 # Printed after leaving with a second ctrl+c while a save had not ended.
 tui-write-unknown = Left while a save was still on its way: it may or may not have reached the server.
+tui-write-no-answer = The save got no answer: it may or may not have reached the server.
 # Shown when the terminal UI cannot start; `$error` is the system's explanation.
 tui-error-terminal = cannot start the terminal UI: { $error }
 # `$program` is the editor's command and `$status` how it ended.
