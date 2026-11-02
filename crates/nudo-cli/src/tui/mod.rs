@@ -338,8 +338,8 @@ fn event_loop(
         }
     }
     // Keys wait for the writes before them, so none is on its way by now.
-    match turns.parting_failure() {
-        Some(failure) => Err(Error::Terminal(failure.to_string())),
+    match turns.parting_failure(app) {
+        Some(failure) => Err(Error::Terminal(failure)),
         None => Ok(()),
     }
 }

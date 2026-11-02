@@ -304,6 +304,8 @@ tui-error-order-in-project = Порядок задаётся внутри про
 tui-error-order-by-due = «Просрочено» и «Скоро» отсортированы по сроку
 tui-error-task-not-found = задача не найдена
 tui-error-add-failed = Не удалось добавить «{ $title }»: { $error }
+tui-error-unsent-text = Не сохранено: «{ $text }»
+tui-error-unsent = То, что вы сделали после неудачного сохранения, не сохранено
 tui-error-worker = фоновый процесс остановился; перезапустите nudo
 # Printed after leaving with a second ctrl+c while a save had not ended.
 tui-write-unknown = Выход во время сохранения: оно могло дойти до сервера, а могло и нет.

@@ -417,14 +417,14 @@ fn a_second_ctrl_c_leaves_without_waiting_for_the_write() {
     press(&mut turns, &mut worker, &mut f.app, ctrl('c'));
     assert!(!f.app.quit);
     assert_eq!(turns.waiting(), 1);
-    assert_eq!(turns.parting_failure(), None);
+    assert_eq!(turns.parting_failure(&f.app), None);
 
     press(&mut turns, &mut worker, &mut f.app, ctrl('c'));
     assert!(f.app.quit);
     assert_eq!(turns.waiting(), 0);
     assert_eq!(
-        turns.parting_failure(),
-        Some(fl!("tui-write-unknown").as_str())
+        turns.parting_failure(&f.app),
+        Some(fl!("tui-write-unknown"))
     );
 }
 
@@ -440,7 +440,7 @@ fn q_then_ctrl_c_during_a_write_keeps_waiting() {
     press(&mut turns, &mut worker, &mut f.app, ctrl('c'));
     assert!(!f.app.quit);
     assert_eq!(turns.waiting(), 2);
-    assert_eq!(turns.parting_failure(), None);
+    assert_eq!(turns.parting_failure(&f.app), None);
 }
 
 #[test]
@@ -450,7 +450,7 @@ fn ctrl_c_twice_without_a_write_leaves_with_nothing_to_say() {
     turns.push(Event::Key(ctrl('c')), &worker, &f.app);
     turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
     assert!(f.app.quit);
-    assert_eq!(turns.parting_failure(), None);
+    assert_eq!(turns.parting_failure(&f.app), None);
 }
 
 #[test]
@@ -498,7 +498,7 @@ fn quitting_waits_for_the_write() {
     s.pump();
     assert!(s.app.quit);
     assert!(s.server_tasks()[0].completed_at.is_some());
-    assert_eq!(s.turns.parting_failure(), None);
+    assert_eq!(s.turns.parting_failure(&s.app), None);
 }
 
 #[test]
@@ -563,7 +563,7 @@ fn a_write_that_fails_with_nobody_looking_is_told_on_the_way_out() {
     turns.write_failed(&f.app);
     turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
     assert!(f.app.quit);
-    assert_eq!(turns.parting_failure(), Some("no"));
+    assert_eq!(turns.parting_failure(&f.app).as_deref(), Some("no"));
 }
 
 #[test]
@@ -606,7 +606,8 @@ fn ctrl_c_survives_a_failed_write_wherever_it_is() {
     turns.write_failed(&f.app);
     turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
     assert!(f.app.quit);
-    assert_eq!(turns.parting_failure(), Some("no"));
+    let why = turns.parting_failure(&f.app).unwrap();
+    assert!(why.starts_with("no\n"), "{why}");
 }
 
 /// A write that has worked and whose reload is on its way, with `+` waiting behind it.
@@ -710,7 +711,7 @@ fn a_failure_already_on_screen_is_not_told_again_on_the_way_out() {
     turns.push(Event::Key(key(KeyCode::Char('q'))), &worker, &f.app);
     turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
     assert!(f.app.quit);
-    assert_eq!(turns.parting_failure(), None);
+    assert_eq!(turns.parting_failure(&f.app), None);
 }
 
 fn add_input(f: &mut Fixture, turns: &mut Turns, worker: &mut Worker, text: &str) {
@@ -803,7 +804,7 @@ fn a_failed_add_names_the_task_on_the_way_out() {
     assert!(f.app.quit);
     assert!(
         turns
-            .parting_failure()
+            .parting_failure(&f.app)
             .is_some_and(|why| why.contains("lost?"))
     );
 }
@@ -822,7 +823,7 @@ fn a_failed_add_names_the_task_on_the_way_out_of_the_input() {
     assert!(f.app.quit);
     assert!(
         turns
-            .parting_failure()
+            .parting_failure(&f.app)
             .is_some_and(|why| why.contains("lost?"))
     );
 }
@@ -1263,4 +1264,63 @@ fn a_first_load_lets_the_client_start_the_server_again() {
         responses.recv().unwrap();
         assert_eq!(client.start_tried.get(), !first);
     }
+}
+
+#[test]
+fn a_second_add_dropped_by_a_failed_one_is_named_on_the_way_out() {
+    let (mut f, mut worker, mut turns, responses, requests) = fake_worker();
+    add_input(&mut f, &mut turns, &mut worker, "first");
+    for event in [key(KeyCode::Char('B')), key(KeyCode::Enter), ctrl('c')] {
+        turns.push(Event::Key(event), &worker, &f.app);
+        turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    }
+    assert_eq!(turns.waiting(), 2);
+    responses.send(failed()).unwrap();
+    worker.poll(&mut f.app);
+    assert!(worker.take_failed());
+    turns.write_failed(&f.app);
+    turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    assert!(f.app.quit);
+    let why = turns.parting_failure(&f.app).unwrap();
+    assert!(why.contains("first") && why.contains("no"), "{why}");
+    assert!(why.contains("\"B\""), "{why}");
+    // Only the first add was ever sent.
+    assert_eq!(requests.try_iter().count(), 1);
+}
+
+#[test]
+fn a_dropped_toggle_gives_the_generic_line() {
+    let (mut f, mut worker, mut turns, responses, _requests) = fake_worker();
+    for event in [key(KeyCode::Char(' ')), key(KeyCode::Char(' ')), ctrl('c')] {
+        turns.push(Event::Key(event), &worker, &f.app);
+        turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    }
+    responses.send(failed()).unwrap();
+    worker.poll(&mut f.app);
+    assert!(worker.take_failed());
+    turns.write_failed(&f.app);
+    turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    assert!(f.app.quit);
+    let why = turns.parting_failure(&f.app).unwrap();
+    assert_eq!(why.lines().next(), Some("no"));
+    assert_eq!(why.lines().count(), 2, "{why}");
+}
+
+#[test]
+fn leaving_at_once_names_the_add_it_did_not_send() {
+    let (mut f, mut worker, mut turns, _responses, _requests) = fake_worker();
+    add_input(&mut f, &mut turns, &mut worker, "first");
+    for event in [
+        key(KeyCode::Char('B')),
+        key(KeyCode::Enter),
+        ctrl('c'),
+        ctrl('c'),
+    ] {
+        turns.push(Event::Key(event), &worker, &f.app);
+        turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    }
+    assert!(f.app.quit);
+    let why = turns.parting_failure(&f.app).unwrap();
+    assert!(why.contains("may or may not"), "{why}");
+    assert!(why.contains("\"B\""), "{why}");
 }

@@ -299,6 +299,8 @@ tui-error-order-in-project = L'ordre se définit dans un projet ; ouvrez-en un
 tui-error-order-by-due = En retard et À venir sont triées par échéance
 tui-error-task-not-found = tâche introuvable
 tui-error-add-failed = Impossible d'ajouter « { $title } » : { $error }
+tui-error-unsent-text = Non enregistré : « { $text } »
+tui-error-unsent = Ce que vous avez fait après l'enregistrement échoué n'a pas été enregistré
 tui-error-worker = le processus d'arrière-plan s'est arrêté ; relancez nudo
 # Printed after leaving with a second ctrl+c while a save had not ended.
 tui-write-unknown = Vous avez quitté pendant un enregistrement : il a pu atteindre le serveur ou non.

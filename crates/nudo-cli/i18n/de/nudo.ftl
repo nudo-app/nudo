@@ -291,6 +291,8 @@ tui-error-order-in-project = Die Reihenfolge gilt innerhalb eines Projekts; öff
 tui-error-order-by-due = Überfällig und Bald sind nach Fälligkeit sortiert
 tui-error-task-not-found = Aufgabe nicht gefunden
 tui-error-add-failed = „{ $title }“ konnte nicht hinzugefügt werden: { $error }
+tui-error-unsent-text = Nicht gespeichert: „{ $text }“
+tui-error-unsent = Was du nach dem fehlgeschlagenen Speichern getan hast, wurde nicht gespeichert
 tui-error-worker = der Hintergrundprozess wurde beendet; starte nudo neu
 # Printed after leaving with a second ctrl+c while a save had not ended.
 tui-write-unknown = Beendet, während noch ein Speichern lief: Es ist möglicherweise nicht beim Server angekommen.

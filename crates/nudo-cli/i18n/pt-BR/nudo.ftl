@@ -299,6 +299,8 @@ tui-error-order-in-project = A ordem é definida dentro de um projeto; abra um
 tui-error-order-by-due = Atrasadas e Próximas são ordenadas por vencimento
 tui-error-task-not-found = tarefa não encontrada
 tui-error-add-failed = Não foi possível adicionar "{ $title }": { $error }
+tui-error-unsent-text = Não salvo: "{ $text }"
+tui-error-unsent = O que você fez depois do salvamento que falhou não foi salvo
 tui-error-worker = o processo em segundo plano parou; reinicie o nudo
 # Printed after leaving with a second ctrl+c while a save had not ended.
 tui-write-unknown = Você saiu com um salvamento em andamento: ele pode ou não ter chegado ao servidor.

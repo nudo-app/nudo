@@ -266,6 +266,8 @@ tui-error-order-in-project = 顺序在项目内设置；请先打开一个项目
 tui-error-order-by-due = “已逾期”和“即将到来”按截止日期排序
 tui-error-task-not-found = 未找到任务
 tui-error-add-failed = 无法添加“{ $title }”：{ $error }
+tui-error-unsent-text = 未保存：“{ $text }”
+tui-error-unsent = 保存失败之后的操作没有被保存
 tui-error-worker = 后台进程已停止；请重新启动 nudo
 # Printed after leaving with a second ctrl+c while a save had not ended.
 tui-write-unknown = 退出时仍有保存在进行中：它可能已到达服务器，也可能没有。

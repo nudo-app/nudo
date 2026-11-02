@@ -374,6 +374,8 @@ tui-error-order-in-project = Order is set within a project; open one
 tui-error-order-by-due = Overdue and Upcoming are sorted by due date
 tui-error-task-not-found = task not found
 tui-error-add-failed = Could not add "{ $title }": { $error }
+tui-error-unsent-text = Not saved: "{ $text }"
+tui-error-unsent = What you did after the failed save was not saved
 tui-error-worker = the background worker stopped; restart nudo
 # Printed after leaving with a second ctrl+c while a save had not ended.
 tui-write-unknown = Left while a save was still on its way: it may or may not have reached the server.

@@ -12,7 +12,8 @@
 //! A request cannot be cancelled, so with a server that does not answer a write holds the
 //! queue for as long as the request lasts. `q` and a first `ctrl+c` wait for it; a second
 //! `ctrl+c` leaves at once and tells on the way out that the outcome of the write is
-//! unknown. The worker thread dies with the process.
+//! unknown. Either way the parting message names the keys that would have written and
+//! never went. The worker thread dies with the process.
 
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -22,7 +23,7 @@ use std::time::Instant;
 use ratatui::crossterm::event::Event;
 use uuid::Uuid;
 
-use super::app::{self, App, Command, Live, Start};
+use super::app::{self, App, Command, Live, Mode, Start};
 use super::job::{self, AfterLoad, Job, Load, Loaded, Outcome, Sent};
 use crate::client::Client;
 use crate::error::{Error, Result};
@@ -390,6 +391,9 @@ pub struct Turns {
     unseen: Option<String>,
     /// A second `ctrl+c` came while a write was on its way: leave without waiting for it.
     abandon: bool,
+    /// A key that would have written was dropped after a failure or by leaving at once,
+    /// so something the user asked for was never sent.
+    dropped: bool,
 }
 
 struct Waiting {
@@ -425,6 +429,10 @@ impl Turns {
         {
             self.abandon = true;
             self.unseen = Some(fl!("tui-write-unknown"));
+            self.dropped |= self
+                .events
+                .iter()
+                .any(|waiting| may_write(&waiting.event, app));
             self.events.clear();
             return;
         }
@@ -507,25 +515,46 @@ impl Turns {
     /// may have been meant as text for an input they open.
     pub fn write_failed(&mut self, app: &App) {
         let mut first = true;
+        let mut dropped = false;
         self.events.retain(|waiting| {
             let keep = matches!(
                 &waiting.event,
                 Event::Key(key) if app::is_interrupt(*key) || (first && app.key_quits(*key))
             );
             first = false;
+            dropped |= !keep && may_write(&waiting.event, app);
             keep
         });
+        // Each failure starts over: what an earlier one dropped was in plain sight.
+        self.dropped = dropped;
     }
 
-    /// Why the app should say something on the way out, if it should.
-    pub fn parting_failure(&self) -> Option<&str> {
-        self.unseen.as_deref()
+    /// What the app should say on the way out, if anything: why a write failed with nobody
+    /// looking, or that the outcome of one is unknown, and what was never sent.
+    pub fn parting_failure(&self, app: &App) -> Option<String> {
+        let mut message = self.unseen.clone()?;
+        if self.dropped {
+            message.push('\n');
+            message.push_str(&match &app.mode {
+                // What the user pressed `enter` on and is still in the input.
+                Mode::Input(input) if !input.text.is_empty() => {
+                    fl!("tui-error-unsent-text", text = input.text.clone())
+                }
+                _ => fl!("tui-error-unsent"),
+            });
+        }
+        Some(message)
     }
 
     #[cfg(test)]
     pub fn waiting(&self) -> usize {
         self.events.len()
     }
+}
+
+/// Whether the event is a key that would write as things are now.
+fn may_write(event: &Event, app: &App) -> bool {
+    matches!(event, Event::Key(key) if app.key_may_write(*key))
 }
 
 fn must_wait(event: &Event, worker: &Worker, app: &App) -> bool {
