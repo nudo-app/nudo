@@ -1044,13 +1044,6 @@ impl App {
             })
     }
 
-    pub fn project_kind(&self, id: Uuid) -> Option<ProjectKind> {
-        self.projects
-            .iter()
-            .find(|p| p.project.id == id)
-            .map(|p| p.project.kind)
-    }
-
     pub fn inbox(&self) -> Option<Uuid> {
         self.projects
             .iter()

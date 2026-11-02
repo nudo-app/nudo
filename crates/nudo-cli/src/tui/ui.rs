@@ -4,7 +4,7 @@
 use std::time::{Duration, Instant};
 
 use chrono::{Days, Local, NaiveDate};
-use nudo_core::model::{MAX_TITLE_CHARS, ProjectKind, Task};
+use nudo_core::model::{MAX_TITLE_CHARS, Task};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Margin, Rect};
 use ratatui::style::{Color, Modifier, Style};
@@ -15,7 +15,6 @@ use ratatui::widgets::{
     ScrollbarOrientation, ScrollbarState, Wrap,
 };
 use unicode_width::UnicodeWidthStr;
-use uuid::Uuid;
 
 use super::app::{
     App, Done, Focus, HintContext, Input, Live, Mode, Picker, Purpose, Row, SectionKey, Status,
@@ -165,9 +164,10 @@ fn version_fits_below_logo(app: &App, height: u16) -> bool {
         && "  v".len() + nudo_core::VERSION.width() < SIDEBAR_WIDTH as usize - 2
 }
 
-/// Rows the sidebar needs for `views` views and their separator.
+/// Rows the sidebar needs for `views` views: a separator after the smart views, and
+/// another after the inbox, which comes first among the projects.
 fn view_rows(views: usize) -> usize {
-    views + usize::from(views > 3)
+    views + usize::from(views > 3) + usize::from(views > 4)
 }
 
 /// Whether a sidebar with `height` rows inside its frame has room for the logo and the
@@ -326,16 +326,6 @@ fn draw_scrollbar(
 /// Columns a project name keeps in the sidebar before the open count gives way.
 const MIN_NAME: usize = 3;
 
-/// What goes before a project's name: its kind, in a single cell so names stay aligned.
-/// The inbox has none, but takes the same room.
-fn project_mark(app: &App, id: Uuid) -> &'static str {
-    match app.project_kind(id) {
-        Some(ProjectKind::Git) => "± ",
-        Some(ProjectKind::Dir) => "/ ",
-        Some(ProjectKind::Inbox) | None => "  ",
-    }
-}
-
 fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect, version_below_logo: bool) {
     let focused = app.focus == Focus::Sidebar;
     let inner = panel(frame, area, focused);
@@ -354,6 +344,7 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect, version_below_logo: bo
         }
     }
     let mut current_line = None;
+    let view_count = views.len();
     for (i, view) in views.into_iter().enumerate() {
         if i == 3 {
             lines.push(Line::styled("─".repeat(width.saturating_sub(1)), DIM));
@@ -367,10 +358,6 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect, version_below_logo: bo
             View::Project(id) if Some(id) == app.home_project => "▸ ",
             _ if current => "❯ ",
             _ => "  ",
-        };
-        let mark = match view {
-            View::Project(id) => project_mark(app, id),
-            _ => "",
         };
         let name = app.view_title(view);
         let count = app.view_count(view);
@@ -390,7 +377,7 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect, version_below_logo: bo
         let cells = |overdue: &str, count: &str| {
             overdue.width() + count.width() + usize::from(!overdue.is_empty() && !count.is_empty())
         };
-        let room = width.saturating_sub(marker.width() + mark.width() + 1);
+        let room = width.saturating_sub(marker.width() + 1);
         if cells(&overdue, &count) + MIN_NAME > room {
             count.clear();
         }
@@ -412,13 +399,15 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect, version_below_logo: bo
         };
         lines.push(Line::from(vec![
             Span::styled(marker, style),
-            Span::styled(mark, if current { style } else { DIM }),
             Span::styled(name, style),
             Span::raw(" ".repeat(pad)),
             Span::styled(overdue, Style::new().fg(Color::Red)),
             Span::styled(slash, DIM),
             Span::styled(count, DIM),
         ]));
+        if i == 3 && view_count > 4 {
+            lines.push(Line::styled("─".repeat(width.saturating_sub(1)), DIM));
+        }
     }
     let total = lines.len();
     let offset = sidebar_scroll(app, current_line, total, inner.height);
@@ -1428,19 +1417,13 @@ fn draw_picker(frame: &mut Frame, app: &App, picker: &Picker, area: Rect) {
             .iter()
             .enumerate()
             .map(|(i, id)| {
-                let mark = project_mark(app, *id);
-                let name = truncate(&app.project_name(*id), room.saturating_sub(mark.width()));
+                let name = truncate(&app.project_name(*id), room);
                 ListItem::new(if i == selected {
                     let style = Style::new().fg(app.theme.selected_fg());
-                    let row = Line::styled(format!(" {mark}{name}"), style);
+                    let row = Line::styled(format!(" {name}"), style);
                     with_selection_bar(row.into(), app)
                 } else {
-                    Line::from(vec![
-                        Span::raw(" "),
-                        Span::styled(mark, DIM),
-                        Span::raw(name),
-                    ])
-                    .into()
+                    Line::raw(format!(" {name}")).into()
                 })
             })
             .collect()

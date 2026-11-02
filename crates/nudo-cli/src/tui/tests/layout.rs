@@ -23,21 +23,25 @@ fn wide_layout_has_a_sidebar() {
 }
 
 #[test]
-fn the_sidebar_marks_repos_and_plain_directories() {
+fn the_sidebar_shows_no_project_kind_and_sets_the_inbox_apart() {
     let mut f = fixture();
     f.app.projects.push(project("notes", ProjectKind::Dir));
     let screen = sidebar_of(&render(&f.app, 100, 30));
+    let lines: Vec<&str> = screen.lines().collect();
     let row = |name: &str| {
-        screen
-            .lines()
-            .find(|line| line.contains(name))
+        lines
+            .iter()
+            .position(|line| line.contains(name))
             .unwrap_or_else(|| panic!("no {name} in:\n{screen}"))
-            .to_string()
     };
-    assert!(row("nudo").contains("± nudo"), "{screen}");
-    assert!(row("notes").contains("/ notes"), "{screen}");
-    // The inbox has no mark, but its name lines up with the others.
-    assert_eq!(row("Inbox").find("Inbox"), row("notes").find("notes"));
+    let (inbox, first_project) = (row("Inbox"), row("notes"));
+    assert!(lines[inbox + 1].contains('─'), "{screen}");
+    assert_eq!(first_project, inbox + 2, "{screen}");
+    // Project names line up with the views: no project shows its kind.
+    assert!(lines[row("All")].contains("  All"), "{screen}");
+    assert!(lines[row("Inbox")].contains("  Inbox"), "{screen}");
+    assert!(lines[first_project].contains("  notes"), "{screen}");
+    assert!(!screen.contains('±'), "{screen}");
 }
 
 #[test]
@@ -55,7 +59,9 @@ fn b_hides_and_shows_the_sidebar() {
 #[test]
 fn short_sidebar_drops_the_logo_but_keeps_the_views() {
     let f = fixture();
-    let screen = render(&f.app, 100, 8);
+    // The views with their separators, plus the frame, the header and the footer.
+    let height = (f.app.views().len() + 2 + 2 + 2) as u16;
+    let screen = render(&f.app, 100, height);
     assert!(!screen.contains("└╯"), "{screen}");
     assert!(screen.contains("Today"), "{screen}");
     assert!(screen.contains("All"), "{screen}");
@@ -74,7 +80,8 @@ fn short_sidebar_has_no_blank_line_above_the_views() {
 fn the_logo_shows_as_soon_as_it_fits_with_the_views() {
     let f = fixture();
     let views = f.app.views();
-    let view_lines = views.len() + usize::from(views.len() > 3);
+    // The views, a separator after the smart views and another after the inbox.
+    let view_lines = views.len() + 2;
     // Logo rows, one separator and the views, plus the panel borders, header and footer.
     let fits = (2 + 1 + view_lines + 2 + 2) as u16;
     let screen = render(&f.app, 100, fits);
@@ -116,7 +123,7 @@ fn short_sidebar_starts_scrolled_to_the_current_view() {
     let (mut f, ids) = fixture_with_many_projects();
     f.app.view = View::Project(ids[11]);
     let screen = sidebar_of(&render(&f.app, 100, 8));
-    assert!(screen.contains("❯ ± p11"), "{screen}");
+    assert!(screen.contains("❯ p11"), "{screen}");
     assert!(!screen.contains("Today"), "{screen}");
 }
 
@@ -127,7 +134,7 @@ fn a_project_view_comes_into_sight_once_the_projects_load() {
     let projects = std::mem::take(&mut f.app.projects);
     render(&f.app, 100, 8);
     f.app.projects = projects;
-    assert!(render(&f.app, 100, 8).contains("❯ ± p11"));
+    assert!(render(&f.app, 100, 8).contains("❯ p11"));
 }
 
 #[test]
@@ -156,7 +163,7 @@ fn the_wheel_scrolls_the_sidebar_without_changing_the_view() {
     f.app.view = View::Today;
     f.app.focus = Focus::Sidebar;
     render(&f.app, 100, 8);
-    for _ in 0..3 {
+    for _ in 0..4 {
         assert!(f.app.handle_mouse(MouseEventKind::ScrollDown));
     }
     let screen = sidebar_of(&render(&f.app, 100, 8));
@@ -196,7 +203,7 @@ fn a_shorter_window_keeps_the_view_in_sight_and_a_taller_one_shows_all() {
     let (mut f, ids) = fixture_with_many_projects();
     f.app.view = View::Project(ids[5]);
     render(&f.app, 100, 30);
-    assert!(render(&f.app, 100, 8).contains("❯ ± p05"));
+    assert!(render(&f.app, 100, 8).contains("❯ p05"));
     let screen = sidebar_of(&render(&f.app, 100, 30));
     assert!(screen.contains("Today"), "{screen}");
     assert!(screen.contains("p11"), "{screen}");
@@ -766,8 +773,9 @@ fn a_project_with_several_paths_shows_always_the_same() {
 /// Rows of a screen with room for the logo, the version and its separator in the sidebar.
 fn tall(f: &Fixture) -> u16 {
     let views = f.app.views().len();
-    // Logo, version, blank line, views and separator, plus borders, header and footer.
-    (2 + 1 + 1 + views + 1 + 2 + 2) as u16
+    // Logo, version, its separator, the views with their separators, plus borders, header
+    // and footer.
+    (2 + 1 + 1 + views + 2 + 2 + 2) as u16
 }
 
 #[test]
@@ -948,8 +956,8 @@ fn a_panel_without_a_frame_has_its_scrollbar_in_the_blank_column() {
 fn the_sidebar_has_a_scrollbar_only_when_the_views_do_not_fit() {
     let f = fixture();
     let views = f.app.views().len();
-    // The views, their separator, the frame, the header and the footer.
-    let fits = (views + 1 + 2 + 2) as u16;
+    // The views, their separators, the frame, the header and the footer.
+    let fits = (views + 2 + 2 + 2) as u16;
     let screen = render(&f.app, 100, fits);
     assert!(
         thumb_rows(&f.app, 100, fits, ui::SIDEBAR_WIDTH - 1).is_empty(),
