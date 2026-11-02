@@ -1294,6 +1294,16 @@ impl App {
         }
     }
 
+    /// Whether a view is a project that is a git repo, for the header.
+    pub fn view_is_git(&self, view: View) -> bool {
+        let View::Project(id) = view else {
+            return false;
+        };
+        self.projects
+            .iter()
+            .any(|p| p.project.id == id && p.project.kind == ProjectKind::Git)
+    }
+
     pub fn view_title(&self, view: View) -> String {
         match view {
             View::Today => fl!("tui-view-today"),

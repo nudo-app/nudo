@@ -167,6 +167,7 @@ tui-live-offline-http = 离线 (HTTP { $code })
 tui-live-offline = 离线
 tui-server-local = 本地
 tui-server-version = 服务端 v{ $version }
+tui-project-git = git
 
 ## TUI: dates
 

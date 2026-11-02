@@ -13,7 +13,7 @@ use super::*;
 fn wide_layout_has_a_sidebar() {
     let f = fixture();
     let screen = render(&f.app, 100, 16);
-    assert!(screen.starts_with(" nudo  "), "{screen}");
+    assert!(screen.starts_with(" nudo [git]  "), "{screen}");
     assert!(screen.contains("host:7878"), "{screen}");
     assert!(screen.contains("Upcoming"), "{screen}");
     assert!(screen.contains("○ due today"), "{screen}");
@@ -408,7 +408,7 @@ fn a_narrow_header_puts_the_connection_above_the_view() {
     let screen = render(&f.app, 28, 12);
     let lines: Vec<&str> = screen.lines().collect();
     assert_eq!(lines[0], " ○ connecting  host:7878", "{screen}");
-    assert_eq!(lines[1], " nudo", "{screen}");
+    assert_eq!(lines[1], " nudo [git]", "{screen}");
     assert_eq!(lines[2], "", "{screen}");
     assert!(lines[3].contains("▾ Overdue"), "{screen}");
 }
@@ -498,7 +498,7 @@ fn the_header_shows_the_version_left_of_the_connection() {
 fn a_narrow_header_drops_the_version_before_moving_the_connection() {
     let mut f = fixture();
     f.app.live = Live::Connected;
-    let title = f.app.view_title(f.app.view);
+    let title = format!("{} [git]", f.app.view_title(f.app.view));
     let width = " ".len() + title.chars().count() + " ".len() + "● host:7878 ".chars().count();
     let screen = render(&f.app, width as u16, 6);
     let header = screen.lines().next().unwrap();
@@ -720,7 +720,10 @@ fn the_header_shows_the_path_of_a_project_next_to_its_name() {
     let f = at_path("/srv/code/nudo");
     let screen = render(&f.app, 100, 6);
     let header = screen.lines().next().unwrap();
-    assert!(header.starts_with(" nudo (/srv/code/nudo) "), "{screen}");
+    assert!(
+        header.starts_with(" nudo [git] (/srv/code/nudo) "),
+        "{screen}"
+    );
     assert!(header.ends_with("● host:7878"), "{screen}");
 }
 
@@ -731,7 +734,7 @@ fn a_long_path_is_cut_before_it_reaches_the_version() {
     let width = 60;
     let screen = render(&f.app, width, 6);
     let header = screen.lines().next().unwrap();
-    assert!(header.starts_with(" nudo (/srv/long/"), "{screen}");
+    assert!(header.starts_with(" nudo [git] (/srv/long/"), "{screen}");
     assert!(header.ends_with(&version), "the version stays: {screen}");
     let (path, _) = header.split_once(&version).unwrap();
     assert!(path.ends_with("…)  "), "cut, with a gap: {screen:?}");
@@ -768,6 +771,50 @@ fn a_project_with_several_paths_shows_always_the_same() {
     };
     f.app.set_paths(vec![path("/b"), path("/a"), path("/c")]);
     assert_eq!(f.app.view_path(f.app.view), Some("/a"));
+}
+
+#[test]
+fn the_git_tag_stays_when_the_path_is_hidden_or_unknown() {
+    let f = at_path(&format!("/srv/{}/nudo", "long/".repeat(30)));
+    let screen = render(&f.app, 40, 6);
+    assert!(
+        screen.lines().next().unwrap().starts_with(" nudo [git]"),
+        "{screen}"
+    );
+    assert!(!screen.contains("(/srv"), "{screen}");
+
+    let mut f = fixture();
+    f.app.live = Live::Connected;
+    let screen = render(&f.app, 100, 6);
+    assert!(
+        screen.lines().next().unwrap().starts_with(" nudo [git] "),
+        "{screen}"
+    );
+}
+
+#[test]
+fn only_git_projects_have_the_tag() {
+    let mut f = at_path("/srv/code/nudo");
+    let id = f.nudo;
+    f.app
+        .projects
+        .iter_mut()
+        .find(|p| p.project.id == id)
+        .unwrap()
+        .project
+        .kind = ProjectKind::Dir;
+    let screen = render(&f.app, 100, 6);
+    assert!(
+        screen
+            .lines()
+            .next()
+            .unwrap()
+            .starts_with(" nudo (/srv/code/nudo) "),
+        "{screen}"
+    );
+
+    f.app.view = View::Today;
+    assert!(!render(&f.app, 100, 6).contains("[git]"));
 }
 
 /// Rows of a screen with room for the logo, the version and its separator in the sidebar.

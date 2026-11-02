@@ -199,6 +199,11 @@ fn header_lines(app: &App, width: u16, version_below_logo: bool) -> Vec<Line<'st
         format!(" {}", app.view_title(app.view)),
         Style::new().bold(),
     )];
+    if app.view_is_git(app.view) {
+        left.push(Span::styled(format!(" [{}]", fl!("tui-project-git")), DIM));
+    }
+    // The path goes here when it fits, so the tag above stays when it does not.
+    let path_at = left.len();
     if !app.filter.is_empty() {
         left.push(Span::styled(
             format!("  /{}", app.filter),
@@ -246,7 +251,7 @@ fn header_lines(app: &App, width: u16, version_below_logo: bool) -> Vec<Line<'st
         if room >= MIN_PATH_WIDTH {
             let path = truncate(path, room);
             left.spans
-                .insert(1, Span::styled(format!(" ({path})"), DIM));
+                .insert(path_at, Span::styled(format!(" ({path})"), DIM));
         }
     }
     if one_line {

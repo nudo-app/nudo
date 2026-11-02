@@ -175,6 +175,7 @@ tui-live-offline-http = офлайн (HTTP { $code })
 tui-live-offline = офлайн
 tui-server-local = локальный
 tui-server-version = срв v{ $version }
+tui-project-git = git
 
 ## TUI: dates
 

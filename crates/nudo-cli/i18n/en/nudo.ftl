@@ -223,6 +223,8 @@ tui-live-offline = offline
 tui-server-local = local
 # Header: the server runs another version than this client; `$version` is the server's.
 tui-server-version = srv v{ $version }
+# Header: tag after the name of a project that is a git repo.
+tui-project-git = git
 
 ## TUI: dates
 
