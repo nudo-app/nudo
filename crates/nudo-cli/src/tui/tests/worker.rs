@@ -473,8 +473,8 @@ fn quitting_after_a_write_does_not_wait_for_its_reload() {
     assert!(f.app.quit);
 }
 
-/// A task, and a fake worker whose first write is on its way.
-fn write_on_its_way() -> (Fixture, Worker, Turns, Sender<Response>, Receiver<Request>) {
+/// A task, a fake worker with nothing in flight, and the channel ends the test drives it through.
+fn fake_worker() -> (Fixture, Worker, Turns, Sender<Response>, Receiver<Request>) {
     let f = fixture();
     let (worker, requests, responses) = Worker::channels();
     (f, worker, Turns::default(), responses, requests)
@@ -486,7 +486,7 @@ fn failed() -> Response {
 
 #[test]
 fn a_write_that_fails_with_nobody_looking_is_told_on_the_way_out() {
-    let (mut f, mut worker, mut turns, responses, _requests) = write_on_its_way();
+    let (mut f, mut worker, mut turns, responses, _requests) = fake_worker();
     let press = |turns: &mut Turns, worker: &mut Worker, app: &mut App, code| {
         turns.push(Event::Key(key(code)), worker, app);
         turns.take(worker, app, |_, _| panic!("no editor"));
@@ -507,7 +507,7 @@ fn a_write_that_fails_with_nobody_looking_is_told_on_the_way_out() {
 
 #[test]
 fn a_failed_write_drops_the_keys_behind_it_and_a_quit_that_may_be_text() {
-    let (mut f, mut worker, mut turns, responses, requests) = write_on_its_way();
+    let (mut f, mut worker, mut turns, responses, requests) = fake_worker();
     for code in [
         KeyCode::Char(' '),
         KeyCode::Char('+'),
@@ -534,7 +534,7 @@ fn a_failed_write_drops_the_keys_behind_it_and_a_quit_that_may_be_text() {
 
 #[test]
 fn ctrl_c_survives_a_failed_write_wherever_it_is() {
-    let (mut f, mut worker, mut turns, responses, _requests) = write_on_its_way();
+    let (mut f, mut worker, mut turns, responses, _requests) = fake_worker();
     for event in [key(KeyCode::Char(' ')), key(KeyCode::Char('+')), ctrl('c')] {
         turns.push(Event::Key(event), &worker, &f.app);
         turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
@@ -550,7 +550,7 @@ fn ctrl_c_survives_a_failed_write_wherever_it_is() {
 
 /// A write that has worked and whose reload is on its way, with `+` waiting behind it.
 fn reload_on_its_way() -> (Fixture, Worker, Turns, Sender<Response>, Receiver<Request>) {
-    let (mut f, mut worker, mut turns, responses, requests) = write_on_its_way();
+    let (mut f, mut worker, mut turns, responses, requests) = fake_worker();
     for code in [KeyCode::Char(' '), KeyCode::Char('+')] {
         turns.push(Event::Key(key(code)), &worker, &f.app);
         turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
@@ -584,7 +584,7 @@ fn a_failed_reload_after_a_write_drops_the_keys_behind_it() {
 
 #[test]
 fn a_failed_plain_reload_holds_nothing_back() {
-    let (mut f, mut worker, _turns, responses, _requests) = write_on_its_way();
+    let (mut f, mut worker, _turns, responses, _requests) = fake_worker();
     worker.reload();
     worker.poll(&mut f.app);
     responses
@@ -606,7 +606,7 @@ fn the_worker_thread_dying_during_a_reload_after_a_write_drops_the_keys_behind_i
 
 #[test]
 fn the_worker_thread_dying_during_a_reload_says_so() {
-    let (mut f, mut worker, _turns, responses, requests) = write_on_its_way();
+    let (mut f, mut worker, _turns, responses, requests) = fake_worker();
     worker.reload();
     worker.poll(&mut f.app);
     drop((requests, responses));
@@ -627,7 +627,7 @@ fn leaving_the_search_does_not_wait_for_a_write() {
 
 #[test]
 fn a_write_that_cannot_be_sent_drops_the_keys_behind_it() {
-    let (mut f, mut worker, mut turns, _responses, requests) = write_on_its_way();
+    let (mut f, mut worker, mut turns, _responses, requests) = fake_worker();
     drop(requests);
     for code in [KeyCode::Char(' '), KeyCode::Char('+'), KeyCode::Char('a')] {
         turns.push(Event::Key(key(code)), &worker, &f.app);
@@ -639,7 +639,7 @@ fn a_write_that_cannot_be_sent_drops_the_keys_behind_it() {
 
 #[test]
 fn a_failure_already_on_screen_is_not_told_again_on_the_way_out() {
-    let (mut f, mut worker, mut turns, responses, _requests) = write_on_its_way();
+    let (mut f, mut worker, mut turns, responses, _requests) = fake_worker();
     turns.push(Event::Key(key(KeyCode::Char(' '))), &worker, &f.app);
     turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
     responses.send(failed()).unwrap();
@@ -671,7 +671,7 @@ fn input_text(app: &App) -> &str {
 
 #[test]
 fn a_failed_add_brings_the_text_back_and_sends_it_once() {
-    let (mut f, mut worker, mut turns, responses, requests) = write_on_its_way();
+    let (mut f, mut worker, mut turns, responses, requests) = fake_worker();
     add_input(&mut f, &mut turns, &mut worker, "lost?");
     assert_eq!(input_text(&f.app), "", "ready for the next one");
     responses.send(failed()).unwrap();
@@ -683,7 +683,7 @@ fn a_failed_add_brings_the_text_back_and_sends_it_once() {
 
 #[test]
 fn a_failed_add_respects_what_was_typed_since() {
-    let (mut f, mut worker, mut turns, responses, _requests) = write_on_its_way();
+    let (mut f, mut worker, mut turns, responses, _requests) = fake_worker();
     add_input(&mut f, &mut turns, &mut worker, "lost?");
     turns.push(Event::Key(key(KeyCode::Char('n'))), &worker, &f.app);
     turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
@@ -694,7 +694,7 @@ fn a_failed_add_respects_what_was_typed_since() {
 
 #[test]
 fn a_failed_add_names_the_task_if_the_text_cannot_come_back() {
-    let (mut f, mut worker, mut turns, responses, _requests) = write_on_its_way();
+    let (mut f, mut worker, mut turns, responses, _requests) = fake_worker();
     add_input(&mut f, &mut turns, &mut worker, "lost?");
     turns.push(Event::Key(key(KeyCode::Esc)), &worker, &f.app);
     turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
@@ -711,7 +711,7 @@ fn a_failed_add_names_the_task_if_the_text_cannot_come_back() {
 
 #[test]
 fn a_failed_add_names_the_task_on_the_way_out() {
-    let (mut f, mut worker, mut turns, responses, _requests) = write_on_its_way();
+    let (mut f, mut worker, mut turns, responses, _requests) = fake_worker();
     add_input(&mut f, &mut turns, &mut worker, "lost?");
     for code in [KeyCode::Esc, KeyCode::Char('q')] {
         turns.push(Event::Key(key(code)), &worker, &f.app);
@@ -733,7 +733,7 @@ fn a_failed_add_names_the_task_on_the_way_out() {
 
 #[test]
 fn a_failed_add_names_the_task_on_the_way_out_of_the_input() {
-    let (mut f, mut worker, mut turns, responses, _requests) = write_on_its_way();
+    let (mut f, mut worker, mut turns, responses, _requests) = fake_worker();
     add_input(&mut f, &mut turns, &mut worker, "lost?");
     turns.push(Event::Key(ctrl('c')), &worker, &f.app);
     turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
