@@ -1,5 +1,8 @@
 //! Hand-written dates: due dates (`today`, `mañana`, `viernes`, `+3d`, `2026-10-20`…)
 //! and completion times (`yesterday`, `2026-10-18 21:30`, RFC 3339…).
+//!
+//! Words are accepted in English, Spanish, French, German, Portuguese, Russian and
+//! Chinese at all times, whatever language the user interface is in.
 
 use chrono::{
     DateTime, Datelike, Days, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc, Weekday,
@@ -7,7 +10,8 @@ use chrono::{
 
 use crate::{Error, Result};
 
-/// Parses a date relative to `today`. Accepts Spanish and English, with or without accents.
+/// Parses a date relative to `today`. Accepts English, Spanish, French, German, Portuguese, Russian and Chinese,
+/// with or without accents.
 ///
 /// A weekday always means the next one, never today: "friday" said on a Friday
 /// is 7 days ahead (use "today" for today).
@@ -19,14 +23,10 @@ pub fn parse_due(input: &str, today: NaiveDate) -> Result<NaiveDate> {
         return Ok(date);
     }
 
-    let offset_days = match s.as_str() {
-        "hoy" | "today" => Some(0),
-        "manana" | "tomorrow" => Some(1),
-        "pasado manana" | "pasado" => Some(2),
-        _ => None,
-    };
-    if let Some(days) = offset_days {
-        return today.checked_add_days(Days::new(days)).ok_or_else(invalid);
+    if let Some(days) = relative_offset(&s).filter(|days| (0..=2).contains(days)) {
+        return today
+            .checked_add_days(Days::new(days.unsigned_abs()))
+            .ok_or_else(invalid);
     }
 
     if let Some(weekday) = parse_weekday(&s) {
@@ -89,9 +89,9 @@ pub fn parse_done_at<Tz: TimeZone>(input: &str, now: &DateTime<Tz>) -> Result<Da
     }
 
     let today = now.date_naive();
-    let day = match s.as_str() {
-        "hoy" | "today" => today,
-        "ayer" | "yesterday" => today.checked_sub_days(Days::new(1)).ok_or_else(invalid)?,
+    let day = match relative_offset(&s) {
+        Some(0) => today,
+        Some(-1) => today.checked_sub_days(Days::new(1)).ok_or_else(invalid)?,
         _ => NaiveDate::parse_from_str(&s, "%Y-%m-%d").map_err(|_| invalid())?,
     };
     if day == today {
@@ -101,36 +101,185 @@ pub fn parse_done_at<Tz: TimeZone>(input: &str, now: &DateTime<Tz>) -> Result<Da
 }
 
 fn normalize(input: &str) -> String {
-    input
-        .trim()
-        .to_lowercase()
-        .chars()
-        .map(|c| match c {
-            'á' => 'a',
-            'é' => 'e',
-            'í' => 'i',
-            'ó' => 'o',
-            'ú' | 'ü' => 'u',
-            'ñ' => 'n',
-            c => c,
-        })
-        .collect::<String>()
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
+    let mut folded = String::new();
+    for c in input.trim().to_lowercase().chars() {
+        match c {
+            'á' | 'à' | 'â' | 'ä' | 'ã' => folded.push('a'),
+            'ç' => folded.push('c'),
+            'é' | 'è' | 'ê' | 'ë' => folded.push('e'),
+            'í' | 'î' | 'ï' => folded.push('i'),
+            'ó' | 'ô' | 'ö' | 'õ' => folded.push('o'),
+            'ú' | 'ù' | 'û' | 'ü' => folded.push('u'),
+            'ñ' => folded.push('n'),
+            'ß' => folded.push_str("ss"),
+            'ё' => folded.push('е'),
+            '’' => folded.push('\''),
+            c => folded.push(c),
+        }
+    }
+    folded.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Relative day words as offsets from today, keyed by their normalized form.
+///
+/// `parse_due` accepts 0..=2 and `parse_done_at` accepts 0 and -1.
+const RELATIVE: &[(&str, i64)] = &[
+    ("hoy", 0),
+    ("today", 0),
+    ("aujourd'hui", 0),
+    ("heute", 0),
+    ("hoje", 0),
+    ("сегодня", 0),
+    ("今天", 0),
+    ("manana", 1),
+    ("tomorrow", 1),
+    ("demain", 1),
+    ("morgen", 1),
+    ("amanha", 1),
+    ("завтра", 1),
+    ("明天", 1),
+    ("pasado manana", 2),
+    ("pasado", 2),
+    ("apres-demain", 2),
+    ("uebermorgen", 2),
+    ("ubermorgen", 2),
+    ("depois de amanha", 2),
+    ("послезавтра", 2),
+    ("后天", 2),
+    ("apres demain", 2),
+    ("ayer", -1),
+    ("yesterday", -1),
+    ("hier", -1),
+    ("gestern", -1),
+    ("ontem", -1),
+    ("вчера", -1),
+    ("昨天", -1),
+];
+
+/// Weekday words, keyed by their normalized form.
+const WEEKDAYS: &[(&str, Weekday)] = &[
+    ("lunes", Weekday::Mon),
+    ("lun", Weekday::Mon),
+    ("monday", Weekday::Mon),
+    ("mon", Weekday::Mon),
+    ("lundi", Weekday::Mon),
+    ("montag", Weekday::Mon),
+    ("mo", Weekday::Mon),
+    ("segunda", Weekday::Mon),
+    ("segunda-feira", Weekday::Mon),
+    ("seg", Weekday::Mon),
+    ("понедельник", Weekday::Mon),
+    ("пн", Weekday::Mon),
+    ("星期一", Weekday::Mon),
+    ("周一", Weekday::Mon),
+    ("礼拜一", Weekday::Mon),
+    ("martes", Weekday::Tue),
+    ("mar", Weekday::Tue),
+    ("tuesday", Weekday::Tue),
+    ("tue", Weekday::Tue),
+    ("mardi", Weekday::Tue),
+    ("dienstag", Weekday::Tue),
+    ("di", Weekday::Tue),
+    ("terca", Weekday::Tue),
+    ("terca-feira", Weekday::Tue),
+    ("ter", Weekday::Tue),
+    ("вторник", Weekday::Tue),
+    ("вт", Weekday::Tue),
+    ("星期二", Weekday::Tue),
+    ("周二", Weekday::Tue),
+    ("礼拜二", Weekday::Tue),
+    ("miercoles", Weekday::Wed),
+    ("mie", Weekday::Wed),
+    ("wednesday", Weekday::Wed),
+    ("wed", Weekday::Wed),
+    ("mercredi", Weekday::Wed),
+    ("mer", Weekday::Wed),
+    ("mittwoch", Weekday::Wed),
+    ("mi", Weekday::Wed),
+    ("quarta", Weekday::Wed),
+    ("quarta-feira", Weekday::Wed),
+    ("qua", Weekday::Wed),
+    ("среда", Weekday::Wed),
+    ("ср", Weekday::Wed),
+    ("星期三", Weekday::Wed),
+    ("周三", Weekday::Wed),
+    ("礼拜三", Weekday::Wed),
+    ("jueves", Weekday::Thu),
+    ("jue", Weekday::Thu),
+    ("thursday", Weekday::Thu),
+    ("thu", Weekday::Thu),
+    ("jeudi", Weekday::Thu),
+    ("jeu", Weekday::Thu),
+    ("donnerstag", Weekday::Thu),
+    ("do", Weekday::Thu),
+    ("quinta", Weekday::Thu),
+    ("quinta-feira", Weekday::Thu),
+    ("qui", Weekday::Thu),
+    ("четверг", Weekday::Thu),
+    ("чт", Weekday::Thu),
+    ("星期四", Weekday::Thu),
+    ("周四", Weekday::Thu),
+    ("礼拜四", Weekday::Thu),
+    ("viernes", Weekday::Fri),
+    ("vie", Weekday::Fri),
+    ("friday", Weekday::Fri),
+    ("fri", Weekday::Fri),
+    ("vendredi", Weekday::Fri),
+    ("ven", Weekday::Fri),
+    ("freitag", Weekday::Fri),
+    ("fr", Weekday::Fri),
+    ("sexta", Weekday::Fri),
+    ("sexta-feira", Weekday::Fri),
+    ("sex", Weekday::Fri),
+    ("пятница", Weekday::Fri),
+    ("пт", Weekday::Fri),
+    ("星期五", Weekday::Fri),
+    ("周五", Weekday::Fri),
+    ("礼拜五", Weekday::Fri),
+    ("sabado", Weekday::Sat),
+    ("sab", Weekday::Sat),
+    ("saturday", Weekday::Sat),
+    ("sat", Weekday::Sat),
+    ("samedi", Weekday::Sat),
+    ("sam", Weekday::Sat),
+    ("samstag", Weekday::Sat),
+    ("sonnabend", Weekday::Sat),
+    ("sa", Weekday::Sat),
+    ("суббота", Weekday::Sat),
+    ("сб", Weekday::Sat),
+    ("星期六", Weekday::Sat),
+    ("周六", Weekday::Sat),
+    ("礼拜六", Weekday::Sat),
+    ("domingo", Weekday::Sun),
+    ("dom", Weekday::Sun),
+    ("sunday", Weekday::Sun),
+    ("sun", Weekday::Sun),
+    ("dimanche", Weekday::Sun),
+    ("dim", Weekday::Sun),
+    ("sonntag", Weekday::Sun),
+    ("so", Weekday::Sun),
+    ("воскресенье", Weekday::Sun),
+    ("вс", Weekday::Sun),
+    ("星期日", Weekday::Sun),
+    ("星期天", Weekday::Sun),
+    ("周日", Weekday::Sun),
+    ("周天", Weekday::Sun),
+    ("礼拜日", Weekday::Sun),
+    ("礼拜天", Weekday::Sun),
+];
+
+fn relative_offset(s: &str) -> Option<i64> {
+    RELATIVE
+        .iter()
+        .find(|(word, _)| *word == s)
+        .map(|(_, days)| *days)
 }
 
 fn parse_weekday(s: &str) -> Option<Weekday> {
-    Some(match s {
-        "lunes" | "lun" | "monday" | "mon" => Weekday::Mon,
-        "martes" | "mar" | "tuesday" | "tue" => Weekday::Tue,
-        "miercoles" | "mie" | "wednesday" | "wed" => Weekday::Wed,
-        "jueves" | "jue" | "thursday" | "thu" => Weekday::Thu,
-        "viernes" | "vie" | "friday" | "fri" => Weekday::Fri,
-        "sabado" | "sab" | "saturday" | "sat" => Weekday::Sat,
-        "domingo" | "dom" | "sunday" | "sun" => Weekday::Sun,
-        _ => return None,
-    })
+    WEEKDAYS
+        .iter()
+        .find(|(word, _)| *word == s)
+        .map(|(_, weekday)| *weekday)
 }
 
 #[cfg(test)]
@@ -206,8 +355,188 @@ mod tests {
     #[test]
     fn rejects_garbage() {
         let today = d(TODAY);
-        for bad in ["", "ayer", "+", "+3x", "2026-13-01", "el viernes"] {
+        for bad in [
+            "",
+            "ayer",
+            "+",
+            "+3x",
+            "2026-13-01",
+            "el viernes",
+            "el lunes",
+            "周",
+            "星期",
+        ] {
             assert!(parse_due(bad, today).is_err(), "should fail: {bad:?}");
+        }
+    }
+
+    fn due(s: &str) -> String {
+        parse_due(s, d(TODAY)).unwrap().to_string()
+    }
+
+    /// Checks each group of words against the date it must give.
+    fn check_days(groups: &[(&[&str], &str)]) {
+        for (words, date) in groups {
+            for w in *words {
+                assert_eq!(due(w), *date, "{w}");
+            }
+        }
+    }
+
+    #[test]
+    fn french_words() {
+        for w in ["aujourd'hui", "aujourd’hui", "Aujourd'hui"] {
+            assert_eq!(due(w), TODAY);
+        }
+        assert_eq!(due("demain"), "2026-10-20");
+        for w in [
+            "après-demain",
+            "apres-demain",
+            "après demain",
+            "apres demain",
+        ] {
+            assert_eq!(due(w), "2026-10-21");
+        }
+        check_days(&[
+            (&["lundi", "lun"], "2026-10-26"),
+            (&["mardi", "mar"], "2026-10-20"),
+            (&["mercredi", "mer"], "2026-10-21"),
+            (&["jeudi", "jeu"], "2026-10-22"),
+            (&["vendredi", "ven"], "2026-10-23"),
+            (&["samedi", "sam"], "2026-10-24"),
+            (&["dimanche", "dim"], "2026-10-25"),
+        ]);
+    }
+
+    #[test]
+    fn german_words() {
+        assert_eq!(due("heute"), TODAY);
+        assert_eq!(due("Morgen"), "2026-10-20");
+        for w in ["übermorgen", "ubermorgen", "uebermorgen", "Übermorgen"] {
+            assert_eq!(due(w), "2026-10-21");
+        }
+        check_days(&[
+            (&["montag", "mo"], "2026-10-26"),
+            (&["dienstag", "di"], "2026-10-20"),
+            (&["mittwoch", "mi"], "2026-10-21"),
+            (&["donnerstag", "do"], "2026-10-22"),
+            (&["freitag", "fr"], "2026-10-23"),
+            (&["samstag", "sonnabend", "sa"], "2026-10-24"),
+            (&["sonntag", "so"], "2026-10-25"),
+        ]);
+    }
+
+    #[test]
+    fn portuguese_words() {
+        assert_eq!(due("hoje"), TODAY);
+        assert_eq!(due("amanhã"), "2026-10-20");
+        assert_eq!(due("amanha"), "2026-10-20");
+        assert_eq!(due("depois de amanhã"), "2026-10-21");
+        assert_eq!(due("depois de amanha"), "2026-10-21");
+        check_days(&[
+            (&["segunda", "segunda-feira", "seg"], "2026-10-26"),
+            (
+                &["terça", "terca", "terça-feira", "terca-feira", "ter"],
+                "2026-10-20",
+            ),
+            (&["quarta", "quarta-feira", "qua"], "2026-10-21"),
+            (&["quinta", "quinta-feira", "qui"], "2026-10-22"),
+            (&["sexta", "sexta-feira", "sex"], "2026-10-23"),
+            (&["sábado", "sabado", "sab"], "2026-10-24"),
+            (&["domingo", "dom"], "2026-10-25"),
+        ]);
+    }
+
+    #[test]
+    fn russian_words() {
+        assert_eq!(due("сегодня"), TODAY);
+        assert_eq!(due("Завтра"), "2026-10-20");
+        assert_eq!(due("ПОСЛЕЗАВТРА"), "2026-10-21");
+        check_days(&[
+            (&["понедельник", "ПОНЕДЕЛЬНИК", "пн"], "2026-10-26"),
+            (&["вторник", "вт"], "2026-10-20"),
+            (&["среда", "ср"], "2026-10-21"),
+            (&["четверг", "чт"], "2026-10-22"),
+            (&["пятница", "Пятница", "пт"], "2026-10-23"),
+            (&["суббота", "сб"], "2026-10-24"),
+            (&["воскресенье", "вс"], "2026-10-25"),
+        ]);
+    }
+
+    #[test]
+    fn chinese_words() {
+        assert_eq!(due("今天"), TODAY);
+        assert_eq!(due("明天"), "2026-10-20");
+        assert_eq!(due("后天"), "2026-10-21");
+        check_days(&[
+            (&["星期一", "周一", "礼拜一"], "2026-10-26"),
+            (&["星期二", "周二", "礼拜二"], "2026-10-20"),
+            (&["星期三", "周三", "礼拜三"], "2026-10-21"),
+            (&["星期四", "周四", "礼拜四"], "2026-10-22"),
+            (&["星期五", "周五", "礼拜五"], "2026-10-23"),
+            (&["星期六", "周六", "礼拜六"], "2026-10-24"),
+            (
+                &["星期日", "星期天", "周日", "周天", "礼拜日", "礼拜天"],
+                "2026-10-25",
+            ),
+        ]);
+    }
+
+    #[test]
+    fn completion_words_in_every_language() {
+        let madrid = chrono::FixedOffset::east_opt(2 * 3600).unwrap();
+        let now = madrid.with_ymd_and_hms(2026, 10, 19, 9, 15, 0).unwrap();
+        for w in ["hier", "gestern", "ontem", "вчера", "昨天"] {
+            assert_eq!(
+                parse_done_at(w, &now).unwrap(),
+                at("2026-10-18T10:00:00Z"),
+                "{w}"
+            );
+        }
+        for w in ["aujourd'hui", "heute", "hoje", "сегодня", "今天"] {
+            assert_eq!(
+                parse_done_at(w, &now).unwrap(),
+                at("2026-10-19T07:15:00Z"),
+                "{w}"
+            );
+        }
+        for w in [
+            "demain",
+            "morgen",
+            "amanhã",
+            "завтра",
+            "明天",
+            "après-demain",
+            "übermorgen",
+            "послезавтра",
+            "后天",
+            "vendredi",
+            "freitag",
+            "sexta",
+            "пятница",
+            "周五",
+        ] {
+            assert!(parse_done_at(w, &now).is_err(), "should fail: {w:?}");
+        }
+    }
+
+    #[test]
+    fn past_words_are_not_due_dates() {
+        for w in ["hier", "gestern", "ontem", "вчера", "昨天"] {
+            assert!(parse_due(w, d(TODAY)).is_err(), "should fail: {w:?}");
+        }
+    }
+
+    #[test]
+    fn words_never_map_to_two_results() {
+        let mut seen = std::collections::HashSet::new();
+        for word in RELATIVE
+            .iter()
+            .map(|(w, _)| *w)
+            .chain(WEEKDAYS.iter().map(|(w, _)| *w))
+        {
+            assert_eq!(normalize(word), word, "key is not normalized: {word}");
+            assert!(seen.insert(word), "duplicate key: {word}");
         }
     }
 }

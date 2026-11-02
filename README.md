@@ -149,7 +149,7 @@ The language of `nudo`'s text is the first of these that is set: `NUDO_LANG`, `l
 Then, from anywhere inside a repo:
 
 ```sh
-nudo add "Write the Dockerfile" --due tomorrow   # today, friday, +3d, 2026-10-20, mañana, viernes…
+nudo add "Write the Dockerfile" --due tomorrow   # today, friday, +3d, 2026-10-20, mañana, viernes… (also fr, de, pt, ru, zh)
 nudo add "Pin the base image" --parent ca7389    # subtask (IDs are the last 6 characters shown)
 nudo ls                                          # open tasks of this project
 nudo ls --all --today                            # every project; also --overdue, --upcoming, --no-date, --done
