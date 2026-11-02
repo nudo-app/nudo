@@ -1,0 +1,102 @@
+//! Dates as the TUI shows them, with weekday and month names from the catalog: chrono's
+//! `%a` and `%b` always print English. Formats meant for parsing stay in chrono.
+
+use chrono::{Datelike, NaiveDate, Weekday};
+
+/// The abbreviated weekday, like chrono's `%a`.
+pub fn weekday(date: NaiveDate) -> String {
+    match date.weekday() {
+        Weekday::Mon => fl!("tui-weekday-mon"),
+        Weekday::Tue => fl!("tui-weekday-tue"),
+        Weekday::Wed => fl!("tui-weekday-wed"),
+        Weekday::Thu => fl!("tui-weekday-thu"),
+        Weekday::Fri => fl!("tui-weekday-fri"),
+        Weekday::Sat => fl!("tui-weekday-sat"),
+        Weekday::Sun => fl!("tui-weekday-sun"),
+    }
+}
+
+/// The abbreviated month, like chrono's `%b`.
+fn month(date: NaiveDate) -> String {
+    match date.month() {
+        1 => fl!("tui-month-jan"),
+        2 => fl!("tui-month-feb"),
+        3 => fl!("tui-month-mar"),
+        4 => fl!("tui-month-apr"),
+        5 => fl!("tui-month-may"),
+        6 => fl!("tui-month-jun"),
+        7 => fl!("tui-month-jul"),
+        8 => fl!("tui-month-aug"),
+        9 => fl!("tui-month-sep"),
+        10 => fl!("tui-month-oct"),
+        11 => fl!("tui-month-nov"),
+        _ => fl!("tui-month-dec"),
+    }
+}
+
+/// Day and month, like `%-d %b`.
+pub fn short(date: NaiveDate) -> String {
+    fl!(
+        "tui-date-short",
+        day = date.day().to_string(),
+        month = month(date)
+    )
+}
+
+/// Weekday, day and month, like `%a %-d %b`.
+pub fn weekday_short(date: NaiveDate) -> String {
+    fl!(
+        "tui-date-weekday-short",
+        weekday = weekday(date),
+        day = date.day().to_string(),
+        month = month(date)
+    )
+}
+
+/// Weekday, day, month and year, like `%a %-d %b %Y`.
+pub fn full(date: NaiveDate) -> String {
+    fl!(
+        "tui-date-full",
+        weekday = weekday(date),
+        day = date.day().to_string(),
+        month = month(date),
+        year = date.year().to_string()
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn date(y: i32, m: u32, d: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(y, m, d).unwrap()
+    }
+
+    #[test]
+    fn names_match_chrono_for_every_weekday_and_month() {
+        // 2026-10-19 is a Monday.
+        for offset in 0..7 {
+            let d = date(2026, 10, 19 + offset);
+            assert_eq!(weekday(d), d.format("%a").to_string());
+        }
+        for m in 1..=12 {
+            let d = date(2026, m, 1);
+            assert_eq!(month(d), d.format("%b").to_string());
+        }
+    }
+
+    #[test]
+    fn composed_dates_match_chrono() {
+        for d in [
+            date(2026, 1, 1),
+            date(2026, 10, 31),
+            date(2026, 2, 9),
+            date(2027, 12, 25),
+            date(2026, 3, 15),
+        ] {
+            assert_eq!(short(d), d.format("%-d %b").to_string());
+            assert_eq!(weekday_short(d), d.format("%a %-d %b").to_string());
+            assert_eq!(full(d), d.format("%a %-d %b %Y").to_string());
+        }
+    }
+}

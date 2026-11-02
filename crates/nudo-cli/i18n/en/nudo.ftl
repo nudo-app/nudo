@@ -1,11 +1,318 @@
 # User-visible text of `nudo`. English is the fallback language: a message missing
 # from another language shows in English. Ids are prefixed by area (`cli-`, `tui-`).
+# Messages are grouped by area under `##` headings; add new ones to their area.
 
 ## CLI
 
 cli-no-tasks = No tasks.
 
-## TUI
+## TUI: views and sections
+
+# Name of a view in the sidebar and the header.
+tui-view-today = Today
+# Name of a view in the sidebar and the header: every task with a future due date.
+tui-view-upcoming = Upcoming
+# Name of a view in the sidebar and the header: all open tasks of all projects.
+tui-view-all = All
+# Name of the inbox project, only used in the help popup (the sidebar shows the
+# project's own name).
+tui-view-inbox = Inbox
+
+# Section header in the task list: tasks due before today.
+tui-section-overdue = Overdue
+# Section header in the task list: tasks due today.
+tui-section-today = Today
+# Section header in the task list: tasks due after today (several dates in one section).
+tui-section-upcoming = Upcoming
+# Section header in the task list: tasks without a due date.
+tui-section-no-date = No date
+# Section header in the task list: tasks that are done.
+tui-section-completed = Completed
+# Section header in the task list: tasks completed yesterday.
+tui-section-yesterday = Yesterday
+# Section header in the Upcoming view for the day after today.
+tui-section-tomorrow = Tomorrow
+# Section header: how many more tasks of the section exist than are shown.
+tui-section-more = { $count } more
+
+## TUI: list
 
 tui-empty-list = Nothing here. Press a to add a task.
 tui-empty-search = No tasks match the search.
+
+# Header, next to the view's name: which completed tasks the list shows (see the
+# `tui-done-*` messages).
+tui-header-done = done: { $what }
+# Which completed tasks the list shows; follows "done:" in the header.
+tui-done-recent = today's and yesterday's
+tui-done-all = all
+tui-done-none = none
+tui-done-today = today's
+# Footer notice after pressing `c`; `$what` is one of the `tui-done-*` messages.
+tui-done-shown = Completed tasks shown: { $what }
+
+## TUI: connection and header
+
+# Header: the live connection to the server is being established.
+tui-live-connecting = connecting
+tui-live-unauthorized = unauthorized
+tui-live-forbidden = forbidden
+tui-live-unreachable = unreachable
+# `$code` is the HTTP status code.
+tui-live-offline-http = offline (HTTP { $code })
+tui-live-offline = offline
+# Header, where the server's name goes: the server runs on this same machine.
+tui-server-local = local
+# Header: the server runs another version than this client; `$version` is the server's.
+tui-server-version = srv v{ $version }
+
+## TUI: dates
+
+tui-weekday-mon = Mon
+tui-weekday-tue = Tue
+tui-weekday-wed = Wed
+tui-weekday-thu = Thu
+tui-weekday-fri = Fri
+tui-weekday-sat = Sat
+tui-weekday-sun = Sun
+
+tui-month-jan = Jan
+tui-month-feb = Feb
+tui-month-mar = Mar
+tui-month-apr = Apr
+tui-month-may = May
+tui-month-jun = Jun
+tui-month-jul = Jul
+tui-month-aug = Aug
+tui-month-sep = Sep
+tui-month-oct = Oct
+tui-month-nov = Nov
+tui-month-dec = Dec
+
+# A date without its year, e.g. `7 Oct`; `$day` is the day of the month and `$month`
+# one of the `tui-month-*` messages.
+tui-date-short = { $day } { $month }
+# A date with its weekday, e.g. `Wed 7 Oct`.
+tui-date-weekday-short = { $weekday } { $day } { $month }
+# A date in full, e.g. `Wed 7 Oct 2026`.
+tui-date-full = { $weekday } { $day } { $month } { $year }
+
+# Due date in a task row, and relative date in the task detail.
+tui-today = today
+tui-tomorrow = tomorrow
+tui-yesterday = yesterday
+# Task detail, after a date: `$count` days from today.
+tui-in-days =
+    in { $count } { $count ->
+        [one] day
+       *[other] days
+    }
+# Task detail, after a date: `$count` days before today.
+tui-days-ago =
+    { $count } { $count ->
+        [one] day
+       *[other] days
+    } ago
+
+## TUI: task detail
+
+# Label of a field in the task detail: the task's short id.
+tui-field-id = id
+# Label of a field in the task detail: the project the task belongs to.
+tui-field-project = project
+# Label of a field in the task detail: the parent task of a subtask.
+tui-field-parent = parent
+# Label of a field in the task detail: the due date.
+tui-field-due = due
+# Label of a field in the task detail: when the task was created.
+tui-field-created = created
+# Label of a field in the task detail: when the task was completed.
+tui-field-done = done
+# Heading in the task detail, above the subtasks.
+tui-subtasks = Subtasks
+# Heading in the task detail, above the notes.
+tui-notes = Notes
+tui-notes-empty = None yet. Press n to write some.
+
+## TUI: footer, prompts and notices
+
+# Footer question before deleting a project. `$name` is the project's name, which
+# stands out in the question; `$tasks` is the `tui-project-tasks` message.
+tui-confirm-delete-project = Delete project { $name } and { $tasks }? y/n
+# What goes with a project in the question above, e.g. `its 12 tasks (3 open, 9
+# completed)`; `$parts` lists the counts as `tui-count-open` and `tui-count-completed`.
+tui-project-tasks =
+    its { $total } { $total ->
+        [one] task
+       *[other] tasks
+    } ({ $parts })
+# Part of `tui-project-tasks`: tasks that are not done.
+tui-count-open = { $count } open
+# Part of `tui-project-tasks`: tasks that are done.
+tui-count-completed = { $count } completed
+
+# Prompts of the footer input. The hint, when there is one, goes in parentheses after
+# the prompt, and is dropped when the terminal is narrow.
+tui-prompt-add-subtask = New subtask
+tui-prompt-add-subtask-hint = enter adds another, esc closes
+tui-prompt-add = New task
+tui-prompt-add-hint = enter adds another, esc closes
+# Prompt for the title of an existing task.
+tui-prompt-title = Title
+tui-prompt-due = Due
+tui-prompt-due-hint = today, friday, +3d, 2026-10-20; empty clears
+tui-prompt-notes = Notes
+tui-prompt-notes-hint = enter saves, alt+enter or ctrl+j for a new line
+tui-prompt-project-name = Project name
+tui-prompt-search = Search
+
+# Footer notice about changes made elsewhere (another client); several are joined with
+# commas. `$count` tasks were created in project `$name`.
+tui-elsewhere-created =
+    +{ $count } { $count ->
+        [one] task
+       *[other] tasks
+    } in { $name }
+# Footer notice about changes made elsewhere: tasks changed or deleted in project `$name`.
+tui-elsewhere-changed =
+    { $count } { $count ->
+        [one] task
+       *[other] tasks
+    } changed in { $name }
+
+# Footer notice after a change that `u` can take back.
+tui-undoable = { $message }, u to undo
+# Footer notice after pressing `u`; `$what` is one of the `tui-undo-*` messages.
+tui-undone = Undone: { $what }
+# Same, when more changes can be taken back.
+tui-undone-more = Undone: { $what }, u to undo more
+# What `u` took back: the completion of a task.
+tui-undo-done = done
+tui-undo-delete = delete
+tui-undo-move = move
+tui-undo-due = due date
+tui-nothing-to-undo = Nothing to undo
+
+# Footer notice after marking a task done; `$title` is the task's title.
+tui-task-done = Done: { $title }
+tui-task-reopened = Reopened: { $title }
+tui-task-added = Added { $id }
+tui-task-moved = Moved to { $project }
+tui-task-deleted = Deleted
+tui-project-renamed = Renamed to { $name }
+tui-project-deleted = Deleted { $name }
+tui-due-set = Due { $date }
+tui-due-cleared = Due date cleared
+tui-notes-saved = Notes saved
+
+tui-error-inbox-rename = The inbox can't be renamed
+tui-error-inbox-delete = The inbox can't be deleted
+tui-error-subtask-move = A subtask moves with its parent
+tui-error-no-other-project = There is no other project to move it to
+tui-error-title-empty = the title is empty
+tui-error-subtask-not-in-view = That subtask is not in this view
+tui-error-completed-no-order = Completed tasks have no manual order
+tui-error-order-in-project = Order is set within a project; open one
+tui-error-order-by-due = Overdue and Upcoming are sorted by due date
+tui-error-task-not-found = task not found
+# Shown when the terminal UI cannot start; `$error` is the system's explanation.
+tui-error-terminal = cannot start the terminal UI: { $error }
+# `$program` is the editor's command and `$status` how it ended.
+tui-error-editor-exited = { $program } exited with { $status }; notes not saved
+# `$error` is the system's explanation.
+tui-error-editor-run = cannot run { $program }: { $error }
+
+# Printed on the plain terminal while the notes are edited in the editor.
+tui-editing-notes =
+    Editing the notes of “{ $title }” in { $editor }.
+    Save and close the file to return to nudo.
+
+## TUI: pickers and help
+
+# Project picker: nothing matches what is typed.
+tui-picker-no-match = No match
+# Title of the picker that moves a task; `$title` is the task's title.
+tui-picker-move-title = Move “{ $title }”
+tui-picker-move-hint = enter move · esc cancel
+tui-picker-goto-title = Go to project
+tui-picker-goto-hint = enter open · esc cancel
+
+# Title of the help popup when everything fits.
+tui-help-title = keys · any key closes
+# Title of the help popup when it scrolls.
+tui-help-title-scroll = keys · ↑↓ scroll · other keys close
+
+## TUI: key hints in the footer
+
+# Each hint is a short label next to its key. The key names are not translated.
+# Footer hint on `←`: move the focus to the task list. Also the sidebar's `→`.
+tui-hint-tasks = tasks
+# Footer hint on `→`: open the selected task.
+tui-hint-open = open
+# Footer hint on `tab`: switch to the next view.
+tui-hint-view = view
+# Footer hint on `esc`: close the open task.
+tui-hint-close = close
+# Footer hint on `esc` in the list: clear the search filter.
+tui-hint-clear = clear
+# Footer hint on `space`: mark the task done.
+tui-hint-done = done
+# Footer hint on `space` for a completed task: mark it not done.
+tui-hint-undone = undone
+# Footer hint on `space` for a section header: collapse the section.
+tui-hint-fold = fold
+# Footer hint on `space` for a collapsed section header: expand it.
+tui-hint-unfold = unfold
+# Footer hint on `a`: add a task.
+tui-hint-add = add
+# Footer hint on `e`: edit the title.
+tui-hint-edit = edit
+# Footer hint on `e` in the sidebar: rename the project.
+tui-hint-rename = rename
+# Footer hint on `d`: set the due date.
+tui-hint-due = due
+# Footer hint on `n`: edit the notes.
+tui-hint-notes = notes
+# Footer hint on `del`: delete the task.
+tui-hint-delete = delete
+# Footer hint on `c`: choose which completed tasks to show.
+tui-hint-completed = completed
+# Footer hint on `s`: search the tasks.
+tui-hint-search = search
+# Footer hint on `q`: quit.
+tui-hint-quit = quit
+# Footer hint on `?`: open the help popup.
+tui-hint-help = help
+# Footer hint on `←` in an open subtask: go to its parent task.
+tui-hint-parent = parent
+
+## TUI: help popup
+
+# Each message describes the keys listed beside it in the popup.
+tui-help-move = move (open task: subtasks, scroll)
+tui-help-focus = move focus, open task or subtask
+tui-help-top-bottom = top / bottom
+tui-help-next-view = next / prev view
+# Keys 1 to 4 jump to a view.
+tui-help-views = { tui-view-today } { tui-view-upcoming } { tui-view-all } { tui-view-inbox }
+tui-help-home = starting project
+tui-help-close = close task, clear search
+tui-help-done = done / not done, fold section
+tui-help-add = add task or subtask (title @fri: due)
+tui-help-edit = edit title (sidebar: rename project)
+tui-help-due = due: today, fri, +3d…
+tui-help-due-today = due today
+tui-help-postpone = postpone one day
+tui-help-notes = quick notes (several lines: $EDITOR)
+tui-help-notes-editor = notes in $EDITOR
+tui-help-move-project = move to another project
+tui-help-goto = go to a project
+tui-help-delete = delete (sidebar: project)
+tui-help-reorder = move task down / up
+tui-help-undo = undo last change
+# Key `c`: which completed tasks to show.
+tui-help-cycle-done = done: all, none, today…
+tui-help-search = search (esc clears)
+tui-help-reload = reload
+tui-help-sidebar = show / hide sidebar
+tui-help-quit = quit

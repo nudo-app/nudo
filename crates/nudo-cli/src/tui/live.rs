@@ -75,11 +75,11 @@ pub enum Offline {
 impl Offline {
     pub fn label(self) -> String {
         match self {
-            Offline::Unauthorized => "unauthorized".into(),
-            Offline::Forbidden => "forbidden".into(),
-            Offline::Unreachable => "unreachable".into(),
-            Offline::Status(code) => format!("offline (HTTP {code})"),
-            Offline::Dropped => "offline".into(),
+            Offline::Unauthorized => fl!("tui-live-unauthorized"),
+            Offline::Forbidden => fl!("tui-live-forbidden"),
+            Offline::Unreachable => fl!("tui-live-unreachable"),
+            Offline::Status(code) => fl!("tui-live-offline-http", code = code),
+            Offline::Dropped => fl!("tui-live-offline"),
         }
     }
 

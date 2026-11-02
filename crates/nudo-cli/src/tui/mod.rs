@@ -1,6 +1,7 @@
 //! Terminal UI: `nudo` with no arguments in a terminal, or `nudo tui`.
 
 mod app;
+mod dates;
 mod keymap;
 mod live;
 mod markdown;
@@ -63,7 +64,7 @@ pub fn run(client: &Client, config: &Config, home_project: Option<Uuid>, all: bo
     );
 
     let mut terminal = ratatui::try_init()
-        .map_err(|e| Error::Terminal(format!("cannot start the terminal UI: {e}")))?;
+        .map_err(|e| Error::Terminal(fl!("tui-error-terminal", error = e.to_string())))?;
     let _paste = BracketedPaste::enable();
     let keyboard = KeyboardEnhancement::enable();
     let result = event_loop(&mut terminal, client, &mut app, &events);
@@ -377,11 +378,11 @@ fn apply(
             };
             changed.map(|t| {
                 undo = before.map(|completed_at| Undo::Done { id, completed_at });
-                Some(undoable(format!(
-                    "{} {}",
-                    if done { "Done:" } else { "Reopened:" },
-                    t.title
-                )))
+                Some(undoable(if done {
+                    fl!("tui-task-done", title = t.title)
+                } else {
+                    fl!("tui-task-reopened", title = t.title)
+                }))
             })
         }
         Command::Add {
@@ -394,7 +395,7 @@ fn apply(
             written = Some(task.id);
             select = Some(task.id);
             added = true;
-            Some(format!("Added {}", task.short_id()))
+            Some(fl!("tui-task-added", id = task.short_id()))
         }),
         Command::SetTitle(id, title) => patch(
             client,
@@ -433,12 +434,15 @@ fn apply(
                 undo = before
                     .filter(|before| *before != project)
                     .map(|project| Undo::Moved { id, project });
-                Some(undoable(format!("Moved to {}", app.project_name(project))))
+                Some(undoable(fl!(
+                    "tui-task-moved",
+                    project = app.project_name(project)
+                )))
             })
         }
         Command::Delete(id) => client.delete_task(id).map(|_| {
             undo = Some(Undo::Deleted { id });
-            Some(undoable("Deleted".to_string()))
+            Some(undoable(fl!("tui-task-deleted")))
         }),
         Command::Reorder(id, anchor) => {
             let request = match anchor {
@@ -451,23 +455,22 @@ fn apply(
             })
         }
         Command::Undo => match app.undo.pop() {
-            None => Ok(Some("Nothing to undo".to_string())),
+            None => Ok(Some(fl!("tui-nothing-to-undo"))),
             Some(entry) => entry.revert(client).map(|task| {
                 written = Some(task.id);
                 if matches!(entry, Undo::Deleted { .. }) {
                     select = Some(task.id);
                 }
-                let more = if app.undo.is_empty() {
-                    ""
+                Some(if app.undo.is_empty() {
+                    fl!("tui-undone", what = entry.label())
                 } else {
-                    ", u to undo more"
-                };
-                Some(format!("Undone: {}{more}", entry.label()))
+                    fl!("tui-undone-more", what = entry.label())
+                })
             }),
         },
         Command::RenameProject(id, name) => client
             .rename_project(id, &RenameProjectRequest { name })
-            .map(|project| Some(format!("Renamed to {}", project.name))),
+            .map(|project| Some(fl!("tui-project-renamed", name = project.name))),
         Command::AskDeleteProject(id) => ask_delete_project(client, app, id),
         Command::DeleteProject(id) => delete_project(client, app, id),
     };
@@ -508,7 +511,7 @@ fn apply(
 
 /// Tells that the change can be taken back.
 fn undoable(message: String) -> String {
-    format!("{message}, u to undo")
+    fl!("tui-undoable", message = message)
 }
 
 /// Asks before deleting a project with tasks, counted on the server because only part of
@@ -537,7 +540,7 @@ fn ask_delete_project(client: &Client, app: &mut App, id: Uuid) -> Result<Option
 
 fn delete_project(client: &Client, app: &mut App, id: Uuid) -> Result<Option<String>> {
     client.delete_project(id)?;
-    let message = format!("Deleted {}", app.project_name(id));
+    let message = fl!("tui-project-deleted", name = app.project_name(id));
     app.leave_project(id);
     Ok(Some(message))
 }
@@ -587,8 +590,8 @@ fn set_due(
     )?;
     Ok(before.filter(|before| *before != due).map(|before| {
         let message = undoable(match due {
-            Some(date) => format!("Due {date}"),
-            None => "Due date cleared".to_string(),
+            Some(date) => fl!("tui-due-set", date = date.to_string()),
+            None => fl!("tui-due-cleared"),
         });
         (Undo::Due { id, due: before }, message)
     }))
@@ -606,7 +609,7 @@ fn parse_due(raw: &str, app: &App) -> Result<Option<chrono::NaiveDate>> {
 fn set_notes(client: &Client, app: &App, id: Uuid, notes: String) -> Result<Option<String>> {
     let task = app
         .task(id)
-        .ok_or_else(|| Error::Invalid("task not found".into()))?;
+        .ok_or_else(|| Error::Invalid(fl!("tui-error-task-not-found")))?;
     if notes == task.notes_md {
         return Ok(None);
     }
@@ -618,7 +621,7 @@ fn set_notes(client: &Client, app: &App, id: Uuid, notes: String) -> Result<Opti
             ..Default::default()
         },
     )?;
-    Ok(Some("Notes saved".into()))
+    Ok(Some(fl!("tui-notes-saved")))
 }
 
 /// Opens the notes in `$VISUAL`/`$EDITOR` (default `vi`) with the TUI suspended.
@@ -630,7 +633,7 @@ fn edit_notes(
 ) -> Result<Option<String>> {
     let task = app
         .task(id)
-        .ok_or_else(|| Error::Invalid("task not found".into()))?;
+        .ok_or_else(|| Error::Invalid(fl!("tui-error-task-not-found")))?;
     let path = std::env::temp_dir().join(format!("nudo-{}.md", task.short_id()));
     std::fs::write(&path, &task.notes_md).map_err(|e| Error::Io(e.to_string()))?;
 
@@ -654,8 +657,12 @@ fn edit_notes(
     // A terminal editor covers this; a graphical one (e.g. `code --wait`) leaves the
     // terminal waiting, so say why and how to get back.
     println!(
-        "Editing the notes of “{}” in {editor}.\nSave and close the file to return to nudo.",
-        task.title
+        "{}",
+        fl!(
+            "tui-editing-notes",
+            title = task.title.as_str(),
+            editor = editor.as_str()
+        )
     );
     let status = Process::new(program).args(words).arg(&path).status();
     let _ = enable_raw_mode();
@@ -679,11 +686,19 @@ fn edit_notes(
     match status {
         Ok(s) if s.success() => {}
         Ok(s) => {
-            return Err(Error::Io(format!(
-                "{program} exited with {s}; notes not saved"
+            return Err(Error::Io(fl!(
+                "tui-error-editor-exited",
+                program = program,
+                status = s.to_string()
             )));
         }
-        Err(e) => return Err(Error::Io(format!("cannot run {program}: {e}"))),
+        Err(e) => {
+            return Err(Error::Io(fl!(
+                "tui-error-editor-run",
+                program = program,
+                error = e.to_string()
+            )));
+        }
     }
     let notes = notes?;
     if notes == task.notes_md {
@@ -697,7 +712,7 @@ fn edit_notes(
             ..Default::default()
         },
     )?;
-    Ok(Some("Notes saved".into()))
+    Ok(Some(fl!("tui-notes-saved")))
 }
 
 /// Short name for the header: `host:7878`, or `local`. IPv4 and bracketed
@@ -719,7 +734,7 @@ fn server_label(server: &str) -> String {
     };
     let port = port.filter(|p| !p.is_empty());
     if matches!(host, "127.0.0.1" | "localhost" | "[::1]") {
-        return "local".into();
+        return fl!("tui-server-local");
     }
     let short = if host.starts_with('[') || host.parse::<Ipv4Addr>().is_ok() {
         host

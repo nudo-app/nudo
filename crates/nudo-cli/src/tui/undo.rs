@@ -35,12 +35,12 @@ pub enum Undo {
 
 impl Undo {
     /// What reverting does, for the footer.
-    pub fn label(&self) -> &'static str {
+    pub fn label(&self) -> String {
         match self {
-            Undo::Done { .. } => "done",
-            Undo::Deleted { .. } => "delete",
-            Undo::Moved { .. } => "move",
-            Undo::Due { .. } => "due date",
+            Undo::Done { .. } => fl!("tui-undo-done"),
+            Undo::Deleted { .. } => fl!("tui-undo-delete"),
+            Undo::Moved { .. } => fl!("tui-undo-move"),
+            Undo::Due { .. } => fl!("tui-undo-due"),
         }
     }
 

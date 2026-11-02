@@ -21,6 +21,7 @@ use super::app::{
     App, Done, Focus, HintContext, Input, Live, Mode, Picker, Purpose, Row, SectionKey, Status,
     Target, View,
 };
+use super::dates;
 use super::keymap::{self, Action};
 use super::markdown;
 use super::text::{input_rows, truncate, wrap, wrap_spans};
@@ -137,7 +138,10 @@ fn version_spans(app: &App, version_below_logo: bool) -> Vec<Vec<Span<'static>>>
     let own = Span::styled(format!("v{} ", nudo_core::VERSION), DIM);
     match &app.server_version {
         Some(server) if semver(server) != semver(nudo_core::VERSION) => {
-            let warning = Span::styled(format!("srv v{server} "), Style::new().fg(Color::Yellow));
+            let warning = Span::styled(
+                format!("{} ", fl!("tui-server-version", version = server.as_str())),
+                Style::new().fg(Color::Yellow),
+            );
             match version_below_logo {
                 true => vec![vec![warning]],
                 false => vec![
@@ -190,13 +194,16 @@ fn header_lines(app: &App, width: u16, version_below_logo: bool) -> Vec<Line<'st
         ));
     }
     if app.done != Done::Recent {
-        left.push(Span::styled(format!("  done: {}", app.done.label()), DIM));
+        left.push(Span::styled(
+            format!("  {}", fl!("tui-header-done", what = app.done.label())),
+            DIM,
+        ));
     }
     // Connected is the usual state, so the dot alone says it; the others are spelled out,
     // offline with its reason.
     let (status, color) = match app.live {
         Live::Connected => ("● ".to_string(), Color::Green),
-        Live::Connecting => ("○ connecting  ".to_string(), Color::Yellow),
+        Live::Connecting => (format!("○ {}  ", fl!("tui-live-connecting")), Color::Yellow),
         Live::Offline(why) => (format!("○ {}  ", why.label()), Color::Red),
     };
     let mut left = Line::from(left);
@@ -653,7 +660,11 @@ fn unmarked_row_text<'a>(
                 Span::styled(format!("  {count}"), dim),
             ];
             if *more > 0 {
-                spans.push(Span::styled(format!(" · {more} more"), dim));
+                let more = *more;
+                spans.push(Span::styled(
+                    format!(" · {}", fl!("tui-section-more", count = more)),
+                    dim,
+                ));
             }
             Line::from(spans).into()
         }
@@ -866,18 +877,15 @@ fn check_and_title(app: &App, task: &Task, selected: bool) -> (Span<'static>, St
 
 fn due_label(due: NaiveDate, today: NaiveDate) -> (String, Style) {
     if due < today {
-        (
-            due.format("%-d %b").to_string(),
-            Style::new().fg(Color::Red),
-        )
+        (dates::short(due), Style::new().fg(Color::Red))
     } else if due == today {
-        ("today".into(), Style::new().fg(Color::Yellow))
+        (fl!("tui-today"), Style::new().fg(Color::Yellow))
     } else if Some(due) == today.checked_add_days(Days::new(1)) {
-        ("tomorrow".into(), Style::new())
+        (fl!("tui-tomorrow"), Style::new())
     } else if due < today.checked_add_days(Days::new(7)).unwrap_or(due) {
-        (due.format("%a").to_string(), Style::new())
+        (dates::weekday(due), Style::new())
     } else {
-        (due.format("%-d %b").to_string(), DIM)
+        (dates::short(due), DIM)
     }
 }
 
@@ -922,17 +930,23 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, framed: bool) {
     lines.push(rule());
 
     // Fields.
-    let field = |label: &'static str, value: Vec<Span<'static>>| field_lines(label, value, width);
-    lines.extend(field("id", vec![Span::styled(task.short_id(), DIM)]));
+    let field = |label: String, value: Vec<Span<'static>>| field_lines(label, value, width);
     lines.extend(field(
-        "project",
+        fl!("tui-field-id"),
+        vec![Span::styled(task.short_id(), DIM)],
+    ));
+    lines.extend(field(
+        fl!("tui-field-project"),
         vec![Span::styled(
             app.project_name(task.project_id).to_string(),
             Style::new().fg(ACCENT),
         )],
     ));
     if let Some(parent) = task.parent_id.and_then(|id| app.task(id)) {
-        lines.extend(field("parent", markdown::inline(&parent.title, &app.theme)));
+        lines.extend(field(
+            fl!("tui-field-parent"),
+            markdown::inline(&parent.title, &app.theme),
+        ));
     }
     if let Some(due) = task.due_date {
         let style = match (task.is_completed(), due.cmp(&app.today)) {
@@ -941,17 +955,20 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, framed: bool) {
             (false, std::cmp::Ordering::Equal) => Style::new().fg(Color::Yellow),
             (false, std::cmp::Ordering::Greater) => Style::new(),
         };
-        lines.extend(field("due", date_value(due, app.today, style)));
+        lines.extend(field(
+            fl!("tui-field-due"),
+            date_value(due, app.today, style),
+        ));
     }
     let created = task.created_at.with_timezone(&Local).date_naive();
     lines.extend(field(
-        "created",
+        fl!("tui-field-created"),
         date_value(created, app.today, Style::new()),
     ));
     if let Some(done) = task.completed_at {
         let done = done.with_timezone(&Local).date_naive();
         lines.extend(field(
-            "done",
+            fl!("tui-field-done"),
             date_value(done, app.today, Style::new().fg(Color::Green)),
         ));
     }
@@ -962,7 +979,7 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, framed: bool) {
         let highlighted = app.detail_subtask().map(|t| t.id);
         lines.push(Line::raw(""));
         lines.push(Line::from(vec![
-            Span::styled("Subtasks", Style::new().bold()),
+            Span::styled(fl!("tui-subtasks"), Style::new().bold()),
             Span::styled(format!("  {done}/{}", subtasks.len()), DIM),
         ]));
         lines.push(rule());
@@ -1002,10 +1019,10 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, framed: bool) {
     }
 
     lines.push(Line::raw(""));
-    lines.push(Line::styled("Notes", Style::new().bold()));
+    lines.push(Line::styled(fl!("tui-notes"), Style::new().bold()));
     lines.push(rule());
     if task.notes_md.trim().is_empty() {
-        lines.push(Line::styled("None yet. Press n to write some.", DIM));
+        lines.push(Line::styled(fl!("tui-notes-empty"), DIM));
     } else {
         lines.extend(markdown::render(&task.notes_md, width, &app.theme));
     }
@@ -1026,7 +1043,7 @@ const LABEL_WIDTH: usize = 9;
 /// A field of the task detail: its label, then the value beside it. A value too long for
 /// the line wraps under itself, keeping its parts (a date, how far it is) whole where it
 /// can; when even that leaves too little room, the value goes below the label.
-fn field_lines(label: &'static str, value: Vec<Span<'static>>, width: usize) -> Vec<Line<'static>> {
+fn field_lines(label: String, value: Vec<Span<'static>>, width: usize) -> Vec<Line<'static>> {
     let label = Span::styled(format!("{label:<LABEL_WIDTH$}"), DIM);
     let value_width: usize = value.iter().map(|s| s.content.width()).sum();
     if LABEL_WIDTH + value_width <= width {
@@ -1071,14 +1088,17 @@ fn field_lines(label: &'static str, value: Vec<Span<'static>>, width: usize) -> 
 fn date_value(date: NaiveDate, today: NaiveDate, style: Style) -> Vec<Span<'static>> {
     let days = (date - today).num_days();
     let relative = match days {
-        0 => "today".to_string(),
-        1 => "tomorrow".to_string(),
-        -1 => "yesterday".to_string(),
-        d if d > 0 => format!("in {d} days"),
-        d => format!("{} days ago", -d),
+        0 => fl!("tui-today"),
+        1 => fl!("tui-tomorrow"),
+        -1 => fl!("tui-yesterday"),
+        d if d > 0 => fl!("tui-in-days", count = d),
+        d => {
+            let ago = -d;
+            fl!("tui-days-ago", count = ago)
+        }
     };
     vec![
-        Span::styled(date.format("%a %-d %b %Y").to_string(), style),
+        Span::styled(dates::full(date), style),
         Span::styled(format!(" · {relative}"), DIM),
     ]
 }
@@ -1123,9 +1143,8 @@ fn footer(app: &App, width: u16, max_rows: usize) -> Footer {
             completed,
             ..
         } => plain(confirm_delete_lines(
-            "Delete project ",
             name,
-            &format!(" and {}? y/n", project_tasks(*open, *completed)),
+            &project_tasks(*open, *completed),
             text_width,
             max_rows,
         )),
@@ -1152,25 +1171,31 @@ fn margined(rows: Vec<Vec<Span<'static>>>) -> Vec<Line<'static>> {
 
 /// What goes with a project: `its 12 tasks (3 open, 9 completed)`.
 fn project_tasks(open: u64, completed: u64) -> String {
+    let mut parts = Vec::new();
+    if open > 0 {
+        parts.push(fl!("tui-count-open", count = open));
+    }
+    if completed > 0 {
+        parts.push(fl!("tui-count-completed", count = completed));
+    }
     let total = open + completed;
-    let noun = if total == 1 { "task" } else { "tasks" };
-    let parts: Vec<String> = [(open, "open"), (completed, "completed")]
-        .into_iter()
-        .filter(|(count, _)| *count > 0)
-        .map(|(count, state)| format!("{count} {state}"))
-        .collect();
-    format!("its {total} {noun} ({})", parts.join(", "))
+    fl!("tui-project-tasks", total = total, parts = parts.join(", "))
 }
 
-/// The question, wrapped. A title too long for `max_rows` is shortened, so that the
-/// keys that answer stay in view.
+/// The question about deleting the project `title`, wrapped. A title too long for
+/// `max_rows` is shortened, so that the keys that answer stay in view. `tasks` says what
+/// goes with the project.
 fn confirm_delete_lines(
-    start: &str,
     title: &str,
-    end: &str,
+    tasks: &str,
     width: usize,
     max_rows: usize,
 ) -> Vec<Line<'static>> {
+    // The title stands out, so the message is written around a placeholder that cannot
+    // be in it, and split there. This lets a translation put the name anywhere.
+    const NAME: &str = "\u{E000}";
+    let message = fl!("tui-confirm-delete-project", name = NAME, tasks = tasks);
+    let (start, end) = message.split_once(NAME).unwrap_or((&message, ""));
     let red = Style::new().fg(Color::Red);
     let question = |title: String| {
         let spans = vec![
@@ -1213,19 +1238,17 @@ fn status_lines(text: &str, width: usize, max_rows: usize, color: Color) -> Vec<
 /// The prompt and the text, wrapped. Past `max_rows` it shows the rows around the
 /// cursor, with `…` in the margin next to hidden ones.
 fn input_footer(app: &App, input: &Input, width: usize, max_rows: usize) -> Footer {
-    let mut prompt = format!("{}: ", input.prompt());
+    let (name, hint) = input.prompt();
+    let mut prompt = match &hint {
+        Some(hint) => format!("{name} ({hint}): "),
+        None => format!("{name}: "),
+    };
     // Long prompts drop their explanation when it would leave little room to type.
-    if width.saturating_sub(prompt.width()) < INPUT_MIN_WIDTH
-        && let Some((short, _)) = input.prompt().split_once(" (")
-    {
-        prompt = format!("{short}: ");
+    if hint.is_some() && width.saturating_sub(prompt.width()) < INPUT_MIN_WIDTH {
+        prompt = format!("{name}: ");
     }
     if let Some(chars) = input.title_chars() {
         let counter = format!("{chars}/{MAX_TITLE_CHARS}");
-        let (name, hint) = match input.prompt().split_once(" (") {
-            Some((name, hint)) => (name, Some(hint.trim_end_matches(')'))),
-            None => (input.prompt(), None),
-        };
         prompt = match hint {
             Some(hint) => format!("{name} ({counter}, {hint}): "),
             None => format!("{name} ({counter}): "),
@@ -1288,7 +1311,7 @@ fn input_scroll(previous: usize, cursor_row: usize, total: usize, visible: usize
 
 /// Keys and labels of the footer, left to right: a key is offered only if pressing it
 /// does something now, and its label says what. The help popup stays the full reference.
-pub fn footer_hints(context: &HintContext) -> Vec<(&'static str, &'static str)> {
+pub fn footer_hints(context: &HintContext) -> Vec<(&'static str, String)> {
     let &HintContext {
         focus,
         target,
@@ -1326,13 +1349,13 @@ pub fn footer_hints(context: &HintContext) -> Vec<(&'static str, &'static str)> 
         }
     }
     let label = |action: Action, what| match (action, target) {
-        (Action::FocusRight, _) if focus == Focus::Sidebar => "tasks",
-        (Action::EditTitle, _) if focus == Focus::Sidebar => "rename",
-        (Action::FocusLeft, _) if to_parent => "parent",
-        (Action::Back, _) if focus == Focus::List && !task_open => "clear",
-        (Action::ToggleDone, Target::Task { completed: true }) => "undone",
-        (Action::ToggleDone, Target::Section { collapsed: false }) => "fold",
-        (Action::ToggleDone, Target::Section { collapsed: true }) => "unfold",
+        (Action::FocusRight, _) if focus == Focus::Sidebar => fl!("tui-hint-tasks"),
+        (Action::EditTitle, _) if focus == Focus::Sidebar => fl!("tui-hint-rename"),
+        (Action::FocusLeft, _) if to_parent => fl!("tui-hint-parent"),
+        (Action::Back, _) if focus == Focus::List && !task_open => fl!("tui-hint-clear"),
+        (Action::ToggleDone, Target::Task { completed: true }) => fl!("tui-hint-undone"),
+        (Action::ToggleDone, Target::Section { collapsed: false }) => fl!("tui-hint-fold"),
+        (Action::ToggleDone, Target::Section { collapsed: true }) => fl!("tui-hint-unfold"),
         _ => what,
     };
     actions
@@ -1347,14 +1370,14 @@ pub fn footer_hints(context: &HintContext) -> Vec<(&'static str, &'static str)> 
 /// Key hints that fit the footer, with `? help` always on the right: the help lists
 /// every key, so it is the one hint that must not be dropped.
 fn hints(width: u16, context: &HintContext) -> Line<'static> {
-    let hint = |key: &'static str, what: &'static str| {
+    let hint = |key: &'static str, what: &str| {
         [
             Span::styled(format!(" {key}"), Style::new().fg(ACCENT)),
             Span::styled(format!(" {what} "), DIM),
         ]
     };
     let (key, what) = Action::Help.hint().expect("help has a footer hint");
-    let help = hint(key, what);
+    let help = hint(key, &what);
     let help_width: usize = help.iter().map(|s| s.content.width()).sum();
     let room = (width as usize).saturating_sub(help_width);
 
@@ -1366,7 +1389,7 @@ fn hints(width: u16, context: &HintContext) -> Line<'static> {
             break;
         }
         used += len;
-        spans.extend(hint(key, what));
+        spans.extend(hint(key, &what));
     }
     if help_width <= width as usize {
         spans.push(Span::raw(" ".repeat(room - used)));
@@ -1394,7 +1417,10 @@ fn draw_picker(frame: &mut Frame, app: &App, picker: &Picker, area: Rect) {
     let popup = popup_area(area, matches.len().max(1) + 1);
     let room = (popup.width as usize).saturating_sub(4);
     let items: Vec<ListItem> = if matches.is_empty() {
-        vec![ListItem::new(Line::styled(" No match", Style::new().dim()))]
+        vec![ListItem::new(Line::styled(
+            format!(" {}", fl!("tui-picker-no-match")),
+            Style::new().dim(),
+        ))]
     } else {
         matches
             .iter()
@@ -1419,10 +1445,19 @@ fn draw_picker(frame: &mut Frame, app: &App, picker: &Picker, area: Rect) {
     };
     let (title, bottom) = match &picker.purpose {
         Purpose::Move { title, .. } => (
-            format!(" Move “{}” ", truncate(title, room.saturating_sub(7))),
-            " enter move · esc cancel ",
+            format!(
+                " {} ",
+                fl!(
+                    "tui-picker-move-title",
+                    title = truncate(title, room.saturating_sub(7))
+                )
+            ),
+            format!(" {} ", fl!("tui-picker-move-hint")),
         ),
-        Purpose::Goto => (" Go to project ".to_string(), " enter open · esc cancel "),
+        Purpose::Goto => (
+            format!(" {} ", fl!("tui-picker-goto-title")),
+            format!(" {} ", fl!("tui-picker-goto-hint")),
+        ),
     };
     let block = Block::bordered()
         .border_style(Style::new().fg(ACCENT))
@@ -1463,9 +1498,9 @@ fn draw_help(frame: &mut Frame, app: &App, area: Rect) {
     app.help_last.set(last);
     app.help_offset.set(app.help_offset.get().min(last));
     let title = if last == 0 {
-        " keys · any key closes "
+        format!(" {} ", fl!("tui-help-title"))
     } else {
-        " keys · ↑↓ scroll · other keys close "
+        format!(" {} ", fl!("tui-help-title-scroll"))
     };
     frame.render_widget(Clear, popup);
     frame.render_widget(
@@ -1478,4 +1513,50 @@ fn draw_help(frame: &mut Frame, app: &App, area: Rect) {
             ),
         popup,
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn day(s: &str) -> NaiveDate {
+        s.parse().unwrap()
+    }
+
+    fn relative(date: &str) -> String {
+        let spans = date_value(day(date), day("2026-10-19"), Style::new());
+        spans[1].content.to_string()
+    }
+
+    #[test]
+    fn relative_dates_use_the_right_plural() {
+        assert_eq!(relative("2026-10-19"), " · today");
+        assert_eq!(relative("2026-10-20"), " · tomorrow");
+        assert_eq!(relative("2026-10-18"), " · yesterday");
+        assert_eq!(relative("2026-10-21"), " · in 2 days");
+        assert_eq!(relative("2026-10-17"), " · 2 days ago");
+        assert_eq!(relative("2029-07-16"), " · in 1001 days");
+    }
+
+    #[test]
+    fn project_tasks_counts_and_pluralizes() {
+        assert_eq!(project_tasks(1, 0), "its 1 task (1 open)");
+        assert_eq!(project_tasks(0, 1), "its 1 task (1 completed)");
+        assert_eq!(project_tasks(3, 9), "its 12 tasks (3 open, 9 completed)");
+        assert_eq!(project_tasks(1, 1), "its 2 tasks (1 open, 1 completed)");
+        assert_eq!(
+            project_tasks(1000, 234),
+            "its 1234 tasks (1000 open, 234 completed)"
+        );
+    }
+
+    #[test]
+    fn due_labels_keep_their_format() {
+        let today = day("2026-10-19");
+        assert_eq!(due_label(day("2026-10-09"), today).0, "9 Oct");
+        assert_eq!(due_label(today, today).0, "today");
+        assert_eq!(due_label(day("2026-10-20"), today).0, "tomorrow");
+        assert_eq!(due_label(day("2026-10-23"), today).0, "Fri");
+        assert_eq!(due_label(day("2026-11-03"), today).0, "3 Nov");
+    }
 }

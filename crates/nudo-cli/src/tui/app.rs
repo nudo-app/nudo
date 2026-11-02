@@ -15,6 +15,7 @@ use nudo_core::model::{
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEventKind};
 use uuid::Uuid;
 
+use super::dates;
 use super::keymap::{self, Action};
 use super::live::{ChangeKind, Offline, TaskChange};
 use super::theme::Theme;
@@ -67,12 +68,12 @@ impl Done {
         }
     }
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> String {
         match self {
-            Done::Recent => "today's and yesterday's",
-            Done::All => "all",
-            Done::Hidden => "none",
-            Done::Today => "today's",
+            Done::Recent => fl!("tui-done-recent"),
+            Done::All => fl!("tui-done-all"),
+            Done::Hidden => fl!("tui-done-none"),
+            Done::Today => fl!("tui-done-today"),
         }
     }
 }
@@ -169,17 +170,21 @@ impl Input {
         self.cursor = 0;
     }
 
-    pub fn prompt(&self) -> &'static str {
+    /// The prompt and, for some inputs, an explanation that goes in parentheses after it.
+    pub fn prompt(&self) -> (String, Option<String>) {
         match self.kind {
             InputKind::Add {
                 parent: Some(_), ..
-            } => "New subtask (enter adds another, esc closes)",
-            InputKind::Add { .. } => "New task (enter adds another, esc closes)",
-            InputKind::Title(_) => "Title",
-            InputKind::Due(_) => "Due (today, friday, +3d, 2026-10-20; empty clears)",
-            InputKind::Notes(_) => "Notes (enter saves, alt+enter or ctrl+j for a new line)",
-            InputKind::ProjectName(_) => "Project name",
-            InputKind::Search => "Search",
+            } => (
+                fl!("tui-prompt-add-subtask"),
+                Some(fl!("tui-prompt-add-subtask-hint")),
+            ),
+            InputKind::Add { .. } => (fl!("tui-prompt-add"), Some(fl!("tui-prompt-add-hint"))),
+            InputKind::Title(_) => (fl!("tui-prompt-title"), None),
+            InputKind::Due(_) => (fl!("tui-prompt-due"), Some(fl!("tui-prompt-due-hint"))),
+            InputKind::Notes(_) => (fl!("tui-prompt-notes"), Some(fl!("tui-prompt-notes-hint"))),
+            InputKind::ProjectName(_) => (fl!("tui-prompt-project-name"), None),
+            InputKind::Search => (fl!("tui-prompt-search"), None),
         }
     }
 
@@ -752,15 +757,14 @@ impl App {
             }
         }
         if counted {
-            let tasks = |n: usize| if n == 1 { "task" } else { "tasks" };
             let mut parts = Vec::new();
             for &(project, created, changed) in &self.elsewhere.counts {
                 let name = self.project_name(project);
                 if created > 0 {
-                    parts.push(format!("+{created} {} in {name}", tasks(created)));
+                    parts.push(fl!("tui-elsewhere-created", count = created, name = name));
                 }
                 if changed > 0 {
-                    parts.push(format!("{changed} {} changed in {name}", tasks(changed)));
+                    parts.push(fl!("tui-elsewhere-changed", count = changed, name = name));
                 }
             }
             self.set_status(parts.join(", "), false);
@@ -1081,9 +1085,9 @@ impl App {
 
     pub fn view_title(&self, view: View) -> String {
         match view {
-            View::Today => "Today".into(),
-            View::Upcoming => "Upcoming".into(),
-            View::All => "All".into(),
+            View::Today => fl!("tui-view-today"),
+            View::Upcoming => fl!("tui-view-upcoming"),
+            View::All => fl!("tui-view-all"),
             View::Project(id) => self.project_name(id).to_string(),
         }
     }
@@ -1189,7 +1193,7 @@ impl App {
                     self.older_limit = DONE_PAGE;
                 }
                 self.refresh_rows();
-                self.set_status(format!("Completed tasks shown: {}", next.label()), false);
+                self.set_status(fl!("tui-done-shown", what = next.label()), false);
                 return true;
             }
             next = next.next();
@@ -1236,16 +1240,16 @@ impl App {
 
     pub fn section_title(&self, key: SectionKey) -> String {
         match key {
-            SectionKey::Overdue => "Overdue".into(),
-            SectionKey::Today => "Today".into(),
-            SectionKey::Upcoming => "Upcoming".into(),
-            SectionKey::NoDate => "No date".into(),
-            SectionKey::Completed => "Completed".into(),
-            SectionKey::Yesterday => "Yesterday".into(),
+            SectionKey::Overdue => fl!("tui-section-overdue"),
+            SectionKey::Today => fl!("tui-section-today"),
+            SectionKey::Upcoming => fl!("tui-section-upcoming"),
+            SectionKey::NoDate => fl!("tui-section-no-date"),
+            SectionKey::Completed => fl!("tui-section-completed"),
+            SectionKey::Yesterday => fl!("tui-section-yesterday"),
             SectionKey::Date(d) if Some(d) == self.today.checked_add_days(Days::new(1)) => {
-                "Tomorrow".into()
+                fl!("tui-section-tomorrow")
             }
-            SectionKey::Date(d) => d.format("%a %-d %b").to_string(),
+            SectionKey::Date(d) => dates::weekday_short(d),
         }
     }
 
@@ -1390,7 +1394,7 @@ impl App {
                 self.mode = Mode::Input(Input::new(InputKind::ProjectName(id), &name));
             }
             None if matches!(self.view, View::Project(_)) => {
-                self.set_status("The inbox can't be renamed", true);
+                self.set_status(fl!("tui-error-inbox-rename"), true);
             }
             None => {}
         }
@@ -1400,7 +1404,7 @@ impl App {
     fn delete_project_key(&mut self) -> Option<Command> {
         let project = self.deletable_project();
         if project.is_none() && matches!(self.view, View::Project(_)) {
-            self.set_status("The inbox can't be deleted", true);
+            self.set_status(fl!("tui-error-inbox-delete"), true);
         }
         project.map(Command::AskDeleteProject)
     }
@@ -1500,7 +1504,7 @@ impl App {
     /// order, or says why it cannot move.
     fn start_move(&mut self, task: Task) {
         if task.parent_id.is_some() {
-            self.set_status("A subtask moves with its parent", true);
+            self.set_status(fl!("tui-error-subtask-move"), true);
             return;
         }
         let targets: Vec<Uuid> = self
@@ -1512,7 +1516,7 @@ impl App {
             })
             .collect();
         if targets.is_empty() {
-            self.set_status("There is no other project to move it to", true);
+            self.set_status(fl!("tui-error-no-other-project"), true);
             return;
         }
         let purpose = Purpose::Move {
@@ -1687,7 +1691,7 @@ impl App {
                         // saved (`added`), so that a failure leaves the text to retry.
                         let command = match split_due(&text, self.today) {
                             Ok((title, _)) if title.is_empty() => {
-                                self.set_status("the title is empty", true);
+                                self.set_status(fl!("tui-error-title-empty"), true);
                                 None
                             }
                             Ok((title, due)) => Some(Command::Add {
@@ -1880,7 +1884,7 @@ impl App {
         let before = self.selected;
         self.select_task(id);
         if self.selected == before {
-            self.set_status("That subtask is not in this view", true);
+            self.set_status(fl!("tui-error-subtask-not-in-view"), true);
         } else {
             self.open_detail();
         }
@@ -1890,7 +1894,7 @@ impl App {
     /// order. The server places it among all its siblings, so hidden ones stay where they were.
     fn reorder_key(&mut self, task: &Task, down: bool) -> Option<Command> {
         if task.is_completed() {
-            self.set_status("Completed tasks have no manual order", true);
+            self.set_status(fl!("tui-error-completed-no-order"), true);
             return None;
         }
         let neighbour = match task.parent_id {
@@ -1907,7 +1911,7 @@ impl App {
             }
             None => {
                 if !matches!(self.view, View::Project(_)) {
-                    self.set_status("Order is set within a project; open one", true);
+                    self.set_status(fl!("tui-error-order-in-project"), true);
                     return None;
                 }
                 let at = self
@@ -1919,7 +1923,7 @@ impl App {
                     _ => None,
                 });
                 if matches!(section, Some(SectionKey::Overdue | SectionKey::Upcoming)) {
-                    self.set_status("Overdue and Upcoming are sorted by due date", true);
+                    self.set_status(fl!("tui-error-order-by-due"), true);
                     return None;
                 }
                 // The top-level tasks of the section, in order.
@@ -2092,7 +2096,7 @@ impl App {
             }
             Action::Undo => {
                 if self.undo.is_empty() {
-                    self.set_status("Nothing to undo", false);
+                    self.set_status(fl!("tui-nothing-to-undo"), false);
                 } else {
                     return Some(Command::Undo);
                 }

@@ -57,13 +57,16 @@ pub enum Action {
     Help,
 }
 
+/// A description resolved when it is shown, so that it follows the language.
+type Label = fn() -> String;
+
 pub struct Binding {
     pub keys: &'static [KeyCode],
     pub action: Action,
     /// Keys and description in the help popup; `None` when a previous row covers it.
-    pub help: Option<(&'static str, &'static str)>,
+    pub help: Option<(&'static str, Label)>,
     /// Keys and label in the footer, for the actions that have a hint there.
-    pub hint: Option<(&'static str, &'static str)>,
+    pub hint: Option<(&'static str, Label)>,
     /// With a subtask highlighted in the open task, the action targets that subtask.
     /// These are the keys for a task, which do nothing in the sidebar, except delete: there
     /// it acts on the project.
@@ -81,14 +84,14 @@ const fn bind(keys: &'static [KeyCode], action: Action) -> Binding {
 }
 
 impl Binding {
-    const fn help(self, keys: &'static str, what: &'static str) -> Self {
+    const fn help(self, keys: &'static str, what: Label) -> Self {
         Binding {
             help: Some((keys, what)),
             ..self
         }
     }
 
-    const fn hint(self, keys: &'static str, what: &'static str) -> Self {
+    const fn hint(self, keys: &'static str, what: Label) -> Self {
         Binding {
             hint: Some((keys, what)),
             ..self
@@ -105,80 +108,82 @@ impl Binding {
 
 /// Every binding, in help order.
 pub const BINDINGS: &[Binding] = &[
-    bind(&[Down, Char('j')], MoveDown).help("↑ ↓ j k", "move (open task: subtasks, scroll)"),
+    bind(&[Down, Char('j')], MoveDown).help("↑ ↓ j k", || fl!("tui-help-move")),
     bind(&[Up, Char('k')], MoveUp),
     bind(&[KeyCode::PageDown], PageDown),
     bind(&[KeyCode::PageUp], PageUp),
     bind(&[Left], FocusLeft)
-        .help("← →", "move focus, open task or subtask")
-        .hint("←", "tasks"),
-    bind(&[Right], FocusRight).hint("→", "open"),
-    bind(&[Home], Top).help("home end", "top / bottom"),
+        .help("← →", || fl!("tui-help-focus"))
+        .hint("←", || fl!("tui-hint-tasks")),
+    bind(&[Right], FocusRight).hint("→", || fl!("tui-hint-open")),
+    bind(&[Home], Top).help("home end", || fl!("tui-help-top-bottom")),
     bind(&[End], Bottom),
     bind(&[Tab], NextView)
-        .help("tab ⇧tab", "next / prev view")
-        .hint("tab", "view"),
+        .help("tab ⇧tab", || fl!("tui-help-next-view"))
+        .hint("tab", || fl!("tui-hint-view")),
     bind(&[BackTab], PrevView),
-    bind(&[Char('1')], ViewToday).help("1 2 3 4", "Today Upcoming All Inbox"),
+    bind(&[Char('1')], ViewToday).help("1 2 3 4", || fl!("tui-help-views")),
     bind(&[Char('2')], ViewUpcoming),
     bind(&[Char('3')], ViewAll),
     bind(&[Char('4')], ViewInbox),
-    bind(&[Char('0')], ViewHome).help("0", "starting project"),
+    bind(&[Char('0')], ViewHome).help("0", || fl!("tui-help-home")),
     bind(&[Esc], Back)
-        .help("esc", "close task, clear search")
-        .hint("esc", "close"),
+        .help("esc", || fl!("tui-help-close"))
+        .hint("esc", || fl!("tui-hint-close")),
     bind(&[Char(' ')], ToggleDone)
-        .help("space", "done / not done, fold section")
-        .hint("space", "done")
+        .help("space", || fl!("tui-help-done"))
+        .hint("space", || fl!("tui-hint-done"))
         .on_subtask(),
     bind(&[Char('a')], Add)
-        .help("a", "add task or subtask (title @fri: due)")
-        .hint("a", "add"),
+        .help("a", || fl!("tui-help-add"))
+        .hint("a", || fl!("tui-hint-add")),
     bind(&[Char('e')], EditTitle)
-        .help("e", "edit title (sidebar: rename project)")
-        .hint("e", "edit")
+        .help("e", || fl!("tui-help-edit"))
+        .hint("e", || fl!("tui-hint-edit"))
         .on_subtask(),
     bind(&[Char('d')], EditDue)
-        .help("d", "due: today, fri, +3d…")
-        .hint("d", "due")
+        .help("d", || fl!("tui-help-due"))
+        .hint("d", || fl!("tui-hint-due"))
         .on_subtask(),
     bind(&[Char('t')], DueToday)
-        .help("t", "due today")
+        .help("t", || fl!("tui-help-due-today"))
         .on_subtask(),
     bind(&[Char('+')], PostponeDue)
-        .help("+", "postpone one day")
+        .help("+", || fl!("tui-help-postpone"))
         .on_subtask(),
     bind(&[Char('n')], EditNotes)
-        .help("n", "quick notes (several lines: $EDITOR)")
-        .hint("n", "notes")
+        .help("n", || fl!("tui-help-notes"))
+        .hint("n", || fl!("tui-hint-notes"))
         .on_subtask(),
     bind(&[Char('N')], EditNotesExternal)
-        .help("N", "notes in $EDITOR")
+        .help("N", || fl!("tui-help-notes-editor"))
         .on_subtask(),
     bind(&[Char('m')], Move)
-        .help("m", "move to another project")
+        .help("m", || fl!("tui-help-move-project"))
         .on_subtask(),
-    bind(&[Char('g')], Goto).help("g", "go to a project"),
+    bind(&[Char('g')], Goto).help("g", || fl!("tui-help-goto")),
     // The key labelled "delete" on a Mac keyboard sends Backspace.
     bind(&[KeyCode::Delete, Backspace], Delete)
-        .help("del bksp", "delete (sidebar: project)")
-        .hint("del", "delete")
+        .help("del bksp", || fl!("tui-help-delete"))
+        .hint("del", || fl!("tui-hint-delete"))
         .on_subtask(),
     bind(&[Char('J')], ReorderDown)
-        .help("J K", "move task down / up")
+        .help("J K", || fl!("tui-help-reorder"))
         .on_subtask(),
     bind(&[Char('K')], ReorderUp).on_subtask(),
-    bind(&[Char('u')], Undo).help("u", "undo last change"),
+    bind(&[Char('u')], Undo).help("u", || fl!("tui-help-undo")),
     bind(&[Char('c')], CycleDone)
-        .help("c", "done: all, none, today…")
-        .hint("c", "completed"),
+        .help("c", || fl!("tui-help-cycle-done"))
+        .hint("c", || fl!("tui-hint-completed")),
     bind(&[Char('s'), Char('/')], Search)
-        .help("s /", "search (esc clears)")
-        .hint("s", "search"),
-    bind(&[Char('r')], Reload).help("r", "reload"),
-    bind(&[Char('b')], ToggleSidebar).help("b", "show / hide sidebar"),
-    bind(&[Char('q')], Quit).help("q", "quit").hint("q", "quit"),
-    bind(&[Char('?')], Help).hint("?", "help"),
+        .help("s /", || fl!("tui-help-search"))
+        .hint("s", || fl!("tui-hint-search")),
+    bind(&[Char('r')], Reload).help("r", || fl!("tui-help-reload")),
+    bind(&[Char('b')], ToggleSidebar).help("b", || fl!("tui-help-sidebar")),
+    bind(&[Char('q')], Quit)
+        .help("q", || fl!("tui-help-quit"))
+        .hint("q", || fl!("tui-hint-quit")),
+    bind(&[Char('?')], Help).hint("?", || fl!("tui-hint-help")),
 ];
 
 /// The footer hints, left to right; a narrow footer drops them from the right.
@@ -196,8 +201,10 @@ pub fn action(key: KeyEvent) -> Option<Action> {
 }
 
 /// The rows of the help popup.
-pub fn help_rows() -> impl Iterator<Item = (&'static str, &'static str)> {
-    BINDINGS.iter().filter_map(|b| b.help)
+pub fn help_rows() -> impl Iterator<Item = (&'static str, String)> {
+    BINDINGS
+        .iter()
+        .filter_map(|b| b.help.map(|(keys, what)| (keys, what())))
 }
 
 impl Action {
@@ -220,8 +227,8 @@ impl Action {
     }
 
     /// Keys and label of the action's footer hint.
-    pub fn hint(self) -> Option<(&'static str, &'static str)> {
-        self.binding().hint
+    pub fn hint(self) -> Option<(&'static str, String)> {
+        self.binding().hint.map(|(keys, what)| (keys, what()))
     }
 }
 
