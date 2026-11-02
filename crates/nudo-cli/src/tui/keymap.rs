@@ -57,6 +57,22 @@ pub enum Action {
     Help,
 }
 
+impl Action {
+    /// Whether it writes, or reads a value that a write on its way could change. These
+    /// wait for the writes before them; see [`super::worker::Turns`].
+    pub fn may_write(self) -> bool {
+        match self {
+            Quit | ToggleDone | Add | Goto | EditTitle | EditDue | DueToday | PostponeDue
+            | EditNotes | EditNotesExternal | Move | Delete | ReorderDown | ReorderUp | Undo => {
+                true
+            }
+            Back | MoveDown | MoveUp | PageDown | PageUp | Top | Bottom | FocusLeft
+            | FocusRight | NextView | PrevView | ViewToday | ViewUpcoming | ViewAll | ViewInbox
+            | ViewHome | CycleDone | Search | Reload | ToggleSidebar | Help => false,
+        }
+    }
+}
+
 /// A description resolved when it is shown, so that it follows the language.
 type Label = fn() -> String;
 

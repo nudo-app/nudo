@@ -2,6 +2,7 @@
 
 mod app;
 mod dates;
+mod job;
 mod keymap;
 mod live;
 mod markdown;
@@ -10,6 +11,7 @@ mod text;
 mod theme;
 mod ui;
 mod undo;
+mod worker;
 
 use std::net::Ipv4Addr;
 use std::process::Command as Process;
@@ -17,8 +19,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use chrono::Local;
-use nudo_core::api::{Anchor, RenameProjectRequest, ReorderRequest};
-use nudo_core::model::{NewTask, StatusFilter, Task, TaskCount, TaskFilter, TaskPatch};
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::cursor::MoveTo;
 use ratatui::crossterm::event::{
@@ -37,37 +37,41 @@ use uuid::Uuid;
 use crate::client::Client;
 use crate::config::Config;
 use crate::error::{Error, Result};
-use app::{App, Command, Done, Focus, Live, Mode, View};
+use app::{App, Focus, Live, Start, View};
+#[cfg(test)]
+use job::Load;
 use live::LiveEvent;
-use undo::Undo;
+pub use worker::FindHome;
+use worker::{Turns, Worker};
 
 /// Pause between reloads triggered by live events, so bursts reload once.
 const RELOAD_DEBOUNCE: Duration = Duration::from_millis(300);
 /// Longest stretch of key handling between two frames.
 const FRAME_BUDGET: Duration = Duration::from_millis(50);
+/// Longest wait for keys while work is on its way, so that it shows when it arrives.
+/// Keys are not read on a thread of their own, which would take them from `$EDITOR`.
+const BUSY_POLL: Duration = Duration::from_millis(30);
 
-pub fn run(client: &Client, config: &Config, home_project: Option<Uuid>, all: bool) -> Result<()> {
+pub fn run(client: &Client, config: &Config, find_home: FindHome, all: bool) -> Result<()> {
     let mut app = App::new(
-        home_project,
+        None,
         Local::now().date_naive(),
         server_label(config.server()),
     );
     if all {
         app.view = View::All;
     }
+    app.start = Start::Loading;
     app.theme = theme::Theme::detect();
     app.sidebar = state::load().sidebar;
-    load(client, &mut app)?;
-    let events = live::spawn(
-        config.server().to_string(),
-        config.token().map(String::from),
-    );
 
     let mut terminal = ratatui::try_init()
         .map_err(|e| Error::Terminal(fl!("tui-error-terminal", error = e.to_string())))?;
     let _paste = BracketedPaste::enable();
     let keyboard = KeyboardEnhancement::enable();
-    let result = event_loop(&mut terminal, client, &mut app, &events);
+    let mut worker = Worker::spawn(client.clone());
+    worker.start(find_home);
+    let result = event_loop(&mut terminal, &mut app, config, &mut worker);
     // Still on the alternate screen, where the flags were pushed: the stack of the main
     // screen is another one.
     drop(keyboard);
@@ -168,10 +172,15 @@ impl Drop for MouseCapture {
 
 fn event_loop(
     terminal: &mut DefaultTerminal,
-    client: &Client,
     app: &mut App,
-    events: &std::sync::mpsc::Receiver<LiveEvent>,
+    config: &Config,
+    worker: &mut Worker,
 ) -> Result<()> {
+    // Sooner than the first wait for keys.
+    worker.poll(app);
+    // Followed once the first request has had its chance to start a local server, or the
+    // stream would find nobody there and wait for its next retry.
+    let mut events = None;
     let mut dirty = false;
     let mut last_reload = Instant::now();
     // Drawing builds every row, so it only happens when something changed.
@@ -179,6 +188,7 @@ fn event_loop(
     // Saved as soon as it changes, so it survives the UI being killed.
     let mut sidebar = app.sidebar;
     let mut mouse = MouseCapture::default();
+    let mut turns = Turns::default();
     while !app.quit {
         if app.sidebar != sidebar {
             sidebar = app.sidebar;
@@ -189,6 +199,7 @@ fn event_loop(
             .map_err(|e| Error::Terminal(e.to_string()))?
             .width;
         app.sidebar_fits = width >= ui::SIDEBAR_MIN_WIDTH;
+        app.set_work(worker.pending(), worker.busy(), Instant::now());
         let day = app.today;
         redraw |= app.tick(
             Instant::now(),
@@ -197,7 +208,7 @@ fn event_loop(
         );
         if app.today != day {
             // The overdue counts of the sidebar come from the server for the new day.
-            execute(terminal, client, app, Command::Reload);
+            worker.reload();
             last_reload = Instant::now();
             redraw = true;
         }
@@ -224,9 +235,10 @@ fn event_loop(
         if let Some(expiry) = app.next_expiry(Instant::now()) {
             wait = wait.min(expiry);
         }
+        if worker.pending() {
+            wait = wait.min(BUSY_POLL);
+        }
         let mut batch = None;
-        // One reload for the whole batch: a held key going through the views asks for many.
-        let mut reload = false;
         while !app.quit
             && batch.is_none_or(|start: Instant| start.elapsed() < FRAME_BUDGET)
             && event::poll(wait).map_err(|e| Error::Terminal(e.to_string()))?
@@ -239,33 +251,32 @@ fn event_loop(
                 Event::Mouse(mouse) => app.handle_mouse(mouse.kind),
                 _ => true,
             };
-            if let Event::Paste(text) = &event {
-                app.handle_paste(text);
-            }
-            if let Event::Key(key) = event
-                && key.kind == KeyEventKind::Press
-                && let Some(command) = app.handle_key(key)
-            {
-                if command == Command::Reload {
-                    reload = true;
-                } else {
-                    execute(terminal, client, app, command);
-                    last_reload = Instant::now();
+            match &event {
+                Event::Paste(_) => turns.push(event, worker, app),
+                Event::Key(key) if key.kind == KeyEventKind::Press => {
+                    turns.push(event, worker, app);
                 }
+                _ => continue,
             }
-        }
-        if reload {
-            execute(terminal, client, app, Command::Reload);
-            last_reload = Instant::now();
+            let taken = turns.take(worker, app, |app, id| edit_notes(terminal, app, id));
+            if taken.commands {
+                last_reload = Instant::now();
+            }
         }
 
-        while let Ok(event) = events.try_recv() {
+        if events.is_none() && worker.server_had_its_chance() {
+            events = Some(live::spawn(
+                config.server().to_string(),
+                config.token().map(String::from),
+            ));
+        }
+        while let Some(event) = events.as_ref().and_then(|events| events.try_recv().ok()) {
             redraw = true;
             match event {
                 LiveEvent::Connected => {
                     app.live = Live::Connected;
                     // On every connection: it may be a new server after a deploy.
-                    app.server_version = client.health().ok().map(|health| health.version);
+                    worker.health();
                 }
                 LiveEvent::Disconnected(why) => {
                     app.live = Live::Offline(why);
@@ -280,357 +291,54 @@ fn event_loop(
         }
         if dirty && last_reload.elapsed() >= RELOAD_DEBOUNCE {
             dirty = false;
-            redraw = true;
             last_reload = Instant::now();
-            match load(client, app) {
-                Ok(()) => app.apply_changes(Instant::now()),
-                Err(e) => app.set_status(e.localized(), true),
-            }
+            worker.reload();
+        }
+        redraw |= worker.poll(app);
+        if worker.take_failed() {
+            turns.write_failed(app);
+        }
+        let taken = turns.take(worker, app, |app, id| edit_notes(terminal, app, id));
+        redraw |= taken.events;
+        if taken.commands {
+            last_reload = Instant::now();
         }
     }
-    Ok(())
+    // Keys wait for the writes before them, so none is on its way by now.
+    match turns.parting_failure() {
+        Some(failure) => Err(Error::Terminal(failure.to_string())),
+        None => Ok(()),
+    }
 }
 
-/// Loads projects and tasks: the open ones, those completed since yesterday and, while
-/// the Completed section shows, a page of the older ones for the current view.
+/// Loads projects and tasks right here, as the worker does; see [`Load`].
+#[cfg(test)]
 pub(super) fn load(client: &Client, app: &mut App) -> Result<()> {
-    if app.inbox().is_none() {
-        // Created on first use; asking for it makes it show in the sidebar from the start.
-        client.inbox()?;
-    }
-    let projects = client.projects(Some(app.today))?;
-    let since = app
-        .yesterday()
-        .and_hms_opt(0, 0, 0)
-        .and_then(|t| t.and_local_timezone(Local).earliest())
-        .map(|t| t.to_utc());
-
-    let mut tasks = client.tasks(&TaskFilter {
-        status: StatusFilter::All,
-        completed_since: since,
-        ..Default::default()
-    })?;
-    app.older = TaskCount::default();
-    if let Some(since) = since {
-        let mut older = TaskFilter {
-            status: StatusFilter::Completed,
-            completed_before: Some(since),
-            ..Default::default()
-        };
-        app.older = client.count_tasks(&older)?;
-        if app.done == Done::All {
-            if let View::Project(id) = app.view {
-                older.project_id = Some(id);
-            }
-            older.limit = Some(app.older_limit);
-            tasks.extend(client.tasks(&older)?);
-        }
-    }
-    // Only the header needs them, so a server that can't answer costs just the path.
-    if let Ok(paths) = client.project_paths(&nudo_core::machine_name()) {
-        app.set_paths(paths);
-    }
-    app.set_data(projects, tasks);
+    Load::of(app).run(client)?.apply(app);
     Ok(())
 }
 
-/// Carries out a command, reloads once and selects what it added; failures
-/// end up in the footer.
-fn execute(terminal: &mut DefaultTerminal, client: &Client, app: &mut App, command: Command) {
-    apply(client, app, command, |client, app, id| {
-        edit_notes(terminal, client, app, id)
-    });
-}
-
-/// [`execute`] without the terminal, which only editing notes in `$EDITOR` needs.
+/// Carries out a command right here, as the worker does; failures end up in the footer.
+#[cfg(test)]
 fn apply(
     client: &Client,
     app: &mut App,
-    command: Command,
-    edit_notes: impl FnOnce(&Client, &App, Uuid) -> Result<Option<String>>,
+    command: app::Command,
+    edit_notes: impl FnOnce(&App, Uuid) -> Result<Option<String>>,
 ) {
-    // Whose events are not news: the task this command writes, whatever the route.
-    let mut written = match command {
-        Command::SetDone(id, _)
-        | Command::SetTitle(id, _)
-        | Command::SetDue(id, _)
-        | Command::SetDueDate(id, _)
-        | Command::EditNotes(id)
-        | Command::SetNotes(id, _)
-        | Command::Move(id, _)
-        | Command::Delete(id)
-        | Command::Reorder(id, _) => Some(id),
-        _ => None,
-    };
-    let mut select = None;
-    let mut select_moved = None;
-    let mut added = false;
-    // What `u` will revert, kept only if the command worked.
-    let mut undo = None;
-    let result = match command {
-        Command::Reload => Ok(None),
-        Command::SetDone(id, done) => {
-            let before = app.task(id).map(|t| t.completed_at);
-            let changed = if done {
-                client.complete(id, None)
-            } else {
-                client.uncomplete(id)
-            };
-            changed.map(|t| {
-                undo = before.map(|completed_at| Undo::Done { id, completed_at });
-                Some(undoable(if done {
-                    fl!("tui-task-done", title = t.title)
-                } else {
-                    fl!("tui-task-reopened", title = t.title)
-                }))
-            })
+    let sent = job::begin(app, &command);
+    let outcome = job::prepare(app, command, edit_notes).and_then(|job| job.run(client));
+    if let Some(after) = job::finish(app, sent, outcome) {
+        match load(client, app) {
+            Ok(()) => after.apply(app),
+            Err(e) => app.set_status(e.localized(), true),
         }
-        Command::Add {
-            project,
-            parent,
-            title,
-            due_today,
-            due,
-        } => add(client, app, project, parent, title, due_today, due).map(|task| {
-            written = Some(task.id);
-            select = Some(task.id);
-            added = true;
-            Some(fl!("tui-task-added", id = task.short_id()))
-        }),
-        Command::SetTitle(id, title) => patch(
-            client,
-            id,
-            TaskPatch {
-                title: Some(title),
-                ..Default::default()
-            },
-        )
-        .map(|_| None),
-        Command::SetDue(id, raw) => parse_due(&raw, app)
-            .and_then(|due| set_due(client, app, id, due))
-            .map(|change| {
-                let (entry, message) = change?;
-                undo = Some(entry);
-                Some(message)
-            }),
-        Command::SetDueDate(id, date) => set_due(client, app, id, Some(date)).map(|change| {
-            let (entry, message) = change?;
-            undo = Some(entry);
-            Some(message)
-        }),
-        Command::EditNotes(id) => edit_notes(client, app, id),
-        Command::SetNotes(id, notes) => set_notes(client, app, id, notes),
-        Command::Move(id, project) => {
-            let before = app.task(id).map(|t| t.project_id);
-            patch(
-                client,
-                id,
-                TaskPatch {
-                    project_id: Some(project),
-                    ..Default::default()
-                },
-            )
-            .map(|_| {
-                undo = before
-                    .filter(|before| *before != project)
-                    .map(|project| Undo::Moved { id, project });
-                Some(undoable(fl!(
-                    "tui-task-moved",
-                    project = app.project_name(project)
-                )))
-            })
-        }
-        Command::Delete(id) => client.delete_task(id).map(|_| {
-            undo = Some(Undo::Deleted { id });
-            Some(undoable(fl!("tui-task-deleted")))
-        }),
-        Command::Reorder(id, anchor) => {
-            let request = match anchor {
-                Anchor::After(id) => ReorderRequest::after(id),
-                Anchor::Before(id) => ReorderRequest::before(id),
-            };
-            client.reorder(id, &request).map(|_| {
-                select_moved = Some(id);
-                None
-            })
-        }
-        Command::Undo => match app.undo.pop() {
-            None => Ok(Some(fl!("tui-nothing-to-undo"))),
-            Some(entry) => entry.revert(client).map(|task| {
-                written = Some(task.id);
-                if matches!(entry, Undo::Deleted { .. }) {
-                    select = Some(task.id);
-                }
-                Some(if app.undo.is_empty() {
-                    fl!("tui-undone", what = entry.label())
-                } else {
-                    fl!("tui-undone-more", what = entry.label())
-                })
-            }),
-        },
-        Command::RenameProject(id, name) => client
-            .rename_project(id, &RenameProjectRequest { name })
-            .map(|project| Some(fl!("tui-project-renamed", name = project.name))),
-        Command::AskDeleteProject(id) => ask_delete_project(client, app, id),
-        Command::DeleteProject(id) => delete_project(client, app, id),
-    };
-    // Even when it failed: the request may have gone through. Noted before the reload,
-    // and the events of this write are read after it.
-    if let Some(id) = written {
-        app.note_own_write(id, Instant::now());
-    }
-    match result {
-        Ok(message) => {
-            if let Some(entry) = undo {
-                app.push_undo(entry);
-            }
-            // A plain reload keeps the message set by the key that asked for it.
-            if let Some(message) = message {
-                app.set_status(message, false);
-            }
-            // Before loading: if that fails the task exists, and the text left in the
-            // input would add it twice.
-            if added {
-                app.added();
-            }
-            match load(client, app) {
-                Ok(()) => {
-                    if let Some(id) = select {
-                        app.select_added(id);
-                    }
-                    if let Some(id) = select_moved {
-                        app.select_moved(id);
-                    }
-                }
-                Err(e) => app.set_status(e.localized(), true),
-            }
-        }
-        Err(e) => app.set_status(e.localized(), true),
     }
 }
 
-/// Tells that the change can be taken back.
-fn undoable(message: String) -> String {
-    fl!("tui-undoable", message = message)
-}
-
-/// Asks before deleting a project with tasks, counted on the server because only part of
-/// the completed ones are loaded here. With none there is nothing to lose, so it just goes.
-fn ask_delete_project(client: &Client, app: &mut App, id: Uuid) -> Result<Option<String>> {
-    let count = |status| {
-        let filter = TaskFilter {
-            project_id: Some(id),
-            status,
-            ..Default::default()
-        };
-        client.count_tasks(&filter).map(|count| count.total)
-    };
-    let (open, completed) = (count(StatusFilter::Open)?, count(StatusFilter::Completed)?);
-    if open + completed == 0 {
-        return delete_project(client, app, id);
-    }
-    app.mode = Mode::ConfirmDeleteProject {
-        id,
-        name: app.project_name(id).into_owned(),
-        open,
-        completed,
-    };
-    Ok(None)
-}
-
-fn delete_project(client: &Client, app: &mut App, id: Uuid) -> Result<Option<String>> {
-    client.delete_project(id)?;
-    let message = fl!("tui-project-deleted", name = app.project_name(id));
-    app.leave_project(id);
-    Ok(Some(message))
-}
-
-fn add(
-    client: &Client,
-    app: &App,
-    project: Option<Uuid>,
-    parent: Option<Uuid>,
-    title: String,
-    due_today: bool,
-    due: Option<chrono::NaiveDate>,
-) -> Result<Task> {
-    let project_id = match project.or(app.inbox()) {
-        Some(id) => id,
-        None => client.inbox()?.id,
-    };
-    client.add_task(&NewTask {
-        project_id,
-        parent_id: parent,
-        title,
-        notes_md: String::new(),
-        due_date: due.or(due_today.then_some(app.today)),
-    })
-}
-
-fn patch(client: &Client, id: Uuid, patch: TaskPatch) -> Result<Task> {
-    client.edit_task(&id.to_string(), &patch)
-}
-
-/// Sets or clears a due date. Returns what `u` reverts and the status message, or
-/// `None` when the date was already that one.
-fn set_due(
-    client: &Client,
-    app: &App,
-    id: Uuid,
-    due: Option<chrono::NaiveDate>,
-) -> Result<Option<(Undo, String)>> {
-    let before = app.task(id).map(|t| t.due_date);
-    patch(
-        client,
-        id,
-        TaskPatch {
-            due_date: Some(due),
-            ..Default::default()
-        },
-    )?;
-    Ok(before.filter(|before| *before != due).map(|before| {
-        let message = undoable(match due {
-            Some(date) => fl!("tui-due-set", date = date.to_string()),
-            None => fl!("tui-due-cleared"),
-        });
-        (Undo::Due { id, due: before }, message)
-    }))
-}
-
-/// Empty clears the date.
-fn parse_due(raw: &str, app: &App) -> Result<Option<chrono::NaiveDate>> {
-    if raw.trim().is_empty() {
-        return Ok(None);
-    }
-    Ok(Some(nudo_core::due::parse_due(raw, app.today)?))
-}
-
-/// Saves notes typed in the TUI, as they are.
-fn set_notes(client: &Client, app: &App, id: Uuid, notes: String) -> Result<Option<String>> {
-    let task = app
-        .task(id)
-        .ok_or_else(|| Error::Invalid(fl!("tui-error-task-not-found")))?;
-    if notes == task.notes_md {
-        return Ok(None);
-    }
-    patch(
-        client,
-        id,
-        TaskPatch {
-            notes_md: Some(notes),
-            ..Default::default()
-        },
-    )?;
-    Ok(Some(fl!("tui-notes-saved")))
-}
-
-/// Opens the notes in `$VISUAL`/`$EDITOR` (default `vi`) with the TUI suspended.
-fn edit_notes(
-    terminal: &mut DefaultTerminal,
-    client: &Client,
-    app: &App,
-    id: Uuid,
-) -> Result<Option<String>> {
+/// Opens the notes in `$VISUAL`/`$EDITOR` (default `vi`) with the TUI suspended. Returns
+/// them if they changed.
+fn edit_notes(terminal: &mut DefaultTerminal, app: &App, id: Uuid) -> Result<Option<String>> {
     let task = app
         .task(id)
         .ok_or_else(|| Error::Invalid(fl!("tui-error-task-not-found")))?;
@@ -701,18 +409,7 @@ fn edit_notes(
         }
     }
     let notes = notes?;
-    if notes == task.notes_md {
-        return Ok(None);
-    }
-    patch(
-        client,
-        id,
-        TaskPatch {
-            notes_md: Some(notes),
-            ..Default::default()
-        },
-    )?;
-    Ok(Some(fl!("tui-notes-saved")))
+    Ok((notes != task.notes_md).then_some(notes))
 }
 
 /// Short name for the header: `host:7878`, or `local`. IPv4 and bracketed

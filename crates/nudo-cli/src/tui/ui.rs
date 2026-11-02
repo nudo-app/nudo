@@ -17,8 +17,8 @@ use ratatui::widgets::{
 use unicode_width::UnicodeWidthStr;
 
 use super::app::{
-    App, Done, Focus, HintContext, Input, Live, Mode, Picker, Purpose, Row, SectionKey, Status,
-    Target, View,
+    App, Done, Focus, HintContext, Input, Live, Mode, Picker, Purpose, Row, SectionKey, Start,
+    Status, Target, View,
 };
 use super::dates;
 use super::keymap::{self, Action};
@@ -125,6 +125,17 @@ pub fn draw(frame: &mut Frame, app: &App) {
     }
 }
 
+const SPINNER: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+/// Waits shorter than this show nothing, so that a fast server does not flicker.
+const SPINNER_AFTER: Duration = Duration::from_millis(150);
+const SPINNER_STEP: Duration = Duration::from_millis(100);
+
+/// The frame to draw after waiting this long, if any.
+pub fn spinner_frame(waited: Duration) -> Option<usize> {
+    let steps = waited.checked_sub(SPINNER_AFTER)?.as_millis() / SPINNER_STEP.as_millis();
+    Some(steps as usize % SPINNER.len())
+}
+
 /// A version without its commit. Releases are compared by this: a different commit
 /// alone is normal after a change that only touches the client.
 fn semver(version: &str) -> &str {
@@ -212,6 +223,11 @@ fn header_lines(app: &App, width: u16, version_below_logo: bool) -> Vec<Line<'st
         Span::styled(status, Style::new().fg(color)),
         Span::styled(format!("{} ", app.server_label), DIM),
     ]);
+    if let Some(frame) = app.spinner {
+        right
+            .spans
+            .insert(0, Span::styled(format!("{} ", SPINNER[frame]), DIM));
+    }
     let one_line = left.width() + 1 + right.width() <= width as usize;
     let taken = right.width() + if one_line { left.width() + 1 } else { 1 };
     let version = version_spans(app, version_below_logo)
@@ -508,8 +524,21 @@ fn draw_list(frame: &mut Frame, app: &App, outer: Rect, framed: bool) {
         outer
     };
     let rows = app.rows();
+    if let Start::Failed(why) = &app.start {
+        let mut lines: Vec<Line> = why
+            .lines()
+            .map(|line| Line::styled(line, Style::new().fg(Color::Red)))
+            .collect();
+        lines.push(Line::styled(fl!("tui-start-retry"), DIM));
+        // The margin of the empty list, on every wrapped line too.
+        let inner = area.inner(Margin::new(1, 0));
+        frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
+        return;
+    }
     if rows.is_empty() {
-        let message = if app.filter.is_empty() {
+        let message = if app.start == Start::Loading {
+            fl!("tui-loading")
+        } else if app.filter.is_empty() {
             fl!("tui-empty-list")
         } else {
             fl!("tui-empty-search")
@@ -1143,6 +1172,11 @@ fn footer(app: &App, width: u16, max_rows: usize) -> Footer {
             Some(Status { text, error, .. }) => {
                 let color = if *error { Color::Red } else { Color::Green };
                 status_lines(text, text_width, max_rows, color)
+            }
+            // The keys do nothing yet.
+            None if app.start != Start::Ready => Vec::new(),
+            None if app.slow_write => {
+                status_lines(&fl!("tui-saving"), text_width, max_rows, Color::Yellow)
             }
             None => vec![hints(width, &app.hint_context())],
         }),

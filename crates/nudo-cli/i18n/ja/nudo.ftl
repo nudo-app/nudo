@@ -145,6 +145,9 @@ tui-section-more = ほか { $count } 件
 
 tui-empty-list = ここには何もありません。a でタスクを追加できます。
 tui-empty-search = 検索に一致するタスクはありません。
+tui-loading = 読み込み中…
+tui-start-retry = r で再試行、q で終了します。
+tui-saving = 保存中… 変更を行うキーは完了を待ちます。
 
 tui-header-done = 完了：{ $what }
 tui-done-recent = 今日と昨日
@@ -261,6 +264,8 @@ tui-error-completed-no-order = 完了したタスクに手動の並び順はあ�
 tui-error-order-in-project = 並び順はプロジェクト内で設定します。先にプロジェクトを開いてください
 tui-error-order-by-due = 「期限切れ」と「今後」は期限順に並びます
 tui-error-task-not-found = タスクが見つかりません
+tui-error-add-failed = 「{ $title }」を追加できませんでした: { $error }
+tui-error-worker = バックグラウンド処理が停止しました。nudo を再起動してください
 tui-error-terminal = ターミナル画面を起動できません：{ $error }
 tui-error-editor-exited = { $program } がステータス { $status } で終了しました。メモは保存されていません
 tui-error-editor-run = { $program } を実行できません：{ $error }

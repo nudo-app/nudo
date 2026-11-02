@@ -1,0 +1,958 @@
+use std::sync::mpsc::{Receiver, Sender};
+use std::time::{Duration, Instant};
+
+use super::*;
+use crate::client::Client;
+use crate::client::tests::nudod;
+use crate::error::Error;
+use crate::tui::app::Start;
+use crate::tui::job::{self, Load, Loaded};
+use crate::tui::live::{ChangeKind, TaskChange};
+use crate::tui::worker::{Request, Response, Turns, Worker};
+use nudo_core::model::NewTask;
+use ratatui::crossterm::event::Event;
+
+fn loaded(app: &App) -> Response {
+    Response::Loaded(Box::new(Ok(Loaded::of(
+        app.projects.clone(),
+        app.tasks.clone(),
+    ))))
+}
+
+fn sent(requests: &Receiver<Request>) -> Vec<Load> {
+    requests
+        .try_iter()
+        .map(|request| match request {
+            Request::Load(load) => load,
+            _ => panic!("not a reload"),
+        })
+        .collect()
+}
+
+fn started(worker: &mut Worker, requests: &Receiver<Request>, app: &mut App) -> usize {
+    worker.poll(app);
+    sent(requests).len()
+}
+
+fn answer(worker: &mut Worker, responses: &Sender<Response>, app: &mut App) {
+    responses.send(loaded(app)).unwrap();
+    assert!(worker.poll(app), "the answer counts as news");
+}
+
+fn change() -> TaskChange {
+    TaskChange {
+        id: Uuid::now_v7(),
+        project_id: Uuid::now_v7(),
+        kind: ChangeKind::Updated,
+    }
+}
+
+#[test]
+fn reloads_asked_during_a_load_end_up_in_one_more() {
+    let mut f = fixture();
+    let (mut worker, requests, responses) = Worker::channels();
+
+    worker.reload();
+    worker.reload();
+    assert_eq!(started(&mut worker, &requests, &mut f.app), 1);
+    for _ in 0..3 {
+        worker.reload();
+        assert_eq!(started(&mut worker, &requests, &mut f.app), 0);
+    }
+    answer(&mut worker, &responses, &mut f.app);
+    assert_eq!(started(&mut worker, &requests, &mut f.app), 1);
+    assert!(worker.pending());
+    answer(&mut worker, &responses, &mut f.app);
+    assert_eq!(started(&mut worker, &requests, &mut f.app), 0);
+    assert!(!worker.pending());
+}
+
+#[test]
+fn a_load_for_another_page_is_dropped_and_asked_for_again() {
+    let mut f = fixture();
+    let (mut worker, requests, responses) = Worker::channels();
+    f.app.done = Done::All;
+    let before = f.app.tasks.clone();
+
+    worker.reload();
+    worker.poll(&mut f.app);
+    assert_eq!(sent(&requests).len(), 1);
+
+    f.app.older_limit += 100;
+    responses
+        .send(Response::Loaded(Box::new(Ok(Loaded::of(
+            Vec::new(),
+            Vec::new(),
+        )))))
+        .unwrap();
+    worker.poll(&mut f.app);
+    assert_eq!(f.app.tasks, before, "the answer was not applied");
+    assert_eq!(sent(&requests).len(), 1, "with the page of now");
+}
+
+#[test]
+fn another_view_does_not_invalidate_a_load_that_is_the_same_for_all_views() {
+    let mut f = fixture();
+    let (mut worker, requests, responses) = Worker::channels();
+    worker.reload();
+    worker.poll(&mut f.app);
+    assert_eq!(sent(&requests).len(), 1);
+
+    f.app.view = View::All;
+    answer(&mut worker, &responses, &mut f.app);
+    assert_eq!(sent(&requests).len(), 0);
+    assert!(!worker.pending());
+}
+
+#[test]
+fn changes_announced_during_a_load_wait_for_the_next_one() {
+    let mut f = fixture();
+    let (mut worker, requests, responses) = Worker::channels();
+    let id = f.app.tasks[0].id;
+    f.app.queue_change(TaskChange { id, ..change() });
+    worker.reload();
+    worker.poll(&mut f.app);
+
+    let late = f.app.tasks[1].id;
+    f.app.queue_change(TaskChange {
+        id: late,
+        ..change()
+    });
+    answer(&mut worker, &responses, &mut f.app);
+    assert!(f.app.is_highlighted(id));
+    assert!(!f.app.is_highlighted(late));
+
+    worker.reload();
+    worker.poll(&mut f.app);
+    assert_eq!(sent(&requests).len(), 2);
+    answer(&mut worker, &responses, &mut f.app);
+    assert!(f.app.is_highlighted(late));
+}
+
+#[test]
+fn a_failed_load_keeps_the_data_and_the_changes_and_shows_the_error() {
+    let mut f = fixture();
+    let (mut worker, _requests, responses) = Worker::channels();
+    let id = f.app.tasks[0].id;
+    f.app.queue_change(TaskChange { id, ..change() });
+    let before = f.app.tasks.clone();
+
+    worker.reload();
+    worker.poll(&mut f.app);
+    responses
+        .send(Response::Loaded(Box::new(Err(Error::Invalid("no".into())))))
+        .unwrap();
+    worker.poll(&mut f.app);
+
+    assert_eq!(f.app.tasks, before);
+    assert!(f.app.status.as_ref().is_some_and(|s| s.error));
+    assert_eq!(f.app.pending_changes(), 1);
+}
+
+#[test]
+fn the_version_of_a_connection_that_is_gone_is_ignored() {
+    let mut f = fixture();
+    let (mut worker, _requests, responses) = Worker::channels();
+    f.app.live = Live::Offline(Offline::Dropped);
+    responses
+        .send(Response::Health(Some("1.2.3".into())))
+        .unwrap();
+    worker.poll(&mut f.app);
+    assert_eq!(f.app.server_version, None);
+}
+
+#[test]
+fn a_page_is_asked_for_once_until_it_arrives() {
+    let mut f = fixture();
+    f.app.older.total = 450;
+    f.app.older.by_project.insert(f.nudo, 440);
+    f.app.handle_key(key(KeyCode::Char('c')));
+    assert_eq!(f.app.handle_key(key(KeyCode::Down)), Some(Command::Reload));
+    assert_eq!(f.app.older_limit, 200);
+    assert_eq!(f.app.handle_key(key(KeyCode::Up)), None);
+    assert_eq!(f.app.handle_key(key(KeyCode::Down)), None);
+    assert_eq!(f.app.older_limit, 200, "the page is on its way");
+
+    Loaded::of(f.app.projects.clone(), f.app.tasks.clone()).apply(&mut f.app);
+    f.app.older.total = 450;
+    f.app.older.by_project.insert(f.nudo, 440);
+    assert_eq!(f.app.handle_key(key(KeyCode::Down)), Some(Command::Reload));
+    assert_eq!(f.app.older_limit, 300);
+}
+
+#[test]
+fn a_page_that_failed_is_asked_for_on_the_next_move() {
+    let mut f = fixture();
+    let (mut worker, _requests, responses) = Worker::channels();
+    f.app.older.total = 450;
+    f.app.older.by_project.insert(f.nudo, 440);
+    f.app.handle_key(key(KeyCode::Char('c')));
+    assert_eq!(f.app.handle_key(key(KeyCode::Down)), Some(Command::Reload));
+
+    worker.reload();
+    worker.poll(&mut f.app);
+    responses
+        .send(Response::Loaded(Box::new(Err(Error::Invalid("no".into())))))
+        .unwrap();
+    worker.poll(&mut f.app);
+    assert_eq!(f.app.handle_key(key(KeyCode::Down)), Some(Command::Reload));
+}
+
+#[test]
+fn a_real_worker_loads_and_reads_the_version() {
+    let client = nudod();
+    let project = client.inbox().unwrap();
+    client
+        .add_task(&nudo_core::model::NewTask {
+            project_id: project.id,
+            parent_id: None,
+            title: "from the worker".into(),
+            notes_md: String::new(),
+            due_date: None,
+        })
+        .unwrap();
+
+    let mut app = App::new(None, day(TODAY), "test".into());
+    app.live = Live::Connected;
+    let mut worker = Worker::spawn(client);
+    worker.health();
+    worker.reload();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while (worker.pending() || app.server_version.is_none()) && Instant::now() < deadline {
+        worker.poll(&mut app);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(app.tasks.iter().any(|t| t.title == "from the worker"));
+    assert!(app.server_version.is_some());
+}
+
+/// A TUI over a real server and worker, without a terminal. Keys are only let through as
+/// the event loop would, and nothing arrives until [`Session::pump`].
+struct Session {
+    client: Client,
+    app: App,
+    worker: Worker,
+    turns: Turns,
+}
+
+fn session(titles: &[&str]) -> Session {
+    let client = nudod();
+    let project = client.inbox().unwrap();
+    for title in titles {
+        client
+            .add_task(&NewTask {
+                project_id: project.id,
+                parent_id: None,
+                title: (*title).into(),
+                notes_md: String::new(),
+                due_date: Some(day(TODAY)),
+            })
+            .unwrap();
+    }
+    let mut app = App::new(Some(project.id), day(TODAY), "test".into());
+    crate::tui::load(&client, &mut app).unwrap();
+    let worker = Worker::spawn(client.clone());
+    Session {
+        client,
+        app,
+        worker,
+        turns: Turns::default(),
+    }
+}
+
+impl Session {
+    fn press(&mut self, code: KeyCode) {
+        let event = Event::Key(key(code));
+        self.turns.push(event, &self.worker, &self.app);
+        self.take();
+    }
+
+    fn take(&mut self) {
+        self.turns
+            .take(&mut self.worker, &mut self.app, |_, _| panic!("no editor"));
+    }
+
+    fn send(&mut self, command: Command) {
+        let sent = job::begin(&mut self.app, &command);
+        let job = job::prepare(&mut self.app, command, |_, _| Ok(None)).unwrap();
+        self.worker.write(job, sent, &mut self.app);
+    }
+
+    /// Runs the event loop until nothing is left to do.
+    fn pump(&mut self) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while self.worker.pending() || self.turns.waiting() > 0 {
+            assert!(Instant::now() < deadline, "stuck");
+            self.worker.poll(&mut self.app);
+            if self.worker.take_failed() {
+                self.turns.write_failed(&self.app);
+            }
+            self.take();
+            if self.app.quit {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    fn server_tasks(&self) -> Vec<Task> {
+        self.client
+            .tasks(&nudo_core::model::TaskFilter {
+                status: nudo_core::model::StatusFilter::All,
+                ..Default::default()
+            })
+            .unwrap()
+    }
+}
+
+/// A second project, with a task.
+fn other_project(s: &Session) -> Uuid {
+    let project = s
+        .client
+        .resolve(&nudo_core::api::ResolveRequest {
+            identity: nudo_core::project::ProjectIdentity {
+                key: "/tmp/p".into(),
+                name: "p".into(),
+                kind: nudo_core::model::ProjectKind::Git,
+                root: "/tmp/p".into(),
+            },
+            machine: "m".into(),
+            create: true,
+        })
+        .unwrap();
+    s.client
+        .add_task(&NewTask {
+            project_id: project.id,
+            parent_id: None,
+            title: "t".into(),
+            notes_md: String::new(),
+            due_date: None,
+        })
+        .unwrap();
+    project.id
+}
+
+#[test]
+fn a_key_reads_what_the_write_before_it_left() {
+    let mut s = session(&["task"]);
+    s.press(KeyCode::Char('+'));
+    s.press(KeyCode::Char('+'));
+    assert_eq!(s.turns.waiting(), 1, "the second one waits");
+    s.pump();
+    assert_eq!(s.server_tasks()[0].due_date, Some(day("2026-10-21")));
+}
+
+#[test]
+fn reordering_twice_moves_two_places() {
+    let mut s = session(&["a", "b", "c"]);
+    s.press(KeyCode::Char('J'));
+    s.press(KeyCode::Char('J'));
+    s.pump();
+    assert_eq!(titles(&s.app), ["b", "c", "a"]);
+}
+
+#[test]
+fn the_done_key_twice_comes_back() {
+    let mut s = session(&["task"]);
+    s.press(KeyCode::Char(' '));
+    s.press(KeyCode::Char(' '));
+    s.pump();
+    assert_eq!(s.server_tasks()[0].completed_at, None);
+}
+
+#[test]
+fn undo_reverts_the_write_on_its_way() {
+    let mut s = session(&["task"]);
+    s.press(KeyCode::Char('+'));
+    s.pump();
+    s.press(KeyCode::Char('+'));
+    s.press(KeyCode::Char('u'));
+    s.pump();
+    assert_eq!(s.server_tasks()[0].due_date, Some(day("2026-10-20")));
+    assert_eq!(s.app.undo.len(), 1);
+}
+
+#[test]
+fn keys_behind_a_held_key_keep_their_order() {
+    let mut s = session(&["a", "b"]);
+    s.press(KeyCode::Char('+'));
+    s.press(KeyCode::Char('+'));
+    let selected = s.app.selected_task().map(|t| t.id);
+    s.press(KeyCode::Down);
+    assert_eq!(s.turns.waiting(), 2);
+    assert_eq!(s.app.selected_task().map(|t| t.id), selected);
+    s.pump();
+    let tasks = s.server_tasks();
+    assert_eq!(
+        tasks
+            .iter()
+            .filter(|t| t.due_date == Some(day("2026-10-21")))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn moving_and_typing_do_not_wait() {
+    let mut s = session(&["a", "b"]);
+    s.press(KeyCode::Char('+'));
+    let selected = s.app.selected_task().map(|t| t.id);
+    s.press(KeyCode::Down);
+    assert_ne!(s.app.selected_task().map(|t| t.id), selected);
+    s.pump();
+
+    s.press(KeyCode::Char('a'));
+    s.press(KeyCode::Char('x'));
+    s.press(KeyCode::Enter);
+    s.press(KeyCode::Char('y'));
+    assert_eq!(s.turns.waiting(), 0);
+    assert_eq!(input_text(&s.app), "y");
+    s.pump();
+}
+
+#[test]
+fn adding_waits_for_a_move_that_changes_its_project() {
+    let mut s = session(&["task"]);
+    let inbox = s.app.inbox().unwrap();
+    let other = other_project(&s);
+    crate::tui::load(&s.client, &mut s.app).unwrap();
+    let id = s.app.selected_task().unwrap().id;
+    s.app.view = View::All;
+
+    s.send(Command::Move(id, other));
+    s.press(KeyCode::Char('a'));
+    assert_eq!(s.turns.waiting(), 1, "it reads the project of the task");
+    s.pump();
+    assert_eq!(s.app.task(id).map(|t| t.project_id), Some(other));
+    assert_ne!(other, inbox);
+    assert!(matches!(s.app.mode, Mode::Input(_)));
+}
+
+#[test]
+fn quitting_waits_for_the_write() {
+    let mut s = session(&["task"]);
+    s.press(KeyCode::Char(' '));
+    s.press(KeyCode::Char('q'));
+    assert!(!s.app.quit, "the write is on its way");
+    s.pump();
+    assert!(s.app.quit);
+    assert!(s.server_tasks()[0].completed_at.is_some());
+    assert_eq!(s.turns.parting_failure(), None);
+}
+
+#[test]
+fn quitting_waits_for_every_key_before_it() {
+    let mut s = session(&["task"]);
+    s.press(KeyCode::Char('+'));
+    s.press(KeyCode::Char('+'));
+    s.press(KeyCode::Char('+'));
+    s.press(KeyCode::Char('q'));
+    s.pump();
+    assert!(s.app.quit);
+    assert_eq!(s.server_tasks()[0].due_date, Some(day("2026-10-22")));
+}
+
+#[test]
+fn quitting_after_a_write_does_not_wait_for_its_reload() {
+    let (mut worker, _requests, responses) = Worker::channels();
+    let mut f = fixture();
+    let mut turns = Turns::default();
+    let id = f.app.tasks[0].id;
+    let command = Command::Reorder(id, nudo_core::api::Anchor::After(id));
+    let sent = job::begin(&mut f.app, &command);
+    let prepared = job::prepare(&mut f.app, command, |_, _| Ok(None)).unwrap();
+    worker.write(prepared, sent, &mut f.app);
+    responses
+        .send(Response::Done(Box::new(job::tests_outcome())))
+        .unwrap();
+    worker.poll(&mut f.app);
+    assert!(worker.busy() && !worker.writing());
+
+    turns.push(Event::Key(key(KeyCode::Char('q'))), &worker, &f.app);
+    turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    assert!(f.app.quit);
+}
+
+/// A task, and a fake worker whose first write is on its way.
+fn write_on_its_way() -> (Fixture, Worker, Turns, Sender<Response>, Receiver<Request>) {
+    let f = fixture();
+    let (worker, requests, responses) = Worker::channels();
+    (f, worker, Turns::default(), responses, requests)
+}
+
+fn failed() -> Response {
+    Response::Done(Box::new(Err(Error::Invalid("no".into()))))
+}
+
+#[test]
+fn a_write_that_fails_with_nobody_looking_is_told_on_the_way_out() {
+    let (mut f, mut worker, mut turns, responses, _requests) = write_on_its_way();
+    let press = |turns: &mut Turns, worker: &mut Worker, app: &mut App, code| {
+        turns.push(Event::Key(key(code)), worker, app);
+        turns.take(worker, app, |_, _| panic!("no editor"));
+    };
+    press(&mut turns, &mut worker, &mut f.app, KeyCode::Char(' '));
+    assert!(worker.writing());
+    press(&mut turns, &mut worker, &mut f.app, KeyCode::Char('q'));
+    assert!(!f.app.quit);
+
+    responses.send(failed()).unwrap();
+    worker.poll(&mut f.app);
+    assert!(worker.take_failed());
+    turns.write_failed(&f.app);
+    turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    assert!(f.app.quit);
+    assert_eq!(turns.parting_failure(), Some("no"));
+}
+
+#[test]
+fn a_failed_write_drops_the_keys_behind_it_and_a_quit_that_may_be_text() {
+    let (mut f, mut worker, mut turns, responses, requests) = write_on_its_way();
+    for code in [
+        KeyCode::Char(' '),
+        KeyCode::Char('+'),
+        KeyCode::Char('a'),
+        KeyCode::Char('q'),
+    ] {
+        turns.push(Event::Key(key(code)), &worker, &f.app);
+        turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    }
+    assert_eq!(turns.waiting(), 3);
+    responses.send(failed()).unwrap();
+    worker.poll(&mut f.app);
+    assert!(worker.take_failed());
+    turns.write_failed(&f.app);
+    turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    assert_eq!(turns.waiting(), 0);
+    assert!(!f.app.quit, "behind `a` it was going to be text");
+    let writes = requests
+        .try_iter()
+        .filter(|r| matches!(r, Request::Job(_)))
+        .count();
+    assert_eq!(writes, 1, "the postponing never went");
+}
+
+#[test]
+fn ctrl_c_survives_a_failed_write_wherever_it_is() {
+    let (mut f, mut worker, mut turns, responses, _requests) = write_on_its_way();
+    for event in [key(KeyCode::Char(' ')), key(KeyCode::Char('+')), ctrl('c')] {
+        turns.push(Event::Key(event), &worker, &f.app);
+        turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    }
+    responses.send(failed()).unwrap();
+    worker.poll(&mut f.app);
+    worker.take_failed();
+    turns.write_failed(&f.app);
+    turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    assert!(f.app.quit);
+    assert_eq!(turns.parting_failure(), Some("no"));
+}
+
+/// A write that has worked and whose reload is on its way, with `+` waiting behind it.
+fn reload_on_its_way() -> (Fixture, Worker, Turns, Sender<Response>, Receiver<Request>) {
+    let (mut f, mut worker, mut turns, responses, requests) = write_on_its_way();
+    for code in [KeyCode::Char(' '), KeyCode::Char('+')] {
+        turns.push(Event::Key(key(code)), &worker, &f.app);
+        turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    }
+    responses
+        .send(Response::Done(Box::new(job::tests_outcome())))
+        .unwrap();
+    worker.poll(&mut f.app);
+    assert!(!worker.writing() && worker.busy());
+    assert_eq!(turns.waiting(), 1);
+    (f, worker, turns, responses, requests)
+}
+
+#[test]
+fn a_failed_reload_after_a_write_drops_the_keys_behind_it() {
+    let (mut f, mut worker, mut turns, responses, requests) = reload_on_its_way();
+    responses
+        .send(Response::Loaded(Box::new(Err(Error::Invalid("no".into())))))
+        .unwrap();
+    worker.poll(&mut f.app);
+    assert!(worker.take_failed());
+    turns.write_failed(&f.app);
+    turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    assert_eq!(turns.waiting(), 0);
+    let writes = requests
+        .try_iter()
+        .filter(|r| matches!(r, Request::Job(_)))
+        .count();
+    assert_eq!(writes, 1, "the postponing would count from the old date");
+}
+
+#[test]
+fn a_failed_plain_reload_holds_nothing_back() {
+    let (mut f, mut worker, _turns, responses, _requests) = write_on_its_way();
+    worker.reload();
+    worker.poll(&mut f.app);
+    responses
+        .send(Response::Loaded(Box::new(Err(Error::Invalid("no".into())))))
+        .unwrap();
+    worker.poll(&mut f.app);
+    assert!(!worker.take_failed());
+}
+
+#[test]
+fn the_worker_thread_dying_during_a_reload_after_a_write_drops_the_keys_behind_it() {
+    let (mut f, mut worker, mut turns, responses, requests) = reload_on_its_way();
+    drop((requests, responses));
+    worker.poll(&mut f.app);
+    assert!(worker.take_failed());
+    turns.write_failed(&f.app);
+    assert_eq!(turns.waiting(), 0);
+}
+
+#[test]
+fn the_worker_thread_dying_during_a_reload_says_so() {
+    let (mut f, mut worker, _turns, responses, requests) = write_on_its_way();
+    worker.reload();
+    worker.poll(&mut f.app);
+    drop((requests, responses));
+    worker.poll(&mut f.app);
+    assert!(f.app.status.as_ref().is_some_and(|s| s.error));
+}
+
+#[test]
+fn leaving_the_search_does_not_wait_for_a_write() {
+    let mut s = session(&["a", "b"]);
+    s.press(KeyCode::Char('+'));
+    s.press(KeyCode::Char('/'));
+    s.press(KeyCode::Enter);
+    s.press(KeyCode::Down);
+    assert_eq!(s.turns.waiting(), 0);
+    s.pump();
+}
+
+#[test]
+fn a_write_that_cannot_be_sent_drops_the_keys_behind_it() {
+    let (mut f, mut worker, mut turns, _responses, requests) = write_on_its_way();
+    drop(requests);
+    for code in [KeyCode::Char(' '), KeyCode::Char('+'), KeyCode::Char('a')] {
+        turns.push(Event::Key(key(code)), &worker, &f.app);
+    }
+    turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    assert_eq!(turns.waiting(), 0);
+    assert_eq!(f.app.mode, Mode::Normal, "`a` never went through");
+}
+
+#[test]
+fn a_failure_already_on_screen_is_not_told_again_on_the_way_out() {
+    let (mut f, mut worker, mut turns, responses, _requests) = write_on_its_way();
+    turns.push(Event::Key(key(KeyCode::Char(' '))), &worker, &f.app);
+    turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    responses.send(failed()).unwrap();
+    worker.poll(&mut f.app);
+    assert!(worker.take_failed());
+
+    turns.push(Event::Key(key(KeyCode::Char('q'))), &worker, &f.app);
+    turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    assert!(f.app.quit);
+    assert_eq!(turns.parting_failure(), None);
+}
+
+fn add_input(f: &mut Fixture, turns: &mut Turns, worker: &mut Worker, text: &str) {
+    for code in std::iter::once(KeyCode::Char('a'))
+        .chain(text.chars().map(KeyCode::Char))
+        .chain([KeyCode::Enter])
+    {
+        turns.push(Event::Key(key(code)), worker, &f.app);
+        turns.take(worker, &mut f.app, |_, _| panic!("no editor"));
+    }
+}
+
+fn input_text(app: &App) -> &str {
+    match &app.mode {
+        Mode::Input(input) => &input.text,
+        other => panic!("unexpected {other:?}"),
+    }
+}
+
+#[test]
+fn a_failed_add_brings_the_text_back_and_sends_it_once() {
+    let (mut f, mut worker, mut turns, responses, requests) = write_on_its_way();
+    add_input(&mut f, &mut turns, &mut worker, "lost?");
+    assert_eq!(input_text(&f.app), "", "ready for the next one");
+    responses.send(failed()).unwrap();
+    worker.poll(&mut f.app);
+    assert_eq!(input_text(&f.app), "lost?");
+    assert_eq!(requests.try_iter().count(), 1);
+    assert!(f.app.status.as_ref().is_some_and(|s| s.error));
+}
+
+#[test]
+fn a_failed_add_respects_what_was_typed_since() {
+    let (mut f, mut worker, mut turns, responses, _requests) = write_on_its_way();
+    add_input(&mut f, &mut turns, &mut worker, "lost?");
+    turns.push(Event::Key(key(KeyCode::Char('n'))), &worker, &f.app);
+    turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    responses.send(failed()).unwrap();
+    worker.poll(&mut f.app);
+    assert_eq!(input_text(&f.app), "n");
+}
+
+#[test]
+fn a_failed_add_names_the_task_if_the_text_cannot_come_back() {
+    let (mut f, mut worker, mut turns, responses, _requests) = write_on_its_way();
+    add_input(&mut f, &mut turns, &mut worker, "lost?");
+    turns.push(Event::Key(key(KeyCode::Esc)), &worker, &f.app);
+    turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    assert_eq!(f.app.mode, Mode::Normal);
+    responses.send(failed()).unwrap();
+    worker.poll(&mut f.app);
+    let status = f.app.status.as_ref().unwrap();
+    assert!(
+        status.error && status.text.contains("lost?"),
+        "{}",
+        status.text
+    );
+}
+
+#[test]
+fn a_failed_add_names_the_task_on_the_way_out() {
+    let (mut f, mut worker, mut turns, responses, _requests) = write_on_its_way();
+    add_input(&mut f, &mut turns, &mut worker, "lost?");
+    for code in [KeyCode::Esc, KeyCode::Char('q')] {
+        turns.push(Event::Key(key(code)), &worker, &f.app);
+        turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    }
+    assert!(!f.app.quit);
+    responses.send(failed()).unwrap();
+    worker.poll(&mut f.app);
+    assert!(worker.take_failed());
+    turns.write_failed(&f.app);
+    turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    assert!(f.app.quit);
+    assert!(
+        turns
+            .parting_failure()
+            .is_some_and(|why| why.contains("lost?"))
+    );
+}
+
+#[test]
+fn a_failed_add_names_the_task_on_the_way_out_of_the_input() {
+    let (mut f, mut worker, mut turns, responses, _requests) = write_on_its_way();
+    add_input(&mut f, &mut turns, &mut worker, "lost?");
+    turns.push(Event::Key(ctrl('c')), &worker, &f.app);
+    turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    responses.send(failed()).unwrap();
+    worker.poll(&mut f.app);
+    assert!(worker.take_failed());
+    turns.write_failed(&f.app);
+    turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    assert!(f.app.quit);
+    assert!(
+        turns
+            .parting_failure()
+            .is_some_and(|why| why.contains("lost?"))
+    );
+}
+
+#[test]
+fn a_task_just_added_is_selected_unless_the_user_moved_on() {
+    let mut s = session(&["a", "b"]);
+    for code in [KeyCode::Char('a'), KeyCode::Char('n'), KeyCode::Enter] {
+        s.press(code);
+    }
+    s.pump();
+    assert_eq!(s.app.selected_task().map(|t| t.title.as_str()), Some("n"));
+
+    for code in [
+        KeyCode::Char('m'),
+        KeyCode::Enter,
+        KeyCode::Esc,
+        KeyCode::Up,
+    ] {
+        s.press(code);
+    }
+    assert!(s.worker.writing(), "the task is on its way");
+    let selected = s.app.selected_task().map(|t| t.id);
+    s.pump();
+    assert!(s.app.tasks.iter().any(|t| t.title == "m"));
+    assert_eq!(s.app.selected_task().map(|t| t.id), selected);
+}
+
+#[test]
+fn a_task_just_moved_is_selected_unless_the_user_moved_on() {
+    let mut s = session(&["a", "b", "c"]);
+    s.press(KeyCode::Char('J'));
+    s.pump();
+    assert_eq!(s.app.selected_task().map(|t| t.title.as_str()), Some("a"));
+
+    s.press(KeyCode::Char('J'));
+    s.press(KeyCode::Up);
+    let selected = s.app.selected_task().map(|t| t.title.clone());
+    assert_ne!(selected.as_deref(), Some("a"));
+    s.pump();
+    assert_eq!(titles(&s.app), ["b", "c", "a"]);
+    assert_eq!(s.app.selected_task().map(|t| t.title.clone()), selected);
+}
+
+#[test]
+fn the_delete_dialog_opens_only_if_the_user_stayed() {
+    let mut s = session(&[]);
+    let project = other_project(&s);
+    crate::tui::load(&s.client, &mut s.app).unwrap();
+    s.app.view = View::Project(project);
+
+    s.send(Command::AskDeleteProject(project));
+    s.pump();
+    assert!(matches!(s.app.mode, Mode::ConfirmDeleteProject { .. }));
+
+    s.app.mode = Mode::Normal;
+    s.send(Command::AskDeleteProject(project));
+    s.app.view = View::All;
+    s.pump();
+    assert_eq!(s.app.mode, Mode::Normal);
+}
+
+#[test]
+fn an_event_ahead_of_the_response_is_not_taken_for_a_change_elsewhere() {
+    let mut s = session(&["a"]);
+    for code in [KeyCode::Char('a'), KeyCode::Char('n'), KeyCode::Enter] {
+        s.press(code);
+    }
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let added = loop {
+        if let Some(task) = s.server_tasks().into_iter().find(|t| t.title == "n") {
+            break task;
+        }
+        assert!(Instant::now() < deadline, "stuck");
+    };
+    s.app.queue_change(TaskChange {
+        id: added.id,
+        project_id: added.project_id,
+        kind: ChangeKind::Created,
+    });
+    s.pump();
+    assert!(s.app.tasks.iter().any(|t| t.id == added.id));
+    assert!(!s.app.is_highlighted(added.id));
+}
+
+#[test]
+fn the_worker_thread_dying_leaves_nothing_pending() {
+    let mut f = fixture();
+    let (mut worker, requests, responses) = Worker::channels();
+    let mut turns = Turns::default();
+    turns.push(Event::Key(key(KeyCode::Char(' '))), &worker, &f.app);
+    turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    assert!(worker.pending());
+    drop((requests, responses));
+    worker.poll(&mut f.app);
+    assert!(!worker.pending());
+    assert!(f.app.status.as_ref().is_some_and(|s| s.error));
+}
+
+fn starting() -> (Fixture, Worker, Receiver<Request>, Sender<Response>) {
+    let mut f = fixture();
+    f.app.start = Start::Loading;
+    let (mut worker, requests, responses) = Worker::channels();
+    worker.start(std::sync::Arc::new(|_| Ok(None)));
+    worker.poll(&mut f.app);
+    (f, worker, requests, responses)
+}
+
+#[test]
+fn the_first_load_comes_after_the_home_is_found() {
+    let (mut f, mut worker, requests, responses) = starting();
+    assert!(matches!(requests.try_recv(), Ok(Request::FindHome(_))));
+    let other = f.other;
+    responses.send(Response::Home(Ok(Some(other)))).unwrap();
+    assert!(!worker.server_had_its_chance());
+    worker.poll(&mut f.app);
+    assert!(worker.server_had_its_chance());
+    assert_ne!(f.app.view, View::Project(other), "no data to name it yet");
+    assert_eq!(sent(&requests).len(), 1);
+    assert_eq!(f.app.start, Start::Loading);
+    answer(&mut worker, &responses, &mut f.app);
+    assert_eq!(f.app.start, Start::Ready);
+    assert_eq!(f.app.view, View::Project(other));
+}
+
+#[test]
+fn the_all_view_is_kept_when_the_home_is_found() {
+    let (mut f, mut worker, _requests, responses) = starting();
+    f.app.view = View::All;
+    let other = f.other;
+    responses.send(Response::Home(Ok(Some(other)))).unwrap();
+    worker.poll(&mut f.app);
+    answer(&mut worker, &responses, &mut f.app);
+    assert_eq!(f.app.view, View::All);
+    assert_eq!(f.app.home_project, Some(other));
+}
+
+#[test]
+fn a_failed_start_says_why_and_a_retry_starts_over() {
+    let (mut f, mut worker, requests, responses) = starting();
+    responses
+        .send(Response::Home(Err("no server".into())))
+        .unwrap();
+    worker.poll(&mut f.app);
+    assert_eq!(f.app.start, Start::Failed("no server".into()));
+    assert!(!worker.pending());
+    assert_eq!(requests.try_iter().count(), 1);
+
+    let mut turns = Turns::default();
+    turns.push(Event::Key(key(KeyCode::Char('r'))), &worker, &f.app);
+    turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    worker.poll(&mut f.app);
+    assert_eq!(f.app.start, Start::Loading);
+    assert!(matches!(requests.try_recv(), Ok(Request::FindHome(_))));
+}
+
+#[test]
+fn a_reload_asked_during_a_failed_start_does_not_try_again() {
+    let (mut f, mut worker, requests, responses) = starting();
+    worker.reload();
+    responses
+        .send(Response::Home(Err("no server".into())))
+        .unwrap();
+    worker.poll(&mut f.app);
+    assert_eq!(f.app.start, Start::Failed("no server".into()));
+    assert!(!worker.pending());
+    assert_eq!(requests.try_iter().count(), 1, "only the first search");
+}
+
+#[test]
+fn a_reload_asked_during_a_failed_first_load_does_not_try_again() {
+    let (mut f, mut worker, _requests, responses) = starting();
+    responses.send(Response::Home(Ok(None))).unwrap();
+    worker.poll(&mut f.app);
+    worker.reload();
+    responses
+        .send(Response::Loaded(Box::new(Err(Error::Invalid("no".into())))))
+        .unwrap();
+    worker.poll(&mut f.app);
+    assert_eq!(f.app.start, Start::Failed("no".into()));
+    assert!(!worker.pending());
+}
+
+#[test]
+fn a_failed_first_load_says_why_inside_the_tui() {
+    let (mut f, mut worker, _requests, responses) = starting();
+    responses.send(Response::Home(Ok(None))).unwrap();
+    worker.poll(&mut f.app);
+    responses
+        .send(Response::Loaded(Box::new(Err(Error::Invalid("no".into())))))
+        .unwrap();
+    worker.poll(&mut f.app);
+    assert_eq!(f.app.start, Start::Failed("no".into()));
+    assert!(f.app.status.is_none());
+}
+
+#[test]
+fn only_quitting_and_retrying_work_before_the_first_data() {
+    let (mut f, mut worker, requests, _responses) = starting();
+    assert_eq!(requests.try_iter().count(), 1);
+    let mut turns = Turns::default();
+    for code in [KeyCode::Char(' '), KeyCode::Char('a'), KeyCode::Down] {
+        turns.push(Event::Key(key(code)), &worker, &f.app);
+    }
+    turns.push(Event::Paste("text".into()), &worker, &f.app);
+    assert_eq!(turns.waiting(), 0);
+    turns.push(Event::Key(key(KeyCode::Char('q'))), &worker, &f.app);
+    turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    assert!(f.app.quit);
+}

@@ -90,6 +90,8 @@ const ERROR_TIME: Duration = Duration::from_secs(6);
 const HIGHLIGHT_FOR: Duration = Duration::from_secs(5);
 /// How long the events of a write made here are taken as its own.
 const OWN_WRITE_FOR: Duration = Duration::from_secs(5);
+/// How long a write can take before the footer explains why keys wait.
+const SLOW_WRITE: Duration = Duration::from_secs(1);
 
 /// Changes outside the list, counted per project in the order they came, for one line
 /// in the footer. It starts over once the footer shows something else.
@@ -192,6 +194,15 @@ impl Input {
     /// Whether the text may hold line breaks.
     fn multiline(&self) -> bool {
         matches!(self.kind, InputKind::Notes(_))
+    }
+
+    /// Whether `key` adds a line. Shift only arrives on terminals that report it.
+    fn is_new_line(&self, key: KeyEvent) -> bool {
+        key.code == KeyCode::Enter
+            && self.multiline()
+            && key
+                .modifiers
+                .intersects(KeyModifiers::SHIFT | KeyModifiers::ALT)
     }
 
     /// Inserts `text` at the cursor.
@@ -463,6 +474,30 @@ impl Status {
     }
 }
 
+/// Whether the first data has come. Nothing else on screen means anything until then.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Start {
+    Loading,
+    /// Why not, ready to show.
+    Failed(String),
+    Ready,
+}
+
+/// `ctrl+c`, which ends the session whatever the mode.
+pub fn is_interrupt(key: KeyEvent) -> bool {
+    key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL)
+}
+
+/// Where the user is, to tell afterwards whether they moved on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Place {
+    view: View,
+    focus: Focus,
+    selected: Option<Uuid>,
+    /// The open task and its highlighted subtask.
+    detail: Option<(Uuid, Option<Uuid>)>,
+}
+
 /// The panel the keys act on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Focus {
@@ -554,6 +589,15 @@ pub enum Live {
 }
 
 pub struct App {
+    pub start: Start,
+    /// Since when something is on its way to the server.
+    pending_since: Option<Instant>,
+    /// Since when a write has not ended.
+    writing_since: Option<Instant>,
+    /// The spinner frame to draw, if any.
+    pub spinner: Option<usize>,
+    /// A write is taking long enough to say so.
+    pub slow_write: bool,
     pub projects: Vec<ProjectSummary>,
     pub tasks: Vec<Task>,
     pub today: NaiveDate,
@@ -566,6 +610,8 @@ pub struct App {
     pub paths: HashMap<Uuid, String>,
     /// How many of them to load while they are shown; reaching the end raises it a page.
     pub older_limit: u64,
+    /// A larger [`Self::older_limit`] is on its way; keys near the end ask for no more.
+    older_page_asked: bool,
     pub filter: String,
     pub collapsed: HashSet<(View, SectionKey)>,
     /// Rows as shown; rebuilt by `refresh_rows` whenever `tasks`, `projects`, `view`,
@@ -626,6 +672,11 @@ pub struct App {
 impl App {
     pub fn new(home_project: Option<Uuid>, today: NaiveDate, server_label: String) -> Self {
         App {
+            start: Start::Ready,
+            pending_since: None,
+            writing_since: None,
+            spinner: None,
+            slow_write: false,
             projects: Vec::new(),
             tasks: Vec::new(),
             today,
@@ -635,6 +686,7 @@ impl App {
             older: TaskCount::default(),
             paths: HashMap::new(),
             older_limit: DONE_PAGE,
+            older_page_asked: false,
             filter: String::new(),
             collapsed: HashSet::new(),
             rows: Vec::new(),
@@ -685,6 +737,32 @@ impl App {
         self.refresh_rows();
     }
 
+    /// What the worker is doing, for what the screen says about it.
+    pub fn set_work(&mut self, pending: bool, writing: bool, now: Instant) {
+        self.pending_since = pending.then(|| self.pending_since.unwrap_or(now));
+        self.writing_since = writing.then(|| self.writing_since.unwrap_or(now));
+    }
+
+    /// The project to start on, for [`Self::go_home`].
+    pub fn set_home(&mut self, id: Uuid) {
+        self.home_project = Some(id);
+    }
+
+    /// Opens the project to start on, once there is data to name it; an explicit `--all`
+    /// stays.
+    pub fn go_home(&mut self) {
+        if let Some(id) = self.home_project
+            && self.view != View::All
+        {
+            self.view = View::Project(id);
+        }
+    }
+
+    /// Whether the key does anything before the first data has come.
+    pub fn key_works_at_start(&self, key: KeyEvent) -> bool {
+        self.key_quits(key) || keymap::action(key) == Some(Action::Reload)
+    }
+
     /// Moves to another day, which moves tasks between sections.
     pub fn set_today(&mut self, today: NaiveDate) {
         self.today = today;
@@ -716,6 +794,19 @@ impl App {
     /// Keeps a change announced by the server until the reload that shows its effect.
     pub fn queue_change(&mut self, change: TaskChange) {
         self.pending_changes.push(change);
+    }
+
+    /// How many changes are waiting for a reload.
+    pub fn pending_changes(&self) -> usize {
+        self.pending_changes.len()
+    }
+
+    /// [`Self::apply_changes`] for the first `count` changes; the others came too late
+    /// for the reload that just ended and wait for the next one.
+    pub fn apply_changes_before(&mut self, count: usize, now: Instant) {
+        let late = self.pending_changes.split_off(count);
+        self.apply_changes(now);
+        self.pending_changes = late;
     }
 
     /// Once the data is reloaded: makes the rows of tasks changed elsewhere stand out, and
@@ -826,6 +917,12 @@ impl App {
             self.status = None;
             redraw = true;
         }
+        let waited = |since: Option<Instant>| since.map(|at| now.saturating_duration_since(at));
+        let spinner = waited(self.pending_since).and_then(ui::spinner_frame);
+        let slow_write = waited(self.writing_since).is_some_and(|time| time >= SLOW_WRITE);
+        redraw |= spinner != self.spinner || slow_write != self.slow_write;
+        self.spinner = spinner;
+        self.slow_write = slow_write;
         redraw
     }
 
@@ -1021,6 +1118,47 @@ impl App {
             input.clear();
             self.input_offset.set(0);
         }
+    }
+
+    /// The text of the add input, emptied for the next task as this one goes to the server.
+    pub fn take_added(&mut self) -> String {
+        let text = match &self.mode {
+            Mode::Input(input) if matches!(input.kind, InputKind::Add { .. }) => input.text.clone(),
+            _ => String::new(),
+        };
+        self.added();
+        text
+    }
+
+    /// Brings back the text of a task that could not be added, unless the input was closed
+    /// or something else has been typed since. Returns whether it did.
+    pub fn restore_added(&mut self, text: &str) -> bool {
+        if let Mode::Input(input) = &mut self.mode
+            && matches!(input.kind, InputKind::Add { .. })
+            && input.text.is_empty()
+        {
+            input.cursor = text.chars().count();
+            input.text = text.to_string();
+            return true;
+        }
+        false
+    }
+
+    /// Where the user is now.
+    pub fn place(&self) -> Place {
+        Place {
+            view: self.view,
+            focus: self.focus,
+            selected: self.selected_task().map(|t| t.id),
+            detail: self.detail.as_ref().map(|d| (d.task, d.subtask)),
+        }
+    }
+
+    /// Whether the user has stayed there. An empty list has no selection to lose.
+    pub fn still_at(&self, place: &Place) -> bool {
+        let now = self.place();
+        (place.selected.is_none() || place.selected == now.selected)
+            && (now.view, now.focus, now.detail) == (place.view, place.focus, place.detail)
     }
 
     /// Shows a task just added: under the open task when the keys are there, otherwise
@@ -1453,6 +1591,29 @@ impl App {
         }
     }
 
+    /// Whether the key must wait for the writes before it, see
+    /// [`super::worker::Turns`]. Only the keys that end an input or a popup can write there,
+    /// and a search is only read.
+    pub fn key_may_write(&self, key: KeyEvent) -> bool {
+        match &self.mode {
+            Mode::Normal => keymap::action(key).is_some_and(Action::may_write),
+            Mode::Help => false,
+            Mode::Input(input) if input.kind == InputKind::Search || input.is_new_line(key) => {
+                false
+            }
+            Mode::Input(_) | Mode::Pick(_) => key.code == KeyCode::Enter,
+            Mode::ConfirmDeleteProject { .. } => {
+                !matches!(key.code, KeyCode::Char('n') | KeyCode::Esc)
+            }
+        }
+    }
+
+    /// Whether the key ends the session as things are now.
+    pub fn key_quits(&self, key: KeyEvent) -> bool {
+        is_interrupt(key)
+            || (self.mode == Mode::Normal && keymap::action(key) == Some(Action::Quit))
+    }
+
     pub fn handle_key(&mut self, key: KeyEvent) -> Option<Command> {
         let command = self.dispatch_key(key);
         self.sync_detail();
@@ -1460,7 +1621,7 @@ impl App {
     }
 
     fn dispatch_key(&mut self, key: KeyEvent) -> Option<Command> {
-        if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
+        if is_interrupt(key) {
             self.quit = true;
             return None;
         }
@@ -1645,13 +1806,7 @@ impl App {
                 }
                 None
             }
-            // A new line in the notes. Shift only arrives on terminals that report it.
-            KeyCode::Enter
-                if input.multiline()
-                    && key
-                        .modifiers
-                        .intersects(KeyModifiers::SHIFT | KeyModifiers::ALT) =>
-            {
+            KeyCode::Enter if input.is_new_line(key) => {
                 input.insert("\n");
                 self.mode = Mode::Input(input);
                 None
@@ -1749,11 +1904,17 @@ impl App {
     /// Asks for the next page of completed tasks when the selection gets close to the
     /// end of the list and the server has more.
     fn load_more_near_the_end(&mut self) -> Option<Command> {
-        if !self.near_the_end() {
+        if self.older_page_asked || !self.near_the_end() {
             return None;
         }
         self.older_limit += DONE_PAGE;
+        self.older_page_asked = true;
         Some(Command::Reload)
+    }
+
+    /// A reload ended, well or not: the next key near the end may ask for a page.
+    pub fn older_page_ended(&mut self) {
+        self.older_page_asked = false;
     }
 
     /// Whether the selection is close enough to the end of the list to load the next

@@ -146,3 +146,8 @@ A Cargo *workspace* with a shared core:
   - **Consequences:** the apps connect to `nudod` with a Dart HTTP/SSE client. The PWA is discarded because it reused Tauri's web UI.
   - **Open:** how the `nudo_core::api` types reach Dart. The preferred option is to generate them from Rust so they are not maintained by hand.
 - **Languages: Fluent in the terminal, slang in Flutter, none in `nudod`.** The CLI and the TUI translate with `i18n-embed` (Fluent) and a catalog embedded in `nudo` (`crates/nudo-cli/i18n/<lang>/nudo.ftl`), with English as the fallback. The Flutter apps will use slang with their own catalog. `nudod` and the database know nothing about languages, like they know nothing about "today": the only thing shared with the clients is the stable `code` of `ErrorBody`. `--json` is never translated.
+- **The TUI does not block on the server: one worker thread, channels, no optimistic updates.** `tui/worker.rs` runs every request in order on a thread, as `tui/live.rs` already did for `/events`, and `nudo` keeps `ureq` with no `tokio`.
+  - **Why:** an async client would change `client.rs` and every CLI command for nothing they need. The hard part, keys arriving while a request is in flight, is the same either way.
+  - **Keys:** each key must read the state the previous one left, so keys that may write wait in `Turns` for the write before them and its reload. Moving around and typing go ahead.
+  - **No optimistic updates:** they would need rollback and reconciling with reloads and SSE, for about 100 ms on a normal connection.
+  - **Limit:** `ureq` cannot cancel a request, so a dead server holds the queue for the client timeout.

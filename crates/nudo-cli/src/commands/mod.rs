@@ -5,6 +5,7 @@ mod tasks;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use chrono::NaiveDate;
 use nudo_core::api::ResolveRequest;
@@ -55,12 +56,31 @@ impl Ctx<'_> {
 
     /// The TUI starts on the project of the current directory, if there is one.
     pub(crate) fn tui(&self, config: &Config, all: bool) -> Result<()> {
-        let home = match self.current_project() {
-            Ok(project) => Some(project.id),
-            Err(f) if f.code == "no_project" => None,
-            Err(f) => return Err(f),
-        };
-        Ok(tui::run(self.client, config, home, all)?)
+        let (json, dir, today, server_is_local) = (
+            self.json,
+            self.dir.clone(),
+            self.today,
+            self.server_is_local,
+        );
+        let find_home: tui::FindHome = Arc::new(move |client| {
+            let ctx = Ctx {
+                client,
+                json,
+                dir: dir.clone(),
+                today,
+                style: Style::detect(),
+                server_is_local,
+            };
+            match ctx.current_project() {
+                Ok(project) => Ok(Some(project.id)),
+                Err(f) if f.code == "no_project" => Ok(None),
+                Err(f) => Err(match &f.hint {
+                    Some(hint) => format!("{}\n{hint}", f.text()),
+                    None => f.text().to_string(),
+                }),
+            }
+        });
+        Ok(tui::run(self.client, config, find_home, all)?)
     }
 
     /// A repo keyed by its path gets a new project wherever it goes, so one that moved must

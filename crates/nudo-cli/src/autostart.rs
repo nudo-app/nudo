@@ -37,6 +37,7 @@ pub fn ensure_server(config: &Config, client: &Client) -> Result<()> {
 }
 
 /// What starting the local server needs: where it listens and the token it accepts.
+#[derive(Clone)]
 pub struct Starter {
     listen: String,
     server: String,

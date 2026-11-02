@@ -193,7 +193,7 @@ fn session(s: &Server) -> App {
 
 /// Runs a command as the TUI does; no command here opens an editor.
 fn run(s: &Server, app: &mut App, command: Command) {
-    crate::tui::apply(&s.client, app, command, |_, _, _| {
+    crate::tui::apply(&s.client, app, command, |_, _| {
         panic!("no editor in these tests")
     });
 }

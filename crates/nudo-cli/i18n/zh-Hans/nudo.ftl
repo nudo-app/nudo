@@ -145,6 +145,9 @@ tui-section-more = 另有 { $count } 项
 
 tui-empty-list = 这里空空如也。按 a 添加任务。
 tui-empty-search = 没有任务符合搜索条件。
+tui-loading = 正在加载…
+tui-start-retry = 按 r 重试，或按 q 退出。
+tui-saving = 正在保存…会更改内容的按键需等待完成。
 
 tui-header-done = 已完成：{ $what }
 tui-done-recent = 今天和昨天的
@@ -261,6 +264,8 @@ tui-error-completed-no-order = 已完成的任务没有手动顺序
 tui-error-order-in-project = 顺序在项目内设置；请先打开一个项目
 tui-error-order-by-due = “已逾期”和“即将到来”按截止日期排序
 tui-error-task-not-found = 未找到任务
+tui-error-add-failed = 无法添加“{ $title }”：{ $error }
+tui-error-worker = 后台进程已停止；请重新启动 nudo
 tui-error-terminal = 无法启动终端界面：{ $error }
 tui-error-editor-exited = { $program } 退出，状态为 { $status }；备注未保存
 tui-error-editor-run = 无法运行 { $program }：{ $error }

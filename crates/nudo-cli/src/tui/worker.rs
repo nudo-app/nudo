@@ -1,0 +1,470 @@
+//! Server work that does not hold up the screen: one thread takes requests in order and
+//! answers through a channel, as [`super::live`] does with the event stream.
+//!
+//! Reloads coalesce: at most one is on its way and one more is wanted, which reads the
+//! state of the app at the moment it starts.
+//!
+//! Writes go one at a time. A key reads the state the previous one left: postponing twice
+//! counts from the new date, undoing reverts the last change. So keys that may write wait
+//! in [`Turns`] until the write before them and its reload have ended; moving around and
+//! typing go ahead.
+
+use std::collections::VecDeque;
+use std::sync::Arc;
+use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
+use std::time::Instant;
+
+use ratatui::crossterm::event::Event;
+use uuid::Uuid;
+
+use super::app::{self, App, Command, Live, Start};
+use super::job::{self, AfterLoad, Job, Load, Loaded, Outcome, Sent};
+use crate::client::Client;
+use crate::error::{Error, Result};
+
+/// Finds the project to start on, if any, or says in words why it could not.
+pub type FindHome = Arc<dyn Fn(&Client) -> std::result::Result<Option<Uuid>, String> + Send + Sync>;
+
+pub(super) enum Request {
+    FindHome(FindHome),
+    Load(Load),
+    Job(Box<Job>),
+    Health,
+}
+
+#[derive(Debug)]
+pub(super) enum Response {
+    Home(std::result::Result<Option<Uuid>, String>),
+    Loaded(Box<Result<Loaded>>),
+    Done(Box<Result<Outcome>>),
+    /// The version of the server, if it answered.
+    Health(Option<String>),
+}
+
+/// A reload on its way.
+struct Flight {
+    load: Load,
+    /// How many of the changes announced by the server it was sent after.
+    changes: usize,
+    /// A write came after it, so it no longer tells how things are.
+    outdated: bool,
+}
+
+pub struct Worker {
+    requests: Sender<Request>,
+    responses: Receiver<Response>,
+    /// What comes before the first load, until it has worked.
+    find_home: Option<FindHome>,
+    /// It is on its way.
+    finding: bool,
+    /// It has answered once, so a local server has had its chance to start.
+    found: bool,
+    flight: Option<Flight>,
+    wanted: bool,
+    /// The write on its way.
+    writing: Option<Sent>,
+    /// What follows the reload after a write; it counts as part of the write.
+    after: Option<AfterLoad>,
+    /// Why the last write, or the reload that is part of it, failed.
+    failure: Option<String>,
+    /// How many of them have failed.
+    failures: u64,
+    /// One failed since the last time anyone asked.
+    failed: bool,
+}
+
+impl Worker {
+    pub fn spawn(client: Client) -> Self {
+        let (worker, requests, responses) = Self::channels();
+        std::thread::spawn(move || serve(&client, &requests, &responses));
+        worker
+    }
+
+    /// A worker, and the ends of its channels that the thread takes.
+    pub(super) fn channels() -> (Self, Receiver<Request>, Sender<Response>) {
+        let (requests, jobs) = mpsc::channel();
+        let (done, responses) = mpsc::channel();
+        let worker = Worker {
+            requests,
+            responses,
+            find_home: None,
+            finding: false,
+            found: false,
+            flight: None,
+            wanted: false,
+            writing: None,
+            after: None,
+            failure: None,
+            failures: 0,
+            failed: false,
+        };
+        (worker, jobs, done)
+    }
+
+    /// Starts the session: finds the project to start on, then loads.
+    pub fn start(&mut self, find_home: FindHome) {
+        self.find_home = Some(find_home);
+        self.wanted = true;
+    }
+
+    /// Asks for a reload.
+    pub fn reload(&mut self) {
+        self.wanted = true;
+    }
+
+    /// Asks for the version of the server.
+    pub fn health(&self) {
+        let _ = self.requests.send(Request::Health);
+    }
+
+    /// Sends a write. Only with [`Self::busy`] false, which [`Turns`] sees to.
+    pub fn write(&mut self, job: Job, sent: Sent, app: &mut App) {
+        self.failure = None;
+        if self.requests.send(Request::Job(Box::new(job))).is_err() {
+            self.writing = Some(sent);
+            self.done(Err(gone()), app);
+            return;
+        }
+        self.writing = Some(sent);
+        if let Some(flight) = &mut self.flight {
+            flight.outdated = true;
+        }
+    }
+
+    /// Whether the first request has ended, which may have started a local server.
+    pub fn server_had_its_chance(&self) -> bool {
+        self.found
+    }
+
+    /// Whether anything is on its way or about to be.
+    pub fn pending(&self) -> bool {
+        self.wanted || self.finding || self.flight.is_some() || self.busy()
+    }
+
+    /// Whether a write or the reload that follows it has not ended.
+    pub fn busy(&self) -> bool {
+        self.writing.is_some() || self.after.is_some()
+    }
+
+    /// Whether a write has not ended; only its reload is left otherwise.
+    pub fn writing(&self) -> bool {
+        self.writing.is_some()
+    }
+
+    /// Whether a write or its reload failed since the last time this was asked.
+    pub fn take_failed(&mut self) -> bool {
+        std::mem::take(&mut self.failed)
+    }
+
+    /// Takes in what has arrived and starts the reload that is due. Returns whether
+    /// anything arrived, which means the screen may have changed.
+    pub fn poll(&mut self, app: &mut App) -> bool {
+        let mut arrived = false;
+        loop {
+            match self.responses.try_recv() {
+                Ok(response) => {
+                    arrived = true;
+                    self.receive(response, app);
+                }
+                Err(TryRecvError::Empty) => break,
+                Err(TryRecvError::Disconnected) => {
+                    arrived |= self.thread_gone(app);
+                    break;
+                }
+            }
+        }
+        // After a write, whose reload must see it.
+        if self.wanted && !self.finding && self.flight.is_none() && self.writing.is_none() {
+            self.wanted = false;
+            // A retry after a first load that failed.
+            if matches!(app.start, Start::Failed(_)) {
+                app.start = Start::Loading;
+                arrived = true;
+            }
+            if let Some(find_home) = &self.find_home {
+                self.finding = self
+                    .requests
+                    .send(Request::FindHome(Arc::clone(find_home)))
+                    .is_ok();
+            } else {
+                let load = Load::of(app);
+                let changes = app.pending_changes();
+                if self.requests.send(Request::Load(load.clone())).is_ok() {
+                    self.flight = Some(Flight {
+                        load,
+                        changes,
+                        outdated: false,
+                    });
+                }
+            }
+        }
+        arrived
+    }
+
+    fn receive(&mut self, response: Response, app: &mut App) {
+        match response {
+            Response::Home(result) => self.found_home(result, app),
+            Response::Loaded(result) => self.loaded(*result, app),
+            Response::Done(result) => self.done(*result, app),
+            Response::Health(version) => {
+                // Late for a connection that is gone.
+                if app.live == Live::Connected {
+                    app.server_version = version;
+                }
+            }
+        }
+    }
+
+    fn found_home(&mut self, result: std::result::Result<Option<Uuid>, String>, app: &mut App) {
+        self.finding = false;
+        self.found = true;
+        match result {
+            Ok(home) => {
+                self.find_home = None;
+                if let Some(id) = home {
+                    app.set_home(id);
+                }
+                self.wanted = true;
+            }
+            // A reload asked meanwhile is part of what failed; only `r` tries again.
+            Err(why) => {
+                self.wanted = false;
+                app.start = Start::Failed(why);
+            }
+        }
+    }
+
+    fn done(&mut self, result: Result<Outcome>, app: &mut App) {
+        let Some(sent) = self.writing.take() else {
+            return;
+        };
+        if let Err(e) = &result {
+            self.write_failed(job::failure(&sent, e));
+        }
+        self.after = job::finish(app, sent, result);
+        if self.after.is_some() {
+            self.wanted = true;
+        }
+    }
+
+    fn write_failed(&mut self, why: String) {
+        self.failure = Some(why);
+        self.failures += 1;
+        self.failed = true;
+    }
+
+    fn loaded(&mut self, result: Result<Loaded>, app: &mut App) {
+        let Some(flight) = self.flight.take() else {
+            return;
+        };
+        // A write came after it, or the view or the page changed meanwhile: this is not
+        // what the app needs now.
+        if flight.outdated || flight.load != Load::of(app) {
+            self.wanted = true;
+            return;
+        }
+        match result {
+            Ok(loaded) => {
+                if app.start != Start::Ready {
+                    app.go_home();
+                }
+                loaded.apply(app);
+                app.start = Start::Ready;
+                app.apply_changes_before(flight.changes, Instant::now());
+                if let Some(after) = self.after.take() {
+                    after.apply(app);
+                }
+            }
+            Err(e) => {
+                // The keys behind the write would read what it left, which never came.
+                if self.after.take().is_some() {
+                    self.write_failed(e.localized());
+                }
+                app.older_page_ended();
+                if app.start == Start::Ready {
+                    app.set_status(e.localized(), true);
+                } else {
+                    // A reload asked meanwhile is part of what failed; only `r` tries again.
+                    self.wanted = false;
+                    app.start = Start::Failed(e.localized());
+                }
+            }
+        }
+    }
+
+    /// Only a panic gets here. Nothing else will answer, so nothing can stay pending.
+    /// Returns whether anything was pending.
+    fn thread_gone(&mut self, app: &mut App) -> bool {
+        let pending = self.pending();
+        if self.writing.is_none() && self.after.is_some() {
+            self.write_failed(gone().localized());
+        }
+        self.done(Err(gone()), app);
+        self.finding = false;
+        self.found = true;
+        self.flight = None;
+        self.wanted = false;
+        self.after = None;
+        if app.start != Start::Ready {
+            app.start = Start::Failed(gone().localized());
+        } else if pending {
+            app.set_status(gone().localized(), true);
+        }
+        pending
+    }
+}
+
+fn gone() -> Error {
+    Error::Transport(fl!("tui-error-worker"))
+}
+
+/// Ends when the app is gone.
+fn serve(client: &Client, requests: &Receiver<Request>, responses: &Sender<Response>) {
+    for request in requests {
+        let response = match request {
+            Request::FindHome(find_home) => {
+                // A retry is a chance for a server that could not start before.
+                client.may_start_again();
+                Response::Home(find_home(client))
+            }
+            Request::Load(load) => Response::Loaded(Box::new(load.run(client))),
+            Request::Job(job) => Response::Done(Box::new(job.run(client))),
+            Request::Health => Response::Health(client.health().ok().map(|health| health.version)),
+        };
+        if responses.send(response).is_err() {
+            return;
+        }
+    }
+}
+
+/// What taking turns did.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct Taken {
+    /// Events were handled, so the screen may have changed.
+    pub events: bool,
+    /// Commands ran, which reload on their own.
+    pub commands: bool,
+}
+
+/// Keys and pastes in the order they came. They go through as soon as they can, and once
+/// one has to wait the ones behind it wait too, or they would act on another task.
+#[derive(Default)]
+pub struct Turns {
+    events: VecDeque<Waiting>,
+    /// Why a write failed after the key that ended the session was pressed, so with
+    /// nobody looking at the footer.
+    unseen: Option<String>,
+}
+
+struct Waiting {
+    event: Event,
+    /// How many writes had failed when it came.
+    failures: u64,
+}
+
+impl Turns {
+    pub fn push(&mut self, event: Event, worker: &Worker, app: &App) {
+        // Until the first data comes there is nothing to act on.
+        if app.start != Start::Ready
+            && !matches!(&event, Event::Key(key) if app.key_works_at_start(*key))
+        {
+            return;
+        }
+        self.events.push_back(Waiting {
+            event,
+            failures: worker.failures,
+        });
+    }
+
+    /// Handles what can go through. `edit_notes` opens the editor and returns the notes
+    /// if they changed.
+    pub fn take(
+        &mut self,
+        worker: &mut Worker,
+        app: &mut App,
+        mut edit_notes: impl FnMut(&App, Uuid) -> Result<Option<String>>,
+    ) -> Taken {
+        let mut taken = Taken::default();
+        while !app.quit
+            && let Some(waiting) = self.events.front()
+            && !must_wait(&waiting.event, worker, app)
+        {
+            let Waiting { event, failures } = self.events.pop_front().expect("just seen");
+            taken.events = true;
+            let command = match event {
+                Event::Key(key) => app.handle_key(key),
+                Event::Paste(text) => {
+                    app.handle_paste(&text);
+                    None
+                }
+                _ => None,
+            };
+            if app.quit && worker.failures > failures {
+                self.unseen.clone_from(&worker.failure);
+            }
+            match command {
+                // Reloads coalesce: a held key going through the views asks for many.
+                Some(Command::Reload) => {
+                    worker.reload();
+                    taken.commands = true;
+                }
+                Some(command) => {
+                    let sent = job::begin(app, &command);
+                    match job::prepare(app, command, &mut edit_notes) {
+                        Ok(job) => {
+                            worker.write(job, sent, app);
+                            // It may have failed without leaving, with the thread gone.
+                            if worker.take_failed() {
+                                self.write_failed(app);
+                            }
+                        }
+                        Err(e) => drop(job::finish(app, sent, Err(e))),
+                    }
+                    taken.commands = true;
+                }
+                None => {}
+            }
+        }
+        taken
+    }
+
+    /// A write or its reload failed: what was typed after it counted on it, and retrying each
+    /// against a server that does not answer would take a timeout per key. Only the way
+    /// out stays: `ctrl+c`, or a key that quits now and is next, as behind other keys it
+    /// may have been meant as text for an input they open.
+    pub fn write_failed(&mut self, app: &App) {
+        let mut first = true;
+        self.events.retain(|waiting| {
+            let keep = matches!(
+                &waiting.event,
+                Event::Key(key) if app::is_interrupt(*key) || (first && app.key_quits(*key))
+            );
+            first = false;
+            keep
+        });
+    }
+
+    /// Why the app should say something on the way out, if it should.
+    pub fn parting_failure(&self) -> Option<&str> {
+        self.unseen.as_deref()
+    }
+
+    #[cfg(test)]
+    pub fn waiting(&self) -> usize {
+        self.events.len()
+    }
+}
+
+fn must_wait(event: &Event, worker: &Worker, app: &App) -> bool {
+    let Event::Key(key) = event else {
+        return false;
+    };
+    if !worker.busy() {
+        return false;
+    }
+    // Leaving needs no reload, only that the write is safe.
+    if app.key_quits(*key) {
+        return worker.writing();
+    }
+    app.key_may_write(*key)
+}

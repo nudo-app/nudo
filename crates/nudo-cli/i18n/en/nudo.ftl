@@ -193,6 +193,9 @@ tui-section-more = { $count } more
 
 tui-empty-list = Nothing here. Press a to add a task.
 tui-empty-search = No tasks match the search.
+tui-loading = Loading…
+tui-start-retry = Press r to try again, or q to quit.
+tui-saving = Saving… keys that change something wait for it.
 
 # Header, next to the view's name: which completed tasks the list shows (see the
 # `tui-done-*` messages).
@@ -369,6 +372,8 @@ tui-error-completed-no-order = Completed tasks have no manual order
 tui-error-order-in-project = Order is set within a project; open one
 tui-error-order-by-due = Overdue and Upcoming are sorted by due date
 tui-error-task-not-found = task not found
+tui-error-add-failed = Could not add "{ $title }": { $error }
+tui-error-worker = the background worker stopped; restart nudo
 # Shown when the terminal UI cannot start; `$error` is the system's explanation.
 tui-error-terminal = cannot start the terminal UI: { $error }
 # `$program` is the editor's command and `$status` how it ended.

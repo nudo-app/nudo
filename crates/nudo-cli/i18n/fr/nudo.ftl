@@ -150,6 +150,9 @@ tui-section-more = { $count } de plus
 
 tui-empty-list = Rien ici. Appuyez sur a pour ajouter une tâche.
 tui-empty-search = Aucune tâche ne correspond à la recherche.
+tui-loading = Chargement…
+tui-start-retry = Appuyez sur r pour réessayer ou sur q pour quitter.
+tui-saving = Enregistrement… les touches qui modifient quelque chose attendent la fin.
 
 tui-header-done = terminées : { $what }
 tui-done-recent = d'aujourd'hui et d'hier
@@ -294,6 +297,8 @@ tui-error-completed-no-order = Les tâches terminées n'ont pas d'ordre manuel
 tui-error-order-in-project = L'ordre se définit dans un projet ; ouvrez-en un
 tui-error-order-by-due = En retard et À venir sont triées par échéance
 tui-error-task-not-found = tâche introuvable
+tui-error-add-failed = Impossible d'ajouter « { $title } » : { $error }
+tui-error-worker = le processus d'arrière-plan s'est arrêté ; relancez nudo
 tui-error-terminal = impossible de démarrer l'interface du terminal : { $error }
 tui-error-editor-exited = { $program } s'est terminé avec { $status } ; notes non enregistrées
 tui-error-editor-run = impossible d'exécuter { $program } : { $error }

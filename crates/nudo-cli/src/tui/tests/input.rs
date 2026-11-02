@@ -512,6 +512,18 @@ fn esc_cancels_the_notes_without_a_command() {
 }
 
 #[test]
+fn a_new_line_in_the_notes_is_typing_and_saving_them_may_write() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('n')));
+    assert!(!f.app.key_may_write(shift_enter()));
+    assert!(
+        !f.app
+            .key_may_write(KeyEvent::new(KeyCode::Enter, KeyModifiers::ALT))
+    );
+    assert!(f.app.key_may_write(key(KeyCode::Enter)));
+}
+
+#[test]
 fn the_notes_take_new_lines_with_shift_alt_enter_and_ctrl_j() {
     let mut f = fixture();
     select(&mut f.app, f.later);

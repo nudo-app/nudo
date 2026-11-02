@@ -33,6 +33,7 @@ const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
 /// can take well beyond the default timeout.
 const BACKUP_TIMEOUT: Duration = Duration::from_secs(600);
 
+#[derive(Clone)]
 pub struct Client {
     agent: Agent,
     server: String,
@@ -64,6 +65,11 @@ impl Client {
             starter: None,
             start_tried: Cell::new(false),
         }
+    }
+
+    /// Lets the next request that finds nobody listening try to start the server again.
+    pub fn may_start_again(&self) {
+        self.start_tried.set(false);
     }
 
     /// Lets requests start the local server if it is down. Does nothing for remote
@@ -407,6 +413,14 @@ pub(crate) mod tests {
             });
         });
         Client::with_timeout(server, None, Duration::from_secs(5))
+    }
+
+    #[test]
+    fn a_client_may_try_to_start_the_server_again() {
+        let client = nudod();
+        client.start_tried.set(true);
+        client.may_start_again();
+        assert!(!client.start_tried.get());
     }
 
     fn resolve_request(path: &str) -> ResolveRequest {

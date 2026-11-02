@@ -201,6 +201,7 @@ fn reaching_the_end_loads_the_next_page() {
     assert_eq!(f.app.older_limit, 200);
 
     // Everything loaded: moving is just moving.
+    f.app.older_page_ended();
     f.app.older.by_project.insert(f.nudo, 1);
     assert_eq!(f.app.handle_key(key(KeyCode::Down)), None);
     assert_eq!(f.app.older_limit, 200);

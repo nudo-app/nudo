@@ -11,7 +11,7 @@ fn adding_over_a_server_clears_the_input_and_selects_the_task() {
     for title in ["first", "second"] {
         type_text(&mut app, title);
         let command = app.handle_key(key(KeyCode::Enter)).unwrap();
-        crate::tui::apply(&client, &mut app, command, |_, _, _| Ok(None));
+        crate::tui::apply(&client, &mut app, command, |_, _| Ok(None));
         match &app.mode {
             Mode::Input(input) => assert_eq!(input.text, ""),
             other => panic!("unexpected {other:?}"),
@@ -47,7 +47,7 @@ fn a_failed_add_over_a_server_keeps_the_text() {
         due_today,
         due,
     };
-    crate::tui::apply(&client, &mut app, command, |_, _, _| Ok(None));
+    crate::tui::apply(&client, &mut app, command, |_, _| Ok(None));
     match &app.mode {
         Mode::Input(input) => assert_eq!(input.text, "lost?"),
         other => panic!("unexpected {other:?}"),

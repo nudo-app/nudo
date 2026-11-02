@@ -148,6 +148,9 @@ tui-section-more = { $count } más
 
 tui-empty-list = No hay nada. Pulsa a para añadir una tarea.
 tui-empty-search = Ninguna tarea coincide con la búsqueda.
+tui-loading = Cargando…
+tui-start-retry = Pulsa r para reintentar o q para salir.
+tui-saving = Guardando… las teclas que cambian algo esperan a que termine.
 
 tui-header-done = completadas: { $what }
 tui-done-recent = de hoy y de ayer
@@ -292,6 +295,8 @@ tui-error-completed-no-order = Las tareas completadas no tienen orden manual
 tui-error-order-in-project = El orden se define dentro de un proyecto; abre uno
 tui-error-order-by-due = Vencidas y Próximas se ordenan por fecha
 tui-error-task-not-found = tarea no encontrada
+tui-error-add-failed = No se ha podido añadir «{ $title }»: { $error }
+tui-error-worker = el proceso en segundo plano se ha detenido; reinicia nudo
 tui-error-terminal = no se puede iniciar la interfaz de terminal: { $error }
 tui-error-editor-exited = { $program } ha terminado con { $status }; notas sin guardar
 tui-error-editor-run = no se puede ejecutar { $program }: { $error }

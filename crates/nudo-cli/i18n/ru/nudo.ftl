@@ -153,6 +153,9 @@ tui-section-more = ещё { $count }
 
 tui-empty-list = Здесь пусто. Нажмите a, чтобы добавить задачу.
 tui-empty-search = Нет задач, подходящих под поиск.
+tui-loading = Загрузка…
+tui-start-retry = Нажмите r, чтобы повторить, или q, чтобы выйти.
+tui-saving = Сохранение… клавиши, которые что-то меняют, ждут завершения.
 
 tui-header-done = выполнено: { $what }
 tui-done-recent = за сегодня и вчера
@@ -299,6 +302,8 @@ tui-error-completed-no-order = У выполненных задач нет ру�
 tui-error-order-in-project = Порядок задаётся внутри проекта; откройте один
 tui-error-order-by-due = «Просрочено» и «Скоро» отсортированы по сроку
 tui-error-task-not-found = задача не найдена
+tui-error-add-failed = Не удалось добавить «{ $title }»: { $error }
+tui-error-worker = фоновый процесс остановился; перезапустите nudo
 tui-error-terminal = не удаётся запустить интерфейс терминала: { $error }
 tui-error-editor-exited = { $program } завершился с { $status }; заметки не сохранены
 tui-error-editor-run = не удаётся запустить { $program }: { $error }

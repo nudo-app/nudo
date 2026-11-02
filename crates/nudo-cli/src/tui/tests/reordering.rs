@@ -240,7 +240,7 @@ fn reordering_over_a_server_moves_the_task_and_keeps_it_selected() {
     crate::tui::load(&client, &mut app).unwrap();
     select(&mut app, ids[0]);
     let command = press(&mut app, 'J').unwrap();
-    crate::tui::apply(&client, &mut app, command, |_, _, _| Ok(None));
+    crate::tui::apply(&client, &mut app, command, |_, _| Ok(None));
     assert_eq!(titles(&app), ["b", "a", "c"]);
     assert_eq!(app.selected_task().map(|t| t.id), Some(ids[0]));
 }
