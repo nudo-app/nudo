@@ -1,0 +1,332 @@
+# `nudo` の日本語インターフェース文言（機械翻訳。ネイティブスピーカーによる確認はまだです）。ここにないメッセージは英語で表示されます。
+# 用語の固定：タスク、サブタスク、プロジェクト、受信箱 (inbox)、完了 / 未完了、期限、期限切れ、バックアップ、メモ。
+# 画面下部のキー表示は短くしています。ターミナルの幅を取り合うためです。
+# 日本語に単数・複数の区別はないので、数を含むメッセージでは選択式を使いません。
+
+## Shared
+
+inbox-name = 受信箱
+
+## CLI: task output
+
+cli-no-tasks = タスクはありません。
+cli-due-overdue = 期限切れ { $date }
+cli-due-today = 今日
+cli-due-tomorrow = 明日
+cli-detail-id = id
+cli-detail-project = プロジェクト
+cli-detail-due = 期限
+cli-detail-done = 完了日時
+cli-deleted = 削除しました：{ $id } { $title }
+cli-nothing-to-change = 変更する内容がありません。--title、--due、--no-due、--notes のいずれかを指定してください
+cli-hint-no-project-add = `nudo init` でこのディレクトリをプロジェクトにするか、`--inbox` を使ってください
+cli-hint-no-project-ls = `nudo init` でこのディレクトリをプロジェクトにするか、`nudo ls --all` を使ってください
+cli-hint-no-project-search = `nudo init` でこのディレクトリをプロジェクトにするか、`--here` を付けずに検索してください
+
+## CLI: projects
+
+cli-no-projects = プロジェクトはありません。
+cli-project-path-missing = （パスが存在しません。`nudo link` を参照）
+cli-project-git = { $name } は git リポジトリです。すでにプロジェクトになっています。
+cli-project-at = プロジェクト { $name }（{ $path }）
+cli-project-now-also-at = プロジェクト { $name } は { $path } にも置かれるようになりました
+cli-project-now-at = プロジェクト { $name } は { $path } に置かれるようになりました
+cli-project-renamed = { $old } を { $new } に名前変更しました
+cli-project-inside = プロジェクト { $parent } の内側にあります。そのタスクは引き続きそこに残ります。
+cli-project-took-over = このリポジトリがプロジェクトを引き継ぎました。そのタスクは全体ビューにのみ表示されます：
+cli-project-keeps-nested = 内側にある次のプロジェクトは、それぞれのタスクを保持します：
+cli-project-moved = '{ $path }' は移動されたプロジェクトのようです
+cli-project-has-remote = '{ $path }' にはリモートがあります。どのプロジェクトか自動で判別できます
+cli-project-not-found = '{ $name }' というプロジェクトはありません
+cli-project-ambiguous = '{ $name }' というプロジェクトが複数あります
+cli-hint-see-projects = `nudo projects` を参照してください
+cli-hint-use-id =
+    id を使ってください：
+      { $ids }
+cli-hint-link-holder = ここでそのプロジェクトを使うには `nudo link { $name }` を実行してください
+cli-hint-moved = プロジェクトをここに移動したなら { $commands } を、新しいプロジェクトなら `nudo init --new` を実行してください
+cli-or = { $left } または { $right }
+cli-path-still-exists = '{ $path }' はまだ存在します
+cli-path-not-of-project = '{ $path }' はプロジェクト '{ $name }' のパスではありません
+cli-project-no-missing-path = プロジェクト '{ $name }' には、このマシンで見つからないパスはありません
+cli-project-several-missing-paths = プロジェクト '{ $name }' には見つからないパスが複数あります
+cli-hint-choose-from =
+    --from でいずれかを選んでください：
+      { $paths }
+
+## CLI: server
+
+cli-stopped = { $server } の nudod を停止しました
+cli-not-running = { $server } で nudod は動いていません
+cli-usage-all-alone = --all は単独か `tui` と一緒にのみ使えます。タスクを一覧するには `nudo ls --all` を使ってください
+cli-no-project-at = '{ $path }' にプロジェクトはありません
+## Errors nudod reports by code
+error-not-found = 見つかりません：{ $what }
+error-ambiguous = 接頭辞 '{ $prefix }' に複数のタスクが一致します
+error-no-project = '{ $path }' は git リポジトリの中でも、初期化済みのプロジェクトの中でもありません
+
+cli-err-no-log-dir = nudod のログ用ディレクトリが見つかりません。HOME を設定してください
+cli-err-create = { $path } を作成できません：{ $reason }
+cli-err-open = { $path } を開けません：{ $reason }
+cli-err-start-not-found = { $server } で nudod が動いておらず、起動もできません。nudo の隣にも PATH にも `{ $path }` が見つかりません
+cli-err-start = { $path } を起動できません：{ $reason }
+cli-err-not-answering = nudod は起動しましたが、{ $server } で応答しません。{ $log } を参照してください
+cli-err-foreign-server = { $error }。別のプログラムが { $server } を使っている可能性があります
+cli-err-stop-remote = { $server } の nudod はこのマシン上にありません。動いている場所で停止してください
+cli-err-stop-container = { $message }。コンテナで動いている場合は `docker compose stop` で停止してください
+cli-err-stop-timeout = { $server } の nudod が時間内に停止しませんでした
+cli-error-line = エラー：{ $message }
+cli-hint-line = ヒント：{ $hint }
+cli-err-unreachable = { $server } の nudod に接続できません：{ $reason }
+cli-err-no-valid-answer = { $server } の nudod から有効な応答がありません：{ $reason }
+cli-err-bad-response = nudod の応答が不正です：{ $reason }
+cli-err-unexpected-response = nudod の応答が想定外です：{ $reason }
+cli-err-answered = nudod の応答：{ $status }
+
+## CLI: backup
+
+cli-backup-disabled = バックアップは無効です。`nudo config set backup.enabled true` で有効にしてください。
+cli-backup-folder = フォルダ
+cli-backup-kept = 保持
+cli-backup-latest = 最新
+cli-backup-saved = { $path } を保存しました（{ $size }）
+cli-backup-kept-value = { $count }（直近 { $keep } 件 + その後 { $days } 日間は 1 日 1 件）
+cli-backup-last-error = 前回のエラー：{ $error }
+cli-backup-index-rebuilt = 検索インデックスは、チェックに失敗したため { $when } に再構築されました
+cli-backup-only-here-no-folders =
+    これらのコピーはこのディスクにしかありません。別の場所にも保存するには、
+    backup.dir を同期またはバックアップ済みのフォルダに向けてください：
+cli-backup-only-here-folders = これらのコピーはこのディスクにしかありません。クラウドと同期済みのフォルダ：
+cli-backup-use-one = いずれかを使うには：nudo config set backup.dir "<フォルダ>/nudo"
+cli-hint-backup-enable = `nudo config set backup.enabled true` で有効にしてください
+cli-size-bytes = { $size } B
+cli-size-kb = { $size } KB
+cli-size-mb = { $size } MB
+
+## CLI: config
+
+cli-config-empty = { $path } は空か、存在しません。使えるキー：
+cli-config-not-set = （未設定）
+cli-config-not-set-backup-dir = （未設定。nudod はデータベースの隣の backups/ を使います）
+cli-config-from-env = { $value }（{ $env } から）
+cli-config-default = { $value }（デフォルト）
+cli-config-saved = { $key } を保存しました。
+cli-config-restarted = 反映のため、ローカルの nudod を再起動しました。
+cli-config-note-remote = 注意：{ $key } は { $server } で動く nudod が読み取ります。そちらで設定してください。
+cli-config-no-location = 設定ファイルの場所が見つかりません。HOME または NUDO_CONFIG を設定してください
+cli-config-unknown-key =
+    不明なキー '{ $key }'。使えるキー：
+    { $keys }
+cli-config-cannot-read = { $path } を読み取れません：{ $reason }
+cli-config-invalid-file = { $path } が不正です：{ $reason }
+cli-config-invalid-result = 結果が不正です：{ $reason }
+cli-config-cannot-create = { $path } を作成できません：{ $reason }
+cli-config-cannot-write = { $path } に書き込めません：{ $reason }
+cli-config-needs-bool = '{ $key }' は true か false にしてください。'{ $value }' は指定できません
+cli-config-needs-number = '{ $key }' には整数が必要です。'{ $value }' は指定できません
+
+## TUI: views and sections
+
+tui-view-today = 今日
+tui-view-upcoming = 今後
+tui-view-all = すべて
+tui-view-inbox = { inbox-name }
+
+tui-section-overdue = 期限切れ
+tui-section-today = 今日
+tui-section-upcoming = 今後
+tui-section-no-date = 日付なし
+tui-section-completed = 完了
+tui-section-yesterday = 昨日
+tui-section-tomorrow = 明日
+tui-section-more = ほか { $count } 件
+
+## TUI: list
+
+tui-empty-list = ここには何もありません。a でタスクを追加できます。
+tui-empty-search = 検索に一致するタスクはありません。
+
+tui-header-done = 完了：{ $what }
+tui-done-recent = 今日と昨日
+tui-done-all = すべて
+tui-done-none = なし
+tui-done-today = 今日
+tui-done-shown = 表示する完了タスク：{ $what }
+
+## TUI: connection and header
+
+tui-live-connecting = 接続中
+tui-live-unauthorized = 未認証
+tui-live-forbidden = 禁止
+tui-live-unreachable = 接続不可
+tui-live-offline-http = オフライン (HTTP { $code })
+tui-live-offline = オフライン
+tui-server-local = ローカル
+tui-server-version = サーバー v{ $version }
+
+## TUI: dates
+
+tui-weekday-mon = 月
+tui-weekday-tue = 火
+tui-weekday-wed = 水
+tui-weekday-thu = 木
+tui-weekday-fri = 金
+tui-weekday-sat = 土
+tui-weekday-sun = 日
+
+tui-month-jan = 1月
+tui-month-feb = 2月
+tui-month-mar = 3月
+tui-month-apr = 4月
+tui-month-may = 5月
+tui-month-jun = 6月
+tui-month-jul = 7月
+tui-month-aug = 8月
+tui-month-sep = 9月
+tui-month-oct = 10月
+tui-month-nov = 11月
+tui-month-dec = 12月
+
+tui-date-short = { $month }{ $day }日
+tui-date-weekday-short = { $month }{ $day }日 { $weekday }
+tui-date-full = { $year }年{ $month }{ $day }日 { $weekday }
+
+tui-today = 今日
+tui-tomorrow = 明日
+tui-yesterday = 昨日
+tui-in-days = { $count } 日後
+tui-days-ago = { $count } 日前
+
+## TUI: task detail
+
+tui-field-id = id
+tui-field-project = 所属
+tui-field-parent = 親タスク
+tui-field-due = 期限
+tui-field-created = 作成
+tui-field-done = 完了
+tui-subtasks = サブタスク
+tui-notes = メモ
+tui-notes-empty = まだありません。n で書けます。
+
+## TUI: footer, prompts and notices
+
+tui-confirm-delete-project = プロジェクト { $name } と{ $tasks }を削除しますか？ y/n
+tui-project-tasks = そのタスク { $total } 件（{ $parts }）
+tui-count-open = 未完了 { $count }
+tui-count-completed = 完了 { $count }
+
+tui-prompt-add-subtask = 新しいサブタスク
+tui-prompt-add-subtask-hint = enter で続けて追加、esc で閉じる
+tui-prompt-add = 新しいタスク
+tui-prompt-add-hint = enter で続けて追加、esc で閉じる
+tui-prompt-title = タイトル
+tui-prompt-due = 期限
+tui-prompt-due-hint = 今日、金曜、+3d、2026-10-20。空にすると解除
+tui-prompt-notes = メモ
+tui-prompt-notes-hint = enter で保存、alt+enter または ctrl+j で改行
+tui-prompt-project-name = プロジェクト名
+tui-prompt-search = 検索
+
+tui-elsewhere-created = { $name } に新しいタスクが { $count } 件あります
+tui-elsewhere-changed = { $name } のタスク { $count } 件が変更されました
+
+tui-undoable = { $message }。u で取り消し
+tui-undone = 取り消しました：{ $what }
+tui-undone-more = 取り消しました：{ $what }。u でさらに取り消し
+tui-undo-done = 完了
+tui-undo-delete = 削除
+tui-undo-move = 移動
+tui-undo-due = 期限
+tui-nothing-to-undo = 取り消す操作はありません
+
+tui-task-done = 完了しました：{ $title }
+tui-task-reopened = 未完了に戻しました：{ $title }
+tui-task-added = 追加しました：{ $id }
+tui-task-moved = { $project } に移動しました
+tui-task-deleted = 削除しました
+tui-project-renamed = { $name } に名前変更しました
+tui-project-deleted = { $name } を削除しました
+tui-due-set = 期限 { $date }
+tui-due-cleared = 期限を解除しました
+tui-notes-saved = メモを保存しました
+
+tui-error-inbox-rename = 受信箱の名前は変更できません
+tui-error-inbox-delete = 受信箱は削除できません
+tui-error-subtask-move = サブタスクは親タスクと一緒に移動します
+tui-error-no-other-project = 移動先の別のプロジェクトがありません
+tui-error-title-empty = タイトルが空です
+tui-error-subtask-not-in-view = このサブタスクはこのビューにありません
+tui-error-completed-no-order = 完了したタスクに手動の並び順はありません
+tui-error-order-in-project = 並び順はプロジェクト内で設定します。先にプロジェクトを開いてください
+tui-error-order-by-due = 「期限切れ」と「今後」は期限順に並びます
+tui-error-task-not-found = タスクが見つかりません
+tui-error-terminal = ターミナル画面を起動できません：{ $error }
+tui-error-editor-exited = { $program } がステータス { $status } で終了しました。メモは保存されていません
+tui-error-editor-run = { $program } を実行できません：{ $error }
+
+tui-editing-notes =
+    「{ $title }」のメモを { $editor } で編集中です。
+    ファイルを保存して閉じると nudo に戻ります。
+
+## TUI: pickers and help
+
+tui-picker-no-match = 一致なし
+tui-picker-move-title = 「{ $title }」を移動
+tui-picker-move-hint = enter で移動 · esc で取消
+tui-picker-goto-title = プロジェクトへ移動
+tui-picker-goto-hint = enter で開く · esc で取消
+
+tui-help-title = キー · 任意のキーで閉じる
+tui-help-title-scroll = キー · ↑↓ でスクロール · 他のキーで閉じる
+
+## TUI: key hints in the footer
+
+tui-hint-tasks = タスク
+tui-hint-open = 開く
+tui-hint-view = ビュー
+tui-hint-close = 閉じる
+tui-hint-clear = 解除
+tui-hint-done = 完了
+tui-hint-undone = 戻す
+tui-hint-fold = 折りたたむ
+tui-hint-unfold = 展開
+tui-hint-add = 追加
+tui-hint-edit = 編集
+tui-hint-rename = 名前変更
+tui-hint-due = 期限
+tui-hint-notes = メモ
+tui-hint-delete = 削除
+tui-hint-completed = 完了済み
+tui-hint-search = 検索
+tui-hint-quit = 終了
+tui-hint-help = ヘルプ
+tui-hint-parent = 親
+
+## TUI: help popup
+
+tui-help-move = 移動（開いたタスク：サブタスク）
+tui-help-focus = フォーカス切替、開く
+tui-help-top-bottom = 先頭 / 末尾
+tui-help-next-view = 次 / 前のビュー
+tui-help-views = { tui-view-today } { tui-view-upcoming } { tui-view-all } { tui-view-inbox }
+tui-help-home = 開始プロジェクト
+tui-help-close = タスクを閉じる、検索を解除
+tui-help-done = 完了 / 未完了、セクションを折りたたむ
+tui-help-add = タスク追加（タイトル @金曜：期限）
+tui-help-edit = タイトル編集（サイドバー：名前変更）
+tui-help-due = 期限：今日、金曜、+3d…
+tui-help-due-today = 今日を期限にする
+tui-help-postpone = 1 日延期
+tui-help-notes = クイックメモ（複数行：$EDITOR）
+tui-help-notes-editor = $EDITOR でメモを書く
+tui-help-move-project = 別のプロジェクトへ移動
+tui-help-goto = プロジェクトへ移動
+tui-help-delete = 削除（サイドバー：プロジェクト）
+tui-help-reorder = タスクを下へ / 上へ
+tui-help-undo = 直前の変更を取り消す
+tui-help-cycle-done = 完了済み：すべて、なし、今日…
+tui-help-search = 検索（esc で解除）
+tui-help-reload = 再読み込み
+tui-help-sidebar = サイドバーの表示 / 非表示
+tui-help-quit = 終了

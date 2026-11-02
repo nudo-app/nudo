@@ -137,6 +137,8 @@ mod tests {
         assert_eq!(norm("pt_BR").as_deref(), Some("pt-BR"));
         assert_eq!(norm("zh_CN").as_deref(), Some("zh-Hans"));
         assert_eq!(norm("zh_TW.UTF-8").as_deref(), Some("zh-Hant"));
+        assert_eq!(norm("ja_JP.UTF-8").as_deref(), Some("ja"));
+        assert_eq!(norm("ja_JP").as_deref(), Some("ja"));
         assert_eq!(norm("en_US.UTF-8@euro").as_deref(), Some("en"));
         assert_eq!(norm("ru").as_deref(), Some("ru"));
         assert_eq!(norm("C"), None);
@@ -373,6 +375,9 @@ mod tests {
         let zh = speaking("zh-Hans");
         assert_eq!(days(&zh, "tui-in-days", 1), "1 天后");
         assert_eq!(days(&zh, "tui-in-days", 5), "5 天后");
+        let ja = speaking("ja");
+        assert_eq!(days(&ja, "tui-in-days", 1), "1 日後");
+        assert_eq!(days(&ja, "tui-days-ago", 5), "5 日前");
     }
 
     /// The new languages get their own catalog from the locale values of a shell.
@@ -389,6 +394,8 @@ mod tests {
             ("fr_FR@euro", "fr"),
             ("fr_CA.UTF-8", "fr"),
             ("ru_RU.UTF-8", "ru"),
+            ("ja_JP.UTF-8", "ja"),
+            ("ja_JP", "ja"),
             // Plain Portuguese matches the only Portuguese catalog.
             ("pt_PT", "pt-BR"),
             ("es_ES.UTF-8", "es"),
@@ -400,7 +407,7 @@ mod tests {
             assert_eq!(loader.current_language().to_string(), want, "{locale}");
         }
         // Traditional Chinese and languages without a catalog: English.
-        for locale in ["zh_TW", "zh_HK.UTF-8", "it_IT"] {
+        for locale in ["zh_TW", "zh_HK.UTF-8", "it_IT", "ko_KR.UTF-8"] {
             let lang = resolve(None, None, Some(locale), None, None);
             let loader = fluent_language_loader!();
             loader.load_fallback_language(&Localizations).unwrap();

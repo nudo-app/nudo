@@ -1023,7 +1023,7 @@ fn json_output_does_not_depend_on_the_language() {
     for (dir, args) in cases {
         // "xx" is no bundled language; the check keeps holding as languages are added.
         let english = with_lang(dir, "en", args);
-        for lang in ["xx", "es", "ja"] {
+        for lang in ["xx", "es", "ko"] {
             assert_eq!(with_lang(dir, lang, args), english, "{args:?} in {lang}");
         }
     }

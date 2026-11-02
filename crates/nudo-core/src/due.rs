@@ -1,8 +1,8 @@
 //! Hand-written dates: due dates (`today`, `mañana`, `viernes`, `+3d`, `2026-10-20`…)
 //! and completion times (`yesterday`, `2026-10-18 21:30`, RFC 3339…).
 //!
-//! Words are accepted in English, Spanish, French, German, Portuguese, Russian and
-//! Chinese at all times, whatever language the user interface is in.
+//! Words are accepted in English, Spanish, French, German, Portuguese, Russian,
+//! Chinese and Japanese at all times, whatever language the user interface is in.
 
 use chrono::{
     DateTime, Datelike, Days, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc, Weekday,
@@ -10,8 +10,8 @@ use chrono::{
 
 use crate::{Error, Result};
 
-/// Parses a date relative to `today`. Accepts English, Spanish, French, German, Portuguese, Russian and Chinese,
-/// with or without accents.
+/// Parses a date relative to `today`. Accepts English, Spanish, French, German, Portuguese, Russian, Chinese and
+/// Japanese, with or without accents.
 ///
 /// A weekday always means the next one, never today: "friday" said on a Friday
 /// is 7 days ahead (use "today" for today).
@@ -131,6 +131,7 @@ const RELATIVE: &[(&str, i64)] = &[
     ("hoje", 0),
     ("сегодня", 0),
     ("今天", 0),
+    ("今日", 0),
     ("manana", 1),
     ("tomorrow", 1),
     ("demain", 1),
@@ -138,6 +139,7 @@ const RELATIVE: &[(&str, i64)] = &[
     ("amanha", 1),
     ("завтра", 1),
     ("明天", 1),
+    ("明日", 1),
     ("pasado manana", 2),
     ("pasado", 2),
     ("apres-demain", 2),
@@ -146,6 +148,7 @@ const RELATIVE: &[(&str, i64)] = &[
     ("depois de amanha", 2),
     ("послезавтра", 2),
     ("后天", 2),
+    ("明後日", 2),
     ("apres demain", 2),
     ("ayer", -1),
     ("yesterday", -1),
@@ -154,6 +157,7 @@ const RELATIVE: &[(&str, i64)] = &[
     ("ontem", -1),
     ("вчера", -1),
     ("昨天", -1),
+    ("昨日", -1),
 ];
 
 /// Weekday words, keyed by their normalized form.
@@ -173,6 +177,8 @@ const WEEKDAYS: &[(&str, Weekday)] = &[
     ("星期一", Weekday::Mon),
     ("周一", Weekday::Mon),
     ("礼拜一", Weekday::Mon),
+    ("月曜日", Weekday::Mon),
+    ("月曜", Weekday::Mon),
     ("martes", Weekday::Tue),
     ("mar", Weekday::Tue),
     ("tuesday", Weekday::Tue),
@@ -188,6 +194,8 @@ const WEEKDAYS: &[(&str, Weekday)] = &[
     ("星期二", Weekday::Tue),
     ("周二", Weekday::Tue),
     ("礼拜二", Weekday::Tue),
+    ("火曜日", Weekday::Tue),
+    ("火曜", Weekday::Tue),
     ("miercoles", Weekday::Wed),
     ("mie", Weekday::Wed),
     ("wednesday", Weekday::Wed),
@@ -204,6 +212,8 @@ const WEEKDAYS: &[(&str, Weekday)] = &[
     ("星期三", Weekday::Wed),
     ("周三", Weekday::Wed),
     ("礼拜三", Weekday::Wed),
+    ("水曜日", Weekday::Wed),
+    ("水曜", Weekday::Wed),
     ("jueves", Weekday::Thu),
     ("jue", Weekday::Thu),
     ("thursday", Weekday::Thu),
@@ -220,6 +230,8 @@ const WEEKDAYS: &[(&str, Weekday)] = &[
     ("星期四", Weekday::Thu),
     ("周四", Weekday::Thu),
     ("礼拜四", Weekday::Thu),
+    ("木曜日", Weekday::Thu),
+    ("木曜", Weekday::Thu),
     ("viernes", Weekday::Fri),
     ("vie", Weekday::Fri),
     ("friday", Weekday::Fri),
@@ -236,6 +248,8 @@ const WEEKDAYS: &[(&str, Weekday)] = &[
     ("星期五", Weekday::Fri),
     ("周五", Weekday::Fri),
     ("礼拜五", Weekday::Fri),
+    ("金曜日", Weekday::Fri),
+    ("金曜", Weekday::Fri),
     ("sabado", Weekday::Sat),
     ("sab", Weekday::Sat),
     ("saturday", Weekday::Sat),
@@ -250,6 +264,8 @@ const WEEKDAYS: &[(&str, Weekday)] = &[
     ("星期六", Weekday::Sat),
     ("周六", Weekday::Sat),
     ("礼拜六", Weekday::Sat),
+    ("土曜日", Weekday::Sat),
+    ("土曜", Weekday::Sat),
     ("domingo", Weekday::Sun),
     ("dom", Weekday::Sun),
     ("sunday", Weekday::Sun),
@@ -266,6 +282,8 @@ const WEEKDAYS: &[(&str, Weekday)] = &[
     ("周天", Weekday::Sun),
     ("礼拜日", Weekday::Sun),
     ("礼拜天", Weekday::Sun),
+    ("日曜日", Weekday::Sun),
+    ("日曜", Weekday::Sun),
 ];
 
 fn relative_offset(s: &str) -> Option<i64> {
@@ -365,6 +383,7 @@ mod tests {
             "el lunes",
             "周",
             "星期",
+            "曜日",
         ] {
             assert!(parse_due(bad, today).is_err(), "should fail: {bad:?}");
         }
@@ -483,17 +502,36 @@ mod tests {
     }
 
     #[test]
+    fn japanese_words() {
+        assert_eq!(due("今日"), TODAY);
+        assert_eq!(due("明日"), "2026-10-20");
+        assert_eq!(due("明後日"), "2026-10-21");
+        check_days(&[
+            (&["月曜日", "月曜"], "2026-10-26"),
+            (&["火曜日", "火曜"], "2026-10-20"),
+            (&["水曜日", "水曜"], "2026-10-21"),
+            (&["木曜日", "木曜"], "2026-10-22"),
+            (&["金曜日", "金曜"], "2026-10-23"),
+            (&["土曜日", "土曜"], "2026-10-24"),
+            (&["日曜日", "日曜"], "2026-10-25"),
+        ]);
+        // Words Japanese shares with Chinese keep one meaning.
+        assert_eq!(due("今天"), due("今日"));
+        assert_eq!(due("明天"), due("明日"));
+    }
+
+    #[test]
     fn completion_words_in_every_language() {
         let madrid = chrono::FixedOffset::east_opt(2 * 3600).unwrap();
         let now = madrid.with_ymd_and_hms(2026, 10, 19, 9, 15, 0).unwrap();
-        for w in ["hier", "gestern", "ontem", "вчера", "昨天"] {
+        for w in ["hier", "gestern", "ontem", "вчера", "昨天", "昨日"] {
             assert_eq!(
                 parse_done_at(w, &now).unwrap(),
                 at("2026-10-18T10:00:00Z"),
                 "{w}"
             );
         }
-        for w in ["aujourd'hui", "heute", "hoje", "сегодня", "今天"] {
+        for w in ["aujourd'hui", "heute", "hoje", "сегодня", "今天", "今日"] {
             assert_eq!(
                 parse_done_at(w, &now).unwrap(),
                 at("2026-10-19T07:15:00Z"),
@@ -510,6 +548,9 @@ mod tests {
             "übermorgen",
             "послезавтра",
             "后天",
+            "明日",
+            "明後日",
+            "金曜日",
             "vendredi",
             "freitag",
             "sexta",
@@ -522,7 +563,7 @@ mod tests {
 
     #[test]
     fn past_words_are_not_due_dates() {
-        for w in ["hier", "gestern", "ontem", "вчера", "昨天"] {
+        for w in ["hier", "gestern", "ontem", "вчера", "昨天", "昨日"] {
             assert!(parse_due(w, d(TODAY)).is_err(), "should fail: {w:?}");
         }
     }

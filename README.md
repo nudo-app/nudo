@@ -144,7 +144,7 @@ delay = 300                                       # env: NUDO_BACKUP_DELAY (seco
 
 You can edit the file by hand or with `nudo config` (`nudo config set <key> <value>`, `get`, `unset`; plain `nudo config` shows the file). For `server`, `token`, `autostart` and `lang`, `get` prints the value in use and says when it comes from the environment or a default: `nudo config get server` tells you which server you are talking to. For `backup.*` keys it prints the file value or nudod's default, which nudod's own flags or environment may still override. Comments in the file are kept. Changing a `backup.*` key restarts a running local server so it takes effect.
 
-The language of `nudo`'s text is the first of these that is set: `NUDO_LANG`, `lang` in the config file, `LC_ALL`, `LC_MESSAGES`, `LANG`, then English. Locale values are normalized (`es_ES.UTF-8` is `es`, `pt_BR` is `pt-BR`, `zh_CN` is `zh-Hans`), and `C` or `POSIX` mean English. A language `nudo` has no translation for falls back to English, as does any message missing from a language. `--json` output and `--help` are always in English.
+The language of `nudo`'s text is the first of these that is set: `NUDO_LANG`, `lang` in the config file, `LC_ALL`, `LC_MESSAGES`, `LANG`, then English. Locale values are normalized (`es_ES.UTF-8` is `es`, `pt_BR` is `pt-BR`, `zh_CN` is `zh-Hans`, `ja_JP.UTF-8` is `ja`), and `C` or `POSIX` mean English. A language `nudo` has no translation for falls back to English, as does any message missing from a language. `--json` output and `--help` are always in English.
 
 Supported languages:
 
@@ -157,13 +157,14 @@ Supported languages:
 | German | `de` | Eingang |
 | French | `fr` | Boîte de réception |
 | Russian | `ru` | Входящие |
+| Japanese | `ja` | 受信箱 |
 
-The Chinese, Portuguese, German, French and Russian translations are machine translations that no native speaker has reviewed yet. Corrections are welcome: the text of each language is in `crates/nudo-cli/i18n/<code>/nudo.ftl`, so open an issue or a pull request. The inbox's stored name stays `Inbox` in every language, and `nudo` accepts either name.
+The Chinese, Portuguese, German, French, Russian and Japanese translations are machine translations that no native speaker has reviewed yet. Corrections are welcome: the text of each language is in `crates/nudo-cli/i18n/<code>/nudo.ftl`, so open an issue or a pull request. The inbox's stored name stays `Inbox` in every language, and `nudo` accepts either name.
 
 Then, from anywhere inside a repo:
 
 ```sh
-nudo add "Write the Dockerfile" --due tomorrow   # today, friday, +3d, 2026-10-20, mañana, viernes… (also fr, de, pt, ru, zh)
+nudo add "Write the Dockerfile" --due tomorrow   # today, friday, +3d, 2026-10-20, mañana, viernes… (also fr, de, pt, ru, zh, ja)
 nudo add "Pin the base image" --parent ca7389    # subtask (IDs are the last 6 characters shown)
 nudo ls                                          # open tasks of this project
 nudo ls --all --today                            # every project; also --overdue, --upcoming, --no-date, --done
