@@ -365,7 +365,7 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect, version_below_logo: bo
         }
         let marker = match view {
             View::Project(id) if Some(id) == app.home_project => "▸ ",
-            _ if current => "› ",
+            _ if current => "❯ ",
             _ => "  ",
         };
         let mark = match view {

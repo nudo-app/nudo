@@ -67,7 +67,7 @@ fn short_sidebar_has_no_blank_line_above_the_views() {
     f.app.view = View::Today;
     let screen = render(&f.app, 100, 8);
     let lines: Vec<&str> = screen.lines().collect();
-    assert!(lines[2].contains("› Today"), "{screen}");
+    assert!(lines[2].contains("❯ Today"), "{screen}");
 }
 
 #[test]
@@ -116,7 +116,7 @@ fn short_sidebar_starts_scrolled_to_the_current_view() {
     let (mut f, ids) = fixture_with_many_projects();
     f.app.view = View::Project(ids[11]);
     let screen = sidebar_of(&render(&f.app, 100, 8));
-    assert!(screen.contains("› ± p11"), "{screen}");
+    assert!(screen.contains("❯ ± p11"), "{screen}");
     assert!(!screen.contains("Today"), "{screen}");
 }
 
@@ -127,7 +127,7 @@ fn a_project_view_comes_into_sight_once_the_projects_load() {
     let projects = std::mem::take(&mut f.app.projects);
     render(&f.app, 100, 8);
     f.app.projects = projects;
-    assert!(render(&f.app, 100, 8).contains("› ± p11"));
+    assert!(render(&f.app, 100, 8).contains("❯ ± p11"));
 }
 
 #[test]
@@ -139,15 +139,15 @@ fn moving_through_the_sidebar_keeps_the_view_in_sight() {
     for _ in 0..15 {
         f.app.handle_key(key(KeyCode::Down));
         let screen = sidebar_of(&render(&f.app, 100, 8));
-        assert!(screen.contains('›') || screen.contains('▸'), "{screen}");
+        assert!(screen.contains('❯') || screen.contains('▸'), "{screen}");
     }
     assert!(!sidebar_of(&render(&f.app, 100, 8)).contains("Today"));
     for _ in 0..15 {
         f.app.handle_key(key(KeyCode::Up));
         let screen = sidebar_of(&render(&f.app, 100, 8));
-        assert!(screen.contains('›') || screen.contains('▸'), "{screen}");
+        assert!(screen.contains('❯') || screen.contains('▸'), "{screen}");
     }
-    assert!(sidebar_of(&render(&f.app, 100, 8)).contains("› Today"));
+    assert!(sidebar_of(&render(&f.app, 100, 8)).contains("❯ Today"));
 }
 
 #[test]
@@ -179,7 +179,7 @@ fn the_wheel_scrolls_the_sidebar_without_changing_the_view() {
     // The next view comes back into sight.
     f.app.handle_key(key(KeyCode::Down));
     let screen = sidebar_of(&render(&f.app, 100, 8));
-    assert!(screen.contains("› Upcoming"), "{screen}");
+    assert!(screen.contains("❯ Upcoming"), "{screen}");
 }
 
 #[test]
@@ -196,7 +196,7 @@ fn a_shorter_window_keeps_the_view_in_sight_and_a_taller_one_shows_all() {
     let (mut f, ids) = fixture_with_many_projects();
     f.app.view = View::Project(ids[5]);
     render(&f.app, 100, 30);
-    assert!(render(&f.app, 100, 8).contains("› ± p05"));
+    assert!(render(&f.app, 100, 8).contains("❯ ± p05"));
     let screen = sidebar_of(&render(&f.app, 100, 30));
     assert!(screen.contains("Today"), "{screen}");
     assert!(screen.contains("p11"), "{screen}");
@@ -790,7 +790,7 @@ fn going_back_to_the_first_view_shows_the_logo_above_it() {
     }
     let screen = render(&f.app, 100, height);
     assert!(screen.contains("╭╮ ╷╷"), "{screen}");
-    assert!(screen.contains("› Today"), "{screen}");
+    assert!(screen.contains("❯ Today"), "{screen}");
 }
 
 #[test]
