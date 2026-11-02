@@ -61,6 +61,8 @@ pub struct Worker {
     found: bool,
     flight: Option<Flight>,
     wanted: bool,
+    /// The pending reload was asked by the user.
+    asked: bool,
     /// The write on its way.
     writing: Option<Sent>,
     /// What follows the reload after a write; it counts as part of the write.
@@ -92,6 +94,7 @@ impl Worker {
             found: false,
             flight: None,
             wanted: false,
+            asked: false,
             writing: None,
             after: None,
             failure: None,
@@ -110,6 +113,12 @@ impl Worker {
     /// Asks for a reload.
     pub fn reload(&mut self) {
         self.wanted = true;
+    }
+
+    /// A reload the user asked for, which shows `Loading` on the failure screen.
+    pub fn retry(&mut self) {
+        self.wanted = true;
+        self.asked = true;
     }
 
     /// Asks for the version of the server.
@@ -176,8 +185,10 @@ impl Worker {
         // After a write, whose reload must see it.
         if self.wanted && !self.finding && self.flight.is_none() && self.writing.is_none() {
             self.wanted = false;
-            // A retry after a first load that failed.
-            if matches!(app.start, Start::Failed(_)) {
+            let asked = std::mem::take(&mut self.asked);
+            // A retry the user asked for after a first load that failed. An automatic
+            // one keeps the reason on screen until it works.
+            if asked && matches!(app.start, Start::Failed(_)) {
                 app.start = Start::Loading;
                 arrived = true;
             }
@@ -407,7 +418,11 @@ impl Turns {
             match command {
                 // Reloads coalesce: a held key going through the views asks for many.
                 Some(Command::Reload) => {
-                    worker.reload();
+                    if matches!(app.start, Start::Failed(_)) {
+                        worker.retry();
+                    } else {
+                        worker.reload();
+                    }
                     taken.commands = true;
                 }
                 Some(command) => {

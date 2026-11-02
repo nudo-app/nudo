@@ -942,6 +942,69 @@ fn a_failed_start_says_why_and_a_retry_starts_over() {
 }
 
 #[test]
+fn an_automatic_reload_keeps_the_reason_on_a_failed_start() {
+    let (mut f, mut worker, requests, responses) = starting();
+    responses
+        .send(Response::Home(Err("no server".into())))
+        .unwrap();
+    worker.poll(&mut f.app);
+    assert_eq!(requests.try_iter().count(), 1);
+
+    worker.reload();
+    worker.poll(&mut f.app);
+    assert_eq!(f.app.start, Start::Failed("no server".into()));
+    assert!(matches!(requests.try_recv(), Ok(Request::FindHome(_))));
+
+    responses
+        .send(Response::Home(Err("still no server".into())))
+        .unwrap();
+    worker.poll(&mut f.app);
+    assert_eq!(f.app.start, Start::Failed("still no server".into()));
+}
+
+#[test]
+fn an_automatic_reload_keeps_the_reason_on_a_failed_first_load() {
+    let (mut f, mut worker, requests, responses) = starting();
+    responses.send(Response::Home(Ok(None))).unwrap();
+    worker.poll(&mut f.app);
+    responses
+        .send(Response::Loaded(Box::new(Err(Error::Invalid("no".into())))))
+        .unwrap();
+    worker.poll(&mut f.app);
+    let Start::Failed(why) = f.app.start.clone() else {
+        panic!("not failed");
+    };
+    requests.try_iter().count();
+
+    worker.reload();
+    worker.poll(&mut f.app);
+    assert_eq!(f.app.start, Start::Failed(why));
+    assert!(matches!(requests.try_recv(), Ok(Request::Load(_))));
+}
+
+#[test]
+fn a_retry_after_an_automatic_reload_shows_loading_and_does_not_leak() {
+    let (mut f, mut worker, requests, responses) = starting();
+    responses
+        .send(Response::Home(Err("no server".into())))
+        .unwrap();
+    worker.poll(&mut f.app);
+    worker.reload();
+    let mut turns = Turns::default();
+    turns.push(Event::Key(key(KeyCode::Char('r'))), &worker, &f.app);
+    turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    worker.poll(&mut f.app);
+    assert_eq!(f.app.start, Start::Loading);
+
+    responses.send(Response::Home(Err("again".into()))).unwrap();
+    worker.poll(&mut f.app);
+    worker.reload();
+    worker.poll(&mut f.app);
+    assert_eq!(f.app.start, Start::Failed("again".into()));
+    assert!(requests.try_iter().count() >= 2);
+}
+
+#[test]
 fn a_reload_asked_during_a_failed_start_does_not_try_again() {
     let (mut f, mut worker, requests, responses) = starting();
     worker.reload();
