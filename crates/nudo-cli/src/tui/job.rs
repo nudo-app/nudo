@@ -498,7 +498,11 @@ pub fn finish(
         .written
         .or(result.as_ref().ok().and_then(|outcome| outcome.written));
     if let Some(id) = written {
-        app.note_own_write(id, std::time::Instant::now());
+        let now = std::time::Instant::now();
+        app.note_own_write(id, now);
+        if result.is_ok() {
+            app.note_confirmed_write(id, now);
+        }
     }
     let outcome = match result {
         Ok(outcome) => outcome,

@@ -58,6 +58,10 @@ struct Flight {
     changes: usize,
     /// A write came after it, so it no longer tells how things are.
     outdated: bool,
+    /// When it was sent.
+    started: Instant,
+    /// Tasks whose live event it stood in for, one event each. See [`Worker::covers`].
+    skipped: Vec<Uuid>,
 }
 
 pub struct Worker {
@@ -164,6 +168,27 @@ impl Worker {
         self.wanted || self.finding || self.flight.is_some() || self.busy()
     }
 
+    /// Whether the live event of a task needs no reload of its own: this session wrote the
+    /// task, and the reload on its way began after the write ended, so it shows the write.
+    /// Only the first event of each task is taken for the write's own; a second one, or
+    /// any that comes once the reload has ended, may be someone else's and reloads. So does
+    /// one for a task that already has a change waiting: the write's own event came first.
+    /// A failed write does not count, as no reload is tied to it.
+    pub fn covers(&mut self, app: &App, id: Uuid) -> bool {
+        let Some(flight) = &mut self.flight else {
+            return false;
+        };
+        if flight.outdated
+            || flight.skipped.contains(&id)
+            || app.has_pending_change(id)
+            || !app.wrote_before(id, flight.started)
+        {
+            return false;
+        }
+        flight.skipped.push(id);
+        true
+    }
+
     /// Whether a write or the reload that follows it has not ended.
     pub fn busy(&self) -> bool {
         self.writing.is_some() || self.after.is_some()
@@ -230,6 +255,8 @@ impl Worker {
                         load,
                         changes,
                         outdated: false,
+                        started: Instant::now(),
+                        skipped: Vec::new(),
                     });
                 }
             }
@@ -317,6 +344,8 @@ impl Worker {
                     self.write_failed(e.localized());
                 }
                 app.older_page_ended();
+                // It was to show what the skipped events announced.
+                self.wanted |= !flight.skipped.is_empty();
                 if app.start == Start::Ready {
                     app.set_status(e.localized(), true);
                 } else {

@@ -1469,3 +1469,103 @@ fn asking_to_delete_an_empty_project_deletes_it_and_reloads() {
     s.pump();
     assert!(!s.app.projects.iter().any(|p| p.project.id == project));
 }
+
+/// What the event loop does with a live event of a task.
+fn live_task(worker: &mut Worker, app: &mut App, id: Uuid) -> bool {
+    if worker.covers(app, id) {
+        return false;
+    }
+    app.queue_change(TaskChange { id, ..change() });
+    worker.reload();
+    true
+}
+
+/// A write of the first task that has worked, its response in but not yet polled.
+fn own_write_reloading() -> (Fixture, Worker, Sender<Response>, Receiver<Request>) {
+    let (mut f, mut worker, mut turns, responses, requests) = fake_worker();
+    turns.push(Event::Key(key(KeyCode::Char(' '))), &worker, &f.app);
+    turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    requests.try_iter().for_each(drop);
+    responses
+        .send(Response::Done(Box::new(job::tests_outcome())))
+        .unwrap();
+    (f, worker, responses, requests)
+}
+
+#[test]
+fn the_event_of_an_own_write_does_not_reload_again() {
+    let (mut f, mut worker, responses, requests) = own_write_reloading();
+    let (own, other) = (f.app.tasks[0].id, f.app.tasks[1].id);
+    assert_eq!(started(&mut worker, &requests, &mut f.app), 1);
+
+    assert!(!live_task(&mut worker, &mut f.app, own));
+    assert!(live_task(&mut worker, &mut f.app, other));
+    answer(&mut worker, &responses, &mut f.app);
+    assert_eq!(
+        started(&mut worker, &requests, &mut f.app),
+        1,
+        "for the other"
+    );
+    answer(&mut worker, &responses, &mut f.app);
+    assert!(!f.app.is_highlighted(own));
+    assert!(f.app.is_highlighted(other));
+}
+
+#[test]
+fn only_the_first_event_of_an_own_write_is_skipped() {
+    let (mut f, mut worker, _responses, requests) = own_write_reloading();
+    let own = f.app.tasks[0].id;
+    assert_eq!(started(&mut worker, &requests, &mut f.app), 1);
+    assert!(!live_task(&mut worker, &mut f.app, own));
+    assert!(live_task(&mut worker, &mut f.app, own));
+}
+
+#[test]
+fn an_event_before_the_reload_starts_or_after_it_ends_reloads() {
+    let (mut f, mut worker, responses, requests) = own_write_reloading();
+    let own = f.app.tasks[0].id;
+    // The write's response is not polled yet, so no reload is on its way.
+    assert!(live_task(&mut worker, &mut f.app, own));
+    assert_eq!(started(&mut worker, &requests, &mut f.app), 1);
+    answer(&mut worker, &responses, &mut f.app);
+    assert!(live_task(&mut worker, &mut f.app, own));
+}
+
+#[test]
+fn a_failed_reload_that_stood_in_for_an_event_is_asked_for_again() {
+    let (mut f, mut worker, responses, requests) = own_write_reloading();
+    let own = f.app.tasks[0].id;
+    assert_eq!(started(&mut worker, &requests, &mut f.app), 1);
+    assert!(!live_task(&mut worker, &mut f.app, own));
+    responses
+        .send(Response::Loaded(Box::new(Err(Error::Invalid("no".into())))))
+        .unwrap();
+    assert_eq!(started(&mut worker, &requests, &mut f.app), 1);
+}
+
+#[test]
+fn an_event_after_one_already_waiting_for_the_task_reloads() {
+    let (mut f, mut worker, _responses, requests) = own_write_reloading();
+    let own = f.app.tasks[0].id;
+    // The write's own event came before its response was noted.
+    f.app.queue_change(TaskChange {
+        id: own,
+        ..change()
+    });
+    assert_eq!(started(&mut worker, &requests, &mut f.app), 1);
+    assert!(live_task(&mut worker, &mut f.app, own));
+}
+
+#[test]
+fn a_failed_write_does_not_make_the_next_event_of_its_task_own() {
+    let (mut f, mut worker, mut turns, responses, requests) = fake_worker();
+    let own = f.app.tasks[0].id;
+    turns.push(Event::Key(key(KeyCode::Char(' '))), &worker, &f.app);
+    turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    responses.send(failed()).unwrap();
+    worker.poll(&mut f.app);
+    requests.try_iter().for_each(drop);
+    worker.reload();
+    assert_eq!(started(&mut worker, &requests, &mut f.app), 1);
+    assert!(live_task(&mut worker, &mut f.app, own));
+}

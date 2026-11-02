@@ -689,6 +689,8 @@ pub struct App {
     highlights: HashMap<Uuid, Instant>,
     /// Tasks this TUI wrote just now, whose events are not news.
     own_writes: Vec<(Uuid, Instant)>,
+    /// The ones of them that the server confirmed; a failed write may or may not have gone through.
+    confirmed_writes: Vec<(Uuid, Instant)>,
     /// Changes announced by the server, waiting for the reload that shows what they did.
     pending_changes: Vec<TaskChange>,
     /// What the footer says about changes outside the list, and the status it was set as.
@@ -743,6 +745,7 @@ impl App {
             live: Live::Connecting,
             highlights: HashMap::new(),
             own_writes: Vec::new(),
+            confirmed_writes: Vec::new(),
             pending_changes: Vec::new(),
             elsewhere: Elsewhere::default(),
             server_version: None,
@@ -835,6 +838,23 @@ impl App {
     /// Remembers that this TUI just wrote the task, so that its events are not news.
     pub fn note_own_write(&mut self, id: Uuid, now: Instant) {
         self.own_writes.push((id, now));
+    }
+
+    /// Remembers that the server confirmed a write of the task.
+    pub fn note_confirmed_write(&mut self, id: Uuid, now: Instant) {
+        self.confirmed_writes.push((id, now));
+    }
+
+    /// Whether the task has a change announced that no reload has shown yet.
+    pub fn has_pending_change(&self, id: Uuid) -> bool {
+        self.pending_changes.iter().any(|change| change.id == id)
+    }
+
+    /// Whether the server confirmed a write of the task by this TUI that had ended by `at`.
+    pub fn wrote_before(&self, id: Uuid, at: Instant) -> bool {
+        self.confirmed_writes
+            .iter()
+            .any(|(written, ended)| *written == id && *ended <= at)
     }
 
     /// Keeps a change announced by the server until the reload that shows its effect.
@@ -958,6 +978,8 @@ impl App {
             .retain(|_, since| now.saturating_duration_since(*since) < HIGHLIGHT_FOR);
         redraw |= self.highlights.len() != highlighted;
         self.own_writes
+            .retain(|(_, at)| now.saturating_duration_since(*at) < OWN_WRITE_FOR);
+        self.confirmed_writes
             .retain(|(_, at)| now.saturating_duration_since(*at) < OWN_WRITE_FOR);
         if self.status.as_ref().is_some_and(|s| s.expired(now)) {
             self.status = None;

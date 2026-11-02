@@ -16,7 +16,8 @@ pub enum LiveEvent {
     /// Something changed on the server; reload. It says nothing about what, which is also
     /// the case for a resync and for the reload after reconnecting.
     Changed,
-    /// A task was created, updated or deleted; reload.
+    /// A task was created, updated or deleted; reload, unless the reload on its way
+    /// already shows this session's own write of it.
     Task(TaskChange),
 }
 

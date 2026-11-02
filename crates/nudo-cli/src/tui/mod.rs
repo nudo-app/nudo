@@ -317,8 +317,11 @@ fn event_loop(
                 }
                 LiveEvent::Changed => dirty = true,
                 LiveEvent::Task(change) => {
-                    app.queue_change(change);
-                    dirty = true;
+                    // The reload on its way shows this session's own write already.
+                    if !worker.covers(app, change.id) {
+                        app.queue_change(change);
+                        dirty = true;
+                    }
                 }
             }
         }

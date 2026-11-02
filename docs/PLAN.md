@@ -149,5 +149,6 @@ A Cargo *workspace* with a shared core:
 - **The TUI does not block on the server: one worker thread, channels, no optimistic updates.** `tui/worker.rs` runs every request in order on a thread, as `tui/live.rs` already did for `/events`, and `nudo` keeps `ureq` with no `tokio`.
   - **Why:** an async client would change `client.rs` and every CLI command for nothing they need. The hard part, keys arriving while a request is in flight, is the same either way.
   - **Keys:** each key must read the state the previous one left, so keys that may write wait in `Turns` for the write before them and its reload. Moving around and typing go ahead.
+  - **Own writes:** the first live event of a task this session wrote does not reload again while a reload that began after the write ended is on its way. Any other event reloads.
   - **No optimistic updates:** they would need rollback and reconciling with reloads and SSE, for about 100 ms on a normal connection.
   - **Limit:** `ureq` cannot cancel a request, so a dead server holds the queue for the client timeout.
