@@ -6,7 +6,7 @@ use crate::client::Client;
 use crate::client::tests::nudod;
 use crate::error::Error;
 use crate::tui::app::Start;
-use crate::tui::job::{self, Load, Loaded};
+use crate::tui::job::{self, Job, Load, Loaded};
 use crate::tui::live::{ChangeKind, TaskChange};
 use crate::tui::worker::{Request, Response, Turns, Worker};
 use nudo_core::model::NewTask;
@@ -1342,4 +1342,130 @@ fn leaving_at_once_names_the_add_it_did_not_send() {
     let why = turns.parting_failure(&f.app).unwrap();
     assert!(why.contains("may or may not"), "{why}");
     assert!(why.contains("\"B\""), "{why}");
+}
+
+/// Sends `job` as the write on its way, and takes it off the requests.
+fn send_job(f: &mut Fixture, worker: &mut Worker, requests: &Receiver<Request>, job: Job) {
+    let sent = job::begin(&mut f.app, &Command::Reload);
+    worker.write(job, sent, &mut f.app);
+    assert!(matches!(requests.try_recv(), Ok(Request::Job(_))));
+}
+
+#[test]
+fn only_jobs_that_change_something_write() {
+    let id = Uuid::now_v7();
+    assert!(!Job::Nothing(None).writes());
+    assert!(
+        !Job::AskDeleteProject {
+            id,
+            name: String::new()
+        }
+        .writes()
+    );
+    assert!(Job::SetTitle(id, String::new()).writes());
+    assert!(
+        Job::DeleteProject {
+            id,
+            name: String::new()
+        }
+        .writes()
+    );
+}
+
+#[test]
+fn a_job_that_writes_nothing_holds_the_keys_but_is_not_saving_and_does_not_reload() {
+    let (mut f, mut worker, _turns, responses, requests) = fake_worker();
+    send_job(&mut f, &mut worker, &requests, Job::Nothing(None));
+    assert!(worker.busy() && !worker.saving());
+
+    responses
+        .send(Response::Done(Box::new(job::tests_outcome())))
+        .unwrap();
+    worker.poll(&mut f.app);
+    assert!(!worker.busy() && !worker.pending());
+    assert_eq!(
+        sent(&requests).len(),
+        0,
+        "nothing changed, nothing to reload"
+    );
+}
+
+#[test]
+fn nothing_to_undo_says_so_without_reloading() {
+    let (mut f, mut worker, _turns, responses, requests) = fake_worker();
+    send_job(
+        &mut f,
+        &mut worker,
+        &requests,
+        Job::Nothing(Some("none".into())),
+    );
+    let outcome = Job::Nothing(Some("none".into())).run(&nudod());
+    responses.send(Response::Done(Box::new(outcome))).unwrap();
+    worker.poll(&mut f.app);
+    assert_eq!(f.app.status.as_ref().map(|s| s.text.as_str()), Some("none"));
+    assert!(!worker.pending());
+    assert_eq!(sent(&requests).len(), 0);
+}
+
+#[test]
+fn a_job_that_writes_is_saving_and_reloads() {
+    let (mut f, mut worker, _turns, responses, requests) = fake_worker();
+    let id = f.app.tasks[0].id;
+    send_job(
+        &mut f,
+        &mut worker,
+        &requests,
+        Job::SetTitle(id, "x".into()),
+    );
+    assert!(worker.busy() && worker.saving());
+
+    responses
+        .send(Response::Done(Box::new(job::tests_outcome())))
+        .unwrap();
+    worker.poll(&mut f.app);
+    assert!(worker.saving(), "its reload is part of it");
+    assert_eq!(sent(&requests).len(), 1);
+}
+
+/// Polls until the write on its way has been answered, and returns whether a reload was
+/// asked for after it.
+fn reload_after_write(s: &mut Session) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while s.worker.writing() {
+        assert!(Instant::now() < deadline, "stuck");
+        s.worker.poll(&mut s.app);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    s.worker.pending()
+}
+
+#[test]
+fn counting_the_tasks_of_a_project_opens_the_dialog_without_a_reload() {
+    let mut s = session(&[]);
+    let project = other_project(&s);
+    crate::tui::load(&s.client, &mut s.app).unwrap();
+    s.app.view = View::Project(project);
+
+    s.send(Command::AskDeleteProject(project));
+    assert!(s.worker.busy() && !s.worker.saving());
+    assert!(!reload_after_write(&mut s));
+    assert!(matches!(s.app.mode, Mode::ConfirmDeleteProject { .. }));
+}
+
+#[test]
+fn asking_to_delete_an_empty_project_deletes_it_and_reloads() {
+    let mut s = session(&[]);
+    let project = other_project(&s);
+    let task = s
+        .server_tasks()
+        .into_iter()
+        .find(|t| t.project_id == project);
+    s.client.delete_task(task.unwrap().id).unwrap();
+    crate::tui::load(&s.client, &mut s.app).unwrap();
+    s.app.view = View::Project(project);
+
+    s.send(Command::AskDeleteProject(project));
+    assert!(reload_after_write(&mut s));
+    s.pump();
+    assert!(!s.app.projects.iter().any(|p| p.project.id == project));
 }

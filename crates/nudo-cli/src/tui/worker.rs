@@ -75,6 +75,8 @@ pub struct Worker {
     asked: bool,
     /// The write on its way.
     writing: Option<Sent>,
+    /// The write on its way changes something, as [`Job::writes`] tells.
+    writes: bool,
     /// What follows the reload after a write; it counts as part of the write.
     after: Option<AfterLoad>,
     /// Why the last write, or the reload that is part of it, failed.
@@ -106,6 +108,7 @@ impl Worker {
             wanted: false,
             asked: false,
             writing: None,
+            writes: false,
             after: None,
             failure: None,
             failures: 0,
@@ -139,6 +142,7 @@ impl Worker {
     /// Sends a write. Only with [`Self::busy`] false, which [`Turns`] sees to.
     pub fn write(&mut self, job: Job, sent: Sent, app: &mut App) {
         self.failure = None;
+        self.writes = job.writes();
         if self.requests.send(Request::Job(Box::new(job))).is_err() {
             self.writing = Some(sent);
             self.done(Err(gone()), app);
@@ -163,6 +167,12 @@ impl Worker {
     /// Whether a write or the reload that follows it has not ended.
     pub fn busy(&self) -> bool {
         self.writing.is_some() || self.after.is_some()
+    }
+
+    /// Whether something is being saved, for the notice: a job that only reads does not
+    /// count, though it holds the keys like any other.
+    pub fn saving(&self) -> bool {
+        (self.writing.is_some() && self.writes) || self.after.is_some()
     }
 
     /// Whether a write has not ended; only its reload is left otherwise.
@@ -267,7 +277,7 @@ impl Worker {
         if let Err(e) = &result {
             self.write_failed(job::failure(&sent, e));
         }
-        self.after = job::finish(app, sent, result);
+        self.after = job::finish(app, sent, result, self.writes);
         if self.after.is_some() {
             self.wanted = true;
         }
@@ -499,7 +509,7 @@ impl Turns {
                                 self.write_failed(app);
                             }
                         }
-                        Err(e) => drop(job::finish(app, sent, Err(e))),
+                        Err(e) => drop(job::finish(app, sent, Err(e), true)),
                     }
                     taken.commands = true;
                 }

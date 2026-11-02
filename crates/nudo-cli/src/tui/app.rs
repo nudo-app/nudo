@@ -769,7 +769,8 @@ impl App {
         self.refresh_rows();
     }
 
-    /// What the worker is doing, for what the screen says about it.
+    /// What the worker is doing, for what the screen says about it. `writing` is whether
+    /// something is being saved.
     pub fn set_work(&mut self, pending: bool, writing: bool, now: Instant) {
         self.pending_since = pending.then(|| self.pending_since.unwrap_or(now));
         self.writing_since = writing.then(|| self.writing_since.unwrap_or(now));

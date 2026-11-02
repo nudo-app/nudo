@@ -17,7 +17,7 @@ use crate::error::{Error, Result};
 /// Everything a command needs from the server, with no ties to the app.
 #[derive(Debug)]
 pub enum Job {
-    /// Nothing to send, only this message and the reload that follows every job.
+    /// Nothing to send, only this message.
     Nothing(Option<String>),
     SetDone {
         id: Uuid,
@@ -255,6 +255,13 @@ fn written_by(command: &Command) -> Option<Uuid> {
 }
 
 impl Job {
+    /// Whether the job changes anything on the server. Only then is "Saving" shown for a
+    /// slow one and a reload due after it. Asking to delete a project only counts its
+    /// tasks, though with none the project goes at once; see [`Outcome::left_project`].
+    pub fn writes(&self) -> bool {
+        !matches!(self, Job::Nothing(_) | Job::AskDeleteProject { .. })
+    }
+
     /// Calls the server.
     pub fn run(self, client: &Client) -> Result<Outcome> {
         let message = |text| Outcome {
@@ -472,8 +479,13 @@ pub fn failure(sent: &Sent, why: &Error) -> String {
 
 /// Writes to the app what a job left. A job that failed may have gone through, so what
 /// [`Sent`] says it wrote counts anyway. Returns what follows the reload, or `None` when
-/// the job failed and no reload is due.
-pub fn finish(app: &mut App, sent: Sent, result: Result<Outcome>) -> Option<AfterLoad> {
+/// the job failed or changed nothing (`writes` is [`Job::writes`]) and no reload is due.
+pub fn finish(
+    app: &mut App,
+    sent: Sent,
+    result: Result<Outcome>,
+    writes: bool,
+) -> Option<AfterLoad> {
     // Noted before the reload, and the events of this write are read after it.
     let written = sent
         .written
@@ -517,7 +529,8 @@ pub fn finish(app: &mut App, sent: Sent, result: Result<Outcome>) -> Option<Afte
             app.set_status(fl!("tui-delete-project-dropped", name = name), false);
         }
     }
-    if let Some(id) = outcome.left_project {
+    let left_project = outcome.left_project;
+    if let Some(id) = left_project {
         app.leave_project(id);
     }
     if let Some(entry) = outcome.undo {
@@ -526,6 +539,11 @@ pub fn finish(app: &mut App, sent: Sent, result: Result<Outcome>) -> Option<Afte
     // A plain reload keeps the message set by the key that asked for it.
     if let Some(message) = outcome.message {
         app.set_status(message, false);
+    }
+    // A job that only read leaves the data as it was, unless it found nothing to ask
+    // about and deleted the project.
+    if !writes && left_project.is_none() {
+        return None;
     }
     Some(AfterLoad {
         select: outcome.select,

@@ -232,7 +232,7 @@ fn event_loop(
             .map_err(|e| Error::Terminal(e.to_string()))?
             .width;
         app.sidebar_fits = width >= ui::SIDEBAR_MIN_WIDTH;
-        app.set_work(worker.pending(), worker.busy(), Instant::now());
+        app.set_work(worker.pending(), worker.saving(), Instant::now());
         let day = app.today;
         redraw |= app.tick(
             Instant::now(),
@@ -360,8 +360,12 @@ fn apply(
     edit_notes: impl FnOnce(&App, Uuid) -> Result<Option<String>>,
 ) {
     let sent = job::begin(app, &command);
-    let outcome = job::prepare(app, command, edit_notes).and_then(|job| job.run(client));
-    if let Some(after) = job::finish(app, sent, outcome) {
+    let mut writes = true;
+    let outcome = job::prepare(app, command, edit_notes).and_then(|job| {
+        writes = job.writes();
+        job.run(client)
+    });
+    if let Some(after) = job::finish(app, sent, outcome, writes) {
         match load(client, app) {
             Ok(()) => after.apply(app),
             Err(e) => app.set_status(e.localized(), true),
