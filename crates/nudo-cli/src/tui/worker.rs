@@ -27,7 +27,11 @@ pub type FindHome = Arc<dyn Fn(&Client) -> std::result::Result<Option<Uuid>, Str
 
 pub(super) enum Request {
     FindHome(FindHome),
-    Load(Load),
+    /// `first` when the app has no data yet, so the server may need starting.
+    Load {
+        load: Load,
+        first: bool,
+    },
     Job(Box<Job>),
     Health,
 }
@@ -200,7 +204,12 @@ impl Worker {
             } else {
                 let load = Load::of(app);
                 let changes = app.pending_changes();
-                if self.requests.send(Request::Load(load.clone())).is_ok() {
+                let first = app.start != Start::Ready;
+                let request = Request::Load {
+                    load: load.clone(),
+                    first,
+                };
+                if self.requests.send(request).is_ok() {
                     self.flight = Some(Flight {
                         load,
                         changes,
@@ -332,7 +341,7 @@ fn gone() -> Error {
 }
 
 /// Ends when the app is gone.
-fn serve(client: &Client, requests: &Receiver<Request>, responses: &Sender<Response>) {
+pub(super) fn serve(client: &Client, requests: &Receiver<Request>, responses: &Sender<Response>) {
     for request in requests {
         let response = match request {
             Request::FindHome(find_home) => {
@@ -340,7 +349,14 @@ fn serve(client: &Client, requests: &Receiver<Request>, responses: &Sender<Respo
                 client.may_start_again();
                 Response::Home(find_home(client))
             }
-            Request::Load(load) => Response::Loaded(Box::new(load.run(client))),
+            Request::Load { load, first } => {
+                // The home may have been found before the local server went down, so
+                // a retry of the first load is a chance to start it again.
+                if first {
+                    client.may_start_again();
+                }
+                Response::Loaded(Box::new(load.run(client)))
+            }
             Request::Job(job) => Response::Done(Box::new(job.run(client))),
             Request::Health => Response::Health(client.health().ok().map(|health| health.version)),
         };

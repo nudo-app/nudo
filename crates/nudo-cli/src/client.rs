@@ -40,7 +40,7 @@ pub struct Client {
     auth: Option<String>,
     /// Starts a local server when a request finds nobody listening; see [`Client::send`].
     starter: Option<Starter>,
-    start_tried: Cell<bool>,
+    pub(crate) start_tried: Cell<bool>,
 }
 
 impl Client {

@@ -23,7 +23,7 @@ fn sent(requests: &Receiver<Request>) -> Vec<Load> {
     requests
         .try_iter()
         .map(|request| match request {
-            Request::Load(load) => load,
+            Request::Load { load, .. } => load,
             _ => panic!("not a reload"),
         })
         .collect()
@@ -979,7 +979,7 @@ fn an_automatic_reload_keeps_the_reason_on_a_failed_first_load() {
     worker.reload();
     worker.poll(&mut f.app);
     assert_eq!(f.app.start, Start::Failed(why));
-    assert!(matches!(requests.try_recv(), Ok(Request::Load(_))));
+    assert!(matches!(requests.try_recv(), Ok(Request::Load { .. })));
 }
 
 #[test]
@@ -1057,4 +1057,59 @@ fn only_quitting_and_retrying_work_before_the_first_data() {
     turns.push(Event::Key(key(KeyCode::Char('q'))), &worker, &f.app);
     turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
     assert!(f.app.quit);
+}
+
+/// The `first` flag of the next request, which must be a load.
+fn first_of(requests: &Receiver<Request>) -> bool {
+    match requests.try_recv() {
+        Ok(Request::Load { first, .. }) => first,
+        _ => panic!("not a load"),
+    }
+}
+
+#[test]
+fn only_a_load_before_the_first_data_may_start_the_server() {
+    let (mut f, mut worker, requests, responses) = starting();
+    assert!(matches!(requests.try_recv(), Ok(Request::FindHome(_))));
+    responses.send(Response::Home(Ok(None))).unwrap();
+    worker.poll(&mut f.app);
+    assert!(first_of(&requests));
+    responses
+        .send(Response::Loaded(Box::new(Err(Error::Invalid("no".into())))))
+        .unwrap();
+    worker.poll(&mut f.app);
+
+    // The user's retry after the home was found.
+    worker.retry();
+    worker.poll(&mut f.app);
+    assert!(first_of(&requests));
+    answer(&mut worker, &responses, &mut f.app);
+    assert_eq!(f.app.start, Start::Ready);
+
+    worker.reload();
+    worker.poll(&mut f.app);
+    assert!(!first_of(&requests));
+}
+
+#[test]
+fn a_first_load_lets_the_client_start_the_server_again() {
+    let client = nudod();
+    let load = Load::of(&fixture().app);
+    for first in [false, true] {
+        // The state after the home was found.
+        client.start_tried.set(true);
+        let (requests, jobs) = std::sync::mpsc::channel();
+        let (done, responses) = std::sync::mpsc::channel();
+        requests
+            .send(Request::Load {
+                load: load.clone(),
+                first,
+            })
+            .unwrap();
+        // The thread ends when the sender is gone.
+        drop(requests);
+        crate::tui::worker::serve(&client, &jobs, &done);
+        responses.recv().unwrap();
+        assert_eq!(client.start_tried.get(), !first);
+    }
 }
