@@ -28,13 +28,14 @@ fn three() -> (Fixture, [Uuid; 3]) {
 fn j_and_k_move_a_task_next_to_its_neighbour_in_the_section() {
     let (mut f, [one, two, three]) = three();
     select(&mut f.app, two);
+    // No date lists them against their position: three, two, one.
     assert_eq!(
         press(&mut f.app, 'J'),
-        Some(Command::Reorder(two, Anchor::After(three)))
+        Some(Command::Reorder(two, Anchor::Before(one)))
     );
     assert_eq!(
         press(&mut f.app, 'K'),
-        Some(Command::Reorder(two, Anchor::Before(one)))
+        Some(Command::Reorder(two, Anchor::After(three)))
     );
 }
 
@@ -42,10 +43,10 @@ fn j_and_k_move_a_task_next_to_its_neighbour_in_the_section() {
 fn nothing_moves_past_the_edges_of_a_section() {
     let (mut f, [one, _, three]) = three();
     select(&mut f.app, three);
-    assert_eq!(press(&mut f.app, 'J'), None);
+    assert_eq!(press(&mut f.app, 'K'), None);
     select(&mut f.app, one);
-    // "someday" comes before them in the section, so the first one still has a neighbour.
-    assert!(press(&mut f.app, 'K').is_some());
+    // "someday" comes after them in the section, so the last one still has a neighbour.
+    assert!(press(&mut f.app, 'J').is_some());
     assert_eq!(message(&f.app), None);
     // The only task of its section has no neighbour either.
     select(&mut f.app, f.today);
@@ -76,26 +77,25 @@ fn the_neighbour_is_a_task_not_a_subtask() {
 
 #[test]
 fn the_selection_follows_the_moved_task() {
-    let (mut f, [one, two, three]) = three();
+    let (mut f, [one, two, _]) = three();
     select(&mut f.app, two);
     assert_eq!(
         press(&mut f.app, 'J'),
-        Some(Command::Reorder(two, Anchor::After(three)))
+        Some(Command::Reorder(two, Anchor::Before(one)))
     );
     // What the server does before the TUI reloads.
     let mut tasks = f.app.tasks.clone();
     let at = tasks.iter().position(|t| t.id == two).unwrap();
     let moved = tasks.remove(at);
-    let after = tasks.iter().position(|t| t.id == three).unwrap();
-    tasks.insert(after + 1, moved);
+    let before = tasks.iter().position(|t| t.id == one).unwrap();
+    tasks.insert(before, moved);
     set_tasks(&mut f.app, tasks);
     f.app.select_moved(two);
     assert_eq!(f.app.selected_task().map(|t| t.id), Some(two));
     assert_eq!(
         press(&mut f.app, 'K'),
-        Some(Command::Reorder(two, Anchor::Before(three)))
+        Some(Command::Reorder(two, Anchor::After(one)))
     );
-    assert_ne!(one, two);
 }
 
 #[test]
@@ -238,9 +238,10 @@ fn reordering_over_a_server_moves_the_task_and_keeps_it_selected() {
 
     let mut app = App::new(Some(project.id), day(TODAY), "test".into());
     crate::tui::load(&client, &mut app).unwrap();
-    select(&mut app, ids[0]);
+    assert_eq!(titles(&app), ["c", "b", "a"]);
+    select(&mut app, ids[2]);
     let command = press(&mut app, 'J').unwrap();
     crate::tui::apply(&client, &mut app, command, |_, _| Ok(None));
-    assert_eq!(titles(&app), ["b", "a", "c"]);
-    assert_eq!(app.selected_task().map(|t| t.id), Some(ids[0]));
+    assert_eq!(titles(&app), ["b", "c", "a"]);
+    assert_eq!(app.selected_task().map(|t| t.id), Some(ids[2]));
 }

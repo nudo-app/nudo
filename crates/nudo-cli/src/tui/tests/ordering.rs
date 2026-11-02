@@ -59,6 +59,31 @@ fn same_date_keeps_the_server_order() {
 }
 
 #[test]
+fn no_date_goes_newest_first() {
+    let p = project("nudo", ProjectKind::Git);
+    let id = p.project.id;
+    let tasks = vec![
+        task("oldest", id, None, None),
+        task("middle", id, None, None),
+        task("newest", id, None, None),
+    ];
+    let app = app_with(tasks, p);
+    assert_eq!(titles(&app), ["newest", "middle", "oldest"]);
+    assert_eq!(sections(&app), [(SectionKey::NoDate, 3)]);
+}
+
+#[test]
+fn subtasks_of_a_no_date_task_stay_in_their_order() {
+    let p = project("nudo", ProjectKind::Git);
+    let id = p.project.id;
+    let parent = task("parent", id, None, None);
+    let first = task("first", id, None, Some(parent.id));
+    let second = task("second", id, None, Some(parent.id));
+    let app = app_with(vec![parent, first, second], p);
+    assert_eq!(titles(&app), ["parent", "  first", "  second"]);
+}
+
+#[test]
 fn upcoming_view_lists_days_soonest_first() {
     let p = project("nudo", ProjectKind::Git);
     let id = p.project.id;

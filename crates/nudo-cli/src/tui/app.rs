@@ -1492,7 +1492,8 @@ impl App {
         // Completed tasks after the open ones of their section (today's, under Today),
         // the most recent first; subtasks the same under their task. Open tasks keep
         // the server order (the sort is stable), except that Overdue and Upcoming go
-        // by due date, the earliest first.
+        // by due date, the earliest first, and No date reverses it: the newest task,
+        // which the server puts last, comes first.
         for tasks in children.values_mut() {
             tasks.sort_by_key(|t| (t.is_completed(), Reverse(t.completed_at)));
         }
@@ -1500,6 +1501,10 @@ impl App {
             match key {
                 SectionKey::Overdue | SectionKey::Upcoming => {
                     tasks.sort_by_key(|t| (t.is_completed(), Reverse(t.completed_at), t.due_date));
+                }
+                SectionKey::NoDate => {
+                    tasks.reverse();
+                    tasks.sort_by_key(|t| (t.is_completed(), Reverse(t.completed_at)));
                 }
                 _ => tasks.sort_by_key(|t| (t.is_completed(), Reverse(t.completed_at))),
             }
@@ -2120,6 +2125,8 @@ impl App {
             self.set_status(fl!("tui-error-completed-no-order"), true);
             return None;
         }
+        // Whether the list shows this task's siblings against their position.
+        let mut reversed = false;
         let neighbour = match task.parent_id {
             // The order of subtasks always comes from their position under the parent.
             Some(parent) => {
@@ -2149,6 +2156,7 @@ impl App {
                     self.set_status(fl!("tui-error-order-by-due"), true);
                     return None;
                 }
+                reversed = section == Some(SectionKey::NoDate);
                 // The top-level tasks of the section, in order.
                 let mut siblings = Vec::new();
                 let mut mine = 0;
@@ -2171,7 +2179,7 @@ impl App {
         let neighbour = neighbour?;
         Some(Command::Reorder(
             task.id,
-            if down {
+            if down != reversed {
                 Anchor::After(neighbour)
             } else {
                 Anchor::Before(neighbour)

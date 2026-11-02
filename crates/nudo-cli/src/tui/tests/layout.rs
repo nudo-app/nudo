@@ -949,7 +949,7 @@ fn a_panel_without_a_frame_has_its_scrollbar_in_the_blank_column() {
     let screen = render(&f.app, 40, 12);
     assert!(!screen.contains('╭'), "{screen}");
     assert!(!thumb_rows(&f.app, 40, 12, 39).is_empty(), "{screen}");
-    assert!(screen.contains("task 1"), "{screen}");
+    assert!(screen.contains("task 29"), "{screen}");
 }
 
 #[test]
