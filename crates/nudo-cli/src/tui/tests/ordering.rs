@@ -26,7 +26,7 @@ fn overdue_goes_oldest_first() {
 }
 
 #[test]
-fn upcoming_goes_newest_first() {
+fn upcoming_goes_soonest_first() {
     let p = project("nudo", ProjectKind::Git);
     let id = p.project.id;
     let tasks = vec![
@@ -35,7 +35,7 @@ fn upcoming_goes_newest_first() {
         task("a", id, Some("2026-10-21"), None),
     ];
     let app = app_with(tasks, p);
-    assert_eq!(titles(&app), ["c", "b", "a"]);
+    assert_eq!(titles(&app), ["a", "b", "c"]);
     assert_eq!(sections(&app), [(SectionKey::Upcoming, 3)]);
 }
 
@@ -47,18 +47,19 @@ fn same_date_keeps_the_server_order() {
         task("late 1", id, Some("2026-10-10"), None),
         task("late 2", id, Some("2026-10-10"), None),
         task("early", id, Some("2026-10-01"), None),
+        task("far", id, Some("2026-10-30"), None),
         task("soon 1", id, Some("2026-10-22"), None),
         task("soon 2", id, Some("2026-10-22"), None),
     ];
     let app = app_with(tasks, p);
     assert_eq!(
         titles(&app),
-        ["early", "late 1", "late 2", "soon 1", "soon 2"]
+        ["early", "late 1", "late 2", "soon 1", "soon 2", "far"]
     );
 }
 
 #[test]
-fn upcoming_view_lists_days_newest_first() {
+fn upcoming_view_lists_days_soonest_first() {
     let p = project("nudo", ProjectKind::Git);
     let id = p.project.id;
     let tasks = vec![
@@ -73,12 +74,12 @@ fn upcoming_view_lists_days_newest_first() {
     assert_eq!(
         sections(&app),
         [
-            (SectionKey::Date(day("2026-10-30")), 1),
-            (SectionKey::Date(day("2026-10-25")), 1),
             (SectionKey::Date(day("2026-10-21")), 1),
+            (SectionKey::Date(day("2026-10-25")), 1),
+            (SectionKey::Date(day("2026-10-30")), 1),
         ]
     );
-    assert_eq!(titles(&app), ["d30", "d25", "d21"]);
+    assert_eq!(titles(&app), ["d21", "d25", "d30"]);
 }
 
 #[test]

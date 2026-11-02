@@ -36,7 +36,7 @@ fn today_mixes_projects_and_includes_overdue() {
 }
 
 #[test]
-fn upcoming_groups_by_date_newest_first() {
+fn upcoming_groups_by_date_soonest_first() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('2')));
     let names: Vec<String> = f
@@ -48,7 +48,7 @@ fn upcoming_groups_by_date_newest_first() {
             _ => None,
         })
         .collect();
-    assert_eq!(names, ["Sat 24 Oct", "Tomorrow"]);
+    assert_eq!(names, ["Tomorrow", "Sat 24 Oct"]);
 }
 
 #[test]

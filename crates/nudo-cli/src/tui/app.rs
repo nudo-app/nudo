@@ -1292,35 +1292,23 @@ impl App {
 
         // Completed tasks after the open ones of their section (today's, under Today),
         // the most recent first; subtasks the same under their task. Open tasks keep
-        // the server order (the sort is stable), except that Overdue goes oldest due
-        // date first and Upcoming newest first.
+        // the server order (the sort is stable), except that Overdue and Upcoming go
+        // by due date, the earliest first.
         for tasks in children.values_mut() {
             tasks.sort_by_key(|t| (t.is_completed(), Reverse(t.completed_at)));
         }
         for (key, tasks) in &mut sections {
             match key {
-                SectionKey::Overdue => {
+                SectionKey::Overdue | SectionKey::Upcoming => {
                     tasks.sort_by_key(|t| (t.is_completed(), Reverse(t.completed_at), t.due_date));
-                }
-                SectionKey::Upcoming => {
-                    tasks.sort_by_key(|t| {
-                        (
-                            t.is_completed(),
-                            Reverse(t.completed_at),
-                            Reverse(t.due_date),
-                        )
-                    });
                 }
                 _ => tasks.sort_by_key(|t| (t.is_completed(), Reverse(t.completed_at))),
             }
         }
-        // The sections in their declared order, except the days of the Upcoming view,
-        // which go newest first.
+        // The sections in their declared order; the days of the Upcoming view, the
+        // soonest first.
         let mut keys: Vec<_> = sections.keys().copied().collect();
-        keys.sort_by(|a, b| match (a, b) {
-            (SectionKey::Date(x), SectionKey::Date(y)) => y.cmp(x),
-            _ => a.cmp(b),
-        });
+        keys.sort();
         let mut rows = Vec::new();
         for key in keys {
             let tasks = &sections[&key];
