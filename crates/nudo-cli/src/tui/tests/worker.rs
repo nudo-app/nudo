@@ -393,6 +393,19 @@ fn keys_behind_a_held_key_keep_their_order() {
 }
 
 #[test]
+fn ctrl_c_keeps_the_keys_waiting_for_a_save() {
+    let mut s = session(&["a", "b"]);
+    s.press(KeyCode::Char('+'));
+    s.press(KeyCode::Char('+'));
+    assert_eq!(s.turns.waiting(), 1);
+    let ctrl_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
+    s.turns.push(Event::Key(ctrl_c), &s.worker, &s.app);
+    assert_eq!(s.turns.waiting(), 2);
+    s.pump();
+    assert!(s.app.quit);
+}
+
+#[test]
 fn moving_and_typing_do_not_wait() {
     let mut s = session(&["a", "b"]);
     s.press(KeyCode::Char('+'));
@@ -1082,18 +1095,71 @@ fn a_failed_first_load_says_why_inside_the_tui() {
 }
 
 #[test]
-fn only_quitting_and_retrying_work_before_the_first_data() {
-    let (mut f, mut worker, requests, _responses) = starting();
+fn keys_typed_before_the_first_data_wait_for_it() {
+    let (mut f, mut worker, requests, responses) = starting();
     assert_eq!(requests.try_iter().count(), 1);
     let mut turns = Turns::default();
-    for code in [KeyCode::Char(' '), KeyCode::Char('a'), KeyCode::Down] {
+    for code in [KeyCode::Char('a'), KeyCode::Char('x'), KeyCode::Char('q')] {
         turns.push(Event::Key(key(code)), &worker, &f.app);
     }
     turns.push(Event::Paste("text".into()), &worker, &f.app);
+    assert_eq!(turns.waiting(), 4);
+    let taken = turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    assert!(!taken.events);
+    assert_eq!(turns.waiting(), 4);
+    assert_eq!(f.app.mode, Mode::Normal);
+
+    responses.send(Response::Home(Ok(None))).unwrap();
+    worker.poll(&mut f.app);
+    answer(&mut worker, &responses, &mut f.app);
+    turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
     assert_eq!(turns.waiting(), 0);
+    assert!(!f.app.quit, "the q was text for the input");
+    assert!(matches!(f.app.mode, Mode::Input(_)));
+}
+
+#[test]
+fn quitting_acts_at_once_when_it_is_next_before_the_first_data() {
+    let (mut f, mut worker, _requests, _responses) = starting();
+    let mut turns = Turns::default();
     turns.push(Event::Key(key(KeyCode::Char('q'))), &worker, &f.app);
     turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
     assert!(f.app.quit);
+}
+
+#[test]
+fn ctrl_c_quits_at_once_behind_held_keys() {
+    let (mut f, mut worker, _requests, _responses) = starting();
+    let mut turns = Turns::default();
+    for code in [KeyCode::Char('a'), KeyCode::Char('x')] {
+        turns.push(Event::Key(key(code)), &worker, &f.app);
+    }
+    let ctrl_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
+    turns.push(Event::Key(ctrl_c), &worker, &f.app);
+    assert_eq!(turns.waiting(), 1);
+    turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    assert!(f.app.quit);
+}
+
+#[test]
+fn held_keys_are_dropped_when_the_first_load_fails() {
+    let (mut f, mut worker, requests, responses) = starting();
+    assert_eq!(requests.try_iter().count(), 1);
+    let mut turns = Turns::default();
+    for code in [KeyCode::Char('a'), KeyCode::Char('x')] {
+        turns.push(Event::Key(key(code)), &worker, &f.app);
+    }
+    assert_eq!(turns.waiting(), 2);
+    responses
+        .send(Response::Home(Err("no server".into())))
+        .unwrap();
+    worker.poll(&mut f.app);
+    assert!(matches!(f.app.start, Start::Failed(_)));
+    turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    assert_eq!(turns.waiting(), 0);
+    // Keys typed on the failure screen are ignored too.
+    turns.push(Event::Key(key(KeyCode::Char('a'))), &worker, &f.app);
+    assert_eq!(turns.waiting(), 0);
 }
 
 /// The `first` flag of the next request, which must be a load.

@@ -393,11 +393,20 @@ struct Waiting {
 
 impl Turns {
     pub fn push(&mut self, event: Event, worker: &Worker, app: &App) {
-        // Until the first data comes there is nothing to act on.
-        if app.start != Start::Ready
+        // While the first data loads, keys are held and run once it arrives. If the
+        // load failed there is nothing to act on, so only the way out and `r` stay.
+        if matches!(app.start, Start::Failed(_))
             && !matches!(&event, Event::Key(key) if app.key_works_at_start(*key))
         {
             return;
+        }
+        // `ctrl+c` always acts, so it must not wait behind keys held for the first data.
+        // Once ready, keys queued behind a save stay: quitting waits for the save and
+        // they are part of it.
+        if app.start == Start::Loading
+            && matches!(&event, Event::Key(key) if app::is_interrupt(*key))
+        {
+            self.events.clear();
         }
         self.events.push_back(Waiting {
             event,
@@ -414,6 +423,12 @@ impl Turns {
         mut edit_notes: impl FnMut(&App, Uuid) -> Result<Option<String>>,
     ) -> Taken {
         let mut taken = Taken::default();
+        // The first load failed: what was held while it ran has nothing to act on.
+        if matches!(app.start, Start::Failed(_)) {
+            self.events.retain(
+                |waiting| matches!(&waiting.event, Event::Key(key) if app.key_works_at_start(*key)),
+            );
+        }
         while !app.quit
             && let Some(waiting) = self.events.front()
             && !must_wait(&waiting.event, worker, app)
@@ -489,6 +504,11 @@ impl Turns {
 }
 
 fn must_wait(event: &Event, worker: &Worker, app: &App) -> bool {
+    // Before the first data, only a quit or `r` at the front acts; behind a held key it
+    // may be text for an input that key opens.
+    if app.start != Start::Ready {
+        return !matches!(event, Event::Key(key) if app.key_works_at_start(*key));
+    }
     let Event::Key(key) = event else {
         return false;
     };
