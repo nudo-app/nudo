@@ -771,6 +771,29 @@ fn tall(f: &Fixture) -> u16 {
 }
 
 #[test]
+fn going_back_to_the_first_view_shows_the_logo_above_it() {
+    let mut f = at_path("/srv/code/nudo");
+    let height = tall(&f) - 1;
+    let views = f.app.views().len();
+    f.app.view = View::Today;
+    f.app.focus = Focus::Sidebar;
+    render(&f.app, 100, height);
+    for _ in 0..views {
+        f.app.handle_key(key(KeyCode::Down));
+        render(&f.app, 100, height);
+    }
+    assert!(!render(&f.app, 100, height).contains("╭╮ ╷╷"));
+
+    for _ in 0..views {
+        f.app.handle_key(key(KeyCode::Up));
+        render(&f.app, 100, height);
+    }
+    let screen = render(&f.app, 100, height);
+    assert!(screen.contains("╭╮ ╷╷"), "{screen}");
+    assert!(screen.contains("› Today"), "{screen}");
+}
+
+#[test]
 fn the_version_goes_below_the_logo_whenever_the_logo_shows() {
     let mut f = at_path("/srv/code/nudo");
     let height = tall(&f);

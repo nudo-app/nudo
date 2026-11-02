@@ -359,7 +359,8 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect, version_below_logo: bo
         }
         let current = view == app.view;
         if current {
-            current_line = Some(lines.len());
+            // Nothing above the first view can be selected, so it brings the logo with it.
+            current_line = Some(if i == 0 { 0 } else { lines.len() });
         }
         let marker = match view {
             View::Project(id) if Some(id) == app.home_project => "▸ ",
