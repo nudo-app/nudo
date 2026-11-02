@@ -403,6 +403,79 @@ fn a_title_too_long_for_its_date_puts_the_date_below() {
 }
 
 #[test]
+fn the_icons_setting_swaps_the_git_tag_for_an_icon() {
+    let mut f = fixture();
+    f.app.icons = true;
+    let screen = render(&f.app, 100, 30);
+    assert!(screen.starts_with(" nudo \u{e725}  "), "{screen}");
+    assert!(!screen.contains("[git]"), "{screen}");
+}
+
+#[test]
+fn the_icons_setting_marks_the_fixed_views_and_leaves_projects_as_they_are() {
+    let mut f = fixture();
+    f.app.icons = true;
+    let screen = sidebar_of(&render(&f.app, 100, 30));
+    let row = |name: &str| {
+        screen
+            .lines()
+            .find(|line| line.contains(name))
+            .unwrap_or_else(|| panic!("no {name} in:\n{screen}"))
+    };
+    assert!(row("Today").contains("\u{f073} Today"), "{screen}");
+    assert!(row("Upcoming").contains("\u{f017} Upcoming"), "{screen}");
+    assert!(row("All").contains("\u{f03a} All"), "{screen}");
+    assert!(row("Inbox").contains("\u{f01c} Inbox"), "{screen}");
+    // No blank column for the icon a project does not have: its name starts there.
+    let column = |name: &str, first| row(name).chars().position(|c| c == first);
+    assert_eq!(
+        column("other", 'o'),
+        column("Inbox", '\u{f01c}'),
+        "{screen}"
+    );
+}
+
+#[test]
+fn the_icons_setting_tells_where_the_server_is_and_its_state() {
+    let mut f = fixture();
+    f.app.icons = true;
+    let header = |app: &App| render(app, 100, 30).lines().next().unwrap().to_string();
+
+    f.app.live = Live::Connected;
+    assert!(header(&f.app).ends_with("\u{f233} host:7878"));
+    f.app.server_is_local = true;
+    assert!(header(&f.app).ends_with("\u{f109} host:7878"));
+    f.app.live = Live::Connecting;
+    assert!(header(&f.app).contains("\u{f021} connecting"));
+    f.app.live = Live::Offline(Offline::Dropped);
+    assert!(header(&f.app).contains('\u{f127}'));
+}
+
+#[test]
+fn the_icons_setting_changes_the_notes_mark() {
+    let mut f = fixture();
+    let mut tasks = f.app.tasks.clone();
+    tasks[0].notes_md = "some notes".into();
+    set_tasks(&mut f.app, tasks);
+    assert!(render(&f.app, 100, 30).contains('≡'));
+
+    f.app.icons = true;
+    let screen = render(&f.app, 100, 30);
+    assert!(screen.contains('\u{f24a}'), "{screen}");
+    assert!(!screen.contains('≡'), "{screen}");
+}
+
+#[test]
+fn the_icons_setting_marks_only_the_date_sections_that_matter() {
+    let mut f = fixture();
+    f.app.icons = true;
+    let screen = render(&f.app, 100, 30);
+    assert!(screen.contains("▾ \u{f071} Overdue"), "{screen}");
+    assert!(screen.contains("▾ \u{f073} Today"), "{screen}");
+    assert!(screen.contains("\u{f017} Upcoming"), "{screen}");
+}
+
+#[test]
 fn a_narrow_header_puts_the_connection_above_the_view() {
     let f = fixture();
     let screen = render(&f.app, 28, 12);

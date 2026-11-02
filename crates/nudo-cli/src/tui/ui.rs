@@ -21,6 +21,7 @@ use super::app::{
     Status, Target, View,
 };
 use super::dates;
+use super::icons;
 use super::keymap::{self, Action};
 use super::markdown;
 use super::text::{input_rows, truncate, wrap, wrap_spans};
@@ -200,7 +201,11 @@ fn header_lines(app: &App, width: u16, version_below_logo: bool) -> Vec<Line<'st
         Style::new().bold(),
     )];
     if app.view_is_git(app.view) {
-        left.push(Span::styled(format!(" [{}]", fl!("tui-project-git")), DIM));
+        let tag = match app.icons {
+            true => icons::GIT.to_string(),
+            false => format!("[{}]", fl!("tui-project-git")),
+        };
+        left.push(Span::styled(format!(" {tag}"), DIM));
     }
     // The path goes here when it fits, so the tag above stays when it does not.
     let path_at = left.len();
@@ -218,10 +223,18 @@ fn header_lines(app: &App, width: u16, version_below_logo: bool) -> Vec<Line<'st
     }
     // Connected is the usual state, so the dot alone says it; the others are spelled out,
     // offline with its reason.
+    let (on, connecting, offline) = match (app.icons, app.server_is_local) {
+        (true, true) => (icons::LOCAL, icons::CONNECTING, icons::OFFLINE),
+        (true, false) => (icons::REMOTE, icons::CONNECTING, icons::OFFLINE),
+        (false, _) => ("●", "○", "○"),
+    };
     let (status, color) = match app.live {
-        Live::Connected => ("● ".to_string(), Color::Green),
-        Live::Connecting => (format!("○ {}  ", fl!("tui-live-connecting")), Color::Yellow),
-        Live::Offline(why) => (format!("○ {}  ", why.label()), Color::Red),
+        Live::Connected => (format!("{on} "), Color::Green),
+        Live::Connecting => (
+            format!("{connecting} {}  ", fl!("tui-live-connecting")),
+            Color::Yellow,
+        ),
+        Live::Offline(why) => (format!("{offline} {}  ", why.label()), Color::Red),
     };
     let mut left = Line::from(left);
     let mut right = Line::from(vec![
@@ -380,6 +393,7 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect, version_below_logo: bo
             _ if current => "❯ ",
             _ => "  ",
         };
+        let icon = view_icon(app, view);
         let name = app.view_title(view);
         let count = app.view_count(view);
         let mut count = if count > 0 {
@@ -398,7 +412,7 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect, version_below_logo: bo
         let cells = |overdue: &str, count: &str| {
             overdue.width() + count.width() + usize::from(!overdue.is_empty() && !count.is_empty())
         };
-        let room = width.saturating_sub(marker.width() + 1);
+        let room = width.saturating_sub(marker.width() + icon.width() + 1);
         if cells(&overdue, &count) + MIN_NAME > room {
             count.clear();
         }
@@ -420,6 +434,7 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect, version_below_logo: bo
         };
         lines.push(Line::from(vec![
             Span::styled(marker, style),
+            Span::styled(icon, style),
             Span::styled(name, style),
             Span::raw(" ".repeat(pad)),
             Span::styled(overdue, Style::new().fg(Color::Red)),
@@ -434,6 +449,20 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect, version_below_logo: bo
     let offset = sidebar_scroll(app, current_line, total, inner.height);
     frame.render_widget(Paragraph::new(lines).scroll((offset as u16, 0)), inner);
     draw_scrollbar(frame, area, inner, total, offset, focused);
+}
+
+/// What goes before a view's name with `tui.icons` on: its icon, and nothing for a
+/// project, which has none.
+fn view_icon(app: &App, view: View) -> String {
+    let icon = match view {
+        _ if !app.icons => return String::new(),
+        View::Today => icons::TODAY,
+        View::Upcoming => icons::UPCOMING,
+        View::All => icons::ALL,
+        View::Project(_) if app.view_is_inbox(view) => icons::INBOX,
+        View::Project(_) => return String::new(),
+    };
+    format!("{icon} ")
 }
 
 /// First visible line of the sidebar. The current view comes into sight when it changes
@@ -685,8 +714,17 @@ fn unmarked_row_text<'a>(
                 SectionKey::Completed | SectionKey::Yesterday => faded,
                 _ => ACCENT,
             };
+            let icon = match key {
+                SectionKey::Overdue if app.icons => format!("{} ", icons::OVERDUE),
+                SectionKey::Today if app.icons => format!("{} ", icons::TODAY),
+                SectionKey::Upcoming if app.icons => format!("{} ", icons::UPCOMING),
+                _ => String::new(),
+            };
             let mut spans = vec![
-                Span::styled(format!(" {arrow} {title}"), Style::new().bold().fg(color)),
+                Span::styled(
+                    format!(" {arrow} {icon}{title}"),
+                    Style::new().bold().fg(color),
+                ),
                 Span::styled(format!("  {count}"), dim),
             ];
             if *more > 0 {
@@ -704,10 +742,10 @@ fn unmarked_row_text<'a>(
             };
             let indent = "   ".repeat(1 + *depth as usize);
             let (check, title_style) = check_and_title(app, task, selected);
-            let notes = if task.notes_md.trim().is_empty() {
-                ""
-            } else {
-                " ≡"
+            let notes = match (task.notes_md.trim().is_empty(), app.icons) {
+                (true, _) => "",
+                (false, true) => icons::NOTES,
+                (false, false) => " ≡",
             };
             // Easy to spot on open tasks; faded with the rest of a completed one.
             let notes_style = match (task.is_completed(), selected) {

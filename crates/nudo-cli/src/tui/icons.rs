@@ -1,0 +1,25 @@
+//! Nerd Font icons, shown with the `tui.icons` setting. Each one is followed by a space
+//! wherever it is drawn: terminals may let these glyphs spill into the next cell.
+
+/// Branch (`nf-dev-git_branch`), for a project that is a git repo.
+pub const GIT: &str = "\u{e725}";
+/// Calendar (`nf-fa-calendar`).
+pub const TODAY: &str = "\u{f073}";
+/// Clock (`nf-fa-clock_o`).
+pub const UPCOMING: &str = "\u{f017}";
+/// List (`nf-fa-list`).
+pub const ALL: &str = "\u{f03a}";
+/// Inbox tray (`nf-fa-inbox`).
+pub const INBOX: &str = "\u{f01c}";
+/// Laptop (`nf-fa-laptop`), connected to a server on this machine.
+pub const LOCAL: &str = "\u{f109}";
+/// Server (`nf-fa-server`), connected to a remote server.
+pub const REMOTE: &str = "\u{f233}";
+/// Rotating arrows (`nf-fa-refresh`), connecting.
+pub const CONNECTING: &str = "\u{f021}";
+/// Broken link (`nf-fa-chain_broken`), offline.
+pub const OFFLINE: &str = "\u{f127}";
+/// Sticky note (`nf-fa-sticky_note_o`), a task with notes; the space sets it off the title.
+pub const NOTES: &str = " \u{f24a}";
+/// Warning sign (`nf-fa-warning`), overdue.
+pub const OVERDUE: &str = "\u{f071}";

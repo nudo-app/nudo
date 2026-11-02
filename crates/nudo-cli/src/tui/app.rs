@@ -699,7 +699,11 @@ pub struct App {
     pub server_version: Option<String>,
     /// Colors for the terminal's background and what it can show.
     pub theme: Theme,
+    /// Show Nerd Font icons (the `tui.icons` setting).
+    pub icons: bool,
     pub server_label: String,
+    /// Whether the server runs on this machine, for its icon.
+    pub server_is_local: bool,
     pub quit: bool,
 }
 
@@ -750,7 +754,9 @@ impl App {
             elsewhere: Elsewhere::default(),
             server_version: None,
             theme: Theme::default(),
+            icons: false,
             server_label,
+            server_is_local: false,
             quit: false,
         }
     }
@@ -1296,12 +1302,22 @@ impl App {
 
     /// Whether a view is a project that is a git repo, for the header.
     pub fn view_is_git(&self, view: View) -> bool {
+        self.view_kind(view) == Some(ProjectKind::Git)
+    }
+
+    /// Whether a view is the inbox, for its icon.
+    pub fn view_is_inbox(&self, view: View) -> bool {
+        self.view_kind(view) == Some(ProjectKind::Inbox)
+    }
+
+    fn view_kind(&self, view: View) -> Option<ProjectKind> {
         let View::Project(id) = view else {
-            return false;
+            return None;
         };
         self.projects
             .iter()
-            .any(|p| p.project.id == id && p.project.kind == ProjectKind::Git)
+            .find(|p| p.project.id == id)
+            .map(|p| p.project.kind)
     }
 
     pub fn view_title(&self, view: View) -> String {

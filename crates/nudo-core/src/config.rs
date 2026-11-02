@@ -15,6 +15,7 @@ use crate::{Error, Result};
 
 pub const DEFAULT_SERVER: &str = "http://127.0.0.1:7878";
 pub const DEFAULT_AUTOSTART: bool = true;
+pub const DEFAULT_TUI_ICONS: bool = false;
 pub const DEFAULT_BACKUP_ENABLED: bool = true;
 pub const DEFAULT_BACKUP_KEEP: usize = 10;
 pub const DEFAULT_BACKUP_DAYS: u32 = 30;
@@ -83,6 +84,14 @@ pub const KEYS: &[Key] = &[
         env: "NUDO_LANG",
         default: None,
         help: "language of nudo's text (e.g. es, pt-BR); default: from the locale",
+    },
+    Key {
+        name: "tui.icons",
+        kind: Kind::Bool,
+        owner: Owner::Client,
+        env: "NUDO_TUI_ICONS",
+        default: Some("false"),
+        help: "show Nerd Font icons in the TUI (the terminal needs such a font)",
     },
     Key {
         name: "backup.enabled",
@@ -192,9 +201,20 @@ pub struct ConfigFile {
     pub autostart: Option<bool>,
     /// Client: language of the text.
     pub lang: Option<String>,
+    /// Client: the TUI.
+    #[serde(default)]
+    pub tui: TuiSection,
     /// Server: database snapshots.
     #[serde(default)]
     pub backup: BackupSection,
+}
+
+/// The `[tui]` table.
+#[derive(Debug, Default, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TuiSection {
+    /// Show Nerd Font icons. Off by default: a terminal cannot tell whether its font has them.
+    pub icons: Option<bool>,
 }
 
 /// The `[backup]` table.
@@ -316,6 +336,7 @@ mod tests {
     #[test]
     fn rejects_typos() {
         assert!(matches!(parse("sever = \"x\""), Err(Error::Config(_))));
+        assert!(matches!(parse("[tui]\nicon = true"), Err(Error::Config(_))));
         assert!(matches!(
             parse("[backup]\ndri = \"x\""),
             Err(Error::Config(_))
@@ -329,6 +350,7 @@ mod tests {
             "token" => file.token.is_some(),
             "autostart" => file.autostart.is_some(),
             "lang" => file.lang.is_some(),
+            "tui.icons" => file.tui.icons.is_some(),
             "backup.enabled" => file.backup.enabled.is_some(),
             "backup.dir" => file.backup.dir.is_some(),
             "backup.keep" => file.backup.keep.is_some(),
@@ -363,6 +385,7 @@ mod tests {
             token: _,
             autostart: _,
             lang: _,
+            tui: TuiSection { icons: _ },
             backup:
                 BackupSection {
                     enabled: _,
@@ -372,7 +395,7 @@ mod tests {
                     delay: _,
                 },
         } = ConfigFile::default();
-        assert_eq!(KEYS.len(), 9);
+        assert_eq!(KEYS.len(), 10);
     }
 
     #[test]
@@ -386,6 +409,7 @@ mod tests {
         assert_eq!(default("server"), Some(DEFAULT_SERVER.to_string()));
         assert_eq!(default("token"), None);
         assert_eq!(default("lang"), None);
+        assert_eq!(default("tui.icons"), Some("false".to_string()));
         assert_eq!(default("autostart"), Some(DEFAULT_AUTOSTART.to_string()));
         let enabled = DEFAULT_BACKUP_ENABLED.to_string();
         assert_eq!(default("backup.enabled"), Some(enabled));

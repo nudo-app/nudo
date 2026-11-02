@@ -2,6 +2,7 @@
 
 mod app;
 mod dates;
+mod icons;
 mod job;
 mod keymap;
 mod live;
@@ -66,6 +67,8 @@ pub fn run(client: &Client, config: &Config, find_home: FindHome, all: bool) -> 
     }
     app.start = Start::Loading;
     app.theme = theme::Theme::detect();
+    app.icons = config.tui_icons();
+    app.server_is_local = crate::autostart::is_local(config.server());
     app.sidebar = state::load().sidebar;
 
     // Before `try_init`, which chains its own restoring hook onto this one.
