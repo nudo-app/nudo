@@ -807,6 +807,17 @@ impl App {
     /// Remembers a change for `u`, forgetting the oldest beyond [`undo::LIMIT`].
     pub fn push_undo(&mut self, entry: Undo) {
         self.undo.push(entry);
+        self.trim_undo();
+    }
+
+    /// Puts back an entry that failed to revert, under the newer ones, `depth` entries
+    /// from the bottom (less if older ones were forgotten meanwhile).
+    pub fn restore_undo(&mut self, entry: Undo, depth: usize) {
+        self.undo.insert(depth.min(self.undo.len()), entry);
+        self.trim_undo();
+    }
+
+    fn trim_undo(&mut self) {
         if self.undo.len() > undo::LIMIT {
             self.undo.remove(0);
         }

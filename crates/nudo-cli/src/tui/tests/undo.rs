@@ -3,6 +3,7 @@ use nudo_core::api::ResolveRequest;
 use nudo_core::model::{NewTask, Project, ProjectKind, TaskPatch};
 use nudo_core::project::ProjectIdentity;
 
+use super::super::job;
 use super::super::live::{ChangeKind, TaskChange};
 use super::super::undo::{self, Undo};
 use super::*;
@@ -350,7 +351,7 @@ fn undoing_a_delete_selects_the_task_again() {
 }
 
 #[test]
-fn a_failed_undo_is_reported_and_drops_the_entry() {
+fn a_failed_undo_is_reported_and_keeps_the_entry() {
     let s = server();
     let task = s.add("deleted elsewhere");
     let mut app = session(&s);
@@ -360,7 +361,41 @@ fn a_failed_undo_is_reported_and_drops_the_entry() {
 
     run(&s, &mut app, Command::Undo);
     assert!(status(&app).1);
-    assert_eq!(app.undo.len(), 1, "the failed entry is dropped");
+    assert_eq!(app.undo.len(), 2, "the failed entry stays for another try");
+    assert_eq!(app.handle_key(key(KeyCode::Char('u'))), Some(Command::Undo));
+}
+
+#[test]
+fn a_failed_undo_goes_back_under_the_entries_pushed_meanwhile() {
+    let mut f = fixture();
+    let (a, b, c) = (entry(Uuid::now_v7()), entry(Uuid::now_v7()), entry(f.late));
+    f.app.push_undo(a.clone());
+    f.app.push_undo(b.clone());
+
+    let sent = job::begin(&mut f.app, &Command::Undo);
+    let command = Command::Undo;
+    let job = job::prepare(&mut f.app, command, |_, _| unreachable!()).unwrap();
+    assert!(matches!(job, job::Job::Undo { .. }));
+    assert_eq!(f.app.undo, std::slice::from_ref(&a));
+    f.app.push_undo(c.clone());
+
+    let failed = Err(crate::error::Error::Invalid("gone".into()));
+    assert!(job::finish(&mut f.app, sent, failed, true).is_none());
+    assert_eq!(f.app.undo, [a, b, c]);
+}
+
+#[test]
+fn restoring_an_undo_at_the_limit_forgets_the_oldest() {
+    let mut f = fixture();
+    let first = entry(Uuid::now_v7());
+    f.app.push_undo(first.clone());
+    for _ in 1..undo::LIMIT {
+        f.app.push_undo(entry(f.late));
+    }
+    f.app.restore_undo(entry(f.today), 1);
+    assert_eq!(f.app.undo.len(), undo::LIMIT);
+    assert!(!f.app.undo.contains(&first));
+    assert_eq!(f.app.undo[0], entry(f.today));
 }
 
 #[test]

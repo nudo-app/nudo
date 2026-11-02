@@ -103,6 +103,9 @@ pub struct Sent {
     /// The text of the add input, to bring back if adding fails.
     text: Option<String>,
     place: Place,
+    /// The entry an undo took, to put back if it fails, and how many older entries lie
+    /// under it.
+    undo: Option<(Undo, usize)>,
 }
 
 /// Takes note of what `command` is about to do. The add input empties now, so that what
@@ -112,6 +115,10 @@ pub fn begin(app: &mut App, command: &Command) -> Sent {
         written: written_by(command),
         place: app.place(),
         text: matches!(command, Command::Add { .. }).then(|| app.take_added()),
+        // `prepare` pops this very entry, and nothing runs between the two.
+        undo: matches!(command, Command::Undo)
+            .then(|| app.undo.last().cloned().map(|e| (e, app.undo.len() - 1)))
+            .flatten(),
     }
 }
 
@@ -496,6 +503,10 @@ pub fn finish(
     let outcome = match result {
         Ok(outcome) => outcome,
         Err(e) => {
+            // The failed undo can be tried again.
+            if let Some((entry, depth)) = sent.undo.clone() {
+                app.restore_undo(entry, depth);
+            }
             let restored = sent
                 .text
                 .as_deref()
