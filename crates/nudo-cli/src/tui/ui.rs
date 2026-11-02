@@ -512,9 +512,9 @@ fn draw_list(frame: &mut Frame, app: &App, outer: Rect, framed: bool) {
     let rows = app.rows();
     if rows.is_empty() {
         let message = if app.filter.is_empty() {
-            "Nothing here. Press a to add a task."
+            fl!("tui-empty-list")
         } else {
-            "No tasks match the search."
+            fl!("tui-empty-search")
         };
         frame.render_widget(
             Paragraph::new(Line::styled(format!(" {message}"), DIM)),

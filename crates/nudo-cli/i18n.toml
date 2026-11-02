@@ -1,0 +1,6 @@
+# Fluent catalog of `nudo`: one folder per language under `i18n/`, English is the fallback.
+fallback_language = "en"
+
+[fluent]
+assets_dir = "i18n"
+domain = "nudo"

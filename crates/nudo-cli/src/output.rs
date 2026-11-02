@@ -89,7 +89,7 @@ fn task_list_with(
     below: impl Fn(&Task) -> Option<String>,
 ) -> String {
     if tasks.is_empty() {
-        return style.dim("No tasks.");
+        return style.dim(&fl!("cli-no-tasks"));
     }
 
     let mut groups: Vec<(Uuid, Vec<&Task>)> = Vec::new();

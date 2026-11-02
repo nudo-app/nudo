@@ -1,6 +1,6 @@
 //! Client settings: where the server is and how to authenticate.
 //!
-//! Precedence: environment (`NUDO_SERVER`, `NUDO_TOKEN`, `NUDO_AUTOSTART`) over the
+//! Precedence: environment (`NUDO_SERVER`, `NUDO_TOKEN`, `NUDO_AUTOSTART`, `NUDO_LANG`) over the
 //! config file shared with nudod (see [`nudo_core::config`]).
 
 use nudo_core::config::{self, Setting, resolve, resolve_opt};
@@ -15,6 +15,8 @@ pub struct Config {
     token: Setting<Option<String>>,
     /// Start a local nudod when the server is on this machine and down (`NUDO_AUTOSTART=0` disables).
     autostart: Setting<bool>,
+    /// Language of nudo's text; `None` means resolve it from the locale.
+    lang: Setting<Option<String>>,
 }
 
 impl Config {
@@ -38,6 +40,7 @@ impl Config {
             server,
             token: resolve_opt(env("token"), file.token),
             autostart: resolve(autostart_env, file.autostart, config::DEFAULT_AUTOSTART),
+            lang: resolve_opt(env("lang"), file.lang),
         })
     }
 
@@ -53,6 +56,10 @@ impl Config {
         self.autostart.value
     }
 
+    pub fn lang(&self) -> Option<&str> {
+        self.lang.value.as_deref()
+    }
+
     /// The value in use for `key`, and where it came from. Client keys report what
     /// nudo uses; nudod's keys report `file_value` (the file as the user wrote it)
     /// or nudod's default, which its own flags or environment may override.
@@ -64,6 +71,7 @@ impl Config {
                 Some(self.autostart.value.to_string()),
                 self.autostart.source,
             ),
+            "lang" => (self.lang.value.clone(), self.lang.source),
             _ => match file_value {
                 Some(value) => (Some(value), Source::File),
                 None => (
@@ -84,6 +92,7 @@ mod tests {
             server: resolve(None, None, config::DEFAULT_SERVER.to_string()),
             token: resolve_opt(None, None),
             autostart: resolve(None, None, config::DEFAULT_AUTOSTART),
+            lang: resolve_opt(None, None),
         }
     }
 

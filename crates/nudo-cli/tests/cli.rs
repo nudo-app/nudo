@@ -972,3 +972,31 @@ fn config_get_reports_the_server_in_use_and_its_source() {
     assert_eq!(json["value"], "http://other:7878");
     assert_eq!(json["source"], "env");
 }
+
+#[test]
+fn config_lang_is_set_from_the_file_or_the_environment() {
+    let env = Env::new();
+    let config = env.tmp.path().join("config.toml");
+    let get = |lang_env: Option<&str>| {
+        let mut cmd = env.cmd(env.tmp.path(), &["config", "get", "lang"]);
+        cmd.env("NUDO_CONFIG", &config);
+        if let Some(lang) = lang_env {
+            cmd.env("NUDO_LANG", lang);
+        }
+        let out = cmd.output().unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8(out.stdout).unwrap().trim().to_string()
+    };
+    let set = |value: &str| {
+        let mut cmd = env.cmd(env.tmp.path(), &["config", "set", "lang", value]);
+        assert!(cmd.env("NUDO_CONFIG", &config).status().unwrap().success());
+    };
+
+    set("es");
+    assert_eq!(get(None), "es");
+    assert_eq!(get(Some("pt-BR")), "pt-BR (from NUDO_LANG)");
+}

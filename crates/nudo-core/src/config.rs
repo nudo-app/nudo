@@ -77,6 +77,14 @@ pub const KEYS: &[Key] = &[
         help: "start a local nudod on demand",
     },
     Key {
+        name: "lang",
+        kind: Kind::Text,
+        owner: Owner::Client,
+        env: "NUDO_LANG",
+        default: None,
+        help: "language of nudo's text (e.g. es, pt-BR); default: from the locale",
+    },
+    Key {
         name: "backup.enabled",
         kind: Kind::Bool,
         owner: Owner::Server,
@@ -182,6 +190,8 @@ pub struct ConfigFile {
     pub token: Option<String>,
     /// Client: start a local server on demand.
     pub autostart: Option<bool>,
+    /// Client: language of the text.
+    pub lang: Option<String>,
     /// Server: database snapshots.
     #[serde(default)]
     pub backup: BackupSection,
@@ -318,6 +328,7 @@ mod tests {
             "server" => file.server.is_some(),
             "token" => file.token.is_some(),
             "autostart" => file.autostart.is_some(),
+            "lang" => file.lang.is_some(),
             "backup.enabled" => file.backup.enabled.is_some(),
             "backup.dir" => file.backup.dir.is_some(),
             "backup.keep" => file.backup.keep.is_some(),
@@ -351,6 +362,7 @@ mod tests {
             server: _,
             token: _,
             autostart: _,
+            lang: _,
             backup:
                 BackupSection {
                     enabled: _,
@@ -360,7 +372,7 @@ mod tests {
                     delay: _,
                 },
         } = ConfigFile::default();
-        assert_eq!(KEYS.len(), 8);
+        assert_eq!(KEYS.len(), 9);
     }
 
     #[test]
@@ -373,6 +385,7 @@ mod tests {
         let default = |name| key(name).unwrap().default.map(str::to_string);
         assert_eq!(default("server"), Some(DEFAULT_SERVER.to_string()));
         assert_eq!(default("token"), None);
+        assert_eq!(default("lang"), None);
         assert_eq!(default("autostart"), Some(DEFAULT_AUTOSTART.to_string()));
         let enabled = DEFAULT_BACKUP_ENABLED.to_string();
         assert_eq!(default("backup.enabled"), Some(enabled));

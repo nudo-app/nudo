@@ -132,6 +132,7 @@ Point `nudo` at your server, either with environment variables or in `~/.config/
 server = "http://my-server.tailnet.ts.net:7878"   # env: NUDO_SERVER (default http://127.0.0.1:7878)
 token = "secret"                                  # env: NUDO_TOKEN
 autostart = true                                  # env: NUDO_AUTOSTART (local servers only)
+lang = "es"                                       # env: NUDO_LANG (default: from the locale)
 
 [backup]                                          # read by nudod
 enabled = true                                    # env: NUDO_BACKUP_ENABLED
@@ -141,7 +142,9 @@ days = 30                                         # env: NUDO_BACKUP_DAYS
 delay = 300                                       # env: NUDO_BACKUP_DELAY (seconds after the last change)
 ```
 
-You can edit the file by hand or with `nudo config` (`nudo config set <key> <value>`, `get`, `unset`; plain `nudo config` shows the file). For `server`, `token` and `autostart`, `get` prints the value in use and says when it comes from the environment or a default: `nudo config get server` tells you which server you are talking to. For `backup.*` keys it prints the file value or nudod's default, which nudod's own flags or environment may still override. Comments in the file are kept. Changing a `backup.*` key restarts a running local server so it takes effect.
+You can edit the file by hand or with `nudo config` (`nudo config set <key> <value>`, `get`, `unset`; plain `nudo config` shows the file). For `server`, `token`, `autostart` and `lang`, `get` prints the value in use and says when it comes from the environment or a default: `nudo config get server` tells you which server you are talking to. For `backup.*` keys it prints the file value or nudod's default, which nudod's own flags or environment may still override. Comments in the file are kept. Changing a `backup.*` key restarts a running local server so it takes effect.
+
+The language of `nudo`'s text is the first of these that is set: `NUDO_LANG`, `lang` in the config file, `LC_ALL`, `LC_MESSAGES`, `LANG`, then English. Locale values are normalized (`es_ES.UTF-8` is `es`, `pt_BR` is `pt-BR`, `zh_CN` is `zh-Hans`), and `C` or `POSIX` mean English. A language `nudo` has no translation for falls back to English, as does any message missing from a language. `--json` output and `--help` are always in English.
 
 Then, from anywhere inside a repo:
 

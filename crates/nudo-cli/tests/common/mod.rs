@@ -71,6 +71,11 @@ impl Env {
             .env("NUDO_CONFIG", self.tmp.path().join("no-config.toml"))
             .env("NO_COLOR", "1")
             .env("NUDO_AUTOSTART", "0")
+            // Always English, whatever the locale of the machine.
+            .env("LC_ALL", "C")
+            .env_remove("NUDO_LANG")
+            .env_remove("LC_MESSAGES")
+            .env_remove("LANG")
             .env_remove("XDG_CONFIG_HOME")
             .env("XDG_DATA_HOME", self.tmp.path().join("data"))
             .env("XDG_STATE_HOME", self.tmp.path().join("state"));

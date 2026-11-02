@@ -1,3 +1,6 @@
+// First, so `fl!` is in scope in every module below.
+#[macro_use]
+mod i18n;
 mod autostart;
 mod cli;
 mod client;
@@ -45,6 +48,7 @@ fn main() -> ExitCode {
 
 fn run(cli: Cli) -> Result<()> {
     let config = Config::load()?;
+    i18n::init(config.lang());
     let dir = match cli.dir {
         Some(dir) => dir,
         None => std::env::current_dir().map_err(|e| Error::Io(e.to_string()))?,
