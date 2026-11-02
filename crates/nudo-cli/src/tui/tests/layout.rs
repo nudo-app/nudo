@@ -674,7 +674,7 @@ fn sidebar_shows_the_overdue_count_in_red_before_the_open_one() {
     assert!(!line.contains('9'), "{line}");
     f.app.projects[0].overdue_tasks = 9;
     let (line, color) = nudo_line(&f.app, "9");
-    assert!(line.trim_end().ends_with("9 5"), "{line}");
+    assert!(line.trim_end().ends_with(" 9/5"), "{line}");
     assert_eq!(color, Some(ratatui::style::Color::Red));
 }
 

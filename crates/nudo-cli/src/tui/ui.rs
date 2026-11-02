@@ -383,7 +383,7 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect, version_below_logo: bo
         } else {
             String::new()
         };
-        // Both counts need a gap between them. When the name would be squeezed too much,
+        // Both counts need a slash between them. When the name would be squeezed too much,
         // the open count goes first: the overdue one is the actionable one.
         let cells = |overdue: &str, count: &str| {
             overdue.width() + count.width() + usize::from(!overdue.is_empty() && !count.is_empty())
@@ -395,8 +395,8 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect, version_below_logo: bo
         if cells(&overdue, &count) + MIN_NAME > room && overdue.width() > room {
             overdue.clear();
         }
-        let gap = if !overdue.is_empty() && !count.is_empty() {
-            " "
+        let slash = if !overdue.is_empty() && !count.is_empty() {
+            "/"
         } else {
             ""
         };
@@ -414,7 +414,7 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect, version_below_logo: bo
             Span::styled(name, style),
             Span::raw(" ".repeat(pad)),
             Span::styled(overdue, Style::new().fg(Color::Red)),
-            Span::raw(gap),
+            Span::styled(slash, DIM),
             Span::styled(count, DIM),
         ]));
     }
