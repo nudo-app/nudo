@@ -333,7 +333,7 @@ impl Worker {
         self.wanted = false;
         self.after = None;
         if app.start != Start::Ready {
-            app.start = Start::Failed(gone().localized());
+            app.start = Start::Stopped(gone().localized());
         } else if pending && !writing {
             // A write in flight was told by `done`, naming the task if it was an add.
             app.set_status(gone().localized(), true);
@@ -406,7 +406,7 @@ impl Turns {
     pub fn push(&mut self, event: Event, worker: &Worker, app: &App) {
         // While the first data loads, keys are held and run once it arrives. If the
         // load failed there is nothing to act on, so only the way out and `r` stay.
-        if matches!(app.start, Start::Failed(_))
+        if app.start.is_failed()
             && !matches!(&event, Event::Key(key) if app.key_works_at_start(*key))
         {
             return;
@@ -457,7 +457,7 @@ impl Turns {
             return taken;
         }
         // The first load failed: what was held while it ran has nothing to act on.
-        if matches!(app.start, Start::Failed(_)) {
+        if app.start.is_failed() {
             self.events.retain(
                 |waiting| matches!(&waiting.event, Event::Key(key) if app.key_works_at_start(*key)),
             );

@@ -677,6 +677,25 @@ fn the_worker_thread_dying_during_a_reload_says_so() {
 }
 
 #[test]
+fn the_worker_thread_dying_before_the_first_load_stops_the_start() {
+    let (mut f, mut worker, requests, responses) = starting();
+    let mut turns = Turns::default();
+    drop((requests, responses));
+    worker.poll(&mut f.app);
+    assert!(matches!(f.app.start, Start::Stopped(_)));
+    // `r` has nothing to ask: only the way out is taken.
+    turns.push(Event::Key(key(KeyCode::Char('r'))), &worker, &f.app);
+    assert_eq!(turns.waiting(), 0);
+    worker.reload();
+    worker.poll(&mut f.app);
+    assert!(matches!(f.app.start, Start::Stopped(_)));
+    assert!(!worker.pending());
+    turns.push(Event::Key(key(KeyCode::Char('q'))), &worker, &f.app);
+    turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    assert!(f.app.quit);
+}
+
+#[test]
 fn leaving_the_search_does_not_wait_for_a_write() {
     let mut s = session(&["a", "b"]);
     s.press(KeyCode::Char('+'));

@@ -115,6 +115,16 @@ fn a_failed_start_shows_why_and_the_way_out() {
 }
 
 #[test]
+fn a_stopped_start_offers_only_the_way_out() {
+    let mut app = App::new(None, day(TODAY), "test".into());
+    app.start = Start::Stopped("restart nudo".into());
+    let shown = render(&app, 100, 24);
+    assert!(shown.contains("restart nudo"));
+    assert!(shown.contains(&fl!("tui-start-quit")));
+    assert!(!shown.contains(&fl!("tui-start-retry")));
+}
+
+#[test]
 fn a_reason_for_a_failed_start_keeps_its_lines() {
     let mut app = App::new(None, day(TODAY), "test".into());
     app.start = Start::Failed("the server is gone\nstart it".into());

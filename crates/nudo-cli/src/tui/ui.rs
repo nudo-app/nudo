@@ -524,12 +524,17 @@ fn draw_list(frame: &mut Frame, app: &App, outer: Rect, framed: bool) {
         outer
     };
     let rows = app.rows();
-    if let Start::Failed(why) = &app.start {
+    if let Start::Failed(why) | Start::Stopped(why) = &app.start {
         let mut lines: Vec<Line> = why
             .lines()
             .map(|line| Line::styled(line, Style::new().fg(Color::Red)))
             .collect();
-        lines.push(Line::styled(fl!("tui-start-retry"), DIM));
+        let hint = if matches!(app.start, Start::Stopped(_)) {
+            fl!("tui-start-quit")
+        } else {
+            fl!("tui-start-retry")
+        };
+        lines.push(Line::styled(hint, DIM));
         // The margin of the empty list, on every wrapped line too.
         let inner = area.inner(Margin::new(1, 0));
         frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);

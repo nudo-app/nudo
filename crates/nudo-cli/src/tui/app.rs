@@ -502,7 +502,16 @@ pub enum Start {
     Loading,
     /// Why not, ready to show.
     Failed(String),
+    /// The worker thread is gone: nothing can load again, only leaving is left.
+    Stopped(String),
     Ready,
+}
+
+impl Start {
+    /// Whether the first load is over without data.
+    pub fn is_failed(&self) -> bool {
+        matches!(self, Start::Failed(_) | Start::Stopped(_))
+    }
 }
 
 /// `ctrl+c`, which ends the session whatever the mode.
@@ -783,7 +792,9 @@ impl App {
 
     /// Whether the key does anything before the first data has come.
     pub fn key_works_at_start(&self, key: KeyEvent) -> bool {
-        self.key_quits(key) || keymap::action(key) == Some(Action::Reload)
+        self.key_quits(key)
+            || (keymap::action(key) == Some(Action::Reload)
+                && !matches!(self.start, Start::Stopped(_)))
     }
 
     /// Moves to another day, which moves tasks between sections.

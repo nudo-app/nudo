@@ -147,6 +147,7 @@ tui-empty-list = 这里空空如也。按 a 添加任务。
 tui-empty-search = 没有任务符合搜索条件。
 tui-loading = 正在加载…
 tui-start-retry = 按 r 重试，或按 q 退出。
+tui-start-quit = 按 q 退出。
 tui-saving = 正在保存…会更改内容的按键需等待完成。
 
 tui-header-done = 已完成：{ $what }

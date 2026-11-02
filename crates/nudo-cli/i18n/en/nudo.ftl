@@ -195,6 +195,7 @@ tui-empty-list = Nothing here. Press a to add a task.
 tui-empty-search = No tasks match the search.
 tui-loading = Loading…
 tui-start-retry = Press r to try again, or q to quit.
+tui-start-quit = Press q to quit.
 tui-saving = Saving… keys that change something wait for it.
 
 # Header, next to the view's name: which completed tasks the list shows (see the

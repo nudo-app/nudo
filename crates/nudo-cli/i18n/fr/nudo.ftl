@@ -152,6 +152,7 @@ tui-empty-list = Rien ici. Appuyez sur a pour ajouter une tâche.
 tui-empty-search = Aucune tâche ne correspond à la recherche.
 tui-loading = Chargement…
 tui-start-retry = Appuyez sur r pour réessayer ou sur q pour quitter.
+tui-start-quit = Appuyez sur q pour quitter.
 tui-saving = Enregistrement… les touches qui modifient quelque chose attendent la fin.
 
 tui-header-done = terminées : { $what }
