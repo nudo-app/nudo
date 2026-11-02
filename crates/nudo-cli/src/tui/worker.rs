@@ -296,6 +296,7 @@ impl Worker {
     /// Returns whether anything was pending.
     fn thread_gone(&mut self, app: &mut App) -> bool {
         let pending = self.pending();
+        let writing = self.writing.is_some();
         if self.writing.is_none() && self.after.is_some() {
             self.write_failed(gone().localized());
         }
@@ -307,7 +308,8 @@ impl Worker {
         self.after = None;
         if app.start != Start::Ready {
             app.start = Start::Failed(gone().localized());
-        } else if pending {
+        } else if pending && !writing {
+            // A write in flight was told by `done`, naming the task if it was an add.
             app.set_status(gone().localized(), true);
         }
         pending

@@ -710,6 +710,22 @@ fn a_failed_add_names_the_task_if_the_text_cannot_come_back() {
 }
 
 #[test]
+fn the_worker_thread_dying_during_an_add_keeps_the_task_name() {
+    let (mut f, mut worker, mut turns, responses, requests) = fake_worker();
+    add_input(&mut f, &mut turns, &mut worker, "lost?");
+    turns.push(Event::Key(key(KeyCode::Esc)), &worker, &f.app);
+    turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    drop((requests, responses));
+    worker.poll(&mut f.app);
+    let status = f.app.status.as_ref().unwrap();
+    assert!(
+        status.error && status.text.contains("lost?"),
+        "{}",
+        status.text
+    );
+}
+
+#[test]
 fn a_failed_add_names_the_task_on_the_way_out() {
     let (mut f, mut worker, mut turns, responses, _requests) = fake_worker();
     add_input(&mut f, &mut turns, &mut worker, "lost?");
