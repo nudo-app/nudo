@@ -128,6 +128,20 @@ impl Row {
             _ => false,
         }
     }
+
+    fn id(&self) -> RowId {
+        match self {
+            Row::Task { id, .. } => RowId::Task(*id),
+            Row::Section { key, .. } => RowId::Section(*key),
+        }
+    }
+}
+
+/// What identifies a row across rebuilds of the list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RowId {
+    Task(Uuid),
+    Section(SectionKey),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -501,7 +515,8 @@ pub fn is_interrupt(key: KeyEvent) -> bool {
 pub struct Place {
     view: View,
     focus: Focus,
-    selected: Option<Uuid>,
+    /// `None` only when the list has no rows.
+    selected: Option<RowId>,
     /// The open task and its highlighted subtask.
     detail: Option<(Uuid, Option<Uuid>)>,
 }
@@ -1157,7 +1172,7 @@ impl App {
         Place {
             view: self.view,
             focus: self.focus,
-            selected: self.selected_task().map(|t| t.id),
+            selected: self.rows.get(self.selected).map(Row::id),
             detail: self.detail.as_ref().map(|d| (d.task, d.subtask)),
         }
     }

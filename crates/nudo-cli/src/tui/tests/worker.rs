@@ -790,6 +790,43 @@ fn a_task_just_added_is_selected_unless_the_user_moved_on() {
     assert_eq!(s.app.selected_task().map(|t| t.id), selected);
 }
 
+/// A session whose selection is on the section header over the tasks.
+fn on_a_header() -> Session {
+    let mut s = session(&["a", "b"]);
+    s.press(KeyCode::Up);
+    assert!(s.app.selected_task().is_none(), "on a header");
+    s
+}
+
+#[test]
+fn a_task_just_added_is_selected_unless_the_user_moved_on_from_a_header() {
+    let mut s = on_a_header();
+    for code in [
+        KeyCode::Char('a'),
+        KeyCode::Char('n'),
+        KeyCode::Enter,
+        KeyCode::Esc,
+        KeyCode::Down,
+        KeyCode::Down,
+    ] {
+        s.press(code);
+    }
+    assert_eq!(s.app.selected_task().map(|t| t.title.as_str()), Some("b"));
+    s.pump();
+    assert!(s.app.tasks.iter().any(|t| t.title == "n"));
+    assert_eq!(s.app.selected_task().map(|t| t.title.as_str()), Some("b"));
+}
+
+#[test]
+fn a_task_just_added_is_selected_if_the_user_stayed_on_a_header() {
+    let mut s = on_a_header();
+    for code in [KeyCode::Char('a'), KeyCode::Char('n'), KeyCode::Enter] {
+        s.press(code);
+    }
+    s.pump();
+    assert_eq!(s.app.selected_task().map(|t| t.title.as_str()), Some("n"));
+}
+
 #[test]
 fn a_task_just_moved_is_selected_unless_the_user_moved_on() {
     let mut s = session(&["a", "b", "c"]);
