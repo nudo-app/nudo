@@ -205,6 +205,14 @@ impl Input {
                 .intersects(KeyModifiers::SHIFT | KeyModifiers::ALT)
     }
 
+    /// Whether Enter only closes the input: an empty add, title or project name sends nothing.
+    fn enter_is_noop(&self) -> bool {
+        matches!(
+            self.kind,
+            InputKind::Add { .. } | InputKind::Title(_) | InputKind::ProjectName(_)
+        ) && self.text.trim().is_empty()
+    }
+
     /// Inserts `text` at the cursor.
     fn insert(&mut self, text: &str) {
         let at = self.byte_at(self.cursor);
@@ -1593,7 +1601,7 @@ impl App {
 
     /// Whether the key must wait for the writes before it, see
     /// [`super::worker::Turns`]. Only the keys that end an input or a popup can write there,
-    /// and a search is only read.
+    /// and a search is only read. A key that does nothing never waits.
     pub fn key_may_write(&self, key: KeyEvent) -> bool {
         match &self.mode {
             Mode::Normal => keymap::action(key).is_some_and(Action::may_write),
@@ -1601,9 +1609,10 @@ impl App {
             Mode::Input(input) if input.kind == InputKind::Search || input.is_new_line(key) => {
                 false
             }
-            Mode::Input(_) | Mode::Pick(_) => key.code == KeyCode::Enter,
+            Mode::Input(input) => key.code == KeyCode::Enter && !input.enter_is_noop(),
+            Mode::Pick(_) => key.code == KeyCode::Enter,
             Mode::ConfirmDeleteProject { .. } => {
-                !matches!(key.code, KeyCode::Char('n') | KeyCode::Esc)
+                matches!(key.code, KeyCode::Char('y' | 'Y'))
             }
         }
     }

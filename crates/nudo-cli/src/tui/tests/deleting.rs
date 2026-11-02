@@ -125,6 +125,23 @@ fn the_question_counts_open_and_completed_tasks() {
 }
 
 #[test]
+fn only_the_keys_that_confirm_the_deletion_wait_for_the_writes() {
+    let mut f = fixture();
+    f.app.mode = asking(f.nudo, 1, 0);
+    for code in [KeyCode::Char('y'), KeyCode::Char('Y')] {
+        assert!(f.app.key_may_write(key(code)), "{code:?}");
+    }
+    for code in [
+        KeyCode::Char('n'),
+        KeyCode::Esc,
+        KeyCode::Char('x'),
+        KeyCode::Enter,
+    ] {
+        assert!(!f.app.key_may_write(key(code)), "{code:?}");
+    }
+}
+
+#[test]
 fn a_long_name_is_shortened_and_the_answer_stays_in_view() {
     let mut f = fixture();
     f.app.mode = Mode::ConfirmDeleteProject {

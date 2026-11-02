@@ -524,6 +524,43 @@ fn a_new_line_in_the_notes_is_typing_and_saving_them_may_write() {
 }
 
 #[test]
+fn enter_on_an_empty_add_title_or_project_name_does_nothing_so_it_never_waits() {
+    let enter = key(KeyCode::Enter);
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('a')));
+    assert!(!f.app.key_may_write(enter));
+    type_text(&mut f.app, "  ");
+    assert!(!f.app.key_may_write(enter), "whitespace is empty");
+    type_text(&mut f.app, "x");
+    assert!(f.app.key_may_write(enter));
+
+    let mut f = fixture();
+    select(&mut f.app, f.later);
+    f.app.handle_key(key(KeyCode::Char('e')));
+    assert!(f.app.key_may_write(enter), "the title comes prefilled");
+    f.app.handle_key(ctrl('u'));
+    assert!(!f.app.key_may_write(enter));
+
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Left));
+    f.app.handle_key(key(KeyCode::Char('e')));
+    assert!(f.app.key_may_write(enter));
+    f.app.handle_key(ctrl('u'));
+    assert!(!f.app.key_may_write(enter));
+}
+
+#[test]
+fn enter_on_an_empty_due_or_notes_still_may_write_because_it_clears_them() {
+    let mut f = fixture();
+    select(&mut f.app, f.later);
+    f.app.handle_key(key(KeyCode::Char('d')));
+    assert!(f.app.key_may_write(key(KeyCode::Enter)));
+    f.app.handle_key(key(KeyCode::Esc));
+    f.app.handle_key(key(KeyCode::Char('n')));
+    assert!(f.app.key_may_write(key(KeyCode::Enter)));
+}
+
+#[test]
 fn the_notes_take_new_lines_with_shift_alt_enter_and_ctrl_j() {
     let mut f = fixture();
     select(&mut f.app, f.later);
