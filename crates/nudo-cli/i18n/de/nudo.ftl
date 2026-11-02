@@ -292,6 +292,8 @@ tui-error-order-by-due = Überfällig und Bald sind nach Fälligkeit sortiert
 tui-error-task-not-found = Aufgabe nicht gefunden
 tui-error-add-failed = „{ $title }“ konnte nicht hinzugefügt werden: { $error }
 tui-error-worker = der Hintergrundprozess wurde beendet; starte nudo neu
+# Printed after leaving with a second ctrl+c while a save had not ended.
+tui-write-unknown = Beendet, während noch ein Speichern lief: Es ist möglicherweise nicht beim Server angekommen.
 tui-error-terminal = Terminal-Oberfläche kann nicht gestartet werden: { $error }
 tui-error-editor-exited = { $program } beendet mit { $status }; Notizen nicht gespeichert
 tui-error-editor-run = { $program } kann nicht ausgeführt werden: { $error }

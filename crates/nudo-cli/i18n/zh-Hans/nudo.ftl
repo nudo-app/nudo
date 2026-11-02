@@ -267,6 +267,8 @@ tui-error-order-by-due = “已逾期”和“即将到来”按截止日期排�
 tui-error-task-not-found = 未找到任务
 tui-error-add-failed = 无法添加“{ $title }”：{ $error }
 tui-error-worker = 后台进程已停止；请重新启动 nudo
+# Printed after leaving with a second ctrl+c while a save had not ended.
+tui-write-unknown = 退出时仍有保存在进行中：它可能已到达服务器，也可能没有。
 tui-error-terminal = 无法启动终端界面：{ $error }
 tui-error-editor-exited = { $program } 退出，状态为 { $status }；备注未保存
 tui-error-editor-run = 无法运行 { $program }：{ $error }

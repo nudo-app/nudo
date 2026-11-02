@@ -298,6 +298,8 @@ tui-error-order-by-due = Vencidas y Próximas se ordenan por fecha
 tui-error-task-not-found = tarea no encontrada
 tui-error-add-failed = No se ha podido añadir «{ $title }»: { $error }
 tui-error-worker = el proceso en segundo plano se ha detenido; reinicia nudo
+# Printed after leaving with a second ctrl+c while a save had not ended.
+tui-write-unknown = Has salido con un guardado en curso: puede haber llegado al servidor o no.
 tui-error-terminal = no se puede iniciar la interfaz de terminal: { $error }
 tui-error-editor-exited = { $program } ha terminado con { $status }; notas sin guardar
 tui-error-editor-run = no se puede ejecutar { $program }: { $error }

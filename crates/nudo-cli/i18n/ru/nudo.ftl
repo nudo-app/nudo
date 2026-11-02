@@ -305,6 +305,8 @@ tui-error-order-by-due = «Просрочено» и «Скоро» отсорт
 tui-error-task-not-found = задача не найдена
 tui-error-add-failed = Не удалось добавить «{ $title }»: { $error }
 tui-error-worker = фоновый процесс остановился; перезапустите nudo
+# Printed after leaving with a second ctrl+c while a save had not ended.
+tui-write-unknown = Выход во время сохранения: оно могло дойти до сервера, а могло и нет.
 tui-error-terminal = не удаётся запустить интерфейс терминала: { $error }
 tui-error-editor-exited = { $program } завершился с { $status }; заметки не сохранены
 tui-error-editor-run = не удаётся запустить { $program }: { $error }

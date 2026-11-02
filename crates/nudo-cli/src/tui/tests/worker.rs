@@ -406,6 +406,54 @@ fn ctrl_c_keeps_the_keys_waiting_for_a_save() {
 }
 
 #[test]
+fn a_second_ctrl_c_leaves_without_waiting_for_the_write() {
+    let (mut f, mut worker, mut turns, _responses, _requests) = fake_worker();
+    let press = |turns: &mut Turns, worker: &mut Worker, app: &mut App, event: KeyEvent| {
+        turns.push(Event::Key(event), worker, app);
+        turns.take(worker, app, |_, _| panic!("no editor"));
+    };
+    press(&mut turns, &mut worker, &mut f.app, key(KeyCode::Char(' ')));
+    assert!(worker.writing());
+    press(&mut turns, &mut worker, &mut f.app, ctrl('c'));
+    assert!(!f.app.quit);
+    assert_eq!(turns.waiting(), 1);
+    assert_eq!(turns.parting_failure(), None);
+
+    press(&mut turns, &mut worker, &mut f.app, ctrl('c'));
+    assert!(f.app.quit);
+    assert_eq!(turns.waiting(), 0);
+    assert_eq!(
+        turns.parting_failure(),
+        Some(fl!("tui-write-unknown").as_str())
+    );
+}
+
+#[test]
+fn q_then_ctrl_c_during_a_write_keeps_waiting() {
+    let (mut f, mut worker, mut turns, _responses, _requests) = fake_worker();
+    let press = |turns: &mut Turns, worker: &mut Worker, app: &mut App, event: KeyEvent| {
+        turns.push(Event::Key(event), worker, app);
+        turns.take(worker, app, |_, _| panic!("no editor"));
+    };
+    press(&mut turns, &mut worker, &mut f.app, key(KeyCode::Char(' ')));
+    press(&mut turns, &mut worker, &mut f.app, key(KeyCode::Char('q')));
+    press(&mut turns, &mut worker, &mut f.app, ctrl('c'));
+    assert!(!f.app.quit);
+    assert_eq!(turns.waiting(), 2);
+    assert_eq!(turns.parting_failure(), None);
+}
+
+#[test]
+fn ctrl_c_twice_without_a_write_leaves_with_nothing_to_say() {
+    let (mut f, mut worker, mut turns, _responses, _requests) = fake_worker();
+    turns.push(Event::Key(ctrl('c')), &worker, &f.app);
+    turns.push(Event::Key(ctrl('c')), &worker, &f.app);
+    turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    assert!(f.app.quit);
+    assert_eq!(turns.parting_failure(), None);
+}
+
+#[test]
 fn moving_and_typing_do_not_wait() {
     let mut s = session(&["a", "b"]);
     s.press(KeyCode::Char('+'));

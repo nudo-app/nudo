@@ -8,6 +8,11 @@
 //! counts from the new date, undoing reverts the last change. So keys that may write wait
 //! in [`Turns`] until the write before them and its reload have ended; moving around and
 //! typing go ahead.
+//!
+//! A request cannot be cancelled, so with a server that does not answer a write holds the
+//! queue for as long as the request lasts. `q` and a first `ctrl+c` wait for it; a second
+//! `ctrl+c` leaves at once and tells on the way out that the outcome of the write is
+//! unknown. The worker thread dies with the process.
 
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -383,6 +388,8 @@ pub struct Turns {
     /// Why a write failed after the key that ended the session was pressed, so with
     /// nobody looking at the footer.
     unseen: Option<String>,
+    /// A second `ctrl+c` came while a write was on its way: leave without waiting for it.
+    abandon: bool,
 }
 
 struct Waiting {
@@ -408,6 +415,19 @@ impl Turns {
         {
             self.events.clear();
         }
+        // The user is stuck behind a write that does not end.
+        if worker.writing()
+            && matches!(&event, Event::Key(key) if app::is_interrupt(*key))
+            && self
+                .events
+                .iter()
+                .any(|waiting| matches!(&waiting.event, Event::Key(key) if app::is_interrupt(*key)))
+        {
+            self.abandon = true;
+            self.unseen = Some(fl!("tui-write-unknown"));
+            self.events.clear();
+            return;
+        }
         self.events.push_back(Waiting {
             event,
             failures: worker.failures,
@@ -423,6 +443,11 @@ impl Turns {
         mut edit_notes: impl FnMut(&App, Uuid) -> Result<Option<String>>,
     ) -> Taken {
         let mut taken = Taken::default();
+        if self.abandon {
+            app.quit = true;
+            taken.events = true;
+            return taken;
+        }
         // The first load failed: what was held while it ran has nothing to act on.
         if matches!(app.start, Start::Failed(_)) {
             self.events.retain(

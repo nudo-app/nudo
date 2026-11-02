@@ -267,6 +267,8 @@ tui-error-order-by-due = 「期限切れ」と「今後」は期限順に並び�
 tui-error-task-not-found = タスクが見つかりません
 tui-error-add-failed = 「{ $title }」を追加できませんでした: { $error }
 tui-error-worker = バックグラウンド処理が停止しました。nudo を再起動してください
+# Printed after leaving with a second ctrl+c while a save had not ended.
+tui-write-unknown = 保存の途中で終了しました。サーバーに届いたかどうかは不明です。
 tui-error-terminal = ターミナル画面を起動できません：{ $error }
 tui-error-editor-exited = { $program } がステータス { $status } で終了しました。メモは保存されていません
 tui-error-editor-run = { $program } を実行できません：{ $error }
