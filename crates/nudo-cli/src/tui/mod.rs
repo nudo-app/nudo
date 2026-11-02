@@ -14,8 +14,11 @@ mod undo;
 mod worker;
 
 use std::net::Ipv4Addr;
+use std::panic::PanicHookInfo;
 use std::process::Command as Process;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread::ThreadId;
 use std::time::{Duration, Instant};
 
 use chrono::Local;
@@ -65,10 +68,13 @@ pub fn run(client: &Client, config: &Config, find_home: FindHome, all: bool) -> 
     app.theme = theme::Theme::detect();
     app.sidebar = state::load().sidebar;
 
+    // Before `try_init`, which chains its own restoring hook onto this one.
+    let original = forward_panic_hook();
     let mut terminal = ratatui::try_init()
         .map_err(|e| Error::Terminal(fl!("tui-error-terminal", error = e.to_string())))?;
     let _paste = BracketedPaste::enable();
     let keyboard = KeyboardEnhancement::enable();
+    restore_only_on_main(original, std::thread::current().id());
     let mut worker = Worker::spawn(client.clone());
     worker.start(find_home);
     let result = event_loop(&mut terminal, &mut app, config, &mut worker);
@@ -79,12 +85,45 @@ pub fn run(client: &Client, config: &Config, find_home: FindHome, all: bool) -> 
     result
 }
 
+type PanicHook = Arc<dyn Fn(&PanicHookInfo<'_>) + Send + Sync>;
+
+/// Takes the current panic hook and installs one that only forwards to it, so that the
+/// hooks chained afterwards can be told apart from it.
+fn forward_panic_hook() -> PanicHook {
+    let original: PanicHook = Arc::from(std::panic::take_hook());
+    let forward = original.clone();
+    std::panic::set_hook(Box::new(move |info| forward(info)));
+    original
+}
+
+/// Whether the current thread is the one the TUI runs on.
+fn on_main(main: ThreadId) -> bool {
+    std::thread::current().id() == main
+}
+
+/// A panic on a background thread (the worker, the live stream) is reported through its
+/// channel while the TUI keeps running, so only the main thread's panic restores the
+/// terminal and pops the keyboard flags; the other threads just print their message.
+fn restore_only_on_main(original: PanicHook, main: ThreadId) {
+    // The hooks chained since `forward_panic_hook`: ratatui's restore, then the original.
+    let restoring = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        if on_main(main) {
+            // The panic message and the terminal restore come after this.
+            pop_keyboard();
+            restoring(info);
+        } else {
+            original(info);
+        }
+    }));
+}
+
 /// Whether the keyboard enhancement flags are pushed on the terminal right now.
 static KEYBOARD_PUSHED: AtomicBool = AtomicBool::new(false);
 
 /// Asks the terminal to tell `shift+enter` from `enter` (the kitty keyboard protocol),
 /// when it speaks it; the other keys for a new line work either way. Popped again when
-/// dropped, on a panic and around the editor, so that no exit leaves the shell
+/// dropped, on a panic (see `restore_only_on_main`) and around the editor, so that no exit leaves the shell
 /// receiving escape sequences for its keys.
 struct KeyboardEnhancement;
 
@@ -92,12 +131,6 @@ impl KeyboardEnhancement {
     fn enable() -> Self {
         if supports_keyboard_enhancement().unwrap_or(false) {
             push_keyboard();
-            // The panic message and the terminal restore come after this.
-            let previous = std::panic::take_hook();
-            std::panic::set_hook(Box::new(move |info| {
-                pop_keyboard();
-                previous(info);
-            }));
         }
         KeyboardEnhancement
     }
@@ -446,3 +479,15 @@ fn server_label(server: &str) -> String {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod panic_hook_tests {
+    use super::on_main;
+
+    #[test]
+    fn only_the_main_thread_restores_the_terminal() {
+        let main = std::thread::current().id();
+        assert!(on_main(main));
+        assert!(!std::thread::spawn(move || on_main(main)).join().unwrap());
+    }
+}
