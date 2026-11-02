@@ -30,7 +30,7 @@ nudo edit <id> --json [--title "…"] [--due <date> | --no-due] [--notes "…"]
 nudo rm <id>... --json                # soft delete (subtasks too); returns the deleted tasks
 nudo search <words> --json [--here] [--open | --done]  # every project, open and completed, by default;
                                       # each task also has `snippet`: the matching notes excerpt, or null
-nudo projects --json                  # projects with open task counts
+nudo projects --json                  # projects with open task counts and their paths here
 nudo init --json                      # make a plain directory a project
 nudo link <project> --json            # point a moved project to this directory, or attach one with no path on this machine
 nudo rename <name> --json [--project <name or id>]  # rename this project, or another one

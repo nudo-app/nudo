@@ -426,6 +426,7 @@ pub(crate) mod tests {
     fn resolve_request(path: &str) -> ResolveRequest {
         ResolveRequest {
             identity: ProjectIdentity {
+                aliases: Vec::new(),
                 key: path.into(),
                 name: "project".into(),
                 kind: ProjectKind::Dir,

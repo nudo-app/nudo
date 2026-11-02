@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 
 use chrono::Utc;
 use nudo_core::api::{LinkPathRequest, MoveProjectRequest, RenameProjectRequest};
+use nudo_core::config::tilde;
 use nudo_core::model::{
     Project, ProjectKind, ProjectPath, ProjectSummary, StatusFilter, TaskFilter,
 };
@@ -21,13 +22,16 @@ use crate::width::{display_width, pad_to_width};
 struct ProjectRow<'a> {
     #[serde(flatten)]
     summary: &'a ProjectSummary,
+    /// Its paths on this machine.
+    paths: Vec<&'a str>,
     /// It has paths on this machine, and none of them exists.
     missing_path: bool,
 }
 
 /// The lines of `nudo projects`, with the name column padded to the display width of the
-/// widest name (names are user content and may hold wide characters).
-fn project_table(rows: &[ProjectRow], style: &Style) -> String {
+/// widest name (names are user content and may hold wide characters). With `show_paths`,
+/// each project is followed by its paths on this machine.
+fn project_table(rows: &[ProjectRow], show_paths: bool, style: &Style) -> String {
     let width = rows
         .iter()
         .map(|row| display_width(&crate::i18n::project_name(&row.summary.project)))
@@ -42,14 +46,28 @@ fn project_table(rows: &[ProjectRow], style: &Style) -> String {
                 p.open_tasks,
                 style.dim(&p.project.key)
             );
-            if row.missing_path {
+            let mut lines = vec![if row.missing_path {
                 format!("{line}  {}", fl!("cli-project-path-missing"))
             } else {
                 line
+            }];
+            if show_paths {
+                lines.extend(row.paths.iter().map(|path| path_line(path, style)));
             }
+            lines.join("\n")
         })
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+/// A path under its project in `nudo projects --paths`.
+fn path_line(path: &str, style: &Style) -> String {
+    let line = format!("  {}", style.dim(&tilde(Path::new(path))));
+    if is_gone(path) {
+        format!("{line}  {}", fl!("cli-project-path-missing"))
+    } else {
+        line
+    }
 }
 
 /// Only a path known to be gone counts: one that can't be checked may still be there.
@@ -293,26 +311,32 @@ impl Ctx<'_> {
         Some(fl!("cli-hint-moved", commands = any))
     }
 
-    pub(crate) fn projects(&self) -> Result<()> {
+    pub(crate) fn projects(&self, show_paths: bool) -> Result<()> {
         let projects = self.client.projects(None)?;
         // A nicety: a server older than this client has no paths to give.
         let paths = self.project_paths().unwrap_or_default();
-        let missing = |id: Uuid| {
-            let mut own = paths.iter().filter(|p| p.project_id == id).peekable();
-            own.peek().is_some() && own.all(|p| is_gone(&p.path))
+        let own = |id: Uuid| {
+            paths
+                .iter()
+                .filter(move |p| p.project_id == id)
+                .map(|p| p.path.as_str())
         };
         let rows: Vec<ProjectRow> = projects
             .iter()
-            .map(|summary| ProjectRow {
-                summary,
-                missing_path: missing(summary.project.id),
+            .map(|summary| {
+                let paths: Vec<&str> = own(summary.project.id).collect();
+                ProjectRow {
+                    summary,
+                    missing_path: !paths.is_empty() && paths.iter().all(|p| is_gone(p)),
+                    paths,
+                }
             })
             .collect();
         self.emit(&rows, || {
             if projects.is_empty() {
                 return self.style.dim(&fl!("cli-no-projects"));
             }
-            project_table(&rows, &self.style)
+            project_table(&rows, show_paths, &self.style)
         });
         Ok(())
     }
@@ -404,10 +428,11 @@ mod tests {
             .iter()
             .map(|summary| ProjectRow {
                 summary,
+                paths: Vec::new(),
                 missing_path: false,
             })
             .collect();
-        let table = project_table(&rows, &Style::plain());
+        let table = project_table(&rows, false, &Style::plain());
         let columns: Vec<usize> = table
             .lines()
             .map(|line| display_width(&line[..line.find("KEY").unwrap()]))

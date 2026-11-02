@@ -264,6 +264,27 @@ fn rename_changes_the_current_project_or_the_one_given() {
 }
 
 #[test]
+fn projects_lists_paths_only_when_asked_and_always_in_json() {
+    let env = Env::new();
+    let dir = env.path("notes");
+    env.ok(&dir, &["init"]);
+    let path = dir.canonicalize().unwrap().to_string_lossy().into_owned();
+
+    let line = format!("  {path}");
+    assert!(!env.ok(&dir, &["projects"]).lines().any(|l| l == line));
+    let out = env.ok(&dir, &["projects", "--paths"]);
+    assert!(out.lines().any(|l| l == line), "{out}");
+
+    let projects = env.json(&dir, &["projects"]);
+    let notes = projects
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["name"] == "notes");
+    assert_eq!(notes.unwrap()["paths"], serde_json::json!([path]));
+}
+
+#[test]
 fn link_outside_any_project_gives_no_notice() {
     let env = Env::new();
     let old = env.path("docs/notes");

@@ -80,6 +80,7 @@ fn server() -> Server {
         client
             .init(&ResolveRequest {
                 identity: ProjectIdentity {
+                    aliases: Vec::new(),
                     key: path.into(),
                     name: path.into(),
                     kind: ProjectKind::Dir,

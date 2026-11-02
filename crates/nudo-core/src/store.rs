@@ -74,10 +74,12 @@ impl Store {
 
     /// Returns the project that `identity` belongs to on `machine`.
     ///
-    /// - A git repo is a project automatically: it is found by key (the same repo at another
-    ///   path or on another machine is the same project), then by known path (the key changed:
-    ///   a directory that gained a remote, or a remote-less repo moved and linked with
-    ///   [`Store::link_path`]), and created otherwise.
+    /// - A git repo is a project automatically: it is found by any of its keys (the same repo
+    ///   at another path or on another machine is the same project), then by known path (the
+    ///   key changed: a directory that gained a remote, or a remote-less repo moved and linked
+    ///   with [`Store::link_path`]), and created otherwise. When its keys belong to several
+    ///   projects, the one already at this path wins, and projects are never merged. Keys
+    ///   that are free are remembered as aliases of the project.
     /// - A plain directory belongs to the nearest project at or above it on this machine.
     ///   It is never created here: that takes an explicit [`Store::init_project`].
     ///
@@ -120,7 +122,15 @@ impl Store {
         let now = Utc::now();
         let tx = self.conn.transaction()?;
 
-        let by_key = query_project(&tx, "WHERE key = ?1", params![identity.key])?;
+        let here = project_at_path(&tx, machine, &path)?;
+        let mut owners = Vec::new();
+        for key in identity_keys(identity) {
+            owners.extend(project_by_any_key(&tx, key)?);
+        }
+        let by_key = match owners.iter().position(|p| Some(p.id) == here) {
+            Some(at_this_path) => Some(owners.swap_remove(at_this_path)),
+            None => owners.into_iter().next(),
+        };
         let project = match by_key {
             // A directory project that became a repo without a remote keeps its key.
             Some(project) if project.kind != identity.kind => {
@@ -128,7 +138,7 @@ impl Store {
             }
             Some(project) => project,
             // The name stays: the directory is the same, and it may have been renamed.
-            None => match project_at_path(&tx, machine, &path)? {
+            None => match here {
                 Some(id) => {
                     tx.execute(
                         "UPDATE projects SET key = ?2, kind = ?3, updated_at = ?4
@@ -158,6 +168,14 @@ impl Store {
                 );
             }
             _ => upsert_path(&tx, machine, &path, project.id)?,
+        }
+        for key in identity_keys(identity) {
+            // Its own key is not an alias, and a key of another project stays with it.
+            tx.execute(
+                "INSERT OR IGNORE INTO project_keys (key, project_id)
+                 SELECT ?1, ?2 WHERE NOT EXISTS (SELECT 1 FROM projects WHERE key = ?1)",
+                params![key, project.id.to_string()],
+            )?;
         }
         tx.commit()?;
         Ok(project)
@@ -432,6 +450,10 @@ impl Store {
         tx.execute("DELETE FROM tasks WHERE project_id = ?1", params![id])?;
         tx.execute(
             "DELETE FROM project_paths WHERE project_id = ?1",
+            params![id],
+        )?;
+        tx.execute(
+            "DELETE FROM project_keys WHERE project_id = ?1",
             params![id],
         )?;
         tx.execute("DELETE FROM projects WHERE id = ?1", params![id])?;
@@ -936,6 +958,20 @@ fn refuse_inside_repo(conn: &Connection, machine: &str, path: &Path) -> Result<(
     Ok(())
 }
 
+/// Every key of an identity, the main one first.
+fn identity_keys(identity: &ProjectIdentity) -> impl Iterator<Item = &String> {
+    std::iter::once(&identity.key).chain(&identity.aliases)
+}
+
+/// The project a key belongs to, as its own or as an alias.
+fn project_by_any_key(conn: &Connection, key: &str) -> Result<Option<Project>> {
+    query_project(
+        conn,
+        "WHERE key = ?1 OR id = (SELECT project_id FROM project_keys WHERE key = ?1)",
+        params![key],
+    )
+}
+
 fn insert_project(
     conn: &Connection,
     key: &str,
@@ -1116,6 +1152,7 @@ mod tests {
     fn a_title_from_before_the_limit_can_stay() {
         let mut store = Store::open_in_memory().unwrap();
         let identity = ProjectIdentity {
+            aliases: Vec::new(),
             key: "forgejo/xleon/foo".into(),
             name: "foo".into(),
             kind: ProjectKind::Git,

@@ -121,7 +121,7 @@ fn run(cli: Cli) -> Result<()> {
             notes,
         }) => connect().edit(&id, title, due, no_due, notes),
         Some(Command::Rm { ids }) => connect().rm(&ids),
-        Some(Command::Projects) => connect().projects(),
+        Some(Command::Projects { paths }) => connect().projects(paths),
         Some(Command::Search {
             query,
             here,

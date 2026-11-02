@@ -66,6 +66,80 @@ fn same_key_at_another_path_or_machine_is_the_same_project() {
     assert_eq!(other_machine.id, project.id);
 }
 
+fn with_aliases(mut identity: ProjectIdentity, aliases: &[&str]) -> ProjectIdentity {
+    identity.aliases = aliases.iter().map(|a| a.to_string()).collect();
+    identity
+}
+
+#[test]
+fn clones_with_different_remotes_share_a_project_through_any_url_in_common() {
+    let mut store = Store::open_in_memory().unwrap();
+    let both = with_aliases(git_identity("forgejo/x/foo", "/a/foo"), &["host/srv/foo"]);
+    let first = store.resolve_project(&both, MACHINE).unwrap();
+    assert_eq!(first.key, "forgejo/x/foo");
+
+    let by_alias = git_identity("host/srv/foo", "/b/foo");
+    let by_key = git_identity("forgejo/x/foo", "/c/foo");
+    assert_eq!(
+        store.resolve_project(&by_alias, "other").unwrap().id,
+        first.id
+    );
+    assert_eq!(
+        store.resolve_project(&by_key, "third").unwrap().id,
+        first.id
+    );
+    assert_eq!(store.project(first.id).unwrap().key, "forgejo/x/foo");
+}
+
+#[test]
+fn a_repo_keyed_by_its_path_takes_its_remotes_as_keys_and_keeps_its_project() {
+    let mut store = Store::open_in_memory().unwrap();
+    let before = git_identity("/a/foo", "/a/foo");
+    let project = store.resolve_project(&before, MACHINE).unwrap();
+
+    let after = with_aliases(git_identity("forgejo/x/foo", "/a/foo"), &["host/srv/foo"]);
+    let same = store.resolve_project(&after, MACHINE).unwrap();
+    assert_eq!(same.id, project.id);
+    assert_eq!(same.key, "forgejo/x/foo");
+    let clone = git_identity("host/srv/foo", "/b/foo");
+    assert_eq!(
+        store.resolve_project(&clone, "other").unwrap().id,
+        project.id
+    );
+}
+
+#[test]
+fn a_remote_of_another_project_neither_moves_a_repo_nor_merges_them() {
+    let mut store = Store::open_in_memory().unwrap();
+    let theirs = git_identity("forgejo/them/foo", "/a/theirs");
+    let theirs = store.resolve_project(&theirs, MACHINE).unwrap();
+    let mine = git_identity("forgejo/me/foo", "/a/mine");
+    let mine = store.resolve_project(&mine, MACHINE).unwrap();
+
+    let both = with_aliases(
+        git_identity("forgejo/them/foo", "/a/mine"),
+        &["forgejo/me/foo"],
+    );
+    assert_eq!(store.resolve_project(&both, MACHINE).unwrap().id, mine.id);
+
+    let alone = git_identity("forgejo/them/foo", "/b/theirs");
+    assert_eq!(
+        store.resolve_project(&alone, "other").unwrap().id,
+        theirs.id
+    );
+}
+
+#[test]
+fn deleting_a_project_frees_its_aliases() {
+    let mut store = Store::open_in_memory().unwrap();
+    let both = with_aliases(git_identity("forgejo/x/foo", "/a/foo"), &["host/srv/foo"]);
+    let first = store.resolve_project(&both, MACHINE).unwrap();
+    store.delete_project(first.id).unwrap();
+
+    let clone = git_identity("host/srv/foo", "/b/foo");
+    assert_ne!(store.resolve_project(&clone, "other").unwrap().id, first.id);
+}
+
 #[test]
 fn moved_repo_without_remote_keeps_its_project_once_linked() {
     let mut store = Store::open_in_memory().unwrap();
@@ -2070,6 +2144,7 @@ fn renaming_a_project_changes_only_its_name_and_lasts() {
 fn a_repo_that_gains_a_remote_keeps_its_new_name() {
     let mut store = Store::open_in_memory().unwrap();
     let local = ProjectIdentity {
+        aliases: Vec::new(),
         key: "/code/app".into(),
         name: "app".into(),
         kind: ProjectKind::Git,
@@ -2079,6 +2154,7 @@ fn a_repo_that_gains_a_remote_keeps_its_new_name() {
     store.rename_project(project.id, "My app").unwrap();
 
     let remote = ProjectIdentity {
+        aliases: Vec::new(),
         key: "example.com/me/app".into(),
         ..local
     };

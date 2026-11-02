@@ -174,7 +174,7 @@ nudo done ca7389 --at yesterday                  # done at a past time
 nudo edit ca7389 --due friday --notes "…"        # --title, --due, --no-due, --notes
 nudo search docker                               # every project, open and completed
 nudo search docker --here --open                 # this project's open tasks; also --done
-nudo projects
+nudo projects                                    # --paths: also their paths on this machine
 nudo export > backup.json
 nudo backup                                      # back up the database now
 ```

@@ -311,6 +311,7 @@ fn other_project(s: &Session) -> Uuid {
         .client
         .resolve(&nudo_core::api::ResolveRequest {
             identity: nudo_core::project::ProjectIdentity {
+                aliases: Vec::new(),
                 key: "/tmp/p".into(),
                 name: "p".into(),
                 kind: nudo_core::model::ProjectKind::Git,

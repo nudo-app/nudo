@@ -12,6 +12,7 @@ pub const MACHINE: &str = "laptop";
 
 pub fn git_identity(key: &str, root: &str) -> ProjectIdentity {
     ProjectIdentity {
+        aliases: Vec::new(),
         key: key.into(),
         name: root.rsplit('/').next().unwrap().into(),
         kind: ProjectKind::Git,
@@ -21,6 +22,7 @@ pub fn git_identity(key: &str, root: &str) -> ProjectIdentity {
 
 pub fn dir_identity(root: &str) -> ProjectIdentity {
     ProjectIdentity {
+        aliases: Vec::new(),
         key: root.into(),
         name: root.rsplit('/').next().unwrap().into(),
         kind: ProjectKind::Dir,

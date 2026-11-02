@@ -54,6 +54,67 @@ fn repo_root_uses_the_normalized_remote() {
 }
 
 #[test]
+fn a_repo_is_identified_by_its_remotes_whatever_they_are_called() {
+    let tmp = TempDir::new().unwrap();
+    let repo = tmp.path().join("foo");
+    init_repo(&repo, None);
+    git(
+        &repo,
+        &["remote", "add", "home", "git@forgejo:xleon/foo.git"],
+    );
+    git(&repo, &["remote", "add", "server", "ssh://host/srv/foo"]);
+
+    let id = resolve(&repo);
+    assert_eq!(id.key, "forgejo/xleon/foo");
+    assert_eq!(id.aliases, ["host/srv/foo"]);
+}
+
+#[test]
+fn origin_alone_identifies_a_repo_that_has_it() {
+    let tmp = TempDir::new().unwrap();
+    let repo = tmp.path().join("foo");
+    init_repo(&repo, Some("git@forgejo:xleon/foo.git"));
+    git(&repo, &["remote", "add", "another", "ssh://host/srv/foo"]);
+
+    let id = resolve(&repo);
+    assert_eq!(id.key, "forgejo/xleon/foo");
+    assert!(id.aliases.is_empty());
+}
+
+#[test]
+fn upstream_only_counts_as_the_last_resort() {
+    let tmp = TempDir::new().unwrap();
+    let repo = tmp.path().join("fork");
+    init_repo(&repo, None);
+    git(
+        &repo,
+        &["remote", "add", "upstream", "git@forgejo:them/foo.git"],
+    );
+    assert_eq!(resolve(&repo).key, "forgejo/them/foo");
+
+    git(&repo, &["remote", "add", "mine", "git@forgejo:me/foo.git"]);
+    let id = resolve(&repo);
+    assert_eq!(id.key, "forgejo/me/foo");
+    assert!(id.aliases.is_empty());
+}
+
+#[test]
+fn local_remotes_and_repeated_urls_identify_nothing_more() {
+    let tmp = TempDir::new().unwrap();
+    let repo = tmp.path().join("foo");
+    init_repo(&repo, Some("/srv/git/foo.git"));
+    git(
+        &repo,
+        &["remote", "add", "ssh", "git@forgejo:xleon/foo.git"],
+    );
+    git(&repo, &["remote", "add", "web", "ssh://forgejo/xleon/foo"]);
+
+    let id = resolve(&repo);
+    assert_eq!(id.key, "forgejo/xleon/foo");
+    assert!(id.aliases.is_empty());
+}
+
+#[test]
 fn subdirectory_resolves_to_the_repo_root() {
     let tmp = TempDir::new().unwrap();
     let repo = tmp.path().join("foo");

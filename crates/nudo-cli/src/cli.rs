@@ -104,7 +104,11 @@ pub(crate) enum Command {
         ids: Vec<String>,
     },
     /// List projects with their open task count.
-    Projects,
+    Projects {
+        /// Also show each project's paths on this machine.
+        #[arg(long)]
+        paths: bool,
+    },
     /// Search titles and notes; every project, open and completed, by default.
     Search {
         #[arg(required = true, num_args = 1..)]

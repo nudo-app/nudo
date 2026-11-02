@@ -15,6 +15,9 @@ use crate::model::ProjectKind;
 pub struct ProjectIdentity {
     /// Stable key: normalized remote (`forgejo.example.com/xleon/foo`) or absolute path.
     pub key: String,
+    /// More keys of the same repo: its other remotes, when none is called `origin`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aliases: Vec<String>,
     pub name: String,
     pub kind: ProjectKind,
     /// Root on this machine (the main repo root, or the directory itself).
@@ -36,32 +39,59 @@ pub fn resolve_with(
     let Some(root) = git_main_root(&dir) else {
         return Ok(ProjectIdentity {
             key: path_key(&dir),
+            aliases: Vec::new(),
             name: dir_name(&dir),
             kind: ProjectKind::Dir,
             root: dir,
         });
     };
 
-    let remote = git(&root, &["config", "--get", "remote.origin.url"]);
-    let parsed = remote.as_deref().and_then(parse_remote);
-    let key = match parsed {
-        Some(remote) => {
+    let mut keys = remote_keys(&root, &ssh_host).into_iter();
+    let key = keys.next().unwrap_or_else(|| path_key(&root));
+
+    Ok(ProjectIdentity {
+        key,
+        aliases: keys.collect(),
+        name: dir_name(&root),
+        kind: ProjectKind::Git,
+        root,
+    })
+}
+
+/// Keys of the remotes that identify the repo, whatever they are called: `origin` alone if
+/// it has one, as the name says it is the repo's home, and otherwise all of them, so that
+/// a clone with other remote names on another machine still shares one. `upstream` only
+/// counts when there is nothing else: it names someone else's repo, and a fork would end
+/// up in that project.
+fn remote_keys(root: &Path, ssh_host: &impl Fn(&str) -> Option<String>) -> Vec<String> {
+    let names = git(root, &["remote"]).unwrap_or_default();
+    let mut remotes: Vec<(&str, String)> = names
+        .lines()
+        .filter_map(|name| {
+            let url = git(root, &["config", "--get", &format!("remote.{name}.url")])?;
+            let remote = parse_remote(&url)?;
             let host = if remote.ssh {
                 ssh_host(&remote.host).unwrap_or(remote.host)
             } else {
                 remote.host
             };
-            format!("{}/{}", host.to_lowercase(), remote.path.to_lowercase())
+            let key = format!("{}/{}", host.to_lowercase(), remote.path.to_lowercase());
+            Some((name, key))
+        })
+        .collect();
+    if let Some(origin) = remotes.iter().position(|(name, _)| *name == "origin") {
+        return vec![remotes.swap_remove(origin).1];
+    }
+    if remotes.len() > 1 {
+        remotes.retain(|(name, _)| *name != "upstream");
+    }
+    let mut keys: Vec<String> = Vec::new();
+    for (_, key) in remotes {
+        if !keys.contains(&key) {
+            keys.push(key);
         }
-        None => path_key(&root),
-    };
-
-    Ok(ProjectIdentity {
-        key,
-        name: dir_name(&root),
-        kind: ProjectKind::Git,
-        root,
-    })
+    }
+    keys
 }
 
 /// Root of the *main* repo: from a subdirectory it goes up to the root, and from a worktree

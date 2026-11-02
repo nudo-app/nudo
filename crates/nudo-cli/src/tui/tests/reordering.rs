@@ -212,6 +212,7 @@ fn reordering_over_a_server_moves_the_task_and_keeps_it_selected() {
     let project = client
         .init(&nudo_core::api::ResolveRequest {
             identity: nudo_core::project::ProjectIdentity {
+                aliases: Vec::new(),
                 key: "/tmp/reorder".into(),
                 name: "reorder".into(),
                 kind: ProjectKind::Dir,
