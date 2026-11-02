@@ -132,3 +132,38 @@ fn a_long_reason_for_a_failed_start_wraps() {
     let line = shown.lines().find(|l| l.contains("END")).unwrap();
     assert!(line.starts_with(' ') || line.contains("│ "), "{line}");
 }
+
+#[test]
+fn a_slow_write_is_explained_over_an_open_input() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('a')));
+    type_text(&mut f.app, "milk");
+    let start = Instant::now();
+    f.app.set_work(true, true, start);
+    tick(&mut f.app, start, 1000);
+    let saving = fl!("tui-saving");
+    let short: String = saving.chars().take(8).collect();
+    let shown = render(&f.app, 100, 24);
+    assert!(shown.contains(&short), "{shown}");
+    assert!(shown.contains("milk"), "{shown}");
+
+    f.app
+        .set_work(false, false, start + Duration::from_millis(1100));
+    tick(&mut f.app, start, 1100);
+    assert!(!render(&f.app, 100, 24).contains(&short));
+}
+
+#[test]
+fn a_one_row_footer_keeps_the_input_over_the_explanation() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('a')));
+    type_text(&mut f.app, "milk");
+    let start = Instant::now();
+    f.app.set_work(true, true, start);
+    tick(&mut f.app, start, 1000);
+    let saving = fl!("tui-saving");
+    let short: String = saving.chars().take(8).collect();
+    let shown = render(&f.app, 100, 5);
+    assert!(shown.contains("milk"), "{shown}");
+    assert!(!shown.contains(&short), "{shown}");
+}

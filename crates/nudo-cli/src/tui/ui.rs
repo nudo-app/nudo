@@ -1146,15 +1146,21 @@ fn footer(app: &App, width: u16, max_rows: usize) -> Footer {
             // A failed save leaves the input open: the error goes above it.
             Some(Status {
                 text, error: true, ..
-            }) if max_rows > 1 => {
-                let mut footer = input_footer(app, input, text_width, max_rows - 1);
-                let mut lines = status_lines(text, text_width, 1, Color::Red);
-                lines.append(&mut footer.lines);
-                Footer {
-                    lines,
-                    cursor: footer.cursor.map(|(column, row)| (column, row + 1)),
-                }
-            }
+            }) if max_rows > 1 => over_input(
+                app,
+                input,
+                text_width,
+                max_rows,
+                status_lines(text, text_width, 1, Color::Red),
+            ),
+            // A slow save leaves it open too: say why the next `enter` waits.
+            None if app.slow_write && max_rows > 1 => over_input(
+                app,
+                input,
+                text_width,
+                max_rows,
+                status_lines(&fl!("tui-saving"), text_width, 1, Color::Yellow),
+            ),
             _ => input_footer(app, input, text_width, max_rows),
         },
         Mode::ConfirmDeleteProject {
@@ -1180,6 +1186,22 @@ fn footer(app: &App, width: u16, max_rows: usize) -> Footer {
             }
             None => vec![hints(width, &app.hint_context())],
         }),
+    }
+}
+
+/// The input with `lines` above it; the input gives up one row for them.
+fn over_input(
+    app: &App,
+    input: &Input,
+    text_width: usize,
+    max_rows: usize,
+    mut lines: Vec<Line<'static>>,
+) -> Footer {
+    let mut footer = input_footer(app, input, text_width, max_rows - 1);
+    lines.append(&mut footer.lines);
+    Footer {
+        lines,
+        cursor: footer.cursor.map(|(column, row)| (column, row + 1)),
     }
 }
 

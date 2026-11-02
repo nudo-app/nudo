@@ -361,18 +361,21 @@ pub(super) fn input_footers_keep_room(typed: &str) {
     ];
     for (name, mut f) in cases {
         type_text(&mut f.app, typed);
-        for width in WIDTHS {
-            for height in HEIGHTS {
-                let screen = render(&f.app, width, height);
-                assert_fits(&screen, width, name);
-                // Past the narrowest sizes the typed text is on the screen, which means
-                // the prompt left room for it.
-                if width >= 40 {
-                    let footer = last_rows(&screen, footer_rows(height)).join("\n");
-                    assert!(
-                        footer.contains(typed),
-                        "{name} at {width}x{height}:\n{screen}"
-                    );
+        for slow in [false, true] {
+            f.app.slow_write = slow;
+            for width in WIDTHS {
+                for height in HEIGHTS {
+                    let screen = render(&f.app, width, height);
+                    assert_fits(&screen, width, name);
+                    // Past the narrowest sizes the typed text is on the screen, which
+                    // means the prompt left room for it.
+                    if width >= 40 {
+                        let footer = last_rows(&screen, footer_rows(height)).join("\n");
+                        assert!(
+                            footer.contains(typed),
+                            "{name} at {width}x{height} (slow write: {slow}):\n{screen}"
+                        );
+                    }
                 }
             }
         }
