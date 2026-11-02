@@ -358,6 +358,7 @@ tui-task-moved = Moved to { $project }
 tui-task-deleted = Deleted
 tui-project-renamed = Renamed to { $name }
 tui-project-deleted = Deleted { $name }
+tui-delete-project-dropped = Delete of { $name } not started: press Delete again
 tui-due-set = Due { $date }
 tui-due-cleared = Due date cleared
 tui-notes-saved = Notes saved

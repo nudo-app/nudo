@@ -250,6 +250,7 @@ tui-task-moved = 已移至 { $project }
 tui-task-deleted = 已删除
 tui-project-renamed = 已重命名为 { $name }
 tui-project-deleted = 已删除 { $name }
+tui-delete-project-dropped = 未开始删除 { $name }：请再按一次删除
 tui-due-set = 截止 { $date }
 tui-due-cleared = 已清除截止日期
 tui-notes-saved = 备注已保存

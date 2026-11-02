@@ -809,6 +809,29 @@ fn the_delete_dialog_opens_only_if_the_user_stayed() {
 }
 
 #[test]
+fn a_dropped_delete_dialog_says_so_in_the_footer() {
+    let mut s = session(&[]);
+    let project = other_project(&s);
+    crate::tui::load(&s.client, &mut s.app).unwrap();
+    s.app.view = View::Project(project);
+
+    s.send(Command::AskDeleteProject(project));
+    s.app.mode = Mode::Help;
+    s.pump();
+    assert_eq!(s.app.mode, Mode::Help);
+    let status = s.app.status.as_ref().expect("a notice");
+    assert!(!status.error);
+    assert!(status.text.contains("not started"), "{}", status.text);
+
+    s.app.mode = Mode::Normal;
+    s.app.status = None;
+    s.send(Command::AskDeleteProject(project));
+    s.pump();
+    assert!(matches!(s.app.mode, Mode::ConfirmDeleteProject { .. }));
+    assert!(s.app.status.is_none());
+}
+
+#[test]
 fn an_event_ahead_of_the_response_is_not_taken_for_a_change_elsewhere() {
     let mut s = session(&["a"]);
     for code in [KeyCode::Char('a'), KeyCode::Char('n'), KeyCode::Enter] {

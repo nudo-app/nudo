@@ -288,6 +288,7 @@ tui-task-moved = Перемещено в { $project }
 tui-task-deleted = Удалено
 tui-project-renamed = Переименовано в { $name }
 tui-project-deleted = Удалён { $name }
+tui-delete-project-dropped = Удаление { $name } не начато: нажмите «Удалить» ещё раз
 tui-due-set = Срок { $date }
 tui-due-cleared = Срок сброшен
 tui-notes-saved = Заметки сохранены

@@ -283,6 +283,7 @@ tui-task-moved = Déplacée vers { $project }
 tui-task-deleted = Supprimée
 tui-project-renamed = Renommé en { $name }
 tui-project-deleted = Supprimé { $name }
+tui-delete-project-dropped = Suppression de { $name } non lancée : appuyez de nouveau sur Supprimer
 tui-due-set = Échéance { $date }
 tui-due-cleared = Échéance effacée
 tui-notes-saved = Notes enregistrées

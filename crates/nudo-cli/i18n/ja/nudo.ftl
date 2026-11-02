@@ -250,6 +250,7 @@ tui-task-moved = { $project } に移動しました
 tui-task-deleted = 削除しました
 tui-project-renamed = { $name } に名前変更しました
 tui-project-deleted = { $name } を削除しました
+tui-delete-project-dropped = { $name } の削除は開始されませんでした。もう一度削除を押してください
 tui-due-set = 期限 { $date }
 tui-due-cleared = 期限を解除しました
 tui-notes-saved = メモを保存しました

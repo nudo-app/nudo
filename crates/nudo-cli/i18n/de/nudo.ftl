@@ -275,6 +275,7 @@ tui-task-moved = Verschoben nach { $project }
 tui-task-deleted = Gelöscht
 tui-project-renamed = Umbenannt in { $name }
 tui-project-deleted = Gelöscht { $name }
+tui-delete-project-dropped = Löschen von { $name } nicht gestartet: Löschen erneut drücken
 tui-due-set = Fällig { $date }
 tui-due-cleared = Fälligkeit gelöscht
 tui-notes-saved = Notizen gespeichert

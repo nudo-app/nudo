@@ -283,6 +283,7 @@ tui-task-moved = Movida para { $project }
 tui-task-deleted = Excluída
 tui-project-renamed = Renomeado para { $name }
 tui-project-deleted = Excluído { $name }
+tui-delete-project-dropped = Exclusão de { $name } não iniciada: pressione Excluir de novo
 tui-due-set = Vence { $date }
 tui-due-cleared = Vencimento removido
 tui-notes-saved = Notas salvas

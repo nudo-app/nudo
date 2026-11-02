@@ -281,6 +281,7 @@ tui-task-moved = Movida a { $project }
 tui-task-deleted = Borrada
 tui-project-renamed = Renombrado a { $name }
 tui-project-deleted = Borrado { $name }
+tui-delete-project-dropped = Borrado de { $name } no iniciado: pulsa Borrar otra vez
 tui-due-set = Vence { $date }
 tui-due-cleared = Fecha borrada
 tui-notes-saved = Notas guardadas

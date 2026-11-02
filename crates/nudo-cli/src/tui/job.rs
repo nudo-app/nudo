@@ -503,15 +503,19 @@ pub fn finish(app: &mut App, sent: Sent, result: Result<Outcome>) -> Option<Afte
         open,
         completed,
     }) = outcome.confirm_delete
-        && app.mode == Mode::Normal
-        && app.still_at(&sent.place)
     {
-        app.mode = Mode::ConfirmDeleteProject {
-            id,
-            name,
-            open,
-            completed,
-        };
+        if app.mode == Mode::Normal && app.still_at(&sent.place) {
+            app.mode = Mode::ConfirmDeleteProject {
+                id,
+                name,
+                open,
+                completed,
+            };
+        } else {
+            // Help, search or another view took the place of the dialog: say so, or the
+            // deletion that was asked for vanishes without a word.
+            app.set_status(fl!("tui-delete-project-dropped", name = name), false);
+        }
     }
     if let Some(id) = outcome.left_project {
         app.leave_project(id);
