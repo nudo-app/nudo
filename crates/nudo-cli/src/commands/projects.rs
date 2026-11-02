@@ -13,6 +13,8 @@ use uuid::Uuid;
 
 use super::{Ctx, keyed_by_path};
 use crate::failure::{Failure, Result};
+use crate::output::Style;
+use crate::width::{display_width, pad_to_width};
 
 /// A project in `nudo projects`.
 #[derive(Serialize)]
@@ -21,6 +23,33 @@ struct ProjectRow<'a> {
     summary: &'a ProjectSummary,
     /// It has paths on this machine, and none of them exists.
     missing_path: bool,
+}
+
+/// The lines of `nudo projects`, with the name column padded to the display width of the
+/// widest name (names are user content and may hold wide characters).
+fn project_table(rows: &[ProjectRow], style: &Style) -> String {
+    let width = rows
+        .iter()
+        .map(|row| display_width(&crate::i18n::project_name(&row.summary.project)))
+        .max()
+        .unwrap_or(0);
+    rows.iter()
+        .map(|row| {
+            let p = row.summary;
+            let line = format!(
+                "{}  {:>3}  {}",
+                pad_to_width(&crate::i18n::project_name(&p.project), width),
+                p.open_tasks,
+                style.dim(&p.project.key)
+            );
+            if row.missing_path {
+                format!("{line}  {}", fl!("cli-project-path-missing"))
+            } else {
+                line
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Only a path known to be gone counts: one that can't be checked may still be there.
@@ -283,28 +312,7 @@ impl Ctx<'_> {
             if projects.is_empty() {
                 return self.style.dim(&fl!("cli-no-projects"));
             }
-            let width = projects
-                .iter()
-                .map(|p| crate::i18n::project_name(&p.project).chars().count())
-                .max()
-                .unwrap_or(0);
-            rows.iter()
-                .map(|row| {
-                    let p = row.summary;
-                    let line = format!(
-                        "{:<width$}  {:>3}  {}",
-                        crate::i18n::project_name(&p.project),
-                        p.open_tasks,
-                        self.style.dim(&p.project.key)
-                    );
-                    if row.missing_path {
-                        format!("{line}  {}", fl!("cli-project-path-missing"))
-                    } else {
-                        line
-                    }
-                })
-                .collect::<Vec<_>>()
-                .join("\n")
+            project_table(&rows, &self.style)
         });
         Ok(())
     }
@@ -363,5 +371,48 @@ fn pick_old_path(project: &Project, own: &[String], from: Option<PathBuf>) -> Re
             ))
             .with_hint(fl!("cli-hint-choose-from", paths = paths.join("\n  "))))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::Utc;
+    use nudo_core::model::{Project, ProjectKind};
+
+    use super::*;
+
+    fn summary(name: &str) -> ProjectSummary {
+        ProjectSummary {
+            project: Project {
+                id: Uuid::now_v7(),
+                key: "KEY".into(),
+                name: name.into(),
+                kind: ProjectKind::Git,
+                created_at: Utc::now(),
+                updated_at: Utc::now(),
+                archived_at: None,
+            },
+            open_tasks: 7,
+            overdue_tasks: 0,
+        }
+    }
+
+    #[test]
+    fn project_names_line_up_by_display_width() {
+        let summaries = ["nudo", "收件箱", "项目 a"].map(summary);
+        let rows: Vec<ProjectRow> = summaries
+            .iter()
+            .map(|summary| ProjectRow {
+                summary,
+                missing_path: false,
+            })
+            .collect();
+        let table = project_table(&rows, &Style::plain());
+        let columns: Vec<usize> = table
+            .lines()
+            .map(|line| display_width(&line[..line.find("KEY").unwrap()]))
+            .collect();
+        assert_eq!(columns.len(), 3, "{table}");
+        assert!(columns.iter().all(|c| *c == columns[0]), "{table}");
     }
 }

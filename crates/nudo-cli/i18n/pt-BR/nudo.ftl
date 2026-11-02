@@ -1,0 +1,365 @@
+# Texto visível do `nudo` em português do Brasil (tradução automática, ainda não
+# revisada por falantes nativos). Uma mensagem que falte aqui aparece em inglês.
+# Termos fixos: tarefa, subtarefa, projeto, caixa de entrada (inbox), concluída /
+# pendente, vencimento, atrasada, backup, notas.
+# Os textos das dicas do rodapé são curtos: disputam a largura do terminal.
+
+## Shared
+
+inbox-name = Caixa de entrada
+
+## CLI: task output
+
+cli-no-tasks = Nenhuma tarefa.
+cli-due-overdue = atrasada { $date }
+cli-due-today = hoje
+cli-due-tomorrow = amanhã
+cli-detail-id = id
+cli-detail-project = projeto
+cli-detail-due = vence
+cli-detail-done = feita
+cli-deleted = Excluída { $id } { $title }
+cli-nothing-to-change = nada a alterar: use --title, --due, --no-due ou --notes
+cli-hint-no-project-add = execute `nudo init` para transformar este diretório em um projeto, ou use `--inbox`
+cli-hint-no-project-ls = execute `nudo init` para transformar este diretório em um projeto, ou use `nudo ls --all`
+cli-hint-no-project-search = execute `nudo init` para transformar este diretório em um projeto, ou busque sem `--here`
+
+## CLI: projects
+
+cli-no-projects = Nenhum projeto.
+cli-project-path-missing = (caminho não encontrado, veja `nudo link`)
+cli-project-git = { $name } é um repositório git: já é um projeto.
+cli-project-at = Projeto { $name } em { $path }
+cli-project-now-also-at = O projeto { $name } agora também está em { $path }
+cli-project-now-at = O projeto { $name } agora está em { $path }
+cli-project-renamed = { $old } renomeado para { $new }
+cli-project-inside = Está dentro do projeto { $parent }, cujas tarefas ficam lá.
+cli-project-took-over = O repositório assumiu estes projetos; as tarefas deles só aparecem nas visões globais:
+cli-project-keeps-nested = Estes projetos dentro dele mantêm suas próprias tarefas:
+cli-project-moved = '{ $path }' parece um projeto que foi movido
+cli-project-has-remote = '{ $path }' tem um remoto: ele encontra seu projeto sozinho
+cli-project-not-found = nenhum projeto chamado '{ $name }'
+cli-project-ambiguous = vários projetos se chamam '{ $name }'
+cli-hint-see-projects = veja `nudo projects`
+cli-hint-use-id =
+    use o id dele:
+      { $ids }
+cli-hint-link-holder = para usar esse projeto aqui, execute `nudo link { $name }`
+cli-hint-moved = se o projeto foi movido para cá, execute { $commands }; se é novo, execute `nudo init --new`
+cli-or = { $left } ou { $right }
+cli-path-still-exists = '{ $path }' ainda existe
+cli-path-not-of-project = '{ $path }' não é um caminho do projeto '{ $name }'
+cli-project-no-missing-path = o projeto '{ $name }' não tem nenhum caminho não encontrado nesta máquina
+cli-project-several-missing-paths = o projeto '{ $name }' tem vários caminhos não encontrados
+cli-hint-choose-from =
+    escolha um com --from:
+      { $paths }
+
+## CLI: server
+
+cli-stopped = nudod parado em { $server }
+cli-not-running = nudod não está em execução em { $server }
+cli-usage-all-alone = --all vai sozinho ou com `tui`; para uma listagem use `nudo ls --all`
+cli-no-project-at = nenhum projeto em '{ $path }'
+## Errors nudod reports by code
+error-not-found = não encontrado: { $what }
+error-ambiguous = o prefixo '{ $prefix }' corresponde a mais de uma tarefa
+error-no-project = '{ $path }' não está dentro de um repositório git nem de um projeto inicializado
+
+cli-err-no-log-dir = não foi possível achar um diretório para o log do nudod; defina HOME
+cli-err-create = não foi possível criar { $path }: { $reason }
+cli-err-open = não foi possível abrir { $path }: { $reason }
+cli-err-start-not-found = nudod não está em execução em { $server } e não pôde ser iniciado: `{ $path }` não encontrado ao lado do nudo nem no PATH
+cli-err-start = não foi possível iniciar { $path }: { $reason }
+cli-err-not-answering = nudod foi iniciado mas não responde em { $server }; veja { $log }
+cli-err-foreign-server = { $error }; talvez outro programa esteja usando { $server }
+cli-err-stop-remote = nudod em { $server } não está nesta máquina; pare-o onde ele roda
+cli-err-stop-container = { $message }; se ele roda em um contêiner, pare-o com `docker compose stop`
+cli-err-stop-timeout = nudod em { $server } não parou a tempo
+cli-error-line = erro: { $message }
+cli-hint-line = dica: { $hint }
+cli-err-unreachable = não foi possível conectar ao nudod em { $server }: { $reason }
+cli-err-no-valid-answer = resposta inválida do nudod em { $server }: { $reason }
+cli-err-bad-response = resposta incorreta do nudod: { $reason }
+cli-err-unexpected-response = resposta inesperada do nudod: { $reason }
+cli-err-answered = nudod respondeu { $status }
+
+## CLI: backup
+
+cli-backup-disabled = Os backups estão desativados. Ative-os com `nudo config set backup.enabled true`.
+cli-backup-folder = Pasta
+cli-backup-kept = Mantidos
+cli-backup-latest = Último
+cli-backup-saved = Salvo { $path } ({ $size })
+cli-backup-kept-value =
+    { $count } (os { $keep } mais recentes + um por dia durante { $days } { $days ->
+        [one] dia
+       *[other] dias
+    })
+cli-backup-last-error = Último erro: { $error }
+cli-backup-index-rebuilt = Índice de busca reconstruído pela última vez { $when }, após uma verificação com falha
+cli-backup-only-here-no-folders =
+    Estas cópias estão só neste disco. Para guardá-las em outro lugar,
+    aponte backup.dir para uma pasta sincronizada ou com backup:
+cli-backup-only-here-folders = Estas cópias estão só neste disco. Pastas sincronizadas com a nuvem aqui:
+cli-backup-use-one = Para usar uma: nudo config set backup.dir "<pasta>/nudo"
+cli-hint-backup-enable = ative-os com `nudo config set backup.enabled true`
+cli-size-bytes = { $size } B
+cli-size-kb = { $size } KB
+cli-size-mb = { $size } MB
+
+## CLI: config
+
+cli-config-empty = { $path } está vazio ou não existe. Chaves:
+cli-config-not-set = (não definido)
+cli-config-not-set-backup-dir = (não definido; nudod usa backups/ ao lado do seu banco de dados)
+cli-config-from-env = { $value } (de { $env })
+cli-config-default = { $value } (padrão)
+cli-config-saved = { $key } salva.
+cli-config-restarted = nudod local reiniciado para aplicá-la.
+cli-config-note-remote = Nota: { $key } é lida pelo nudod, que roda em { $server }; defina-a lá.
+cli-config-no-location = não foi possível achar o local do arquivo de configuração; defina HOME ou NUDO_CONFIG
+cli-config-unknown-key =
+    chave desconhecida '{ $key }'. Chaves conhecidas:
+    { $keys }
+cli-config-cannot-read = não foi possível ler { $path }: { $reason }
+cli-config-invalid-file = { $path } é inválido: { $reason }
+cli-config-invalid-result = resultado inválido: { $reason }
+cli-config-cannot-create = não foi possível criar { $path }: { $reason }
+cli-config-cannot-write = não foi possível gravar { $path }: { $reason }
+cli-config-needs-bool = '{ $key }' aceita true ou false, não '{ $value }'
+cli-config-needs-number = '{ $key }' aceita um número inteiro, não '{ $value }'
+
+## TUI: views and sections
+
+tui-view-today = Hoje
+tui-view-upcoming = Próximas
+tui-view-all = Todas
+tui-view-inbox = { inbox-name }
+
+tui-section-overdue = Atrasadas
+tui-section-today = Hoje
+tui-section-upcoming = Próximas
+tui-section-no-date = Sem data
+tui-section-completed = Concluídas
+tui-section-yesterday = Ontem
+tui-section-tomorrow = Amanhã
+tui-section-more = mais { $count }
+
+## TUI: list
+
+tui-empty-list = Nada aqui. Pressione a para adicionar uma tarefa.
+tui-empty-search = Nenhuma tarefa corresponde à busca.
+
+tui-header-done = concluídas: { $what }
+tui-done-recent = de hoje e de ontem
+tui-done-all = todas
+tui-done-none = nenhuma
+tui-done-today = de hoje
+tui-done-shown = Tarefas concluídas exibidas: { $what }
+
+## TUI: connection and header
+
+tui-live-connecting = conectando
+tui-live-unauthorized = não autorizado
+tui-live-forbidden = proibido
+tui-live-unreachable = inacessível
+tui-live-offline-http = offline (HTTP { $code })
+tui-live-offline = offline
+tui-server-local = local
+tui-server-version = srv v{ $version }
+
+## TUI: dates
+
+tui-weekday-mon = seg
+tui-weekday-tue = ter
+tui-weekday-wed = qua
+tui-weekday-thu = qui
+tui-weekday-fri = sex
+tui-weekday-sat = sáb
+tui-weekday-sun = dom
+
+tui-month-jan = jan
+tui-month-feb = fev
+tui-month-mar = mar
+tui-month-apr = abr
+tui-month-may = mai
+tui-month-jun = jun
+tui-month-jul = jul
+tui-month-aug = ago
+tui-month-sep = set
+tui-month-oct = out
+tui-month-nov = nov
+tui-month-dec = dez
+
+tui-date-short = { $day } { $month }
+tui-date-weekday-short = { $weekday } { $day } { $month }
+tui-date-full = { $weekday } { $day } { $month } { $year }
+
+tui-today = hoje
+tui-tomorrow = amanhã
+tui-yesterday = ontem
+tui-in-days =
+    em { $count } { $count ->
+        [one] dia
+       *[other] dias
+    }
+tui-days-ago =
+    há { $count } { $count ->
+        [one] dia
+       *[other] dias
+    }
+
+## TUI: task detail
+
+tui-field-id = id
+tui-field-project = projeto
+tui-field-parent = pai
+tui-field-due = vence
+tui-field-created = criada
+tui-field-done = feita
+tui-subtasks = Subtarefas
+tui-notes = Notas
+tui-notes-empty = Ainda não há. Pressione n para escrever.
+
+## TUI: footer, prompts and notices
+
+tui-confirm-delete-project = Excluir o projeto { $name } e { $tasks }? y/n
+tui-project-tasks =
+    { $total ->
+        [one] sua única tarefa
+       *[other] suas { $total } tarefas
+    } ({ $parts })
+tui-count-open =
+    { $count } { $count ->
+        [one] pendente
+       *[other] pendentes
+    }
+tui-count-completed =
+    { $count } { $count ->
+        [one] concluída
+       *[other] concluídas
+    }
+
+tui-prompt-add-subtask = Nova subtarefa
+tui-prompt-add-subtask-hint = enter adiciona outra, esc fecha
+tui-prompt-add = Nova tarefa
+tui-prompt-add-hint = enter adiciona outra, esc fecha
+tui-prompt-title = Título
+tui-prompt-due = Vencimento
+tui-prompt-due-hint = hoje, sexta, +3d, 2026-10-20; vazio limpa
+tui-prompt-notes = Notas
+tui-prompt-notes-hint = enter salva, alt+enter ou ctrl+j para nova linha
+tui-prompt-project-name = Nome do projeto
+tui-prompt-search = Buscar
+
+tui-elsewhere-created =
+    +{ $count } { $count ->
+        [one] tarefa
+       *[other] tarefas
+    } em { $name }
+tui-elsewhere-changed =
+    { $count } { $count ->
+        [one] tarefa alterada
+       *[other] tarefas alteradas
+    } em { $name }
+
+tui-undoable = { $message }, u para desfazer
+tui-undone = Desfeito: { $what }
+tui-undone-more = Desfeito: { $what }, u para desfazer mais
+tui-undo-done = conclusão
+tui-undo-delete = exclusão
+tui-undo-move = movimento
+tui-undo-due = vencimento
+tui-nothing-to-undo = Nada para desfazer
+
+tui-task-done = Concluída: { $title }
+tui-task-reopened = Reaberta: { $title }
+tui-task-added = Adicionada { $id }
+tui-task-moved = Movida para { $project }
+tui-task-deleted = Excluída
+tui-project-renamed = Renomeado para { $name }
+tui-project-deleted = Excluído { $name }
+tui-due-set = Vence { $date }
+tui-due-cleared = Vencimento removido
+tui-notes-saved = Notas salvas
+
+tui-error-inbox-rename = A caixa de entrada não pode ser renomeada
+tui-error-inbox-delete = A caixa de entrada não pode ser excluída
+tui-error-subtask-move = Uma subtarefa se move com sua tarefa principal
+tui-error-no-other-project = Não há outro projeto para onde movê-la
+tui-error-title-empty = o título está vazio
+tui-error-subtask-not-in-view = Essa subtarefa não está nesta visão
+tui-error-completed-no-order = Tarefas concluídas não têm ordem manual
+tui-error-order-in-project = A ordem é definida dentro de um projeto; abra um
+tui-error-order-by-due = Atrasadas e Próximas são ordenadas por vencimento
+tui-error-task-not-found = tarefa não encontrada
+tui-error-terminal = não foi possível iniciar a interface do terminal: { $error }
+tui-error-editor-exited = { $program } terminou com { $status }; notas não salvas
+tui-error-editor-run = não foi possível executar { $program }: { $error }
+
+tui-editing-notes =
+    Editando as notas de “{ $title }” em { $editor }.
+    Salve e feche o arquivo para voltar ao nudo.
+
+## TUI: pickers and help
+
+tui-picker-no-match = Nenhum resultado
+tui-picker-move-title = Mover “{ $title }”
+tui-picker-move-hint = enter mover · esc cancelar
+tui-picker-goto-title = Ir para um projeto
+tui-picker-goto-hint = enter abrir · esc cancelar
+
+tui-help-title = teclas · qualquer tecla fecha
+tui-help-title-scroll = teclas · ↑↓ rolar · outra tecla fecha
+
+## TUI: key hints in the footer
+
+tui-hint-tasks = tarefas
+tui-hint-open = abrir
+tui-hint-view = visão
+tui-hint-close = fechar
+tui-hint-clear = limpar
+tui-hint-done = concluir
+tui-hint-undone = reabrir
+tui-hint-fold = recolher
+tui-hint-unfold = expandir
+tui-hint-add = novo
+tui-hint-edit = editar
+tui-hint-rename = renomear
+tui-hint-due = prazo
+tui-hint-notes = notas
+tui-hint-delete = excluir
+tui-hint-completed = concluídas
+tui-hint-search = buscar
+tui-hint-quit = sair
+tui-hint-help = ajuda
+tui-hint-parent = principal
+
+## TUI: help popup
+
+tui-help-move = mover (tarefa aberta: subtarefas)
+tui-help-focus = mudar foco, abrir tarefa/subtarefa
+tui-help-top-bottom = início / fim
+tui-help-next-view = próxima / anterior visão
+tui-help-views = { tui-view-today } { tui-view-upcoming } { tui-view-all } { tui-view-inbox }
+tui-help-home = projeto inicial
+tui-help-close = fechar tarefa, limpar busca
+tui-help-done = concluir / reabrir, recolher seção
+tui-help-add = nova tarefa/subtarefa (@sex: prazo)
+tui-help-edit = editar título (lateral: renomear)
+tui-help-due = prazo: hoje, sex, +3d…
+tui-help-due-today = vence hoje
+tui-help-postpone = adiar um dia
+tui-help-notes = notas rápidas (multilinha: $EDITOR)
+tui-help-notes-editor = notas no $EDITOR
+tui-help-move-project = mover para outro projeto
+tui-help-goto = ir para um projeto
+tui-help-delete = excluir (lateral: projeto)
+tui-help-reorder = baixar / subir tarefa
+tui-help-undo = desfazer a última alteração
+tui-help-cycle-done = concluídas: todas, nenhuma, de hoje…
+tui-help-search = buscar (esc limpa)
+tui-help-reload = recarregar
+tui-help-sidebar = mostrar / ocultar barra lateral
+tui-help-quit = sair

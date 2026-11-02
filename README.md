@@ -146,7 +146,19 @@ You can edit the file by hand or with `nudo config` (`nudo config set <key> <val
 
 The language of `nudo`'s text is the first of these that is set: `NUDO_LANG`, `lang` in the config file, `LC_ALL`, `LC_MESSAGES`, `LANG`, then English. Locale values are normalized (`es_ES.UTF-8` is `es`, `pt_BR` is `pt-BR`, `zh_CN` is `zh-Hans`), and `C` or `POSIX` mean English. A language `nudo` has no translation for falls back to English, as does any message missing from a language. `--json` output and `--help` are always in English.
 
-Supported languages: English (`en`, the fallback) and Spanish (`es`). In Spanish the inbox is shown as "Bandeja de entrada"; its stored name stays `Inbox`, and `nudo` accepts either name.
+Supported languages:
+
+| Language | Code | Inbox shown as |
+| --- | --- | --- |
+| English (the fallback) | `en` | Inbox |
+| Spanish | `es` | Bandeja de entrada |
+| Simplified Chinese | `zh-Hans` | 收件箱 |
+| Brazilian Portuguese | `pt-BR` | Caixa de entrada |
+| German | `de` | Eingang |
+| French | `fr` | Boîte de réception |
+| Russian | `ru` | Входящие |
+
+The Chinese, Portuguese, German, French and Russian translations are machine translations that no native speaker has reviewed yet. Corrections are welcome: the text of each language is in `crates/nudo-cli/i18n/<code>/nudo.ftl`, so open an issue or a pull request. The inbox's stored name stays `Inbox` in every language, and `nudo` accepts either name.
 
 Then, from anywhere inside a repo:
 

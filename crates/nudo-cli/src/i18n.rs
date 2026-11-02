@@ -113,9 +113,10 @@ pub fn normalize(raw: &str) -> Option<LanguageIdentifier> {
         _ => tag,
     };
     let mut lang: LanguageIdentifier = tag.parse().ok()?;
-    // A region only matters where it changes the language: `es_ES` is just `es`.
-    let keeps_region = lang.script.is_some()
-        || (lang.language.as_str() == "pt" && lang.region.is_some_and(|r| r.as_str() == "BR"));
+    // A region only matters where it changes the language: `es_ES` is just `es`, and
+    // `zh-Hans-CN` is `zh-Hans` (the script already says it).
+    let keeps_region =
+        lang.language.as_str() == "pt" && lang.region.is_some_and(|r| r.as_str() == "BR");
     if !keeps_region {
         lang.region = None;
     }
@@ -308,6 +309,104 @@ mod tests {
         let days = |n: i32| loader.get_args("tui-in-days", [("count", n)].into());
         assert_eq!(days(1), "en 1 día");
         assert_eq!(days(3), "en 3 días");
+    }
+
+    /// A loader on `lang`, which must have its own catalog.
+    fn speaking(lang: &str) -> FluentLanguageLoader {
+        let loader = fluent_language_loader!();
+        loader.load_fallback_language(&Localizations).unwrap();
+        let wanted: LanguageIdentifier = lang.parse().unwrap();
+        select(&loader, &Localizations, &[wanted]).unwrap();
+        loader.set_use_isolating(false);
+        assert_eq!(loader.current_language().to_string(), lang);
+        loader
+    }
+
+    fn days(loader: &FluentLanguageLoader, id: &str, count: i32) -> String {
+        loader.get_args(id, [("count", count)].into())
+    }
+
+    #[test]
+    fn russian_uses_one_few_and_many() {
+        let ru = speaking("ru");
+        for (count, want) in [
+            (0, "через 0 дней"),
+            (1, "через 1 день"),
+            (2, "через 2 дня"),
+            (5, "через 5 дней"),
+            (11, "через 11 дней"),
+            (21, "через 21 день"),
+            (22, "через 22 дня"),
+        ] {
+            assert_eq!(days(&ru, "tui-in-days", count), want);
+        }
+        assert_eq!(days(&ru, "tui-days-ago", 2), "2 дня назад");
+        assert_eq!(days(&ru, "tui-days-ago", 5), "5 дней назад");
+        let tasks =
+            |total: i32| ru.get_args("tui-project-tasks", [("total", total), ("parts", 0)].into());
+        assert!(tasks(1).starts_with("его 1 задачу"), "{}", tasks(1));
+        assert!(tasks(3).starts_with("его 3 задачи"), "{}", tasks(3));
+        assert!(tasks(5).starts_with("его 5 задач "), "{}", tasks(5));
+        assert!(tasks(21).starts_with("его 21 задачу"), "{}", tasks(21));
+    }
+
+    #[test]
+    fn french_counts_zero_as_one() {
+        let fr = speaking("fr");
+        assert_eq!(days(&fr, "tui-in-days", 0), "dans 0 jour");
+        assert_eq!(days(&fr, "tui-in-days", 1), "dans 1 jour");
+        assert_eq!(days(&fr, "tui-in-days", 2), "dans 2 jours");
+        assert_eq!(days(&fr, "tui-days-ago", 2), "il y a 2 jours");
+    }
+
+    #[test]
+    fn portuguese_german_and_chinese_plurals() {
+        let pt = speaking("pt-BR");
+        assert_eq!(days(&pt, "tui-in-days", 0), "em 0 dia");
+        assert_eq!(days(&pt, "tui-in-days", 1), "em 1 dia");
+        assert_eq!(days(&pt, "tui-in-days", 2), "em 2 dias");
+        let de = speaking("de");
+        assert_eq!(days(&de, "tui-in-days", 1), "in 1 Tag");
+        assert_eq!(days(&de, "tui-in-days", 2), "in 2 Tagen");
+        assert_eq!(days(&de, "tui-days-ago", 1), "vor 1 Tag");
+        assert_eq!(days(&de, "tui-days-ago", 3), "vor 3 Tagen");
+        let zh = speaking("zh-Hans");
+        assert_eq!(days(&zh, "tui-in-days", 1), "1 天后");
+        assert_eq!(days(&zh, "tui-in-days", 5), "5 天后");
+    }
+
+    /// The new languages get their own catalog from the locale values of a shell.
+    #[test]
+    fn locales_select_the_bundled_languages() {
+        for (locale, want) in [
+            ("zh_CN", "zh-Hans"),
+            ("zh_CN.UTF-8", "zh-Hans"),
+            ("zh-Hans-CN", "zh-Hans"),
+            ("pt_BR", "pt-BR"),
+            ("pt_BR.UTF-8", "pt-BR"),
+            ("de_DE.UTF-8", "de"),
+            ("de_AT", "de"),
+            ("fr_FR@euro", "fr"),
+            ("fr_CA.UTF-8", "fr"),
+            ("ru_RU.UTF-8", "ru"),
+            // Plain Portuguese matches the only Portuguese catalog.
+            ("pt_PT", "pt-BR"),
+            ("es_ES.UTF-8", "es"),
+        ] {
+            let lang = resolve(None, None, Some(locale), None, None);
+            let loader = fluent_language_loader!();
+            loader.load_fallback_language(&Localizations).unwrap();
+            select(&loader, &Localizations, &[lang]).unwrap();
+            assert_eq!(loader.current_language().to_string(), want, "{locale}");
+        }
+        // Traditional Chinese and languages without a catalog: English.
+        for locale in ["zh_TW", "zh_HK.UTF-8", "it_IT"] {
+            let lang = resolve(None, None, Some(locale), None, None);
+            let loader = fluent_language_loader!();
+            loader.load_fallback_language(&Localizations).unwrap();
+            select(&loader, &Localizations, &[lang]).unwrap();
+            assert_eq!(loader.current_language().to_string(), "en", "{locale}");
+        }
     }
 
     #[test]

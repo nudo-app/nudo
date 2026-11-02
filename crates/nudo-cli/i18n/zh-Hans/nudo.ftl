@@ -1,0 +1,332 @@
+# `nudo` 的简体中文界面文本（机器翻译，尚未经母语者审校）。此处缺失的消息会以英文显示。
+# 固定术语：任务、子任务、项目、收件箱 (inbox)、已完成 / 未完成、截止、已逾期、备份、备注。
+# 底部栏的按键提示很短：它们要争夺终端的宽度。
+# 中文没有单复数变化，所以带计数的消息不使用选择器。
+
+## Shared
+
+inbox-name = 收件箱
+
+## CLI: task output
+
+cli-no-tasks = 没有任务。
+cli-due-overdue = 已逾期 { $date }
+cli-due-today = 今天
+cli-due-tomorrow = 明天
+cli-detail-id = id
+cli-detail-project = 项目
+cli-detail-due = 截止
+cli-detail-done = 完成于
+cli-deleted = 已删除 { $id } { $title }
+cli-nothing-to-change = 没有可修改的内容：请使用 --title、--due、--no-due 或 --notes
+cli-hint-no-project-add = 运行 `nudo init` 将此目录设为项目，或使用 `--inbox`
+cli-hint-no-project-ls = 运行 `nudo init` 将此目录设为项目，或使用 `nudo ls --all`
+cli-hint-no-project-search = 运行 `nudo init` 将此目录设为项目，或在搜索时不加 `--here`
+
+## CLI: projects
+
+cli-no-projects = 没有项目。
+cli-project-path-missing = （路径不存在，参见 `nudo link`）
+cli-project-git = { $name } 是一个 git 仓库：它已经是项目。
+cli-project-at = 项目 { $name }，位于 { $path }
+cli-project-now-also-at = 项目 { $name } 现在也位于 { $path }
+cli-project-now-at = 项目 { $name } 现在位于 { $path }
+cli-project-renamed = 已将 { $old } 重命名为 { $new }
+cli-project-inside = 它位于项目 { $parent } 之内，该项目的任务仍留在那里。
+cli-project-took-over = 该仓库接管了这些项目；它们的任务只显示在全局视图中：
+cli-project-keeps-nested = 其中包含的这些项目保留各自的任务：
+cli-project-moved = '{ $path }' 看起来是一个被移动过的项目
+cli-project-has-remote = '{ $path }' 有远程仓库：它能自行找到所属项目
+cli-project-not-found = 没有名为 '{ $name }' 的项目
+cli-project-ambiguous = 有多个项目名为 '{ $name }'
+cli-hint-see-projects = 参见 `nudo projects`
+cli-hint-use-id =
+    请使用它的 id：
+      { $ids }
+cli-hint-link-holder = 要在此处使用该项目，请运行 `nudo link { $name }`
+cli-hint-moved = 如果项目已移到这里，请运行 { $commands }；如果是新项目，请运行 `nudo init --new`
+cli-or = { $left } 或 { $right }
+cli-path-still-exists = '{ $path }' 仍然存在
+cli-path-not-of-project = '{ $path }' 不是项目 '{ $name }' 的路径
+cli-project-no-missing-path = 项目 '{ $name }' 在这台机器上没有丢失的路径
+cli-project-several-missing-paths = 项目 '{ $name }' 有多个丢失的路径
+cli-hint-choose-from =
+    请用 --from 选择其一：
+      { $paths }
+
+## CLI: server
+
+cli-stopped = 已停止 { $server } 上的 nudod
+cli-not-running = nudod 没有在 { $server } 上运行
+cli-usage-all-alone = --all 只能单独使用或与 `tui` 一起使用；要列出任务请用 `nudo ls --all`
+cli-no-project-at = '{ $path }' 中没有项目
+## Errors nudod reports by code
+error-not-found = 未找到：{ $what }
+error-ambiguous = 前缀 '{ $prefix }' 匹配多个任务
+error-no-project = '{ $path }' 不在 git 仓库内，也不在已初始化的项目内
+
+cli-err-no-log-dir = 找不到存放 nudod 日志的目录；请设置 HOME
+cli-err-create = 无法创建 { $path }：{ $reason }
+cli-err-open = 无法打开 { $path }：{ $reason }
+cli-err-start-not-found = nudod 没有在 { $server } 上运行，且无法启动：在 nudo 旁边和 PATH 中都找不到 `{ $path }`
+cli-err-start = 无法启动 { $path }：{ $reason }
+cli-err-not-answering = nudod 已启动，但 { $server } 上没有响应；参见 { $log }
+cli-err-foreign-server = { $error }；可能有其他程序占用了 { $server }
+cli-err-stop-remote = { $server } 上的 nudod 不在这台机器上；请到它运行的地方停止它
+cli-err-stop-container = { $message }；如果它在容器中运行，请用 `docker compose stop` 停止
+cli-err-stop-timeout = { $server } 上的 nudod 没有按时停止
+cli-error-line = 错误：{ $message }
+cli-hint-line = 提示：{ $hint }
+cli-err-unreachable = 无法连接 { $server } 上的 nudod：{ $reason }
+cli-err-no-valid-answer = { $server } 上的 nudod 没有给出有效响应：{ $reason }
+cli-err-bad-response = nudod 的响应有误：{ $reason }
+cli-err-unexpected-response = nudod 的响应出乎意料：{ $reason }
+cli-err-answered = nudod 返回 { $status }
+
+## CLI: backup
+
+cli-backup-disabled = 备份已关闭。请用 `nudo config set backup.enabled true` 开启。
+cli-backup-folder = 文件夹
+cli-backup-kept = 保留
+cli-backup-latest = 最近
+cli-backup-saved = 已保存 { $path }（{ $size }）
+cli-backup-kept-value = { $count }（最近 { $keep } 份 + 之后 { $days } 天内每天一份）
+cli-backup-last-error = 上次错误：{ $error }
+cli-backup-index-rebuilt = 搜索索引上次重建于 { $when }，原因是检查失败
+cli-backup-only-here-no-folders =
+    这些副本只存在于本磁盘。要保存到别处，
+    请将 backup.dir 指向已同步或已备份的文件夹：
+cli-backup-only-here-folders = 这些副本只存在于本磁盘。此处已与云同步的文件夹：
+cli-backup-use-one = 要使用其中之一：nudo config set backup.dir "<文件夹>/nudo"
+cli-hint-backup-enable = 请用 `nudo config set backup.enabled true` 开启
+cli-size-bytes = { $size } B
+cli-size-kb = { $size } KB
+cli-size-mb = { $size } MB
+
+## CLI: config
+
+cli-config-empty = { $path } 为空或不存在。可用的键：
+cli-config-not-set = （未设置）
+cli-config-not-set-backup-dir = （未设置；nudod 使用其数据库旁的 backups/）
+cli-config-from-env = { $value }（来自 { $env }）
+cli-config-default = { $value }（默认）
+cli-config-saved = 已保存 { $key }。
+cli-config-restarted = 已重启本地 nudod 使其生效。
+cli-config-note-remote = 注意：{ $key } 由运行在 { $server } 的 nudod 读取；请在那里设置。
+cli-config-no-location = 找不到配置文件的位置；请设置 HOME 或 NUDO_CONFIG
+cli-config-unknown-key =
+    未知的键 '{ $key }'。已知的键：
+    { $keys }
+cli-config-cannot-read = 无法读取 { $path }：{ $reason }
+cli-config-invalid-file = { $path } 无效：{ $reason }
+cli-config-invalid-result = 结果无效：{ $reason }
+cli-config-cannot-create = 无法创建 { $path }：{ $reason }
+cli-config-cannot-write = 无法写入 { $path }：{ $reason }
+cli-config-needs-bool = '{ $key }' 只能是 true 或 false，不能是 '{ $value }'
+cli-config-needs-number = '{ $key }' 需要整数，不能是 '{ $value }'
+
+## TUI: views and sections
+
+tui-view-today = 今天
+tui-view-upcoming = 即将到来
+tui-view-all = 全部
+tui-view-inbox = { inbox-name }
+
+tui-section-overdue = 已逾期
+tui-section-today = 今天
+tui-section-upcoming = 即将到来
+tui-section-no-date = 无日期
+tui-section-completed = 已完成
+tui-section-yesterday = 昨天
+tui-section-tomorrow = 明天
+tui-section-more = 另有 { $count } 项
+
+## TUI: list
+
+tui-empty-list = 这里空空如也。按 a 添加任务。
+tui-empty-search = 没有任务符合搜索条件。
+
+tui-header-done = 已完成：{ $what }
+tui-done-recent = 今天和昨天的
+tui-done-all = 全部
+tui-done-none = 无
+tui-done-today = 今天的
+tui-done-shown = 显示的已完成任务：{ $what }
+
+## TUI: connection and header
+
+tui-live-connecting = 连接中
+tui-live-unauthorized = 未授权
+tui-live-forbidden = 禁止访问
+tui-live-unreachable = 无法连接
+tui-live-offline-http = 离线 (HTTP { $code })
+tui-live-offline = 离线
+tui-server-local = 本地
+tui-server-version = 服务端 v{ $version }
+
+## TUI: dates
+
+tui-weekday-mon = 周一
+tui-weekday-tue = 周二
+tui-weekday-wed = 周三
+tui-weekday-thu = 周四
+tui-weekday-fri = 周五
+tui-weekday-sat = 周六
+tui-weekday-sun = 周日
+
+tui-month-jan = 1月
+tui-month-feb = 2月
+tui-month-mar = 3月
+tui-month-apr = 4月
+tui-month-may = 5月
+tui-month-jun = 6月
+tui-month-jul = 7月
+tui-month-aug = 8月
+tui-month-sep = 9月
+tui-month-oct = 10月
+tui-month-nov = 11月
+tui-month-dec = 12月
+
+tui-date-short = { $month }{ $day }日
+tui-date-weekday-short = { $month }{ $day }日 { $weekday }
+tui-date-full = { $year }年{ $month }{ $day }日 { $weekday }
+
+tui-today = 今天
+tui-tomorrow = 明天
+tui-yesterday = 昨天
+tui-in-days = { $count } 天后
+tui-days-ago = { $count } 天前
+
+## TUI: task detail
+
+tui-field-id = id
+tui-field-project = 项目
+tui-field-parent = 父任务
+tui-field-due = 截止
+tui-field-created = 创建
+tui-field-done = 完成
+tui-subtasks = 子任务
+tui-notes = 备注
+tui-notes-empty = 还没有。按 n 来写。
+
+## TUI: footer, prompts and notices
+
+tui-confirm-delete-project = 删除项目 { $name } 及{ $tasks }？y/n
+tui-project-tasks = 其 { $total } 个任务（{ $parts }）
+tui-count-open = { $count } 个未完成
+tui-count-completed = { $count } 个已完成
+
+tui-prompt-add-subtask = 新子任务
+tui-prompt-add-subtask-hint = enter 继续添加，esc 关闭
+tui-prompt-add = 新任务
+tui-prompt-add-hint = enter 继续添加，esc 关闭
+tui-prompt-title = 标题
+tui-prompt-due = 截止
+tui-prompt-due-hint = 今天、周五、+3d、2026-10-20；留空清除
+tui-prompt-notes = 备注
+tui-prompt-notes-hint = enter 保存，alt+enter 或 ctrl+j 换行
+tui-prompt-project-name = 项目名称
+tui-prompt-search = 搜索
+
+tui-elsewhere-created = { $name } 中新增 { $count } 个任务
+tui-elsewhere-changed = { $name } 中 { $count } 个任务有变动
+
+tui-undoable = { $message }，u 撤销
+tui-undone = 已撤销：{ $what }
+tui-undone-more = 已撤销：{ $what }，u 继续撤销
+tui-undo-done = 完成
+tui-undo-delete = 删除
+tui-undo-move = 移动
+tui-undo-due = 截止日期
+tui-nothing-to-undo = 没有可撤销的操作
+
+tui-task-done = 已完成：{ $title }
+tui-task-reopened = 已重新打开：{ $title }
+tui-task-added = 已添加 { $id }
+tui-task-moved = 已移至 { $project }
+tui-task-deleted = 已删除
+tui-project-renamed = 已重命名为 { $name }
+tui-project-deleted = 已删除 { $name }
+tui-due-set = 截止 { $date }
+tui-due-cleared = 已清除截止日期
+tui-notes-saved = 备注已保存
+
+tui-error-inbox-rename = 收件箱不能重命名
+tui-error-inbox-delete = 收件箱不能删除
+tui-error-subtask-move = 子任务随父任务一起移动
+tui-error-no-other-project = 没有其他项目可供移入
+tui-error-title-empty = 标题为空
+tui-error-subtask-not-in-view = 该子任务不在此视图中
+tui-error-completed-no-order = 已完成的任务没有手动顺序
+tui-error-order-in-project = 顺序在项目内设置；请先打开一个项目
+tui-error-order-by-due = “已逾期”和“即将到来”按截止日期排序
+tui-error-task-not-found = 未找到任务
+tui-error-terminal = 无法启动终端界面：{ $error }
+tui-error-editor-exited = { $program } 退出，状态为 { $status }；备注未保存
+tui-error-editor-run = 无法运行 { $program }：{ $error }
+
+tui-editing-notes =
+    正在 { $editor } 中编辑“{ $title }”的备注。
+    保存并关闭文件即可返回 nudo。
+
+## TUI: pickers and help
+
+tui-picker-no-match = 无匹配项
+tui-picker-move-title = 移动“{ $title }”
+tui-picker-move-hint = enter 移动 · esc 取消
+tui-picker-goto-title = 转到项目
+tui-picker-goto-hint = enter 打开 · esc 取消
+
+tui-help-title = 按键 · 任意键关闭
+tui-help-title-scroll = 按键 · ↑↓ 滚动 · 其他键关闭
+
+## TUI: key hints in the footer
+
+tui-hint-tasks = 任务
+tui-hint-open = 打开
+tui-hint-view = 视图
+tui-hint-close = 关闭
+tui-hint-clear = 清除
+tui-hint-done = 完成
+tui-hint-undone = 重开
+tui-hint-fold = 折叠
+tui-hint-unfold = 展开
+tui-hint-add = 添加
+tui-hint-edit = 编辑
+tui-hint-rename = 改名
+tui-hint-due = 截止
+tui-hint-notes = 备注
+tui-hint-delete = 删除
+tui-hint-completed = 已完成
+tui-hint-search = 搜索
+tui-hint-quit = 退出
+tui-hint-help = 帮助
+tui-hint-parent = 父任务
+
+## TUI: help popup
+
+tui-help-move = 移动（打开的任务：子任务）
+tui-help-focus = 切换焦点，打开任务/子任务
+tui-help-top-bottom = 顶部 / 底部
+tui-help-next-view = 下一个 / 上一个视图
+tui-help-views = { tui-view-today } { tui-view-upcoming } { tui-view-all } { tui-view-inbox }
+tui-help-home = 起始项目
+tui-help-close = 关闭任务，清除搜索
+tui-help-done = 完成 / 重开，折叠分区
+tui-help-add = 添加任务/子任务（标题 @周五：截止）
+tui-help-edit = 编辑标题（侧栏：重命名项目）
+tui-help-due = 截止：今天、周五、+3d…
+tui-help-due-today = 今天截止
+tui-help-postpone = 推迟一天
+tui-help-notes = 快速备注（多行：$EDITOR）
+tui-help-notes-editor = 在 $EDITOR 中写备注
+tui-help-move-project = 移到其他项目
+tui-help-goto = 转到项目
+tui-help-delete = 删除（侧栏：项目）
+tui-help-reorder = 任务下移 / 上移
+tui-help-undo = 撤销上一次更改
+tui-help-cycle-done = 已完成：全部、无、今天…
+tui-help-search = 搜索（esc 清除）
+tui-help-reload = 重新加载
+tui-help-sidebar = 显示 / 隐藏侧栏
+tui-help-quit = 退出

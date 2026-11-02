@@ -998,7 +998,7 @@ fn config_lang_is_set_from_the_file_or_the_environment() {
 
     set("es");
     assert_eq!(get(None), "es");
-    assert_eq!(get(Some("pt-BR")), "pt-BR (from NUDO_LANG)");
+    assert_eq!(get(Some("it")), "it (from NUDO_LANG)");
 }
 
 /// `--json` is for scripts: stdout and stderr are the same bytes in every language.

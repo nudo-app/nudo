@@ -10,6 +10,7 @@ use nudo_core::model::{SearchHit, Task};
 use uuid::Uuid;
 
 use crate::cloud::CloudFolder;
+use crate::width::{display_width, pad_to_width};
 
 pub struct Style {
     color: bool,
@@ -20,6 +21,12 @@ impl Style {
         Style {
             color: std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none(),
         }
+    }
+
+    /// No colors, for tests that compare text.
+    #[cfg(test)]
+    pub fn plain() -> Self {
+        Style { color: false }
     }
 
     fn paint(&self, ansi: &str, text: &str) -> String {
@@ -122,7 +129,7 @@ fn task_list_with(
             out.push(task_line(task, today, depth, style));
             if let Some(line) = below(task) {
                 // Past the indent, the check mark and the short id.
-                let width = 4 * depth + 2 + task.short_id().chars().count() + 1;
+                let width = 4 * depth + 2 + display_width(&task.short_id()) + 1;
                 out.push(format!("{}{line}", " ".repeat(width)));
             }
         };
@@ -215,9 +222,8 @@ pub fn task_detail(
 /// `label` followed by `value`, aligned with the other `labels`: padded to the longest
 /// one plus `gap` spaces.
 fn column(label: &str, labels: &[String], gap: usize, value: &str) -> String {
-    let width = labels.iter().map(|l| l.chars().count()).max().unwrap_or(0) + gap;
-    let pad = " ".repeat(width.saturating_sub(label.chars().count()));
-    format!("{label}{pad}{value}")
+    let width = labels.iter().map(|l| display_width(l)).max().unwrap_or(0) + gap;
+    format!("{}{value}", pad_to_width(label, width))
 }
 
 /// Completion time as shown to the user, in the given time zone.
@@ -311,13 +317,13 @@ pub fn backup_report(
             out.push(fl!("cli-backup-only-here-folders"));
             let width = folders
                 .iter()
-                .map(|f| show(&f.path).chars().count())
+                .map(|f| display_width(&show(&f.path)))
                 .max()
                 .unwrap_or(0);
             for f in folders {
                 out.push(format!(
-                    "  {:<width$}  {}",
-                    show(&f.path),
+                    "  {}  {}",
+                    pad_to_width(&show(&f.path), width),
                     style.dim(&f.label)
                 ));
             }
@@ -475,6 +481,45 @@ mod tests {
             some.contains("  /home/me/Dropbox  Dropbox\nTo use one:"),
             "{some}"
         );
+    }
+
+    /// The display column where `needle` starts in `line`.
+    fn column_of(line: &str, needle: &str) -> usize {
+        display_width(&line[..line.find(needle).unwrap()])
+    }
+
+    #[test]
+    fn cloud_folder_labels_line_up_by_display_width() {
+        let folders = ["/云/盘", "/home/me/Dropbox", "/备份/同步"].map(|path| CloudFolder {
+            path: path.into(),
+            label: "LABEL".into(),
+        });
+        let report = backup_report(None, &status(), &folders, Some(false), false, &plain());
+        let rows: Vec<&str> = report.lines().filter(|l| l.contains("LABEL")).collect();
+        assert_eq!(rows.len(), 3, "{report}");
+        let column = column_of(rows[0], "LABEL");
+        for row in rows {
+            assert_eq!(column_of(row, "LABEL"), column, "{report}");
+        }
+    }
+
+    #[test]
+    fn backup_report_values_line_up_after_wide_dirs() {
+        let status = BackupStatus {
+            dir: Some("/备份".into()),
+            ..status()
+        };
+        let report = backup_report(None, &status, &[], None, false, &plain());
+        let folder = report.lines().find(|l| l.starts_with("Folder")).unwrap();
+        let kept = report.lines().find(|l| l.starts_with("Kept")).unwrap();
+        assert_eq!(column_of(folder, "/备份"), column_of(kept, "3 (the"));
+    }
+
+    #[test]
+    fn column_pads_by_display_width() {
+        let labels = ["项目".to_string(), "id".to_string()];
+        assert_eq!(column(&labels[0], &labels, 2, "x"), "项目  x");
+        assert_eq!(column(&labels[1], &labels, 2, "x"), "id    x");
     }
 
     #[test]

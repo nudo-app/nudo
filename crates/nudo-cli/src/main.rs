@@ -12,6 +12,7 @@ mod failure;
 mod output;
 mod settings;
 mod tui;
+mod width;
 
 use std::io::IsTerminal;
 use std::process::ExitCode;

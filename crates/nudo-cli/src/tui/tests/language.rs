@@ -1,0 +1,403 @@
+//! Layout checks shared by the tests of every translated language.
+//!
+//! The language loader is process-wide and the other tests expect English, so the
+//! checks of a language live in a module of ignored tests that [`run_in_child`] runs
+//! in a process of their own, with `NUDO_LANG` set. A language module calls
+//! `language_layout_tests!("xx")` for the checks every language shares and adds its own
+//! tests, each starting with [`speak`].
+
+use std::process::Command as Process;
+use std::sync::Once;
+
+use i18n_embed::LanguageLoader;
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+
+use super::*;
+use crate::tui::keymap;
+
+const IN_LANGUAGE: &str = "NUDO_TEST_LANGUAGE";
+pub(super) const WIDTHS: [u16; 4] = [20, 30, 40, 60];
+pub(super) const HEIGHTS: [u16; 3] = [6, 10, 16];
+
+/// Runs the ignored tests of `module` (a `module_path!()`) in a child process that speaks
+/// `lang`.
+pub(super) fn run_in_child(module: &str, lang: &str) {
+    // `module_path!()` starts with the crate's name; the test filter does not.
+    let filter = module.split_once("::").map_or(module, |(_, rest)| rest);
+    let output = Process::new(std::env::current_exe().unwrap())
+        .args(["--ignored", filter])
+        .env(IN_LANGUAGE, lang)
+        .env("NUDO_LANG", lang)
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success(),
+        "{stdout}\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        !stdout.contains(" 0 passed"),
+        "no {lang} test ran:\n{stdout}"
+    );
+}
+
+/// Selects `lang` for this process. Only the child process of [`run_in_child`] may call it.
+pub(super) fn speak(lang: &str) {
+    static ONCE: Once = Once::new();
+    assert_eq!(
+        std::env::var(IN_LANGUAGE).as_deref(),
+        Ok(lang),
+        "the {lang} tests run through their layouts_hold test"
+    );
+    ONCE.call_once(|| crate::i18n::init(None));
+    assert_eq!(
+        crate::i18n::LOADER.current_language().to_string(),
+        lang,
+        "the {lang} catalog did not load"
+    );
+}
+
+/// The checks every language shares, as ignored tests of the module that calls it.
+macro_rules! language_layout_tests {
+    ($lang:literal) => {
+        #[test]
+        fn layouts_hold() {
+            super::language::run_in_child(module_path!(), $lang);
+        }
+
+        #[test]
+        #[ignore]
+        fn the_sidebar_fits_with_the_translated_inbox() {
+            super::language::speak($lang);
+            super::language::sidebar_fits();
+        }
+
+        #[test]
+        #[ignore]
+        fn no_screen_is_wider_than_the_terminal() {
+            super::language::speak($lang);
+            super::language::nothing_overflows();
+        }
+
+        #[test]
+        #[ignore]
+        fn the_footer_keeps_help_and_the_first_hints() {
+            super::language::speak($lang);
+            super::language::footer_keeps_help();
+        }
+
+        #[test]
+        #[ignore]
+        fn detail_labels_leave_room_before_their_values() {
+            super::language::speak($lang);
+            super::language::detail_labels_fit();
+        }
+
+        #[test]
+        #[ignore]
+        fn help_rows_fit_the_popup() {
+            super::language::speak($lang);
+            super::language::help_rows_fit();
+        }
+
+        #[test]
+        #[ignore]
+        fn pickers_fit() {
+            super::language::speak($lang);
+            super::language::pickers_fit();
+        }
+
+        #[test]
+        #[ignore]
+        fn input_footers_keep_room_to_type() {
+            super::language::speak($lang);
+            super::language::input_footers_keep_room("xyz");
+        }
+
+        #[test]
+        #[ignore]
+        fn input_footers_keep_room_for_wide_text() {
+            super::language::speak($lang);
+            super::language::input_footers_keep_room("中文标题");
+        }
+
+        #[test]
+        #[ignore]
+        fn the_delete_question_keeps_its_answer_in_view() {
+            super::language::speak($lang);
+            super::language::delete_question_keeps_its_answer();
+        }
+    };
+}
+
+pub(super) fn last_rows(screen: &str, rows: usize) -> Vec<String> {
+    let all: Vec<&str> = screen.lines().collect();
+    all[all.len().saturating_sub(rows)..]
+        .iter()
+        .map(|s| s.to_string())
+        .collect()
+}
+
+/// Draws the app at every size: nothing may panic.
+pub(super) fn each_size(app: &App, check: impl Fn(u16, u16, &str)) {
+    for width in WIDTHS {
+        for height in HEIGHTS {
+            check(width, height, &render(app, width, height));
+        }
+    }
+}
+
+/// The text of `line` that fits `cells` columns.
+fn first_cells(line: &str, cells: usize) -> String {
+    let mut used = 0;
+    let mut out = String::new();
+    for c in line.chars() {
+        used += c.width().unwrap_or(0);
+        if used > cells {
+            break;
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// Asserts that no line of the screen is wider than the terminal, in display cells.
+fn assert_fits(screen: &str, width: u16, what: &str) {
+    for line in screen.lines() {
+        assert!(
+            line.width() <= width as usize,
+            "{what}: {line:?} is wider than {width}"
+        );
+    }
+}
+
+/// Rows the footer may take at this height (a third of it, at least one).
+fn footer_rows(height: u16) -> usize {
+    (height as usize / 3).clamp(1, 5)
+}
+
+fn in_detail() -> Fixture {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    f.app.handle_key(key(KeyCode::Right));
+    assert_eq!(f.app.focus, Focus::Detail);
+    f
+}
+
+pub(super) fn sidebar_fits() {
+    let f = fixture();
+    let inbox = crate::i18n::project_name(&f.app.projects[2].project).into_owned();
+    assert_ne!(inbox, "Inbox");
+    // The stored name is untouched.
+    assert_eq!(f.app.projects[2].project.name, "Inbox");
+    let screen = render(&f.app, 100, 30);
+    let sidebar: Vec<String> = screen
+        .lines()
+        .skip(1)
+        .map(|l| first_cells(l, ui::SIDEBAR_WIDTH as usize))
+        .collect();
+    let sidebar = sidebar.join("\n");
+    for name in [
+        fl!("tui-view-today"),
+        fl!("tui-view-upcoming"),
+        fl!("tui-view-all"),
+        inbox,
+        "nudo".to_string(),
+    ] {
+        assert!(sidebar.contains(&name), "{name} in:\n{sidebar}");
+    }
+    for row in sidebar.lines() {
+        assert!(row.width() <= ui::SIDEBAR_WIDTH as usize, "{row}");
+    }
+    each_size(&f.app, |_, _, _| {});
+}
+
+pub(super) fn nothing_overflows() {
+    let f = fixture();
+    each_size(&f.app, |width, _, screen| {
+        assert_fits(screen, width, "list")
+    });
+    let f = in_detail();
+    each_size(&f.app, |width, _, screen| {
+        assert_fits(screen, width, "detail")
+    });
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Left));
+    each_size(&f.app, |width, _, screen| {
+        assert_fits(screen, width, "sidebar")
+    });
+}
+
+pub(super) fn footer_keeps_help() {
+    for focus in ["list", "sidebar", "detail"] {
+        let mut f = fixture();
+        match focus {
+            "sidebar" => {
+                f.app.handle_key(key(KeyCode::Left));
+            }
+            "detail" => f = in_detail(),
+            _ => {}
+        }
+        let help = format!("? {}", fl!("tui-hint-help"));
+        for width in WIDTHS {
+            let screen = render(&f.app, width, 16);
+            let footer = last_rows(&screen, 1).remove(0);
+            // The help hint must never be dropped, nor cut in the middle.
+            assert!(footer.contains(&help), "{focus} at {width}: {footer}");
+            assert!(footer.width() <= width as usize, "{focus}: {footer}");
+        }
+        let footer = last_rows(&render(&f.app, 60, 16), 1).remove(0);
+        // Some hint besides help fits.
+        assert_ne!(footer.trim(), help, "{focus}: {footer}");
+        let at_100 = last_rows(&render(&f.app, 100, 16), 1).remove(0);
+        assert!(
+            focus != "list" || at_100.contains(&fl!("tui-hint-add")),
+            "{at_100}"
+        );
+    }
+}
+
+pub(super) fn detail_labels_fit() {
+    // A label as wide as the column would touch its value.
+    for label in [
+        fl!("tui-field-id"),
+        fl!("tui-field-project"),
+        fl!("tui-field-parent"),
+        fl!("tui-field-due"),
+        fl!("tui-field-created"),
+        fl!("tui-field-done"),
+        fl!("cli-detail-done"),
+    ] {
+        assert!(label.width() < ui::LABEL_WIDTH, "{label}");
+    }
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    let screen = render(&f.app, 100, 24);
+    for text in [
+        fl!("tui-field-project"),
+        fl!("tui-field-due"),
+        fl!("tui-subtasks"),
+        fl!("tui-notes-empty"),
+    ] {
+        assert!(screen.contains(&text), "{text} in:\n{screen}");
+    }
+    each_size(&f.app, |_, _, _| {});
+}
+
+pub(super) fn help_rows_fit() {
+    let room = ui::POPUP_WIDTH as usize - 2;
+    let long: Vec<String> = keymap::help_rows()
+        .map(|(keys, what)| format!(" {keys:<10}{what}"))
+        .filter(|row| row.width() > room)
+        .collect();
+    assert!(
+        long.is_empty(),
+        "do not fit the help popup:\n{}",
+        long.join("\n")
+    );
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('?')));
+    assert_eq!(f.app.mode, Mode::Help);
+    let screen = render(&f.app, 60, 40);
+    assert!(screen.contains(&fl!("tui-help-title")), "{screen}");
+    each_size(&f.app, |width, _, screen| {
+        assert_fits(screen, width, "help")
+    });
+}
+
+pub(super) fn pickers_fit() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('g')));
+    let screen = render(&f.app, 60, 16);
+    assert!(screen.contains(&fl!("tui-picker-goto-title")), "{screen}");
+    assert!(screen.contains(&fl!("tui-picker-goto-hint")), "{screen}");
+    assert!(screen.contains(&fl!("inbox-name")), "{screen}");
+    each_size(&f.app, |width, _, screen| {
+        assert_fits(screen, width, "goto")
+    });
+    f.app.handle_key(key(KeyCode::Esc));
+    f.app.handle_key(key(KeyCode::Char('m')));
+    let screen = render(&f.app, 60, 16);
+    assert!(screen.contains(&fl!("tui-picker-move-hint")), "{screen}");
+    each_size(&f.app, |width, _, screen| {
+        assert_fits(screen, width, "move")
+    });
+}
+
+pub(super) fn input_footers_keep_room(typed: &str) {
+    let open = |keys: &[KeyCode]| {
+        let mut f = fixture();
+        for code in keys {
+            f.app.handle_key(key(*code));
+        }
+        assert!(matches!(f.app.mode, Mode::Input(_)), "{keys:?}");
+        f
+    };
+    let cases = [
+        ("add", open(&[KeyCode::Char('a')])),
+        ("title", open(&[KeyCode::Char('e')])),
+        ("due", open(&[KeyCode::Char('d')])),
+        ("notes", open(&[KeyCode::Char('n')])),
+        ("search", open(&[KeyCode::Char('s')])),
+        ("rename", {
+            let mut f = fixture();
+            f.app.handle_key(key(KeyCode::Left));
+            f.app.handle_key(key(KeyCode::Char('e')));
+            assert!(matches!(f.app.mode, Mode::Input(_)));
+            f
+        }),
+        ("subtask", {
+            let mut f = in_detail();
+            f.app.handle_key(key(KeyCode::Char('a')));
+            assert!(matches!(
+                &f.app.mode,
+                Mode::Input(input) if input.prompt().0 == fl!("tui-prompt-add-subtask")
+            ));
+            f
+        }),
+    ];
+    for (name, mut f) in cases {
+        type_text(&mut f.app, typed);
+        for width in WIDTHS {
+            for height in HEIGHTS {
+                let screen = render(&f.app, width, height);
+                assert_fits(&screen, width, name);
+                // Past the narrowest sizes the typed text is on the screen, which means
+                // the prompt left room for it.
+                if width >= 40 {
+                    let footer = last_rows(&screen, footer_rows(height)).join("\n");
+                    assert!(
+                        footer.contains(typed),
+                        "{name} at {width}x{height}:\n{screen}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+pub(super) fn delete_question_keeps_its_answer() {
+    let f = fixture();
+    let mut app = f.app;
+    for (open, completed) in [(1, 0), (0, 1), (3, 9), (1, 1)] {
+        app.mode = Mode::ConfirmDeleteProject {
+            id: f.nudo,
+            name: "nudo".into(),
+            open,
+            completed,
+        };
+        for width in WIDTHS {
+            for height in HEIGHTS {
+                let screen = render(&app, width, height);
+                assert!(
+                    screen.trim_end().ends_with("y/n"),
+                    "{width}x{height}:\n{screen}"
+                );
+                assert_fits(&screen, width, "delete");
+            }
+        }
+    }
+}

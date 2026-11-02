@@ -176,11 +176,19 @@ fn render(app: &App, width: u16, height: u16) -> String {
     let buffer = terminal.backend().buffer().clone();
     (0..height)
         .map(|y| {
-            (0..width)
-                .map(|x| buffer[(x, y)].symbol().to_string())
-                .collect::<String>()
-                .trim_end()
-                .to_string()
+            // A wide character fills two cells; the second one is blank, not text.
+            let mut covered = 0;
+            let mut line = String::new();
+            for x in 0..width {
+                if covered > 0 {
+                    covered -= 1;
+                    continue;
+                }
+                let symbol = buffer[(x, y)].symbol();
+                covered = unicode_width::UnicodeWidthStr::width(symbol).saturating_sub(1);
+                line.push_str(symbol);
+            }
+            line.trim_end().to_string()
         })
         .collect::<Vec<_>>()
         .join("\n")
@@ -220,6 +228,9 @@ fn fixture_with_recent_work() -> Fixture {
     f
 }
 
+#[macro_use]
+mod language;
+
 mod adding;
 mod completed;
 mod deleting;
@@ -229,6 +240,7 @@ mod goto;
 mod highlight;
 mod input;
 mod keys;
+mod languages;
 mod layout;
 mod moving;
 mod ordering;

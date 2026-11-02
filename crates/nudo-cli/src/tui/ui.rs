@@ -26,6 +26,7 @@ use super::keymap::{self, Action};
 use super::markdown;
 use super::text::{input_rows, truncate, wrap, wrap_spans};
 use super::theme::{self, ACCENT, DIM};
+use crate::width::pad_to_width;
 
 /// Below this width the sidebar is hidden.
 pub const SIDEBAR_MIN_WIDTH: u16 = 60;
@@ -1045,7 +1046,7 @@ pub(super) const LABEL_WIDTH: usize = 9;
 /// the line wraps under itself, keeping its parts (a date, how far it is) whole where it
 /// can; when even that leaves too little room, the value goes below the label.
 fn field_lines(label: String, value: Vec<Span<'static>>, width: usize) -> Vec<Line<'static>> {
-    let label = Span::styled(format!("{label:<LABEL_WIDTH$}"), DIM);
+    let label = Span::styled(pad_to_width(&label, LABEL_WIDTH), DIM);
     let value_width: usize = value.iter().map(|s| s.content.width()).sum();
     if LABEL_WIDTH + value_width <= width {
         let mut spans = vec![label];
@@ -1473,7 +1474,7 @@ fn draw_picker(frame: &mut Frame, app: &App, picker: &Picker, area: Rect) {
     frame.render_widget(block, popup);
     let [input, rows] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(inner);
     let typed = format!("> {}", picker.query);
-    let cursor = input.x + typed.chars().count() as u16;
+    let cursor = input.x + typed.width() as u16;
     frame.render_widget(Paragraph::new(typed), input);
     frame.set_cursor_position((cursor.min(input.right().saturating_sub(1)), input.y));
     frame.render_stateful_widget(list, rows, &mut state);

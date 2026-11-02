@@ -1,0 +1,370 @@
+# Видимый текст `nudo` на русском (машинный перевод, ещё не проверен носителями
+# языка). Сообщение, которого здесь нет, показывается по-английски.
+# Устойчивые термины: задача, подзадача, проект, «Входящие» (inbox), выполнена /
+# открыта, срок, просрочена, резервная копия, заметки.
+# Подсказки в нижней строке короткие: они борются за ширину терминала.
+# Числа склоняются по правилам русского языка: one (1, 21), few (2-4, 22), many (5-20, 25).
+
+## Shared
+
+inbox-name = Входящие
+
+## CLI: task output
+
+cli-no-tasks = Нет задач.
+cli-due-overdue = просрочена { $date }
+cli-due-today = сегодня
+cli-due-tomorrow = завтра
+cli-detail-id = id
+cli-detail-project = проект
+cli-detail-due = срок
+cli-detail-done = готово
+cli-deleted = Удалена { $id } { $title }
+cli-nothing-to-change = нечего менять: используйте --title, --due, --no-due или --notes
+cli-hint-no-project-add = выполните `nudo init`, чтобы сделать этот каталог проектом, или используйте `--inbox`
+cli-hint-no-project-ls = выполните `nudo init`, чтобы сделать этот каталог проектом, или используйте `nudo ls --all`
+cli-hint-no-project-search = выполните `nudo init`, чтобы сделать этот каталог проектом, или ищите без `--here`
+
+## CLI: projects
+
+cli-no-projects = Нет проектов.
+cli-project-path-missing = (путь не найден, см. `nudo link`)
+cli-project-git = { $name } — это git-репозиторий: он уже является проектом.
+cli-project-at = Проект { $name } в { $path }
+cli-project-now-also-at = Проект { $name } теперь также в { $path }
+cli-project-now-at = Проект { $name } теперь в { $path }
+cli-project-renamed = { $old } переименован в { $new }
+cli-project-inside = Он находится внутри проекта { $parent }, задачи которого остаются там.
+cli-project-took-over = Репозиторий принял эти проекты; их задачи видны только в общих представлениях:
+cli-project-keeps-nested = Эти вложенные проекты сохраняют собственные задачи:
+cli-project-moved = '{ $path }' похож на перемещённый проект
+cli-project-has-remote = у '{ $path }' есть удалённый репозиторий: он находит свой проект сам
+cli-project-not-found = нет проекта с именем '{ $name }'
+cli-project-ambiguous = несколько проектов называются '{ $name }'
+cli-hint-see-projects = см. `nudo projects`
+cli-hint-use-id =
+    используйте его id:
+      { $ids }
+cli-hint-link-holder = чтобы использовать этот проект здесь, выполните `nudo link { $name }`
+cli-hint-moved = если проект перемещён сюда, выполните { $commands }; если он новый, выполните `nudo init --new`
+cli-or = { $left } или { $right }
+cli-path-still-exists = '{ $path }' всё ещё существует
+cli-path-not-of-project = '{ $path }' не является путём проекта '{ $name }'
+cli-project-no-missing-path = у проекта '{ $name }' нет ненайденных путей на этой машине
+cli-project-several-missing-paths = у проекта '{ $name }' несколько ненайденных путей
+cli-hint-choose-from =
+    выберите один с помощью --from:
+      { $paths }
+
+## CLI: server
+
+cli-stopped = nudod остановлен на { $server }
+cli-not-running = nudod не запущен на { $server }
+cli-usage-all-alone = --all используется отдельно или с `tui`; для списка используйте `nudo ls --all`
+cli-no-project-at = нет проекта в '{ $path }'
+## Errors nudod reports by code
+error-not-found = не найдено: { $what }
+error-ambiguous = префикс '{ $prefix }' подходит более чем одной задаче
+error-no-project = '{ $path }' не находится ни в git-репозитории, ни в инициализированном проекте
+
+cli-err-no-log-dir = не найден каталог для журнала nudod; задайте HOME
+cli-err-create = не удаётся создать { $path }: { $reason }
+cli-err-open = не удаётся открыть { $path }: { $reason }
+cli-err-start-not-found = nudod не запущен на { $server } и не удалось его запустить: `{ $path }` не найден рядом с nudo и в PATH
+cli-err-start = не удаётся запустить { $path }: { $reason }
+cli-err-not-answering = nudod запущен, но не отвечает на { $server }; см. { $log }
+cli-err-foreign-server = { $error }; возможно, { $server } занят другой программой
+cli-err-stop-remote = nudod на { $server } работает не на этой машине; остановите его там, где он запущен
+cli-err-stop-container = { $message }; если он работает в контейнере, остановите его командой `docker compose stop`
+cli-err-stop-timeout = nudod на { $server } не остановился вовремя
+cli-error-line = ошибка: { $message }
+cli-hint-line = подсказка: { $hint }
+cli-err-unreachable = не удаётся связаться с nudod на { $server }: { $reason }
+cli-err-no-valid-answer = нет корректного ответа от nudod на { $server }: { $reason }
+cli-err-bad-response = неверный ответ nudod: { $reason }
+cli-err-unexpected-response = неожиданный ответ nudod: { $reason }
+cli-err-answered = nudod ответил { $status }
+
+## CLI: backup
+
+cli-backup-disabled = Резервное копирование отключено. Включите его командой `nudo config set backup.enabled true`.
+cli-backup-folder = Папка
+cli-backup-kept = Хранится
+cli-backup-latest = Последняя
+cli-backup-saved = Сохранено { $path } ({ $size })
+cli-backup-kept-value =
+    { $count } ({ $keep } последних + по одной в день за { $days } { $days ->
+        [one] день
+        [few] дня
+        [many] дней
+       *[other] дня
+    })
+cli-backup-last-error = Последняя ошибка: { $error }
+cli-backup-index-rebuilt = Поисковый индекс последний раз перестроен { $when } после неудачной проверки
+cli-backup-only-here-no-folders =
+    Эти копии есть только на этом диске. Чтобы хранить их в другом месте,
+    укажите в backup.dir папку, которая синхронизируется или копируется:
+cli-backup-only-here-folders = Эти копии есть только на этом диске. Папки, синхронизируемые с облаком, здесь:
+cli-backup-use-one = Чтобы использовать одну: nudo config set backup.dir "<папка>/nudo"
+cli-hint-backup-enable = включите их командой `nudo config set backup.enabled true`
+cli-size-bytes = { $size } Б
+cli-size-kb = { $size } КБ
+cli-size-mb = { $size } МБ
+
+## CLI: config
+
+cli-config-empty = { $path } пуст или отсутствует. Ключи:
+cli-config-not-set = (не задано)
+cli-config-not-set-backup-dir = (не задано; nudod использует backups/ рядом со своей базой данных)
+cli-config-from-env = { $value } (из { $env })
+cli-config-default = { $value } (по умолчанию)
+cli-config-saved = { $key } сохранён.
+cli-config-restarted = Локальный nudod перезапущен, чтобы применить изменение.
+cli-config-note-remote = Примечание: { $key } читает nudod, который работает на { $server }; задайте его там.
+cli-config-no-location = не найдено расположение файла конфигурации; задайте HOME или NUDO_CONFIG
+cli-config-unknown-key =
+    неизвестный ключ '{ $key }'. Известные ключи:
+    { $keys }
+cli-config-cannot-read = не удаётся прочитать { $path }: { $reason }
+cli-config-invalid-file = { $path } некорректен: { $reason }
+cli-config-invalid-result = некорректный результат: { $reason }
+cli-config-cannot-create = не удаётся создать { $path }: { $reason }
+cli-config-cannot-write = не удаётся записать { $path }: { $reason }
+cli-config-needs-bool = '{ $key }' принимает true или false, а не '{ $value }'
+cli-config-needs-number = '{ $key }' принимает целое число, а не '{ $value }'
+
+## TUI: views and sections
+
+tui-view-today = Сегодня
+tui-view-upcoming = Скоро
+tui-view-all = Все
+tui-view-inbox = { inbox-name }
+
+tui-section-overdue = Просрочено
+tui-section-today = Сегодня
+tui-section-upcoming = Скоро
+tui-section-no-date = Без даты
+tui-section-completed = Выполнено
+tui-section-yesterday = Вчера
+tui-section-tomorrow = Завтра
+tui-section-more = ещё { $count }
+
+## TUI: list
+
+tui-empty-list = Здесь пусто. Нажмите a, чтобы добавить задачу.
+tui-empty-search = Нет задач, подходящих под поиск.
+
+tui-header-done = выполнено: { $what }
+tui-done-recent = за сегодня и вчера
+tui-done-all = все
+tui-done-none = нет
+tui-done-today = за сегодня
+tui-done-shown = Показаны выполненные задачи: { $what }
+
+## TUI: connection and header
+
+tui-live-connecting = подключение
+tui-live-unauthorized = нет доступа
+tui-live-forbidden = запрещено
+tui-live-unreachable = недоступен
+tui-live-offline-http = офлайн (HTTP { $code })
+tui-live-offline = офлайн
+tui-server-local = локальный
+tui-server-version = срв v{ $version }
+
+## TUI: dates
+
+tui-weekday-mon = пн
+tui-weekday-tue = вт
+tui-weekday-wed = ср
+tui-weekday-thu = чт
+tui-weekday-fri = пт
+tui-weekday-sat = сб
+tui-weekday-sun = вс
+
+tui-month-jan = янв
+tui-month-feb = фев
+tui-month-mar = мар
+tui-month-apr = апр
+tui-month-may = мая
+tui-month-jun = июн
+tui-month-jul = июл
+tui-month-aug = авг
+tui-month-sep = сен
+tui-month-oct = окт
+tui-month-nov = ноя
+tui-month-dec = дек
+
+tui-date-short = { $day } { $month }
+tui-date-weekday-short = { $weekday } { $day } { $month }
+tui-date-full = { $weekday } { $day } { $month } { $year }
+
+tui-today = сегодня
+tui-tomorrow = завтра
+tui-yesterday = вчера
+tui-in-days =
+    через { $count } { $count ->
+        [one] день
+        [few] дня
+        [many] дней
+       *[other] дня
+    }
+tui-days-ago =
+    { $count } { $count ->
+        [one] день
+        [few] дня
+        [many] дней
+       *[other] дня
+    } назад
+
+## TUI: task detail
+
+tui-field-id = id
+tui-field-project = проект
+tui-field-parent = родитель
+tui-field-due = срок
+tui-field-created = создана
+tui-field-done = готово
+tui-subtasks = Подзадачи
+tui-notes = Заметки
+tui-notes-empty = Пока нет. Нажмите n, чтобы написать.
+
+## TUI: footer, prompts and notices
+
+tui-confirm-delete-project = Удалить проект { $name } и { $tasks }? y/n
+tui-project-tasks =
+    { $total ->
+        [one] его { $total } задачу
+        [few] его { $total } задачи
+        [many] его { $total } задач
+       *[other] его { $total } задачи
+    } ({ $parts })
+tui-count-open = открыто { $count }
+tui-count-completed = выполнено { $count }
+
+tui-prompt-add-subtask = Новая подзадача
+tui-prompt-add-subtask-hint = enter добавляет ещё, esc закрывает
+tui-prompt-add = Новая задача
+tui-prompt-add-hint = enter добавляет ещё, esc закрывает
+tui-prompt-title = Название
+tui-prompt-due = Срок
+tui-prompt-due-hint = сегодня, пятница, +3d, 2026-10-20; пусто сбрасывает
+tui-prompt-notes = Заметки
+tui-prompt-notes-hint = enter сохраняет, alt+enter или ctrl+j — новая строка
+tui-prompt-project-name = Название проекта
+tui-prompt-search = Поиск
+
+tui-elsewhere-created =
+    +{ $count } { $count ->
+        [one] задача
+        [few] задачи
+        [many] задач
+       *[other] задачи
+    } в { $name }
+tui-elsewhere-changed =
+    { $count } { $count ->
+        [one] задача изменена
+        [few] задачи изменены
+        [many] задач изменено
+       *[other] задачи изменены
+    } в { $name }
+
+tui-undoable = { $message }, u — отменить
+tui-undone = Отменено: { $what }
+tui-undone-more = Отменено: { $what }, u — отменить ещё
+tui-undo-done = выполнение
+tui-undo-delete = удаление
+tui-undo-move = перемещение
+tui-undo-due = срок
+tui-nothing-to-undo = Нечего отменять
+
+tui-task-done = Выполнено: { $title }
+tui-task-reopened = Возобновлено: { $title }
+tui-task-added = Добавлено { $id }
+tui-task-moved = Перемещено в { $project }
+tui-task-deleted = Удалено
+tui-project-renamed = Переименовано в { $name }
+tui-project-deleted = Удалён { $name }
+tui-due-set = Срок { $date }
+tui-due-cleared = Срок сброшен
+tui-notes-saved = Заметки сохранены
+
+tui-error-inbox-rename = «Входящие» нельзя переименовать
+tui-error-inbox-delete = «Входящие» нельзя удалить
+tui-error-subtask-move = Подзадача перемещается вместе с родителем
+tui-error-no-other-project = Нет другого проекта, куда можно переместить
+tui-error-title-empty = название пусто
+tui-error-subtask-not-in-view = Этой подзадачи нет в этом представлении
+tui-error-completed-no-order = У выполненных задач нет ручного порядка
+tui-error-order-in-project = Порядок задаётся внутри проекта; откройте один
+tui-error-order-by-due = «Просрочено» и «Скоро» отсортированы по сроку
+tui-error-task-not-found = задача не найдена
+tui-error-terminal = не удаётся запустить интерфейс терминала: { $error }
+tui-error-editor-exited = { $program } завершился с { $status }; заметки не сохранены
+tui-error-editor-run = не удаётся запустить { $program }: { $error }
+
+tui-editing-notes =
+    Заметки задачи «{ $title }» редактируются в { $editor }.
+    Сохраните и закройте файл, чтобы вернуться в nudo.
+
+## TUI: pickers and help
+
+tui-picker-no-match = Нет совпадений
+tui-picker-move-title = Переместить «{ $title }»
+tui-picker-move-hint = enter переместить · esc отмена
+tui-picker-goto-title = Перейти к проекту
+tui-picker-goto-hint = enter открыть · esc отмена
+
+tui-help-title = клавиши · любая закрывает
+tui-help-title-scroll = клавиши · ↑↓ прокрутка · другая закрывает
+
+## TUI: key hints in the footer
+
+tui-hint-tasks = задачи
+tui-hint-open = открыть
+tui-hint-view = вид
+tui-hint-close = закрыть
+tui-hint-clear = сброс
+tui-hint-done = готово
+tui-hint-undone = вернуть
+tui-hint-fold = свернуть
+tui-hint-unfold = развернуть
+tui-hint-add = добавить
+tui-hint-edit = правка
+tui-hint-rename = имя
+tui-hint-due = срок
+tui-hint-notes = заметки
+tui-hint-delete = удалить
+tui-hint-completed = готовые
+tui-hint-search = поиск
+tui-hint-quit = выход
+tui-hint-help = справка
+tui-hint-parent = родитель
+
+## TUI: help popup
+
+tui-help-move = двигаться (открытая: подзадачи)
+tui-help-focus = фокус, открыть задачу/подзадачу
+tui-help-top-bottom = начало / конец
+tui-help-next-view = следующий / предыдущий вид
+tui-help-views = { tui-view-today } { tui-view-upcoming } { tui-view-all } { tui-view-inbox }
+tui-help-home = начальный проект
+tui-help-close = закрыть задачу, сбросить поиск
+tui-help-done = выполнить / вернуть, свернуть раздел
+tui-help-add = добавить задачу/подзадачу (@пт: срок)
+tui-help-edit = править название (панель: имя)
+tui-help-due = срок: сегодня, пт, +3d…
+tui-help-due-today = срок сегодня
+tui-help-postpone = отложить на день
+tui-help-notes = заметки (много строк: $EDITOR)
+tui-help-notes-editor = заметки в $EDITOR
+tui-help-move-project = переместить в другой проект
+tui-help-goto = перейти к проекту
+tui-help-delete = удалить (панель: проект)
+tui-help-reorder = задачу вниз / вверх
+tui-help-undo = отменить последнее изменение
+tui-help-cycle-done = выполненные: все, нет, за сегодня…
+tui-help-search = поиск (esc сбрасывает)
+tui-help-reload = перезагрузить
+tui-help-sidebar = показать / скрыть боковую панель
+tui-help-quit = выход
