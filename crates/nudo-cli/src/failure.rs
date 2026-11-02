@@ -6,7 +6,10 @@ use crate::error::Error;
 /// An error to report to the user, with an optional hint on how to fix it.
 pub(crate) struct Failure {
     pub(crate) code: String,
+    /// The server's own text: what `--json` reports.
     pub(crate) message: String,
+    /// The text for a person, when the catalog has one for this error.
+    shown: Option<Box<str>>,
     pub(crate) hint: Option<String>,
     /// Tasks a command on several IDs had already changed when it failed.
     pub(crate) applied: Option<Value>,
@@ -17,9 +20,15 @@ impl Failure {
         Failure {
             code: code.into(),
             message: message.into(),
+            shown: None,
             hint: None,
             applied: None,
         }
+    }
+
+    /// The text to print without `--json`.
+    pub(crate) fn text(&self) -> &str {
+        self.shown.as_deref().unwrap_or(&self.message)
     }
 
     pub(crate) fn with_hint(mut self, hint: impl Into<String>) -> Self {
@@ -55,13 +64,15 @@ impl Failure {
 
 impl From<Error> for Failure {
     fn from(err: Error) -> Self {
-        Failure::new(err.code(), err.to_string())
+        let mut failure = Failure::new(err.code(), err.to_string());
+        failure.shown = Some(err.localized().into());
+        failure
     }
 }
 
 impl From<nudo_core::Error> for Failure {
     fn from(err: nudo_core::Error) -> Self {
-        Failure::new(err.code(), err.to_string())
+        Error::Core(err).into()
     }
 }
 
@@ -74,6 +85,7 @@ mod tests {
     use uuid::Uuid;
 
     use super::Failure;
+    use crate::error::Error;
 
     fn task(title: &str) -> Task {
         Task {
@@ -89,6 +101,19 @@ mod tests {
             updated_at: Utc::now(),
             deleted_at: None,
         }
+    }
+
+    #[test]
+    fn json_error_keeps_the_server_text_when_a_translation_is_shown() {
+        let failure = Failure::from(Error::Api {
+            code: "not_found".into(),
+            message: "not found: task 1a2b".into(),
+        });
+        assert_eq!(failure.text(), "not found: task 1a2b");
+        let body = failure.to_json();
+        assert_eq!(body["error"], "not found: task 1a2b");
+        assert_eq!(body["code"], "not_found");
+        assert!(body["hint"].is_null());
     }
 
     #[test]

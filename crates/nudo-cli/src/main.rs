@@ -36,10 +36,7 @@ fn main() -> ExitCode {
             if json {
                 eprintln!("{}", failure.to_json());
             } else {
-                eprintln!(
-                    "{}",
-                    fl!("cli-error-line", message = failure.message.as_str())
-                );
+                eprintln!("{}", fl!("cli-error-line", message = failure.text()));
                 if let Some(hint) = failure.hint {
                     eprintln!("{}", fl!("cli-hint-line", hint = hint));
                 }

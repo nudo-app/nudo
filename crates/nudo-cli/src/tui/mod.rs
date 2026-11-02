@@ -284,7 +284,7 @@ fn event_loop(
             last_reload = Instant::now();
             match load(client, app) {
                 Ok(()) => app.apply_changes(Instant::now()),
-                Err(e) => app.set_status(e.to_string(), true),
+                Err(e) => app.set_status(e.localized(), true),
             }
         }
     }
@@ -502,10 +502,10 @@ fn apply(
                         app.select_moved(id);
                     }
                 }
-                Err(e) => app.set_status(e.to_string(), true),
+                Err(e) => app.set_status(e.localized(), true),
             }
         }
-        Err(e) => app.set_status(e.to_string(), true),
+        Err(e) => app.set_status(e.localized(), true),
     }
 }
 

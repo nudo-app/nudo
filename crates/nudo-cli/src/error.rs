@@ -40,6 +40,46 @@ impl Error {
             Error::Core(err) => err.code(),
         }
     }
+
+    /// The text to show a person: a catalog message for the frequent errors with a
+    /// fixed wording (found by `code`), the server's own text for any other.
+    ///
+    /// `Display` stays the server's English text, which `--json` reports.
+    pub fn localized(&self) -> String {
+        let (code, text) = match self {
+            Error::Api { code, message } => (code.as_str(), message.clone()),
+            Error::Core(err) => (err.code(), err.to_string()),
+            _ => return self.to_string(),
+        };
+        localize(code, &text).unwrap_or(text)
+    }
+}
+
+/// The catalog message for a known `code`, or `None` when the code has no message or
+/// `text` does not have the shape the server gives it (the argument cannot be found).
+fn localize(code: &str, text: &str) -> Option<String> {
+    match code {
+        "not_found" => {
+            let what = text.strip_prefix("not found: ")?;
+            Some(fl!("error-not-found", what = what))
+        }
+        "ambiguous" => {
+            let prefix = quoted(text)?;
+            Some(fl!("error-ambiguous", prefix = prefix))
+        }
+        "no_project" => {
+            let path = quoted(text)?;
+            Some(fl!("error-no-project", path = path))
+        }
+        _ => None,
+    }
+}
+
+/// The text between the first and the last `'`.
+fn quoted(text: &str) -> Option<&str> {
+    let start = text.find('\'')? + 1;
+    let end = text.rfind('\'')?;
+    (start <= end).then(|| &text[start..end])
 }
 
 impl fmt::Display for Error {
@@ -107,5 +147,62 @@ mod tests {
         let core = nudo_core::Error::Invalid("bad date".into());
         let expected = core.to_string();
         assert_eq!(Error::Core(core).to_string(), expected);
+    }
+
+    fn api(code: &str, message: &str) -> Error {
+        Error::Api {
+            code: code.into(),
+            message: message.into(),
+        }
+    }
+
+    #[test]
+    fn known_codes_show_the_catalog_text_with_their_argument() {
+        let cases = [
+            ("not_found", "not found: task 1a2b", "not found: task 1a2b"),
+            (
+                "ambiguous",
+                "prefix '1a' matches more than one task",
+                "prefix '1a' matches more than one task",
+            ),
+            (
+                "no_project",
+                "'/tmp/x' is not inside a git repo or an initialized project",
+                "'/tmp/x' is not inside a git repo or an initialized project",
+            ),
+        ];
+        for (code, text, shown) in cases {
+            assert_eq!(api(code, text).localized(), shown, "{code}");
+        }
+    }
+
+    #[test]
+    fn real_core_errors_yield_their_arguments() {
+        use nudo_core::Error as Core;
+        let cases = [
+            Core::NotFound("task 1a2b".into()),
+            Core::Ambiguous("1a".into()),
+            Core::NoProject("/tmp/x".into()),
+        ];
+        for core in cases {
+            let argument = match &core {
+                Core::NotFound(what) => what,
+                Core::Ambiguous(prefix) => prefix,
+                Core::NoProject(path) => path,
+                _ => unreachable!(),
+            }
+            .clone();
+            // The lookup found the argument: the catalog text carries it.
+            assert!(Error::Core(core).localized().contains(&argument));
+        }
+    }
+
+    #[test]
+    fn unknown_codes_and_unexpected_shapes_keep_the_server_text() {
+        assert_eq!(api("invalid", "bad date 'x'").localized(), "bad date 'x'");
+        assert_eq!(api("weird_code", "whatever").localized(), "whatever");
+        assert_eq!(api("not_found", "gone").localized(), "gone");
+        assert_eq!(api("ambiguous", "no quotes").localized(), "no quotes");
+        assert_eq!(api("no_project", "nothing").localized(), "nothing");
     }
 }

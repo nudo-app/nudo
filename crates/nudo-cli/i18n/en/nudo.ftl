@@ -71,6 +71,14 @@ cli-stopped = Stopped nudod at { $server }
 cli-not-running = nudod is not running at { $server }
 cli-usage-all-alone = --all goes alone or with `tui`; for a listing use `nudo ls --all`
 cli-no-project-at = no project at '{ $path }'
+## Errors nudod reports by code
+# Same wording as nudod's English text. `$what` is the missing thing, such as `task 1a2b`.
+error-not-found = not found: { $what }
+# `$prefix` is the ID prefix the user typed.
+error-ambiguous = prefix '{ $prefix }' matches more than one task
+# `$path` is the directory that is in no project.
+error-no-project = '{ $path }' is not inside a git repo or an initialized project
+
 cli-err-no-log-dir = cannot find a directory for the nudod log; set HOME
 cli-err-create = cannot create { $path }: { $reason }
 cli-err-open = cannot open { $path }: { $reason }

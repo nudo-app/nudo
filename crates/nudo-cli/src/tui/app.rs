@@ -1702,7 +1702,7 @@ impl App {
                                 due,
                             }),
                             Err(e) => {
-                                self.set_status(e.to_string(), true);
+                                self.set_status(crate::error::Error::from(e).localized(), true);
                                 None
                             }
                         };
