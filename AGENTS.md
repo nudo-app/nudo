@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Plan and decisions: [docs/PLAN.md](docs/PLAN.md) (in Spanish).
+Plan and decisions: [docs/PLAN.md](docs/PLAN.md).
 
 ## Language
 

@@ -1,142 +1,147 @@
-# nudo — gestor de tareas por proyecto: plan
+# nudo — per-project task manager: plan
 
-## Contexto
-Quieres una lista de tareas asociada a cualquier directorio o repo (a la raíz del repo, nunca a un subdirectorio). Se gestionaría de dos formas: hablando con agentes («añadir tarea: …», listar, marcar/desmarcar) y con una **app nativa** al estilo Superlist, que se abre con `nudo` y muestra también la **vista global** de todos los proyectos. Requisitos: backup siempre garantizado, subtareas + notas, fechas (Today/Overdue) y, más adelante, una app móvil que use los mismos datos a través de Tailscale. Stack preferido: Go o Rust.
+## Context
+You want a task list tied to any directory or repo (to the repo root, never to a subdirectory). It would be managed in two ways: by talking to agents ("add task: …", list, check/uncheck) and with a **native app** in the style of Superlist, which opens with `nudo` and also shows the **global view** of all projects. Requirements: backups always guaranteed, subtasks + notes, dates (Today/Overdue) and, later on, a mobile app that uses the same data over Tailscale. Preferred stack: Go or Rust.
 
-Ya tienes en el Mac: `sqlite3`, `tailscale`, Node, `uv`. Go y Rust no están instalados. La skill antigua no está en `~/.claude/skills`, así que se rehace desde cero.
+You already have on the Mac: `sqlite3`, `tailscale`, Node, `uv`. Go and Rust are not installed. The old skill is not in `~/.claude/skills`, so it is rebuilt from scratch.
 
 ---
 
-## 1. Dónde vive la base de datos: comparativa
+## 1. Where the database lives: comparison
 
-| Opción | Cómo funciona | Pros | Contras |
+| Option | How it works | Pros | Cons |
 |---|---|---|---|
-| **A. Servidor central** | SQLite en tu servidor + API HTTP (`nudod`). El CLI, la app de escritorio y el móvil se conectan por Tailscale. | Una sola verdad. El móvil sale «gratis». El backup se hace en un solo sitio. | Sin red no se escribe (se arregla con una cola offline). Hay que mantener un servicio. |
-| **B. SQLite local + réplica** | DB en el Mac y Litestream la replica de forma continua al servidor o a S3. | Lo más sencillo. Rapidísimo. Backup continuo. | Un solo escritor: el móvil **no puede** escribir. Para tener móvil habría que migrar después a A o C. |
-| **C. Local-first con sync** | Cada dispositivo tiene su SQLite y se sincronizan (op-log propio, cr-sqlite, libSQL/sqld con réplicas embebidas). | Funciona offline en todas partes. Va instantáneo. | Bastante más complejo: conflictos, merges y depuración. Es excesivo para un solo usuario. |
+| **A. Central server** | SQLite on your server + HTTP API (`nudod`). The CLI, the desktop app and the phone connect over Tailscale. | A single source of truth. Mobile comes "for free". Backups happen in one place. | No writes without a network (fixed with an offline queue). There is a service to maintain. |
+| **B. Local SQLite + replica** | DB on the Mac, and Litestream replicates it continuously to the server or to S3. | The simplest. Very fast. Continuous backup. | Single writer: the phone **cannot** write. Mobile would mean migrating to A or C later. |
+| **C. Local-first with sync** | Each device has its own SQLite and they sync (custom op-log, cr-sqlite, libSQL/sqld with embedded replicas). | Works offline everywhere. Instant. | Considerably more complex: conflicts, merges and debugging. Overkill for a single user. |
 
-**Recomendación: A con «outbox» offline.** Tu servidor ya existe y el móvil es un objetivo, así que lo natural es una sola fuente de verdad en el servidor. El CLI guarda las escrituras en una cola local (`~/.local/state/nudo/outbox.jsonl`) si no hay conexión y las reenvía al volver. Así nunca se pierde un «añadir tarea» hecho sin red.
-Para no cerrarse puertas: IDs **UUIDv7** y `updated_at`/`deleted_at` (soft delete) en todas las tablas. Con eso, pasar a C más adelante sería viable sin rehacer el esquema.
+**Recommendation: A with an offline "outbox".** Your server already exists and mobile is a goal, so a single source of truth on the server is the natural choice. The CLI stores writes in a local queue (`~/.local/state/nudo/outbox.jsonl`) when there is no connection and resends them when it returns. That way an "add task" made offline is never lost.
+To keep doors open: **UUIDv7** IDs and `updated_at`/`deleted_at` (soft delete) on all tables. With those, moving to C later would be feasible without redoing the schema.
 
-> Aviso sobre tu enfoque anterior: un SQLite *vivo* en una carpeta sincronizada (kDrive, Dropbox…) se puede corromper cuando el sync copia el fichero a medio escribir. Sirve como destino de *snapshots*, no como ubicación de la DB activa.
+> Warning about your previous approach: a *live* SQLite in a synced folder (kDrive, Dropbox…) can get corrupted when the sync copies the file mid-write. It works as a destination for *snapshots*, not as the location of the active DB.
 
-## 2. Backups (no negociable)
-> Revisado en «Decisiones»: los backups pasan a ser configurables, con snapshots integrados en `nudod`, destino vía rclone y Litestream opcional.
+## 2. Backups (non-negotiable)
+> Revised in "Decisions": backups become configurable, with snapshots built into `nudod`, a destination via rclone and optional Litestream.
 
-Tres capas en el servidor:
-1. **Litestream**: replicación continua del WAL (segundos de RPO) a un bucket S3-compatible (Backblaze B2, Cloudflare R2 o MinIO en otra máquina).
-2. **Snapshots diarios** con `VACUUM INTO` (consistente, sin parar el servicio), con retención 7 días / 4 semanas / 12 meses. Destino distinto al de Litestream (por ejemplo, copiar con rclone a kDrive).
-3. **Test de restauración automático** semanal: restaurar el último backup en un fichero temporal, ejecutar `PRAGMA integrity_check` y contar filas. Si falla, avisa (ntfy, email o Telegram).
+Three layers on the server:
+1. **Litestream**: continuous WAL replication (an RPO of seconds) to an S3-compatible bucket (Backblaze B2, Cloudflare R2 or MinIO on another machine).
+2. **Daily snapshots** with `VACUUM INTO` (consistent, without stopping the service), with 7 days / 4 weeks / 12 months of retention. A destination other than Litestream's (for example, copying with rclone to kDrive).
+3. **Automatic weekly restore test**: restore the latest backup to a temporary file, run `PRAGMA integrity_check` and count rows. If it fails, send an alert (ntfy, email or Telegram).
 
-Extra: `nudo export --json` para tener un volcado legible y versionable cuando quieras.
+Extra: `nudo export --json` for a readable, versionable dump whenever you want one.
 
-## 3. Identidad del proyecto («a qué se asocia la tarea»)
-- Dentro de un repo: `git rev-parse --show-toplevel`. Si es un worktree, se resuelve al repo principal con `--git-common-dir`.
-- **Clave estable**: la URL del remoto `origin`, normalizada (`git@forgejo:xleon/foo.git` → `forgejo/xleon/foo`). Así el mismo repo clonado en otra ruta u otra máquina es el mismo proyecto. Repo sin remoto o directorio normal: se usa la ruta absoluta.
-- Tabla `project_paths` con alias: si mueves el repo, la ruta nueva se asocia al proyecto existente.
-- **Proyectos movidos** (decidido el 2026-10-31): un directorio o un repo sin remoto se identifica solo por su ruta, así que moverlo lo desconecta. Se repara a mano con `nudo link <proyecto>`, que sustituye la ruta vieja. El cliente detecta las rutas muertas, porque el servidor no ve el disco, y sugiere `link` si coincide el nombre del directorio, antes de que `nudo init` o un repo sin remoto creen un duplicado. Una ruta muerta es solo una pista (puede ser un disco sin montar): nada cambia solo. **Otra máquina** (decidido el 2026-11-01): si el proyecto no tiene ninguna ruta en esta máquina, `nudo link <proyecto>` añade el directorio actual en vez de mover; `nudo init` con una clave que ya existe falla con `project_exists` (409) y apunta a `link`, sin adjuntar por su cuenta. `POST /projects/{id}/paths` rechaza con `path_taken` una ruta de otro proyecto. Descartados un fichero marcador `.nudo` (ensucia cada proyecto y copiar la carpeta duplicaría la identidad), inodos (no sobreviven a la sincronización entre máquinas) y vigilar el sistema de ficheros (no ve lo movido con nudo parado).
-- Bandeja **Inbox** para tareas sin proyecto, por ejemplo las creadas desde el móvil.
-- **Borrar un proyecto** (decidido el 2026-11-01): solo desde la barra lateral de la TUI, sin comando en la CLI para que un agente no pueda borrar un proyecto entero. Es un borrado **definitivo**, la excepción al soft delete: quita las filas de `tasks` (también las ya borradas), `project_paths` y `projects`, y después solo se recupera desde una copia. Con un soft delete el proyecto conservaría su `key` única, así que un repo abierto de nuevo resolvería al proyecto oculto y a sus tareas viejas. Por eso un repo git vuelve a ser proyecto, vacío, la próxima vez que se resuelva, y un directorio necesita otro `nudo init`: es lo esperado y no se evita. La TUI pregunta antes si hay tareas, con el recuento del servidor porque solo tiene cargada parte de las completadas; sin tareas borra directamente. El Inbox no se puede borrar.
-- **Directorios sin git** (decidido el 2026-10-19): solo son proyecto tras `nudo init`, para no crear proyectos por accidente. Desde un subdirectorio se sube al proyecto más cercano, como hace git con `.git`. **Los directorios se pueden anidar entre sí** (decidido el 2026-11-01; antes `nudo init` fallaba si un directorio superior ya era proyecto), pero un repo git no admite directorios-proyecto dentro, porque el proyecto de un repo es el repo entero: gana el proyecto más cercano y `nudo init` avisa si hay proyectos por encima o por debajo, pero no hay jerarquía y cada uno conserva sus tareas. Prohibirlo no protegía nada: un repo git dentro de un directorio-proyecto ya era su propio proyecto, y hacer `init` en el padre después del hijo ya estaba permitido. Como las rutas son por máquina, en una máquina sin el `init` del hijo sus directorios siguen cayendo en el padre. Si un directorio con un proyecto dentro pasa a ser repo, el repo se queda sus subdirectorios y las tareas del hijo solo se ven en las vistas globales: nudo no impide `git init`, y ya ocurría antes de este cambio. Fuera de cualquier proyecto, `nudo add` falla y propone `nudo init` o `--inbox`.
+## 3. Project identity ("what the task is tied to")
+- Inside a repo: `git rev-parse --show-toplevel`. In a worktree, it resolves to the main repo with `--git-common-dir`.
+- **Stable key**: the normalized URL of the `origin` remote (`git@forgejo:xleon/foo.git` → `forgejo/xleon/foo`). That way the same repo cloned to another path or machine is the same project. A repo without a remote or a plain directory uses the absolute path.
+- `project_paths` table with aliases: if you move the repo, the new path is associated with the existing project.
+- **Moved projects** (decided 2026-10-31): a directory or a repo without a remote is identified only by its path, so moving it disconnects it. It is repaired by hand with `nudo link <project>`, which replaces the old path. The client detects dead paths, because the server cannot see the disk, and suggests `link` if the directory name matches, before `nudo init` or a repo without a remote creates a duplicate. A dead path is only a hint (it may be an unmounted disk): nothing changes on its own. **Another machine** (decided 2026-11-01): if the project has no path on this machine, `nudo link <project>` adds the current directory instead of moving; `nudo init` with a key that already exists fails with `project_exists` (409) and points to `link`, without attaching on its own. `POST /projects/{id}/paths` rejects a path belonging to another project with `path_taken`. Discarded: a `.nudo` marker file (it litters every project and copying the folder would duplicate the identity), inodes (they do not survive syncing between machines) and watching the file system (it does not see what moved while nudo was stopped).
+- **Inbox** tray for tasks without a project, for example those created from the phone.
+- **Deleting a project** (decided 2026-11-01): only from the TUI sidebar, with no CLI command, so that an agent cannot delete an entire project. It is a **permanent** delete, the exception to soft delete: it removes the rows from `tasks` (including those already deleted), `project_paths` and `projects`, and after that it can only be recovered from a backup. With a soft delete the project would keep its unique `key`, so a repo opened again would resolve to the hidden project and its old tasks. That is why a git repo becomes a project again, empty, the next time it is resolved, and a directory needs another `nudo init`: this is expected and not prevented. The TUI asks first if there are tasks, using the server's count because it only has some of the completed ones loaded; with no tasks it deletes directly. The Inbox cannot be deleted.
+- **Directories without git** (decided 2026-10-19): they only become a project after `nudo init`, so that projects are not created by accident. From a subdirectory it walks up to the nearest project, as git does with `.git`. **Directories can be nested in one another** (decided 2026-11-01; before that, `nudo init` failed if a parent directory was already a project), but a git repo does not allow directory projects inside it, because a repo's project is the whole repo: the nearest project wins and `nudo init` warns if there are projects above or below, but there is no hierarchy and each one keeps its tasks. Forbidding it protected nothing: a git repo inside a directory project was already its own project, and running `init` in the parent after the child was already allowed. Since paths are per machine, on a machine without the child's `init` its directories still fall into the parent. If a directory with a project inside becomes a repo, the repo takes over its subdirectories and the child's tasks only show in the global views: nudo does not prevent `git init`, and this already happened before this change. Outside any project, `nudo add` fails and suggests `nudo init` or `--inbox`.
 
-## 4. Modelo de datos (borrador)
+## 4. Data model (draft)
 ```
 projects(id, key, name, kind[git|dir|inbox], created_at, updated_at, archived_at)
 project_paths(path, project_id, machine)
 tasks(id, project_id, parent_id NULL, title, notes_md, due_date NULL,
       completed_at NULL, position, created_at, updated_at, deleted_at)
 ```
-- `parent_id`: subtareas (un nivel, como Superlist; el esquema admite más).
-- `position`: orden manual (fractional indexing para no renumerar). `POST /tasks/{id}/reorder` recibe el vecino (`after` o `before`, hermano del mismo proyecto y padre) y el servidor calcula la posición: punto medio entre los dos vecinos, o una más allá del extremo. Si el hueco se agota (`f64`), renumera los hermanos en la misma transacción. En la TUI, `J`/`K` mueven un sitio, solo donde el orden sale de `position`: vista de proyecto, fuera de Overdue y Upcoming (que van por fecha); las subtareas, en cualquier vista.
-- FTS5 sobre `title` y `notes_md` para la búsqueda.
+- `parent_id`: subtasks (one level, like Superlist; the schema allows more).
+- `position`: manual order (fractional indexing to avoid renumbering). `POST /tasks/{id}/reorder` receives the neighbor (`after` or `before`, a sibling with the same project and parent) and the server computes the position: the midpoint between the two neighbors, or one past the end. If the gap runs out (`f64`), it renumbers the siblings in the same transaction. In the TUI, `J`/`K` move one place, only where the order comes from `position`: project view, outside Overdue and Upcoming (which go by date); subtasks, in any view.
+- FTS5 over `title` and `notes_md` for search.
 
-## 5. Arquitectura (Rust de punta a punta)
-Un *workspace* Cargo con un núcleo común:
-- `nudo-core`: modelo, migraciones (`rusqlite` + `refinery`) y lógica de negocio.
-- `nudod` (servidor): API REST/JSON con `axum` sobre SQLite en WAL. Por defecto escucha en `127.0.0.1:7878` (`--listen`/`NUDO_LISTEN`); con `--listen tailscale:<puerto>` escucha solo en la IP de Tailscale, y en Docker en `0.0.0.0:7878` detrás del puerto publicado. La autenticación es un token *bearer* opcional (`--token`/`NUDO_TOKEN`) que se exige en todas las rutas existentes salvo `/health` (las rutas desconocidas y los métodos incorrectos responden 404/405 sin token); si escucha fuera de loopback sin token, avisa en el log. Los tokens por dispositivo y el método de login (Tailscale whois entre las opciones) están en «Decisiones (2026-10-20)». Sirve también un endpoint SSE `/events` para que las apps se refresquen en vivo cuando un agente añade una tarea.
-- `nudo` (CLI, binario único):
+## 5. Architecture (Rust on the server and CLI, Flutter in the apps)
+A Cargo *workspace* with a shared core:
+- `nudo-core`: model, migrations (`rusqlite` + `refinery`) and business logic.
+- `nudod` (server): REST/JSON API with `axum` over SQLite in WAL mode. By default it listens on `127.0.0.1:7878` (`--listen`/`NUDO_LISTEN`); with `--listen tailscale:<port>` it listens only on the Tailscale IP, and in Docker on `0.0.0.0:7878` behind the published port. Authentication is an optional *bearer* token (`--token`/`NUDO_TOKEN`) required on all existing routes except `/health` (unknown routes and wrong methods answer 404/405 without a token); if it listens outside loopback without a token, it warns in the log. Per-device tokens and the login method (Tailscale whois among the options) are in "Decisions (2026-10-20)". It also serves an SSE endpoint `/events` so that the apps refresh live when an agent adds a task.
+- `nudo` (CLI, single binary):
   - `nudo add "…" [--due hoy|mañana|2026-10-20] [--parent ID]`
   - `nudo ls [--all] [--today] [--overdue] [--json]`
   - `nudo done ID` / `nudo undo ID` / `nudo edit ID` / `nudo rm ID`
-  - `nudo` **sin argumentos** en una terminal abre la **TUI** en el proyecto actual; `nudo --all` la abre en la vista global.
-  - `nudo app [--all]` abre la app de escritorio (deep link `nudo://project/<key>`).
-- **TUI** (`ratatui`): otro cliente de `nudod`, dentro del mismo binario `nudo`. Muestra las mismas vistas que la app (Today/Overdue/proyecto/global) y se refresca en vivo por SSE. Pensada para quien vive en la consola, por ejemplo como panel lateral en herdr o tmux junto al agente.
-- **App de escritorio: Tauri 2**. Backend en Rust (reutiliza `nudo-core`/el cliente HTTP) y UI web (Svelte o Solid + Tailwind), que es la forma más fiel de replicar el look de Superlist: tema oscuro, tipografía grande, checkboxes redondos, secciones plegables Overdue/Today. Ventana ligera (~10 MB) y atajo global (⌘⇧Espacio) para captura rápida.
-  - Alternativa en Go: **Wails** (mismo concepto: Go + UI web). Si prefieres Go, se cambia `nudo-core` a Go con `modernc.org/sqlite` y `chi`. La arquitectura es la misma.
-- **Agentes**: la skill nueva no toca SQLite directamente; llama al CLI (`nudo add … --json`). Hay un solo camino de escritura, con validación y outbox. Como opción, `nudo mcp` expone las mismas operaciones como servidor MCP (herramientas tipadas en lugar de bash).
+  - `nudo` **without arguments** in a terminal opens the **TUI** on the current project; `nudo --all` opens it on the global view.
+  - `nudo app [--all]` opens the desktop app (deep link `nudo://project/<key>`).
+- **TUI** (`ratatui`): another `nudod` client, inside the same `nudo` binary. It shows the same views as the app (Today/Overdue/project/global) and refreshes live over SSE. Meant for people who live in the console, for example as a side panel in herdr or tmux next to the agent.
+- **Desktop and mobile apps: Flutter**, from a single codebase (see "Decisions (2026-11-02)"). They are `nudod` clients over HTTP and SSE, with their own design in the style of Superlist: dark theme, large type, round checkboxes, collapsible Overdue/Today sections. On desktop, a global shortcut (⌘⇧Space) for quick capture.
+- **Agents**: the new skill does not touch SQLite directly; it calls the CLI (`nudo add … --json`). There is a single write path, with validation and outbox. Optionally, `nudo mcp` exposes the same operations as an MCP server (typed tools instead of bash).
 
-### UI (inspirada en el pantallazo)
-- Barra lateral: **Today**, **Upcoming**, **Todas**, **Inbox** y la lista de proyectos con contador.
-- Vista principal: título grande + fecha, pestañas Open/Completed, «New task ⌘N», secciones plegables por fecha (Overdue/Today/Próximos/Sin fecha), navegación ← 📅 → por días y orden por fecha o manual.
-- Detalle de tarea: notas en Markdown, subtareas y selector de fecha con lenguaje natural («viernes»).
-- En la vista global, cada tarea lleva una etiqueta con su proyecto.
+### UI (inspired by the screenshot)
+- Sidebar: **Today**, **Upcoming**, **All**, **Inbox** and the list of projects with a counter.
+- Main view: large title + date, Open/Completed tabs, "New task ⌘N", collapsible sections by date (Overdue/Today/Upcoming/No date), ← 📅 → navigation by day, and ordering by date or manual.
+- Task detail: Markdown notes, subtasks and a date picker with natural language ("friday").
+- In the global view, each task carries a label with its project.
 
-## 6. Móvil (fase posterior)
-- **Opción 1, la más barata: PWA** servida por el propio `nudod` (la misma UI web de Tauri). Se abre por Tailscale y se añade a la pantalla de inicio. Cero App Store.
-- **Opción 2: Tauri 2 mobile** (iOS/Android) con la misma base de código. En iOS necesitas cuenta de Apple Developer para no tener que reinstalar cada 7 días.
-- En ambos casos, la app tiene que estar conectada a Tailscale en el móvil.
+## 6. Mobile (later phase)
+- **Flutter app** (iOS/Android) from the same codebase as the desktop one. On iOS you need an Apple Developer account to avoid reinstalling every 7 days.
+- The app has to be connected to Tailscale on the phone, unless `nudod` is published over HTTPS (see "Decisions (2026-10-20)").
 
-## 7. Fases
-1. `nudo-core` + `nudod` + CLI + backups (copias `VACUUM INTO` al haber cambios, verificadas con `integrity_check`, en una carpeta configurable; ver «Decisiones»). Skill de agente apuntando al CLI. *(Hecho.)*
-2. TUI (`nudo` en la terminal): vistas Today/Overdue/proyecto/global, subtareas, notas y SSE en vivo. *(Hecho.)*
-3. App Tauri de escritorio (las mismas vistas) + deep link con `nudo app`.
-4. Outbox offline y pulido: atajo global, búsqueda FTS, import/export.
-5. Móvil: primero la PWA y, si se queda corta, Tauri mobile.
+## 7. Phases
+1. `nudo-core` + `nudod` + CLI + backups (`VACUUM INTO` copies on change, verified with `integrity_check`, in a configurable folder; see "Decisions"). Agent skill pointing at the CLI. *(Done.)*
+2. TUI (`nudo` in the terminal): Today/Overdue/project/global views, subtasks, notes and live SSE. *(Done.)*
+3. Flutter desktop app (the same views) + deep link with `nudo app`.
+4. Offline outbox and polish: global shortcut, FTS search, import/export.
+5. Mobile: the Flutter app on iOS and Android.
 
-## 8. Verificación
-- Tests de `nudo-core`: resolución de proyecto (raíz del repo, subdirectorio, worktree, sin remoto, repo movido).
-- E2E: `nudo add` desde un subdirectorio de un repo → aparece bajo el repo en el CLI y en la app (vía SSE) sin recargar.
-- Offline: cortar Tailscale, `nudo add`, reconectar → la tarea se sincroniza una sola vez.
-- Backup: borrar la DB del servidor de pruebas, restaurar copiando encima una de las copias de `backup.dir` y comprobar `integrity_check` y el número de filas.
+## 8. Verification
+- `nudo-core` tests: project resolution (repo root, subdirectory, worktree, no remote, moved repo).
+- E2E: `nudo add` from a repo subdirectory → it appears under the repo in the CLI and in the app (via SSE) without reloading.
+- Offline: cut Tailscale, `nudo add`, reconnect → the task syncs exactly once.
+- Backup: delete the test server's DB, restore by copying over it one of the copies from `backup.dir`, and check `integrity_check` and the row count.
 
-## Decisiones (2026-10-19)
-- **Stack: Rust + Tauri.** La misma tecnología cubre servidor, CLI, escritorio y móvil.
-- **Servidor: Linux + Docker.** El proyecto se publicará en GitHub, así que la instalación de referencia es una imagen Docker con `docker-compose.yml`, más el binario suelto para quien no use Docker. El servidor se sigue llamando `nudod`.
-- **Backups configurables**, porque cada usuario elegirá su destino. Esto sustituye al §2:
-  1. `nudod` hace por sí mismo snapshots periódicos con `VACUUM INTO` (intervalo y retención configurables) en una carpeta local. Funciona sin configurar nada.
-  2. Destino externo opcional mediante **rclone** (kDrive por WebDAV, S3, B2, R2, SFTP…), indicado en la configuración.
-  3. **Litestream opcional**, como servicio extra del compose, desactivado por defecto, para quien quiera RPO de segundos.
-  4. Prueba de restauración periódica integrada, con aviso si falla.
-- **Backups, diseño final (2026-10-19)**, pensado primero para el usuario casual en modo local:
-  - `nudod` hace copias con `VACUUM INTO` **cuando hay cambios**: unos minutos después del último cambio y al apagarse. Cada copia se escribe aparte, se renombra al terminar y se verifica con `PRAGMA integrity_check`; la verificación de cada copia sustituye a la prueba de restauración semanal.
-  - El destino es una **carpeta** (`backup.dir`). Por defecto, `backups/` junto a la base de datos. Para sacar las copias de la máquina basta con apuntar a una carpeta que ya se sincronice (iCloud, Dropbox, kDrive…). Retención: las 10 últimas más una por día durante 30 días.
-  - **Configuración compartida:** `~/.config/nudo/config.toml` lo leen `nudo` y `nudod` (sección `[backup]`); también se puede fijar por variables de entorno (Docker) o con `nudo config set backup.dir …`. `nudo backup` hace una copia, muestra el estado y sugiere carpetas de nube si las copias solo están en el disco local.
-  - rclone y Litestream quedan como opciones avanzadas para más adelante.
-- **Mis copias**: `backup.dir` apuntando a donde ya copio a kDrive en el host.
-- **TUI antes que Tauri** (fase 2). En una terminal, `nudo` sin argumentos abre la TUI; la app de escritorio se abre con `nudo app`.
-- **Modo local, sin servidor ni Docker:** `nudod` corre en la propia máquina. Si `nudo` no encuentra el servidor y la dirección es local, lo arranca él mismo en segundo plano y espera a que responda. Se mantiene un único proceso que escribe y el SSE sigue funcionando. Opcional: `nudod service install` (launchd/systemd) para tenerlo siempre encendido. Se descarta que el CLI escriba directamente en SQLite. `nudo` y `nudod` se distribuyen juntos.
+## Decisions (2026-10-19)
+- **Stack: Rust on the server and CLI.** The apps use Flutter (see "Decisions (2026-11-02)").
+- **Server: Linux + Docker.** The project will be published on GitHub, so the reference install is a Docker image with `docker-compose.yml`, plus the standalone binary for those who do not use Docker. The server is still called `nudod`.
+- **Configurable backups**, because each user will choose their destination. This replaces §2:
+  1. `nudod` itself takes periodic snapshots with `VACUUM INTO` (configurable interval and retention) in a local folder. It works with no configuration.
+  2. Optional external destination through **rclone** (kDrive over WebDAV, S3, B2, R2, SFTP…), set in the configuration.
+  3. **Optional Litestream**, as an extra compose service, off by default, for those who want an RPO of seconds.
+  4. Built-in periodic restore test, with an alert if it fails.
+- **Backups, final design (2026-10-19)**, designed first for the casual user in local mode:
+  - `nudod` makes copies with `VACUUM INTO` **when there are changes**: a few minutes after the last change and on shutdown. Each copy is written separately, renamed when finished and verified with `PRAGMA integrity_check`; verifying each copy replaces the weekly restore test.
+  - The destination is a **folder** (`backup.dir`). By default, `backups/` next to the database. To get copies off the machine, it is enough to point at a folder that is already synced (iCloud, Dropbox, kDrive…). Retention: the last 10 plus one per day for 30 days.
+  - **Shared configuration:** `~/.config/nudo/config.toml` is read by `nudo` and `nudod` (`[backup]` section); it can also be set with environment variables (Docker) or with `nudo config set backup.dir …`. `nudo backup` makes a copy, shows the status and suggests cloud folders if the copies are only on the local disk.
+  - rclone and Litestream remain advanced options for later.
+- **My copies**: `backup.dir` pointing to where I already copy to kDrive on the host.
+- **TUI before the desktop app** (phase 2). In a terminal, `nudo` without arguments opens the TUI; the desktop app opens with `nudo app`.
+- **Local mode, without a server or Docker:** `nudod` runs on the machine itself. If `nudo` does not find the server and the address is local, it starts it in the background and waits for it to answer. A single writing process is kept and SSE keeps working. Optional: `nudod service install` (launchd/systemd) to keep it always on. Having the CLI write directly to SQLite is discarded. `nudo` and `nudod` are distributed together.
 
-## Decisiones (2026-10-20)
-- **Multiusuario dentro de una instancia** (requisito previo de las notificaciones):
-  - **Usuarios y sesiones:** tabla `users` (con `is_admin`) y un **token por dispositivo** en lugar del `NUDO_TOKEN` global: `sessions(token_hash, user_id, device_name, created_at, last_used_at, revoked_at)`. Cada dispositivo se puede revocar sin tocar los demás. Los agentes usan el token del CLI y actúan como su usuario. En modo local (loopback) hay un usuario implícito y no hace falta iniciar sesión.
-  - **Pendiente: el método de login.** Opciones: contraseña (`argon2`) con altas por invitación de un solo uso creadas por el admin, Tailscale whois (usuario del tailnet → usuario de nudo) u OIDC (Authelia, Authentik…). Todas acaban emitiendo el mismo token por dispositivo, así que el resto del diseño no depende de esta decisión.
-  - **Proyectos compartidos:** cada proyecto tiene dueño y miembros. Cada usuario tiene su Inbox y sus proyectos privados; compartir un proyecto lo convierte en una lista común que todos los miembros ven y editan (por ejemplo, un equipo en el mismo repo).
+## Decisions (2026-10-20)
+- **Multi-user within an instance** (a prerequisite for notifications):
+  - **Users and sessions:** a `users` table (with `is_admin`) and a **per-device token** instead of the global `NUDO_TOKEN`: `sessions(token_hash, user_id, device_name, created_at, last_used_at, revoked_at)`. Each device can be revoked without touching the others. Agents use the CLI's token and act as its user. In local mode (loopback) there is an implicit user and no login is needed.
+  - **Open: the login method.** Options: password (`argon2`) with single-use invitations created by the admin, Tailscale whois (tailnet user → nudo user) or OIDC (Authelia, Authentik…). All of them end up issuing the same per-device token, so the rest of the design does not depend on this decision.
+  - **Shared projects:** each project has an owner and members. Each user has their Inbox and their private projects; sharing a project turns it into a common list that all members see and edit (for example, a team on the same repo).
     ```
-    projects(..., owner_id)                      -- key único por usuario: UNIQUE(owner_id, key)
+    projects(..., owner_id)                      -- key unique per user: UNIQUE(owner_id, key)
     project_members(project_id, user_id, role)   -- role: owner | editor
     project_paths(user_id, machine, path, project_id)
     tasks(..., created_by, assignee_id NULL, completed_by NULL)
     reminders(task_id, from_user, to_user, remind_at, sent_at)
     ```
-  - **Asignar** una tarea a un miembro (`assignee_id`) y los **recordatorios** entre usuarios son los eventos que generarán notificaciones. `created_by` y `completed_by` permiten mostrar quién hizo qué.
-  - **Resolución de proyecto:** la clave se busca entre los proyectos accesibles para el usuario, y como mucho puede haber uno por clave. Si al compartir un proyecto el destinatario ya tiene otro con la misma clave, se rechaza con un error claro; no se fusionan, porque no hay un caso de uso real.
-  - Compartir **tareas sueltas** fuera de un proyecto compartido queda para más adelante (`task_shares` y una vista «Compartidas conmigo»).
-  - **Código:** las operaciones del `Store` reciben el usuario que actúa y filtran por acceso desde un único punto (`accessible_projects(user)`). El middleware de `nudod` resuelve el usuario a partir del token. **El SSE `/events` filtra los eventos por usuario**; hoy los emite a todos. «Hoy» sigue viniendo del cliente, los backups siguen copiando la base de datos entera y, ante ediciones simultáneas, gana la última escritura (`updated_at`).
-  - **Migración** (`V2`): crea un usuario admin inicial, le asigna todos los datos existentes y cambia el `UNIQUE(key)` por `UNIQUE(owner_id, key)`. Si existe `NUDO_TOKEN`, se convierte en una sesión de ese admin, así que los clientes actuales siguen funcionando.
-  - **Acceso:** Tailscale (compartiendo el nodo) como ahora, o HTTPS público detrás de un reverse proxy. Esto último pasa a ser razonable con cuentas y tokens por dispositivo, y probablemente sea lo normal para quien use las apps de las tiendas.
-  - Federación entre instancias: fuera de alcance.
-- **Notificaciones push en las apps móviles (multiusuario):** avisos cuando alguien te comparte una tarea o te manda un recordatorio.
-  - **Alcance:** el multiusuario dentro de una instancia descrito arriba. Compartir entre instancias distintas sería federación y queda fuera; si llega a hacer falta, se decidirá aparte.
-  - **Gateway de push propio**, alojado por mí, como hacen Matrix (Sygnal), Nextcloud o Bitwarden. Las credenciales de APNs (`.p8`) y FCM pertenecen a quien publica las apps y no pueden ir dentro de cada `nudod` autoalojado. El flujo:
-    1. La app se registra en APNs/FCM y manda su token al `nudod` donde tiene cuenta.
-    2. `nudod` guarda los tokens (`device_tokens`: token, usuario, plataforma, fecha) y, cuando hay un evento, hace un `POST` al gateway. Solo necesita salida a internet.
-    3. El gateway, el único sitio con las credenciales, reenvía a APNs (`a2`) o FCM HTTP v1 (`gcp_auth` + `reqwest`) y devuelve los errores para que `nudod` borre los tokens muertos (`410 Unregistered`, `UNREGISTERED`).
-  - Los envíos salen de una **outbox** procesada en segundo plano, para que un fallo de APNs/FCM no rompa la petición que los origina.
-  - **Abuso:** límites de envío por IP y por token, y **registro de instancias** (cada `nudod` obtiene un id y un secreto al instalarse) para poder poner cuotas y bloquear.
-  - **Privacidad:** **payload mínimo** desde el principio (`{instance, event_id}`). La app pide el detalle a su `nudod` (en iOS, con una *Notification Service Extension*). Más adelante, cifrado de extremo a extremo con una clave pública que la app entrega a su `nudod` (modelo RFC 8291), sin cambiar la arquitectura.
-  - En Android, **UnifiedPush** puede ser una alternativa opcional para quien no quiera pasar por el gateway ni por Google.
-  - **Coste:** APNs y FCM son gratis. El gateway cabe en un VPS pequeño (~5 €/mes). Apple Developer (99 $/año) y Google Play (25 $ una vez) se pagan igualmente por publicar las apps.
-  - Pendiente: comprobar qué soporte de push tiene Tauri 2 mobile, porque puede condicionar cómo se integra el registro en la app.
+  - **Assigning** a task to a member (`assignee_id`) and **reminders** between users are the events that will generate notifications. `created_by` and `completed_by` make it possible to show who did what.
+  - **Project resolution:** the key is looked up among the projects accessible to the user, and there can be at most one per key. If the recipient of a shared project already has another with the same key, it is rejected with a clear error; they are not merged, because there is no real use case.
+  - Sharing **individual tasks** outside a shared project is left for later (`task_shares` and a "Shared with me" view).
+  - **Code:** `Store` operations receive the acting user and filter by access from a single point (`accessible_projects(user)`). The `nudod` middleware resolves the user from the token. **The `/events` SSE filters events by user**; today it emits them to everyone. "Today" still comes from the client, backups still copy the whole database and, with simultaneous edits, the last write wins (`updated_at`).
+  - **Migration** (`V2`): creates an initial admin user, assigns all existing data to it and changes `UNIQUE(key)` to `UNIQUE(owner_id, key)`. If `NUDO_TOKEN` exists, it becomes a session of that admin, so current clients keep working.
+  - **Access:** Tailscale (sharing the node) as now, or public HTTPS behind a reverse proxy. The latter becomes reasonable with accounts and per-device tokens, and will probably be the norm for those who use the store apps.
+  - Federation between instances: out of scope.
+- **Push notifications in the mobile apps (multi-user):** alerts when someone shares a task with you or sends you a reminder.
+  - **Scope:** the multi-user setup within an instance described above. Sharing between different instances would be federation and stays out; if it ever becomes necessary, it will be decided separately.
+  - **Own push gateway**, hosted by me, as Matrix (Sygnal), Nextcloud and Bitwarden do. The APNs (`.p8`) and FCM credentials belong to whoever publishes the apps and cannot go inside each self-hosted `nudod`. The flow:
+    1. The app registers with APNs/FCM and sends its token to the `nudod` where it has an account.
+    2. `nudod` stores the tokens (`device_tokens`: token, user, platform, date) and, when there is an event, makes a `POST` to the gateway. It only needs outbound internet access.
+    3. The gateway, the only place with the credentials, forwards to APNs (`a2`) or FCM HTTP v1 (`gcp_auth` + `reqwest`) and returns the errors so that `nudod` deletes dead tokens (`410 Unregistered`, `UNREGISTERED`).
+  - Sends go out from an **outbox** processed in the background, so that an APNs/FCM failure does not break the request that originated them.
+  - **Abuse:** send limits by IP and by token, and **instance registration** (each `nudod` gets an id and a secret on install) to be able to set quotas and block.
+  - **Privacy:** **minimal payload** from the start (`{instance, event_id}`). The app fetches the details from its `nudod` (on iOS, with a *Notification Service Extension*). Later, end-to-end encryption with a public key that the app gives to its `nudod` (RFC 8291 model), without changing the architecture.
+  - On Android, **UnifiedPush** can be an optional alternative for those who do not want to go through the gateway or Google.
+  - **Cost:** APNs and FCM are free. The gateway fits on a small VPS (~€5/month). Apple Developer ($99/year) and Google Play ($25 once) have to be paid anyway to publish the apps.
+  - Open: choose how the APNs/FCM registration is integrated into the Flutter app. The iOS *Notification Service Extension* is written in Swift.
 
-## Decisiones (2026-11-01)
-- **Tipos de la API compartidos y sin crate `nudo-client`, de momento.** Los tipos de peticiones, respuestas y eventos viven en `nudo_core::api`, y `Client` tiene un método tipado por ruta, en un módulo de `nudo-cli`. No se extrae un crate porque `Client` depende del autoarranque, de la configuración y de los errores de la CLI, así que quedaría como «la CLI sin clap», y solo tendría un consumidor. La app Tauri seguramente tampoco querría un cliente bloqueante ni el SSE de la TUI, hecho con hilos y `mpsc`. Se extraerá cuando exista ese segundo consumidor y se sepa qué API necesita.
+## Decisions (2026-11-01)
+- **Shared API types and no `nudo-client` crate, for now.** Request, response and event types live in `nudo_core::api`, and `Client` has one typed method per route, in a `nudo-cli` module. No crate is extracted because `Client` depends on the auto-start, the configuration and the CLI's errors, so it would end up as "the CLI without clap", with a single consumer. The Flutter app will not be that second consumer, because it will have its own Dart client. It will be extracted if another Rust consumer appears and its required API is known.
+
+## Decisions (2026-11-02)
+- **Flutter for desktop and mobile, from a single codebase. Tauri is definitively discarded.** This replaces what was decided about Tauri on 2026-10-19.
+  - **Why:** the mobile app is the most important one, so the technology is chosen for it. Tauri uses a WebView on mobile and has no official remote push plugin, which notifications need. With Flutter, the apps share code and no third technology is needed just for the desktop. I also have a lot of experience with Flutter.
+  - **Design:** its own, in the style of Superlist, without trying to imitate system controls. Flutter draws its own widgets and Cupertino does not include Liquid Glass.
+  - **Consequences:** the apps connect to `nudod` with a Dart HTTP/SSE client. The PWA is discarded because it reused Tauri's web UI.
+  - **Open:** how the `nudo_core::api` types reach Dart. The preferred option is to generate them from Rust so they are not maintained by hand.

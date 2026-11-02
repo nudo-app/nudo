@@ -1,74 +1,74 @@
-# Propuesta: distribución e instalación
+# Proposal: distribution and installation
 
-Cómo instalar `nudo` y `nudod` en macOS, Linux y Windows sin tener que compilarlos, con una línea `curl … | sh` y su equivalente en PowerShell.
+How to install `nudo` and `nudod` on macOS, Linux and Windows without compiling them, with a `curl … | sh` one-liner and its PowerShell equivalent.
 
-## Situación actual
+## Current state
 
-- Solo se instala desde el código: rustup y `cargo install --path crates/nudo-cli` y `crates/nudod`. Los binarios quedan en `~/.cargo/bin`.
-- **macOS y Linux** funcionan: modo local con arranque automático de `nudod` y, en Linux, servidor con Docker Compose.
-- **Windows** compila, pero no funcionaría:
-  1. **Rutas:** `home()` en `crates/nudo-core/src/config.rs` solo lee `HOME`, que en Windows no suele existir (allí es `USERPROFILE`). Sin él no hay configuración, base de datos ni log. Habría que usar `%APPDATA%` y `%LOCALAPPDATA%`, por ejemplo con el crate `dirs`.
-  2. **Arranque automático:** en `crates/nudo-cli/src/autostart.rs`, la forma de separar `nudod` del terminal (`process_group`) solo existe para Unix. En Windows hace falta `DETACHED_PROCESS` o `CREATE_NO_WINDOW` para que no abra una consola ni se cierre con ella.
-  3. **Parada:** `nudod` solo escucha Ctrl+C en Windows. `nudo stop` funciona porque va por HTTP (`/shutdown`), pero la copia final se pierde si Windows lo cierra de otra manera.
+- It only installs from source: rustup and `cargo install --path crates/nudo-cli` and `crates/nudod`. The binaries end up in `~/.cargo/bin`.
+- **macOS and Linux** work: local mode with `nudod` auto-start and, on Linux, a server with Docker Compose.
+- **Windows** compiles, but it would not work:
+  1. **Paths:** `home()` in `crates/nudo-core/src/config.rs` only reads `HOME`, which does not usually exist on Windows (there it is `USERPROFILE`). Without it there is no configuration, database or log. It should use `%APPDATA%` and `%LOCALAPPDATA%`, for example with the `dirs` crate.
+  2. **Auto-start:** in `crates/nudo-cli/src/autostart.rs`, the way of detaching `nudod` from the terminal (`process_group`) only exists on Unix. Windows needs `DETACHED_PROCESS` or `CREATE_NO_WINDOW` so that it neither opens a console nor closes with it.
+  3. **Shutdown:** `nudod` only listens for Ctrl+C on Windows. `nudo stop` works because it goes over HTTP (`/shutdown`), but the final copy is lost if Windows closes it some other way.
 
-## Instaladores de una línea
+## One-line installers
 
-macOS y Linux:
+macOS and Linux:
 
 ```sh
-curl --proto '=https' --tlsv1.2 -LsSf https://github.com/<usuario>/nudo/releases/latest/download/nudo-installer.sh | sh
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/<user>/nudo/releases/latest/download/nudo-installer.sh | sh
 ```
 
-Windows (`irm` descarga el script e `iex` lo ejecuta; `-ExecutionPolicy Bypass` evita que lo bloquee la política de ejecución de scripts):
+Windows (`irm` downloads the script and `iex` runs it; `-ExecutionPolicy Bypass` keeps the script execution policy from blocking it):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -c "irm https://github.com/<usuario>/nudo/releases/latest/download/nudo-installer.ps1 | iex"
+powershell -ExecutionPolicy Bypass -c "irm https://github.com/<user>/nudo/releases/latest/download/nudo-installer.ps1 | iex"
 ```
 
-Así se instalan también uv, Bun y Deno. Para actualizar se vuelve a ejecutar la misma línea.
+uv, Bun and Deno install the same way. To update, run the same line again.
 
-### Qué hace cada script
+### What each script does
 
-1. Detecta el sistema y el procesador (`uname` en `sh`; en PowerShell, `$env:PROCESSOR_ARCHITECTURE`).
-2. Descarga de la release el archivo que toca: un `.tar.gz` en macOS y Linux, un `.zip` en Windows.
-3. Comprueba su checksum.
-4. Copia `nudo` y `nudod` a una carpeta del usuario, sin sudo ni permisos de administrador: `~/.local/bin` en macOS y Linux, y `%LOCALAPPDATA%\nudo\bin` en Windows.
-5. Añade esa carpeta al `PATH` si no está. En Windows se cambia el `PATH` del usuario, no el del sistema (`[Environment]::SetEnvironmentVariable(..., "User")`). Hace falta abrir un terminal nuevo para que se note.
+1. Detects the system and processor (`uname` in `sh`; in PowerShell, `$env:PROCESSOR_ARCHITECTURE`).
+2. Downloads the right archive from the release: a `.tar.gz` on macOS and Linux, a `.zip` on Windows.
+3. Verifies its checksum.
+4. Copies `nudo` and `nudod` to a user folder, without sudo or administrator rights: `~/.local/bin` on macOS and Linux, and `%LOCALAPPDATA%\nudo\bin` on Windows.
+5. Adds that folder to the `PATH` if it is missing. On Windows the user's `PATH` is changed, not the system's (`[Environment]::SetEnvironmentVariable(..., "User")`). A new terminal is needed for it to take effect.
 
-### Particularidades de Windows
+### Windows specifics
 
-- **Sin firma:** al descargar con `irm`, el `.exe` no recibe la marca de «descargado de Internet», así que SmartScreen suele no avisar. Defender sí puede analizarlo, y alguna vez da falsos positivos con binarios nuevos sin firmar.
-- **ARM:** compilar también `aarch64-pc-windows-msvc`, o dejar que los portátiles ARM usen la versión x86_64, que funciona emulada.
+- **No signing:** when downloaded with `irm`, the `.exe` does not get the "downloaded from the Internet" mark, so SmartScreen usually does not warn. Defender can still scan it, and occasionally gives false positives on new unsigned binaries.
+- **ARM:** also compile `aarch64-pc-windows-msvc`, or let ARM laptops use the x86_64 version, which works emulated.
 
-## Herramienta: dist
+## Tool: dist
 
-No escribir los scripts a mano, sino usar [dist](https://github.com/axodotdev/cargo-dist) (antes cargo-dist), la herramienta de facto para esto en Rust. Con `dist init`:
+Do not write the scripts by hand; use [dist](https://github.com/axodotdev/cargo-dist) (formerly cargo-dist), the de facto tool for this in Rust. With `dist init`:
 
-- Genera un workflow de CI que, al crear un tag `v0.x.y`, compila para cada sistema y procesador y publica la release.
-- Genera y sube `nudo-installer.sh` y `nudo-installer.ps1`, con checksums y la gestión del `PATH` resuelta.
-- Opcionalmente, también una fórmula de Homebrew y un `.msi`.
+- It generates a CI workflow that, when a `v0.x.y` tag is created, builds for each system and processor and publishes the release.
+- It generates and uploads `nudo-installer.sh` and `nudo-installer.ps1`, with checksums and `PATH` handling taken care of.
+- Optionally, also a Homebrew formula and an `.msi`.
 
 Targets:
 
-| Sistema | Targets |
+| System | Targets |
 |---|---|
 | macOS | `aarch64-apple-darwin`, `x86_64-apple-darwin` |
-| Linux | `aarch64-unknown-linux-musl`, `x86_64-unknown-linux-musl` (estáticos, como la imagen Docker) |
-| Windows | `x86_64-pc-windows-msvc` y, opcionalmente, `aarch64-pc-windows-msvc` |
+| Linux | `aarch64-unknown-linux-musl`, `x86_64-unknown-linux-musl` (static, like the Docker image) |
+| Windows | `x86_64-pc-windows-msvc` and, optionally, `aarch64-pc-windows-msvc` |
 
-### Dónde se compila
+### Where it builds
 
-dist genera el CI para **GitHub Actions**. Para hacer las releases en Forgejo habría que adaptar el workflow a Forgejo Actions y tener runners de macOS y Windows. Lo más sencillo es compilar y publicar las releases en GitHub y seguir desarrollando en Forgejo.
+dist generates CI for **GitHub Actions**. Making releases on Forgejo would mean adapting the workflow to Forgejo Actions and having macOS and Windows runners. The simplest route is to build and publish the releases on GitHub and keep developing on Forgejo.
 
-## Otras piezas relacionadas
+## Other related pieces
 
-- Publicar la imagen Docker en un registro (ghcr.io), para no tener que construirla con `build: .`.
-- `nudod service install` para tener `nudod` siempre encendido: launchd (macOS), systemd (Linux) y servicio de Windows.
-- Más adelante, la app Tauri: `.dmg` en macOS (sin firmar ni notarizar, Gatekeeper avisará), `.AppImage`, `.deb` o `.rpm` en Linux, y `.msi` o `.exe` (NSIS) en Windows.
+- Publish the Docker image to a registry (ghcr.io), so it does not have to be built with `build: .`.
+- `nudod service install` to keep `nudod` always on: launchd (macOS), systemd (Linux) and a Windows service.
+- Later on, the packages for the Flutter desktop app. Packaging and signing are still to be decided.
 
-## Orden propuesto
+## Proposed order
 
-Una rama con dos commits:
+One branch with two commits:
 
-1. Soporte de Windows: rutas con `%APPDATA%`/`%LOCALAPPDATA%` y arranque de `nudod` separado de la consola.
-2. `dist init`: workflow de releases e instaladores `sh` y PowerShell.
+1. Windows support: paths with `%APPDATA%`/`%LOCALAPPDATA%` and starting `nudod` detached from the console.
+2. `dist init`: release workflow and `sh` and PowerShell installers.

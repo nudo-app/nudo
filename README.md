@@ -4,7 +4,7 @@
 
 Tasks anchored to each repo or directory. Manage them from AI agents (the `nudo` CLI), a terminal UI, a Superlist-style desktop app and, later, your phone. Everything talks to your own server over Tailscale, with configurable backups.
 
-> Early development: the core, the server and the CLI work, locally or against a server; backups are automatic, Docker is supported, and there is a terminal UI. Plan (in Spanish): [docs/PLAN.md](docs/PLAN.md)
+> Early development: the core, the server and the CLI work, locally or against a server; backups are automatic, Docker is supported, and there is a terminal UI. Plan: [docs/PLAN.md](docs/PLAN.md)
 
 ## How it works
 
