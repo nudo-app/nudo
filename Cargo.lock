@@ -1553,6 +1553,7 @@ dependencies = [
  "axum",
  "chrono",
  "clap",
+ "fluent-syntax",
  "i18n-embed",
  "i18n-embed-fl",
  "nudo-core",

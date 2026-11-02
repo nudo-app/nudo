@@ -71,7 +71,7 @@ impl Ctx<'_> {
                 .current_project()
                 .map_err(|f| f.hint_if("no_project", &fl!("cli-hint-no-project-ls")))?;
             filter.project_id = Some(project.id);
-            Some(project.name)
+            Some(crate::i18n::project_name(&project).into_owned())
         };
 
         let tasks = self.client.tasks(&filter)?;
@@ -233,7 +233,7 @@ impl Ctx<'_> {
                 .current_project()
                 .map_err(|f| f.hint_if("no_project", &fl!("cli-hint-no-project-search")))?;
             filter.project_id = Some(project.id);
-            Some(project.name)
+            Some(crate::i18n::project_name(&project).into_owned())
         } else {
             None
         };

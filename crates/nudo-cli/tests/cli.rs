@@ -1028,3 +1028,156 @@ fn json_output_does_not_depend_on_the_language() {
         }
     }
 }
+
+/// Runs `nudo` with `NUDO_LANG` set; returns the output, which may be a failure.
+fn run_in(env: &Env, lang: &str, dir: &Path, args: &[&str]) -> std::process::Output {
+    env.cmd(dir, args).env("NUDO_LANG", lang).output().unwrap()
+}
+
+fn stdout_in(env: &Env, lang: &str, dir: &Path, args: &[&str]) -> String {
+    let out = run_in(env, lang, dir, args);
+    assert!(
+        out.status.success(),
+        "nudo {args:?} failed:\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8(out.stdout).unwrap()
+}
+
+#[test]
+fn nudo_lang_es_shows_spanish_text() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let plain = env.path("notes");
+
+    assert_eq!(
+        stdout_in(&env, "es", &repo, &["ls"]).trim(),
+        "foo\nSin tareas."
+    );
+    assert_eq!(
+        stdout_in(&env, "en", &repo, &["ls"]).trim(),
+        "foo\nNo tasks."
+    );
+
+    // The inbox exists once something is added to it. It is shown translated, and still
+    // named `Inbox` in English.
+    env.ok(&plain, &["add", "--inbox", "idea"]);
+    let projects = stdout_in(&env, "es", &repo, &["projects"]);
+    assert!(projects.contains("Bandeja de entrada"), "{projects}");
+    assert!(!projects.contains("Inbox"), "{projects}");
+    assert!(stdout_in(&env, "en", &repo, &["projects"]).contains("Inbox"));
+
+    // Errors and their hints too.
+    let out = run_in(&env, "es", &plain, &["add", "idea"]);
+    let err = String::from_utf8(out.stderr).unwrap();
+    assert!(err.starts_with("error: "), "{err}");
+    assert!(err.contains("\npista: ejecuta `nudo init`"), "{err}");
+    assert!(err.contains("`--inbox`"), "{err}");
+
+    // A task in the inbox is listed under the translated name.
+    let all = stdout_in(&env, "es", &repo, &["ls", "--all"]);
+    assert!(
+        all.contains("idea") && all.contains("Bandeja de entrada"),
+        "{all}"
+    );
+}
+
+#[test]
+fn the_inbox_is_found_by_its_english_or_translated_name() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    env.ok(&repo, &["add", "--inbox", "idea"]);
+    // The inbox cannot be renamed, but the lookup must find it before the server says so.
+    for (lang, name) in [
+        ("es", "Bandeja de entrada"),
+        ("es", "inbox"),
+        ("en", "Inbox"),
+    ] {
+        let out = run_in(&env, lang, &repo, &["rename", "--project", name, "Other"]);
+        let err = String::from_utf8(out.stderr).unwrap();
+        assert!(!out.status.success(), "{lang} {name}");
+        assert!(
+            !err.contains("no hay ningún proyecto") && !err.contains("no project named"),
+            "{lang} {name}: {err}"
+        );
+    }
+    // In English the translated name means nothing.
+    let args = ["rename", "--project", "Bandeja de entrada", "Other"];
+    let err = String::from_utf8(run_in(&env, "en", &repo, &args).stderr).unwrap();
+    assert!(err.contains("no project named"), "{err}");
+}
+
+#[test]
+fn json_is_identical_in_every_language() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let plain = env.path("notes");
+    env.ok(&repo, &["add", "write the cli", "--due", "today"]);
+    env.ok(&plain, &["add", "--inbox", "idea"]);
+
+    let same = |dir: &Path, args: &[&str]| {
+        let mut args = args.to_vec();
+        args.push("--json");
+        let english = run_in(&env, "en", dir, &args);
+        let spanish = run_in(&env, "es", dir, &args);
+        assert_eq!(english.status.code(), spanish.status.code(), "{args:?}");
+        assert_eq!(english.stdout, spanish.stdout, "{args:?}");
+        assert_eq!(english.stderr, spanish.stderr, "{args:?}");
+        english
+    };
+    same(&repo, &["ls"]);
+    same(&repo, &["ls", "--all"]);
+    same(&repo, &["projects"]);
+    // An error reaches stderr as the same JSON.
+    let failed = same(&plain, &["ls"]);
+    assert!(!failed.status.success());
+
+    // The inbox keeps its stored name.
+    let projects = env.json(&repo, &["projects"]);
+    let inbox = projects
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["kind"] == "inbox")
+        .unwrap();
+    assert_eq!(inbox["name"], "Inbox");
+}
+
+#[test]
+fn a_project_named_like_the_inbox_wins_over_it() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    env.ok(&repo, &["add", "--inbox", "idea"]);
+    let name = "Bandeja de entrada";
+    let rename = |new: &str| run_in(&env, "es", &repo, &["rename", "--project", name, new]);
+
+    // Without such a project the translated name selects the inbox, which the server
+    // refuses to rename: the lookup itself did not fail.
+    let out = rename("Other");
+    let err = String::from_utf8(out.stderr).unwrap();
+    assert!(!out.status.success());
+    assert!(
+        !err.contains("no hay ningún proyecto") && !err.contains("varios proyectos"),
+        "{err}"
+    );
+
+    // With a project of that name, the stored name wins and there is no ambiguity.
+    env.ok(&repo, &["rename", name]);
+    let out = rename("Renamed");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let projects = env.json(&repo, &["projects"]);
+    let names: Vec<&str> = projects
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["name"].as_str().unwrap())
+        .collect();
+    assert!(
+        names.contains(&"Renamed") && names.contains(&"Inbox"),
+        "{names:?}"
+    );
+}

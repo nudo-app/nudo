@@ -9,10 +9,12 @@
 //! tests, which never call it) the loader speaks English. `--json` is never translated:
 //! `main` does not call [`init`] when it is set, so every message stays in English.
 
+use std::borrow::Cow;
 use std::sync::LazyLock;
 
 use i18n_embed::fluent::{FluentLanguageLoader, fluent_language_loader};
 use i18n_embed::{LanguageLoader, select};
+use nudo_core::model::{Project, ProjectKind};
 use rust_embed::RustEmbed;
 use unic_langid::LanguageIdentifier;
 
@@ -38,6 +40,23 @@ macro_rules! fl {
     ($id:literal, $($args:tt)*) => {
         ::i18n_embed_fl::fl!(*$crate::i18n::LOADER, $id, $($args)*)
     };
+}
+
+/// The name to show for a project. The inbox is stored as `Inbox` whatever the language,
+/// so it is the only one translated. For display only: lookups, sorting and `--json`
+/// keep the stored name.
+pub fn project_name(project: &Project) -> Cow<'_, str> {
+    if project.kind == ProjectKind::Inbox {
+        Cow::Owned(fl!("inbox-name"))
+    } else {
+        Cow::Borrowed(&project.name)
+    }
+}
+
+/// Whether `wanted`, typed by the user, names the inbox in this language or in English.
+pub fn is_inbox_name(wanted: &str) -> bool {
+    let wanted = wanted.to_lowercase();
+    wanted == "inbox" || wanted == fl!("inbox-name").to_lowercase()
 }
 
 /// Selects the language from `NUDO_LANG`, the `lang` setting and the locale
@@ -161,6 +180,134 @@ mod tests {
         let xx: LanguageIdentifier = "xx".parse().unwrap();
         select(&loader, &Localizations, &[xx]).unwrap();
         assert_eq!(loader.current_language().to_string(), "en");
+    }
+
+    use std::collections::{BTreeMap, BTreeSet};
+
+    use fluent_syntax::ast::{
+        CallArguments, Entry, Expression, InlineExpression, Pattern, PatternElement,
+    };
+
+    fn collect_inline(expr: &InlineExpression<&str>, vars: &mut BTreeSet<String>) {
+        match expr {
+            InlineExpression::VariableReference { id } => {
+                vars.insert(id.name.to_string());
+            }
+            InlineExpression::FunctionReference { arguments, .. } => collect_args(arguments, vars),
+            InlineExpression::TermReference {
+                arguments: Some(arguments),
+                ..
+            } => collect_args(arguments, vars),
+            InlineExpression::Placeable { expression } => collect_expression(expression, vars),
+            _ => {}
+        }
+    }
+
+    fn collect_args(arguments: &CallArguments<&str>, vars: &mut BTreeSet<String>) {
+        for arg in &arguments.positional {
+            collect_inline(arg, vars);
+        }
+        for arg in &arguments.named {
+            collect_inline(&arg.value, vars);
+        }
+    }
+
+    fn collect_expression(expr: &Expression<&str>, vars: &mut BTreeSet<String>) {
+        match expr {
+            Expression::Inline(inline) => collect_inline(inline, vars),
+            Expression::Select { selector, variants } => {
+                collect_inline(selector, vars);
+                for variant in variants {
+                    collect_pattern(&variant.value, vars);
+                }
+            }
+        }
+    }
+
+    fn collect_pattern(pattern: &Pattern<&str>, vars: &mut BTreeSet<String>) {
+        for element in &pattern.elements {
+            if let PatternElement::Placeable { expression } = element {
+                collect_expression(expression, vars);
+            }
+        }
+    }
+
+    /// The messages and terms of a catalog with the `$variables` each one uses, keyed by
+    /// id (attributes as `id.attribute`, terms as `-id`).
+    fn catalog(path: &std::path::Path) -> BTreeMap<String, BTreeSet<String>> {
+        let source = std::fs::read_to_string(path).unwrap();
+        let resource = fluent_syntax::parser::parse(source.as_str())
+            .unwrap_or_else(|(_, errors)| panic!("{} does not parse: {errors:?}", path.display()));
+        let mut entries = BTreeMap::new();
+        for entry in &resource.body {
+            let (id, value, attributes) = match entry {
+                Entry::Message(m) => (m.id.name.to_string(), m.value.as_ref(), &m.attributes),
+                Entry::Term(t) => (format!("-{}", t.id.name), Some(&t.value), &t.attributes),
+                Entry::Junk { content } => panic!("{}: junk: {content}", path.display()),
+                _ => continue,
+            };
+            let mut vars = BTreeSet::new();
+            if let Some(value) = value {
+                collect_pattern(value, &mut vars);
+            }
+            for attribute in attributes {
+                collect_pattern(&attribute.value, &mut vars);
+            }
+            assert!(
+                entries.insert(id.clone(), vars).is_none(),
+                "{}: duplicate id {id}",
+                path.display()
+            );
+        }
+        entries
+    }
+
+    /// Every language folder has the ids of English and the same `$variables` in each.
+    /// Folders are found by themselves: a new language needs no change here.
+    #[test]
+    fn every_language_matches_the_english_ids_and_variables() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("i18n");
+        let english = catalog(&root.join("en/nudo.ftl"));
+        let mut checked = 0;
+        let mut problems = Vec::new();
+        for dir in std::fs::read_dir(&root).unwrap() {
+            let dir = dir.unwrap().path();
+            if !dir.is_dir() || dir.file_name().is_some_and(|n| n == "en") {
+                continue;
+            }
+            let lang = dir.file_name().unwrap().to_string_lossy().into_owned();
+            let other = catalog(&dir.join("nudo.ftl"));
+            checked += 1;
+            for (id, vars) in &english {
+                match other.get(id) {
+                    None => problems.push(format!("{lang}: missing {id}")),
+                    Some(got) if got != vars => {
+                        problems.push(format!("{lang}: {id} uses {got:?}, English uses {vars:?}"))
+                    }
+                    Some(_) => {}
+                }
+            }
+            for id in other.keys().filter(|id| !english.contains_key(*id)) {
+                problems.push(format!("{lang}: extra {id}"));
+            }
+        }
+        assert!(checked > 0, "no language besides English was found");
+        assert!(problems.is_empty(), "{}", problems.join("\n"));
+    }
+
+    #[test]
+    fn spanish_translates_with_plurals() {
+        let loader = fluent_language_loader!();
+        loader.load_fallback_language(&Localizations).unwrap();
+        loader.set_use_isolating(false);
+        let es: LanguageIdentifier = "es".parse().unwrap();
+        select(&loader, &Localizations, &[es]).unwrap();
+        loader.set_use_isolating(false);
+        assert_eq!(loader.current_language().to_string(), "es");
+        assert_eq!(loader.get("cli-no-tasks"), "Sin tareas.");
+        let days = |n: i32| loader.get_args("tui-in-days", [("count", n)].into());
+        assert_eq!(days(1), "en 1 día");
+        assert_eq!(days(3), "en 3 días");
     }
 
     #[test]

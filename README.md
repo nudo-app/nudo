@@ -146,6 +146,8 @@ You can edit the file by hand or with `nudo config` (`nudo config set <key> <val
 
 The language of `nudo`'s text is the first of these that is set: `NUDO_LANG`, `lang` in the config file, `LC_ALL`, `LC_MESSAGES`, `LANG`, then English. Locale values are normalized (`es_ES.UTF-8` is `es`, `pt_BR` is `pt-BR`, `zh_CN` is `zh-Hans`), and `C` or `POSIX` mean English. A language `nudo` has no translation for falls back to English, as does any message missing from a language. `--json` output and `--help` are always in English.
 
+Supported languages: English (`en`, the fallback) and Spanish (`es`). In Spanish the inbox is shown as "Bandeja de entrada"; its stored name stays `Inbox`, and `nudo` accepts either name.
+
 Then, from anywhere inside a repo:
 
 ```sh

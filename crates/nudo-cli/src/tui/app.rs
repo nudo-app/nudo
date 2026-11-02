@@ -1,6 +1,7 @@
 //! TUI state and key handling. No terminal or network here: keys turn into state
 //! changes and [`Command`]s, which `tui::run` carries out against the server.
 
+use std::borrow::Cow;
 use std::cell::Cell;
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
@@ -415,7 +416,7 @@ impl Picker {
         let mut ranked: Vec<(usize, Uuid)> = self
             .targets
             .iter()
-            .filter_map(|id| Some((rank(app.project_name(*id), &self.query)?, *id)))
+            .filter_map(|id| Some((rank(&app.project_name(*id), &self.query)?, *id)))
             .collect();
         ranked.sort_by_key(|(score, _)| *score);
         ranked.into_iter().map(|(_, id)| id).collect()
@@ -759,12 +760,20 @@ impl App {
         if counted {
             let mut parts = Vec::new();
             for &(project, created, changed) in &self.elsewhere.counts {
-                let name = self.project_name(project);
+                let name = self.project_name(project).into_owned();
                 if created > 0 {
-                    parts.push(fl!("tui-elsewhere-created", count = created, name = name));
+                    parts.push(fl!(
+                        "tui-elsewhere-created",
+                        count = created,
+                        name = name.as_str()
+                    ));
                 }
                 if changed > 0 {
-                    parts.push(fl!("tui-elsewhere-changed", count = changed, name = name));
+                    parts.push(fl!(
+                        "tui-elsewhere-changed",
+                        count = changed,
+                        name = name.as_str()
+                    ));
                 }
             }
             self.set_status(parts.join(", "), false);
@@ -1025,11 +1034,14 @@ impl App {
         }
     }
 
-    pub fn project_name(&self, id: Uuid) -> &str {
+    /// The name to show for a project (the inbox is translated).
+    pub fn project_name(&self, id: Uuid) -> Cow<'_, str> {
         self.projects
             .iter()
             .find(|p| p.project.id == id)
-            .map_or("?", |p| p.project.name.as_str())
+            .map_or(Cow::Borrowed("?"), |p| {
+                crate::i18n::project_name(&p.project)
+            })
     }
 
     pub fn project_kind(&self, id: Uuid) -> Option<ProjectKind> {
@@ -1088,7 +1100,7 @@ impl App {
             View::Today => fl!("tui-view-today"),
             View::Upcoming => fl!("tui-view-upcoming"),
             View::All => fl!("tui-view-all"),
-            View::Project(id) => self.project_name(id).to_string(),
+            View::Project(id) => self.project_name(id).into_owned(),
         }
     }
 
@@ -1390,7 +1402,7 @@ impl App {
     fn rename_project_key(&mut self) {
         match self.deletable_project() {
             Some(id) => {
-                let name = self.project_name(id).to_string();
+                let name = self.project_name(id).into_owned();
                 self.mode = Mode::Input(Input::new(InputKind::ProjectName(id), &name));
             }
             None if matches!(self.view, View::Project(_)) => {

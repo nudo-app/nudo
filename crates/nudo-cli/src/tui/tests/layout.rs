@@ -88,7 +88,7 @@ fn the_logo_shows_as_soon_as_it_fits_with_the_views() {
 }
 
 /// The sidebar's columns of a rendered screen, without the header's title.
-fn sidebar_of(screen: &str) -> String {
+pub(super) fn sidebar_of(screen: &str) -> String {
     let lines = screen.lines().skip(1);
     let lines = lines.map(|l| {
         l.chars()

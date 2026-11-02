@@ -235,5 +235,6 @@ mod ordering;
 mod postponing;
 mod reordering;
 mod server;
+mod spanish;
 mod tick;
 mod undo;

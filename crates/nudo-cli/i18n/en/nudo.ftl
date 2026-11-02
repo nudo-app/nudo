@@ -2,6 +2,11 @@
 # from another language shows in English. Ids are prefixed by area (`cli-`, `tui-`).
 # Messages are grouped by area under `##` headings; add new ones to their area.
 
+## Shared
+
+# Display name of the inbox project. Its stored name stays `Inbox`.
+inbox-name = Inbox
+
 ## CLI: task output
 
 cli-no-tasks = No tasks.
@@ -165,7 +170,7 @@ tui-view-upcoming = Upcoming
 tui-view-all = All
 # Name of the inbox project, only used in the help popup (the sidebar shows the
 # project's own name).
-tui-view-inbox = Inbox
+tui-view-inbox = { inbox-name }
 
 # Section header in the task list: tasks due before today.
 tui-section-overdue = Overdue

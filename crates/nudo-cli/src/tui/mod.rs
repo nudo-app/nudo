@@ -531,7 +531,7 @@ fn ask_delete_project(client: &Client, app: &mut App, id: Uuid) -> Result<Option
     }
     app.mode = Mode::ConfirmDeleteProject {
         id,
-        name: app.project_name(id).to_string(),
+        name: app.project_name(id).into_owned(),
         open,
         completed,
     };

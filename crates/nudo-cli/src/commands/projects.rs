@@ -201,11 +201,18 @@ impl Ctx<'_> {
         let projects = self.client.projects(None)?;
         let id = Uuid::parse_str(wanted).ok();
         let name = wanted.to_lowercase();
-        let mut found: Vec<Project> = projects
-            .into_iter()
-            .map(|p| p.project)
-            .filter(|p| id == Some(p.id) || p.name.to_lowercase() == name)
-            .collect();
+        let projects: Vec<Project> = projects.into_iter().map(|p| p.project).collect();
+        let by_name = |p: &&Project| id == Some(p.id) || p.name.to_lowercase() == name;
+        let mut found: Vec<Project> = projects.iter().filter(by_name).cloned().collect();
+        // The stored name wins: the inbox answers to its translated or English name
+        // only when nothing else has been given that name.
+        if found.is_empty() && crate::i18n::is_inbox_name(wanted) {
+            found = projects
+                .iter()
+                .filter(|p| p.kind == ProjectKind::Inbox)
+                .cloned()
+                .collect();
+        }
         match found.len() {
             0 => Err(
                 Failure::new("not_found", fl!("cli-project-not-found", name = wanted))
@@ -278,7 +285,7 @@ impl Ctx<'_> {
             }
             let width = projects
                 .iter()
-                .map(|p| p.project.name.chars().count())
+                .map(|p| crate::i18n::project_name(&p.project).chars().count())
                 .max()
                 .unwrap_or(0);
             rows.iter()
@@ -286,7 +293,7 @@ impl Ctx<'_> {
                     let p = row.summary;
                     let line = format!(
                         "{:<width$}  {:>3}  {}",
-                        p.project.name,
+                        crate::i18n::project_name(&p.project),
                         p.open_tasks,
                         self.style.dim(&p.project.key)
                     );

@@ -32,11 +32,11 @@ pub const SIDEBAR_MIN_WIDTH: u16 = 60;
 pub const SIDEBAR_WIDTH: u16 = 28;
 const DETAIL_SIDE_MIN_WIDTH: u16 = 80;
 /// Columns left for typing below which an input prompt is shortened.
-const INPUT_MIN_WIDTH: usize = 20;
+pub(super) const INPUT_MIN_WIDTH: usize = 20;
 /// Tallest the footer gets, however long its text; it also stays within a third of
 /// the screen, so that the list keeps most of it.
 const FOOTER_MAX_ROWS: usize = 5;
-const POPUP_WIDTH: u16 = 50;
+pub(super) const POPUP_WIDTH: u16 = 50;
 
 /// Sidebar logo, drawn only when the sidebar is tall enough to keep every view.
 #[rustfmt::skip]
@@ -1038,7 +1038,7 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, framed: bool) {
 }
 
 /// Width of a field's label column in the task detail.
-const LABEL_WIDTH: usize = 9;
+pub(super) const LABEL_WIDTH: usize = 9;
 
 /// A field of the task detail: its label, then the value beside it. A value too long for
 /// the line wraps under itself, keeping its parts (a date, how far it is) whole where it
@@ -1427,7 +1427,7 @@ fn draw_picker(frame: &mut Frame, app: &App, picker: &Picker, area: Rect) {
             .enumerate()
             .map(|(i, id)| {
                 let mark = project_mark(app, *id);
-                let name = truncate(app.project_name(*id), room.saturating_sub(mark.width()));
+                let name = truncate(&app.project_name(*id), room.saturating_sub(mark.width()));
                 ListItem::new(if i == selected {
                     let style = Style::new().fg(app.theme.selected_fg());
                     let row = Line::styled(format!(" {mark}{name}"), style);

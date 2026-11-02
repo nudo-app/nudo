@@ -93,7 +93,12 @@ impl Ctx<'_> {
             .client
             .projects(None)?
             .into_iter()
-            .map(|p| (p.project.id, p.project.name))
+            .map(|p| {
+                (
+                    p.project.id,
+                    crate::i18n::project_name(&p.project).into_owned(),
+                )
+            })
             .collect())
     }
 
