@@ -21,7 +21,10 @@ pub(crate) fn run(
             if json {
                 println!("{}", json!({ "path": path, "content": content }));
             } else if content.trim().is_empty() {
-                println!("{} is empty or missing. Keys:", path.display());
+                println!(
+                    "{}",
+                    fl!("cli-config-empty", path = path.display().to_string())
+                );
                 println!("{}", settings::key_list());
             } else {
                 println!("# {}\n{}", path.display(), content.trim_end());
@@ -39,14 +42,16 @@ pub(crate) fn run(
                 match (value, source) {
                     // Only backup.dir: its default is computed by nudod.
                     (None, Source::Default) if settings::is_server_key(&key) => {
-                        println!("(not set; nudod uses backups/ next to its database)")
+                        println!("{}", fl!("cli-config-not-set-backup-dir"))
                     }
-                    (None, _) => println!("(not set)"),
+                    (None, _) => println!("{}", fl!("cli-config-not-set")),
                     (Some(value), Source::Env) => {
                         let env = nudo_core::config::key(&key).map_or("environment", |k| k.env);
-                        println!("{value} (from {env})")
+                        println!("{}", fl!("cli-config-from-env", value = value, env = env))
                     }
-                    (Some(value), Source::Default) => println!("{value} (default)"),
+                    (Some(value), Source::Default) => {
+                        println!("{}", fl!("cli-config-default", value = value))
+                    }
                     (Some(value), Source::File) => println!("{value}"),
                 }
             }
@@ -69,19 +74,20 @@ pub(crate) fn run(
             let was_running = autostart::stop_server(config, client)?;
             if was_running {
                 autostart::ensure_server(config, client)?;
-                note = Some("Restarted the local nudod to apply it.".to_string());
+                note = Some(fl!("cli-config-restarted"));
             }
         } else {
-            note = Some(format!(
-                "Note: {changed_key} is read by nudod, which runs at {}; set it there.",
-                config.server()
+            note = Some(fl!(
+                "cli-config-note-remote",
+                key = changed_key.as_str(),
+                server = config.server()
             ));
         }
     }
     if json {
         println!("{}", json!({ "key": changed_key, "note": note }));
     } else {
-        println!("Saved {changed_key}.");
+        println!("{}", fl!("cli-config-saved", key = changed_key.as_str()));
         if let Some(note) = note {
             println!("{note}");
         }

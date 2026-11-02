@@ -42,9 +42,9 @@ impl Ctx<'_> {
         let request = self.identity_request()?;
         let identity = &request.identity;
         if !new && let Some(hint) = self.moved_hint(identity) {
-            let message = format!(
-                "'{}' looks like a project that moved",
-                identity.root.display()
+            let message = fl!(
+                "cli-project-moved",
+                path = identity.root.display().to_string()
             );
             return Err(Failure::new("project_moved", message).with_hint(hint));
         }
@@ -60,10 +60,8 @@ impl Ctx<'_> {
                         .map(|p| p.project.name)
                 });
                 if let Some(name) = holder {
-                    failure = failure.with_hint(format!(
-                        "to use that project here, run `nudo link {}`",
-                        shell_word(&name)
-                    ));
+                    failure =
+                        failure.with_hint(fl!("cli-hint-link-holder", name = shell_word(&name)));
                 }
                 return Err(failure);
             }
@@ -71,15 +69,15 @@ impl Ctx<'_> {
         };
         self.emit(&outcome, || {
             let mut out = vec![if identity.kind == ProjectKind::Git {
-                format!(
-                    "{} is a git repo: it is a project already.",
-                    self.style.bold(&outcome.project.name)
+                fl!(
+                    "cli-project-git",
+                    name = self.style.bold(&outcome.project.name)
                 )
             } else {
-                format!(
-                    "Project {} at {}",
-                    self.style.bold(&outcome.project.name),
-                    identity.root.display()
+                fl!(
+                    "cli-project-at",
+                    name = self.style.bold(&outcome.project.name),
+                    path = identity.root.display().to_string()
                 )
             }];
             if let Some(parent) = &outcome.parent {
@@ -87,10 +85,9 @@ impl Ctx<'_> {
             }
             if !outcome.nested_paths.is_empty() {
                 out.push(if identity.kind == ProjectKind::Git {
-                    "The repo took over these projects; their tasks only show in global views:"
-                        .into()
+                    fl!("cli-project-took-over")
                 } else {
-                    "These projects inside it keep their own tasks:".to_string()
+                    fl!("cli-project-keeps-nested")
                 });
                 out.extend(outcome.nested_paths.iter().map(|p| format!("  {p}")));
             }
@@ -104,9 +101,9 @@ impl Ctx<'_> {
     pub(crate) fn link(&self, wanted: &str, from: Option<PathBuf>) -> Result<()> {
         let identity = self.identity_request()?.identity;
         if !keyed_by_path(&identity) {
-            let message = format!(
-                "'{}' has a remote: it finds its project on its own",
-                identity.root.display()
+            let message = fl!(
+                "cli-project-has-remote",
+                path = identity.root.display().to_string()
             );
             return Err(Failure::new("invalid", message));
         }
@@ -130,10 +127,10 @@ impl Ctx<'_> {
             let linked = self.find_project(&project.id.to_string())?;
             let parent = self.enclosing_project(&identity.root, linked.id);
             self.emit(&linked, || {
-                let mut out = vec![format!(
-                    "Project {} is now also at {}",
-                    self.style.bold(&linked.name),
-                    identity.root.display()
+                let mut out = vec![fl!(
+                    "cli-project-now-also-at",
+                    name = self.style.bold(&linked.name),
+                    path = identity.root.display().to_string()
                 )];
                 out.extend(parent.iter().map(|name| self.inside_notice(name)));
                 out.join("\n")
@@ -152,10 +149,10 @@ impl Ctx<'_> {
         )?;
         let parent = self.enclosing_project(&identity.root, moved.id);
         self.emit(&moved, || {
-            let mut out = vec![format!(
-                "Project {} is now at {}",
-                self.style.bold(&moved.name),
-                identity.root.display()
+            let mut out = vec![fl!(
+                "cli-project-now-at",
+                name = self.style.bold(&moved.name),
+                path = identity.root.display().to_string()
             )];
             out.extend(parent.iter().map(|name| self.inside_notice(name)));
             out.join("\n")
@@ -176,20 +173,17 @@ impl Ctx<'_> {
             },
         )?;
         self.emit(&renamed, || {
-            format!(
-                "Renamed {} to {}",
-                project.name,
-                self.style.bold(&renamed.name)
+            fl!(
+                "cli-project-renamed",
+                old = project.name.as_str(),
+                new = self.style.bold(&renamed.name)
             )
         });
         Ok(())
     }
 
     fn inside_notice(&self, parent: &str) -> String {
-        format!(
-            "It is inside project {}, whose tasks stay there.",
-            self.style.bold(parent)
-        )
+        fl!("cli-project-inside", parent = self.style.bold(parent))
     }
 
     /// Name of the nearest other project around `root`. Only a notice, so a server that
@@ -214,8 +208,8 @@ impl Ctx<'_> {
             .collect();
         match found.len() {
             0 => Err(
-                Failure::new("not_found", format!("no project named '{wanted}'"))
-                    .with_hint("see `nudo projects`"),
+                Failure::new("not_found", fl!("cli-project-not-found", name = wanted))
+                    .with_hint(fl!("cli-hint-see-projects")),
             ),
             1 => Ok(found.remove(0)),
             _ => {
@@ -223,11 +217,10 @@ impl Ctx<'_> {
                     .iter()
                     .map(|p| format!("{}  {}", p.id, p.key))
                     .collect();
-                Err(Failure::new(
-                    "ambiguous",
-                    format!("several projects are named '{wanted}'"),
+                Err(
+                    Failure::new("ambiguous", fl!("cli-project-ambiguous", name = wanted))
+                        .with_hint(fl!("cli-hint-use-id", ids = matches.join("\n  "))),
                 )
-                .with_hint(format!("use its id:\n  {}", matches.join("\n  "))))
             }
         }
     }
@@ -258,12 +251,10 @@ impl Ctx<'_> {
             .collect();
         commands.sort();
         commands.dedup();
-        (!commands.is_empty()).then(|| {
-            format!(
-                "if the project moved here, run {}; if it is new, run `nudo init --new`",
-                commands.join(" or ")
-            )
-        })
+        let mut commands = commands.into_iter();
+        let first = commands.next()?;
+        let any = commands.fold(first, |all, next| fl!("cli-or", left = all, right = next));
+        Some(fl!("cli-hint-moved", commands = any))
     }
 
     pub(crate) fn projects(&self) -> Result<()> {
@@ -283,7 +274,7 @@ impl Ctx<'_> {
             .collect();
         self.emit(&rows, || {
             if projects.is_empty() {
-                return self.style.dim("No projects.");
+                return self.style.dim(&fl!("cli-no-projects"));
             }
             let width = projects
                 .iter()
@@ -300,7 +291,7 @@ impl Ctx<'_> {
                         self.style.dim(&p.project.key)
                     );
                     if row.missing_path {
-                        format!("{line}  (path missing, see `nudo link`)")
+                        format!("{line}  {}", fl!("cli-project-path-missing"))
                     } else {
                         line
                     }
@@ -342,27 +333,28 @@ fn pick_old_path(project: &Project, own: &[String], from: Option<PathBuf>) -> Re
         return if gone.iter().any(|p| **p == from) {
             Ok(from.into_owned())
         } else if own.iter().any(|p| *p == from) {
-            Err(invalid(format!("'{from}' still exists")))
+            Err(invalid(fl!("cli-path-still-exists", path = from.as_ref())))
         } else {
-            Err(invalid(format!(
-                "'{from}' is not a path of project '{}'",
-                project.name
+            Err(invalid(fl!(
+                "cli-path-not-of-project",
+                path = from.as_ref(),
+                name = project.name.as_str()
             )))
         };
     }
     match gone.as_slice() {
-        [] => Err(invalid(format!(
-            "project '{}' has no missing path on this machine",
-            project.name
+        [] => Err(invalid(fl!(
+            "cli-project-no-missing-path",
+            name = project.name.as_str()
         ))),
         [only] => Ok(only.to_string()),
         several => {
             let paths: Vec<&str> = several.iter().map(|p| p.as_str()).collect();
-            Err(invalid(format!(
-                "project '{}' has several missing paths",
-                project.name
+            Err(invalid(fl!(
+                "cli-project-several-missing-paths",
+                name = project.name.as_str()
             ))
-            .with_hint(format!("choose one with --from:\n  {}", paths.join("\n  "))))
+            .with_hint(fl!("cli-hint-choose-from", paths = paths.join("\n  "))))
         }
     }
 }

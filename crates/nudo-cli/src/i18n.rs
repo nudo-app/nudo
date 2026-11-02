@@ -6,7 +6,8 @@
 //! a message, add it to `i18n/en/nudo.ftl` and call `fl!`.
 //!
 //! The language is resolved once at startup by [`init`]; until then (and in unit
-//! tests, which never call it) the loader speaks English. `--json` is never translated.
+//! tests, which never call it) the loader speaks English. `--json` is never translated:
+//! `main` does not call [`init`] when it is set, so every message stays in English.
 
 use std::sync::LazyLock;
 
@@ -52,6 +53,8 @@ pub fn init(config_lang: Option<&str>) {
     );
     // Selecting a language with no catalog keeps the fallback.
     let _ = select(&*LOADER, &Localizations, &[lang]);
+    // Selecting a language builds its bundles again, with isolation marks back on.
+    LOADER.set_use_isolating(false);
 }
 
 fn english() -> LanguageIdentifier {

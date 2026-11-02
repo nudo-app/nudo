@@ -269,11 +269,16 @@ impl Client {
     ) -> Result<T> {
         let mut response = response.map_err(|e| {
             if is_unreachable(&e) {
-                Error::Unreachable(format!("cannot reach nudod at {}: {e}", self.server))
+                Error::Unreachable(fl!(
+                    "cli-err-unreachable",
+                    server = self.server.as_str(),
+                    reason = e.to_string()
+                ))
             } else {
-                Error::Transport(format!(
-                    "no valid answer from nudod at {}: {e}",
-                    self.server
+                Error::Transport(fl!(
+                    "cli-err-no-valid-answer",
+                    server = self.server.as_str(),
+                    reason = e.to_string()
                 ))
             }
         })?;
@@ -281,12 +286,11 @@ impl Client {
         let text = response
             .body_mut()
             .read_to_string()
-            .map_err(|e| Error::Transport(format!("bad response from nudod: {e}")))?;
+            .map_err(|e| bad_response(&e))?;
         let value: Value = if text.is_empty() {
             Value::Null
         } else {
-            serde_json::from_str(&text)
-                .map_err(|e| Error::Transport(format!("bad response from nudod: {e}")))?
+            serde_json::from_str(&text).map_err(|e| bad_response(&e))?
         };
 
         if !status.is_success() {
@@ -298,13 +302,18 @@ impl Client {
                 },
                 Err(_) => Error::Api {
                     code: status.as_u16().to_string(),
-                    message: format!("nudod answered {status}"),
+                    message: fl!("cli-err-answered", status = status.to_string()),
                 },
             });
         }
-        serde_json::from_value(value)
-            .map_err(|e| Error::Transport(format!("unexpected response from nudod: {e}")))
+        serde_json::from_value(value).map_err(|e| {
+            Error::Transport(fl!("cli-err-unexpected-response", reason = e.to_string()))
+        })
     }
+}
+
+fn bad_response(reason: &dyn std::fmt::Display) -> Error {
+    Error::Transport(fl!("cli-err-bad-response", reason = reason.to_string()))
 }
 
 /// Everything but the characters of an ID, so user input stays within its path segment.

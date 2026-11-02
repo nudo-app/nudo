@@ -26,9 +26,10 @@ pub fn ensure_server(config: &Config, client: &Client) -> Result<()> {
         // Nothing is listening: start a server.
         Err(Error::Unreachable(_)) => starter.start(client),
         // Something listens but does not answer like nudod; starting one could not bind.
-        Err(err @ Error::Transport(_)) => Err(Error::Transport(format!(
-            "{err}; another program may be using {}",
-            config.server()
+        Err(err @ Error::Transport(_)) => Err(Error::Transport(fl!(
+            "cli-err-foreign-server",
+            error = err.to_string(),
+            server = config.server()
         ))),
         // Anything that answers HTTP is a server; let the real request report problems.
         _ => Ok(()),
@@ -58,18 +59,27 @@ impl Starter {
     /// Starts nudod and waits until `client` gets an answer, possibly from a server
     /// another nudo started at the same time.
     pub fn start(&self, client: &Client) -> Result<()> {
-        let log_path = log_path().ok_or_else(|| {
-            Error::Transport("cannot find a directory for the nudod log; set HOME".into())
-        })?;
+        let log_path = log_path().ok_or_else(|| Error::Transport(fl!("cli-err-no-log-dir")))?;
         if let Some(dir) = log_path.parent() {
-            std::fs::create_dir_all(dir)
-                .map_err(|e| Error::Transport(format!("cannot create {}: {e}", dir.display())))?;
+            std::fs::create_dir_all(dir).map_err(|e| {
+                Error::Transport(fl!(
+                    "cli-err-create",
+                    path = dir.display().to_string(),
+                    reason = e.to_string()
+                ))
+            })?;
         }
         let log = OpenOptions::new()
             .create(true)
             .append(true)
             .open(&log_path)
-            .map_err(|e| Error::Transport(format!("cannot open {}: {e}", log_path.display())))?;
+            .map_err(|e| {
+                Error::Transport(fl!(
+                    "cli-err-open",
+                    path = log_path.display().to_string(),
+                    reason = e.to_string()
+                ))
+            })?;
         let log_err = log
             .try_clone()
             .map_err(|e| Error::Transport(e.to_string()))?;
@@ -90,13 +100,17 @@ impl Starter {
 
         let mut child = command.spawn().map_err(|e| {
             Error::Transport(if e.kind() == std::io::ErrorKind::NotFound {
-                format!(
-                    "nudod is not running at {} and could not be started: `{}` not found next to nudo or on PATH",
-                    self.server,
-                    nudod.display()
+                fl!(
+                    "cli-err-start-not-found",
+                    server = self.server.as_str(),
+                    path = nudod.display().to_string()
                 )
             } else {
-                format!("cannot start {}: {e}", nudod.display())
+                fl!(
+                    "cli-err-start",
+                    path = nudod.display().to_string(),
+                    reason = e.to_string()
+                )
             })
         })?;
 
@@ -111,10 +125,10 @@ impl Starter {
                 if client.health().is_ok() {
                     return Ok(());
                 }
-                return Err(Error::Transport(format!(
-                    "started nudod but it is not answering at {}; see {}",
-                    self.server,
-                    log_path.display()
+                return Err(Error::Transport(fl!(
+                    "cli-err-not-answering",
+                    server = self.server.as_str(),
+                    log = log_path.display().to_string()
                 )));
             }
             std::thread::sleep(POLL_INTERVAL);
@@ -125,17 +139,18 @@ impl Starter {
 /// Stops the local server. Returns `false` if it was not running.
 pub fn stop_server(config: &Config, client: &Client) -> Result<bool> {
     if local_listen_addr(config.server()).is_none() {
-        return Err(Error::Stop(format!(
-            "nudod at {} is not on this machine; stop it where it runs",
-            config.server()
+        return Err(Error::Stop(fl!(
+            "cli-err-stop-remote",
+            server = config.server()
         )));
     }
     match client.shutdown() {
         Ok(()) => {}
         Err(Error::Unreachable(_)) => return Ok(false),
         Err(Error::Api { code, message }) if code == "forbidden" => {
-            return Err(Error::Stop(format!(
-                "{message}; if it runs in a container, stop it with `docker compose stop`"
+            return Err(Error::Stop(fl!(
+                "cli-err-stop-container",
+                message = message
             )));
         }
         Err(err) => return Err(err),
@@ -143,9 +158,9 @@ pub fn stop_server(config: &Config, client: &Client) -> Result<bool> {
     let deadline = Instant::now() + STARTUP_TIMEOUT;
     while client.health().is_ok() {
         if Instant::now() >= deadline {
-            return Err(Error::Stop(format!(
-                "nudod at {} did not stop in time",
-                config.server()
+            return Err(Error::Stop(fl!(
+                "cli-err-stop-timeout",
+                server = config.server()
             )));
         }
         std::thread::sleep(POLL_INTERVAL);

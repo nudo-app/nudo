@@ -1000,3 +1000,31 @@ fn config_lang_is_set_from_the_file_or_the_environment() {
     assert_eq!(get(None), "es");
     assert_eq!(get(Some("pt-BR")), "pt-BR (from NUDO_LANG)");
 }
+
+/// `--json` is for scripts: stdout and stderr are the same bytes in every language.
+#[test]
+fn json_output_does_not_depend_on_the_language() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let plain = env.path("notes");
+    env.ok(&repo, &["add", "write", "--due", "today"]);
+
+    let with_lang = |dir: &Path, lang: &str, args: &[&str]| {
+        let mut cmd = env.cmd(dir, args);
+        let out = cmd.env("NUDO_LANG", lang).output().unwrap();
+        (out.status.code(), out.stdout, out.stderr)
+    };
+    let cases: [(&Path, &[&str]); 4] = [
+        (&repo, &["ls", "--json"]),
+        (&repo, &["show", "nonexistent", "--json"]),
+        (&plain, &["ls", "--json"]),
+        (&repo, &["config", "get", "nonsense", "--json"]),
+    ];
+    for (dir, args) in cases {
+        // "xx" is no bundled language; the check keeps holding as languages are added.
+        let english = with_lang(dir, "en", args);
+        for lang in ["xx", "es", "ja"] {
+            assert_eq!(with_lang(dir, lang, args), english, "{args:?} in {lang}");
+        }
+    }
+}

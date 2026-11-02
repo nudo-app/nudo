@@ -36,9 +36,12 @@ fn main() -> ExitCode {
             if json {
                 eprintln!("{}", failure.to_json());
             } else {
-                eprintln!("error: {}", failure.message);
+                eprintln!(
+                    "{}",
+                    fl!("cli-error-line", message = failure.message.as_str())
+                );
                 if let Some(hint) = failure.hint {
-                    eprintln!("hint: {hint}");
+                    eprintln!("{}", fl!("cli-hint-line", hint = hint));
                 }
             }
             ExitCode::FAILURE
@@ -48,16 +51,16 @@ fn main() -> ExitCode {
 
 fn run(cli: Cli) -> Result<()> {
     let config = Config::load()?;
-    i18n::init(config.lang());
+    // `--json` is for scripts: it never depends on the language.
+    if !cli.json {
+        i18n::init(config.lang());
+    }
     let dir = match cli.dir {
         Some(dir) => dir,
         None => std::env::current_dir().map_err(|e| Error::Io(e.to_string()))?,
     };
     if cli.all && !matches!(cli.command, None | Some(Command::Tui { .. })) {
-        return Err(Error::Usage(
-            "--all goes alone or with `tui`; for a listing use `nudo ls --all`".into(),
-        )
-        .into());
+        return Err(Error::Usage(fl!("cli-usage-all-alone")).into());
     }
     let client = Client::new(&config);
     // Only commands that talk to the server start it, when their first request finds it

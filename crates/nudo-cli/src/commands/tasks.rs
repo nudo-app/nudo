@@ -9,13 +9,6 @@ use crate::error::{self, Error};
 use crate::failure::{Failure, Result};
 use crate::output;
 
-const NO_PROJECT_ADD_HINT: &str =
-    "run `nudo init` to make this directory a project, or use `--inbox`";
-const NO_PROJECT_LS_HINT: &str =
-    "run `nudo init` to make this directory a project, or use `nudo ls --all`";
-const NO_PROJECT_SEARCH_HINT: &str =
-    "run `nudo init` to make this directory a project, or search without `--here`";
-
 impl Ctx<'_> {
     pub(crate) fn add(
         &self,
@@ -34,7 +27,7 @@ impl Ctx<'_> {
         } else {
             let project = self
                 .current_project()
-                .map_err(|f| f.hint_if("no_project", NO_PROJECT_ADD_HINT))?;
+                .map_err(|f| f.hint_if("no_project", &fl!("cli-hint-no-project-add")))?;
             (project.id, None)
         };
 
@@ -76,7 +69,7 @@ impl Ctx<'_> {
         } else {
             let project = self
                 .current_project()
-                .map_err(|f| f.hint_if("no_project", NO_PROJECT_LS_HINT))?;
+                .map_err(|f| f.hint_if("no_project", &fl!("cli-hint-no-project-ls")))?;
             filter.project_id = Some(project.id);
             Some(project.name)
         };
@@ -168,10 +161,7 @@ impl Ctx<'_> {
             due.map(|d| self.parse_due(&d).map(Some)).transpose()?
         };
         if title.is_none() && notes.is_none() && due_date.is_none() {
-            return Err(Error::Invalid(
-                "nothing to change: use --title, --due, --no-due or --notes".into(),
-            )
-            .into());
+            return Err(Error::Invalid(fl!("cli-nothing-to-change")).into());
         }
         let patch = TaskPatch {
             title,
@@ -200,9 +190,12 @@ impl Ctx<'_> {
             }
             if !self.json {
                 println!(
-                    "Deleted {} {}",
-                    self.style.dim(&task.short_id()),
-                    task.title
+                    "{}",
+                    fl!(
+                        "cli-deleted",
+                        id = self.style.dim(&task.short_id()),
+                        title = task.title.as_str()
+                    )
                 );
             }
             deleted.push(task);
@@ -238,7 +231,7 @@ impl Ctx<'_> {
         let header = if here {
             let project = self
                 .current_project()
-                .map_err(|f| f.hint_if("no_project", NO_PROJECT_SEARCH_HINT))?;
+                .map_err(|f| f.hint_if("no_project", &fl!("cli-hint-no-project-search")))?;
             filter.project_id = Some(project.id);
             Some(project.name)
         } else {

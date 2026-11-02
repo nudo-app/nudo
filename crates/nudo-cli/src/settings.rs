@@ -9,8 +9,7 @@ use toml_edit::{DocumentMut, Item, Table, value};
 use crate::error::{Error, Result};
 
 pub fn path() -> Result<PathBuf> {
-    config::path()
-        .ok_or_else(|| config_err("cannot find the config file location; set HOME or NUDO_CONFIG"))
+    config::path().ok_or_else(|| config_err(fl!("cli-config-no-location")))
 }
 
 fn config_err(message: impl Into<String>) -> Error {
@@ -28,26 +27,43 @@ pub fn key_list() -> String {
 fn kind(key: &str) -> Result<Kind> {
     config::key(key)
         .map(|k| k.kind)
-        .ok_or_else(|| config_err(format!("unknown key '{key}'. Known keys:\n{}", key_list())))
+        .ok_or_else(|| config_err(fl!("cli-config-unknown-key", key = key, keys = key_list())))
 }
 
 fn read(path: &Path) -> Result<DocumentMut> {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(e) => return Err(config_err(format!("cannot read {}: {e}", path.display()))),
+        Err(e) => {
+            return Err(config_err(fl!(
+                "cli-config-cannot-read",
+                path = path.display().to_string(),
+                reason = e.to_string()
+            )));
+        }
     };
-    text.parse()
-        .map_err(|e| config_err(format!("invalid {}: {e}", path.display())))
+    text.parse().map_err(|e: toml_edit::TomlError| {
+        config_err(fl!(
+            "cli-config-invalid-file",
+            path = path.display().to_string(),
+            reason = e.to_string()
+        ))
+    })
 }
 
 /// Writes atomically, after checking the result is a valid config.
 fn write(path: &Path, doc: &DocumentMut) -> Result<()> {
     let text = doc.to_string();
-    config::parse(&text).map_err(|e| config_err(format!("invalid result: {e}")))?;
+    config::parse(&text)
+        .map_err(|e| config_err(fl!("cli-config-invalid-result", reason = e.to_string())))?;
     if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)
-            .map_err(|e| config_err(format!("cannot create {}: {e}", dir.display())))?;
+        std::fs::create_dir_all(dir).map_err(|e| {
+            config_err(fl!(
+                "cli-config-cannot-create",
+                path = dir.display().to_string(),
+                reason = e.to_string()
+            ))
+        })?;
     }
     let tmp = path.with_extension("toml.tmp");
     let _ = std::fs::remove_file(&tmp);
@@ -56,14 +72,18 @@ fn write(path: &Path, doc: &DocumentMut) -> Result<()> {
     // The file may hold the server token: readable by its owner only.
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let mut file = options
-        .open(&tmp)
-        .map_err(|e| config_err(format!("cannot write {}: {e}", tmp.display())))?;
-    std::io::Write::write_all(&mut file, text.as_bytes())
-        .map_err(|e| config_err(format!("cannot write {}: {e}", tmp.display())))?;
+    let mut file = options.open(&tmp).map_err(|e| cannot_write(&tmp, &e))?;
+    std::io::Write::write_all(&mut file, text.as_bytes()).map_err(|e| cannot_write(&tmp, &e))?;
     drop(file);
-    std::fs::rename(&tmp, path)
-        .map_err(|e| config_err(format!("cannot write {}: {e}", path.display())))
+    std::fs::rename(&tmp, path).map_err(|e| cannot_write(path, &e))
+}
+
+fn cannot_write(path: &Path, reason: &std::io::Error) -> Error {
+    config_err(fl!(
+        "cli-config-cannot-write",
+        path = path.display().to_string(),
+        reason = reason.to_string()
+    ))
 }
 
 /// `server` → (None, "server"); `backup.dir` → (Some("backup"), "dir").
@@ -94,16 +114,20 @@ pub fn set(key: &str, raw: &str) -> Result<()> {
             "true" | "yes" | "on" | "1" => value(true),
             "false" | "no" | "off" | "0" => value(false),
             _ => {
-                return Err(config_err(format!(
-                    "'{key}' takes true or false, not '{raw}'"
+                return Err(config_err(fl!(
+                    "cli-config-needs-bool",
+                    key = key,
+                    value = raw
                 )));
             }
         },
         Kind::Number => match raw.parse::<u32>() {
             Ok(n) => value(i64::from(n)),
             Err(_) => {
-                return Err(config_err(format!(
-                    "'{key}' takes a whole number, not '{raw}'"
+                return Err(config_err(fl!(
+                    "cli-config-needs-number",
+                    key = key,
+                    value = raw
                 )));
             }
         },

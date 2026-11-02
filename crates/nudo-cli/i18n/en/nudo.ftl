@@ -2,9 +2,150 @@
 # from another language shows in English. Ids are prefixed by area (`cli-`, `tui-`).
 # Messages are grouped by area under `##` headings; add new ones to their area.
 
-## CLI
+## CLI: task output
 
 cli-no-tasks = No tasks.
+# Due date in a task line: the task is overdue; `$date` is its due date (`2026-10-07`).
+cli-due-overdue = overdue { $date }
+# Due date in a task line.
+cli-due-today = today
+# Due date in a task line.
+cli-due-tomorrow = tomorrow
+# Labels in the task detail, shown aligned in a column before their value.
+# Label in the task detail: the task's full id.
+cli-detail-id = id
+# Label in the task detail: the project the task belongs to.
+cli-detail-project = project
+# Label in the task detail: the task's due date.
+cli-detail-due = due
+# Label in the task detail: when the task was completed.
+cli-detail-done = done
+cli-deleted = Deleted { $id } { $title }
+cli-nothing-to-change = nothing to change: use --title, --due, --no-due or --notes
+# Hint after a failure: no project here. Names commands the user can type.
+cli-hint-no-project-add = run `nudo init` to make this directory a project, or use `--inbox`
+cli-hint-no-project-ls = run `nudo init` to make this directory a project, or use `nudo ls --all`
+cli-hint-no-project-search = run `nudo init` to make this directory a project, or search without `--here`
+
+## CLI: projects
+
+cli-no-projects = No projects.
+# Line of a project in `nudo projects`: its path no longer exists on this machine.
+cli-project-path-missing = (path missing, see `nudo link`)
+# `$name` is a project name.
+cli-project-git = { $name } is a git repo: it is a project already.
+# `$name` is a project name and `$path` a directory.
+cli-project-at = Project { $name } at { $path }
+cli-project-now-also-at = Project { $name } is now also at { $path }
+cli-project-now-at = Project { $name } is now at { $path }
+cli-project-renamed = Renamed { $old } to { $new }
+cli-project-inside = It is inside project { $parent }, whose tasks stay there.
+cli-project-took-over = The repo took over these projects; their tasks only show in global views:
+cli-project-keeps-nested = These projects inside it keep their own tasks:
+cli-project-moved = '{ $path }' looks like a project that moved
+cli-project-has-remote = '{ $path }' has a remote: it finds its project on its own
+cli-project-not-found = no project named '{ $name }'
+cli-project-ambiguous = several projects are named '{ $name }'
+cli-hint-see-projects = see `nudo projects`
+# Hint: `$ids` is a list of project ids, one per line, already indented.
+cli-hint-use-id =
+    use its id:
+      { $ids }
+cli-hint-link-holder = to use that project here, run `nudo link { $name }`
+# Hint: `$commands` is one or more commands joined with `cli-or`.
+cli-hint-moved = if the project moved here, run { $commands }; if it is new, run `nudo init --new`
+# Joins two alternatives, as in "`a` or `b`".
+cli-or = { $left } or { $right }
+cli-path-still-exists = '{ $path }' still exists
+cli-path-not-of-project = '{ $path }' is not a path of project '{ $name }'
+cli-project-no-missing-path = project '{ $name }' has no missing path on this machine
+cli-project-several-missing-paths = project '{ $name }' has several missing paths
+# Hint: `$paths` is a list of paths, one per line, already indented.
+cli-hint-choose-from =
+    choose one with --from:
+      { $paths }
+
+## CLI: server
+
+cli-stopped = Stopped nudod at { $server }
+cli-not-running = nudod is not running at { $server }
+cli-usage-all-alone = --all goes alone or with `tui`; for a listing use `nudo ls --all`
+cli-no-project-at = no project at '{ $path }'
+cli-err-no-log-dir = cannot find a directory for the nudod log; set HOME
+cli-err-create = cannot create { $path }: { $reason }
+cli-err-open = cannot open { $path }: { $reason }
+cli-err-start-not-found = nudod is not running at { $server } and could not be started: `{ $path }` not found next to nudo or on PATH
+cli-err-start = cannot start { $path }: { $reason }
+cli-err-not-answering = started nudod but it is not answering at { $server }; see { $log }
+# `$error` is the reason, already worded.
+cli-err-foreign-server = { $error }; another program may be using { $server }
+cli-err-stop-remote = nudod at { $server } is not on this machine; stop it where it runs
+cli-err-stop-container = { $message }; if it runs in a container, stop it with `docker compose stop`
+cli-err-stop-timeout = nudod at { $server } did not stop in time
+# First line of a failure on stderr; `$message` is the error.
+cli-error-line = error: { $message }
+# Second line of a failure on stderr; `$hint` says how to fix it.
+cli-hint-line = hint: { $hint }
+cli-err-unreachable = cannot reach nudod at { $server }: { $reason }
+cli-err-no-valid-answer = no valid answer from nudod at { $server }: { $reason }
+cli-err-bad-response = bad response from nudod: { $reason }
+cli-err-unexpected-response = unexpected response from nudod: { $reason }
+# `$status` is an HTTP status such as `404 Not Found`.
+cli-err-answered = nudod answered { $status }
+
+## CLI: backup
+
+cli-backup-disabled = Backups are disabled. Turn them on with `nudo config set backup.enabled true`.
+# Labels of the backup report, shown aligned in a column before their value.
+cli-backup-folder = Folder
+cli-backup-kept = Kept
+cli-backup-latest = Latest
+# `$path` is a file and `$size` its size, such as `2 KB`.
+cli-backup-saved = Saved { $path } ({ $size })
+# `$count` snapshots are kept: the `$keep` most recent and one a day for `$days` days.
+cli-backup-kept-value =
+    { $count } (the { $keep } most recent + one a day for { $days } { $days ->
+        [one] day
+       *[other] days
+    })
+cli-backup-last-error = Last error: { $error }
+# `$when` is a date and time.
+cli-backup-index-rebuilt = Search index last rebuilt { $when }, after a failed check
+cli-backup-only-here-no-folders =
+    These copies are only on this disk. To keep them elsewhere, point
+    backup.dir at a folder that is synced or backed up:
+cli-backup-only-here-folders = These copies are only on this disk. Folders synced to the cloud here:
+cli-backup-use-one = To use one: nudo config set backup.dir "<folder>/nudo"
+cli-hint-backup-enable = enable them with `nudo config set backup.enabled true`
+# File sizes: `$size` is a number.
+cli-size-bytes = { $size } B
+cli-size-kb = { $size } KB
+cli-size-mb = { $size } MB
+
+## CLI: config
+
+# `$path` is the config file.
+cli-config-empty = { $path } is empty or missing. Keys:
+cli-config-not-set = (not set)
+cli-config-not-set-backup-dir = (not set; nudod uses backups/ next to its database)
+# `$value` is a setting and `$env` the name of an environment variable.
+cli-config-from-env = { $value } (from { $env })
+cli-config-default = { $value } (default)
+cli-config-saved = Saved { $key }.
+cli-config-restarted = Restarted the local nudod to apply it.
+cli-config-note-remote = Note: { $key } is read by nudod, which runs at { $server }; set it there.
+cli-config-no-location = cannot find the config file location; set HOME or NUDO_CONFIG
+cli-config-unknown-key =
+    unknown key '{ $key }'. Known keys:
+    { $keys }
+cli-config-cannot-read = cannot read { $path }: { $reason }
+cli-config-invalid-file = invalid { $path }: { $reason }
+cli-config-invalid-result = invalid result: { $reason }
+cli-config-cannot-create = cannot create { $path }: { $reason }
+cli-config-cannot-write = cannot write { $path }: { $reason }
+# `$key` is a setting name and `$value` what the user typed.
+cli-config-needs-bool = '{ $key }' takes true or false, not '{ $value }'
+cli-config-needs-number = '{ $key }' takes a whole number, not '{ $value }'
 
 ## TUI: views and sections
 

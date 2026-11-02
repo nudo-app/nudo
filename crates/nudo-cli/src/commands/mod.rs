@@ -72,7 +72,10 @@ impl Ctx<'_> {
         match self.client.resolve(&request) {
             Err(err) if err.code() == "no_project" => {
                 if let Some(hint) = self.moved_hint(&request.identity) {
-                    let message = format!("no project at '{}'", request.identity.root.display());
+                    let message = fl!(
+                        "cli-no-project-at",
+                        path = request.identity.root.display().to_string()
+                    );
                     return Err(Failure::new("no_project", message).with_hint(hint));
                 }
                 if !guarded {
@@ -110,9 +113,9 @@ pub(crate) fn stop(config: &Config, client: &Client, json: bool) -> Result<()> {
     if json {
         println!("{}", json!({ "stopped": stopped }));
     } else if stopped {
-        println!("Stopped nudod at {}", config.server());
+        println!("{}", fl!("cli-stopped", server = config.server()));
     } else {
-        println!("nudod is not running at {}", config.server());
+        println!("{}", fl!("cli-not-running", server = config.server()));
     }
     Ok(())
 }

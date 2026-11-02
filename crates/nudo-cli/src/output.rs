@@ -184,13 +184,22 @@ pub fn task_detail(
     style: &Style,
 ) -> String {
     let mut out = vec![task_line(task, today, 0, style)];
-    out.push(style.dim(&format!("id       {}", task.id)));
-    out.push(style.dim(&format!("project  {project}")));
+    let labels = [
+        fl!("cli-detail-id"),
+        fl!("cli-detail-project"),
+        fl!("cli-detail-due"),
+        fl!("cli-detail-done"),
+    ];
+    let field = |label: &String, value: &dyn std::fmt::Display| {
+        style.dim(&column(label, &labels, 2, &value.to_string()))
+    };
+    out.push(field(&labels[0], &task.id));
+    out.push(field(&labels[1], &project));
     if let Some(due) = task.due_date {
-        out.push(style.dim(&format!("due      {due}")));
+        out.push(field(&labels[2], &due));
     }
     if let Some(done) = task.completed_at {
-        out.push(style.dim(&format!("done     {}", done_label(done, &Local))));
+        out.push(field(&labels[3], &done_label(done, &Local)));
     }
     if !task.notes_md.trim().is_empty() {
         out.push(String::new());
@@ -201,6 +210,14 @@ pub fn task_detail(
         out.extend(subtasks.iter().map(|t| task_line(t, today, 0, style)));
     }
     out.join("\n")
+}
+
+/// `label` followed by `value`, aligned with the other `labels`: padded to the longest
+/// one plus `gap` spaces.
+fn column(label: &str, labels: &[String], gap: usize, value: &str) -> String {
+    let width = labels.iter().map(|l| l.chars().count()).max().unwrap_or(0) + gap;
+    let pad = " ".repeat(width.saturating_sub(label.chars().count()));
+    format!("{label}{pad}{value}")
 }
 
 /// Completion time as shown to the user, in the given time zone.
@@ -214,11 +231,11 @@ where
 fn due_label(due: NaiveDate, today: NaiveDate, style: &Style) -> String {
     let tomorrow = today.checked_add_days(Days::new(1));
     if due < today {
-        style.red(&format!("overdue {due}"))
+        style.red(&fl!("cli-due-overdue", date = due.to_string()))
     } else if due == today {
-        style.yellow("today")
+        style.yellow(&fl!("cli-due-today"))
     } else if Some(due) == tomorrow {
-        "tomorrow".to_string()
+        fl!("cli-due-tomorrow")
     } else {
         style.dim(&due.to_string())
     }
@@ -236,8 +253,7 @@ pub fn backup_report(
     style: &Style,
 ) -> String {
     let Some(dir) = &status.dir else {
-        return "Backups are disabled. Turn them on with `nudo config set backup.enabled true`."
-            .to_string();
+        return fl!("cli-backup-disabled");
     };
     let show = |p: &Path| {
         if local_paths {
@@ -248,46 +264,51 @@ pub fn backup_report(
     };
     let mut out = Vec::new();
     if let Some(snapshot) = snapshot {
-        out.push(format!(
-            "Saved {} ({})",
-            show(&snapshot.path),
-            human_size(snapshot.size)
+        out.push(fl!(
+            "cli-backup-saved",
+            path = show(&snapshot.path),
+            size = human_size(snapshot.size)
         ));
     }
-    out.push(format!("Folder   {}", show(dir)));
-    out.push(format!(
-        "Kept     {} (the {} most recent + one a day for {} days)",
-        status.count, status.keep, status.days
-    ));
+    let labels = [
+        fl!("cli-backup-folder"),
+        fl!("cli-backup-kept"),
+        fl!("cli-backup-latest"),
+    ];
+    out.push(column(&labels[0], &labels, 3, &show(dir)));
+    let kept = fl!(
+        "cli-backup-kept-value",
+        count = status.count,
+        keep = status.keep,
+        days = status.days
+    );
+    out.push(column(&labels[1], &labels, 3, &kept));
     if let Some(latest) = &status.latest {
-        out.push(format!(
-            "Latest   {}",
-            latest
-                .taken_at
-                .with_timezone(&Local)
-                .format("%Y-%m-%d %H:%M")
-        ));
+        let when = latest
+            .taken_at
+            .with_timezone(&Local)
+            .format("%Y-%m-%d %H:%M")
+            .to_string();
+        out.push(column(&labels[2], &labels, 3, &when));
     }
     if let Some(error) = &status.last_error {
-        out.push(style.bold(&format!("Last error: {error}")));
+        out.push(style.bold(&fl!("cli-backup-last-error", error = error.as_str())));
     }
     if let Some(at) = status.search_index_rebuilt_at {
-        out.push(style.bold(&format!(
-            "Search index last rebuilt {}, after a failed check",
-            at.with_timezone(&Local).format("%Y-%m-%d %H:%M")
-        )));
+        let when = at
+            .with_timezone(&Local)
+            .format("%Y-%m-%d %H:%M")
+            .to_string();
+        out.push(style.bold(&fl!("cli-backup-index-rebuilt", when = when)));
     }
 
     if synced == Some(false) {
         out.push(String::new());
         if folders.is_empty() {
-            out.push("These copies are only on this disk. To keep them elsewhere, point".into());
-            out.push("backup.dir at a folder that is synced or backed up:".into());
+            out.push(fl!("cli-backup-only-here-no-folders"));
             out.push("  nudo config set backup.dir <folder>".into());
         } else {
-            out.push(
-                "These copies are only on this disk. Folders synced to the cloud here:".into(),
-            );
+            out.push(fl!("cli-backup-only-here-folders"));
             let width = folders
                 .iter()
                 .map(|f| show(&f.path).chars().count())
@@ -300,7 +321,7 @@ pub fn backup_report(
                     style.dim(&f.label)
                 ));
             }
-            out.push("To use one: nudo config set backup.dir \"<folder>/nudo\"".into());
+            out.push(fl!("cli-backup-use-one"));
         }
     }
     out.join("\n")
@@ -308,9 +329,12 @@ pub fn backup_report(
 
 fn human_size(bytes: u64) -> String {
     match bytes {
-        b if b < 1024 => format!("{b} B"),
-        b if b < 1024 * 1024 => format!("{} KB", b / 1024),
-        b => format!("{:.1} MB", b as f64 / (1024.0 * 1024.0)),
+        b if b < 1024 => fl!("cli-size-bytes", size = b.to_string()),
+        b if b < 1024 * 1024 => fl!("cli-size-kb", size = (b / 1024).to_string()),
+        b => fl!(
+            "cli-size-mb",
+            size = format!("{:.1}", b as f64 / (1024.0 * 1024.0))
+        ),
     }
 }
 
@@ -386,6 +410,48 @@ mod tests {
              Folder   /backups\n\
              Kept     3 (the 10 most recent + one a day for 30 days)\n\
              Last error: disk full"
+        );
+    }
+
+    #[test]
+    fn backup_report_pluralizes_the_days() {
+        let kept = |days| {
+            let status = BackupStatus {
+                days,
+                last_error: None,
+                ..status()
+            };
+            backup_report(None, &status, &[], None, false, &plain())
+        };
+        assert!(kept(0).contains("one a day for 0 days)"), "{}", kept(0));
+        assert!(kept(1).contains("one a day for 1 day)"), "{}", kept(1));
+        assert!(kept(2).contains("one a day for 2 days)"), "{}", kept(2));
+    }
+
+    #[test]
+    fn task_detail_aligns_its_fields() {
+        let task = Task {
+            id: Uuid::nil(),
+            project_id: Uuid::nil(),
+            parent_id: None,
+            title: "t".into(),
+            notes_md: String::new(),
+            due_date: NaiveDate::from_ymd_opt(2026, 10, 7),
+            completed_at: None,
+            position: 1.0,
+            created_at: Utc::now(),
+            updated_at: Utc::now(),
+            deleted_at: None,
+        };
+        let today = NaiveDate::from_ymd_opt(2026, 10, 1).unwrap();
+        let detail = task_detail(&task, "foo", &[], today, &plain());
+        assert!(
+            detail.contains("\nid       00000000-0000-0000-0000-000000000000\n"),
+            "{detail}"
+        );
+        assert!(
+            detail.contains("\nproject  foo\ndue      2026-10-07"),
+            "{detail}"
         );
     }
 
