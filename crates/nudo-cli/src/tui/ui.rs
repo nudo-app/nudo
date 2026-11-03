@@ -1219,12 +1219,42 @@ fn footer(app: &App, width: u16, max_rows: usize) -> Footer {
             open,
             completed,
             ..
-        } => plain(confirm_delete_lines(
-            name,
-            &project_tasks(*open, *completed),
-            text_width,
-            max_rows,
-        )),
+        } => {
+            let tasks = project_tasks(*open, *completed);
+            plain(confirm_delete_lines(
+                name,
+                |name| {
+                    fl!(
+                        "tui-confirm-delete-project",
+                        name = name,
+                        tasks = tasks.as_str()
+                    )
+                },
+                text_width,
+                max_rows,
+            ))
+        }
+        Mode::ConfirmDeleteTask {
+            title,
+            open,
+            completed,
+            ..
+        } => {
+            let subtasks = (open + completed > 0).then(|| task_subtasks(*open, *completed));
+            plain(confirm_delete_lines(
+                title,
+                |name| match &subtasks {
+                    Some(subtasks) => fl!(
+                        "tui-confirm-delete-task-subtasks",
+                        name = name,
+                        subtasks = subtasks.as_str()
+                    ),
+                    None => fl!("tui-confirm-delete-task", name = name),
+                },
+                text_width,
+                max_rows,
+            ))
+        }
         _ => plain(match &app.status {
             Some(Status { text, error, .. }) => {
                 let color = if *error { Color::Red } else { Color::Green };
@@ -1269,6 +1299,26 @@ fn margined(rows: Vec<Vec<Span<'static>>>) -> Vec<Line<'static>> {
 
 /// What goes with a project: `its 12 tasks (3 open, 9 completed)`.
 fn project_tasks(open: u64, completed: u64) -> String {
+    let total = open + completed;
+    fl!(
+        "tui-project-tasks",
+        total = total,
+        parts = count_parts(open, completed)
+    )
+}
+
+/// What goes with a task: `its 3 subtasks (1 open, 2 completed)`.
+fn task_subtasks(open: u64, completed: u64) -> String {
+    let total = open + completed;
+    fl!(
+        "tui-task-subtasks",
+        total = total,
+        parts = count_parts(open, completed)
+    )
+}
+
+/// The counts that are not zero: `3 open, 9 completed`.
+fn count_parts(open: u64, completed: u64) -> String {
     let mut parts = Vec::new();
     if open > 0 {
         parts.push(fl!("tui-count-open", count = open));
@@ -1276,23 +1326,22 @@ fn project_tasks(open: u64, completed: u64) -> String {
     if completed > 0 {
         parts.push(fl!("tui-count-completed", count = completed));
     }
-    let total = open + completed;
-    fl!("tui-project-tasks", total = total, parts = parts.join(", "))
+    parts.join(", ")
 }
 
-/// The question about deleting the project `title`, wrapped. A title too long for
-/// `max_rows` is shortened, so that the keys that answer stay in view. `tasks` says what
-/// goes with the project.
+/// The question about deleting the project or task `title`, wrapped. A title too long
+/// for `max_rows` is shortened, so that the keys that answer stay in view. `message`
+/// builds the question around the name it is given.
 fn confirm_delete_lines(
     title: &str,
-    tasks: &str,
+    message: impl Fn(&str) -> String,
     width: usize,
     max_rows: usize,
 ) -> Vec<Line<'static>> {
     // The title stands out, so the message is written around a placeholder that cannot
     // be in it, and split there. This lets a translation put the name anywhere.
     const NAME: &str = "\u{E000}";
-    let message = fl!("tui-confirm-delete-project", name = NAME, tasks = tasks);
+    let message = message(NAME);
     let (start, end) = message.split_once(NAME).unwrap_or((&message, ""));
     let red = Style::new().fg(Color::Red);
     let question = |title: String| {

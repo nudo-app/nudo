@@ -385,13 +385,25 @@ pub(super) fn input_footers_keep_room(typed: &str) {
 pub(super) fn delete_question_keeps_its_answer() {
     let f = fixture();
     let mut app = f.app;
+    let mut questions = Vec::new();
     for (open, completed) in [(1, 0), (0, 1), (3, 9), (1, 1)] {
-        app.mode = Mode::ConfirmDeleteProject {
+        questions.push(Mode::ConfirmDeleteProject {
             id: f.nudo,
             name: "nudo".into(),
             open,
             completed,
-        };
+        });
+    }
+    for (open, completed) in [(0, 0), (1, 0), (0, 1), (3, 9), (1, 1)] {
+        questions.push(Mode::ConfirmDeleteTask {
+            id: f.today,
+            title: "due today".into(),
+            open,
+            completed,
+        });
+    }
+    for question in questions {
+        app.mode = question;
         for width in WIDTHS {
             for height in HEIGHTS {
                 let screen = render(&app, width, height);

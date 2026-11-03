@@ -218,6 +218,9 @@ tui-notes-empty = まだありません。n で書けます。
 
 tui-confirm-delete-project = プロジェクト { $name } と{ $tasks }を削除しますか？ y/n
 tui-project-tasks = そのタスク { $total } 件（{ $parts }）
+tui-confirm-delete-task = タスク { $name } を削除しますか？ y/n
+tui-confirm-delete-task-subtasks = タスク { $name } と{ $subtasks }を削除しますか？ y/n
+tui-task-subtasks = そのサブタスク { $total } 件（{ $parts }）
 tui-count-open = 未完了 { $count }
 tui-count-completed = 完了 { $count }
 
@@ -252,7 +255,7 @@ tui-task-moved = { $project } に移動しました
 tui-task-deleted = 削除しました
 tui-project-renamed = { $name } に名前変更しました
 tui-project-deleted = { $name } を削除しました
-tui-delete-project-dropped = { $name } の削除は開始されませんでした。もう一度削除を押してください
+tui-delete-dropped = { $name } の削除は開始されませんでした。もう一度削除を押してください
 tui-due-set = 期限 { $date }
 tui-due-cleared = 期限を解除しました
 tui-notes-saved = メモを保存しました

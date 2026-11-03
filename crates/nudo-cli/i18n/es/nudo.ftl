@@ -233,6 +233,13 @@ tui-project-tasks =
         [one] su única tarea
        *[other] sus { $total } tareas
     } ({ $parts })
+tui-confirm-delete-task = ¿Borrar la tarea { $name }? y/n
+tui-confirm-delete-task-subtasks = ¿Borrar la tarea { $name } y { $subtasks }? y/n
+tui-task-subtasks =
+    { $total ->
+        [one] su única subtarea
+       *[other] sus { $total } subtareas
+    } ({ $parts })
 tui-count-open =
     { $count } { $count ->
         [one] pendiente
@@ -283,7 +290,7 @@ tui-task-moved = Movida a { $project }
 tui-task-deleted = Borrada
 tui-project-renamed = Renombrado a { $name }
 tui-project-deleted = Borrado { $name }
-tui-delete-project-dropped = Borrado de { $name } no iniciado: pulsa Borrar otra vez
+tui-delete-dropped = Borrado de { $name } no iniciado: pulsa Borrar otra vez
 tui-due-set = Vence { $date }
 tui-due-cleared = Fecha borrada
 tui-notes-saved = Notas guardadas

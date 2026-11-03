@@ -48,6 +48,10 @@ pub enum Job {
         /// The project before; `None` when the task is not loaded.
         before: Option<Uuid>,
     },
+    AskDeleteTask {
+        id: Uuid,
+        title: String,
+    },
     Delete(Uuid),
     Reorder(Uuid, Anchor),
     Undo {
@@ -144,18 +148,19 @@ pub struct Outcome {
     /// The task written, when only the server could tell which one.
     written: Option<Uuid>,
     select: Option<Select>,
-    /// The project has tasks: ask before deleting them with it.
+    /// Ask before deleting a project with tasks, or a task.
     confirm_delete: Option<ConfirmDelete>,
     /// The project is gone.
     left_project: Option<Uuid>,
 }
 
+/// A question to ask before deleting, with the tasks counted on the server.
 #[derive(Debug)]
 struct ConfirmDelete {
-    id: Uuid,
-    name: String,
-    open: u64,
-    completed: u64,
+    /// The question, as [`Mode::ConfirmDeleteProject`] or [`Mode::ConfirmDeleteTask`].
+    ask: Mode,
+    /// What to say if the question can no longer be asked.
+    dropped: String,
 }
 
 // These cross to another thread.
@@ -219,6 +224,14 @@ pub fn prepare(
             name: app.project_name(project).into_owned(),
             before: app.task(id).map(|t| t.project_id),
         },
+        Command::AskDeleteTask(id) => Job::AskDeleteTask {
+            id,
+            title: app
+                .task(id)
+                .ok_or_else(|| Error::Invalid(fl!("tui-error-task-not-found")))?
+                .title
+                .clone(),
+        },
         Command::Delete(id) => Job::Delete(id),
         Command::Reorder(id, anchor) => Job::Reorder(id, anchor),
         Command::Undo => match app.undo.pop() {
@@ -278,8 +291,12 @@ impl Job {
     /// Whether the job changes anything on the server. Only then is "Saving" shown for a
     /// slow one and a reload due after it. Asking to delete a project only counts its
     /// tasks, though with none the project goes at once; see [`Outcome::left_project`].
+    /// Asking to delete a task only counts its subtasks.
     pub fn writes(&self) -> bool {
-        !matches!(self, Job::Nothing(_) | Job::AskDeleteProject { .. })
+        !matches!(
+            self,
+            Job::Nothing(_) | Job::AskDeleteProject { .. } | Job::AskDeleteTask { .. }
+        )
     }
 
     /// Calls the server.
@@ -391,6 +408,7 @@ impl Job {
                     ..message(Some(undoable(fl!("tui-task-moved", project = name))))
                 })
             }
+            Job::AskDeleteTask { id, title } => ask_delete_task(client, id, title),
             Job::Delete(id) => {
                 client.delete_task(id)?;
                 Ok(Outcome {
@@ -466,10 +484,39 @@ fn ask_delete_project(client: &Client, id: Uuid, name: String) -> Result<Outcome
     }
     Ok(Outcome {
         confirm_delete: Some(ConfirmDelete {
-            id,
-            name,
-            open,
-            completed,
+            dropped: fl!("tui-delete-dropped", name = name.as_str()),
+            ask: Mode::ConfirmDeleteProject {
+                id,
+                name,
+                open,
+                completed,
+            },
+        }),
+        ..Default::default()
+    })
+}
+
+/// Always asks before deleting a task, saying how many subtasks go with it. They are
+/// counted on the server, as only part of the completed ones are loaded here.
+fn ask_delete_task(client: &Client, id: Uuid, title: String) -> Result<Outcome> {
+    let count = |status| {
+        let filter = TaskFilter {
+            parent_id: Some(id),
+            status,
+            ..Default::default()
+        };
+        client.count_tasks(&filter).map(|count| count.total)
+    };
+    let (open, completed) = (count(StatusFilter::Open)?, count(StatusFilter::Completed)?);
+    Ok(Outcome {
+        confirm_delete: Some(ConfirmDelete {
+            dropped: fl!("tui-delete-dropped", name = title.as_str()),
+            ask: Mode::ConfirmDeleteTask {
+                id,
+                title,
+                open,
+                completed,
+            },
         }),
         ..Default::default()
     })
@@ -560,24 +607,13 @@ pub fn finish(
             return None;
         }
     };
-    if let Some(ConfirmDelete {
-        id,
-        name,
-        open,
-        completed,
-    }) = outcome.confirm_delete
-    {
+    if let Some(ConfirmDelete { ask, dropped }) = outcome.confirm_delete {
         if app.mode == Mode::Normal && app.still_at(&sent.place) {
-            app.mode = Mode::ConfirmDeleteProject {
-                id,
-                name,
-                open,
-                completed,
-            };
+            app.mode = ask;
         } else {
             // Help, search or another view took the place of the dialog: say so, or the
             // deletion that was asked for vanishes without a word.
-            app.set_status(fl!("tui-delete-project-dropped", name = name), false);
+            app.set_status(dropped, false);
         }
     }
     let left_project = outcome.left_project;

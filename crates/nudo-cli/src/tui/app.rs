@@ -427,6 +427,13 @@ pub enum Mode {
         open: u64,
         completed: u64,
     },
+    /// Asking before deleting a task, with its subtasks counted on the server.
+    ConfirmDeleteTask {
+        id: Uuid,
+        title: String,
+        open: u64,
+        completed: u64,
+    },
     Help,
     /// Choosing a project by typing part of its name.
     Pick(Picker),
@@ -622,6 +629,8 @@ pub enum Command {
     RenameProject(Uuid, String),
     /// The task, then the project it goes to.
     Move(Uuid, Uuid),
+    /// Counts the subtasks of a task, to ask before deleting it.
+    AskDeleteTask(Uuid),
     Delete(Uuid),
     /// Places the task right next to a sibling.
     Reorder(Uuid, Anchor),
@@ -1954,7 +1963,7 @@ impl App {
             }
             Mode::Input(input) => key.code == KeyCode::Enter && !input.enter_is_noop(),
             Mode::Pick(_) => key.code == KeyCode::Enter,
-            Mode::ConfirmDeleteProject { .. } => {
+            Mode::ConfirmDeleteProject { .. } | Mode::ConfirmDeleteTask { .. } => {
                 matches!(key.code, KeyCode::Char('y' | 'Y'))
             }
         }
@@ -1995,6 +2004,24 @@ impl App {
                     self.mode = Mode::ConfirmDeleteProject {
                         id,
                         name,
+                        open,
+                        completed,
+                    };
+                    None
+                }
+            },
+            Mode::ConfirmDeleteTask {
+                id,
+                title,
+                open,
+                completed,
+            } => match key.code {
+                KeyCode::Char('y') | KeyCode::Char('Y') => Some(Command::Delete(id)),
+                KeyCode::Char('n') | KeyCode::Esc => None,
+                _ => {
+                    self.mode = Mode::ConfirmDeleteTask {
+                        id,
+                        title,
                         open,
                         completed,
                     };
@@ -2708,10 +2735,20 @@ impl App {
                 }
             }
             Action::Goto => self.start_goto(),
-            // No confirmation: `u` brings the task back.
+            // Always asked first; once deleted, `u` still brings the task back.
             Action::Delete => {
                 if let Some(task) = task {
-                    return Some(Command::Delete(task.id));
+                    // A subtask has none of its own: there is nothing to count.
+                    if task.parent_id.is_some() {
+                        self.mode = Mode::ConfirmDeleteTask {
+                            id: task.id,
+                            title: task.title,
+                            open: 0,
+                            completed: 0,
+                        };
+                    } else {
+                        return Some(Command::AskDeleteTask(task.id));
+                    }
                 }
             }
             Action::ReorderDown | Action::ReorderUp => {

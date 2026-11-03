@@ -133,15 +133,15 @@ fn due_dates_and_delete_confirmation() {
         Some(Command::SetDue(f.late, "viernes".into()))
     );
 
-    // No confirmation: `u` undoes it.
+    // Deleting asks first, once the subtasks are counted on the server.
     assert_eq!(
         f.app.handle_key(key(KeyCode::Delete)),
-        Some(Command::Delete(f.late))
+        Some(Command::AskDeleteTask(f.late))
     );
     // The key labelled "delete" on a Mac keyboard sends Backspace.
     assert_eq!(
         f.app.handle_key(key(KeyCode::Backspace)),
-        Some(Command::Delete(f.late))
+        Some(Command::AskDeleteTask(f.late))
     );
     assert_eq!(f.app.mode, Mode::Normal);
 }

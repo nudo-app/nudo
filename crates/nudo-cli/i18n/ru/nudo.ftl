@@ -244,6 +244,15 @@ tui-project-tasks =
         [many] его { $total } задач
        *[other] его { $total } задачи
     } ({ $parts })
+tui-confirm-delete-task = Удалить задачу { $name }? y/n
+tui-confirm-delete-task-subtasks = Удалить задачу { $name } и { $subtasks }? y/n
+tui-task-subtasks =
+    { $total ->
+        [one] её { $total } подзадачу
+        [few] её { $total } подзадачи
+        [many] её { $total } подзадач
+       *[other] её { $total } подзадачи
+    } ({ $parts })
 tui-count-open = открыто { $count }
 tui-count-completed = выполнено { $count }
 
@@ -290,7 +299,7 @@ tui-task-moved = Перемещено в { $project }
 tui-task-deleted = Удалено
 tui-project-renamed = Переименовано в { $name }
 tui-project-deleted = Удалён { $name }
-tui-delete-project-dropped = Удаление { $name } не начато: нажмите «Удалить» ещё раз
+tui-delete-dropped = Удаление { $name } не начато: нажмите «Удалить» ещё раз
 tui-due-set = Срок { $date }
 tui-due-cleared = Срок сброшен
 tui-notes-saved = Заметки сохранены

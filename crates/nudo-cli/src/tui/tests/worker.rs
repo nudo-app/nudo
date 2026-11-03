@@ -1395,6 +1395,13 @@ fn only_jobs_that_change_something_write() {
         }
         .writes()
     );
+    assert!(
+        !Job::AskDeleteTask {
+            id,
+            title: String::new()
+        }
+        .writes()
+    );
     assert!(Job::SetTitle(id, String::new()).writes());
     assert!(
         Job::DeleteProject {
@@ -1813,4 +1820,173 @@ fn a_failed_write_drops_the_moves_not_sent_and_puts_the_tasks_back() {
     assert_eq!(titles(&f.app), before);
     turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
     assert!(reorders(&requests).is_empty());
+}
+
+/// The jobs sent so far, leaving out the reloads.
+fn jobs(requests: &Receiver<Request>) -> Vec<Job> {
+    requests
+        .try_iter()
+        .filter_map(|request| match request {
+            Request::Job(job) => Some(*job),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Answers the write on its way and the reload after it, then lets the keys go.
+fn write_and_reload_done(
+    f: &mut Fixture,
+    worker: &mut Worker,
+    turns: &mut Turns,
+    responses: &Sender<Response>,
+) {
+    responses
+        .send(Response::Done(Box::new(job::tests_outcome())))
+        .unwrap();
+    worker.poll(&mut f.app);
+    responses.send(loaded(&f.app)).unwrap();
+    worker.poll(&mut f.app);
+    turns.take(worker, &mut f.app, |_, _| panic!("no editor"));
+}
+
+#[test]
+fn asking_to_delete_a_task_goes_after_its_move() {
+    let (mut f, mut worker, mut turns, responses, requests, [one, two]) = reorderable();
+    push(&mut turns, &mut worker, &mut f.app, key(KeyCode::Char('K')));
+    push(&mut turns, &mut worker, &mut f.app, key(KeyCode::Delete));
+    assert_eq!(reorders(&requests), [(one, Anchor::After(two))]);
+    assert_eq!(turns.waiting(), 1, "the question waits for the move");
+
+    write_and_reload_done(&mut f, &mut worker, &mut turns, &responses);
+    let asked: Vec<Uuid> = jobs(&requests)
+        .into_iter()
+        .filter_map(|job| match job {
+            Job::AskDeleteTask { id, .. } => Some(id),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(asked, [one]);
+}
+
+#[test]
+fn deleting_a_subtask_goes_after_its_move() {
+    let (mut f, mut worker, mut turns, responses, requests) = fake_worker();
+    let second = task("second subtask", f.nudo, None, Some(f.today));
+    let second_id = second.id;
+    let mut tasks = f.app.tasks.clone();
+    tasks.push(second);
+    f.app.set_data(f.app.projects.clone(), tasks);
+    f.app.select_task(f.today);
+    push(&mut turns, &mut worker, &mut f.app, key(KeyCode::Right));
+    push(&mut turns, &mut worker, &mut f.app, key(KeyCode::Char('j')));
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
+    push(&mut turns, &mut worker, &mut f.app, key(KeyCode::Char('J')));
+    push(&mut turns, &mut worker, &mut f.app, key(KeyCode::Delete));
+    assert_eq!(reorders(&requests), [(f.child, Anchor::After(second_id))]);
+    assert_eq!(f.app.mode, Mode::Normal, "the question waits for the move");
+
+    write_and_reload_done(&mut f, &mut worker, &mut turns, &responses);
+    assert!(matches!(
+        f.app.mode,
+        Mode::ConfirmDeleteTask { id, open: 0, completed: 0, .. } if id == f.child
+    ));
+    push(&mut turns, &mut worker, &mut f.app, key(KeyCode::Char('y')));
+    let deleted: Vec<Uuid> = jobs(&requests)
+        .into_iter()
+        .filter_map(|job| match job {
+            Job::Delete(id) => Some(id),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(deleted, [f.child]);
+}
+
+/// A session with a task that has an open and a completed subtask, the task selected.
+fn with_subtasks() -> (Session, Uuid) {
+    let mut s = session(&["parent"]);
+    let parent = s.app.tasks[0].clone();
+    for title in ["open one", "done one"] {
+        let subtask = s
+            .client
+            .add_task(&NewTask {
+                project_id: parent.project_id,
+                parent_id: Some(parent.id),
+                title: title.into(),
+                notes_md: String::new(),
+                due_date: None,
+            })
+            .unwrap();
+        if title == "done one" {
+            s.client.complete(subtask.id, None).unwrap();
+        }
+    }
+    crate::tui::load(&s.client, &mut s.app).unwrap();
+    s.app.select_task(parent.id);
+    (s, parent.id)
+}
+
+#[test]
+fn deleting_a_task_asks_with_its_subtasks_counted_on_the_server() {
+    let (mut s, parent) = with_subtasks();
+    s.press(KeyCode::Delete);
+    s.pump();
+    assert_eq!(
+        s.app.mode,
+        Mode::ConfirmDeleteTask {
+            id: parent,
+            title: "parent".into(),
+            open: 1,
+            completed: 1,
+        }
+    );
+    assert_eq!(s.server_tasks().len(), 3, "only counted");
+
+    s.press(KeyCode::Char('n'));
+    s.pump();
+    assert_eq!(s.app.mode, Mode::Normal);
+    assert_eq!(s.server_tasks().len(), 3);
+    assert!(s.app.task(parent).is_some());
+
+    s.press(KeyCode::Delete);
+    s.pump();
+    s.press(KeyCode::Char('y'));
+    s.pump();
+    assert!(s.server_tasks().is_empty());
+
+    s.press(KeyCode::Char('u'));
+    s.pump();
+    assert_eq!(s.server_tasks().len(), 3, "the subtasks come back too");
+    assert!(s.app.task(parent).is_some());
+}
+
+#[test]
+fn a_dropped_task_question_says_so_in_the_footer() {
+    let (mut s, parent) = with_subtasks();
+    s.send(Command::AskDeleteTask(parent));
+    s.app.mode = Mode::Help;
+    s.pump();
+    assert_eq!(s.app.mode, Mode::Help);
+    let status = s.app.status.as_ref().expect("a notice");
+    assert!(!status.error);
+    assert!(status.text.contains("not started"), "{}", status.text);
+    assert_eq!(s.server_tasks().len(), 3);
+}
+
+#[test]
+fn a_move_reaches_the_server_before_the_task_is_deleted() {
+    let mut s = session(&["a", "b", "c"]);
+    s.press(KeyCode::Char('J'));
+    s.press(KeyCode::Delete);
+    s.pump();
+    assert!(matches!(&s.app.mode, Mode::ConfirmDeleteTask { title, .. } if title == "a"));
+    let order = |s: &Session| {
+        let mut tasks = s.server_tasks();
+        tasks.sort_by(|a, b| a.position.total_cmp(&b.position));
+        tasks.into_iter().map(|t| t.title).collect::<Vec<_>>()
+    };
+    assert_eq!(order(&s), ["b", "a", "c"]);
+
+    s.press(KeyCode::Char('y'));
+    s.pump();
+    assert_eq!(order(&s), ["b", "c"]);
 }

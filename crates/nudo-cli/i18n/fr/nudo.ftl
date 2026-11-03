@@ -235,6 +235,13 @@ tui-project-tasks =
         [one] son unique tâche
        *[other] ses { $total } tâches
     } ({ $parts })
+tui-confirm-delete-task = Supprimer la tâche { $name } ? y/n
+tui-confirm-delete-task-subtasks = Supprimer la tâche { $name } et { $subtasks } ? y/n
+tui-task-subtasks =
+    { $total ->
+        [one] son unique sous-tâche
+       *[other] ses { $total } sous-tâches
+    } ({ $parts })
 tui-count-open =
     { $count } { $count ->
         [one] ouverte
@@ -285,7 +292,7 @@ tui-task-moved = Déplacée vers { $project }
 tui-task-deleted = Supprimée
 tui-project-renamed = Renommé en { $name }
 tui-project-deleted = Supprimé { $name }
-tui-delete-project-dropped = Suppression de { $name } non lancée : appuyez de nouveau sur Supprimer
+tui-delete-dropped = Suppression de { $name } non lancée : appuyez de nouveau sur Supprimer
 tui-due-set = Échéance { $date }
 tui-due-cleared = Échéance effacée
 tui-notes-saved = Notes enregistrées

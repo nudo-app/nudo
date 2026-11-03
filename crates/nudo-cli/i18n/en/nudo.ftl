@@ -306,6 +306,19 @@ tui-project-tasks =
         [one] task
        *[other] tasks
     } ({ $parts })
+# Footer question before deleting a task with no subtasks. `$name` is the task's
+# title, which stands out in the question.
+tui-confirm-delete-task = Delete task { $name }? y/n
+# The same question for a task with subtasks; `$subtasks` is the `tui-task-subtasks`
+# message.
+tui-confirm-delete-task-subtasks = Delete task { $name } and { $subtasks }? y/n
+# What goes with a task in the question above, e.g. `its 3 subtasks (1 open, 2
+# completed)`; `$parts` lists the counts as `tui-count-open` and `tui-count-completed`.
+tui-task-subtasks =
+    its { $total } { $total ->
+        [one] subtask
+       *[other] subtasks
+    } ({ $parts })
 # Part of `tui-project-tasks`: tasks that are not done.
 tui-count-open = { $count } open
 # Part of `tui-project-tasks`: tasks that are done.
@@ -361,7 +374,9 @@ tui-task-moved = Moved to { $project }
 tui-task-deleted = Deleted
 tui-project-renamed = Renamed to { $name }
 tui-project-deleted = Deleted { $name }
-tui-delete-project-dropped = Delete of { $name } not started: press Delete again
+# The question before deleting a project or a task could not open, as the user moved
+# on; `$name` is its name or title.
+tui-delete-dropped = Delete of { $name } not started: press Delete again
 tui-due-set = Due { $date }
 tui-due-cleared = Due date cleared
 tui-notes-saved = Notes saved

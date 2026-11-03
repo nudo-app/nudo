@@ -235,6 +235,13 @@ tui-project-tasks =
         [one] sua única tarefa
        *[other] suas { $total } tarefas
     } ({ $parts })
+tui-confirm-delete-task = Excluir a tarefa { $name }? y/n
+tui-confirm-delete-task-subtasks = Excluir a tarefa { $name } e { $subtasks }? y/n
+tui-task-subtasks =
+    { $total ->
+        [one] sua única subtarefa
+       *[other] suas { $total } subtarefas
+    } ({ $parts })
 tui-count-open =
     { $count } { $count ->
         [one] pendente
@@ -285,7 +292,7 @@ tui-task-moved = Movida para { $project }
 tui-task-deleted = Excluída
 tui-project-renamed = Renomeado para { $name }
 tui-project-deleted = Excluído { $name }
-tui-delete-project-dropped = Exclusão de { $name } não iniciada: pressione Excluir de novo
+tui-delete-dropped = Exclusão de { $name } não iniciada: pressione Excluir de novo
 tui-due-set = Vence { $date }
 tui-due-cleared = Vencimento removido
 tui-notes-saved = Notas salvas

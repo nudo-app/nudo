@@ -114,3 +114,34 @@ fn the_delete_question_is_in_spanish() {
         "{screen}"
     );
 }
+
+#[test]
+#[ignore]
+fn the_task_delete_question_is_in_spanish() {
+    speak("es");
+    let f = fixture();
+    let mut app = f.app;
+    let asking = |open, completed| Mode::ConfirmDeleteTask {
+        id: f.today,
+        title: "leche".into(),
+        open,
+        completed,
+    };
+    for (open, completed, question) in [
+        (0, 0, "¿Borrar la tarea “leche”? y/n"),
+        (
+            1,
+            0,
+            "¿Borrar la tarea “leche” y su única subtarea (1 pendiente)? y/n",
+        ),
+        (
+            1,
+            2,
+            "¿Borrar la tarea “leche” y sus 3 subtareas (1 pendiente, 2 completadas)? y/n",
+        ),
+    ] {
+        app.mode = asking(open, completed);
+        let screen = render(&app, 100, 16);
+        assert!(screen.contains(question), "{screen}");
+    }
+}

@@ -235,6 +235,13 @@ tui-project-tasks =
         [one] seine einzige Aufgabe
        *[other] seine { $total } Aufgaben
     } ({ $parts })
+tui-confirm-delete-task = Aufgabe { $name } löschen? y/n
+tui-confirm-delete-task-subtasks = Aufgabe { $name } und { $subtasks } löschen? y/n
+tui-task-subtasks =
+    { $total ->
+        [one] ihre einzige Teilaufgabe
+       *[other] ihre { $total } Teilaufgaben
+    } ({ $parts })
 tui-count-open = { $count } offen
 tui-count-completed = { $count } erledigt
 
@@ -277,7 +284,7 @@ tui-task-moved = Verschoben nach { $project }
 tui-task-deleted = Gelöscht
 tui-project-renamed = Umbenannt in { $name }
 tui-project-deleted = Gelöscht { $name }
-tui-delete-project-dropped = Löschen von { $name } nicht gestartet: Löschen erneut drücken
+tui-delete-dropped = Löschen von { $name } nicht gestartet: Löschen erneut drücken
 tui-due-set = Fällig { $date }
 tui-due-cleared = Fälligkeit gelöscht
 tui-notes-saved = Notizen gespeichert

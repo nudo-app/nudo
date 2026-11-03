@@ -218,6 +218,9 @@ tui-notes-empty = 还没有。按 n 来写。
 
 tui-confirm-delete-project = 删除项目 { $name } 及{ $tasks }？y/n
 tui-project-tasks = 其 { $total } 个任务（{ $parts }）
+tui-confirm-delete-task = 删除任务 { $name }？y/n
+tui-confirm-delete-task-subtasks = 删除任务 { $name } 及{ $subtasks }？y/n
+tui-task-subtasks = 其 { $total } 个子任务（{ $parts }）
 tui-count-open = { $count } 个未完成
 tui-count-completed = { $count } 个已完成
 
@@ -252,7 +255,7 @@ tui-task-moved = 已移至 { $project }
 tui-task-deleted = 已删除
 tui-project-renamed = 已重命名为 { $name }
 tui-project-deleted = 已删除 { $name }
-tui-delete-project-dropped = 未开始删除 { $name }：请再按一次删除
+tui-delete-dropped = 未开始删除 { $name }：请再按一次删除
 tui-due-set = 截止 { $date }
 tui-due-cleared = 已清除截止日期
 tui-notes-saved = 备注已保存

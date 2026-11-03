@@ -64,10 +64,10 @@ fn the_inbox_is_refused_in_the_footer() {
 fn delete_still_acts_on_tasks_outside_the_sidebar() {
     let mut f = fixture();
     select(&mut f.app, f.today);
-    // A task is deleted straight away: `u` brings it back.
+    // A task is asked about once its subtasks are counted on the server.
     assert_eq!(
         f.app.handle_key(key(KeyCode::Delete)),
-        Some(Command::Delete(f.today))
+        Some(Command::AskDeleteTask(f.today))
     );
     assert_eq!(f.app.mode, Mode::Normal);
 
@@ -75,9 +75,125 @@ fn delete_still_acts_on_tasks_outside_the_sidebar() {
     assert_eq!(f.app.focus, Focus::Detail);
     assert_eq!(
         f.app.handle_key(key(KeyCode::Delete)),
-        Some(Command::Delete(f.today))
+        Some(Command::AskDeleteTask(f.today))
     );
     assert_eq!(f.app.mode, Mode::Normal);
+}
+
+fn asking_task(id: Uuid, title: &str, open: u64, completed: u64) -> Mode {
+    Mode::ConfirmDeleteTask {
+        id,
+        title: title.into(),
+        open,
+        completed,
+    }
+}
+
+#[test]
+fn a_subtask_is_asked_about_at_once() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    f.app.handle_key(key(KeyCode::Char('j')));
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
+
+    // It can't have subtasks of its own: there is nothing to count.
+    assert_eq!(f.app.handle_key(key(KeyCode::Delete)), None);
+    assert_eq!(f.app.mode, asking_task(f.child, "a subtask", 0, 0));
+}
+
+#[test]
+fn a_subtask_selected_in_the_list_is_asked_about_at_once() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('3')));
+    select(&mut f.app, f.child);
+    assert_eq!(f.app.handle_key(key(KeyCode::Backspace)), None);
+    assert_eq!(f.app.mode, asking_task(f.child, "a subtask", 0, 0));
+}
+
+#[test]
+fn y_deletes_the_task_and_n_or_esc_keep_it() {
+    let mut f = fixture();
+    let asking = asking_task(f.today, "due today", 1, 0);
+    f.app.mode = asking.clone();
+    assert_eq!(f.app.handle_key(key(KeyCode::Char('x'))), None);
+    assert_eq!(f.app.handle_key(key(KeyCode::Delete)), None);
+    assert_eq!(f.app.mode, asking, "other keys wait");
+    for code in [KeyCode::Char('y'), KeyCode::Char('Y')] {
+        f.app.mode = asking.clone();
+        assert_eq!(f.app.handle_key(key(code)), Some(Command::Delete(f.today)));
+        assert_eq!(f.app.mode, Mode::Normal);
+    }
+
+    for code in [KeyCode::Char('n'), KeyCode::Esc] {
+        f.app.mode = asking.clone();
+        assert_eq!(f.app.handle_key(key(code)), None);
+        assert_eq!(f.app.mode, Mode::Normal);
+        assert!(f.app.task(f.today).is_some());
+    }
+}
+
+#[test]
+fn esc_on_the_question_leaves_the_detail_open() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    f.app.handle_key(key(KeyCode::Char('j')));
+    f.app.handle_key(key(KeyCode::Delete));
+    assert!(matches!(f.app.mode, Mode::ConfirmDeleteTask { .. }));
+    assert_eq!(f.app.handle_key(key(KeyCode::Esc)), None);
+    assert_eq!(f.app.mode, Mode::Normal);
+    assert!(f.app.detail_open());
+}
+
+#[test]
+fn only_the_keys_that_confirm_deleting_a_task_wait_for_the_writes() {
+    let mut f = fixture();
+    f.app.mode = asking_task(f.today, "due today", 0, 0);
+    for code in [KeyCode::Char('y'), KeyCode::Char('Y')] {
+        assert!(f.app.key_may_write(key(code)), "{code:?}");
+    }
+    for code in [
+        KeyCode::Char('n'),
+        KeyCode::Esc,
+        KeyCode::Char('x'),
+        KeyCode::Enter,
+        KeyCode::Delete,
+    ] {
+        assert!(!f.app.key_may_write(key(code)), "{code:?}");
+    }
+}
+
+#[test]
+fn the_task_question_names_it_and_counts_its_subtasks() {
+    let mut f = fixture();
+    f.app.mode = asking_task(f.today, "Buy milk", 0, 0);
+    let alone = footer(&f.app, 100);
+    assert!(alone.contains("Delete task “Buy milk”? y/n"), "{alone}");
+    for (open, completed, subtasks) in [
+        (1, 2, "its 3 subtasks (1 open, 2 completed)"),
+        (2, 0, "its 2 subtasks (2 open)"),
+        (0, 2, "its 2 subtasks (2 completed)"),
+        (1, 0, "its 1 subtask (1 open)"),
+        (0, 1, "its 1 subtask (1 completed)"),
+    ] {
+        f.app.mode = asking_task(f.today, "Buy milk", open, completed);
+        let question = format!("Delete task “Buy milk” and {subtasks}? y/n");
+        let footer = footer(&f.app, 100);
+        assert!(footer.contains(&question), "{footer}");
+    }
+}
+
+#[test]
+fn a_long_task_title_is_shortened_and_the_answer_stays_in_view() {
+    let mut f = fixture();
+    for completed in [0, 2] {
+        let title = "a very long task title ".repeat(20);
+        f.app.mode = asking_task(f.today, &title, 1, completed);
+        let footer = footer(&f.app, 50);
+        assert!(footer.contains('…'), "{footer}");
+        assert!(footer.ends_with("y/n"), "{footer}");
+    }
 }
 
 #[test]
