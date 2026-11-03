@@ -1,9 +1,31 @@
+use std::time::{Duration, Instant};
+
 use nudo_core::api::Anchor;
 
 use super::*;
+use crate::error::Error;
+use crate::tui::app::REORDER_DEBOUNCE;
+use crate::tui::job;
 
 fn press(app: &mut App, c: char) -> Option<Command> {
     app.handle_key(key(KeyCode::Char(c)))
+}
+
+/// The write the presses so far end in, once the keys have stopped for long enough.
+fn saved(app: &mut App) -> Option<Command> {
+    app.reorder_due(Instant::now() + REORDER_DEBOUNCE)
+}
+
+/// The titles of these tasks, as the list shows them.
+fn order(app: &App, ids: &[Uuid]) -> Vec<String> {
+    let shown: Vec<String> = ids
+        .iter()
+        .map(|id| app.task(*id).unwrap().title.clone())
+        .collect();
+    titles(app)
+        .into_iter()
+        .filter(|title| shown.contains(&title.trim().to_string()))
+        .collect()
 }
 
 fn message(app: &App) -> Option<(&str, bool)> {
@@ -29,13 +51,162 @@ fn j_and_k_move_a_task_next_to_its_neighbour_in_the_section() {
     let (mut f, [one, two, three]) = three();
     select(&mut f.app, two);
     // No date lists them against their position: three, two, one.
+    assert_eq!(press(&mut f.app, 'J'), None);
+    assert_eq!(order(&f.app, &[one, two, three]), ["three", "one", "two"]);
     assert_eq!(
-        press(&mut f.app, 'J'),
+        saved(&mut f.app),
         Some(Command::Reorder(two, Anchor::Before(one)))
     );
+    assert_eq!(press(&mut f.app, 'K'), None);
+    assert_eq!(order(&f.app, &[one, two, three]), ["three", "two", "one"]);
     assert_eq!(
-        press(&mut f.app, 'K'),
-        Some(Command::Reorder(two, Anchor::After(three)))
+        saved(&mut f.app),
+        Some(Command::Reorder(two, Anchor::After(one)))
+    );
+}
+
+#[test]
+fn presses_close_together_end_in_one_write_with_the_last_place() {
+    let (mut f, [one, two, three]) = three();
+    let someday = f
+        .app
+        .tasks
+        .iter()
+        .find(|t| t.title == "someday")
+        .unwrap()
+        .id;
+    select(&mut f.app, two);
+    press(&mut f.app, 'J');
+    press(&mut f.app, 'J');
+    assert_eq!(
+        order(&f.app, &[one, two, three, someday]),
+        ["three", "one", "someday", "two"]
+    );
+    assert_eq!(f.app.selected_task().map(|t| t.id), Some(two));
+    assert_eq!(
+        f.app.reorder_due(Instant::now()),
+        None,
+        "the keys may go on"
+    );
+    let wait = f.app.reorder_wait(Instant::now()).unwrap();
+    assert!(wait > Duration::ZERO && wait <= REORDER_DEBOUNCE);
+    assert_eq!(
+        saved(&mut f.app),
+        Some(Command::Reorder(two, Anchor::Before(someday)))
+    );
+    assert_eq!(saved(&mut f.app), None, "a single write");
+    assert!(!f.app.reorder_pending());
+}
+
+#[test]
+fn a_press_after_the_write_starts_from_the_place_it_saved() {
+    let (mut f, [one, two, _]) = three();
+    // A completed sibling counts on the server too.
+    let done = f
+        .app
+        .tasks
+        .iter()
+        .find(|t| t.title == "finished")
+        .unwrap()
+        .id;
+    select(&mut f.app, two);
+    press(&mut f.app, 'J');
+    saved(&mut f.app).unwrap();
+    assert_eq!(
+        f.app.take_reorder_sent(),
+        Some((two, Some(Anchor::After(one))))
+    );
+    press(&mut f.app, 'J');
+    saved(&mut f.app).unwrap();
+    assert_eq!(
+        f.app.take_reorder_sent(),
+        Some((two, Some(Anchor::After(done))))
+    );
+}
+
+#[test]
+fn a_press_on_another_task_saves_the_move_before_it_at_once() {
+    let (mut f, [one, two, three]) = three();
+    select(&mut f.app, two);
+    press(&mut f.app, 'J');
+    select(&mut f.app, three);
+    press(&mut f.app, 'J');
+    assert_eq!(
+        f.app.reorder_due(Instant::now()),
+        Some(Command::Reorder(two, Anchor::Before(one)))
+    );
+    assert_eq!(f.app.reorder_due(Instant::now()), None);
+    assert_eq!(
+        saved(&mut f.app),
+        Some(Command::Reorder(three, Anchor::Before(one)))
+    );
+}
+
+#[test]
+fn a_failed_write_puts_the_task_back_and_drops_the_moves_on_top_of_it() {
+    let (mut f, [one, two, three]) = three();
+    select(&mut f.app, two);
+    press(&mut f.app, 'J');
+    let command = saved(&mut f.app).unwrap();
+    let sent = job::begin(&mut f.app, &command);
+    // One more press while the write is on its way.
+    press(&mut f.app, 'J');
+    assert!(f.app.reorder_pending());
+
+    let after = job::finish(&mut f.app, sent, Err(Error::Invalid("no".into())), true);
+    assert!(after.is_none());
+    assert_eq!(order(&f.app, &[one, two, three]), ["three", "two", "one"]);
+    assert!(!f.app.reorder_pending());
+    let status = f.app.status.as_ref().unwrap();
+    assert!(status.error);
+    assert_eq!(status.text, "no");
+    assert_eq!(f.app.selected_task().map(|t| t.id), Some(two));
+}
+
+#[test]
+fn a_write_without_an_answer_leaves_the_task_for_the_reload() {
+    let (mut f, [one, two, three]) = three();
+    select(&mut f.app, two);
+    press(&mut f.app, 'J');
+    let command = saved(&mut f.app).unwrap();
+    let sent = job::begin(&mut f.app, &command);
+    let late = Error::Transport("timeout".into());
+    assert!(job::finish(&mut f.app, sent, Err(late), true).is_none());
+    assert_eq!(order(&f.app, &[one, two, three]), ["three", "one", "two"]);
+}
+
+#[test]
+fn a_reload_keeps_a_move_that_is_not_saved_yet() {
+    let (mut f, [one, two, three]) = three();
+    let server = f.app.tasks.clone();
+    select(&mut f.app, two);
+    press(&mut f.app, 'J');
+    set_tasks(&mut f.app, server.clone());
+    assert_eq!(order(&f.app, &[one, two, three]), ["three", "one", "two"]);
+    assert_eq!(
+        saved(&mut f.app),
+        Some(Command::Reorder(two, Anchor::Before(one)))
+    );
+
+    // Unless the server has dropped the task it went next to.
+    press(&mut f.app, 'K');
+    set_tasks(
+        &mut f.app,
+        server.into_iter().filter(|t| t.id != one).collect(),
+    );
+    assert!(!f.app.reorder_pending());
+    assert_eq!(order(&f.app, &[two, three]), ["three", "two"]);
+}
+
+#[test]
+fn leaving_the_view_saves_the_move_at_once() {
+    let (mut f, [one, two, _]) = three();
+    select(&mut f.app, two);
+    press(&mut f.app, 'J');
+    press(&mut f.app, '1');
+    assert_eq!(
+        f.app.reorder_due(Instant::now()),
+        Some(Command::Reorder(two, Anchor::Before(one)))
     );
 }
 
@@ -43,15 +214,18 @@ fn j_and_k_move_a_task_next_to_its_neighbour_in_the_section() {
 fn nothing_moves_past_the_edges_of_a_section() {
     let (mut f, [one, _, three]) = three();
     select(&mut f.app, three);
-    assert_eq!(press(&mut f.app, 'K'), None);
+    press(&mut f.app, 'K');
+    assert!(!f.app.reorder_pending());
     select(&mut f.app, one);
     // "someday" comes after them in the section, so the last one still has a neighbour.
-    assert!(press(&mut f.app, 'J').is_some());
+    press(&mut f.app, 'J');
+    assert!(saved(&mut f.app).is_some());
     assert_eq!(message(&f.app), None);
     // The only task of its section has no neighbour either.
     select(&mut f.app, f.today);
-    assert_eq!(press(&mut f.app, 'K'), None);
-    assert_eq!(press(&mut f.app, 'J'), None);
+    press(&mut f.app, 'K');
+    press(&mut f.app, 'J');
+    assert!(!f.app.reorder_pending());
     assert_eq!(message(&f.app), None);
 }
 
@@ -64,37 +238,20 @@ fn the_neighbour_is_a_task_not_a_subtask() {
     tasks.push(other);
     set_tasks(&mut f.app, tasks);
     select(&mut f.app, f.today);
+    press(&mut f.app, 'J');
     assert_eq!(
-        press(&mut f.app, 'J'),
+        saved(&mut f.app),
         Some(Command::Reorder(f.today, Anchor::After(other_id)))
     );
-    select(&mut f.app, other_id);
+    // Its subtask goes along with it.
     assert_eq!(
-        press(&mut f.app, 'K'),
-        Some(Command::Reorder(other_id, Anchor::Before(f.today)))
+        order(&f.app, &[f.today, f.child, other_id]),
+        ["today two", "due today", "  a subtask"]
     );
-}
-
-#[test]
-fn the_selection_follows_the_moved_task() {
-    let (mut f, [one, two, _]) = three();
-    select(&mut f.app, two);
+    press(&mut f.app, 'K');
     assert_eq!(
-        press(&mut f.app, 'J'),
-        Some(Command::Reorder(two, Anchor::Before(one)))
-    );
-    // What the server does before the TUI reloads.
-    let mut tasks = f.app.tasks.clone();
-    let at = tasks.iter().position(|t| t.id == two).unwrap();
-    let moved = tasks.remove(at);
-    let before = tasks.iter().position(|t| t.id == one).unwrap();
-    tasks.insert(before, moved);
-    set_tasks(&mut f.app, tasks);
-    f.app.select_moved(two);
-    assert_eq!(f.app.selected_task().map(|t| t.id), Some(two));
-    assert_eq!(
-        press(&mut f.app, 'K'),
-        Some(Command::Reorder(two, Anchor::After(one)))
+        saved(&mut f.app),
+        Some(Command::Reorder(f.today, Anchor::Before(other_id)))
     );
 }
 
@@ -112,18 +269,36 @@ fn a_highlighted_subtask_moves_among_its_siblings() {
     press(&mut f.app, 'j');
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
 
-    assert_eq!(press(&mut f.app, 'K'), None);
+    press(&mut f.app, 'K');
+    assert!(!f.app.reorder_pending());
+    press(&mut f.app, 'J');
+    let subtasks: Vec<Uuid> = f.app.subtasks(f.today).iter().map(|t| t.id).collect();
+    assert_eq!(subtasks, [second_id, f.child]);
+    // The highlight follows it.
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
     assert_eq!(
-        press(&mut f.app, 'J'),
+        saved(&mut f.app),
         Some(Command::Reorder(f.child, Anchor::After(second_id)))
     );
+}
 
-    // The highlight follows it after the move.
-    f.app.select_moved(second_id);
-    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(second_id));
+#[test]
+fn closing_the_task_saves_the_move_of_its_subtask_at_once() {
+    let mut f = fixture();
+    let second = task("second subtask", f.nudo, None, Some(f.today));
+    let second_id = second.id;
+    let mut tasks = f.app.tasks.clone();
+    tasks.push(second);
+    set_tasks(&mut f.app, tasks);
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    press(&mut f.app, 'j');
+    press(&mut f.app, 'J');
+    f.app.handle_key(key(KeyCode::Esc));
+    assert!(!f.app.detail_open());
     assert_eq!(
-        press(&mut f.app, 'K'),
-        Some(Command::Reorder(second_id, Anchor::Before(f.child)))
+        f.app.reorder_due(Instant::now()),
+        Some(Command::Reorder(f.child, Anchor::After(second_id)))
     );
 }
 
@@ -138,8 +313,9 @@ fn subtasks_move_in_views_that_mix_projects() {
     press(&mut f.app, '3');
     assert_eq!(f.app.view, View::All);
     select(&mut f.app, f.child);
+    press(&mut f.app, 'J');
     assert_eq!(
-        press(&mut f.app, 'J'),
+        saved(&mut f.app),
         Some(Command::Reorder(f.child, Anchor::After(second_id)))
     );
 }
@@ -153,7 +329,8 @@ fn overdue_and_upcoming_do_not_move_and_say_why() {
     set_tasks(&mut f.app, tasks);
 
     select(&mut f.app, f.late);
-    assert_eq!(press(&mut f.app, 'J'), None);
+    press(&mut f.app, 'J');
+    assert!(!f.app.reorder_pending());
     let (text, error) = message(&f.app).unwrap();
     assert!(text.contains("Overdue"), "{text}");
     assert!(error);
@@ -241,7 +418,9 @@ fn reordering_over_a_server_moves_the_task_and_keeps_it_selected() {
     crate::tui::load(&client, &mut app).unwrap();
     assert_eq!(titles(&app), ["c", "b", "a"]);
     select(&mut app, ids[2]);
-    let command = press(&mut app, 'J').unwrap();
+    assert_eq!(press(&mut app, 'J'), None);
+    assert_eq!(titles(&app), ["b", "c", "a"], "at once");
+    let command = saved(&mut app).unwrap();
     crate::tui::apply(&client, &mut app, command, |_, _| Ok(None));
     assert_eq!(titles(&app), ["b", "c", "a"]);
     assert_eq!(app.selected_task().map(|t| t.id), Some(ids[2]));

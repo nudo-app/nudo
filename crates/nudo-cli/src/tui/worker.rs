@@ -12,6 +12,10 @@
 //! in [`Turns`] until the write before them and its reload have ended; moving around and
 //! typing go ahead.
 //!
+//! `J`/`K` move the task on screen at once and write nothing; the new place goes to the
+//! server as one write once the presses stop (see [`App::reorder_due`]), or before a key
+//! that writes or quits, so that it reads the order the user sees.
+//!
 //! A request cannot be cancelled, so with a server that does not answer a write holds the
 //! queue for as long as the request lasts. `q` and a first `ctrl+c` wait for it; a second
 //! `ctrl+c` leaves at once and tells on the way out that the outcome of the write is
@@ -291,6 +295,15 @@ impl Worker {
         Some(at.saturating_duration_since(now))
     }
 
+    /// How long until the move made with `J`/`K` that is due can go out. Nothing while the
+    /// worker is busy: it waits for that to end, which the busy poll picks up.
+    pub fn reorder_wait(&self, app: &App, now: Instant) -> Option<Duration> {
+        if self.busy() {
+            return None;
+        }
+        app.reorder_wait(now)
+    }
+
     /// Starts the search and the subtasks that are due, one of each at a time.
     fn send_reads(&mut self, app: &mut App) {
         if !self.searching
@@ -356,8 +369,9 @@ impl Worker {
         };
         if let Err(e) = &result {
             self.write_failed(job::failure(&sent, e, self.writes));
-            // The screen may be behind a write that went through.
-            self.wanted |= job::outcome_unknown(e, self.writes);
+            // The screen may be behind a write that went through, or show a task moved
+            // where the server did not put it.
+            self.wanted |= job::outcome_unknown(e, self.writes) || sent.reorders();
         }
         self.after = job::finish(app, sent, result, self.writes);
         if self.after.is_some() {
@@ -530,10 +544,11 @@ impl Turns {
         {
             self.abandon = true;
             self.unseen = Some(fl!("tui-write-unknown"));
-            self.dropped |= self
-                .events
-                .iter()
-                .any(|waiting| may_write(&waiting.event, app));
+            self.dropped |= app.reorder_pending()
+                || self
+                    .events
+                    .iter()
+                    .any(|waiting| may_write(&waiting.event, app));
             self.events.clear();
             return;
         }
@@ -563,10 +578,28 @@ impl Turns {
                 |waiting| matches!(&waiting.event, Event::Key(key) if app.key_works_at_start(*key)),
             );
         }
-        while !app.quit
-            && let Some(waiting) = self.events.front()
-            && !must_wait(&waiting.event, worker, app)
-        {
+        while !app.quit {
+            if !worker.busy() {
+                // A key that writes or quits goes after the moves made with `J`/`K`.
+                if self
+                    .events
+                    .front()
+                    .is_some_and(|waiting| needs_reorders(&waiting.event, app))
+                {
+                    app.flush_reorders(Instant::now());
+                }
+                if let Some(command) = app.reorder_due(Instant::now()) {
+                    self.send(command, worker, app, &mut edit_notes);
+                    taken.commands = true;
+                    continue;
+                }
+            }
+            let Some(waiting) = self.events.front() else {
+                break;
+            };
+            if must_wait(&waiting.event, worker, app) {
+                break;
+            }
             let Waiting { event, failures } = self.events.pop_front().expect("just seen");
             taken.events = true;
             let command = match event {
@@ -591,17 +624,7 @@ impl Turns {
                     taken.commands = true;
                 }
                 Some(command) => {
-                    let sent = job::begin(app, &command);
-                    match job::prepare(app, command, &mut edit_notes) {
-                        Ok(job) => {
-                            worker.write(job, sent, app);
-                            // It may have failed without leaving, with the thread gone.
-                            if worker.take_failed() {
-                                self.write_failed(app);
-                            }
-                        }
-                        Err(e) => drop(job::finish(app, sent, Err(e), true)),
-                    }
+                    self.send(command, worker, app, &mut edit_notes);
                     taken.commands = true;
                 }
                 None => {}
@@ -610,11 +633,33 @@ impl Turns {
         taken
     }
 
+    /// Sends a command that may write. Only with [`Worker::busy`] false.
+    fn send(
+        &mut self,
+        command: Command,
+        worker: &mut Worker,
+        app: &mut App,
+        edit_notes: impl FnOnce(&App, Uuid) -> Result<Option<String>>,
+    ) {
+        let sent = job::begin(app, &command);
+        match job::prepare(app, command, edit_notes) {
+            Ok(job) => {
+                worker.write(job, sent, app);
+                // It may have failed without leaving, with the thread gone.
+                if worker.take_failed() {
+                    self.write_failed(app);
+                }
+            }
+            Err(e) => drop(job::finish(app, sent, Err(e), true)),
+        }
+    }
+
     /// A write or its reload failed: what was typed after it counted on it, and retrying each
     /// against a server that does not answer would take a timeout per key. Only the way
     /// out stays: `ctrl+c`, or a key that quits now and is next, as behind other keys it
-    /// may have been meant as text for an input they open.
-    pub fn write_failed(&mut self, app: &App) {
+    /// may have been meant as text for an input they open. The moves made with `J`/`K` and
+    /// not sent yet go too, and their tasks go back to where they were.
+    pub fn write_failed(&mut self, app: &mut App) {
         let mut first = true;
         let mut dropped = false;
         self.events.retain(|waiting| {
@@ -626,6 +671,7 @@ impl Turns {
             dropped |= !keep && may_write(&waiting.event, app);
             keep
         });
+        let dropped = app.drop_reorders() || dropped;
         // Each failure starts over: what an earlier one dropped was in plain sight.
         self.dropped = dropped;
     }
@@ -658,6 +704,12 @@ fn may_write(event: &Event, app: &App) -> bool {
     matches!(event, Event::Key(key) if app.key_may_write(*key))
 }
 
+/// Whether the event is a key that must find the moves made with `J`/`K` on the server:
+/// one that writes, or one that leaves.
+fn needs_reorders(event: &Event, app: &App) -> bool {
+    matches!(event, Event::Key(key) if app.key_may_write(*key) || app.key_quits(*key))
+}
+
 fn must_wait(event: &Event, worker: &Worker, app: &App) -> bool {
     // Before the first data, only a quit or `r` at the front acts; behind a held key it
     // may be text for an input that key opens.
@@ -670,9 +722,10 @@ fn must_wait(event: &Event, worker: &Worker, app: &App) -> bool {
     if !worker.busy() {
         return false;
     }
-    // Leaving needs no reload, only that the write is safe.
+    // Leaving needs no reload, only that the write is safe, and that the moves made with
+    // `J`/`K` have gone, which waits for the worker to be free.
     if app.key_quits(*key) {
-        return worker.writing();
+        return worker.writing() || app.reorder_pending();
     }
     app.key_may_write(*key)
 }

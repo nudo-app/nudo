@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use super::*;
 use crate::client::tests::nudod;
 use crate::error::Error;
-use crate::tui::app::SEARCH_DEBOUNCE;
+use crate::tui::app::{REORDER_DEBOUNCE, SEARCH_DEBOUNCE};
 use crate::tui::worker::{Request, Response, Worker};
 use nudo_core::model::NewTask;
 
@@ -491,11 +491,46 @@ fn subtasks_still_reorder_under_their_parent_in_the_detail() {
     f.app.handle_key(key(KeyCode::Enter));
     f.app.handle_key(key(KeyCode::Right));
     f.app.handle_key(key(KeyCode::Down));
-    assert!(f.app.detail_subtask().is_some());
-    assert!(matches!(
-        f.app.handle_key(key(KeyCode::Char('J'))),
-        Some(Command::Reorder(..))
-    ));
+    let moved = f.app.detail_subtask().unwrap().id;
+    assert_eq!(f.app.handle_key(key(KeyCode::Char('J'))), None);
+    let subtasks: Vec<Uuid> = f.app.subtasks(parent).iter().map(|t| t.id).collect();
+    assert_eq!(subtasks.last(), Some(&moved), "it moves at once");
+    assert_eq!(
+        f.app.reorder_due(Instant::now() + REORDER_DEBOUNCE),
+        Some(Command::Reorder(
+            moved,
+            nudo_core::api::Anchor::After(sibling.id)
+        ))
+    );
+}
+
+#[test]
+fn a_subtask_known_only_through_the_search_moves_at_once() {
+    let mut f = fixture();
+    let parent = old_done("old parent", f.nudo);
+    let a = task("first step", f.nudo, None, Some(parent.id));
+    let b = task("second step", f.nudo, None, Some(parent.id));
+    search(&mut f, "old parent");
+    found_tasks(&mut f.app, vec![parent.clone()]);
+    f.app.handle_key(key(KeyCode::Enter));
+    f.app.handle_key(key(KeyCode::Right));
+    assert_eq!(f.app.subtasks_wanted(), Some(parent.id));
+    f.app
+        .subtasks_ended(parent.id, Ok(vec![a.clone(), b.clone()]));
+    f.app.handle_key(key(KeyCode::Down));
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(a.id));
+
+    f.app.handle_key(key(KeyCode::Char('J')));
+    let order = |app: &App| -> Vec<Uuid> { app.subtasks(parent.id).iter().map(|t| t.id).collect() };
+    assert_eq!(order(&f.app), [b.id, a.id]);
+    // The subtasks come again in the order of the server, and the move stays on top.
+    f.app
+        .subtasks_ended(parent.id, Ok(vec![a.clone(), b.clone()]));
+    assert_eq!(order(&f.app), [b.id, a.id]);
+    assert_eq!(
+        f.app.reorder_due(Instant::now() + REORDER_DEBOUNCE),
+        Some(Command::Reorder(a.id, nudo_core::api::Anchor::After(b.id)))
+    );
 }
 
 #[test]

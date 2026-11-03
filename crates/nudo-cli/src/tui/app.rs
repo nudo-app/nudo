@@ -89,6 +89,8 @@ pub const DONE_PAGE: u64 = 100;
 const LOAD_AHEAD: usize = 10;
 /// How long typing has to stop before a search goes to the server.
 pub const SEARCH_DEBOUNCE: Duration = Duration::from_millis(200);
+/// How long `J`/`K` wait for the next press before the new place of the task is saved.
+pub const REORDER_DEBOUNCE: Duration = Duration::from_millis(500);
 /// How long a footer message stays before the key hints come back; errors stay longer.
 const MESSAGE_TIME: Duration = Duration::from_secs(3);
 const ERROR_TIME: Duration = Duration::from_secs(6);
@@ -630,6 +632,18 @@ pub enum Command {
     DeleteProject(Uuid),
 }
 
+/// A task moved with `J`/`K` whose new place is yet to be saved.
+#[derive(Debug, Clone, Copy)]
+struct PendingReorder {
+    id: Uuid,
+    /// Where it goes, as the server will be told.
+    anchor: Anchor,
+    /// Where it was before the presses, to go back to if the write fails.
+    saved: Option<Anchor>,
+    /// When it is saved, unless another press comes first.
+    at: Instant,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Live {
     Connecting,
@@ -670,6 +684,11 @@ pub struct App {
     select_when_found: Option<Uuid>,
     /// Subtasks fetched for tasks opened from the results, which may not be loaded.
     found_subtasks: Vec<Task>,
+    /// Moves made with `J`/`K` that the server has yet to be told, in the order they were
+    /// made. Only the last one gathers the presses that follow on the same task.
+    reorders: Vec<PendingReorder>,
+    /// The task of the move on its way, and where it was before.
+    reorder_sent: Option<(Uuid, Option<Anchor>)>,
     /// The tasks whose subtasks came since the last reload.
     fresh_subtasks: HashSet<Uuid>,
     pub collapsed: HashSet<(View, SectionKey)>,
@@ -757,6 +776,8 @@ impl App {
             search_at: None,
             select_when_found: None,
             found_subtasks: Vec::new(),
+            reorders: Vec::new(),
+            reorder_sent: None,
             fresh_subtasks: HashSet::new(),
             collapsed: HashSet::new(),
             rows: Vec::new(),
@@ -808,6 +829,7 @@ impl App {
             self.home_project = None;
         }
         self.fresh_subtasks.clear();
+        self.reapply_reorders();
         self.search_soon();
         self.refresh_rows();
     }
@@ -1157,6 +1179,7 @@ impl App {
             Ok(subtasks) => {
                 self.found_subtasks.retain(|t| t.parent_id != Some(id));
                 self.found_subtasks.extend(subtasks);
+                self.reapply_reorders();
             }
             Err(e) => self.set_status(e.localized(), true),
         }
@@ -1324,6 +1347,8 @@ impl App {
     }
 
     fn close_detail(&mut self) {
+        // The subtask moved in it goes out of sight.
+        self.flush_reorders(Instant::now());
         self.detail = None;
         if self.focus == Focus::Detail {
             self.focus = Focus::List;
@@ -1883,6 +1908,7 @@ impl App {
     fn set_view(&mut self, view: View) -> bool {
         let changed = self.view != view;
         self.view = view;
+        // The task moved in it goes out of sight; `close_detail` saves it now.
         self.close_detail();
         self.search_soon();
         self.refresh_rows();
@@ -2435,14 +2461,125 @@ impl App {
             }
         };
         let neighbour = neighbour?;
-        Some(Command::Reorder(
-            task.id,
-            if down != reversed {
-                Anchor::After(neighbour)
-            } else {
-                Anchor::Before(neighbour)
-            },
-        ))
+        let anchor = if down != reversed {
+            Anchor::After(neighbour)
+        } else {
+            Anchor::Before(neighbour)
+        };
+        self.reorder_locally(task.id, anchor, Instant::now());
+        None
+    }
+
+    /// Moves the task on screen at once; the server is told once the presses stop, see
+    /// [`Self::reorder_due`].
+    fn reorder_locally(&mut self, id: Uuid, anchor: Anchor, now: Instant) {
+        // A press on another task ends the burst of the one before.
+        self.flush_reorders(now);
+        let saved = self.saved_place(id);
+        if !self.move_in_data(id, anchor) {
+            return;
+        }
+        let at = now + REORDER_DEBOUNCE;
+        match self.reorders.last_mut() {
+            Some(last) if last.id == id => {
+                last.anchor = anchor;
+                last.at = at;
+            }
+            _ => self.reorders.push(PendingReorder {
+                id,
+                anchor,
+                saved,
+                at,
+            }),
+        }
+        self.refresh_rows();
+        self.select_moved(id);
+    }
+
+    /// Where the task is now, as an anchor: after the sibling before it, or before the
+    /// one after it. `None` when it has no sibling loaded.
+    fn saved_place(&self, id: Uuid) -> Option<Anchor> {
+        [&self.tasks, &self.found_subtasks]
+            .into_iter()
+            .find_map(|tasks| place_in(tasks, id))
+    }
+
+    /// Puts the task right next to the anchor wherever both are loaded, as the server
+    /// will. Returns whether it could; the rows are left for the caller to rebuild.
+    fn move_in_data(&mut self, id: Uuid, anchor: Anchor) -> bool {
+        let loaded = move_in(&mut self.tasks, id, anchor);
+        move_in(&mut self.found_subtasks, id, anchor) || loaded
+    }
+
+    /// Moves made with `J`/`K` that are not saved yet stay on screen over fresh data.
+    /// One whose task or anchor is gone, or no longer a sibling, is dropped: the server
+    /// has changed under it.
+    fn reapply_reorders(&mut self) {
+        let mut reorders = std::mem::take(&mut self.reorders);
+        reorders.retain(|r| self.move_in_data(r.id, r.anchor));
+        self.reorders = reorders;
+    }
+
+    /// Makes the moves not saved yet due now, before something that needs them on the
+    /// server or takes them out of sight.
+    pub fn flush_reorders(&mut self, now: Instant) {
+        for reorder in &mut self.reorders {
+            reorder.at = reorder.at.min(now);
+        }
+    }
+
+    /// Whether a move made with `J`/`K` has yet to go to the server.
+    pub fn reorder_pending(&self) -> bool {
+        !self.reorders.is_empty()
+    }
+
+    /// The write of the move made with `J`/`K` that is due at `now`, the oldest first.
+    /// It is on its way from here on; see [`Self::take_reorder_sent`].
+    pub fn reorder_due(&mut self, now: Instant) -> Option<Command> {
+        let first = self.reorders.first().filter(|r| r.at <= now)?;
+        let PendingReorder {
+            id, anchor, saved, ..
+        } = *first;
+        self.reorders.remove(0);
+        self.reorder_sent = Some((id, saved));
+        Some(Command::Reorder(id, anchor))
+    }
+
+    /// How long until a move made with `J`/`K` is due; see [`super::worker::Worker::reorder_wait`].
+    pub fn reorder_wait(&self, now: Instant) -> Option<Duration> {
+        let first = self.reorders.first()?;
+        Some(first.at.saturating_duration_since(now))
+    }
+
+    /// The task of the move just taken by [`Self::reorder_due`], and where it was before.
+    pub fn take_reorder_sent(&mut self) -> Option<(Uuid, Option<Anchor>)> {
+        self.reorder_sent.take()
+    }
+
+    /// Drops the moves not saved yet, newest first, putting each task back where it was.
+    /// Returns whether there were any.
+    pub fn drop_reorders(&mut self) -> bool {
+        let reorders = std::mem::take(&mut self.reorders);
+        for reorder in reorders.iter().rev() {
+            if let Some(anchor) = reorder.saved {
+                self.move_in_data(reorder.id, anchor);
+            }
+        }
+        if !reorders.is_empty() {
+            self.refresh_rows();
+        }
+        !reorders.is_empty()
+    }
+
+    /// A move failed: the task goes back to where it was, and the moves of it made since,
+    /// which counted on that one, are dropped.
+    pub fn revert_reorder(&mut self, id: Uuid, saved: Option<Anchor>) {
+        self.reorders.retain(|r| r.id != id);
+        if let Some(anchor) = saved
+            && self.move_in_data(id, anchor)
+        {
+            self.refresh_rows();
+        }
     }
 
     /// Shows a task just moved: the highlighted subtask when the open task has the keys,
@@ -2619,6 +2756,55 @@ impl App {
         }
         None
     }
+}
+
+/// Where the task is among its siblings in `tasks`: after the one before it, or before
+/// the one after it.
+fn place_in(tasks: &[Task], id: Uuid) -> Option<Anchor> {
+    let at = tasks.iter().position(|t| t.id == id)?;
+    let sibling = |t: &&Task| same_siblings(t, &tasks[at]);
+    tasks[..at]
+        .iter()
+        .rev()
+        .find(sibling)
+        .map(|t| Anchor::After(t.id))
+        .or_else(|| {
+            tasks[at + 1..]
+                .iter()
+                .find(sibling)
+                .map(|t| Anchor::Before(t.id))
+        })
+}
+
+/// Whether the server orders the two tasks among the same siblings.
+fn same_siblings(a: &Task, b: &Task) -> bool {
+    a.project_id == b.project_id && a.parent_id == b.parent_id
+}
+
+/// Puts the task right next to its sibling in `tasks`, as the server does with the same
+/// anchor. Returns whether both are there.
+fn move_in(tasks: &mut Vec<Task>, id: Uuid, anchor: Anchor) -> bool {
+    let (Anchor::After(neighbour) | Anchor::Before(neighbour)) = anchor;
+    let Some(from) = tasks.iter().position(|t| t.id == id) else {
+        return false;
+    };
+    let Some(to) = tasks.iter().position(|t| t.id == neighbour) else {
+        return false;
+    };
+    if id == neighbour || !same_siblings(&tasks[from], &tasks[to]) {
+        return false;
+    }
+    let task = tasks.remove(from);
+    let to = tasks
+        .iter()
+        .position(|t| t.id == neighbour)
+        .expect("still there");
+    let at = match anchor {
+        Anchor::After(_) => to + 1,
+        Anchor::Before(_) => to,
+    };
+    tasks.insert(at, task);
+    true
 }
 
 /// The item next to `at` in the direction, or none at the edge.

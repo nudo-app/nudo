@@ -106,6 +106,15 @@ pub struct Sent {
     /// The entry an undo took, to put back if it fails, and how many older entries lie
     /// under it.
     undo: Option<(Undo, usize)>,
+    /// The task a reorder moves, and where it was before, to put it back if it fails.
+    reorder: Option<(Uuid, Option<Anchor>)>,
+}
+
+impl Sent {
+    /// Whether it moves a task with `J`/`K`.
+    pub fn reorders(&self) -> bool {
+        self.reorder.is_some()
+    }
 }
 
 /// Takes note of what `command` is about to do. The add input empties now, so that what
@@ -118,6 +127,10 @@ pub fn begin(app: &mut App, command: &Command) -> Sent {
         // `prepare` pops this very entry, and nothing runs between the two.
         undo: matches!(command, Command::Undo)
             .then(|| app.undo.last().cloned().map(|e| (e, app.undo.len() - 1)))
+            .flatten(),
+        // `App::reorder_due` made this very command.
+        reorder: matches!(command, Command::Reorder(..))
+            .then(|| app.take_reorder_sent())
             .flatten(),
     }
 }
@@ -523,6 +536,13 @@ pub fn finish(
     let outcome = match result {
         Ok(outcome) => outcome,
         Err(e) => {
+            // The task goes back on screen, unless the move may have gone through: the
+            // reload that follows shows where it is.
+            if let Some((id, saved)) = sent.reorder
+                && !outcome_unknown(&e, writes)
+            {
+                app.revert_reorder(id, saved);
+            }
             // The failed undo can be tried again.
             if let Some((entry, depth)) = sent.undo.clone() {
                 app.restore_undo(entry, depth);

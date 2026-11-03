@@ -278,6 +278,10 @@ fn event_loop(
         if let Some(search) = worker.search_wait(app, Instant::now()) {
             wait = wait.min(search);
         }
+        // And for the moment `J`/`K` have stopped for long enough to save the new order.
+        if let Some(reorder) = worker.reorder_wait(app, Instant::now()) {
+            wait = wait.min(reorder);
+        }
         let mut batch = None;
         while !app.quit
             && batch.is_none_or(|start: Instant| start.elapsed() < FRAME_BUDGET)

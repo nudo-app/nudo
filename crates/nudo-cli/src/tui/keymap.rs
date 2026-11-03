@@ -59,16 +59,16 @@ pub enum Action {
 
 impl Action {
     /// Whether it writes, or reads a value that a write on its way could change. These
-    /// wait for the writes before them; see [`super::worker::Turns`].
+    /// wait for the writes before them; see [`super::worker::Turns`]. `J`/`K` only move the
+    /// task on screen: the write goes later, once they stop; see [`super::app::App::reorder_due`].
     pub fn may_write(self) -> bool {
         match self {
             Quit | ToggleDone | Add | Goto | EditTitle | EditDue | DueToday | PostponeDue
-            | EditNotes | EditNotesExternal | Move | Delete | ReorderDown | ReorderUp | Undo => {
-                true
-            }
-            Back | MoveDown | MoveUp | PageDown | PageUp | Top | Bottom | FocusLeft
-            | FocusRight | NextView | PrevView | ViewToday | ViewUpcoming | ViewAll | ViewInbox
-            | ViewHome | CycleDone | Search | Reload | ToggleSidebar | Help => false,
+            | EditNotes | EditNotesExternal | Move | Delete | Undo => true,
+            ReorderDown | ReorderUp | Back | MoveDown | MoveUp | PageDown | PageUp | Top
+            | Bottom | FocusLeft | FocusRight | NextView | PrevView | ViewToday | ViewUpcoming
+            | ViewAll | ViewInbox | ViewHome | CycleDone | Search | Reload | ToggleSidebar
+            | Help => false,
         }
     }
 }
