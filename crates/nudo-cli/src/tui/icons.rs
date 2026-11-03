@@ -3,10 +3,10 @@
 
 /// Branch (`nf-dev-git_branch`), for a project that is a git repo.
 pub const GIT: &str = "\u{e725}";
-/// Calendar (`nf-fa-calendar`).
-pub const TODAY: &str = "\u{f073}";
 /// Clock (`nf-fa-clock_o`).
-pub const UPCOMING: &str = "\u{f017}";
+pub const TODAY: &str = "\u{f017}";
+/// Calendar (`nf-fa-calendar`).
+pub const UPCOMING: &str = "\u{f073}";
 /// List (`nf-fa-list`).
 pub const ALL: &str = "\u{f03a}";
 /// Inbox tray (`nf-fa-inbox`).

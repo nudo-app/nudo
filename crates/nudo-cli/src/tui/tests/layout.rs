@@ -422,8 +422,8 @@ fn the_icons_setting_marks_the_fixed_views_and_leaves_projects_as_they_are() {
             .find(|line| line.contains(name))
             .unwrap_or_else(|| panic!("no {name} in:\n{screen}"))
     };
-    assert!(row("Today").contains("\u{f073} Today"), "{screen}");
-    assert!(row("Upcoming").contains("\u{f017} Upcoming"), "{screen}");
+    assert!(row("Today").contains("\u{f017} Today"), "{screen}");
+    assert!(row("Upcoming").contains("\u{f073} Upcoming"), "{screen}");
     assert!(row("All").contains("\u{f03a} All"), "{screen}");
     assert!(row("Inbox").contains("\u{f01c} Inbox"), "{screen}");
     // No blank column for the icon a project does not have: its name starts there.
@@ -471,8 +471,8 @@ fn the_icons_setting_marks_only_the_date_sections_that_matter() {
     f.app.icons = true;
     let screen = render(&f.app, 100, 30);
     assert!(screen.contains("▾ \u{f071} Overdue"), "{screen}");
-    assert!(screen.contains("▾ \u{f073} Today"), "{screen}");
-    assert!(screen.contains("\u{f017} Upcoming"), "{screen}");
+    assert!(screen.contains("▾ \u{f017} Today"), "{screen}");
+    assert!(screen.contains("\u{f073} Upcoming"), "{screen}");
 }
 
 #[test]
