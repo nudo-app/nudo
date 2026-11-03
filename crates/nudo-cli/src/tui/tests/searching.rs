@@ -636,6 +636,60 @@ fn a_task_added_during_a_search_is_selected_when_the_search_finds_it() {
     assert_eq!(f.app.selected_task().map(|t| t.id), Some(id));
 }
 
+/// A search for `docker c` in flight, and «docker compose» added before it answers.
+fn written_before_the_first_answer() -> (Fixture, Uuid) {
+    let mut f = fixture();
+    search(&mut f, "e");
+    f.app.handle_key(key(KeyCode::Enter));
+    found(&mut f.app, &["someday", "next week"]);
+    f.app.handle_key(key(KeyCode::Char('s')));
+    type_text(&mut f.app, " c");
+    f.app.search_sent();
+
+    let new = task("e c task", f.nudo, None, None);
+    let id = new.id;
+    let mut tasks = f.app.tasks.clone();
+    tasks.push(new);
+    set_tasks(&mut f.app, tasks);
+    f.app.select_added(id);
+    (f, id)
+}
+
+#[test]
+fn a_task_written_before_the_first_answer_of_a_new_query_is_selected() {
+    let (mut f, id) = written_before_the_first_answer();
+    found(&mut f.app, &["someday", "next week", "e c task"]);
+    assert_eq!(f.app.selected_task().map(|t| t.id), Some(id));
+}
+
+#[test]
+fn a_new_query_without_the_written_task_selects_the_first_result() {
+    let (mut f, id) = written_before_the_first_answer();
+    found(&mut f.app, &["someday", "next week"]);
+    assert_ne!(f.app.selected_task().map(|t| t.id), Some(id));
+    assert_eq!(
+        f.app.selected_task().map(|t| t.title.as_str()),
+        Some("someday")
+    );
+
+    // It no longer waits: a later match is not a reason to jump.
+    found(&mut f.app, &["someday", "next week", "e c task"]);
+    assert_eq!(
+        f.app.selected_task().map(|t| t.title.as_str()),
+        Some("someday")
+    );
+}
+
+#[test]
+fn an_empty_view_says_no_task_matches_while_the_search_waits() {
+    let mut f = fixture();
+    set_tasks(&mut f.app, Vec::new());
+    search(&mut f, "zzz");
+    let shown = render(&f.app, 80, 24);
+    assert!(shown.contains(&fl!("tui-empty-search")));
+    assert!(!shown.contains(&fl!("tui-empty-list")));
+}
+
 #[test]
 fn a_task_the_search_does_not_find_leaves_the_selection_alone() {
     let mut f = fixture();

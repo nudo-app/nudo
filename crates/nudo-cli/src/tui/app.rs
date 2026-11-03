@@ -1107,19 +1107,19 @@ impl App {
                     loaded,
                 });
                 self.refresh_rows();
-                if !same {
-                    self.select_when_found = None;
+                let shown = self.select_when_found.filter(|id| {
+                    let is = |r: &Row| matches!(r, Row::Task { id: t, .. } if t == id);
+                    self.rows.iter().any(is)
+                });
+                if let Some(id) = shown {
+                    self.select_written(id);
+                } else if !same {
                     self.select_first_task();
                     self.sync_detail();
-                } else if let Some(id) = self.select_when_found {
-                    let shown = |r: &Row| matches!(r, Row::Task { id: t, .. } if *t == id);
-                    if self.rows.iter().any(shown) {
-                        self.select_written(id);
-                    }
-                    // With a search still due, this answer may predate the write.
-                    if self.search_at.is_none() {
-                        self.select_when_found = None;
-                    }
+                }
+                // With a search still due, this answer may predate the write.
+                if self.search_at.is_none() {
+                    self.select_when_found = None;
                 }
             }
             Err(e) => self.set_status(e.localized(), true),

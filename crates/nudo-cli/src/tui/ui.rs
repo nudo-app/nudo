@@ -577,7 +577,7 @@ fn draw_list(frame: &mut Frame, app: &App, outer: Rect, framed: bool) {
     if rows.is_empty() {
         let message = if app.start == Start::Loading {
             fl!("tui-loading")
-        } else if !app.searched() {
+        } else if !app.search_active() {
             fl!("tui-empty-list")
         } else {
             fl!("tui-empty-search")
