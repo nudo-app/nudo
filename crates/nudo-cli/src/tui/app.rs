@@ -1471,11 +1471,12 @@ impl App {
             .map(|p| p.project.id)
     }
 
-    /// Views in sidebar order: the three smart views, the inbox, then projects.
+    /// Views in sidebar order: the three smart views, the inbox, then projects in the
+    /// server's order (most used first). The stable sort only makes sure the inbox is first.
     pub fn views(&self) -> Vec<View> {
         let mut views = vec![View::Today, View::Upcoming, View::All];
         let mut projects: Vec<_> = self.projects.iter().map(|p| &p.project).collect();
-        projects.sort_by_key(|p| (p.kind != ProjectKind::Inbox, p.name.to_lowercase()));
+        projects.sort_by_key(|p| p.kind != ProjectKind::Inbox);
         views.extend(projects.into_iter().map(|p| View::Project(p.id)));
         views
     }

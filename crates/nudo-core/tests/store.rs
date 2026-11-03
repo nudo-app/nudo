@@ -1774,6 +1774,73 @@ fn overdue_counts_per_project() {
     assert_eq!(counts(None), [(5, 0), (1, 0)]);
 }
 
+#[test]
+fn projects_are_listed_most_used_first() {
+    // Timestamps come from the clock: a short pause keeps each step's distinct.
+    let tick = || std::thread::sleep(std::time::Duration::from_millis(5));
+    let mut store = Store::open_in_memory().unwrap();
+    let mut project = |root: &str| {
+        let outcome = store.init_project(&dir_identity(root), MACHINE).unwrap();
+        outcome.project
+    };
+    let (old, new, done_old, done_new) = (
+        project("/src/old"),
+        project("/src/new"),
+        project("/src/done-old"),
+        project("/src/done-new"),
+    );
+    let (beta, alpha, zeta) = (
+        project("/src/Beta"),
+        project("/src/alpha"),
+        project("/src/zeta"),
+    );
+    let inbox = store.inbox().unwrap();
+
+    let old_task = add(&mut store, &old, "old", None);
+    tick();
+    add(&mut store, &new, "new", None);
+    tick();
+    let now = Utc::now();
+    let task = add(&mut store, &done_old, "done long ago", None);
+    store.complete_task_at(task, now - Days::new(2)).unwrap();
+    let task = add(&mut store, &done_new, "done recently", None);
+    store.complete_task_at(task, now - Days::new(1)).unwrap();
+    // A deleted task is no activity: zeta is as empty as alpha and Beta.
+    let task = add(&mut store, &zeta, "gone", None);
+    store.delete_task(task).unwrap();
+
+    let order = |store: &Store| -> Vec<uuid::Uuid> {
+        store
+            .list_projects(None)
+            .unwrap()
+            .iter()
+            .map(|s| s.project.id)
+            .collect()
+    };
+    let expected = |first: &Project, second: &Project| {
+        [
+            &inbox, first, second, &done_new, &done_old, &alpha, &beta, &zeta,
+        ]
+        .iter()
+        .map(|p| p.id)
+        .collect::<Vec<_>>()
+    };
+    assert_eq!(order(&store), expected(&new, &old));
+
+    // Editing a task is activity: its project moves up.
+    tick();
+    store
+        .update_task(
+            old_task,
+            TaskPatch {
+                title: Some("old, edited".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(order(&store), expected(&old, &new));
+}
+
 fn move_to(project: &Project) -> TaskPatch {
     TaskPatch {
         project_id: Some(project.id),

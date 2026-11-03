@@ -55,7 +55,7 @@ fn upcoming_groups_by_date_soonest_first() {
 fn tab_cycles_through_views() {
     let mut f = fixture();
     let views = f.app.views();
-    // Smart views, then the inbox first, then projects by name.
+    // Smart views, then the inbox first, then projects in the server's order.
     assert_eq!(views[..3], [View::Today, View::Upcoming, View::All]);
     assert_eq!(f.app.view_title(views[3]), "Inbox");
     assert_eq!(views[4], View::Project(f.nudo));
@@ -69,6 +69,26 @@ fn tab_cycles_through_views() {
     assert_eq!(f.app.view, View::Project(f.other));
     f.app.handle_key(key(KeyCode::Char('0')));
     assert_eq!(f.app.view, View::Project(f.nudo));
+}
+
+#[test]
+fn views_keep_the_server_order_with_the_inbox_first() {
+    let mut f = fixture();
+    f.app.projects = vec![
+        project("b", ProjectKind::Dir),
+        project("a", ProjectKind::Dir),
+        project("Inbox", ProjectKind::Inbox),
+    ];
+    let id = |i: usize| f.app.projects[i].project.id;
+    let (b_id, a_id, inbox) = (id(0), id(1), id(2));
+    assert_eq!(
+        f.app.views()[3..],
+        [
+            View::Project(inbox),
+            View::Project(b_id),
+            View::Project(a_id)
+        ]
+    );
 }
 
 #[test]

@@ -66,6 +66,7 @@ A Cargo *workspace* with a shared core:
 
 ### UI (inspired by the screenshot)
 - Sidebar: **Today**, **Upcoming**, **All**, **Inbox** and the list of projects with a counter.
+- Project order (decided 2026-11-03), the server's, shared by the sidebar and `nudo projects`: most used first. Inbox first; then projects with open tasks by last activity (the newest `updated_at` among their non-deleted tasks: created, edited, completed, moved…); then projects without open tasks by their newest completion, empty ones last; ties by name.
 - Main view: large title + date, Open/Completed tabs, "New task ⌘N", collapsible sections by date (Overdue/Today/Upcoming/No date), ← 📅 → navigation by day, and ordering by date or manual.
 - Task detail: Markdown notes, subtasks and a date picker with natural language ("friday").
 - In the global view, each task carries a label with its project.

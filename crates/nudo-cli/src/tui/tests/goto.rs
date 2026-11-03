@@ -43,19 +43,22 @@ fn the_popup_shows_no_project_kind() {
 #[test]
 fn typing_filters_by_subsequence_and_word_starts_come_first() {
     let mut f = fixture();
-    f.app.projects.push(project("bound", ProjectKind::Dir));
-    f.app.projects.push(project("my-nudo", ProjectKind::Dir));
+    // Sidebar order: Inbox, my-nudo, bound, nudo, other.
+    f.app.projects.insert(0, project("bound", ProjectKind::Dir));
+    f.app
+        .projects
+        .insert(0, project("my-nudo", ProjectKind::Dir));
     open_goto(&mut f.app);
     type_text(&mut f.app, "nd");
     // "nudo" and "my-nudo" start the match at a word start; "bound" only matches in
-    // the middle of a word. Ties keep sidebar (alphabetical) order.
+    // the middle of a word. Ties keep sidebar order.
     assert_eq!(names(&f.app), ["my-nudo", "nudo", "bound"]);
 }
 
 #[test]
 fn case_and_accents_are_ignored() {
     let mut f = fixture();
-    f.app.projects.push(project("Café", ProjectKind::Dir));
+    f.app.projects.insert(0, project("Café", ProjectKind::Dir));
     open_goto(&mut f.app);
     type_text(&mut f.app, "CAFE");
     assert_eq!(names(&f.app), ["Café"]);

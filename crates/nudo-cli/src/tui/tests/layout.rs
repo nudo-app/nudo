@@ -25,7 +25,8 @@ fn wide_layout_has_a_sidebar() {
 #[test]
 fn the_sidebar_shows_no_project_kind_and_sets_the_inbox_apart() {
     let mut f = fixture();
-    f.app.projects.push(project("notes", ProjectKind::Dir));
+    // First in the server's order, so it is the first project in the sidebar.
+    f.app.projects.insert(0, project("notes", ProjectKind::Dir));
     let screen = sidebar_of(&render(&f.app, 100, 30));
     let lines: Vec<&str> = screen.lines().collect();
     let row = |name: &str| {

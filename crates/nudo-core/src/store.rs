@@ -399,6 +399,10 @@ impl Store {
 
     /// Non-archived projects with their number of open (non-deleted) tasks and, given the
     /// client's `today`, how many of those are overdue (0 without it).
+    ///
+    /// Most used first: the inbox, then projects with open tasks by their last activity (the
+    /// newest `updated_at` among their non-deleted tasks), then projects without open tasks
+    /// by their newest completion, empty ones last. Ties go by name, then id.
     pub fn list_projects(&self, today: Option<NaiveDate>) -> Result<Vec<ProjectSummary>> {
         let mut stmt = self.conn.prepare(&format!(
             "SELECT {PROJECT_COLS},
@@ -406,10 +410,17 @@ impl Store {
                      WHERE t.project_id = p.id AND t.deleted_at IS NULL AND t.completed_at IS NULL) AS open_tasks,
                     (SELECT count(*) FROM tasks t
                      WHERE t.project_id = p.id AND t.deleted_at IS NULL AND t.completed_at IS NULL
-                       AND ?1 IS NOT NULL AND t.due_date < ?1) AS overdue_tasks
+                       AND ?1 IS NOT NULL AND t.due_date < ?1) AS overdue_tasks,
+                    (SELECT max(t.updated_at) FROM tasks t
+                     WHERE t.project_id = p.id AND t.deleted_at IS NULL) AS last_activity,
+                    (SELECT max(t.completed_at) FROM tasks t
+                     WHERE t.project_id = p.id AND t.deleted_at IS NULL) AS last_completed
              FROM projects p
              WHERE archived_at IS NULL
-             ORDER BY kind = 'inbox' DESC, name COLLATE NOCASE"
+             ORDER BY kind = 'inbox' DESC,
+                      open_tasks > 0 DESC,
+                      CASE WHEN open_tasks > 0 THEN last_activity ELSE last_completed END DESC,
+                      name COLLATE NOCASE, id"
         ))?;
         let rows = stmt.query_map(params![today], |r| {
             Ok(ProjectSummary {
