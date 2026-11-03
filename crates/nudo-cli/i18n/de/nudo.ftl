@@ -291,6 +291,7 @@ tui-error-subtask-not-in-view = Diese Teilaufgabe ist nicht in dieser Ansicht
 tui-error-completed-no-order = Erledigte Aufgaben haben keine manuelle Reihenfolge
 tui-error-order-in-project = Die Reihenfolge gilt innerhalb eines Projekts; öffne eines
 tui-error-order-by-due = Überfällig und Bald sind nach Fälligkeit sortiert
+tui-error-order-in-search = Ergebnisse sind nach Relevanz sortiert; lösche zuerst die Suche
 tui-error-task-not-found = Aufgabe nicht gefunden
 tui-error-add-failed = „{ $title }“ konnte nicht hinzugefügt werden: { $error }
 tui-error-unsent-text = Nicht gespeichert: „{ $text }“

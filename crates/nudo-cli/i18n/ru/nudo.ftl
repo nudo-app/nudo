@@ -304,6 +304,7 @@ tui-error-subtask-not-in-view = Этой подзадачи нет в этом �
 tui-error-completed-no-order = У выполненных задач нет ручного порядка
 tui-error-order-in-project = Порядок задаётся внутри проекта; откройте один
 tui-error-order-by-due = «Просрочено» и «Скоро» отсортированы по сроку
+tui-error-order-in-search = Результаты идут по релевантности; сначала очистите поиск
 tui-error-task-not-found = задача не найдена
 tui-error-add-failed = Не удалось добавить «{ $title }»: { $error }
 tui-error-unsent-text = Не сохранено: «{ $text }»

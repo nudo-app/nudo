@@ -182,11 +182,12 @@ fn home_and_end_go_to_the_top_and_the_bottom() {
 }
 
 #[test]
-fn search_filters_as_you_type_ignoring_accents() {
+fn search_shows_what_the_server_found_until_esc() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('3')));
     f.app.handle_key(key(KeyCode::Char('s')));
     type_text(&mut f.app, "TODÁY");
+    found(&mut f.app, &["due today", "other today"]);
     assert_eq!(titles(&f.app), ["due today", "other today"]);
     f.app.handle_key(key(KeyCode::Enter));
     assert_eq!(f.app.filter, "TODÁY", "enter keeps the filter");
@@ -222,6 +223,9 @@ fn typing_a_search_selects_the_first_matching_task() {
     f.app.handle_key(key(KeyCode::Char('3')));
     f.app.handle_key(key(KeyCode::Char('s')));
     type_text(&mut f.app, "today");
+    let before = f.app.selected;
+    found(&mut f.app, &["due today", "other today"]);
+    assert_ne!(f.app.selected, before, "once the results are in");
     assert_eq!(titles(&f.app), ["due today", "other today"]);
     assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.today));
 }

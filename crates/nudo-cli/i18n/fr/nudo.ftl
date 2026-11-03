@@ -299,6 +299,7 @@ tui-error-subtask-not-in-view = Cette sous-tâche n'est pas dans cette vue
 tui-error-completed-no-order = Les tâches terminées n'ont pas d'ordre manuel
 tui-error-order-in-project = L'ordre se définit dans un projet ; ouvrez-en un
 tui-error-order-by-due = En retard et À venir sont triées par échéance
+tui-error-order-in-search = Les résultats sont triés par pertinence ; effacez d'abord la recherche
 tui-error-task-not-found = tâche introuvable
 tui-error-add-failed = Impossible d'ajouter « { $title } » : { $error }
 tui-error-unsent-text = Non enregistré : « { $text } »

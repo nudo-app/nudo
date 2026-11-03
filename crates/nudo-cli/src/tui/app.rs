@@ -17,6 +17,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEventKind}
 use uuid::Uuid;
 
 use super::dates;
+use super::job::Search;
 use super::keymap::{self, Action};
 use super::live::{ChangeKind, Offline, TaskChange};
 use super::theme::Theme;
@@ -45,6 +46,9 @@ pub enum SectionKey {
     Yesterday,
     /// Completed before yesterday.
     Completed,
+    /// The completed results of a search. Folded on its own, so that folding Completed
+    /// cannot hide what a search found.
+    CompletedResults,
 }
 
 /// Which completed tasks the list shows. `c` steps through them in declaration order.
@@ -83,6 +87,8 @@ impl Done {
 pub const DONE_PAGE: u64 = 100;
 /// The next page loads when the selection gets this close to the end of the list.
 const LOAD_AHEAD: usize = 10;
+/// How long typing has to stop before a search goes to the server.
+pub const SEARCH_DEBOUNCE: Duration = Duration::from_millis(200);
 /// How long a footer message stays before the key hints come back; errors stay longer.
 const MESSAGE_TIME: Duration = Duration::from_secs(3);
 const ERROR_TIME: Duration = Duration::from_secs(6);
@@ -560,6 +566,17 @@ pub struct HintContext {
     pub to_parent: bool,
 }
 
+/// What the server answered to a search.
+struct Results {
+    search: Search,
+    /// Best matches first, before the rule of the view.
+    hits: Vec<Task>,
+    /// Those of them that were loaded when it came. If a reload that always brings one
+    /// no longer does, it is gone; any other may just be newer than the last reload, or
+    /// too old for every reload to bring.
+    loaded: HashSet<Uuid>,
+}
+
 /// The open task. It outlives the focus: moving to the list leaves it on screen.
 pub struct Detail {
     task: Uuid,
@@ -645,9 +662,19 @@ pub struct App {
     /// A larger [`Self::older_limit`] is on its way; keys near the end ask for no more.
     older_page_asked: bool,
     pub filter: String,
+    /// The latest answer to a search. It stays while the next one is on its way.
+    results: Option<Results>,
+    /// When the search that is due goes to the server.
+    pub search_at: Option<Instant>,
+    /// A task just written that the search has yet to find, to select when it does.
+    select_when_found: Option<Uuid>,
+    /// Subtasks fetched for tasks opened from the results, which may not be loaded.
+    found_subtasks: Vec<Task>,
+    /// The tasks whose subtasks came since the last reload.
+    fresh_subtasks: HashSet<Uuid>,
     pub collapsed: HashSet<(View, SectionKey)>,
     /// Rows as shown; rebuilt by `refresh_rows` whenever `tasks`, `projects`, `view`,
-    /// `filter`, `done`, `collapsed`, `today` or `older` change.
+    /// `filter`, `results`, `done`, `collapsed`, `today` or `older` change.
     rows: Vec<Row>,
     pub selected: usize,
     /// First visible row of the list, kept between frames so moving the selection
@@ -726,6 +753,11 @@ impl App {
             older_limit: DONE_PAGE,
             older_page_asked: false,
             filter: String::new(),
+            results: None,
+            search_at: None,
+            select_when_found: None,
+            found_subtasks: Vec::new(),
+            fresh_subtasks: HashSet::new(),
             collapsed: HashSet::new(),
             rows: Vec::new(),
             selected: 0,
@@ -775,6 +807,8 @@ impl App {
         {
             self.home_project = None;
         }
+        self.fresh_subtasks.clear();
+        self.search_soon();
         self.refresh_rows();
     }
 
@@ -1005,9 +1039,135 @@ impl App {
         self.animating
     }
 
+    /// Whether something is being searched for. Spaces search for nothing.
+    pub fn search_active(&self) -> bool {
+        Search::of(self).is_some()
+    }
+
+    /// Sets what is searched for. An empty search clears at once, with no request; any
+    /// other goes to the server when typing stops, and the list stays until it answers.
     fn set_filter(&mut self, filter: String) {
         self.filter = filter;
+        if self.search_active() {
+            self.search_at = Some(Instant::now() + SEARCH_DEBOUNCE);
+            return;
+        }
+        self.search_at = None;
+        self.select_when_found = None;
+        self.results = None;
+        self.found_subtasks.clear();
+        self.fresh_subtasks.clear();
         self.refresh_rows();
+    }
+
+    /// The search box changed.
+    fn search_typed(&mut self, filter: String) {
+        self.set_filter(filter);
+        if !self.search_active() {
+            self.select_first_task();
+        }
+    }
+
+    /// Runs the active search again, as soon as the wait for typing to stop allows.
+    fn search_soon(&mut self) {
+        if self.search_active() {
+            self.search_at.get_or_insert_with(Instant::now);
+        }
+    }
+
+    /// The search to send at `now`, if one is due.
+    pub fn search_due(&self, now: Instant) -> Option<Search> {
+        self.search_at
+            .is_some_and(|at| at <= now)
+            .then(|| Search::of(self))
+            .flatten()
+    }
+
+    /// The search that was due is on its way.
+    pub fn search_sent(&mut self) {
+        self.search_at = None;
+    }
+
+    /// Takes in the answer to a search. An answer to anything but the search of the
+    /// moment is dropped, which also means that one is still to be sent.
+    pub fn search_ended(&mut self, search: Search, result: crate::error::Result<Vec<Task>>) {
+        if Search::of(self).as_ref() != Some(&search) {
+            self.search_soon();
+            return;
+        }
+        match result {
+            Ok(hits) => {
+                let same = self.results.as_ref().is_some_and(|r| r.search == search);
+                let known: HashSet<Uuid> = self.tasks.iter().map(|t| t.id).collect();
+                let loaded = hits.iter().map(|t| t.id).filter(|id| known.contains(id));
+                let loaded = loaded.collect();
+                self.results = Some(Results {
+                    search,
+                    hits,
+                    loaded,
+                });
+                self.refresh_rows();
+                if !same {
+                    self.select_when_found = None;
+                    self.select_first_task();
+                    self.sync_detail();
+                } else if let Some(id) = self.select_when_found {
+                    let shown = |r: &Row| matches!(r, Row::Task { id: t, .. } if *t == id);
+                    if self.rows.iter().any(shown) {
+                        self.select_written(id);
+                    }
+                    // With a search still due, this answer may predate the write.
+                    if self.search_at.is_none() {
+                        self.select_when_found = None;
+                    }
+                }
+            }
+            Err(e) => self.set_status(e.localized(), true),
+        }
+    }
+
+    /// The results for the current view, once the server has answered.
+    fn shown_results(&self) -> Option<&Results> {
+        self.results
+            .as_ref()
+            .filter(|r| r.search.covers_view(self.view))
+    }
+
+    /// Whether the list shows what the server found.
+    pub fn searched(&self) -> bool {
+        self.shown_results().is_some()
+    }
+
+    /// The open task, when a search shows and its subtasks have not come: a result need
+    /// not be loaded, and neither need its subtasks.
+    pub fn subtasks_wanted(&self) -> Option<Uuid> {
+        self.results.as_ref()?;
+        let id = self.open_task()?.id;
+        (!self.fresh_subtasks.contains(&id)).then_some(id)
+    }
+
+    /// Takes in the subtasks of a task opened from the results.
+    pub fn subtasks_ended(&mut self, id: Uuid, result: crate::error::Result<Vec<Task>>) {
+        if self.results.is_none() {
+            return;
+        }
+        // Asked once per reload, whatever the answer.
+        self.fresh_subtasks.insert(id);
+        match result {
+            Ok(subtasks) => {
+                self.found_subtasks.retain(|t| t.parent_id != Some(id));
+                self.found_subtasks.extend(subtasks);
+            }
+            Err(e) => self.set_status(e.localized(), true),
+        }
+    }
+
+    /// Tasks known only through a search.
+    fn found_tasks(&self) -> impl Iterator<Item = &Task> {
+        self.results
+            .iter()
+            .flat_map(|r| &r.hits)
+            .chain(&self.found_subtasks)
     }
 
     /// Rebuilds the rows and puts the selection back on the same task or section
@@ -1065,17 +1225,24 @@ impl App {
         }
     }
 
+    /// A loaded task, or else one a search found.
     pub fn task(&self, id: Uuid) -> Option<&Task> {
-        self.tasks.iter().find(|t| t.id == id)
+        let is = |t: &&Task| t.id == id;
+        self.tasks
+            .iter()
+            .find(is)
+            .or_else(|| self.found_tasks().find(is))
     }
 
     /// Subtasks of a task, done or not, in the order the detail lists them: the open
     /// ones first, then the completed ones, the most recent first.
     pub fn subtasks(&self, id: Uuid) -> Vec<&Task> {
+        let mut seen = HashSet::new();
         let mut subtasks: Vec<&Task> = self
             .tasks
             .iter()
-            .filter(|t| t.parent_id == Some(id))
+            .chain(self.found_tasks())
+            .filter(|t| t.parent_id == Some(id) && seen.insert(t.id))
             .collect();
         subtasks.sort_by_key(|t| (t.is_completed(), Reverse(t.completed_at)));
         subtasks
@@ -1134,7 +1301,7 @@ impl App {
         HintContext {
             focus: self.focus,
             target,
-            filtered: !self.filter.is_empty(),
+            filtered: self.search_active(),
             task_open: self.detail_open(),
             project_deletable: self.deletable_project().is_some(),
             to_parent: self.parent_in_view().is_some(),
@@ -1235,14 +1402,21 @@ impl App {
             && (now.view, now.focus, now.detail) == (place.view, place.focus, place.detail)
     }
 
+    /// Selects a task just written. A search only lists it once it has run again.
+    fn select_written(&mut self, id: Uuid) {
+        self.select_task(id);
+        self.sync_detail();
+        let selected = self.selected_task().is_some_and(|t| t.id == id);
+        self.select_when_found = (self.search_active() && !selected).then_some(id);
+    }
+
     /// Shows a task just added: under the open task when the keys are there, otherwise
     /// in the list.
     pub fn select_added(&mut self, id: Uuid) {
         if self.focus == Focus::Detail {
             self.highlight_subtask(Some(id));
         } else {
-            self.select_task(id);
-            self.sync_detail();
+            self.select_written(id);
         }
     }
 
@@ -1412,7 +1586,7 @@ impl App {
         let loaded = self
             .tasks
             .iter()
-            .filter(|t| t.is_completed() && self.shown(t, done) && self.matches_filter(t))
+            .filter(|t| t.is_completed() && self.shown(t, done))
             .map(|t| t.id)
             .collect();
         (loaded, done == Done::All && self.older_in_view() > 0)
@@ -1452,12 +1626,14 @@ impl App {
         !matches!(self.view, View::Project(_))
     }
 
-    fn matches_filter(&self, task: &Task) -> bool {
-        if self.filter.is_empty() {
-            return true;
+    /// Whether a search shows the task in the current view: an open one must belong to
+    /// the view, and a completed one only to its project, whatever its due date.
+    fn in_results(&self, task: &Task) -> bool {
+        match self.view {
+            View::Project(id) if task.is_completed() => task.project_id == id,
+            _ if task.is_completed() => true,
+            view => self.in_view(task, view),
         }
-        let needle = fold(&self.filter);
-        fold(&task.title).contains(&needle) || fold(&task.notes_md).contains(&needle)
     }
 
     fn section_of(&self, task: &Task) -> SectionKey {
@@ -1481,7 +1657,9 @@ impl App {
             SectionKey::Today => fl!("tui-section-today"),
             SectionKey::Upcoming => fl!("tui-section-upcoming"),
             SectionKey::NoDate => fl!("tui-section-no-date"),
-            SectionKey::Completed => fl!("tui-section-completed"),
+            SectionKey::Completed | SectionKey::CompletedResults => {
+                fl!("tui-section-completed")
+            }
             SectionKey::Yesterday => fl!("tui-section-yesterday"),
             SectionKey::Date(d) if Some(d) == self.today.checked_add_days(Days::new(1)) => {
                 fl!("tui-section-tomorrow")
@@ -1496,11 +1674,58 @@ impl App {
         &self.rows
     }
 
+    /// Whether every reload brings the task, whatever `c` shows.
+    fn reloads_bring(&self, task: &Task) -> bool {
+        !task.is_completed() || self.done_section(task, Done::Recent).is_some()
+    }
+
+    /// The results of a search, not nested, as that would break their order: the open
+    /// tasks as the server ranked them, then the completed ones, the most recent first.
+    /// Each with what the reloads know of it, so that a change shows without waiting for
+    /// the search to run again, and without those a reload has shown to be gone.
+    fn result_rows(&self, results: &Results) -> Vec<Row> {
+        let loaded: HashMap<Uuid, &Task> = self.tasks.iter().map(|t| (t.id, t)).collect();
+        let (open, mut completed): (Vec<&Task>, Vec<&Task>) = results
+            .hits
+            .iter()
+            .filter_map(|hit| match loaded.get(&hit.id) {
+                Some(task) => Some(*task),
+                None => {
+                    let gone = results.loaded.contains(&hit.id) && self.reloads_bring(hit);
+                    (!gone).then_some(hit)
+                }
+            })
+            .filter(|t| self.in_results(t))
+            .partition(|t| !t.is_completed());
+        completed.sort_by_key(|t| Reverse(t.completed_at));
+
+        let row = |t: &&Task| Row::Task { id: t.id, depth: 0 };
+        let mut rows: Vec<Row> = open.iter().map(row).collect();
+        if !completed.is_empty() {
+            let key = SectionKey::CompletedResults;
+            let collapsed = self.collapsed.contains(&(self.view, key));
+            rows.push(Row::Section {
+                key,
+                title: self.section_title(key),
+                count: completed.len(),
+                more: 0,
+                collapsed,
+            });
+            if !collapsed {
+                rows.extend(completed.iter().map(row));
+            }
+        }
+        rows
+    }
+
     fn build_rows(&self) -> Vec<Row> {
+        if let Some(results) = self.shown_results() {
+            return self.result_rows(results);
+        }
         let shown: Vec<&Task> = self
             .tasks
             .iter()
-            .filter(|t| self.shown(t, self.done) && self.matches_filter(t))
+            .filter(|t| self.shown(t, self.done))
             .collect();
         let ids: HashSet<Uuid> = shown.iter().map(|t| t.id).collect();
         let mut children: HashMap<Uuid, Vec<&Task>> = HashMap::new();
@@ -1659,6 +1884,7 @@ impl App {
         let changed = self.view != view;
         self.view = view;
         self.close_detail();
+        self.search_soon();
         self.refresh_rows();
         self.select_first_task();
         changed
@@ -1893,8 +2119,7 @@ impl App {
         input.paste(text);
         if input.kind == InputKind::Search && input.text != before {
             let filter = input.text.clone();
-            self.set_filter(filter);
-            self.select_first_task();
+            self.search_typed(filter);
         }
     }
 
@@ -1976,16 +2201,13 @@ impl App {
                 let len = self.rows.len();
                 self.move_selection(delta, len);
                 self.mode = Mode::Input(input);
-                // Older pages may hold more matches.
-                self.load_more_near_the_end()
+                None
             }
             _ => {
                 let before = input.text.clone();
                 input.edit(key);
                 if input.kind == InputKind::Search && input.text != before {
-                    // Filter as you type.
-                    self.set_filter(input.text.clone());
-                    self.select_first_task();
+                    self.search_typed(input.text.clone());
                 }
                 self.mode = Mode::Input(input);
                 None
@@ -2021,12 +2243,14 @@ impl App {
     /// page of completed tasks, if there is one.
     fn near_the_end(&self) -> bool {
         self.done == Done::All
+            && !self.search_active()
             && self.older_not_loaded() > 0
             && self.selected + LOAD_AHEAD >= self.rows.len()
     }
 
     fn normal_key_command(&mut self, action: Option<Action>) -> Option<Command> {
         self.status = None;
+        self.select_when_found = None;
         let action = action?;
         // Rows are cached: a mouse wheel sends keys by the hundred.
         let row = self.rows.get(self.selected).cloned();
@@ -2151,6 +2375,14 @@ impl App {
             self.set_status(fl!("tui-error-completed-no-order"), true);
             return None;
         }
+        // The results go by ranking. Only the subtasks listed in the open task show
+        // their order, so only they can move.
+        let in_detail =
+            self.focus == Focus::Detail && self.detail_subtask().is_some_and(|t| t.id == task.id);
+        if self.searched() && !in_detail {
+            self.set_status(fl!("tui-error-order-in-search"), true);
+            return None;
+        }
         // Whether the list shows this task's siblings against their position.
         let mut reversed = false;
         let neighbour = match task.parent_id {
@@ -2223,8 +2455,7 @@ impl App {
         {
             self.highlight_subtask(Some(id));
         } else {
-            self.select_task(id);
-            self.sync_detail();
+            self.select_written(id);
         }
     }
 

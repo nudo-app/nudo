@@ -499,6 +499,7 @@ fn a_search_with_no_matches_still_shows_the_way_out() {
     press(&mut f, KeyCode::Char('s'));
     type_text(&mut f.app, "zzz");
     press(&mut f, KeyCode::Enter);
+    found(&mut f.app, &[]);
     assert!(f.app.rows().is_empty());
     assert_eq!(hints(&f.app), after(&["esc clear"], &GLOBAL_HINTS));
 }

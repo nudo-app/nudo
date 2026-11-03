@@ -153,17 +153,17 @@ fn completed_loads_a_page_at_a_time() {
 }
 
 #[test]
-fn scrolling_search_results_loads_older_pages() {
+fn scrolling_search_results_loads_no_older_pages() {
     let mut f = fixture();
     f.app.older.total = 250;
     f.app.older.by_project.insert(f.nudo, 240);
     f.app.handle_key(key(KeyCode::Char('c')));
     f.app.handle_key(key(KeyCode::Char('s')));
     type_text(&mut f.app, "fin");
-    assert_eq!(f.app.older_limit, 100, "typing alone loads nothing");
-    assert_eq!(f.app.handle_key(key(KeyCode::Down)), Some(Command::Reload));
-    assert_eq!(f.app.older_limit, 200);
-    assert!(matches!(f.app.mode, Mode::Input(_)), "still typing");
+    assert_eq!(f.app.handle_key(key(KeyCode::Down)), None);
+    f.app.handle_key(key(KeyCode::Enter));
+    assert_eq!(f.app.handle_key(key(KeyCode::Down)), None);
+    assert_eq!(f.app.older_limit, 100, "the search covers them all");
 }
 
 #[test]

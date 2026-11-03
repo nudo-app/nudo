@@ -266,6 +266,7 @@ tui-error-subtask-not-in-view = このサブタスクはこのビューにあり
 tui-error-completed-no-order = 完了したタスクに手動の並び順はありません
 tui-error-order-in-project = 並び順はプロジェクト内で設定します。先にプロジェクトを開いてください
 tui-error-order-by-due = 「期限切れ」と「今後」は期限順に並びます
+tui-error-order-in-search = 検索結果は関連度順です。先に検索をクリアしてください
 tui-error-task-not-found = タスクが見つかりません
 tui-error-add-failed = 「{ $title }」を追加できませんでした: { $error }
 tui-error-unsent-text = 保存されていません：「{ $text }」

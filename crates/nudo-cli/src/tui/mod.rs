@@ -274,6 +274,10 @@ fn event_loop(
         if worker.pending() {
             wait = wait.min(BUSY_POLL);
         }
+        // Wake up for the moment typing has stopped for long enough to search.
+        if let Some(search) = worker.search_wait(app, Instant::now()) {
+            wait = wait.min(search);
+        }
         let mut batch = None;
         while !app.quit
             && batch.is_none_or(|start: Instant| start.elapsed() < FRAME_BUDGET)

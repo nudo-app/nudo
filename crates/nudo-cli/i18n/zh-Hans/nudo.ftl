@@ -266,6 +266,7 @@ tui-error-subtask-not-in-view = 该子任务不在此视图中
 tui-error-completed-no-order = 已完成的任务没有手动顺序
 tui-error-order-in-project = 顺序在项目内设置；请先打开一个项目
 tui-error-order-by-due = “已逾期”和“即将到来”按截止日期排序
+tui-error-order-in-search = 搜索结果按相关度排序；请先清除搜索
 tui-error-task-not-found = 未找到任务
 tui-error-add-failed = 无法添加“{ $title }”：{ $error }
 tui-error-unsent-text = 未保存：“{ $text }”

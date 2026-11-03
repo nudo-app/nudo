@@ -598,6 +598,58 @@ pub struct Load {
     project: Option<Uuid>,
 }
 
+/// What a search asks for: every task on the server, whatever `c` shows, of the project
+/// of the view or of all of them. `/search` can't express the Today view, so the app
+/// applies the rule of the view to the results, and no `limit` fits here for the same
+/// reason. Two equal searches bring the same.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Search {
+    query: String,
+    project: Option<Uuid>,
+}
+
+impl Search {
+    /// The search the app needs now, if any.
+    pub fn of(app: &App) -> Option<Self> {
+        let query = app.filter.trim();
+        (!query.is_empty()).then(|| Search {
+            query: query.to_string(),
+            project: Self::project_of(app.view),
+        })
+    }
+
+    fn project_of(view: View) -> Option<Uuid> {
+        match view {
+            View::Project(id) => Some(id),
+            _ => None,
+        }
+    }
+
+    /// Whether its results are the ones of `view`. The global views share them.
+    pub fn covers_view(&self, view: View) -> bool {
+        self.project == Self::project_of(view)
+    }
+
+    pub fn run(&self, client: &Client) -> Result<Vec<Task>> {
+        let filter = TaskFilter {
+            project_id: self.project,
+            status: StatusFilter::All,
+            ..Default::default()
+        };
+        let hits = client.search(&self.query, &filter)?;
+        Ok(hits.into_iter().map(|hit| hit.task).collect())
+    }
+}
+
+/// The subtasks of a task, done or not.
+pub fn subtasks(client: &Client, id: Uuid) -> Result<Vec<Task>> {
+    client.tasks(&TaskFilter {
+        parent_id: Some(id),
+        status: StatusFilter::All,
+        ..Default::default()
+    })
+}
+
 /// What a [`Load`] brought.
 #[derive(Debug)]
 pub struct Loaded {

@@ -8,6 +8,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use uuid::Uuid;
 
 use super::app::{App, Command, Done, Focus, InputKind, Live, Mode, Row, SectionKey, View};
+use super::job::Search;
 use super::live::Offline;
 use super::{server_label, text, ui};
 
@@ -130,6 +131,24 @@ fn set_tasks(app: &mut App, tasks: Vec<Task>) {
     app.set_data(app.projects.clone(), tasks);
 }
 
+/// Answers the search of the moment with the tasks of these titles, as the server would.
+fn found(app: &mut App, titles: &[&str]) {
+    let hits = titles
+        .iter()
+        .map(|title| {
+            let task = app.tasks.iter().find(|t| t.title == *title);
+            task.expect("a task of the fixture").clone()
+        })
+        .collect();
+    found_tasks(app, hits);
+}
+
+fn found_tasks(app: &mut App, hits: Vec<Task>) {
+    let search = Search::of(app).expect("a search is active");
+    app.search_sent();
+    app.search_ended(search, Ok(hits));
+}
+
 fn sections(app: &App) -> Vec<(SectionKey, usize)> {
     app.rows()
         .iter()
@@ -246,6 +265,7 @@ mod moving;
 mod ordering;
 mod postponing;
 mod reordering;
+mod searching;
 mod server;
 mod spanish;
 mod tick;

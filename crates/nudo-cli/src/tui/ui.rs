@@ -209,7 +209,7 @@ fn header_lines(app: &App, width: u16, version_below_logo: bool) -> Vec<Line<'st
     }
     // The path goes here when it fits, so the tag above stays when it does not.
     let path_at = left.len();
-    if !app.filter.is_empty() {
+    if app.search_active() {
         left.push(Span::styled(
             format!("  /{}", app.filter),
             Style::new().fg(Color::Yellow),
@@ -577,7 +577,7 @@ fn draw_list(frame: &mut Frame, app: &App, outer: Rect, framed: bool) {
     if rows.is_empty() {
         let message = if app.start == Start::Loading {
             fl!("tui-loading")
-        } else if app.filter.is_empty() {
+        } else if !app.searched() {
             fl!("tui-empty-list")
         } else {
             fl!("tui-empty-search")
@@ -711,7 +711,9 @@ fn unmarked_row_text<'a>(
             let color = match key {
                 SectionKey::Overdue => Color::Red,
                 SectionKey::Today => Color::Yellow,
-                SectionKey::Completed | SectionKey::Yesterday => faded,
+                SectionKey::Completed | SectionKey::CompletedResults | SectionKey::Yesterday => {
+                    faded
+                }
                 _ => ACCENT,
             };
             let icon = match key {

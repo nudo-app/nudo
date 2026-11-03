@@ -4,6 +4,9 @@
 //! Reloads coalesce: at most one is on its way and one more is wanted, which reads the
 //! state of the app at the moment it starts.
 //!
+//! Searches keep to the same idea: one on its way, and whatever the app needs when it ends
+//! goes next, so typing never leaves a queue of old queries behind.
+//!
 //! Writes go one at a time. A key reads the state the previous one left: postponing twice
 //! counts from the new date, undoing reverts the last change. So keys that may write wait
 //! in [`Turns`] until the write before them and its reload have ended; moving around and
@@ -18,13 +21,14 @@
 use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
+use nudo_core::model::Task;
 use ratatui::crossterm::event::Event;
 use uuid::Uuid;
 
 use super::app::{self, App, Command, Live, Mode, Start};
-use super::job::{self, AfterLoad, Job, Load, Loaded, Outcome, Sent};
+use super::job::{self, AfterLoad, Job, Load, Loaded, Outcome, Search, Sent};
 use crate::client::Client;
 use crate::error::{Error, Result};
 
@@ -39,6 +43,8 @@ pub(super) enum Request {
         first: bool,
     },
     Job(Box<Job>),
+    Search(Search),
+    Subtasks(Uuid),
     Health,
 }
 
@@ -47,6 +53,8 @@ pub(super) enum Response {
     Home(std::result::Result<Option<Uuid>, String>),
     Loaded(Box<Result<Loaded>>),
     Done(Box<Result<Outcome>>),
+    Found(Search, Box<Result<Vec<Task>>>),
+    Subtasks(Uuid, Box<Result<Vec<Task>>>),
     /// The version of the server, if it answered.
     Health(Option<String>),
 }
@@ -74,6 +82,10 @@ pub struct Worker {
     /// It has answered once, so a local server has had its chance to start.
     found: bool,
     flight: Option<Flight>,
+    /// A search is on its way.
+    searching: bool,
+    /// The subtasks of a result are on their way.
+    fetching: bool,
     wanted: bool,
     /// The pending reload was asked by the user.
     asked: bool,
@@ -109,6 +121,8 @@ impl Worker {
             finding: false,
             found: false,
             flight: None,
+            searching: false,
+            fetching: false,
             wanted: false,
             asked: false,
             writing: None,
@@ -165,7 +179,12 @@ impl Worker {
 
     /// Whether anything is on its way or about to be.
     pub fn pending(&self) -> bool {
-        self.wanted || self.finding || self.flight.is_some() || self.busy()
+        self.wanted
+            || self.finding
+            || self.searching
+            || self.fetching
+            || self.flight.is_some()
+            || self.busy()
     }
 
     /// Whether the live event of a task needs no reload of its own: this session wrote the
@@ -261,7 +280,33 @@ impl Worker {
                 }
             }
         }
+        self.send_reads(app);
         arrived
+    }
+
+    /// How long until the search that is due can go out. Nothing while one is on its way:
+    /// the next one waits for that answer, which the busy poll picks up.
+    pub fn search_wait(&self, app: &App, now: Instant) -> Option<Duration> {
+        let at = app.search_at.filter(|_| !self.searching)?;
+        Some(at.saturating_duration_since(now))
+    }
+
+    /// Starts the search and the subtasks that are due, one of each at a time.
+    fn send_reads(&mut self, app: &mut App) {
+        if !self.searching
+            && let Some(search) = app.search_due(Instant::now())
+        {
+            self.searching = self.requests.send(Request::Search(search)).is_ok();
+            app.search_sent();
+        }
+        if !self.fetching
+            && let Some(id) = app.subtasks_wanted()
+        {
+            self.fetching = self.requests.send(Request::Subtasks(id)).is_ok();
+            if !self.fetching {
+                app.subtasks_ended(id, Err(gone()));
+            }
+        }
     }
 
     fn receive(&mut self, response: Response, app: &mut App) {
@@ -269,6 +314,14 @@ impl Worker {
             Response::Home(result) => self.found_home(result, app),
             Response::Loaded(result) => self.loaded(*result, app),
             Response::Done(result) => self.done(*result, app),
+            Response::Found(search, result) => {
+                self.searching = false;
+                app.search_ended(search, *result);
+            }
+            Response::Subtasks(id, result) => {
+                self.fetching = false;
+                app.subtasks_ended(id, *result);
+            }
             Response::Health(version) => {
                 // Late for a connection that is gone.
                 if app.live == Live::Connected {
@@ -371,6 +424,8 @@ impl Worker {
         self.finding = false;
         self.found = true;
         self.flight = None;
+        self.searching = false;
+        self.fetching = false;
         self.wanted = false;
         self.after = None;
         if app.start != Start::Ready {
@@ -405,6 +460,11 @@ pub(super) fn serve(client: &Client, requests: &Receiver<Request>, responses: &S
                 Response::Loaded(Box::new(load.run(client)))
             }
             Request::Job(job) => Response::Done(Box::new(job.run(client))),
+            Request::Search(search) => {
+                let result = search.run(client);
+                Response::Found(search, Box::new(result))
+            }
+            Request::Subtasks(id) => Response::Subtasks(id, Box::new(job::subtasks(client, id))),
             Request::Health => Response::Health(client.health().ok().map(|health| health.version)),
         };
         if responses.send(response).is_err() {

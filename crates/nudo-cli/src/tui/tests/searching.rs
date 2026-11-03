@@ -1,0 +1,701 @@
+//! Search over every task of the view on the server, whatever `c` shows.
+
+use std::sync::mpsc::Receiver;
+use std::time::{Duration, Instant};
+
+use super::*;
+use crate::client::tests::nudod;
+use crate::error::Error;
+use crate::tui::app::SEARCH_DEBOUNCE;
+use crate::tui::worker::{Request, Response, Worker};
+use nudo_core::model::NewTask;
+
+/// Not loaded, as an older completed task isn't while `c` hides it.
+fn old_done(title: &str, project: Uuid) -> Task {
+    let mut task = task(title, project, None, None);
+    task.completed_at = Some(local_noon("2026-01-15"));
+    task
+}
+
+fn search(f: &mut Fixture, text: &str) {
+    f.app.handle_key(key(KeyCode::Char('s')));
+    type_text(&mut f.app, text);
+}
+
+fn searches(requests: &Receiver<Request>) -> Vec<Search> {
+    requests
+        .try_iter()
+        .filter_map(|request| match request {
+            Request::Search(search) => Some(search),
+            _ => None,
+        })
+        .collect()
+}
+
+fn make_due(app: &mut App) {
+    app.search_at = Some(Instant::now());
+}
+
+#[test]
+fn completed_tasks_show_under_every_way_of_showing_them() {
+    for presses in 0..3 {
+        let mut f = fixture();
+        for _ in 0..presses {
+            f.app.handle_key(key(KeyCode::Char('c')));
+        }
+        let done = f.app.done;
+        let old = old_done("old report", f.nudo);
+        search(&mut f, "report");
+        found_tasks(&mut f.app, vec![old]);
+        assert_eq!(titles(&f.app), ["old report"], "{done:?}");
+    }
+}
+
+#[test]
+fn completed_tasks_show_in_upcoming() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('2')));
+    assert_eq!(f.app.view, View::Upcoming);
+    search(&mut f, "fin");
+    found(&mut f.app, &["finished", "tomorrow thing"]);
+    assert_eq!(titles(&f.app), ["tomorrow thing", "finished"]);
+}
+
+#[test]
+fn open_tasks_must_belong_to_the_view() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('1')));
+    assert_eq!(f.app.view, View::Today);
+    search(&mut f, "e");
+    found(
+        &mut f.app,
+        &["someday", "next week", "due today", "tomorrow thing"],
+    );
+    assert_eq!(titles(&f.app), ["due today"]);
+}
+
+#[test]
+fn a_project_view_leaves_out_other_projects() {
+    let mut f = fixture();
+    let other = old_done("other project", f.other);
+    let mine = old_done("my project", f.nudo);
+    search(&mut f, "project");
+    found_tasks(&mut f.app, vec![other, mine]);
+    assert_eq!(titles(&f.app), ["my project"]);
+}
+
+#[test]
+fn open_tasks_keep_the_ranking_and_completed_ones_go_last_the_newest_first() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('3')));
+    let older = old_done("older", f.nudo);
+    let mut newer = old_done("newer", f.nudo);
+    newer.completed_at = Some(local_noon("2026-03-15"));
+    let ranked = |f: &Fixture, title: &str| {
+        let task = f.app.tasks.iter().find(|t| t.title == title);
+        task.unwrap().clone()
+    };
+    let hits = vec![
+        older,
+        ranked(&f, "someday"),
+        newer,
+        ranked(&f, "next week"),
+        ranked(&f, "late one"),
+    ];
+    search(&mut f, "x");
+    found_tasks(&mut f.app, hits);
+    assert_eq!(
+        titles(&f.app),
+        ["someday", "next week", "late one", "newer", "older"]
+    );
+    assert_eq!(
+        sections(&f.app),
+        [(SectionKey::CompletedResults, 2)],
+        "only the completed ones have a header"
+    );
+    let drawn = render(&f.app, 80, 24);
+    assert!(drawn.contains("Completed"), "{drawn}");
+}
+
+#[test]
+fn a_subtask_shows_on_its_own_even_next_to_its_parent() {
+    let mut f = fixture();
+    search(&mut f, "a");
+    found(&mut f.app, &["a subtask", "due today"]);
+    assert_eq!(titles(&f.app), ["a subtask", "due today"]);
+}
+
+#[test]
+fn folding_completed_does_not_hide_results() {
+    let mut f = fixture();
+    f.app.collapsed.insert((f.app.view, SectionKey::Completed));
+    search(&mut f, "fin");
+    found(&mut f.app, &["finished"]);
+    assert_eq!(titles(&f.app), ["finished"]);
+}
+
+#[test]
+fn a_result_that_is_not_loaded_can_be_opened_and_acted_on() {
+    let mut f = fixture();
+    let old = old_done("old report", f.nudo);
+    let id = old.id;
+    search(&mut f, "report");
+    found_tasks(&mut f.app, vec![old]);
+    f.app.handle_key(key(KeyCode::Enter));
+
+    assert_eq!(f.app.selected_task().map(|t| t.id), Some(id));
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Char(' '))),
+        Some(Command::SetDone(id, false))
+    );
+    f.app.handle_key(key(KeyCode::Right));
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(id));
+}
+
+#[test]
+fn a_result_shows_what_a_reload_knows_of_it() {
+    let mut f = fixture();
+    search(&mut f, "someday");
+    found(&mut f.app, &["someday"]);
+    let mut tasks = f.app.tasks.clone();
+    let task = tasks.iter_mut().find(|t| t.title == "someday").unwrap();
+    task.completed_at = Some(Utc::now());
+    set_tasks(&mut f.app, tasks);
+    assert_eq!(
+        sections(&f.app),
+        [(SectionKey::CompletedResults, 1)],
+        "completed before the search runs again"
+    );
+}
+
+#[test]
+fn subtasks_of_a_result_are_asked_for_once_per_reload() {
+    let mut f = fixture();
+    let old = old_done("old report", f.nudo);
+    let id = old.id;
+    let mut sub = old_done("old step", f.nudo);
+    sub.parent_id = Some(id);
+    search(&mut f, "report");
+    found_tasks(&mut f.app, vec![old]);
+    f.app.handle_key(key(KeyCode::Enter));
+    assert_eq!(f.app.subtasks_wanted(), None, "nothing is open");
+    f.app.handle_key(key(KeyCode::Right));
+    assert_eq!(f.app.subtasks_wanted(), Some(id));
+
+    f.app.subtasks_ended(id, Ok(vec![sub]));
+    assert_eq!(f.app.subtasks_wanted(), None);
+    let names: Vec<&str> = f
+        .app
+        .subtasks(id)
+        .iter()
+        .map(|t| t.title.as_str())
+        .collect();
+    assert_eq!(names, ["old step"]);
+
+    let tasks = f.app.tasks.clone();
+    set_tasks(&mut f.app, tasks);
+    assert_eq!(f.app.subtasks_wanted(), Some(id), "they may have changed");
+    assert_eq!(f.app.subtasks(id).len(), 1, "and stay until the answer");
+}
+
+#[test]
+fn clearing_a_search_leaves_a_result_that_is_not_loaded() {
+    let mut f = fixture();
+    let old = old_done("old report", f.nudo);
+    let id = old.id;
+    search(&mut f, "report");
+    found_tasks(&mut f.app, vec![old]);
+    f.app.handle_key(key(KeyCode::Enter));
+    f.app.handle_key(key(KeyCode::Right));
+    assert!(f.app.detail_open());
+    f.app.handle_key(key(KeyCode::Left));
+    f.app.handle_key(key(KeyCode::Esc));
+    f.app.handle_key(key(KeyCode::Esc));
+    assert_eq!(f.app.filter, "");
+    assert_ne!(f.app.open_task().map(|t| t.id), Some(id));
+}
+
+#[test]
+fn c_during_a_search_changes_nothing_until_it_is_cleared() {
+    let mut f = fixture();
+    let before = f.app.done;
+    let shown = titles(&f.app);
+    search(&mut f, "fin");
+    f.app.handle_key(key(KeyCode::Enter));
+    found(&mut f.app, &["finished"]);
+    f.app.handle_key(key(KeyCode::Char('c')));
+    assert_ne!(f.app.done, before, "c is still taken");
+    assert_eq!(titles(&f.app), ["finished"]);
+    f.app.handle_key(key(KeyCode::Esc));
+    assert_eq!(f.app.filter, "");
+    assert_ne!(titles(&f.app), shown, "and applies once it is cleared");
+}
+
+#[test]
+fn c_does_not_skip_modes_because_of_a_search() {
+    let mut f = fixture();
+    let mut plain = fixture();
+    search(&mut f, "zzz");
+    f.app.handle_key(key(KeyCode::Enter));
+    found(&mut f.app, &[]);
+    f.app.handle_key(key(KeyCode::Char('c')));
+    plain.app.handle_key(key(KeyCode::Char('c')));
+    assert_eq!(f.app.done, plain.app.done);
+}
+
+#[test]
+fn reordering_a_result_says_why_it_cannot() {
+    let mut f = fixture();
+    search(&mut f, "e");
+    found(&mut f.app, &["someday", "next week"]);
+    f.app.handle_key(key(KeyCode::Enter));
+    assert_eq!(f.app.handle_key(key(KeyCode::Char('J'))), None);
+    assert!(f.app.status.as_ref().is_some_and(|s| s.error));
+}
+
+#[test]
+fn a_view_of_another_project_does_not_show_old_results() {
+    let mut f = fixture();
+    search(&mut f, "fin");
+    f.app.handle_key(key(KeyCode::Enter));
+    found(&mut f.app, &["finished"]);
+    let shown = titles(&f.app);
+    f.app.handle_key(key(KeyCode::Char('3')));
+    assert!(f.app.search_due(Instant::now()).is_some(), "it runs again");
+    assert_ne!(
+        titles(&f.app),
+        shown,
+        "the list of the view until it answers"
+    );
+}
+
+#[test]
+fn an_error_keeps_the_results_and_shows_in_the_footer() {
+    let mut f = fixture();
+    search(&mut f, "fin");
+    found(&mut f.app, &["finished"]);
+    let search = Search::of(&f.app).unwrap();
+    f.app
+        .search_ended(search, Err(Error::Transport("down".into())));
+    assert_eq!(titles(&f.app), ["finished"]);
+    assert!(f.app.status.as_ref().is_some_and(|s| s.error));
+}
+
+#[test]
+fn typing_restarts_the_wait() {
+    let mut f = fixture();
+    search(&mut f, "a");
+    let first = f.app.search_at.unwrap();
+    assert!(first > Instant::now() + SEARCH_DEBOUNCE / 2);
+    assert_eq!(f.app.search_due(Instant::now()), None);
+    std::thread::sleep(Duration::from_millis(2));
+    type_text(&mut f.app, "b");
+    assert!(f.app.search_at.unwrap() > first);
+}
+
+#[test]
+fn clearing_cancels_what_is_pending_with_no_request() {
+    let mut f = fixture();
+    search(&mut f, "a");
+    f.app.handle_key(key(KeyCode::Esc));
+    assert_eq!(f.app.search_at, None);
+
+    search(&mut f, "a");
+    f.app.handle_key(key(KeyCode::Backspace));
+    assert_eq!(f.app.search_at, None);
+}
+
+#[test]
+fn several_keys_make_one_request() {
+    let mut f = fixture();
+    let (mut worker, requests, _responses) = Worker::channels();
+    search(&mut f, "dock");
+    worker.poll(&mut f.app);
+    assert!(searches(&requests).is_empty(), "the wait has not ended");
+
+    make_due(&mut f.app);
+    worker.poll(&mut f.app);
+    assert_eq!(searches(&requests), [Search::of(&f.app).unwrap()]);
+    worker.poll(&mut f.app);
+    assert!(searches(&requests).is_empty());
+}
+
+#[test]
+fn a_late_answer_to_an_old_query_is_dropped_and_the_latest_one_sent() {
+    let mut f = fixture();
+    let (mut worker, requests, responses) = Worker::channels();
+    search(&mut f, "fin");
+    make_due(&mut f.app);
+    worker.poll(&mut f.app);
+    let old = searches(&requests).remove(0);
+    assert!(worker.pending(), "the spinner covers it");
+
+    type_text(&mut f.app, "al");
+    make_due(&mut f.app);
+    worker.poll(&mut f.app);
+    assert!(searches(&requests).is_empty(), "one at a time");
+
+    let hits = vec![f.app.tasks[0].clone()];
+    responses
+        .send(Response::Found(old, Box::new(Ok(hits))))
+        .unwrap();
+    worker.poll(&mut f.app);
+    assert!(!f.app.searched(), "the answer to the old query is dropped");
+    assert_eq!(searches(&requests), [Search::of(&f.app).unwrap()]);
+}
+
+#[test]
+fn a_reload_runs_the_search_again_and_keeps_the_selection() {
+    let mut f = fixture();
+    let (mut worker, requests, responses) = Worker::channels();
+    search(&mut f, "e");
+    f.app.handle_key(key(KeyCode::Enter));
+    found(&mut f.app, &["someday", "next week"]);
+    f.app.handle_key(key(KeyCode::Down));
+    let selected = f.app.selected_task().map(|t| t.id);
+
+    let tasks = f.app.tasks.clone();
+    set_tasks(&mut f.app, tasks);
+    worker.poll(&mut f.app);
+    let search = searches(&requests).remove(0);
+    // The ranking changed, and the selection stays on its task.
+    let hits = ["next week", "someday"].map(|title| {
+        let task = f.app.tasks.iter().find(|t| t.title == title);
+        task.unwrap().clone()
+    });
+    responses
+        .send(Response::Found(search, Box::new(Ok(hits.to_vec()))))
+        .unwrap();
+    worker.poll(&mut f.app);
+    assert_eq!(f.app.selected_task().map(|t| t.id), selected);
+    assert_eq!(titles(&f.app), ["next week", "someday"]);
+}
+
+#[test]
+fn a_real_worker_finds_a_completed_task_and_its_subtasks() {
+    let client = nudod();
+    let project = client.inbox().unwrap();
+    let add = |title: &str, parent| {
+        client
+            .add_task(&NewTask {
+                project_id: project.id,
+                parent_id: parent,
+                title: title.into(),
+                notes_md: String::new(),
+                due_date: None,
+            })
+            .unwrap()
+    };
+    let parent = add("renew the passport", None);
+    let child = add("book an appointment", Some(parent.id));
+    client.complete(child.id, None).unwrap();
+    client.complete(parent.id, None).unwrap();
+
+    let mut app = App::new(Some(project.id), day(TODAY), "test".into());
+    let mut worker = Worker::spawn(client);
+    let wait = |worker: &mut Worker, app: &mut App, done: &dyn Fn(&App) -> bool| {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !done(app) && Instant::now() < deadline {
+            worker.poll(app);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+
+    worker.reload();
+    wait(&mut worker, &mut app, &|app| !app.tasks.is_empty());
+
+    app.handle_key(key(KeyCode::Char('s')));
+    type_text(&mut app, "PASSPO");
+    make_due(&mut app);
+    wait(&mut worker, &mut app, &|app| app.searched());
+    assert_eq!(titles(&app), ["renew the passport"]);
+
+    app.handle_key(key(KeyCode::Enter));
+    app.handle_key(key(KeyCode::Right));
+    wait(&mut worker, &mut app, &|app| {
+        !app.subtasks(parent.id).is_empty()
+    });
+    let names: Vec<&str> = app
+        .subtasks(parent.id)
+        .iter()
+        .map(|t| t.title.as_str())
+        .collect();
+    assert_eq!(names, ["book an appointment"]);
+}
+
+#[test]
+fn a_search_due_behind_one_on_its_way_does_not_keep_the_loop_awake() {
+    let mut f = fixture();
+    let (mut worker, requests, responses) = Worker::channels();
+    search(&mut f, "fin");
+    make_due(&mut f.app);
+    worker.poll(&mut f.app);
+    let old = searches(&requests).remove(0);
+    assert_eq!(worker.search_wait(&f.app, Instant::now()), None);
+
+    type_text(&mut f.app, "al");
+    make_due(&mut f.app);
+    worker.poll(&mut f.app);
+    assert_eq!(
+        worker.search_wait(&f.app, Instant::now()),
+        None,
+        "nothing can go out until the answer comes, and that wakes the loop"
+    );
+
+    responses
+        .send(Response::Found(old, Box::new(Ok(Vec::new()))))
+        .unwrap();
+    worker.poll(&mut f.app);
+    assert_eq!(searches(&requests).len(), 1);
+    type_text(&mut f.app, "l");
+    assert!(
+        worker.search_wait(&f.app, Instant::now()).is_none(),
+        "still one on its way"
+    );
+}
+
+#[test]
+fn a_search_waiting_for_typing_to_stop_sets_the_wake_up() {
+    let mut f = fixture();
+    let (worker, _requests, _responses) = Worker::channels();
+    search(&mut f, "fin");
+    let wait = worker.search_wait(&f.app, Instant::now()).unwrap();
+    assert!(wait > Duration::ZERO && wait <= SEARCH_DEBOUNCE);
+}
+
+#[test]
+fn reordering_a_subtask_from_the_results_says_why_it_cannot() {
+    let mut f = fixture();
+    let parent = f.today;
+    let sibling = task("another subtask", f.nudo, None, Some(parent));
+    let mut tasks = f.app.tasks.clone();
+    tasks.push(sibling);
+    set_tasks(&mut f.app, tasks);
+    search(&mut f, "subtask");
+    found(&mut f.app, &["a subtask", "another subtask"]);
+    f.app.handle_key(key(KeyCode::Enter));
+    assert_eq!(f.app.handle_key(key(KeyCode::Char('J'))), None);
+    assert!(f.app.status.as_ref().is_some_and(|s| s.error));
+}
+
+#[test]
+fn subtasks_still_reorder_under_their_parent_in_the_detail() {
+    let mut f = fixture();
+    let parent = f.today;
+    let sibling = task("another subtask", f.nudo, None, Some(parent));
+    let mut tasks = f.app.tasks.clone();
+    tasks.push(sibling.clone());
+    set_tasks(&mut f.app, tasks);
+    search(&mut f, "due");
+    found(&mut f.app, &["due today"]);
+    f.app.handle_key(key(KeyCode::Enter));
+    f.app.handle_key(key(KeyCode::Right));
+    f.app.handle_key(key(KeyCode::Down));
+    assert!(f.app.detail_subtask().is_some());
+    assert!(matches!(
+        f.app.handle_key(key(KeyCode::Char('J'))),
+        Some(Command::Reorder(..))
+    ));
+}
+
+#[test]
+fn a_task_open_from_the_results_cannot_be_reordered() {
+    let mut f = fixture();
+    search(&mut f, "e");
+    found(&mut f.app, &["someday", "next week"]);
+    f.app.handle_key(key(KeyCode::Enter));
+    f.app.handle_key(key(KeyCode::Right));
+    assert_eq!(f.app.focus, Focus::Detail);
+    assert_eq!(f.app.handle_key(key(KeyCode::Char('J'))), None);
+    assert!(f.app.status.as_ref().is_some_and(|s| s.error));
+}
+
+#[test]
+fn a_reload_takes_out_a_result_that_is_gone() {
+    let mut f = fixture();
+    search(&mut f, "someday");
+    found(&mut f.app, &["someday"]);
+    let tasks = f.app.tasks.iter().filter(|t| t.title != "someday");
+    let tasks: Vec<Task> = tasks.cloned().collect();
+    set_tasks(&mut f.app, tasks);
+    assert_eq!(titles(&f.app), Vec::<String>::new());
+}
+
+#[test]
+fn a_reload_keeps_older_results_it_does_not_bring() {
+    let mut f = fixture();
+    let old = old_done("old report", f.nudo);
+    search(&mut f, "report");
+    found_tasks(&mut f.app, vec![old]);
+    let tasks = f.app.tasks.clone();
+    set_tasks(&mut f.app, tasks);
+    assert_eq!(titles(&f.app), ["old report"]);
+}
+
+#[test]
+fn a_filter_of_spaces_is_no_search() {
+    let mut f = fixture();
+    f.app.older.total = 250;
+    f.app.older.by_project.insert(f.nudo, 240);
+    f.app.handle_key(key(KeyCode::Char('c')));
+    search(&mut f, " ");
+    f.app.handle_key(key(KeyCode::Enter));
+    assert!(!f.app.hint_context().filtered, "nothing to clear");
+    let header = render(&f.app, 80, 24);
+    assert!(!header.contains("/ "), "{header}");
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Down)),
+        Some(Command::Reload),
+        "older pages still load"
+    );
+}
+
+#[test]
+fn a_subtask_open_from_the_results_cannot_be_reordered() {
+    let mut f = fixture();
+    let sibling = task("another subtask", f.nudo, None, Some(f.today));
+    let mut tasks = f.app.tasks.clone();
+    tasks.push(sibling);
+    set_tasks(&mut f.app, tasks);
+    search(&mut f, "subtask");
+    found(&mut f.app, &["a subtask", "another subtask"]);
+    f.app.handle_key(key(KeyCode::Enter));
+    f.app.handle_key(key(KeyCode::Right));
+    assert_eq!(f.app.focus, Focus::Detail);
+    assert_eq!(f.app.handle_key(key(KeyCode::Char('J'))), None);
+    assert!(f.app.status.as_ref().is_some_and(|s| s.error));
+}
+
+#[test]
+fn a_result_newer_than_the_last_reload_shows() {
+    let mut f = fixture();
+    let new = task("docker compose", f.nudo, None, None);
+    let mut done_elsewhere = task("docker image", f.nudo, None, None);
+    done_elsewhere.completed_at = Some(Utc::now());
+    search(&mut f, "docker");
+    found_tasks(&mut f.app, vec![new, done_elsewhere]);
+    assert_eq!(titles(&f.app), ["docker compose", "docker image"]);
+}
+
+#[test]
+fn a_reload_that_brings_less_keeps_older_results() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('c')));
+    let old = old_done("old report", f.nudo);
+    let id = old.id;
+    let mut tasks = f.app.tasks.clone();
+    tasks.push(old);
+    set_tasks(&mut f.app, tasks);
+    search(&mut f, "report");
+    f.app.handle_key(key(KeyCode::Enter));
+    found(&mut f.app, &["old report"]);
+
+    // `c` leaves "all", so the next reload brings no older page.
+    f.app.handle_key(key(KeyCode::Char('c')));
+    let tasks = f.app.tasks.iter().filter(|t| t.id != id);
+    let tasks: Vec<Task> = tasks.cloned().collect();
+    set_tasks(&mut f.app, tasks);
+    assert_eq!(titles(&f.app), ["old report"]);
+}
+
+#[test]
+fn midnight_keeps_a_result_that_reloads_stop_bringing() {
+    let mut f = fixture();
+    let mut task = task("recent report", f.nudo, None, None);
+    task.completed_at = Some(local_noon("2026-10-18"));
+    let id = task.id;
+    let mut tasks = f.app.tasks.clone();
+    tasks.push(task);
+    set_tasks(&mut f.app, tasks);
+    search(&mut f, "report");
+    f.app.handle_key(key(KeyCode::Enter));
+    found(&mut f.app, &["recent report"]);
+
+    f.app.set_today(day("2026-10-20"));
+    let tasks = f.app.tasks.iter().filter(|t| t.id != id);
+    let tasks: Vec<Task> = tasks.cloned().collect();
+    set_tasks(&mut f.app, tasks);
+    assert_eq!(titles(&f.app), ["recent report"]);
+}
+
+#[test]
+fn a_task_added_during_a_search_is_selected_when_the_search_finds_it() {
+    let mut f = fixture();
+    search(&mut f, "e");
+    f.app.handle_key(key(KeyCode::Enter));
+    found(&mut f.app, &["someday", "next week"]);
+    f.app.handle_key(key(KeyCode::Down));
+
+    let new = task("e task", f.nudo, None, None);
+    let id = new.id;
+    let mut tasks = f.app.tasks.clone();
+    tasks.push(new);
+    set_tasks(&mut f.app, tasks);
+    f.app.select_added(id);
+    found(&mut f.app, &["someday", "next week", "e task"]);
+    assert_eq!(f.app.selected_task().map(|t| t.id), Some(id));
+}
+
+#[test]
+fn a_task_the_search_does_not_find_leaves_the_selection_alone() {
+    let mut f = fixture();
+    search(&mut f, "e");
+    f.app.handle_key(key(KeyCode::Enter));
+    found(&mut f.app, &["someday", "next week"]);
+    f.app.handle_key(key(KeyCode::Down));
+    let selected = f.app.selected_task().map(|t| t.id);
+
+    let new = task("other", f.nudo, None, None);
+    let id = new.id;
+    let mut tasks = f.app.tasks.clone();
+    tasks.push(new);
+    set_tasks(&mut f.app, tasks);
+    f.app.select_added(id);
+    found(&mut f.app, &["someday", "next week"]);
+    assert_eq!(f.app.selected_task().map(|t| t.id), selected);
+
+    // It no longer waits: a later match is not a reason to jump.
+    found(&mut f.app, &["someday", "next week", "other"]);
+    assert_eq!(f.app.selected_task().map(|t| t.id), selected);
+}
+
+#[test]
+fn a_key_takes_back_the_selection_from_a_task_on_its_way() {
+    let mut f = fixture();
+    search(&mut f, "e");
+    f.app.handle_key(key(KeyCode::Enter));
+    found(&mut f.app, &["someday", "next week"]);
+
+    let new = task("e task", f.nudo, None, None);
+    let id = new.id;
+    let mut tasks = f.app.tasks.clone();
+    tasks.push(new);
+    set_tasks(&mut f.app, tasks);
+    f.app.select_added(id);
+    f.app.handle_key(key(KeyCode::Down));
+    let selected = f.app.selected_task().map(|t| t.id);
+    found(&mut f.app, &["someday", "next week", "e task"]);
+    assert_eq!(f.app.selected_task().map(|t| t.id), selected);
+}
+
+#[test]
+fn subtasks_that_arrive_after_clearing_leave_no_trace() {
+    let mut f = fixture();
+    search(&mut f, "due");
+    f.app.handle_key(key(KeyCode::Enter));
+    found(&mut f.app, &["due today"]);
+    f.app.handle_key(key(KeyCode::Right));
+    assert_eq!(f.app.subtasks_wanted(), Some(f.today));
+
+    f.app.handle_key(key(KeyCode::Left));
+    f.app.handle_key(key(KeyCode::Esc));
+    f.app.handle_key(key(KeyCode::Esc));
+    assert_eq!(f.app.filter, "");
+    f.app.subtasks_ended(f.today, Ok(Vec::new()));
+
+    search(&mut f, "due");
+    f.app.handle_key(key(KeyCode::Enter));
+    found(&mut f.app, &["due today"]);
+    f.app.handle_key(key(KeyCode::Right));
+    assert_eq!(f.app.subtasks_wanted(), Some(f.today));
+}
