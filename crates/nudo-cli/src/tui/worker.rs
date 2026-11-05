@@ -496,7 +496,7 @@ pub struct Taken {
     pub commands: bool,
 }
 
-/// Keys and pastes in the order they came. They go through as soon as they can, and once
+/// Keys, pastes and clicks in the order they came. They go through as soon as they can, and once
 /// one has to wait the ones behind it wait too, or they would act on another task.
 #[derive(Default)]
 pub struct Turns {
@@ -519,6 +519,10 @@ struct Waiting {
 
 impl Turns {
     pub fn push(&mut self, event: Event, worker: &Worker, app: &App) {
+        // A click acts on the frame the user sees, so none is held for later.
+        if matches!(event, Event::Mouse(_)) && app.start != Start::Ready {
+            return;
+        }
         // While the first data loads, keys are held and run once it arrives. If the
         // load failed there is nothing to act on, so only the way out and `r` stay.
         if app.start.is_failed()
@@ -608,6 +612,7 @@ impl Turns {
                     app.handle_paste(&text);
                     None
                 }
+                Event::Mouse(mouse) => app.handle_mouse(mouse),
                 _ => None,
             };
             if app.quit && worker.failures > failures {

@@ -2,7 +2,7 @@
 //! changes and [`Command`]s, which `tui::run` carries out against the server.
 
 use std::borrow::Cow;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -13,7 +13,10 @@ use nudo_core::api::Anchor;
 use nudo_core::model::{
     MAX_TITLE_CHARS, ProjectKind, ProjectPath, ProjectSummary, Task, TaskCount,
 };
-use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEventKind};
+use ratatui::crossterm::event::{
+    KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+};
+use ratatui::layout::{Position, Rect};
 use uuid::Uuid;
 
 use super::dates;
@@ -545,6 +548,43 @@ pub struct Place {
     detail: Option<(Uuid, Option<Uuid>)>,
 }
 
+/// Where the last frame drew each panel, for the mouse. Filled while drawing; a panel
+/// that was not drawn has none, so it cannot be clicked.
+#[derive(Debug, Clone, Default)]
+pub struct Hits {
+    pub sidebar: Option<PanelHits<View>>,
+    /// The row each line of the list shows.
+    pub list: Option<PanelHits<usize>>,
+    pub detail: Option<Rect>,
+    /// There is room for the detail beside the list, so opening a task leaves the
+    /// focus in the list.
+    pub beside: bool,
+}
+
+/// A panel on screen, and what each of its visible lines stands for.
+#[derive(Debug, Clone, Default)]
+pub struct PanelHits<T> {
+    /// The whole panel, its frame included.
+    pub area: Rect,
+    /// Where its lines are drawn.
+    pub inner: Rect,
+    /// One entry per line from the top of `inner`; `None` for one that means nothing.
+    pub lines: Vec<Option<T>>,
+}
+
+impl<T: Copy> PanelHits<T> {
+    /// What the line under the pointer stands for, if anything.
+    fn line_at(&self, at: Position) -> Option<T> {
+        if !self.inner.contains(at) {
+            return None;
+        }
+        self.lines
+            .get(usize::from(at.y - self.inner.y))
+            .copied()
+            .flatten()
+    }
+}
+
 /// The panel the keys act on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Focus {
@@ -728,6 +768,8 @@ pub struct App {
     pub sidebar_offset: Cell<usize>,
     /// The view and the sidebar's height when it last brought the view into sight.
     pub sidebar_shown_view: Cell<Option<(View, u16)>>,
+    /// Where the last frame drew each panel, for the mouse.
+    pub hits: RefCell<Hits>,
     /// Since when the sidebar logo is being drawn, stroke by stroke.
     pub logo_since: Option<Instant>,
     /// Whether the sidebar was on screen at the last tick: the logo draws itself
@@ -802,6 +844,7 @@ impl App {
             sidebar_fits: true,
             sidebar_offset: Cell::new(0),
             sidebar_shown_view: Cell::new(None),
+            hits: RefCell::new(Hits::default()),
             logo_since: None,
             sidebar_shown: false,
             animating: false,
@@ -2149,19 +2192,82 @@ impl App {
         self.mode = Mode::Help;
     }
 
-    /// The wheel scrolls the sidebar, leaving the view as it is. Other mouse events mean
-    /// nothing. Returns whether to redraw.
-    pub fn handle_mouse(&mut self, kind: MouseEventKind) -> bool {
-        if self.focus != Focus::Sidebar || self.mode != Mode::Normal {
-            return false;
+    /// A click or the wheel, against the panels of the last frame. Only with nothing
+    /// open over the panels.
+    pub fn handle_mouse(&mut self, event: MouseEvent) -> Option<Command> {
+        if self.mode != Mode::Normal {
+            return None;
         }
-        let offset = self.sidebar_offset.get();
-        match kind {
-            MouseEventKind::ScrollDown => self.sidebar_offset.set(offset + 1),
-            MouseEventKind::ScrollUp => self.sidebar_offset.set(offset.saturating_sub(1)),
-            _ => return false,
+        let command = self.dispatch_mouse(event);
+        self.sync_detail();
+        command
+    }
+
+    fn dispatch_mouse(&mut self, event: MouseEvent) -> Option<Command> {
+        let at = Position::new(event.column, event.row);
+        let hits = self.hits.borrow().clone();
+        let in_sidebar = hits.sidebar.as_ref().is_some_and(|s| s.area.contains(at));
+        let in_list = hits.list.as_ref().is_some_and(|l| l.area.contains(at));
+        let in_detail = hits.detail.is_some_and(|d| d.contains(at));
+        match event.kind {
+            MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
+                let down = event.kind == MouseEventKind::ScrollDown;
+                if in_sidebar {
+                    // It scrolls, leaving the view as it is.
+                    let offset = self.sidebar_offset.get();
+                    let offset = if down {
+                        offset + 1
+                    } else {
+                        offset.saturating_sub(1)
+                    };
+                    self.sidebar_offset.set(offset);
+                    return None;
+                }
+                // The arrow keys of the panel under the pointer, which keeps the focus.
+                let panel = if in_list {
+                    Focus::List
+                } else if in_detail {
+                    Focus::Detail
+                } else {
+                    return None;
+                };
+                let code = if down { KeyCode::Down } else { KeyCode::Up };
+                let focus = std::mem::replace(&mut self.focus, panel);
+                let command = self.dispatch_key(KeyEvent::from(code));
+                if self.focus == panel {
+                    self.focus = focus;
+                }
+                command
+            }
+            MouseEventKind::Down(MouseButton::Left) => {
+                self.status = None;
+                self.select_when_found = None;
+                if let Some(sidebar) = hits.sidebar.filter(|_| in_sidebar) {
+                    self.focus = Focus::Sidebar;
+                    let view = sidebar.line_at(at).filter(|view| *view != self.view)?;
+                    let changed = self.set_view(view);
+                    return self.view_changed(changed);
+                }
+                if let Some(list) = hits.list.filter(|_| in_list) {
+                    self.focus = Focus::List;
+                    let i = list.line_at(at).filter(|i| *i < self.rows.len())?;
+                    self.selected = i;
+                    if matches!(self.rows[i], Row::Task { .. }) {
+                        self.open_detail();
+                        // Without room for both, the detail only shows with the focus.
+                        if !hits.beside {
+                            self.focus = Focus::Detail;
+                        }
+                    }
+                    return None;
+                }
+                if in_detail && self.detail.is_some() {
+                    self.focus = Focus::Detail;
+                }
+                None
+            }
+            _ => None,
         }
-        true
     }
 
     /// Pasted text only means something in an input.

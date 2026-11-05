@@ -1,0 +1,210 @@
+use ratatui::crossterm::event::MouseEventKind;
+
+use super::*;
+
+/// Room for the sidebar, and for the detail beside the list.
+const WIDE: (u16, u16) = (120, 20);
+const NARROW: (u16, u16) = (50, 20);
+
+fn screen(app: &App, (width, height): (u16, u16)) -> String {
+    render(app, width, height)
+}
+
+fn selected_title(app: &App) -> Option<String> {
+    app.selected_task().map(|t| t.title.clone())
+}
+
+#[test]
+fn clicking_a_view_switches_to_it_and_focuses_the_sidebar() {
+    let mut f = fixture();
+    f.app.done = Done::All;
+    let s = screen(&f.app, WIDE);
+    assert_eq!(
+        click(&mut f.app, spot(&s, "Upcoming")),
+        Some(Command::Reload)
+    );
+    assert_eq!(f.app.view, View::Upcoming);
+    assert_eq!(f.app.focus, Focus::Sidebar);
+
+    // The view it is on already asks for nothing.
+    let s = screen(&f.app, WIDE);
+    assert_eq!(click(&mut f.app, spot(&s, "Upcoming")), None);
+    assert_eq!(f.app.view, View::Upcoming);
+}
+
+#[test]
+fn clicking_a_view_without_every_completed_task_loads_nothing() {
+    let mut f = fixture();
+    let s = screen(&f.app, WIDE);
+    assert_eq!(click(&mut f.app, spot(&s, "other")), None);
+    assert_eq!(f.app.view, View::Project(f.other));
+}
+
+#[test]
+fn clicking_the_logo_or_a_separator_only_moves_the_focus() {
+    let mut f = fixture();
+    let view = f.app.view;
+    let s = screen(&f.app, WIDE);
+    assert_eq!(click(&mut f.app, spot(&s, "╵╵")), None);
+    assert_eq!((f.app.view, f.app.focus), (view, Focus::Sidebar));
+
+    f.app.focus = Focus::List;
+    let (_, row) = spot(&s, "Inbox");
+    assert_eq!(click(&mut f.app, (3, row - 1)), None);
+    assert_eq!((f.app.view, f.app.focus), (view, Focus::Sidebar));
+}
+
+#[test]
+fn a_click_in_a_scrolled_sidebar_finds_the_view_under_it() {
+    let mut f = fixture();
+    let extra: Vec<_> = (0..12)
+        .map(|i| project(&format!("p{i:02}"), ProjectKind::Git))
+        .collect();
+    let ids: Vec<Uuid> = extra.iter().map(|p| p.project.id).collect();
+    f.app.projects.extend(extra);
+    let tasks = f.app.tasks.clone();
+    set_tasks(&mut f.app, tasks);
+    f.app.view = View::Project(ids[11]);
+    let s = render(&f.app, 100, 8);
+    assert!(f.app.sidebar_offset.get() > 0, "{s}");
+    click(&mut f.app, spot(&s, "p10"));
+    assert_eq!(f.app.view, View::Project(ids[10]));
+}
+
+#[test]
+fn clicking_a_task_selects_it_and_opens_it_beside_the_list() {
+    let mut f = fixture();
+    let s = screen(&f.app, WIDE);
+    assert_eq!(click(&mut f.app, spot(&s, "next week")), None);
+    assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.later));
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.later));
+    // With room for both, j/k keep going through the tasks.
+    assert_eq!(f.app.focus, Focus::List);
+
+    // Another task opens in its place.
+    let s = screen(&f.app, WIDE);
+    click(&mut f.app, spot(&s, "late one"));
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.late));
+}
+
+#[test]
+fn clicking_a_task_without_room_beside_moves_to_it() {
+    let mut f = fixture();
+    let s = screen(&f.app, NARROW);
+    click(&mut f.app, spot(&s, "next week"));
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.later));
+    assert_eq!(f.app.focus, Focus::Detail);
+    assert!(screen(&f.app, NARROW).contains("next week"));
+}
+
+#[test]
+fn clicking_a_section_selects_it_and_a_gap_selects_nothing() {
+    let mut f = fixture();
+    let s = screen(&f.app, WIDE);
+    click(&mut f.app, spot(&s, "▾ Upcoming"));
+    assert!(matches!(
+        f.app.rows()[f.app.selected],
+        Row::Section {
+            key: SectionKey::Upcoming,
+            ..
+        }
+    ));
+    assert!(!f.app.detail_open());
+
+    let selected = f.app.selected;
+    f.app.focus = Focus::Sidebar;
+    let (column, row) = spot(&s, "▾ Today");
+    assert_eq!(click(&mut f.app, (column, row - 1)), None);
+    assert_eq!(f.app.selected, selected);
+    assert_eq!(f.app.focus, Focus::List);
+}
+
+#[test]
+fn a_click_in_a_scrolled_list_finds_the_row_under_it() {
+    let mut f = fixture();
+    for _ in 0..8 {
+        f.app.handle_key(key(KeyCode::Down));
+    }
+    let s = render(&f.app, 100, 9);
+    assert!(f.app.list_offset.get() > 0, "{s}");
+    click(&mut f.app, spot(&s, "next week"));
+    assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.later), "{s}");
+}
+
+#[test]
+fn clicking_the_detail_moves_the_focus_to_it() {
+    let mut f = fixture();
+    let s = screen(&f.app, WIDE);
+    click(&mut f.app, spot(&s, "due today"));
+    screen(&f.app, WIDE);
+    let detail = f.app.hits.borrow().detail.expect("the detail is drawn");
+    click(&mut f.app, (detail.x + 2, detail.y + 2));
+    assert_eq!(f.app.focus, Focus::Detail);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
+}
+
+#[test]
+fn clicks_outside_the_panels_do_nothing() {
+    let mut f = fixture();
+    let (view, selected) = (f.app.view, f.app.selected);
+    screen(&f.app, WIDE);
+    assert_eq!(click(&mut f.app, (40, 0)), None);
+    assert_eq!(click(&mut f.app, (40, WIDE.1 - 1)), None);
+    assert_eq!((f.app.view, f.app.selected), (view, selected));
+    assert_eq!(f.app.focus, Focus::List);
+}
+
+#[test]
+fn the_wheel_over_the_list_moves_like_the_arrows() {
+    let mut f = fixture();
+    let mut g = fixture();
+    let s = screen(&f.app, WIDE);
+    let at = spot(&s, "someday");
+    for kind in [
+        MouseEventKind::ScrollDown,
+        MouseEventKind::ScrollDown,
+        MouseEventKind::ScrollUp,
+    ] {
+        f.app.handle_mouse(mouse(kind, at));
+    }
+    for code in [KeyCode::Down, KeyCode::Down, KeyCode::Up] {
+        g.app.handle_key(key(code));
+    }
+    assert_eq!(f.app.selected, g.app.selected);
+    assert_eq!(selected_title(&f.app), selected_title(&g.app));
+}
+
+#[test]
+fn the_wheel_over_the_list_leaves_the_focus_in_the_sidebar() {
+    let mut f = fixture();
+    f.app.focus = Focus::Sidebar;
+    let (view, selected) = (f.app.view, f.app.selected);
+    let s = screen(&f.app, WIDE);
+    f.app
+        .handle_mouse(mouse(MouseEventKind::ScrollDown, spot(&s, "someday")));
+    assert_eq!(f.app.view, view);
+    assert_ne!(f.app.selected, selected);
+    assert_eq!(f.app.focus, Focus::Sidebar);
+}
+
+#[test]
+fn the_mouse_does_nothing_over_a_popup_or_an_input() {
+    let mut f = fixture();
+    let view = f.app.view;
+    let s = screen(&f.app, WIDE);
+    f.app.handle_key(key(KeyCode::Char('?')));
+    assert_eq!(f.app.mode, Mode::Help);
+    assert_eq!(click(&mut f.app, spot(&s, "other")), None);
+    assert_eq!(f.app.view, view);
+    assert_eq!(f.app.mode, Mode::Help);
+
+    f.app.mode = Mode::Normal;
+    f.app.handle_key(key(KeyCode::Char('a')));
+    assert!(matches!(f.app.mode, Mode::Input(_)));
+    let selected = f.app.selected;
+    click(&mut f.app, spot(&s, "someday"));
+    f.app
+        .handle_mouse(mouse(MouseEventKind::ScrollDown, spot(&s, "someday")));
+    assert_eq!(f.app.selected, selected);
+    assert!(matches!(f.app.mode, Mode::Input(_)));
+}

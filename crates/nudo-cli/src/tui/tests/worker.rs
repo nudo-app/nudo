@@ -395,6 +395,32 @@ fn keys_behind_a_held_key_keep_their_order() {
 }
 
 #[test]
+fn a_click_behind_a_held_key_waits_for_it() {
+    let mut s = session(&["first task", "second task"]);
+    let screen = render(&s.app, 100, 20);
+    let first = s.app.selected_task().map(|t| t.id);
+    assert_eq!(s.app.selected_task().unwrap().title, "first task");
+    s.press(KeyCode::Char('+'));
+    s.press(KeyCode::Char('+'));
+    let at = spot(&screen, "second task");
+    let event = Event::Mouse(mouse(MouseEventKind::Down(MouseButton::Left), at));
+    s.turns.push(event, &s.worker, &s.app);
+    s.take();
+    assert_eq!(s.turns.waiting(), 2);
+    assert_eq!(s.app.selected_task().map(|t| t.id), first);
+    s.pump();
+    assert_ne!(s.app.selected_task().map(|t| t.id), first);
+    // Both presses went to the task selected before the click.
+    let postponed: Vec<Uuid> = s
+        .server_tasks()
+        .iter()
+        .filter(|t| t.due_date == Some(day("2026-10-21")))
+        .map(|t| t.id)
+        .collect();
+    assert_eq!(postponed.into_iter().map(Some).collect::<Vec<_>>(), [first]);
+}
+
+#[test]
 fn ctrl_c_keeps_the_keys_waiting_for_a_save() {
     let mut s = session(&["a", "b"]);
     s.press(KeyCode::Char('+'));

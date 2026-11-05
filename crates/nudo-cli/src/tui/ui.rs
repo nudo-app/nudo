@@ -17,8 +17,8 @@ use ratatui::widgets::{
 use unicode_width::UnicodeWidthStr;
 
 use super::app::{
-    App, Done, Focus, HintContext, Input, Live, Mode, Picker, Purpose, Row, SectionKey, Start,
-    Status, Target, View,
+    App, Done, Focus, HintContext, Hits, Input, Live, Mode, PanelHits, Picker, Purpose, Row,
+    SectionKey, Start, Status, Target, View,
 };
 use super::dates;
 use super::icons;
@@ -61,6 +61,8 @@ const LOGO_DELAY: u32 = 8;
 const LOGO_PAUSE: u32 = 3;
 
 pub fn draw(frame: &mut Frame, app: &App) {
+    // Only what this frame draws can be clicked.
+    *app.hits.borrow_mut() = Hits::default();
     // The version never decides how many lines the header takes, so this one is good for
     // the layout before knowing whether the version goes to the sidebar.
     let header_rows = header_lines(app, frame.area().width, false).len();
@@ -90,7 +92,9 @@ pub fn draw(frame: &mut Frame, app: &App) {
     } else {
         body
     };
-    let beside = app.detail_open() && main.width >= DETAIL_SIDE_MIN_WIDTH;
+    let room_beside = main.width >= DETAIL_SIDE_MIN_WIDTH;
+    app.hits.borrow_mut().beside = room_beside;
+    let beside = app.detail_open() && room_beside;
     // Frames tell panels apart, and a lone panel keeps their two columns.
     let framed = sidebar || beside;
     let main = if framed {
@@ -368,6 +372,8 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect, version_below_logo: bo
     // The logo when the views still fit, followed by the version and a separator, or by a
     // blank line.
     let mut lines = Vec::new();
+    // The view of each line, for the mouse.
+    let mut line_views = Vec::new();
     if logo_fits(inner.height as usize, views.len()) {
         lines.extend(logo_lines(app));
         if version_below_logo {
@@ -383,6 +389,8 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect, version_below_logo: bo
         if i == 3 {
             lines.push(Line::styled("─".repeat(width.saturating_sub(1)), DIM));
         }
+        line_views.resize(lines.len(), None);
+        line_views.push(Some(view));
         let current = view == app.view;
         if current {
             // Nothing above the first view can be selected, so it brings the logo with it.
@@ -447,6 +455,16 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect, version_below_logo: bo
     }
     let total = lines.len();
     let offset = sidebar_scroll(app, current_line, total, inner.height);
+    line_views.resize(total, None);
+    app.hits.borrow_mut().sidebar = Some(PanelHits {
+        area,
+        inner,
+        lines: line_views
+            .into_iter()
+            .skip(offset)
+            .take(inner.height as usize)
+            .collect(),
+    });
     frame.render_widget(Paragraph::new(lines).scroll((offset as u16, 0)), inner);
     draw_scrollbar(frame, area, inner, total, offset, focused);
 }
@@ -558,6 +576,11 @@ fn draw_list(frame: &mut Frame, app: &App, outer: Rect, framed: bool) {
         outer
     };
     let rows = app.rows();
+    app.hits.borrow_mut().list = Some(PanelHits {
+        area: outer,
+        inner: area,
+        lines: Vec::new(),
+    });
     if let Start::Failed(why) | Start::Stopped(why) = &app.start {
         let mut lines: Vec<Line> = why
             .lines()
@@ -592,6 +615,8 @@ fn draw_list(frame: &mut Frame, app: &App, outer: Rect, framed: bool) {
     // A blank line before every section but the first. Drawing only: the selection
     // indexes rows, so it is shifted by the gaps above it.
     let mut items = Vec::new();
+    // The row of each item, for the mouse; the gaps stand for none.
+    let mut item_rows = Vec::new();
     let mut selected = app.selected;
     let mut section = None;
     for (i, row) in rows.iter().enumerate() {
@@ -599,12 +624,14 @@ fn draw_list(frame: &mut Frame, app: &App, outer: Rect, framed: bool) {
             section = Some(*key);
             if i > 0 {
                 items.push(ListItem::new(""));
+                item_rows.push(None);
                 if i <= app.selected {
                     selected += 1;
                 }
             }
         }
         let item = ListItem::new(row_text(app, row, section, width, i == app.selected));
+        item_rows.push(Some(i));
         // The selection has its own background, which wins.
         items.push(match row {
             Row::Task { id, .. } if i != app.selected && app.is_highlighted(*id) => {
@@ -627,6 +654,15 @@ fn draw_list(frame: &mut Frame, app: &App, outer: Rect, framed: bool) {
         .with_selected(Some(selected));
     frame.render_stateful_widget(list, area, &mut state);
     app.list_offset.set(state.offset());
+    if let Some(hits) = app.hits.borrow_mut().list.as_mut() {
+        hits.lines = item_rows
+            .iter()
+            .zip(&heights)
+            .skip(state.offset())
+            .flat_map(|(row, height)| std::iter::repeat_n(*row, *height))
+            .take(area.height as usize)
+            .collect();
+    }
     // The room below the last task doesn't count as something to scroll to.
     if content_rows > area.height as usize {
         let top = heights[..state.offset().min(heights.len())].iter().sum();
@@ -964,6 +1000,7 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, framed: bool) {
     let Some(task) = app.open_task() else {
         return;
     };
+    app.hits.borrow_mut().detail = Some(area);
     let focused = app.focus == Focus::Detail;
     let inner = if framed {
         panel(frame, area, focused).inner(Margin::new(1, 0))

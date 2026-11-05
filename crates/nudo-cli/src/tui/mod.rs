@@ -27,8 +27,8 @@ use ratatui::DefaultTerminal;
 use ratatui::crossterm::cursor::MoveTo;
 use ratatui::crossterm::event::{
     self, DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture,
-    Event, KeyEventKind, KeyboardEnhancementFlags, PopKeyboardEnhancementFlags,
-    PushKeyboardEnhancementFlags,
+    Event, KeyEventKind, KeyboardEnhancementFlags, MouseButton, MouseEventKind,
+    PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
 };
 use ratatui::crossterm::execute;
 use ratatui::crossterm::terminal::{
@@ -41,7 +41,7 @@ use uuid::Uuid;
 use crate::client::Client;
 use crate::config::Config;
 use crate::error::{Error, Result};
-use app::{App, Focus, Live, Start, View};
+use app::{App, Live, Mode, Start, View};
 #[cfg(test)]
 use job::Load;
 use live::LiveEvent;
@@ -248,10 +248,11 @@ fn event_loop(
             last_reload = Instant::now();
             redraw = true;
         }
-        // Terminals turn the wheel into arrow keys, which would change the view in the
-        // sidebar. Captured, it arrives as mouse events, which scroll it; elsewhere it
-        // stays off, so the wheel moves the list and text can be selected.
-        mouse.set(app.focus == Focus::Sidebar);
+        // Captured, clicks reach the panels and the wheel arrives as mouse events, which
+        // scroll the panel under the pointer. Inputs, popups and the screens before the
+        // data leave it off: there the terminal turns the wheel into arrow keys, and text
+        // can be selected without the terminal's bypass modifier.
+        mouse.set(app.mode == Mode::Normal && app.start == Start::Ready);
         if redraw {
             redraw = false;
             terminal
@@ -290,13 +291,23 @@ fn event_loop(
             wait = Duration::ZERO;
             batch.get_or_insert_with(Instant::now);
             let event = event::read().map_err(|e| Error::Terminal(e.to_string()))?;
-            // Any other event, a resize included, may change the screen.
-            redraw |= match &event {
-                Event::Mouse(mouse) => app.handle_mouse(mouse.kind),
-                _ => true,
-            };
+            // Pointer moves come by the hundred and mean nothing: no redraw for them. Any
+            // other event, a resize included, may change the screen.
+            let clicks = matches!(
+                &event,
+                Event::Mouse(mouse) if matches!(
+                    mouse.kind,
+                    MouseEventKind::Down(MouseButton::Left)
+                        | MouseEventKind::ScrollUp
+                        | MouseEventKind::ScrollDown
+                )
+            );
+            if matches!(event, Event::Mouse(_)) && !clicks {
+                continue;
+            }
+            redraw = true;
             match &event {
-                Event::Paste(_) => turns.push(event, worker, app),
+                Event::Paste(_) | Event::Mouse(_) => turns.push(event, worker, app),
                 Event::Key(key) if key.kind == KeyEventKind::Press => {
                     turns.push(event, worker, app);
                 }

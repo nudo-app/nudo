@@ -4,7 +4,9 @@ use chrono::{NaiveDate, Utc};
 use nudo_core::model::{Project, ProjectKind, ProjectSummary, Task, TaskCount};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
-use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::crossterm::event::{
+    KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+};
 use uuid::Uuid;
 
 use super::app::{App, Command, Done, Focus, InputKind, Live, Mode, Row, SectionKey, View};
@@ -213,6 +215,32 @@ fn render(app: &App, width: u16, height: u16) -> String {
         .join("\n")
 }
 
+fn mouse(kind: MouseEventKind, (column, row): (u16, u16)) -> MouseEvent {
+    MouseEvent {
+        kind,
+        column,
+        row,
+        modifiers: KeyModifiers::NONE,
+    }
+}
+
+fn click(app: &mut App, at: (u16, u16)) -> Option<Command> {
+    app.handle_mouse(mouse(MouseEventKind::Down(MouseButton::Left), at))
+}
+
+/// Where the first `text` is on a screen from [`render`], as (column, row). Only for
+/// text with no wide character before it on its line.
+fn spot(screen: &str, text: &str) -> (u16, u16) {
+    screen
+        .lines()
+        .enumerate()
+        .find_map(|(row, line)| {
+            let at = line.find(text)?;
+            Some((line[..at].chars().count() as u16, row as u16))
+        })
+        .unwrap_or_else(|| panic!("no {text} in:\n{screen}"))
+}
+
 /// Like [`render`], without the scrollbars, for tests about what they sit next to.
 fn render_text(app: &App, width: u16, height: u16) -> String {
     render(app, width, height)
@@ -261,6 +289,7 @@ mod input;
 mod keys;
 mod languages;
 mod layout;
+mod mouse;
 mod moving;
 mod ordering;
 mod postponing;

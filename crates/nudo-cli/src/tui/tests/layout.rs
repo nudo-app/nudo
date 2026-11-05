@@ -158,15 +158,25 @@ fn moving_through_the_sidebar_keeps_the_view_in_sight() {
     assert!(sidebar_of(&render(&f.app, 100, 8)).contains("❯ Today"));
 }
 
+/// A point inside the sidebar of the last frame.
+fn in_sidebar(app: &App) -> (u16, u16) {
+    let hits = app.hits.borrow();
+    let inner = hits.sidebar.as_ref().expect("a sidebar").inner;
+    (inner.x + 1, inner.y + 1)
+}
+
 #[test]
 fn the_wheel_scrolls_the_sidebar_without_changing_the_view() {
     let (mut f, _) = fixture_with_many_projects();
     f.app.view = View::Today;
-    f.app.focus = Focus::Sidebar;
     render(&f.app, 100, 8);
+    let at = in_sidebar(&f.app);
+    let wheel = |app: &mut App, kind| app.handle_mouse(mouse(kind, at));
     for _ in 0..4 {
-        assert!(f.app.handle_mouse(MouseEventKind::ScrollDown));
+        assert_eq!(wheel(&mut f.app, MouseEventKind::ScrollDown), None);
     }
+    // Wherever the focus is.
+    assert_eq!(f.app.focus, Focus::List);
     let screen = sidebar_of(&render(&f.app, 100, 8));
     assert_eq!(f.app.view, View::Today);
     assert!(
@@ -177,26 +187,30 @@ fn the_wheel_scrolls_the_sidebar_without_changing_the_view() {
 
     // Stops at the last screenful, and going back up does not wait for the excess.
     for _ in 0..100 {
-        f.app.handle_mouse(MouseEventKind::ScrollDown);
+        wheel(&mut f.app, MouseEventKind::ScrollDown);
     }
     let screen = sidebar_of(&render(&f.app, 100, 8));
     assert!(screen.contains("p11"), "{screen}");
-    f.app.handle_mouse(MouseEventKind::ScrollUp);
+    wheel(&mut f.app, MouseEventKind::ScrollUp);
     assert!(sidebar_of(&render(&f.app, 100, 8)).contains("p10"));
 
     // The next view comes back into sight.
+    f.app.focus = Focus::Sidebar;
     f.app.handle_key(key(KeyCode::Down));
     let screen = sidebar_of(&render(&f.app, 100, 8));
     assert!(screen.contains("❯ Upcoming"), "{screen}");
 }
 
 #[test]
-fn the_wheel_only_scrolls_the_sidebar_with_the_focus() {
+fn moving_the_pointer_does_nothing() {
     let (mut f, _) = fixture_with_many_projects();
-    assert_eq!(f.app.focus, Focus::List);
-    assert!(!f.app.handle_mouse(MouseEventKind::ScrollDown));
     f.app.focus = Focus::Sidebar;
-    assert!(!f.app.handle_mouse(MouseEventKind::Moved));
+    render(&f.app, 100, 8);
+    let at = in_sidebar(&f.app);
+    let (view, selected, offset) = (f.app.view, f.app.selected, f.app.sidebar_offset.get());
+    assert_eq!(f.app.handle_mouse(mouse(MouseEventKind::Moved, at)), None);
+    assert_eq!(f.app.sidebar_offset.get(), offset);
+    assert_eq!((f.app.view, f.app.selected), (view, selected));
 }
 
 #[test]
