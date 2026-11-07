@@ -58,8 +58,8 @@ pub(crate) enum Command {
         /// Task title (several words are joined).
         #[arg(required = true, num_args = 1..)]
         title: Vec<String>,
-        /// Due date: today, tomorrow, friday, +3d, 2026-10-20… (Spanish works too).
-        #[arg(short, long)]
+        /// Due date: today, tomorrow, yesterday, friday, +3d, -1, 2026-10-20… (Spanish works too).
+        #[arg(short, long, allow_hyphen_values = true)]
         due: Option<String>,
         /// Notes, in Markdown.
         #[arg(short, long, allow_hyphen_values = true)]
@@ -94,7 +94,7 @@ pub(crate) enum Command {
         #[arg(short, long, allow_hyphen_values = true)]
         title: Option<String>,
         /// New due date (see `add --due`).
-        #[arg(short, long, conflicts_with = "no_due")]
+        #[arg(short, long, conflicts_with = "no_due", allow_hyphen_values = true)]
         due: Option<String>,
         /// Remove the due date.
         #[arg(long)]

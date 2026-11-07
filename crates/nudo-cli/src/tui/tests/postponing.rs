@@ -116,3 +116,35 @@ fn the_keys_are_in_the_help() {
         );
     }
 }
+
+#[test]
+fn the_due_prompt_takes_past_days() {
+    let client = crate::client::tests::nudod();
+    let mut app = App::new(None, day(TODAY), "test".into());
+    crate::tui::load(&client, &mut app).unwrap();
+    for (title, typed, due) in [
+        ("offset", "-1", "2026-10-18"),
+        ("word", "ayer", "2026-10-18"),
+        ("older", "anteayer", "2026-10-17"),
+        ("weeks", "-1w", "2026-10-12"),
+    ] {
+        app.handle_key(key(KeyCode::Char('a')));
+        type_text(&mut app, title);
+        let command = app.handle_key(key(KeyCode::Enter)).unwrap();
+        crate::tui::apply(&client, &mut app, command, |_, _| Ok(None));
+        app.handle_key(key(KeyCode::Esc));
+        let id = app.selected_task().unwrap().id;
+
+        app.handle_key(key(KeyCode::Char('d')));
+        app.handle_key(ctrl('u'));
+        type_text(&mut app, typed);
+        let command = app.handle_key(key(KeyCode::Enter)).unwrap();
+        assert_eq!(command, Command::SetDue(id, typed.into()));
+        crate::tui::apply(&client, &mut app, command, |_, _| Ok(None));
+
+        let task = app.tasks.iter().find(|t| t.id == id).unwrap();
+        assert_eq!(task.due_date, Some(day(due)), "{typed}");
+        select(&mut app, id);
+        assert_eq!(selected_section(&app), Some(SectionKey::Overdue), "{typed}");
+    }
+}

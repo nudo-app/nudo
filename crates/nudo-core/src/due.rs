@@ -1,4 +1,5 @@
-//! Hand-written dates: due dates (`today`, `mañana`, `viernes`, `+3d`, `2026-10-20`…)
+//! Hand-written dates: due dates (`today`, `yesterday`, `mañana`, `viernes`, `+3d`, `-1`,
+//! `2026-10-20`…)
 //! and completion times (`yesterday`, `2026-10-18 21:30`, RFC 3339…).
 //!
 //! Words are accepted in English, Spanish, French, German, Portuguese, Russian,
@@ -13,6 +14,10 @@ use crate::{Error, Result};
 /// Parses a date relative to `today`. Accepts English, Spanish, French, German, Portuguese, Russian, Chinese and
 /// Japanese, with or without accents.
 ///
+/// Relative words go from the day before yesterday to the day after tomorrow.
+/// Offsets count days (`+3`, `+3d`, `-1`, `-1d`) or weeks (`+2w`, `-1s`; "s" for
+/// Spanish "semanas") from today, in either direction.
+///
 /// A weekday always means the next one, never today: "friday" said on a Friday
 /// is 7 days ahead (use "today" for today).
 pub fn parse_due(input: &str, today: NaiveDate) -> Result<NaiveDate> {
@@ -23,10 +28,14 @@ pub fn parse_due(input: &str, today: NaiveDate) -> Result<NaiveDate> {
         return Ok(date);
     }
 
-    if let Some(days) = relative_offset(&s).filter(|days| (0..=2).contains(days)) {
-        return today
-            .checked_add_days(Days::new(days.unsigned_abs()))
-            .ok_or_else(invalid);
+    if let Some(days) = relative_offset(&s).filter(|days| (-2..=2).contains(days)) {
+        let delta = Days::new(days.unsigned_abs());
+        let date = if days < 0 {
+            today.checked_sub_days(delta)
+        } else {
+            today.checked_add_days(delta)
+        };
+        return date.ok_or_else(invalid);
     }
 
     if let Some(weekday) = parse_weekday(&s) {
@@ -38,22 +47,31 @@ pub fn parse_due(input: &str, today: NaiveDate) -> Result<NaiveDate> {
             .ok_or_else(invalid);
     }
 
-    // +3d, +2w / +2s (weeks; "s" for Spanish "semanas")
+    // +3d, +2w / +2s (weeks; "s" for Spanish "semanas"), and the same with "-" for the past
     if let Some(rest) = s.strip_prefix('+') {
-        let (num, unit) = rest.split_at(
-            rest.find(|c: char| !c.is_ascii_digit())
-                .unwrap_or(rest.len()),
-        );
-        let n: u64 = num.parse().map_err(|_| invalid())?;
-        let days = match unit {
-            "" | "d" => n,
-            "w" | "s" => n * 7,
-            _ => return Err(invalid()),
-        };
+        let days = offset_days(rest).ok_or_else(invalid)?;
         return today.checked_add_days(Days::new(days)).ok_or_else(invalid);
+    }
+    if let Some(rest) = s.strip_prefix('-') {
+        let days = offset_days(rest).ok_or_else(invalid)?;
+        return today.checked_sub_days(Days::new(days)).ok_or_else(invalid);
     }
 
     Err(invalid())
+}
+
+/// Number of days in an unsigned offset: `3`, `3d`, `2w` or `2s` (weeks).
+fn offset_days(rest: &str) -> Option<u64> {
+    let (num, unit) = rest.split_at(
+        rest.find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(rest.len()),
+    );
+    let n: u64 = num.parse().ok()?;
+    match unit {
+        "" | "d" => Some(n),
+        "w" | "s" => n.checked_mul(7),
+        _ => None,
+    }
 }
 
 /// Parses when a task was completed, in the time zone of `now`.
@@ -122,7 +140,7 @@ fn normalize(input: &str) -> String {
 
 /// Relative day words as offsets from today, keyed by their normalized form.
 ///
-/// `parse_due` accepts 0..=2 and `parse_done_at` accepts 0 and -1.
+/// `parse_due` accepts -2..=2 and `parse_done_at` accepts 0 and -1.
 const RELATIVE: &[(&str, i64)] = &[
     ("hoy", 0),
     ("today", 0),
@@ -158,6 +176,15 @@ const RELATIVE: &[(&str, i64)] = &[
     ("вчера", -1),
     ("昨天", -1),
     ("昨日", -1),
+    ("anteayer", -2),
+    ("antes de ayer", -2),
+    ("avant-hier", -2),
+    ("avant hier", -2),
+    ("vorgestern", -2),
+    ("anteontem", -2),
+    ("позавчера", -2),
+    ("前天", -2),
+    ("一昨日", -2),
 ];
 
 /// Weekday words, keyed by their normalized form.
@@ -346,6 +373,12 @@ mod tests {
         assert_eq!(parse_due("+3", today).unwrap(), d("2026-10-22"));
         assert_eq!(parse_due("+2w", today).unwrap(), d("2026-11-02"));
         assert_eq!(parse_due("+1s", today).unwrap(), d("2026-10-26"));
+        assert_eq!(parse_due("-0", today).unwrap(), today);
+        assert_eq!(parse_due("-1", today).unwrap(), d("2026-10-18"));
+        assert_eq!(parse_due("-1d", today).unwrap(), d("2026-10-18"));
+        assert_eq!(parse_due("-3", today).unwrap(), d("2026-10-16"));
+        assert_eq!(parse_due("-1w", today).unwrap(), d("2026-10-12"));
+        assert_eq!(parse_due("-1s", today).unwrap(), d("2026-10-12"));
     }
 
     fn at(s: &str) -> DateTime<Utc> {
@@ -375,9 +408,12 @@ mod tests {
         let today = d(TODAY);
         for bad in [
             "",
-            "ayer",
             "+",
             "+3x",
+            "-",
+            "-3x",
+            "--1",
+            "+-1",
             "2026-13-01",
             "el viernes",
             "el lunes",
@@ -556,15 +592,41 @@ mod tests {
             "sexta",
             "пятница",
             "周五",
+            "anteayer",
+            "前天",
         ] {
             assert!(parse_done_at(w, &now).is_err(), "should fail: {w:?}");
         }
     }
 
     #[test]
-    fn past_words_are_not_due_dates() {
-        for w in ["hier", "gestern", "ontem", "вчера", "昨天", "昨日"] {
-            assert!(parse_due(w, d(TODAY)).is_err(), "should fail: {w:?}");
+    fn past_words_are_due_dates() {
+        for w in [
+            "ayer",
+            "Ayer",
+            "yesterday",
+            "hier",
+            "gestern",
+            "ontem",
+            "вчера",
+            "昨天",
+            "昨日",
+        ] {
+            assert_eq!(due(w), "2026-10-18", "{w}");
+        }
+        for w in [
+            "anteayer",
+            "antes de ayer",
+            "antes  de ayer",
+            "avant-hier",
+            "avant hier",
+            "vorgestern",
+            "anteontem",
+            "позавчера",
+            "前天",
+            "一昨日",
+        ] {
+            assert_eq!(due(w), "2026-10-17", "{w}");
         }
     }
 

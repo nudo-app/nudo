@@ -166,6 +166,34 @@ fn ls_due_filters() {
 }
 
 #[test]
+fn due_dates_may_be_in_the_past() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    // Same "today" as the CLI: the local date of this machine.
+    let today = chrono::Local::now().date_naive();
+    let ago = |days| (today - chrono::Days::new(days)).to_string();
+
+    let past = env.json(&repo, &["add", "past", "--due", "-1"]);
+    assert_eq!(past["due_date"], ago(1));
+    let older = env.json(&repo, &["add", "older", "--due", "yesterday"]);
+    assert_eq!(older["due_date"], ago(1));
+    let spanish = env.json(&repo, &["add", "anteayer", "-d", "anteayer"]);
+    assert_eq!(spanish["due_date"], ago(2));
+    let edited = env.json(&repo, &["edit", &short(&older), "-d", "-2"]);
+    assert_eq!(edited["due_date"], ago(2));
+    let weeks = env.json(&repo, &["edit", &short(&past), "--due", "-1w"]);
+    assert_eq!(weeks["due_date"], ago(7));
+
+    let overdue = env.json(&repo, &["ls", "--overdue"]);
+    let mut overdue = titles(&overdue);
+    overdue.sort();
+    assert_eq!(overdue, ["anteayer", "older", "past"]);
+
+    let err = env.fails(&repo, &["add", "bad", "--due", "-3x"]);
+    assert!(err.contains("unrecognized date"), "{err}");
+}
+
+#[test]
 fn no_project_errors_carry_a_hint_in_json() {
     let env = Env::new();
     let plain = env.path("notes");
