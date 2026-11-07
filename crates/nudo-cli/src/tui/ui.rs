@@ -725,15 +725,15 @@ fn row_text<'a>(
 ) -> Text<'a> {
     let text = unmarked_row_text(app, row, section, width, selected);
     if selected {
-        with_selection_bar(text, app)
+        with_selection_bar(text)
     } else {
         text
     }
 }
 
 /// Puts the selection bar in the first column of a row, which every row keeps blank.
-fn with_selection_bar<'a>(mut text: Text<'a>, app: &App) -> Text<'a> {
-    let bar = Style::new().fg(app.theme.selection_bar());
+fn with_selection_bar<'a>(mut text: Text<'a>) -> Text<'a> {
+    let bar = Style::new().fg(ACCENT);
     for line in &mut text.lines {
         if let Some(first) = line.spans.first_mut()
             && let Some(rest) = first.content.strip_prefix(' ')
@@ -754,12 +754,7 @@ fn unmarked_row_text<'a>(
     width: usize,
     selected: bool,
 ) -> Text<'a> {
-    // Dark gray all but vanishes on the selected row's background.
-    let faded = if selected {
-        app.theme.selected_meta_fg()
-    } else {
-        Color::DarkGray
-    };
+    let faded = Color::DarkGray;
     let dim = Style::new().fg(faded);
     match row {
         Row::Section {
@@ -805,17 +800,17 @@ fn unmarked_row_text<'a>(
                 return Text::raw("");
             };
             let indent = "   ".repeat(1 + *depth as usize);
-            let (check, title_style) = check_and_title(app, task, selected);
+            let (check, title_style) = check_and_title(task);
             let notes = match (task.notes_md.trim().is_empty(), app.icons) {
                 (true, _) => "",
                 (false, true) => icons::NOTES,
                 (false, false) => " ≡",
             };
             // Easy to spot on open tasks; faded with the rest of a completed one.
-            let notes_style = match (task.is_completed(), selected) {
-                (true, _) => dim,
-                (false, true) => Style::new().fg(app.theme.selected_notes_fg()),
-                (false, false) => Style::new().fg(ACCENT),
+            let notes_style = if task.is_completed() {
+                dim
+            } else {
+                Style::new().fg(ACCENT)
             };
 
             // Right side: project (in mixed views, unless the parent just above shows it)
@@ -836,11 +831,6 @@ fn unmarked_row_text<'a>(
                 && Some(due) != section_date
             {
                 let (text, style) = due_label(due, app.today);
-                let style = match (selected, due < app.today) {
-                    (true, true) => Style::new().fg(app.theme.selected_overdue_fg()),
-                    (true, false) => dim,
-                    (false, _) => style,
-                };
                 right.push(Span::styled(format!("  {text}"), style));
             }
             let right_width = right.iter().map(|s| s.content.width()).sum();
@@ -982,28 +972,15 @@ fn title_spans(row: Vec<Span<'static>>, base: Style, plain: bool) -> Vec<Span<'s
 }
 
 /// The check of a task and the style of its title, in the list or among the subtasks
-/// of the open task.
-fn check_and_title(app: &App, task: &Task, selected: bool) -> (Span<'static>, Style) {
+/// of the open task. A selected row only adds the selection's background and weight.
+fn check_and_title(task: &Task) -> (Span<'static>, Style) {
     if task.is_completed() {
-        let (check, faded) = if selected {
-            (
-                Style::new().fg(app.theme.selected_check_fg()),
-                Style::new().fg(app.theme.selected_done_fg()),
-            )
-        } else {
-            (Style::new().fg(Color::Green), DIM)
-        };
         (
-            Span::styled("✓ ", check),
-            faded.add_modifier(Modifier::CROSSED_OUT),
+            Span::styled("✓ ", Style::new().fg(Color::Green)),
+            DIM.add_modifier(Modifier::CROSSED_OUT),
         )
     } else {
-        let style = if selected {
-            Style::new().fg(app.theme.selected_fg())
-        } else {
-            Style::new()
-        };
-        (Span::styled("○ ", style), style)
+        (Span::styled("○ ", Style::new()), Style::new())
     }
 }
 
@@ -1118,7 +1095,7 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, framed: bool) {
         lines.push(rule());
         for sub in subtasks {
             let selected = highlighted == Some(sub.id);
-            let (check, title_style) = check_and_title(app, sub, selected);
+            let (check, title_style) = check_and_title(sub);
             let title = markdown::inline(&sub.title, &app.theme);
             for (i, row) in wrap_spans(title, width.saturating_sub(3).max(1))
                 .into_iter()
@@ -1140,7 +1117,7 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, framed: bool) {
                 // Padded to the full width, so the highlight reads as a row like the list's.
                 lines.push(if selected {
                     let pad = width.saturating_sub(line.width());
-                    let mut text = with_selection_bar(line.into(), app);
+                    let mut text = with_selection_bar(line.into());
                     let mut line = text.lines.remove(0).style(app.theme.selection());
                     line.push_span(Span::raw(" ".repeat(pad)));
                     line
@@ -1678,9 +1655,8 @@ fn draw_picker(frame: &mut Frame, app: &App, picker: &Picker, area: Rect) {
             .map(|(i, id)| {
                 let name = truncate(&app.project_name(*id), room);
                 ListItem::new(if i == selected {
-                    let style = Style::new().fg(app.theme.selected_fg());
-                    let row = Line::styled(format!(" {name}"), style);
-                    with_selection_bar(row.into(), app)
+                    let row = Line::raw(format!(" {name}"));
+                    with_selection_bar(row.into())
                 } else {
                     Line::raw(format!(" {name}")).into()
                 })

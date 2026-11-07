@@ -3,6 +3,7 @@ use std::time::{Duration, Instant};
 use ratatui::style::Color;
 
 use super::super::live::{ChangeKind, TaskChange};
+use super::super::theme::Theme;
 use super::*;
 
 fn secs(s: u64) -> Duration {
@@ -134,8 +135,19 @@ fn a_change_that_does_not_say_what_changed_highlights_nothing() {
 
 #[test]
 fn the_selected_row_keeps_the_selection_background() {
+    the_selected_row_keeps_the_selection_background_with(Theme::new(false, false));
+}
+
+#[test]
+fn the_selected_row_keeps_a_background_derived_from_the_terminal() {
+    let theme = Theme::new(false, true).with_background((30, 30, 46));
+    assert!(matches!(theme.selection_bg(), Color::Rgb(..)));
+    the_selected_row_keeps_the_selection_background_with(theme);
+}
+
+fn the_selected_row_keeps_the_selection_background_with(theme: Theme) {
     let mut f = fixture();
-    f.app.theme = crate::tui::theme::Theme::new(false, false);
+    f.app.theme = theme;
     f.app
         .queue_change(change(f.late, f.nudo, ChangeKind::Updated));
     f.app

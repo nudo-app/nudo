@@ -14,36 +14,82 @@ pub const GLOW_LEN: usize = 5;
 const GLOW_DARK: [u8; GLOW_LEN] = [231, 195, 159, 123, 87];
 const GLOW_LIGHT: [u8; GLOW_LEN] = [17, 19, 21, 27, 33];
 
+/// How far each surface moves from the terminal's background toward white (dark
+/// backgrounds) or black (light ones), as a fraction of the way.
+const SELECTION: f32 = 0.06;
+const CODE: f32 = 0.08;
+/// Further than the selection, which it sits next to.
+const HIGHLIGHT: f32 = 0.10;
+
 /// What the terminal looks like and can show; dark with 256 colors by default.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Theme {
-    /// The terminal has a light background, so the selection is drawn for it.
+    /// The terminal has a light background, so the surfaces are drawn for it.
     light: bool,
     /// The terminal shows 24-bit color.
     truecolor: bool,
+    /// The terminal's real background, when it told it.
+    background: Option<(u8, u8, u8)>,
 }
 
 impl Theme {
+    /// A theme for a terminal that did not tell its background.
     pub fn new(light: bool, truecolor: bool) -> Self {
-        Theme { light, truecolor }
+        Theme {
+            light,
+            truecolor,
+            background: None,
+        }
     }
 
-    /// Asks the terminal for its background, and the environment for its colors.
+    /// The same theme on a terminal whose background is `rgb`.
+    pub fn with_background(self, rgb: (u8, u8, u8)) -> Self {
+        Theme {
+            background: Some(rgb),
+            ..self
+        }
+    }
+
+    /// Asks the terminal for its colors, and the environment for how many it shows.
     pub fn detect() -> Self {
         let truecolor = std::env::var("COLORTERM").is_ok_and(|v| v == "truecolor" || v == "24bit");
-        Theme::new(light_background(), truecolor)
+        let mut options = terminal_colorsaurus::QueryOptions::default();
+        // Terminals that cannot answer are told apart at once; this only bounds a slow link.
+        options.timeout = Duration::from_millis(300);
+        match terminal_colorsaurus::color_palette(options) {
+            Ok(palette) => {
+                let light = palette.theme_mode() == terminal_colorsaurus::ThemeMode::Light;
+                Theme::new(light, truecolor).with_background(palette.background.scale_to_8bit())
+            }
+            Err(_) => Theme::new(false, truecolor),
+        }
+    }
+
+    /// A surface `amount` (0 to 1) of the way from the terminal's background toward white
+    /// on a dark one, or toward black on a light one, so it keeps the theme's tint. `None`
+    /// when the terminal did not tell its background or does not show 24-bit color.
+    pub fn surface(&self, amount: f32) -> Option<Color> {
+        let (r, g, b) = self.background.filter(|_| self.truecolor)?;
+        let target = if self.light { 0.0 } else { 255.0 };
+        let mix = |c: u8| {
+            let c = f32::from(c);
+            (c + (target - c) * amount).round() as u8
+        };
+        Some(Color::Rgb(mix(r), mix(g), mix(b)))
     }
 
     /// Background of the selected row, barely off the terminal's own: the bar marks the
-    /// row. Terminals without 24-bit color (macOS Terminal) misread an RGB one, so they
-    /// get the nearest of the 256-color palette.
+    /// row. Without the real background, fixed colors; terminals without 24-bit color
+    /// (macOS Terminal) misread an RGB one, so they get the nearest of the 256-color
+    /// palette.
     pub fn selection_bg(&self) -> Color {
-        match (self.light, self.truecolor) {
-            (false, true) => Color::Rgb(42, 46, 54),
-            (false, false) => Color::Indexed(236),
-            (true, true) => Color::Rgb(236, 238, 242),
-            (true, false) => Color::Indexed(255),
-        }
+        self.surface(SELECTION)
+            .unwrap_or(match (self.light, self.truecolor) {
+                (false, true) => Color::Rgb(42, 46, 54),
+                (false, false) => Color::Indexed(236),
+                (true, true) => Color::Rgb(236, 238, 242),
+                (true, false) => Color::Indexed(255),
+            })
     }
 
     /// Background and weight of a selected row.
@@ -53,117 +99,121 @@ impl Theme {
             .add_modifier(Modifier::BOLD)
     }
 
-    /// Background of a row whose task just changed elsewhere: a tint that stands out from
-    /// the terminal's own and from the selection's. The selected row keeps the latter.
+    /// Background of a row whose task just changed elsewhere: further off the terminal's
+    /// own than the selection's. The selected row keeps the latter.
     pub fn highlight(&self) -> Style {
-        Style::new().bg(match (self.light, self.truecolor) {
-            (false, true) => Color::Rgb(28, 62, 78),
-            (false, false) => Color::Indexed(23),
-            (true, true) => Color::Rgb(255, 240, 190),
-            (true, false) => Color::Indexed(229),
-        })
-    }
-
-    /// Bar in the first column of a selected row.
-    pub fn selection_bar(&self) -> Color {
-        self.fixed(87, 31)
-    }
-
-    /// Title of the selected open task.
-    pub fn selected_fg(&self) -> Color {
-        self.fixed(231, 16)
-    }
-
-    /// Project of the selected task, and any other secondary text on its row.
-    pub fn selected_meta_fg(&self) -> Color {
-        self.fixed(250, 238)
-    }
-
-    /// Overdue date of the selected task.
-    pub fn selected_overdue_fg(&self) -> Color {
-        self.fixed(217, 124)
-    }
-
-    /// Title of the selected completed task: still faded, but readable on the selection.
-    pub fn selected_done_fg(&self) -> Color {
-        self.fixed(250, 239)
-    }
-
-    /// Check of the selected completed task.
-    pub fn selected_check_fg(&self) -> Color {
-        self.fixed(157, 22)
-    }
-
-    /// Notes marker of the selected open task.
-    pub fn selected_notes_fg(&self) -> Color {
-        self.fixed(159, 24)
-    }
-
-    /// A fixed entry of the 256-color palette, so that what is drawn on the selection
-    /// keeps its contrast whatever the terminal's own colors are.
-    fn fixed(&self, dark: u8, light: u8) -> Color {
-        Color::Indexed(if self.light { light } else { dark })
+        Style::new().bg(self
+            .surface(HIGHLIGHT)
+            .unwrap_or(match (self.light, self.truecolor) {
+                (false, true) => Color::Rgb(28, 62, 78),
+                (false, false) => Color::Indexed(23),
+                (true, true) => Color::Rgb(255, 240, 190),
+                (true, false) => Color::Indexed(229),
+            }))
     }
 
     pub fn glow(&self) -> [u8; GLOW_LEN] {
         if self.light { GLOW_LIGHT } else { GLOW_DARK }
     }
 
-    /// Code in the notes, on a background a shade off the terminal's own.
+    /// Code in the notes: the terminal's own text on a band a shade off its background.
     pub fn code_style(&self) -> Style {
-        if self.light {
-            Style::new().fg(Color::Indexed(130)).bg(Color::Indexed(254))
+        Style::new().bg(self.surface(CODE).unwrap_or(Color::Indexed(if self.light {
+            254
         } else {
-            Style::new().fg(Color::Indexed(216)).bg(Color::Indexed(236))
-        }
+            236
+        })))
     }
-}
-
-/// Asks the terminal for its background color; dark when it does not answer.
-fn light_background() -> bool {
-    let mut options = terminal_colorsaurus::QueryOptions::default();
-    // Terminals that cannot answer are told apart at once; this only bounds a slow link.
-    options.timeout = Duration::from_millis(300);
-    matches!(
-        terminal_colorsaurus::theme_mode(options),
-        Ok(terminal_colorsaurus::ThemeMode::Light)
-    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn the_selection_follows_the_background_and_the_colors_available() {
-        for (light, truecolor, bg) in [
-            (false, true, Color::Rgb(42, 46, 54)),
-            (false, false, Color::Indexed(236)),
-            (true, true, Color::Rgb(236, 238, 242)),
-            (true, false, Color::Indexed(255)),
-        ] {
-            assert_eq!(Theme::new(light, truecolor).selection_bg(), bg);
+    const DARK: (u8, u8, u8) = (30, 30, 46);
+    const LIGHT: (u8, u8, u8) = (250, 248, 240);
+
+    fn rgb(color: Option<Color>) -> (u8, u8, u8) {
+        match color {
+            Some(Color::Rgb(r, g, b)) => (r, g, b),
+            other => panic!("not an RGB color: {other:?}"),
         }
+    }
+
+    #[test]
+    fn without_truecolor_the_selection_keeps_the_fixed_palette() {
+        for light in [false, true] {
+            let fixed = Color::Indexed(if light { 255 } else { 236 });
+            assert_eq!(Theme::new(light, false).selection_bg(), fixed);
+            let told = Theme::new(light, false).with_background(if light { LIGHT } else { DARK });
+            assert_eq!(told.selection_bg(), fixed);
+            assert_eq!(told.surface(SELECTION), None);
+        }
+    }
+
+    #[test]
+    fn truecolor_without_an_answer_keeps_the_fixed_colors() {
+        assert_eq!(
+            Theme::new(false, true).selection_bg(),
+            Color::Rgb(42, 46, 54)
+        );
+        assert_eq!(
+            Theme::new(true, true).selection_bg(),
+            Color::Rgb(236, 238, 242)
+        );
+        assert_eq!(Theme::new(false, true).surface(SELECTION), None);
+    }
+
+    #[test]
+    fn surfaces_move_from_the_background_by_six_to_ten_percent() {
+        for (light, bg) in [(false, DARK), (true, LIGHT)] {
+            let theme = Theme::new(light, true).with_background(bg);
+            let surfaces = [
+                theme.selection_bg(),
+                theme.highlight().bg.unwrap(),
+                theme.code_style().bg.unwrap(),
+            ];
+            for surface in surfaces {
+                let (r, g, b) = rgb(Some(surface));
+                for (c, from) in [(r, bg.0), (g, bg.1), (b, bg.2)] {
+                    let (moved, room) = if light {
+                        assert!(c <= from, "{surface:?} is not darker than {bg:?}");
+                        (from - c, from)
+                    } else {
+                        assert!(c >= from, "{surface:?} is not lighter than {bg:?}");
+                        (c - from, 255 - from)
+                    };
+                    let share = f32::from(moved) / f32::from(room);
+                    assert!((0.05..=0.11).contains(&share), "{surface:?}: {share}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_surface_keeps_the_background_tint() {
+        let theme = Theme::new(false, true).with_background((20, 30, 60));
+        let (r, g, b) = rgb(theme.surface(SELECTION));
+        assert!(r < g && g < b, "({r}, {g}, {b})");
+        let theme = Theme::new(true, true).with_background((200, 220, 255));
+        let (r, g, b) = rgb(theme.surface(SELECTION));
+        assert!(r < g && g < b, "({r}, {g}, {b})");
     }
 
     #[test]
     fn the_highlight_differs_from_the_selection() {
         for (light, truecolor) in [(false, true), (false, false), (true, true), (true, false)] {
             let theme = Theme::new(light, truecolor);
-            assert_ne!(theme.highlight().bg, Some(theme.selection_bg()));
+            let bg = if light { LIGHT } else { DARK };
+            for theme in [theme, theme.with_background(bg)] {
+                assert_ne!(theme.highlight().bg, Some(theme.selection_bg()));
+            }
         }
     }
 
     #[test]
     fn light_and_dark_backgrounds_get_their_own_colors() {
         let (dark, light) = (Theme::new(false, false), Theme::new(true, false));
-        assert_ne!(dark.selection_bar(), light.selection_bar());
-        assert_ne!(dark.selected_fg(), light.selected_fg());
-        assert_ne!(dark.selected_meta_fg(), light.selected_meta_fg());
-        assert_ne!(dark.selected_overdue_fg(), light.selected_overdue_fg());
-        assert_ne!(dark.selected_done_fg(), light.selected_done_fg());
-        assert_ne!(dark.selected_check_fg(), light.selected_check_fg());
-        assert_ne!(dark.selected_notes_fg(), light.selected_notes_fg());
         assert_ne!(dark.highlight(), light.highlight());
         assert_ne!(dark.glow(), light.glow());
         assert_ne!(dark.code_style(), light.code_style());
