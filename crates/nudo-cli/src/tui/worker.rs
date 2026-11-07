@@ -515,6 +515,8 @@ struct Waiting {
     event: Event,
     /// How many writes had failed when it came.
     failures: u64,
+    /// When it came, so that a click queued behind a save still tells a double click.
+    at: Instant,
 }
 
 impl Turns {
@@ -559,6 +561,7 @@ impl Turns {
         self.events.push_back(Waiting {
             event,
             failures: worker.failures,
+            at: Instant::now(),
         });
     }
 
@@ -604,7 +607,11 @@ impl Turns {
             if must_wait(&waiting.event, worker, app) {
                 break;
             }
-            let Waiting { event, failures } = self.events.pop_front().expect("just seen");
+            let Waiting {
+                event,
+                failures,
+                at,
+            } = self.events.pop_front().expect("just seen");
             taken.events = true;
             let command = match event {
                 Event::Key(key) => app.handle_key(key),
@@ -612,7 +619,7 @@ impl Turns {
                     app.handle_paste(&text);
                     None
                 }
-                Event::Mouse(mouse) => app.handle_mouse(mouse),
+                Event::Mouse(mouse) => app.handle_mouse(mouse, at),
                 _ => None,
             };
             if app.quit && worker.failures > failures {

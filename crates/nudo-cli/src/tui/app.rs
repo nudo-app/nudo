@@ -104,6 +104,9 @@ const HIGHLIGHT_FOR: Duration = Duration::from_secs(5);
 const OWN_WRITE_FOR: Duration = Duration::from_secs(5);
 /// How long a write can take before the footer explains why keys wait.
 const SLOW_WRITE: Duration = Duration::from_secs(1);
+/// Two clicks on the same task this close together are a double click; terminals do
+/// not report the system's setting.
+const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 
 /// Changes outside the list, counted per project in the order they came, for one line
 /// in the footer. It starts over once the footer shows something else.
@@ -802,6 +805,8 @@ pub struct App {
     own_writes: Vec<(Uuid, Instant)>,
     /// The ones of them that the server confirmed; a failed write may or may not have gone through.
     confirmed_writes: Vec<(Uuid, Instant)>,
+    /// The last click on a task of the list, and when, to tell a double click.
+    last_click: Option<(Instant, Uuid)>,
     /// Changes announced by the server, waiting for the reload that shows what they did.
     pending_changes: Vec<TaskChange>,
     /// What the footer says about changes outside the list, and the status it was set as.
@@ -870,6 +875,7 @@ impl App {
             highlights: HashMap::new(),
             own_writes: Vec::new(),
             confirmed_writes: Vec::new(),
+            last_click: None,
             pending_changes: Vec::new(),
             elsewhere: Elsewhere::default(),
             server_version: None,
@@ -2251,17 +2257,17 @@ impl App {
     }
 
     /// A click or the wheel, against the panels of the last frame. Only with nothing
-    /// open over the panels.
-    pub fn handle_mouse(&mut self, event: MouseEvent) -> Option<Command> {
+    /// open over the panels. `now` is when the event arrived, to tell a double click.
+    pub fn handle_mouse(&mut self, event: MouseEvent, now: Instant) -> Option<Command> {
         if self.mode != Mode::Normal {
             return None;
         }
-        let command = self.dispatch_mouse(event);
+        let command = self.dispatch_mouse(event, now);
         self.sync_detail();
         command
     }
 
-    fn dispatch_mouse(&mut self, event: MouseEvent) -> Option<Command> {
+    fn dispatch_mouse(&mut self, event: MouseEvent, now: Instant) -> Option<Command> {
         let at = Position::new(event.column, event.row);
         let hits = self.hits.borrow().clone();
         let in_sidebar = hits.sidebar.as_ref().is_some_and(|s| s.area.contains(at));
@@ -2298,6 +2304,8 @@ impl App {
                 command
             }
             MouseEventKind::Down(MouseButton::Left) => {
+                // Only a click on a task keeps it, below.
+                let last_click = self.last_click.take();
                 self.status = None;
                 self.select_when_found = None;
                 if let Some((_, nav)) = hits.nav.filter(|(area, _)| area.contains(at)) {
@@ -2325,13 +2333,24 @@ impl App {
                     self.focus = Focus::List;
                     let i = list.line_at(at).filter(|i| *i < self.rows.len())?;
                     self.selected = i;
-                    if matches!(self.rows[i], Row::Task { .. }) {
+                    let Row::Task { id, .. } = self.rows[i] else {
+                        return None;
+                    };
+                    if hits.beside {
                         self.open_detail();
-                        // Without room for both, the detail only shows with the focus.
-                        if !hits.beside {
-                            self.focus = Focus::Detail;
+                    } else {
+                        // Without room for both, the detail takes the list's place, so
+                        // one click only selects and a double click opens. A third
+                        // click starts over.
+                        let double = last_click.is_some_and(|(at, last)| {
+                            last == id && now.saturating_duration_since(at) < DOUBLE_CLICK
+                        });
+                        if double {
+                            self.focus_detail();
+                            return None;
                         }
                     }
+                    self.last_click = Some((now, id));
                     return None;
                 }
                 if in_detail && self.detail.is_some() {

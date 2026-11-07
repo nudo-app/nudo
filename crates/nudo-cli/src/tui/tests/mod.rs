@@ -1,5 +1,7 @@
 //! TUI logic and rendering, without a terminal or a server.
 
+use std::time::{Duration, Instant};
+
 use chrono::{NaiveDate, Utc};
 use nudo_core::model::{Project, ProjectKind, ProjectSummary, Task, TaskCount};
 use ratatui::Terminal;
@@ -225,7 +227,19 @@ fn mouse(kind: MouseEventKind, (column, row): (u16, u16)) -> MouseEvent {
 }
 
 fn click(app: &mut App, at: (u16, u16)) -> Option<Command> {
-    app.handle_mouse(mouse(MouseEventKind::Down(MouseButton::Left), at))
+    click_at(app, at, Instant::now())
+}
+
+/// A click that came at `now`, to tell double clicks.
+fn click_at(app: &mut App, at: (u16, u16), now: Instant) -> Option<Command> {
+    app.handle_mouse(mouse(MouseEventKind::Down(MouseButton::Left), at), now)
+}
+
+/// Two clicks at the same spot, quick enough to be a double click.
+fn double_click(app: &mut App, at: (u16, u16)) -> Option<Command> {
+    let now = Instant::now();
+    click_at(app, at, now);
+    click_at(app, at, now + Duration::from_millis(100))
 }
 
 /// Where the first `text` is on a screen from [`render`], as (column, row). Only for

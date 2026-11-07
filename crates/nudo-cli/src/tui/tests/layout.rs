@@ -185,7 +185,7 @@ fn the_wheel_scrolls_the_sidebar_without_changing_the_view() {
     f.app.view = View::Today;
     render(&f.app, 100, 8);
     let at = in_sidebar(&f.app);
-    let wheel = |app: &mut App, kind| app.handle_mouse(mouse(kind, at));
+    let wheel = |app: &mut App, kind| app.handle_mouse(mouse(kind, at), std::time::Instant::now());
     for _ in 0..4 {
         assert_eq!(wheel(&mut f.app, MouseEventKind::ScrollDown), None);
     }
@@ -222,7 +222,11 @@ fn moving_the_pointer_does_nothing() {
     render(&f.app, 100, 8);
     let at = in_sidebar(&f.app);
     let (view, selected, offset) = (f.app.view, f.app.selected, f.app.sidebar_offset.get());
-    assert_eq!(f.app.handle_mouse(mouse(MouseEventKind::Moved, at)), None);
+    assert_eq!(
+        f.app
+            .handle_mouse(mouse(MouseEventKind::Moved, at), std::time::Instant::now()),
+        None
+    );
     assert_eq!(f.app.sidebar_offset.get(), offset);
     assert_eq!((f.app.view, f.app.selected), (view, selected));
 }

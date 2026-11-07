@@ -102,13 +102,80 @@ fn clicking_the_project_pill_below_a_task_selects_that_task() {
 }
 
 #[test]
-fn clicking_a_task_without_room_beside_moves_to_it() {
+fn clicking_a_task_without_room_beside_only_selects_it() {
     let mut f = fixture();
     let s = screen(&f.app, NARROW);
     click(&mut f.app, spot(&s, "next week"));
+    assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.later));
+    assert_eq!(f.app.focus, Focus::List);
+    assert_eq!(f.app.open_task().map(|t| t.id), None);
+    let s = screen(&f.app, NARROW);
+    assert!(s.contains("late one"), "{s}");
+}
+
+#[test]
+fn double_clicking_a_task_without_room_beside_opens_it() {
+    let mut f = narrow();
+    let s = screen(&f.app, NARROW);
+    double_click(&mut f.app, spot(&s, "next week"));
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.later));
     assert_eq!(f.app.focus, Focus::Detail);
-    assert!(screen(&f.app, NARROW).contains("next week"));
+    let s = screen(&f.app, NARROW);
+    assert!(s.contains('←'), "{s}");
+    assert!(!s.contains("late one"), "{s}");
+}
+
+#[test]
+fn double_clicking_the_project_pill_below_a_task_opens_that_task() {
+    let mut f = narrow();
+    f.app.handle_key(key(KeyCode::Char('3')));
+    let s = screen(&f.app, NARROW);
+    let (_, row) = spot(&s, "due today");
+    assert!(
+        s.lines().nth(row as usize + 1).unwrap().contains("nudo"),
+        "{s}"
+    );
+    double_click(&mut f.app, (7, row + 1));
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
+    assert_eq!(f.app.focus, Focus::Detail);
+}
+
+#[test]
+fn two_slow_clicks_without_room_beside_do_not_open_the_task() {
+    let mut f = narrow();
+    let s = screen(&f.app, NARROW);
+    let at = spot(&s, "next week");
+    let now = Instant::now();
+    click_at(&mut f.app, at, now);
+    click_at(&mut f.app, at, now + Duration::from_millis(500));
+    assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.later));
+    assert_eq!(f.app.open_task().map(|t| t.id), None);
+    assert_eq!(f.app.focus, Focus::List);
+}
+
+#[test]
+fn clicks_on_two_tasks_are_not_a_double_click() {
+    let mut f = narrow();
+    let s = screen(&f.app, NARROW);
+    let now = Instant::now();
+    click_at(&mut f.app, spot(&s, "next week"), now);
+    click_at(
+        &mut f.app,
+        spot(&s, "late one"),
+        now + Duration::from_millis(100),
+    );
+    assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.late));
+    assert_eq!(f.app.open_task().map(|t| t.id), None);
+    assert_eq!(f.app.focus, Focus::List);
+}
+
+#[test]
+fn a_double_click_with_room_beside_keeps_the_focus_in_the_list() {
+    let mut f = fixture();
+    let s = screen(&f.app, WIDE);
+    double_click(&mut f.app, spot(&s, "next week"));
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.later));
+    assert_eq!(f.app.focus, Focus::List);
 }
 
 #[test]
@@ -179,7 +246,7 @@ fn the_wheel_over_the_list_moves_like_the_arrows() {
         MouseEventKind::ScrollDown,
         MouseEventKind::ScrollUp,
     ] {
-        f.app.handle_mouse(mouse(kind, at));
+        f.app.handle_mouse(mouse(kind, at), Instant::now());
     }
     for code in [KeyCode::Down, KeyCode::Down, KeyCode::Up] {
         g.app.handle_key(key(code));
@@ -194,8 +261,10 @@ fn the_wheel_over_the_list_leaves_the_focus_in_the_sidebar() {
     f.app.focus = Focus::Sidebar;
     let (view, selected) = (f.app.view, f.app.selected);
     let s = screen(&f.app, WIDE);
-    f.app
-        .handle_mouse(mouse(MouseEventKind::ScrollDown, spot(&s, "someday")));
+    f.app.handle_mouse(
+        mouse(MouseEventKind::ScrollDown, spot(&s, "someday")),
+        Instant::now(),
+    );
     assert_eq!(f.app.view, view);
     assert_ne!(f.app.selected, selected);
     assert_eq!(f.app.focus, Focus::Sidebar);
@@ -217,8 +286,10 @@ fn the_mouse_does_nothing_over_a_popup_or_an_input() {
     assert!(matches!(f.app.mode, Mode::Input(_)));
     let selected = f.app.selected;
     click(&mut f.app, spot(&s, "someday"));
-    f.app
-        .handle_mouse(mouse(MouseEventKind::ScrollDown, spot(&s, "someday")));
+    f.app.handle_mouse(
+        mouse(MouseEventKind::ScrollDown, spot(&s, "someday")),
+        Instant::now(),
+    );
     assert_eq!(f.app.selected, selected);
     assert!(matches!(f.app.mode, Mode::Input(_)));
 }
@@ -275,7 +346,7 @@ fn clicking_a_view_in_the_whole_width_sidebar_shows_its_tasks() {
 fn clicking_the_list_icon_over_a_lone_detail_goes_back_to_the_list() {
     let mut f = narrow();
     let s = screen(&f.app, NARROW);
-    click(&mut f.app, spot(&s, "due today"));
+    double_click(&mut f.app, spot(&s, "due today"));
     assert_eq!(f.app.focus, Focus::Detail);
     let s = screen(&f.app, NARROW);
     assert!(!s.contains('☰'), "{s}");
