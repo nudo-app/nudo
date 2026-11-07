@@ -200,6 +200,32 @@ fn top_in_an_open_task_clears_the_highlight_and_the_scroll() {
 }
 
 #[test]
+fn help_wraps_long_descriptions() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('?')));
+    let screen = render(&f.app, 30, 200);
+    assert!(screen.contains("any key closes"), "{screen}");
+    super::language::assert_help_is_whole(&screen);
+    // A continuation row has no key: it starts at the description column.
+    let indent = format!("│{}", " ".repeat(11));
+    assert!(
+        screen
+            .lines()
+            .any(|l| l.starts_with(&indent) && !l.trim_matches(['│', ' ']).is_empty()),
+        "{screen}"
+    );
+
+    // When the wrapped rows do not fit, it scrolls to the last one.
+    let screen = render(&f.app, 30, 8);
+    assert!(screen.contains("↑↓ scroll"), "{screen}");
+    let (_, quit) = crate::tui::keymap::help_rows().last().unwrap();
+    let last_word = quit.split_whitespace().last().unwrap().to_string();
+    f.app.handle_key(key(KeyCode::End));
+    let screen = render(&f.app, 30, 8);
+    assert!(screen.contains(&last_word), "{screen}");
+}
+
+#[test]
 fn help_scrolls_when_it_does_not_fit() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('?')));

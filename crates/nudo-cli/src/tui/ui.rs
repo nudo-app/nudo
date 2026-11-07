@@ -1690,14 +1690,27 @@ fn draw_picker(frame: &mut Frame, app: &App, picker: &Picker, area: Rect) {
 }
 
 fn draw_help(frame: &mut Frame, app: &App, area: Rect) {
-    let lines: Vec<Line> = keymap::help_rows()
-        .map(|(k, what)| {
-            Line::from(vec![
-                Span::styled(format!(" {k:<10}"), Style::new().fg(ACCENT)),
-                Span::raw(what),
-            ])
-        })
-        .collect();
+    // A leading space and the key padded to `KEY_COLUMN` come before each description.
+    const KEY_COLUMN: usize = 10;
+    let indent = 1 + KEY_COLUMN;
+    let width = POPUP_WIDTH.min(area.width) as usize;
+    // Two columns for the borders.
+    let room = width.saturating_sub(2 + indent).max(1);
+    let mut lines: Vec<Line> = Vec::new();
+    for (k, what) in keymap::help_rows() {
+        let mut rows = wrap(&what, room).into_iter();
+        let key = Span::styled(format!(" {k:<KEY_COLUMN$}"), Style::new().fg(ACCENT));
+        lines.push(Line::from(vec![
+            key,
+            Span::raw(rows.next().unwrap_or_default()),
+        ]));
+        for row in rows {
+            lines.push(Line::from(vec![
+                Span::raw(" ".repeat(indent)),
+                Span::raw(row),
+            ]));
+        }
+    }
     let popup = popup_area(area, lines.len());
     let height = popup.height;
     // The borders take two rows. A window resized while the help is open may leave the

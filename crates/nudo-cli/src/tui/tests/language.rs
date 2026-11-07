@@ -292,24 +292,34 @@ pub(super) fn detail_labels_fit() {
 }
 
 pub(super) fn help_rows_fit() {
-    let room = ui::POPUP_WIDTH as usize - 2;
-    let long: Vec<String> = keymap::help_rows()
-        .map(|(keys, what)| format!(" {keys:<10}{what}"))
-        .filter(|row| row.width() > room)
-        .collect();
-    assert!(
-        long.is_empty(),
-        "do not fit the help popup:\n{}",
-        long.join("\n")
-    );
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('?')));
     assert_eq!(f.app.mode, Mode::Help);
     let screen = render(&f.app, 60, 40);
     assert!(screen.contains(&fl!("tui-help-title")), "{screen}");
+    // Narrower than the popup, descriptions wrap instead of being cut.
+    let screen = render(&f.app, 30, 200);
+    assert_help_is_whole(&screen);
     each_size(&f.app, |width, _, screen| {
         assert_fits(screen, width, "help")
     });
+}
+
+/// Every key and description of the help is on `screen`, a render where the help popup
+/// takes the whole width: with the borders and the spaces taken out, the rows read as
+/// one text, so a description wrapped onto several rows still reads in one piece.
+pub(super) fn assert_help_is_whole(screen: &str) {
+    let text: String = screen
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != '│')
+        .collect();
+    for (keys, what) in keymap::help_rows() {
+        let row: String = format!("{keys}{what}")
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect();
+        assert!(text.contains(&row), "{keys} {what} is cut in:\n{screen}");
+    }
 }
 
 pub(super) fn pickers_fit() {
