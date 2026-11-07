@@ -80,9 +80,11 @@ fn run(cli: Cli) -> Result<()> {
         }
         // In a terminal, no command opens the TUI; otherwise (pipes, scripts, --json) list.
         None if !cli.json && std::io::stdout().is_terminal() && std::io::stdin().is_terminal() => {
-            connect().tui(&config, cli.all)
+            connect().tui(&config, cli.all, cli.follow)
         }
-        Some(Command::Tui { all }) => connect().tui(&config, all || cli.all),
+        Some(Command::Tui { all, follow }) => {
+            connect().tui(&config, all || cli.all, follow.or(cli.follow))
+        }
         None if cli.all => connect().ls(&LsArgs {
             all: true,
             ..Default::default()

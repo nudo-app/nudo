@@ -283,6 +283,7 @@ mod completed;
 mod deleting;
 mod detail;
 mod focus;
+mod following;
 mod goto;
 mod highlight;
 mod input;

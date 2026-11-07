@@ -13,6 +13,7 @@ use nudo_core::api::Anchor;
 use nudo_core::model::{
     MAX_TITLE_CHARS, ProjectKind, ProjectPath, ProjectSummary, Task, TaskCount,
 };
+use nudo_core::project::ProjectIdentity;
 use ratatui::crossterm::event::{
     KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
@@ -715,6 +716,8 @@ pub struct App {
     pub today: NaiveDate,
     pub view: View,
     pub home_project: Option<Uuid>,
+    /// The place `--follow` moved to last, waiting for data and for nothing being typed.
+    followed: Option<ProjectIdentity>,
     pub done: Done,
     /// Completed tasks older than yesterday on the server, counted rather than loaded.
     pub older: TaskCount,
@@ -817,6 +820,7 @@ impl App {
             today,
             view: home_project.map_or(View::Today, View::Project),
             home_project,
+            followed: None,
             done: Done::Recent,
             older: TaskCount::default(),
             paths: HashMap::new(),
@@ -1967,6 +1971,48 @@ impl App {
         self.refresh_rows();
         self.select_first_task();
         changed
+    }
+
+    /// The user moved to another place (see `tui::follow`): its project is opened by
+    /// [`Self::open_followed`].
+    pub fn follow(&mut self, identity: ProjectIdentity) {
+        self.followed = Some(identity);
+    }
+
+    /// Opens the project of the place followed, if it is one of the projects loaded. It
+    /// waits for the data and for whatever is being typed or asked; a place that is no
+    /// project leaves the view as it is. Returns what the view change needs, and whether
+    /// the view changed.
+    pub fn open_followed(&mut self) -> (bool, Option<Command>) {
+        if self.start != Start::Ready || self.mode != Mode::Normal {
+            return (false, None);
+        }
+        let Some(identity) = self.followed.take() else {
+            return (false, None);
+        };
+        let Some(id) = self.project_of(&identity) else {
+            return (false, None);
+        };
+        let changed = self.set_view(View::Project(id));
+        (changed, self.view_changed(changed))
+    }
+
+    /// The project loaded with this identity: by its key or one of its aliases, else by
+    /// its path on this machine (a project keyed by a path made elsewhere).
+    fn project_of(&self, identity: &ProjectIdentity) -> Option<Uuid> {
+        let keys = || std::iter::once(&identity.key).chain(&identity.aliases);
+        self.projects
+            .iter()
+            .filter(|p| p.project.kind != ProjectKind::Inbox)
+            .find(|p| keys().any(|key| *key == p.project.key))
+            .map(|p| p.project.id)
+            .or_else(|| {
+                let root = nudo_core::config::tilde(&identity.root);
+                self.projects
+                    .iter()
+                    .map(|p| p.project.id)
+                    .find(|id| self.paths.get(id) == Some(&root))
+            })
     }
 
     /// What a view change needs: older completed tasks are loaded for the view (one

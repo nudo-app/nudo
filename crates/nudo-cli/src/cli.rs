@@ -18,6 +18,11 @@ pub(crate) struct Cli {
     #[arg(short, long)]
     pub(crate) all: bool,
 
+    /// In the TUI, open the project of the directory written in FILE whenever it changes
+    /// (for a terminal multiplexer that knows where its user is).
+    #[arg(long, value_name = "FILE")]
+    pub(crate) follow: Option<PathBuf>,
+
     #[command(subcommand)]
     pub(crate) command: Option<Command>,
 }
@@ -132,6 +137,9 @@ pub(crate) enum Command {
         /// Open on every project (the All view).
         #[arg(short, long)]
         all: bool,
+        /// Open the project of the directory written in FILE whenever it changes.
+        #[arg(long, value_name = "FILE")]
+        follow: Option<PathBuf>,
     },
     /// Take a backup now and show where backups go.
     Backup {

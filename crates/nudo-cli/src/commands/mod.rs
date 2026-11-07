@@ -55,7 +55,7 @@ impl Ctx<'_> {
     }
 
     /// The TUI starts on the project of the current directory, if there is one.
-    pub(crate) fn tui(&self, config: &Config, all: bool) -> Result<()> {
+    pub(crate) fn tui(&self, config: &Config, all: bool, follow: Option<PathBuf>) -> Result<()> {
         let (json, dir, today, server_is_local) = (
             self.json,
             self.dir.clone(),
@@ -80,7 +80,7 @@ impl Ctx<'_> {
                 }),
             }
         });
-        Ok(tui::run(self.client, config, find_home, all)?)
+        Ok(tui::run(self.client, config, find_home, all, follow)?)
     }
 
     /// A repo keyed by its path gets a new project wherever it goes, so one that moved must

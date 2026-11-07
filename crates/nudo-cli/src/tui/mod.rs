@@ -2,6 +2,7 @@
 
 mod app;
 mod dates;
+mod follow;
 mod icons;
 mod job;
 mod keymap;
@@ -16,13 +17,16 @@ mod worker;
 
 use std::net::Ipv4Addr;
 use std::panic::PanicHookInfo;
+use std::path::PathBuf;
 use std::process::Command as Process;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::Receiver;
 use std::thread::ThreadId;
 use std::time::{Duration, Instant};
 
 use chrono::Local;
+use nudo_core::project::ProjectIdentity;
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::cursor::MoveTo;
 use ratatui::crossterm::event::{
@@ -56,7 +60,15 @@ const FRAME_BUDGET: Duration = Duration::from_millis(50);
 /// Keys are not read on a thread of their own, which would take them from `$EDITOR`.
 const BUSY_POLL: Duration = Duration::from_millis(30);
 
-pub fn run(client: &Client, config: &Config, find_home: FindHome, all: bool) -> Result<()> {
+/// `follow`: a file where another program writes the directory the user is at; see
+/// [`follow`].
+pub fn run(
+    client: &Client,
+    config: &Config,
+    find_home: FindHome,
+    all: bool,
+    follow: Option<PathBuf>,
+) -> Result<()> {
     let mut app = App::new(
         None,
         Local::now().date_naive(),
@@ -80,7 +92,8 @@ pub fn run(client: &Client, config: &Config, find_home: FindHome, all: bool) -> 
     restore_only_on_main(original, std::thread::current().id());
     let mut worker = Worker::spawn(client.clone());
     worker.start(find_home);
-    let result = event_loop(&mut terminal, &mut app, config, &mut worker);
+    let followed = follow.map(follow::spawn);
+    let result = event_loop(&mut terminal, &mut app, config, &mut worker, followed);
     // Still on the alternate screen, where the flags were pushed: the stack of the main
     // screen is another one.
     drop(keyboard);
@@ -211,6 +224,7 @@ fn event_loop(
     app: &mut App,
     config: &Config,
     worker: &mut Worker,
+    followed: Option<Receiver<ProjectIdentity>>,
 ) -> Result<()> {
     // Sooner than the first wait for keys.
     worker.poll(app);
@@ -353,6 +367,14 @@ fn event_loop(
             worker.reload();
         }
         redraw |= worker.poll(app);
+        while let Some(identity) = followed.as_ref().and_then(|f| f.try_recv().ok()) {
+            app.follow(identity);
+        }
+        let (changed, reload) = app.open_followed();
+        redraw |= changed;
+        if reload.is_some() {
+            worker.reload();
+        }
         if worker.take_failed() {
             turns.write_failed(app);
         }

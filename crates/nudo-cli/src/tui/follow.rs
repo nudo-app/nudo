@@ -1,0 +1,68 @@
+//! `--follow FILE`: another program (a terminal multiplexer, say) writes a directory to
+//! FILE whenever its user moves to another place, and the TUI opens the project of that
+//! directory, if there is one.
+//!
+//! The file is read every [`POLL`] on a thread of its own, which also resolves the
+//! identity of the directory: that runs `git`, too slow for the thread that draws.
+//! Only changes count: a file that keeps the same directory never takes the user back to
+//! it after they moved to another view.
+
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, Receiver};
+use std::time::Duration;
+
+use nudo_core::project::{self, ProjectIdentity};
+
+const POLL: Duration = Duration::from_millis(250);
+
+/// Starts following `file`. Its first directory counts as a change too, so the TUI opens
+/// on the place the user is at. A missing or empty file means nowhere; a directory that
+/// is no project (or no longer exists) sends nothing.
+pub fn spawn(file: PathBuf) -> Receiver<ProjectIdentity> {
+    let (sender, identities) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut last = None;
+        loop {
+            let dir = read(&file);
+            if dir != last {
+                if let Some(identity) = dir.as_deref().and_then(resolve)
+                    && sender.send(identity).is_err()
+                {
+                    return;
+                }
+                last = dir;
+            }
+            std::thread::sleep(POLL);
+        }
+    });
+    identities
+}
+
+/// The directory in the file: its first line, trimmed.
+fn read(file: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(file).ok()?;
+    let line = text.lines().next()?.trim();
+    (!line.is_empty()).then(|| line.to_string())
+}
+
+fn resolve(dir: &str) -> Option<ProjectIdentity> {
+    project::resolve(Path::new(dir)).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::read;
+
+    #[test]
+    fn reads_the_first_line_trimmed_and_nothing_from_an_empty_or_missing_file() {
+        let dir = std::env::temp_dir().join(format!("nudo-follow-{}", uuid::Uuid::now_v7()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("follow");
+        assert_eq!(read(&file), None);
+        std::fs::write(&file, "  /Users/me/repo \nignored\n").unwrap();
+        assert_eq!(read(&file).as_deref(), Some("/Users/me/repo"));
+        std::fs::write(&file, "\n").unwrap();
+        assert_eq!(read(&file), None);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
