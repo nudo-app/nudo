@@ -21,6 +21,17 @@ pub(super) fn wrap(text: &str, width: usize) -> Vec<String> {
 /// Splits styled text into rows of at most `width` columns, breaking between words;
 /// a word longer than a row is cut.
 pub(super) fn wrap_spans(spans: Vec<Span<'static>>, width: usize) -> Vec<Vec<Span<'static>>> {
+    wrap_spans_hanging(spans, width, width)
+}
+
+/// [`wrap_spans`] with a first row of only `first_width` columns, for text that shares
+/// its first row with something before it. A first word that does not fit there but
+/// fits a whole row starts on the second row, which leaves the first one empty.
+pub(super) fn wrap_spans_hanging(
+    spans: Vec<Span<'static>>,
+    first_width: usize,
+    width: usize,
+) -> Vec<Vec<Span<'static>>> {
     // Words and the spaces between them, each a run of spans.
     let mut tokens: Vec<(bool, Vec<Span<'static>>)> = Vec::new();
     for span in spans {
@@ -51,18 +62,23 @@ pub(super) fn wrap_spans(spans: Vec<Span<'static>>, width: usize) -> Vec<Vec<Spa
         }
         let word_width = run_width(&run);
         let gap_width = run_width(&gap);
-        if row_width + gap_width + word_width <= width {
+        let limit = |rows: &[Vec<Span>]| if rows.is_empty() { first_width } else { width };
+        if row_width + gap_width + word_width <= limit(&rows) {
             row_width += gap_width + word_width;
             row.append(&mut gap);
             row.extend(run);
             continue;
         }
         gap.clear();
-        if !row.is_empty() {
+        // A first word too wide for a narrower first row moves to the next one whole,
+        // unless no row fits it and it is cut anyway.
+        let skip_first =
+            rows.is_empty() && first_width < width && (word_width <= width || first_width == 0);
+        if !row.is_empty() || skip_first {
             rows.push(std::mem::take(&mut row));
             row_width = 0;
         }
-        if word_width <= width {
+        if word_width <= limit(&rows) {
             row_width = word_width;
             row = run;
             continue;
@@ -70,7 +86,7 @@ pub(super) fn wrap_spans(spans: Vec<Span<'static>>, width: usize) -> Vec<Vec<Spa
         for span in run {
             for c in span.content.chars() {
                 let w = char_width(c);
-                if row_width + w > width && row_width > 0 {
+                if row_width + w > limit(&rows) && row_width > 0 {
                     rows.push(std::mem::take(&mut row));
                     row_width = 0;
                 }
@@ -214,6 +230,25 @@ mod tests {
                 vec![Span::styled("three", bold)],
             ]
         );
+    }
+
+    /// Hanging-wrapped rows as plain text.
+    fn hanging(text: &str, first_width: usize, width: usize) -> Vec<String> {
+        wrap_spans_hanging(vec![Span::raw(text.to_string())], first_width, width)
+            .into_iter()
+            .map(|row| row.iter().map(|span| span.content.as_ref()).collect())
+            .collect()
+    }
+
+    #[test]
+    fn a_hanging_wrap_narrows_only_the_first_row() {
+        assert_eq!(hanging("one two three", 4, 9), ["one", "two three"]);
+        // A first word too wide for the first row starts on the second.
+        assert_eq!(hanging("three two", 4, 9), ["", "three two"]);
+        assert_eq!(hanging("one two", 0, 9), ["", "one two"]);
+        // One too wide for any row is cut from the first row on.
+        assert_eq!(hanging("abcdefghij", 2, 4), ["ab", "cdef", "ghij"]);
+        assert_eq!(hanging("abcdef", 0, 4), ["", "abcd", "ef"]);
     }
 
     #[test]

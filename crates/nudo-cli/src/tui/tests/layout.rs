@@ -1,5 +1,5 @@
 use ratatui::crossterm::event::MouseEventKind;
-use ratatui::style::Style;
+use ratatui::style::{Color, Style};
 use ratatui::text::Span;
 
 use crate::tui::markdown;
@@ -296,7 +296,7 @@ fn wrap_breaks_between_words_and_splits_long_ones() {
     assert_eq!(text::wrap("", 5), [""]);
 }
 
-/// Lays out a plain title; see [`ui::task_row_layout`].
+/// Lays out a plain title with nothing before it; see [`ui::task_row_layout`].
 fn row_layout(
     title: &str,
     left_width: usize,
@@ -307,6 +307,7 @@ fn row_layout(
     ui::task_row_layout(
         vec![Span::raw(title.to_string())],
         left_width,
+        0,
         notes_width,
         right_width,
         width,
@@ -373,6 +374,27 @@ fn a_row_narrower_than_its_parts_still_lays_out() {
 }
 
 #[test]
+fn the_lead_narrows_only_the_first_title_line() {
+    let lay = |title: &str, right_width| {
+        ui::task_row_layout(vec![Span::raw(title.to_string())], 5, 9, 0, right_width, 30)
+    };
+    let wrapped = lay("buy biscuits and doughnuts", 0);
+    // 30 columns minus the left and the free column: 24, 15 of them on the first line.
+    assert_eq!(rows(&wrapped), ["buy biscuits", "and doughnuts"]);
+    assert_eq!(wrapped.pad, 3);
+
+    let short = lay("milk", 8);
+    assert!(!short.below);
+    assert_eq!(short.pad, 16 - 9 - 4);
+
+    // Too long to sit beside the lead and the project: the project goes below.
+    let below = lay("buy biscuits", 8);
+    assert!(below.below);
+    assert_eq!(rows(&below), ["buy biscuits"]);
+    assert_eq!(below.pad, 0);
+}
+
+#[test]
 fn long_titles_wrap_instead_of_being_cut() {
     let mut f = fixture();
     let mut tasks = f.app.tasks.clone();
@@ -396,7 +418,7 @@ fn long_titles_wrap_instead_of_being_cut() {
 }
 
 #[test]
-fn a_title_too_long_for_its_date_puts_the_date_below() {
+fn the_date_goes_as_a_pill_before_the_title() {
     let mut f = fixture();
     let mut tasks = f.app.tasks.clone();
     tasks.push(task(
@@ -412,11 +434,84 @@ fn a_title_too_long_for_its_date_puts_the_date_below() {
         .iter()
         .position(|l| l.contains("buy biscuits"))
         .unwrap();
-    assert_eq!(lines[first], "   ○ buy biscuits and", "{screen}");
-    assert_eq!(lines[first + 1], "     doughnuts", "{screen}");
-    assert_eq!(lines[first + 2], "     14 Oct", "{screen}");
-    // Short titles keep the date beside them.
-    assert!(screen.contains("late one          15 Oct"), "{screen}");
+    assert_eq!(lines[first], "   ○  14 Oct  buy biscuits", "{screen}");
+    // Continuation lines start right after the check, and no date line follows.
+    assert_eq!(lines[first + 1], "     and doughnuts", "{screen}");
+    assert!(lines[first + 2].contains("late one"), "{screen}");
+    assert!(screen.contains("○  15 Oct  late one"), "{screen}");
+}
+
+/// The cells of the row holding `title`, drawn `width` columns wide, as (symbol, style).
+fn row_cells(app: &App, title: &str, width: u16) -> Vec<(String, Style)> {
+    let mut terminal = Terminal::new(TestBackend::new(width, 30)).unwrap();
+    terminal.draw(|f| ui::draw(f, app)).unwrap();
+    let buffer = terminal.backend().buffer();
+    (0..30)
+        .map(|y| {
+            (0..width)
+                .map(|x| {
+                    let cell = &buffer[(x, y)];
+                    (cell.symbol().to_string(), cell.style())
+                })
+                .collect::<Vec<_>>()
+        })
+        .find(|cells| {
+            let text: String = cells.iter().map(|(s, _)| s.as_str()).collect();
+            text.contains(title)
+        })
+        .unwrap_or_else(|| panic!("no row for {title}"))
+}
+
+/// Background of the first cell of `label` in the row holding `title`.
+fn label_bg(app: &App, title: &str, label: &str) -> Option<Color> {
+    let cells = row_cells(app, title, 50);
+    let text: String = cells.iter().map(|(s, _)| s.as_str()).collect();
+    let at = text.find(label)?;
+    cells[text[..at].chars().count()].1.bg
+}
+
+#[test]
+fn the_date_pill_keeps_its_color_on_the_selected_row_too() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    assert_eq!(label_bg(&f.app, "late one", "15 Oct"), Some(Color::Red));
+    select(&mut f.app, f.late);
+    assert_eq!(label_bg(&f.app, "late one", "15 Oct"), Some(Color::Red));
+    // The rest of the row still has the selection's background.
+    assert_eq!(
+        label_bg(&f.app, "late one", "late one"),
+        Some(f.app.theme.selection_bg())
+    );
+}
+
+#[test]
+fn with_icons_the_date_pill_has_round_caps() {
+    let mut f = fixture();
+    f.app.icons = true;
+    let row = row_of(&f.app, "late one");
+    assert!(row.contains("\u{e0b6}15 Oct\u{e0b4} late one"), "{row}");
+    // The caps are drawn in the pill's color on the row's own background.
+    let cells = row_cells(&f.app, "late one", 50);
+    let cap = cells.iter().find(|(s, _)| s == "\u{e0b6}").unwrap();
+    assert_eq!(cap.1.fg, Some(Color::Red));
+    let title = cells.iter().find(|(s, _)| s == "l").unwrap();
+    assert_eq!(cap.1.bg, title.1.bg);
+}
+
+#[test]
+fn completed_tasks_show_no_date_pill() {
+    let mut f = fixture();
+    let mut tasks = f.app.tasks.clone();
+    let late = tasks.iter_mut().find(|t| t.id == f.late).unwrap();
+    late.completed_at = Some(local_noon(TODAY));
+    set_tasks(&mut f.app, tasks);
+    f.app.handle_key(key(KeyCode::Char('3')));
+    let screen = render(&f.app, 50, 30);
+    let line = screen
+        .lines()
+        .find(|l| l.contains("late one"))
+        .unwrap_or_else(|| panic!("{screen}"));
+    assert!(!line.contains("15 Oct"), "{screen}");
 }
 
 #[test]
@@ -515,8 +610,11 @@ fn due_dates_are_left_out_when_the_section_says_them() {
             .to_string()
     };
     assert_eq!(line("○ due today").trim_end(), "   ○ due today", "{screen}");
-    assert!(line("late one").ends_with("15 Oct"), "{screen}");
-    assert!(line("next week").ends_with("Sat"), "{screen}");
+    assert!(
+        line("late one").ends_with("○  15 Oct  late one"),
+        "{screen}"
+    );
+    assert!(line("next week").ends_with("○  Sat  next week"), "{screen}");
 
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('2')));
@@ -688,7 +786,7 @@ fn markers_in_a_title_do_not_count_as_width() {
     let bold = Style::new().bold();
     let marked = markdown::inline("**milk**", &Theme::default());
     assert_eq!(marked, [Span::styled("milk", bold)]);
-    let styled = ui::task_row_layout(marked, 5, 0, 8, 30);
+    let styled = ui::task_row_layout(marked, 5, 0, 0, 8, 30);
     let plain = row_layout("milk", 5, 0, 8, 30);
     assert!(!styled.below);
     assert_eq!(styled.pad, plain.pad);
@@ -698,7 +796,7 @@ fn markers_in_a_title_do_not_count_as_width() {
 fn a_wrapped_marked_title_keeps_its_style_on_every_row() {
     let bold = Style::new().bold();
     let title = markdown::inline("buy **biscuits and doughnuts** now", &Theme::default());
-    let layout = ui::task_row_layout(title, 5, 0, 0, 20);
+    let layout = ui::task_row_layout(title, 5, 0, 0, 0, 20);
     assert_eq!(rows(&layout), ["buy biscuits", "and doughnuts", "now"]);
     assert!(layout.title[0].contains(&Span::styled("biscuits", bold)));
     assert!(layout.title[1].iter().all(|span| span.style == bold));

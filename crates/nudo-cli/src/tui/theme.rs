@@ -20,6 +20,9 @@ const SELECTION: f32 = 0.06;
 const CODE: f32 = 0.08;
 /// Further than the selection, which it sits next to.
 const HIGHLIGHT: f32 = 0.10;
+/// Pills that mark nothing urgent: well off every row background, the faint one less so.
+const PILL: f32 = 0.30;
+const PILL_FAINT: f32 = 0.18;
 
 /// What the terminal looks like and can show; dark with 256 colors by default.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -110,6 +113,17 @@ impl Theme {
                 (true, true) => Color::Rgb(255, 240, 190),
                 (true, false) => Color::Indexed(229),
             }))
+    }
+
+    /// Background and text of a pill that marks nothing urgent, as a `(bg, fg)` pair;
+    /// `faint` for one that matters even less. A shade off the terminal's background
+    /// under its own text when it told its background, else ANSI grays.
+    pub fn quiet_pill(&self, faint: bool) -> (Color, Color) {
+        match (self.surface(if faint { PILL_FAINT } else { PILL }), faint) {
+            (Some(bg), _) => (bg, Color::Reset),
+            (None, false) => (Color::Gray, Color::Black),
+            (None, true) => (Color::DarkGray, Color::White),
+        }
     }
 
     pub fn glow(&self) -> [u8; GLOW_LEN] {
@@ -207,6 +221,23 @@ mod tests {
             let bg = if light { LIGHT } else { DARK };
             for theme in [theme, theme.with_background(bg)] {
                 assert_ne!(theme.highlight().bg, Some(theme.selection_bg()));
+            }
+        }
+    }
+
+    #[test]
+    fn quiet_pills_stand_out_from_every_row_background() {
+        for (light, truecolor) in [(false, true), (false, false), (true, true), (true, false)] {
+            let theme = Theme::new(light, truecolor);
+            let bg = if light { LIGHT } else { DARK };
+            for theme in [theme, theme.with_background(bg)] {
+                let (strong, faint) = (theme.quiet_pill(false).0, theme.quiet_pill(true).0);
+                assert_ne!(strong, faint);
+                for pill in [strong, faint] {
+                    assert_ne!(pill, theme.selection_bg());
+                    assert_ne!(Some(pill), theme.highlight().bg);
+                    assert_ne!(pill, Color::Reset);
+                }
             }
         }
     }

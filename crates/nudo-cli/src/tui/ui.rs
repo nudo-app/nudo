@@ -25,8 +25,9 @@ use super::dates;
 use super::icons;
 use super::keymap::{self, Action};
 use super::markdown;
-use super::text::{input_rows, truncate, wrap, wrap_spans};
-use super::theme::{self, ACCENT, DIM};
+use super::pill;
+use super::text::{input_rows, truncate, wrap, wrap_spans, wrap_spans_hanging};
+use super::theme::{self, ACCENT, DIM, Theme};
 use crate::width::pad_to_width;
 
 /// Below this width the sidebar is hidden.
@@ -658,11 +659,12 @@ fn draw_list(frame: &mut Frame, app: &App, outer: Rect, framed: bool, nav: Optio
         }
         let item = ListItem::new(row_text(app, row, section, width, i == app.selected));
         item_rows.push(Some(i));
-        // The selection has its own background, which wins.
+        // The selection has its own background, which wins. Both go in the item's style,
+        // under the spans, so a pill keeps its own; the list's highlight style would be
+        // painted over them.
         items.push(match row {
-            Row::Task { id, .. } if i != app.selected && app.is_highlighted(*id) => {
-                item.style(app.theme.highlight())
-            }
+            _ if i == app.selected => item.style(app.theme.selection()),
+            Row::Task { id, .. } if app.is_highlighted(*id) => item.style(app.theme.highlight()),
             _ => item,
         });
     }
@@ -672,9 +674,7 @@ fn draw_list(frame: &mut Frame, app: &App, outer: Rect, framed: bool, nav: Optio
     let heights: Vec<usize> = items.iter().map(ListItem::height).collect();
     // Never scroll past the end, so a taller window (or a shorter list) shows from the top.
     let offset = app.list_offset.get().min(last_offset(&items, area.height));
-    let list = List::new(items)
-        .scroll_padding(1)
-        .highlight_style(app.theme.selection());
+    let list = List::new(items).scroll_padding(1);
     let mut state = ListState::default()
         .with_offset(offset)
         .with_selected(Some(selected));
@@ -813,8 +813,7 @@ fn unmarked_row_text<'a>(
                 Style::new().fg(ACCENT)
             };
 
-            // Right side: project (in mixed views, unless the parent just above shows it)
-            // and due date.
+            // Right side: the project, in mixed views, unless the parent just above shows it.
             let mut right = Vec::new();
             if app.is_global() && *depth == 0 {
                 right.push(Span::styled(
@@ -822,29 +821,41 @@ fn unmarked_row_text<'a>(
                     dim,
                 ));
             }
+            let right_width = right.iter().map(|s| s.content.width()).sum();
+
+            // Before the title: the due date as a pill and a gap.
             let section_date = match section {
                 Some(SectionKey::Today) => Some(app.today),
                 Some(SectionKey::Date(d)) => Some(d),
                 _ => None,
             };
+            let (mut lead, mut lead_width) = (Vec::new(), 0);
             if let (Some(due), false) = (task.due_date, task.is_completed())
                 && Some(due) != section_date
             {
-                let (text, style) = due_label(due, app.today);
-                right.push(Span::styled(format!("  {text}"), style));
+                let (text, bg, fg) = due_label(due, app.today, &app.theme);
+                lead = pill::pill(&text, bg, fg, app.icons);
+                lead.push(Span::raw(" "));
+                lead_width = pill::width(&text) + 1;
             }
-            let right_width = right.iter().map(|s| s.content.width()).sum();
 
             let left_width = indent.width() + 2;
             let title = markdown::inline(&task.title, &app.theme);
-            let mut layout = task_row_layout(title, left_width, notes.width(), right_width, width);
+            let mut layout = task_row_layout(
+                title,
+                left_width,
+                lead_width,
+                notes.width(),
+                right_width,
+                width,
+            );
             let plain = selected || task.is_completed();
             layout.title = layout
                 .title
                 .into_iter()
                 .map(|row| title_spans(row, title_style, plain))
                 .collect();
-            task_row_text(layout, indent, check, notes, notes_style, right)
+            task_row_text(layout, indent, check, lead, notes, notes_style, right)
         }
     }
 }
@@ -854,7 +865,7 @@ fn unmarked_row_text<'a>(
 pub(super) struct TaskRowLayout {
     /// Title lines; the first sits after the check, the rest under it.
     pub title: Vec<Vec<Span<'static>>>,
-    /// Whether the project and date go on their own line below the title.
+    /// Whether the project goes on its own line below the title.
     pub below: bool,
     /// Spaces between the first line (and its notes marker) and the right side; 0 when
     /// below.
@@ -864,12 +875,16 @@ pub(super) struct TaskRowLayout {
 }
 
 /// Lays out a task row `width` columns wide: `left_width` for the indent and check,
-/// `notes_width` for the notes marker and `right_width` for the project and due date (0
-/// when there are none). They go beside the title when it fits on one line; otherwise
-/// the title wraps across the whole row and they go on a line below it.
+/// `lead_width` for what comes before the title on its first line (the due date pill
+/// and its gap; 0 when there is none), `notes_width` for the notes marker and
+/// `right_width` for the project (0 when there is none). The project goes beside the
+/// title when it fits on one line; otherwise the title wraps across the whole row and
+/// the project goes on a line below it. Only the first line has the lead: continuation
+/// lines start right after the check, under it.
 pub(super) fn task_row_layout(
     title: Vec<Span<'static>>,
     left_width: usize,
+    lead_width: usize,
     notes_width: usize,
     right_width: usize,
     width: usize,
@@ -877,21 +892,23 @@ pub(super) fn task_row_layout(
     // The right side keeps one free column after it.
     let beside = width.saturating_sub(left_width + right_width + 1 + notes_width);
     let title_width: usize = title.iter().map(|s| s.width()).sum();
-    let below = right_width > 0 && title_width > beside;
+    let below = right_width > 0 && title_width > beside.saturating_sub(lead_width);
     let space = if below {
         width.saturating_sub(left_width + notes_width)
     } else {
         beside
     };
-    let title = wrap_spans(title, space.max(1));
+    let space = space.max(1);
+    let title = wrap_spans_hanging(title, space.saturating_sub(lead_width), space);
     let first = title
         .first()
         .map_or(0, |row| row.iter().map(|s| s.width()).sum());
     let notes_on_first = title.len() <= 1;
+    let rest = space.saturating_sub(lead_width + first);
     let pad = match (below, notes_on_first) {
         (true, _) => 0,
-        (false, true) => space.saturating_sub(first),
-        (false, false) => space.saturating_sub(first) + notes_width,
+        (false, true) => rest,
+        (false, false) => rest + notes_width,
     };
     TaskRowLayout {
         title,
@@ -902,12 +919,13 @@ pub(super) fn task_row_layout(
 }
 
 /// Builds a task row from its layout: the first line after the indent and check,
-/// continuation lines under the title, and the project and date beside the first line
-/// or on a line of their own.
+/// continuation lines under the lead (the due date pill, possibly none) and the title,
+/// and the project beside the first line or on a line of its own.
 fn task_row_text(
     layout: TaskRowLayout,
     indent: String,
     check: Span<'static>,
+    lead: Vec<Span<'static>>,
     notes: &'static str,
     notes_style: Style,
     right: Vec<Span<'static>>,
@@ -919,6 +937,7 @@ fn task_row_text(
     let first_notes = if layout.notes_on_first { notes } else { "" };
 
     let mut spans = vec![Span::raw(indent), check];
+    spans.extend(lead);
     spans.extend(first);
     spans.push(Span::styled(first_notes, notes_style));
     if !layout.below {
@@ -938,14 +957,11 @@ fn task_row_text(
     }
     if layout.below {
         let mut spans = vec![Span::raw(" ".repeat(left_width))];
-        spans.extend(right.into_iter().enumerate().map(|(i, span)| {
-            // Only the gap between the project and the date stays.
-            if i == 0 {
-                Span::styled(span.content.trim_start().to_string(), span.style)
-            } else {
-                span
-            }
-        }));
+        spans.extend(
+            right
+                .into_iter()
+                .map(|span| Span::styled(span.content.trim_start().to_string(), span.style)),
+        );
         lines.push(Line::from(spans));
     }
     Text::from(lines)
@@ -984,18 +1000,21 @@ fn check_and_title(task: &Task) -> (Span<'static>, Style) {
     }
 }
 
-fn due_label(due: NaiveDate, today: NaiveDate) -> (String, Style) {
-    if due < today {
-        (dates::short(due), Style::new().fg(Color::Red))
+/// The label of a due date and its pill's background and text colors: red when overdue,
+/// yellow today, a quiet one this week and a fainter one later on.
+fn due_label(due: NaiveDate, today: NaiveDate, theme: &Theme) -> (String, Color, Color) {
+    let (label, (bg, fg)) = if due < today {
+        (dates::short(due), (Color::Red, Color::Black))
     } else if due == today {
-        (fl!("tui-today"), Style::new().fg(Color::Yellow))
+        (fl!("tui-today"), (Color::Yellow, Color::Black))
     } else if Some(due) == today.checked_add_days(Days::new(1)) {
-        (fl!("tui-tomorrow"), Style::new())
+        (fl!("tui-tomorrow"), theme.quiet_pill(false))
     } else if due < today.checked_add_days(Days::new(7)).unwrap_or(due) {
-        (dates::weekday(due), Style::new())
+        (dates::weekday(due), theme.quiet_pill(false))
     } else {
-        (dates::short(due), DIM)
-    }
+        (dates::short(due), theme.quiet_pill(true))
+    };
+    (label, bg, fg)
 }
 
 /// The open task. Beside another panel it has a frame; alone, it needs none.
@@ -1773,10 +1792,22 @@ mod tests {
     #[test]
     fn due_labels_keep_their_format() {
         let today = day("2026-10-19");
-        assert_eq!(due_label(day("2026-10-09"), today).0, "9 Oct");
-        assert_eq!(due_label(today, today).0, "today");
-        assert_eq!(due_label(day("2026-10-20"), today).0, "tomorrow");
-        assert_eq!(due_label(day("2026-10-23"), today).0, "Fri");
-        assert_eq!(due_label(day("2026-11-03"), today).0, "3 Nov");
+        assert_eq!(
+            due_label(day("2026-10-09"), today, &Theme::default()).0,
+            "9 Oct"
+        );
+        assert_eq!(due_label(today, today, &Theme::default()).0, "today");
+        assert_eq!(
+            due_label(day("2026-10-20"), today, &Theme::default()).0,
+            "tomorrow"
+        );
+        assert_eq!(
+            due_label(day("2026-10-23"), today, &Theme::default()).0,
+            "Fri"
+        );
+        assert_eq!(
+            due_label(day("2026-11-03"), today, &Theme::default()).0,
+            "3 Nov"
+        );
     }
 }

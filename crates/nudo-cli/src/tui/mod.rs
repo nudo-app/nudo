@@ -8,6 +8,7 @@ mod job;
 mod keymap;
 mod live;
 mod markdown;
+mod pill;
 mod state;
 mod text;
 mod theme;
