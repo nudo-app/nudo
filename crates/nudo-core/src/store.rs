@@ -9,7 +9,8 @@ use uuid::Uuid;
 use crate::api::Anchor;
 use crate::model::{
     DueFilter, InitOutcome, MAX_TITLE_CHARS, MIN_ID_FRAGMENT_LEN, NewTask, Project, ProjectKind,
-    ProjectPath, ProjectSummary, SearchHit, StatusFilter, Task, TaskCount, TaskFilter, TaskPatch,
+    ProjectPath, ProjectSummary, SHORT_ID_LEN, SearchHit, StatusFilter, Task, TaskCount,
+    TaskFilter, TaskPatch,
 };
 use crate::project::ProjectIdentity;
 use crate::{Error, Result};
@@ -800,8 +801,11 @@ impl Store {
     /// Full-text search over title and notes, ignoring case and accents. Every word must
     /// match the start of a word in the task (`docker` finds "Dockerfile"). Takes the same
     /// filter as [`Self::list_tasks`] (so open tasks by default), best matches first:
-    /// tasks that match in the title, then those that match only in the notes.
+    /// tasks that match in the title, then those that match only in the notes. A query
+    /// that is a task ID, or a prefix of a short ID (see [`crate::model::short_id`]), also
+    /// returns that task, ahead of the text matches.
     pub fn search(&self, query: &str, filter: &TaskFilter) -> Result<Vec<SearchHit>> {
+        let mut hits = self.search_by_id(query, filter)?;
         // Quote each word so user input is never parsed as FTS5 syntax (`C++`, `-x`, `"`).
         let query = query
             .split_whitespace()
@@ -830,17 +834,55 @@ impl Store {
         }
 
         let mut stmt = self.conn.prepare(&sql)?;
-        let rows = stmt.query_map(rusqlite::params_from_iter(args.iter()), |r| {
-            Ok(SearchHit {
-                task: task_from_row(r)?,
-                snippet: r
-                    .get::<_, Option<String>>(11)?
-                    .as_deref()
-                    .map(notes_snippet),
-            })
-        })?;
+        let rows = stmt.query_map(rusqlite::params_from_iter(args.iter()), search_hit_from_row)?;
+        for hit in rows {
+            let hit = hit?;
+            if !hits.iter().any(|h| h.task.id == hit.task.id) {
+                hits.push(hit);
+            }
+        }
+        if let Some(limit) = filter.limit {
+            hits.truncate(limit.try_into().unwrap_or(usize::MAX));
+        }
+        Ok(hits)
+    }
+
+    /// Tasks matching the filter whose full ID is `query`, or whose short ID starts with
+    /// it; nothing if `query` doesn't look like an ID (as in [`Self::find_task`]).
+    fn search_by_id(&self, query: &str, filter: &TaskFilter) -> Result<Vec<SearchHit>> {
+        let fragment = query.trim().to_lowercase();
+        if fragment.len() < MIN_ID_FRAGMENT_LEN
+            || !fragment.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
+        {
+            return Ok(Vec::new());
+        }
+        // Only hex digits and `-` get here, so `LIKE` sees no `%` or `_` from the user.
+        let mut args: SqlArgs = vec![Box::new(fragment)];
+        let conditions = task_conditions(filter, &mut args)?;
+        let mut sql = format!(
+            "SELECT {TASK_COLS}, NULL FROM tasks t
+             WHERE (t.id = ?1 OR substr(t.id, -{SHORT_ID_LEN}) LIKE ?1 || '%') AND {conditions}
+             ORDER BY t.id"
+        );
+        if let Some(limit) = filter.limit {
+            args.push(Box::new(i64::try_from(limit).unwrap_or(i64::MAX)));
+            sql += &format!(" LIMIT ?{}", args.len());
+        }
+        let mut stmt = self.conn.prepare(&sql)?;
+        let rows = stmt.query_map(rusqlite::params_from_iter(args.iter()), search_hit_from_row)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
+}
+
+/// A search result from a row of task columns followed by the raw notes snippet, if any.
+fn search_hit_from_row(r: &rusqlite::Row) -> rusqlite::Result<SearchHit> {
+    Ok(SearchHit {
+        task: task_from_row(r)?,
+        snippet: r
+            .get::<_, Option<String>>(11)?
+            .as_deref()
+            .map(notes_snippet),
+    })
 }
 
 /// Turns FTS5's snippet of the notes into one line with the matches in `**bold**`.

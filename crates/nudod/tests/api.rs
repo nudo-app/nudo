@@ -567,6 +567,19 @@ async fn search_finds_tasks() {
 }
 
 #[tokio::test]
+async fn search_finds_a_task_by_its_short_id() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    let task = add(&app, &project_id, "Target", None).await;
+    add(&app, &project_id, "Other", None).await;
+
+    let short_id = task["short_id"].as_str().unwrap();
+    let (_, found) = call(&app, "GET", &format!("/search?q={short_id}"), None).await;
+    assert_eq!(found.as_array().unwrap().len(), 1);
+    assert_eq!(found[0]["id"], task["id"]);
+}
+
+#[tokio::test]
 async fn search_returns_a_snippet_of_matching_notes() {
     let app = app(None);
     let project_id = project(&app).await;

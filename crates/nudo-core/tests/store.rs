@@ -1417,6 +1417,150 @@ fn search_matches_word_prefixes_and_survives_odd_input() {
 }
 
 #[test]
+fn search_finds_a_task_by_full_id() {
+    let (mut store, project) = store_with_project();
+    let id = add(&mut store, &project, "Target", None);
+    add(&mut store, &project, "Other", None);
+
+    let hits = store
+        .search(&id.to_string(), &TaskFilter::default())
+        .unwrap();
+    assert_eq!(hit_titles(&hits), ["Target"]);
+    assert_eq!(hits[0].snippet, None);
+}
+
+#[test]
+fn search_finds_a_task_by_short_id_and_its_prefix() {
+    let (mut store, project) = store_with_project();
+    let id = add(&mut store, &project, "Target", None);
+    let short = short_id(&id);
+
+    for query in [
+        short.clone(),
+        short[..MIN_ID_FRAGMENT_LEN].to_string(),
+        short.to_uppercase(),
+        format!("  {short}  "),
+    ] {
+        assert_eq!(
+            hit_titles(&store.search(&query, &TaskFilter::default()).unwrap()),
+            ["Target"],
+            "query {query:?}"
+        );
+    }
+}
+
+#[test]
+fn search_ranks_id_matches_above_text_matches() {
+    let (mut store, project) = store_with_project();
+    let target = add(&mut store, &project, "Target", None);
+    let short = short_id(&target);
+    add(&mut store, &project, &format!("See {short}"), None);
+    // Matches both by ID and by title: listed once, as an ID match.
+    store
+        .update_task(
+            target,
+            TaskPatch {
+                title: Some(format!("Target {short}")),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+    assert_eq!(
+        hit_titles(&store.search(&short, &TaskFilter::default()).unwrap()),
+        [format!("Target {short}"), format!("See {short}")]
+    );
+}
+
+#[test]
+fn search_by_id_follows_filters_and_skips_deleted() {
+    let (mut store, project) = store_with_project();
+    let other = store
+        .resolve_project(&git_identity("forgejo/xleon/bar", "/src/bar"), MACHINE)
+        .unwrap();
+    let done = add(&mut store, &project, "Done", None);
+    store.complete_task(done).unwrap();
+    let elsewhere = add(&mut store, &other, "Elsewhere", None);
+    let deleted = add(&mut store, &project, "Deleted", None);
+    store.delete_task(deleted).unwrap();
+
+    let search = |id: uuid::Uuid, filter: TaskFilter| {
+        hit_titles(&store.search(&short_id(&id), &filter).unwrap())
+            .into_iter()
+            .map(String::from)
+            .collect::<Vec<_>>()
+    };
+    assert!(search(done, TaskFilter::default()).is_empty());
+    assert_eq!(
+        search(
+            done,
+            TaskFilter {
+                status: StatusFilter::All,
+                ..Default::default()
+            }
+        ),
+        ["Done"]
+    );
+    assert_eq!(search(elsewhere, TaskFilter::default()), ["Elsewhere"]);
+    assert!(
+        search(
+            elsewhere,
+            TaskFilter {
+                project_id: Some(project.id),
+                ..Default::default()
+            }
+        )
+        .is_empty()
+    );
+    assert!(
+        search(
+            deleted,
+            TaskFilter {
+                status: StatusFilter::All,
+                ..Default::default()
+            }
+        )
+        .is_empty()
+    );
+}
+
+#[test]
+fn search_by_id_respects_the_limit() {
+    let (mut store, project) = store_with_project();
+    let target = add(&mut store, &project, "Target", None);
+    let short = short_id(&target);
+    add(&mut store, &project, &format!("See {short}"), None);
+
+    let filter = TaskFilter {
+        limit: Some(1),
+        ..Default::default()
+    };
+    assert_eq!(
+        hit_titles(&store.search(&short, &filter).unwrap()),
+        ["Target"]
+    );
+}
+
+#[test]
+fn search_does_not_match_ids_with_short_or_non_hex_queries() {
+    let (mut store, project) = store_with_project();
+    let id = add(&mut store, &project, "Target", None);
+    add(&mut store, &project, "zzzz notes", None);
+    let short = short_id(&id);
+
+    assert!(
+        store
+            .search(&short[..MIN_ID_FRAGMENT_LEN - 1], &TaskFilter::default())
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        hit_titles(&store.search("zzzz", &TaskFilter::default()).unwrap()),
+        ["zzzz notes"]
+    );
+}
+
+#[test]
 fn search_follows_status_filter() {
     let (mut store, project) = store_with_project();
     add(&mut store, &project, "Open docker task", None);
