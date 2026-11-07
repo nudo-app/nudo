@@ -813,16 +813,6 @@ fn unmarked_row_text<'a>(
                 Style::new().fg(ACCENT)
             };
 
-            // Right side: the project, in mixed views, unless the parent just above shows it.
-            let mut right = Vec::new();
-            if app.is_global() && *depth == 0 {
-                right.push(Span::styled(
-                    format!(" {}", app.project_name(task.project_id)),
-                    dim,
-                ));
-            }
-            let right_width = right.iter().map(|s| s.content.width()).sum();
-
             // Before the title: the due date as a pill and a gap.
             let section_date = match section {
                 Some(SectionKey::Today) => Some(app.today),
@@ -840,22 +830,28 @@ fn unmarked_row_text<'a>(
             }
 
             let left_width = indent.width() + 2;
+
+            // Below the title: the project as a pill, in mixed views, unless the parent
+            // just above shows it. Its name is cut to the room left; with none, no pill.
+            let mut project = None;
+            if app.is_global() && *depth == 0 {
+                let room = width.saturating_sub(left_width + 1);
+                if room > pill::width("…") {
+                    let name = truncate(&app.project_name(task.project_id), room - 2);
+                    let (bg, fg) = app.theme.quiet_pill(true);
+                    project = Some(pill::pill(&name, bg, fg, app.icons));
+                }
+            }
+
             let title = markdown::inline(&task.title, &app.theme);
-            let mut layout = task_row_layout(
-                title,
-                left_width,
-                lead_width,
-                notes.width(),
-                right_width,
-                width,
-            );
+            let mut layout = task_row_layout(title, left_width, lead_width, notes.width(), width);
             let plain = selected || task.is_completed();
             layout.title = layout
                 .title
                 .into_iter()
                 .map(|row| title_spans(row, title_style, plain))
                 .collect();
-            task_row_text(layout, indent, check, lead, notes, notes_style, right)
+            task_row_text(layout, indent, check, lead, notes, notes_style, project)
         }
     }
 }
@@ -863,64 +859,36 @@ fn unmarked_row_text<'a>(
 /// Where the parts of a task row go, in columns.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct TaskRowLayout {
-    /// Title lines; the first sits after the check, the rest under it.
+    /// Title lines; the first sits after the check and the lead, the rest under the lead.
     pub title: Vec<Vec<Span<'static>>>,
-    /// Whether the project goes on its own line below the title.
-    pub below: bool,
-    /// Spaces between the first line (and its notes marker) and the right side; 0 when
-    /// below.
-    pub pad: usize,
     /// Whether the notes marker follows the first title line (else the last).
     pub notes_on_first: bool,
 }
 
 /// Lays out a task row `width` columns wide: `left_width` for the indent and check,
 /// `lead_width` for what comes before the title on its first line (the due date pill
-/// and its gap; 0 when there is none), `notes_width` for the notes marker and
-/// `right_width` for the project (0 when there is none). The project goes beside the
-/// title when it fits on one line; otherwise the title wraps across the whole row and
-/// the project goes on a line below it. Only the first line has the lead: continuation
-/// lines start right after the check, under it.
+/// and its gap; 0 when there is none) and `notes_width` for the notes marker, with one
+/// free column at the end. Only the first line has the lead: continuation lines start
+/// right after the check, under it.
 pub(super) fn task_row_layout(
     title: Vec<Span<'static>>,
     left_width: usize,
     lead_width: usize,
     notes_width: usize,
-    right_width: usize,
     width: usize,
 ) -> TaskRowLayout {
-    // The right side keeps one free column after it.
-    let beside = width.saturating_sub(left_width + right_width + 1 + notes_width);
-    let title_width: usize = title.iter().map(|s| s.width()).sum();
-    let below = right_width > 0 && title_width > beside.saturating_sub(lead_width);
-    let space = if below {
-        width.saturating_sub(left_width + notes_width)
-    } else {
-        beside
-    };
-    let space = space.max(1);
+    let space = width.saturating_sub(left_width + 1 + notes_width).max(1);
     let title = wrap_spans_hanging(title, space.saturating_sub(lead_width), space);
-    let first = title
-        .first()
-        .map_or(0, |row| row.iter().map(|s| s.width()).sum());
     let notes_on_first = title.len() <= 1;
-    let rest = space.saturating_sub(lead_width + first);
-    let pad = match (below, notes_on_first) {
-        (true, _) => 0,
-        (false, true) => rest,
-        (false, false) => rest + notes_width,
-    };
     TaskRowLayout {
         title,
-        below,
-        pad,
         notes_on_first,
     }
 }
 
 /// Builds a task row from its layout: the first line after the indent and check,
 /// continuation lines under the lead (the due date pill, possibly none) and the title,
-/// and the project beside the first line or on a line of its own.
+/// and the project pill, if any, on a line of its own below them.
 fn task_row_text(
     layout: TaskRowLayout,
     indent: String,
@@ -928,7 +896,7 @@ fn task_row_text(
     lead: Vec<Span<'static>>,
     notes: &'static str,
     notes_style: Style,
-    right: Vec<Span<'static>>,
+    project: Option<Vec<Span<'static>>>,
 ) -> Text<'static> {
     let left_width = indent.width() + 2;
     let mut title = layout.title.into_iter();
@@ -940,11 +908,6 @@ fn task_row_text(
     spans.extend(lead);
     spans.extend(first);
     spans.push(Span::styled(first_notes, notes_style));
-    if !layout.below {
-        spans.push(Span::raw(" ".repeat(layout.pad)));
-        spans.extend(right.iter().cloned());
-        spans.push(Span::raw(" "));
-    }
     let mut lines = vec![Line::from(spans)];
     let last = rest.len();
     for (i, text) in rest.into_iter().enumerate() {
@@ -955,13 +918,9 @@ fn task_row_text(
         }
         lines.push(Line::from(spans));
     }
-    if layout.below {
+    if let Some(project) = project {
         let mut spans = vec![Span::raw(" ".repeat(left_width))];
-        spans.extend(
-            right
-                .into_iter()
-                .map(|span| Span::styled(span.content.trim_start().to_string(), span.style)),
-        );
+        spans.extend(project);
         lines.push(Line::from(spans));
     }
     Text::from(lines)

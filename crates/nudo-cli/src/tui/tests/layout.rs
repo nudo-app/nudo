@@ -229,7 +229,7 @@ fn a_shorter_window_keeps_the_view_in_sight_and_a_taller_one_shows_all() {
 fn narrow_layout_is_just_the_list() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('1')));
-    let screen = render(&f.app, 40, 12);
+    let screen = render(&f.app, 40, 16);
     let body: Vec<&str> = screen.lines().skip(1).collect();
     assert!(!body.iter().any(|l| l.contains("Upcoming")), "{screen}");
     assert!(screen.starts_with(" Today  "), "{screen}");
@@ -301,7 +301,6 @@ fn row_layout(
     title: &str,
     left_width: usize,
     notes_width: usize,
-    right_width: usize,
     width: usize,
 ) -> ui::TaskRowLayout {
     ui::task_row_layout(
@@ -309,7 +308,6 @@ fn row_layout(
         left_width,
         0,
         notes_width,
-        right_width,
         width,
     )
 }
@@ -324,74 +322,49 @@ fn rows(layout: &ui::TaskRowLayout) -> Vec<String> {
 }
 
 #[test]
-fn a_short_title_keeps_the_right_side_beside_it() {
-    let layout = row_layout("milk", 5, 0, 8, 30);
+fn a_short_title_fits_on_one_line() {
+    let layout = row_layout("milk", 5, 0, 30);
     assert_eq!(
         layout,
         ui::TaskRowLayout {
             title: vec![vec![Span::raw("milk")]],
-            below: false,
-            // 30 columns minus the left, the title, the right side and its free column.
-            pad: 12,
             notes_on_first: true,
         }
     );
 }
 
 #[test]
-fn a_title_too_long_to_sit_beside_the_right_side_wraps_over_the_row() {
-    let layout = row_layout("buy biscuits and doughnuts", 5, 0, 8, 30);
-    assert!(layout.below);
-    assert_eq!(rows(&layout), ["buy biscuits and", "doughnuts"]);
-    assert_eq!(layout.pad, 0);
-}
-
-#[test]
-fn without_a_right_side_a_long_title_wraps_beside() {
-    let layout = row_layout("buy biscuits and doughnuts", 5, 0, 0, 20);
-    assert!(!layout.below);
+fn a_long_title_wraps_over_the_row() {
+    let layout = row_layout("buy biscuits and doughnuts", 5, 0, 20);
     assert_eq!(rows(&layout), ["buy biscuits", "and doughnuts"]);
 }
 
 #[test]
 fn the_notes_marker_follows_the_last_title_line() {
-    let one = row_layout("milk", 5, 2, 8, 30);
-    assert!(one.notes_on_first);
-    assert_eq!(one.pad, 10);
+    assert!(row_layout("milk", 5, 2, 30).notes_on_first);
 
-    let wrapped = row_layout("buy biscuits and doughnuts", 5, 2, 0, 20);
+    let wrapped = row_layout("buy biscuits and doughnuts", 5, 2, 20);
     assert!(!wrapped.notes_on_first);
-    // The marker's columns go to the padding of the first line instead.
     assert_eq!(rows(&wrapped), ["buy biscuits", "and", "doughnuts"]);
-    assert_eq!(wrapped.pad, 2);
 }
 
 #[test]
 fn a_row_narrower_than_its_parts_still_lays_out() {
-    let layout = row_layout("milk", 5, 2, 8, 6);
-    assert!(layout.below);
+    let layout = row_layout("milk", 5, 2, 6);
     assert_eq!(rows(&layout), ["m", "i", "l", "k"]);
 }
 
 #[test]
 fn the_lead_narrows_only_the_first_title_line() {
-    let lay = |title: &str, right_width| {
-        ui::task_row_layout(vec![Span::raw(title.to_string())], 5, 9, 0, right_width, 30)
-    };
-    let wrapped = lay("buy biscuits and doughnuts", 0);
+    let layout = ui::task_row_layout(
+        vec![Span::raw("buy biscuits and doughnuts".to_string())],
+        5,
+        9,
+        0,
+        30,
+    );
     // 30 columns minus the left and the free column: 24, 15 of them on the first line.
-    assert_eq!(rows(&wrapped), ["buy biscuits", "and doughnuts"]);
-    assert_eq!(wrapped.pad, 3);
-
-    let short = lay("milk", 8);
-    assert!(!short.below);
-    assert_eq!(short.pad, 16 - 9 - 4);
-
-    // Too long to sit beside the lead and the project: the project goes below.
-    let below = lay("buy biscuits", 8);
-    assert!(below.below);
-    assert_eq!(rows(&below), ["buy biscuits"]);
-    assert_eq!(below.pad, 0);
+    assert_eq!(rows(&layout), ["buy biscuits", "and doughnuts"]);
 }
 
 #[test]
@@ -619,12 +592,13 @@ fn due_dates_are_left_out_when_the_section_says_them() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('2')));
     let screen = render(&f.app, 40, 20);
-    // Each day is a section: no date on the tasks.
-    let tomorrow = screen
-        .lines()
-        .find(|l| l.contains("tomorrow thing"))
-        .unwrap();
-    assert!(tomorrow.ends_with("other"), "{screen}");
+    // Each day is a section: no date on the tasks, and the project goes below.
+    let mut lines = screen.lines().skip_while(|l| !l.contains("tomorrow thing"));
+    assert!(
+        lines.next().unwrap().ends_with("○ tomorrow thing"),
+        "{screen}"
+    );
+    assert_eq!(lines.next().unwrap(), "▌     other", "{screen}");
 }
 
 #[test]
@@ -757,14 +731,125 @@ fn row_of(app: &App, title: &str) -> String {
         .to_string()
 }
 
+/// The rendered line right after the row with this title, `width` columns wide.
+fn line_below(app: &App, title: &str, width: u16) -> String {
+    let screen = render(app, width, 30);
+    let mut lines = screen.lines().skip_while(|line| !line.contains(title));
+    lines.next().unwrap_or_else(|| panic!("no row for {title}"));
+    lines.next().unwrap_or_default().to_string()
+}
+
+/// Background and foreground of the first cell of `text` on the line below `title`.
+fn style_below(app: &App, title: &str, text: &str) -> Style {
+    let mut terminal = Terminal::new(TestBackend::new(50, 30)).unwrap();
+    terminal.draw(|f| ui::draw(f, app)).unwrap();
+    let buffer = terminal.backend().buffer();
+    let line = |y: u16| -> String { (0..50).map(|x| buffer[(x, y)].symbol()).collect() };
+    let y = (0..29).find(|&y| line(y).contains(title)).unwrap() + 1;
+    let below = line(y);
+    let x = below[..below.find(text).unwrap()].chars().count();
+    buffer[(x as u16, y)].style()
+}
+
+#[test]
+fn a_global_view_shows_the_project_as_a_pill_below_the_title() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('3')));
+    assert_eq!(f.app.view, View::All);
+
+    assert!(!row_of(&f.app, "due today").contains("nudo"));
+    assert_eq!(line_below(&f.app, "due today", 50).trim_end(), "      nudo");
+    let (bg, fg) = f.app.theme.quiet_pill(true);
+    let style = style_below(&f.app, "due today", "nudo");
+    assert_eq!((style.bg, style.fg), (Some(bg), Some(fg)));
+    // The pill box starts right after the check's column.
+    assert_eq!(style_below(&f.app, "due today", " nudo").bg, Some(bg));
+}
+
+#[test]
+fn the_project_pill_keeps_its_color_on_the_selected_row() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('3')));
+    select(&mut f.app, f.today);
+    assert!(line_below(&f.app, "due today", 50).starts_with("▌"));
+    let (bg, _) = f.app.theme.quiet_pill(true);
+    assert_eq!(style_below(&f.app, "due today", "nudo").bg, Some(bg));
+}
+
+#[test]
+fn with_icons_the_project_pill_has_round_caps() {
+    let mut f = fixture();
+    f.app.icons = true;
+    f.app.handle_key(key(KeyCode::Char('3')));
+    assert_eq!(
+        line_below(&f.app, "due today", 50).trim_end(),
+        "     \u{e0b6}nudo\u{e0b4}"
+    );
+}
+
+#[test]
+fn a_long_title_wraps_and_the_project_pill_goes_after_its_last_line() {
+    let mut f = fixture();
+    let mut tasks = f.app.tasks.clone();
+    tasks.push(task(
+        "a very long title that does not fit on one line",
+        f.nudo,
+        None,
+        None,
+    ));
+    set_tasks(&mut f.app, tasks);
+    f.app.handle_key(key(KeyCode::Char('3')));
+    let screen = render(&f.app, 30, 30);
+    let lines: Vec<&str> = screen.lines().collect();
+    let first = lines
+        .iter()
+        .position(|l| l.contains("a very long"))
+        .unwrap_or_else(|| panic!("{screen}"));
+    let pill = lines[first..]
+        .iter()
+        .position(|l| l.trim() == "nudo")
+        .unwrap_or_else(|| panic!("{screen}"));
+    assert!(pill > 1, "{screen}");
+    assert!(lines[first + pill - 1].contains("one line"), "{screen}");
+}
+
+#[test]
+fn a_project_view_shows_no_project_pill() {
+    let f = fixture();
+    assert!(!f.app.is_global());
+    let below = line_below(&f.app, "late one", 50);
+    assert!(!below.contains("nudo"), "{below}");
+}
+
+#[test]
+fn a_narrow_list_cuts_the_project_name_in_its_pill() {
+    let mut f = fixture();
+    let mut projects = f.app.projects.clone();
+    let nudo = projects
+        .iter_mut()
+        .find(|p| p.project.id == f.nudo)
+        .unwrap();
+    nudo.project.name = "a project with a really long name".into();
+    f.app.projects = projects;
+    f.app.handle_key(key(KeyCode::Char('3')));
+    let below = line_below(&f.app, "due today", 24);
+    assert!(below.contains('…'), "{below}");
+    assert!(below.contains(" a project"), "{below}");
+    assert!(
+        unicode_width::UnicodeWidthStr::width(below.as_str()) <= 24,
+        "{below}"
+    );
+}
+
 #[test]
 fn a_subtask_under_its_parent_does_not_repeat_the_project() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('3')));
     assert_eq!(f.app.view, View::All);
 
-    assert!(row_of(&f.app, "due today").contains("nudo"));
+    assert!(line_below(&f.app, "due today", 50).contains("nudo"));
     assert!(!row_of(&f.app, "a subtask").contains("nudo"));
+    assert!(!line_below(&f.app, "a subtask", 50).contains("nudo"));
 }
 
 #[test]
@@ -778,25 +863,24 @@ fn a_subtask_without_its_parent_in_the_view_shows_the_project() {
     set_tasks(&mut f.app, tasks);
     f.app.handle_key(key(KeyCode::Char('1')));
 
-    assert!(row_of(&f.app, "a subtask").contains("nudo"));
+    assert!(line_below(&f.app, "a subtask", 50).contains("nudo"));
 }
 
 #[test]
 fn markers_in_a_title_do_not_count_as_width() {
     let bold = Style::new().bold();
-    let marked = markdown::inline("**milk**", &Theme::default());
-    assert_eq!(marked, [Span::styled("milk", bold)]);
-    let styled = ui::task_row_layout(marked, 5, 0, 0, 8, 30);
-    let plain = row_layout("milk", 5, 0, 8, 30);
-    assert!(!styled.below);
-    assert_eq!(styled.pad, plain.pad);
+    let marked = markdown::inline("**milk** and more", &Theme::default());
+    let styled = ui::task_row_layout(marked, 5, 0, 0, 14);
+    let plain = row_layout("milk and more", 5, 0, 14);
+    assert_eq!(rows(&styled), rows(&plain));
+    assert_eq!(styled.title[0][0], Span::styled("milk", bold));
 }
 
 #[test]
 fn a_wrapped_marked_title_keeps_its_style_on_every_row() {
     let bold = Style::new().bold();
     let title = markdown::inline("buy **biscuits and doughnuts** now", &Theme::default());
-    let layout = ui::task_row_layout(title, 5, 0, 0, 0, 20);
+    let layout = ui::task_row_layout(title, 5, 0, 0, 20);
     assert_eq!(rows(&layout), ["buy biscuits", "and doughnuts", "now"]);
     assert!(layout.title[0].contains(&Span::styled("biscuits", bold)));
     assert!(layout.title[1].iter().all(|span| span.style == bold));

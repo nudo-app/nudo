@@ -88,6 +88,20 @@ fn clicking_a_task_selects_it_and_opens_it_beside_the_list() {
 }
 
 #[test]
+fn clicking_the_project_pill_below_a_task_selects_that_task() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('3')));
+    let s = screen(&f.app, NARROW);
+    let (_, row) = spot(&s, "due today");
+    assert!(
+        s.lines().nth(row as usize + 1).unwrap().contains("nudo"),
+        "{s}"
+    );
+    click(&mut f.app, (7, row + 1));
+    assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.today));
+}
+
+#[test]
 fn clicking_a_task_without_room_beside_moves_to_it() {
     let mut f = fixture();
     let s = screen(&f.app, NARROW);
