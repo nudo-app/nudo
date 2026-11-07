@@ -7,7 +7,9 @@ pub const GIT: &str = "\u{e725}";
 pub const TODAY: &str = "\u{f017}";
 /// Calendar (`nf-fa-calendar`).
 pub const UPCOMING: &str = "\u{f073}";
-/// List (`nf-fa-list`).
+/// Three bars (`nf-fa-bars`), the button that shows the sidebar.
+pub const MENU: &str = "\u{f0c9}";
+/// List (`nf-fa-list`); also the button back to the list.
 pub const ALL: &str = "\u{f03a}";
 /// Inbox tray (`nf-fa-inbox`).
 pub const INBOX: &str = "\u{f01c}";

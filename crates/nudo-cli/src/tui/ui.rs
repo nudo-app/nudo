@@ -1,5 +1,6 @@
 //! Drawing. Wide terminals get a sidebar of views; narrow ones (e.g. a side panel in
-//! herdr or tmux) only the list.
+//! herdr or tmux) one panel at a time: the list, or the sidebar or the open task over the
+//! whole width while it has the focus.
 
 use std::time::{Duration, Instant};
 
@@ -17,7 +18,7 @@ use ratatui::widgets::{
 use unicode_width::UnicodeWidthStr;
 
 use super::app::{
-    App, Done, Focus, HintContext, Hits, Input, Live, Mode, PanelHits, Picker, Purpose, Row,
+    App, Done, Focus, HintContext, Hits, Input, Live, Mode, Nav, PanelHits, Picker, Purpose, Row,
     SectionKey, Start, Status, Target, View,
 };
 use super::dates;
@@ -63,59 +64,26 @@ const LOGO_PAUSE: u32 = 3;
 pub fn draw(frame: &mut Frame, app: &App) {
     // Only what this frame draws can be clicked.
     *app.hits.borrow_mut() = Hits::default();
-    // The version never decides how many lines the header takes, so this one is good for
-    // the layout before knowing whether the version goes to the sidebar.
-    let header_rows = header_lines(app, frame.area().width, false).len();
+    let header_lines = header_lines(app, frame.area().width);
     let footer = footer(
         app,
         frame.area().width,
         footer_max_rows(frame.area().height),
     );
     let [header, body, footer_area] = Layout::vertical([
-        Constraint::Length(header_rows as u16),
+        Constraint::Length(header_lines.len() as u16),
         Constraint::Min(1),
         Constraint::Length(footer.lines.len() as u16),
     ])
     .areas(frame.area());
+    frame.render_widget(Paragraph::new(header_lines), header);
 
-    let sidebar = app.sidebar && body.width >= SIDEBAR_MIN_WIDTH;
-    let version_below_logo = sidebar && version_fits_below_logo(app, body.height);
-    frame.render_widget(
-        Paragraph::new(header_lines(app, frame.area().width, version_below_logo)),
-        header,
-    );
-    let main = if sidebar {
-        let [side, main] =
-            Layout::horizontal([Constraint::Length(SIDEBAR_WIDTH), Constraint::Min(1)]).areas(body);
-        draw_sidebar(frame, app, side, version_below_logo);
-        main
+    if body.width < SIDEBAR_MIN_WIDTH && app.focus == Focus::Sidebar {
+        // Without room for a column, the sidebar takes the whole width while it has the
+        // focus, as the detail does.
+        draw_sidebar(frame, app, body);
     } else {
-        body
-    };
-    let room_beside = main.width >= DETAIL_SIDE_MIN_WIDTH;
-    app.hits.borrow_mut().beside = room_beside;
-    let beside = app.detail_open() && room_beside;
-    // Frames tell panels apart, and a lone panel keeps their two columns.
-    let framed = sidebar || beside;
-    let main = if framed {
-        main
-    } else {
-        // A blank line between the header and the list, like the one above the views.
-        let [_, main] = Layout::vertical([Constraint::Length(1), Constraint::Min(1)]).areas(main);
-        main
-    };
-
-    if beside {
-        let [list, detail] =
-            Layout::horizontal([Constraint::Percentage(55), Constraint::Percentage(45)])
-                .areas(main);
-        draw_list(frame, app, list, framed);
-        draw_detail(frame, app, detail, framed);
-    } else if app.detail_open() && app.focus == Focus::Detail {
-        // Without room for both, the detail takes the whole width while it has the focus.
-        draw_detail(frame, app, main, framed);
-    } else {
-        draw_list(frame, app, main, framed);
+        draw_main(frame, app, body);
     }
 
     if let Some((column, row)) = footer.cursor {
@@ -128,6 +96,78 @@ pub fn draw(frame: &mut Frame, app: &App) {
         Mode::Pick(picker) => draw_picker(frame, app, picker, frame.area()),
         _ => {}
     }
+}
+
+/// The sidebar's column when it shows, and the list and the detail.
+fn draw_main(frame: &mut Frame, app: &App, body: Rect) {
+    let sidebar = app.sidebar && body.width >= SIDEBAR_MIN_WIDTH;
+    let main = if sidebar {
+        let [side, main] =
+            Layout::horizontal([Constraint::Length(SIDEBAR_WIDTH), Constraint::Min(1)]).areas(body);
+        draw_sidebar(frame, app, side);
+        main
+    } else {
+        body
+    };
+    let room_beside = main.width >= DETAIL_SIDE_MIN_WIDTH;
+    app.hits.borrow_mut().beside = room_beside;
+    let beside = app.detail_open() && room_beside;
+    // Without room for both, the detail takes the whole width while it has the focus.
+    let detail_alone = !beside && app.detail_open() && app.focus == Focus::Detail;
+    // Frames tell panels apart, and a lone panel keeps their two columns.
+    let framed = sidebar || beside;
+    // Without the sidebar, the top row has a button that shows it, or one back to the list
+    // over a lone detail.
+    let nav = (!sidebar).then_some(if detail_alone {
+        Nav::List
+    } else {
+        Nav::Sidebar
+    });
+    let main = if framed {
+        main
+    } else {
+        // A row between the header and the list, like the one above the views, which
+        // holds the button.
+        let [top, main] = Layout::vertical([Constraint::Length(1), Constraint::Min(1)]).areas(main);
+        if let Some(nav) = nav {
+            draw_nav(frame, app, top, nav);
+        }
+        main
+    };
+
+    if beside {
+        let [list, detail] =
+            Layout::horizontal([Constraint::Percentage(55), Constraint::Percentage(45)])
+                .areas(main);
+        // Framed, the list gives its first row to the button.
+        draw_list(frame, app, list, framed, nav.filter(|_| framed));
+        draw_detail(frame, app, detail, framed);
+    } else if detail_alone {
+        draw_detail(frame, app, main, framed);
+    } else {
+        draw_list(frame, app, main, framed, None);
+    }
+}
+
+/// The button for `nav` at the start of `row`, after the margin, and where to click it.
+fn draw_nav(frame: &mut Frame, app: &App, row: Rect, nav: Nav) {
+    let icon = match (nav, app.icons) {
+        (Nav::Sidebar, true) => icons::MENU,
+        (Nav::Sidebar, false) => "☰",
+        (Nav::List, true) => icons::ALL,
+        (Nav::List, false) => "←",
+    };
+    let area = Rect {
+        x: row.x + 1,
+        width: 2.min(row.width.saturating_sub(1)),
+        height: row.height.min(1),
+        ..row
+    };
+    frame.render_widget(
+        Paragraph::new(Line::styled(format!("{icon} "), Style::new().fg(ACCENT))),
+        area,
+    );
+    app.hits.borrow_mut().nav = Some((area, nav));
 }
 
 const SPINNER: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
@@ -147,37 +187,16 @@ fn semver(version: &str) -> &str {
     version.split('+').next().unwrap_or(version)
 }
 
-/// What can go left of the connection, from the most to the least complete: when the
-/// server's version differs, that warning outlasts our own version, and it stays here
-/// even when ours goes to the sidebar.
-fn version_spans(app: &App, version_below_logo: bool) -> Vec<Vec<Span<'static>>> {
-    let own = Span::styled(format!("v{} ", nudo_core::VERSION), DIM);
+/// What goes left of the connection: when the server's version differs, a warning that
+/// says so. Our own version is under the logo in the sidebar.
+fn version_spans(app: &App) -> Option<Span<'static>> {
     match &app.server_version {
-        Some(server) if semver(server) != semver(nudo_core::VERSION) => {
-            let warning = Span::styled(
-                format!("{} ", fl!("tui-server-version", version = server.as_str())),
-                Style::new().fg(Color::Yellow),
-            );
-            match version_below_logo {
-                true => vec![vec![warning]],
-                false => vec![
-                    vec![own, Span::styled("· ", DIM), warning.clone()],
-                    vec![warning],
-                ],
-            }
-        }
-        _ if version_below_logo => Vec::new(),
-        _ => vec![vec![own]],
+        Some(server) if semver(server) != semver(nudo_core::VERSION) => Some(Span::styled(
+            format!("{} ", fl!("tui-server-version", version = server.as_str())),
+            Style::new().fg(Color::Yellow),
+        )),
+        _ => None,
     }
-}
-
-/// Whether the sidebar, `height` rows tall with its frame, shows the version below the
-/// logo, which it does whenever the logo shows. With its separator it takes one row more
-/// than the logo's blank line, so the last view may need scrolling, and the scrollbar says
-/// so. Otherwise the version stays in the header.
-fn version_fits_below_logo(app: &App, height: u16) -> bool {
-    logo_fits((height as usize).saturating_sub(2), app.views().len())
-        && "  v".len() + nudo_core::VERSION.width() < SIDEBAR_WIDTH as usize - 2
 }
 
 /// Rows the sidebar needs for `views` views: a separator after the smart views, and
@@ -187,7 +206,8 @@ fn view_rows(views: usize) -> usize {
 }
 
 /// Whether a sidebar with `height` rows inside its frame has room for the logo and the
-/// row below it, on top of the views.
+/// row below it, on top of the views. The version goes below the logo with a separator,
+/// one row more than that, so the last view may need scrolling, and the scrollbar says so.
 fn logo_fits(height: usize, views: usize) -> bool {
     height >= LOGO.len() + 1 + view_rows(views)
 }
@@ -195,11 +215,12 @@ fn logo_fits(height: usize, views: usize) -> bool {
 /// Columns below which a project's path says too little to be worth showing.
 const MIN_PATH_WIDTH: usize = 8;
 
-/// The view on the left, and the versions and the connection on the right. The versions
-/// take whatever room is left, so they never decide the layout; when the view and the
-/// connection do not fit on one line, the connection goes above the view. A project's path
-/// comes last: it follows the name, cut to what the rest leaves, always with a gap.
-fn header_lines(app: &App, width: u16, version_below_logo: bool) -> Vec<Line<'static>> {
+/// The view on the left, and the connection on the right, after a warning when the
+/// server's version differs. The warning takes whatever room is left, so it never decides
+/// the layout; when the view, with its project's whole path, and the connection do not
+/// fit on one line, the connection goes above the view. The path follows the name, cut to
+/// what the rest of its line leaves, always with a gap.
+fn header_lines(app: &App, width: u16) -> Vec<Line<'static>> {
     let mut left = vec![Span::styled(
         format!(" {}", app.view_title(app.view)),
         Style::new().bold(),
@@ -250,21 +271,25 @@ fn header_lines(app: &App, width: u16, version_below_logo: bool) -> Vec<Line<'st
             .spans
             .insert(0, Span::styled(format!("{} ", SPINNER[frame]), DIM));
     }
-    let one_line = left.width() + 1 + right.width() <= width as usize;
-    let taken = right.width() + if one_line { left.width() + 1 } else { 1 };
-    let version = version_spans(app, version_below_logo)
-        .into_iter()
-        .map(Line::from)
-        .find(|version| taken + version.width() <= width as usize);
-    if let Some(version) = version {
-        let mut spans = version.spans;
-        spans.extend(right.spans);
-        right = Line::from(spans);
+    let path = app.view_path(app.view);
+    // A path takes its own " ()", then a gap before the right side and the last column.
+    let path_cells = |path: &str| path.width() + " ()".len() + 2;
+    let width = width as usize;
+    let one_line = left.width() + 1 + right.width() <= width
+        && path.is_none_or(|path| left.width() + path_cells(path) + right.width() <= width);
+    // The warning leaves the whole path on the line it shares with it.
+    let taken = right.width()
+        + match (one_line, path) {
+            (true, Some(path)) => left.width() + path_cells(path),
+            (true, None) => left.width() + 1,
+            (false, _) => 1,
+        };
+    if let Some(warning) = version_spans(app).filter(|w| taken + w.width() <= width) {
+        right.spans.insert(0, warning);
     }
-    if let Some(path) = app.view_path(app.view) {
+    if let Some(path) = path {
         let used = left.width() + if one_line { right.width() } else { 0 };
-        // Its own " ()", then a gap before the right side and the last column.
-        let room = (width as usize).saturating_sub(used + " ()".len() + 2);
+        let room = width.saturating_sub(used + path_cells(""));
         if room >= MIN_PATH_WIDTH {
             let path = truncate(path, room);
             left.spans
@@ -272,7 +297,7 @@ fn header_lines(app: &App, width: u16, version_below_logo: bool) -> Vec<Line<'st
         }
     }
     if one_line {
-        let pad = width as usize - left.width() - right.width();
+        let pad = width - left.width() - right.width();
         let mut spans = left.spans;
         spans.push(Span::raw(" ".repeat(pad)));
         spans.extend(right.spans);
@@ -364,24 +389,19 @@ fn draw_scrollbar(
 /// Columns a project name keeps in the sidebar before the open count gives way.
 const MIN_NAME: usize = 3;
 
-fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect, version_below_logo: bool) {
+fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect) {
     let focused = app.focus == Focus::Sidebar;
     let inner = panel(frame, area, focused);
     let width = inner.width as usize;
     let views = app.views();
-    // The logo when the views still fit, followed by the version and a separator, or by a
-    // blank line.
+    // The logo when the views still fit, followed by the version and a separator.
     let mut lines = Vec::new();
     // The view of each line, for the mouse.
     let mut line_views = Vec::new();
     if logo_fits(inner.height as usize, views.len()) {
         lines.extend(logo_lines(app));
-        if version_below_logo {
-            lines.push(Line::styled(format!("  v{}", nudo_core::VERSION), DIM));
-            lines.push(Line::styled("─".repeat(width.saturating_sub(1)), DIM));
-        } else {
-            lines.push(Line::raw(""));
-        }
+        lines.push(Line::styled(format!("  v{}", nudo_core::VERSION), DIM));
+        lines.push(Line::styled("─".repeat(width.saturating_sub(1)), DIM));
     }
     let mut current_line = None;
     let view_count = views.len();
@@ -568,13 +588,19 @@ fn logo_lines(app: &App) -> Vec<Line<'static>> {
         .collect()
 }
 
-fn draw_list(frame: &mut Frame, app: &App, outer: Rect, framed: bool) {
+/// The list, in `outer`. With `nav`, its first row inside the frame is for that button.
+fn draw_list(frame: &mut Frame, app: &App, outer: Rect, framed: bool, nav: Option<Nav>) {
     let focused = app.focus == Focus::List;
-    let area = if framed {
+    let mut area = if framed {
         panel(frame, outer, focused)
     } else {
         outer
     };
+    if let Some(nav) = nav {
+        let [top, rest] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+        draw_nav(frame, app, top, nav);
+        area = rest;
+    }
     let rows = app.rows();
     app.hits.borrow_mut().list = Some(PanelHits {
         area: outer,
@@ -1302,7 +1328,7 @@ fn footer(app: &App, width: u16, max_rows: usize) -> Footer {
             None if app.slow_write => {
                 status_lines(&fl!("tui-saving"), text_width, max_rows, Color::Yellow)
             }
-            None => vec![hints(width, &app.hint_context())],
+            None => hints(width, max_rows, &app.hint_context()),
         }),
     }
 }
@@ -1551,35 +1577,75 @@ pub fn footer_hints(context: &HintContext) -> Vec<(&'static str, String)> {
         .collect()
 }
 
-/// Key hints that fit the footer, with `? help` always on the right: the help lists
-/// every key, so it is the one hint that must not be dropped.
-fn hints(width: u16, context: &HintContext) -> Line<'static> {
+/// Rows the key hints may take, however many more the footer has.
+const HINT_ROWS: usize = 2;
+
+/// Key hints that fit the footer, in order on up to two rows, with `? help` always on the
+/// right of the last one: the help lists every key, so it is the one hint that must not be
+/// dropped. A space goes before each hint, and one more after the help.
+fn hints(width: u16, max_rows: usize, context: &HintContext) -> Vec<Line<'static>> {
+    let width = width as usize;
+    let cells = |key: &str, what: &str| key.width() + what.width() + 2;
+    let used = |row: &[(&str, String)]| row.iter().map(|(k, w)| cells(k, w)).sum::<usize>();
+    let (help_key, help_what) = Action::Help.hint().expect("help has a footer hint");
+    let help_width = cells(help_key, &help_what) + 1;
+    let max_rows = max_rows.clamp(1, HINT_ROWS);
+    // Only the last row there can be keeps room for the help; the others end in a blank
+    // column, as the help's does.
+    let room = |row: usize| match row + 1 == max_rows {
+        true => width.saturating_sub(help_width),
+        false => width.saturating_sub(1),
+    };
+
+    let mut rows: Vec<Vec<(&'static str, String)>> = vec![Vec::new()];
+    for (key, what) in footer_hints(context) {
+        let len = cells(key, &what);
+        let last = rows.len() - 1;
+        if used(&rows[last]) + len > room(last) {
+            if rows.len() == max_rows || len > room(rows.len()) {
+                break;
+            }
+            rows.push(Vec::new());
+        }
+        rows.last_mut().expect("a row").push((key, what));
+    }
+    // A row too full for the help leaves it one of its own, with its last hint if that
+    // fits beside it.
+    let last = rows.len() - 1;
+    if help_width <= width && rows.len() < max_rows && used(&rows[last]) + help_width > width {
+        let mut next = Vec::new();
+        if let Some((key, what)) = rows[last].pop() {
+            match cells(key, &what) + help_width <= width {
+                true => next.push((key, what)),
+                false => rows[last].push((key, what)),
+            }
+        }
+        rows.push(next);
+    }
+
     let hint = |key: &'static str, what: &str| {
         [
             Span::styled(format!(" {key}"), Style::new().fg(ACCENT)),
-            Span::styled(format!(" {what} "), DIM),
+            Span::styled(format!(" {what}"), DIM),
         ]
     };
-    let (key, what) = Action::Help.hint().expect("help has a footer hint");
-    let help = hint(key, &what);
-    let help_width: usize = help.iter().map(|s| s.content.width()).sum();
-    let room = (width as usize).saturating_sub(help_width);
-
-    let mut spans = Vec::new();
-    let mut used = 0;
-    for (key, what) in footer_hints(context) {
-        let len = key.width() + what.width() + 3;
-        if used + len > room {
-            break;
-        }
-        used += len;
-        spans.extend(hint(key, &what));
-    }
-    if help_width <= width as usize {
-        spans.push(Span::raw(" ".repeat(room - used)));
-        spans.extend(help);
-    }
-    Line::from(spans)
+    let count = rows.len();
+    rows.into_iter()
+        .enumerate()
+        .map(|(i, row)| {
+            let taken = used(&row);
+            let mut spans: Vec<Span<'static>> = row
+                .into_iter()
+                .flat_map(|(key, what)| hint(key, &what))
+                .collect();
+            if i + 1 == count && help_width <= width {
+                spans.push(Span::raw(" ".repeat(width - help_width - taken)));
+                spans.extend(hint(help_key, &help_what));
+                spans.push(Span::raw(" "));
+            }
+            Line::from(spans)
+        })
+        .collect()
 }
 
 /// A centered popup for `rows` rows of text and its borders, as tall as the screen allows.

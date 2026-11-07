@@ -69,17 +69,56 @@ fn left_shows_a_hidden_sidebar_and_hiding_it_gives_the_focus_back() {
 }
 
 #[test]
-fn left_does_nothing_when_the_sidebar_does_not_fit() {
-    let mut f = fixture();
-    f.app.sidebar = false;
-    f.app.sidebar_fits = false;
-    press(&mut f, KeyCode::Left);
-    assert_eq!(f.app.focus, Focus::List);
-    assert!(!f.app.sidebar);
+fn left_focuses_the_sidebar_when_it_does_not_fit_and_right_or_esc_go_back() {
+    for back in [KeyCode::Right, KeyCode::Esc] {
+        let mut f = fixture();
+        f.app.sidebar = false;
+        f.app.sidebar_fits = false;
+        press(&mut f, KeyCode::Left);
+        assert_eq!(f.app.focus, Focus::Sidebar);
+        assert!(!f.app.sidebar, "the saved choice stays");
+        // Its arrows still go through the views.
+        press(&mut f, KeyCode::Down);
+        assert_eq!(f.app.focus, Focus::Sidebar);
+        press(&mut f, back);
+        assert_eq!(f.app.focus, Focus::List);
+        assert!(!f.app.sidebar);
+    }
 }
 
 #[test]
-fn a_window_too_narrow_for_the_sidebar_takes_the_focus_out_of_it() {
+fn b_shows_and_hides_the_sidebar_that_does_not_fit_without_saving_it() {
+    let mut f = fixture();
+    f.app.sidebar_fits = false;
+    for sidebar in [true, false] {
+        f.app.sidebar = sidebar;
+        press(&mut f, KeyCode::Char('b'));
+        assert_eq!(f.app.focus, Focus::Sidebar);
+        press(&mut f, KeyCode::Char('b'));
+        assert_eq!(f.app.focus, Focus::List);
+        assert_eq!(f.app.sidebar, sidebar);
+    }
+    // From the open task too.
+    select(&mut f.app, f.today);
+    press(&mut f, KeyCode::Right);
+    assert_eq!(f.app.focus, Focus::Detail);
+    press(&mut f, KeyCode::Char('b'));
+    assert_eq!(f.app.focus, Focus::Sidebar);
+}
+
+#[test]
+fn a_narrow_window_keeps_the_focus_in_the_sidebar() {
+    let mut f = fixture();
+    f.app.sidebar_fits = false;
+    press(&mut f, KeyCode::Left);
+    let today = f.app.today;
+    // The sidebar that takes the whole width is on screen.
+    f.app.tick(Instant::now(), today, true);
+    assert_eq!(f.app.focus, Focus::Sidebar);
+}
+
+#[test]
+fn a_sidebar_gone_from_the_screen_takes_the_focus_out_of_it() {
     let mut f = fixture();
     press(&mut f, KeyCode::Left);
     let today = f.app.today;

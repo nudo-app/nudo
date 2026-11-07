@@ -83,8 +83,9 @@ fn the_logo_shows_as_soon_as_it_fits_with_the_views() {
     let views = f.app.views();
     // The views, a separator after the smart views and another after the inbox.
     let view_lines = views.len() + 2;
-    // Logo rows, one separator and the views, plus the panel borders, header and footer.
-    let fits = (2 + 1 + view_lines + 2 + 2) as u16;
+    // Logo rows, one separator and the views, plus the panel borders, the header and the
+    // footer's two rows at this width.
+    let fits = (2 + 1 + view_lines + 2 + 1 + 2) as u16;
     let screen = render(&f.app, 100, fits);
     assert!(screen.contains("└╯"), "{screen}");
     let lines: Vec<&str> = screen.lines().collect();
@@ -257,7 +258,7 @@ fn sections_are_separated_by_a_blank_line() {
     let lines: Vec<&str> = screen.lines().collect();
     let today = lines.iter().position(|l| l.contains("▾ Today")).unwrap();
     assert_eq!(lines[today - 1], "", "{screen}");
-    assert_eq!(lines[1], "", "a blank line below the header: {screen}");
+    assert_eq!(lines[1], " ☰", "only the button below the header: {screen}");
     assert!(
         lines[2].contains("▾ Overdue"),
         "no gap above the first: {screen}"
@@ -268,7 +269,8 @@ fn sections_are_separated_by_a_blank_line() {
 fn the_end_of_the_list_leaves_a_blank_line() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::End));
-    let screen = render_text(&f.app, 40, 6);
+    // The footer takes two rows.
+    let screen = render_text(&f.app, 40, 7);
     let lines: Vec<&str> = screen.lines().collect();
     assert!(lines[3].contains("someday"), "{screen}");
     assert_eq!(lines[4], "", "{screen}");
@@ -497,7 +499,7 @@ fn a_narrow_header_puts_the_connection_above_the_view() {
     let lines: Vec<&str> = screen.lines().collect();
     assert_eq!(lines[0], " ○ connecting  host:7878", "{screen}");
     assert_eq!(lines[1], " nudo [git]", "{screen}");
-    assert_eq!(lines[2], "", "{screen}");
+    assert_eq!(lines[2], " ☰", "{screen}");
     assert!(lines[3].contains("▾ Overdue"), "{screen}");
 }
 
@@ -571,15 +573,18 @@ fn the_header_spells_out_the_connection_only_when_not_live() {
 }
 
 #[test]
-fn the_header_shows_the_version_left_of_the_connection() {
+fn the_header_never_shows_the_version() {
     let mut f = fixture();
     f.app.live = Live::Connected;
-    let screen = render(&f.app, 80, 6);
-    let header = screen.lines().next().unwrap();
-    assert!(
-        header.ends_with(&format!("v{} ● host:7878", nudo_core::VERSION)),
-        "{screen}"
-    );
+    for sidebar in [true, false] {
+        f.app.sidebar = sidebar;
+        for (width, height) in [(30, 6), (80, 6), (140, 6), (140, 40)] {
+            let screen = render(&f.app, width, height);
+            let header = screen.lines().next().unwrap();
+            assert!(header.ends_with(" ● host:7878"), "{screen}");
+            assert!(!header.contains(nudo_core::VERSION), "{screen}");
+        }
+    }
 }
 
 #[test]
@@ -596,7 +601,7 @@ fn a_narrow_header_drops_the_version_before_moving_the_connection() {
 }
 
 #[test]
-fn a_narrow_header_keeps_the_server_version_over_its_own() {
+fn a_narrow_header_keeps_the_server_version() {
     let mut f = fixture();
     f.app.live = Live::Connected;
     f.app.server_version = Some("999.0.0+0000000".into());
@@ -610,16 +615,14 @@ fn a_narrow_header_keeps_the_server_version_over_its_own() {
 }
 
 #[test]
-fn a_long_view_puts_the_version_with_the_connection() {
+fn a_long_view_puts_the_server_version_with_the_connection() {
     let mut f = fixture();
     f.app.live = Live::Connected;
+    f.app.server_version = Some("999.0.0+0000000".into());
     f.app.filter = "x".repeat(60);
     let screen = render(&f.app, 60, 6);
     let header = screen.lines().next().unwrap();
-    assert!(
-        header.ends_with(&format!("v{} ● host:7878", nudo_core::VERSION)),
-        "{screen}"
-    );
+    assert_eq!(header, " srv v999.0.0+0000000 ● host:7878", "{screen}");
 }
 
 #[test]
@@ -634,7 +637,8 @@ fn the_header_shows_the_server_version_only_when_the_semver_differs() {
     assert!(!render(&f.app, 100, 6).contains("srv"));
     f.app.server_version = Some("999.0.0+0000000".into());
     let screen = render(&f.app, 100, 6);
-    assert!(screen.contains("· srv v999.0.0+0000000 "), "{screen}");
+    assert!(screen.contains(" srv v999.0.0+0000000 ○ "), "{screen}");
+    assert!(!screen.contains('·'), "{screen}");
 }
 
 #[test]
@@ -816,17 +820,42 @@ fn the_header_shows_the_path_of_a_project_next_to_its_name() {
 }
 
 #[test]
-fn a_long_path_is_cut_before_it_reaches_the_version() {
-    let f = at_path(&format!("/srv/{}/nudo", "long/".repeat(30)));
-    let version = format!("v{} ● host:7878", nudo_core::VERSION);
+fn a_path_that_does_not_fit_whole_moves_the_connection_above() {
+    let path = format!("/srv/{}/nudo", "long/".repeat(30));
+    let f = at_path(&path);
     let width = 60;
     let screen = render(&f.app, width, 6);
+    let lines: Vec<&str> = screen.lines().collect();
+    assert_eq!(lines[0], " ● host:7878", "{screen}");
+    assert!(lines[1].starts_with(" nudo [git] (/srv/long/"), "{screen}");
+    assert!(lines[1].ends_with("…)"), "cut: {screen:?}");
+    // A gap and the last column stay free.
+    assert_eq!(
+        lines[1].chars().count(),
+        usize::from(width) - 2,
+        "{screen:?}"
+    );
+
+    // Just wide enough for all of it, it shares the line with the connection.
+    let width = " nudo [git] ()".len() + path.len() + 2 + "● host:7878 ".chars().count();
+    let screen = render(&f.app, width as u16, 6);
     let header = screen.lines().next().unwrap();
-    assert!(header.starts_with(" nudo [git] (/srv/long/"), "{screen}");
-    assert!(header.ends_with(&version), "the version stays: {screen}");
-    let (path, _) = header.split_once(&version).unwrap();
-    assert!(path.ends_with("…)  "), "cut, with a gap: {screen:?}");
-    assert_eq!(header.chars().count(), usize::from(width) - 1, "{screen:?}");
+    assert!(header.contains(&format!("({path})")), "{screen}");
+    assert!(header.ends_with(" ● host:7878"), "{screen}");
+    let screen = render(&f.app, width as u16 - 1, 6);
+    assert_eq!(screen.lines().next(), Some(" ● host:7878"), "{screen}");
+}
+
+#[test]
+fn a_different_server_version_gives_way_to_the_whole_path() {
+    let path = "/srv/code/nudo";
+    let mut f = at_path(path);
+    f.app.server_version = Some("999.0.0+0000000".into());
+    let width = " nudo [git] ()".len() + path.len() + 2 + "● host:7878 ".chars().count();
+    let screen = render(&f.app, width as u16, 6);
+    let header = screen.lines().next().unwrap();
+    assert!(header.contains(&format!("({path})")), "{screen}");
+    assert!(!header.contains("999"), "{screen}");
 }
 
 #[test]
@@ -864,11 +893,8 @@ fn a_project_with_several_paths_shows_always_the_same() {
 #[test]
 fn the_git_tag_stays_when_the_path_is_hidden_or_unknown() {
     let f = at_path(&format!("/srv/{}/nudo", "long/".repeat(30)));
-    let screen = render(&f.app, 40, 6);
-    assert!(
-        screen.lines().next().unwrap().starts_with(" nudo [git]"),
-        "{screen}"
-    );
+    let screen = render(&f.app, 20, 6);
+    assert_eq!(screen.lines().nth(1), Some(" nudo [git]"), "{screen}");
     assert!(!screen.contains("(/srv"), "{screen}");
 
     let mut f = fixture();
@@ -908,15 +934,16 @@ fn only_git_projects_have_the_tag() {
 /// Rows of a screen with room for the logo, the version and its separator in the sidebar.
 fn tall(f: &Fixture) -> u16 {
     let views = f.app.views().len();
-    // Logo, version, its separator, the views with their separators, plus borders, header
-    // and footer.
-    (2 + 1 + 1 + views + 2 + 2 + 2) as u16
+    // Logo, version, its separator, the views with their separators, plus borders, the
+    // header and the footer's two rows at 100 columns.
+    (2 + 1 + 1 + views + 2 + 2 + 1 + 2) as u16
 }
 
 #[test]
 fn going_back_to_the_first_view_shows_the_logo_above_it() {
     let mut f = at_path("/srv/code/nudo");
-    let height = tall(&f) - 1;
+    // One row short of everything: with the focus in the sidebar, the footer takes one row.
+    let height = tall(&f) - 2;
     let views = f.app.views().len();
     f.app.view = View::Today;
     f.app.focus = Focus::Sidebar;
@@ -925,7 +952,8 @@ fn going_back_to_the_first_view_shows_the_logo_above_it() {
         f.app.handle_key(key(KeyCode::Down));
         render(&f.app, 100, height);
     }
-    assert!(!render(&f.app, 100, height).contains("╭╮ ╷╷"));
+    let screen = render(&f.app, 100, height);
+    assert!(!screen.contains("╭╮ ╷╷"), "{screen}");
 
     for _ in 0..views {
         f.app.handle_key(key(KeyCode::Up));
@@ -978,32 +1006,28 @@ fn the_version_goes_below_the_logo_whenever_the_logo_shows() {
         "{screen}"
     );
 
-    // Without room for the logo, it stays in the header.
+    // Without room for the logo, it shows nowhere.
     let screen = render(&f.app, 100, height - 2);
     assert!(!screen.contains("╰╯"), "{screen}");
-    assert!(
-        screen.lines().next().unwrap().contains(&version),
-        "{screen}"
-    );
+    assert!(!screen.contains(&version), "{screen}");
 
-    // Without the sidebar, too.
+    // Without the sidebar, neither.
     f.app.sidebar = false;
     let screen = render(&f.app, 100, height);
-    assert!(
-        screen.lines().next().unwrap().contains(&version),
-        "{screen}"
-    );
+    assert!(!screen.contains(&version), "{screen}");
 }
 
 #[test]
-fn the_path_takes_the_room_the_version_leaves() {
-    let f = at_path(&format!("/srv/{}/nudo", "long/".repeat(30)));
-    let width = 60;
-    let height = tall(&f);
-    let short = render(&f.app, width, height - 2);
-    let long = render(&f.app, width, height);
-    let room = |screen: &str| screen.lines().next().unwrap().find('…').unwrap();
-    assert!(room(&long) > room(&short), "{long}\n{short}");
+fn the_version_goes_below_the_logo_of_the_whole_width_sidebar() {
+    let mut f = fixture();
+    f.app.sidebar_fits = false;
+    f.app.handle_key(key(KeyCode::Left));
+    let screen = render(&f.app, 40, 30);
+    assert!(screen.contains("╰╯"), "{screen}");
+    assert!(
+        screen.contains(&format!("┃  v{}", nudo_core::VERSION)),
+        "{screen}"
+    );
 }
 
 #[test]
@@ -1051,15 +1075,15 @@ fn with_tasks(count: usize) -> Fixture {
 #[test]
 fn the_list_has_a_scrollbar_on_its_frame_that_follows_the_selection() {
     let mut f = with_tasks(30);
-    let screen = render(&f.app, 100, 12);
-    let rows = thumb_rows(&f.app, 100, 12, 99);
+    let screen = render(&f.app, 100, 13);
+    let rows = thumb_rows(&f.app, 100, 13, 99);
     assert_eq!(rows.first(), Some(&2), "starts at the top: {screen}");
     assert!(rows.len() < 8, "{screen}");
 
     f.app.handle_key(key(KeyCode::End));
-    let screen = render(&f.app, 100, 12);
+    let screen = render(&f.app, 100, 13);
     assert_eq!(
-        thumb_rows(&f.app, 100, 12, 99).last(),
+        thumb_rows(&f.app, 100, 13, 99).last(),
         Some(&9),
         "ends at the bottom: {screen}"
     );
@@ -1070,12 +1094,12 @@ fn a_list_that_fits_has_no_scrollbar() {
     // Eight rows inside the frame: seven tasks and a header, with no room for the blank
     // line below them, which is not something to scroll to.
     let f = with_tasks(7);
-    let screen = render(&f.app, 100, 12);
+    let screen = render(&f.app, 100, 13);
     assert!(screen.contains("task 6"), "{screen}");
-    assert!(thumb_rows(&f.app, 100, 12, 99).is_empty(), "{screen}");
+    assert!(thumb_rows(&f.app, 100, 13, 99).is_empty(), "{screen}");
 
     let f = with_tasks(8);
-    assert!(!thumb_rows(&f.app, 100, 12, 99).is_empty());
+    assert!(!thumb_rows(&f.app, 100, 13, 99).is_empty());
 }
 
 #[test]
@@ -1091,8 +1115,8 @@ fn a_panel_without_a_frame_has_its_scrollbar_in_the_blank_column() {
 fn the_sidebar_has_a_scrollbar_only_when_the_views_do_not_fit() {
     let f = fixture();
     let views = f.app.views().len();
-    // The views, their separators, the frame, the header and the footer.
-    let fits = (views + 2 + 2 + 2) as u16;
+    // The views, their separators, the frame, the header and the footer's two rows.
+    let fits = (views + 2 + 2 + 1 + 2) as u16;
     let screen = render(&f.app, 100, fits);
     assert!(
         thumb_rows(&f.app, 100, fits, ui::SIDEBAR_WIDTH - 1).is_empty(),
@@ -1174,7 +1198,7 @@ fn the_scrollbar_stands_out_from_the_frame_of_the_focused_panel() {
     use crate::tui::theme::ACCENT;
 
     let f = with_tasks(30);
-    let mut terminal = Terminal::new(TestBackend::new(100, 12)).unwrap();
+    let mut terminal = Terminal::new(TestBackend::new(100, 13)).unwrap();
     terminal.draw(|frame| ui::draw(frame, &f.app)).unwrap();
     let buffer = terminal.backend().buffer();
     assert_eq!(buffer[(99, 1)].fg, ACCENT, "the frame");
@@ -1188,4 +1212,150 @@ fn the_scrollbar_stands_out_from_the_frame_of_the_focused_panel() {
         "│",
         "a thin one without the focus"
     );
+}
+
+#[test]
+fn left_or_b_show_the_sidebar_over_the_whole_width_of_a_narrow_window() {
+    for code in [KeyCode::Left, KeyCode::Char('b')] {
+        let mut f = fixture();
+        f.app.sidebar_fits = false;
+        f.app.handle_key(key(code));
+        let screen = render(&f.app, 40, 20);
+        let lines: Vec<&str> = screen.lines().collect();
+        assert!(screen.contains("Inbox"), "{screen}");
+        assert!(!screen.contains("late one"), "no tasks: {screen}");
+        // Its frame takes every column.
+        assert!(
+            lines[1].starts_with('╭') && lines[1].ends_with('╮'),
+            "{screen}"
+        );
+        assert_eq!(lines[1].chars().count(), 40, "{screen}");
+
+        // Right goes back to the list.
+        f.app.handle_key(key(KeyCode::Right));
+        let screen = render(&f.app, 40, 20);
+        assert!(screen.contains("late one"), "{screen}");
+        assert!(!screen.contains("Inbox"), "{screen}");
+    }
+}
+
+#[test]
+fn a_wide_window_keeps_the_sidebar_column() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Left));
+    let screen = render(&f.app, 100, 16);
+    let row = screen.lines().nth(1).unwrap();
+    assert_eq!(
+        row.find('╮').map(|at| row[..at].chars().count() + 1),
+        Some(28)
+    );
+    assert_eq!(ui::SIDEBAR_WIDTH, 28);
+    assert!(screen.contains("late one"), "{screen}");
+}
+
+#[test]
+fn the_burger_shows_only_while_the_sidebar_is_hidden() {
+    let mut f = fixture();
+    // Narrow, on the row above the first section.
+    let screen = render(&f.app, 40, 14);
+    let lines: Vec<&str> = screen.lines().collect();
+    assert_eq!(lines[1], " ☰", "{screen}");
+    assert!(lines[2].contains("▾ Overdue"), "{screen}");
+
+    // With the sidebar's column, none.
+    assert!(!render(&f.app, 100, 16).contains('☰'));
+
+    // Wide with the sidebar hidden, inside the list's frame.
+    f.app.handle_key(key(KeyCode::Char('b')));
+    let screen = render(&f.app, 100, 16);
+    let lines: Vec<&str> = screen.lines().collect();
+    assert_eq!(lines[1], " ☰", "{screen}");
+    assert!(lines[2].contains("▾ Overdue"), "{screen}");
+
+    // Beside the detail, the list gives its first row to it.
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    let screen = render(&f.app, 120, 20);
+    let lines: Vec<&str> = screen.lines().collect();
+    assert!(lines[1].starts_with('╭'), "framed: {screen}");
+    assert!(lines[2].starts_with("│ ☰ "), "{screen}");
+    assert!(lines[3].contains("▾ Overdue"), "{screen}");
+}
+
+#[test]
+fn the_list_icon_shows_over_a_lone_detail() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    let screen = render(&f.app, 40, 20);
+    let lines: Vec<&str> = screen.lines().collect();
+    assert_eq!(lines[1], " ←", "{screen}");
+    assert!(!screen.contains('☰'), "{screen}");
+    assert!(screen.contains("due today"), "{screen}");
+}
+
+#[test]
+fn the_icons_setting_swaps_the_buttons_for_icons() {
+    let mut f = fixture();
+    f.app.icons = true;
+    let screen = render(&f.app, 40, 14);
+    assert_eq!(screen.lines().nth(1), Some(" \u{f0c9}"), "{screen}");
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    let screen = render(&f.app, 40, 20);
+    assert_eq!(screen.lines().nth(1), Some(" \u{f03a}"), "{screen}");
+}
+
+/// The footer of a screen whose list ends before it, so that a blank row sets them apart.
+fn footer_rows(screen: &str) -> Vec<&str> {
+    let lines: Vec<&str> = screen.lines().collect();
+    let blank = lines
+        .iter()
+        .rposition(|l| l.is_empty())
+        .unwrap_or_else(|| panic!("{screen}"));
+    lines[blank + 1..].to_vec()
+}
+
+#[test]
+fn the_footer_wraps_onto_a_second_row_and_never_a_third() {
+    let mut f = with_tasks(1);
+    // Without frames, a blank row sets the footer apart.
+    f.app.sidebar = false;
+    for width in [20, 30, 40, 60, 80, 100] {
+        let screen = render_text(&f.app, width, 30);
+        let footer = footer_rows(&screen);
+        assert!(footer.len() <= 2, "{width}:\n{screen}");
+        assert!(
+            footer.last().unwrap().ends_with("? help"),
+            "{width}:\n{screen}"
+        );
+        for row in &footer {
+            assert!(row.chars().count() < width as usize, "{width}: {row:?}");
+            // One space between hints; only the help is set apart.
+            let hints = row.trim_end_matches("? help").trim();
+            assert!(!hints.contains("  "), "{width}: {row:?}");
+        }
+    }
+    // Wide enough for every hint, one row.
+    let screen = render_text(&f.app, 140, 30);
+    let footer = footer_rows(&screen);
+    assert_eq!(footer.len(), 1, "{screen}");
+    assert!(footer[0].contains("q quit"), "{screen}");
+    // Not quite, two: the help never stands alone.
+    let screen = render_text(&f.app, 100, 30);
+    let footer = footer_rows(&screen);
+    assert_eq!(footer.len(), 2, "{screen}");
+    assert!(footer[1].trim_start().starts_with("q quit"), "{screen}");
+    // The hints go in order, one space apart.
+    assert!(
+        footer[0].starts_with(" a add space done d due e edit "),
+        "{screen}"
+    );
+    // A short window keeps one row for it.
+    let screen = render_text(&f.app, 40, 5);
+    assert!(
+        screen.lines().last().unwrap().ends_with("? help"),
+        "{screen}"
+    );
+    assert!(screen.contains("task 0"), "{screen}");
 }

@@ -125,7 +125,7 @@ fn a_click_in_a_scrolled_list_finds_the_row_under_it() {
     for _ in 0..8 {
         f.app.handle_key(key(KeyCode::Down));
     }
-    let s = render(&f.app, 100, 9);
+    let s = render(&f.app, 100, 10);
     assert!(f.app.list_offset.get() > 0, "{s}");
     click(&mut f.app, spot(&s, "next week"));
     assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.later), "{s}");
@@ -207,4 +207,65 @@ fn the_mouse_does_nothing_over_a_popup_or_an_input() {
         .handle_mouse(mouse(MouseEventKind::ScrollDown, spot(&s, "someday")));
     assert_eq!(f.app.selected, selected);
     assert!(matches!(f.app.mode, Mode::Input(_)));
+}
+
+/// The fixture in a window too narrow for the sidebar's column.
+fn narrow() -> Fixture {
+    let mut f = fixture();
+    f.app.sidebar_fits = false;
+    f
+}
+
+#[test]
+fn clicking_the_burger_shows_the_sidebar_over_the_whole_width() {
+    let mut f = narrow();
+    let s = screen(&f.app, NARROW);
+    assert_eq!(click(&mut f.app, spot(&s, "☰")), None);
+    assert_eq!(f.app.focus, Focus::Sidebar);
+    let s = screen(&f.app, NARROW);
+    assert!(s.contains("Inbox"), "{s}");
+    assert!(!s.contains("late one"), "{s}");
+    assert!(!s.contains('☰'), "{s}");
+}
+
+#[test]
+fn clicking_the_burger_of_a_wide_window_shows_the_sidebar_column() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('b')));
+    let s = screen(&f.app, WIDE);
+    assert_eq!(click(&mut f.app, spot(&s, "☰")), None);
+    assert!(f.app.sidebar);
+    assert!(screen(&f.app, WIDE).contains("Inbox"));
+}
+
+#[test]
+fn clicking_a_view_in_the_whole_width_sidebar_shows_its_tasks() {
+    let mut f = narrow();
+    f.app.handle_key(key(KeyCode::Char('b')));
+    let s = screen(&f.app, NARROW);
+    click(&mut f.app, spot(&s, "  other"));
+    assert_eq!(f.app.view, View::Project(f.other));
+    assert_eq!(f.app.focus, Focus::List);
+    let s = screen(&f.app, NARROW);
+    assert!(s.contains("other today"), "{s}");
+
+    // The view it is on already, too.
+    f.app.handle_key(key(KeyCode::Char('b')));
+    let s = screen(&f.app, NARROW);
+    assert_eq!(click(&mut f.app, spot(&s, "❯ other")), None);
+    assert_eq!(f.app.view, View::Project(f.other));
+    assert_eq!(f.app.focus, Focus::List);
+}
+
+#[test]
+fn clicking_the_list_icon_over_a_lone_detail_goes_back_to_the_list() {
+    let mut f = narrow();
+    let s = screen(&f.app, NARROW);
+    click(&mut f.app, spot(&s, "due today"));
+    assert_eq!(f.app.focus, Focus::Detail);
+    let s = screen(&f.app, NARROW);
+    assert!(!s.contains('☰'), "{s}");
+    click(&mut f.app, spot(&s, "←"));
+    assert_eq!(f.app.focus, Focus::List);
+    assert!(screen(&f.app, NARROW).contains("late one"));
 }

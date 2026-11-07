@@ -248,10 +248,14 @@ pub(super) fn footer_keeps_help() {
             assert!(footer.contains(&help), "{focus} at {width}: {footer}");
             assert!(footer.width() <= width as usize, "{focus}: {footer}");
         }
-        let footer = last_rows(&render(&f.app, 60, 16), 1).remove(0);
-        // Some hint besides help fits.
-        assert_ne!(footer.trim(), help, "{focus}: {footer}");
-        let at_100 = last_rows(&render(&f.app, 100, 16), 1).remove(0);
+        // Some hint besides help fits, on the help's row or the one above it.
+        let footer = last_rows(&render(&f.app, 60, 16), 2).join("\n");
+        let (key, what) = ui::footer_hints(&f.app.hint_context()).remove(0);
+        assert!(
+            footer.contains(&format!("{key} {what}")),
+            "{focus}: {footer}"
+        );
+        let at_100 = last_rows(&render(&f.app, 100, 16), 2).join("\n");
         assert!(
             focus != "list" || at_100.contains(&fl!("tui-hint-add")),
             "{at_100}"

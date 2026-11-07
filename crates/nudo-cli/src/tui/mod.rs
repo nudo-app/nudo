@@ -254,7 +254,11 @@ fn event_loop(
         redraw |= app.tick(
             Instant::now(),
             Local::now().date_naive(),
-            app.sidebar && app.sidebar_fits,
+            // Its column, or the whole width while it has the focus.
+            match app.sidebar_fits {
+                true => app.sidebar,
+                false => app.focus == app::Focus::Sidebar,
+            },
         );
         if app.today != day {
             // The overdue counts of the sidebar come from the server for the new day.

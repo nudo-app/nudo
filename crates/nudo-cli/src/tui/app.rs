@@ -557,9 +557,20 @@ pub struct Hits {
     /// The row each line of the list shows.
     pub list: Option<PanelHits<usize>>,
     pub detail: Option<Rect>,
+    /// The button at the top that shows the sidebar or goes back to the list.
+    pub nav: Option<(Rect, Nav)>,
     /// There is room for the detail beside the list, so opening a task leaves the
     /// focus in the list.
     pub beside: bool,
+}
+
+/// Where a button at the top of the screen leads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Nav {
+    /// The sidebar, as `b` shows it.
+    Sidebar,
+    /// The list, from a detail that took its place.
+    List,
 }
 
 /// A panel on screen, and what each of its visible lines stands for.
@@ -1076,7 +1087,8 @@ impl App {
             self.logo_since = Some(now);
         }
         self.sidebar_shown = sidebar_visible;
-        // The window got too narrow for the sidebar under the focus.
+        // The sidebar under the focus is gone: a window wide enough for its column while
+        // that is hidden.
         if !sidebar_visible && self.focus == Focus::Sidebar {
             self.focus = Focus::List;
             redraw = true;
@@ -2288,9 +2300,24 @@ impl App {
             MouseEventKind::Down(MouseButton::Left) => {
                 self.status = None;
                 self.select_when_found = None;
+                if let Some((_, nav)) = hits.nav.filter(|(area, _)| area.contains(at)) {
+                    match nav {
+                        Nav::Sidebar => self.toggle_sidebar(),
+                        Nav::List => self.focus = Focus::List,
+                    }
+                    return None;
+                }
                 if let Some(sidebar) = hits.sidebar.filter(|_| in_sidebar) {
                     self.focus = Focus::Sidebar;
-                    let view = sidebar.line_at(at).filter(|view| *view != self.view)?;
+                    let view = sidebar.line_at(at)?;
+                    // Over the whole width, choosing a view goes back to its tasks; the
+                    // current one too, so that a click always leads out.
+                    if !self.sidebar_fits {
+                        self.focus = Focus::List;
+                    }
+                    if view == self.view {
+                        return None;
+                    }
                     let changed = self.set_view(view);
                     return self.view_changed(changed);
                 }
@@ -2926,25 +2953,38 @@ impl App {
                 self.mode = Mode::Input(Input::new(InputKind::Search, &self.filter));
             }
             Action::Reload => return Some(Command::Reload),
-            Action::ToggleSidebar => {
-                self.sidebar = !self.sidebar;
-                if !self.sidebar && self.focus == Focus::Sidebar {
-                    self.focus = Focus::List;
-                }
-            }
+            Action::ToggleSidebar => self.toggle_sidebar(),
             Action::Help => {
                 self.help_offset.set(0);
                 self.mode = Mode::Help;
             }
             Action::FocusLeft => {
+                // Too narrow for its column, it takes the whole width, which leaves the
+                // saved choice as it is.
                 if self.sidebar_fits {
                     self.sidebar = true;
-                    self.focus = Focus::Sidebar;
                 }
+                self.focus = Focus::Sidebar;
             }
             Action::FocusRight => self.focus_detail(),
         }
         None
+    }
+
+    /// What `b` does: shows or hides the sidebar's column, or, too narrow for it, shows
+    /// the sidebar over the whole width or goes back from it to the list.
+    fn toggle_sidebar(&mut self) {
+        if !self.sidebar_fits {
+            self.focus = match self.focus {
+                Focus::Sidebar => Focus::List,
+                _ => Focus::Sidebar,
+            };
+            return;
+        }
+        self.sidebar = !self.sidebar;
+        if !self.sidebar && self.focus == Focus::Sidebar {
+            self.focus = Focus::List;
+        }
     }
 }
 
