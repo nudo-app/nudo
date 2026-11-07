@@ -684,6 +684,14 @@ fn a_lone_panel_has_no_frame() {
     press(&mut f, KeyCode::Right);
     let screen = render(&f.app, 40, 12);
     assert!(!screen.contains('╭'), "{screen}");
+    // The sidebar over the whole width, too.
+    press(&mut f, KeyCode::Esc);
+    press(&mut f, KeyCode::Left);
+    assert_eq!(f.app.focus, Focus::Sidebar);
+    let screen = render(&f.app, 40, 12);
+    assert!(screen.contains("Today"), "{screen}");
+    // The logo has corners of its own, but no sides.
+    assert!(!screen.contains(['┃', '│']), "{screen}");
 
     // With another panel beside it, it gets one.
     f.app.sidebar = true;

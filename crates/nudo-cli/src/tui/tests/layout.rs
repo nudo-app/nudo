@@ -130,6 +130,19 @@ fn short_sidebar_starts_scrolled_to_the_current_view() {
 }
 
 #[test]
+fn a_short_whole_width_sidebar_scrolls_to_the_current_view() {
+    let (mut f, ids) = fixture_with_many_projects();
+    f.app.sidebar_fits = false;
+    f.app.view = View::Project(ids[11]);
+    f.app.focus = Focus::Sidebar;
+    let screen = render(&f.app, 40, 8);
+    assert!(screen.contains("❯ p11"), "{screen}");
+    assert!(!screen.contains("Today"), "{screen}");
+    // The scrollbar goes in the last column, which the views leave blank.
+    assert!(!thumb_rows(&f.app, 40, 8, 39).is_empty(), "{screen}");
+}
+
+#[test]
 fn a_project_view_comes_into_sight_once_the_projects_load() {
     let (mut f, ids) = fixture_with_many_projects();
     f.app.view = View::Project(ids[11]);
@@ -1206,8 +1219,9 @@ fn the_version_goes_below_the_logo_of_the_whole_width_sidebar() {
     f.app.handle_key(key(KeyCode::Left));
     let screen = render(&f.app, 40, 30);
     assert!(screen.contains("╰╯"), "{screen}");
+    let version = format!("  v{}", nudo_core::VERSION);
     assert!(
-        screen.contains(&format!("┃  v{}", nudo_core::VERSION)),
+        screen.lines().any(|line| line.trim_end() == version),
         "{screen}"
     );
 }
@@ -1364,7 +1378,7 @@ fn only_the_focused_panel_has_the_thick_scrollbar() {
 
 #[test]
 fn a_lone_panel_keeps_the_thick_scrollbar() {
-    let mut f = with_tasks(30);
+    let (mut f, _) = fixture_with_many_projects();
     f.app.focus = Focus::Sidebar;
     let rows = thumb_rows(&f.app, 40, 12, 39);
     let mut terminal = Terminal::new(TestBackend::new(40, 12)).unwrap();
@@ -1406,12 +1420,17 @@ fn left_or_b_show_the_sidebar_over_the_whole_width_of_a_narrow_window() {
         let lines: Vec<&str> = screen.lines().collect();
         assert!(screen.contains("Inbox"), "{screen}");
         assert!(!screen.contains("late one"), "no tasks: {screen}");
-        // Its frame takes every column.
+        // Without a frame: a blank row below the header, as above the list, and the
+        // views right at the start of the line.
+        assert!(!screen.contains(['┃', '│']), "{screen}");
+        assert_eq!(lines[1].trim(), "", "{screen}");
+        assert!(!lines[2].starts_with('╭'), "{screen}");
         assert!(
-            lines[1].starts_with('╭') && lines[1].ends_with('╮'),
+            lines
+                .iter()
+                .any(|line| line.starts_with("  ") && line.contains("Inbox")),
             "{screen}"
         );
-        assert_eq!(lines[1].chars().count(), 40, "{screen}");
 
         // Right goes back to the list.
         f.app.handle_key(key(KeyCode::Right));

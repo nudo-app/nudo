@@ -82,7 +82,7 @@ pub fn draw(frame: &mut Frame, app: &App) {
     if body.width < SIDEBAR_MIN_WIDTH && app.focus == Focus::Sidebar {
         // Without room for a column, the sidebar takes the whole width while it has the
         // focus, as the detail does.
-        draw_sidebar(frame, app, body);
+        draw_sidebar(frame, app, body, false);
     } else {
         draw_main(frame, app, body);
     }
@@ -105,7 +105,7 @@ fn draw_main(frame: &mut Frame, app: &App, body: Rect) {
     let main = if sidebar {
         let [side, main] =
             Layout::horizontal([Constraint::Length(SIDEBAR_WIDTH), Constraint::Min(1)]).areas(body);
-        draw_sidebar(frame, app, side);
+        draw_sidebar(frame, app, side, true);
         main
     } else {
         body
@@ -323,7 +323,7 @@ const FOCUSED_BORDER: border::Set = border::Set {
     horizontal_bottom: "━",
 };
 
-/// Draws a panel's frame and returns the area inside it. Every panel keeps its frame,
+/// Draws a panel's frame and returns the area inside it. Every framed panel keeps it,
 /// dim without the focus and thick with it, so that moving the focus does not rewrap the
 /// text.
 fn panel(frame: &mut Frame, area: Rect, focused: bool) -> Rect {
@@ -390,9 +390,21 @@ fn draw_scrollbar(
 /// Columns a project name keeps in the sidebar before the open count gives way.
 const MIN_NAME: usize = 3;
 
-fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect) {
+/// The views, in `area`. Over the whole width it has no frame, as a lone list or detail:
+/// a blank row on top, so the views start where the list rows do, and the last column
+/// left for the scrollbar.
+fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect, framed: bool) {
     let focused = app.focus == Focus::Sidebar;
-    let inner = panel(frame, area, focused);
+    let inner = if framed {
+        panel(frame, area, focused)
+    } else {
+        Rect {
+            y: area.y.saturating_add(1).min(area.bottom()),
+            height: area.height.saturating_sub(1),
+            width: area.width.saturating_sub(1),
+            ..area
+        }
+    };
     let width = inner.width as usize;
     let views = app.views();
     // The logo when the views still fit, followed by the version and a separator.
@@ -487,7 +499,7 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect) {
             .collect(),
     });
     frame.render_widget(Paragraph::new(lines).scroll((offset as u16, 0)), inner);
-    draw_scrollbar(frame, area, inner, total, offset, focused);
+    draw_scrollbar(frame, area, inner, total, offset, focused || !framed);
 }
 
 /// What goes before a view's name with `tui.icons` on: its icon, and nothing for a
