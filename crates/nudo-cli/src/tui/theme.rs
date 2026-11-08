@@ -15,15 +15,19 @@ const GLOW_DARK: [u8; GLOW_LEN] = [231, 195, 159, 123, 87];
 const GLOW_LIGHT: [u8; GLOW_LEN] = [17, 19, 21, 27, 33];
 
 /// How far each surface moves from the terminal's background toward white (dark
-/// backgrounds) or black (light ones), as a fraction of the way.
-const SELECTION: f32 = 0.06;
+/// backgrounds) or black (light ones), as a fraction of the way. The surfaces of a row
+/// sit at least 0.06 apart, from the background up: done pill, selection, highlight,
+/// faint pill, quiet pill.
+const SELECTION: f32 = 0.14;
+/// Code bands in the notes, never on a row.
 const CODE: f32 = 0.08;
 /// Further than the selection, which it sits next to.
-const HIGHLIGHT: f32 = 0.10;
+const HIGHLIGHT: f32 = 0.20;
 /// Pills that mark nothing urgent: well off every row background, the faint one less so.
-const PILL: f32 = 0.30;
-const PILL_FAINT: f32 = 0.18;
-/// The pill of a completed task: the closest of the pills to the row background.
+const PILL: f32 = 0.34;
+const PILL_FAINT: f32 = 0.26;
+/// The pill of a completed task: the closest of the pills to the row background, a
+/// notch below the selection on a selected row.
 const PILL_DONE: f32 = 0.08;
 
 /// What the terminal looks like and can show; dark with 256 colors by default.
@@ -83,17 +87,17 @@ impl Theme {
         Some(Color::Rgb(mix(r), mix(g), mix(b)))
     }
 
-    /// Background of the selected row, barely off the terminal's own: the bar marks the
-    /// row. Without the real background, fixed colors; terminals without 24-bit color
-    /// (macOS Terminal) misread an RGB one, so they get the nearest of the 256-color
-    /// palette.
+    /// Background of the selected row, clearly off the terminal's own yet close enough
+    /// that the faint gray of a completed title still reads on it. Without the real
+    /// background, fixed colors; terminals without 24-bit color (macOS Terminal) misread
+    /// an RGB one, so they get the nearest of the 256-color palette.
     pub fn selection_bg(&self) -> Color {
         self.surface(SELECTION)
             .unwrap_or(match (self.light, self.truecolor) {
-                (false, true) => Color::Rgb(42, 46, 54),
-                (false, false) => Color::Indexed(236),
-                (true, true) => Color::Rgb(236, 238, 242),
-                (true, false) => Color::Indexed(255),
+                (false, true) => Color::Rgb(58, 63, 74),
+                (false, false) => Color::Indexed(238),
+                (true, true) => Color::Rgb(218, 222, 230),
+                (true, false) => Color::Indexed(252),
             })
     }
 
@@ -135,8 +139,8 @@ impl Theme {
     pub fn done_pill(&self) -> (Color, Color) {
         match self.surface(PILL_DONE) {
             Some(bg) => (bg, Color::DarkGray),
-            None if self.light => (Color::Indexed(253), Color::Indexed(245)),
-            None => (Color::Indexed(237), Color::Indexed(244)),
+            None if self.light => (Color::Indexed(254), Color::Indexed(245)),
+            None => (Color::Indexed(236), Color::Indexed(244)),
         }
     }
 
@@ -171,7 +175,7 @@ mod tests {
     #[test]
     fn without_truecolor_the_selection_keeps_the_fixed_palette() {
         for light in [false, true] {
-            let fixed = Color::Indexed(if light { 255 } else { 236 });
+            let fixed = Color::Indexed(if light { 252 } else { 238 });
             assert_eq!(Theme::new(light, false).selection_bg(), fixed);
             let told = Theme::new(light, false).with_background(if light { LIGHT } else { DARK });
             assert_eq!(told.selection_bg(), fixed);
@@ -183,38 +187,82 @@ mod tests {
     fn truecolor_without_an_answer_keeps_the_fixed_colors() {
         assert_eq!(
             Theme::new(false, true).selection_bg(),
-            Color::Rgb(42, 46, 54)
+            Color::Rgb(58, 63, 74)
         );
         assert_eq!(
             Theme::new(true, true).selection_bg(),
-            Color::Rgb(236, 238, 242)
+            Color::Rgb(218, 222, 230)
         );
         assert_eq!(Theme::new(false, true).surface(SELECTION), None);
     }
 
+    /// The share of the way from `bg` toward white (dark) or black (light) that each
+    /// channel of `surface` moved.
+    fn shares(light: bool, bg: (u8, u8, u8), surface: Color) -> [f32; 3] {
+        let (r, g, b) = rgb(Some(surface));
+        [(r, bg.0), (g, bg.1), (b, bg.2)].map(|(c, from)| {
+            let (moved, room) = if light {
+                assert!(c <= from, "{surface:?} is not darker than {bg:?}");
+                (from - c, from)
+            } else {
+                assert!(c >= from, "{surface:?} is not lighter than {bg:?}");
+                (c - from, 255 - from)
+            };
+            f32::from(moved) / f32::from(room)
+        })
+    }
+
     #[test]
-    fn surfaces_move_from_the_background_by_six_to_ten_percent() {
+    fn each_surface_moves_its_own_share_off_the_background() {
         for (light, bg) in [(false, DARK), (true, LIGHT)] {
             let theme = Theme::new(light, true).with_background(bg);
             let surfaces = [
-                theme.selection_bg(),
-                theme.highlight().bg.unwrap(),
-                theme.code_style().bg.unwrap(),
+                (theme.selection_bg(), 0.12..=0.16),
+                (theme.highlight().bg.unwrap(), 0.18..=0.22),
+                (theme.code_style().bg.unwrap(), 0.06..=0.10),
             ];
-            for surface in surfaces {
-                let (r, g, b) = rgb(Some(surface));
-                for (c, from) in [(r, bg.0), (g, bg.1), (b, bg.2)] {
-                    let (moved, room) = if light {
-                        assert!(c <= from, "{surface:?} is not darker than {bg:?}");
-                        (from - c, from)
-                    } else {
-                        assert!(c >= from, "{surface:?} is not lighter than {bg:?}");
-                        (c - from, 255 - from)
-                    };
-                    let share = f32::from(moved) / f32::from(room);
-                    assert!((0.05..=0.11).contains(&share), "{surface:?}: {share}");
+            for (surface, range) in surfaces {
+                for share in shares(light, bg, surface) {
+                    assert!(range.contains(&share), "{surface:?}: {share}");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn the_surfaces_of_a_row_keep_their_order() {
+        for (light, bg) in [(false, DARK), (true, LIGHT)] {
+            let theme = Theme::new(light, true).with_background(bg);
+            let row = [
+                theme.done_pill().0,
+                theme.selection_bg(),
+                theme.highlight().bg.unwrap(),
+                theme.quiet_pill(true).0,
+                theme.quiet_pill(false).0,
+            ];
+            for pair in row.windows(2) {
+                let (near, far) = (shares(light, bg, pair[0]), shares(light, bg, pair[1]));
+                for (n, f) in near.into_iter().zip(far) {
+                    assert!(f - n >= 0.04, "{:?} is too close to {:?}", pair[1], pair[0]);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_selection_stands_out_from_the_background() {
+        for (light, bg) in [(false, DARK), (true, LIGHT)] {
+            let theme = Theme::new(light, true).with_background(bg);
+            for share in shares(light, bg, theme.selection_bg()) {
+                assert!(share >= 0.12, "{share}");
+            }
+        }
+        for (light, truecolor) in [(false, true), (false, false), (true, true), (true, false)] {
+            let theme = Theme::new(light, truecolor);
+            let selection = theme.selection_bg();
+            assert_ne!(selection, Color::Reset);
+            assert_ne!(selection, theme.done_pill().0);
+            assert_ne!(Some(selection), theme.code_style().bg);
         }
     }
 
