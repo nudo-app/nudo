@@ -715,7 +715,13 @@ fn only_the_selected_row_has_the_selection_bar() {
     select(&mut f.app, f.today);
     let title = f.app.selected_task().unwrap().title.clone();
     let screen = render(&f.app, 120, 20);
-    let marked: Vec<&str> = screen.lines().filter(|l| l.contains('▌')).collect();
+    // The list's rows, right of the sidebar, which marks its current view the same way.
+    let rows = screen.lines().map(|l| {
+        l.chars()
+            .skip(ui::SIDEBAR_WIDTH as usize)
+            .collect::<String>()
+    });
+    let marked: Vec<String> = rows.filter(|l| l.contains('▌')).collect();
     assert_eq!(marked.len(), 1, "{screen}");
     assert!(marked[0].contains(&title), "{screen}");
 }

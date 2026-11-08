@@ -417,10 +417,12 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect, framed: bool) {
             // Nothing above the first view can be selected, so it brings the logo with it.
             current_line = Some(if i == 0 { 0 } else { lines.len() });
         }
-        let marker = match view {
-            View::Project(id) if Some(id) == app.home_project => "▸ ",
-            _ if current => "❯ ",
-            _ => "  ",
+        // The current view is marked like a selected task: the accent bar, which wins
+        // over the home project's marker, and the selection background.
+        let (marker, marker_style) = match view {
+            _ if current => ("▌ ", Style::new().fg(ACCENT)),
+            View::Project(id) if Some(id) == app.home_project => ("▸ ", Style::new()),
+            _ => ("  ", Style::new()),
         };
         let icon = view_icon(app, view);
         let name = app.view_title(view);
@@ -456,20 +458,24 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect, framed: bool) {
         let space = room.saturating_sub(cells(&overdue, &count));
         let name = truncate(&name, space);
         let pad = space.saturating_sub(name.width());
-        let style = if current {
-            Style::new().bold().fg(ACCENT)
-        } else {
-            Style::new()
-        };
-        lines.push(Line::from(vec![
-            Span::styled(marker, style),
-            Span::styled(icon, style),
-            Span::styled(name, style),
+        let mut spans = vec![
+            Span::styled(marker, marker_style),
+            Span::raw(icon),
+            Span::raw(name),
             Span::raw(" ".repeat(pad)),
             Span::styled(overdue, Style::new().fg(Color::Red)),
             Span::styled(slash, DIM),
             Span::styled(count, DIM),
-        ]));
+        ];
+        let line = if current {
+            // The spans leave the last column empty: pad it so the background reaches it.
+            let filled: usize = spans.iter().map(Span::width).sum();
+            spans.push(Span::raw(" ".repeat(width.saturating_sub(filled))));
+            Line::from(spans).style(app.theme.selection())
+        } else {
+            Line::from(spans)
+        };
+        lines.push(line);
         if i == 3 && view_count > 4 {
             lines.push(Line::styled("─".repeat(width.saturating_sub(1)), DIM));
         }

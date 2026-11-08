@@ -74,7 +74,7 @@ fn short_sidebar_has_no_blank_line_above_the_views() {
     f.app.view = View::Today;
     let screen = render(&f.app, 100, 8);
     let lines: Vec<&str> = screen.lines().collect();
-    assert!(lines[2].contains("❯ Today"), "{screen}");
+    assert!(lines[2].contains("▌ Today"), "{screen}");
 }
 
 #[test]
@@ -125,7 +125,7 @@ fn short_sidebar_starts_scrolled_to_the_current_view() {
     let (mut f, ids) = fixture_with_many_projects();
     f.app.view = View::Project(ids[11]);
     let screen = sidebar_of(&render(&f.app, 100, 8));
-    assert!(screen.contains("❯ p11"), "{screen}");
+    assert!(screen.contains("▌ p11"), "{screen}");
     assert!(!screen.contains("Today"), "{screen}");
 }
 
@@ -136,7 +136,7 @@ fn a_short_whole_width_sidebar_scrolls_to_the_current_view() {
     f.app.view = View::Project(ids[11]);
     f.app.focus = Focus::Sidebar;
     let screen = render(&f.app, 40, 8);
-    assert!(screen.contains("❯ p11"), "{screen}");
+    assert!(screen.contains("▌ p11"), "{screen}");
     assert!(!screen.contains("Today"), "{screen}");
     // The scrollbar goes in the last column, which the views leave blank.
     assert!(!thumb_rows(&f.app, 40, 8, 39).is_empty(), "{screen}");
@@ -149,7 +149,7 @@ fn a_project_view_comes_into_sight_once_the_projects_load() {
     let projects = std::mem::take(&mut f.app.projects);
     render(&f.app, 100, 8);
     f.app.projects = projects;
-    assert!(render(&f.app, 100, 8).contains("❯ p11"));
+    assert!(render(&f.app, 100, 8).contains("▌ p11"));
 }
 
 #[test]
@@ -161,15 +161,15 @@ fn moving_through_the_sidebar_keeps_the_view_in_sight() {
     for _ in 0..15 {
         f.app.handle_key(key(KeyCode::Down));
         let screen = sidebar_of(&render(&f.app, 100, 8));
-        assert!(screen.contains('❯') || screen.contains('▸'), "{screen}");
+        assert!(screen.contains('▌'), "{screen}");
     }
     assert!(!sidebar_of(&render(&f.app, 100, 8)).contains("Today"));
     for _ in 0..15 {
         f.app.handle_key(key(KeyCode::Up));
         let screen = sidebar_of(&render(&f.app, 100, 8));
-        assert!(screen.contains('❯') || screen.contains('▸'), "{screen}");
+        assert!(screen.contains('▌'), "{screen}");
     }
-    assert!(sidebar_of(&render(&f.app, 100, 8)).contains("❯ Today"));
+    assert!(sidebar_of(&render(&f.app, 100, 8)).contains("▌ Today"));
 }
 
 /// A point inside the sidebar of the last frame.
@@ -212,7 +212,7 @@ fn the_wheel_scrolls_the_sidebar_without_changing_the_view() {
     f.app.focus = Focus::Sidebar;
     f.app.handle_key(key(KeyCode::Down));
     let screen = sidebar_of(&render(&f.app, 100, 8));
-    assert!(screen.contains("❯ Upcoming"), "{screen}");
+    assert!(screen.contains("▌ Upcoming"), "{screen}");
 }
 
 #[test]
@@ -236,7 +236,7 @@ fn a_shorter_window_keeps_the_view_in_sight_and_a_taller_one_shows_all() {
     let (mut f, ids) = fixture_with_many_projects();
     f.app.view = View::Project(ids[5]);
     render(&f.app, 100, 30);
-    assert!(render(&f.app, 100, 8).contains("❯ p05"));
+    assert!(render(&f.app, 100, 8).contains("▌ p05"));
     let screen = sidebar_of(&render(&f.app, 100, 30));
     assert!(screen.contains("Today"), "{screen}");
     assert!(screen.contains("p11"), "{screen}");
@@ -1064,7 +1064,9 @@ fn nudo_line(app: &App, needle: &str) -> (String, Option<ratatui::style::Color>)
         let line: String = (1..ui::SIDEBAR_WIDTH - 1)
             .map(|x| buffer[(x, y)].symbol())
             .collect();
-        if line.starts_with("▸ ") {
+        // Its marker is the bar while it is the current view.
+        let name = line.strip_prefix("▸ ").or_else(|| line.strip_prefix("▌ "));
+        if name.is_some_and(|name| name.starts_with("nudo")) {
             let color = line
                 .find(needle)
                 .map(|i| line[..i].chars().count())
@@ -1274,7 +1276,7 @@ fn going_back_to_the_first_view_shows_the_logo_above_it() {
     }
     let screen = render(&f.app, 100, height);
     assert!(screen.contains("╭╮ ╷╷"), "{screen}");
-    assert!(screen.contains("❯ Today"), "{screen}");
+    assert!(screen.contains("▌ Today"), "{screen}");
 }
 
 #[test]
@@ -1766,5 +1768,79 @@ fn completed_tasks_are_gray_and_not_crossed_out() {
     for style in title_styles(&f.app, "a subtask", 140) {
         assert!(!style.add_modifier.contains(Modifier::CROSSED_OUT));
         assert_eq!(style.fg, Some(Color::DarkGray));
+    }
+}
+
+/// The row of the sidebar line starting with the selection bar in column `x`, among the
+/// rows of a buffer `height` cells high.
+fn bar_row(buffer: &ratatui::buffer::Buffer, x: u16, height: u16) -> u16 {
+    (0..height)
+        .find(|&y| buffer[(x, y)].symbol() == "▌")
+        .expect("a line with the selection bar")
+}
+
+#[test]
+fn sidebar_marks_the_current_view_like_a_selected_task() {
+    use crate::tui::theme::ACCENT;
+    use ratatui::style::Modifier;
+
+    let f = fixture();
+    let mut terminal = Terminal::new(TestBackend::new(100, 16)).unwrap();
+    terminal.draw(|frame| ui::draw(frame, &f.app)).unwrap();
+    let buffer = terminal.backend().buffer();
+    let bg = f.app.theme.selection_bg();
+    let (first, last) = (1, ui::SIDEBAR_WIDTH - 2);
+    let y = bar_row(buffer, first, 16);
+    assert_eq!(buffer[(first, y)].fg, ACCENT);
+    for x in first..=last {
+        assert_eq!(buffer[(x, y)].bg, bg, "column {x}");
+        assert!(
+            buffer[(x, y)].modifier.contains(Modifier::BOLD),
+            "column {x}"
+        );
+    }
+    let name: String = (first + 2..first + 6)
+        .map(|x| buffer[(x, y)].symbol())
+        .collect();
+    assert_eq!(name, "nudo");
+    for x in first + 2..first + 6 {
+        assert_eq!(buffer[(x, y)].fg, Color::Reset, "column {x}");
+    }
+    // The other views keep the terminal's background.
+    let other = (0..16)
+        .find(|&row| row != y && buffer[(first + 2, row)].symbol() == "I")
+        .expect("the Inbox line");
+    assert_ne!(buffer[(first, other)].bg, bg);
+    assert_ne!(buffer[(last, other)].bg, bg);
+}
+
+#[test]
+fn sidebar_current_counts_keep_their_colours() {
+    let mut f = fixture();
+    f.app.projects[0].overdue_tasks = 9;
+    let mut terminal = Terminal::new(TestBackend::new(100, 16)).unwrap();
+    terminal.draw(|frame| ui::draw(frame, &f.app)).unwrap();
+    let buffer = terminal.backend().buffer();
+    let y = bar_row(buffer, 1, 16);
+    let x = (1..ui::SIDEBAR_WIDTH - 1)
+        .find(|&x| buffer[(x, y)].symbol() == "9")
+        .expect("the overdue count");
+    assert_eq!(buffer[(x, y)].fg, Color::Red);
+    assert_eq!(buffer[(x, y)].bg, f.app.theme.selection_bg());
+}
+
+#[test]
+fn unframed_sidebar_marks_the_current_view_like_a_selected_task() {
+    let mut f = fixture();
+    f.app.sidebar_fits = false;
+    f.app.handle_key(key(KeyCode::Char('b')));
+    let mut terminal = Terminal::new(TestBackend::new(40, 20)).unwrap();
+    terminal.draw(|frame| ui::draw(frame, &f.app)).unwrap();
+    let buffer = terminal.backend().buffer();
+    let bg = f.app.theme.selection_bg();
+    let y = bar_row(buffer, 0, 20);
+    // Every column but the scrollbar's.
+    for x in 0..39 {
+        assert_eq!(buffer[(x, y)].bg, bg, "column {x}");
     }
 }

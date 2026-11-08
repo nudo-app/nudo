@@ -210,7 +210,7 @@ Run `nudo` with no arguments in a terminal (or `nudo tui`). It opens on the proj
 │  All                6 ││ ▾ Today  2                                      │
 │  Inbox                ││   ○ Write the Dockerfile                  today │
 │────────────────────── ││   ○ Review the PR                         today │
-│▸ nudo               5 ││       ○ check the changelog                     │
+│▌ nudo               5 ││       ○ check the changelog                     │
 ╰───────────────────────╯╰─────────────────────────────────────────────────╯
  a add space done d due e edit n notes → open tab view s search      ? help
 ```

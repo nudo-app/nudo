@@ -461,7 +461,7 @@ fn clicking_a_view_in_the_whole_width_sidebar_shows_its_tasks() {
     // The view it is on already, too.
     f.app.handle_key(key(KeyCode::Char('b')));
     let s = screen(&f.app, NARROW);
-    assert_eq!(click(&mut f.app, spot(&s, "❯ other")), None);
+    assert_eq!(click(&mut f.app, spot(&s, "▌ other")), None);
     assert_eq!(f.app.view, View::Project(f.other));
     assert_eq!(f.app.focus, Focus::List);
 }

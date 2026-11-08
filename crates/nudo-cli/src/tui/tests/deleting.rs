@@ -391,7 +391,9 @@ fn selection_drawn(app: &App) -> bool {
     terminal.draw(|frame| ui::draw(frame, app)).unwrap();
     let bg = app.theme.selection_bg();
     let buffer = terminal.backend().buffer();
-    buffer.content().iter().any(|cell| cell.bg == bg)
+    // Right of the sidebar, which marks its current view the same way.
+    let area = buffer.area;
+    (ui::SIDEBAR_WIDTH..area.width).any(|x| (0..area.height).any(|y| buffer[(x, y)].bg == bg))
 }
 
 /// `due today` open in the detail and deleted, with its subtask.
