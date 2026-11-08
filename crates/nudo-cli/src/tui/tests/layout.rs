@@ -313,7 +313,7 @@ fn wrap_breaks_between_words_and_splits_long_ones() {
     assert_eq!(text::wrap("", 5), [""]);
 }
 
-/// Lays out a plain title with nothing before it; see [`ui::task_row_layout`].
+/// Lays out a plain title with no pills; see [`ui::task_row_layout`].
 fn row_layout(
     title: &str,
     left_width: usize,
@@ -323,7 +323,7 @@ fn row_layout(
     ui::task_row_layout(
         vec![Span::raw(title.to_string())],
         left_width,
-        0,
+        &[],
         notes_width,
         width,
     )
@@ -346,6 +346,7 @@ fn a_short_title_fits_on_one_line() {
         ui::TaskRowLayout {
             title: vec![vec![Span::raw("milk")]],
             notes_on_first: true,
+            pills: vec![],
         }
     );
 }
@@ -371,17 +372,59 @@ fn a_row_narrower_than_its_parts_still_lays_out() {
     assert_eq!(rows(&layout), ["m", "i", "l", "k"]);
 }
 
+/// Lays out the title "milk" with pills of the given widths, 30 columns wide with 5 on
+/// the left: 24 columns for the pills.
+fn pill_layout(pill_widths: &[usize]) -> ui::TaskRowLayout {
+    ui::task_row_layout(vec![Span::raw("milk".to_string())], 5, pill_widths, 0, 30)
+}
+
 #[test]
-fn the_lead_narrows_only_the_first_title_line() {
+fn a_row_without_pills_is_just_its_title() {
+    let layout = pill_layout(&[]);
+    assert!(layout.pills.is_empty());
+    assert_eq!(rows(&layout), ["milk"]);
+}
+
+#[test]
+fn a_due_pill_alone_goes_on_a_line_below_the_title() {
+    // A due pill on its own, as in a project view.
+    let layout = pill_layout(&[8]);
+    assert_eq!(layout.pills, [vec![0]]);
+    assert_eq!(rows(&layout), ["milk"]);
+}
+
+#[test]
+fn a_project_pill_alone_goes_on_a_line_below_the_title() {
+    // A project pill on its own, as on a task without a date in a global view.
+    let layout = pill_layout(&[20]);
+    assert_eq!(layout.pills, [vec![0]]);
+}
+
+#[test]
+fn pills_that_fit_share_a_line_a_space_apart() {
+    assert_eq!(pill_layout(&[8, 10]).pills, [vec![0, 1]]);
+    // Exactly the room: 8 + 1 + 15 = 24.
+    assert_eq!(pill_layout(&[8, 15]).pills, [vec![0, 1]]);
+}
+
+#[test]
+fn a_pill_that_does_not_fit_goes_whole_to_the_next_line() {
+    // 8 + 1 + 16 = 25, one column over the room.
+    assert_eq!(pill_layout(&[8, 16]).pills, [vec![0], vec![1]]);
+    assert_eq!(pill_layout(&[20, 3, 20]).pills, [vec![0, 1], vec![2]]);
+}
+
+#[test]
+fn the_title_starts_after_the_check_on_every_line() {
     let layout = ui::task_row_layout(
         vec![Span::raw("buy biscuits and doughnuts".to_string())],
         5,
-        9,
+        &[9],
         0,
         30,
     );
-    // 30 columns minus the left and the free column: 24, 15 of them on the first line.
-    assert_eq!(rows(&layout), ["buy biscuits", "and doughnuts"]);
+    // 30 columns minus the left and the free column: 24, the same on every line.
+    assert_eq!(rows(&layout), ["buy biscuits and", "doughnuts"]);
 }
 
 #[test]
@@ -408,7 +451,7 @@ fn long_titles_wrap_instead_of_being_cut() {
 }
 
 #[test]
-fn the_date_goes_as_a_pill_before_the_title() {
+fn the_date_goes_as_a_pill_below_the_title() {
     let mut f = fixture();
     let mut tasks = f.app.tasks.clone();
     tasks.push(task(
@@ -424,11 +467,11 @@ fn the_date_goes_as_a_pill_before_the_title() {
         .iter()
         .position(|l| l.contains("buy biscuits"))
         .unwrap();
-    assert_eq!(lines[first], "   ○  14 Oct  buy biscuits", "{screen}");
-    // Continuation lines start right after the check, and no date line follows.
-    assert_eq!(lines[first + 1], "     and doughnuts", "{screen}");
-    assert!(lines[first + 2].contains("late one"), "{screen}");
-    assert!(screen.contains("○  15 Oct  late one"), "{screen}");
+    // Every title line starts right after the check; the pill goes after the last one.
+    assert_eq!(lines[first], "   ○ buy biscuits and", "{screen}");
+    assert_eq!(lines[first + 1], "     doughnuts", "{screen}");
+    assert_eq!(lines[first + 2].trim_end(), "      14 Oct", "{screen}");
+    assert!(lines[first + 3].contains("late one"), "{screen}");
 }
 
 /// The cells of the row holding `title`, drawn `width` columns wide, as (symbol, style).
@@ -464,9 +507,15 @@ fn label_bg(app: &App, title: &str, label: &str) -> Option<Color> {
 fn the_date_pill_keeps_its_color_on_the_selected_row_too() {
     let mut f = fixture();
     select(&mut f.app, f.today);
-    assert_eq!(label_bg(&f.app, "late one", "15 Oct"), Some(Color::Red));
+    assert_eq!(
+        style_below(&f.app, "late one", "15 Oct").bg,
+        Some(Color::Red)
+    );
     select(&mut f.app, f.late);
-    assert_eq!(label_bg(&f.app, "late one", "15 Oct"), Some(Color::Red));
+    assert_eq!(
+        style_below(&f.app, "late one", "15 Oct").bg,
+        Some(Color::Red)
+    );
     // The rest of the row still has the selection's background.
     assert_eq!(
         label_bg(&f.app, "late one", "late one"),
@@ -478,14 +527,15 @@ fn the_date_pill_keeps_its_color_on_the_selected_row_too() {
 fn with_icons_the_date_pill_has_round_caps() {
     let mut f = fixture();
     f.app.icons = true;
-    let row = row_of(&f.app, "late one");
-    assert!(row.contains("\u{e0b6}15 Oct\u{e0b4} late one"), "{row}");
+    let below = line_below(&f.app, "late one", 50);
+    assert!(
+        below.trim_end().ends_with("    \u{e0b6}15 Oct\u{e0b4}"),
+        "{below}"
+    );
     // The caps are drawn in the pill's color on the row's own background.
-    let cells = row_cells(&f.app, "late one", 50);
-    let cap = cells.iter().find(|(s, _)| s == "\u{e0b6}").unwrap();
-    assert_eq!(cap.1.fg, Some(Color::Red));
-    let title = cells.iter().find(|(s, _)| s == "l").unwrap();
-    assert_eq!(cap.1.bg, title.1.bg);
+    let cap = style_below(&f.app, "late one", "\u{e0b6}");
+    assert_eq!(cap.fg, Some(Color::Red));
+    assert_eq!(cap.bg, style_below(&f.app, "late one", " ").bg);
 }
 
 #[test]
@@ -600,11 +650,15 @@ fn due_dates_are_left_out_when_the_section_says_them() {
             .to_string()
     };
     assert_eq!(line("○ due today").trim_end(), "   ○ due today", "{screen}");
-    assert!(
-        line("late one").ends_with("○  15 Oct  late one"),
-        "{screen}"
-    );
-    assert!(line("next week").ends_with("○  Sat  next week"), "{screen}");
+    let below = |text: &str| {
+        let mut lines = screen.lines().skip_while(|l| !l.contains(text));
+        lines.next();
+        lines.next().unwrap_or_default().trim_end().to_string()
+    };
+    assert!(line("late one").ends_with("○ late one"), "{screen}");
+    assert!(below("late one").ends_with("     15 Oct"), "{screen}");
+    assert!(line("next week").ends_with("○ next week"), "{screen}");
+    assert!(below("next week").ends_with("     Sat"), "{screen}");
 
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('2')));
@@ -861,6 +915,7 @@ fn a_narrow_list_cuts_the_project_name_in_its_pill() {
     nudo.project.name = "a project with a really long name".into();
     f.app.projects = projects;
     f.app.handle_key(key(KeyCode::Char('3')));
+    // Only a pill wider than the whole row is cut, here to its 24 columns.
     let below = line_below(&f.app, "due today", 24);
     assert!(below.contains('…'), "{below}");
     assert!(below.contains(" a project"), "{below}");
@@ -868,6 +923,53 @@ fn a_narrow_list_cuts_the_project_name_in_its_pill() {
         unicode_width::UnicodeWidthStr::width(below.as_str()) <= 24,
         "{below}"
     );
+}
+
+/// The fixture in the All view, with the project of its tasks renamed to `name`.
+fn all_with_project_named(name: &str) -> Fixture {
+    let mut f = fixture();
+    let mut projects = f.app.projects.clone();
+    let nudo = projects
+        .iter_mut()
+        .find(|p| p.project.id == f.nudo)
+        .unwrap();
+    nudo.project.name = name.into();
+    f.app.projects = projects;
+    f.app.handle_key(key(KeyCode::Char('3')));
+    f
+}
+
+#[test]
+fn in_a_global_view_the_date_pill_comes_first_and_the_project_shares_its_line() {
+    let f = all_with_project_named("nudo");
+    let screen = render_text(&f.app, 50, 30);
+    let lines: Vec<&str> = screen
+        .lines()
+        .skip_while(|l| !l.contains("late one"))
+        .collect();
+    // The selected row: the bar takes the first column.
+    assert_eq!(lines[0], "▌  ○ late one", "{screen}");
+    assert_eq!(lines[1], "▌     15 Oct   nudo", "{screen}");
+}
+
+#[test]
+fn a_project_pill_that_does_not_fit_after_the_date_goes_whole_to_the_next_line() {
+    let name = "a project with a long name";
+    let f = all_with_project_named(name);
+    let screen = render_text(&f.app, 50, 30);
+    assert!(
+        screen.contains(&format!("▌     15 Oct   {name}")),
+        "{screen}"
+    );
+
+    let screen = render_text(&f.app, 36, 30);
+    let lines: Vec<&str> = screen
+        .lines()
+        .skip_while(|l| !l.contains("late one"))
+        .collect();
+    assert_eq!(lines[1], "▌     15 Oct", "{screen}");
+    assert_eq!(lines[2], format!("▌     {name}"), "{screen}");
+    assert!(!screen.contains('…'), "{screen}");
 }
 
 #[test]
@@ -899,7 +1001,7 @@ fn a_subtask_without_its_parent_in_the_view_shows_the_project() {
 fn markers_in_a_title_do_not_count_as_width() {
     let bold = Style::new().bold();
     let marked = markdown::inline("**milk** and more", &Theme::default());
-    let styled = ui::task_row_layout(marked, 5, 0, 0, 14);
+    let styled = ui::task_row_layout(marked, 5, &[], 0, 14);
     let plain = row_layout("milk and more", 5, 0, 14);
     assert_eq!(rows(&styled), rows(&plain));
     assert_eq!(styled.title[0][0], Span::styled("milk", bold));
@@ -909,7 +1011,7 @@ fn markers_in_a_title_do_not_count_as_width() {
 fn a_wrapped_marked_title_keeps_its_style_on_every_row() {
     let bold = Style::new().bold();
     let title = markdown::inline("buy **biscuits and doughnuts** now", &Theme::default());
-    let layout = ui::task_row_layout(title, 5, 0, 0, 20);
+    let layout = ui::task_row_layout(title, 5, &[], 0, 20);
     assert_eq!(rows(&layout), ["buy biscuits", "and doughnuts", "now"]);
     assert!(layout.title[0].contains(&Span::styled("biscuits", bold)));
     assert!(layout.title[1].iter().all(|span| span.style == bold));

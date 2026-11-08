@@ -102,6 +102,30 @@ fn clicking_the_project_pill_below_a_task_selects_that_task() {
 }
 
 #[test]
+fn clicking_the_second_pill_line_below_a_task_selects_that_task() {
+    let mut f = fixture();
+    let mut projects = f.app.projects.clone();
+    let nudo = projects
+        .iter_mut()
+        .find(|p| p.project.id == f.nudo)
+        .unwrap();
+    nudo.project.name = "a project with a long name".into();
+    f.app.projects = projects;
+    f.app.handle_key(key(KeyCode::Char('3')));
+    let s = render(&f.app, 36, 30);
+    let (_, row) = spot(&s, "next week");
+    // The date pill on the first line below, the project on the second.
+    let line = |n: u16| s.lines().nth((row + n) as usize).unwrap();
+    assert!(
+        line(1).contains("Sat") && !line(1).contains("project"),
+        "{s}"
+    );
+    assert!(line(2).contains("a project with a long name"), "{s}");
+    click(&mut f.app, (8, row + 2));
+    assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.later));
+}
+
+#[test]
 fn clicking_a_task_without_room_beside_only_selects_it() {
     let mut f = fixture();
     let s = screen(&f.app, NARROW);
@@ -203,7 +227,7 @@ fn clicking_a_section_selects_it_and_a_gap_selects_nothing() {
 #[test]
 fn a_click_in_a_scrolled_list_finds_the_row_under_it() {
     let mut f = fixture();
-    for _ in 0..8 {
+    for _ in 0..6 {
         f.app.handle_key(key(KeyCode::Down));
     }
     let s = render(&f.app, 100, 10);

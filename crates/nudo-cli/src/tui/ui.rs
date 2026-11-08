@@ -26,7 +26,7 @@ use super::icons;
 use super::keymap::{self, Action};
 use super::markdown;
 use super::pill;
-use super::text::{input_rows, truncate, wrap, wrap_spans, wrap_spans_hanging};
+use super::text::{input_rows, truncate, wrap, wrap_spans};
 use super::theme::{self, ACCENT, DIM, Theme};
 use crate::width::pad_to_width;
 
@@ -825,50 +825,55 @@ fn unmarked_row_text<'a>(
                 Style::new().fg(ACCENT)
             };
 
-            // Before the title: the due date as a pill and a gap.
+            let left_width = indent.width() + 2;
+
+            // Below the title: the pills, in this order. The due date, unless the
+            // section header already says it; then the project, in mixed views, unless
+            // the parent just above shows it, faded on a completed task.
             let section_date = match section {
                 Some(SectionKey::Today) => Some(app.today),
                 Some(SectionKey::Date(d)) => Some(d),
                 _ => None,
             };
-            let (mut lead, mut lead_width) = (Vec::new(), 0);
+            let mut pills: Vec<(String, Color, Color)> = Vec::new();
             if let (Some(due), false) = (task.due_date, task.is_completed())
                 && Some(due) != section_date
             {
-                let (text, bg, fg) = due_label(due, app.today, &app.theme);
-                lead = pill::pill(&text, bg, fg, app.icons);
-                lead.push(Span::raw(" "));
-                lead_width = pill::width(&text) + 1;
+                pills.push(due_label(due, app.today, &app.theme));
             }
-
-            let left_width = indent.width() + 2;
-
-            // Below the title: the project as a pill, in mixed views, unless the parent
-            // just above shows it, faded on a completed task. Its name is cut to the room
-            // left; with none, no pill.
-            let mut project = None;
             if app.is_global() && *depth == 0 {
-                let room = width.saturating_sub(left_width + 1);
-                if room > pill::width("…") {
-                    let name = truncate(&app.project_name(task.project_id), room - 2);
-                    let (bg, fg) = if task.is_completed() {
-                        app.theme.done_pill()
-                    } else {
-                        app.theme.quiet_pill(true)
-                    };
-                    project = Some(pill::pill(&name, bg, fg, app.icons));
-                }
+                let (bg, fg) = if task.is_completed() {
+                    app.theme.done_pill()
+                } else {
+                    app.theme.quiet_pill(true)
+                };
+                pills.push((app.project_name(task.project_id).into_owned(), bg, fg));
             }
+            // A pill always shows whole, except one wider than the whole row, which is
+            // cut to fit it; a row without room for even an empty pill shows none.
+            let room = width.saturating_sub(left_width + 1);
+            if room > pill::width("…") {
+                for (label, _, _) in &mut pills {
+                    *label = truncate(label, room - 2);
+                }
+            } else {
+                pills.clear();
+            }
+            let pill_widths: Vec<usize> = pills.iter().map(|(l, _, _)| pill::width(l)).collect();
 
             let title = markdown::inline(&task.title, &app.theme);
-            let mut layout = task_row_layout(title, left_width, lead_width, notes.width(), width);
+            let mut layout = task_row_layout(title, left_width, &pill_widths, notes.width(), width);
             let plain = selected || task.is_completed();
             layout.title = layout
                 .title
                 .into_iter()
                 .map(|row| title_spans(row, title_style, plain))
                 .collect();
-            task_row_text(layout, indent, check, lead, notes, notes_style, project)
+            let pills = pills
+                .iter()
+                .map(|(label, bg, fg)| pill::pill(label, *bg, *fg, app.icons))
+                .collect();
+            task_row_text(layout, indent, check, notes, notes_style, pills)
         }
     }
 }
@@ -876,44 +881,62 @@ fn unmarked_row_text<'a>(
 /// Where the parts of a task row go, in columns.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct TaskRowLayout {
-    /// Title lines; the first sits after the check and the lead, the rest under the lead.
+    /// Title lines; the first sits after the check, the rest under the first.
     pub title: Vec<Vec<Span<'static>>>,
     /// Whether the notes marker follows the first title line (else the last).
     pub notes_on_first: bool,
+    /// The pill lines below the title: the indices of the pills on each, in order.
+    /// Empty when the task has no pills.
+    pub pills: Vec<Vec<usize>>,
 }
 
-/// Lays out a task row `width` columns wide: `left_width` for the indent and check,
-/// `lead_width` for what comes before the title on its first line (the due date pill
-/// and its gap; 0 when there is none) and `notes_width` for the notes marker, with one
-/// free column at the end. Only the first line has the lead: continuation lines start
-/// right after the check, under it.
+/// Lays out a task row `width` columns wide: `left_width` for the indent and check and
+/// `notes_width` for the notes marker, with one free column at the end. The title starts
+/// right after the check on every line. Below it go the pills, `pill_widths` columns
+/// each, left to right and a space apart; a pill that does not fit in the rest of a line
+/// starts the next one, so none is cut here.
 pub(super) fn task_row_layout(
     title: Vec<Span<'static>>,
     left_width: usize,
-    lead_width: usize,
+    pill_widths: &[usize],
     notes_width: usize,
     width: usize,
 ) -> TaskRowLayout {
     let space = width.saturating_sub(left_width + 1 + notes_width).max(1);
-    let title = wrap_spans_hanging(title, space.saturating_sub(lead_width), space);
+    let title = wrap_spans(title, space);
     let notes_on_first = title.len() <= 1;
+
+    let room = width.saturating_sub(left_width + 1);
+    let mut pills: Vec<Vec<usize>> = Vec::new();
+    let mut used = 0;
+    for (i, &w) in pill_widths.iter().enumerate() {
+        match pills.last_mut() {
+            Some(line) if used + 1 + w <= room => {
+                line.push(i);
+                used += 1 + w;
+            }
+            _ => {
+                pills.push(vec![i]);
+                used = w;
+            }
+        }
+    }
     TaskRowLayout {
         title,
         notes_on_first,
+        pills,
     }
 }
 
-/// Builds a task row from its layout: the first line after the indent and check,
-/// continuation lines under the lead (the due date pill, possibly none) and the title,
-/// and the project pill, if any, on a line of its own below them.
+/// Builds a task row from its layout: the first title line after the indent and check,
+/// continuation lines under it, and the pill lines below them, a space between pills.
 fn task_row_text(
     layout: TaskRowLayout,
     indent: String,
     check: Span<'static>,
-    lead: Vec<Span<'static>>,
     notes: &'static str,
     notes_style: Style,
-    project: Option<Vec<Span<'static>>>,
+    pills: Vec<Vec<Span<'static>>>,
 ) -> Text<'static> {
     let left_width = indent.width() + 2;
     let mut title = layout.title.into_iter();
@@ -922,7 +945,6 @@ fn task_row_text(
     let first_notes = if layout.notes_on_first { notes } else { "" };
 
     let mut spans = vec![Span::raw(indent), check];
-    spans.extend(lead);
     spans.extend(first);
     spans.push(Span::styled(first_notes, notes_style));
     let mut lines = vec![Line::from(spans)];
@@ -935,9 +957,14 @@ fn task_row_text(
         }
         lines.push(Line::from(spans));
     }
-    if let Some(project) = project {
+    for line in layout.pills {
         let mut spans = vec![Span::raw(" ".repeat(left_width))];
-        spans.extend(project);
+        for (n, i) in line.into_iter().enumerate() {
+            if n > 0 {
+                spans.push(Span::raw(" "));
+            }
+            spans.extend(pills.get(i).cloned().unwrap_or_default());
+        }
         lines.push(Line::from(spans));
     }
     Text::from(lines)
