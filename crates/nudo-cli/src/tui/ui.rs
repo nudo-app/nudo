@@ -1412,36 +1412,61 @@ fn status_lines(text: &str, width: usize, max_rows: usize, color: Color) -> Vec<
     )
 }
 
+/// Columns the project's name may take in the pill of the add input.
+const INPUT_PILL_MAX: usize = 20;
+
 /// The prompt and the text, wrapped. Past `max_rows` it shows the rows around the
 /// cursor, with `…` in the margin next to hidden ones.
 fn input_footer(app: &App, input: &Input, width: usize, max_rows: usize) -> Footer {
     let (name, hint) = input.prompt();
-    let mut prompt = match &hint {
-        Some(hint) => format!("{name} ({hint}): "),
-        None => format!("{name}: "),
+    // What follows the name: the counter of a title and the explanation, in parentheses.
+    let counter = input
+        .title_chars()
+        .map(|chars| format!("{chars}/{MAX_TITLE_CHARS}"));
+    let full = match (&counter, &hint) {
+        (Some(counter), Some(hint)) => format!(" ({counter}, {hint}): "),
+        (Some(counter), None) => format!(" ({counter}): "),
+        (None, Some(hint)) => format!(" ({hint}): "),
+        (None, None) => ": ".to_string(),
     };
-    // Long prompts drop their explanation when it would leave little room to type.
-    if hint.is_some() && width.saturating_sub(prompt.width()) < INPUT_MIN_WIDTH {
-        prompt = format!("{name}: ");
-    }
-    if let Some(chars) = input.title_chars() {
-        let counter = format!("{chars}/{MAX_TITLE_CHARS}");
-        prompt = match hint {
-            Some(hint) => format!("{name} ({counter}, {hint}): "),
-            None => format!("{name} ({counter}): "),
-        };
-        // Past what leaves room to type, only the counter stays.
-        if width.saturating_sub(prompt.width()) < INPUT_MIN_WIDTH {
-            prompt = format!("{name} ({counter}): ");
-        }
-    }
+    let short = match &counter {
+        Some(counter) => format!(" ({counter}): "),
+        None => ": ".to_string(),
+    };
+    // The project a new task goes to, as a pill after the name.
+    let target = app
+        .add_target_name(input)
+        .map(|project| truncate(&project, INPUT_PILL_MAX));
+    let pill_width = target.as_deref().map_or(0, |t| 1 + pill::width(t));
+    // When the prompt would leave little room to type, the explanation goes first, then
+    // the pill; the counter always stays.
+    let candidates = [(full, true), (short.clone(), true), (short, false)];
+    let fits = |rest: &str, with_pill: bool| {
+        let used = name.width() + rest.width() + if with_pill { pill_width } else { 0 };
+        width.saturating_sub(used) >= INPUT_MIN_WIDTH
+    };
+    let (rest, with_pill) = candidates
+        .iter()
+        .find(|(rest, with_pill)| fits(rest, *with_pill))
+        .unwrap_or(&candidates[2])
+        .clone();
+    let target = target.filter(|_| with_pill);
+    let prompt_width = name.width() + rest.width() + target.as_deref().map_or(0, |_| pill_width);
     let prompt_color = if input.title_over_limit() {
         Color::Red
     } else {
         ACCENT
     };
+    let prompt_style = Style::new().fg(prompt_color);
+    let mut prompt = vec![Span::styled(name, prompt_style)];
+    if let Some(target) = &target {
+        let (bg, fg) = app.theme.quiet_pill(true);
+        prompt.push(Span::raw(" "));
+        prompt.extend(pill::pill(target, bg, fg, app.icons));
+    }
+    prompt.push(Span::styled(rest, prompt_style));
     let chars: Vec<char> = input.text.chars().collect();
-    let layout = input_rows(&chars, prompt.width(), input.cursor, width);
+    let layout = input_rows(&chars, prompt_width, input.cursor, width);
     let total = layout.rows.len();
     let visible = total.min(max_rows);
     let first = input_scroll(app.input_offset.get(), layout.cursor_row, total, visible);
@@ -1462,7 +1487,7 @@ fn input_footer(app: &App, input: &Input, width: usize, max_rows: usize) -> Foot
             if row == 0
                 && let Some(prompt) = prompt.take()
             {
-                spans.push(Span::styled(prompt, Style::new().fg(prompt_color)));
+                spans.extend(prompt);
             }
             spans.push(Span::raw(text));
             Line::from(spans)

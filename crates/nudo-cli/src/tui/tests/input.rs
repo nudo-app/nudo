@@ -311,11 +311,11 @@ fn j_and_k_are_text_in_every_input() {
 fn title_inputs_count_as_you_type() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('a')));
-    assert!(render(&f.app, 60, 12).contains("New task (0/180):"));
+    assert!(render(&f.app, 60, 12).contains("New task  nudo  (0/180):"));
     type_text(&mut f.app, "añb");
-    assert!(render(&f.app, 60, 12).contains("New task (3/180): añb"));
+    assert!(render(&f.app, 60, 12).contains("New task  nudo  (3/180): añb"));
     f.app.handle_paste("cd");
-    assert!(render(&f.app, 60, 12).contains("New task (5/180): añbcd"));
+    assert!(render(&f.app, 60, 12).contains("New task  nudo  (5/180): añbcd"));
     f.app.handle_key(key(KeyCode::Esc));
 
     select(&mut f.app, f.late);
@@ -882,4 +882,125 @@ fn a_failed_add_keeps_the_text_and_shows_the_error_over_the_input() {
     let screen = render(&f.app, 100, 20);
     assert!(screen.contains("boom"), "{screen}");
     assert!(screen.contains("keep me"), "{screen}");
+}
+
+/// The id of the fixture's task called `title`.
+fn task_called(app: &App, title: &str) -> Uuid {
+    app.tasks.iter().find(|t| t.title == title).unwrap().id
+}
+
+/// The project of the task the add input submits, from the view and row of the moment.
+fn add_project(app: &mut App) -> Option<Uuid> {
+    app.handle_key(key(KeyCode::Char('a')));
+    let command = add_title(app, "new");
+    app.handle_key(key(KeyCode::Esc));
+    match command {
+        Some(Command::Add { project, .. }) => project,
+        other => panic!("unexpected {other:?}"),
+    }
+}
+
+#[test]
+fn global_views_add_to_the_home_project_whatever_row_is_selected() {
+    let mut f = fixture();
+    for (view, title) in [
+        ('1', "other today"),
+        ('2', "tomorrow thing"),
+        ('3', "other today"),
+    ] {
+        f.app.handle_key(key(KeyCode::Char(view)));
+        let id = task_called(&f.app, title);
+        select(&mut f.app, id);
+        assert_eq!(add_project(&mut f.app), Some(f.nudo), "view {view}");
+    }
+}
+
+#[test]
+fn without_a_home_project_global_views_add_to_the_inbox() {
+    let mut f = fixture();
+    f.app.home_project = None;
+    f.app.handle_key(key(KeyCode::Char('3')));
+    let id = task_called(&f.app, "other today");
+    select(&mut f.app, id);
+    assert_eq!(add_project(&mut f.app), None);
+}
+
+#[test]
+fn a_project_view_adds_to_its_project() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Tab));
+    assert_eq!(f.app.view, View::Project(f.other));
+    assert_eq!(add_project(&mut f.app), Some(f.other));
+}
+
+#[test]
+fn the_add_input_shows_the_project_it_adds_to() {
+    let mut f = fixture();
+    // A global view, on a task of another project: the home project.
+    f.app.handle_key(key(KeyCode::Char('3')));
+    let id = task_called(&f.app, "other today");
+    select(&mut f.app, id);
+    f.app.handle_key(key(KeyCode::Char('a')));
+    let screen = render(&f.app, 60, 12);
+    assert!(screen.contains("New task  nudo  (0/180):"), "{screen}");
+    f.app.handle_key(key(KeyCode::Esc));
+
+    // A project view: that project.
+    f.app.handle_key(key(KeyCode::Tab));
+    f.app.handle_key(key(KeyCode::Tab));
+    f.app.handle_key(key(KeyCode::Tab));
+    assert_eq!(f.app.view, View::Project(f.other));
+    f.app.handle_key(key(KeyCode::Char('a')));
+    let screen = render(&f.app, 60, 12);
+    assert!(screen.contains("New task  other  (0/180):"), "{screen}");
+    f.app.handle_key(key(KeyCode::Esc));
+
+    // No home project: the inbox, by its translated name.
+    f.app.home_project = None;
+    f.app.handle_key(key(KeyCode::Char('1')));
+    f.app.handle_key(key(KeyCode::Char('a')));
+    let screen = render(&f.app, 60, 12);
+    assert!(screen.contains("New task  Inbox  (0/180):"), "{screen}");
+    f.app.handle_key(key(KeyCode::Esc));
+
+    // A subtask: its parent's project.
+    f.app.handle_key(key(KeyCode::Char('3')));
+    let id = task_called(&f.app, "other today");
+    select(&mut f.app, id);
+    f.app.handle_key(key(KeyCode::Right));
+    f.app.handle_key(key(KeyCode::Char('a')));
+    let screen = render(&f.app, 100, 20);
+    assert!(screen.contains("New subtask  other  (0/180"), "{screen}");
+}
+
+#[test]
+fn the_project_pill_goes_before_the_counter_when_room_is_short() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('a')));
+    type_text(&mut f.app, "abc");
+    // Room for the counter and the pill, not for the explanation.
+    let screen = render(&f.app, 50, 12);
+    assert!(screen.contains("New task  nudo  (3/180): abc"), "{screen}");
+    // Room for the counter only.
+    let screen = render(&f.app, 30, 12);
+    assert!(screen.contains("New task (3/180): abc"), "{screen}");
+}
+
+#[test]
+fn a_long_project_name_is_cut_in_the_add_input() {
+    let mut f = fixture();
+    let long = "a project with a very long name";
+    f.app.projects[0].project.name = long.into();
+    f.app.handle_key(key(KeyCode::Char('a')));
+    let screen = render(&f.app, 100, 12);
+    let line = tail(&screen, 1)[0];
+    assert!(
+        line.contains("New task  a project with a ve…  (0/180"),
+        "{screen}"
+    );
+    assert!(!line.contains(long), "{screen}");
+    // The cursor goes right after the prompt, past the space the render trims.
+    let end = unicode_width::UnicodeWidthStr::width(line) + 1;
+    assert!(line.ends_with("):"), "{screen}");
+    assert_eq!(cursor(&f.app, 100, 12).0 as usize, end);
 }

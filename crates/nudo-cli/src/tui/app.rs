@@ -1529,6 +1529,15 @@ impl App {
             })
     }
 
+    /// The name of the project a new task of `input` goes to, shown in the add input; the
+    /// inbox when it names none. `None` for the other inputs.
+    pub fn add_target_name(&self, input: &Input) -> Option<Cow<'_, str>> {
+        match input.kind {
+            InputKind::Add { project, .. } => Some(self.project_name(project.or(self.inbox())?)),
+            _ => None,
+        }
+    }
+
     pub fn inbox(&self) -> Option<Uuid> {
         self.projects
             .iter()
@@ -2047,15 +2056,12 @@ impl App {
         self.refresh_rows();
     }
 
-    /// Project for a new task: the current project, else the selected task's, else the
-    /// one of the starting directory; `None` means the inbox.
+    /// Project for a new task: the current project in a project view, else the one of the
+    /// starting directory whatever row is selected; `None` means the inbox.
     fn target_project(&self) -> Option<Uuid> {
         match self.view {
             View::Project(id) => Some(id),
-            _ => self
-                .selected_task()
-                .map(|t| t.project_id)
-                .or(self.home_project),
+            _ => self.home_project,
         }
     }
 

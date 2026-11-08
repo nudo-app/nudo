@@ -145,3 +145,15 @@ fn the_task_delete_question_is_in_spanish() {
         assert!(screen.contains(question), "{screen}");
     }
 }
+
+#[test]
+#[ignore]
+fn the_add_input_names_the_inbox_in_spanish() {
+    speak("es");
+    let mut f = fixture();
+    f.app.home_project = None;
+    f.app.handle_key(key(KeyCode::Char('1')));
+    f.app.handle_key(key(KeyCode::Char('a')));
+    let screen = render(&f.app, 100, 20);
+    assert!(screen.contains(" Bandeja de entrada "), "{screen}");
+}
