@@ -3,8 +3,8 @@
 use chrono::{Days, NaiveDate, TimeDelta, Utc};
 use nudo_core::api::Anchor;
 use nudo_core::model::{
-    DueFilter, MAX_TITLE_CHARS, MIN_ID_FRAGMENT_LEN, NewTask, Project, ProjectKind, StatusFilter,
-    TaskFilter, TaskPatch, short_id,
+    DueFilter, MAX_PROJECT_NAME_CHARS, MAX_TITLE_CHARS, MIN_ID_FRAGMENT_LEN, NewTask, Project,
+    ProjectKind, StatusFilter, TaskFilter, TaskPatch, short_id,
 };
 use nudo_core::project::ProjectIdentity;
 use nudo_core::{Error, Store};
@@ -2403,7 +2403,7 @@ fn renaming_refuses_the_inbox_and_bad_names() {
         .init_project(&dir_identity("/docs/notes"), MACHINE)
         .unwrap()
         .project;
-    let longest = "a".repeat(MAX_TITLE_CHARS);
+    let longest = "a".repeat(MAX_PROJECT_NAME_CHARS);
     assert_eq!(
         store.rename_project(project.id, &longest).unwrap().name,
         longest
@@ -2413,7 +2413,9 @@ fn renaming_refuses_the_inbox_and_bad_names() {
         "   ",
         "two\nlines",
         "a\tb",
-        &"a".repeat(MAX_TITLE_CHARS + 1),
+        &"a".repeat(MAX_PROJECT_NAME_CHARS + 1),
+        // Project names do not share the longer limit of task titles.
+        &"a".repeat(MAX_TITLE_CHARS),
     ] {
         assert!(
             matches!(

@@ -167,7 +167,10 @@ fn long_input_wraps_and_the_cursor_follows() {
     type_text(&mut f.app, "configure access to the api");
     assert_eq!(
         tail(&render(&f.app, 30, 10), 2),
-        [" New task (27/180): configure", " access to the api"]
+        [
+            format!(" New task (27/{MAX_TITLE_CHARS}): configure").as_str(),
+            " access to the api"
+        ]
     );
     assert_eq!(cursor(&f.app, 30, 10), (18, 9));
     f.app.handle_key(key(KeyCode::Home));
@@ -311,21 +314,25 @@ fn j_and_k_are_text_in_every_input() {
 fn title_inputs_count_as_you_type() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('a')));
-    assert!(render(&f.app, 60, 12).contains("New task  nudo  (0/180):"));
+    assert!(render(&f.app, 60, 12).contains(&format!("New task  nudo  (0/{MAX_TITLE_CHARS}):")));
     type_text(&mut f.app, "añb");
-    assert!(render(&f.app, 60, 12).contains("New task  nudo  (3/180): añb"));
+    assert!(
+        render(&f.app, 60, 12).contains(&format!("New task  nudo  (3/{MAX_TITLE_CHARS}): añb"))
+    );
     f.app.handle_paste("cd");
-    assert!(render(&f.app, 60, 12).contains("New task  nudo  (5/180): añbcd"));
+    assert!(
+        render(&f.app, 60, 12).contains(&format!("New task  nudo  (5/{MAX_TITLE_CHARS}): añbcd"))
+    );
     f.app.handle_key(key(KeyCode::Esc));
 
     select(&mut f.app, f.late);
     f.app.handle_key(key(KeyCode::Char('e')));
-    assert!(render(&f.app, 60, 12).contains("Title (8/180): late one"));
+    assert!(render(&f.app, 60, 12).contains(&format!("Title (8/{MAX_TITLE_CHARS}): late one")));
     f.app.handle_key(key(KeyCode::Esc));
 
     // Other inputs have no limit to count against.
     f.app.handle_key(key(KeyCode::Char('s')));
-    assert!(!render(&f.app, 60, 12).contains("/180"));
+    assert!(!render(&f.app, 60, 12).contains(&format!("/{MAX_TITLE_CHARS}")));
 }
 
 #[test]
@@ -436,7 +443,10 @@ fn an_older_title_cannot_grow_and_must_get_under_the_limit() {
     f.app.handle_key(key(KeyCode::Char('e')));
     f.app.handle_key(key(KeyCode::Backspace));
     assert_eq!(f.app.handle_key(key(KeyCode::Enter)), None);
-    assert!(render(&f.app, 200, 12).contains("Title (199/180):"));
+    assert!(render(&f.app, 200, 12).contains(&format!(
+        "Title ({}/{MAX_TITLE_CHARS}):",
+        MAX_TITLE_CHARS + 19
+    )));
 }
 
 #[test]
@@ -944,7 +954,9 @@ fn the_title_edit_counts_an_at_word() {
     select(&mut f.app, f.late);
     f.app.handle_key(key(KeyCode::Char('e')));
     type_text(&mut f.app, " @fri");
-    assert!(render(&f.app, 60, 12).contains("Title (13/180): late one @fri"));
+    assert!(
+        render(&f.app, 60, 12).contains(&format!("Title (13/{MAX_TITLE_CHARS}): late one @fri"))
+    );
 }
 
 #[test]
@@ -1017,7 +1029,10 @@ fn the_add_input_shows_the_project_it_adds_to() {
     select(&mut f.app, id);
     f.app.handle_key(key(KeyCode::Char('a')));
     let screen = render(&f.app, 60, 12);
-    assert!(screen.contains("New task  nudo  (0/180):"), "{screen}");
+    assert!(
+        screen.contains(&format!("New task  nudo  (0/{MAX_TITLE_CHARS}):")),
+        "{screen}"
+    );
     f.app.handle_key(key(KeyCode::Esc));
 
     // A project view: that project.
@@ -1027,7 +1042,10 @@ fn the_add_input_shows_the_project_it_adds_to() {
     assert_eq!(f.app.view, View::Project(f.other));
     f.app.handle_key(key(KeyCode::Char('a')));
     let screen = render(&f.app, 60, 12);
-    assert!(screen.contains("New task  other  (0/180):"), "{screen}");
+    assert!(
+        screen.contains(&format!("New task  other  (0/{MAX_TITLE_CHARS}):")),
+        "{screen}"
+    );
     f.app.handle_key(key(KeyCode::Esc));
 
     // No home project: the inbox, by its translated name.
@@ -1035,7 +1053,10 @@ fn the_add_input_shows_the_project_it_adds_to() {
     f.app.handle_key(key(KeyCode::Char('1')));
     f.app.handle_key(key(KeyCode::Char('a')));
     let screen = render(&f.app, 60, 12);
-    assert!(screen.contains("New task  Inbox  (0/180):"), "{screen}");
+    assert!(
+        screen.contains(&format!("New task  Inbox  (0/{MAX_TITLE_CHARS}):")),
+        "{screen}"
+    );
     f.app.handle_key(key(KeyCode::Esc));
 
     // A subtask: its parent's project.
@@ -1045,7 +1066,10 @@ fn the_add_input_shows_the_project_it_adds_to() {
     f.app.handle_key(key(KeyCode::Right));
     f.app.handle_key(key(KeyCode::Char('a')));
     let screen = render(&f.app, 100, 20);
-    assert!(screen.contains("New subtask  other  (0/180"), "{screen}");
+    assert!(
+        screen.contains(&format!("New subtask  other  (0/{MAX_TITLE_CHARS}")),
+        "{screen}"
+    );
 }
 
 #[test]
@@ -1055,10 +1079,16 @@ fn the_project_pill_goes_before_the_counter_when_room_is_short() {
     type_text(&mut f.app, "abc");
     // Room for the counter and the pill, not for the explanation.
     let screen = render(&f.app, 50, 12);
-    assert!(screen.contains("New task  nudo  (3/180): abc"), "{screen}");
+    assert!(
+        screen.contains(&format!("New task  nudo  (3/{MAX_TITLE_CHARS}): abc")),
+        "{screen}"
+    );
     // Room for the counter only.
     let screen = render(&f.app, 30, 12);
-    assert!(screen.contains("New task (3/180): abc"), "{screen}");
+    assert!(
+        screen.contains(&format!("New task (3/{MAX_TITLE_CHARS}): abc")),
+        "{screen}"
+    );
 }
 
 #[test]
@@ -1070,7 +1100,9 @@ fn a_long_project_name_is_cut_in_the_add_input() {
     let screen = render(&f.app, 100, 12);
     let line = tail(&screen, 1)[0];
     assert!(
-        line.contains("New task  a project with a ve…  (0/180"),
+        line.contains(&format!(
+            "New task  a project with a ve…  (0/{MAX_TITLE_CHARS}"
+        )),
         "{screen}"
     );
     assert!(!line.contains(long), "{screen}");

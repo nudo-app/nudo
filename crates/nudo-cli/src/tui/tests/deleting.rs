@@ -339,6 +339,32 @@ fn e_in_the_sidebar_renames_the_project_of_the_view() {
 }
 
 #[test]
+fn a_project_name_has_its_own_limit() {
+    use nudo_core::model::{MAX_PROJECT_NAME_CHARS, MAX_TITLE_CHARS};
+    const { assert!(MAX_PROJECT_NAME_CHARS < MAX_TITLE_CHARS) };
+
+    let mut f = in_sidebar();
+    f.app.handle_key(key(KeyCode::Char('e')));
+    let counter = format!("(4/{MAX_PROJECT_NAME_CHARS}");
+    assert!(footer(&f.app, 120).contains(&counter));
+    f.app.handle_key(ctrl('u'));
+    f.app.handle_paste(&"a".repeat(MAX_TITLE_CHARS));
+    type_text(&mut f.app, "b");
+    let longest = "a".repeat(MAX_PROJECT_NAME_CHARS);
+    assert!(matches!(&f.app.mode, Mode::Input(i) if i.text == longest));
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Enter)),
+        Some(Command::RenameProject(f.nudo, longest))
+    );
+
+    // A task title in the same session still counts against its own limit.
+    f.app.handle_key(key(KeyCode::Right));
+    f.app.handle_key(key(KeyCode::Char('a')));
+    let counter = format!("(0/{MAX_TITLE_CHARS}");
+    assert!(footer(&f.app, 120).contains(&counter));
+}
+
+#[test]
 fn renaming_a_project_to_nothing_or_cancelling_sends_nothing() {
     let mut f = in_sidebar();
     f.app.handle_key(key(KeyCode::Char('e')));

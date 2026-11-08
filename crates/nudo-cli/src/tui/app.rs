@@ -11,7 +11,8 @@ use std::time::{Duration, Instant};
 use chrono::{Days, Local, NaiveDate};
 use nudo_core::api::Anchor;
 use nudo_core::model::{
-    MAX_TITLE_CHARS, ProjectKind, ProjectPath, ProjectSummary, Task, TaskCount,
+    MAX_PROJECT_NAME_CHARS, MAX_TITLE_CHARS, ProjectKind, ProjectPath, ProjectSummary, Task,
+    TaskCount,
 };
 use nudo_core::project::ProjectIdentity;
 use ratatui::crossterm::event::{
@@ -316,36 +317,43 @@ impl Input {
         }
     }
 
-    /// Title characters typed so far, if this input is a title or a project name, which
-    /// share their limit. In the add input a trailing `@date` does not count.
+    /// The most characters this input's text may have, if it has a limit: a task title
+    /// (add or title edit) has `MAX_TITLE_CHARS`, a project name `MAX_PROJECT_NAME_CHARS`.
+    pub fn char_limit(&self) -> Option<usize> {
+        match self.kind {
+            InputKind::Add { .. } | InputKind::Title(_) => Some(MAX_TITLE_CHARS),
+            InputKind::ProjectName(_) => Some(MAX_PROJECT_NAME_CHARS),
+            _ => None,
+        }
+    }
+
+    /// Title characters typed so far, if this input has a limit (`char_limit`). In the
+    /// add input a trailing `@date` does not count.
     pub fn title_chars(&self) -> Option<usize> {
-        matches!(
-            self.kind,
-            InputKind::Add { .. } | InputKind::Title(_) | InputKind::ProjectName(_)
-        )
-        .then(|| self.counted_title().chars().count())
+        self.char_limit()
+            .map(|_| self.counted_title().chars().count())
     }
 
     /// Inserts at the cursor as much of `text` as the title limit allows: the longest
     /// start of it that keeps the title within the limit, or at least no longer than it
     /// was, so an older title over the limit can still be edited down. Where it goes
-    /// matters, since chars typed into a trailing `@date` do not count. Only titles have
-    /// a limit; other inputs take everything.
+    /// matters, since chars typed into a trailing `@date` do not count. Only titles and
+    /// project names have a limit (`char_limit`); other inputs take everything.
     fn insert_within_limit(&mut self, text: &str) {
-        let Some(before) = self.title_chars() else {
+        let (Some(limit), Some(before)) = (self.char_limit(), self.title_chars()) else {
             self.insert(text);
             return;
         };
         let at = self.byte_at(self.cursor);
         // Nothing typed into a title gets near this, and it keeps the scan short.
-        let chars: Vec<char> = text.chars().take(2 * MAX_TITLE_CHARS).collect();
+        let chars: Vec<char> = text.chars().take(2 * limit).collect();
         let original = std::mem::take(&mut self.text);
         let mut fits = 0;
         for n in (1..=chars.len()).rev() {
             let inserted: String = chars[..n].iter().collect();
             self.text = format!("{}{inserted}{}", &original[..at], &original[at..]);
             let after = self.title_chars().unwrap_or(0);
-            if after <= MAX_TITLE_CHARS || after <= before {
+            if after <= limit || after <= before {
                 fits = n;
                 break;
             }
@@ -382,8 +390,8 @@ impl Input {
     /// `@date` is not part of the title.
     pub fn title_over_limit(&self) -> bool {
         let text = self.sent_title().trim();
-        self.title_chars().is_some()
-            && text.chars().count() > MAX_TITLE_CHARS
+        self.char_limit()
+            .is_some_and(|limit| text.chars().count() > limit)
             && text != self.initial
     }
 

@@ -5,7 +5,7 @@
 use std::time::{Duration, Instant};
 
 use chrono::{Days, Local, NaiveDate};
-use nudo_core::model::{MAX_TITLE_CHARS, Task};
+use nudo_core::model::Task;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Margin, Rect};
 use ratatui::style::{Color, Style};
@@ -1447,7 +1447,8 @@ fn input_footer(app: &App, input: &Input, width: usize, max_rows: usize) -> Foot
     // What follows the name: the counter of a title and the explanation, in parentheses.
     let counter = input
         .title_chars()
-        .map(|chars| format!("{chars}/{MAX_TITLE_CHARS}"));
+        .zip(input.char_limit())
+        .map(|(chars, limit)| format!("{chars}/{limit}"));
     let full = match (&counter, &hint) {
         (Some(counter), Some(hint)) => format!(" ({counter}, {hint}): "),
         (Some(counter), None) => format!(" ({counter}): "),

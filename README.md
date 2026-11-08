@@ -248,7 +248,7 @@ Request, response and event types live in `nudo_core::{api,model,backup,project}
 | `DELETE /projects/{id}` | Delete a project, its paths and all its tasks for good (400 `invalid` for the inbox) |
 | `GET /tasks?project_id=…&parent_id=…&status=open\|completed\|all&due=today\|overdue\|upcoming\|no_date&today=YYYY-MM-DD&completed_since=RFC3339&completed_before=RFC3339&limit=N` | List tasks; `parent_id` keeps only that task's subtasks, `completed_since` and `completed_before` bound completion times, and with `status=completed` the most recent come first, so `limit` pages back in time |
 | `GET /tasks/count?…` (same filters) | How many tasks match, in total and per project |
-| `POST /tasks`, `GET`/`PATCH`/`DELETE /tasks/{id}` | Create, read, edit, delete; a `project_id` in the `PATCH` moves the task, with its subtasks, to the end of that project |
+| `POST /tasks`, `GET`/`PATCH`/`DELETE /tasks/{id}` | Create, read, edit, delete; a `project_id` in the `PATCH` moves the task, with its subtasks, to the end of that project; 400 `invalid` for a title that is empty or over 230 characters |
 | `POST /tasks/{id}/complete`, `POST /tasks/{id}/uncomplete` | Toggle done |
 | `POST /tasks/{id}/reorder` | Place a task right next to a sibling (same project and parent): body `{"after": id}` or `{"before": id}`, exactly one; 400 `invalid` otherwise or for a non-sibling, 404 for an unknown task or neighbour; emits `task_updated` for the moved task (siblings may be renumbered without an event) |
 | `POST /tasks/{id}/restore` | Undo a delete: brings back the task and the subtasks deleted with it (full ID only; 400 `invalid` if it is not deleted or its parent is; emits `task_created`) |

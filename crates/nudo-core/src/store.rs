@@ -8,9 +8,9 @@ use uuid::Uuid;
 
 use crate::api::Anchor;
 use crate::model::{
-    DueFilter, InitOutcome, MAX_TITLE_CHARS, MIN_ID_FRAGMENT_LEN, NewTask, Project, ProjectKind,
-    ProjectPath, ProjectSummary, SHORT_ID_LEN, SearchHit, StatusFilter, Task, TaskCount,
-    TaskFilter, TaskPatch,
+    DueFilter, InitOutcome, MAX_PROJECT_NAME_CHARS, MAX_TITLE_CHARS, MIN_ID_FRAGMENT_LEN, NewTask,
+    Project, ProjectKind, ProjectPath, ProjectSummary, SHORT_ID_LEN, SearchHit, StatusFilter, Task,
+    TaskCount, TaskFilter, TaskPatch,
 };
 use crate::project::ProjectIdentity;
 use crate::{Error, Result};
@@ -1153,9 +1153,9 @@ fn clean_project_name(name: &str) -> Result<&str> {
         return Err(Error::Invalid("a project needs a name".into()));
     }
     let chars = name.chars().count();
-    if chars > MAX_TITLE_CHARS {
+    if chars > MAX_PROJECT_NAME_CHARS {
         return Err(Error::Invalid(format!(
-            "a project name can have at most {MAX_TITLE_CHARS} characters (this one has {chars})"
+            "a project name can have at most {MAX_PROJECT_NAME_CHARS} characters (this one has {chars})"
         )));
     }
     if name.chars().any(char::is_control) {
