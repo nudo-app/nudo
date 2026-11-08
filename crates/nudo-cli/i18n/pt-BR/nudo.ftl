@@ -282,6 +282,7 @@ tui-elsewhere-changed =
 
 tui-undoable = { $message }, u para desfazer
 tui-undone = Desfeito: { $what }
+tui-copied = Copiado
 tui-undone-more = Desfeito: { $what }, u para desfazer mais
 tui-undo-done = conclusão
 tui-undo-delete = exclusão

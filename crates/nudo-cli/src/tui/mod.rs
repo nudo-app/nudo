@@ -9,6 +9,7 @@ mod keymap;
 mod live;
 mod markdown;
 mod pill;
+mod select;
 mod state;
 mod text;
 mod theme;
@@ -27,6 +28,7 @@ use std::thread::ThreadId;
 use std::time::{Duration, Instant};
 
 use chrono::Local;
+use crossterm::clipboard::CopyToClipboard;
 use nudo_core::project::ProjectIdentity;
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::cursor::MoveTo;
@@ -311,12 +313,15 @@ fn event_loop(
             batch.get_or_insert_with(Instant::now);
             let event = event::read().map_err(|e| Error::Terminal(e.to_string()))?;
             // Pointer moves come by the hundred and mean nothing: no redraw for them. Any
-            // other event, a resize included, may change the screen.
+            // other event, a resize included, may change the screen. Dragging selects
+            // text in the detail.
             let clicks = matches!(
                 &event,
                 Event::Mouse(mouse) if matches!(
                     mouse.kind,
                     MouseEventKind::Down(MouseButton::Left)
+                        | MouseEventKind::Drag(MouseButton::Left)
+                        | MouseEventKind::Up(MouseButton::Left)
                         | MouseEventKind::ScrollUp
                         | MouseEventKind::ScrollDown
                 )
@@ -387,6 +392,11 @@ fn event_loop(
         redraw |= taken.events;
         if taken.commands {
             last_reload = Instant::now();
+        }
+        if let Some(text) = app.take_clipboard() {
+            // OSC 52: the terminal puts it on the system clipboard, over ssh too. One
+            // that does not speak it ignores it.
+            let _ = execute!(std::io::stdout(), CopyToClipboard::to_clipboard_from(text));
         }
     }
     // Keys wait for the writes before them, so none is on its way by now.

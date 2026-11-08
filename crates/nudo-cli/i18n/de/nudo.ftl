@@ -274,6 +274,7 @@ tui-elsewhere-changed =
 
 tui-undoable = { $message }, u zum Rückgängigmachen
 tui-undone = Rückgängig: { $what }
+tui-copied = Kopiert
 tui-undone-more = Rückgängig: { $what }, u für mehr
 tui-undo-done = erledigt
 tui-undo-delete = löschen

@@ -245,6 +245,7 @@ tui-elsewhere-changed = { $name } 中 { $count } 个任务有变动
 
 tui-undoable = { $message }，u 撤销
 tui-undone = 已撤销：{ $what }
+tui-copied = 已复制
 tui-undone-more = 已撤销：{ $what }，u 继续撤销
 tui-undo-done = 完成
 tui-undo-delete = 删除

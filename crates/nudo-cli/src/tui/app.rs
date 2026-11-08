@@ -25,6 +25,7 @@ use super::dates;
 use super::job::Search;
 use super::keymap::{self, Action};
 use super::live::{ChangeKind, Offline, TaskChange};
+use super::select::{DetailText, Point, Selection};
 use super::theme::Theme;
 use super::ui;
 use super::undo::{self, Undo};
@@ -608,6 +609,8 @@ pub struct Hits {
     /// The row each line of the list shows.
     pub list: Option<PanelHits<usize>>,
     pub detail: Option<Rect>,
+    /// The detail's text as laid out, to select it.
+    pub detail_text: Option<DetailText>,
     /// The button at the top that shows the sidebar or goes back to the list.
     pub nav: Option<(Rect, Nav)>,
     /// There is room for the detail beside the list, so opening a task leaves the
@@ -841,6 +844,10 @@ pub struct App {
     pub sidebar_shown_view: Cell<Option<(View, u16)>>,
     /// Where the last frame drew each panel, for the mouse.
     pub hits: RefCell<Hits>,
+    /// Text selected with the mouse in the detail.
+    selection: Option<Selection>,
+    /// Text to put on the terminal's clipboard, once the event loop gets to it.
+    clipboard: Option<String>,
     /// Since when the sidebar logo is being drawn, stroke by stroke.
     pub logo_since: Option<Instant>,
     /// Whether the sidebar was on screen at the last tick: the logo draws itself
@@ -920,6 +927,8 @@ impl App {
             sidebar_offset: Cell::new(0),
             sidebar_shown_view: Cell::new(None),
             hits: RefCell::new(Hits::default()),
+            selection: None,
+            clipboard: None,
             logo_since: None,
             sidebar_shown: false,
             animating: false,
@@ -2243,6 +2252,7 @@ impl App {
     }
 
     pub fn handle_key(&mut self, key: KeyEvent) -> Option<Command> {
+        self.selection = None;
         let command = self.dispatch_key(key);
         self.sync_detail();
         command
@@ -2463,6 +2473,7 @@ impl App {
                 command
             }
             MouseEventKind::Down(MouseButton::Left) => {
+                self.selection = None;
                 // Only a click on a row of the list keeps it, below.
                 let last_click = self.last_click.take();
                 self.status = None;
@@ -2522,11 +2533,96 @@ impl App {
                 }
                 if in_detail && self.detail.is_some() {
                     self.focus = Focus::Detail;
+                    // Where a drag would start selecting text.
+                    if let Some((text, point)) = hits
+                        .detail_text
+                        .as_ref()
+                        .filter(|text| text.inner.contains(at))
+                        .and_then(|text| Some((text, self.detail_point(text, at)?)))
+                    {
+                        self.selection = Some(Selection {
+                            task: text.task,
+                            width: text.inner.width,
+                            anchor: point,
+                            head: point,
+                            dragged: false,
+                            held: true,
+                        });
+                    }
                 }
+                None
+            }
+            MouseEventKind::Drag(MouseButton::Left) => {
+                let text = hits.detail_text.as_ref()?;
+                let selection = self.selection.filter(|s| s.held && s.task == text.task)?;
+                let head = self.detail_point(text, at)?;
+                self.selection = Some(Selection {
+                    head,
+                    dragged: true,
+                    ..selection
+                });
+                None
+            }
+            MouseEventKind::Up(MouseButton::Left) => {
+                let selection = self.selection.take().filter(|s| s.held)?;
+                let text = hits
+                    .detail_text
+                    .as_ref()
+                    .filter(|t| t.task == selection.task)?;
+                if !selection.dragged {
+                    return None;
+                }
+                let (start, end) = selection.range();
+                let copied = text.copy(start, end);
+                if copied.is_empty() {
+                    return None;
+                }
+                self.selection = Some(Selection {
+                    held: false,
+                    ..selection
+                });
+                self.clipboard = Some(copied);
+                self.set_status(fl!("tui-copied"), false);
                 None
             }
             _ => None,
         }
+    }
+
+    /// The cell of the detail's text under the pointer. Past the top or the bottom of
+    /// the detail it scrolls a row that way, and stands for the start or the end of the
+    /// row that comes into view, so that dragging out of the detail keeps selecting.
+    fn detail_point(&self, text: &DetailText, at: Position) -> Option<Point> {
+        let scroll = self.detail_scroll()?;
+        let inner = text.inner;
+        if inner.is_empty() {
+            return None;
+        }
+        let bottom = inner.bottom() - 1;
+        let (y, col) = if at.y < inner.y {
+            scroll.set(scroll.get().saturating_sub(1));
+            (inner.y, 0)
+        } else if at.y > bottom {
+            scroll.set((scroll.get() + 1).min(text.last));
+            (bottom, usize::MAX)
+        } else {
+            let x = at.x.clamp(inner.x, inner.right() - 1);
+            (at.y, usize::from(x - inner.x))
+        };
+        let row = (scroll.get() + usize::from(y - inner.y)).min(text.rows.len().saturating_sub(1));
+        Some(Point { row, col })
+    }
+
+    /// The text selected in the detail, while it shows `task` at `width` columns.
+    pub fn detail_selection(&self, task: Uuid, width: u16) -> Option<&Selection> {
+        self.selection
+            .as_ref()
+            .filter(|s| s.task == task && s.width == width && s.dragged)
+    }
+
+    /// Text waiting to be put on the clipboard.
+    pub fn take_clipboard(&mut self) -> Option<String> {
+        self.clipboard.take()
     }
 
     /// Pasted text only means something in an input.

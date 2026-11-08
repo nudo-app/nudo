@@ -245,6 +245,7 @@ tui-elsewhere-changed = { $name } のタスク { $count } 件が変更されま�
 
 tui-undoable = { $message }。u で取り消し
 tui-undone = 取り消しました：{ $what }
+tui-copied = コピーしました
 tui-undone-more = 取り消しました：{ $what }。u でさらに取り消し
 tui-undo-done = 完了
 tui-undo-delete = 削除

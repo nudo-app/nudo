@@ -280,6 +280,7 @@ tui-elsewhere-changed =
 
 tui-undoable = { $message }, u para deshacer
 tui-undone = Deshecho: { $what }
+tui-copied = Copiado
 tui-undone-more = Deshecho: { $what }, u para deshacer más
 tui-undo-done = completada
 tui-undo-delete = borrado

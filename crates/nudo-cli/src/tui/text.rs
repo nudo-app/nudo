@@ -11,17 +11,53 @@ pub(super) fn char_width(c: char) -> usize {
 /// Splits text into lines of at most `width` columns, breaking between words; a word
 /// longer than a line is split where it overflows.
 pub(super) fn wrap(text: &str, width: usize) -> Vec<String> {
-    let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    wrap_spans(vec![Span::raw(words)], width)
+    wrap_spaced(text, width)
         .into_iter()
-        .map(|row| row.iter().map(|span| span.content.as_ref()).collect())
+        .map(|(row, _)| row)
         .collect()
+}
+
+/// [`wrap`], with whether each row starts after a break between words; see
+/// [`wrap_spans_spaced`].
+pub(super) fn wrap_spaced(text: &str, width: usize) -> Vec<(String, bool)> {
+    let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    wrap_spans_spaced(vec![Span::raw(words)], width)
+        .into_iter()
+        .map(|(row, spaced)| {
+            (
+                row.iter().map(|span| span.content.as_ref()).collect(),
+                spaced,
+            )
+        })
+        .collect()
+}
+
+/// How a row on screen follows the one above it, so that copying rows gives back the
+/// text they were laid out from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Join {
+    /// A line of its own.
+    #[default]
+    Break,
+    /// The same line, wrapped. `indent` columns at the start of the row are layout (a
+    /// hanging indent, a quote bar), not text; `space` tells a break between words from
+    /// a word cut in two.
+    Wrap { space: bool, indent: usize },
 }
 
 /// Splits styled text into rows of at most `width` columns, breaking between words;
 /// a word longer than a row is cut.
 pub(super) fn wrap_spans(spans: Vec<Span<'static>>, width: usize) -> Vec<Vec<Span<'static>>> {
     wrap_spans_hanging(spans, width, width)
+}
+
+/// [`wrap_spans`], with whether each row starts after a break between words (`true`)
+/// rather than inside a word that was cut; `false` for the first.
+pub(super) fn wrap_spans_spaced(
+    spans: Vec<Span<'static>>,
+    width: usize,
+) -> Vec<(Vec<Span<'static>>, bool)> {
+    wrap_rows(spans, width, width)
 }
 
 /// [`wrap_spans`] with a first row of only `first_width` columns, for text that shares
@@ -32,6 +68,17 @@ pub(super) fn wrap_spans_hanging(
     first_width: usize,
     width: usize,
 ) -> Vec<Vec<Span<'static>>> {
+    wrap_rows(spans, first_width, width)
+        .into_iter()
+        .map(|(row, _)| row)
+        .collect()
+}
+
+fn wrap_rows(
+    spans: Vec<Span<'static>>,
+    first_width: usize,
+    width: usize,
+) -> Vec<(Vec<Span<'static>>, bool)> {
     // Words and the spaces between them, each a run of spans.
     let mut tokens: Vec<(bool, Vec<Span<'static>>)> = Vec::new();
     for span in spans {
@@ -52,6 +99,8 @@ pub(super) fn wrap_spans_hanging(
     let mut rows = Vec::new();
     let mut row: Vec<Span<'static>> = Vec::new();
     let mut row_width = 0;
+    // Whether `row` starts after a break between words.
+    let mut spaced = false;
     let mut gap: Vec<Span<'static>> = Vec::new();
     for (space, run) in tokens {
         if space {
@@ -62,20 +111,22 @@ pub(super) fn wrap_spans_hanging(
         }
         let word_width = run_width(&run);
         let gap_width = run_width(&gap);
-        let limit = |rows: &[Vec<Span>]| if rows.is_empty() { first_width } else { width };
+        let limit = |rows: &[(Vec<Span>, bool)]| if rows.is_empty() { first_width } else { width };
         if row_width + gap_width + word_width <= limit(&rows) {
             row_width += gap_width + word_width;
             row.append(&mut gap);
             row.extend(run);
             continue;
         }
+        let after_gap = !gap.is_empty();
         gap.clear();
         // A first word too wide for a narrower first row moves to the next one whole,
         // unless no row fits it and it is cut anyway.
         let skip_first =
             rows.is_empty() && first_width < width && (word_width <= width || first_width == 0);
         if !row.is_empty() || skip_first {
-            rows.push(std::mem::take(&mut row));
+            rows.push((std::mem::take(&mut row), spaced));
+            spaced = after_gap;
             row_width = 0;
         }
         if word_width <= limit(&rows) {
@@ -87,7 +138,8 @@ pub(super) fn wrap_spans_hanging(
             for c in span.content.chars() {
                 let w = char_width(c);
                 if row_width + w > limit(&rows) && row_width > 0 {
-                    rows.push(std::mem::take(&mut row));
+                    rows.push((std::mem::take(&mut row), spaced));
+                    spaced = false;
                     row_width = 0;
                 }
                 match row.last_mut() {
@@ -99,7 +151,7 @@ pub(super) fn wrap_spans_hanging(
         }
     }
     if !row.is_empty() || rows.is_empty() {
-        rows.push(row);
+        rows.push((row, spaced));
     }
     rows
 }

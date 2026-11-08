@@ -8,7 +8,7 @@ use chrono::{Days, Local, NaiveDate};
 use nudo_core::model::Task;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Margin, Rect};
-use ratatui::style::{Color, Style};
+use ratatui::style::{Color, Modifier, Style};
 use ratatui::symbols::border;
 use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{
@@ -26,7 +26,8 @@ use super::icons;
 use super::keymap::{self, Action};
 use super::markdown;
 use super::pill;
-use super::text::{input_rows, truncate, wrap, wrap_spans};
+use super::select::{DetailText, TextRow};
+use super::text::{Join, input_rows, truncate, wrap, wrap_spaced, wrap_spans, wrap_spans_spaced};
 use super::theme::{self, ACCENT, DIM, Theme};
 use crate::width::pad_to_width;
 
@@ -1071,22 +1072,23 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, framed: bool, nav: Opti
     } else {
         (Span::styled("○ ", Style::new().bold()), Style::new().bold())
     };
-    let mut lines = Vec::new();
+    // Each line with how it follows the one above, for copying a selection.
+    let mut lines: Vec<(Line<'static>, Join)> = Vec::new();
     let title = markdown::inline(&task.title, &app.theme);
-    for (i, row) in wrap_spans(title, width.saturating_sub(2).max(1))
+    for (i, (row, space)) in wrap_spans_spaced(title, width.saturating_sub(2).max(1))
         .into_iter()
         .enumerate()
     {
-        let lead = if i == 0 {
-            check.clone()
+        let (lead, join) = if i == 0 {
+            (check.clone(), Join::Break)
         } else {
-            Span::raw("  ")
+            (Span::raw("  "), Join::Wrap { space, indent: 2 })
         };
         let mut spans = vec![lead];
         spans.extend(title_spans(row, title_style, task.is_completed()));
-        lines.push(Line::from(spans));
+        lines.push((Line::from(spans), join));
     }
-    lines.push(rule());
+    lines.push((rule(), Join::Break));
 
     // Fields.
     let field = |label: String, value: Vec<Span<'static>>| field_lines(label, value, width);
@@ -1136,24 +1138,27 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, framed: bool, nav: Opti
     if !subtasks.is_empty() {
         let done = subtasks.iter().filter(|t| t.is_completed()).count();
         let highlighted = app.detail_subtask().map(|t| t.id);
-        lines.push(Line::raw(""));
-        lines.push(Line::from(vec![
-            Span::styled(fl!("tui-subtasks"), Style::new().bold()),
-            Span::styled(format!("  {done}/{}", subtasks.len()), DIM),
-        ]));
-        lines.push(rule());
+        lines.push((Line::raw(""), Join::Break));
+        lines.push((
+            Line::from(vec![
+                Span::styled(fl!("tui-subtasks"), Style::new().bold()),
+                Span::styled(format!("  {done}/{}", subtasks.len()), DIM),
+            ]),
+            Join::Break,
+        ));
+        lines.push((rule(), Join::Break));
         for sub in subtasks {
             let selected = highlighted == Some(sub.id);
             let (check, title_style) = check_and_title(sub);
             let title = markdown::inline(&sub.title, &app.theme);
-            for (i, row) in wrap_spans(title, width.saturating_sub(3).max(1))
+            for (i, (row, space)) in wrap_spans_spaced(title, width.saturating_sub(3).max(1))
                 .into_iter()
                 .enumerate()
             {
-                let lead = if i == 0 {
-                    check.clone()
+                let (lead, join) = if i == 0 {
+                    (check.clone(), Join::Break)
                 } else {
-                    Span::raw("  ")
+                    (Span::raw("  "), Join::Wrap { space, indent: 3 })
                 };
                 // The first column is left for the selection bar.
                 let mut spans = vec![Span::raw(" "), lead];
@@ -1164,7 +1169,7 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, framed: bool, nav: Opti
                 ));
                 let line = Line::from(spans);
                 // Padded to the full width, so the highlight reads as a row like the list's.
-                lines.push(if selected {
+                let line = if selected {
                     let pad = width.saturating_sub(line.width());
                     let mut text = with_selection_bar(line.into());
                     let mut line = text.lines.remove(0).style(app.theme.selection());
@@ -1172,20 +1177,29 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, framed: bool, nav: Opti
                     line
                 } else {
                     line
-                });
+                };
+                lines.push((line, join));
             }
         }
     }
 
-    lines.push(Line::raw(""));
-    lines.push(Line::styled(fl!("tui-notes"), Style::new().bold()));
-    lines.push(rule());
+    lines.push((Line::raw(""), Join::Break));
+    lines.push((
+        Line::styled(fl!("tui-notes"), Style::new().bold()),
+        Join::Break,
+    ));
+    lines.push((rule(), Join::Break));
     if task.notes_md.trim().is_empty() {
-        lines.push(Line::styled(fl!("tui-notes-empty"), DIM));
+        lines.push((Line::styled(fl!("tui-notes-empty"), DIM), Join::Break));
     } else {
-        lines.extend(markdown::render(&task.notes_md, width, &app.theme));
+        lines.extend(markdown::render_rows(&task.notes_md, width, &app.theme));
     }
-    let paragraph = Paragraph::new(lines).wrap(Wrap { trim: false });
+    let rows: Vec<TextRow> = lines
+        .iter()
+        .map(|(line, join)| TextRow::new(line, *join))
+        .collect();
+    let paragraph = Paragraph::new(lines.into_iter().map(|(line, _)| line).collect::<Vec<_>>())
+        .wrap(Wrap { trim: false });
     let total = paragraph.line_count(inner.width);
     let last = total.saturating_sub(inner.height as usize);
     let scroll = app.detail_scroll().map_or(0, |cell| {
@@ -1193,7 +1207,48 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, framed: bool, nav: Opti
         cell.get()
     });
     frame.render_widget(paragraph.scroll((scroll as u16, 0)), inner);
+    // Every line is laid out to fit already; one the paragraph wraps again (only in a
+    // detail too narrow for a field's label) would put the rows out of step with the
+    // screen, so then nothing can be selected.
+    if total == rows.len() {
+        highlight_selection(frame, app, task.id, inner, scroll, &rows);
+        app.hits.borrow_mut().detail_text = Some(DetailText {
+            task: task.id,
+            inner,
+            last,
+            rows,
+        });
+    }
     draw_scrollbar(frame, area, inner, total, scroll, focused || !framed);
+}
+
+/// Shows the text selected in the detail reversed, up to the end of each row's text.
+fn highlight_selection(
+    frame: &mut Frame,
+    app: &App,
+    task: uuid::Uuid,
+    inner: Rect,
+    scroll: usize,
+    rows: &[TextRow],
+) {
+    let Some(selection) = app.detail_selection(task, inner.width) else {
+        return;
+    };
+    for y in 0..inner.height {
+        let row = scroll + usize::from(y);
+        let (Some(text), Some((from, to))) = (rows.get(row), selection.columns(row)) else {
+            continue;
+        };
+        let end = to.min(text.width().saturating_sub(1));
+        if text.width() == 0 || from > end {
+            continue;
+        }
+        let buffer = frame.buffer_mut();
+        for col in from..=end.min(usize::from(inner.width) - 1) {
+            let cell = &mut buffer[(inner.x + col as u16, inner.y + y)];
+            cell.set_style(cell.style().add_modifier(Modifier::REVERSED));
+        }
+    }
 }
 
 /// Width of a field's label column in the task detail.
@@ -1202,31 +1257,45 @@ pub(super) const LABEL_WIDTH: usize = 9;
 /// A field of the task detail: its label, then the value beside it. A value too long for
 /// the line wraps under itself, keeping its parts (a date, how far it is) whole where it
 /// can; when even that leaves too little room, the value goes below the label.
-fn field_lines(label: String, value: Vec<Span<'static>>, width: usize) -> Vec<Line<'static>> {
+/// Each line comes with how it follows the one above.
+fn field_lines(
+    label: String,
+    value: Vec<Span<'static>>,
+    width: usize,
+) -> Vec<(Line<'static>, Join)> {
     let label = Span::styled(pad_to_width(&label, LABEL_WIDTH), DIM);
     let value_width: usize = value.iter().map(|s| s.content.width()).sum();
     if LABEL_WIDTH + value_width <= width {
         let mut spans = vec![label];
         spans.extend(value);
-        return vec![Line::from(spans)];
+        return vec![(Line::from(spans), Join::Break)];
     }
     let (mut lines, indent) = if width >= LABEL_WIDTH + 12 {
         (Vec::new(), LABEL_WIDTH)
     } else {
-        (vec![Line::from(label.clone())], 2)
+        (vec![(Line::from(label.clone()), Join::Break)], 2)
     };
     let room = width.saturating_sub(indent).max(1);
     let mut line: Vec<Span<'static>> = Vec::new();
+    // How `line` follows the one above.
+    let mut join = Join::Break;
     let mut used = 0;
     for span in value {
-        for piece in wrap(&span.content, room) {
+        for (i, (piece, spaced)) in wrap_spaced(&span.content, room).into_iter().enumerate() {
             let sep = usize::from(used > 0);
             if used > 0 && used + sep + piece.width() > room {
-                lines.push(Line::from(std::mem::take(&mut line)));
+                lines.push((Line::from(std::mem::take(&mut line)), join));
                 used = 0;
             }
             if line.is_empty() {
+                // Parts of a value are apart, and so are the words of one, unless a
+                // word too long for a row was cut.
+                join = Join::Wrap {
+                    space: i == 0 || spaced,
+                    indent,
+                };
                 line.push(if lines.is_empty() {
+                    join = Join::Break;
                     label.clone()
                 } else {
                     Span::raw(" ".repeat(indent))
@@ -1238,7 +1307,7 @@ fn field_lines(label: String, value: Vec<Span<'static>>, width: usize) -> Vec<Li
         }
     }
     if !line.is_empty() {
-        lines.push(Line::from(line));
+        lines.push((Line::from(line), join));
     }
     lines
 }

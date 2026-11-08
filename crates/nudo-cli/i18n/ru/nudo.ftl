@@ -289,6 +289,7 @@ tui-elsewhere-changed =
 
 tui-undoable = { $message }, u — отменить
 tui-undone = Отменено: { $what }
+tui-copied = Скопировано
 tui-undone-more = Отменено: { $what }, u — отменить ещё
 tui-undo-done = выполнение
 tui-undo-delete = удаление

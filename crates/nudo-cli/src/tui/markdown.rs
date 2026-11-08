@@ -5,12 +5,23 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
-use super::text;
+use super::text::{self, Join};
 use super::theme::{ACCENT, DIM, Theme};
 
 /// Renders `md` as lines no wider than `width`. Words wrap whole, so a URL that fits
 /// the width stays on one line and the terminal can still open it.
+#[cfg(test)]
 pub fn render(md: &str, width: usize, theme: &Theme) -> Vec<Line<'static>> {
+    render_rows(md, width, theme)
+        .into_iter()
+        .map(|(line, _)| line)
+        .collect()
+}
+
+/// Renders `md` as lines no wider than `width`, each with how it follows the one above
+/// it. Words wrap whole, so a URL that fits the width stays on one line and the terminal
+/// can still open it.
+pub fn render_rows(md: &str, width: usize, theme: &Theme) -> Vec<(Line<'static>, Join)> {
     let mut writer = Writer {
         width: width.max(1),
         theme: *theme,
@@ -103,7 +114,7 @@ enum Container {
 struct Writer {
     width: usize,
     theme: Theme,
-    lines: Vec<Line<'static>>,
+    lines: Vec<(Line<'static>, Join)>,
     /// The line being built, before wrapping.
     spans: Vec<Span<'static>>,
     styles: Vec<Style>,
@@ -242,7 +253,7 @@ impl Writer {
                     let mut line = self.prefix(false);
                     line.pop();
                     line.push(marker);
-                    self.lines.push(Line::from(line));
+                    self.lines.push((Line::from(line), Join::Break));
                 }
                 self.containers.pop();
                 self.marker = None;
@@ -301,7 +312,7 @@ impl Writer {
         self.flush();
         if self.blank && !self.lines.is_empty() {
             let prefix = self.prefix(false);
-            self.lines.push(Line::from(prefix));
+            self.lines.push((Line::from(prefix), Join::Break));
         }
         self.blank = false;
     }
@@ -348,11 +359,16 @@ impl Writer {
             return;
         }
         let spans = std::mem::take(&mut self.spans);
-        for (i, row) in text::wrap_spans(spans, self.available())
+        for (i, (row, space)) in text::wrap_spans_spaced(spans, self.available())
             .into_iter()
             .enumerate()
         {
             let mut line = self.prefix(i == 0);
+            let indent = line.iter().map(Span::width).sum();
+            let join = match i {
+                0 => Join::Break,
+                _ => Join::Wrap { space, indent },
+            };
             for span in row {
                 match line.last_mut() {
                     Some(last) if last.style == span.style => {
@@ -361,7 +377,7 @@ impl Writer {
                     _ => line.push(span),
                 }
             }
-            self.lines.push(Line::from(line));
+            self.lines.push((Line::from(line), join));
         }
     }
 
@@ -371,11 +387,23 @@ impl Writer {
         let inner = available.saturating_sub(2).max(1);
         let style = self.theme.code_style();
         for source in code.trim_end_matches('\n').split('\n') {
-            for row in text::split_width(&source.replace('\t', "    "), inner) {
+            for (i, row) in text::split_width(&source.replace('\t', "    "), inner)
+                .into_iter()
+                .enumerate()
+            {
                 let pad = available.saturating_sub(row.width() + 1);
                 let mut line = self.prefix(false);
+                // The prefix, and the space that starts the band.
+                let indent = line.iter().map(Span::width).sum::<usize>() + 1;
+                let join = match i {
+                    0 => Join::Break,
+                    _ => Join::Wrap {
+                        space: false,
+                        indent,
+                    },
+                };
                 line.push(Span::styled(format!(" {row}{}", " ".repeat(pad)), style));
-                self.lines.push(Line::from(line));
+                self.lines.push((Line::from(line), join));
             }
         }
     }
@@ -621,5 +649,37 @@ mod tests {
     #[test]
     fn inline_collapses_whitespace() {
         assert_eq!(joined("  a \t  b\n c "), "a b c");
+    }
+
+    #[test]
+    fn wrapped_rows_say_how_they_continue_the_line_above() {
+        let md = "- an item that wraps\n\n> quoted words wrap\n\n```\nabcdefghijkl\n```";
+        let joins: Vec<(String, Join)> = render_rows(md, 12, &Theme::default())
+            .into_iter()
+            .map(|(line, join)| (line.to_string(), join))
+            .collect();
+        let wrap = |indent| Join::Wrap {
+            space: true,
+            indent,
+        };
+        assert_eq!(
+            joins,
+            [
+                ("• an item".into(), Join::Break),
+                ("  that wraps".into(), wrap(2)),
+                (String::new(), Join::Break),
+                ("│ quoted".into(), Join::Break),
+                ("│ words wrap".into(), wrap(2)),
+                (String::new(), Join::Break),
+                (" abcdefghij ".into(), Join::Break),
+                (
+                    " kl         ".into(),
+                    Join::Wrap {
+                        space: false,
+                        indent: 1
+                    }
+                ),
+            ]
+        );
     }
 }

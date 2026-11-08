@@ -310,6 +310,7 @@ mod ordering;
 mod postponing;
 mod reordering;
 mod searching;
+mod selecting;
 mod server;
 mod spanish;
 mod tick;

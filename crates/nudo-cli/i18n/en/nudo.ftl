@@ -365,6 +365,8 @@ tui-undoable = { $message }, u to undo
 tui-undone = Undone: { $what }
 # Same, when more changes can be taken back.
 tui-undone-more = Undone: { $what }, u to undo more
+# Footer notice after selecting text in the task detail with the mouse.
+tui-copied = Copied
 # What `u` took back: the completion of a task.
 tui-undo-done = done
 tui-undo-delete = delete

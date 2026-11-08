@@ -282,6 +282,7 @@ tui-elsewhere-changed =
 
 tui-undoable = { $message }, u pour annuler
 tui-undone = Annulé : { $what }
+tui-copied = Copié
 tui-undone-more = Annulé : { $what }, u pour en annuler plus
 tui-undo-done = terminée
 tui-undo-delete = suppression
