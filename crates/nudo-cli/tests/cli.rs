@@ -1230,3 +1230,225 @@ fn a_project_named_like_the_inbox_wins_over_it() {
         "{names:?}"
     );
 }
+
+/// Runs `nudo` with the client in time zone `tz`; returns stdout.
+fn ok_in_tz(env: &Env, tz: &str, dir: &Path, args: &[&str]) -> String {
+    let out = env.cmd(dir, args).env("TZ", tz).output().unwrap();
+    assert!(
+        out.status.success(),
+        "nudo {args:?} failed:\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8(out.stdout).unwrap()
+}
+
+fn standup_in_tz(env: &Env, tz: &str, dir: &Path) -> Value {
+    serde_json::from_str(&ok_in_tz(env, tz, dir, &["standup", "--json"])).unwrap()
+}
+
+/// Adds a task in the client's time zone `tz`, with `extra` arguments; returns its short id.
+fn add_in_tz(env: &Env, tz: &str, dir: &Path, title: &str, extra: &[&str]) -> String {
+    let mut args = vec!["add", title, "--json"];
+    args.extend_from_slice(extra);
+    short(&serde_json::from_str(&ok_in_tz(env, tz, dir, &args)).unwrap())
+}
+
+fn done_at_in_tz(env: &Env, tz: &str, dir: &Path, title: &str, at: &str) {
+    let id = add_in_tz(env, tz, dir, title, &[]);
+    ok_in_tz(env, tz, dir, &["done", &id, "--at", at]);
+}
+
+#[test]
+fn standup_splits_tasks_by_the_client_s_dates_east_of_utc() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    // UTC+14: the local date is ahead of the UTC date for most of the day.
+    let tz = "Etc/GMT-14";
+    let today = (chrono::Utc::now() + chrono::Duration::hours(14)).date_naive();
+    let day = |offset: i64| (today + chrono::Duration::days(offset)).to_string();
+
+    done_at_in_tz(
+        &env,
+        tz,
+        &repo,
+        "too old",
+        &format!("{}T23:59:59+14:00", day(-2)),
+    );
+    done_at_in_tz(
+        &env,
+        tz,
+        &repo,
+        "early yesterday",
+        &format!("{}T00:00:00+14:00", day(-1)),
+    );
+    done_at_in_tz(
+        &env,
+        tz,
+        &repo,
+        "late yesterday",
+        &format!("{}T23:59:59+14:00", day(-1)),
+    );
+    done_at_in_tz(
+        &env,
+        tz,
+        &repo,
+        "first today",
+        &format!("{}T00:00:00+14:00", day(0)),
+    );
+    for (title, offset) in [
+        ("overdue", -1),
+        ("due today", 0),
+        ("due tomorrow", 1),
+        ("later", 2),
+    ] {
+        add_in_tz(&env, tz, &repo, title, &["--due", &day(offset)]);
+    }
+    add_in_tz(&env, tz, &repo, "no date", &[]);
+
+    let s = standup_in_tz(&env, tz, &repo);
+    assert_eq!(s["yesterday"]["date"], day(-1));
+    assert_eq!(s["today"]["date"], day(0));
+    assert_eq!(s["tomorrow"]["date"], day(1));
+    assert_eq!(
+        titles(&s["yesterday"]["completed"]),
+        ["early yesterday", "late yesterday"]
+    );
+    assert_eq!(titles(&s["today"]["completed"]), ["first today"]);
+    assert_eq!(titles(&s["today"]["overdue"]), ["overdue"]);
+    assert_eq!(titles(&s["today"]["due"]), ["due today"]);
+    assert_eq!(titles(&s["tomorrow"]["due"]), ["due tomorrow"]);
+
+    let text = ok_in_tz(&env, tz, &repo, &["standup"]);
+    assert!(
+        text.starts_with(&format!("Yesterday {}\n", day(-1))),
+        "{text}"
+    );
+    assert!(text.contains(&format!("\n\nToday {}\n", day(0))), "{text}");
+    assert!(
+        text.contains(&format!("\n\nTomorrow {}\n", day(1))),
+        "{text}"
+    );
+    assert!(text.contains("[foo] [overdue] ○ "), "{text}");
+    assert!(
+        !text.contains("later") && !text.contains("too old"),
+        "{text}"
+    );
+}
+
+#[test]
+fn standup_splits_tasks_by_the_client_s_dates_west_of_utc() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    // UTC−12: the local date is behind the UTC date for most of the day.
+    let tz = "Etc/GMT+12";
+    let today = (chrono::Utc::now() - chrono::Duration::hours(12)).date_naive();
+    let day = |offset: i64| (today + chrono::Duration::days(offset)).to_string();
+
+    done_at_in_tz(
+        &env,
+        tz,
+        &repo,
+        "late yesterday",
+        &format!("{}T23:59:59-12:00", day(-1)),
+    );
+    done_at_in_tz(
+        &env,
+        tz,
+        &repo,
+        "first today",
+        &format!("{}T00:00:00-12:00", day(0)),
+    );
+    add_in_tz(&env, tz, &repo, "due tomorrow", &["--due", &day(1)]);
+
+    let s = standup_in_tz(&env, tz, &repo);
+    assert_eq!(s["today"]["date"], day(0));
+    assert_eq!(titles(&s["yesterday"]["completed"]), ["late yesterday"]);
+    assert_eq!(titles(&s["today"]["completed"]), ["first today"]);
+    assert_eq!(titles(&s["tomorrow"]["due"]), ["due tomorrow"]);
+}
+
+#[test]
+fn standup_limits_to_the_projects_given() {
+    let env = Env::new();
+    let api = env.repo("api", "https://forgejo.example.com/xleon/api.git");
+    let web = env.repo("web", "https://forgejo.example.com/xleon/web.git");
+    env.ok(&api, &["add", "fix api", "--due", "today"]);
+    env.ok(&web, &["add", "fix web", "--due", "today"]);
+    let parent = short(&env.json(&web, &["add", "release"]));
+    env.ok(
+        &web,
+        &[
+            "add",
+            "write changelog",
+            "--parent",
+            &parent,
+            "--due",
+            "today",
+        ],
+    );
+    let elsewhere = env.path("elsewhere");
+
+    let all = env.ok(&elsewhere, &["standup"]);
+    assert!(all.contains("[api] ○ "), "{all}");
+    assert!(all.contains("[web] ○ "), "{all}");
+    assert!(all.contains("release › write changelog | today"), "{all}");
+
+    let one = env.json(&elsewhere, &["standup", "API"]);
+    assert_eq!(titles(&one["today"]["due"]), ["fix api"]);
+    let text = env.ok(&elsewhere, &["standup", "api"]);
+    assert!(text.contains("\n○ ") && !text.contains("[api]"), "{text}");
+    assert!(!text.contains("fix web"), "{text}");
+
+    let both = env.ok(&elsewhere, &["standup", "api", "web"]);
+    assert!(
+        both.contains("[api] ○ ") && both.contains("[web] ○ "),
+        "{both}"
+    );
+
+    let projects = env.json(&elsewhere, &["projects"]);
+    let web_id = projects
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["name"] == "web")
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let by_id = env.json(&elsewhere, &["standup", &web_id]);
+    assert_eq!(
+        titles(&by_id["today"]["due"]),
+        ["fix web", "write changelog"]
+    );
+
+    let err = env.fails(&elsewhere, &["standup", "nope"]);
+    assert!(err.contains("nope"), "{err}");
+    let out = env.run(&elsewhere, &["standup", "nope", "--json"]);
+    let failure: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(failure["code"], "not_found");
+}
+
+#[test]
+fn standup_translates_its_text_but_not_its_json() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    env.ok(&repo, &["add", "late", "--due", "yesterday"]);
+
+    let text = stdout_in(&env, "es", &repo, &["standup"]);
+    assert!(text.starts_with("Ayer "), "{text}");
+    assert!(
+        text.contains("\n\nHoy ") && text.contains("\n\nMañana "),
+        "{text}"
+    );
+    assert!(text.contains("[vencida] ○ "), "{text}");
+
+    let json: Value =
+        serde_json::from_str(&stdout_in(&env, "es", &repo, &["standup", "--json"])).unwrap();
+    assert_eq!(titles(&json["today"]["overdue"]), ["late"]);
+    assert!(
+        json["yesterday"]["completed"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+}

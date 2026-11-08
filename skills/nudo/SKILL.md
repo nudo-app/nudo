@@ -16,6 +16,7 @@ nudo keeps the user's tasks anchored to a project: a git repo (any subdirectory 
 - Pass due dates as the user said them; the CLI understands `today`, `tomorrow`, weekdays, `+3d`, `+2w`, `2026-10-20`, and the same words in Spanish, French, German, Portuguese, Russian, Chinese and Japanese (`hoy`, `mañana`, `viernes`, `demain`, `morgen`, `завтра`, `明天`, `明日`); every language is accepted whatever the environment. A bare weekday means the next one, never today.
 - Refer to tasks by their `short_id`, both with the user and in CLI calls. Copy it verbatim from the latest CLI output; never cut it from `id` or retype it from memory.
 - For "what's pending?", list open tasks with their `short_id`, grouped (overdue, today, upcoming, no date) and keeping the CLI order inside each group. Do not dump JSON.
+- For "what did I do yesterday?", a standup or a daily summary, use `nudo standup --json`: `yesterday.completed`, `today.completed`, `today.overdue`, `today.due` and `tomorrow.due`, each in the CLI's order. Name the projects the user mentioned as arguments.
 - Relative references ("the last one", "that one", «la última», «esa») mean what you last showed the user, in the order you showed it. If they could point to more than one task (e.g. last shown vs. last created), ask which one before changing anything; do not act first and offer to undo.
 - After a change, report what the CLI returned (title and `short_id`), not what you expected it to do.
 
@@ -24,6 +25,7 @@ nudo keeps the user's tasks anchored to a project: a git repo (any subdirectory 
 ```sh
 nudo add "Title" --json [--due <date>] [--notes "…"] [--parent <id>] [--inbox]
 nudo ls --json [--all] [--today | --overdue | --upcoming | --no-date] [--done]
+nudo standup [<project>...] --json    # yesterday/today/tomorrow; every project if none (names or ids)
 nudo show <id> --json                 # task + subtasks
 nudo done <id>... --json [--at <when>] # undo <id>... reopens; --at: yesterday, 2026-10-18, "2026-10-18 21:30", RFC 3339
 nudo edit <id> --json [--title "…"] [--due <date> | --no-due] [--notes "…"]

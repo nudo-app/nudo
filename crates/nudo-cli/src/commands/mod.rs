@@ -1,6 +1,7 @@
 mod backup;
 pub(crate) mod config;
 mod projects;
+pub(crate) mod standup;
 mod tasks;
 
 use std::collections::HashMap;

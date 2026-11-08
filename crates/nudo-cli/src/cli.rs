@@ -108,6 +108,11 @@ pub(crate) enum Command {
         #[arg(required = true)]
         ids: Vec<String>,
     },
+    /// Show yesterday's, today's and tomorrow's tasks, for a standup.
+    Standup {
+        /// Project names or ids; every project if none.
+        projects: Vec<String>,
+    },
     /// List projects with their open task count.
     Projects {
         /// Also show each project's paths on this machine.

@@ -244,7 +244,7 @@ impl Ctx<'_> {
         self.project_names().ok()?.remove(&nearest.project_id)
     }
 
-    fn find_project(&self, wanted: &str) -> Result<Project> {
+    pub(super) fn find_project(&self, wanted: &str) -> Result<Project> {
         let projects = self.client.projects(None)?;
         let id = Uuid::parse_str(wanted).ok();
         let name = wanted.to_lowercase();

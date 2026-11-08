@@ -177,6 +177,8 @@ nudo add "Write the Dockerfile" --due tomorrow   # today, friday, +3d, 2026-10-2
 nudo add "Pin the base image" --parent ca7389    # subtask (IDs are the last 6 characters shown)
 nudo ls                                          # open tasks of this project
 nudo ls --all --today                            # every project; also --overdue, --upcoming, --no-date, --done
+nudo standup                                     # done yesterday; done, overdue and due today; due tomorrow
+nudo standup api web                             # only those projects (names or ids)
 nudo done ca7389                                 # also: undo, rm, show
 nudo done ca7389 --at yesterday                  # done at a past time
 nudo edit ca7389 --due friday --notes "…"        # --title, --due, --no-due, --notes

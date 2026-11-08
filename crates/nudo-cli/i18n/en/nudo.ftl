@@ -27,6 +27,12 @@ cli-detail-due = due
 cli-detail-done = done
 cli-deleted = Deleted { $id } { $title }
 cli-nothing-to-change = nothing to change: use --title, --due, --no-due or --notes
+# Section titles of `nudo standup`, each followed by its date (`2026-11-07`).
+cli-standup-yesterday = Yesterday
+cli-standup-today = Today
+cli-standup-tomorrow = Tomorrow
+# Before an overdue task in the Today section of `nudo standup`.
+cli-standup-overdue-marker = [overdue]
 # Hint after a failure: no project here. Names commands the user can type.
 cli-hint-no-project-add = run `nudo init` to make this directory a project, or use `--inbox`
 cli-hint-no-project-ls = run `nudo init` to make this directory a project, or use `nudo ls --all`
