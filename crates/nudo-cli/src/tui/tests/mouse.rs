@@ -478,3 +478,18 @@ fn clicking_the_list_icon_over_a_lone_detail_goes_back_to_the_list() {
     assert_eq!(f.app.focus, Focus::List);
     assert!(screen(&f.app, NARROW).contains("late one"));
 }
+
+#[test]
+fn clicking_the_list_icon_over_a_lone_detail_beside_the_sidebar_goes_back_to_the_list() {
+    // The sidebar column fits, but there is no room for the detail beside the list.
+    const SIZE: (u16, u16) = (100, 20);
+    let mut f = fixture();
+    let s = screen(&f.app, SIZE);
+    double_click(&mut f.app, spot(&s, "due today"));
+    assert_eq!(f.app.focus, Focus::Detail);
+    let s = screen(&f.app, SIZE);
+    assert!(!s.contains("late one"), "{s}");
+    click(&mut f.app, spot(&s, "←"));
+    assert_eq!(f.app.focus, Focus::List);
+    assert!(screen(&f.app, SIZE).contains("late one"));
+}

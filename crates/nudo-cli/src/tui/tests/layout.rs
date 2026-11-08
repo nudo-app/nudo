@@ -1662,6 +1662,32 @@ fn the_list_icon_shows_over_a_lone_detail() {
 }
 
 #[test]
+fn the_list_icon_shows_over_a_lone_detail_beside_the_sidebar() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    // The sidebar column fits, but there is no room for the detail beside the list.
+    let screen = render(&f.app, 100, 20);
+    let lines: Vec<&str> = screen.lines().collect();
+    assert!(!screen.contains("late one"), "{screen}");
+    assert!(screen.contains("due today"), "{screen}");
+    let row: String = lines[2].chars().skip(ui::SIDEBAR_WIDTH as usize).collect();
+    assert!(row.starts_with("│ ←"), "{screen}");
+    assert!(!screen.contains('☰'), "{screen}");
+
+    f.app.icons = true;
+    let screen = render(&f.app, 100, 20);
+    let row: String = screen
+        .lines()
+        .nth(2)
+        .unwrap()
+        .chars()
+        .skip(ui::SIDEBAR_WIDTH as usize)
+        .collect();
+    assert!(row.starts_with("│ \u{f03a}"), "{screen}");
+}
+
+#[test]
 fn the_icons_setting_swaps_the_buttons_for_icons() {
     let mut f = fixture();
     f.app.icons = true;

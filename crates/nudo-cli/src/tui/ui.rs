@@ -117,13 +117,15 @@ fn draw_main(frame: &mut Frame, app: &App, body: Rect) {
     let detail_alone = !beside && app.detail_open() && app.focus == Focus::Detail;
     // Frames tell panels apart, and a lone panel keeps their two columns.
     let framed = sidebar || beside;
-    // Without the sidebar, the top row has a button that shows it, or one back to the list
-    // over a lone detail.
-    let nav = (!sidebar).then_some(if detail_alone {
-        Nav::List
+    // The top row has a button back to the list over a lone detail, or one that shows the
+    // sidebar when it is hidden.
+    let nav = if detail_alone {
+        Some(Nav::List)
+    } else if !sidebar {
+        Some(Nav::Sidebar)
     } else {
-        Nav::Sidebar
-    });
+        None
+    };
     let main = if framed {
         main
     } else {
@@ -142,9 +144,10 @@ fn draw_main(frame: &mut Frame, app: &App, body: Rect) {
                 .areas(main);
         // Framed, the list gives its first row to the button.
         draw_list(frame, app, list, framed, nav.filter(|_| framed));
-        draw_detail(frame, app, detail, framed);
+        draw_detail(frame, app, detail, framed, None);
     } else if detail_alone {
-        draw_detail(frame, app, main, framed);
+        // Framed, the detail gives its first row to the button.
+        draw_detail(frame, app, main, framed, nav.filter(|_| framed));
     } else {
         draw_list(frame, app, main, framed, None);
     }
@@ -1013,15 +1016,23 @@ fn due_label(due: NaiveDate, today: NaiveDate, theme: &Theme) -> (String, Color,
     (label, bg, fg)
 }
 
-/// The open task. Beside another panel it has a frame; alone, it needs none.
-fn draw_detail(frame: &mut Frame, app: &App, area: Rect, framed: bool) {
+/// The open task. Beside another panel it has a frame; alone, it needs none. With `nav`, its
+/// first row inside the frame is for that button.
+fn draw_detail(frame: &mut Frame, app: &App, area: Rect, framed: bool, nav: Option<Nav>) {
     let Some(task) = app.open_task() else {
         return;
     };
     app.hits.borrow_mut().detail = Some(area);
     let focused = app.focus == Focus::Detail;
     let inner = if framed {
-        panel(frame, area, focused).inner(Margin::new(1, 0))
+        let mut content = panel(frame, area, focused);
+        if let Some(nav) = nav {
+            let [top, rest] =
+                Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(content);
+            draw_nav(frame, app, top, nav);
+            content = rest;
+        }
+        content.inner(Margin::new(1, 0))
     } else {
         area.inner(Margin::new(1, 1))
     };
