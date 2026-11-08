@@ -104,7 +104,7 @@ const HIGHLIGHT_FOR: Duration = Duration::from_secs(5);
 const OWN_WRITE_FOR: Duration = Duration::from_secs(5);
 /// How long a write can take before the footer explains why keys wait.
 const SLOW_WRITE: Duration = Duration::from_secs(1);
-/// Two clicks on the same task this close together are a double click; terminals do
+/// Two clicks on the same row this close together are a double click; terminals do
 /// not report the system's setting.
 const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 
@@ -808,8 +808,8 @@ pub struct App {
     own_writes: Vec<(Uuid, Instant)>,
     /// The ones of them that the server confirmed; a failed write may or may not have gone through.
     confirmed_writes: Vec<(Uuid, Instant)>,
-    /// The last click on a task of the list, and when, to tell a double click.
-    last_click: Option<(Instant, Uuid)>,
+    /// The last click on a row of the list, and when, to tell a double click.
+    last_click: Option<(Instant, RowId)>,
     /// Changes announced by the server, waiting for the reload that shows what they did.
     pending_changes: Vec<TaskChange>,
     /// What the footer says about changes outside the list, and the status it was set as.
@@ -2390,7 +2390,7 @@ impl App {
                 command
             }
             MouseEventKind::Down(MouseButton::Left) => {
-                // Only a click on a task keeps it, below.
+                // Only a click on a row of the list keeps it, below.
                 let last_click = self.last_click.take();
                 self.status = None;
                 self.select_when_found = None;
@@ -2419,24 +2419,32 @@ impl App {
                     self.focus = Focus::List;
                     let i = list.line_at(at).filter(|i| *i < self.rows.len())?;
                     self.select_row(i);
-                    let Row::Task { id, .. } = self.rows[i] else {
-                        return None;
-                    };
-                    if hits.beside {
-                        self.open_detail();
-                    } else {
-                        // Without room for both, the detail takes the list's place, so
-                        // one click only selects and a double click opens. A third
-                        // click starts over.
-                        let double = last_click.is_some_and(|(at, last)| {
-                            last == id && now.saturating_duration_since(at) < DOUBLE_CLICK
-                        });
-                        if double {
-                            self.focus_detail();
-                            return None;
+                    let row = self.rows[i].id();
+                    let double = last_click.is_some_and(|(at, last)| {
+                        last == row && now.saturating_duration_since(at) < DOUBLE_CLICK
+                    });
+                    match self.rows[i] {
+                        // A double click on a header folds or unfolds its section, as
+                        // `space` does; a third click starts over.
+                        Row::Section { key, .. } => {
+                            if double {
+                                self.toggle_section(key);
+                                return None;
+                            }
+                        }
+                        Row::Task { .. } => {
+                            if hits.beside {
+                                self.open_detail();
+                            } else if double {
+                                // Without room for both, the detail takes the list's
+                                // place, so one click only selects and a double click
+                                // opens. A third click starts over.
+                                self.focus_detail();
+                                return None;
+                            }
                         }
                     }
-                    self.last_click = Some((now, id));
+                    self.last_click = Some((now, row));
                     return None;
                 }
                 if in_detail && self.detail.is_some() {
