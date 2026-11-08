@@ -23,6 +23,8 @@ const HIGHLIGHT: f32 = 0.10;
 /// Pills that mark nothing urgent: well off every row background, the faint one less so.
 const PILL: f32 = 0.30;
 const PILL_FAINT: f32 = 0.18;
+/// The pill of a completed task: the closest of the pills to the row background.
+const PILL_DONE: f32 = 0.08;
 
 /// What the terminal looks like and can show; dark with 256 colors by default.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -123,6 +125,18 @@ impl Theme {
             (Some(bg), _) => (bg, Color::Reset),
             (None, false) => (Color::Gray, Color::Black),
             (None, true) => (Color::DarkGray, Color::White),
+        }
+    }
+
+    /// Background and text of the project pill of a completed task, as a `(bg, fg)` pair:
+    /// fainter than any quiet pill, under the faint gray of the rest of a completed row.
+    /// Just off the terminal's background when it told it, else fixed colors of the
+    /// 256-color palette, apart from the selection's and the highlight's.
+    pub fn done_pill(&self) -> (Color, Color) {
+        match self.surface(PILL_DONE) {
+            Some(bg) => (bg, Color::DarkGray),
+            None if self.light => (Color::Indexed(253), Color::Indexed(245)),
+            None => (Color::Indexed(237), Color::Indexed(244)),
         }
     }
 
@@ -243,10 +257,41 @@ mod tests {
     }
 
     #[test]
+    fn done_pills_are_fainter_than_quiet_ones() {
+        for (light, truecolor) in [(false, true), (false, false), (true, true), (true, false)] {
+            let theme = Theme::new(light, truecolor);
+            let bg = if light { LIGHT } else { DARK };
+            for theme in [theme, theme.with_background(bg)] {
+                let (pill, text) = theme.done_pill();
+                assert_ne!(pill, theme.quiet_pill(true).0);
+                assert_ne!(pill, theme.selection_bg());
+                assert_ne!(Some(pill), theme.highlight().bg);
+                assert_ne!(pill, Color::Reset);
+                assert_ne!(text, Color::Reset);
+            }
+        }
+    }
+
+    #[test]
+    fn a_done_pill_sits_closer_to_the_background_than_a_faint_one() {
+        for (light, bg) in [(false, DARK), (true, LIGHT)] {
+            let theme = Theme::new(light, true).with_background(bg);
+            let done = rgb(Some(theme.done_pill().0));
+            let faint = rgb(Some(theme.quiet_pill(true).0));
+            let off =
+                |c: (u8, u8, u8)| [c.0.abs_diff(bg.0), c.1.abs_diff(bg.1), c.2.abs_diff(bg.2)];
+            for (d, f) in off(done).into_iter().zip(off(faint)) {
+                assert!(d < f, "{done:?} is not closer to {bg:?} than {faint:?}");
+            }
+        }
+    }
+
+    #[test]
     fn light_and_dark_backgrounds_get_their_own_colors() {
         let (dark, light) = (Theme::new(false, false), Theme::new(true, false));
         assert_ne!(dark.highlight(), light.highlight());
         assert_ne!(dark.glow(), light.glow());
         assert_ne!(dark.code_style(), light.code_style());
+        assert_ne!(dark.done_pill(), light.done_pill());
     }
 }

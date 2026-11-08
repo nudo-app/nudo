@@ -794,6 +794,18 @@ fn the_project_pill_keeps_its_color_on_the_selected_row() {
 }
 
 #[test]
+fn a_completed_task_fades_its_project_pill() {
+    let mut f = fixture_with_recent_work();
+    f.app.handle_key(key(KeyCode::Char('1')));
+    let (bg, fg) = f.app.theme.done_pill();
+    let style = style_below(&f.app, "done here today", "nudo");
+    assert_eq!((style.bg, style.fg), (Some(bg), Some(fg)));
+    let (bg, fg) = f.app.theme.quiet_pill(true);
+    let style = style_below(&f.app, "due today", "nudo");
+    assert_eq!((style.bg, style.fg), (Some(bg), Some(fg)));
+}
+
+#[test]
 fn with_icons_the_project_pill_has_round_caps() {
     let mut f = fixture();
     f.app.icons = true;

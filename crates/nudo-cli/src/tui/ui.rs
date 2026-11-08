@@ -844,13 +844,18 @@ fn unmarked_row_text<'a>(
             let left_width = indent.width() + 2;
 
             // Below the title: the project as a pill, in mixed views, unless the parent
-            // just above shows it. Its name is cut to the room left; with none, no pill.
+            // just above shows it, faded on a completed task. Its name is cut to the room
+            // left; with none, no pill.
             let mut project = None;
             if app.is_global() && *depth == 0 {
                 let room = width.saturating_sub(left_width + 1);
                 if room > pill::width("…") {
                     let name = truncate(&app.project_name(task.project_id), room - 2);
-                    let (bg, fg) = app.theme.quiet_pill(true);
+                    let (bg, fg) = if task.is_completed() {
+                        app.theme.done_pill()
+                    } else {
+                        app.theme.quiet_pill(true)
+                    };
                     project = Some(pill::pill(&name, bg, fg, app.icons));
                 }
             }
