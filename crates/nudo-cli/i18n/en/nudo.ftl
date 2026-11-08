@@ -335,7 +335,7 @@ tui-count-completed = { $count } completed
 tui-prompt-add-subtask = New subtask
 tui-prompt-add-subtask-hint = enter adds another, esc closes
 tui-prompt-add = New task
-tui-prompt-add-hint = enter adds another, esc closes
+tui-prompt-add-hint = enter adds, esc cancels
 # Prompt for the title of an existing task.
 tui-prompt-title = Title
 tui-prompt-due = Due

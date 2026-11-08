@@ -698,24 +698,17 @@ fn add_title(app: &mut App, title: &str) -> Option<Command> {
 }
 
 #[test]
-fn enter_keeps_the_add_input_open_for_the_next_task() {
+fn enter_closes_the_new_task_input() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('a')));
     assert!(
         matches!(add_title(&mut f.app, "one"), Some(Command::Add { title, .. }) if title == "one")
     );
-    // Until the task is saved the text stays, so that a failure loses nothing.
+    // Until the command goes out the text stays, so that it can be taken with it.
     assert_eq!(input_text(&f.app), "one");
-    f.app.added();
-    assert_eq!(input_text(&f.app), "");
-    assert!(
-        matches!(add_title(&mut f.app, "two"), Some(Command::Add { title, .. }) if title == "two")
-    );
-    f.app.added();
-    assert_eq!(input_text(&f.app), "");
-    // The cursor is back at the start: typing goes to the empty input.
-    type_text(&mut f.app, "x");
-    assert_eq!(input_text(&f.app), "x");
+    let taken = f.app.take_added().unwrap();
+    assert_eq!(taken.text, "one");
+    assert_eq!(f.app.mode, Mode::Normal);
 }
 
 #[test]
@@ -730,13 +723,6 @@ fn esc_and_an_empty_enter_close_the_add_input() {
         assert_eq!(add_title(&mut f.app, text), None);
         assert_eq!(f.app.mode, Mode::Normal);
     }
-
-    // After one task, an empty enter ends the run.
-    f.app.handle_key(key(KeyCode::Char('a')));
-    assert!(add_title(&mut f.app, "one").is_some());
-    f.app.added();
-    assert_eq!(f.app.handle_key(key(KeyCode::Enter)), None);
-    assert_eq!(f.app.mode, Mode::Normal);
 }
 
 #[test]
@@ -756,6 +742,27 @@ fn subtasks_keep_their_parent_while_the_input_stays_open() {
 }
 
 #[test]
+fn the_subtask_input_stays_open_and_empties_once_sent() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    f.app.handle_key(key(KeyCode::Char('a')));
+    for title in ["s1", "s2"] {
+        assert!(add_title(&mut f.app, title).is_some());
+        let taken = f.app.take_added().unwrap();
+        assert_eq!(taken.text, title);
+        assert_eq!(input_text(&f.app), "");
+    }
+    // The cursor is back at the start: typing goes to the empty input.
+    type_text(&mut f.app, "x");
+    assert_eq!(input_text(&f.app), "x");
+    // After one subtask, an empty enter ends the run.
+    f.app.added();
+    assert_eq!(f.app.handle_key(key(KeyCode::Enter)), None);
+    assert_eq!(f.app.mode, Mode::Normal);
+}
+
+#[test]
 fn editing_inputs_still_close_on_enter() {
     let mut f = fixture();
     select(&mut f.app, f.later);
@@ -772,13 +779,11 @@ fn the_add_prompt_says_how_to_close_it() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('a')));
     let screen = render(&f.app, 100, 20);
-    assert!(screen.contains("esc closes"), "{screen}");
+    assert!(screen.contains("esc cancels"), "{screen}");
     type_text(&mut f.app, "abc");
     let screen = render(&f.app, 100, 20);
     assert!(
-        screen.contains(&format!(
-            "3/{MAX_TITLE_CHARS}, enter adds another, esc closes"
-        )),
+        screen.contains(&format!("3/{MAX_TITLE_CHARS}, enter adds, esc cancels")),
         "{screen}"
     );
     let narrow = render(&f.app, 30, 20);
@@ -822,12 +827,12 @@ fn a_trailing_at_date_sets_the_due_date() {
 }
 
 #[test]
-fn a_good_at_date_clears_the_input_once_saved() {
+fn a_good_at_date_closes_the_input_once_sent() {
     let mut f = fixture();
     assert!(add_with(&mut f, "Review @fri").is_some());
     assert_eq!(input_text(&f.app), "Review @fri");
-    f.app.added();
-    assert_eq!(input_text(&f.app), "");
+    assert_eq!(f.app.take_added().unwrap().text, "Review @fri");
+    assert_eq!(f.app.mode, Mode::Normal);
 }
 
 #[test]
@@ -963,12 +968,33 @@ fn the_title_edit_counts_an_at_word() {
 fn a_failed_add_keeps_the_text_and_shows_the_error_over_the_input() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('a')));
+    let place = f.app.place();
     add_title(&mut f.app, "keep me");
+    let taken = f.app.take_added().unwrap();
+    assert_eq!(f.app.mode, Mode::Normal);
+    assert!(f.app.restore_added(&taken, &place));
     f.app.set_status("boom", true);
     assert_eq!(input_text(&f.app), "keep me");
     let screen = render(&f.app, 100, 20);
     assert!(screen.contains("boom"), "{screen}");
     assert!(screen.contains("keep me"), "{screen}");
+}
+
+#[test]
+fn a_failed_add_does_not_reopen_the_prompt_elsewhere() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('a')));
+    let place = f.app.place();
+    add_title(&mut f.app, "keep me");
+    let taken = f.app.take_added().unwrap();
+    // Another view, or another input opened since: the prompt stays closed.
+    f.app.handle_key(key(KeyCode::Tab));
+    assert!(!f.app.restore_added(&taken, &place));
+    assert_eq!(f.app.mode, Mode::Normal);
+    f.app.handle_key(key(KeyCode::Char('/')));
+    let here = f.app.place();
+    assert!(!f.app.restore_added(&taken, &here));
+    assert!(matches!(&f.app.mode, Mode::Input(i) if i.kind == InputKind::Search));
 }
 
 /// The id of the fixture's task called `title`.

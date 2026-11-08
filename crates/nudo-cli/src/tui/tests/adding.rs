@@ -2,20 +2,17 @@ use super::*;
 use crate::client::tests::nudod;
 
 #[test]
-fn adding_over_a_server_clears_the_input_and_selects_the_task() {
+fn adding_over_a_server_closes_the_input_and_selects_the_task() {
     let client = nudod();
     let mut app = App::new(None, day(TODAY), "test".into());
     crate::tui::load(&client, &mut app).unwrap();
-    app.handle_key(key(KeyCode::Char('a')));
 
     for title in ["first", "second"] {
+        app.handle_key(key(KeyCode::Char('a')));
         type_text(&mut app, title);
         let command = app.handle_key(key(KeyCode::Enter)).unwrap();
         crate::tui::apply(&client, &mut app, command, |_, _| Ok(None));
-        match &app.mode {
-            Mode::Input(input) => assert_eq!(input.text, ""),
-            other => panic!("unexpected {other:?}"),
-        }
+        assert_eq!(app.mode, Mode::Normal);
         assert_eq!(app.selected_task().map(|t| t.title.as_str()), Some(title));
     }
     assert!(titles(&app).contains(&"first".to_string()));
@@ -23,7 +20,7 @@ fn adding_over_a_server_clears_the_input_and_selects_the_task() {
 }
 
 #[test]
-fn a_failed_add_over_a_server_keeps_the_text() {
+fn a_failed_add_over_a_server_reopens_the_prompt_with_the_text() {
     let client = nudod();
     let mut app = App::new(None, day(TODAY), "test".into());
     crate::tui::load(&client, &mut app).unwrap();
@@ -49,7 +46,11 @@ fn a_failed_add_over_a_server_keeps_the_text() {
     };
     crate::tui::apply(&client, &mut app, command, |_, _| Ok(None));
     match &app.mode {
-        Mode::Input(input) => assert_eq!(input.text, "lost?"),
+        Mode::Input(input) => {
+            assert!(matches!(input.kind, InputKind::Add { parent: None, .. }));
+            assert_eq!(input.text, "lost?");
+            assert_eq!(input.cursor, 5);
+        }
         other => panic!("unexpected {other:?}"),
     }
     assert!(app.status.as_ref().is_some_and(|s| s.error));

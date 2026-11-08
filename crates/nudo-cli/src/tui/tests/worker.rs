@@ -493,9 +493,11 @@ fn moving_and_typing_do_not_wait() {
     s.press(KeyCode::Char('a'));
     s.press(KeyCode::Char('x'));
     s.press(KeyCode::Enter);
-    s.press(KeyCode::Char('y'));
+    assert_eq!(s.app.mode, Mode::Normal, "closed once sent");
+    let selected = s.app.selected_task().map(|t| t.id);
+    s.press(KeyCode::Down);
     assert_eq!(s.turns.waiting(), 0);
-    assert_eq!(input_text(&s.app), "y");
+    assert_ne!(s.app.selected_task().map(|t| t.id), selected);
     s.pump();
 }
 
@@ -813,7 +815,7 @@ fn input_text(app: &App) -> &str {
 fn a_failed_add_brings_the_text_back_and_sends_it_once() {
     let (mut f, mut worker, mut turns, responses, requests) = fake_worker();
     add_input(&mut f, &mut turns, &mut worker, "lost?");
-    assert_eq!(input_text(&f.app), "", "ready for the next one");
+    assert_eq!(f.app.mode, Mode::Normal, "closed once sent");
     responses.send(failed()).unwrap();
     worker.poll(&mut f.app);
     assert_eq!(input_text(&f.app), "lost?");
@@ -825,20 +827,32 @@ fn a_failed_add_brings_the_text_back_and_sends_it_once() {
 fn a_failed_add_respects_what_was_typed_since() {
     let (mut f, mut worker, mut turns, responses, _requests) = fake_worker();
     add_input(&mut f, &mut turns, &mut worker, "lost?");
-    turns.push(Event::Key(key(KeyCode::Char('n'))), &worker, &f.app);
-    turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    // A search does not wait for the add, so its text is typed while the add is out.
+    for code in [KeyCode::Char('/'), KeyCode::Char('n')] {
+        turns.push(Event::Key(key(code)), &worker, &f.app);
+        turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    }
+    assert_eq!(turns.waiting(), 0);
     responses.send(failed()).unwrap();
     worker.poll(&mut f.app);
+    assert!(matches!(&f.app.mode, Mode::Input(i) if i.kind == InputKind::Search));
     assert_eq!(input_text(&f.app), "n");
+    let status = f.app.status.as_ref().unwrap();
+    assert!(
+        status.error && status.text.contains("lost?"),
+        "{}",
+        status.text
+    );
 }
 
 #[test]
 fn a_failed_add_names_the_task_if_the_text_cannot_come_back() {
     let (mut f, mut worker, mut turns, responses, _requests) = fake_worker();
     add_input(&mut f, &mut turns, &mut worker, "lost?");
-    turns.push(Event::Key(key(KeyCode::Esc)), &worker, &f.app);
+    let place = f.app.place();
+    turns.push(Event::Key(key(KeyCode::Down)), &worker, &f.app);
     turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    assert_eq!(f.app.mode, Mode::Normal);
+    assert!(!f.app.still_at(&place), "moved on");
     responses.send(failed()).unwrap();
     worker.poll(&mut f.app);
     let status = f.app.status.as_ref().unwrap();
@@ -853,7 +867,7 @@ fn a_failed_add_names_the_task_if_the_text_cannot_come_back() {
 fn the_worker_thread_dying_during_an_add_keeps_the_task_name() {
     let (mut f, mut worker, mut turns, responses, requests) = fake_worker();
     add_input(&mut f, &mut turns, &mut worker, "lost?");
-    turns.push(Event::Key(key(KeyCode::Esc)), &worker, &f.app);
+    turns.push(Event::Key(key(KeyCode::Down)), &worker, &f.app);
     turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
     drop((requests, responses));
     worker.poll(&mut f.app);
@@ -869,7 +883,7 @@ fn the_worker_thread_dying_during_an_add_keeps_the_task_name() {
 fn a_failed_add_names_the_task_on_the_way_out() {
     let (mut f, mut worker, mut turns, responses, _requests) = fake_worker();
     add_input(&mut f, &mut turns, &mut worker, "lost?");
-    for code in [KeyCode::Esc, KeyCode::Char('q')] {
+    for code in [KeyCode::Down, KeyCode::Char('q')] {
         turns.push(Event::Key(key(code)), &worker, &f.app);
         turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
     }
@@ -916,9 +930,9 @@ fn a_task_just_added_is_selected_unless_the_user_moved_on() {
     assert_eq!(s.app.selected_task().map(|t| t.title.as_str()), Some("n"));
 
     for code in [
+        KeyCode::Char('a'),
         KeyCode::Char('m'),
         KeyCode::Enter,
-        KeyCode::Esc,
         KeyCode::Up,
     ] {
         s.press(code);
@@ -945,7 +959,6 @@ fn a_task_just_added_is_selected_unless_the_user_moved_on_from_a_header() {
         KeyCode::Char('a'),
         KeyCode::Char('n'),
         KeyCode::Enter,
-        KeyCode::Esc,
         KeyCode::Down,
         KeyCode::Down,
     ] {
@@ -1345,14 +1358,20 @@ fn a_first_load_lets_the_client_start_the_server_again() {
 }
 
 #[test]
-fn a_second_add_dropped_by_a_failed_one_is_named_on_the_way_out() {
+fn a_second_add_dropped_by_a_failed_one_is_told_on_the_way_out() {
     let (mut f, mut worker, mut turns, responses, requests) = fake_worker();
     add_input(&mut f, &mut turns, &mut worker, "first");
-    for event in [key(KeyCode::Char('B')), key(KeyCode::Enter), ctrl('c')] {
+    // The New task prompt closed with the first add, and opening it again waits for it.
+    for event in [
+        key(KeyCode::Char('a')),
+        key(KeyCode::Char('B')),
+        key(KeyCode::Enter),
+        ctrl('c'),
+    ] {
         turns.push(Event::Key(event), &worker, &f.app);
         turns.take(&mut worker, &mut f.app, |_, _| panic!("no editor"));
     }
-    assert_eq!(turns.waiting(), 2);
+    assert_eq!(turns.waiting(), 4);
     responses.send(failed()).unwrap();
     worker.poll(&mut f.app);
     assert!(worker.take_failed());
@@ -1361,7 +1380,7 @@ fn a_second_add_dropped_by_a_failed_one_is_named_on_the_way_out() {
     assert!(f.app.quit);
     let why = turns.parting_failure(&f.app).unwrap();
     assert!(why.contains("first") && why.contains("no"), "{why}");
-    assert!(why.contains("\"B\""), "{why}");
+    assert_eq!(why.lines().count(), 2, "{why}");
     // Only the first add was ever sent.
     assert_eq!(requests.try_iter().count(), 1);
 }
@@ -1389,6 +1408,7 @@ fn leaving_at_once_names_the_add_it_did_not_send() {
     let (mut f, mut worker, mut turns, _responses, _requests) = fake_worker();
     add_input(&mut f, &mut turns, &mut worker, "first");
     for event in [
+        key(KeyCode::Char('a')),
         key(KeyCode::Char('B')),
         key(KeyCode::Enter),
         ctrl('c'),
@@ -1400,7 +1420,7 @@ fn leaving_at_once_names_the_add_it_did_not_send() {
     assert!(f.app.quit);
     let why = turns.parting_failure(&f.app).unwrap();
     assert!(why.contains("may or may not"), "{why}");
-    assert!(why.contains("\"B\""), "{why}");
+    assert!(why.contains("was not saved"), "{why}");
 }
 
 /// Sends `job` as the write on its way, and takes it off the requests.

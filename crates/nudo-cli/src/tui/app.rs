@@ -196,7 +196,7 @@ impl Input {
         }
     }
 
-    /// Empties the text for the next task, once the one typed is saved.
+    /// Empties the text for the next subtask, once the one typed is saved.
     fn clear(&mut self) {
         self.text.clear();
         self.initial.clear();
@@ -1572,8 +1572,8 @@ impl App {
         }
     }
 
-    /// Empties the add input that is still open after a task was saved, ready for the
-    /// next one.
+    /// Empties the subtask input, which stays open after a subtask was saved, ready for
+    /// the next one.
     pub fn added(&mut self) {
         if let Mode::Input(input) = &mut self.mode
             && matches!(input.kind, InputKind::Add { .. })
@@ -1583,28 +1583,44 @@ impl App {
         }
     }
 
-    /// The text of the add input, emptied for the next task as this one goes to the server.
-    pub fn take_added(&mut self) -> String {
-        let text = match &self.mode {
-            Mode::Input(input) if matches!(input.kind, InputKind::Add { .. }) => input.text.clone(),
-            _ => String::new(),
+    /// The add input as its task goes to the server. The New task prompt closes; the
+    /// subtask prompt stays open, emptied for the next subtask.
+    pub fn take_added(&mut self) -> Option<Input> {
+        let input = match &self.mode {
+            Mode::Input(input) if matches!(input.kind, InputKind::Add { .. }) => input.clone(),
+            _ => return None,
         };
-        self.added();
-        text
+        if matches!(input.kind, InputKind::Add { parent: None, .. }) {
+            self.mode = Mode::Normal;
+            self.input_offset.set(0);
+        } else {
+            self.added();
+        }
+        Some(input)
     }
 
-    /// Brings back the text of a task that could not be added, unless the input was closed
-    /// or something else has been typed since. Returns whether it did.
-    pub fn restore_added(&mut self, text: &str) -> bool {
-        if let Mode::Input(input) = &mut self.mode
-            && matches!(input.kind, InputKind::Add { .. })
-            && input.text.is_empty()
-        {
-            input.cursor = text.chars().count();
-            input.text = text.to_string();
-            return true;
+    /// Brings back the text of a task that could not be added: into the add input if it
+    /// is open and empty, or by reopening the prompt if nothing else has been opened and
+    /// the user is still at `place`. Returns whether it did.
+    pub fn restore_added(&mut self, added: &Input, place: &Place) -> bool {
+        let still = self.still_at(place);
+        match &mut self.mode {
+            Mode::Input(input)
+                if matches!(input.kind, InputKind::Add { .. }) && input.text.is_empty() =>
+            {
+                input.cursor = added.text.chars().count();
+                input.text = added.text.clone();
+                true
+            }
+            Mode::Normal if still => {
+                let mut input = added.clone();
+                input.cursor = input.text.chars().count();
+                self.mode = Mode::Input(input);
+                self.input_offset.set(0);
+                true
+            }
+            _ => false,
         }
-        false
     }
 
     /// Where the user is now.
@@ -2554,8 +2570,9 @@ impl App {
                         parent,
                         due_today,
                     } => {
-                        // Kept open for the next task. It is emptied once the task is
-                        // saved (`added`), so that a failure leaves the text to retry.
+                        // Kept open here: it closes (or, for a subtask, empties) once the
+                        // command goes out (`take_added`), and a failure brings the text
+                        // back (`restore_added`).
                         let command = match split_due(&text, self.today) {
                             Ok((title, _)) if title.is_empty() => {
                                 self.set_status(fl!("tui-error-title-empty"), true);

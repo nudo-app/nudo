@@ -9,7 +9,7 @@ use nudo_core::model::{
 };
 use uuid::Uuid;
 
-use super::app::{App, Command, Done, Mode, Place, View};
+use super::app::{App, Command, Done, Input, Mode, Place, View};
 use super::undo::Undo;
 use crate::client::Client;
 use crate::error::{Error, Result};
@@ -104,8 +104,9 @@ impl AfterLoad {
 pub struct Sent {
     /// The task whose events are not news, when the command tells; see [`Outcome::written`].
     written: Option<Uuid>,
-    /// The text of the add input, to bring back if adding fails.
-    text: Option<String>,
+    /// The add input, closed or emptied as its task goes out, to bring back if adding
+    /// fails.
+    added: Option<Input>,
     place: Place,
     /// The entry an undo took, to put back if it fails, and how many older entries lie
     /// under it.
@@ -121,13 +122,15 @@ impl Sent {
     }
 }
 
-/// Takes note of what `command` is about to do. The add input empties now, so that what
-/// is typed next is not mixed with a task on its way.
+/// Takes note of what `command` is about to do. The add input closes (or, for a subtask,
+/// empties) now, so that what is typed next is not mixed with a task on its way.
 pub fn begin(app: &mut App, command: &Command) -> Sent {
     Sent {
         written: written_by(command),
         place: app.place(),
-        text: matches!(command, Command::Add { .. }).then(|| app.take_added()),
+        added: matches!(command, Command::Add { .. })
+            .then(|| app.take_added())
+            .flatten(),
         // `prepare` pops this very entry, and nothing runs between the two.
         undo: matches!(command, Command::Undo)
             .then(|| app.undo.last().cloned().map(|e| (e, app.undo.len() - 1)))
@@ -550,10 +553,10 @@ fn reason(why: &Error, writes: bool) -> String {
 /// a task that could not be added goes with it.
 pub fn failure(sent: &Sent, why: &Error, writes: bool) -> String {
     let reason = reason(why, writes);
-    match &sent.text {
-        Some(title) => fl!(
+    match &sent.added {
+        Some(added) => fl!(
             "tui-error-add-failed",
-            title = title.as_str(),
+            title = added.text.as_str(),
             error = reason
         ),
         None => reason,
@@ -595,9 +598,9 @@ pub fn finish(
                 app.restore_undo(entry, depth);
             }
             let restored = sent
-                .text
-                .as_deref()
-                .is_some_and(|text| app.restore_added(text));
+                .added
+                .as_ref()
+                .is_some_and(|added| app.restore_added(added, &sent.place));
             let why = if restored {
                 reason(&e, writes)
             } else {
