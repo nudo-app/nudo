@@ -872,6 +872,81 @@ fn a_subtask_and_the_today_view_take_the_typed_date() {
     }
 }
 
+fn shows_count(app: &App, chars: usize) -> bool {
+    render(app, 200, 12).contains(&format!("({chars}/{MAX_TITLE_CHARS}"))
+}
+
+#[test]
+fn the_add_count_leaves_out_the_trailing_at_date() {
+    for (text, chars) in [
+        ("abc @fri", 3),
+        // A lone `@` is a date being typed, though Enter keeps it in the title.
+        ("abc @", 3),
+        ("abc @fri ", 3),
+        ("Mail a@b.com", 12),
+        ("Mail a@b.com @fri", 12),
+        ("@fri", 0),
+    ] {
+        let mut f = fixture();
+        f.app.handle_key(key(KeyCode::Char('a')));
+        type_text(&mut f.app, text);
+        assert!(shows_count(&f.app, chars), "{text}");
+    }
+}
+
+#[test]
+fn an_email_in_the_title_stays_when_a_date_follows() {
+    let mut f = fixture();
+    assert_eq!(
+        added(add_with(&mut f, "Mail a@b.com @fri")),
+        ("Mail a@b.com".to_string(), Some(day("2026-10-23")))
+    );
+}
+
+#[test]
+fn the_at_date_can_be_typed_after_a_title_at_the_limit() {
+    let mut f = fixture();
+    let longest = "a".repeat(MAX_TITLE_CHARS);
+    f.app.handle_key(key(KeyCode::Char('a')));
+    type_text(&mut f.app, &longest);
+    type_text(&mut f.app, " @fri");
+    assert_eq!(input_text(&f.app), format!("{longest} @fri"));
+    assert!(shows_count(&f.app, MAX_TITLE_CHARS));
+
+    // The title part is still full.
+    f.app.handle_key(key(KeyCode::Home));
+    type_text(&mut f.app, "b");
+    assert_eq!(input_text(&f.app), format!("{longest} @fri"));
+
+    assert_eq!(
+        added(f.app.handle_key(key(KeyCode::Enter))),
+        (longest, Some(day("2026-10-23")))
+    );
+}
+
+#[test]
+fn the_at_date_can_be_pasted_after_a_title_at_the_limit() {
+    let mut f = fixture();
+    let longest = "a".repeat(MAX_TITLE_CHARS);
+    f.app.handle_key(key(KeyCode::Char('a')));
+    type_text(&mut f.app, &longest);
+    f.app.handle_paste(" @fri");
+    assert_eq!(input_text(&f.app), format!("{longest} @fri"));
+    // Words that are not a trailing date still count and get cut.
+    f.app.handle_key(key(KeyCode::Home));
+    f.app.handle_paste("bc ");
+    assert_eq!(input_text(&f.app), format!("{longest} @fri"));
+}
+
+#[test]
+fn the_title_edit_counts_an_at_word() {
+    let mut f = fixture();
+    select(&mut f.app, f.late);
+    f.app.handle_key(key(KeyCode::Char('e')));
+    type_text(&mut f.app, " @fri");
+    assert!(render(&f.app, 60, 12).contains("Title (13/180): late one @fri"));
+}
+
 #[test]
 fn a_failed_add_keeps_the_text_and_shows_the_error_over_the_input() {
     let mut f = fixture();

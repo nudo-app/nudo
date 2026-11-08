@@ -292,20 +292,67 @@ impl Input {
         self.cursor = (target_start + column).min(target_end);
     }
 
-    /// Characters typed so far, if this input is a title or a project name, which share
-    /// their limit.
+    /// The part of the text that counts towards the title limit. The add input leaves
+    /// out a trailing `@date` word, which `split_due` turns into the due date, and the
+    /// spaces before it, so that a date can still follow a title at the limit. A lone
+    /// trailing `@` is left out too, as it is how such a date starts being typed. Every
+    /// other input counts all of it.
+    fn counted_title(&self) -> &str {
+        match self.kind {
+            InputKind::Add { .. } => {
+                let end = at_word_start(&self.text).unwrap_or(self.text.len());
+                self.text[..end].trim_end()
+            }
+            _ => &self.text,
+        }
+    }
+
+    /// The title Enter sends, untrimmed: as `counted_title`, but a lone trailing `@`
+    /// stays in it, as `split_due` keeps it.
+    fn sent_title(&self) -> &str {
+        match (&self.kind, due_suffix_start(&self.text)) {
+            (InputKind::Add { .. }, Some(start)) => &self.text[..start],
+            _ => &self.text,
+        }
+    }
+
+    /// Title characters typed so far, if this input is a title or a project name, which
+    /// share their limit. In the add input a trailing `@date` does not count.
     pub fn title_chars(&self) -> Option<usize> {
         matches!(
             self.kind,
             InputKind::Add { .. } | InputKind::Title(_) | InputKind::ProjectName(_)
         )
-        .then(|| self.text.chars().count())
+        .then(|| self.counted_title().chars().count())
     }
 
-    /// Characters that can still be added: only titles have a limit.
-    fn room(&self) -> usize {
-        self.title_chars()
-            .map_or(usize::MAX, |chars| MAX_TITLE_CHARS.saturating_sub(chars))
+    /// Inserts at the cursor as much of `text` as the title limit allows: the longest
+    /// start of it that keeps the title within the limit, or at least no longer than it
+    /// was, so an older title over the limit can still be edited down. Where it goes
+    /// matters, since chars typed into a trailing `@date` do not count. Only titles have
+    /// a limit; other inputs take everything.
+    fn insert_within_limit(&mut self, text: &str) {
+        let Some(before) = self.title_chars() else {
+            self.insert(text);
+            return;
+        };
+        let at = self.byte_at(self.cursor);
+        // Nothing typed into a title gets near this, and it keeps the scan short.
+        let chars: Vec<char> = text.chars().take(2 * MAX_TITLE_CHARS).collect();
+        let original = std::mem::take(&mut self.text);
+        let mut fits = 0;
+        for n in (1..=chars.len()).rev() {
+            let inserted: String = chars[..n].iter().collect();
+            self.text = format!("{}{inserted}{}", &original[..at], &original[at..]);
+            let after = self.title_chars().unwrap_or(0);
+            if after <= MAX_TITLE_CHARS || after <= before {
+                fits = n;
+                break;
+            }
+        }
+        self.text = original;
+        let inserted: String = chars[..fits].iter().collect();
+        self.insert(&inserted);
     }
 
     /// Inserts pasted text at the cursor, on one line and cut to the room left. Runs
@@ -326,17 +373,15 @@ impl Input {
                 line.push(' ');
             }
         }
-        let pasted: String = line.chars().take(self.room()).collect();
-        let at = self.byte_at(self.cursor);
-        self.text.insert_str(at, &pasted);
-        self.cursor += pasted.chars().count();
+        self.insert_within_limit(&line);
     }
 
     /// Whether the server would reject this title for its length, which typing cannot
     /// reach: only an older title edited down can still be over. The title it opened
-    /// with may predate the limit, so that one passes.
+    /// with may predate the limit, so that one passes. In the add input a trailing
+    /// `@date` is not part of the title.
     pub fn title_over_limit(&self) -> bool {
-        let text = self.text.trim();
+        let text = self.sent_title().trim();
         self.title_chars().is_some()
             && text.chars().count() > MAX_TITLE_CHARS
             && text != self.initial
@@ -379,12 +424,7 @@ impl Input {
                 _ => {}
             },
             KeyCode::Char(_) if alt && !ctrl => {}
-            KeyCode::Char(_) if self.room() == 0 => {}
-            KeyCode::Char(c) => {
-                let at = self.byte_at(self.cursor);
-                self.text.insert(at, c);
-                self.cursor += 1;
-            }
+            KeyCode::Char(c) => self.insert_within_limit(c.encode_utf8(&mut [0; 4])),
             KeyCode::Backspace if self.cursor > 0 => {
                 let at = self.byte_at(self.cursor - 1);
                 self.text.remove(at);
@@ -3175,16 +3215,32 @@ fn fold(text: &str) -> String {
         .collect()
 }
 
-/// Splits a trailing `@date` word off the text typed to add a task. Only a last word
-/// that starts with `@` counts; anything else, including a lone `@`, stays in the title.
+/// Byte offset of the trailing `@date` word in the text typed to add a task. Only a
+/// last word that starts with `@` and has something after it counts; anything else,
+/// including a lone `@` or an `@` inside a word like `a@b.com`, belongs to the title.
+fn due_suffix_start(text: &str) -> Option<usize> {
+    at_word_start(text).filter(|&start| text.trim_end().len() > start + 1)
+}
+
+/// Byte offset of the last word if it starts with `@`, a lone `@` included.
+fn at_word_start(text: &str) -> Option<usize> {
+    let text = text.trim_end();
+    let start = text
+        .char_indices()
+        .rfind(|(_, c)| c.is_whitespace())
+        .map_or(0, |(i, c)| i + c.len_utf8());
+    text[start..].starts_with('@').then_some(start)
+}
+
+/// Splits a trailing `@date` word (see `due_suffix_start`) off the text typed to add a
+/// task.
 fn split_due(text: &str, today: NaiveDate) -> nudo_core::Result<(String, Option<NaiveDate>)> {
     let text = text.trim();
-    let (head, word) = text.rsplit_once(char::is_whitespace).unwrap_or(("", text));
-    match word.strip_prefix('@') {
-        Some(date) if !date.is_empty() => {
-            let due = nudo_core::due::parse_due(date, today)?;
-            Ok((head.trim().to_string(), Some(due)))
+    match due_suffix_start(text) {
+        Some(start) => {
+            let due = nudo_core::due::parse_due(&text[start + 1..], today)?;
+            Ok((text[..start].trim().to_string(), Some(due)))
         }
-        _ => Ok((text.to_string(), None)),
+        None => Ok((text.to_string(), None)),
     }
 }
