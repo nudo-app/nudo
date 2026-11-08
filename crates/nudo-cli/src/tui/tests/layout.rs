@@ -1870,3 +1870,23 @@ fn unframed_sidebar_marks_the_current_view_like_a_selected_task() {
         assert_eq!(buffer[(x, y)].bg, bg, "column {x}");
     }
 }
+
+#[test]
+fn a_task_that_does_not_fit_is_cut_at_the_bottom_of_the_list() {
+    let mut f = fixture();
+    let mut tasks = f.app.tasks.clone();
+    for i in 0..8 {
+        let title = format!("long task {i} with a title that wraps over a few lines");
+        tasks.push(task(&title, f.nudo, None, None));
+    }
+    set_tasks(&mut f.app, tasks);
+    for _ in 0..8 {
+        f.app.handle_key(key(KeyCode::Down));
+    }
+    for height in 14..22 {
+        let s = render_text(&f.app, 30, height);
+        let inner = f.app.hits.borrow().list.as_ref().unwrap().inner;
+        let last = s.lines().nth(usize::from(inner.bottom() - 1)).unwrap();
+        assert!(!last.trim().is_empty(), "height {height}:\n{s}");
+    }
+}

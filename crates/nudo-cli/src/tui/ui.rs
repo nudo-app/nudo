@@ -671,7 +671,7 @@ fn draw_list(frame: &mut Frame, app: &App, outer: Rect, framed: bool, nav: Optio
     let width = area.width as usize;
     // A blank line before every section but the first. Drawing only: the selection
     // indexes rows, so it is shifted by the gaps above it.
-    let mut items = Vec::new();
+    let mut items: Vec<(Text, Style)> = Vec::new();
     // The row of each item, for the mouse; the gaps stand for none.
     let mut item_rows = Vec::new();
     let mut selected = app.selected;
@@ -682,51 +682,65 @@ fn draw_list(frame: &mut Frame, app: &App, outer: Rect, framed: bool, nav: Optio
         if let Row::Section { key, .. } = row {
             section = Some(*key);
             if i > 0 {
-                items.push(ListItem::new(""));
+                items.push((Text::raw(""), Style::new()));
                 item_rows.push(None);
                 if i <= app.selected {
                     selected += 1;
                 }
             }
         }
-        let item = ListItem::new(row_text(app, row, section, width, shown == Some(i)));
+        let text = row_text(app, row, section, width, shown == Some(i));
         item_rows.push(Some(i));
-        // The selection has its own background, which wins. Both go in the item's style,
-        // under the spans, so a pill keeps its own; the list's highlight style would be
-        // painted over them.
-        items.push(match row {
-            _ if shown == Some(i) => item.style(app.theme.selection()),
-            Row::Task { id, .. } if app.is_highlighted(*id) => item.style(app.theme.highlight()),
-            _ => item,
-        });
+        // The selection has its own background, which wins. Both are the item's style,
+        // under the spans, so a pill keeps its own.
+        let style = match row {
+            _ if shown == Some(i) => app.theme.selection(),
+            Row::Task { id, .. } if app.is_highlighted(*id) => app.theme.highlight(),
+            _ => Style::new(),
+        };
+        items.push((text, style));
     }
-    let content_rows: usize = items.iter().map(ListItem::height).sum();
-    // Room below the last task: with the scroll padding, reaching the end shows it.
-    items.push(ListItem::new(""));
-    let heights: Vec<usize> = items.iter().map(ListItem::height).collect();
-    // Never scroll past the end, so a taller window (or a shorter list) shows from the top.
-    let offset = app.list_offset.get().min(last_offset(&items, area.height));
-    let list = List::new(items).scroll_padding(1);
-    let mut state = ListState::default()
-        .with_offset(offset)
-        .with_selected(Some(selected));
-    frame.render_stateful_widget(list, area, &mut state);
+    let heights: Vec<usize> = items.iter().map(|(text, _)| text.height()).collect();
+    let content_rows: usize = heights.iter().sum();
+    // Scrolled by lines, not by items, so a task that doesn't fit is cut at the bottom
+    // instead of leaving the rows below the last whole one blank.
+    let height = area.height as usize;
+    let top = list_scroll(app.list_offset.get(), &heights, selected, height);
+    app.list_offset.set(top);
+    let mut lines = Vec::with_capacity(height);
+    let mut y = 0;
+    for ((text, style), (row, rows_high)) in items.iter().zip(item_rows.iter().zip(&heights)) {
+        let (start, end) = (y, y + rows_high);
+        y = end;
+        if end <= top {
+            continue;
+        }
+        if start >= top + height {
+            break;
+        }
+        let skip = top.saturating_sub(start);
+        let shown_rows = (end.min(top + height) - start - skip) as u16;
+        let rect = Rect {
+            y: area.y + (start + skip - top) as u16,
+            height: shown_rows,
+            ..area
+        };
+        frame.render_widget(
+            Paragraph::new(text.clone())
+                .style(*style)
+                .scroll((skip as u16, 0)),
+            rect,
+        );
+        lines.extend(std::iter::repeat_n(*row, shown_rows as usize));
+    }
     if framed && focused {
         bar_against_frame(frame, area);
     }
-    app.list_offset.set(state.offset());
     if let Some(hits) = app.hits.borrow_mut().list.as_mut() {
-        hits.lines = item_rows
-            .iter()
-            .zip(&heights)
-            .skip(state.offset())
-            .flat_map(|(row, height)| std::iter::repeat_n(*row, *height))
-            .take(area.height as usize)
-            .collect();
+        hits.lines = lines;
     }
-    // The room below the last task doesn't count as something to scroll to.
-    if content_rows > area.height as usize {
-        let top = heights[..state.offset().min(heights.len())].iter().sum();
+    if content_rows > height {
+        // One more row: the room below the last task.
         draw_scrollbar(
             frame,
             outer,
@@ -738,16 +752,35 @@ fn draw_list(frame: &mut Frame, app: &App, outer: Rect, framed: bool, nav: Optio
     }
 }
 
-/// Lowest offset that still fills the area to the bottom.
-fn last_offset(items: &[ListItem], height: u16) -> usize {
-    let mut rows = 0;
-    for (i, item) in items.iter().enumerate().rev() {
-        rows += item.height();
-        if rows >= height as usize {
-            return i + (rows > height as usize) as usize;
+/// First line of the list to show: the previous one, moved only as far as it takes to
+/// show the selected item whole, and the items around it when they fit, without
+/// scrolling past one blank row below the last item.
+fn list_scroll(previous: usize, heights: &[usize], selected: usize, height: usize) -> usize {
+    let start_of = |i: usize| heights[..i.min(heights.len())].iter().sum::<usize>();
+    let total = start_of(heights.len()) + 1;
+    let mut top = previous;
+    if selected < heights.len() {
+        let (start, end) = (start_of(selected), start_of(selected + 1));
+        let after = (start, start_of(selected + 2).max(end + 1));
+        let before = (start_of(selected.saturating_sub(1)), end);
+        // Each one wins over the ones before it when they don't all fit: the item
+        // itself, and the neighbour on the side it is moving to. With no room for a
+        // row on each side of it, only the item.
+        let neighbours = match () {
+            _ if end - start + 2 > height => vec![],
+            _ if start < previous => vec![after, before],
+            _ => vec![before, after],
+        };
+        for (from, to) in neighbours.into_iter().chain([(start, end)]) {
+            if to > top + height {
+                top = to.saturating_sub(height);
+            }
+            if from < top {
+                top = from;
+            }
         }
     }
-    0
+    top.min(total.saturating_sub(height))
 }
 
 /// A list row, with the selection bar when it is the selected one.
@@ -1925,6 +1958,24 @@ mod tests {
             project_tasks(1000, 234),
             "its 1234 tasks (1000 open, 234 completed)"
         );
+    }
+
+    #[test]
+    fn the_list_scrolls_by_lines_to_show_the_selection_and_its_neighbours() {
+        let heights = [3, 3, 3, 3, 3];
+        // From the top, the item after the selection comes into sight whole.
+        assert_eq!(list_scroll(0, &heights, 0, 7), 0);
+        assert_eq!(list_scroll(0, &heights, 1, 7), 2);
+        // Going up, the item before it does.
+        assert_eq!(list_scroll(9, &heights, 2, 7), 3);
+        // With no room for the neighbours, the selection still shows whole.
+        assert_eq!(list_scroll(0, &heights, 2, 4), 5);
+        assert_eq!(list_scroll(0, &heights, 2, 5), 6);
+        // The end shows the blank row below the last item, and no more.
+        assert_eq!(list_scroll(0, &heights, 4, 7), 9);
+        assert_eq!(list_scroll(100, &heights, 4, 7), 9);
+        // A list that fits starts at the top.
+        assert_eq!(list_scroll(5, &heights, 4, 40), 0);
     }
 
     #[test]
