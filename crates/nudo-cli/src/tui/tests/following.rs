@@ -50,10 +50,71 @@ fn a_place_that_is_no_project_leaves_the_view_alone() {
     f.app.follow(place("/Users/me", &[], "/Users/me"));
     assert_eq!(f.app.open_followed(), (false, None));
     assert_eq!(f.app.view, View::Project(f.nudo));
+    assert_eq!(f.app.home_project, Some(f.nudo));
     // Not even the inbox, whose key is no place.
     f.app.follow(place("Inbox", &[], "/Users/me"));
     f.app.open_followed();
     assert_eq!(f.app.view, View::Project(f.nudo));
+    assert_eq!(f.app.home_project, Some(f.nudo));
+}
+
+#[test]
+fn the_project_followed_becomes_the_home_project() {
+    let mut f = fixture();
+    assert_eq!(f.app.home_project, Some(f.nudo));
+    f.app.follow(place("other", &[], "/x"));
+    f.app.open_followed();
+    assert_eq!(f.app.view, View::Project(f.other));
+    assert_eq!(f.app.home_project, Some(f.other));
+}
+
+#[test]
+fn home_follows_even_after_moving_to_another_view_by_hand() {
+    let mut f = fixture();
+    f.app.follow(place("other", &[], "/x"));
+    f.app.open_followed();
+    f.app.handle_key(key(KeyCode::Char('1')));
+    assert_eq!(f.app.view, View::Today);
+
+    f.app.follow(place("nudo", &[], "/y"));
+    f.app.open_followed();
+    assert_eq!(f.app.view, View::Project(f.nudo));
+    assert_eq!(f.app.home_project, Some(f.nudo));
+
+    f.app.handle_key(key(KeyCode::Char('1')));
+    f.app.handle_key(key(KeyCode::Char('0')));
+    assert_eq!(f.app.view, View::Project(f.nudo));
+}
+
+#[test]
+fn a_followed_project_already_in_view_still_moves_the_home() {
+    let mut f = fixture();
+    f.app.view = View::Project(f.other);
+    assert_eq!(f.app.home_project, Some(f.nudo));
+    f.app.follow(place("other", &[], "/x"));
+    // Nothing to reload, but the sidebar's marker moves.
+    assert_eq!(f.app.open_followed(), (true, None));
+    assert_eq!(f.app.home_project, Some(f.other));
+}
+
+#[test]
+fn global_views_add_to_the_followed_home() {
+    let mut f = fixture();
+    f.app.follow(place("other", &[], "/x"));
+    f.app.open_followed();
+    f.app.handle_key(key(KeyCode::Char('1')));
+    assert_eq!(super::input::add_project(&mut f.app), Some(f.other));
+}
+
+#[test]
+fn the_sidebar_marks_the_followed_home() {
+    let mut f = fixture();
+    f.app.follow(place("other", &[], "/x"));
+    f.app.open_followed();
+    f.app.handle_key(key(KeyCode::Char('1')));
+    let screen = render_text(&f.app, 100, 30);
+    assert!(screen.contains("▸ other"), "{screen}");
+    assert!(!screen.contains("▸ nudo"), "{screen}");
 }
 
 #[test]

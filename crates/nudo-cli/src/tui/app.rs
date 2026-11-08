@@ -777,6 +777,9 @@ pub struct App {
     pub tasks: Vec<Task>,
     pub today: NaiveDate,
     pub view: View,
+    /// The home project: the starting directory's, or under `--follow` the one followed
+    /// last. It gets the ▸ in the sidebar, `0` goes to it, and new tasks go to it from the
+    /// global views.
     pub home_project: Option<Uuid>,
     /// The place `--follow` moved to last, waiting for data and for nothing being typed.
     followed: Option<ProjectIdentity>,
@@ -1016,7 +1019,8 @@ impl App {
         self.writing_since = writing.then(|| self.writing_since.unwrap_or(now));
     }
 
-    /// The project to start on, for [`Self::go_home`].
+    /// The project of the starting directory, for [`Self::go_home`]. Under `--follow`,
+    /// [`Self::open_followed`] replaces it with the project followed.
     pub fn set_home(&mut self, id: Uuid) {
         self.home_project = Some(id);
     }
@@ -2152,8 +2156,10 @@ impl App {
 
     /// Opens the project of the place followed, if it is one of the projects loaded. It
     /// waits for the data and for whatever is being typed or asked; a place that is no
-    /// project leaves the view as it is. Returns what the view change needs, and whether
-    /// the view changed.
+    /// project leaves the view as it is. The project followed also becomes the home
+    /// project: the ▸ marker, `0`, and the project new tasks go to from the global views.
+    /// Returns whether there is something to redraw (the view or the home changed), and
+    /// what the view change needs.
     pub fn open_followed(&mut self) -> (bool, Option<Command>) {
         if self.start != Start::Ready || self.mode != Mode::Normal {
             return (false, None);
@@ -2164,8 +2170,10 @@ impl App {
         let Some(id) = self.project_of(&identity) else {
             return (false, None);
         };
+        let home_moved = self.home_project != Some(id);
+        self.home_project = Some(id);
         let changed = self.set_view(View::Project(id));
-        (changed, self.view_changed(changed))
+        (changed || home_moved, self.view_changed(changed))
     }
 
     /// The project loaded with this identity: by its key or one of its aliases, else by
@@ -2200,8 +2208,9 @@ impl App {
         self.refresh_rows();
     }
 
-    /// Project for a new task: the current project in a project view, else the one of the
-    /// starting directory whatever row is selected; `None` means the inbox.
+    /// Project for a new task: the current project in a project view, else the home
+    /// project (the starting directory's, or under `--follow` the one followed last)
+    /// whatever row is selected; `None` means the inbox.
     fn target_project(&self) -> Option<Uuid> {
         match self.view {
             View::Project(id) => Some(id),

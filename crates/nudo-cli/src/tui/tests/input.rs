@@ -1003,7 +1003,7 @@ fn task_called(app: &App, title: &str) -> Uuid {
 }
 
 /// The project of the task the add input submits, from the view and row of the moment.
-fn add_project(app: &mut App) -> Option<Uuid> {
+pub(super) fn add_project(app: &mut App) -> Option<Uuid> {
     app.handle_key(key(KeyCode::Char('a')));
     let command = add_title(app, "new");
     app.handle_key(key(KeyCode::Esc));
