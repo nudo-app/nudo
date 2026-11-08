@@ -8,7 +8,7 @@ use chrono::{Days, Local, NaiveDate};
 use nudo_core::model::{MAX_TITLE_CHARS, Task};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Margin, Rect};
-use ratatui::style::{Color, Modifier, Style};
+use ratatui::style::{Color, Style};
 use ratatui::symbols::border;
 use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{
@@ -994,10 +994,7 @@ fn title_spans(row: Vec<Span<'static>>, base: Style, plain: bool) -> Vec<Span<'s
 /// of the open task. A selected row only adds the selection's background and weight.
 fn check_and_title(task: &Task) -> (Span<'static>, Style) {
     if task.is_completed() {
-        (
-            Span::styled("✓ ", Style::new().fg(Color::Green)),
-            DIM.add_modifier(Modifier::CROSSED_OUT),
-        )
+        (Span::styled("✓ ", Style::new().fg(Color::Green)), DIM)
     } else {
         (Span::styled("○ ", Style::new()), Style::new())
     }

@@ -1678,3 +1678,47 @@ fn the_footer_wraps_onto_a_second_row_and_never_a_third() {
     );
     assert!(screen.contains("task 0"), "{screen}");
 }
+
+/// The style of every cell of each `title` drawn on the screen, `width` columns wide.
+fn title_styles(app: &App, title: &str, width: u16) -> Vec<Style> {
+    let mut terminal = Terminal::new(TestBackend::new(width, 30)).unwrap();
+    terminal.draw(|f| ui::draw(f, app)).unwrap();
+    let buffer = terminal.backend().buffer();
+    let mut styles = Vec::new();
+    for y in 0..30 {
+        let text: String = (0..width).map(|x| buffer[(x, y)].symbol()).collect();
+        for (at, _) in text.match_indices(title) {
+            let x = text[..at].chars().count() as u16;
+            let len = title.chars().count() as u16;
+            styles.extend((x..x + len).map(|x| buffer[(x, y)].style()));
+        }
+    }
+    assert!(!styles.is_empty(), "no {title} on screen");
+    styles
+}
+
+#[test]
+fn completed_tasks_are_gray_and_not_crossed_out() {
+    use ratatui::style::Modifier;
+
+    let mut f = fixture_with_recent_work();
+    let mut tasks = f.app.tasks.clone();
+    let child = tasks.iter_mut().find(|t| t.id == f.child).unwrap();
+    child.completed_at = Some(local_noon(TODAY));
+    set_tasks(&mut f.app, tasks);
+    f.app.handle_key(key(KeyCode::Char('1')));
+
+    // A completed row of the list.
+    for style in title_styles(&f.app, "done here today", 100) {
+        assert!(!style.add_modifier.contains(Modifier::CROSSED_OUT));
+        assert_eq!(style.fg, Some(Color::DarkGray));
+    }
+
+    // A completed subtask among those of the open task.
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    for style in title_styles(&f.app, "a subtask", 140) {
+        assert!(!style.add_modifier.contains(Modifier::CROSSED_OUT));
+        assert_eq!(style.fg, Some(Color::DarkGray));
+    }
+}
