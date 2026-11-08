@@ -1287,10 +1287,11 @@ fn the_version_goes_below_the_logo_whenever_the_logo_shows() {
     assert!(lines[0].ends_with(" ● host:7878"), "{screen}");
     assert!(!lines[0].contains(&version), "{screen}");
     assert!(lines[3].contains("╰╯"), "{screen}");
-    assert!(lines[4].starts_with(&format!("│  {version}")), "{screen}");
+    // The sidebar has no focus, so its frame's cells are blank.
+    assert!(lines[4].starts_with(&format!("   {version}")), "{screen}");
     assert!(
         lines[5].starts_with(&format!(
-            "│{} │",
+            " {}  ",
             "─".repeat(ui::SIDEBAR_WIDTH as usize - 3)
         )),
         "a separator below it: {screen}"
@@ -1307,9 +1308,9 @@ fn the_version_goes_below_the_logo_whenever_the_logo_shows() {
     let screen = render(&f.app, 100, height - 1);
     let lines: Vec<&str> = screen.lines().collect();
     assert!(!lines[0].contains(&version), "{screen}");
-    assert!(lines[4].starts_with(&format!("│  {version}")), "{screen}");
+    assert!(lines[4].starts_with(&format!("   {version}")), "{screen}");
     assert!(
-        lines[5].starts_with(&format!("│{}", "─".repeat(ui::SIDEBAR_WIDTH as usize - 3))),
+        lines[5].starts_with(&format!(" {}", "─".repeat(ui::SIDEBAR_WIDTH as usize - 3))),
         "a separator below it: {screen}"
     );
     assert!(lines[6].contains("Today"), "{screen}");
@@ -1487,6 +1488,15 @@ fn only_the_focused_panel_has_the_thick_scrollbar() {
     assert_eq!(f.app.focus, Focus::List);
     assert_eq!(thumb(&f.app, 99), ui::SCROLL_THUMB);
     assert_eq!(thumb(&f.app, ui::SIDEBAR_WIDTH - 1), ui::SCROLL_THUMB_THIN);
+    // The thin thumb stands alone in the blank column of the sidebar's hidden frame.
+    let rows = thumb_rows(&f.app, 100, 12, ui::SIDEBAR_WIDTH - 1);
+    let mut terminal = Terminal::new(TestBackend::new(100, 12)).unwrap();
+    terminal.draw(|frame| ui::draw(frame, &f.app)).unwrap();
+    let column: Vec<&str> = (1..10)
+        .filter(|y| !rows.contains(y))
+        .map(|y| terminal.backend().buffer()[(ui::SIDEBAR_WIDTH - 1, y)].symbol())
+        .collect();
+    assert!(column.iter().all(|cell| *cell == " "), "{column:?}");
 
     f.app.handle_key(key(KeyCode::Left));
     assert_eq!(f.app.focus, Focus::Sidebar);
@@ -1526,8 +1536,7 @@ fn the_scrollbar_stands_out_from_the_frame_of_the_focused_panel() {
     );
     assert_eq!(buffer[(99, 9)].fg, ACCENT);
     let sidebar = &buffer[(ui::SIDEBAR_WIDTH - 1, 9)];
-    assert_eq!(sidebar.symbol(), "│", "the same line without the focus");
-    assert_ne!(sidebar.fg, ACCENT, "but dim");
+    assert_eq!(sidebar.symbol(), " ", "no frame without the focus");
 }
 
 #[test]
@@ -1632,8 +1641,9 @@ fn the_burger_shows_only_while_the_sidebar_is_hidden() {
     f.app.handle_key(key(KeyCode::Right));
     let screen = render(&f.app, 120, 20);
     let lines: Vec<&str> = screen.lines().collect();
-    assert!(lines[1].starts_with('╭'), "framed: {screen}");
-    assert!(lines[2].starts_with("│ ☰ "), "{screen}");
+    // The detail has the focus, so the list's frame keeps its cells blank.
+    assert!(lines[1].starts_with(' '), "{screen}");
+    assert!(lines[2].starts_with("  ☰ "), "{screen}");
     assert!(lines[3].contains("▾ Overdue"), "{screen}");
 }
 

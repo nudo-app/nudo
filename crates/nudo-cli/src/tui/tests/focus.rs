@@ -620,39 +620,46 @@ fn the_task_keys_come_back_when_a_task_is_selected() {
     assert_eq!(hints(&f.app), TASK_HINTS);
 }
 
-/// The color of the frame's top-left corner at column `x`, below the header.
-fn frame_color(app: &App, x: u16) -> ratatui::style::Color {
+/// The top-left corner of the frame at column `x`, below the header, with its color.
+fn frame_corner(app: &App, x: u16) -> (String, ratatui::style::Color) {
     let mut terminal = Terminal::new(TestBackend::new(120, 20)).unwrap();
     terminal.draw(|f| ui::draw(f, app)).unwrap();
-    let buffer = terminal.backend().buffer();
-    assert_eq!(buffer[(x, 1)].symbol(), "╭");
-    buffer[(x, 1)].fg
+    let cell = &terminal.backend().buffer()[(x, 1)];
+    (cell.symbol().to_string(), cell.fg)
 }
 
 #[test]
-fn the_focused_panel_has_the_accent_frame() {
-    use crate::tui::theme::{ACCENT, DIM};
+fn only_the_focused_panel_shows_its_frame() {
+    use crate::tui::theme::ACCENT;
+    use ratatui::style::Color;
 
     let mut f = fixture();
     select(&mut f.app, f.today);
     press(&mut f, KeyCode::Right);
-    let dim = DIM.fg.unwrap();
     let list = ui::SIDEBAR_WIDTH;
     // The list takes 55% of the 92 columns after the sidebar.
     let detail = list + 51;
-    let colors = |app: &App| {
+    let corners = |app: &App| {
         [
-            frame_color(app, 0),
-            frame_color(app, list),
-            frame_color(app, detail),
+            frame_corner(app, 0),
+            frame_corner(app, list),
+            frame_corner(app, detail),
         ]
     };
+    let shown = ("╭".to_string(), ACCENT);
+    let hidden = (" ".to_string(), Color::Reset);
 
-    assert_eq!(colors(&f.app), [dim, dim, ACCENT]);
+    assert_eq!(
+        corners(&f.app),
+        [hidden.clone(), hidden.clone(), shown.clone()]
+    );
     press(&mut f, KeyCode::Left);
-    assert_eq!(colors(&f.app), [dim, ACCENT, dim]);
+    assert_eq!(
+        corners(&f.app),
+        [hidden.clone(), shown.clone(), hidden.clone()]
+    );
     press(&mut f, KeyCode::Left);
-    assert_eq!(colors(&f.app), [ACCENT, dim, dim]);
+    assert_eq!(corners(&f.app), [shown, hidden.clone(), hidden]);
 }
 
 #[test]
@@ -660,10 +667,20 @@ fn moving_the_focus_does_not_rewrap_the_panels() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     press(&mut f, KeyCode::Right);
-    // Everything but the footer, which follows the focus; the frames only change color.
+    // Everything but the footer, which follows the focus; only the focused panel shows its
+    // frame, so frame lines count as blanks.
     let panels = |app: &App| {
         let screen = render(app, 120, 20);
-        screen.lines().take(19).collect::<Vec<_>>().join("\n")
+        screen
+            .lines()
+            .take(19)
+            .map(|line| {
+                line.replace(['╭', '╮', '╰', '╯', '─', '│'], " ")
+                    .trim_end()
+                    .to_string()
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
     };
     let in_detail = panels(&f.app);
     press(&mut f, KeyCode::Left);

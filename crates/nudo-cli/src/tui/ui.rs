@@ -9,6 +9,7 @@ use nudo_core::model::{MAX_TITLE_CHARS, Task};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Margin, Rect};
 use ratatui::style::{Color, Style};
+use ratatui::symbols::border;
 use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{
     Block, BorderType, Borders, Clear, List, ListItem, ListState, Paragraph, Scrollbar,
@@ -309,18 +310,18 @@ fn header_lines(app: &App, width: u16) -> Vec<Line<'static>> {
     }
 }
 
-/// Draws a panel's frame and returns the area inside it. Every framed panel keeps it, with
-/// the same thin rounded lines, dim without the focus and in the accent color with it, so
-/// that moving the focus does not rewrap the text.
+/// Draws a panel's frame and returns the area inside it. Only the focused panel shows it,
+/// in thin rounded lines of the accent color; the others keep its cells but leave them
+/// blank, so that moving the focus does not rewrap the text.
 fn panel(frame: &mut Frame, area: Rect, focused: bool) -> Rect {
-    let block = Block::new()
-        .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(if focused {
-            Style::new().fg(ACCENT)
-        } else {
-            DIM
-        });
+    let block = Block::new().borders(Borders::ALL);
+    let block = if focused {
+        block
+            .border_type(BorderType::Rounded)
+            .border_style(Style::new().fg(ACCENT))
+    } else {
+        block.border_set(border::EMPTY)
+    };
     let inner = block.inner(area);
     frame.render_widget(block, area);
     inner
@@ -331,12 +332,12 @@ fn panel(frame: &mut Frame, area: Rect, focused: bool) -> Rect {
 /// text color, to stand out from the accent color of the focused panel on any background.
 pub(super) const SCROLL_THUMB: &str = "▐";
 
-/// The thumb of a panel without the focus: over the frame's own line, so it only tints it.
-/// Only the focused panel gets the thick one, a second cue for the focus besides the color.
+/// The thumb of a panel without the focus: a thin line alone in the blank column its hidden
+/// frame leaves. Only the focused panel gets the thick one, a second cue for the focus.
 pub(super) const SCROLL_THUMB_THIN: &str = "│";
 
-/// Draws a scrollbar along `content`'s rows in the last column of `panel`: its frame, or
-/// the column every panel without one leaves blank, so nothing moves when it shows. It
+/// Draws a scrollbar along `content`'s rows in the last column of `panel`: the focused
+/// panel's frame, or the column every other panel leaves blank, so nothing moves when it shows. It
 /// shows only if some of the `total` lines don't fit; `top` is the first one in view.
 /// Only the `focused` panel gets the thick thumb.
 fn draw_scrollbar(
