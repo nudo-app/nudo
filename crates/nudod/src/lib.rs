@@ -19,6 +19,7 @@
 
 mod backup;
 pub mod cli;
+mod purge;
 
 pub use backup::{BackupError, BackupSettings};
 pub use nudo_core::api::Event;
@@ -70,6 +71,9 @@ pub struct AppState {
     backups: Option<Arc<backup::Backups>>,
     /// Added to every request; see [`AppState::with_delay`].
     delay: Duration,
+    /// How long deleted tasks are kept before the purge removes them; `None` disables it.
+    /// See [`AppState::with_purge`].
+    purge: Option<chrono::TimeDelta>,
 }
 
 impl AppState {
@@ -83,6 +87,7 @@ impl AppState {
             shutdown: watch::Sender::new(false),
             backups: None,
             delay: Duration::ZERO,
+            purge: None,
         }
     }
 

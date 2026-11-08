@@ -51,6 +51,8 @@ Install both binaries side by side and just use `nudo`. When the configured serv
 
 `nudod` backs up the database by itself: a few minutes after the last change, and when it stops. Each backup is a standalone SQLite file, checked with `PRAGMA integrity_check` and FTS5's own check of the search index before it is kept. If only the search index is wrong, the backup rebuilds it from the tasks, in the backup and in the live database, and `nudo backup` says so. It keeps the 10 most recent backups plus one a day for 30 days.
 
+Deleting a task hides it, and `nudod` removes it for good 90 days later (`--purge-after`). After that a deleted task can only come back from a backup.
+
 By default backups go to `backups/` next to the database, so they are only on this disk. To keep them somewhere safer, point them at a folder that is already synced to the cloud (iCloud Drive, Dropbox, Google Drive, OneDrive, kDrive…):
 
 ```sh
@@ -86,6 +88,7 @@ nudod --listen tailscale:7878 --token <secret>    # reachable over Tailscale
 | `--backup-keep` | `NUDO_BACKUP_KEEP` | `10` | Most recent backups to keep |
 | `--backup-days` | `NUDO_BACKUP_DAYS` | `30` | Also keep one backup a day for this many days |
 | `--backup-delay` | `NUDO_BACKUP_DELAY` | `300` | Seconds without changes before a backup |
+| `--purge-after` | `NUDO_PURGE_AFTER` | `90` | Days a deleted task is kept before it is removed for good, checked at startup and every 24 hours; `0` keeps them forever |
 | `--delay` | `NUDO_DELAY` | none | Seconds added to every request except `/health`, to try clients on a slow connection. Accepts fractions, such as `0.3` |
 | `--health-check` | | | Check that a server answers on the `--listen` address and exit with 0 (healthy) or 1 |
 
@@ -110,7 +113,7 @@ The image has no `.git`, so the server's version has no commit unless the build 
 
 - **Health**: the image has a `HEALTHCHECK` (`nudod --health-check`), so `docker ps` and monitoring tools show it as healthy or unhealthy.
 - **Data** lives in the `nudo-data` volume (`/data/nudo.db` inside the container).
-- **Backups** go to `NUDO_BACKUP_PATH` on the host (`./backups` by default), so your own backup or sync tool can pick them up. `docker compose stop` takes a final backup of unsaved changes. `NUDO_BACKUP_KEEP`, `NUDO_BACKUP_DAYS` and `NUDO_BACKUP_DELAY` in `.env` are optional; unset, nudod's defaults apply.
+- **Backups** go to `NUDO_BACKUP_PATH` on the host (`./backups` by default), so your own backup or sync tool can pick them up. `docker compose stop` takes a final backup of unsaved changes. `NUDO_BACKUP_KEEP`, `NUDO_BACKUP_DAYS`, `NUDO_BACKUP_DELAY` and `NUDO_PURGE_AFTER` in `.env` are optional; unset, nudod's defaults apply.
 - **Network**: `NUDO_BIND` picks the host address to publish on: `127.0.0.1` for this machine only, or the host's Tailscale IP (`tailscale ip -4`) to reach it from your other devices.
 - **Permissions**: the server runs as `NUDO_USER` (`10001:10001` by default), which must be able to write the backup folder. With rootful Docker use your own user (`id -u`:`id -g`); with rootless Docker or Podman use `0:0`, which maps to your user on the host. A new data volume, or a new named volume mounted at `/backups` with plain `docker run`, accepts any user, but changing `NUDO_USER` later means handing the existing files to the new user, e.g. `docker run --rm -v <project>_nudo-data:/data alpine chown -R <uid>:<gid> /data` (the same for a `/backups` volume).
 

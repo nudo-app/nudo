@@ -2430,3 +2430,132 @@ fn renaming_refuses_the_inbox_and_bad_names() {
         Err(Error::NotFound(_))
     ));
 }
+
+// ---- Purge of deleted tasks ----
+
+/// Lets the clock move on, so two timestamps taken around it differ.
+fn tick() {
+    std::thread::sleep(std::time::Duration::from_millis(5));
+}
+
+fn file_store(dir: &std::path::Path) -> (Store, Project) {
+    let mut store = Store::open(dir.join("nudo.db")).unwrap();
+    let project = store
+        .resolve_project(&git_identity("forgejo/xleon/foo", "/src/foo"), MACHINE)
+        .unwrap();
+    (store, project)
+}
+
+#[test]
+fn purge_removes_only_tasks_deleted_before_the_cutoff() {
+    let (mut store, project) = store_with_project();
+    let old = add(&mut store, &project, "old", None);
+    let recent = add(&mut store, &project, "recent", None);
+    let open = add(&mut store, &project, "open", None);
+    let done = add(&mut store, &project, "done", None);
+    store.complete_task(done).unwrap();
+    store.delete_task(old).unwrap();
+    tick();
+    let cutoff = Utc::now();
+    tick();
+    store.delete_task(recent).unwrap();
+
+    assert_eq!(store.purge_deleted_tasks(cutoff).unwrap(), 1);
+    assert!(matches!(store.task(old), Err(Error::NotFound(_))));
+    assert!(store.task(recent).unwrap().deleted_at.is_some());
+    assert!(store.task(open).unwrap().deleted_at.is_none());
+    assert!(store.task(done).unwrap().completed_at.is_some());
+    // Nothing else was deleted before the cutoff.
+    assert_eq!(store.purge_deleted_tasks(cutoff).unwrap(), 0);
+}
+
+#[test]
+fn purge_removes_a_deleted_parent_with_its_subtasks() {
+    let (mut store, project) = store_with_project();
+    let parent = add(&mut store, &project, "parent", None);
+    let first = add_subtask(&mut store, &project, parent, "first");
+    let second = add_subtask(&mut store, &project, parent, "second");
+    store.delete_task(parent).unwrap();
+
+    let purged = store
+        .purge_deleted_tasks(Utc::now() + TimeDelta::seconds(1))
+        .unwrap();
+    assert_eq!(purged, 3);
+    for id in [parent, first, second] {
+        assert!(matches!(store.task(id), Err(Error::NotFound(_))));
+    }
+}
+
+#[test]
+fn purge_removes_a_deleted_subtask_and_keeps_its_live_parent() {
+    let (mut store, project) = store_with_project();
+    let parent = add(&mut store, &project, "parent", None);
+    let child = add_subtask(&mut store, &project, parent, "child");
+    store.delete_task(child).unwrap();
+
+    let purged = store
+        .purge_deleted_tasks(Utc::now() + TimeDelta::seconds(1))
+        .unwrap();
+    assert_eq!(purged, 1);
+    assert!(matches!(store.task(child), Err(Error::NotFound(_))));
+    assert!(store.task(parent).unwrap().deleted_at.is_none());
+}
+
+#[test]
+fn purged_tasks_leave_the_search_index() {
+    let tmp = tempfile::TempDir::new().unwrap();
+    let (mut store, project) = file_store(tmp.path());
+    let gone = add(&mut store, &project, "purgeable chore", None);
+    store.delete_task(gone).unwrap();
+    store
+        .purge_deleted_tasks(Utc::now() + TimeDelta::seconds(1))
+        .unwrap();
+
+    let all = TaskFilter {
+        status: StatusFilter::All,
+        ..Default::default()
+    };
+    assert!(store.search("purgeable", &all).unwrap().is_empty());
+    let again = add(&mut store, &project, "purgeable chore", None);
+    let hits = store.search("purgeable", &all).unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].task.id, again);
+    // A snapshot checks the search index and rebuilds it if it is unsound.
+    let snapshot = store.snapshot(&tmp.path().join("backups")).unwrap();
+    assert!(!snapshot.search_index_rebuilt);
+}
+
+#[test]
+fn vacuum_after_a_purge_shrinks_the_file() {
+    let tmp = tempfile::TempDir::new().unwrap();
+    let (mut store, project) = file_store(tmp.path());
+    let path = tmp.path().join("nudo.db");
+    for i in 0..200 {
+        let id = store
+            .add_task(NewTask {
+                project_id: project.id,
+                title: format!("task {i}"),
+                notes_md: "x".repeat(4000),
+                ..Default::default()
+            })
+            .unwrap()
+            .id;
+        store.delete_task(id).unwrap();
+    }
+    store.vacuum().unwrap();
+    let before = std::fs::metadata(&path).unwrap().len();
+
+    let purged = store
+        .purge_deleted_tasks(Utc::now() + TimeDelta::seconds(1))
+        .unwrap();
+    assert_eq!(purged, 200);
+    store.vacuum().unwrap();
+    let after = std::fs::metadata(&path).unwrap().len();
+    assert!(after < before, "{after} >= {before}");
+}
+
+#[test]
+fn vacuum_works_on_an_in_memory_store() {
+    let (store, _) = store_with_project();
+    store.vacuum().unwrap();
+}

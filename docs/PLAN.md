@@ -16,7 +16,7 @@ You already have on the Mac: `sqlite3`, `tailscale`, Node, `uv`. Go and Rust are
 | **C. Local-first with sync** | Each device has its own SQLite and they sync (custom op-log, cr-sqlite, libSQL/sqld with embedded replicas). | Works offline everywhere. Instant. | Considerably more complex: conflicts, merges and debugging. Overkill for a single user. |
 
 **Recommendation: A with an offline "outbox".** Your server already exists and mobile is a goal, so a single source of truth on the server is the natural choice. The CLI stores writes in a local queue (`~/.local/state/nudo/outbox.jsonl`) when there is no connection and resends them when it returns. That way an "add task" made offline is never lost.
-To keep doors open: **UUIDv7** IDs and `updated_at`/`deleted_at` (soft delete) on all tables. With those, moving to C later would be feasible without redoing the schema.
+To keep doors open: **UUIDv7** IDs and `updated_at`/`deleted_at` (soft delete) on all tables (deleted tasks are purged after 90 days, see Decisions 2026-11-08). With those, moving to C later would be feasible without redoing the schema.
 
 > Warning about your previous approach: a *live* SQLite in a synced folder (kDrive, Dropbox…) can get corrupted when the sync copies the file mid-write. It works as a destination for *snapshots*, not as the location of the active DB.
 
@@ -153,3 +153,9 @@ A Cargo *workspace* with a shared core:
   - **Own writes:** the first live event of a task this session wrote does not reload again while a reload that began after the write ended is on its way. Any other event reloads.
   - **No optimistic updates:** they would need rollback and reconciling with reloads and SSE, for about 100 ms on a normal connection.
   - **Limit:** `ureq` cannot cancel a request, so a dead server holds the queue for the client timeout.
+
+## Decisions (2026-11-08)
+- **`nudod` purges soft-deleted tasks after 90 days.** Deleted tasks used to stay in the database forever. Now `nudod` removes, once at startup and then every 24 hours on its own timer, the tasks whose `deleted_at` is older than `--purge-after` / `NUDO_PURGE_AFTER` days (90 by default, `0` disables it), and logs how many. A parent and its subtasks go in the same statement, and a deleted task that still has a subtask not being purged is kept, so `parent_id` never dangles. The `tasks_fts` trigger cleans the search index. Projects are not affected: their delete is already permanent. No `/events` event is sent, because deleted tasks are already hidden from every client. After the purge a task can only come back from a backup, like a deleted project.
+  - **Why so long:** future offline clients will need deleted rows as tombstones for longer than they can stay disconnected.
+  - **`VACUUM`, not `auto_vacuum = INCREMENTAL`:** after a purge that removed rows, a full `VACUUM` and a WAL checkpoint shrink the file. If it fails (for example `SQLITE_BUSY`), it is logged and the next purge tries again. Switching an existing database to incremental auto-vacuum needs a full `VACUUM` once anyway, which cannot run inside a refinery migration.
+  - **Server clock:** the retention is elapsed time, not a calendar day, so the server's UTC clock is fine here; "today comes from the client" does not apply.

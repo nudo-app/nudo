@@ -55,6 +55,16 @@ struct Args {
     #[arg(long, env = "NUDO_DELAY", value_name = "SECONDS", value_parser = parse_delay)]
     delay: Option<Duration>,
 
+    /// Days a deleted task is kept before it is removed for good. Checked at startup and
+    /// then every 24 hours. 0 keeps deleted tasks forever.
+    #[arg(
+        long,
+        env = "NUDO_PURGE_AFTER",
+        value_name = "DAYS",
+        default_value_t = 90
+    )]
+    purge_after: u32,
+
     /// Check that a server answers on the --listen address and exit with 0 (healthy) or
     /// 1. Meant for container healthchecks.
     #[arg(long)]
@@ -66,6 +76,11 @@ fn parse_delay(seconds: &str) -> Result<Duration, String> {
         .parse()
         .map_err(|e: std::num::ParseFloatError| e.to_string())?;
     Duration::try_from_secs_f64(seconds).map_err(|e| e.to_string())
+}
+
+/// The purge retention for `--purge-after`: `None` (disabled) for 0 days.
+fn purge_retention(days: u32) -> Option<chrono::TimeDelta> {
+    (days > 0).then(|| chrono::TimeDelta::days(days.into()))
 }
 
 /// Flags and environment first, then the config file, then defaults.
@@ -160,6 +175,16 @@ async fn serve(args: Args) -> Result<(), Box<dyn std::error::Error>> {
         }
         None => tracing::warn!("backups are disabled"),
     }
+    match purge_retention(args.purge_after) {
+        Some(retention) => {
+            tracing::info!(
+                "purging tasks deleted more than {} days ago, every 24 hours",
+                args.purge_after
+            );
+            state = state.with_purge(retention);
+        }
+        None => tracing::info!("purge of deleted tasks is disabled"),
+    }
     if let Some(delay) = args.delay.filter(|delay| !delay.is_zero()) {
         tracing::warn!("every request but /health takes {delay:?} longer (--delay)");
         state = state.with_delay(delay);
@@ -173,12 +198,14 @@ async fn serve(args: Args) -> Result<(), Box<dyn std::error::Error>> {
 
     tracing::info!("nudod listening on {addr}, database {}", db.display());
     let backups = tokio::spawn(state.clone().run_backups());
+    let purge = tokio::spawn(state.clone().run_purge());
     let app = router(state.clone()).into_make_service_with_connect_info::<SocketAddr>();
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal(state))
         .await?;
     // The backup loop takes a last snapshot of unsaved changes before ending.
     backups.await?;
+    purge.await?;
     Ok(())
 }
 
@@ -278,6 +305,22 @@ mod tests {
         for wrong in ["-1", "NaN", "soon", ""] {
             assert!(parse_delay(wrong).is_err(), "{wrong}");
         }
+    }
+
+    #[test]
+    fn purge_after_defaults_to_90_days_and_0_disables_it() {
+        assert_eq!(purge_retention(0), None);
+        assert_eq!(purge_retention(90), Some(chrono::TimeDelta::days(90)));
+        // Not read from the environment, so a NUDO_PURGE_AFTER set here can't skew it.
+        let args = Args::try_parse_from(["nudod", "--purge-after", "90"]).unwrap();
+        assert_eq!(args.purge_after, 90);
+        let default = Args::command()
+            .get_arguments()
+            .find(|arg| arg.get_id() == "purge_after")
+            .unwrap()
+            .get_default_values()
+            .to_vec();
+        assert_eq!(default, ["90"]);
     }
 
     #[tokio::test]
