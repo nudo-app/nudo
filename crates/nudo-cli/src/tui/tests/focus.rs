@@ -675,7 +675,7 @@ fn moving_the_focus_does_not_rewrap_the_panels() {
             .lines()
             .take(19)
             .map(|line| {
-                line.replace(['╭', '╮', '╰', '╯', '─', '│'], " ")
+                line.replace(['╭', '╮', '╰', '╯', '─', '│', '▐', '▌'], " ")
                     .trim_end()
                     .to_string()
             })
@@ -721,7 +721,48 @@ fn only_the_selected_row_has_the_selection_bar() {
             .skip(ui::SIDEBAR_WIDTH as usize)
             .collect::<String>()
     });
-    let marked: Vec<String> = rows.filter(|l| l.contains('▌')).collect();
+    // The focused list draws its bar on the frame, in the first of those columns.
+    let marked: Vec<String> = rows
+        .filter(|l| l.starts_with('▐') || l.contains('▌'))
+        .collect();
     assert_eq!(marked.len(), 1, "{screen}");
     assert!(marked[0].contains(&title), "{screen}");
+}
+
+#[test]
+fn the_selection_bar_sits_on_the_frame_of_the_focused_panel() {
+    use ratatui::{Terminal, backend::TestBackend};
+
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    let title = f.app.selected_task().unwrap().title.clone();
+    let selection = f.app.theme.selection_bg();
+    let mut row = |focus: Focus| {
+        f.app.focus = focus;
+        let mut terminal = Terminal::new(TestBackend::new(120, 20)).unwrap();
+        terminal.draw(|frame| ui::draw(frame, &f.app)).unwrap();
+        let buffer = terminal.backend().buffer().clone();
+        let y = (0..20)
+            .find(|&y| {
+                let line: String = (0..120).map(|x| buffer[(x, y)].symbol()).collect();
+                line.contains(&title)
+            })
+            .unwrap();
+        // The list's cells, from the column of its left frame on.
+        (ui::SIDEBAR_WIDTH..120)
+            .map(|x| buffer[(x, y)].clone())
+            .collect::<Vec<_>>()
+    };
+    // Focused, the bar sits on the frame's left line; the right one is left as it is.
+    let focused = row(Focus::List);
+    assert_eq!(focused[0].symbol(), "▐");
+    assert_eq!(focused[1].symbol(), " ");
+    let right = focused.last().unwrap();
+    assert_eq!(right.symbol(), "│");
+    assert_ne!(right.bg, selection);
+    // Without the focus there is no frame to reach: the bar stays in its own column.
+    let unfocused = row(Focus::Sidebar);
+    assert_eq!(unfocused[0].symbol(), " ");
+    assert_eq!(unfocused[1].symbol(), "▌");
+    assert_ne!(unfocused.last().unwrap().bg, selection);
 }

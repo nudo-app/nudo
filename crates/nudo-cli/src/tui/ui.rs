@@ -330,6 +330,23 @@ fn panel(frame: &mut Frame, area: Rect, focused: bool) -> Rect {
     inner
 }
 
+/// In a focused panel, puts the selection bar against the frame: it moves from the first
+/// column onto the cell of the frame's left line, from that line on. The right line is left
+/// alone; the background stops half a cell short of it.
+fn bar_against_frame(frame: &mut Frame, inner: Rect) {
+    let Some(left) = inner.x.checked_sub(1) else {
+        return;
+    };
+    let buffer = frame.buffer_mut();
+    for y in inner.top()..inner.bottom() {
+        if buffer[(inner.x, y)].symbol() != "▌" {
+            continue;
+        }
+        buffer[(inner.x, y)].set_symbol(" ");
+        buffer[(left, y)].set_symbol("▐").set_fg(ACCENT);
+    }
+}
+
 /// The part of a scrollbar that shows where the view is; it has no track, so it only adds
 /// a mark to the frame. It sits to the right of the frame's line, in the terminal's own
 /// text color, to stand out from the accent color of the focused panel on any background.
@@ -496,6 +513,9 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect, framed: bool) {
             .collect(),
     });
     frame.render_widget(Paragraph::new(lines).scroll((offset as u16, 0)), inner);
+    if framed && focused {
+        bar_against_frame(frame, inner);
+    }
     draw_scrollbar(frame, area, inner, total, offset, focused || !framed);
 }
 
@@ -690,6 +710,9 @@ fn draw_list(frame: &mut Frame, app: &App, outer: Rect, framed: bool, nav: Optio
         .with_offset(offset)
         .with_selected(Some(selected));
     frame.render_stateful_widget(list, area, &mut state);
+    if framed && focused {
+        bar_against_frame(frame, area);
+    }
     app.list_offset.set(state.offset());
     if let Some(hits) = app.hits.borrow_mut().list.as_mut() {
         hits.lines = item_rows

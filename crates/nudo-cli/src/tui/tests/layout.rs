@@ -161,15 +161,15 @@ fn moving_through_the_sidebar_keeps_the_view_in_sight() {
     for _ in 0..15 {
         f.app.handle_key(key(KeyCode::Down));
         let screen = sidebar_of(&render(&f.app, 100, 8));
-        assert!(screen.contains('▌'), "{screen}");
+        assert!(screen.contains('▐'), "{screen}");
     }
     assert!(!sidebar_of(&render(&f.app, 100, 8)).contains("Today"));
     for _ in 0..15 {
         f.app.handle_key(key(KeyCode::Up));
         let screen = sidebar_of(&render(&f.app, 100, 8));
-        assert!(screen.contains('▌'), "{screen}");
+        assert!(screen.contains('▐'), "{screen}");
     }
-    assert!(sidebar_of(&render(&f.app, 100, 8)).contains("▌ Today"));
+    assert!(sidebar_of(&render(&f.app, 100, 8)).contains("▐  Today"));
 }
 
 /// A point inside the sidebar of the last frame.
@@ -212,7 +212,7 @@ fn the_wheel_scrolls_the_sidebar_without_changing_the_view() {
     f.app.focus = Focus::Sidebar;
     f.app.handle_key(key(KeyCode::Down));
     let screen = sidebar_of(&render(&f.app, 100, 8));
-    assert!(screen.contains("▌ Upcoming"), "{screen}");
+    assert!(screen.contains("▐  Upcoming"), "{screen}");
 }
 
 #[test]
@@ -1276,7 +1276,7 @@ fn going_back_to_the_first_view_shows_the_logo_above_it() {
     }
     let screen = render(&f.app, 100, height);
     assert!(screen.contains("╭╮ ╷╷"), "{screen}");
-    assert!(screen.contains("▌ Today"), "{screen}");
+    assert!(screen.contains("▐  Today"), "{screen}");
 }
 
 #[test]
