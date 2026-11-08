@@ -1519,13 +1519,49 @@ fn the_scrollbar_stands_out_from_the_frame_of_the_focused_panel() {
     assert_eq!(buffer[(99, 2)].symbol(), ui::SCROLL_THUMB);
     assert_eq!(buffer[(99, 2)].fg, ratatui::style::Color::Reset);
     assert_eq!(buffer[(99, 1)].symbol(), "╮", "rounded corners");
-    assert_eq!(buffer[(99, 9)].symbol(), "┃", "a thick frame");
-    assert_eq!(buffer[(99, 9)].fg, ACCENT);
     assert_eq!(
-        buffer[(ui::SIDEBAR_WIDTH - 1, 9)].symbol(),
+        buffer[(99, 9)].symbol(),
         "│",
-        "a thin one without the focus"
+        "a thin frame, like the others"
     );
+    assert_eq!(buffer[(99, 9)].fg, ACCENT);
+    let sidebar = &buffer[(ui::SIDEBAR_WIDTH - 1, 9)];
+    assert_eq!(sidebar.symbol(), "│", "the same line without the focus");
+    assert_ne!(sidebar.fg, ACCENT, "but dim");
+}
+
+#[test]
+fn the_focused_frame_has_the_same_weight_as_its_corners() {
+    use crate::tui::theme::ACCENT;
+
+    let f = with_tasks(3);
+    let mut terminal = Terminal::new(TestBackend::new(100, 13)).unwrap();
+    terminal.draw(|frame| ui::draw(frame, &f.app)).unwrap();
+    let buffer = terminal.backend().buffer();
+    let (left, right) = (ui::SIDEBAR_WIDTH, 99);
+    let top = (0..13)
+        .find(|&y| buffer[(right, y)].symbol() == "╮")
+        .expect("the top corner");
+    let bottom = (0..13)
+        .rev()
+        .find(|&y| buffer[(right, y)].symbol() == "╯")
+        .expect("the bottom corner");
+    let cells = [
+        (left, top, "╭"),
+        (right, top, "╮"),
+        (left, bottom, "╰"),
+        (right, bottom, "╯"),
+        (left + 1, top, "─"),
+        (right - 1, bottom, "─"),
+        (left, top + 1, "│"),
+        (right, bottom - 1, "│"),
+    ];
+    for (x, y, symbol) in cells {
+        assert_eq!(buffer[(x, y)].symbol(), symbol, "({x}, {y})");
+        assert_eq!(buffer[(x, y)].fg, ACCENT, "({x}, {y})");
+    }
+    let screen = render(&f.app, 100, 13);
+    assert!(!screen.contains(['━', '┃']), "{screen}");
 }
 
 #[test]
@@ -1540,7 +1576,7 @@ fn left_or_b_show_the_sidebar_over_the_whole_width_of_a_narrow_window() {
         assert!(!screen.contains("late one"), "no tasks: {screen}");
         // Without a frame: a blank row below the header, as above the list, and the
         // views right at the start of the line.
-        assert!(!screen.contains(['┃', '│']), "{screen}");
+        assert!(!screen.contains('│'), "{screen}");
         assert_eq!(lines[1].trim(), "", "{screen}");
         assert!(!lines[2].starts_with('╭'), "{screen}");
         assert!(

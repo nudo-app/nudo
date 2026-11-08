@@ -660,16 +660,10 @@ fn moving_the_focus_does_not_rewrap_the_panels() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     press(&mut f, KeyCode::Right);
-    // Everything but the footer, which follows the focus, and the weight of the frames.
+    // Everything but the footer, which follows the focus; the frames only change color.
     let panels = |app: &App| {
         let screen = render(app, 120, 20);
-        screen
-            .lines()
-            .take(19)
-            .collect::<Vec<_>>()
-            .join("\n")
-            .replace(['━', '┃'], "·")
-            .replace(['─', '│'], "·")
+        screen.lines().take(19).collect::<Vec<_>>().join("\n")
     };
     let in_detail = panels(&f.app);
     press(&mut f, KeyCode::Left);
@@ -691,7 +685,7 @@ fn a_lone_panel_has_no_frame() {
     let screen = render(&f.app, 40, 12);
     assert!(screen.contains("Today"), "{screen}");
     // The logo has corners of its own, but no sides.
-    assert!(!screen.contains(['┃', '│']), "{screen}");
+    assert!(!screen.contains('│'), "{screen}");
 
     // With another panel beside it, it gets one.
     f.app.sidebar = true;

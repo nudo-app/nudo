@@ -18,7 +18,7 @@ fn moving_in_an_open_task_scrolls_it_and_keeps_the_selection() {
     assert_eq!(f.app.selected, selected);
     let screen = render(&f.app, 120, 20);
     assert!(
-        !screen.contains("┃ ○ due today"),
+        !screen.contains("│ ○ due today"),
         "scrolled past the title: {screen}"
     );
 

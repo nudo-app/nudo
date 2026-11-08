@@ -119,7 +119,7 @@ macro_rules! wide_language_tests {
                         skip
                     })
                     .collect();
-                let pane = pane.trim_start_matches(['│', '┃', '▌', ' ']);
+                let pane = pane.trim_start_matches(['│', '▌', ' ']);
                 for label in [
                     fl!("tui-field-project"),
                     fl!("tui-field-due"),
