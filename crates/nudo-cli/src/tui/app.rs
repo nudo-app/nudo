@@ -762,6 +762,9 @@ pub struct App {
     /// `filter`, `results`, `done`, `collapsed`, `today` or `older` change.
     rows: Vec<Row>,
     pub selected: usize,
+    /// The list shows no selection: the open task was deleted, and nothing took its place
+    /// on purpose. `selected` still tracks the row, so the next move starts from there.
+    unselected: bool,
     /// First visible row of the list, kept between frames so moving the selection
     /// does not scroll until it reaches an edge.
     pub list_offset: Cell<usize>,
@@ -853,6 +856,7 @@ impl App {
             collapsed: HashSet::new(),
             rows: Vec::new(),
             selected: 0,
+            unselected: false,
             list_offset: Cell::new(0),
             input_offset: Cell::new(0),
             help_offset: Cell::new(0),
@@ -888,7 +892,13 @@ impl App {
     }
 
     /// Replaces the data, keeping the selection on the same row when it still exists.
+    /// When the open task was deleted, here or elsewhere, the detail closes and the list
+    /// shows nothing selected, rather than opening whatever takes its place; a deleted
+    /// subtask goes back to its parent, if the view lists it.
     pub fn set_data(&mut self, projects: Vec<ProjectSummary>, tasks: Vec<Task>) {
+        let open = self.open_task().map(|t| (t.id, t.parent_id));
+        let open_selected =
+            open.is_some_and(|(id, _)| self.selected_task().is_some_and(|t| t.id == id));
         self.projects = projects;
         self.tasks = tasks;
         if let View::Project(id) = self.view
@@ -904,7 +914,51 @@ impl App {
         self.fresh_subtasks.clear();
         self.reapply_reorders();
         self.search_soon();
+        match open.filter(|(id, _)| self.is_gone(*id)) {
+            Some((_, parent)) => self.open_task_deleted(parent, open_selected),
+            None => self.refresh_rows(),
+        }
+        if let Some(detail) = &self.detail
+            && detail.subtask.is_some_and(|id| self.is_gone(id))
+        {
+            self.highlight_subtask(None);
+        }
+    }
+
+    /// The open task is gone: closes it, then opens its parent if the view lists it, or
+    /// else leaves nothing selected if the list was on it.
+    fn open_task_deleted(&mut self, parent: Option<Uuid>, was_selected: bool) {
+        let focus = self.focus;
+        // Closed first, so that the rows have no detail to move to the next task.
+        self.close_detail();
         self.refresh_rows();
+        let listed = |id: Uuid| move |r: &Row| matches!(r, Row::Task { id: t, .. } if *t == id);
+        match parent.filter(|p| self.rows.iter().any(listed(*p))) {
+            Some(parent) => {
+                self.select_task(parent);
+                self.open_detail();
+                self.focus = focus;
+            }
+            None if was_selected => self.unselected = true,
+            None => {}
+        }
+    }
+
+    /// Whether a task is known to be gone: no reload brings it, and no search shows it
+    /// but as one a reload has shown to be gone.
+    fn is_gone(&self, id: Uuid) -> bool {
+        if self.tasks.iter().any(|t| t.id == id) {
+            return false;
+        }
+        match self.found_tasks().find(|t| t.id == id) {
+            None => true,
+            Some(hit) => {
+                self.results
+                    .as_ref()
+                    .is_some_and(|r| r.loaded.contains(&id))
+                    && self.reloads_bring(hit)
+            }
+        }
     }
 
     /// What the worker is doing, for what the screen says about it. `writing` is whether
@@ -1304,6 +1358,7 @@ impl App {
     /// Puts the selection on the first task rather than on a section header, so the
     /// first key acts on a task.
     fn select_first_task(&mut self) {
+        self.unselected = false;
         self.selected = self
             .rows
             .iter()
@@ -1318,8 +1373,28 @@ impl App {
             .iter()
             .position(|r| matches!(r, Row::Task { id: t, .. } if *t == id))
         {
-            self.selected = i;
+            self.select_row(i);
         }
+    }
+
+    /// Puts the selection on a row, showing it again if the list had none.
+    fn select_row(&mut self, i: usize) {
+        self.selected = i;
+        self.unselected = false;
+    }
+
+    /// The row the keys act on: none while the list shows no selection.
+    fn selected_row(&self) -> Option<&Row> {
+        if self.unselected {
+            None
+        } else {
+            self.rows.get(self.selected)
+        }
+    }
+
+    /// Whether the list shows a selected row.
+    pub fn has_selection(&self) -> bool {
+        self.selected_row().is_some()
     }
 
     /// A loaded task, or else one a search found.
@@ -1388,7 +1463,7 @@ impl App {
                 .or(self.open_task())
                 .map_or(Target::Nothing, task)
         } else {
-            match self.rows.get(self.selected) {
+            match self.selected_row() {
                 Some(Row::Section { collapsed, .. }) => Target::Section {
                     collapsed: *collapsed,
                 },
@@ -1911,13 +1986,18 @@ impl App {
     }
 
     pub fn selected_task(&self) -> Option<&Task> {
-        match self.rows.get(self.selected) {
+        match self.selected_row() {
             Some(Row::Task { id, .. }) => self.task(*id),
             _ => None,
         }
     }
 
-    fn move_selection(&mut self, delta: isize, len: usize) {
+    /// Moves the selection by `delta` rows. With none shown, the row that took the place of
+    /// the deleted task counts as one step down.
+    fn move_selection(&mut self, mut delta: isize, len: usize) {
+        if std::mem::take(&mut self.unselected) && delta > 0 {
+            delta -= 1;
+        }
         if len == 0 {
             self.selected = 0;
             return;
@@ -2338,7 +2418,7 @@ impl App {
                 if let Some(list) = hits.list.filter(|_| in_list) {
                     self.focus = Focus::List;
                     let i = list.line_at(at).filter(|i| *i < self.rows.len())?;
-                    self.selected = i;
+                    self.select_row(i);
                     let Row::Task { id, .. } = self.rows[i] else {
                         return None;
                     };
@@ -2511,7 +2591,7 @@ impl App {
         self.select_when_found = None;
         let action = action?;
         // Rows are cached: a mouse wheel sends keys by the hundred.
-        let row = self.rows.get(self.selected).cloned();
+        let row = self.selected_row().cloned();
         let task = match &row {
             Some(Row::Task { id, .. }) => self.task(*id).cloned(),
             _ => None,
@@ -2617,9 +2697,8 @@ impl App {
         let Some(id) = self.detail_subtask().map(|t| t.id) else {
             return;
         };
-        let before = self.selected;
         self.select_task(id);
-        if self.selected == before {
+        if self.selected_task().is_none_or(|t| t.id != id) {
             self.set_status(fl!("tui-error-subtask-not-in-view"), true);
         } else {
             self.open_detail();
@@ -2848,7 +2927,7 @@ impl App {
             Action::MoveUp => self.move_selection(-1, len),
             Action::PageDown => self.move_selection(10, len),
             Action::PageUp => self.move_selection(-10, len),
-            Action::Top => self.selected = 0,
+            Action::Top => self.select_row(0),
             Action::Bottom => self.move_selection(isize::MAX / 2, len),
             Action::NextView
             | Action::PrevView

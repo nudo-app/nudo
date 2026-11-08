@@ -645,6 +645,8 @@ fn draw_list(frame: &mut Frame, app: &App, outer: Rect, framed: bool, nav: Optio
     // The row of each item, for the mouse; the gaps stand for none.
     let mut item_rows = Vec::new();
     let mut selected = app.selected;
+    // With no selection shown, the list still scrolls as if it were there.
+    let shown = app.has_selection().then_some(app.selected);
     let mut section = None;
     for (i, row) in rows.iter().enumerate() {
         if let Row::Section { key, .. } = row {
@@ -657,13 +659,13 @@ fn draw_list(frame: &mut Frame, app: &App, outer: Rect, framed: bool, nav: Optio
                 }
             }
         }
-        let item = ListItem::new(row_text(app, row, section, width, i == app.selected));
+        let item = ListItem::new(row_text(app, row, section, width, shown == Some(i)));
         item_rows.push(Some(i));
         // The selection has its own background, which wins. Both go in the item's style,
         // under the spans, so a pill keeps its own; the list's highlight style would be
         // painted over them.
         items.push(match row {
-            _ if i == app.selected => item.style(app.theme.selection()),
+            _ if shown == Some(i) => item.style(app.theme.selection()),
             Row::Task { id, .. } if app.is_highlighted(*id) => item.style(app.theme.highlight()),
             _ => item,
         });

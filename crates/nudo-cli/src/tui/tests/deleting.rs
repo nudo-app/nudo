@@ -378,3 +378,153 @@ fn the_sidebar_footer_offers_to_rename_the_project() {
     let f = in_sidebar();
     assert!(footer(&f.app, 120).contains("e rename"));
 }
+
+/// The fixture's tasks, as a reload brings them, without these.
+fn tasks_without(f: &Fixture, gone: &[Uuid]) -> Vec<Task> {
+    let tasks = f.app.tasks.iter().filter(|t| !gone.contains(&t.id));
+    tasks.cloned().collect()
+}
+
+/// Whether any cell of the screen has the selection's background.
+fn selection_drawn(app: &App) -> bool {
+    let mut terminal = Terminal::new(TestBackend::new(120, 24)).unwrap();
+    terminal.draw(|frame| ui::draw(frame, app)).unwrap();
+    let bg = app.theme.selection_bg();
+    let buffer = terminal.backend().buffer();
+    buffer.content().iter().any(|cell| cell.bg == bg)
+}
+
+/// `due today` open in the detail and deleted, with its subtask.
+fn open_task_deleted() -> Fixture {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    assert_eq!(f.app.focus, Focus::Detail);
+    assert!(selection_drawn(&f.app));
+    let tasks = tasks_without(&f, &[f.today, f.child]);
+    set_tasks(&mut f.app, tasks);
+    f
+}
+
+#[test]
+fn deleting_the_open_task_leaves_the_list_with_nothing_selected() {
+    let mut f = open_task_deleted();
+    assert!(!f.app.detail_open());
+    assert_eq!(f.app.focus, Focus::List);
+    assert!(f.app.selected_task().is_none());
+    assert!(!f.app.has_selection());
+    assert!(!selection_drawn(&f.app));
+    for code in [
+        KeyCode::Char(' '),
+        KeyCode::Delete,
+        KeyCode::Enter,
+        KeyCode::Right,
+    ] {
+        assert_eq!(f.app.handle_key(key(code)), None, "{code:?}");
+        assert!(!f.app.detail_open(), "{code:?}");
+        assert!(!f.app.has_selection(), "{code:?}");
+    }
+}
+
+#[test]
+fn down_selects_the_task_that_took_the_deleted_ones_place() {
+    let mut f = open_task_deleted();
+    f.app.handle_key(key(KeyCode::Down));
+    assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.later));
+    assert!(selection_drawn(&f.app));
+    assert!(!f.app.detail_open());
+
+    let mut f = open_task_deleted();
+    let at = f.app.selected;
+    f.app.handle_key(key(KeyCode::Up));
+    assert!(f.app.has_selection());
+    assert_eq!(f.app.selected, at - 1);
+}
+
+#[test]
+fn a_deleted_subtask_goes_back_to_its_parent_when_the_view_lists_it() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('3')));
+    select(&mut f.app, f.child);
+    f.app.handle_key(key(KeyCode::Right));
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
+
+    let tasks = tasks_without(&f, &[f.child]);
+    set_tasks(&mut f.app, tasks);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
+    assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.today));
+    assert_eq!(f.app.focus, Focus::Detail);
+    assert!(f.app.detail_subtask().is_none());
+}
+
+#[test]
+fn a_deleted_subtask_closes_when_the_view_does_not_list_its_parent() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('s')));
+    type_text(&mut f.app, "subtask");
+    f.app.handle_key(key(KeyCode::Enter));
+    found(&mut f.app, &["a subtask"]);
+    select(&mut f.app, f.child);
+    f.app.handle_key(key(KeyCode::Right));
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
+    assert!(f.app.parent_in_view().is_none());
+
+    let tasks = tasks_without(&f, &[f.child]);
+    set_tasks(&mut f.app, tasks);
+    assert!(!f.app.detail_open());
+    assert!(!f.app.has_selection());
+}
+
+#[test]
+fn undo_brings_the_deleted_task_back_selected() {
+    let mut f = fixture();
+    let tasks = f.app.tasks.clone();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    let without = tasks_without(&f, &[f.today, f.child]);
+    set_tasks(&mut f.app, without);
+    assert!(!f.app.has_selection());
+
+    // The reload after the undo brings it back, then the task is selected.
+    set_tasks(&mut f.app, tasks);
+    f.app.select_added(f.today);
+    assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.today));
+    assert!(selection_drawn(&f.app));
+}
+
+#[test]
+fn with_the_detail_closed_a_deleted_task_leaves_the_next_one_selected() {
+    let mut f = fixture();
+    select(&mut f.app, f.later);
+    let tasks = tasks_without(&f, &[f.later]);
+    set_tasks(&mut f.app, tasks);
+    assert!(f.app.has_selection());
+    assert_eq!(f.app.selected_task().unwrap().title, "someday");
+}
+
+#[test]
+fn a_task_that_only_left_the_view_still_moves_the_detail_on() {
+    let mut f = fixture();
+    select(&mut f.app, f.later);
+    f.app.handle_key(key(KeyCode::Right));
+    let mut tasks = f.app.tasks.clone();
+    let later = tasks.iter_mut().find(|t| t.id == f.later).unwrap();
+    later.project_id = f.other;
+    set_tasks(&mut f.app, tasks);
+    assert!(f.app.has_selection());
+    assert_eq!(f.app.open_task().unwrap().title, "someday");
+}
+
+#[test]
+fn changing_view_or_clicking_a_row_shows_the_selection_again() {
+    let mut f = open_task_deleted();
+    f.app.handle_key(key(KeyCode::Char('3')));
+    assert!(f.app.has_selection());
+    assert!(f.app.selected_task().is_some());
+
+    let mut f = open_task_deleted();
+    let screen = render(&f.app, 120, 24);
+    click(&mut f.app, spot(&screen, "someday"));
+    assert_eq!(f.app.selected_task().unwrap().title, "someday");
+    assert!(selection_drawn(&f.app));
+}
