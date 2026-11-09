@@ -9,7 +9,7 @@ use super::*;
 use crate::client::tests::nudod;
 use crate::error::Error;
 use crate::tui::app::{REORDER_DEBOUNCE, SEARCH_DEBOUNCE};
-use crate::tui::worker::{Request, Response, Worker};
+use crate::tui::worker::{Request, Response};
 use nudo_core::model::NewTask;
 
 /// Not loaded, as an older completed task isn't while `c` hides it.
@@ -210,7 +210,7 @@ fn result_with_a_subtask_open(f: &mut Fixture) -> (Uuid, Task) {
 fn subtasks_of_a_result_go_through_the_worker_one_at_a_time() {
     let mut f = fixture();
     let (id, sub) = result_with_a_subtask_open(&mut f);
-    let (mut worker, requests, responses) = Worker::channels();
+    let (mut worker, requests, responses) = fake_channels();
     worker.poll(&mut f.app);
     let asked: Vec<Uuid> = requests
         .try_iter()
@@ -244,7 +244,7 @@ fn subtasks_of_a_result_go_through_the_worker_one_at_a_time() {
 fn subtasks_that_cannot_be_asked_for_say_why() {
     let mut f = fixture();
     result_with_a_subtask_open(&mut f);
-    let (mut worker, requests, _responses) = Worker::channels();
+    let (mut worker, requests, _responses) = fake_channels();
     drop(requests);
     worker.poll(&mut f.app);
     let status = f.app.chrome().status().expect("a message");
@@ -368,7 +368,7 @@ fn clearing_cancels_what_is_pending_with_no_request() {
 #[test]
 fn several_keys_make_one_request() {
     let mut f = fixture();
-    let (mut worker, requests, _responses) = Worker::channels();
+    let (mut worker, requests, _responses) = fake_channels();
     search(&mut f, "dock");
     worker.poll(&mut f.app);
     assert!(searches(&requests).is_empty(), "the wait has not ended");
@@ -383,7 +383,7 @@ fn several_keys_make_one_request() {
 #[test]
 fn a_late_answer_to_an_old_query_is_dropped_and_the_latest_one_sent() {
     let mut f = fixture();
-    let (mut worker, requests, responses) = Worker::channels();
+    let (mut worker, requests, responses) = fake_channels();
     search(&mut f, "fin");
     f.app.make_search_due();
     worker.poll(&mut f.app);
@@ -407,7 +407,7 @@ fn a_late_answer_to_an_old_query_is_dropped_and_the_latest_one_sent() {
 #[test]
 fn a_reload_runs_the_search_again_and_keeps_the_selection() {
     let mut f = fixture();
-    let (mut worker, requests, responses) = Worker::channels();
+    let (mut worker, requests, responses) = fake_channels();
     search(&mut f, "e");
     f.app.handle_key(key(KeyCode::Enter));
     found(&mut f.app, &["someday", "next week"]);
@@ -452,8 +452,8 @@ fn a_real_worker_finds_a_completed_task_and_its_subtasks() {
     client.complete(parent.id, None).unwrap();
 
     let mut app = App::new(Some(project.id), day(TODAY), "test".into());
-    let mut worker = Worker::spawn(client);
-    let wait = |worker: &mut Worker, app: &mut App, done: &dyn Fn(&App) -> bool| {
+    let mut worker = PolledWorker::spawn(client);
+    let wait = |worker: &mut PolledWorker, app: &mut App, done: &dyn Fn(&App) -> bool| {
         let deadline = Instant::now() + Duration::from_secs(5);
         while !done(app) && Instant::now() < deadline {
             worker.poll(app);
@@ -486,7 +486,7 @@ fn a_real_worker_finds_a_completed_task_and_its_subtasks() {
 #[test]
 fn a_search_due_behind_one_on_its_way_does_not_keep_the_loop_awake() {
     let mut f = fixture();
-    let (mut worker, requests, responses) = Worker::channels();
+    let (mut worker, requests, responses) = fake_channels();
     search(&mut f, "fin");
     f.app.make_search_due();
     worker.poll(&mut f.app);
@@ -517,7 +517,7 @@ fn a_search_due_behind_one_on_its_way_does_not_keep_the_loop_awake() {
 #[test]
 fn a_search_waiting_for_typing_to_stop_sets_the_wake_up() {
     let mut f = fixture();
-    let (worker, _requests, _responses) = Worker::channels();
+    let (worker, _requests, _responses) = fake_channels();
     search(&mut f, "fin");
     let wait = worker.search_wait(&f.app, Instant::now()).unwrap();
     assert!(wait > Duration::ZERO && wait <= SEARCH_DEBOUNCE);

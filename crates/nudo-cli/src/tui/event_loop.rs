@@ -1,17 +1,18 @@
-//! The loop that runs the TUI: draws a frame, reads the keys that came, takes in the live
-//! events and the worker's answers, and waits for whatever comes next.
+//! The loop that runs the TUI: draws a frame, reads the keys that came, takes in what the
+//! threads in the background sent, and waits for whatever comes next.
 //!
 //! What it decides is in pure functions of the app and the time ([`Timers`], [`Reloads`],
 //! [`on_live`], and [`msg::read`] for what each terminal event is); what it reads from or
 //! does to the terminal goes through [`Io`], so that tests can drive it without one. Keys
 //! are read on this thread, never on one of their own, which would take them from
-//! `$EDITOR`.
+//! `$EDITOR`. So the one wait is for keys, as long as [`Timers::wait`] says; the worker's
+//! answers, the live events and the places followed come through one channel
+//! ([`Background`]), which the loop drains each time it wakes up, in the order they came.
 
-use std::sync::mpsc::Receiver;
+use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
 use chrono::NaiveDate;
-use nudo_core::project::ProjectIdentity;
 use ratatui::crossterm::event::Event;
 use uuid::Uuid;
 
@@ -19,7 +20,7 @@ use super::anim;
 use super::app::{App, Focus, Live, Modal};
 use super::frame_map::FrameMap;
 use super::live::LiveEvent;
-use super::msg::{self, Read};
+use super::msg::{self, Background, BgMsg, Read};
 use super::view;
 use super::worker::{InputQueue, Worker};
 use crate::error::{Error, Result};
@@ -200,21 +201,21 @@ pub(super) fn sidebar_visible(app: &App) -> bool {
     }
 }
 
-/// Runs the TUI until the user leaves. `live` opens the stream of live events; `followed`
-/// brings the places that `--follow` reads.
+/// Runs the TUI until the user leaves. `background` is the channel that `worker`'s thread,
+/// and `--follow`'s if any, send through; `start_live` opens the stream of live events,
+/// which sends through it too.
 pub(super) fn event_loop(
     io: &mut impl Io,
     app: &mut App,
     worker: &mut Worker,
-    live: impl FnOnce() -> Receiver<LiveEvent>,
-    followed: Option<Receiver<ProjectIdentity>>,
+    background: Background,
+    start_live: impl FnOnce(Sender<BgMsg>),
 ) -> Result<()> {
     // Sooner than the first wait for keys.
-    worker.poll(app);
+    worker.send_due(app);
     let mut state = LoopState {
-        start_live: Some(live),
-        live: None,
-        followed,
+        start_live: Some(start_live),
+        background,
         reloads: Reloads::default(),
         redraw: true,
         sidebar: app.chrome().sidebar(),
@@ -224,8 +225,9 @@ pub(super) fn event_loop(
         state.save_sidebar(io, app);
         state.start_frame(io, app, worker)?;
         state.read_input(io, app, worker)?;
-        state.take_live(app, worker);
-        state.after_input(io, app, worker);
+        state.start_live(worker);
+        state.receive_all(app, worker);
+        state.after_background(io, app, worker);
     }
     // Keys wait for the writes before them, so none is on its way by now.
     match state.queue.parting_failure(app) {
@@ -236,11 +238,9 @@ pub(super) fn event_loop(
 
 /// What the loop keeps from one turn to the next.
 struct LoopState<F> {
-    /// Opens the live stream. Once the first request has had its chance to start a local
-    /// server, or the stream would find nobody there and wait for its next retry.
+    /// Opens the live stream, until it has.
     start_live: Option<F>,
-    live: Option<Receiver<LiveEvent>>,
-    followed: Option<Receiver<ProjectIdentity>>,
+    background: Background,
     reloads: Reloads,
     /// Drawing builds every row, so it only happens when something changed.
     redraw: bool,
@@ -249,7 +249,7 @@ struct LoopState<F> {
     queue: InputQueue,
 }
 
-impl<F: FnOnce() -> Receiver<LiveEvent>> LoopState<F> {
+impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
     /// Saved as soon as it changes, so that it survives the UI being killed.
     fn save_sidebar(&mut self, io: &mut impl Io, app: &App) {
         if app.chrome().sidebar() != self.sidebar {
@@ -306,36 +306,47 @@ impl<F: FnOnce() -> Receiver<LiveEvent>> LoopState<F> {
         Ok(())
     }
 
-    /// Takes in the live events that came, once the stream is open.
-    fn take_live(&mut self, app: &mut App, worker: &mut Worker) {
-        if self.live.is_none() && worker.server_had_its_chance() {
-            self.live = self.start_live.take().map(|start| start());
-        }
-        let Some(live) = &self.live else {
-            return;
-        };
-        while let Ok(event) = live.try_recv() {
-            self.redraw = true;
-            match on_live(app, event, worker.next_generation()) {
-                LiveAction::Nothing => {}
-                LiveAction::Health => worker.health(),
-                LiveAction::Reload => self.reloads.changed(Instant::now()),
-            }
+    /// Opens the live stream once the first request has had its chance to start a local
+    /// server, or the stream would find nobody there and wait for its next retry.
+    fn start_live(&mut self, worker: &Worker) {
+        if worker.server_had_its_chance()
+            && let Some(start) = self.start_live.take()
+        {
+            start(self.background.sender());
         }
     }
 
-    /// Reloads for the live events, takes in the worker's answers and the places followed,
-    /// lets through the input that waited for them, and copies what is to be copied.
-    fn after_input(&mut self, io: &mut impl Io, app: &mut App, worker: &mut Worker) {
+    /// Takes in everything the threads in the background sent since the last time, in the
+    /// order it came.
+    fn receive_all(&mut self, app: &mut App, worker: &mut Worker) {
+        while let Some(msg) = self.background.try_recv() {
+            self.receive(msg, app, worker);
+        }
+    }
+
+    fn receive(&mut self, msg: BgMsg, app: &mut App, worker: &mut Worker) {
+        match msg {
+            BgMsg::Worker(response) => self.redraw |= worker.receive(response, app),
+            BgMsg::Live(event) => {
+                self.redraw = true;
+                match on_live(app, event, worker.next_generation()) {
+                    LiveAction::Nothing => {}
+                    LiveAction::Health => worker.health(),
+                    LiveAction::Reload => self.reloads.changed(Instant::now()),
+                }
+            }
+            // Opened by `after_background`, once nothing holds it back.
+            BgMsg::Follow(identity) => app.follow(identity),
+        }
+    }
+
+    /// Reloads for the live events, sends the worker what is due, opens the place
+    /// followed, lets through the input that waited, and copies what is to be copied.
+    fn after_background(&mut self, io: &mut impl Io, app: &mut App, worker: &mut Worker) {
         if self.reloads.due(Instant::now()) {
             worker.reload();
         }
-        self.redraw |= worker.poll(app);
-        if let Some(followed) = &self.followed {
-            while let Ok(identity) = followed.try_recv() {
-                app.follow(identity);
-            }
-        }
+        self.redraw |= worker.send_due(app);
         let (changed, reload) = app.open_followed();
         self.redraw |= changed;
         if reload.is_some() {

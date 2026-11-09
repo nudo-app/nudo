@@ -22,6 +22,7 @@ use super::msg::Msg;
 use super::update::update;
 use super::{server_label, text, view};
 use fixture::*;
+use polled_worker::{PolledWorker, fake_channels};
 
 const TODAY: &str = "2026-10-19";
 
@@ -231,6 +232,7 @@ fn render_text(app: &mut App, width: u16, height: u16) -> String {
 pub(in crate::tui) mod fixture;
 #[macro_use]
 mod language;
+mod polled_worker;
 
 mod adding;
 mod completed;

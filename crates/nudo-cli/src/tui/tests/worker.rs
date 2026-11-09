@@ -48,7 +48,7 @@ fn change() -> TaskChange {
 /// lets them.
 struct Fake {
     f: Fixture,
-    worker: Worker,
+    worker: PolledWorker,
     queue: InputQueue,
     requests: Receiver<Request>,
     responses: Sender<Response>,
@@ -57,7 +57,7 @@ struct Fake {
 impl Fake {
     /// Nothing on its way.
     fn new() -> Self {
-        let (worker, requests, responses) = Worker::channels();
+        let (worker, requests, responses) = fake_channels();
         Fake {
             f: fixture(),
             worker,
@@ -519,7 +519,7 @@ fn a_real_worker_loads_and_reads_the_version() {
 
     let mut app = App::new(None, day(TODAY), "test".into());
     app.set_live(Live::Connected);
-    let mut worker = Worker::spawn(client);
+    let mut worker = PolledWorker::spawn(client);
     worker.health();
     worker.reload();
     let deadline = Instant::now() + Duration::from_secs(5);
@@ -542,7 +542,7 @@ fn a_real_worker_loads_and_reads_the_version() {
 struct Session {
     client: Client,
     app: App,
-    worker: Worker,
+    worker: PolledWorker,
     queue: InputQueue,
 }
 
@@ -562,7 +562,7 @@ fn session(titles: &[&str]) -> Session {
     }
     let mut app = App::new(Some(project.id), day(TODAY), "test".into());
     crate::tui::load(&client, &mut app).unwrap();
-    let worker = Worker::spawn(client.clone());
+    let worker = PolledWorker::spawn(client.clone());
     Session {
         client,
         app,
@@ -1001,6 +1001,60 @@ fn the_worker_thread_dying_during_a_reload_says_so() {
     w.die();
     assert!(w.f.app.chrome().status().is_some_and(|s| s.error));
     assert!(!w.worker.take_failed(), "a plain reload holds no keys");
+}
+
+#[test]
+fn a_reload_asked_once_the_worker_thread_is_gone_says_so_again() {
+    let mut w = Fake::new();
+    w.die();
+    assert!(w.f.app.chrome().status().is_none(), "nothing was pending");
+    w.worker.reload();
+    assert!(w.poll(), "news for the screen");
+    let status = w.f.app.chrome().status().expect("a message");
+    assert_eq!(
+        (status.text.as_str(), status.error),
+        (&*fl!("tui-error-worker"), true)
+    );
+    assert!(!w.worker.pending());
+}
+
+#[test]
+fn the_worker_thread_tells_its_end_after_its_last_answer() {
+    const WAIT: Duration = Duration::from_secs(5);
+    // When the app lets it go.
+    let (answers, responses) = mpsc::channel::<Response>();
+    let worker = Worker::spawn(nudod(), answers);
+    worker.health();
+    assert!(matches!(
+        responses.recv_timeout(WAIT),
+        Ok(Response::Health(Some(_)))
+    ));
+    drop(worker);
+    assert!(matches!(responses.recv_timeout(WAIT), Ok(Response::Gone)));
+    assert_eq!(
+        responses.recv_timeout(WAIT).unwrap_err(),
+        mpsc::RecvTimeoutError::Disconnected,
+        "and nothing after it"
+    );
+
+    // And when it panics.
+    let (answers, responses) = mpsc::channel::<Response>();
+    let worker = Worker::on_thread(answers, |requests, answers| {
+        requests.recv().unwrap();
+        answers.send(Response::Health(None)).unwrap();
+        panic!("a bug in the worker");
+    });
+    worker.health();
+    assert!(matches!(
+        responses.recv_timeout(WAIT),
+        Ok(Response::Health(None))
+    ));
+    assert!(matches!(responses.recv_timeout(WAIT), Ok(Response::Gone)));
+    assert_eq!(
+        responses.recv_timeout(WAIT).unwrap_err(),
+        mpsc::RecvTimeoutError::Disconnected,
+        "and nothing after it"
+    );
 }
 
 #[test]
@@ -1555,7 +1609,7 @@ fn a_first_load_lets_the_client_start_the_server_again() {
         // The state after the home was found.
         client.start_tried.set(true);
         let (requests, incoming) = std::sync::mpsc::channel();
-        let (done, responses) = std::sync::mpsc::channel();
+        let (done, responses) = std::sync::mpsc::channel::<Response>();
         requests
             .send(Request::Load {
                 load: load.clone(),

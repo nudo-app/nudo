@@ -14,8 +14,11 @@ use ratatui::crossterm::event::Event;
 
 use super::super::event_loop::RELOAD_DEBOUNCE;
 use super::super::live::{ChangeKind, LiveEvent, TaskChange};
+use super::super::msg::BgMsg;
+use super::super::worker::Response;
 use super::fake_io::*;
 use super::*;
+use crate::client::Client;
 use crate::error::Error;
 use crate::tui::app::{REORDER_DEBOUNCE, SEARCH_DEBOUNCE};
 
@@ -171,14 +174,8 @@ fn a_new_day_reloads() {
     assert!(ran.result.is_ok(), "{:?}", ran.result);
 }
 
-#[test]
-fn a_place_followed_opens_its_project() {
-    let mut s = session(&["buy milk"]);
-    let old = add(&s.client, s.inbox, "done long ago", "");
-    let long_ago = Completion {
-        completed_at: Some(local_noon("2026-10-01")),
-    };
-    s.client.complete(old.id, Some(&long_ago)).unwrap();
+/// A project with an open task, "over there", and the identity `--follow` reads for it.
+fn elsewhere(client: &Client) -> ProjectIdentity {
     let identity = ProjectIdentity {
         aliases: Vec::new(),
         key: "/tmp/elsewhere".into(),
@@ -191,10 +188,21 @@ fn a_place_followed_opens_its_project() {
         machine: "laptop".into(),
         create: true,
     };
-    let project = s.client.init(&request).unwrap().project;
-    add(&s.client, project.id, "over there", "");
-    let (places, followed) = mpsc::channel();
-    s.followed = Some(followed);
+    let project = client.init(&request).unwrap().project;
+    add(client, project.id, "over there", "");
+    identity
+}
+
+#[test]
+fn a_place_followed_opens_its_project() {
+    let s = session(&["buy milk"]);
+    let old = add(&s.client, s.inbox, "done long ago", "");
+    let long_ago = Completion {
+        completed_at: Some(local_noon("2026-10-01")),
+    };
+    s.client.complete(old.id, Some(&long_ago)).unwrap();
+    let identity = elsewhere(&s.client);
+    let places = s.to_loop.clone();
     let (log, log_after) = (s.log.clone(), s.log.clone());
     let loads = Rc::new(Cell::new(0));
     let (set, before) = (loads.clone(), loads.clone());
@@ -205,7 +213,7 @@ fn a_place_followed_opens_its_project() {
         shows("done long ago"),
         act(move |_| {
             set.set(count(&log, Sent::Load));
-            places.send(identity).unwrap();
+            places.send(identity.into()).unwrap();
         }),
         shows("over there"),
         until("the reload of the project", move |_| {
@@ -357,4 +365,93 @@ fn keys_that_come_together_are_handled_before_the_next_frame() {
     // but never into a frame per key.
     let frames = ran.io.draws - draws.get();
     assert!(frames <= 3, "{frames} frames for 10 keys");
+}
+
+#[test]
+fn what_the_worker_the_live_stream_and_follow_send_together_shows_in_one_frame() {
+    let s = session(&["buy milk"]);
+    let identity = elsewhere(&s.client);
+    let (fail, answer, log) = (s.fail.clone(), s.answer_write.clone(), s.log.clone());
+    let to_loop = s.to_loop.clone();
+    let draws = Rc::new(Cell::new(0));
+    let (set, before) = (draws.clone(), draws.clone());
+    let offline = Offline::Unreachable.label();
+    let ran = s.run(vec![
+        shows("buy milk"),
+        // A write on its way, whose answer the worker holds back.
+        act(move |_| fail.store(true, Ordering::SeqCst)),
+        press(' '),
+        until("the write", move |_| count(&log, Sent::Effect) == 1),
+        act(move |io| {
+            set.set(io.draws);
+            let refused = Response::Done(Box::new(Err(Error::Invalid("refused".into()))));
+            let offline = LiveEvent::Disconnected(Offline::Unreachable);
+            for msg in [refused.into(), offline.into(), BgMsg::from(identity)] {
+                to_loop.send(msg).unwrap();
+            }
+        }),
+        until("the three of them on screen", move |io| {
+            ["refused", &offline, "over there"]
+                .iter()
+                .all(|text| io.screen.contains(text))
+        }),
+        act(move |io| assert_eq!(io.draws, before.get() + 1, "in one frame")),
+        // The answer the worker held back is for no write on its way any more.
+        act(move |_| answer.send(()).unwrap()),
+        press('q'),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+}
+
+#[test]
+fn the_worker_thread_ending_leaves_nothing_pending_and_says_so() {
+    let s = session(&["buy milk"]);
+    let stop = s.stop.clone();
+    let ran = s.run(vec![
+        shows("buy milk"),
+        act(move |_| stop.store(true, Ordering::SeqCst)),
+        // A write, which the thread takes and leaves unanswered as it ends.
+        press(' '),
+        shows(fl!("tui-write-no-answer")),
+        // It would wait for the write, if that were still on its way.
+        press('q'),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+}
+
+#[test]
+fn the_loop_ends_while_the_threads_in_the_background_can_still_send() {
+    let s = session(&["buy milk"]);
+    let started = s.live_started.clone();
+    let follow = s.to_loop.clone();
+    let ran = s.run(vec![
+        shows("buy milk"),
+        until("the live stream", move |_| started.get()),
+        press('q'),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+    // Nobody listens any more, so they stop at their next send.
+    assert!(follow.send(LiveEvent::Changed.into()).is_err());
+}
+
+#[test]
+fn keys_typed_once_the_editor_opens_are_left_to_it() {
+    let s = session(&["buy milk"]);
+    let ran = s.run(vec![
+        shows("buy milk"),
+        press_key(KeyCode::Right),
+        act(|io| io.notes = Some("from the editor".into())),
+        // Typed in one go: the loop reads a key at a time, so the editor opens before the
+        // key after `N` is read.
+        press('N'),
+        press('j'),
+        shows("from the editor"),
+        interrupt(),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+    assert_eq!(ran.io.notes, None, "the editor was opened");
+    assert_eq!(
+        ran.io.typed_in_the_editor,
+        [Event::Key(key(KeyCode::Char('j')))]
+    );
 }

@@ -28,7 +28,7 @@ impl App {
         self.chrome.set_slow_write(slow);
     }
 
-    /// Makes the search that waits for typing to stop due now: `Worker::poll` reads the
+    /// Makes the search that waits for typing to stop due now: `Worker::send_due` reads the
     /// clock itself, so no later instant can be passed to it.
     pub(in crate::tui) fn make_search_due(&mut self) {
         self.search.send_at(Instant::now());

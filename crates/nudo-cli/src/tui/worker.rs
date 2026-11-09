@@ -1,5 +1,9 @@
 //! Server work that does not hold up the screen: one thread takes requests in order and
-//! answers through a channel, as [`super::live`] does with the event stream.
+//! answers through the TUI's one background channel ([`Background`](super::msg::Background)),
+//! as [`super::live`] does with the event stream. The event loop hands each answer to
+//! [`Worker::receive`], and then sends what is due with [`Worker::send_due`]. The thread
+//! says it has ended, which only a panic makes it do while the loop runs, with
+//! [`Response::Gone`], the last thing it sends.
 //!
 //! The worker keeps two sides, each in an explicit state. On the reload side
 //! ([`ReloadState`]) the home is found first, and then one reload is on its way at most;
@@ -39,7 +43,7 @@
 
 use std::collections::VecDeque;
 use std::sync::Arc;
-use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
 use nudo_core::model::Task;
@@ -83,6 +87,32 @@ pub(super) enum Response {
     Subtasks(Uuid, Box<Result<Vec<Task>>>),
     /// The version of the server, if it answered.
     Health(Option<String>),
+    /// The thread ended. Sent as it ends, a panic included, so after everything else it
+    /// sent.
+    Gone,
+}
+
+/// Sends [`Response::Gone`] when dropped, which the end of the worker thread does, by
+/// returning or by unwinding.
+struct TellsGone<T: From<Response>>(Sender<T>);
+
+impl<T: From<Response>> Drop for TellsGone<T> {
+    fn drop(&mut self) {
+        // Nobody may be listening any more: the TUI has ended.
+        let _ = self.0.send(Response::Gone.into());
+    }
+}
+
+/// How far the worker thread has got. It only goes up, `Starting → Serving → Gone`.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum ThreadState {
+    /// No request has ended yet, so a local server may not have been started.
+    Starting,
+    /// A request has ended, so a local server has had its chance to start.
+    Serving,
+    /// The thread ended, which only a panic makes it do while the app runs: nothing will
+    /// answer.
+    Gone,
 }
 
 struct ReloadInFlight {
@@ -171,12 +201,9 @@ impl WriteState {
 
 pub struct Worker {
     requests: Sender<Request>,
-    responses: Receiver<Response>,
     /// What comes before the first load, until it has worked.
     find_home: Option<FindHome>,
-    /// The first request has ended, or the thread is gone, so a local server has had its
-    /// chance to start.
-    server_had_its_chance: bool,
+    thread: ThreadState,
     reload: ReloadState,
     wanted: ReloadWanted,
     /// The number the last reload or write took. A reload's answer is current only while
@@ -196,21 +223,35 @@ pub struct Worker {
 }
 
 impl Worker {
-    pub fn spawn(client: Client) -> Self {
-        let (worker, requests, responses) = Self::channels();
-        std::thread::spawn(move || serve(&client, &requests, &responses));
+    /// A worker whose thread runs the requests on `client`, and sends its answers through
+    /// `answers`.
+    pub fn spawn<T: From<Response> + Send + 'static>(client: Client, answers: Sender<T>) -> Self {
+        Self::on_thread(answers, move |requests, answers| {
+            serve(&client, &requests, answers);
+        })
+    }
+
+    /// A worker whose thread runs `serve` over its requests, which sends its answers
+    /// through `answers` and then [`Response::Gone`] as it ends, a panic included.
+    pub(super) fn on_thread<T: From<Response> + Send + 'static>(
+        answers: Sender<T>,
+        serve: impl FnOnce(Receiver<Request>, &Sender<T>) + Send + 'static,
+    ) -> Self {
+        let (worker, requests) = Self::channels();
+        std::thread::spawn(move || {
+            let answers = TellsGone(answers);
+            serve(requests, &answers.0);
+        });
         worker
     }
 
-    /// A worker, and the ends of its channels that the thread takes.
-    pub(super) fn channels() -> (Self, Receiver<Request>, Sender<Response>) {
+    /// A worker, and the end of its channel that the thread takes the requests from.
+    pub(super) fn channels() -> (Self, Receiver<Request>) {
         let (requests, incoming) = mpsc::channel();
-        let (done, responses) = mpsc::channel();
         let worker = Worker {
             requests,
-            responses,
             find_home: None,
-            server_had_its_chance: false,
+            thread: ThreadState::Starting,
             reload: ReloadState::Idle,
             wanted: ReloadWanted::No,
             generation: 0,
@@ -221,7 +262,7 @@ impl Worker {
             failures: 0,
             failures_told: 0,
         };
-        (worker, incoming, done)
+        (worker, incoming)
     }
 
     /// Starts the session: finds the project to start on, then loads.
@@ -276,7 +317,7 @@ impl Worker {
 
     /// Whether the first request has ended, which may have started a local server.
     pub fn server_had_its_chance(&self) -> bool {
-        self.server_had_its_chance
+        self.thread != ThreadState::Starting
     }
 
     /// Whether anything is on its way or about to be.
@@ -314,26 +355,14 @@ impl Worker {
         unseen
     }
 
-    /// Takes in what has arrived and starts the reload that is due. Returns whether
-    /// anything arrived, which means the screen may have changed.
-    pub fn poll(&mut self, app: &mut App) -> bool {
-        let mut arrived = false;
-        loop {
-            match self.responses.try_recv() {
-                Ok(response) => {
-                    arrived = true;
-                    self.receive(response, app);
-                }
-                Err(TryRecvError::Empty) => break,
-                Err(TryRecvError::Disconnected) => {
-                    arrived |= self.thread_gone(app);
-                    break;
-                }
-            }
-        }
-        arrived |= self.start_reload(app);
+    /// Sends what is due: the reload that is wanted, the search and the subtasks. With the
+    /// thread gone, nothing asked of it since it ended will be answered, so whatever is
+    /// pending ends at once, as when it ended. Returns whether the screen may have changed.
+    pub fn send_due(&mut self, app: &mut App) -> bool {
+        let gone = self.thread == ThreadState::Gone && self.thread_gone(app);
+        let shown = self.start_reload(app);
         self.send_reads(app);
-        arrived
+        gone || shown
     }
 
     /// Starts the reload that is wanted, unless one is on its way, or a write, whose
@@ -429,7 +458,9 @@ impl Worker {
         }
     }
 
-    fn receive(&mut self, response: Response, app: &mut App) {
+    /// Takes in what the thread sent. Returns whether the screen may have changed: an
+    /// answer always may; the end of the thread only if anything was pending.
+    pub fn receive(&mut self, response: Response, app: &mut App) -> bool {
         match response {
             Response::Home(result) => self.found_home(result, app),
             Response::Loaded { generation, result } => self.loaded(generation, *result, app),
@@ -443,12 +474,14 @@ impl Worker {
                 app.subtasks_ended(id, *result);
             }
             Response::Health(version) => app.server_answered(version),
+            Response::Gone => return self.thread_gone(app),
         }
+        true
     }
 
     fn found_home(&mut self, result: std::result::Result<Option<Uuid>, String>, app: &mut App) {
         self.reload = ReloadState::Idle;
-        self.server_had_its_chance = true;
+        self.thread = self.thread.max(ThreadState::Serving);
         match result {
             Ok(home) => {
                 self.find_home = None;
@@ -533,8 +566,9 @@ impl Worker {
         }
     }
 
-    /// Only a panic gets here. Nothing else will answer, so nothing can stay pending.
-    /// Returns whether anything was pending.
+    /// Only a panic gets here, when the thread ends and on every [`Self::send_due`] after
+    /// that. Nothing else will answer, so nothing can stay pending. Returns whether
+    /// anything was pending.
     fn thread_gone(&mut self, app: &mut App) -> bool {
         let pending = self.pending();
         let writing = self.writing();
@@ -542,7 +576,7 @@ impl Worker {
             self.write_failed(worker_gone().localized());
         }
         self.done(Err(worker_gone()), app);
-        self.server_had_its_chance = true;
+        self.thread = ThreadState::Gone;
         self.reload = ReloadState::Idle;
         self.wanted = ReloadWanted::No;
         self.write = WriteState::Idle;
@@ -558,8 +592,12 @@ impl Worker {
     }
 }
 
-/// Ends when the app is gone.
-pub(super) fn serve(client: &Client, requests: &Receiver<Request>, responses: &Sender<Response>) {
+/// Answers each request through `responses`, in order. Ends when the app is gone.
+pub(super) fn serve<T: From<Response>>(
+    client: &Client,
+    requests: &Receiver<Request>,
+    responses: &Sender<T>,
+) {
     for request in requests {
         let response = match request {
             Request::FindHome(find_home) => {
@@ -588,7 +626,7 @@ pub(super) fn serve(client: &Client, requests: &Receiver<Request>, responses: &S
             Request::Subtasks(id) => Response::Subtasks(id, Box::new(effect::subtasks(client, id))),
             Request::Health => Response::Health(client.health().ok().map(|health| health.version)),
         };
-        if responses.send(response).is_err() {
+        if responses.send(response.into()).is_err() {
             return;
         }
     }

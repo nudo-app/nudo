@@ -9,14 +9,13 @@
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
-use std::sync::mpsc::Receiver;
+use std::sync::mpsc::{self, Receiver};
 
 use nudo_core::api::{self, Anchor};
 use nudo_core::model::{NewTask, TaskPatch};
 
 use super::super::event_loop::on_live;
 use super::super::live::{self, ChangeKind, LiveEvent, TaskChange};
-use super::super::worker::Worker;
 use super::*;
 use crate::client::Client;
 use crate::client::tests::nudod;
@@ -24,10 +23,17 @@ use crate::client::tests::nudod;
 /// Longest wait for anything in these tests.
 const WAIT: Duration = Duration::from_secs(5);
 
+/// The events of the stream of `server`, as the TUI of session `own` gets them.
+fn stream(server: String, own: Uuid) -> Receiver<LiveEvent> {
+    let (tx, events) = mpsc::channel();
+    live::spawn(server, None, own, tx);
+    events
+}
+
 /// The live stream of `client`'s server, as the TUI of `client` follows it, once it is
 /// open.
 fn follow(client: &Client) -> Receiver<LiveEvent> {
-    let events = live::spawn(client.server().to_string(), None, client.session_id());
+    let events = stream(client.server().to_string(), client.session_id());
     assert_eq!(next(&events), LiveEvent::Connected);
     // The reload that follows every connection.
     assert_eq!(next(&events), LiveEvent::Changed);
@@ -70,7 +76,7 @@ fn loaded_app(client: &Client, home: Uuid) -> App {
 }
 
 /// Asks `worker` for a reload and waits until it has landed.
-fn reload(worker: &mut Worker, app: &mut App) {
+fn reload(worker: &mut PolledWorker, app: &mut App) {
     worker.reload();
     let deadline = Instant::now() + WAIT;
     while worker.pending() {
@@ -179,7 +185,7 @@ fn a_change_from_another_client_is_highlighted_after_the_reload() {
     let inbox = client.inbox().unwrap().id;
     let task = add(&client, inbox, "shared");
     let mut app = loaded_app(&client, inbox);
-    let mut worker = Worker::spawn(client.clone());
+    let mut worker = PolledWorker::spawn(client.clone());
     let events = follow(&client);
 
     let patch = TaskPatch {
@@ -234,12 +240,12 @@ fn a_server_without_session_ids_makes_every_event_foreign() {
     let client = nudod();
     let inbox = client.inbox().unwrap().id;
     let mut app = loaded_app(&client, inbox);
-    let mut worker = Worker::spawn(client.clone());
+    let mut worker = PolledWorker::spawn(client.clone());
 
     // The TUI's own write, announced as an older server does: without a session.
     let mine = add(&client, inbox, "mine");
     let server = old_server(&[api::Event::TaskCreated { task: mine.clone() }]);
-    let events = live::spawn(server, None, client.session_id());
+    let events = stream(server, client.session_id());
     assert_eq!(next(&events), LiveEvent::Connected);
     assert_eq!(next(&events), LiveEvent::Changed);
     let event = next(&events);

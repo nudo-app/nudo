@@ -3,6 +3,7 @@
 
 use std::time::{Duration, Instant};
 
+use nudo_core::project::ProjectIdentity;
 use ratatui::crossterm::event::{Event, KeyEventKind};
 
 use super::super::event_loop::{
@@ -10,8 +11,8 @@ use super::super::event_loop::{
     sidebar_visible, wants_mouse,
 };
 use super::super::live::{ChangeKind, LiveEvent, TaskChange};
-use super::super::msg::{self, Msg, Read};
-use super::super::worker::{Request, Worker};
+use super::super::msg::{self, Background, BgMsg, Msg, Read};
+use super::super::worker::{Request, Response};
 use super::*;
 use crate::tui::anim;
 use crate::tui::app::LoadState;
@@ -113,7 +114,7 @@ fn work_on_its_way_shortens_the_wait() {
 #[test]
 fn timers_come_from_the_app_the_worker_and_the_notices() {
     let f = fixture();
-    let (mut worker, _requests, _responses) = Worker::channels();
+    let (mut worker, _requests, _responses) = fake_channels();
     let now = Instant::now();
     let mut reloads = Reloads::default();
     assert_eq!(Timers::of(&f.app, &worker, &reloads, now), idle());
@@ -128,7 +129,7 @@ fn timers_come_from_the_app_the_worker_and_the_notices() {
 #[test]
 fn a_highlight_wakes_the_loop_when_it_fades() {
     let mut f = fixture();
-    let (worker, _requests, _responses) = Worker::channels();
+    let (worker, _requests, _responses) = fake_channels();
     let now = Instant::now();
     let change = TaskChange {
         id: f.later,
@@ -145,7 +146,7 @@ fn a_highlight_wakes_the_loop_when_it_fades() {
 #[test]
 fn typing_a_search_wakes_the_loop_when_it_is_due() {
     let mut f = fixture();
-    let (worker, _requests, _responses) = Worker::channels();
+    let (worker, _requests, _responses) = fake_channels();
     f.app.handle_key(key(KeyCode::Char('/')));
     type_text(&mut f.app, "late");
     let search = Timers::of(&f.app, &worker, &Reloads::default(), Instant::now()).search;
@@ -155,7 +156,7 @@ fn typing_a_search_wakes_the_loop_when_it_is_due() {
 #[test]
 fn moving_a_task_wakes_the_loop_when_its_place_is_due() {
     let mut f = fixture();
-    let (worker, _requests, _responses) = Worker::channels();
+    let (worker, _requests, _responses) = fake_channels();
     let mut tasks = f.app.data().tasks().to_vec();
     let (one, two) = (
         task("one", f.nudo, None, None),
@@ -173,7 +174,7 @@ fn moving_a_task_wakes_the_loop_when_its_place_is_due() {
 #[test]
 fn the_logo_coming_into_view_animates() {
     let mut f = fixture();
-    let (worker, _requests, _responses) = Worker::channels();
+    let (worker, _requests, _responses) = fake_channels();
     let today = f.app.today();
     f.app.tick(Instant::now(), today, true);
     let timers = Timers::of(&f.app, &worker, &Reloads::default(), Instant::now());
@@ -245,7 +246,7 @@ fn the_wait_for_a_reload_is_the_time_left() {
 #[test]
 fn a_burst_of_ten_task_events_sends_one_reload() {
     let mut f = fixture();
-    let (mut worker, requests, _responses) = Worker::channels();
+    let (mut worker, requests, _responses) = fake_channels();
     let mut reloads = Reloads::default();
     let start = Instant::now();
     let mut now = start;
@@ -376,6 +377,44 @@ fn pressed_keys_and_pastes_queue_and_the_rest_redraws() {
     for event in [Event::Resize(80, 24), Event::FocusGained, Event::FocusLost] {
         assert_eq!(msg::read(event.clone(), now), Read::Redraw, "{event:?}");
     }
+}
+
+#[test]
+fn every_thread_in_the_background_sends_through_the_one_channel() {
+    let background = Background::channel();
+    let (worker, live, follow) = (
+        background.sender(),
+        background.sender(),
+        background.sender(),
+    );
+    let identity = ProjectIdentity {
+        aliases: Vec::new(),
+        key: "/tmp/here".into(),
+        name: "here".into(),
+        kind: ProjectKind::Dir,
+        root: "/tmp/here".into(),
+    };
+    worker.send(Response::Health(None).into()).unwrap();
+    live.send(LiveEvent::Changed.into()).unwrap();
+    follow.send(identity.clone().into()).unwrap();
+    worker.send(Response::Gone.into()).unwrap();
+    let got: Vec<BgMsg> = std::iter::from_fn(|| background.try_recv()).collect();
+    assert!(
+        matches!(
+            &got[..],
+            [
+                BgMsg::Worker(Response::Health(None)),
+                BgMsg::Live(LiveEvent::Changed),
+                BgMsg::Follow(followed),
+                BgMsg::Worker(Response::Gone),
+            ] if *followed == identity
+        ),
+        "{got:?}"
+    );
+    // With every thread gone, the channel is only empty: the loop never waits on it.
+    drop((worker, live, follow));
+    assert!(background.try_recv().is_none());
+    background.sender().send(LiveEvent::Changed.into()).unwrap();
 }
 
 #[test]

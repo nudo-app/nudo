@@ -1,12 +1,13 @@
 //! Live updates: a background thread follows the server's `/events` stream and tells
-//! the TUI when something changed, reconnecting when the connection drops.
+//! the TUI when something changed, through its one background channel, reconnecting when
+//! the connection drops.
 //!
 //! Every event is a notice that the data is stale; the TUI reloads (ADR 0026). The events
 //! of this session's own writes are dropped here: the reload after the write shows them
 //! already.
 
 use std::io::{BufRead, BufReader, Read};
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Sender};
 use std::time::Duration;
 
 use nudo_core::api;
@@ -121,10 +122,14 @@ const SILENCE_LIMIT: Duration = Duration::from_secs(40);
 /// The body of an open `/events` stream.
 type Stream = Box<dyn Read + Send>;
 
-/// Follows the stream of `server` on a thread of its own. `own` is this process's session
-/// id, whose events are dropped.
-pub fn spawn(server: String, token: Option<String>, own: Uuid) -> Receiver<LiveEvent> {
-    let (tx, rx) = mpsc::channel();
+/// Follows the stream of `server` on a thread of its own, which sends its events through
+/// `tx` until nobody listens. `own` is this process's session id, whose events are dropped.
+pub fn spawn<T: From<LiveEvent> + Send + 'static>(
+    server: String,
+    token: Option<String>,
+    own: Uuid,
+    tx: Sender<T>,
+) {
     std::thread::spawn(move || {
         follow(
             connector(server, token),
@@ -134,7 +139,6 @@ pub fn spawn(server: String, token: Option<String>, own: Uuid) -> Receiver<LiveE
             &tx,
         );
     });
-    rx
 }
 
 /// Opens the `/events` stream of `server`, each time it is called.
@@ -167,29 +171,29 @@ fn connector(server: String, token: Option<String>) -> impl FnMut() -> Result<St
 /// after `pause`-ing for the [`backoff`] of the reason. The events of session `own` are
 /// dropped. A stream with no line for `silence` is taken as dead. Returns once nobody
 /// listens to `tx`.
-fn follow(
+fn follow<T: From<LiveEvent>>(
     mut connect: impl FnMut() -> Result<Stream, Offline>,
     own: Uuid,
     silence: Duration,
     mut pause: impl FnMut(Duration),
-    tx: &Sender<LiveEvent>,
+    tx: &Sender<T>,
 ) {
     loop {
         let reason = match connect() {
             Err(reason) => reason,
             Ok(stream) => {
-                if tx.send(LiveEvent::Connected).is_err() {
+                if tx.send(LiveEvent::Connected.into()).is_err() {
                     return;
                 }
                 // Changes made while we were offline are picked up by this reload.
-                let _ = tx.send(LiveEvent::Changed);
+                let _ = tx.send(LiveEvent::Changed.into());
                 if !read_stream(stream, own, silence, tx) {
                     return;
                 }
                 Offline::Dropped
             }
         };
-        if tx.send(LiveEvent::Disconnected(reason)).is_err() {
+        if tx.send(LiveEvent::Disconnected(reason).into()).is_err() {
             return;
         }
         pause(backoff(reason));
@@ -203,7 +207,12 @@ fn backoff(reason: Offline) -> Duration {
 
 /// Sends the events of an open stream, but those of session `own`, until it closes or
 /// goes silent for `silence`. Returns false once nobody listens to `tx`.
-fn read_stream(stream: Stream, own: Uuid, silence: Duration, tx: &Sender<LiveEvent>) -> bool {
+fn read_stream<T: From<LiveEvent>>(
+    stream: Stream,
+    own: Uuid,
+    silence: Duration,
+    tx: &Sender<T>,
+) -> bool {
     // Lines are read on their own thread so a read that never returns can be abandoned;
     // that thread ends once its read fails or it has nowhere to send.
     let (lines_tx, lines) = mpsc::channel();
@@ -218,7 +227,7 @@ fn read_stream(stream: Stream, own: Uuid, silence: Duration, tx: &Sender<LiveEve
     let mut parser = Parser::new(own);
     while let Ok(line) = lines.recv_timeout(silence) {
         if let Some(event) = parser.line(&line)
-            && tx.send(event).is_err()
+            && tx.send(event.into()).is_err()
         {
             return false;
         }
@@ -260,6 +269,8 @@ impl Parser {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::mpsc::Receiver;
+
     use super::*;
 
     #[test]
@@ -641,7 +652,7 @@ mod tests {
         drop(gate);
 
         // As it connects, or after a refusal.
-        let (tx, events) = mpsc::channel();
+        let (tx, events) = mpsc::channel::<LiveEvent>();
         drop(events);
         let no_pause = |_| panic!("nobody listens");
         let mut opened = 0;
@@ -733,7 +744,8 @@ mod tests {
         let own_event = serde_json::to_string(&own_event).unwrap();
         let body = format!("event: resync\ndata: {own_event}\n\nevent: resync\ndata: {{}}\n\n");
         let (server, _heads) = one_reply(stream_of(&body));
-        let events = spawn(server, None, own());
+        let (tx, events) = mpsc::channel::<LiveEvent>();
+        spawn(server, None, own(), tx);
         let got: Vec<_> = (0..4).map(|_| events.recv_timeout(WAIT).unwrap()).collect();
         let dropped = Disconnected(Offline::Dropped);
         assert_eq!(got, [Connected, Changed, Changed, dropped]);

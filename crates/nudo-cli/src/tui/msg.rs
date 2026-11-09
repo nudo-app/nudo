@@ -1,16 +1,26 @@
-//! What the user does, one message per terminal event that means something: a key, a click,
-//! a drag or a turn of the wheel, or pasted text. The event loop reads each event with
-//! [`read`] and queues the message in the [`InputQueue`](super::worker::InputQueue), which
-//! hands it to [`update`](super::update::update) as soon as it can go through.
+//! What the event loop takes in, as messages.
 //!
-//! The answers of the worker, the live stream and `--follow` are not messages: each still
-//! comes through a channel of its own, which the event loop drains.
+//! [`Msg`] is what the user does, one message per terminal event that means something: a
+//! key, a click, a drag or a turn of the wheel, or pasted text. The event loop reads each
+//! event with [`read`] and queues the message in the
+//! [`InputQueue`](super::worker::InputQueue), which hands it to
+//! [`update`](super::update::update) as soon as it can go through.
+//!
+//! [`BgMsg`] is what the threads in the background send: the worker's answers, the live
+//! stream's events and the places `--follow` reads. They all come through one channel,
+//! [`Background`], which the event loop drains each time it wakes up. Keys are not among
+//! them: they are read on the loop's own thread, so that `$EDITOR` gets them while it runs.
 
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Instant;
 
+use nudo_core::project::ProjectIdentity;
 use ratatui::crossterm::event::{
     Event, KeyEvent, KeyEventKind, MouseButton, MouseEvent, MouseEventKind,
 };
+
+use super::live::LiveEvent;
+use super::worker::Response;
 
 /// Something the user did, for [`super::update::update`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,4 +67,60 @@ fn counts(kind: MouseEventKind) -> bool {
             | MouseEventKind::ScrollUp
             | MouseEventKind::ScrollDown
     )
+}
+
+/// Something a thread in the background sent the event loop.
+#[derive(Debug)]
+pub(super) enum BgMsg {
+    /// The worker's answer to a request, or the news that its thread ended.
+    Worker(Response),
+    /// An event of the live stream.
+    Live(LiveEvent),
+    /// The place `--follow` read.
+    Follow(ProjectIdentity),
+}
+
+impl From<Response> for BgMsg {
+    fn from(response: Response) -> Self {
+        BgMsg::Worker(response)
+    }
+}
+
+impl From<LiveEvent> for BgMsg {
+    fn from(event: LiveEvent) -> Self {
+        BgMsg::Live(event)
+    }
+}
+
+impl From<ProjectIdentity> for BgMsg {
+    fn from(identity: ProjectIdentity) -> Self {
+        BgMsg::Follow(identity)
+    }
+}
+
+/// The one channel the threads in the background send through. It keeps a sender of its
+/// own, so it never disconnects while the loop holds it: a thread that ends says so with a
+/// message ([`Response::Gone`]), and the threads that outlive the loop stop at their next
+/// send, once the loop has dropped this.
+pub(super) struct Background {
+    tx: Sender<BgMsg>,
+    rx: Receiver<BgMsg>,
+}
+
+impl Background {
+    pub(super) fn channel() -> Self {
+        let (tx, rx) = mpsc::channel();
+        Background { tx, rx }
+    }
+
+    /// A sender for one more thread.
+    pub(super) fn sender(&self) -> Sender<BgMsg> {
+        self.tx.clone()
+    }
+
+    /// The next message that came, if any. What one thread sends comes in the order it
+    /// sent it.
+    pub(super) fn try_recv(&self) -> Option<BgMsg> {
+        self.rx.try_recv().ok()
+    }
 }

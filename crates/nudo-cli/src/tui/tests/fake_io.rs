@@ -12,11 +12,11 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
 use nudo_core::model::NewTask;
-use nudo_core::project::ProjectIdentity;
 use ratatui::crossterm::event::Event;
 
 use super::super::event_loop::{Io, event_loop};
 use super::super::live::LiveEvent;
+use super::super::msg::{Background, BgMsg};
 use super::super::worker::{Request, Response, Worker, serve};
 use super::*;
 use crate::client::Client;
@@ -64,18 +64,36 @@ pub(super) fn count(log: &Log, sent: Sent) -> usize {
     log.lock().unwrap().iter().filter(|&&s| s == sent).count()
 }
 
-/// A worker over `client` that logs every request. While `fail` is set, it answers every
-/// write with a failure, once `answer` lets it.
-fn logged_worker(client: Client, log: Log, fail: Arc<AtomicBool>, answer: Receiver<()>) -> Worker {
-    let (worker, requests, responses) = Worker::channels();
-    std::thread::spawn(move || {
+/// How a test steers the worker of a [`Session`].
+#[derive(Clone, Default)]
+struct Controls {
+    log: Log,
+    /// While set, every write is answered with a failure, once the test lets it.
+    fail: Arc<AtomicBool>,
+    /// Once set, the thread ends at its next request, which it logs and leaves unanswered.
+    stop: Arc<AtomicBool>,
+}
+
+/// A worker over `client` that logs every request and answers through `answers`, as
+/// `controls` steer it. A failure waits for `answer` to let it go.
+fn logged_worker(
+    client: Client,
+    answers: Sender<BgMsg>,
+    controls: Controls,
+    answer: Receiver<()>,
+) -> Worker {
+    let Controls { log, fail, stop } = controls;
+    Worker::on_thread(answers, move |requests, answers| {
         for request in requests {
             let sent = Sent::of(&request);
             log.lock().unwrap().push(sent);
+            if stop.load(Ordering::SeqCst) {
+                return;
+            }
             if sent == Sent::Effect && fail.load(Ordering::SeqCst) {
                 let _ = answer.recv();
                 let failed = Response::Done(Box::new(Err(Error::Invalid("no".into()))));
-                if responses.send(failed).is_err() {
+                if answers.send(failed.into()).is_err() {
                     return;
                 }
                 continue;
@@ -84,10 +102,9 @@ fn logged_worker(client: Client, log: Log, fail: Arc<AtomicBool>, answer: Receiv
             let (one, only) = mpsc::channel();
             one.send(request).unwrap();
             drop(one);
-            serve(&client, &only, &responses);
+            serve(&client, &only, answers);
         }
-    });
-    worker
+    })
 }
 
 /// What the fake terminal does when the loop polls it.
@@ -151,6 +168,8 @@ pub(super) struct FakeIo {
     pub(super) today: NaiveDate,
     /// What the editor leaves in the notes.
     pub(super) notes: Option<String>,
+    /// The events typed and not read yet when the editor last opened, which go to it.
+    pub(super) typed_in_the_editor: Vec<Event>,
 }
 
 impl FakeIo {
@@ -169,6 +188,7 @@ impl FakeIo {
             sidebars: Vec::new(),
             today: day(TODAY),
             notes: None,
+            typed_in_the_editor: Vec::new(),
         }
     }
 
@@ -254,6 +274,13 @@ impl Io for FakeIo {
     }
 
     fn edit_notes(&mut self, _: &App, _: Uuid) -> Result<Option<String>> {
+        // The editor has the terminal: what comes in while it is open goes to it.
+        self.typed_in_the_editor = (self.script.iter())
+            .map_while(|step| match step {
+                Step::Event(event) => Some(event.clone()),
+                _ => None,
+            })
+            .collect();
         Ok(self.notes.take())
     }
 
@@ -277,11 +304,16 @@ pub(super) struct Session {
     /// Makes the worker fail the writes, each once [`Self::answer_write`] lets it.
     pub(super) fail: Arc<AtomicBool>,
     pub(super) answer_write: Sender<()>,
-    /// What the live stream sends.
+    /// Ends the worker thread at its next request, which goes unanswered.
+    pub(super) stop: Arc<AtomicBool>,
+    /// What the live stream sends, once the loop has opened it.
     pub(super) live: Sender<LiveEvent>,
     live_events: Receiver<LiveEvent>,
     pub(super) live_started: Rc<Cell<bool>>,
-    pub(super) followed: Option<Receiver<ProjectIdentity>>,
+    /// The channel the worker answers through.
+    background: Background,
+    /// Sends to the loop as a thread in the background does, such as `--follow`'s.
+    pub(super) to_loop: Sender<BgMsg>,
 }
 
 pub(super) fn session(titles: &[&str]) -> Session {
@@ -293,12 +325,14 @@ pub(super) fn session(titles: &[&str]) -> Session {
     let mut app = App::new(None, day(TODAY), "test".into());
     app.set_load_state(LoadState::Loading);
     app.set_sidebar(false);
-    let log = Log::default();
-    let fail = Arc::new(AtomicBool::new(false));
+    let controls = Controls::default();
     let (answer_write, answer) = mpsc::channel();
-    let mut worker = logged_worker(client.clone(), log.clone(), fail.clone(), answer);
+    let background = Background::channel();
+    let answers = background.sender();
+    let mut worker = logged_worker(client.clone(), answers, controls.clone(), answer);
     worker.start(Arc::new(move |_| Ok(Some(inbox))));
     let (live, live_events) = mpsc::channel();
+    let Controls { log, fail, stop } = controls;
     Session {
         client,
         inbox,
@@ -307,10 +341,12 @@ pub(super) fn session(titles: &[&str]) -> Session {
         log,
         fail,
         answer_write,
+        stop,
         live,
         live_events,
         live_started: Rc::default(),
-        followed: None,
+        to_loop: background.sender(),
+        background,
     }
 }
 
@@ -340,16 +376,23 @@ impl Session {
             log,
             live_events,
             live_started,
-            followed,
+            background,
             ..
         } = self;
         let mut io = FakeIo::new(script);
         io.script.push_back(until("the loop to end", |_| false));
-        let live = move || {
+        // The stream passes on what the test sends it, from the moment it is opened.
+        let start_live = move |tx: Sender<BgMsg>| {
             live_started.set(true);
-            live_events
+            std::thread::spawn(move || {
+                for event in live_events {
+                    if tx.send(event.into()).is_err() {
+                        return;
+                    }
+                }
+            });
         };
-        let result = event_loop(&mut io, &mut app, &mut worker, live, followed);
+        let result = event_loop(&mut io, &mut app, &mut worker, background, start_live);
         assert_eq!(io.script.len(), 1, "the loop ended before its script");
         Ran { result, io, log }
     }

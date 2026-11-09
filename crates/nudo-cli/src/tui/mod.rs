@@ -61,6 +61,7 @@ use app::{App, LoadState, View};
 use effect::{Effect, Load};
 use event_loop::{Io, event_loop};
 use frame_map::FrameMap;
+use msg::Background;
 pub use worker::FindHome;
 use worker::Worker;
 
@@ -94,15 +95,19 @@ pub fn run(
     let _paste = BracketedPaste::enable();
     let keyboard = KeyboardEnhancement::enable();
     restore_only_on_main(original, std::thread::current().id());
-    let mut worker = Worker::spawn(client.clone());
+    let background = Background::channel();
+    let mut worker = Worker::spawn(client.clone(), background.sender());
     worker.start(find_home);
-    let followed = follow.map(follow::spawn);
-    let live = || {
+    if let Some(file) = follow {
+        follow::spawn(file, background.sender());
+    }
+    let start_live = |tx| {
         live::spawn(
             config.server().to_string(),
             config.token().map(String::from),
             client.session_id(),
-        )
+            tx,
+        );
     };
     let result = {
         // Mouse capture goes off as it is dropped, before the keyboard flags and the screen.
@@ -110,7 +115,7 @@ pub fn run(
             terminal: &mut terminal,
             mouse: MouseCapture::default(),
         };
-        event_loop(&mut tty, &mut app, &mut worker, live, followed)
+        event_loop(&mut tty, &mut app, &mut worker, background, start_live)
     };
     // Still on the alternate screen, where the flags were pushed: the stack of the main
     // screen is another one.
@@ -135,8 +140,8 @@ fn on_main(main: ThreadId) -> bool {
     std::thread::current().id() == main
 }
 
-/// A panic on a background thread (the worker, the live stream) is reported through its
-/// channel while the TUI keeps running, so only the main thread's panic restores the
+/// A panic on a background thread (the worker, the live stream) is reported through the
+/// background channel while the TUI keeps running, so only the main thread's panic restores the
 /// terminal and pops the keyboard flags; the other threads just print their message.
 fn restore_only_on_main(original: PanicHook, main: ThreadId) {
     // The hooks chained since `forward_panic_hook`: ratatui's restore, then the original.
