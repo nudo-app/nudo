@@ -1,0 +1,251 @@
+//! Clicks, drags and the wheel, against the panels as the last frame drew them
+//! ([`App::frame_map`]). [`mouse`] sends each kind of event to a function of its own: the
+//! wheel scrolls the sidebar or moves like the arrow keys, a press of the left button acts
+//! on the panel under it, and dragging over the open task selects its text, which letting
+//! go copies.
+
+use std::time::Instant;
+
+use ratatui::crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
+use ratatui::layout::Position;
+
+use crate::tui::app::{App, Focus, Row, RowId, View};
+use crate::tui::effect::Effect;
+use crate::tui::frame_map::{FrameMap, Nav, PanelMap};
+use crate::tui::select::{DetailText, Point, Selection};
+
+/// A click, a drag or the wheel. `now` is when it came, to tell a double click.
+pub(super) fn mouse(app: &mut App, event: MouseEvent, now: Instant) -> Option<Effect> {
+    let at = Position::new(event.column, event.row);
+    // A copy: the handlers change the app while they read it.
+    let map = app.frame_map().clone();
+    match event.kind {
+        MouseEventKind::ScrollDown => wheel(app, &map, at, true),
+        MouseEventKind::ScrollUp => wheel(app, &map, at, false),
+        MouseEventKind::Down(MouseButton::Left) => press(app, &map, at, now),
+        MouseEventKind::Drag(MouseButton::Left) => {
+            drag(app, map.detail_text.as_ref(), at);
+            None
+        }
+        MouseEventKind::Up(MouseButton::Left) => {
+            release(app, map.detail_text.as_ref());
+            None
+        }
+        _ => None,
+    }
+}
+
+/// The panel under the pointer.
+enum Under<'a> {
+    Sidebar(&'a PanelMap<View>),
+    List(&'a PanelMap<usize>),
+    Detail,
+}
+
+/// The panel at `at` in the last frame, if any.
+fn under(map: &FrameMap, at: Position) -> Option<Under<'_>> {
+    if let Some(sidebar) = map.sidebar.as_ref().filter(|s| s.area.contains(at)) {
+        Some(Under::Sidebar(sidebar))
+    } else if let Some(list) = map.list.as_ref().filter(|l| l.area.contains(at)) {
+        Some(Under::List(list))
+    } else {
+        map.detail
+            .is_some_and(|d| d.contains(at))
+            .then_some(Under::Detail)
+    }
+}
+
+/// The wheel scrolls the sidebar, leaving the view as it is. Over the list or the open
+/// task it is that panel's arrow key.
+fn wheel(app: &mut App, map: &FrameMap, at: Position, down: bool) -> Option<Effect> {
+    let panel = match under(map, at)? {
+        Under::Sidebar(_) => {
+            app.scroll_sidebar(down);
+            return None;
+        }
+        Under::List(_) => Focus::List,
+        Under::Detail => Focus::Detail,
+    };
+    let code = if down { KeyCode::Down } else { KeyCode::Up };
+    // The arrow keys of the panel under the pointer, which keeps the focus.
+    let focus = app.focus();
+    app.set_focus(panel);
+    let effect = super::dispatch_key(app, KeyEvent::from(code));
+    if app.focus() == panel {
+        app.set_focus(focus);
+    }
+    effect
+}
+
+/// A press of the left button ends the text selected in the detail and the footer
+/// message, and acts on the button or the panel under it.
+fn press(app: &mut App, map: &FrameMap, at: Position, now: Instant) -> Option<Effect> {
+    app.clear_text_selection();
+    // Only a click on a row of the list keeps it (`press_list`).
+    let last_click = app.take_click();
+    app.dismiss();
+    if let Some((_, nav)) = map.nav.filter(|(area, _)| area.contains(at)) {
+        press_nav(app, nav);
+        return None;
+    }
+    match under(map, at)? {
+        Under::Sidebar(sidebar) => press_sidebar(app, sidebar, at),
+        Under::List(list) => {
+            press_list(app, list, at, now, last_click, map.beside);
+            None
+        }
+        Under::Detail => {
+            press_detail(app, map.detail_text.as_ref(), at);
+            None
+        }
+    }
+}
+
+/// The button at the top shows the sidebar, as `b` does, or goes back to the list.
+fn press_nav(app: &mut App, nav: Nav) {
+    match nav {
+        Nav::Sidebar => app.toggle_sidebar(),
+        Nav::List => app.set_focus(Focus::List),
+    }
+}
+
+/// A click in the sidebar moves the focus there, and on a view switches to it.
+fn press_sidebar(app: &mut App, sidebar: &PanelMap<View>, at: Position) -> Option<Effect> {
+    app.set_focus(Focus::Sidebar);
+    let view = sidebar.line_at(at)?;
+    // Over the whole width, choosing a view goes back to its tasks; the current one too,
+    // so that a click always leads out.
+    if !app.chrome().sidebar_fits() {
+        app.set_focus(Focus::List);
+    }
+    if view == app.list().view() {
+        return None;
+    }
+    let changed = app.set_view(view);
+    app.view_changed(changed)
+}
+
+/// A click on a row of the list at `now`, `last` being the click before it, selects the
+/// row. A task also opens beside the list, when there is room for both.
+fn press_list(
+    app: &mut App,
+    list: &PanelMap<usize>,
+    at: Position,
+    now: Instant,
+    last: Option<(Instant, RowId)>,
+    beside: bool,
+) {
+    app.set_focus(Focus::List);
+    let Some(i) = list.line_at(at).filter(|i| *i < app.rows().len()) else {
+        return;
+    };
+    app.select_row(i);
+    let double = app.is_double_click(i, now, last);
+    match app.rows()[i] {
+        // A double click on a header folds or unfolds its section, as `space` does; a
+        // third click starts over.
+        Row::Section { key, .. } if double => {
+            app.toggle_section(key);
+            return;
+        }
+        Row::Task { .. } if beside => app.open_detail(),
+        // Without room for both, the detail takes the list's place, so one click only
+        // selects and a double click opens. A third click starts over.
+        Row::Task { .. } if double => {
+            app.focus_detail();
+            return;
+        }
+        _ => {}
+    }
+    app.remember_click(i, now);
+}
+
+/// A click on the open task moves the focus there, and on its text marks where a drag
+/// would start selecting.
+fn press_detail(app: &mut App, text: Option<&DetailText>, at: Position) {
+    if app.detail().task().is_none() {
+        return;
+    }
+    app.set_focus(Focus::Detail);
+    let Some(text) = text.filter(|text| text.inner.contains(at)) else {
+        return;
+    };
+    if let Some(point) = detail_point(app, text, at) {
+        app.select_text(Selection {
+            task: text.task,
+            width: text.inner.width,
+            anchor: point,
+            head: point,
+            dragged: false,
+            held: true,
+        });
+    }
+}
+
+/// Dragging with the button down after a press on the open task's text selects up to the
+/// pointer.
+fn drag(app: &mut App, text: Option<&DetailText>, at: Position) {
+    let Some(text) = text else {
+        return;
+    };
+    let selected = app.detail().selection();
+    let Some(selection) = selected.filter(|s| s.held && s.task == text.task) else {
+        return;
+    };
+    if let Some(head) = detail_point(app, text, at) {
+        app.select_text(Selection {
+            head,
+            dragged: true,
+            ..selection
+        });
+    }
+}
+
+/// Letting go of the button ends the selection. Text dragged over stays on screen and is
+/// copied, with a notice in the footer; a click alone selects nothing.
+fn release(app: &mut App, text: Option<&DetailText>) {
+    let selection = app.detail().selection().filter(|s| s.held);
+    app.clear_text_selection();
+    let Some(selection) = selection.filter(|s| s.dragged) else {
+        return;
+    };
+    let Some(text) = text.filter(|t| t.task == selection.task) else {
+        return;
+    };
+    let (start, end) = selection.range();
+    let copied = text.copy(start, end);
+    if copied.is_empty() {
+        return;
+    }
+    app.select_text(Selection {
+        held: false,
+        ..selection
+    });
+    app.copy_to_clipboard(copied);
+    app.set_status(fl!("tui-copied"), false);
+}
+
+/// The cell of the detail's text under the pointer. Past the top or the bottom of
+/// the detail it scrolls a row that way, and stands for the start or the end of the
+/// row that comes into view, so that dragging out of the detail keeps selecting.
+fn detail_point(app: &mut App, text: &DetailText, at: Position) -> Option<Point> {
+    let mut scroll = app.detail_scroll()?;
+    let inner = text.inner;
+    if inner.is_empty() {
+        return None;
+    }
+    let bottom = inner.bottom() - 1;
+    let (y, col) = if at.y < inner.y {
+        scroll = scroll.saturating_sub(1);
+        (inner.y, 0)
+    } else if at.y > bottom {
+        scroll = (scroll + 1).min(text.last);
+        (bottom, usize::MAX)
+    } else {
+        let x = at.x.clamp(inner.x, inner.right() - 1);
+        (at.y, usize::from(x - inner.x))
+    };
+    app.set_detail_scroll(scroll);
+    let row = (scroll + usize::from(y - inner.y)).min(text.rows.len().saturating_sub(1));
+    Some(Point { row, col })
+}

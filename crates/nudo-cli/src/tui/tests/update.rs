@@ -1,6 +1,7 @@
 //! `update`, one message at a time on a `Fixture`, without a terminal: a key acts on what is
 //! open over the panels or else on the panel with the focus, pasted text only goes into an
-//! input, clicks wait for what is open to close, and the detail follows the selection.
+//! input, clicks wait for what is open to close and act on the panel of the last frame
+//! under them, and the detail follows the selection.
 
 use ratatui::crossterm::event::KeyEvent;
 
@@ -12,10 +13,11 @@ fn key_msg(key: KeyEvent) -> Msg {
 }
 
 fn click_msg(at: (u16, u16)) -> Msg {
-    Msg::Mouse(
-        mouse(MouseEventKind::Down(MouseButton::Left), at),
-        Instant::now(),
-    )
+    mouse_msg(MouseEventKind::Down(MouseButton::Left), at, Instant::now())
+}
+
+fn mouse_msg(kind: MouseEventKind, at: (u16, u16), now: Instant) -> Msg {
+    Msg::Mouse(mouse(kind, at), now)
 }
 
 /// The text of the open input.
@@ -302,4 +304,127 @@ fn the_page_keys_move_through_the_results_and_keep_the_search_open() {
     f.update(key_msg(key(KeyCode::PageUp)));
     assert_eq!(f.app.list().selected(), 0);
     assert_eq!(input_text(&f), "");
+}
+
+#[test]
+fn the_wheel_over_the_open_task_goes_through_it_and_leaves_the_focus_in_the_list() {
+    let mut f = Fixture::standard().with_size(120, 30).build();
+    select(&mut f.app, f.today);
+    f.press(KeyCode::Right);
+    f.press(KeyCode::Left);
+    f.screen();
+    let detail = f
+        .app
+        .frame_map()
+        .detail
+        .expect("the open task, beside the list");
+    let at = (detail.x + 2, detail.y + 2);
+    let now = Instant::now();
+
+    assert_eq!(
+        f.update(mouse_msg(MouseEventKind::ScrollDown, at, now)),
+        None
+    );
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
+    assert_eq!(f.app.focus(), Focus::List);
+    f.update(mouse_msg(MouseEventKind::ScrollUp, at, now));
+    assert_eq!(f.app.detail_subtask(), None);
+    assert_eq!(f.app.focus(), Focus::List);
+    assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.today));
+
+    // Over no panel, it does nothing.
+    let selected = f.app.list().selected();
+    assert_eq!(
+        f.update(mouse_msg(MouseEventKind::ScrollDown, (40, 0), now)),
+        None
+    );
+    assert_eq!(f.app.list().selected(), selected);
+}
+
+#[test]
+fn a_click_elsewhere_between_two_on_a_header_is_not_a_double_click() {
+    let mut f = fixture();
+    let header = spot(&f.screen(), "▾ Upcoming");
+    let now = Instant::now();
+    let down = MouseEventKind::Down(MouseButton::Left);
+    let mut click = |at, ms| f.update(mouse_msg(down, at, now + Duration::from_millis(ms)));
+    click(header, 0);
+    // Outside the panels.
+    click((40, 0), 50);
+    click(header, 100);
+    assert!(f.app.list().collapsed().is_empty());
+
+    // The click on the header just before counts.
+    f.update(mouse_msg(down, header, now + Duration::from_millis(150)));
+    assert!(!f.app.list().collapsed().is_empty());
+}
+
+#[test]
+fn dragging_over_the_open_task_copies_its_text_and_asks_for_nothing() {
+    let mut f = Fixture::standard().with_size(120, 30).build();
+    let mut tasks = f.app.data().tasks().to_vec();
+    tasks.iter_mut().find(|t| t.id == f.today).unwrap().notes_md = "alpha bravo".into();
+    set_tasks(&mut f.app, tasks);
+    select(&mut f.app, f.today);
+    f.press(KeyCode::Right);
+    f.press(KeyCode::Left);
+    let screen = f.screen();
+    let (from, to) = (spot(&screen, "alpha"), spot(&screen, "bravo"));
+    let now = Instant::now();
+    for (kind, at) in [
+        (MouseEventKind::Down(MouseButton::Left), from),
+        (MouseEventKind::Drag(MouseButton::Left), to),
+        (MouseEventKind::Up(MouseButton::Left), to),
+    ] {
+        assert_eq!(f.update(mouse_msg(kind, at, now)), None, "{kind:?}");
+    }
+    assert_eq!(f.app.focus(), Focus::Detail);
+    assert_eq!(f.app.take_clipboard().as_deref(), Some("alpha b"));
+    assert_eq!(
+        f.app.chrome().status().map(|s| s.text.as_str()),
+        Some("Copied")
+    );
+}
+
+#[test]
+fn a_click_on_a_row_gone_since_the_last_frame_selects_nothing() {
+    let mut f = fixture();
+    f.screen();
+    let list = f.app.frame_map().list.clone().expect("the list");
+    let tasks = f.app.data().tasks().to_vec();
+    set_tasks(
+        &mut f.app,
+        tasks.into_iter().filter(|t| t.id != f.later).collect(),
+    );
+    // The first row past the end of the list as it is now.
+    let len = f.app.rows().len();
+    let line = list.lines.iter().position(|l| *l == Some(len)).unwrap();
+    let at = (list.inner.x + 2, list.inner.y + line as u16);
+    let selected = f.app.list().selected();
+
+    assert_eq!(f.update(click_msg(at)), None);
+    assert_eq!(f.app.list().selected(), selected);
+    assert_eq!(f.app.focus(), Focus::List);
+}
+
+#[test]
+fn a_click_where_the_open_task_was_does_nothing_once_it_closed() {
+    let mut f = Fixture::standard().with_size(120, 30).build();
+    select(&mut f.app, f.today);
+    f.press(KeyCode::Right);
+    f.screen();
+    let detail = f
+        .app
+        .frame_map()
+        .detail
+        .expect("the open task, beside the list");
+    let at = (detail.x + 2, detail.y + 2);
+    f.press(KeyCode::Esc);
+    assert!(!f.app.detail_open());
+    assert_eq!(f.app.focus(), Focus::List);
+
+    // The last frame still has it.
+    assert_eq!(f.update(click_msg(at)), None);
+    assert_eq!(f.app.focus(), Focus::List);
+    assert!(!f.app.detail_open());
 }

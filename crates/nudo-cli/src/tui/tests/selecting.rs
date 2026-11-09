@@ -151,6 +151,134 @@ fn dragging_past_the_bottom_scrolls_the_detail_and_keeps_selecting() {
     assert_eq!(f.app.take_clipboard(), Some(notes.join("\n")));
 }
 
+#[test]
+fn dragging_past_the_top_scrolls_the_detail_back_and_keeps_selecting() {
+    let mut f = fixture();
+    let notes: Vec<String> = (1..=30).map(|i| format!("line {i}")).collect();
+    open_with_notes(&mut f, &notes.join("\n"));
+    let s = render(&mut f.app, W, H);
+    let detail = f.app.frame_map().detail.unwrap();
+    let (x, _) = spot(&s, "line 1");
+    let (below, above) = ((x, detail.bottom() + 1), (x, 0));
+    press(
+        &mut f.app,
+        MouseEventKind::Down(MouseButton::Left),
+        spot(&s, "line 1"),
+    );
+    for at in [below, above] {
+        for _ in 0..40 {
+            press(&mut f.app, MouseEventKind::Drag(MouseButton::Left), at);
+            render(&mut f.app, W, H);
+        }
+    }
+    assert_eq!(f.app.detail_scroll(), Some(0));
+    press(&mut f.app, MouseEventKind::Up(MouseButton::Left), above);
+    // From the start of the detail to where the drag started.
+    let copied = f.app.take_clipboard().unwrap();
+    assert!(copied.starts_with("○ due today\n"), "{copied:?}");
+    assert!(copied.ends_with("\nl"), "{copied:?}");
+}
+
+#[test]
+fn only_dragging_past_the_first_or_the_last_row_of_the_detail_scrolls_it() {
+    let mut f = fixture();
+    let notes: Vec<String> = (1..=30).map(|i| format!("line {i}")).collect();
+    open_with_notes(&mut f, &notes.join("\n"));
+    let s = render(&mut f.app, W, H);
+    let inner = f.app.frame_map().detail_text.as_ref().unwrap().inner;
+    let x = spot(&s, "line 1").0;
+    let drag_to = |f: &mut Fixture, y| {
+        press(&mut f.app, MouseEventKind::Drag(MouseButton::Left), (x, y));
+        render(&mut f.app, W, H);
+        f.app.detail_scroll().unwrap()
+    };
+    press(
+        &mut f.app,
+        MouseEventKind::Down(MouseButton::Left),
+        spot(&s, "line 1"),
+    );
+    // The row just below the text, where the frame is.
+    for scroll in 1..=3 {
+        assert_eq!(drag_to(&mut f, inner.bottom()), scroll);
+    }
+    // The last and the first rows of the text.
+    assert_eq!(drag_to(&mut f, inner.bottom() - 1), 3);
+    assert_eq!(drag_to(&mut f, inner.y), 3);
+    // The row just above it.
+    assert_eq!(drag_to(&mut f, inner.y - 1), 2);
+}
+
+#[test]
+fn dragging_up_past_the_right_edge_starts_at_the_last_column_of_the_row() {
+    let mut f = fixture();
+    open_with_notes(&mut f, &"x".repeat(300));
+    let s = render(&mut f.app, W, H);
+    let inner = f.app.frame_map().detail_text.as_ref().unwrap().inner;
+    let (col, first) = spot(&s, "xxx");
+    let width = usize::from(inner.width);
+    let second = s.lines().nth(usize::from(first) + 1).unwrap();
+    assert_eq!(
+        second.matches('x').count(),
+        width,
+        "the rows fill the detail: {s}"
+    );
+    // From the first x of the third row, up and out of the detail on the right of the
+    // first one: its last x, all of the second row and the first x of the third.
+    drag(&mut f.app, (col, first + 2), &[(inner.right() + 3, first)]);
+    assert_eq!(f.app.take_clipboard(), Some("x".repeat(width + 2)));
+}
+
+#[test]
+fn a_drag_once_the_button_came_up_changes_nothing() {
+    let mut f = fixture();
+    open_with_notes(&mut f, PARAGRAPH);
+    let s = render(&mut f.app, W, H);
+    drag(&mut f.app, spot(&s, "bravo"), &[end_of(&s, "charlie")]);
+    assert_eq!(f.app.take_clipboard().as_deref(), Some("bravo charlie"));
+    let selected = f.app.detail_selection(f.today).copied();
+    assert!(selected.is_some());
+
+    // With no press before it.
+    press(
+        &mut f.app,
+        MouseEventKind::Drag(MouseButton::Left),
+        spot(&s, "delta"),
+    );
+    assert_eq!(f.app.detail_selection(f.today).copied(), selected);
+    press(
+        &mut f.app,
+        MouseEventKind::Up(MouseButton::Left),
+        spot(&s, "delta"),
+    );
+    assert_eq!(f.app.take_clipboard(), None);
+}
+
+#[test]
+fn a_press_on_the_frame_of_the_detail_moves_the_focus_there_and_selects_nothing() {
+    let mut f = fixture();
+    open_with_notes(&mut f, PARAGRAPH);
+    f.app.handle_key(key(KeyCode::Left));
+    assert_eq!(f.app.focus(), Focus::List);
+    let s = render(&mut f.app, W, H);
+    let detail = f.app.frame_map().detail.unwrap();
+    drag(&mut f.app, (detail.x, detail.y), &[spot(&s, "charlie")]);
+    assert_eq!(f.app.focus(), Focus::Detail);
+    assert_eq!(f.app.take_clipboard(), None);
+    assert!(!reversed(&mut f.app, spot(&s, "bravo")));
+}
+
+#[test]
+fn dragging_over_the_blank_after_a_line_copies_nothing() {
+    let mut f = fixture();
+    open_with_notes(&mut f, "alpha");
+    let s = render(&mut f.app, W, H);
+    let (end, row) = end_of(&s, "alpha");
+    drag(&mut f.app, (end + 3, row), &[(end + 6, row)]);
+    assert_eq!(f.app.take_clipboard(), None);
+    assert!(f.app.chrome().status().is_none());
+    assert_eq!(f.app.detail_selection(f.today), None);
+}
+
 /// Whether the cell at `at` is drawn reversed.
 fn reversed(app: &mut App, (x, y): (u16, u16)) -> bool {
     let mut terminal = Terminal::new(TestBackend::new(W, H)).unwrap();

@@ -4,10 +4,11 @@
 //! list ([`list`]), the sidebar ([`sidebar`]) or the open task ([`detail`]), which turn it
 //! into an [`Action`] of the `keymap` table.
 //!
+//! A click, a drag or the wheel goes to [`mouse`], against the panels of the last frame.
+//!
 //! The handlers are free functions over `&mut App`. They see none of its fields, only the
-//! operations it offers, so the state keeps its invariants whatever a handler does. The
-//! state depends on nothing here, but for the wheel: `App::dispatch_mouse` sends its arrow
-//! keys through [`dispatch_key`] until the mouse moves here too.
+//! operations it offers, so the state keeps its invariants whatever a handler does, and
+//! the state depends on nothing here.
 
 use std::time::Instant;
 
@@ -22,6 +23,7 @@ use super::msg::Msg;
 mod detail;
 mod list;
 mod modal;
+mod mouse;
 mod sidebar;
 
 /// Hands a message to the app, as the input queue does once it can go through.
@@ -51,14 +53,15 @@ fn on_mouse(app: &mut App, event: MouseEvent, now: Instant) -> Option<Effect> {
     if *app.modal() != Modal::None {
         return None;
     }
-    let effect = app.dispatch_mouse(event, now);
+    let effect = mouse::mouse(app, event, now);
     app.sync_detail();
     effect
 }
 
 /// `ctrl+c` ends the session whatever is open; otherwise what is open over the panels takes
-/// the key, and with nothing open the panel with the focus.
-pub(super) fn dispatch_key(app: &mut App, key: KeyEvent) -> Option<Effect> {
+/// the key, and with nothing open the panel with the focus. The wheel sends its arrow keys
+/// here too ([`mouse`]).
+fn dispatch_key(app: &mut App, key: KeyEvent) -> Option<Effect> {
     if is_interrupt(key) {
         app.quit();
         return None;

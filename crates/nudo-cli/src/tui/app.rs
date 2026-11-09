@@ -1,7 +1,6 @@
 //! TUI state, and the operations that change it. No terminal or network here: the handlers
 //! of `super::update` turn each message into calls to these operations and the [`Effect`]s
-//! the worker carries out against the server. The mouse is still handled here
-//! ([`App::dispatch_mouse`]) until it moves there too.
+//! the worker carries out against the server.
 //!
 //! [`App`] is a composition of slices, one per child module, each owning its fields and
 //! the invariants between them: [`Data`] (what the server sent), [`ListView`] (what the
@@ -28,10 +27,7 @@ use nudo_core::model::{
     TaskCount,
 };
 use nudo_core::project::ProjectIdentity;
-use ratatui::crossterm::event::{
-    KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
-};
-use ratatui::layout::Position;
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use uuid::Uuid;
 
 use super::components::confirm::{self, Confirm};
@@ -39,10 +35,10 @@ use super::components::help::Help;
 use super::components::picker::Picker;
 use super::components::text_input::{Count, TextInput};
 use super::effect::{Effect, Search};
-use super::frame_map::{FrameMap, Nav, Scroll};
+use super::frame_map::{FrameMap, Scroll};
 use super::keymap::{self, Action};
 use super::live::{ChangeKind, TaskChange};
-use super::select::{DetailText, Point, Selection};
+use super::select::Selection;
 use super::theme::Theme;
 use super::undo::Undo;
 
@@ -63,8 +59,8 @@ pub use chrome::{Chrome, Live, Status};
 pub use data::Data;
 use data::RowsStale;
 pub use detail::Detail;
-pub use list::{ListView, Row, SectionKey};
-use list::{RowId, RowsChanged};
+use list::RowsChanged;
+pub use list::{ListView, Row, RowId, SectionKey};
 #[cfg(test)]
 pub use reorders::REORDER_DEBOUNCE;
 use reorders::Reorders;
@@ -734,6 +730,27 @@ impl App {
         self.list.select_row(i);
     }
 
+    /// The last click on a row of the list, which any click takes: only another one on a
+    /// row puts one back ([`Self::remember_click`]).
+    pub(super) fn take_click(&mut self) -> Option<(Instant, RowId)> {
+        self.list.take_click()
+    }
+
+    /// Whether a click at `now` on row `i` of the list makes a double click with `last`.
+    pub(super) fn is_double_click(
+        &self,
+        i: usize,
+        now: Instant,
+        last: Option<(Instant, RowId)>,
+    ) -> bool {
+        self.list.is_double(i, now, last)
+    }
+
+    /// Remembers a click at `now` on row `i` of the list, to tell a double click.
+    pub(super) fn remember_click(&mut self, i: usize, now: Instant) {
+        self.list.clicked(i, now);
+    }
+
     /// A loaded task, or else one a search found.
     pub fn task(&self, id: Uuid) -> Option<&Task> {
         self.data.task(id)
@@ -759,6 +776,16 @@ impl App {
         self.detail.set_selection(None);
     }
 
+    /// Selects text in the detail with the mouse, in place of what was selected.
+    pub(super) fn select_text(&mut self, selection: Selection) {
+        self.detail.set_selection(Some(selection));
+    }
+
+    /// Leaves `text` for the event loop to put on the clipboard.
+    pub(super) fn copy_to_clipboard(&mut self, text: String) {
+        self.detail.copy(text);
+    }
+
     /// First visible line of the open task.
     pub fn detail_scroll(&self) -> Option<usize> {
         self.detail.scroll()
@@ -772,6 +799,17 @@ impl App {
     /// How far the list and the sidebar are scrolled, as the last frame left them.
     pub fn scroll(&self) -> Scroll {
         self.scroll
+    }
+
+    /// Scrolls the sidebar a line down or up, leaving the view as it is; the next frame
+    /// caps it at the last screenful.
+    pub(super) fn scroll_sidebar(&mut self, down: bool) {
+        let offset = self.scroll.sidebar;
+        self.scroll.sidebar = if down {
+            offset + 1
+        } else {
+            offset.saturating_sub(1)
+        };
     }
 
     /// Takes in the frame just drawn (see [`super::frame_map`]): the offsets it settled,
@@ -793,8 +831,7 @@ impl App {
         self.frame_map = map;
     }
 
-    /// Where the last frame drew each panel.
-    #[cfg(test)]
+    /// Where the last frame drew each panel, for the mouse.
     pub fn frame_map(&self) -> &FrameMap {
         &self.frame_map
     }
@@ -1205,190 +1242,6 @@ impl App {
     /// Asks `question` (see [`super::delete_question`]); a yes sends its effect.
     pub fn ask(&mut self, question: Confirm<Effect>) {
         self.modal = Modal::Confirm(question);
-    }
-
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one body for every click, drag and wheel on every panel; per-panel update handlers in #415"
-    )]
-    pub(super) fn dispatch_mouse(&mut self, event: MouseEvent, now: Instant) -> Option<Effect> {
-        let at = Position::new(event.column, event.row);
-        let map = self.frame_map.clone();
-        let in_sidebar = map.sidebar.as_ref().is_some_and(|s| s.area.contains(at));
-        let in_list = map.list.as_ref().is_some_and(|l| l.area.contains(at));
-        let in_detail = map.detail.is_some_and(|d| d.contains(at));
-        match event.kind {
-            MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
-                let down = event.kind == MouseEventKind::ScrollDown;
-                if in_sidebar {
-                    // It scrolls, leaving the view as it is.
-                    let offset = self.scroll.sidebar;
-                    self.scroll.sidebar = if down {
-                        offset + 1
-                    } else {
-                        offset.saturating_sub(1)
-                    };
-                    return None;
-                }
-                // The arrow keys of the panel under the pointer, which keeps the focus.
-                let panel = if in_list {
-                    Focus::List
-                } else if in_detail {
-                    Focus::Detail
-                } else {
-                    return None;
-                };
-                let code = if down { KeyCode::Down } else { KeyCode::Up };
-                let focus = std::mem::replace(&mut self.focus, panel);
-                // Until the mouse moves to `update/` too (#415).
-                let effect = super::update::dispatch_key(self, KeyEvent::from(code));
-                if self.focus == panel {
-                    self.focus = focus;
-                }
-                effect
-            }
-            MouseEventKind::Down(MouseButton::Left) => {
-                self.detail.set_selection(None);
-                // Only a click on a row of the list keeps it, below.
-                let last_click = self.list.take_click();
-                self.chrome.clear_status();
-                self.search.select_once_found(None);
-                if let Some((_, nav)) = map.nav.filter(|(area, _)| area.contains(at)) {
-                    match nav {
-                        Nav::Sidebar => self.toggle_sidebar(),
-                        Nav::List => self.focus = Focus::List,
-                    }
-                    return None;
-                }
-                if let Some(sidebar) = map.sidebar.filter(|_| in_sidebar) {
-                    self.focus = Focus::Sidebar;
-                    let view = sidebar.line_at(at)?;
-                    // Over the whole width, choosing a view goes back to its tasks; the
-                    // current one too, so that a click always leads out.
-                    if !self.chrome.sidebar_fits() {
-                        self.focus = Focus::List;
-                    }
-                    if view == self.list.view() {
-                        return None;
-                    }
-                    let changed = self.set_view(view);
-                    return self.view_changed(changed);
-                }
-                if let Some(list) = map.list.filter(|_| in_list) {
-                    self.focus = Focus::List;
-                    let i = list.line_at(at).filter(|i| *i < self.list.rows().len())?;
-                    self.list.select_row(i);
-                    let double = self.list.is_double(i, now, last_click);
-                    match self.list.rows()[i] {
-                        // A double click on a header folds or unfolds its section, as
-                        // `space` does; a third click starts over.
-                        Row::Section { key, .. } => {
-                            if double {
-                                self.toggle_section(key);
-                                return None;
-                            }
-                        }
-                        Row::Task { .. } => {
-                            if map.beside {
-                                self.open_detail();
-                            } else if double {
-                                // Without room for both, the detail takes the list's
-                                // place, so one click only selects and a double click
-                                // opens. A third click starts over.
-                                self.focus_detail();
-                                return None;
-                            }
-                        }
-                    }
-                    self.list.clicked(i, now);
-                    return None;
-                }
-                if in_detail && self.detail.task().is_some() {
-                    self.focus = Focus::Detail;
-                    // Where a drag would start selecting text.
-                    if let Some((text, point)) = map
-                        .detail_text
-                        .as_ref()
-                        .filter(|text| text.inner.contains(at))
-                        .and_then(|text| Some((text, self.detail_point(text, at)?)))
-                    {
-                        self.detail.set_selection(Some(Selection {
-                            task: text.task,
-                            width: text.inner.width,
-                            anchor: point,
-                            head: point,
-                            dragged: false,
-                            held: true,
-                        }));
-                    }
-                }
-                None
-            }
-            MouseEventKind::Drag(MouseButton::Left) => {
-                let text = map.detail_text.as_ref()?;
-                let selection = self
-                    .detail
-                    .selection()
-                    .filter(|s| s.held && s.task == text.task)?;
-                let head = self.detail_point(text, at)?;
-                self.detail.set_selection(Some(Selection {
-                    head,
-                    dragged: true,
-                    ..selection
-                }));
-                None
-            }
-            MouseEventKind::Up(MouseButton::Left) => {
-                let selection = self.detail.selection().filter(|s| s.held);
-                self.detail.set_selection(None);
-                let selection = selection?;
-                let text = map
-                    .detail_text
-                    .as_ref()
-                    .filter(|t| t.task == selection.task)?;
-                if !selection.dragged {
-                    return None;
-                }
-                let (start, end) = selection.range();
-                let copied = text.copy(start, end);
-                if copied.is_empty() {
-                    return None;
-                }
-                self.detail.set_selection(Some(Selection {
-                    held: false,
-                    ..selection
-                }));
-                self.detail.copy(copied);
-                self.set_status(fl!("tui-copied"), false);
-                None
-            }
-            _ => None,
-        }
-    }
-
-    /// The cell of the detail's text under the pointer. Past the top or the bottom of
-    /// the detail it scrolls a row that way, and stands for the start or the end of the
-    /// row that comes into view, so that dragging out of the detail keeps selecting.
-    fn detail_point(&mut self, text: &DetailText, at: Position) -> Option<Point> {
-        let mut scroll = self.detail_scroll()?;
-        let inner = text.inner;
-        if inner.is_empty() {
-            return None;
-        }
-        let bottom = inner.bottom() - 1;
-        let (y, col) = if at.y < inner.y {
-            scroll = scroll.saturating_sub(1);
-            (inner.y, 0)
-        } else if at.y > bottom {
-            scroll = (scroll + 1).min(text.last);
-            (bottom, usize::MAX)
-        } else {
-            let x = at.x.clamp(inner.x, inner.right() - 1);
-            (at.y, usize::from(x - inner.x))
-        };
-        self.set_detail_scroll(scroll);
-        let row = (scroll + usize::from(y - inner.y)).min(text.rows.len().saturating_sub(1));
-        Some(Point { row, col })
     }
 
     /// The text dragged over in the detail, while it shows `task`. It means nothing at

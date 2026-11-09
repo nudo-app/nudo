@@ -43,6 +43,7 @@ const STATE_MODULES: &[&str] = &[
     "update/detail.rs",
     "update/list.rs",
     "update/modal.rs",
+    "update/mouse.rs",
     "update/sidebar.rs",
 ];
 

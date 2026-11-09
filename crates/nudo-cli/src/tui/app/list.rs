@@ -80,7 +80,7 @@ impl Row {
 
 /// What identifies a row across rebuilds of the list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum RowId {
+pub enum RowId {
     Task(Uuid),
     Section(SectionKey),
 }

@@ -64,7 +64,7 @@ impl Detail {
     }
 
     /// The text selected with the mouse, while the button is down or since it came up.
-    pub(super) fn selection(&self) -> Option<Selection> {
+    pub fn selection(&self) -> Option<Selection> {
         self.selection
     }
 
