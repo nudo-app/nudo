@@ -431,7 +431,7 @@ fn selection_drawn(app: &mut App) -> bool {
     let buffer = terminal.backend().buffer();
     // Right of the sidebar, which marks its current view the same way.
     let area = buffer.area;
-    (ui::SIDEBAR_WIDTH..area.width).any(|x| (0..area.height).any(|y| buffer[(x, y)].bg == bg))
+    (view::SIDEBAR_WIDTH..area.width).any(|x| (0..area.height).any(|y| buffer[(x, y)].bg == bg))
 }
 
 /// `due today` open in the detail and deleted, with its subtask.

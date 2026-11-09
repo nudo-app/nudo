@@ -1,0 +1,310 @@
+//! The rows of the list as drawn: a section header, or a task with its check, title, notes
+//! marker and pills. How tall each one is comes from `row_layout`, which this follows.
+
+use nudo_core::model::Task;
+use ratatui::style::{Color, Style};
+use ratatui::text::{Line, Span, Text};
+use unicode_width::UnicodeWidthStr;
+
+use super::row_layout::{ListRows, left_width, notes_marker, pill_lines, pill_room, title_space};
+use crate::tui::app::{Row, SectionKey};
+use crate::tui::components::with_selection_bar;
+use crate::tui::icons;
+use crate::tui::markdown;
+use crate::tui::pill;
+use crate::tui::text::wrap_spans;
+use crate::tui::theme::{ACCENT, DIM};
+
+/// A list row, with the selection bar when it is the selected one.
+pub(in crate::tui) fn row_text(
+    rows: &mut ListRows,
+    row: &Row,
+    section: Option<SectionKey>,
+    selected: bool,
+) -> Text<'static> {
+    let text = unmarked_row_text(rows, row, section, selected);
+    if selected {
+        with_selection_bar(text)
+    } else {
+        text
+    }
+}
+
+/// A list row without the selection bar: a section header, or a task (see [`task_text`]).
+fn unmarked_row_text(
+    rows: &mut ListRows,
+    row: &Row,
+    section: Option<SectionKey>,
+    selected: bool,
+) -> Text<'static> {
+    let (key, title, count, more, collapsed) = match row {
+        Row::Section {
+            key,
+            title,
+            count,
+            more,
+            collapsed,
+        } => (*key, title, *count, *more, *collapsed),
+        Row::Task { id, depth } => {
+            return match rows.task(*id) {
+                Some(task) => task_text(rows, task, *depth, section, selected),
+                None => Text::raw(""),
+            };
+        }
+    };
+    let icons = rows.context.icons;
+    let faded = Color::DarkGray;
+    let dim = Style::new().fg(faded);
+    let arrow = if collapsed { "▸" } else { "▾" };
+    let color = match key {
+        SectionKey::Overdue => Color::Red,
+        SectionKey::Today => Color::Yellow,
+        SectionKey::Completed | SectionKey::CompletedResults | SectionKey::Yesterday => faded,
+        _ => ACCENT,
+    };
+    let icon = match key {
+        SectionKey::Overdue if icons => format!("{} ", icons::OVERDUE),
+        SectionKey::Today if icons => format!("{} ", icons::TODAY),
+        SectionKey::Upcoming if icons => format!("{} ", icons::UPCOMING),
+        _ => String::new(),
+    };
+    let mut spans = vec![
+        Span::styled(
+            format!(" {arrow} {icon}{title}"),
+            Style::new().bold().fg(color),
+        ),
+        Span::styled(format!("  {count}"), dim),
+    ];
+    if more > 0 {
+        spans.push(Span::styled(
+            format!(" · {}", fl!("tui-section-more", count = more)),
+            dim,
+        ));
+    }
+    Line::from(spans).into()
+}
+
+/// The row of a task at `depth`, in `section`. Its due date is left out when the section
+/// header already says it; see [`ListRows::pills`] for the pills, and [`task_row_layout`]
+/// for where everything goes.
+fn task_text(
+    rows: &mut ListRows,
+    task: &Task,
+    depth: u8,
+    section: Option<SectionKey>,
+    selected: bool,
+) -> Text<'static> {
+    let context = rows.context;
+    let (check, title_style) = check_and_title(task);
+    let notes = notes_marker(task, context.icons);
+    let pills = rows.pills(task, depth, section);
+    let pill_widths: Vec<usize> = pills.iter().map(|(l, _, _)| pill::width(l)).collect();
+
+    let title = markdown::inline(&task.title, &context.theme);
+    let mut layout = task_row_layout(
+        title,
+        left_width(depth),
+        &pill_widths,
+        notes.width(),
+        rows.width,
+    );
+    let plain = selected || task.is_completed();
+    layout.title = layout
+        .title
+        .into_iter()
+        .map(|row| title_spans(row, title_style, plain))
+        .collect();
+    let parts = TaskRowParts {
+        indent: "   ".repeat(1 + depth as usize),
+        check,
+        notes,
+        // Easy to spot on open tasks; faded with the rest of a completed one.
+        notes_style: if task.is_completed() {
+            Style::new().fg(Color::DarkGray)
+        } else {
+            Style::new().fg(ACCENT)
+        },
+        pills: pills
+            .iter()
+            .map(|(label, bg, fg)| pill::pill(label, *bg, *fg, context.icons))
+            .collect(),
+    };
+    task_row_text(layout, parts)
+}
+
+/// Where the parts of a task row go, in columns.
+#[derive(Debug, PartialEq, Eq)]
+pub(in crate::tui) struct TaskRowLayout {
+    /// Title lines; the first sits after the check, the rest under the first.
+    pub title: Vec<Vec<Span<'static>>>,
+    /// Whether the notes marker follows the first title line (else the last).
+    pub notes_on_first: bool,
+    /// The pill lines below the title: the indices of the pills on each, in order.
+    /// Empty when the task has no pills.
+    pub pills: Vec<Vec<usize>>,
+}
+
+/// Lays out a task row `width` columns wide: `left_width` for the indent and check and
+/// `notes_width` for the notes marker, with one free column at the end. The title starts
+/// right after the check on every line. Below it go the pills, `pill_widths` columns
+/// each, left to right and a space apart; a pill that does not fit in the rest of a line
+/// starts the next one, so none is cut here.
+pub(in crate::tui) fn task_row_layout(
+    title: Vec<Span<'static>>,
+    left_width: usize,
+    pill_widths: &[usize],
+    notes_width: usize,
+    width: usize,
+) -> TaskRowLayout {
+    let title = wrap_spans(title, title_space(width, left_width, notes_width));
+    let notes_on_first = title.len() <= 1;
+    TaskRowLayout {
+        title,
+        notes_on_first,
+        pills: pill_lines(pill_widths, pill_room(width, left_width)),
+    }
+}
+
+/// What goes in a task row besides its title, already styled.
+struct TaskRowParts {
+    /// The indent of its depth, before the check.
+    indent: String,
+    check: Span<'static>,
+    /// The marker of a task with notes, and its style.
+    notes: &'static str,
+    notes_style: Style,
+    /// Each pill's spans, in the order of the layout's indices.
+    pills: Vec<Vec<Span<'static>>>,
+}
+
+/// Builds a task row from its layout: the first title line after the indent and check,
+/// continuation lines under it, and the pill lines below them, a space between pills.
+fn task_row_text(layout: TaskRowLayout, parts: TaskRowParts) -> Text<'static> {
+    let TaskRowParts {
+        indent,
+        check,
+        notes,
+        notes_style,
+        pills,
+    } = parts;
+    let left_width = indent.width() + 2;
+    let mut title = layout.title.into_iter();
+    let first = title.next().unwrap_or_default();
+    let rest: Vec<Vec<Span<'static>>> = title.collect();
+    let first_notes = if layout.notes_on_first { notes } else { "" };
+
+    let mut spans = vec![Span::raw(indent), check];
+    spans.extend(first);
+    spans.push(Span::styled(first_notes, notes_style));
+    let mut lines = vec![Line::from(spans)];
+    let last = rest.len();
+    for (i, text) in rest.into_iter().enumerate() {
+        let mut spans = vec![Span::raw(" ".repeat(left_width))];
+        spans.extend(text);
+        if i + 1 == last {
+            spans.push(Span::styled(notes, notes_style));
+        }
+        lines.push(Line::from(spans));
+    }
+    for line in layout.pills {
+        let mut spans = vec![Span::raw(" ".repeat(left_width))];
+        for (n, i) in line.into_iter().enumerate() {
+            if n > 0 {
+                spans.push(Span::raw(" "));
+            }
+            spans.extend(pills.get(i).cloned().unwrap_or_default());
+        }
+        lines.push(Line::from(spans));
+    }
+    Text::from(lines)
+}
+
+/// Puts the row's style under the Markdown styles of a title. With `plain`, the title
+/// keeps its own colors (a selected or completed row) and only bold, italic and the like
+/// show.
+pub(super) fn title_spans(row: Vec<Span<'static>>, base: Style, plain: bool) -> Vec<Span<'static>> {
+    row.into_iter()
+        .map(|span| {
+            let style = if plain {
+                Style {
+                    fg: None,
+                    bg: None,
+                    ..span.style
+                }
+            } else {
+                span.style
+            };
+            Span::styled(span.content, base.patch(style))
+        })
+        .collect()
+}
+
+/// The check of a task and the style of its title, in the list or among the subtasks
+/// of the open task. A selected row only adds the selection's background and weight.
+pub(super) fn check_and_title(task: &Task) -> (Span<'static>, Style) {
+    if task.is_completed() {
+        (Span::styled("✓ ", Style::new().fg(Color::Green)), DIM)
+    } else {
+        (Span::styled("○ ", Style::new()), Style::new())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use uuid::Uuid;
+
+    use super::super::row_layout::RowContext;
+    use super::super::row_layout::testing::{Tasks, task};
+    use super::*;
+
+    fn lines(text: &Text) -> Vec<String> {
+        text.lines.iter().map(ToString::to_string).collect()
+    }
+
+    #[test]
+    fn a_folded_section_header_shows_its_arrow_its_icon_and_its_count() {
+        let tasks = Tasks::default();
+        let header = Row::Section {
+            key: SectionKey::Overdue,
+            title: "Overdue".into(),
+            count: 3,
+            more: 0,
+            collapsed: true,
+        };
+        let section = Some(SectionKey::Overdue);
+        let mut rows = ListRows::new(tasks.context(false), 30);
+        let text = row_text(&mut rows, &header, section, false);
+        assert_eq!(lines(&text), [" ▸ Overdue  3"]);
+        assert_eq!(text.lines[0].spans[0].style.fg, Some(Color::Red));
+        let context = RowContext {
+            icons: true,
+            ..tasks.context(false)
+        };
+        let mut rows = ListRows::new(context, 30);
+        let text = row_text(&mut rows, &header, section, false);
+        assert_eq!(lines(&text), [format!(" ▸ {} Overdue  3", icons::OVERDUE)]);
+    }
+
+    #[test]
+    fn a_task_shows_its_project_only_in_a_view_that_mixes_projects() {
+        let tasks = Tasks {
+            tasks: vec![task(1, "milk", None)],
+            ..Tasks::default()
+        };
+        let row = Row::Task {
+            id: Uuid::from_u128(1),
+            depth: 0,
+        };
+        let mut here = ListRows::new(tasks.context(false), 30);
+        assert_eq!(
+            lines(&row_text(&mut here, &row, None, false)),
+            ["   ○ milk"]
+        );
+        assert_eq!(here.height(&row, None), 1);
+        let mut mixed = ListRows::new(tasks.context(true), 30);
+        // Selected, every line of the row gets the bar.
+        let text = row_text(&mut mixed, &row, None, true);
+        assert_eq!(lines(&text), ["▌  ○ milk", "▌     nudo "]);
+        assert_eq!(mixed.height(&row, None), 2);
+    }
+}

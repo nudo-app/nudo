@@ -196,7 +196,7 @@ pub(super) fn sidebar_fits() {
     let sidebar: Vec<String> = screen
         .lines()
         .skip(1)
-        .map(|l| first_cells(l, ui::SIDEBAR_WIDTH as usize))
+        .map(|l| first_cells(l, view::SIDEBAR_WIDTH as usize))
         .collect();
     let sidebar = sidebar.join("\n");
     for name in [
@@ -209,7 +209,7 @@ pub(super) fn sidebar_fits() {
         assert!(sidebar.contains(&name), "{name} in:\n{sidebar}");
     }
     for row in sidebar.lines() {
-        assert!(row.width() <= ui::SIDEBAR_WIDTH as usize, "{row}");
+        assert!(row.width() <= view::SIDEBAR_WIDTH as usize, "{row}");
     }
     each_size(&mut f.app, |_, _, _| {});
 }
@@ -250,7 +250,7 @@ pub(super) fn footer_keeps_help() {
         }
         // Some hint besides help fits, on the help's row or the one above it.
         let footer = last_rows(&render(&mut f.app, 60, 16), 2).join("\n");
-        let (key, what) = ui::footer_hints(&f.app.hint_context()).remove(0);
+        let (key, what) = view::hints::footer_hints(&f.app.hint_context()).remove(0);
         assert!(
             footer.contains(&format!("{key} {what}")),
             "{focus}: {footer}"
@@ -274,7 +274,7 @@ pub(super) fn detail_labels_fit() {
         fl!("tui-field-done"),
         fl!("cli-detail-done"),
     ] {
-        assert!(label.width() < ui::LABEL_WIDTH, "{label}");
+        assert!(label.width() < view::detail::LABEL_WIDTH, "{label}");
     }
     let mut f = fixture();
     select(&mut f.app, f.today);

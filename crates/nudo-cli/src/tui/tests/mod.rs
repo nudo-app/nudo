@@ -18,7 +18,7 @@ use super::components::confirm::Confirm;
 use super::delete_question;
 use super::effect::{Effect, Search};
 use super::live::Offline;
-use super::{server_label, text, ui};
+use super::{server_label, text, view};
 use fixture::*;
 
 const TODAY: &str = "2026-10-19";
@@ -119,7 +119,7 @@ fn asking_task(id: Uuid, title: &str, open: u64, completed: u64) -> Confirm<Effe
 /// the only way the tests draw, so that every frame is followed by `App::drawn`.
 fn draw(terminal: &mut Terminal<TestBackend>, app: &mut App) {
     let mut map = None;
-    terminal.draw(|f| map = Some(ui::draw(f, app))).unwrap();
+    terminal.draw(|f| map = Some(view::draw(f, app))).unwrap();
     app.drawn(map.expect("a frame"));
 }
 
@@ -194,7 +194,11 @@ fn spot(screen: &str, text: &str) -> (u16, u16) {
 fn render_text(app: &mut App, width: u16, height: u16) -> String {
     render(app, width, height)
         .lines()
-        .map(|line| line.replace(ui::SCROLL_THUMB, " ").trim_end().to_string())
+        .map(|line| {
+            line.replace(view::panel::SCROLL_THUMB, " ")
+                .trim_end()
+                .to_string()
+        })
         .collect::<Vec<_>>()
         .join("\n")
 }

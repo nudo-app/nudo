@@ -14,7 +14,7 @@ use crate::tui::effect::Effect;
 use crate::tui::effect::Loaded;
 use crate::tui::keymap;
 use crate::tui::theme::Theme;
-use crate::tui::ui;
+use crate::tui::view;
 
 /// The terminal's size when a test does not say: room for the sidebar.
 const SIZE: (u16, u16) = (100, 30);
@@ -164,7 +164,7 @@ impl Fixture {
     /// column fits, and [`Self::screen`] draws at the new size.
     pub(super) fn resize(&mut self, width: u16, height: u16) {
         self.size = (width, height);
-        self.app.set_sidebar_fits(width >= ui::SIDEBAR_MIN_WIDTH);
+        self.app.set_sidebar_fits(width >= view::SIDEBAR_MIN_WIDTH);
     }
 
     /// The terminal's size, as (width, height).

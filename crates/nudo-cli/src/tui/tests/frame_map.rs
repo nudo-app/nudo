@@ -1,4 +1,4 @@
-//! The contract between drawing and the state: `ui::draw` only reads the app and returns
+//! The contract between drawing and the state: `view::draw` only reads the app and returns
 //! a `FrameMap`, and nothing the frame decided (offsets, where the panels are) reaches the
 //! app until `App::drawn` takes it in.
 
@@ -8,7 +8,7 @@ use super::*;
 fn draw_only(app: &App, width: u16, height: u16) -> crate::tui::frame_map::FrameMap {
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
     let mut map = None;
-    terminal.draw(|f| map = Some(ui::draw(f, app))).unwrap();
+    terminal.draw(|f| map = Some(view::draw(f, app))).unwrap();
     map.expect("a frame")
 }
 

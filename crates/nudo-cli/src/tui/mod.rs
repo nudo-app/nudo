@@ -15,14 +15,13 @@ mod keymap;
 mod live;
 mod markdown;
 mod pill;
-mod row_layout;
 mod select;
 mod state;
 mod task_index;
 mod text;
 mod theme;
-mod ui;
 mod undo;
+mod view;
 mod worker;
 mod write;
 
@@ -254,7 +253,7 @@ impl Io for Tty<'_> {
     fn draw(&mut self, app: &App) -> Result<FrameMap> {
         let mut map = None;
         self.terminal
-            .draw(|frame| map = Some(ui::draw(frame, app)))
+            .draw(|frame| map = Some(view::draw(frame, app)))
             .map_err(|e| Error::Terminal(e.to_string()))?;
         Ok(map.expect("ratatui calls the closure on every draw"))
     }

@@ -393,7 +393,7 @@ fn the_footer_follows_the_focus() {
 }
 
 fn hints(app: &App) -> Vec<String> {
-    ui::footer_hints(&app.hint_context())
+    view::hints::footer_hints(&app.hint_context())
         .into_iter()
         .map(|(key, what)| format!("{key} {what}"))
         .collect()
@@ -644,7 +644,7 @@ fn only_the_focused_panel_shows_its_frame() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     press(&mut f, KeyCode::Right);
-    let list = ui::SIDEBAR_WIDTH;
+    let list = view::SIDEBAR_WIDTH;
     // The list takes 55% of the 92 columns after the sidebar.
     let detail = list + 51;
     let corners = |app: &mut App| {
@@ -726,7 +726,7 @@ fn only_the_selected_row_has_the_selection_bar() {
     // The list's rows, right of the sidebar, which marks its current view the same way.
     let rows = screen.lines().map(|l| {
         l.chars()
-            .skip(ui::SIDEBAR_WIDTH as usize)
+            .skip(view::SIDEBAR_WIDTH as usize)
             .collect::<String>()
     });
     // The focused list draws its bar on the frame, in the first of those columns.
@@ -757,7 +757,7 @@ fn the_selection_bar_sits_on_the_frame_of_the_focused_panel() {
             })
             .unwrap();
         // The list's cells, from the column of its left frame on.
-        (ui::SIDEBAR_WIDTH..120)
+        (view::SIDEBAR_WIDTH..120)
             .map(|x| buffer[(x, y)].clone())
             .collect::<Vec<_>>()
     };

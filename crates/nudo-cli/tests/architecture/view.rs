@@ -31,9 +31,8 @@ const STATE_MODULES: &[&str] = &[
     "components/text_input.rs",
 ];
 
-/// The view modules of the TUI: `ui`, and `row_layout`, which measures the list rows that
-/// `ui` builds. T11 (#413) moves the view to `view/`: add it here then.
-const VIEW_MODULES: &[&str] = &["ui", "row_layout"];
+/// The view modules of the TUI: everything under `view/`.
+const VIEW_MODULES: &[&str] = &["view"];
 
 /// Known reaches from state into the view, as (module, text of the offending line or `use`
 /// statement). Empty since T10 (#411), and it stays so: an entry that matches nothing fails
@@ -41,7 +40,7 @@ const VIEW_MODULES: &[&str] = &["ui", "row_layout"];
 const VIEW_IMPORT_ALLOWLIST: &[(&str, &str)] = &[];
 
 /// Where `src` reaches a view module, as (line number, code): a `use` statement that names
-/// it, or a path through it such as `ui::draw` (but not `tui::draw` or `build_ui::draw`).
+/// it, or a path through it such as `view::draw` (but not `preview::draw`).
 fn view_imports(src: &str, views: &[&str]) -> Vec<(usize, String)> {
     let mut code = code_lines(src).into_iter();
     let mut found = Vec::new();
@@ -225,38 +224,38 @@ mod tests {
 #[test]
 fn view_import_scan_catches_use_and_paths() {
     let src = "\
-use super::ui;
+use super::view;
 use super::{
     app,
-    ui,
+    view,
 };
-use crate::tui::ui::spinner_frame;
+use crate::tui::view::header::Header;
 use ratatui::widgets::Paragraph;
 fn f() {
-    ui::draw(f);
-    tui::run();
-    build_ui::x();
-    // ui::x
+    view::draw(f);
+    preview::draw(app.view);
+    let all = View::All;
+    // view::x
 }
 ";
-    let found = view_imports(src, &["ui"]);
+    let found = view_imports(src, &["view"]);
     let lines: Vec<usize> = found.iter().map(|&(n, _)| n).collect();
     assert_eq!(lines, [1, 2, 6, 9]);
-    assert_eq!(found[1].1, "use super::{ app, ui, };");
+    assert_eq!(found[1].1, "use super::{ app, view, };");
     // A `use` cut short by the end of the file is still read.
-    assert_eq!(view_imports("use super::{\n    ui,", &["ui"]).len(), 1);
+    assert_eq!(view_imports("use super::{\n    view,", &["view"]).len(), 1);
 
     let violations = view_import_violations(
         &[("a.rs", Some(src)), ("gone.rs", None)],
         &[
-            ("a.rs", "ui::draw"),
+            ("a.rs", "view::draw"),
             ("a.rs", "use super::{"),
-            ("a.rs", "ui::removed"),
+            ("a.rs", "view::removed"),
         ],
     );
     assert_eq!(violations.len(), 4, "{violations:#?}");
     assert!(violations[0].starts_with("a.rs:1 reaches the view"));
     assert!(violations[1].starts_with("a.rs:6 reaches the view"));
     assert!(violations[2].contains("gone.rs is gone"));
-    assert!(violations[3].contains("ui::removed"));
+    assert!(violations[3].contains("view::removed"));
 }

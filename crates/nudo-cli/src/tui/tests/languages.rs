@@ -114,7 +114,7 @@ macro_rules! wide_language_tests {
                 let pane: String = line
                     .chars()
                     .skip_while(|c| {
-                        let skip = cells < ui::SIDEBAR_WIDTH as usize;
+                        let skip = cells < view::SIDEBAR_WIDTH as usize;
                         cells += unicode_width::UnicodeWidthChar::width(*c).unwrap_or(0);
                         skip
                     })
@@ -133,7 +133,9 @@ macro_rules! wide_language_tests {
             }
             assert!(starts.len() >= 2, "{screen}");
             assert!(
-                starts.iter().all(|(_, start)| *start == ui::LABEL_WIDTH),
+                starts
+                    .iter()
+                    .all(|(_, start)| *start == view::detail::LABEL_WIDTH),
                 "{starts:?}\n{screen}"
             );
         }

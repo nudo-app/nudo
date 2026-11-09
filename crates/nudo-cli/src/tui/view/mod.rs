@@ -1,0 +1,286 @@
+//! Drawing. Wide terminals get a sidebar of views; narrow ones (e.g. a side panel in
+//! herdr or tmux) one panel at a time: the list, or the sidebar or the open task over the
+//! whole width while it has the focus.
+//!
+//! Each panel is a widget in a module of its own, built from props that hold only what it
+//! shows, never `&App`: the header, the sidebar, the list, the detail and the footer. This
+//! module is the only one that reads `&App`: it lays the panels out, builds their props
+//! from the state, and puts what they drew together into the [`FrameMap`].
+
+use std::borrow::Cow;
+use std::time::Instant;
+
+use nudo_core::model::Task;
+use ratatui::Frame;
+use ratatui::buffer::Buffer;
+use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::widgets::Widget;
+use uuid::Uuid;
+
+use super::anim;
+use super::app::{App, CompletedFilter, Focus, LoadState, Modal, View};
+use super::frame_map::{FrameMap, Nav};
+use super::icons;
+use detail::DetailPane;
+use footer::{Footer, FooterProps};
+use header::{Header, HeaderProps};
+use list::TaskList;
+use panel::{PanelProps, nav_button};
+use row_layout::{RowContext, TaskSource};
+use sidebar::{SidebarEntry, SidebarView};
+
+// The modules the TUI's tests reach into are visible to them; the others are the view's.
+pub(in crate::tui) mod detail;
+mod footer;
+mod header;
+pub(in crate::tui) mod hints;
+mod list;
+mod logo;
+pub(in crate::tui) mod panel;
+pub(in crate::tui) mod row_layout;
+mod sidebar;
+pub(in crate::tui) mod task_row;
+
+/// Below this width the sidebar is hidden.
+pub const SIDEBAR_MIN_WIDTH: u16 = 60;
+pub const SIDEBAR_WIDTH: u16 = 28;
+const DETAIL_SIDE_MIN_WIDTH: u16 = 80;
+
+/// Draws `app`, which it only reads, and returns what it drew: where each panel is and how
+/// far each one is scrolled, for `App::drawn` to take in.
+pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
+    // Only what this frame draws can be clicked; the offsets start where the state has them.
+    let mut map = FrameMap::new(app.scroll());
+    let screen = frame.area();
+    let header = Header::new(&header_props(app), screen.width);
+    let footer = Footer::new(
+        &footer_props(app),
+        screen.width,
+        footer::max_rows(screen.height),
+    );
+    map.input_scroll = footer.input_scroll();
+    let [header_area, body, footer_area] = Layout::vertical([
+        Constraint::Length(header.height()),
+        Constraint::Min(1),
+        Constraint::Length(footer.height()),
+    ])
+    .areas(screen);
+    header.render(header_area, frame.buffer_mut());
+
+    if body.width < SIDEBAR_MIN_WIDTH && app.focus == Focus::Sidebar {
+        // Without room for a column, the sidebar takes the whole width while it has the
+        // focus, as the detail does.
+        let sidebar = sidebar(app, false);
+        map.sidebar = Some(sidebar.render(body, frame.buffer_mut(), &mut map.scroll));
+    } else {
+        draw_main(app, &mut map, body, frame.buffer_mut());
+    }
+
+    if let Some((column, row)) = footer.cursor() {
+        let x = (footer_area.x + column).min(footer_area.right().saturating_sub(1));
+        frame.set_cursor_position((x, footer_area.y + row));
+    }
+    footer.render(footer_area, frame.buffer_mut());
+    match &app.modal {
+        Modal::Help(help) => map.help_scroll = Some(help.render(screen, frame.buffer_mut())),
+        Modal::Pick(picker) => {
+            map.picker_scroll = Some(picker.render(frame, screen, &app.theme));
+        }
+        _ => {}
+    }
+    map
+}
+
+/// The sidebar's column when it shows, and the list and the detail.
+fn draw_main(app: &App, map: &mut FrameMap, body: Rect, buf: &mut Buffer) {
+    let with_sidebar = app.sidebar && body.width >= SIDEBAR_MIN_WIDTH;
+    let main = if with_sidebar {
+        let [side, main] =
+            Layout::horizontal([Constraint::Length(SIDEBAR_WIDTH), Constraint::Min(1)]).areas(body);
+        map.sidebar = Some(sidebar(app, true).render(side, buf, &mut map.scroll));
+        main
+    } else {
+        body
+    };
+    let room_beside = main.width >= DETAIL_SIDE_MIN_WIDTH;
+    map.beside = room_beside;
+    let beside = app.detail_open() && room_beside;
+    // Without room for both, the detail takes the whole width while it has the focus.
+    let detail_alone = !beside && app.detail_open() && app.focus == Focus::Detail;
+    // Frames tell panels apart, and a lone panel keeps their two columns.
+    let framed = with_sidebar || beside;
+    // The top row has a button back to the list over a lone detail, or one that shows the
+    // sidebar when it is hidden.
+    let nav = match () {
+        _ if detail_alone => Some(Nav::List),
+        _ if !with_sidebar => Some(Nav::Sidebar),
+        _ => None,
+    };
+    let main = if framed {
+        main
+    } else {
+        // A row between the header and the list, like the one above the views, which
+        // holds the button.
+        let [top, main] = Layout::vertical([Constraint::Length(1), Constraint::Min(1)]).areas(main);
+        if let Some(nav) = nav {
+            map.nav = Some((nav_button(nav, app.icons, top, buf), nav));
+        }
+        main
+    };
+    // Framed, the panel with the button gives its first row to it.
+    let panel = |focus, nav: Option<Nav>| PanelProps {
+        focused: app.focus == focus,
+        framed,
+        nav: nav.filter(|_| framed),
+    };
+    if beside {
+        let [list, detail] =
+            Layout::horizontal([Constraint::Percentage(55), Constraint::Percentage(45)])
+                .areas(main);
+        draw_list(app, map, list, panel(Focus::List, nav), buf);
+        draw_detail(app, map, detail, panel(Focus::Detail, None), buf);
+    } else if detail_alone {
+        draw_detail(app, map, main, panel(Focus::Detail, nav), buf);
+    } else {
+        draw_list(app, map, main, panel(Focus::List, None), buf);
+    }
+}
+
+/// The list in `area`, and where it drew its rows and its button.
+fn draw_list(app: &App, map: &mut FrameMap, area: Rect, panel: PanelProps, buf: &mut Buffer) {
+    let list = TaskList {
+        load: &app.load_state,
+        rows: app.rows(),
+        context: row_context(app),
+        selected: app.selected,
+        show_selection: app.has_selection(),
+        searching: app.search_active(),
+        panel,
+    };
+    let drawn = list.render(area, buf, &mut map.scroll.list);
+    map.list = Some(drawn.rows);
+    if drawn.nav.is_some() {
+        map.nav = drawn.nav;
+    }
+}
+
+/// The open task in `area`, if there is one, and where it drew it and how far it scrolled.
+fn draw_detail(app: &App, map: &mut FrameMap, area: Rect, panel: PanelProps, buf: &mut Buffer) {
+    let Some(task) = app.open_task() else {
+        return;
+    };
+    let detail = DetailPane {
+        task,
+        project: app.project_name(task.project_id),
+        parent: task.parent_id.and_then(|id| app.task(id)),
+        subtasks: app.subtasks(task.id),
+        highlighted: app.detail_subtask().map(|t| t.id),
+        selection: app.detail_selection(task.id),
+        scroll: app.detail_scroll().unwrap_or(0),
+        today: app.today,
+        theme: app.theme,
+        icons: app.icons,
+        panel,
+    };
+    let drawn = detail.render(area, buf);
+    map.detail = Some(drawn.area);
+    map.detail_scroll = Some(drawn.scroll);
+    map.detail_text = drawn.text;
+    if drawn.nav.is_some() {
+        map.nav = drawn.nav;
+    }
+}
+
+/// What the header shows of the view, the search and the connection.
+fn header_props(app: &App) -> HeaderProps<'_> {
+    HeaderProps {
+        title: app.view_title(app.view),
+        git: app.view_is_git(app.view),
+        path: app.view_path(app.view),
+        search: app.search_active().then_some(app.filter.as_str()),
+        completed: (app.done != CompletedFilter::Recent).then(|| app.done.label()),
+        live: app.live,
+        server_is_local: app.server_is_local,
+        server_label: &app.server_label,
+        server_version: app.server_version.as_deref(),
+        spinner: app.spinner,
+        icons: app.icons,
+    }
+}
+
+/// The views in sidebar order, with their counts, and where the logo's pen is.
+fn sidebar(app: &App, framed: bool) -> SidebarView {
+    let entry = |view| SidebarEntry {
+        view,
+        icon: view_icon(app, view),
+        name: app.view_title(view),
+        count: app.view_count(view),
+        overdue: app.overdue_count(view),
+        home: matches!(view, View::Project(id) if Some(id) == app.home_project),
+    };
+    SidebarView {
+        entries: app.views().into_iter().map(entry).collect(),
+        current: app.view,
+        logo_step: anim::logo_step_at(app.logo_since, Instant::now()),
+        theme: app.theme,
+        focused: app.focus == Focus::Sidebar,
+        framed,
+    }
+}
+
+/// What goes before a view's name with `tui.icons` on: its icon, and nothing for a
+/// project, which has none.
+fn view_icon(app: &App, view: View) -> String {
+    let icon = match view {
+        _ if !app.icons => return String::new(),
+        View::Today => icons::TODAY,
+        View::Upcoming => icons::UPCOMING,
+        View::All => icons::ALL,
+        View::Project(_) if app.view_is_inbox(view) => icons::INBOX,
+        View::Project(_) => return String::new(),
+    };
+    format!("{icon} ")
+}
+
+/// What the rows of the list are drawn from.
+pub(in crate::tui) fn row_context(app: &App) -> RowContext<'_> {
+    RowContext {
+        source: app,
+        today: app.today,
+        theme: app.theme,
+        icons: app.icons,
+        global: app.is_global(),
+    }
+}
+
+impl TaskSource for App {
+    fn task(&self, id: Uuid) -> Option<&Task> {
+        App::task(self, id)
+    }
+
+    fn project_name(&self, id: Uuid) -> Cow<'_, str> {
+        App::project_name(self, id)
+    }
+
+    fn is_highlighted(&self, id: Uuid) -> bool {
+        App::is_highlighted(self, id)
+    }
+}
+
+/// What the footer shows: the input or question that is open, a message, or the keys.
+fn footer_props(app: &App) -> FooterProps<'_> {
+    let add_target = match &app.modal {
+        Modal::Input(input) => app.add_target_name(input),
+        _ => None,
+    };
+    FooterProps {
+        modal: &app.modal,
+        status: app.status.as_ref(),
+        slow_write: app.slow_write,
+        ready: app.load_state == LoadState::Ready,
+        hints: app.hint_context(),
+        add_target,
+        theme: app.theme,
+        icons: app.icons,
+    }
+}

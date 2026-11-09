@@ -327,9 +327,9 @@ pub enum Target {
 
 /// What the footer hints depend on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
+#[allow(
     clippy::struct_excessive_bools,
-    reason = "four independent facts about the screen; the footer's own props replace this type in #413"
+    reason = "four independent facts the footer hints depend on, not a state machine"
 )]
 pub struct HintContext {
     pub focus: Focus,
@@ -2161,11 +2161,12 @@ impl App {
         Some(Point { row, col })
     }
 
-    /// The text selected in the detail, while it shows `task` at `width` columns.
-    pub fn detail_selection(&self, task: Uuid, width: u16) -> Option<&Selection> {
+    /// The text dragged over in the detail, while it shows `task`. It means nothing at
+    /// another width than its own, which only drawing knows.
+    pub fn detail_selection(&self, task: Uuid) -> Option<&Selection> {
         self.selection
             .as_ref()
-            .filter(|s| s.task == task && s.width == width && s.dragged)
+            .filter(|s| s.task == task && s.dragged)
     }
 
     /// Text waiting to be put on the clipboard.

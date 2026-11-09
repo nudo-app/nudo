@@ -391,7 +391,7 @@ fn the_mouse_is_captured_only_on_the_panels_with_data() {
 
 #[test]
 fn the_sidebar_shows_in_its_column_or_over_everything_while_focused() {
-    let (wide, narrow) = (ui::SIDEBAR_MIN_WIDTH + 40, ui::SIDEBAR_MIN_WIDTH - 1);
+    let (wide, narrow) = (view::SIDEBAR_MIN_WIDTH + 40, view::SIDEBAR_MIN_WIDTH - 1);
     for (width, shown, focus, visible) in [
         (wide, true, Focus::List, true),
         (wide, true, Focus::Sidebar, true),

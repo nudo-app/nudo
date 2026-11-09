@@ -1,0 +1,376 @@
+//! The sidebar: the logo, then the views with their counts, the current one marked.
+
+use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
+use ratatui::style::{Color, Style};
+use ratatui::text::{Line, Span};
+use ratatui::widgets::{Paragraph, Widget};
+use unicode_width::UnicodeWidthStr;
+
+use super::logo::{LOGO, logo_lines};
+use super::panel::{PanelScrollbar, bar_against_frame, panel};
+use crate::tui::app::View;
+use crate::tui::frame_map::{PanelMap, Scroll};
+use crate::tui::text::truncate;
+use crate::tui::theme::{ACCENT, DIM, Theme};
+
+/// Columns a project name keeps in the sidebar before the open count gives way.
+const MIN_NAME: usize = 3;
+
+/// A view as the sidebar lists it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(in crate::tui) struct SidebarEntry {
+    pub view: View,
+    /// What goes before the name: an icon, or nothing.
+    pub icon: String,
+    pub name: String,
+    /// Open tasks the view shows.
+    pub count: usize,
+    /// Overdue tasks of a project view, as the server counted them.
+    pub overdue: u64,
+    /// It is the home project, which gets the `▸`.
+    pub home: bool,
+}
+
+/// The views, in sidebar order, and how the sidebar sits on screen.
+pub(in crate::tui) struct SidebarView {
+    pub entries: Vec<SidebarEntry>,
+    /// The view the list shows.
+    pub current: View,
+    /// Where the pen is while the logo draws itself; `None` once it is done.
+    pub logo_step: Option<u32>,
+    pub theme: Theme,
+    pub focused: bool,
+    /// It has a frame, as a column beside the list. Over the whole width it has none.
+    pub framed: bool,
+}
+
+/// The lines of the sidebar: what each one shows, the view each one stands for, and the
+/// line that brings the current view into sight.
+struct Lines {
+    text: Vec<Line<'static>>,
+    views: Vec<Option<View>>,
+    current: Option<usize>,
+}
+
+impl SidebarView {
+    /// Draws the views in `area`, scrolled from `scroll`, which it settles for this frame,
+    /// and returns where it drew them, for the mouse. Over the whole width it has no frame,
+    /// as a lone list or detail: a blank row on top, so the views start where the list rows
+    /// do, and the last column left for the scrollbar.
+    pub(in crate::tui) fn render(
+        self,
+        area: Rect,
+        buf: &mut Buffer,
+        scroll: &mut Scroll,
+    ) -> PanelMap<View> {
+        let inner = if self.framed {
+            panel(area, buf, self.focused)
+        } else {
+            Rect {
+                y: area.y.saturating_add(1).min(area.bottom()),
+                height: area.height.saturating_sub(1),
+                width: area.width.saturating_sub(1),
+                ..area
+            }
+        };
+        let lines = self.lines(inner);
+        let total = lines.text.len();
+        let offset = sidebar_scroll(scroll, self.current, lines.current, total, inner.height);
+        Paragraph::new(lines.text)
+            .scroll((offset as u16, 0))
+            .render(inner, buf);
+        if self.framed && self.focused {
+            bar_against_frame(inner, buf);
+        }
+        let thick = self.focused || !self.framed;
+        PanelScrollbar {
+            total,
+            top: offset,
+            thick,
+        }
+        .render(area, inner, buf);
+        let lines = lines.views.into_iter().skip(offset);
+        PanelMap {
+            area,
+            inner,
+            lines: lines.take(inner.height as usize).collect(),
+        }
+    }
+
+    /// The logo when the views still fit, followed by the version and a separator; then the
+    /// smart views, the inbox and the projects, a separator after the smart views and
+    /// another after the inbox.
+    fn lines(&self, inner: Rect) -> Lines {
+        let width = inner.width as usize;
+        let separator = || Line::styled("─".repeat(width.saturating_sub(1)), DIM);
+        let mut text = Vec::new();
+        if logo_fits(inner.height as usize, self.entries.len()) {
+            text.extend(logo_lines(self.logo_step, &self.theme));
+            text.push(Line::styled(format!("  v{}", nudo_core::VERSION), DIM));
+            text.push(separator());
+        }
+        let mut views = Vec::new();
+        let mut current = None;
+        for (i, entry) in self.entries.iter().enumerate() {
+            if i == 3 {
+                text.push(separator());
+            }
+            views.resize(text.len(), None);
+            views.push(Some(entry.view));
+            let is_current = entry.view == self.current;
+            if is_current {
+                // Nothing above the first view can be selected, so it brings the logo with it.
+                current = Some(if i == 0 { 0 } else { text.len() });
+            }
+            text.push(entry_line(entry, is_current, width, &self.theme));
+            if i == 3 && self.entries.len() > 4 {
+                text.push(separator());
+            }
+        }
+        views.resize(text.len(), None);
+        Lines {
+            text,
+            views,
+            current,
+        }
+    }
+}
+
+/// A view's line, `width` columns wide: its marker, icon and name, and its overdue and
+/// open counts at the end. The current view is marked like a selected task: the accent
+/// bar, which wins over the home project's marker, and the selection background.
+fn entry_line(entry: &SidebarEntry, current: bool, width: usize, theme: &Theme) -> Line<'static> {
+    let (marker, marker_style) = match () {
+        _ if current => ("▌ ", Style::new().fg(ACCENT)),
+        _ if entry.home => ("▸ ", Style::new()),
+        _ => ("  ", Style::new()),
+    };
+    let shown = |n: u64| if n > 0 { n.to_string() } else { String::new() };
+    let mut count = shown(entry.count as u64);
+    let mut overdue = shown(entry.overdue);
+    // Both counts need a slash between them. When the name would be squeezed too much,
+    // the open count goes first: the overdue one is the actionable one.
+    let cells = |overdue: &str, count: &str| {
+        overdue.width() + count.width() + usize::from(!overdue.is_empty() && !count.is_empty())
+    };
+    let room = width.saturating_sub(marker.width() + entry.icon.width() + 1);
+    if cells(&overdue, &count) + MIN_NAME > room {
+        count.clear();
+    }
+    if cells(&overdue, &count) + MIN_NAME > room && overdue.width() > room {
+        overdue.clear();
+    }
+    let slash = if !overdue.is_empty() && !count.is_empty() {
+        "/"
+    } else {
+        ""
+    };
+    let space = room.saturating_sub(cells(&overdue, &count));
+    let name = truncate(&entry.name, space);
+    let pad = space.saturating_sub(name.width());
+    let mut spans = vec![
+        Span::styled(marker, marker_style),
+        Span::raw(entry.icon.clone()),
+        Span::raw(name),
+        Span::raw(" ".repeat(pad)),
+        Span::styled(overdue, Style::new().fg(Color::Red)),
+        Span::styled(slash, DIM),
+        Span::styled(count, DIM),
+    ];
+    if !current {
+        return Line::from(spans);
+    }
+    // The spans leave the last column empty: pad it so the background reaches it.
+    let filled: usize = spans.iter().map(Span::width).sum();
+    spans.push(Span::raw(" ".repeat(width.saturating_sub(filled))));
+    Line::from(spans).style(theme.selection())
+}
+
+/// Rows the sidebar needs for `views` views: a separator after the smart views, and
+/// another after the inbox, which comes first among the projects.
+fn view_rows(views: usize) -> usize {
+    views + usize::from(views > 3) + usize::from(views > 4)
+}
+
+/// Whether a sidebar with `height` rows inside its frame has room for the logo and the
+/// row below it, on top of the views. The version goes below the logo with a separator,
+/// one row more than that, so the last view may need scrolling, and the scrollbar says so.
+fn logo_fits(height: usize, views: usize) -> bool {
+    height >= LOGO.len() + 1 + view_rows(views)
+}
+
+/// First visible line of the sidebar, settled in `scroll` from the last frame's. The current
+/// `view`, on `current_line`, comes into sight when it changes or the height does, and only
+/// then: in between, the wheel can leave it out of sight.
+fn sidebar_scroll(
+    scroll: &mut Scroll,
+    view: View,
+    current_line: Option<usize>,
+    total: usize,
+    height: u16,
+) -> usize {
+    let mut offset = scroll.sidebar;
+    let shown = Some((view, height));
+    // Before the projects load, a project view has no line yet: it waits for them.
+    if let Some(line) = current_line
+        && scroll.sidebar_shown_view != shown
+    {
+        scroll.sidebar_shown_view = shown;
+        let rows = height as usize;
+        if line < offset {
+            offset = line;
+        } else if line >= offset + rows {
+            offset = line + 1 - rows;
+        }
+    }
+    let offset = offset.min(total.saturating_sub(height as usize));
+    scroll.sidebar = offset;
+    offset
+}
+
+#[cfg(test)]
+mod tests {
+    use uuid::Uuid;
+
+    use super::*;
+
+    fn entry(view: View, name: &str, count: usize, overdue: u64) -> SidebarEntry {
+        SidebarEntry {
+            view,
+            icon: String::new(),
+            name: name.into(),
+            count,
+            overdue,
+            home: false,
+        }
+    }
+
+    /// The three smart views, the inbox and `projects` more projects, each with one open
+    /// task.
+    fn sidebar(projects: usize, current: View) -> SidebarView {
+        let mut entries = vec![
+            entry(View::Today, "Today", 1, 0),
+            entry(View::Upcoming, "Upcoming", 1, 0),
+            entry(View::All, "All", 1, 0),
+            entry(View::Project(Uuid::from_u128(0)), "Inbox", 1, 0),
+        ];
+        entries.extend((1..=projects).map(|i| {
+            let view = View::Project(Uuid::from_u128(i as u128));
+            entry(view, &format!("project {i}"), 1, 0)
+        }));
+        SidebarView {
+            entries,
+            current,
+            logo_step: None,
+            theme: Theme::default(),
+            focused: true,
+            framed: true,
+        }
+    }
+
+    fn row(buf: &Buffer, y: u16) -> String {
+        (0..buf.area.width).map(|x| buf[(x, y)].symbol()).collect()
+    }
+
+    #[test]
+    fn a_line_shows_the_overdue_and_the_open_count() {
+        let line = entry_line(
+            &entry(View::All, "nudo", 12, 3),
+            false,
+            20,
+            &Theme::default(),
+        );
+        assert_eq!(line.to_string(), "  nudo         3/12");
+        assert_eq!(line.spans[4].style.fg, Some(Color::Red));
+    }
+
+    #[test]
+    fn a_narrow_line_drops_the_open_count_before_the_overdue_one() {
+        let entry = entry(View::All, "nudo", 12, 3);
+        let line = |width| entry_line(&entry, false, width, &Theme::default()).to_string();
+        // The name keeps three columns before the open count goes.
+        assert_eq!(line(10), "  nu…3/12");
+        assert_eq!(line(9), "  nudo 3");
+        assert_eq!(line(5), "  …3");
+        assert_eq!(line(3), "  ");
+    }
+
+    #[test]
+    fn the_current_view_gets_the_bar_and_reaches_the_last_column() {
+        let theme = Theme::default();
+        let line = entry_line(&entry(View::All, "All", 7, 0), true, 12, &theme);
+        assert_eq!(line.to_string(), "▌ All     7 ");
+        assert_eq!(line.style, theme.selection());
+        let home = SidebarEntry {
+            home: true,
+            ..entry(View::All, "nudo", 0, 0)
+        };
+        assert!(
+            entry_line(&home, false, 12, &theme)
+                .to_string()
+                .starts_with("▸ nudo")
+        );
+    }
+
+    #[test]
+    fn the_map_gives_the_view_of_each_line_on_screen() {
+        // Eleven views in eight rows: no logo, and scrolled to the last project.
+        let last = View::Project(Uuid::from_u128(7));
+        let area = Rect::new(0, 0, 20, 10);
+        let mut buf = Buffer::empty(area);
+        let mut scroll = Scroll::default();
+        let map = sidebar(7, last).render(area, &mut buf, &mut scroll);
+        assert_eq!(map.inner, Rect::new(1, 1, 18, 8));
+        // The lines are: 3 smart views, a separator, the inbox, a separator, 7 projects.
+        assert_eq!(scroll.sidebar, 13 - 8);
+        let views: Vec<Option<View>> = (1..4)
+            .map(|i| Some(View::Project(Uuid::from_u128(i))))
+            .collect();
+        assert_eq!(map.lines[0], None, "the separator below the inbox");
+        assert_eq!(map.lines[1..4], views[..]);
+        assert_eq!(map.lines[7], Some(last));
+        // The bar of the current view, against the frame.
+        assert!(row(&buf, 8).starts_with("▐  project 7"), "{}", row(&buf, 8));
+    }
+
+    #[test]
+    fn the_sidebar_brings_the_view_into_sight_when_it_or_the_height_changes() {
+        let mut scroll = Scroll::default();
+        // 20 lines, 5 on screen: the view on line 12 brings the lines up to it.
+        assert_eq!(sidebar_scroll(&mut scroll, View::All, Some(12), 20, 5), 8);
+        assert_eq!(scroll.sidebar, 8);
+        assert_eq!(scroll.sidebar_shown_view, Some((View::All, 5)));
+        // Another view above the lines shown starts them.
+        assert_eq!(sidebar_scroll(&mut scroll, View::Today, Some(2), 20, 5), 2);
+        // The same view in a shorter sidebar is brought into sight again.
+        scroll.sidebar = 0;
+        assert_eq!(sidebar_scroll(&mut scroll, View::Today, Some(2), 20, 2), 1);
+    }
+
+    #[test]
+    fn the_sidebar_leaves_a_wheel_offset_alone_but_caps_it_at_the_end() {
+        let mut scroll = Scroll::default();
+        sidebar_scroll(&mut scroll, View::All, Some(12), 20, 5);
+        // The wheel took the view out of sight; the next frames leave it there.
+        scroll.sidebar = 1;
+        assert_eq!(sidebar_scroll(&mut scroll, View::All, Some(12), 20, 5), 1);
+        assert_eq!(sidebar_scroll(&mut scroll, View::All, Some(12), 20, 5), 1);
+        // Past the end it stops at the last screenful.
+        scroll.sidebar = 100;
+        assert_eq!(sidebar_scroll(&mut scroll, View::All, Some(12), 20, 5), 15);
+        assert_eq!(scroll.sidebar, 15);
+        // All of it on screen: nothing to scroll.
+        assert_eq!(sidebar_scroll(&mut scroll, View::All, Some(12), 20, 30), 0);
+    }
+
+    #[test]
+    fn the_sidebar_waits_for_the_line_of_a_view_that_has_none_yet() {
+        let mut scroll = Scroll::default();
+        // A project view before the projects load.
+        assert_eq!(sidebar_scroll(&mut scroll, View::All, None, 6, 5), 0);
+        assert_eq!(scroll.sidebar_shown_view, None);
+        // Once they do, it comes into sight.
+        assert_eq!(sidebar_scroll(&mut scroll, View::All, Some(12), 20, 5), 8);
+    }
+}

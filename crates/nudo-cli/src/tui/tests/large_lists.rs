@@ -21,8 +21,9 @@ use super::fixture::{dismiss_status, load, set_tasks};
 use super::{TODAY, buffer_text, day, draw, found_tasks, key, selected_section, type_text};
 use crate::tui::app::{App, CompletedFilter, Row, SectionKey, View};
 use crate::tui::effect::Loaded;
-use crate::tui::row_layout::{Labels, row_height};
-use crate::tui::ui;
+use crate::tui::view;
+use crate::tui::view::row_layout::ListRows;
+use crate::tui::view::task_row::row_text;
 
 /// The terminal the benchmark draws on.
 const WIDTH: u16 = 120;
@@ -145,7 +146,7 @@ fn seeded_tasks(n: usize) -> Vec<Task> {
 /// is a row. The same `n` always gives the same app.
 fn seeded(n: usize) -> App {
     let mut app = App::new(None, day(TODAY), "bench:7878".into());
-    app.set_sidebar_fits(WIDTH >= ui::SIDEBAR_MIN_WIDTH);
+    app.set_sidebar_fits(WIDTH >= view::SIDEBAR_MIN_WIDTH);
     load(&mut app, seeded_projects(), seeded_tasks(n));
     app.open_view(View::All);
     for _ in 0..3 {
@@ -255,16 +256,16 @@ const WIDTHS: [usize; 6] = [12, 20, 33, 47, 80, 119];
 /// Checks that every row of the list is as tall as measured, at every width, selected
 /// or not.
 fn assert_rows_measured(app: &App, case: &str) {
-    let mut labels = Labels::default();
+    let mut at = WIDTHS.map(|width| ListRows::new(view::row_context(app), width));
     let mut section = None;
     for (i, row) in app.rows().iter().enumerate() {
         if let Row::Section { key, .. } = row {
             section = Some(*key);
         }
-        for width in WIDTHS {
-            let height = row_height(app, row, section, width, &mut labels);
+        for (rows, width) in at.iter_mut().zip(WIDTHS) {
+            let height = rows.height(row, section);
             for selected in [false, true] {
-                let text = ui::row_text(app, row, section, width, selected, &mut labels);
+                let text = row_text(rows, row, section, selected);
                 assert_eq!(
                     text.height(),
                     height,
@@ -318,7 +319,7 @@ fn list_screen(app: &mut App) -> (String, Rect, Vec<u16>) {
     };
     let buffer = terminal.backend().buffer();
     let thumb = (inner.top()..inner.bottom())
-        .filter(|&y| buffer[(area.right() - 1, y)].symbol() == ui::SCROLL_THUMB)
+        .filter(|&y| buffer[(area.right() - 1, y)].symbol() == view::panel::SCROLL_THUMB)
         .collect();
     (buffer_text(buffer), inner, thumb)
 }

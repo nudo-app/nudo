@@ -199,7 +199,7 @@ impl Io for FakeIo {
     fn draw(&mut self, app: &App) -> Result<FrameMap> {
         let mut map = None;
         self.terminal
-            .draw(|frame| map = Some(ui::draw(frame, app)))
+            .draw(|frame| map = Some(view::draw(frame, app)))
             .unwrap();
         self.screen = buffer_text(self.terminal.backend().buffer());
         self.draws += 1;

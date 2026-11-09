@@ -1,5 +1,5 @@
 //! What a frame drew, for the state to take in once it is on screen: where each panel is,
-//! for the mouse, and how far each panel and popup is scrolled. Drawing (`ui.rs`) only
+//! for the mouse, and how far each panel and popup is scrolled. Drawing (`view`) only
 //! reads `&App` and returns a [`FrameMap`]; `App::drawn` keeps it, right after the frame,
 //! and nothing else writes it.
 

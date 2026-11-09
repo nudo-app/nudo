@@ -102,7 +102,7 @@ pub(super) fn sidebar_of(screen: &str) -> String {
     let lines = screen.lines().skip(1);
     let lines = lines.map(|l| {
         l.chars()
-            .take(ui::SIDEBAR_WIDTH as usize)
+            .take(view::SIDEBAR_WIDTH as usize)
             .collect::<String>()
     });
     lines.collect::<Vec<_>>().join("\n")
@@ -312,14 +312,14 @@ fn wrap_breaks_between_words_and_splits_long_ones() {
     assert_eq!(text::wrap("", 5), [""]);
 }
 
-/// Lays out a plain title with no pills; see [`ui::task_row_layout`].
+/// Lays out a plain title with no pills; see [`view::task_row::task_row_layout`].
 fn row_layout(
     title: &str,
     left_width: usize,
     notes_width: usize,
     width: usize,
-) -> ui::TaskRowLayout {
-    ui::task_row_layout(
+) -> view::task_row::TaskRowLayout {
+    view::task_row::task_row_layout(
         vec![Span::raw(title.to_string())],
         left_width,
         &[],
@@ -329,7 +329,7 @@ fn row_layout(
 }
 
 /// The title rows of a layout as plain text.
-fn rows(layout: &ui::TaskRowLayout) -> Vec<String> {
+fn rows(layout: &view::task_row::TaskRowLayout) -> Vec<String> {
     layout
         .title
         .iter()
@@ -342,7 +342,7 @@ fn a_short_title_fits_on_one_line() {
     let layout = row_layout("milk", 5, 0, 30);
     assert_eq!(
         layout,
-        ui::TaskRowLayout {
+        view::task_row::TaskRowLayout {
             title: vec![vec![Span::raw("milk")]],
             notes_on_first: true,
             pills: vec![],
@@ -373,8 +373,8 @@ fn a_row_narrower_than_its_parts_still_lays_out() {
 
 /// Lays out the title "milk" with pills of the given widths, 30 columns wide with 5 on
 /// the left: 24 columns for the pills.
-fn pill_layout(pill_widths: &[usize]) -> ui::TaskRowLayout {
-    ui::task_row_layout(vec![Span::raw("milk".to_string())], 5, pill_widths, 0, 30)
+fn pill_layout(pill_widths: &[usize]) -> view::task_row::TaskRowLayout {
+    view::task_row::task_row_layout(vec![Span::raw("milk".to_string())], 5, pill_widths, 0, 30)
 }
 
 #[test]
@@ -415,7 +415,7 @@ fn a_pill_that_does_not_fit_goes_whole_to_the_next_line() {
 
 #[test]
 fn the_title_starts_after_the_check_on_every_line() {
-    let layout = ui::task_row_layout(
+    let layout = view::task_row::task_row_layout(
         vec![Span::raw("buy biscuits and doughnuts".to_string())],
         5,
         &[9],
@@ -1001,7 +1001,7 @@ fn a_subtask_without_its_parent_in_the_view_shows_the_project() {
 fn markers_in_a_title_do_not_count_as_width() {
     let bold = Style::new().bold();
     let marked = markdown::inline("**milk** and more", &Theme::default());
-    let styled = ui::task_row_layout(marked, 5, &[], 0, 14);
+    let styled = view::task_row::task_row_layout(marked, 5, &[], 0, 14);
     let plain = row_layout("milk and more", 5, 0, 14);
     assert_eq!(rows(&styled), rows(&plain));
     assert_eq!(styled.title[0][0], Span::styled("milk", bold));
@@ -1011,7 +1011,7 @@ fn markers_in_a_title_do_not_count_as_width() {
 fn a_wrapped_marked_title_keeps_its_style_on_every_row() {
     let bold = Style::new().bold();
     let title = markdown::inline("buy **biscuits and doughnuts** now", &Theme::default());
-    let layout = ui::task_row_layout(title, 5, &[], 0, 20);
+    let layout = view::task_row::task_row_layout(title, 5, &[], 0, 20);
     assert_eq!(rows(&layout), ["buy biscuits", "and doughnuts", "now"]);
     assert!(layout.title[0].contains(&Span::styled("biscuits", bold)));
     assert!(layout.title[1].iter().all(|span| span.style == bold));
@@ -1061,7 +1061,7 @@ fn nudo_line(app: &mut App, needle: &str) -> (String, Option<ratatui::style::Col
     draw(&mut terminal, app);
     let buffer = terminal.backend().buffer().clone();
     for y in 0..16 {
-        let line: String = (1..ui::SIDEBAR_WIDTH - 1)
+        let line: String = (1..view::SIDEBAR_WIDTH - 1)
             .map(|x| buffer[(x, y)].symbol())
             .collect();
         // Its marker is the bar while it is the current view.
@@ -1109,7 +1109,7 @@ fn narrow_sidebar_drops_the_open_count_before_the_overdue_one() {
     let (line, _) = nudo_line(&mut f.app, "12345");
     assert!(line.contains("12345678901234567"), "{line}");
     assert!(!line.trim_end().ends_with(" 5"), "{line}");
-    assert_eq!(line.chars().count(), ui::SIDEBAR_WIDTH as usize - 2);
+    assert_eq!(line.chars().count(), view::SIDEBAR_WIDTH as usize - 2);
 }
 
 /// The fixture with its starting project at `path` on this machine.
@@ -1292,14 +1292,14 @@ fn the_version_goes_below_the_logo_whenever_the_logo_shows() {
     assert!(
         lines[5].starts_with(&format!(
             " {}  ",
-            "─".repeat(ui::SIDEBAR_WIDTH as usize - 3)
+            "─".repeat(view::SIDEBAR_WIDTH as usize - 3)
         )),
         "a separator below it: {screen}"
     );
     assert!(lines[6].contains("Today"), "{screen}");
 
     assert!(
-        thumb_rows(&mut f.app, 100, height, ui::SIDEBAR_WIDTH - 1).is_empty(),
+        thumb_rows(&mut f.app, 100, height, view::SIDEBAR_WIDTH - 1).is_empty(),
         "everything fits: {screen}"
     );
 
@@ -1310,13 +1310,16 @@ fn the_version_goes_below_the_logo_whenever_the_logo_shows() {
     assert!(!lines[0].contains(&version), "{screen}");
     assert!(lines[4].starts_with(&format!("   {version}")), "{screen}");
     assert!(
-        lines[5].starts_with(&format!(" {}", "─".repeat(ui::SIDEBAR_WIDTH as usize - 3))),
+        lines[5].starts_with(&format!(
+            " {}",
+            "─".repeat(view::SIDEBAR_WIDTH as usize - 3)
+        )),
         "a separator below it: {screen}"
     );
     assert!(lines[6].contains("Today"), "{screen}");
     assert!(!screen.contains("other"), "{screen}");
     assert!(
-        !thumb_rows(&mut f.app, 100, height - 1, ui::SIDEBAR_WIDTH - 1).is_empty(),
+        !thumb_rows(&mut f.app, 100, height - 1, view::SIDEBAR_WIDTH - 1).is_empty(),
         "{screen}"
     );
 
@@ -1373,7 +1376,7 @@ fn thumb_rows(app: &mut App, width: u16, height: u16, x: u16) -> Vec<u16> {
     (0..height)
         .filter(|y| {
             let cell = &buffer[(x, *y)];
-            [ui::SCROLL_THUMB, ui::SCROLL_THUMB_THIN].contains(&cell.symbol())
+            [view::panel::SCROLL_THUMB, view::panel::SCROLL_THUMB_THIN].contains(&cell.symbol())
                 && cell.fg == ratatui::style::Color::Reset
         })
         .collect()
@@ -1436,12 +1439,12 @@ fn the_sidebar_has_a_scrollbar_only_when_the_views_do_not_fit() {
     let fits = (views + 2 + 2 + 1 + 2) as u16;
     let screen = render(&mut f.app, 100, fits);
     assert!(
-        thumb_rows(&mut f.app, 100, fits, ui::SIDEBAR_WIDTH - 1).is_empty(),
+        thumb_rows(&mut f.app, 100, fits, view::SIDEBAR_WIDTH - 1).is_empty(),
         "{screen}"
     );
     let screen = render(&mut f.app, 100, fits - 1);
     assert!(
-        !thumb_rows(&mut f.app, 100, fits - 1, ui::SIDEBAR_WIDTH - 1).is_empty(),
+        !thumb_rows(&mut f.app, 100, fits - 1, view::SIDEBAR_WIDTH - 1).is_empty(),
         "{screen}"
     );
 }
@@ -1489,25 +1492,28 @@ fn only_the_focused_panel_has_the_thick_scrollbar() {
         terminal.backend().buffer()[(x, row)].symbol().to_string()
     };
     assert_eq!(f.app.focus, Focus::List);
-    assert_eq!(thumb(&mut f.app, 99), ui::SCROLL_THUMB);
+    assert_eq!(thumb(&mut f.app, 99), view::panel::SCROLL_THUMB);
     assert_eq!(
-        thumb(&mut f.app, ui::SIDEBAR_WIDTH - 1),
-        ui::SCROLL_THUMB_THIN
+        thumb(&mut f.app, view::SIDEBAR_WIDTH - 1),
+        view::panel::SCROLL_THUMB_THIN
     );
     // The thin thumb stands alone in the blank column of the sidebar's hidden frame.
-    let rows = thumb_rows(&mut f.app, 100, 12, ui::SIDEBAR_WIDTH - 1);
+    let rows = thumb_rows(&mut f.app, 100, 12, view::SIDEBAR_WIDTH - 1);
     let mut terminal = Terminal::new(TestBackend::new(100, 12)).unwrap();
     draw(&mut terminal, &mut f.app);
     let column: Vec<&str> = (1..10)
         .filter(|y| !rows.contains(y))
-        .map(|y| terminal.backend().buffer()[(ui::SIDEBAR_WIDTH - 1, y)].symbol())
+        .map(|y| terminal.backend().buffer()[(view::SIDEBAR_WIDTH - 1, y)].symbol())
         .collect();
     assert!(column.iter().all(|cell| *cell == " "), "{column:?}");
 
     f.app.handle_key(key(KeyCode::Left));
     assert_eq!(f.app.focus, Focus::Sidebar);
-    assert_eq!(thumb(&mut f.app, 99), ui::SCROLL_THUMB_THIN);
-    assert_eq!(thumb(&mut f.app, ui::SIDEBAR_WIDTH - 1), ui::SCROLL_THUMB);
+    assert_eq!(thumb(&mut f.app, 99), view::panel::SCROLL_THUMB_THIN);
+    assert_eq!(
+        thumb(&mut f.app, view::SIDEBAR_WIDTH - 1),
+        view::panel::SCROLL_THUMB
+    );
 }
 
 #[test]
@@ -1519,7 +1525,7 @@ fn a_lone_panel_keeps_the_thick_scrollbar() {
     draw(&mut terminal, &mut f.app);
     assert_eq!(
         terminal.backend().buffer()[(39, rows[0])].symbol(),
-        ui::SCROLL_THUMB
+        view::panel::SCROLL_THUMB
     );
 }
 
@@ -1532,7 +1538,7 @@ fn the_scrollbar_stands_out_from_the_frame_of_the_focused_panel() {
     draw(&mut terminal, &mut f.app);
     let buffer = terminal.backend().buffer();
     assert_eq!(buffer[(99, 1)].fg, ACCENT, "the frame");
-    assert_eq!(buffer[(99, 2)].symbol(), ui::SCROLL_THUMB);
+    assert_eq!(buffer[(99, 2)].symbol(), view::panel::SCROLL_THUMB);
     assert_eq!(buffer[(99, 2)].fg, ratatui::style::Color::Reset);
     assert_eq!(buffer[(99, 1)].symbol(), "╮", "rounded corners");
     assert_eq!(
@@ -1541,7 +1547,7 @@ fn the_scrollbar_stands_out_from_the_frame_of_the_focused_panel() {
         "a thin frame, like the others"
     );
     assert_eq!(buffer[(99, 9)].fg, ACCENT);
-    let sidebar = &buffer[(ui::SIDEBAR_WIDTH - 1, 9)];
+    let sidebar = &buffer[(view::SIDEBAR_WIDTH - 1, 9)];
     assert_eq!(sidebar.symbol(), " ", "no frame without the focus");
 }
 
@@ -1553,7 +1559,7 @@ fn the_focused_frame_has_the_same_weight_as_its_corners() {
     let mut terminal = Terminal::new(TestBackend::new(100, 13)).unwrap();
     draw(&mut terminal, &mut f.app);
     let buffer = terminal.backend().buffer();
-    let (left, right) = (ui::SIDEBAR_WIDTH, 99);
+    let (left, right) = (view::SIDEBAR_WIDTH, 99);
     let top = (0..13)
         .find(|&y| buffer[(right, y)].symbol() == "╮")
         .expect("the top corner");
@@ -1618,7 +1624,7 @@ fn a_wide_window_keeps_the_sidebar_column() {
         row.find('╮').map(|at| row[..at].chars().count() + 1),
         Some(28)
     );
-    assert_eq!(ui::SIDEBAR_WIDTH, 28);
+    assert_eq!(view::SIDEBAR_WIDTH, 28);
     assert!(screen.contains("late one"), "{screen}");
 }
 
@@ -1674,7 +1680,10 @@ fn the_list_icon_shows_over_a_lone_detail_beside_the_sidebar() {
     let lines: Vec<&str> = screen.lines().collect();
     assert!(!screen.contains("late one"), "{screen}");
     assert!(screen.contains("due today"), "{screen}");
-    let row: String = lines[2].chars().skip(ui::SIDEBAR_WIDTH as usize).collect();
+    let row: String = lines[2]
+        .chars()
+        .skip(view::SIDEBAR_WIDTH as usize)
+        .collect();
     assert!(row.starts_with("│ ←"), "{screen}");
     assert!(!screen.contains('☰'), "{screen}");
 
@@ -1685,7 +1694,7 @@ fn the_list_icon_shows_over_a_lone_detail_beside_the_sidebar() {
         .nth(2)
         .unwrap()
         .chars()
-        .skip(ui::SIDEBAR_WIDTH as usize)
+        .skip(view::SIDEBAR_WIDTH as usize)
         .collect();
     assert!(row.starts_with("│ \u{f03a}"), "{screen}");
 }
@@ -1818,7 +1827,7 @@ fn sidebar_marks_the_current_view_like_a_selected_task() {
     draw(&mut terminal, &mut f.app);
     let buffer = terminal.backend().buffer();
     let bg = f.app.theme.selection_bg();
-    let (first, last) = (1, ui::SIDEBAR_WIDTH - 2);
+    let (first, last) = (1, view::SIDEBAR_WIDTH - 2);
     let y = bar_row(buffer, first, 16);
     assert_eq!(buffer[(first, y)].fg, ACCENT);
     for x in first..=last {
@@ -1851,7 +1860,7 @@ fn sidebar_current_counts_keep_their_colours() {
     draw(&mut terminal, &mut f.app);
     let buffer = terminal.backend().buffer();
     let y = bar_row(buffer, 1, 16);
-    let x = (1..ui::SIDEBAR_WIDTH - 1)
+    let x = (1..view::SIDEBAR_WIDTH - 1)
         .find(|&x| buffer[(x, y)].symbol() == "9")
         .expect("the overdue count");
     assert_eq!(buffer[(x, y)].fg, Color::Red);

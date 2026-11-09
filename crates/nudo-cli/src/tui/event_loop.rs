@@ -18,7 +18,7 @@ use super::anim;
 use super::app::{App, Focus, Live, LoadState, Modal};
 use super::frame_map::FrameMap;
 use super::live::LiveEvent;
-use super::ui;
+use super::view;
 use super::worker::{InputQueue, Worker};
 use crate::error::{Error, Result};
 
@@ -289,7 +289,7 @@ impl<F: FnOnce() -> Receiver<LiveEvent>> LoopState<F> {
     /// Brings the app up to date with the terminal, the worker and the clock, and draws it
     /// if anything changed.
     fn start_frame(&mut self, io: &mut impl Io, app: &mut App, worker: &mut Worker) -> Result<()> {
-        app.sidebar_fits = io.width()? >= ui::SIDEBAR_MIN_WIDTH;
+        app.sidebar_fits = io.width()? >= view::SIDEBAR_MIN_WIDTH;
         app.set_work(worker.pending(), worker.saving(), Instant::now());
         let day = app.today;
         let sidebar_visible = sidebar_visible(app);

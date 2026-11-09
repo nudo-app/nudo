@@ -1,8 +1,10 @@
-//! Code-line ratchet for the files that grew too large (ARCHITECTURE.md, "Rules and
-//! budgets").
+//! Code-line ratchet for the files that grew too large, and the cap on the files of the
+//! TUI's view (ARCHITECTURE.md, "Rules and budgets").
+
+use std::fs;
 
 use crate::scan::code_lines;
-use crate::{assert_no_violations, read};
+use crate::{assert_no_violations, read, workspace_root};
 
 /// Code-line budgets of the files that grew too large, counted by [`budget_lines`].
 ///
@@ -10,10 +12,14 @@ use crate::{assert_no_violations, read};
 /// that shrinks one of these files lowers its budget to the new count (the test asks for
 /// it once the file is more than [`SLACK`] lines under). A file that is split or moved is
 /// replaced here by its parts, with their counts.
-const BUDGETS: &[(&str, usize)] = &[
-    ("crates/nudo-cli/src/tui/app.rs", 2266),
-    ("crates/nudo-cli/src/tui/ui.rs", 1328),
-];
+const BUDGETS: &[(&str, usize)] = &[("crates/nudo-cli/src/tui/app.rs", 2266)];
+
+/// The TUI's view: one module per panel, none of them over [`VIEW_FILE_CAP`].
+const VIEW_DIR: &str = "crates/nudo-cli/src/tui/view";
+
+/// Code lines a file of the view may have, counted by [`code_lines`]. A panel that needs
+/// more is two widgets, or a part that deserves a module of its own.
+const VIEW_FILE_CAP: usize = 400;
 
 /// How far under its budget a file may go before the budget has to come down. Without it,
 /// every PR that touches one of the files would have to edit this test.
@@ -73,6 +79,70 @@ fn tui_files_stay_within_their_code_line_budgets() {
         })
         .collect();
     assert_no_violations("files over or well under their budget", &violations);
+}
+
+/// The `.rs` files under `dir`, relative to the workspace root, in its subdirectories too,
+/// with their sources.
+fn rust_files(dir: &str) -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    let mut pending = vec![workspace_root().join(dir)];
+    while let Some(dir) = pending.pop() {
+        let entries = fs::read_dir(&dir).unwrap_or_else(|e| panic!("reading {dir:?}: {e}"));
+        for entry in entries {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                pending.push(path);
+            } else if path.extension().is_some_and(|ext| ext == "rs") {
+                let src = fs::read_to_string(&path).unwrap();
+                let relative = path.strip_prefix(workspace_root()).unwrap_or(&path);
+                found.push((relative.display().to_string(), src));
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+/// The files over `cap` code lines, and an empty view: a check that finds no file at all
+/// checks nothing.
+fn cap_violations(files: &[(String, String)], cap: usize) -> Vec<String> {
+    if files.is_empty() {
+        return vec![format!("no .rs file under {VIEW_DIR}: update VIEW_DIR")];
+    }
+    files
+        .iter()
+        .filter_map(|(path, src)| {
+            let count = code_lines(src).len();
+            (count > cap).then(|| {
+                format!(
+                    "{path} has {count} code lines, over the cap of {cap} for a view file: \
+                     split it by what each part draws"
+                )
+            })
+        })
+        .collect()
+}
+
+#[test]
+fn view_files_stay_within_the_cap() {
+    assert_no_violations(
+        "view files over the cap",
+        &cap_violations(&rust_files(VIEW_DIR), VIEW_FILE_CAP),
+    );
+}
+
+#[test]
+fn the_cap_catches_a_file_over_it_and_an_empty_view() {
+    let file = |lines: usize| "fn f() {}\n".repeat(lines);
+    let files = [
+        ("a.rs".to_string(), file(3)),
+        ("b.rs".to_string(), file(4)),
+        ("c.rs".to_string(), format!("{}// A comment.\n\n", file(3))),
+    ];
+    let violations = cap_violations(&files, 3);
+    assert_eq!(violations.len(), 1, "{violations:#?}");
+    assert!(violations[0].starts_with("b.rs has 4 code lines, over the cap of 3"));
+    assert!(cap_violations(&[], 3)[0].contains("no .rs file"));
 }
 
 #[test]

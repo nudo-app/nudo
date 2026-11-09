@@ -125,7 +125,15 @@ Each line comes from the module's own `//!` comment where it has one.
   - `mod.rs`: terminal setup and restore, and `Tty`, the real terminal of the event loop.
   - `event_loop.rs`: the loop that runs the TUI: draws a frame, reads the keys that came, takes in the live events and the worker's answers, and waits for whatever comes next.
   - `app.rs`: all the state and the key handling. Keys turn into state changes and `Effect`s.
-  - `ui.rs`: drawing. `draw` only reads `&App` and returns a `FrameMap`.
+  - `view/`: drawing, one widget per panel, each built from props that hold only what it shows. `mod.rs` has `draw`, the one part of the view that reads `&App`: it lays the panels out, builds their props from the state, and puts what they drew together into the `FrameMap` it returns.
+    - `header.rs`: the top line, the view on the left and the connection on the right (`Header`).
+    - `sidebar.rs`: the views with their counts, the current one marked (`SidebarView`); `logo.rs`: the logo at its top, drawn a stroke at a time.
+    - `list.rs`: the list, scrolled by lines to keep the selection in sight (`TaskList`).
+    - `row_layout.rs`: how tall each row of the list is, without building it (`ListRows`, which reads tasks and project names through a `TaskSource`; `App` is the TUI's).
+    - `task_row.rs`: a row of the list as drawn, built only for the rows on screen.
+    - `detail.rs`: the open task (`DetailPane`).
+    - `footer.rs`: the open input or question, a message, or the key hints (`Footer`); `hints.rs`: which hints show and how many fit.
+    - `panel.rs`: what the sidebar, the list and the detail share: the frame, the selection bar against it, the scrollbar and the button on the first row.
   - `frame_map.rs`: what a frame drew, for the state to take in with `App::drawn`: where each panel is, for the mouse (`FrameMap`, `PanelMap`, `Nav`), and how far each panel and popup is scrolled (`Scroll` and the offsets of the open task and of what is open over the panels).
   - `keymap.rs`: the key table that key handling, the footer hints and the help popup all read.
   - `effect.rs`: `Effect`, the work a key handler asks of the outside world with its data already read from the app, and `Effect::run`, which calls the server on the worker thread and returns a typed `EffectResult` with no text in it. `Load` and `Search` do the same for reloads and searches.
@@ -143,7 +151,7 @@ Each line comes from the module's own `//!` comment where it has one.
 
 Tests live next to the code they test: `nudo-core/tests/` (store, backups, project resolution), `nudod/tests/api.rs` (every route, in the test process), `nudo-cli/tests/cli.rs` (the binary against a real `nudod`), `nudo-cli/tests/autostart.rs`, the round-trip tests inside `client.rs`, and `nudo-cli/src/tui/tests/`. `nudo-cli/tests/architecture/` holds the fitness tests for the rules in this document.
 
-Files over the size budget today (see [Rules and budgets](#rules-and-budgets)): `tui/app.rs`, `tui/ui.rs` and `client.rs`. `tui/worker.rs` is close to it.
+Files over the size budget today (see [Rules and budgets](#rules-and-budgets)): `tui/app.rs` and `client.rs`. `tui/worker.rs` is close to it.
 
 ## Data model
 
@@ -208,7 +216,7 @@ Decided but not built yet: the offline outbox ([0001](docs/adr/0001-central-serv
 terminal events ─► tui/event_loop.rs ─────► App::handle_key (app.rs: Modal, keymap::Action)
                         │                         │ changes state     │ returns Option<Effect>
                         │                         ▼                   ▼
-                        │                   ui::draw(&App)      worker.rs: InputQueue, Worker
+                        │                   view::draw(&App)    worker.rs: InputQueue, Worker
                         │                   → FrameMap              write::begin(&Effect) → PendingWrite
                         │                   → App::drawn            Effect::run(&Client) → EffectResult, on the worker thread
                         │                                           write::finish(EffectResult) → App, text with fl!
@@ -216,9 +224,9 @@ live.rs ── events ──────┤
 follow.rs ── projects ──┘
 ```
 
-- `App` (`app.rs`) holds all the state. What is open over the panels is one `Modal` (`None`, `Input`, `Confirm`, `Help`, `Pick`), and `App::dispatch_key` hands the key to it first. Each variant holds a component: an `Input` keeps what the input is for (`InputKind`) and hands the keys to a `TextInput`; `Modal::Confirm` holds a `Confirm<Effect>`, built by `delete_question` and opened with `App::ask`; `Modal::Help` holds a `Help`; `Modal::Pick` holds a `Picker`, which keeps what choosing a project does (`Purpose`) and the names it shows, renamed by `App::set_data` on every reload. `App` acts on the `Outcome`, and `ui.rs` draws them through the component.
+- `App` (`app.rs`) holds all the state. What is open over the panels is one `Modal` (`None`, `Input`, `Confirm`, `Help`, `Pick`), and `App::dispatch_key` hands the key to it first. Each variant holds a component: an `Input` keeps what the input is for (`InputKind`) and hands the keys to a `TextInput`; `Modal::Confirm` holds a `Confirm<Effect>`, built by `delete_question` and opened with `App::ask`; `Modal::Help` holds a `Help`; `Modal::Pick` holds a `Picker`, which keeps what choosing a project does (`Purpose`) and the names it shows, renamed by `App::set_data` on every reload. `App` acts on the `Outcome`, and the view draws them through the component.
 - `keymap.rs` maps keys to `Action`s. The key handler turns an action into an `Effect` with everything it needs read from the app (the task before a change, a project's name, the parsed date). `worker.rs` runs it on the worker thread with `Effect::run` (`effect.rs`) and holds back the keys whose `Action::may_write` is true while a write is on its way (`InputQueue`). The typed `EffectResult` comes back to `write::finish` (`write.rs`), which applies it and builds the footer text; `Undo` entries are computed from the task before and after (`Undo::between`).
-- `ui.rs` only reads `&App`. `ui::draw` returns a `FrameMap` (`frame_map.rs`): where it drew each panel, for the mouse, and the scroll offsets it settled for what it drew (the selection in sight, the end not passed). The event loop gets it from `Io::draw` and hands it straight to `App::drawn`, which keeps the offsets (the list's and the sidebar's in `App`, the open task's in its `Detail`, an input's, the picker's and the help's in their component) and the map for the clicks. Nothing in `App` or its components is a `Cell` or a `RefCell`.
+- The view (`view/`) only reads `&App`, and only in `view/mod.rs`: each panel is a widget drawn from its own props (`HeaderProps`, `SidebarView`, `TaskList`, `DetailPane`, `FooterProps`), so it can be tested with a plain `Buffer` and no `App`. `view::draw` returns a `FrameMap` (`frame_map.rs`): where it drew each panel, for the mouse, and the scroll offsets it settled for what it drew (the selection in sight, the end not passed). The event loop gets it from `Io::draw` and hands it straight to `App::drawn`, which keeps the offsets (the list's and the sidebar's in `App`, the open task's in its `Detail`, an input's, the picker's and the help's in their component) and the map for the clicks. Nothing in `App` or its components is a `Cell` or a `RefCell`.
 - The event loop (`event_loop.rs`) reaches the terminal, the clipboard, the editor, `tui.json` and the date only through the `Io` trait; `Tty` in `mod.rs` is the real one. What it decides (how long to wait for keys, when live events reload, what each event does) is in pure functions of the app and the time.
 - Tests in `tui/tests/` build an `App` with the `Fixture` builder (`tui/tests/fixture.rs`), send keys with `handle_key` and render with ratatui's `TestBackend` through one `draw` helper (`tui/tests/mod.rs`) that hands each frame to `App::drawn`, as the event loop does. They never write a field of `App`: data goes in through the worker's load result (`Loaded::apply`), what `tui::run`, the event loop or the worker set (settings, terminal width, connection, load state) through the test-only stand-ins in `tui/app/testing.rs`, and the rest through keys. `tui_tests_do_not_write_app_fields` (`nudo-cli/tests/architecture/`) checks it. The event loop itself runs in `tui/tests/event_loop.rs` on `FakeIo` (`tui/tests/fake_io.rs`), a scripted terminal over a real worker and an in-process `nudod`.
 
@@ -268,7 +276,7 @@ The milestone issues that move the code there:
 - **Tests** drive logic through a `Fixture` and views through snapshots, never through private fields.
 - **Every rule that can be mechanised becomes a lint or a test.**
 
-The budgets apply to new code. Existing offenders are ratcheted down by the clippy lints in the root `Cargo.toml` (thresholds in `clippy.toml`), which fail CI on a function over 100 lines, a struct with more than 3 `bool`s or more than 3 `bool` parameters, and clippy's own cognitive complexity over 25 (not the measure of the budget of 15, which SonarQube and `rust-code-analysis` report). Each item that already crosses a limit carries an `#[expect(clippy::…, reason)]` naming the issue that fixes it, and that fix deletes it. They are also ratcheted down by `crates/nudo-cli/tests/architecture/`, which caps the code lines of `tui/app.rs` and `tui/ui.rs`, keeps the TUI state modules from importing `ui` or holding a `Cell`/`RefCell`, and keeps the TUI tests from writing `App` fields. Until the target TUI exists, the first rules describe where changes should head, not what `app.rs` and `ui.rs` do today.
+The budgets apply to new code. Existing offenders are ratcheted down by the clippy lints in the root `Cargo.toml` (thresholds in `clippy.toml`), which fail CI on a function over 100 lines, a struct with more than 3 `bool`s or more than 3 `bool` parameters, and clippy's own cognitive complexity over 25 (not the measure of the budget of 15, which SonarQube and `rust-code-analysis` report). Each item that already crosses a limit carries an `#[expect(clippy::…, reason)]` naming the issue that fixes it, and that fix deletes it. They are also ratcheted down by `crates/nudo-cli/tests/architecture/`, which caps the code lines of `tui/app.rs` and of every file of `tui/view/` (400 each), keeps the TUI state modules from importing `view` or holding a `Cell`/`RefCell`, and keeps the TUI tests from writing `App` fields. Until the target TUI exists, the first rules describe where changes should head, not what `app.rs` does today.
 
 ## Glossary
 
@@ -318,7 +326,7 @@ Names of the client's own concepts. Before T06 (#407) they were metaphors or mis
 | Pending write | What is remembered of a write on its way, to put things back on screen if it fails. | `tui::write::PendingWrite` |
 | Offscreen changes | Changes outside the visible list, counted per project for the footer. | `OffscreenChanges` in `tui/app.rs` |
 | Viewpoint | Where the user is, to tell afterwards whether they moved on. | `tui::app::Viewpoint` |
-| Frame map | What the last frame drew: where each panel is and what each of its lines stands for, for the mouse, and the scroll offsets it settled. Returned by `ui::draw`, kept by `App::drawn`. | `tui::frame_map::FrameMap`, `PanelMap` |
+| Frame map | What the last frame drew: where each panel is and what each of its lines stands for, for the mouse, and the scroll offsets it settled. Returned by `view::draw`, kept by `App::drawn`. | `tui::frame_map::FrameMap`, `PanelMap` |
 | Client settings | Server, token, auto-start, language and icons, with their precedence. | `nudo-cli/src/client_settings.rs` |
 | Config file | Reading and editing the config file (`nudo config`). | `nudo-cli/src/config_file.rs` |
 
@@ -347,7 +355,7 @@ Until the target exists: whether an action writes is the `Writes` column of its 
 
 Not: another 4-field variant in `Modal` with its `match` in `dispatch_key`.
 
-Until the target exists: the popup is a component as in step 1 (as `Confirm`, `Help` and `Picker` are), held by a variant of `Modal`; `App::dispatch_key` hands it the keys and acts on its `Outcome`, and `ui::draw` calls its widget (or `ui::footer` its lines).
+Until the target exists: the popup is a component as in step 1 (as `Confirm`, `Help` and `Picker` are), held by a variant of `Modal`; `App::dispatch_key` hands it the keys and acts on its `Outcome`, and `view::draw` calls its widget (or `Footer::new`, in `view/footer.rs`, its lines).
 
 ### UC3: add a task field
 
