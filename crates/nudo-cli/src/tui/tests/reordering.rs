@@ -335,7 +335,7 @@ fn overdue_and_upcoming_do_not_move_and_say_why() {
     assert!(text.contains("Overdue"), "{text}");
     assert!(error);
 
-    f.app.status = None;
+    // `K` clears the message of `J` before it says its own.
     select(&mut f.app, f.later);
     assert_eq!(press(&mut f.app, 'K'), None);
     assert!(message(&f.app).unwrap().0.contains("Upcoming"));
@@ -346,7 +346,6 @@ fn global_views_do_not_reorder_tasks_and_say_why() {
     let mut f = fixture();
     for view in ['1', '2', '3'] {
         press(&mut f.app, view);
-        f.app.status = None;
         let id = f.app.rows().iter().find_map(|r| match r {
             Row::Task { id, depth: 0 } => Some(*id),
             _ => None,

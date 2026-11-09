@@ -1,9 +1,10 @@
+use nudo_core::model::ProjectSummary;
+
 use super::*;
 
 fn app_with(tasks: Vec<Task>, nudo: ProjectSummary) -> App {
     let mut app = App::new(Some(nudo.project.id), day(TODAY), "host:7878".into());
-    app.projects = vec![nudo];
-    set_tasks(&mut app, tasks);
+    load(&mut app, vec![nudo], tasks);
     app
 }
 
@@ -19,8 +20,7 @@ fn overdue_goes_oldest_first() {
     ];
     // Oct 29 is in the future relative to TODAY, so use a later day.
     let mut app = App::new(Some(id), day("2026-11-05"), "host:7878".into());
-    app.projects = vec![p];
-    set_tasks(&mut app, tasks);
+    load(&mut app, vec![p], tasks);
     assert_eq!(titles(&app), ["30 Jul", "31 Jul", "30 Sep", "29 Oct"]);
     assert_eq!(sections(&app), [(SectionKey::Overdue, 4)]);
 }

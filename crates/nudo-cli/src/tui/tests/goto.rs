@@ -44,10 +44,10 @@ fn the_popup_shows_no_project_kind() {
 fn typing_filters_by_subsequence_and_word_starts_come_first() {
     let mut f = fixture();
     // Sidebar order: Inbox, my-nudo, bound, nudo, other.
-    f.app.projects.insert(0, project("bound", ProjectKind::Dir));
-    f.app
-        .projects
-        .insert(0, project("my-nudo", ProjectKind::Dir));
+    edit_projects(&mut f.app, |projects| {
+        projects.insert(0, project("bound", ProjectKind::Dir));
+        projects.insert(0, project("my-nudo", ProjectKind::Dir));
+    });
     open_goto(&mut f.app);
     type_text(&mut f.app, "nd");
     // "nudo" and "my-nudo" start the match at a word start; "bound" only matches in
@@ -58,7 +58,9 @@ fn typing_filters_by_subsequence_and_word_starts_come_first() {
 #[test]
 fn case_and_accents_are_ignored() {
     let mut f = fixture();
-    f.app.projects.insert(0, project("Café", ProjectKind::Dir));
+    edit_projects(&mut f.app, |projects| {
+        projects.insert(0, project("Café", ProjectKind::Dir));
+    });
     open_goto(&mut f.app);
     type_text(&mut f.app, "CAFE");
     assert_eq!(names(&f.app), ["Café"]);
@@ -125,8 +127,7 @@ fn it_works_from_the_sidebar_the_open_task_and_without_a_sidebar() {
     f.app.handle_key(key(KeyCode::Enter));
     assert_eq!(f.app.view, View::Project(f.other));
 
-    let mut f = fixture();
-    f.app.sidebar_fits = false;
+    let mut f = Fixture::standard().with_size(40, 20).build();
     open_goto(&mut f.app);
     type_text(&mut f.app, "oth");
     f.app.handle_key(key(KeyCode::Enter));
@@ -135,8 +136,7 @@ fn it_works_from_the_sidebar_the_open_task_and_without_a_sidebar() {
 
 #[test]
 fn opening_a_project_reloads_when_all_completed_tasks_are_shown() {
-    let mut f = fixture();
-    f.app.done = CompletedFilter::All;
+    let mut f = Fixture::standard().with_done(CompletedFilter::All).build();
     open_goto(&mut f.app);
     type_text(&mut f.app, "oth");
     assert_eq!(f.app.handle_key(key(KeyCode::Enter)), Some(Command::Reload));

@@ -2,8 +2,8 @@
 
 use std::time::{Duration, Instant};
 
-use chrono::{NaiveDate, Utc};
-use nudo_core::model::{Project, ProjectKind, ProjectSummary, Task, TaskCount};
+use chrono::NaiveDate;
+use nudo_core::model::{ProjectKind, Task};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::crossterm::event::{
@@ -17,43 +17,12 @@ use super::app::{
 use super::job::Search;
 use super::live::Offline;
 use super::{server_label, text, ui};
+use fixture::*;
 
 const TODAY: &str = "2026-10-19";
 
 fn day(s: &str) -> NaiveDate {
     s.parse().unwrap()
-}
-
-fn project(name: &str, kind: ProjectKind) -> ProjectSummary {
-    ProjectSummary {
-        project: Project {
-            id: Uuid::now_v7(),
-            key: name.into(),
-            name: name.into(),
-            kind,
-            created_at: Utc::now(),
-            updated_at: Utc::now(),
-            archived_at: None,
-        },
-        open_tasks: 0,
-        overdue_tasks: 0,
-    }
-}
-
-fn task(title: &str, project: Uuid, due: Option<&str>, parent: Option<Uuid>) -> Task {
-    Task {
-        id: Uuid::now_v7(),
-        project_id: project,
-        parent_id: parent,
-        title: title.into(),
-        notes_md: String::new(),
-        due_date: due.map(day),
-        completed_at: None,
-        position: 1.0,
-        created_at: Utc::now(),
-        updated_at: Utc::now(),
-        deleted_at: None,
-    }
 }
 
 fn key(code: KeyCode) -> KeyEvent {
@@ -72,69 +41,6 @@ fn type_text(app: &mut App, text: &str) {
     for c in text.chars() {
         assert_eq!(app.handle_key(key(KeyCode::Char(c))), None);
     }
-}
-
-/// An app with a project `nudo` (the starting one), another project and the inbox.
-struct Fixture {
-    app: App,
-    nudo: Uuid,
-    other: Uuid,
-    late: Uuid,
-    today: Uuid,
-    child: Uuid,
-    later: Uuid,
-}
-
-fn fixture() -> Fixture {
-    let nudo = project("nudo", ProjectKind::Git);
-    let other = project("other", ProjectKind::Git);
-    let inbox = project("Inbox", ProjectKind::Inbox);
-    let (n, o) = (nudo.project.id, other.project.id);
-
-    let late = task("late one", n, Some("2026-10-15"), None);
-    let today = task("due today", n, Some(TODAY), None);
-    let child = task("a subtask", n, None, Some(today.id));
-    let later = task("next week", n, Some("2026-10-24"), None);
-    let someday = task("someday", n, None, None);
-    let mut done = task("finished", n, None, None);
-    done.completed_at = Some(local_noon("2026-10-01"));
-    let elsewhere = task("other today", o, Some(TODAY), None);
-    let tomorrow = task("tomorrow thing", o, Some("2026-10-20"), None);
-
-    let ids = (late.id, today.id, child.id, later.id);
-    let mut app = App::new(Some(n), day(TODAY), "host:7878".into());
-    app.projects = vec![nudo, other, inbox];
-    set_tasks(
-        &mut app,
-        vec![
-            late, today, child, later, someday, done, elsewhere, tomorrow,
-        ],
-    );
-    Fixture {
-        app,
-        nudo: n,
-        other: o,
-        late: ids.0,
-        today: ids.1,
-        child: ids.2,
-        later: ids.3,
-    }
-}
-
-/// Replaces the tasks and counts the older completed ones, as the server would.
-fn set_tasks(app: &mut App, tasks: Vec<Task>) {
-    let yesterday = app.yesterday();
-    let mut older = TaskCount::default();
-    for t in &tasks {
-        if let Some(at) = t.completed_at
-            && at.with_timezone(&chrono::Local).date_naive() < yesterday
-        {
-            older.total += 1;
-            *older.by_project.entry(t.project_id).or_default() += 1;
-        }
-    }
-    app.older = older;
-    app.set_data(app.projects.clone(), tasks);
 }
 
 /// Answers the search of the moment with the tasks of these titles, as the server would.
@@ -266,31 +172,7 @@ fn render_text(app: &App, width: u16, height: u16) -> String {
         .join("\n")
 }
 
-/// Noon of a day, in the local time zone.
-fn local_noon(date: &str) -> chrono::DateTime<Utc> {
-    day(date)
-        .and_hms_opt(12, 0, 0)
-        .unwrap()
-        .and_local_timezone(chrono::Local)
-        .unwrap()
-        .to_utc()
-}
-
-/// The fixture plus work done today and yesterday.
-fn fixture_with_recent_work() -> Fixture {
-    let mut f = fixture();
-    let mut tasks = f.app.tasks.clone();
-    let mut today = task("done here today", f.nudo, None, None);
-    today.completed_at = Some(local_noon(TODAY));
-    let mut here = task("done here yesterday", f.nudo, None, None);
-    here.completed_at = Some(local_noon("2026-10-18"));
-    let mut there = task("done there yesterday", f.other, Some("2026-10-30"), None);
-    there.completed_at = Some(local_noon("2026-10-18"));
-    tasks.extend([today, here, there]);
-    set_tasks(&mut f.app, tasks);
-    f
-}
-
+mod fixture;
 #[macro_use]
 mod language;
 

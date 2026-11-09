@@ -376,7 +376,7 @@ pub(super) fn input_footers_keep_room(typed: &str) {
     for (name, mut f) in cases {
         type_text(&mut f.app, typed);
         for slow in [false, true] {
-            f.app.slow_write = slow;
+            f.app.set_slow_write(slow);
             for width in WIDTHS {
                 for height in HEIGHTS {
                     let screen = render(&f.app, width, height);
@@ -417,7 +417,7 @@ pub(super) fn delete_question_keeps_its_answer() {
         });
     }
     for question in questions {
-        app.mode = question;
+        app.ask(question);
         for width in WIDTHS {
             for height in HEIGHTS {
                 let screen = render(&app, width, height);

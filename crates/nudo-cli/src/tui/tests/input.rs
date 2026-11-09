@@ -229,12 +229,12 @@ fn input_past_the_tallest_footer_scrolls_rows_with_the_cursor() {
 #[test]
 fn delete_confirmation_wraps_the_whole_title() {
     let mut f = fixture();
-    f.app.mode = Mode::ConfirmDeleteProject {
+    f.app.ask(Mode::ConfirmDeleteProject {
         id: f.nudo,
         name: "Configure access to the API of X".into(),
         open: 1,
         completed: 0,
-    };
+    });
     assert_eq!(
         tail(&render(&f.app, 30, 12), 3),
         [
@@ -248,12 +248,12 @@ fn delete_confirmation_wraps_the_whole_title() {
 #[test]
 fn delete_confirmation_shortens_a_huge_title_but_not_the_keys() {
     let mut f = fixture();
-    f.app.mode = Mode::ConfirmDeleteProject {
+    f.app.ask(Mode::ConfirmDeleteProject {
         id: f.nudo,
         name: "very long title ".repeat(50),
         open: 1,
         completed: 0,
-    };
+    });
     let screen = render(&f.app, 30, 30);
     let footer = tail(&screen, 5).join("\n");
     assert!(footer.starts_with(" Delete project “very"), "{screen}");
@@ -1030,8 +1030,7 @@ fn global_views_add_to_the_home_project_whatever_row_is_selected() {
 
 #[test]
 fn without_a_home_project_global_views_add_to_the_inbox() {
-    let mut f = fixture();
-    f.app.home_project = None;
+    let mut f = Fixture::standard().without_home().build();
     f.app.handle_key(key(KeyCode::Char('3')));
     let id = task_called(&f.app, "other today");
     select(&mut f.app, id);
@@ -1075,7 +1074,7 @@ fn the_add_input_shows_the_project_it_adds_to() {
     f.app.handle_key(key(KeyCode::Esc));
 
     // No home project: the inbox, by its translated name.
-    f.app.home_project = None;
+    let mut f = Fixture::standard().without_home().build();
     f.app.handle_key(key(KeyCode::Char('1')));
     f.app.handle_key(key(KeyCode::Char('a')));
     let screen = render(&f.app, 60, 12);
@@ -1121,7 +1120,9 @@ fn the_project_pill_goes_before_the_counter_when_room_is_short() {
 fn a_long_project_name_is_cut_in_the_add_input() {
     let mut f = fixture();
     let long = "a project with a very long name";
-    f.app.projects[0].project.name = long.into();
+    edit_projects(&mut f.app, |projects| {
+        projects[0].project.name = long.into()
+    });
     f.app.handle_key(key(KeyCode::Char('a')));
     let screen = render(&f.app, 100, 12);
     let line = tail(&screen, 1)[0];

@@ -91,23 +91,23 @@ fn the_delete_question_is_in_spanish() {
     speak("es");
     let f = fixture();
     let mut app = f.app;
-    app.mode = Mode::ConfirmDeleteProject {
+    app.ask(Mode::ConfirmDeleteProject {
         id: f.nudo,
         name: "nudo".into(),
         open: 1,
         completed: 0,
-    };
+    });
     let screen = render(&app, 100, 16);
     assert!(
         screen.contains("¿Borrar el proyecto “nudo” y su única tarea"),
         "{screen}"
     );
-    app.mode = Mode::ConfirmDeleteProject {
+    app.ask(Mode::ConfirmDeleteProject {
         id: f.nudo,
         name: "nudo".into(),
         open: 3,
         completed: 9,
-    };
+    });
     let screen = render(&app, 100, 16);
     assert!(
         screen.contains("sus 12 tareas (3 pendientes, 9 completadas)? y/n"),
@@ -140,7 +140,7 @@ fn the_task_delete_question_is_in_spanish() {
             "¿Borrar la tarea “leche” y sus 3 subtareas (1 pendiente, 2 completadas)? y/n",
         ),
     ] {
-        app.mode = asking(open, completed);
+        app.ask(asking(open, completed));
         let screen = render(&app, 100, 16);
         assert!(screen.contains(question), "{screen}");
     }
@@ -150,8 +150,7 @@ fn the_task_delete_question_is_in_spanish() {
 #[ignore]
 fn the_add_input_names_the_inbox_in_spanish() {
     speak("es");
-    let mut f = fixture();
-    f.app.home_project = None;
+    let mut f = Fixture::standard().without_home().build();
     f.app.handle_key(key(KeyCode::Char('1')));
     f.app.handle_key(key(KeyCode::Char('a')));
     let screen = render(&f.app, 100, 20);

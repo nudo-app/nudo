@@ -3,6 +3,8 @@
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
+use chrono::Utc;
+
 use super::*;
 use crate::client::tests::nudod;
 use crate::error::Error;
@@ -17,11 +19,6 @@ fn old_done(title: &str, project: Uuid) -> Task {
     task
 }
 
-fn search(f: &mut Fixture, text: &str) {
-    f.app.handle_key(key(KeyCode::Char('s')));
-    type_text(&mut f.app, text);
-}
-
 fn searches(requests: &Receiver<Request>) -> Vec<Search> {
     requests
         .try_iter()
@@ -30,10 +27,6 @@ fn searches(requests: &Receiver<Request>) -> Vec<Search> {
             _ => None,
         })
         .collect()
-}
-
-fn make_due(app: &mut App) {
-    app.search_at = Some(Instant::now());
 }
 
 #[test]
@@ -128,7 +121,7 @@ fn a_subtask_shows_on_its_own_even_next_to_its_parent() {
 #[test]
 fn folding_completed_does_not_hide_results() {
     let mut f = fixture();
-    f.app.collapsed.insert((f.app.view, SectionKey::Completed));
+    f.app.fold_section(SectionKey::Completed);
     search(&mut f, "fin");
     found(&mut f.app, &["finished"]);
     assert_eq!(titles(&f.app), ["finished"]);
@@ -313,7 +306,7 @@ fn several_keys_make_one_request() {
     worker.poll(&mut f.app);
     assert!(searches(&requests).is_empty(), "the wait has not ended");
 
-    make_due(&mut f.app);
+    f.app.make_search_due();
     worker.poll(&mut f.app);
     assert_eq!(searches(&requests), [Search::of(&f.app).unwrap()]);
     worker.poll(&mut f.app);
@@ -325,13 +318,13 @@ fn a_late_answer_to_an_old_query_is_dropped_and_the_latest_one_sent() {
     let mut f = fixture();
     let (mut worker, requests, responses) = Worker::channels();
     search(&mut f, "fin");
-    make_due(&mut f.app);
+    f.app.make_search_due();
     worker.poll(&mut f.app);
     let old = searches(&requests).remove(0);
     assert!(worker.pending(), "the spinner covers it");
 
     type_text(&mut f.app, "al");
-    make_due(&mut f.app);
+    f.app.make_search_due();
     worker.poll(&mut f.app);
     assert!(searches(&requests).is_empty(), "one at a time");
 
@@ -406,7 +399,7 @@ fn a_real_worker_finds_a_completed_task_and_its_subtasks() {
 
     app.handle_key(key(KeyCode::Char('s')));
     type_text(&mut app, "PASSPO");
-    make_due(&mut app);
+    app.make_search_due();
     wait(&mut worker, &mut app, &|app| app.searched());
     assert_eq!(titles(&app), ["renew the passport"]);
 
@@ -428,13 +421,13 @@ fn a_search_due_behind_one_on_its_way_does_not_keep_the_loop_awake() {
     let mut f = fixture();
     let (mut worker, requests, responses) = Worker::channels();
     search(&mut f, "fin");
-    make_due(&mut f.app);
+    f.app.make_search_due();
     worker.poll(&mut f.app);
     let old = searches(&requests).remove(0);
     assert_eq!(worker.search_wait(&f.app, Instant::now()), None);
 
     type_text(&mut f.app, "al");
-    make_due(&mut f.app);
+    f.app.make_search_due();
     worker.poll(&mut f.app);
     assert_eq!(
         worker.search_wait(&f.app, Instant::now()),
@@ -570,8 +563,7 @@ fn a_reload_keeps_older_results_it_does_not_bring() {
 #[test]
 fn a_filter_of_spaces_is_no_search() {
     let mut f = fixture();
-    f.app.older.total = 250;
-    f.app.older.by_project.insert(f.nudo, 240);
+    set_older(&mut f.app, older(250, &[(f.nudo, 240)]));
     f.app.handle_key(key(KeyCode::Char('c')));
     search(&mut f, " ");
     f.app.handle_key(key(KeyCode::Enter));

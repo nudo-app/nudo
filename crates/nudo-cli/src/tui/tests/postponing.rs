@@ -71,7 +71,7 @@ fn both_keys_act_on_the_highlighted_subtask() {
 #[test]
 fn both_keys_do_nothing_on_a_section_header() {
     let mut f = fixture();
-    f.app.selected = 0;
+    f.app.handle_key(key(KeyCode::Home));
     assert!(matches!(f.app.rows()[0], Row::Section { .. }));
     assert_eq!(press(&mut f, 't'), None);
     assert_eq!(press(&mut f, '+'), None);

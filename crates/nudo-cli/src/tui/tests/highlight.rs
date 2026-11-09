@@ -146,8 +146,7 @@ fn the_selected_row_keeps_a_background_derived_from_the_terminal() {
 }
 
 fn the_selected_row_keeps_the_selection_background_with(theme: Theme) {
-    let mut f = fixture();
-    f.app.theme = theme;
+    let mut f = Fixture::standard().with_theme(theme).build();
     f.app
         .queue_change(change(f.late, f.nudo, ChangeKind::Updated));
     f.app

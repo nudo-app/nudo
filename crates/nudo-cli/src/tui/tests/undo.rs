@@ -1,4 +1,4 @@
-use chrono::Duration;
+use chrono::{Duration, Utc};
 use nudo_core::api::ResolveRequest;
 use nudo_core::model::{NewTask, Project, ProjectKind, TaskPatch};
 use nudo_core::project::ProjectIdentity;
@@ -230,11 +230,12 @@ fn changes_record_what_reverts_them() {
         panic!("{:?}", app.undo);
     };
     assert_eq!(status(&app), ("Reopened: recorded, u to undo", false));
-    app.undo.clear();
 
+    // From here on, what each change adds after the entries before it.
+    let before = app.undo.len();
     run(&s, &mut app, Command::SetDue(task.id, "2026-10-30".into()));
     assert_eq!(
-        app.undo,
+        app.undo[before..],
         [Undo::Due {
             id: task.id,
             due: None
@@ -243,7 +244,7 @@ fn changes_record_what_reverts_them() {
     assert_eq!(status(&app), ("Due 2026-10-30, u to undo", false));
     // The same date again changes nothing, so there is nothing to undo.
     run(&s, &mut app, Command::SetDue(task.id, "2026-10-30".into()));
-    assert_eq!(app.undo.len(), 1);
+    assert_eq!(app.undo.len(), before + 1);
     run(&s, &mut app, Command::SetDue(task.id, String::new()));
     assert_eq!(
         app.undo.last(),
@@ -253,16 +254,16 @@ fn changes_record_what_reverts_them() {
         })
     );
     assert_eq!(status(&app), ("Due date cleared, u to undo", false));
-    app.undo.clear();
 
     // The keys `t` and `+` record the same entry, and none when the date stays.
+    let before = app.undo.len();
     run(
         &s,
         &mut app,
         Command::SetDueDate(task.id, day("2026-10-20")),
     );
     assert_eq!(
-        app.undo,
+        app.undo[before..],
         [Undo::Due {
             id: task.id,
             due: None
@@ -274,26 +275,27 @@ fn changes_record_what_reverts_them() {
         &mut app,
         Command::SetDueDate(task.id, day("2026-10-20")),
     );
-    assert_eq!(app.undo.len(), 1);
-    app.undo.clear();
+    assert_eq!(app.undo.len(), before + 1);
 
+    let before = app.undo.len();
     run(&s, &mut app, Command::Move(task.id, s.project.id));
-    assert!(
-        app.undo.is_empty(),
+    assert_eq!(
+        app.undo.len(),
+        before,
         "moving to its own project is no change"
     );
     run(&s, &mut app, Command::Move(task.id, s.other.id));
     assert_eq!(
-        app.undo,
+        app.undo[before..],
         [Undo::Moved {
             id: task.id,
             project: s.project.id
         }]
     );
-    app.undo.clear();
 
+    let before = app.undo.len();
     run(&s, &mut app, Command::Delete(task.id));
-    assert_eq!(app.undo, [Undo::Deleted { id: task.id }]);
+    assert_eq!(app.undo[before..], [Undo::Deleted { id: task.id }]);
     assert_eq!(status(&app), ("Deleted, u to undo", false));
 }
 
@@ -469,7 +471,7 @@ fn every_write_of_the_tui_counts_as_its_own() {
     }
 
     // Adding, even twice in a row.
-    app.view = View::Project(project);
+    app.open_view(View::Project(project));
     for title in ["one", "two"] {
         run(
             &s,

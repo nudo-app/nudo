@@ -11,6 +11,7 @@ mod budgets;
 mod dependencies;
 mod migrations;
 mod scan;
+mod test_setup;
 mod view;
 mod wire;
 

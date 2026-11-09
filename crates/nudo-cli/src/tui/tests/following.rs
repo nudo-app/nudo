@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use nudo_core::model::ProjectPath;
 use nudo_core::project::ProjectIdentity;
 
 use super::*;
@@ -37,7 +38,10 @@ fn an_alias_of_the_repo_finds_its_project_too() {
 #[test]
 fn a_project_keyed_by_a_path_made_elsewhere_is_found_by_its_path_here() {
     let mut f = fixture();
-    f.app.paths.insert(f.other, "/Users/me/elsewhere".into());
+    f.app.set_paths(vec![ProjectPath {
+        project_id: f.other,
+        path: "/Users/me/elsewhere".into(),
+    }]);
     f.app
         .follow(place("/Users/someone/other", &[], "/Users/me/elsewhere"));
     f.app.open_followed();
@@ -89,7 +93,7 @@ fn home_follows_even_after_moving_to_another_view_by_hand() {
 #[test]
 fn a_followed_project_already_in_view_still_moves_the_home() {
     let mut f = fixture();
-    f.app.view = View::Project(f.other);
+    f.app.open_view(View::Project(f.other));
     assert_eq!(f.app.home_project, Some(f.nudo));
     f.app.follow(place("other", &[], "/x"));
     // Nothing to reload, but the sidebar's marker moves.
@@ -120,10 +124,10 @@ fn the_sidebar_marks_the_followed_home() {
 #[test]
 fn it_waits_for_the_data_and_for_what_is_being_typed() {
     let mut f = fixture();
-    f.app.load_state = LoadState::Loading;
+    f.app.set_load_state(LoadState::Loading);
     f.app.follow(place("other", &[], "/x"));
     assert_eq!(f.app.open_followed(), (false, None));
-    f.app.load_state = LoadState::Ready;
+    f.app.set_load_state(LoadState::Ready);
 
     f.app.handle_key(key(KeyCode::Char('a')));
     assert!(matches!(f.app.mode, Mode::Input(_)));
@@ -137,8 +141,7 @@ fn it_waits_for_the_data_and_for_what_is_being_typed() {
 
 #[test]
 fn with_every_completed_task_shown_the_new_view_reloads() {
-    let mut f = fixture();
-    f.app.done = CompletedFilter::All;
+    let mut f = Fixture::standard().with_done(CompletedFilter::All).build();
     f.app.follow(place("other", &[], "/x"));
     assert_eq!(f.app.open_followed(), (true, Some(Command::Reload)));
 }

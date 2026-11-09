@@ -74,11 +74,13 @@ fn tab_cycles_through_views() {
 #[test]
 fn views_keep_the_server_order_with_the_inbox_first() {
     let mut f = fixture();
-    f.app.projects = vec![
-        project("b", ProjectKind::Dir),
-        project("a", ProjectKind::Dir),
-        project("Inbox", ProjectKind::Inbox),
-    ];
+    edit_projects(&mut f.app, |projects| {
+        *projects = vec![
+            project("b", ProjectKind::Dir),
+            project("a", ProjectKind::Dir),
+            project("Inbox", ProjectKind::Inbox),
+        ];
+    });
     let id = |i: usize| f.app.projects[i].project.id;
     let (b_id, a_id, inbox) = (id(0), id(1), id(2));
     assert_eq!(
@@ -96,7 +98,7 @@ fn sections_fold() {
     let mut f = fixture();
     // Selection starts on a task, not on a header.
     assert!(f.app.selected_task().is_some());
-    f.app.selected = 0; // the Overdue header
+    f.app.handle_key(key(KeyCode::Home)); // the Overdue header
     f.app.handle_key(key(KeyCode::Char(' ')));
     assert!(!titles(&f.app).contains(&"late one".to_string()));
     f.app.handle_key(key(KeyCode::Char(' ')));
@@ -131,7 +133,7 @@ fn removed_keys_do_nothing() {
 
     f.app.handle_key(key(KeyCode::Enter));
     assert!(!f.app.detail_open(), "enter does not open a task");
-    f.app.selected = 0; // the Overdue header
+    f.app.handle_key(key(KeyCode::Home)); // the Overdue header
     f.app.handle_key(key(KeyCode::Enter));
     assert!(
         titles(&f.app).contains(&"late one".to_string()),
@@ -265,20 +267,7 @@ fn reload_keeps_the_selection() {
 #[test]
 fn reload_keeps_a_selected_section_header() {
     let mut f = fixture();
-    f.app.selected = f
-        .app
-        .rows()
-        .iter()
-        .position(|r| {
-            matches!(
-                r,
-                Row::Section {
-                    key: SectionKey::NoDate,
-                    ..
-                }
-            )
-        })
-        .unwrap();
+    f.select_header(SectionKey::NoDate);
     let projects = f.app.projects.clone();
     let mut tasks = f.app.tasks.clone();
     // A new overdue task shifts rows above the selection.
@@ -296,20 +285,7 @@ fn reload_keeps_a_selected_section_header() {
 #[test]
 fn folding_a_section_keeps_its_header_selected() {
     let mut f = fixture();
-    f.app.selected = f
-        .app
-        .rows()
-        .iter()
-        .position(|r| {
-            matches!(
-                r,
-                Row::Section {
-                    key: SectionKey::Today,
-                    ..
-                }
-            )
-        })
-        .unwrap();
+    f.select_header(SectionKey::Today);
     f.app.handle_key(key(KeyCode::Char(' ')));
     assert!(matches!(
         f.app.rows()[f.app.selected],

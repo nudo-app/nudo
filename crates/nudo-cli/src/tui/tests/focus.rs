@@ -71,9 +71,10 @@ fn left_shows_a_hidden_sidebar_and_hiding_it_gives_the_focus_back() {
 #[test]
 fn left_focuses_the_sidebar_when_it_does_not_fit_and_right_or_esc_go_back() {
     for back in [KeyCode::Right, KeyCode::Esc] {
-        let mut f = fixture();
-        f.app.sidebar = false;
-        f.app.sidebar_fits = false;
+        let mut f = Fixture::standard()
+            .with_sidebar(false)
+            .with_size(40, 20)
+            .build();
         press(&mut f, KeyCode::Left);
         assert_eq!(f.app.focus, Focus::Sidebar);
         assert!(!f.app.sidebar, "the saved choice stays");
@@ -88,10 +89,14 @@ fn left_focuses_the_sidebar_when_it_does_not_fit_and_right_or_esc_go_back() {
 
 #[test]
 fn b_shows_and_hides_the_sidebar_that_does_not_fit_without_saving_it() {
-    let mut f = fixture();
-    f.app.sidebar_fits = false;
+    let narrow = |sidebar| {
+        Fixture::standard()
+            .with_sidebar(sidebar)
+            .with_size(40, 20)
+            .build()
+    };
     for sidebar in [true, false] {
-        f.app.sidebar = sidebar;
+        let mut f = narrow(sidebar);
         press(&mut f, KeyCode::Char('b'));
         assert_eq!(f.app.focus, Focus::Sidebar);
         press(&mut f, KeyCode::Char('b'));
@@ -99,6 +104,7 @@ fn b_shows_and_hides_the_sidebar_that_does_not_fit_without_saving_it() {
         assert_eq!(f.app.sidebar, sidebar);
     }
     // From the open task too.
+    let mut f = narrow(false);
     select(&mut f.app, f.today);
     press(&mut f, KeyCode::Right);
     assert_eq!(f.app.focus, Focus::Detail);
@@ -108,8 +114,7 @@ fn b_shows_and_hides_the_sidebar_that_does_not_fit_without_saving_it() {
 
 #[test]
 fn a_narrow_window_keeps_the_focus_in_the_sidebar() {
-    let mut f = fixture();
-    f.app.sidebar_fits = false;
+    let mut f = Fixture::standard().with_size(40, 20).build();
     press(&mut f, KeyCode::Left);
     let today = f.app.today;
     // The sidebar that takes the whole width is on screen.
@@ -170,7 +175,7 @@ fn changing_view_closes_the_task_and_keeps_the_focus_in_the_sidebar() {
 fn right_and_esc_leave_the_sidebar_for_the_list() {
     for code in [KeyCode::Right, KeyCode::Esc] {
         let mut f = fixture();
-        f.app.filter = "due".into();
+        searched_for(&mut f, "due");
         press(&mut f, KeyCode::Left);
         press(&mut f, code);
         assert_eq!(f.app.focus, Focus::List);
@@ -315,7 +320,7 @@ fn a_section_header_keeps_the_last_task_open() {
 fn esc_in_the_list_closes_the_open_task_before_clearing_the_search() {
     let mut f = fixture();
     select(&mut f.app, f.today);
-    f.app.filter = "due".into();
+    searched_for(&mut f, "due");
     press(&mut f, KeyCode::Right);
     press(&mut f, KeyCode::Left);
     press(&mut f, KeyCode::Esc);
@@ -351,9 +356,8 @@ fn without_room_for_both_only_the_focused_panel_shows() {
     assert!(screen.contains("▾ Overdue"), "{screen}");
 
     // The sidebar pushes the list and the detail out of side by side: the list stays.
-    let mut f = fixture();
+    let mut f = Fixture::standard().with_sidebar(false).build();
     select(&mut f.app, f.today);
-    f.app.sidebar = false;
     press(&mut f, KeyCode::Right);
     let screen = render(&f.app, 100, 20);
     assert!(screen.contains("Subtasks") && screen.contains("▾ Overdue"));
@@ -470,7 +474,7 @@ fn a_completed_task_offers_undone() {
 #[test]
 fn a_section_header_offers_folding_it() {
     let mut f = fixture();
-    f.app.selected = 0;
+    press(&mut f, KeyCode::Home);
     assert_eq!(
         hints(&f.app),
         [
@@ -499,8 +503,8 @@ fn a_list_of_hidden_completed_tasks_offers_no_task_key() {
     let mut f = fixture();
     let mut only = task("finished", f.nudo, None, None);
     only.completed_at = Some(local_noon(TODAY));
-    f.app.done = CompletedFilter::Hidden;
     set_tasks(&mut f.app, vec![only]);
+    f.show_done(CompletedFilter::Hidden);
 
     let line = render(&f.app, 140, 10).lines().last().unwrap().to_string();
 
@@ -553,7 +557,7 @@ fn a_task_open_beside_the_list_offers_closing_it() {
     assert_eq!(hints(&f.app), after(&["esc close"], &TASK_HINTS));
 
     // Esc closes the task first, so a search underneath does not change the label.
-    f.app.filter = "due".into();
+    searched_for(&mut f, "due");
     assert_eq!(hints(&f.app)[0], "esc close");
 }
 
@@ -563,7 +567,7 @@ fn a_section_header_with_a_task_open_still_goes_to_it() {
     select(&mut f.app, f.today);
     press(&mut f, KeyCode::Right);
     press(&mut f, KeyCode::Left);
-    f.app.selected = 0;
+    press(&mut f, KeyCode::Home);
     let hints = hints(&f.app);
     assert_eq!(hints[0], "esc close");
     assert!(hints.contains(&"→ open".to_string()), "{hints:?}");
@@ -614,7 +618,7 @@ fn a_subtask_open_offers_going_back_to_its_parent() {
 #[test]
 fn the_task_keys_come_back_when_a_task_is_selected() {
     let mut f = fixture();
-    f.app.selected = 0;
+    press(&mut f, KeyCode::Home);
     assert!(!hints(&f.app).contains(&"del delete".to_string()));
     press(&mut f, KeyCode::Down);
     assert_eq!(hints(&f.app), TASK_HINTS);
@@ -705,7 +709,7 @@ fn a_lone_panel_has_no_frame() {
     assert!(!screen.contains('│'), "{screen}");
 
     // With another panel beside it, it gets one.
-    f.app.sidebar = true;
+    assert!(f.app.sidebar);
     assert!(render(&f.app, 70, 12).contains('╭'));
 }
 
@@ -738,7 +742,7 @@ fn the_selection_bar_sits_on_the_frame_of_the_focused_panel() {
     let title = f.app.selected_task().unwrap().title.clone();
     let selection = f.app.theme.selection_bg();
     let mut row = |focus: Focus| {
-        f.app.focus = focus;
+        f.focus(focus);
         let mut terminal = Terminal::new(TestBackend::new(120, 20)).unwrap();
         terminal.draw(|frame| ui::draw(frame, &f.app)).unwrap();
         let buffer = terminal.backend().buffer().clone();

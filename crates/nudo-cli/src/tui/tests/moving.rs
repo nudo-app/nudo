@@ -82,7 +82,7 @@ fn a_subtask_does_not_move_alone() {
 #[test]
 fn a_section_header_and_the_sidebar_have_nothing_to_move() {
     let mut f = fixture();
-    f.app.selected = 0;
+    f.app.handle_key(key(KeyCode::Home));
     f.app.handle_key(key(KeyCode::Char('m')));
     assert_eq!(f.app.mode, Mode::Normal);
 
@@ -109,7 +109,7 @@ fn the_popup_shows_the_task_and_the_selected_project_in_a_short_window() {
     let many: Vec<_> = (0..20)
         .map(|i| project(&format!("project {i:02}"), ProjectKind::Dir))
         .collect();
-    f.app.projects.extend(many);
+    edit_projects(&mut f.app, |projects| projects.extend(many));
     open_move(&mut f.app, f.late);
     for _ in 0..21 {
         f.app.handle_key(key(KeyCode::Down));

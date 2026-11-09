@@ -99,7 +99,7 @@ fn a_message_goes_before_the_explanation() {
 #[test]
 fn the_screen_says_it_is_loading_before_the_first_data() {
     let mut app = App::new(None, day(TODAY), "test".into());
-    app.load_state = LoadState::Loading;
+    app.set_load_state(LoadState::Loading);
     let shown = render(&app, 100, 24);
     assert!(shown.contains(&fl!("tui-loading")));
     assert!(!shown.contains(&fl!("tui-empty-list")));
@@ -108,7 +108,7 @@ fn the_screen_says_it_is_loading_before_the_first_data() {
 #[test]
 fn a_failed_start_shows_why_and_the_way_out() {
     let mut app = App::new(None, day(TODAY), "test".into());
-    app.load_state = LoadState::Failed("the server is gone".into());
+    app.set_load_state(LoadState::Failed("the server is gone".into()));
     let shown = render(&app, 100, 24);
     assert!(shown.contains("the server is gone"));
     assert!(shown.contains(&fl!("tui-start-retry")));
@@ -117,7 +117,7 @@ fn a_failed_start_shows_why_and_the_way_out() {
 #[test]
 fn a_stopped_start_offers_only_the_way_out() {
     let mut app = App::new(None, day(TODAY), "test".into());
-    app.load_state = LoadState::Stopped("restart nudo".into());
+    app.set_load_state(LoadState::Stopped("restart nudo".into()));
     let shown = render(&app, 100, 24);
     assert!(shown.contains("restart nudo"));
     assert!(shown.contains(&fl!("tui-start-quit")));
@@ -127,7 +127,7 @@ fn a_stopped_start_offers_only_the_way_out() {
 #[test]
 fn a_reason_for_a_failed_start_keeps_its_lines() {
     let mut app = App::new(None, day(TODAY), "test".into());
-    app.load_state = LoadState::Failed("the server is gone\nstart it".into());
+    app.set_load_state(LoadState::Failed("the server is gone\nstart it".into()));
     let shown = render(&app, 100, 24);
     assert!(!shown.contains("gonestart"), "{shown}");
     assert!(shown.lines().any(|l| l.contains("start it")));
@@ -136,7 +136,7 @@ fn a_reason_for_a_failed_start_keeps_its_lines() {
 #[test]
 fn a_long_reason_for_a_failed_start_wraps() {
     let mut app = App::new(None, day(TODAY), "test".into());
-    app.load_state = LoadState::Failed(format!("{}END", "x".repeat(70)));
+    app.set_load_state(LoadState::Failed(format!("{}END", "x".repeat(70))));
     let shown = render(&app, 50, 24);
     assert!(shown.contains("END"));
     let line = shown.lines().find(|l| l.contains("END")).unwrap();

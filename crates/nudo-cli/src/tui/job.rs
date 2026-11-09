@@ -787,6 +787,12 @@ impl Loaded {
         }
     }
 
+    /// With this count of older completed tasks, as the server answers it.
+    #[cfg(test)]
+    pub fn with_older(self, older: TaskCount) -> Self {
+        Loaded { older, ..self }
+    }
+
     pub fn apply(self, app: &mut App) {
         app.older = self.older;
         app.older_page_ended();

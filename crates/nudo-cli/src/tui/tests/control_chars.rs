@@ -14,8 +14,11 @@ const DRAWN_TITLE: &str = "a]0;pwnedb[2Jc[31mfake";
 /// and the other project's name.
 fn hostile_fixture() -> Fixture {
     let mut f = fixture();
-    let other = f.app.projects.iter_mut().find(|p| p.project.id == f.other);
-    other.unwrap().project.name = "ot\u{1b}[8mher".into();
+    let id = f.other;
+    edit_projects(&mut f.app, |projects| {
+        let other = projects.iter_mut().find(|p| p.project.id == id);
+        other.unwrap().project.name = "ot\u{1b}[8mher".into();
+    });
     let mut tasks = f.app.tasks.clone();
     let task = tasks.iter_mut().find(|t| t.id == f.today).unwrap();
     task.title = TITLE.into();

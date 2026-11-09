@@ -115,18 +115,18 @@ fn a_subtask_selected_in_the_list_is_asked_about_at_once() {
 fn y_deletes_the_task_and_n_or_esc_keep_it() {
     let mut f = fixture();
     let asking = asking_task(f.today, "due today", 1, 0);
-    f.app.mode = asking.clone();
+    f.app.ask(asking.clone());
     assert_eq!(f.app.handle_key(key(KeyCode::Char('x'))), None);
     assert_eq!(f.app.handle_key(key(KeyCode::Delete)), None);
     assert_eq!(f.app.mode, asking, "other keys wait");
     for code in [KeyCode::Char('y'), KeyCode::Char('Y')] {
-        f.app.mode = asking.clone();
+        f.app.ask(asking.clone());
         assert_eq!(f.app.handle_key(key(code)), Some(Command::Delete(f.today)));
         assert_eq!(f.app.mode, Mode::Normal);
     }
 
     for code in [KeyCode::Char('n'), KeyCode::Esc] {
-        f.app.mode = asking.clone();
+        f.app.ask(asking.clone());
         assert_eq!(f.app.handle_key(key(code)), None);
         assert_eq!(f.app.mode, Mode::Normal);
         assert!(f.app.task(f.today).is_some());
@@ -149,7 +149,7 @@ fn esc_on_the_question_leaves_the_detail_open() {
 #[test]
 fn only_the_keys_that_confirm_deleting_a_task_wait_for_the_writes() {
     let mut f = fixture();
-    f.app.mode = asking_task(f.today, "due today", 0, 0);
+    f.app.ask(asking_task(f.today, "due today", 0, 0));
     for code in [KeyCode::Char('y'), KeyCode::Char('Y')] {
         assert!(f.app.key_may_write(key(code)), "{code:?}");
     }
@@ -167,7 +167,7 @@ fn only_the_keys_that_confirm_deleting_a_task_wait_for_the_writes() {
 #[test]
 fn the_task_question_names_it_and_counts_its_subtasks() {
     let mut f = fixture();
-    f.app.mode = asking_task(f.today, "Buy milk", 0, 0);
+    f.app.ask(asking_task(f.today, "Buy milk", 0, 0));
     let alone = footer(&f.app, 100);
     assert!(alone.contains("Delete task “Buy milk”? y/n"), "{alone}");
     for (open, completed, subtasks) in [
@@ -177,7 +177,7 @@ fn the_task_question_names_it_and_counts_its_subtasks() {
         (1, 0, "its 1 subtask (1 open)"),
         (0, 1, "its 1 subtask (1 completed)"),
     ] {
-        f.app.mode = asking_task(f.today, "Buy milk", open, completed);
+        f.app.ask(asking_task(f.today, "Buy milk", open, completed));
         let question = format!("Delete task “Buy milk” and {subtasks}? y/n");
         let footer = footer(&f.app, 100);
         assert!(footer.contains(&question), "{footer}");
@@ -189,7 +189,7 @@ fn a_long_task_title_is_shortened_and_the_answer_stays_in_view() {
     let mut f = fixture();
     for completed in [0, 2] {
         let title = "a very long task title ".repeat(20);
-        f.app.mode = asking_task(f.today, &title, 1, completed);
+        f.app.ask(asking_task(f.today, &title, 1, completed));
         let footer = footer(&f.app, 50);
         assert!(footer.contains('…'), "{footer}");
         assert!(footer.ends_with("y/n"), "{footer}");
@@ -199,7 +199,7 @@ fn a_long_task_title_is_shortened_and_the_answer_stays_in_view() {
 #[test]
 fn deleting_a_project_still_asks() {
     let mut f = in_sidebar();
-    f.app.mode = asking(f.nudo, 2, 1);
+    f.app.ask(asking(f.nudo, 2, 1));
     assert_eq!(f.app.handle_key(key(KeyCode::Delete)), None);
     assert_eq!(f.app.mode, asking(f.nudo, 2, 1), "only y deletes");
 }
@@ -207,7 +207,7 @@ fn deleting_a_project_still_asks() {
 #[test]
 fn y_confirms_and_n_or_esc_cancel() {
     let mut f = fixture();
-    f.app.mode = asking(f.nudo, 2, 1);
+    f.app.ask(asking(f.nudo, 2, 1));
     assert_eq!(f.app.handle_key(key(KeyCode::Char('x'))), None);
     assert_eq!(f.app.mode, asking(f.nudo, 2, 1), "other keys wait");
     assert_eq!(
@@ -217,7 +217,7 @@ fn y_confirms_and_n_or_esc_cancel() {
     assert_eq!(f.app.mode, Mode::Normal);
 
     for code in [KeyCode::Char('n'), KeyCode::Esc] {
-        f.app.mode = asking(f.nudo, 2, 1);
+        f.app.ask(asking(f.nudo, 2, 1));
         assert_eq!(f.app.handle_key(key(code)), None);
         assert_eq!(f.app.mode, Mode::Normal);
     }
@@ -233,7 +233,7 @@ fn the_question_counts_open_and_completed_tasks() {
         (1, 0, "its 1 task (1 open)"),
         (0, 1, "its 1 task (1 completed)"),
     ] {
-        f.app.mode = asking(f.nudo, open, completed);
+        f.app.ask(asking(f.nudo, open, completed));
         let question = format!("Delete project “nudo” and {tasks}? y/n");
         let footer = footer(&f.app, 100);
         assert!(footer.contains(&question), "{footer}");
@@ -243,7 +243,7 @@ fn the_question_counts_open_and_completed_tasks() {
 #[test]
 fn only_the_keys_that_confirm_the_deletion_wait_for_the_writes() {
     let mut f = fixture();
-    f.app.mode = asking(f.nudo, 1, 0);
+    f.app.ask(asking(f.nudo, 1, 0));
     for code in [KeyCode::Char('y'), KeyCode::Char('Y')] {
         assert!(f.app.key_may_write(key(code)), "{code:?}");
     }
@@ -260,12 +260,12 @@ fn only_the_keys_that_confirm_the_deletion_wait_for_the_writes() {
 #[test]
 fn a_long_name_is_shortened_and_the_answer_stays_in_view() {
     let mut f = fixture();
-    f.app.mode = Mode::ConfirmDeleteProject {
+    f.app.ask(Mode::ConfirmDeleteProject {
         id: f.nudo,
         name: "a very long project name ".repeat(20),
         open: 3,
         completed: 9,
-    };
+    });
     let footer = footer(&f.app, 50);
     assert!(footer.contains('…'), "{footer}");
     assert!(footer.ends_with("y/n"), "{footer}");
@@ -274,7 +274,7 @@ fn a_long_name_is_shortened_and_the_answer_stays_in_view() {
 #[test]
 fn leaving_a_project_goes_to_the_next_view() {
     let mut f = in_sidebar();
-    f.app.view = View::Project(f.nudo);
+    assert_eq!(f.app.view, View::Project(f.nudo));
 
     f.app.leave_project(f.nudo);
 
@@ -286,7 +286,8 @@ fn leaving_a_project_goes_to_the_next_view() {
 #[test]
 fn leaving_the_last_project_goes_to_the_previous_view() {
     let mut f = in_sidebar();
-    f.app.view = View::Project(f.other);
+    f.app.handle_key(key(KeyCode::Down));
+    assert_eq!(f.app.view, View::Project(f.other));
 
     f.app.leave_project(f.other);
 

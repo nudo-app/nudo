@@ -30,6 +30,10 @@ use super::theme::Theme;
 use super::ui;
 use super::undo::{self, Undo};
 
+/// Stand-ins for the state set outside key handling, for the tests to reach it.
+#[cfg(test)]
+mod testing;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum View {
     /// Overdue and due today, every project.

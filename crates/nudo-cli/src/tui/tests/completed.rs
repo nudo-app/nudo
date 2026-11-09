@@ -126,7 +126,9 @@ fn only_a_view_change_reloads_completed_tasks() {
     assert_eq!(f.app.handle_key(key(KeyCode::Tab)), Some(Command::Reload));
 
     // Recent work is always loaded.
-    f.app.done = CompletedFilter::Recent;
+    let mut f = fixture();
+    assert_eq!(f.app.done, CompletedFilter::Recent);
+    assert_eq!(f.app.handle_key(key(KeyCode::Char('3'))), None);
     assert_eq!(f.app.handle_key(key(KeyCode::Tab)), None);
 }
 
@@ -134,8 +136,7 @@ fn only_a_view_change_reloads_completed_tasks() {
 fn completed_loads_a_page_at_a_time() {
     let mut f = fixture();
     // The server has many more older completed tasks than the one loaded.
-    f.app.older.total = 250;
-    f.app.older.by_project.insert(f.nudo, 240);
+    set_older(&mut f.app, older(250, &[(f.nudo, 240)]));
     assert_eq!(
         f.app.handle_key(key(KeyCode::Char('c'))),
         Some(Command::Reload)
@@ -155,8 +156,7 @@ fn completed_loads_a_page_at_a_time() {
 #[test]
 fn scrolling_search_results_loads_no_older_pages() {
     let mut f = fixture();
-    f.app.older.total = 250;
-    f.app.older.by_project.insert(f.nudo, 240);
+    set_older(&mut f.app, older(250, &[(f.nudo, 240)]));
     f.app.handle_key(key(KeyCode::Char('c')));
     f.app.handle_key(key(KeyCode::Char('s')));
     type_text(&mut f.app, "fin");
@@ -184,8 +184,7 @@ fn c_counts_older_tasks_that_are_not_loaded() {
         "nothing completed at all"
     );
 
-    f.app.older.total = 3;
-    f.app.older.by_project.insert(f.nudo, 3);
+    set_older(&mut f.app, older(3, &[(f.nudo, 3)]));
     assert_eq!(
         f.app.handle_key(key(KeyCode::Char('c'))),
         Some(Command::Reload)
@@ -196,8 +195,7 @@ fn c_counts_older_tasks_that_are_not_loaded() {
 #[test]
 fn reaching_the_end_loads_the_next_page() {
     let mut f = fixture();
-    f.app.older.total = 250;
-    f.app.older.by_project.insert(f.nudo, 240);
+    set_older(&mut f.app, older(250, &[(f.nudo, 240)]));
     f.app.handle_key(key(KeyCode::Char('c')));
     assert_eq!(f.app.older_limit, 100);
     // The fixture's list is short: any move is within ten rows of the end.
@@ -205,8 +203,7 @@ fn reaching_the_end_loads_the_next_page() {
     assert_eq!(f.app.older_limit, 200);
 
     // Everything loaded: moving is just moving.
-    f.app.older_page_ended();
-    f.app.older.by_project.insert(f.nudo, 1);
+    set_older(&mut f.app, older(250, &[(f.nudo, 1)]));
     assert_eq!(f.app.handle_key(key(KeyCode::Down)), None);
     assert_eq!(f.app.older_limit, 200);
 }

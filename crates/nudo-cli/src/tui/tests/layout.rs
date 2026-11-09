@@ -26,7 +26,9 @@ fn wide_layout_has_a_sidebar() {
 fn the_sidebar_shows_no_project_kind_and_sets_the_inbox_apart() {
     let mut f = fixture();
     // First in the server's order, so it is the first project in the sidebar.
-    f.app.projects.insert(0, project("notes", ProjectKind::Dir));
+    edit_projects(&mut f.app, |projects| {
+        projects.insert(0, project("notes", ProjectKind::Dir));
+    });
     let screen = sidebar_of(&render(&f.app, 100, 30));
     let lines: Vec<&str> = screen.lines().collect();
     let row = |name: &str| {
@@ -70,8 +72,7 @@ fn short_sidebar_drops_the_logo_but_keeps_the_views() {
 
 #[test]
 fn short_sidebar_has_no_blank_line_above_the_views() {
-    let mut f = fixture();
-    f.app.view = View::Today;
+    let f = Fixture::standard().at_view(View::Today).build();
     let screen = render(&f.app, 100, 8);
     let lines: Vec<&str> = screen.lines().collect();
     assert!(lines[2].contains("▌ Today"), "{screen}");
@@ -108,22 +109,18 @@ pub(super) fn sidebar_of(screen: &str) -> String {
 }
 
 /// The fixture with projects `p00`, `p01`… after its own, too many for a short sidebar.
-fn fixture_with_many_projects() -> (Fixture, Vec<Uuid>) {
-    let mut f = fixture();
+fn with_many_projects() -> (Builder, Vec<Uuid>) {
     let extra: Vec<_> = (0..12)
         .map(|i| project(&format!("p{i:02}"), ProjectKind::Git))
         .collect();
     let ids = extra.iter().map(|p| p.project.id).collect();
-    f.app.projects.extend(extra);
-    let tasks = f.app.tasks.clone();
-    set_tasks(&mut f.app, tasks);
-    (f, ids)
+    (Fixture::standard().with_projects(extra), ids)
 }
 
 #[test]
 fn short_sidebar_starts_scrolled_to_the_current_view() {
-    let (mut f, ids) = fixture_with_many_projects();
-    f.app.view = View::Project(ids[11]);
+    let (many, ids) = with_many_projects();
+    let f = many.at_view(View::Project(ids[11])).build();
     let screen = sidebar_of(&render(&f.app, 100, 8));
     assert!(screen.contains("▌ p11"), "{screen}");
     assert!(!screen.contains("Today"), "{screen}");
@@ -131,11 +128,13 @@ fn short_sidebar_starts_scrolled_to_the_current_view() {
 
 #[test]
 fn a_short_whole_width_sidebar_scrolls_to_the_current_view() {
-    let (mut f, ids) = fixture_with_many_projects();
-    f.app.sidebar_fits = false;
-    f.app.view = View::Project(ids[11]);
-    f.app.focus = Focus::Sidebar;
-    let screen = render(&f.app, 40, 8);
+    let (many, ids) = with_many_projects();
+    let f = many
+        .with_size(40, 8)
+        .at_view(View::Project(ids[11]))
+        .focused(Focus::Sidebar)
+        .build();
+    let screen = f.screen();
     assert!(screen.contains("▌ p11"), "{screen}");
     assert!(!screen.contains("Today"), "{screen}");
     // The scrollbar goes in the last column, which the views leave blank.
@@ -144,19 +143,19 @@ fn a_short_whole_width_sidebar_scrolls_to_the_current_view() {
 
 #[test]
 fn a_project_view_comes_into_sight_once_the_projects_load() {
-    let (mut f, ids) = fixture_with_many_projects();
-    f.app.view = View::Project(ids[11]);
-    let projects = std::mem::take(&mut f.app.projects);
-    render(&f.app, 100, 8);
-    f.app.projects = projects;
-    assert!(render(&f.app, 100, 8).contains("▌ p11"));
+    let (many, ids) = with_many_projects();
+    let data = many.build().app;
+    // Started from the directory of p11, which is drawn before the first data.
+    let mut app = App::new(Some(ids[11]), day(TODAY), "host:7878".into());
+    render(&app, 100, 8);
+    load(&mut app, data.projects.clone(), data.tasks.clone());
+    assert!(render(&app, 100, 8).contains("▌ p11"));
 }
 
 #[test]
 fn moving_through_the_sidebar_keeps_the_view_in_sight() {
-    let (mut f, _) = fixture_with_many_projects();
-    f.app.view = View::Today;
-    f.app.focus = Focus::Sidebar;
+    let (many, _) = with_many_projects();
+    let mut f = many.at_view(View::Today).focused(Focus::Sidebar).build();
     render(&f.app, 100, 8);
     for _ in 0..15 {
         f.app.handle_key(key(KeyCode::Down));
@@ -181,8 +180,8 @@ fn in_sidebar(app: &App) -> (u16, u16) {
 
 #[test]
 fn the_wheel_scrolls_the_sidebar_without_changing_the_view() {
-    let (mut f, _) = fixture_with_many_projects();
-    f.app.view = View::Today;
+    let (many, _) = with_many_projects();
+    let mut f = many.at_view(View::Today).build();
     render(&f.app, 100, 8);
     let at = in_sidebar(&f.app);
     let wheel = |app: &mut App, kind| app.handle_mouse(mouse(kind, at), std::time::Instant::now());
@@ -209,7 +208,7 @@ fn the_wheel_scrolls_the_sidebar_without_changing_the_view() {
     assert!(sidebar_of(&render(&f.app, 100, 8)).contains("p10"));
 
     // The next view comes back into sight.
-    f.app.focus = Focus::Sidebar;
+    f.focus(Focus::Sidebar);
     f.app.handle_key(key(KeyCode::Down));
     let screen = sidebar_of(&render(&f.app, 100, 8));
     assert!(screen.contains("▐  Upcoming"), "{screen}");
@@ -217,8 +216,8 @@ fn the_wheel_scrolls_the_sidebar_without_changing_the_view() {
 
 #[test]
 fn moving_the_pointer_does_nothing() {
-    let (mut f, _) = fixture_with_many_projects();
-    f.app.focus = Focus::Sidebar;
+    let (many, _) = with_many_projects();
+    let mut f = many.focused(Focus::Sidebar).build();
     render(&f.app, 100, 8);
     let at = in_sidebar(&f.app);
     let (view, selected, offset) = (f.app.view, f.app.selected, f.app.sidebar_offset.get());
@@ -233,8 +232,8 @@ fn moving_the_pointer_does_nothing() {
 
 #[test]
 fn a_shorter_window_keeps_the_view_in_sight_and_a_taller_one_shows_all() {
-    let (mut f, ids) = fixture_with_many_projects();
-    f.app.view = View::Project(ids[5]);
+    let (many, ids) = with_many_projects();
+    let f = many.at_view(View::Project(ids[5])).build();
     render(&f.app, 100, 30);
     assert!(render(&f.app, 100, 8).contains("▌ p05"));
     let screen = sidebar_of(&render(&f.app, 100, 30));
@@ -525,8 +524,7 @@ fn the_date_pill_keeps_its_color_on_the_selected_row_too() {
 
 #[test]
 fn with_icons_the_date_pill_has_round_caps() {
-    let mut f = fixture();
-    f.app.icons = true;
+    let f = Fixture::standard().with_icons().build();
     let below = line_below(&f.app, "late one", 50);
     assert!(
         below.trim_end().ends_with("    \u{e0b6}15 Oct\u{e0b4}"),
@@ -556,8 +554,7 @@ fn completed_tasks_show_no_date_pill() {
 
 #[test]
 fn the_icons_setting_swaps_the_git_tag_for_an_icon() {
-    let mut f = fixture();
-    f.app.icons = true;
+    let f = Fixture::standard().with_icons().build();
     let screen = render(&f.app, 100, 30);
     assert!(screen.starts_with(" nudo \u{e725}  "), "{screen}");
     assert!(!screen.contains("[git]"), "{screen}");
@@ -565,8 +562,7 @@ fn the_icons_setting_swaps_the_git_tag_for_an_icon() {
 
 #[test]
 fn the_icons_setting_marks_the_fixed_views_and_leaves_projects_as_they_are() {
-    let mut f = fixture();
-    f.app.icons = true;
+    let f = Fixture::standard().with_icons().build();
     let screen = sidebar_of(&render(&f.app, 100, 30));
     let row = |name: &str| {
         screen
@@ -589,17 +585,16 @@ fn the_icons_setting_marks_the_fixed_views_and_leaves_projects_as_they_are() {
 
 #[test]
 fn the_icons_setting_tells_where_the_server_is_and_its_state() {
-    let mut f = fixture();
-    f.app.icons = true;
+    let mut f = Fixture::standard().with_icons().build();
     let header = |app: &App| render(app, 100, 30).lines().next().unwrap().to_string();
 
-    f.app.live = Live::Connected;
+    f.app.set_live(Live::Connected);
     assert!(header(&f.app).ends_with("\u{f233} host:7878"));
-    f.app.server_is_local = true;
+    f.app.set_server_is_local(true);
     assert!(header(&f.app).ends_with("\u{f109} host:7878"));
-    f.app.live = Live::Connecting;
+    f.app.set_live(Live::Connecting);
     assert!(header(&f.app).contains("\u{f021} connecting"));
-    f.app.live = Live::Offline(Offline::Dropped);
+    f.app.set_live(Live::Offline(Offline::Dropped));
     assert!(header(&f.app).contains('\u{f127}'));
 }
 
@@ -611,7 +606,7 @@ fn the_icons_setting_changes_the_notes_mark() {
     set_tasks(&mut f.app, tasks);
     assert!(render(&f.app, 100, 30).contains('≡'));
 
-    f.app.icons = true;
+    f.app.set_icons(true);
     let screen = render(&f.app, 100, 30);
     assert!(screen.contains('\u{f24a}'), "{screen}");
     assert!(!screen.contains('≡'), "{screen}");
@@ -619,8 +614,7 @@ fn the_icons_setting_changes_the_notes_mark() {
 
 #[test]
 fn the_icons_setting_marks_only_the_date_sections_that_matter() {
-    let mut f = fixture();
-    f.app.icons = true;
+    let f = Fixture::standard().with_icons().build();
     let screen = render(&f.app, 100, 30);
     assert!(screen.contains("▾ \u{f071} Overdue"), "{screen}");
     assert!(screen.contains("▾ \u{f017} Today"), "{screen}");
@@ -687,23 +681,28 @@ fn the_footer_always_shows_how_to_get_help() {
 #[test]
 fn logo_draws_itself_stroke_by_stroke() {
     let mut f = fixture();
-    f.app.logo_since = Some(std::time::Instant::now());
+    let today = f.app.today;
+    // The first tick with the sidebar on screen starts the logo.
+    f.app.tick(std::time::Instant::now(), today, true);
     let screen = render(&f.app, 100, 16);
     assert!(!screen.contains("└╯"), "{screen}");
     assert!(screen.contains("Today"), "{screen}");
-    f.app.logo_since = std::time::Instant::now().checked_sub(std::time::Duration::from_secs(5));
+    // Out of sight and back 5 s ago: drawn whole by now.
+    f.app.tick(std::time::Instant::now(), today, false);
+    let then = std::time::Instant::now() - std::time::Duration::from_secs(5);
+    f.app.tick(then, today, true);
     assert!(render(&f.app, 100, 16).contains("╰╯ └╯ ╰╯"));
 }
 
 #[test]
 fn the_header_spells_out_the_connection_only_when_not_live() {
     let mut f = fixture();
-    f.app.live = Live::Connected;
+    f.app.set_live(Live::Connected);
     let screen = render(&f.app, 60, 6);
     let header = screen.lines().next().unwrap();
     assert!(header.ends_with("● host:7878"), "{screen}");
     assert!(!header.contains("live"), "{screen}");
-    f.app.live = Live::Offline(Offline::Dropped);
+    f.app.set_live(Live::Offline(Offline::Dropped));
     let screen = render(&f.app, 60, 6);
     assert!(
         screen
@@ -717,10 +716,11 @@ fn the_header_spells_out_the_connection_only_when_not_live() {
 
 #[test]
 fn the_header_never_shows_the_version() {
-    let mut f = fixture();
-    f.app.live = Live::Connected;
     for sidebar in [true, false] {
-        f.app.sidebar = sidebar;
+        let f = Fixture::standard()
+            .with_live(Live::Connected)
+            .with_sidebar(sidebar)
+            .build();
         for (width, height) in [(30, 6), (80, 6), (140, 6), (140, 40)] {
             let screen = render(&f.app, width, height);
             let header = screen.lines().next().unwrap();
@@ -732,8 +732,7 @@ fn the_header_never_shows_the_version() {
 
 #[test]
 fn a_narrow_header_drops_the_version_before_moving_the_connection() {
-    let mut f = fixture();
-    f.app.live = Live::Connected;
+    let f = Fixture::standard().with_live(Live::Connected).build();
     let title = format!("{} [git]", f.app.view_title(f.app.view));
     let width = " ".len() + title.chars().count() + " ".len() + "● host:7878 ".chars().count();
     let screen = render(&f.app, width as u16, 6);
@@ -745,9 +744,10 @@ fn a_narrow_header_drops_the_version_before_moving_the_connection() {
 
 #[test]
 fn a_narrow_header_keeps_the_server_version() {
-    let mut f = fixture();
-    f.app.live = Live::Connected;
-    f.app.server_version = Some("999.0.0+0000000".into());
+    let f = Fixture::standard()
+        .with_live(Live::Connected)
+        .with_server_version("999.0.0+0000000")
+        .build();
     let screen = render(&f.app, 45, 6);
     let header = screen.lines().next().unwrap();
     assert!(
@@ -759,10 +759,11 @@ fn a_narrow_header_keeps_the_server_version() {
 
 #[test]
 fn a_long_view_puts_the_server_version_with_the_connection() {
-    let mut f = fixture();
-    f.app.live = Live::Connected;
-    f.app.server_version = Some("999.0.0+0000000".into());
-    f.app.filter = "x".repeat(60);
+    let mut f = Fixture::standard()
+        .with_live(Live::Connected)
+        .with_server_version("999.0.0+0000000")
+        .build();
+    searched_for(&mut f, &"x".repeat(60));
     let screen = render(&f.app, 60, 6);
     let header = screen.lines().next().unwrap();
     assert_eq!(header, " srv v999.0.0+0000000 ● host:7878", "{screen}");
@@ -774,11 +775,11 @@ fn the_header_shows_the_server_version_only_when_the_semver_differs() {
         .split_once('+')
         .unwrap_or((nudo_core::VERSION, ""));
     let mut f = fixture();
-    f.app.server_version = Some(format!("{semver}+0000000"));
+    f.app.set_server_version(Some(&format!("{semver}+0000000")));
     assert!(!render(&f.app, 100, 6).contains("srv"));
-    f.app.server_version = Some(semver.to_string());
+    f.app.set_server_version(Some(semver));
     assert!(!render(&f.app, 100, 6).contains("srv"));
-    f.app.server_version = Some("999.0.0+0000000".into());
+    f.app.set_server_version(Some("999.0.0+0000000"));
     let screen = render(&f.app, 100, 6);
     assert!(screen.contains(" srv v999.0.0+0000000 ○ "), "{screen}");
     assert!(!screen.contains('·'), "{screen}");
@@ -786,8 +787,9 @@ fn the_header_shows_the_server_version_only_when_the_semver_differs() {
 
 #[test]
 fn the_header_says_why_the_connection_is_offline() {
-    let mut f = fixture();
-    f.app.live = Live::Offline(Offline::Unauthorized);
+    let f = Fixture::standard()
+        .with_live(Live::Offline(Offline::Unauthorized))
+        .build();
     let screen = render(&f.app, 60, 6);
     let header = screen.lines().next().unwrap();
     assert!(header.ends_with("○ unauthorized  host:7878"), "{screen}");
@@ -861,8 +863,7 @@ fn a_completed_task_fades_its_project_pill() {
 
 #[test]
 fn with_icons_the_project_pill_has_round_caps() {
-    let mut f = fixture();
-    f.app.icons = true;
+    let mut f = Fixture::standard().with_icons().build();
     f.app.handle_key(key(KeyCode::Char('3')));
     assert_eq!(
         line_below(&f.app, "due today", 50).trim_end(),
@@ -907,13 +908,11 @@ fn a_project_view_shows_no_project_pill() {
 #[test]
 fn a_narrow_list_cuts_the_project_name_in_its_pill() {
     let mut f = fixture();
-    let mut projects = f.app.projects.clone();
-    let nudo = projects
-        .iter_mut()
-        .find(|p| p.project.id == f.nudo)
-        .unwrap();
-    nudo.project.name = "a project with a really long name".into();
-    f.app.projects = projects;
+    let id = f.nudo;
+    edit_projects(&mut f.app, |projects| {
+        let nudo = projects.iter_mut().find(|p| p.project.id == id).unwrap();
+        nudo.project.name = "a project with a really long name".into();
+    });
     f.app.handle_key(key(KeyCode::Char('3')));
     // Only a pill wider than the whole row is cut, here to its 24 columns.
     let below = line_below(&f.app, "due today", 24);
@@ -928,13 +927,11 @@ fn a_narrow_list_cuts_the_project_name_in_its_pill() {
 /// The fixture in the All view, with the project of its tasks renamed to `name`.
 fn all_with_project_named(name: &str) -> Fixture {
     let mut f = fixture();
-    let mut projects = f.app.projects.clone();
-    let nudo = projects
-        .iter_mut()
-        .find(|p| p.project.id == f.nudo)
-        .unwrap();
-    nudo.project.name = name.into();
-    f.app.projects = projects;
+    let id = f.nudo;
+    edit_projects(&mut f.app, |projects| {
+        let nudo = projects.iter_mut().find(|p| p.project.id == id).unwrap();
+        nudo.project.name = name.into();
+    });
     f.app.handle_key(key(KeyCode::Char('3')));
     f
 }
@@ -1086,7 +1083,7 @@ fn sidebar_shows_the_overdue_count_in_red_before_the_open_one() {
     let mut f = fixture();
     let (line, _) = nudo_line(&f.app, "9");
     assert!(!line.contains('9'), "{line}");
-    f.app.projects[0].overdue_tasks = 9;
+    edit_projects(&mut f.app, |projects| projects[0].overdue_tasks = 9);
     let (line, color) = nudo_line(&f.app, "9");
     assert!(line.trim_end().ends_with(" 9/5"), "{line}");
     assert_eq!(color, Some(ratatui::style::Color::Red));
@@ -1103,7 +1100,9 @@ fn sidebar_without_overdue_tasks_looks_as_before() {
 #[test]
 fn narrow_sidebar_drops_the_open_count_before_the_overdue_one() {
     let mut f = fixture();
-    f.app.projects[0].overdue_tasks = 12_345_678_901_234_567;
+    edit_projects(&mut f.app, |projects| {
+        projects[0].overdue_tasks = 12_345_678_901_234_567;
+    });
     let (line, _) = nudo_line(&f.app, "12345");
     assert!(line.contains("12345678901234567"), "{line}");
     assert!(!line.trim_end().ends_with(" 5"), "{line}");
@@ -1114,7 +1113,7 @@ fn narrow_sidebar_drops_the_open_count_before_the_overdue_one() {
 fn at_path(path: &str) -> Fixture {
     let mut f = fixture();
     let project_id = f.nudo;
-    f.app.live = Live::Connected;
+    f.app.set_live(Live::Connected);
     f.app.set_paths(vec![ProjectPath {
         project_id,
         path: path.into(),
@@ -1165,7 +1164,7 @@ fn a_path_that_does_not_fit_whole_moves_the_connection_above() {
 fn a_different_server_version_gives_way_to_the_whole_path() {
     let path = "/srv/code/nudo";
     let mut f = at_path(path);
-    f.app.server_version = Some("999.0.0+0000000".into());
+    f.app.set_server_version(Some("999.0.0+0000000"));
     let width = " nudo [git] ()".len() + path.len() + 2 + "● host:7878 ".chars().count();
     let screen = render(&f.app, width as u16, 6);
     let header = screen.lines().next().unwrap();
@@ -1212,8 +1211,7 @@ fn the_git_tag_stays_when_the_path_is_hidden_or_unknown() {
     assert_eq!(screen.lines().nth(1), Some(" nudo [git]"), "{screen}");
     assert!(!screen.contains("(/srv"), "{screen}");
 
-    let mut f = fixture();
-    f.app.live = Live::Connected;
+    let f = Fixture::standard().with_live(Live::Connected).build();
     let screen = render(&f.app, 100, 6);
     assert!(
         screen.lines().next().unwrap().starts_with(" nudo [git] "),
@@ -1225,13 +1223,10 @@ fn the_git_tag_stays_when_the_path_is_hidden_or_unknown() {
 fn only_git_projects_have_the_tag() {
     let mut f = at_path("/srv/code/nudo");
     let id = f.nudo;
-    f.app
-        .projects
-        .iter_mut()
-        .find(|p| p.project.id == id)
-        .unwrap()
-        .project
-        .kind = ProjectKind::Dir;
+    edit_projects(&mut f.app, |projects| {
+        let nudo = projects.iter_mut().find(|p| p.project.id == id).unwrap();
+        nudo.project.kind = ProjectKind::Dir;
+    });
     let screen = render(&f.app, 100, 6);
     assert!(
         screen
@@ -1242,7 +1237,7 @@ fn only_git_projects_have_the_tag() {
         "{screen}"
     );
 
-    f.app.view = View::Today;
+    f.app.handle_key(key(KeyCode::Char('1')));
     assert!(!render(&f.app, 100, 6).contains("[git]"));
 }
 
@@ -1260,8 +1255,8 @@ fn going_back_to_the_first_view_shows_the_logo_above_it() {
     // One row short of everything: with the focus in the sidebar, the footer takes one row.
     let height = tall(&f) - 2;
     let views = f.app.views().len();
-    f.app.view = View::Today;
-    f.app.focus = Focus::Sidebar;
+    f.app.handle_key(key(KeyCode::Char('1')));
+    f.focus(Focus::Sidebar);
     render(&f.app, 100, height);
     for _ in 0..views {
         f.app.handle_key(key(KeyCode::Down));
@@ -1328,17 +1323,17 @@ fn the_version_goes_below_the_logo_whenever_the_logo_shows() {
     assert!(!screen.contains(&version), "{screen}");
 
     // Without the sidebar, neither.
-    f.app.sidebar = false;
+    f.app.handle_key(key(KeyCode::Char('b')));
+    assert!(!f.app.sidebar);
     let screen = render(&f.app, 100, height);
     assert!(!screen.contains(&version), "{screen}");
 }
 
 #[test]
 fn the_version_goes_below_the_logo_of_the_whole_width_sidebar() {
-    let mut f = fixture();
-    f.app.sidebar_fits = false;
+    let mut f = Fixture::standard().with_size(40, 30).build();
     f.app.handle_key(key(KeyCode::Left));
-    let screen = render(&f.app, 40, 30);
+    let screen = f.screen();
     assert!(screen.contains("╰╯"), "{screen}");
     let version = format!("  v{}", nudo_core::VERSION);
     assert!(
@@ -1349,9 +1344,10 @@ fn the_version_goes_below_the_logo_of_the_whole_width_sidebar() {
 
 #[test]
 fn a_different_server_version_stays_in_the_header() {
-    let mut f = fixture();
-    f.app.live = Live::Connected;
-    f.app.server_version = Some("999.0.0+0000000".into());
+    let f = Fixture::standard()
+        .with_live(Live::Connected)
+        .with_server_version("999.0.0+0000000")
+        .build();
     let screen = render(&f.app, 100, tall(&f));
     let header = screen.lines().next().unwrap();
     assert!(
@@ -1477,10 +1473,11 @@ fn the_open_task_has_a_scrollbar_only_when_it_does_not_fit() {
 #[test]
 fn only_the_focused_panel_has_the_thick_scrollbar() {
     let mut f = with_tasks(30);
-    for i in 0..20 {
-        let name = format!("p{i:02}");
-        f.app.projects.push(project(&name, ProjectKind::Git));
-    }
+    edit_projects(&mut f.app, |projects| {
+        for i in 0..20 {
+            projects.push(project(&format!("p{i:02}"), ProjectKind::Git));
+        }
+    });
     let thumb = |app: &App, x: u16| {
         let mut terminal = Terminal::new(TestBackend::new(100, 12)).unwrap();
         terminal.draw(|frame| ui::draw(frame, app)).unwrap();
@@ -1508,8 +1505,8 @@ fn only_the_focused_panel_has_the_thick_scrollbar() {
 
 #[test]
 fn a_lone_panel_keeps_the_thick_scrollbar() {
-    let (mut f, _) = fixture_with_many_projects();
-    f.app.focus = Focus::Sidebar;
+    let (many, _) = with_many_projects();
+    let f = many.focused(Focus::Sidebar).build();
     let rows = thumb_rows(&f.app, 40, 12, 39);
     let mut terminal = Terminal::new(TestBackend::new(40, 12)).unwrap();
     terminal.draw(|frame| ui::draw(frame, &f.app)).unwrap();
@@ -1578,10 +1575,9 @@ fn the_focused_frame_has_the_same_weight_as_its_corners() {
 #[test]
 fn left_or_b_show_the_sidebar_over_the_whole_width_of_a_narrow_window() {
     for code in [KeyCode::Left, KeyCode::Char('b')] {
-        let mut f = fixture();
-        f.app.sidebar_fits = false;
+        let mut f = Fixture::standard().with_size(40, 20).build();
         f.app.handle_key(key(code));
-        let screen = render(&f.app, 40, 20);
+        let screen = f.screen();
         let lines: Vec<&str> = screen.lines().collect();
         assert!(screen.contains("Inbox"), "{screen}");
         assert!(!screen.contains("late one"), "no tasks: {screen}");
@@ -1675,7 +1671,7 @@ fn the_list_icon_shows_over_a_lone_detail_beside_the_sidebar() {
     assert!(row.starts_with("│ ←"), "{screen}");
     assert!(!screen.contains('☰'), "{screen}");
 
-    f.app.icons = true;
+    f.app.set_icons(true);
     let screen = render(&f.app, 100, 20);
     let row: String = screen
         .lines()
@@ -1689,8 +1685,7 @@ fn the_list_icon_shows_over_a_lone_detail_beside_the_sidebar() {
 
 #[test]
 fn the_icons_setting_swaps_the_buttons_for_icons() {
-    let mut f = fixture();
-    f.app.icons = true;
+    let mut f = Fixture::standard().with_icons().build();
     let screen = render(&f.app, 40, 14);
     assert_eq!(screen.lines().nth(1), Some(" \u{f0c9}"), "{screen}");
     select(&mut f.app, f.today);
@@ -1713,7 +1708,8 @@ fn footer_rows(screen: &str) -> Vec<&str> {
 fn the_footer_wraps_onto_a_second_row_and_never_a_third() {
     let mut f = with_tasks(1);
     // Without frames, a blank row sets the footer apart.
-    f.app.sidebar = false;
+    f.app.handle_key(key(KeyCode::Char('b')));
+    assert!(!f.app.sidebar);
     for width in [20, 30, 40, 60, 80, 100] {
         let screen = render_text(&f.app, width, 30);
         let footer = footer_rows(&screen);
@@ -1843,7 +1839,7 @@ fn sidebar_marks_the_current_view_like_a_selected_task() {
 #[test]
 fn sidebar_current_counts_keep_their_colours() {
     let mut f = fixture();
-    f.app.projects[0].overdue_tasks = 9;
+    edit_projects(&mut f.app, |projects| projects[0].overdue_tasks = 9);
     let mut terminal = Terminal::new(TestBackend::new(100, 16)).unwrap();
     terminal.draw(|frame| ui::draw(frame, &f.app)).unwrap();
     let buffer = terminal.backend().buffer();
@@ -1857,8 +1853,7 @@ fn sidebar_current_counts_keep_their_colours() {
 
 #[test]
 fn unframed_sidebar_marks_the_current_view_like_a_selected_task() {
-    let mut f = fixture();
-    f.app.sidebar_fits = false;
+    let mut f = Fixture::standard().with_size(40, 20).build();
     f.app.handle_key(key(KeyCode::Char('b')));
     let mut terminal = Terminal::new(TestBackend::new(40, 20)).unwrap();
     terminal.draw(|frame| ui::draw(frame, &f.app)).unwrap();

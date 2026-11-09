@@ -10,14 +10,9 @@ fn screen(app: &App, (width, height): (u16, u16)) -> String {
     render(app, width, height)
 }
 
-fn selected_title(app: &App) -> Option<String> {
-    app.selected_task().map(|t| t.title.clone())
-}
-
 #[test]
 fn clicking_a_view_switches_to_it_and_focuses_the_sidebar() {
-    let mut f = fixture();
-    f.app.done = CompletedFilter::All;
+    let mut f = Fixture::standard().with_done(CompletedFilter::All).build();
     let s = screen(&f.app, WIDE);
     assert_eq!(
         click(&mut f.app, spot(&s, "Upcoming")),
@@ -48,7 +43,7 @@ fn clicking_the_logo_or_a_separator_only_moves_the_focus() {
     assert_eq!(click(&mut f.app, spot(&s, "╵╵")), None);
     assert_eq!((f.app.view, f.app.focus), (view, Focus::Sidebar));
 
-    f.app.focus = Focus::List;
+    f.focus(Focus::List);
     let (_, row) = spot(&s, "Inbox");
     assert_eq!(click(&mut f.app, (3, row - 1)), None);
     assert_eq!((f.app.view, f.app.focus), (view, Focus::Sidebar));
@@ -56,15 +51,12 @@ fn clicking_the_logo_or_a_separator_only_moves_the_focus() {
 
 #[test]
 fn a_click_in_a_scrolled_sidebar_finds_the_view_under_it() {
-    let mut f = fixture();
     let extra: Vec<_> = (0..12)
         .map(|i| project(&format!("p{i:02}"), ProjectKind::Git))
         .collect();
     let ids: Vec<Uuid> = extra.iter().map(|p| p.project.id).collect();
-    f.app.projects.extend(extra);
-    let tasks = f.app.tasks.clone();
-    set_tasks(&mut f.app, tasks);
-    f.app.view = View::Project(ids[11]);
+    let mut f = Fixture::standard().with_projects(extra).build();
+    f.app.open_view(View::Project(ids[11]));
     let s = render(&f.app, 100, 8);
     assert!(f.app.sidebar_offset.get() > 0, "{s}");
     click(&mut f.app, spot(&s, "p10"));
@@ -104,13 +96,11 @@ fn clicking_the_project_pill_below_a_task_selects_that_task() {
 #[test]
 fn clicking_the_second_pill_line_below_a_task_selects_that_task() {
     let mut f = fixture();
-    let mut projects = f.app.projects.clone();
-    let nudo = projects
-        .iter_mut()
-        .find(|p| p.project.id == f.nudo)
-        .unwrap();
-    nudo.project.name = "a project with a long name".into();
-    f.app.projects = projects;
+    let id = f.nudo;
+    edit_projects(&mut f.app, |projects| {
+        let nudo = projects.iter_mut().find(|p| p.project.id == id).unwrap();
+        nudo.project.name = "a project with a long name".into();
+    });
     f.app.handle_key(key(KeyCode::Char('3')));
     let s = render(&f.app, 36, 30);
     let (_, row) = spot(&s, "next week");
@@ -217,7 +207,7 @@ fn clicking_a_section_selects_it_and_a_gap_selects_nothing() {
     assert!(!f.app.detail_open());
 
     let selected = f.app.selected;
-    f.app.focus = Focus::Sidebar;
+    f.focus(Focus::Sidebar);
     let (column, row) = spot(&s, "▾ Today");
     assert_eq!(click(&mut f.app, (column, row - 1)), None);
     assert_eq!(f.app.selected, selected);
@@ -386,8 +376,7 @@ fn the_wheel_over_the_list_moves_like_the_arrows() {
 
 #[test]
 fn the_wheel_over_the_list_leaves_the_focus_in_the_sidebar() {
-    let mut f = fixture();
-    f.app.focus = Focus::Sidebar;
+    let mut f = Fixture::standard().focused(Focus::Sidebar).build();
     let (view, selected) = (f.app.view, f.app.selected);
     let s = screen(&f.app, WIDE);
     f.app.handle_mouse(
@@ -410,7 +399,8 @@ fn the_mouse_does_nothing_over_a_popup_or_an_input() {
     assert_eq!(f.app.view, view);
     assert_eq!(f.app.mode, Mode::Help);
 
-    f.app.mode = Mode::Normal;
+    f.app.handle_key(key(KeyCode::Esc));
+    assert_eq!(f.app.mode, Mode::Normal);
     f.app.handle_key(key(KeyCode::Char('a')));
     assert!(matches!(f.app.mode, Mode::Input(_)));
     let selected = f.app.selected;
@@ -425,9 +415,7 @@ fn the_mouse_does_nothing_over_a_popup_or_an_input() {
 
 /// The fixture in a window too narrow for the sidebar's column.
 fn narrow() -> Fixture {
-    let mut f = fixture();
-    f.app.sidebar_fits = false;
-    f
+    Fixture::standard().with_size(NARROW.0, NARROW.1).build()
 }
 
 #[test]

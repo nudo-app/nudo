@@ -72,14 +72,16 @@ fn reloads_asked_during_a_load_end_up_in_one_more() {
 fn a_load_for_another_page_is_dropped_and_asked_for_again() {
     let mut f = fixture();
     let (mut worker, requests, responses) = Worker::channels();
-    f.app.done = CompletedFilter::All;
+    set_older(&mut f.app, older(250, &[(f.nudo, 240)]));
+    f.show_done(CompletedFilter::All);
     let before = f.app.tasks.clone();
 
     worker.reload();
     worker.poll(&mut f.app);
     assert_eq!(sent(&requests).len(), 1);
 
-    f.app.older_limit += 100;
+    // The end of the list asks for the next page.
+    assert_eq!(f.press(KeyCode::End), Some(Command::Reload));
     responses
         .send(Response::Loaded(Box::new(Ok(Loaded::of(
             Vec::new(),
@@ -99,7 +101,7 @@ fn another_view_does_not_invalidate_a_load_that_is_the_same_for_all_views() {
     worker.poll(&mut f.app);
     assert_eq!(sent(&requests).len(), 1);
 
-    f.app.view = View::All;
+    f.press(KeyCode::Char('3'));
     answer(&mut worker, &responses, &mut f.app);
     assert_eq!(sent(&requests).len(), 0);
     assert!(!worker.pending());
@@ -154,7 +156,7 @@ fn a_failed_load_keeps_the_data_and_the_changes_and_shows_the_error() {
 fn the_version_of_a_connection_that_is_gone_is_ignored() {
     let mut f = fixture();
     let (mut worker, _requests, responses) = Worker::channels();
-    f.app.live = Live::Offline(Offline::Dropped);
+    f.app.set_live(Live::Offline(Offline::Dropped));
     responses
         .send(Response::Health(Some("1.2.3".into())))
         .unwrap();
@@ -165,8 +167,7 @@ fn the_version_of_a_connection_that_is_gone_is_ignored() {
 #[test]
 fn a_page_is_asked_for_once_until_it_arrives() {
     let mut f = fixture();
-    f.app.older.total = 450;
-    f.app.older.by_project.insert(f.nudo, 440);
+    set_older(&mut f.app, older(450, &[(f.nudo, 440)]));
     f.app.handle_key(key(KeyCode::Char('c')));
     assert_eq!(f.app.handle_key(key(KeyCode::Down)), Some(Command::Reload));
     assert_eq!(f.app.older_limit, 200);
@@ -174,9 +175,8 @@ fn a_page_is_asked_for_once_until_it_arrives() {
     assert_eq!(f.app.handle_key(key(KeyCode::Down)), None);
     assert_eq!(f.app.older_limit, 200, "the page is on its way");
 
-    Loaded::of(f.app.projects.clone(), f.app.tasks.clone()).apply(&mut f.app);
-    f.app.older.total = 450;
-    f.app.older.by_project.insert(f.nudo, 440);
+    // The page arrives, with the count of the server.
+    set_older(&mut f.app, older(450, &[(f.nudo, 440)]));
     assert_eq!(f.app.handle_key(key(KeyCode::Down)), Some(Command::Reload));
     assert_eq!(f.app.older_limit, 300);
 }
@@ -185,8 +185,7 @@ fn a_page_is_asked_for_once_until_it_arrives() {
 fn a_page_that_failed_is_asked_for_on_the_next_move() {
     let mut f = fixture();
     let (mut worker, _requests, responses) = Worker::channels();
-    f.app.older.total = 450;
-    f.app.older.by_project.insert(f.nudo, 440);
+    set_older(&mut f.app, older(450, &[(f.nudo, 440)]));
     f.app.handle_key(key(KeyCode::Char('c')));
     assert_eq!(f.app.handle_key(key(KeyCode::Down)), Some(Command::Reload));
 
@@ -214,7 +213,7 @@ fn a_real_worker_loads_and_reads_the_version() {
         .unwrap();
 
     let mut app = App::new(None, day(TODAY), "test".into());
-    app.live = Live::Connected;
+    app.set_live(Live::Connected);
     let mut worker = Worker::spawn(client);
     worker.health();
     worker.reload();
@@ -508,7 +507,7 @@ fn adding_waits_for_a_move_that_changes_its_project() {
     let other = other_project(&s);
     crate::tui::load(&s.client, &mut s.app).unwrap();
     let id = s.app.selected_task().unwrap().id;
-    s.app.view = View::All;
+    s.app.open_view(View::All);
 
     s.send(Command::Move(id, other));
     s.press(KeyCode::Char('a'));
@@ -1013,15 +1012,15 @@ fn the_delete_dialog_opens_only_if_the_user_stayed() {
     let mut s = session(&[]);
     let project = other_project(&s);
     crate::tui::load(&s.client, &mut s.app).unwrap();
-    s.app.view = View::Project(project);
+    s.app.open_view(View::Project(project));
 
     s.send(Command::AskDeleteProject(project));
     s.pump();
     assert!(matches!(s.app.mode, Mode::ConfirmDeleteProject { .. }));
 
-    s.app.mode = Mode::Normal;
+    s.press(KeyCode::Esc);
     s.send(Command::AskDeleteProject(project));
-    s.app.view = View::All;
+    s.press(KeyCode::Char('3'));
     s.pump();
     assert_eq!(s.app.mode, Mode::Normal);
 }
@@ -1031,18 +1030,18 @@ fn a_dropped_delete_dialog_says_so_in_the_footer() {
     let mut s = session(&[]);
     let project = other_project(&s);
     crate::tui::load(&s.client, &mut s.app).unwrap();
-    s.app.view = View::Project(project);
+    s.app.open_view(View::Project(project));
 
     s.send(Command::AskDeleteProject(project));
-    s.app.mode = Mode::Help;
+    s.press(KeyCode::Char('?'));
     s.pump();
     assert_eq!(s.app.mode, Mode::Help);
     let status = s.app.status.as_ref().expect("a notice");
     assert!(!status.error);
     assert!(status.text.contains("not started"), "{}", status.text);
 
-    s.app.mode = Mode::Normal;
-    s.app.status = None;
+    s.press(KeyCode::Esc);
+    dismiss_status(&mut s.app);
     s.send(Command::AskDeleteProject(project));
     s.pump();
     assert!(matches!(s.app.mode, Mode::ConfirmDeleteProject { .. }));
@@ -1088,7 +1087,7 @@ fn the_worker_thread_dying_leaves_nothing_pending() {
 
 fn starting() -> (Fixture, Worker, Receiver<Request>, Sender<Response>) {
     let mut f = fixture();
-    f.app.load_state = LoadState::Loading;
+    f.app.set_load_state(LoadState::Loading);
     let (mut worker, requests, responses) = Worker::channels();
     worker.start(std::sync::Arc::new(|_| Ok(None)));
     worker.poll(&mut f.app);
@@ -1115,7 +1114,8 @@ fn the_first_load_comes_after_the_home_is_found() {
 #[test]
 fn the_all_view_is_kept_when_the_home_is_found() {
     let (mut f, mut worker, _requests, responses) = starting();
-    f.app.view = View::All;
+    // As `--all` asks.
+    f.app.open_view(View::All);
     let other = f.other;
     responses.send(Response::Home(Ok(Some(other)))).unwrap();
     worker.poll(&mut f.app);
@@ -1545,7 +1545,7 @@ fn counting_the_tasks_of_a_project_opens_the_dialog_without_a_reload() {
     let mut s = session(&[]);
     let project = other_project(&s);
     crate::tui::load(&s.client, &mut s.app).unwrap();
-    s.app.view = View::Project(project);
+    s.app.open_view(View::Project(project));
 
     s.send(Command::AskDeleteProject(project));
     assert!(s.worker.busy() && !s.worker.saving());
@@ -1563,7 +1563,7 @@ fn asking_to_delete_an_empty_project_deletes_it_and_reloads() {
         .find(|t| t.project_id == project);
     s.client.delete_task(task.unwrap().id).unwrap();
     crate::tui::load(&s.client, &mut s.app).unwrap();
-    s.app.view = View::Project(project);
+    s.app.open_view(View::Project(project));
 
     s.send(Command::AskDeleteProject(project));
     assert!(reload_after_write(&mut s));
@@ -2024,7 +2024,7 @@ fn deleting_a_task_asks_with_its_subtasks_counted_on_the_server() {
 fn a_dropped_task_question_says_so_in_the_footer() {
     let (mut s, parent) = with_subtasks();
     s.send(Command::AskDeleteTask(parent));
-    s.app.mode = Mode::Help;
+    s.press(KeyCode::Char('?'));
     s.pump();
     assert_eq!(s.app.mode, Mode::Help);
     let status = s.app.status.as_ref().expect("a notice");
