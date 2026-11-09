@@ -343,5 +343,13 @@ mod tests {
         let json = serde_json::to_value(&clear).unwrap();
         assert_eq!(json, serde_json::json!({ "due_date": null }));
         assert_eq!(serde_json::from_value::<TaskPatch>(json).unwrap(), clear);
+
+        let set = TaskPatch {
+            due_date: Some(NaiveDate::from_ymd_opt(2026, 10, 21)),
+            ..Default::default()
+        };
+        let json = serde_json::to_value(&set).unwrap();
+        assert_eq!(json, serde_json::json!({ "due_date": "2026-10-21" }));
+        assert_eq!(serde_json::from_value::<TaskPatch>(json).unwrap(), set);
     }
 }

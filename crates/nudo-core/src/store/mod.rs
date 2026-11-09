@@ -1,0 +1,189 @@
+//! Database access: projects and tasks. Used by the server (`nudod`).
+//!
+//! [`Store`] is one type with one `impl` block per aggregate: project resolution and
+//! paths in `resolve`, projects in `projects`, tasks in `tasks`, search in `search` and
+//! the purge in `purge`. This module opens the database and holds what they share.
+
+use std::path::Path;
+
+use chrono::NaiveDate;
+use rusqlite::{Connection, Row};
+use uuid::Uuid;
+
+use crate::model::{DueFilter, MIN_ID_FRAGMENT_LEN, StatusFilter, Task, TaskFilter};
+use crate::{Error, Result, TextField};
+
+mod projects;
+mod purge;
+mod resolve;
+mod search;
+mod tasks;
+
+mod embedded {
+    refinery::embed_migrations!("migrations");
+}
+
+pub const INBOX_KEY: &str = "inbox";
+
+type SqlArgs = Vec<Box<dyn rusqlite::ToSql>>;
+
+/// Qualified with `t.`, so queries select them `FROM tasks t`.
+const TASK_COLS: &str = "t.id, t.project_id, t.parent_id, t.title, t.notes_md, t.due_date, \
+                         t.completed_at, t.position, t.created_at, t.updated_at, t.deleted_at";
+
+pub struct Store {
+    pub(crate) conn: Connection,
+}
+
+impl Store {
+    /// Opens (or creates) the database in WAL mode and applies pending migrations.
+    pub fn open(path: impl AsRef<Path>) -> Result<Self> {
+        let conn = Connection::open(path)?;
+        conn.pragma_update(None, "journal_mode", "WAL")?;
+        conn.pragma_update(None, "synchronous", "NORMAL")?;
+        Self::init(conn)
+    }
+
+    pub fn open_in_memory() -> Result<Self> {
+        Self::init(Connection::open_in_memory()?)
+    }
+
+    fn init(mut conn: Connection) -> Result<Self> {
+        conn.pragma_update(None, "foreign_keys", true)?;
+        conn.busy_timeout(std::time::Duration::from_secs(5))?;
+        embedded::migrations::runner().run(&mut conn)?;
+        Ok(Store { conn })
+    }
+}
+
+fn task_from_row(r: &Row) -> rusqlite::Result<Task> {
+    Ok(Task {
+        id: uuid_at(r, 0)?,
+        project_id: uuid_at(r, 1)?,
+        parent_id: r
+            .get::<_, Option<String>>(2)?
+            .map(|s| Uuid::parse_str(&s).map_err(|e| conversion_error(2, e.to_string())))
+            .transpose()?,
+        title: r.get(3)?,
+        notes_md: r.get(4)?,
+        due_date: r.get::<_, Option<NaiveDate>>(5)?,
+        completed_at: r.get(6)?,
+        position: r.get(7)?,
+        created_at: r.get(8)?,
+        updated_at: r.get(9)?,
+        deleted_at: r.get(10)?,
+    })
+}
+
+/// Whether `fragment`, already trimmed and lowercased, can be part of a task ID: at least
+/// [`MIN_ID_FRAGMENT_LEN`] characters, all hex digits or `-`.
+fn is_id_fragment(fragment: &str) -> bool {
+    fragment.len() >= MIN_ID_FRAGMENT_LEN
+        && fragment.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
+}
+
+/// Fails with [`Error::ControlCharacter`] on the first character of `text` that
+/// `forbidden` refuses.
+fn check_text(text: &str, field: TextField, forbidden: fn(char) -> bool) -> Result<()> {
+    match text.chars().find(|&c| forbidden(c)) {
+        Some(found) => Err(Error::ControlCharacter { field, found }),
+        None => Ok(()),
+    }
+}
+
+/// SQL conditions (after `WHERE`, on `tasks t`) for a task filter, `limit` aside. Their
+/// arguments are appended to `args`, numbered after the ones already there.
+fn task_conditions(filter: &TaskFilter, args: &mut SqlArgs) -> Result<String> {
+    let mut sql = String::from("t.deleted_at IS NULL");
+    if let Some(project_id) = filter.project_id {
+        args.push(Box::new(project_id.to_string()));
+        sql += &format!(" AND t.project_id = ?{}", args.len());
+    }
+    if let Some(parent_id) = filter.parent_id {
+        args.push(Box::new(parent_id.to_string()));
+        sql += &format!(" AND t.parent_id = ?{}", args.len());
+    }
+    match filter.status {
+        StatusFilter::Open => sql += " AND t.completed_at IS NULL",
+        StatusFilter::Completed => sql += " AND t.completed_at IS NOT NULL",
+        StatusFilter::All => {}
+    }
+    if let Some(since) = filter.completed_since {
+        args.push(Box::new(since));
+        sql += &format!(
+            " AND (t.completed_at IS NULL OR t.completed_at >= ?{})",
+            args.len()
+        );
+    }
+    if let Some(before) = filter.completed_before {
+        args.push(Box::new(before));
+        sql += &format!(
+            " AND (t.completed_at IS NULL OR t.completed_at < ?{})",
+            args.len()
+        );
+    }
+    if let Some(due) = filter.due {
+        match due_comparison(due) {
+            None => sql += " AND t.due_date IS NULL",
+            Some(op) => {
+                let today = filter.today.ok_or_else(|| {
+                    Error::Invalid("filtering by due date requires 'today'".into())
+                })?;
+                args.push(Box::new(today));
+                sql += &format!(" AND t.due_date {op} ?{}", args.len());
+            }
+        }
+    }
+    Ok(sql)
+}
+
+/// Comparison against `today` for a due filter; `None` for `NoDate`, which needs no date.
+fn due_comparison(due: DueFilter) -> Option<&'static str> {
+    match due {
+        DueFilter::Today => Some("="),
+        DueFilter::Overdue => Some("<"),
+        DueFilter::Upcoming => Some(">"),
+        DueFilter::NoDate => None,
+    }
+}
+
+fn uuid_at(r: &Row, idx: usize) -> rusqlite::Result<Uuid> {
+    let s: String = r.get(idx)?;
+    Uuid::parse_str(&s).map_err(|e| conversion_error(idx, e.to_string()))
+}
+
+fn conversion_error(idx: usize, msg: String) -> rusqlite::Error {
+    rusqlite::Error::FromSqlConversionFailure(idx, rusqlite::types::Type::Text, msg.into())
+}
+
+/// What the in-file tests of the store's modules share.
+#[cfg(test)]
+mod testing {
+    use std::path::PathBuf;
+
+    use uuid::Uuid;
+
+    use super::Store;
+    use crate::model::{NewTask, ProjectKind};
+    use crate::project::ProjectIdentity;
+
+    /// A store with one project and a task in it, titled `title`.
+    pub(super) fn store_with_task(title: &str) -> (Store, Uuid) {
+        let mut store = Store::open_in_memory().unwrap();
+        let identity = ProjectIdentity {
+            aliases: Vec::new(),
+            key: "forgejo/xleon/foo".into(),
+            name: "foo".into(),
+            kind: ProjectKind::Git,
+            root: PathBuf::from("/src/foo"),
+        };
+        let project = store.resolve_project(&identity, "laptop").unwrap();
+        let task = NewTask {
+            project_id: project.id,
+            title: title.into(),
+            ..Default::default()
+        };
+        let id = store.add_task(task).unwrap().id;
+        (store, id)
+    }
+}

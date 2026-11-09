@@ -6,7 +6,8 @@
 //! Chinese and Japanese at all times, whatever language the user interface is in.
 
 use chrono::{
-    DateTime, Datelike, Days, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc, Weekday,
+    DateTime, Datelike, Days, NaiveDate, NaiveDateTime, NaiveTime, TimeDelta, TimeZone, Utc,
+    Weekday,
 };
 
 use crate::{Error, Result};
@@ -29,13 +30,9 @@ pub fn parse_due(input: &str, today: NaiveDate) -> Result<NaiveDate> {
     }
 
     if let Some(days) = relative_offset(&s).filter(|days| (-2..=2).contains(days)) {
-        let delta = Days::new(days.unsigned_abs());
-        let date = if days < 0 {
-            today.checked_sub_days(delta)
-        } else {
-            today.checked_add_days(delta)
-        };
-        return date.ok_or_else(invalid);
+        return today
+            .checked_add_signed(TimeDelta::days(days))
+            .ok_or_else(invalid);
     }
 
     if let Some(weekday) = parse_weekday(&s) {
@@ -362,6 +359,20 @@ mod tests {
         assert_eq!(parse_due("sábado", today).unwrap(), d("2026-10-24"));
         assert_eq!(parse_due("lunes", today).unwrap(), d("2026-10-26"));
         assert_eq!(parse_due("Monday", today).unwrap(), d("2026-10-26"));
+    }
+
+    #[test]
+    fn weekdays_count_from_any_day_of_the_week() {
+        // A Wednesday.
+        let today = d("2026-10-21");
+        assert_eq!(parse_due("viernes", today).unwrap(), d("2026-10-23"));
+        assert_eq!(parse_due("martes", today).unwrap(), d("2026-10-27"));
+        assert_eq!(parse_due("miércoles", today).unwrap(), d("2026-10-28"));
+        // A Sunday.
+        let today = d("2026-10-25");
+        assert_eq!(parse_due("lunes", today).unwrap(), d("2026-10-26"));
+        assert_eq!(parse_due("sábado", today).unwrap(), d("2026-10-31"));
+        assert_eq!(parse_due("domingo", today).unwrap(), d("2026-11-01"));
     }
 
     #[test]

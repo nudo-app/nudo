@@ -378,6 +378,47 @@ fn moving_a_project_fails_if_the_new_key_is_taken() {
 }
 
 #[test]
+fn moving_onto_a_path_of_another_project_is_refused_whatever_the_keys() {
+    let mut store = Store::open_in_memory().unwrap();
+    // Unlike directory projects, these keys are not paths, so only the path check refuses.
+    let foo = store
+        .resolve_project(&git_identity("forgejo/xleon/foo", "/src/foo"), MACHINE)
+        .unwrap();
+    store
+        .resolve_project(&git_identity("forgejo/xleon/bar", "/src/bar"), MACHINE)
+        .unwrap();
+    let paths = store.project_paths(MACHINE).unwrap();
+
+    let result = store.move_project(foo.id, MACHINE, "/src/foo", "/src/bar");
+    assert!(
+        matches!(&result, Err(Error::PathTaken { name, .. }) if name == "bar"),
+        "{result:?}"
+    );
+    assert_eq!(store.project_paths(MACHINE).unwrap(), paths);
+}
+
+#[test]
+fn a_project_can_move_onto_a_path_it_already_has() {
+    let mut store = Store::open_in_memory().unwrap();
+    let foo = store
+        .resolve_project(&git_identity("forgejo/xleon/foo", "/src/foo"), MACHINE)
+        .unwrap();
+    store.link_path(foo.id, MACHINE, "/old/alias").unwrap();
+
+    store
+        .move_project(foo.id, MACHINE, "/src/foo", "/old/alias")
+        .unwrap();
+    let paths = store.project_paths(MACHINE).unwrap();
+    assert_eq!(
+        paths
+            .iter()
+            .map(|p| (p.project_id, p.path.as_str()))
+            .collect::<Vec<_>>(),
+        [(foo.id, "/old/alias")]
+    );
+}
+
+#[test]
 fn a_repo_may_move_inside_a_directory_project() {
     let mut store = Store::open_in_memory().unwrap();
     store.init_project(&dir_identity("/docs"), MACHINE).unwrap();
@@ -407,6 +448,7 @@ fn resolving_an_existing_project_never_creates_one() {
     let created = store.resolve_project(&identity, MACHINE).unwrap();
     let found = store.resolve_existing_project(&identity, MACHINE).unwrap();
     assert_eq!(found.id, created.id);
+    assert_eq!(store.project_by_key("/src/foo").unwrap(), Some(created));
 }
 
 #[test]
@@ -1334,6 +1376,8 @@ fn find_task_by_id_fragment() {
 
     assert_eq!(store.find_task(&short_id(&id)).unwrap().id, id);
     assert_eq!(store.find_task(&full[..13]).unwrap().id, id);
+    let shortest = &full[full.len() - MIN_ID_FRAGMENT_LEN..];
+    assert_eq!(store.find_task(shortest).unwrap().id, id);
     let too_short = &full[full.len() - (MIN_ID_FRAGMENT_LEN - 1)..];
     assert!(matches!(store.find_task(too_short), Err(Error::Invalid(_))));
     assert!(matches!(
@@ -2249,6 +2293,77 @@ fn reorder_renumbers_the_siblings_when_the_gap_runs_out() {
     let tasks = store.list_tasks(&TaskFilter::default()).unwrap();
     assert!(tasks.windows(2).all(|w| w[1].position > w[0].position));
     assert!(store.task(last).unwrap().position < 100.0);
+}
+
+fn positions(store: &Store, ids: &[uuid::Uuid]) -> Vec<f64> {
+    ids.iter()
+        .map(|id| store.task(*id).unwrap().position)
+        .collect()
+}
+
+// Positions are compared with `==` on purpose: f64 `+` and `/` are correctly rounded, so
+// a midpoint of these values is exact and the same on every target.
+#[test]
+fn reorder_between_siblings_takes_the_midpoint_and_renumbers_nothing() {
+    let (mut store, project) = store_with_project();
+    let a = add(&mut store, &project, "a", None);
+    let b = add(&mut store, &project, "b", None);
+    let c = add(&mut store, &project, "c", None);
+    assert_eq!(positions(&store, &[a, b, c]), [1.0, 2.0, 3.0]);
+
+    // Between two siblings: their midpoint.
+    assert_eq!(
+        store.reorder_task(c, Anchor::Before(b)).unwrap().position,
+        1.5
+    );
+    assert_eq!(positions(&store, &[a, b]), [1.0, 2.0]);
+    // After the last: one past it.
+    assert_eq!(
+        store.reorder_task(a, Anchor::After(b)).unwrap().position,
+        3.0
+    );
+    assert_eq!(positions(&store, &[c, b]), [1.5, 2.0]);
+    // Before the first: one before it.
+    assert_eq!(
+        store.reorder_task(b, Anchor::Before(c)).unwrap().position,
+        0.5
+    );
+    assert_eq!(positions(&store, &[c, a]), [1.5, 3.0]);
+    assert_eq!(open_titles(&store), ["b", "c", "a"]);
+}
+
+#[test]
+fn reorder_renumbers_only_once_the_gap_is_below_the_minimum() {
+    let (mut store, project) = store_with_project();
+    let first = add(&mut store, &project, "first", None);
+    add(&mut store, &project, "last", None);
+    // Each new task goes right after `first`, so move n halves a gap of 2^-n: the moved task
+    // lands at 1 + 2^-(n + 1). 2^-19 is still above the store's minimum gap of 1e-6, but
+    // 2^-20 is below it, so move 20 renumbers the siblings 1, 2, 3… in list order.
+    for n in 0..=20 {
+        let id = add(&mut store, &project, &format!("t{n}"), None);
+        let others = |store: &Store| -> Vec<(uuid::Uuid, f64)> {
+            store
+                .list_tasks(&TaskFilter::default())
+                .unwrap()
+                .into_iter()
+                .filter(|t| t.id != id)
+                .map(|t| (t.id, t.position))
+                .collect()
+        };
+        let before = others(&store);
+        let moved = store.reorder_task(id, Anchor::After(first)).unwrap();
+        if n < 20 {
+            assert_eq!(moved.position, 1.0 + 0.5f64.powi(n + 1), "move {n}");
+            assert_eq!(others(&store), before, "move {n} renumbered the others");
+        } else {
+            assert_eq!(moved.position, 2.0);
+            let tasks = store.list_tasks(&TaskFilter::default()).unwrap();
+            let expected: Vec<f64> = (1..=tasks.len()).map(|n| n as f64).collect();
+            let positions: Vec<f64> = tasks.iter().map(|t| t.position).collect();
+            assert_eq!(positions, expected);
+        }
+    }
 }
 
 #[test]

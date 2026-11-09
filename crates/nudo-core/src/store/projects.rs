@@ -1,0 +1,179 @@
+//! Projects: the inbox, listing, renaming and deleting them.
+
+use chrono::{DateTime, NaiveDate, Utc};
+use rusqlite::{Connection, OptionalExtension, Row, params};
+use uuid::Uuid;
+
+use super::{INBOX_KEY, Store, check_text, conversion_error, uuid_at};
+use crate::model::{MAX_PROJECT_NAME_CHARS, Project, ProjectKind, ProjectSummary};
+use crate::text::forbidden_in_line;
+use crate::{Error, Result, TextField};
+
+const PROJECT_COLS: &str = "id, key, name, kind, created_at, updated_at, archived_at";
+
+impl Store {
+    /// The inbox, for tasks without a project. Created on first use.
+    pub fn inbox(&mut self) -> Result<Project> {
+        if let Some(p) = query_project(&self.conn, "WHERE key = ?1", params![INBOX_KEY])? {
+            return Ok(p);
+        }
+        insert_project(
+            &self.conn,
+            INBOX_KEY,
+            "Inbox",
+            ProjectKind::Inbox,
+            Utc::now(),
+        )
+    }
+
+    pub fn project(&self, id: Uuid) -> Result<Project> {
+        get_project_in(&self.conn, id)
+    }
+
+    pub fn project_by_key(&self, key: &str) -> Result<Option<Project>> {
+        query_project(&self.conn, "WHERE key = ?1", params![key])
+    }
+
+    /// Non-archived projects with their number of open (non-deleted) tasks and, given the
+    /// client's `today`, how many of those are overdue (0 without it).
+    ///
+    /// Most used first: the inbox, then projects with open tasks by their last activity (the
+    /// newest `updated_at` among their non-deleted tasks), then projects without open tasks
+    /// by their newest completion, empty ones last. Ties go by name, then id.
+    pub fn list_projects(&self, today: Option<NaiveDate>) -> Result<Vec<ProjectSummary>> {
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT {PROJECT_COLS},
+                    (SELECT count(*) FROM tasks t
+                     WHERE t.project_id = p.id AND t.deleted_at IS NULL AND t.completed_at IS NULL) AS open_tasks,
+                    (SELECT count(*) FROM tasks t
+                     WHERE t.project_id = p.id AND t.deleted_at IS NULL AND t.completed_at IS NULL
+                       AND ?1 IS NOT NULL AND t.due_date < ?1) AS overdue_tasks,
+                    (SELECT max(t.updated_at) FROM tasks t
+                     WHERE t.project_id = p.id AND t.deleted_at IS NULL) AS last_activity,
+                    (SELECT max(t.completed_at) FROM tasks t
+                     WHERE t.project_id = p.id AND t.deleted_at IS NULL) AS last_completed
+             FROM projects p
+             WHERE archived_at IS NULL
+             ORDER BY kind = 'inbox' DESC,
+                      open_tasks > 0 DESC,
+                      CASE WHEN open_tasks > 0 THEN last_activity ELSE last_completed END DESC,
+                      name COLLATE NOCASE, id"
+        ))?;
+        let rows = stmt.query_map(params![today], |r| {
+            Ok(ProjectSummary {
+                project: project_from_row(r)?,
+                open_tasks: r.get::<_, i64>("open_tasks")? as u64,
+                overdue_tasks: r.get::<_, i64>("overdue_tasks")? as u64,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Changes what a project is called. Only the name: its key, paths and tasks stay, and
+    /// resolving or moving it later keeps the new name. Names need not be unique. The inbox
+    /// can't be renamed.
+    pub fn rename_project(&mut self, id: Uuid, name: &str) -> Result<Project> {
+        if self.project(id)?.kind == ProjectKind::Inbox {
+            return Err(Error::Invalid("the inbox can't be renamed".into()));
+        }
+        let name = clean_project_name(name)?;
+        self.conn.execute(
+            "UPDATE projects SET name = ?2, updated_at = ?3 WHERE id = ?1",
+            params![id.to_string(), name, Utc::now()],
+        )?;
+        self.project(id)
+    }
+
+    /// Removes a project, its paths and all its tasks, the soft-deleted ones included. Unlike
+    /// a deleted task this is for good: its key is free again, so a git repo gets a new,
+    /// empty project the next time it is resolved. The inbox can't be deleted.
+    pub fn delete_project(&mut self, id: Uuid) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        if get_project_in(&tx, id)?.kind == ProjectKind::Inbox {
+            return Err(Error::Invalid("the inbox can't be deleted".into()));
+        }
+        let id = id.to_string();
+        // A subtask is always in its parent's project, and foreign keys are checked at the
+        // end of the statement, so parents and subtasks can go in the same one.
+        tx.execute("DELETE FROM tasks WHERE project_id = ?1", params![id])?;
+        tx.execute(
+            "DELETE FROM project_paths WHERE project_id = ?1",
+            params![id],
+        )?;
+        tx.execute(
+            "DELETE FROM project_keys WHERE project_id = ?1",
+            params![id],
+        )?;
+        tx.execute("DELETE FROM projects WHERE id = ?1", params![id])?;
+        tx.commit()?;
+        Ok(())
+    }
+}
+
+pub(super) fn insert_project(
+    conn: &Connection,
+    key: &str,
+    name: &str,
+    kind: ProjectKind,
+    now: DateTime<Utc>,
+) -> Result<Project> {
+    // Names come from directory names too: one with control characters can't be a project.
+    check_text(name, TextField::ProjectName, forbidden_in_line)?;
+    let id = Uuid::now_v7();
+    conn.execute(
+        "INSERT INTO projects (id, key, name, kind, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
+        params![id.to_string(), key, name, kind.as_str(), now],
+    )?;
+    get_project_in(conn, id)
+}
+
+pub(super) fn get_project_in(conn: &Connection, id: Uuid) -> Result<Project> {
+    query_project(conn, "WHERE id = ?1", params![id.to_string()])?
+        .ok_or_else(|| Error::NotFound(format!("project {id}")))
+}
+
+pub(super) fn query_project(
+    conn: &Connection,
+    filter: &str,
+    args: impl rusqlite::Params,
+) -> Result<Option<Project>> {
+    Ok(conn
+        .query_row(
+            &format!("SELECT {PROJECT_COLS} FROM projects {filter}"),
+            args,
+            project_from_row,
+        )
+        .optional()?)
+}
+
+fn project_from_row(r: &Row) -> rusqlite::Result<Project> {
+    let kind: String = r.get(3)?;
+    Ok(Project {
+        id: uuid_at(r, 0)?,
+        key: r.get(1)?,
+        name: r.get(2)?,
+        kind: ProjectKind::parse(&kind)
+            .ok_or_else(|| conversion_error(3, format!("kind '{kind}'")))?,
+        created_at: r.get(4)?,
+        updated_at: r.get(5)?,
+        archived_at: r.get(6)?,
+    })
+}
+
+/// Trims a project name and rejects it if nothing is left, it is too long or it has a
+/// control character ([`forbidden_in_line`]).
+fn clean_project_name(name: &str) -> Result<&str> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(Error::Invalid("a project needs a name".into()));
+    }
+    let chars = name.chars().count();
+    if chars > MAX_PROJECT_NAME_CHARS {
+        return Err(Error::Invalid(format!(
+            "a project name can have at most {MAX_PROJECT_NAME_CHARS} characters (this one has {chars})"
+        )));
+    }
+    check_text(name, TextField::ProjectName, forbidden_in_line)?;
+    Ok(name)
+}

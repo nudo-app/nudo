@@ -58,7 +58,7 @@ nudo-core ◄── nudod      (features = ["store"])
     └──────── nudo-cli   (no store; dev-dependencies: nudod, nudo-core/store)
 ```
 
-- **`nudo-core`** depends on no other crate of the workspace. Without features it holds the model, the API types, project identity, due-date parsing, the config file and the backup types. The `store` feature adds `rusqlite` (bundled SQLite), `refinery` and `tracing`, and with them `store.rs`, the migrations and `backup/snapshots.rs`.
+- **`nudo-core`** depends on no other crate of the workspace. Without features it holds the model, the API types, project identity, due-date parsing, the config file and the backup types. The `store` feature adds `rusqlite` (bundled SQLite), `refinery` and `tracing`, and with them `store/`, the migrations and `backup/snapshots.rs`.
 - **`nudod`** depends on `nudo-core` with `store`, plus `axum` and `tokio`. It is the only crate that enables `store` in its normal dependencies, so clients never link SQLite.
 - **`nudo-cli`** (binary `nudo`) depends on `nudo-core` without `store`. It talks HTTP through blocking `ureq` and has no `tokio` outside dev-dependencies ([0022](docs/adr/0022-tui-worker-thread-without-optimistic-updates.md)). `nudod` and `nudo-core/store` are only dev-dependencies: the tests run a real server in the test process and inspect its database. The `autostart` test doubles as the `nudod` that `nudo` starts.
 - Nothing depends on `nudo-cli`, and `nudod` never depends on `nudo-cli`.
@@ -78,7 +78,13 @@ Each line comes from the module's own `//!` comment where it has one.
 - `due.rs`: hand-written dates (`today`, `mañana`, `viernes`, `+3d`, `2026-10-20`…) and completion times, in eight languages at all times.
 - `config.rs`: the config file shared by `nudo` and `nudod`, the standard locations and the `KEYS` table that `nudo config` derives from.
 - `backup.rs`: snapshot types. `backup/snapshots.rs` (store feature) takes, verifies, lists and prunes them.
-- `store.rs` (store feature): database access for projects and tasks, used only by `nudod`.
+- `store/` (store feature): database access for projects and tasks, used only by `nudod`. `Store` has one `impl` block per file:
+  - `mod.rs`: opening the database and applying the migrations, and what the other files share (`TASK_COLS`, `task_from_row`, `task_conditions`, `check_text`).
+  - `resolve.rs`: project identity on the server side: which project a resolved directory belongs to, and the paths and keys that lead to each project.
+  - `projects.rs`: projects: the inbox, listing, renaming and deleting them.
+  - `tasks.rs`: tasks: adding, finding, listing, changing, completing, reordering, deleting and restoring them.
+  - `search.rs`: full-text search over task titles and notes, and search by task ID.
+  - `purge.rs`: removing soft-deleted tasks for good, and giving the space back.
 - `text.rs`: control characters in user text, which ones the store refuses and how clients escape the ones stored before that rule ([0028](docs/adr/0028-control-characters-refused-in-text-and-escaped-on-output.md)).
 - `error.rs`: the crate's `Error` and `Result`.
 - `migrations/`: `V1__init.sql`, `V2__project_keys.sql`, embedded with `refinery` and applied by `Store::open`.
@@ -133,7 +139,7 @@ Each line comes from the module's own `//!` comment where it has one.
 
 Tests live next to the code they test: `nudo-core/tests/` (store, backups, project resolution), `nudod/tests/api.rs` (every route, in the test process), `nudo-cli/tests/cli.rs` (the binary against a real `nudod`), `nudo-cli/tests/autostart.rs`, the round-trip tests inside `client.rs`, and `nudo-cli/src/tui/tests/`. `nudo-cli/tests/architecture/` holds the fitness tests for the rules in this document.
 
-Files over the size budget today (see [Rules and budgets](#rules-and-budgets)): `tui/app.rs`, `tui/ui.rs`, `nudo-core/src/store.rs`, `tui/job.rs` and `client.rs`. `tui/worker.rs` is close to it.
+Files over the size budget today (see [Rules and budgets](#rules-and-budgets)): `tui/app.rs`, `tui/ui.rs`, `tui/job.rs` and `client.rs`. `tui/worker.rs` is close to it.
 
 ## Data model
 
@@ -175,7 +181,7 @@ From the migrations in `crates/nudo-core/migrations/`:
 | Wire types live in `nudo_core::{api,model,backup,project}`, and new fields need `#[serde(default)]`. `nudod` and `nudo` never build or read API JSON by hand. The CLI and the TUI call `client.rs`, which has one typed method per route; only `tui/live.rs` follows `/events` on its own. | [0018](docs/adr/0018-shared-api-types-no-client-crate.md) | `#[serde(default)]`: `wire_types_accept_their_minimal_payloads` and `every_wire_type_has_a_minimal_payload` (`nudo-cli/tests/architecture/`). The rest: nothing yet. |
 | Tasks are soft-deleted. The only permanent deletes are deleting a project and the purge. | [0001](docs/adr/0001-central-server-with-offline-outbox.md), [0016](docs/adr/0016-project-delete-is-permanent-and-tui-only.md), [0025](docs/adr/0025-purge-soft-deleted-tasks-after-90-days.md) | Store tests in `nudo-core/tests/store.rs` (delete, restore, purge). |
 | Without a token, `nudod` refuses what a web page could send: a foreign `Host` on a loopback bind, a foreign `Origin`, a write without `Nudo-Client` (`nudo_core::api::CLIENT_HEADER`). Every client sends that header on every request. | [0027](docs/adr/0027-tokenless-nudod-refuses-cross-site-requests.md) | `nudod/tests/api.rs` (`a_tokenless_*`, `tokenless_writes_need_the_client_header`, `with_a_token_*`), the unit tests in `nudod/src/cross_site.rs`, and `every_request_carries_the_client_header_and_the_token` in `client.rs`. |
-| Stored text has no control characters: titles and project names none at all (nor bidi overrides and isolates), notes only line breaks and tabs (`nudo_core::text`). Text from before the rule is never printed raw: the CLI escapes each field as `\u{1b}` (`escape_line`, `escape_notes`, `i18n::project_name`), and ratatui drops control characters in the TUI. | [0028](docs/adr/0028-control-characters-refused-in-text-and-escaped-on-output.md) | Store tests in `nudo-core/tests/store.rs` and `store.rs`, `control_characters_*` in `nudod/tests/api.rs`, `text_stored_before_the_rule_prints_escaped_and_can_still_be_edited` in `nudo-cli/tests/cli.rs`, and `tui/tests/control_chars.rs`. New output paths that skip the escape: nothing yet. |
+| Stored text has no control characters: titles and project names none at all (nor bidi overrides and isolates), notes only line breaks and tabs (`nudo_core::text`). Text from before the rule is never printed raw: the CLI escapes each field as `\u{1b}` (`escape_line`, `escape_notes`, `i18n::project_name`), and ratatui drops control characters in the TUI. | [0028](docs/adr/0028-control-characters-refused-in-text-and-escaped-on-output.md) | Store tests in `nudo-core/tests/store.rs`, `store/tasks.rs` and `store/search.rs`, `control_characters_*` in `nudod/tests/api.rs`, `text_stored_before_the_rule_prints_escaped_and_can_still_be_edited` in `nudo-cli/tests/cli.rs`, and `tui/tests/control_chars.rs`. New output paths that skip the escape: nothing yet. |
 | Every error carries a stable `code` (`ErrorBody.code` on the API, the CLI's `Error` for `--json`). The wording may change; the code does not. | [0021](docs/adr/0021-languages-fluent-slang-none-in-nudod.md) | Codes asserted in `nudod/tests/api.rs` and `nudo-cli/tests/cli.rs`. |
 
 ## What deliberately does not exist
@@ -344,7 +350,7 @@ Until the target exists (#408–#410 create `components/`): the popup is a varia
 
 1. A new migration `V<n>__<name>.sql` (never edit an applied one), and its line in `MIGRATIONS` in `nudo-cli/tests/architecture/migrations.rs` (the test prints it).
 2. `nudo_core::model::Task` with `#[serde(default)]`.
-3. `store.rs`: `TASK_COLS`, `task_from_row`, and `TaskPatch` if it is editable.
+3. `store/mod.rs`: `TASK_COLS` and `task_from_row`. If it is editable, `TaskPatch` and `update_task` in `store/tasks.rs`.
 4. Nothing in `nudod` or `client.rs`.
 5. Show it in `output.rs` and in the detail view, with i18n.
 6. Tests in the store, `nudod/tests/api.rs` and the CLI/TUI.

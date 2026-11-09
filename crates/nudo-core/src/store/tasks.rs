@@ -1,0 +1,534 @@
+//! Tasks: adding, finding, listing, changing, completing, reordering, deleting and
+//! restoring them.
+
+use std::borrow::Cow;
+
+use chrono::{DateTime, TimeDelta, Utc};
+use rusqlite::{Connection, OptionalExtension, params};
+use uuid::Uuid;
+
+use super::{
+    SqlArgs, Store, TASK_COLS, check_text, is_id_fragment, task_conditions, task_from_row, uuid_at,
+};
+use crate::api::Anchor;
+use crate::model::{
+    MAX_TITLE_CHARS, NewTask, StatusFilter, Task, TaskCount, TaskFilter, TaskPatch,
+};
+use crate::text::{forbidden_in_line, forbidden_in_notes};
+use crate::{Error, Result, TextField};
+
+/// Below this gap between two neighbours, a new position would lose precision: the siblings
+/// are renumbered instead.
+const MIN_POSITION_GAP: f64 = 1e-6;
+
+/// How far ahead of the server's clock a completion time may be, to absorb clock skew
+/// between client and server. Times within it are clamped to the server's now.
+const COMPLETION_CLOCK_SKEW: TimeDelta = TimeDelta::minutes(5);
+
+impl Store {
+    pub fn add_task(&mut self, new: NewTask) -> Result<Task> {
+        let title = clean_title(&new.title)?;
+        let notes = clean_notes(&new.notes_md)?;
+        self.project(new.project_id)?;
+        if let Some(parent_id) = new.parent_id {
+            let parent = self.live_task(parent_id)?;
+            if parent.project_id != new.project_id {
+                return Err(Error::Invalid(
+                    "a subtask must be in the same project as its parent".into(),
+                ));
+            }
+            if parent.parent_id.is_some() {
+                return Err(Error::Invalid(
+                    "only one level of subtasks is supported".into(),
+                ));
+            }
+        }
+
+        let id = Uuid::now_v7();
+        let now = Utc::now();
+        let tx = self.conn.transaction()?;
+        let position = next_position(&tx, new.project_id, new.parent_id)?;
+        tx.execute(
+            "INSERT INTO tasks (id, project_id, parent_id, title, notes_md, due_date, position,
+                                created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)",
+            params![
+                id.to_string(),
+                new.project_id.to_string(),
+                new.parent_id.map(|p| p.to_string()),
+                title,
+                notes,
+                new.due_date,
+                position,
+                now
+            ],
+        )?;
+        tx.commit()?;
+        self.task(id)
+    }
+
+    /// Task by ID (deleted ones included; see [`Self::live_task`] to exclude them).
+    pub fn task(&self, id: Uuid) -> Result<Task> {
+        self.conn
+            .query_row(
+                &format!("SELECT {TASK_COLS} FROM tasks t WHERE t.id = ?1"),
+                params![id.to_string()],
+                task_from_row,
+            )
+            .optional()?
+            .ok_or_else(|| Error::NotFound(format!("task {id}")))
+    }
+
+    /// Task by ID, `NotFound` if it was deleted.
+    pub fn live_task(&self, id: Uuid) -> Result<Task> {
+        let task = self.task(id)?;
+        if task.deleted_at.is_some() {
+            return Err(Error::NotFound(format!("task {id}")));
+        }
+        Ok(task)
+    }
+
+    /// Non-deleted task whose ID starts or ends with `fragment`, for short IDs in the CLI
+    /// (see [`crate::model::short_id`] for the form shown to users).
+    pub fn find_task(&self, fragment: &str) -> Result<Task> {
+        let fragment = fragment.trim().to_lowercase();
+        if !is_id_fragment(&fragment) {
+            return Err(Error::Invalid(format!("invalid ID: '{fragment}'")));
+        }
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT {TASK_COLS} FROM tasks t
+             WHERE t.deleted_at IS NULL AND (t.id LIKE ?1 || '%' OR t.id LIKE '%' || ?1)
+             LIMIT 2"
+        ))?;
+        let mut found = stmt
+            .query_map(params![fragment], task_from_row)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        match found.len() {
+            0 => Err(Error::NotFound(format!("task {fragment}"))),
+            1 => Ok(found.remove(0)),
+            _ => Err(Error::Ambiguous(fragment)),
+        }
+    }
+
+    /// Non-deleted tasks matching the filter, in manual order. Parents and subtasks come
+    /// mixed; callers group them by `parent_id`.
+    pub fn list_tasks(&self, filter: &TaskFilter) -> Result<Vec<Task>> {
+        let mut args = SqlArgs::new();
+        let conditions = task_conditions(filter, &mut args)?;
+        let mut sql = format!("SELECT {TASK_COLS} FROM tasks t WHERE {conditions}");
+        sql += if filter.status == StatusFilter::Completed {
+            " ORDER BY t.completed_at DESC, t.id DESC"
+        } else {
+            " ORDER BY t.project_id, t.position, t.id"
+        };
+        if let Some(limit) = filter.limit {
+            args.push(Box::new(i64::try_from(limit).unwrap_or(i64::MAX)));
+            sql += &format!(" LIMIT ?{}", args.len());
+        }
+
+        let mut stmt = self.conn.prepare(&sql)?;
+        let rows = stmt.query_map(rusqlite::params_from_iter(args.iter()), task_from_row)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Tasks matching a filter (its `limit` aside), per project.
+    pub fn count_tasks(&self, filter: &TaskFilter) -> Result<TaskCount> {
+        let mut args = SqlArgs::new();
+        let conditions = task_conditions(filter, &mut args)?;
+        let sql = format!(
+            "SELECT t.project_id, count(*) FROM tasks t WHERE {conditions} GROUP BY t.project_id"
+        );
+        let mut stmt = self.conn.prepare(&sql)?;
+        let rows = stmt.query_map(rusqlite::params_from_iter(args.iter()), |r| {
+            Ok((uuid_at(r, 0)?, r.get::<_, i64>(1)? as u64))
+        })?;
+        let mut count = TaskCount::default();
+        for row in rows {
+            let (project, n) = row?;
+            count.total += n;
+            count.by_project.insert(project, n);
+        }
+        Ok(count)
+    }
+
+    pub fn update_task(&mut self, id: Uuid, patch: TaskPatch) -> Result<Task> {
+        let mut task = self.live_task(id)?;
+        // A title or notes may predate a rule (the title's length, control characters), so
+        // only new ones are checked: sending back what is stored never fails.
+        if let Some(title) = patch.title.filter(|title| title.trim() != task.title) {
+            task.title = clean_title(&title)?.to_string();
+        }
+        if let Some(notes) = patch.notes_md.filter(|notes| *notes != task.notes_md) {
+            task.notes_md = clean_notes(&notes)?.into_owned();
+        }
+        if let Some(due) = patch.due_date {
+            task.due_date = due;
+        }
+        let target = patch.project_id.filter(|p| *p != task.project_id);
+        if let Some(project) = target {
+            self.project(project)?;
+            if task.parent_id.is_some() {
+                return Err(Error::Invalid("a subtask moves with its parent".into()));
+            }
+        }
+
+        let now = Utc::now();
+        let tx = self.conn.transaction()?;
+        if let Some(project) = target {
+            // Subtasks keep their positions, which only order them under their parent.
+            // Deleted ones go too: a subtask is always in its parent's project.
+            tx.execute(
+                "UPDATE tasks SET project_id = ?2, updated_at = ?3 WHERE parent_id = ?1",
+                params![id.to_string(), project.to_string(), now],
+            )?;
+            tx.execute(
+                "UPDATE tasks SET project_id = ?2, position = ?3 WHERE id = ?1",
+                params![
+                    id.to_string(),
+                    project.to_string(),
+                    next_position(&tx, project, None)?
+                ],
+            )?;
+        }
+        tx.execute(
+            "UPDATE tasks SET title = ?2, notes_md = ?3, due_date = ?4, updated_at = ?5 WHERE id = ?1",
+            params![id.to_string(), task.title, task.notes_md, task.due_date, now],
+        )?;
+        tx.commit()?;
+        self.task(id)
+    }
+
+    /// Marks a task as done. Subtasks are left alone: a task may be closed with open subtasks.
+    pub fn complete_task(&mut self, id: Uuid) -> Result<Task> {
+        self.live_task(id)?;
+        let now = Utc::now();
+        self.conn.execute(
+            "UPDATE tasks SET completed_at = coalesce(completed_at, ?2), updated_at = ?2 WHERE id = ?1",
+            params![id.to_string(), now],
+        )?;
+        self.task(id)
+    }
+
+    /// Marks a task as done at a given time in the past, replacing any earlier completion time.
+    /// A time slightly ahead of the server's clock is clamped to now.
+    pub fn complete_task_at(&mut self, id: Uuid, at: DateTime<Utc>) -> Result<Task> {
+        self.live_task(id)?;
+        let now = Utc::now();
+        let at = completion_time(at, now)?;
+        self.conn.execute(
+            "UPDATE tasks SET completed_at = ?2, updated_at = ?3 WHERE id = ?1",
+            params![id.to_string(), at, now],
+        )?;
+        self.task(id)
+    }
+
+    pub fn uncomplete_task(&mut self, id: Uuid) -> Result<Task> {
+        self.live_task(id)?;
+        self.conn.execute(
+            "UPDATE tasks SET completed_at = NULL, updated_at = ?2 WHERE id = ?1",
+            params![id.to_string(), Utc::now()],
+        )?;
+        self.task(id)
+    }
+
+    /// Places a task right next to one of its siblings (same project, same parent), among all
+    /// live siblings, completed ones included. The new position is the midpoint of the two
+    /// tasks around the gap, or one past the end; when the gap is too small, the siblings
+    /// are renumbered in the same transaction. Only the moved task gets a new `updated_at`.
+    /// Subtasks of the moved task keep their positions: those only order them under it.
+    pub fn reorder_task(&mut self, id: Uuid, anchor: Anchor) -> Result<Task> {
+        let task = self.live_task(id)?;
+        let (neighbour_id, after) = match anchor {
+            Anchor::After(n) => (n, true),
+            Anchor::Before(n) => (n, false),
+        };
+        if neighbour_id == id {
+            return Err(Error::Invalid(
+                "a task cannot be placed next to itself".into(),
+            ));
+        }
+        let neighbour = self.live_task(neighbour_id)?;
+        if neighbour.project_id != task.project_id || neighbour.parent_id != task.parent_id {
+            return Err(Error::Invalid(
+                "a task can only be placed next to a sibling".into(),
+            ));
+        }
+
+        let tx = self.conn.transaction()?;
+        let mut siblings: Vec<(String, f64)> = {
+            let mut stmt = tx.prepare(
+                "SELECT id, position FROM tasks
+                 WHERE project_id = ?1 AND parent_id IS ?2 AND deleted_at IS NULL AND id != ?3
+                 ORDER BY position, id",
+            )?;
+            stmt.query_map(
+                params![
+                    task.project_id.to_string(),
+                    task.parent_id.map(|p| p.to_string()),
+                    id.to_string()
+                ],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?
+            .collect::<rusqlite::Result<_>>()?
+        };
+        let at = siblings
+            .iter()
+            .position(|(sibling, _)| *sibling == neighbour_id.to_string())
+            .ok_or_else(|| Error::NotFound(format!("task {neighbour_id}")))?;
+        // Index in `siblings` where the moved task goes.
+        let slot = if after { at + 1 } else { at };
+        let lo = slot.checked_sub(1).map(|i| siblings[i].1);
+        let hi = siblings.get(slot).map(|s| s.1);
+        let now = Utc::now();
+        match position_between(lo, hi) {
+            Some(position) => {
+                tx.execute(
+                    "UPDATE tasks SET position = ?2, updated_at = ?3 WHERE id = ?1",
+                    params![id.to_string(), position, now],
+                )?;
+            }
+            None => {
+                siblings.insert(slot, (id.to_string(), 0.0));
+                for (n, (sibling, _)) in siblings.iter().enumerate() {
+                    tx.execute(
+                        "UPDATE tasks SET position = ?2 WHERE id = ?1",
+                        params![sibling, (n + 1) as f64],
+                    )?;
+                }
+                tx.execute(
+                    "UPDATE tasks SET updated_at = ?2 WHERE id = ?1",
+                    params![id.to_string(), now],
+                )?;
+            }
+        }
+        tx.commit()?;
+        self.task(id)
+    }
+
+    /// Soft-deletes a task and its subtasks. [`Self::restore_task`] brings them back.
+    pub fn delete_task(&mut self, id: Uuid) -> Result<()> {
+        self.live_task(id)?;
+        self.conn.execute(
+            "UPDATE tasks SET deleted_at = ?2, updated_at = ?2
+             WHERE (id = ?1 OR parent_id = ?1) AND deleted_at IS NULL",
+            params![id.to_string(), Utc::now()],
+        )?;
+        Ok(())
+    }
+
+    /// Undoes [`Self::delete_task`]: brings back the task and the subtasks that delete
+    /// removed with it, which share its `deleted_at`. Subtasks deleted earlier stay deleted.
+    pub fn restore_task(&mut self, id: Uuid) -> Result<Task> {
+        let task = self.task(id)?;
+        let Some(deleted_at) = task.deleted_at else {
+            return Err(Error::Invalid("task is not deleted".into()));
+        };
+        if let Some(parent) = task.parent_id
+            && self.task(parent)?.deleted_at.is_some()
+        {
+            return Err(Error::Invalid("its parent task is deleted".into()));
+        }
+        self.project(task.project_id)?;
+        self.conn.execute(
+            "UPDATE tasks SET deleted_at = NULL, updated_at = ?3
+             WHERE id = ?1 OR (parent_id = ?1 AND deleted_at = ?2)",
+            params![id.to_string(), deleted_at, Utc::now()],
+        )?;
+        self.task(id)
+    }
+}
+
+/// Position after the last task of a project, or of a parent within it.
+fn next_position(conn: &Connection, project: Uuid, parent: Option<Uuid>) -> Result<f64> {
+    Ok(conn.query_row(
+        "SELECT coalesce(max(position), 0) + 1 FROM tasks
+         WHERE project_id = ?1 AND parent_id IS ?2",
+        params![project.to_string(), parent.map(|p| p.to_string())],
+        |r| r.get(0),
+    )?)
+}
+
+/// Position for a task placed between neighbours at `lo` and `hi` (`None`: that end of
+/// the list): their midpoint, one past the last or one before the first, and `1.0` in an
+/// empty list. `None` when the gap is below [`MIN_POSITION_GAP`] or too small for a
+/// midpoint strictly between them, so the siblings must be renumbered.
+fn position_between(lo: Option<f64>, hi: Option<f64>) -> Option<f64> {
+    match (lo, hi) {
+        (Some(lo), Some(hi)) => Some((lo + hi) / 2.0)
+            .filter(|mid| hi - lo >= MIN_POSITION_GAP && *mid > lo && *mid < hi),
+        (Some(lo), None) => Some(lo + 1.0),
+        (None, Some(hi)) => Some(hi - 1.0),
+        (None, None) => Some(1.0),
+    }
+}
+
+/// The completion time to store for `at`, given the server's `now`: `at` itself, or `now`
+/// for a time up to [`COMPLETION_CLOCK_SKEW`] ahead of it. A time further ahead is refused.
+fn completion_time(at: DateTime<Utc>, now: DateTime<Utc>) -> Result<DateTime<Utc>> {
+    if at > now + COMPLETION_CLOCK_SKEW {
+        return Err(Error::Invalid(
+            "completion time cannot be in the future".into(),
+        ));
+    }
+    Ok(at.min(now))
+}
+
+/// Trims a task title and rejects it if nothing is left, it is too long or it has a
+/// control character ([`forbidden_in_line`]).
+fn clean_title(title: &str) -> Result<&str> {
+    let title = title.trim();
+    if title.is_empty() {
+        return Err(Error::Invalid("a task needs a title".into()));
+    }
+    let chars = title.chars().count();
+    if chars > MAX_TITLE_CHARS {
+        return Err(Error::Invalid(format!(
+            "a task title can have at most {MAX_TITLE_CHARS} characters (this one has {chars}); \
+             put the details in the notes"
+        )));
+    }
+    check_text(title, TextField::Title, forbidden_in_line)?;
+    Ok(title)
+}
+
+/// Notes with their line ends as `\n`, rejected if they have a control character other
+/// than a line break or a tab ([`forbidden_in_notes`]). `\r\n` and a lone `\r` become `\n`:
+/// text copied from elsewhere often has them, and a raw `\r` would let text overwrite its
+/// own line in a terminal.
+fn clean_notes(notes: &str) -> Result<Cow<'_, str>> {
+    let notes = if notes.contains('\r') {
+        Cow::Owned(notes.replace("\r\n", "\n").replace('\r', "\n"))
+    } else {
+        Cow::Borrowed(notes)
+    };
+    check_text(&notes, TextField::Notes, forbidden_in_notes)?;
+    Ok(notes)
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::NaiveDate;
+
+    use super::super::testing::store_with_task;
+    use super::*;
+
+    #[test]
+    fn position_between_takes_the_midpoint_or_one_past_an_end() {
+        assert_eq!(position_between(Some(1.0), Some(2.0)), Some(1.5));
+        // A gap of exactly the minimum still fits.
+        assert_eq!(
+            position_between(Some(0.0), Some(MIN_POSITION_GAP)),
+            Some(MIN_POSITION_GAP / 2.0)
+        );
+        assert_eq!(position_between(Some(3.0), None), Some(4.0));
+        assert_eq!(position_between(None, Some(1.0)), Some(0.0));
+        assert_eq!(position_between(None, None), Some(1.0));
+    }
+
+    #[test]
+    fn position_between_gives_up_when_the_gap_is_too_small() {
+        // The midpoint can be represented, but the gap is below the minimum.
+        assert_eq!(position_between(Some(1.0), Some(1.0 + 5e-7)), None);
+        // From 2^53 up, f64 values are 2 apart and halfway cases round to the even one. The
+        // midpoint 2^53 + 1 rounds down onto `lo`, and 2^53 + 3 up onto `hi`, although both
+        // gaps are far above the minimum.
+        let big = 2f64.powi(53);
+        assert_eq!(position_between(Some(big), Some(big + 2.0)), None);
+        assert_eq!(position_between(Some(big + 2.0), Some(big + 4.0)), None);
+    }
+
+    #[test]
+    fn completion_time_clamps_within_the_skew_and_rejects_beyond() {
+        let now = Utc::now();
+        let past = now - TimeDelta::hours(1);
+        assert_eq!(completion_time(past, now).unwrap(), past);
+        let ahead = now + TimeDelta::seconds(30);
+        assert_eq!(completion_time(ahead, now).unwrap(), now);
+        let at_the_limit = now + COMPLETION_CLOCK_SKEW;
+        assert_eq!(completion_time(at_the_limit, now).unwrap(), now);
+        let beyond = at_the_limit + TimeDelta::nanoseconds(1);
+        assert!(matches!(
+            completion_time(beyond, now),
+            Err(Error::Invalid(_))
+        ));
+    }
+
+    #[test]
+    fn a_title_from_before_the_limit_can_stay() {
+        let (mut store, id) = store_with_task("short");
+        let old = "a".repeat(MAX_TITLE_CHARS + 1);
+        store
+            .conn
+            .execute("UPDATE tasks SET title = ?1", [&old])
+            .unwrap();
+
+        let patch = TaskPatch {
+            title: Some(format!(" {old} ")),
+            notes_md: Some("notes".into()),
+            ..Default::default()
+        };
+        let task = store.update_task(id, patch).unwrap();
+        assert_eq!(task.title, old);
+        assert_eq!(task.notes_md, "notes");
+
+        let longer = TaskPatch {
+            title: Some(format!("{old}a")),
+            ..Default::default()
+        };
+        assert!(matches!(
+            store.update_task(id, longer),
+            Err(Error::Invalid(_))
+        ));
+    }
+
+    #[test]
+    fn text_from_before_the_control_character_rule_can_stay() {
+        let (mut store, id) = store_with_task("placeholder");
+        let (title, notes) = ("x\u{1b}]0;pwned\u{7}y", "old \u{1b}[2J notes\r\n");
+        store
+            .conn
+            .execute("UPDATE tasks SET title = ?1, notes_md = ?2", [title, notes])
+            .unwrap();
+
+        // Changing something else does not check the text.
+        let due = TaskPatch {
+            due_date: Some(NaiveDate::from_ymd_opt(2026, 11, 10)),
+            ..Default::default()
+        };
+        assert_eq!(store.update_task(id, due).unwrap().title, title);
+        // Nor does sending back what is stored, as a client that edits one field may.
+        let same = TaskPatch {
+            title: Some(title.into()),
+            notes_md: Some(notes.into()),
+            ..Default::default()
+        };
+        let task = store.update_task(id, same).unwrap();
+        assert_eq!(
+            (task.title.as_str(), task.notes_md.as_str()),
+            (title, notes)
+        );
+
+        let changed = TaskPatch {
+            title: Some(format!("{title} edited")),
+            ..Default::default()
+        };
+        assert!(matches!(
+            store.update_task(id, changed),
+            Err(Error::ControlCharacter {
+                field: TextField::Title,
+                found: '\u{1b}'
+            })
+        ));
+        let changed = TaskPatch {
+            notes_md: Some(format!("{notes} edited")),
+            ..Default::default()
+        };
+        assert!(matches!(
+            store.update_task(id, changed),
+            Err(Error::ControlCharacter {
+                field: TextField::Notes,
+                found: '\u{1b}'
+            })
+        ));
+    }
+}
