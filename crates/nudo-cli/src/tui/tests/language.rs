@@ -294,7 +294,7 @@ pub(super) fn detail_labels_fit() {
 pub(super) fn help_rows_fit() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('?')));
-    assert_eq!(f.app.mode, Mode::Help);
+    assert!(matches!(f.app.modal, Modal::Help(_)));
     let screen = render(&f.app, 60, 40);
     assert!(screen.contains(&fl!("tui-help-title")), "{screen}");
     // Narrower than the popup, descriptions wrap instead of being cut.
@@ -347,7 +347,7 @@ pub(super) fn input_footers_keep_room(typed: &str) {
         for code in keys {
             f.app.handle_key(key(*code));
         }
-        assert!(matches!(f.app.mode, Mode::Input(_)), "{keys:?}");
+        assert!(matches!(f.app.modal, Modal::Input(_)), "{keys:?}");
         f
     };
     let cases = [
@@ -360,15 +360,15 @@ pub(super) fn input_footers_keep_room(typed: &str) {
             let mut f = fixture();
             f.app.handle_key(key(KeyCode::Left));
             f.app.handle_key(key(KeyCode::Char('e')));
-            assert!(matches!(f.app.mode, Mode::Input(_)));
+            assert!(matches!(f.app.modal, Modal::Input(_)));
             f
         }),
         ("subtask", {
             let mut f = in_detail();
             f.app.handle_key(key(KeyCode::Char('a')));
             assert!(matches!(
-                &f.app.mode,
-                Mode::Input(input) if input.prompt().0 == fl!("tui-prompt-add-subtask")
+                &f.app.modal,
+                Modal::Input(input) if input.prompt().0 == fl!("tui-prompt-add-subtask")
             ));
             f
         }),
@@ -401,20 +401,10 @@ pub(super) fn delete_question_keeps_its_answer() {
     let mut app = f.app;
     let mut questions = Vec::new();
     for (open, completed) in [(1, 0), (0, 1), (3, 9), (1, 1)] {
-        questions.push(Mode::ConfirmDeleteProject {
-            id: f.nudo,
-            name: "nudo".into(),
-            open,
-            completed,
-        });
+        questions.push(asking_project(f.nudo, "nudo", open, completed));
     }
     for (open, completed) in [(0, 0), (1, 0), (0, 1), (3, 9), (1, 1)] {
-        questions.push(Mode::ConfirmDeleteTask {
-            id: f.today,
-            title: "due today".into(),
-            open,
-            completed,
-        });
+        questions.push(asking_task(f.today, "due today", open, completed));
     }
     for question in questions {
         app.ask(question);

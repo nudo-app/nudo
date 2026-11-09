@@ -12,16 +12,15 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::symbols::border;
 use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{
-    Block, BorderType, Borders, Clear, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState,
-    Wrap,
+    Block, BorderType, Borders, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState, Wrap,
 };
 use unicode_width::UnicodeWidthStr;
 
 use super::app::{
-    App, CompletedFilter, Focus, FrameMap, HintContext, Input, Live, LoadState, Mode, Nav,
+    App, CompletedFilter, Focus, FrameMap, HintContext, Input, Live, LoadState, Modal, Nav,
     PanelMap, Row, SectionKey, Status, Target, View,
 };
-use super::components::{POPUP_WIDTH, popup_area, with_selection_bar};
+use super::components::with_selection_bar;
 use super::dates;
 use super::icons;
 use super::keymap::{self, Action};
@@ -32,7 +31,7 @@ use super::row_layout::{
     title_space,
 };
 use super::select::{DetailText, TextRow};
-use super::text::{Join, truncate, wrap, wrap_spaced, wrap_spans, wrap_spans_spaced};
+use super::text::{Join, margined, truncate, wrap, wrap_spaced, wrap_spans, wrap_spans_spaced};
 use super::theme::{self, ACCENT, DIM};
 use crate::width::pad_to_width;
 
@@ -97,9 +96,9 @@ pub fn draw(frame: &mut Frame, app: &App) {
         frame.set_cursor_position((x, footer_area.y + row));
     }
     frame.render_widget(Paragraph::new(footer.lines), footer_area);
-    match &app.mode {
-        Mode::Help => draw_help(frame, app, frame.area()),
-        Mode::Pick(picker) => picker.render(frame, frame.area(), &app.theme),
+    match &app.modal {
+        Modal::Help(help) => frame.render_widget(help, frame.area()),
+        Modal::Pick(picker) => picker.render(frame, frame.area(), &app.theme),
         _ => {}
     }
 }
@@ -1318,8 +1317,8 @@ fn footer(app: &App, width: u16, max_rows: usize) -> Footer {
         lines,
         cursor: None,
     };
-    match &app.mode {
-        Mode::Input(input) => match &app.status {
+    match &app.modal {
+        Modal::Input(input) => match &app.status {
             // A failed save leaves the input open: the error goes above it.
             Some(Status {
                 text, error: true, ..
@@ -1341,47 +1340,7 @@ fn footer(app: &App, width: u16, max_rows: usize) -> Footer {
             ),
             _ => input_footer(app, input, text_width, max_rows),
         },
-        Mode::ConfirmDeleteProject {
-            name,
-            open,
-            completed,
-            ..
-        } => {
-            let tasks = project_tasks(*open, *completed);
-            plain(confirm_delete_lines(
-                name,
-                |name| {
-                    fl!(
-                        "tui-confirm-delete-project",
-                        name = name,
-                        tasks = tasks.as_str()
-                    )
-                },
-                text_width,
-                max_rows,
-            ))
-        }
-        Mode::ConfirmDeleteTask {
-            title,
-            open,
-            completed,
-            ..
-        } => {
-            let subtasks = (open + completed > 0).then(|| task_subtasks(*open, *completed));
-            plain(confirm_delete_lines(
-                title,
-                |name| match &subtasks {
-                    Some(subtasks) => fl!(
-                        "tui-confirm-delete-task-subtasks",
-                        name = name,
-                        subtasks = subtasks.as_str()
-                    ),
-                    None => fl!("tui-confirm-delete-task", name = name),
-                },
-                text_width,
-                max_rows,
-            ))
-        }
+        Modal::Confirm(confirm) => plain(confirm.lines(text_width, max_rows)),
         _ => plain(match &app.status {
             Some(Status { text, error, .. }) => {
                 let color = if *error { Color::Red } else { Color::Green };
@@ -1411,83 +1370,6 @@ fn over_input(
         lines,
         cursor: footer.cursor.map(|(column, row)| (column, row + 1)),
     }
-}
-
-/// Puts the margin in front of each wrapped row.
-fn margined(rows: Vec<Vec<Span<'static>>>) -> Vec<Line<'static>> {
-    rows.into_iter()
-        .map(|row| {
-            let mut spans = vec![Span::raw(" ")];
-            spans.extend(row);
-            Line::from(spans)
-        })
-        .collect()
-}
-
-/// What goes with a project: `its 12 tasks (3 open, 9 completed)`.
-fn project_tasks(open: u64, completed: u64) -> String {
-    let total = open + completed;
-    fl!(
-        "tui-project-tasks",
-        total = total,
-        parts = count_parts(open, completed)
-    )
-}
-
-/// What goes with a task: `its 3 subtasks (1 open, 2 completed)`.
-fn task_subtasks(open: u64, completed: u64) -> String {
-    let total = open + completed;
-    fl!(
-        "tui-task-subtasks",
-        total = total,
-        parts = count_parts(open, completed)
-    )
-}
-
-/// The counts that are not zero: `3 open, 9 completed`.
-fn count_parts(open: u64, completed: u64) -> String {
-    let mut parts = Vec::new();
-    if open > 0 {
-        parts.push(fl!("tui-count-open", count = open));
-    }
-    if completed > 0 {
-        parts.push(fl!("tui-count-completed", count = completed));
-    }
-    parts.join(", ")
-}
-
-/// The question about deleting the project or task `title`, wrapped. A title too long
-/// for `max_rows` is shortened, so that the keys that answer stay in view. `message`
-/// builds the question around the name it is given.
-fn confirm_delete_lines(
-    title: &str,
-    message: impl Fn(&str) -> String,
-    width: usize,
-    max_rows: usize,
-) -> Vec<Line<'static>> {
-    // The title stands out, so the message is written around a placeholder that cannot
-    // be in it, and split there. This lets a translation put the name anywhere.
-    const NAME: &str = "\u{E000}";
-    let message = message(NAME);
-    let (start, end) = message.split_once(NAME).unwrap_or((&message, ""));
-    let red = Style::new().fg(Color::Red);
-    let question = |title: String| {
-        let spans = vec![
-            Span::styled(start.to_string(), red),
-            Span::styled(format!("“{title}”"), Style::new().bold()),
-            Span::styled(end.to_string(), red),
-        ];
-        wrap_spans(spans, width)
-    };
-    let mut rows = question(title.to_string());
-    let mut room = title.width().min(width * max_rows);
-    while rows.len() > max_rows && room > 0 {
-        room -= 1;
-        rows = question(truncate(title, room));
-    }
-    // Too narrow even without the title: the end is what says how to answer.
-    let hidden = rows.len().saturating_sub(max_rows);
-    margined(rows.split_off(hidden))
 }
 
 /// The message, wrapped, ending in `…` if it does not fit in `max_rows`.
@@ -1700,55 +1582,6 @@ fn hints(width: u16, max_rows: usize, context: &HintContext) -> Vec<Line<'static
         .collect()
 }
 
-fn draw_help(frame: &mut Frame, app: &App, area: Rect) {
-    // A leading space and the key padded to `KEY_COLUMN` come before each description.
-    const KEY_COLUMN: usize = 10;
-    let indent = 1 + KEY_COLUMN;
-    let width = POPUP_WIDTH.min(area.width) as usize;
-    // Two columns for the borders.
-    let room = width.saturating_sub(2 + indent).max(1);
-    let mut lines: Vec<Line> = Vec::new();
-    for (k, what) in keymap::help_rows() {
-        let mut rows = wrap(&what, room).into_iter();
-        let key = Span::styled(format!(" {k:<KEY_COLUMN$}"), Style::new().fg(ACCENT));
-        lines.push(Line::from(vec![
-            key,
-            Span::raw(rows.next().unwrap_or_default()),
-        ]));
-        for row in rows {
-            lines.push(Line::from(vec![
-                Span::raw(" ".repeat(indent)),
-                Span::raw(row),
-            ]));
-        }
-    }
-    let popup = popup_area(area, lines.len());
-    let height = popup.height;
-    // The borders take two rows. A window resized while the help is open may leave the
-    // offset past the end.
-    let last = lines
-        .len()
-        .saturating_sub(height.saturating_sub(2) as usize);
-    app.help_last.set(last);
-    app.help_offset.set(app.help_offset.get().min(last));
-    let title = if last == 0 {
-        format!(" {} ", fl!("tui-help-title"))
-    } else {
-        format!(" {} ", fl!("tui-help-title-scroll"))
-    };
-    frame.render_widget(Clear, popup);
-    frame.render_widget(
-        Paragraph::new(lines)
-            .scroll((app.help_offset.get() as u16, 0))
-            .block(
-                Block::bordered()
-                    .border_style(Style::new().fg(ACCENT))
-                    .title(title),
-            ),
-        popup,
-    );
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1770,18 +1603,6 @@ mod tests {
         assert_eq!(relative("2026-10-21"), " · in 2 days");
         assert_eq!(relative("2026-10-17"), " · 2 days ago");
         assert_eq!(relative("2029-07-16"), " · in 1001 days");
-    }
-
-    #[test]
-    fn project_tasks_counts_and_pluralizes() {
-        assert_eq!(project_tasks(1, 0), "its 1 task (1 open)");
-        assert_eq!(project_tasks(0, 1), "its 1 task (1 completed)");
-        assert_eq!(project_tasks(3, 9), "its 12 tasks (3 open, 9 completed)");
-        assert_eq!(project_tasks(1, 1), "its 2 tasks (1 open, 1 completed)");
-        assert_eq!(
-            project_tasks(1000, 234),
-            "its 1234 tasks (1000 open, 234 completed)"
-        );
     }
 
     #[test]

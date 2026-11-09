@@ -1,0 +1,143 @@
+//! The questions asked before deleting a project or a task, with what goes with it. The
+//! worker builds them once the tasks are counted on the server (`job.rs`), and `App` builds
+//! the one about a subtask at once, as a subtask has none of its own.
+
+use uuid::Uuid;
+
+use super::app::Command;
+use super::components::confirm::Confirm;
+
+/// Whether to delete the project `name` and its tasks, `open` and `completed` of them.
+pub fn project(id: Uuid, name: String, open: u64, completed: u64) -> Confirm<Command> {
+    let tasks = project_tasks(open, completed);
+    Confirm::new(
+        name,
+        |name| {
+            fl!(
+                "tui-confirm-delete-project",
+                name = name,
+                tasks = tasks.as_str()
+            )
+        },
+        Command::DeleteProject(id),
+    )
+}
+
+/// Whether to delete the task `title`, naming its subtasks when it has any.
+pub fn task(id: Uuid, title: String, open: u64, completed: u64) -> Confirm<Command> {
+    let subtasks = (open + completed > 0).then(|| task_subtasks(open, completed));
+    Confirm::new(
+        title,
+        |name| match &subtasks {
+            Some(subtasks) => fl!(
+                "tui-confirm-delete-task-subtasks",
+                name = name,
+                subtasks = subtasks.as_str()
+            ),
+            None => fl!("tui-confirm-delete-task", name = name),
+        },
+        Command::Delete(id),
+    )
+}
+
+/// What goes with a project: `its 12 tasks (3 open, 9 completed)`.
+fn project_tasks(open: u64, completed: u64) -> String {
+    let total = open + completed;
+    fl!(
+        "tui-project-tasks",
+        total = total,
+        parts = count_parts(open, completed)
+    )
+}
+
+/// What goes with a task: `its 3 subtasks (1 open, 2 completed)`.
+fn task_subtasks(open: u64, completed: u64) -> String {
+    let total = open + completed;
+    fl!(
+        "tui-task-subtasks",
+        total = total,
+        parts = count_parts(open, completed)
+    )
+}
+
+/// The counts that are not zero: `3 open, 9 completed`.
+fn count_parts(open: u64, completed: u64) -> String {
+    let mut parts = Vec::new();
+    if open > 0 {
+        parts.push(fl!("tui-count-open", count = open));
+    }
+    if completed > 0 {
+        parts.push(fl!("tui-count-completed", count = completed));
+    }
+    parts.join(", ")
+}
+
+#[cfg(test)]
+mod tests {
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+    use super::*;
+    use crate::tui::components::Outcome;
+
+    /// The question as one line of text, without the margin.
+    fn text(question: &Confirm<Command>) -> String {
+        let lines = question.lines(200, 1);
+        assert_eq!(lines.len(), 1);
+        lines[0].to_string().trim_start().to_string()
+    }
+
+    fn yes(question: &mut Confirm<Command>) -> Outcome<Command> {
+        question.handle_key(KeyEvent::new(KeyCode::Char('y'), KeyModifiers::NONE))
+    }
+
+    #[test]
+    fn project_tasks_counts_and_pluralizes() {
+        assert_eq!(project_tasks(1, 0), "its 1 task (1 open)");
+        assert_eq!(project_tasks(0, 1), "its 1 task (1 completed)");
+        assert_eq!(project_tasks(3, 9), "its 12 tasks (3 open, 9 completed)");
+        assert_eq!(project_tasks(1, 1), "its 2 tasks (1 open, 1 completed)");
+        assert_eq!(
+            project_tasks(1000, 234),
+            "its 1234 tasks (1000 open, 234 completed)"
+        );
+    }
+
+    #[test]
+    fn task_subtasks_counts_and_pluralizes() {
+        assert_eq!(task_subtasks(1, 0), "its 1 subtask (1 open)");
+        assert_eq!(task_subtasks(0, 1), "its 1 subtask (1 completed)");
+        assert_eq!(task_subtasks(1, 2), "its 3 subtasks (1 open, 2 completed)");
+    }
+
+    #[test]
+    fn the_project_question_names_it_counts_its_tasks_and_deletes_it() {
+        let id = Uuid::from_u128(7);
+        let mut question = project(id, "nudo".into(), 3, 9);
+        assert_eq!(
+            text(&question),
+            "Delete project “nudo” and its 12 tasks (3 open, 9 completed)? y/n"
+        );
+        assert_eq!(
+            yes(&mut question),
+            Outcome::Submit(Command::DeleteProject(id))
+        );
+    }
+
+    #[test]
+    fn the_task_question_names_its_subtasks_only_when_it_has_any() {
+        let id = Uuid::from_u128(7);
+        let mut alone = task(id, "Buy milk".into(), 0, 0);
+        assert_eq!(text(&alone), "Delete task “Buy milk”? y/n");
+        assert_eq!(yes(&mut alone), Outcome::Submit(Command::Delete(id)));
+
+        let mut with_subtasks = task(id, "Buy milk".into(), 1, 2);
+        assert_eq!(
+            text(&with_subtasks),
+            "Delete task “Buy milk” and its 3 subtasks (1 open, 2 completed)? y/n"
+        );
+        assert_eq!(
+            yes(&mut with_subtasks),
+            Outcome::Submit(Command::Delete(id))
+        );
+    }
+}

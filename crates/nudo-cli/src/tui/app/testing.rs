@@ -6,7 +6,7 @@
 
 use std::time::Instant;
 
-use super::{App, Live, LoadState, Mode, SectionKey, View};
+use super::{App, Live, LoadState, SectionKey, View};
 use crate::tui::theme::Theme;
 
 impl App {
@@ -58,11 +58,6 @@ impl App {
     /// single key opens.
     pub(in crate::tui) fn open_view(&mut self, view: View) {
         self.set_view(view);
-    }
-
-    /// What a job's `confirm_delete` outcome does: asks the question (`job::finish`).
-    pub(in crate::tui) fn ask(&mut self, question: Mode) {
-        self.mode = question;
     }
 
     /// What `tick` sets once a write has taken `SLOW_WRITE`. Going there through

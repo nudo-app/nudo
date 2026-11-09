@@ -14,7 +14,7 @@ use nudo_core::project::ProjectIdentity;
 use ratatui::crossterm::event::{Event, KeyEventKind, MouseButton, MouseEventKind};
 use uuid::Uuid;
 
-use super::app::{App, Focus, Live, LoadState, Mode};
+use super::app::{App, Focus, Live, LoadState, Modal};
 use super::live::LiveEvent;
 use super::ui;
 use super::worker::{InputQueue, Worker};
@@ -212,7 +212,7 @@ pub(super) fn handling(event: &Event) -> Handling {
 /// screens before the data leave it off: there the terminal turns the wheel into arrow
 /// keys, and text can be selected without the terminal's bypass modifier.
 pub(super) fn wants_mouse(app: &App) -> bool {
-    app.mode == Mode::Normal && app.load_state == LoadState::Ready
+    app.modal == Modal::None && app.load_state == LoadState::Ready
 }
 
 /// Whether the sidebar is on screen: in its column, or over the whole width while it has

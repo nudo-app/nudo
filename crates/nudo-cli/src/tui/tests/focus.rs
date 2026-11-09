@@ -7,8 +7,8 @@ fn press(f: &mut Fixture, code: KeyCode) {
 }
 
 fn add_parent(app: &App) -> Option<Uuid> {
-    match &app.mode {
-        Mode::Input(input) => match input.kind {
+    match &app.modal {
+        Modal::Input(input) => match input.kind {
             InputKind::Add { parent, .. } => parent,
             _ => panic!("not adding"),
         },
@@ -197,7 +197,7 @@ fn keys_for_a_task_do_nothing_in_the_sidebar() {
         KeyCode::Char('N'),
     ] {
         assert_eq!(f.app.handle_key(key(code)), None);
-        assert_eq!(f.app.mode, Mode::Normal, "{code:?}");
+        assert_eq!(f.app.modal, Modal::None, "{code:?}");
     }
 }
 
@@ -241,10 +241,10 @@ fn capital_a_adds_nothing() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     press(&mut f, KeyCode::Char('A'));
-    assert_eq!(f.app.mode, Mode::Normal);
+    assert_eq!(f.app.modal, Modal::None);
     press(&mut f, KeyCode::Right);
     press(&mut f, KeyCode::Char('A'));
-    assert_eq!(f.app.mode, Mode::Normal);
+    assert_eq!(f.app.modal, Modal::None);
 }
 
 #[test]

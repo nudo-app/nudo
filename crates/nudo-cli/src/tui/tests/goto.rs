@@ -11,13 +11,13 @@ fn type_text(app: &mut App, text: &str) {
 }
 
 fn names(app: &App) -> Vec<String> {
-    match &app.mode {
-        Mode::Pick(picker) => picker
+    match &app.modal {
+        Modal::Pick(picker) => picker
             .matches()
             .into_iter()
             .map(|(_, name)| name.to_string())
             .collect(),
-        mode => panic!("not choosing a project: {mode:?}"),
+        modal => panic!("not choosing a project: {modal:?}"),
     }
 }
 
@@ -27,7 +27,7 @@ fn g_lists_every_project_in_sidebar_order_and_esc_keeps_the_view() {
     open_goto(&mut f.app);
     assert_eq!(names(&f.app), ["Inbox", "nudo", "other"]);
     assert_eq!(f.app.handle_key(key(KeyCode::Esc)), None);
-    assert_eq!(f.app.mode, Mode::Normal);
+    assert_eq!(f.app.modal, Modal::None);
     assert_eq!(f.app.view, View::Project(f.nudo));
 }
 
@@ -77,7 +77,7 @@ fn no_match_leaves_the_list_empty_and_enter_does_nothing() {
     type_text(&mut f.app, "zzz");
     assert!(names(&f.app).is_empty());
     assert_eq!(f.app.handle_key(key(KeyCode::Enter)), None);
-    assert!(matches!(f.app.mode, Mode::Pick(_)));
+    assert!(matches!(f.app.modal, Modal::Pick(_)));
     let screen = render(&f.app, 80, 20);
     assert!(screen.contains("No match"), "{screen}");
 }
@@ -88,7 +88,7 @@ fn enter_opens_the_chosen_project() {
     open_goto(&mut f.app);
     type_text(&mut f.app, "oth");
     assert_eq!(f.app.handle_key(key(KeyCode::Enter)), None);
-    assert_eq!(f.app.mode, Mode::Normal);
+    assert_eq!(f.app.modal, Modal::None);
     assert_eq!(f.app.view, View::Project(f.other));
 }
 

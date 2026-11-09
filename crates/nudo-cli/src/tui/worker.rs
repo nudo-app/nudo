@@ -46,7 +46,7 @@ use nudo_core::model::Task;
 use ratatui::crossterm::event::Event;
 use uuid::Uuid;
 
-use super::app::{self, App, Command, Live, LoadState, Mode};
+use super::app::{self, App, Command, Live, LoadState, Modal};
 use super::job::{self, AfterLoad, Job, Load, Loaded, Outcome, PendingWrite, Search};
 use crate::client::Client;
 use crate::error::{Error, Result};
@@ -790,9 +790,9 @@ impl InputQueue {
         let mut message = self.unseen.clone()?;
         if self.dropped {
             message.push('\n');
-            message.push_str(&match &app.mode {
+            message.push_str(&match &app.modal {
                 // What the user pressed `enter` on and is still in the input.
-                Mode::Input(input) if !input.field.text().is_empty() => {
+                Modal::Input(input) if !input.field.text().is_empty() => {
                     fl!("tui-error-unsent-text", text = input.field.text())
                 }
                 _ => fl!("tui-error-unsent"),

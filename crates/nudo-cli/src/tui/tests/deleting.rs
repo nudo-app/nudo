@@ -1,14 +1,5 @@
 use super::*;
 
-fn asking(id: Uuid, open: u64, completed: u64) -> Mode {
-    Mode::ConfirmDeleteProject {
-        id,
-        name: "nudo".into(),
-        open,
-        completed,
-    }
-}
-
 /// The fixture with the focus on the sidebar.
 fn in_sidebar() -> Fixture {
     let mut f = fixture();
@@ -69,7 +60,7 @@ fn delete_still_acts_on_tasks_outside_the_sidebar() {
         f.app.handle_key(key(KeyCode::Delete)),
         Some(Command::AskDeleteTask(f.today))
     );
-    assert_eq!(f.app.mode, Mode::Normal);
+    assert_eq!(f.app.modal, Modal::None);
 
     f.app.handle_key(key(KeyCode::Right));
     assert_eq!(f.app.focus, Focus::Detail);
@@ -77,16 +68,7 @@ fn delete_still_acts_on_tasks_outside_the_sidebar() {
         f.app.handle_key(key(KeyCode::Delete)),
         Some(Command::AskDeleteTask(f.today))
     );
-    assert_eq!(f.app.mode, Mode::Normal);
-}
-
-fn asking_task(id: Uuid, title: &str, open: u64, completed: u64) -> Mode {
-    Mode::ConfirmDeleteTask {
-        id,
-        title: title.into(),
-        open,
-        completed,
-    }
+    assert_eq!(f.app.modal, Modal::None);
 }
 
 #[test]
@@ -99,7 +81,10 @@ fn a_subtask_is_asked_about_at_once() {
 
     // It can't have subtasks of its own: there is nothing to count.
     assert_eq!(f.app.handle_key(key(KeyCode::Delete)), None);
-    assert_eq!(f.app.mode, asking_task(f.child, "a subtask", 0, 0));
+    assert_eq!(
+        f.app.modal,
+        Modal::Confirm(asking_task(f.child, "a subtask", 0, 0))
+    );
 }
 
 #[test]
@@ -108,7 +93,10 @@ fn a_subtask_selected_in_the_list_is_asked_about_at_once() {
     f.app.handle_key(key(KeyCode::Char('3')));
     select(&mut f.app, f.child);
     assert_eq!(f.app.handle_key(key(KeyCode::Backspace)), None);
-    assert_eq!(f.app.mode, asking_task(f.child, "a subtask", 0, 0));
+    assert_eq!(
+        f.app.modal,
+        Modal::Confirm(asking_task(f.child, "a subtask", 0, 0))
+    );
 }
 
 #[test]
@@ -118,17 +106,21 @@ fn y_deletes_the_task_and_n_or_esc_keep_it() {
     f.app.ask(asking.clone());
     assert_eq!(f.app.handle_key(key(KeyCode::Char('x'))), None);
     assert_eq!(f.app.handle_key(key(KeyCode::Delete)), None);
-    assert_eq!(f.app.mode, asking, "other keys wait");
+    assert_eq!(
+        f.app.modal,
+        Modal::Confirm(asking.clone()),
+        "other keys wait"
+    );
     for code in [KeyCode::Char('y'), KeyCode::Char('Y')] {
         f.app.ask(asking.clone());
         assert_eq!(f.app.handle_key(key(code)), Some(Command::Delete(f.today)));
-        assert_eq!(f.app.mode, Mode::Normal);
+        assert_eq!(f.app.modal, Modal::None);
     }
 
     for code in [KeyCode::Char('n'), KeyCode::Esc] {
         f.app.ask(asking.clone());
         assert_eq!(f.app.handle_key(key(code)), None);
-        assert_eq!(f.app.mode, Mode::Normal);
+        assert_eq!(f.app.modal, Modal::None);
         assert!(f.app.task(f.today).is_some());
     }
 }
@@ -140,9 +132,12 @@ fn esc_on_the_question_leaves_the_detail_open() {
     f.app.handle_key(key(KeyCode::Right));
     f.app.handle_key(key(KeyCode::Char('j')));
     f.app.handle_key(key(KeyCode::Delete));
-    assert!(matches!(f.app.mode, Mode::ConfirmDeleteTask { .. }));
+    assert_eq!(
+        f.app.modal,
+        Modal::Confirm(asking_task(f.child, "a subtask", 0, 0))
+    );
     assert_eq!(f.app.handle_key(key(KeyCode::Esc)), None);
-    assert_eq!(f.app.mode, Mode::Normal);
+    assert_eq!(f.app.modal, Modal::None);
     assert!(f.app.detail_open());
 }
 
@@ -199,27 +194,35 @@ fn a_long_task_title_is_shortened_and_the_answer_stays_in_view() {
 #[test]
 fn deleting_a_project_still_asks() {
     let mut f = in_sidebar();
-    f.app.ask(asking(f.nudo, 2, 1));
+    f.app.ask(asking_project(f.nudo, "nudo", 2, 1));
     assert_eq!(f.app.handle_key(key(KeyCode::Delete)), None);
-    assert_eq!(f.app.mode, asking(f.nudo, 2, 1), "only y deletes");
+    assert_eq!(
+        f.app.modal,
+        Modal::Confirm(asking_project(f.nudo, "nudo", 2, 1)),
+        "only y deletes"
+    );
 }
 
 #[test]
 fn y_confirms_and_n_or_esc_cancel() {
     let mut f = fixture();
-    f.app.ask(asking(f.nudo, 2, 1));
+    f.app.ask(asking_project(f.nudo, "nudo", 2, 1));
     assert_eq!(f.app.handle_key(key(KeyCode::Char('x'))), None);
-    assert_eq!(f.app.mode, asking(f.nudo, 2, 1), "other keys wait");
+    assert_eq!(
+        f.app.modal,
+        Modal::Confirm(asking_project(f.nudo, "nudo", 2, 1)),
+        "other keys wait"
+    );
     assert_eq!(
         f.app.handle_key(key(KeyCode::Char('y'))),
         Some(Command::DeleteProject(f.nudo))
     );
-    assert_eq!(f.app.mode, Mode::Normal);
+    assert_eq!(f.app.modal, Modal::None);
 
     for code in [KeyCode::Char('n'), KeyCode::Esc] {
-        f.app.ask(asking(f.nudo, 2, 1));
+        f.app.ask(asking_project(f.nudo, "nudo", 2, 1));
         assert_eq!(f.app.handle_key(key(code)), None);
-        assert_eq!(f.app.mode, Mode::Normal);
+        assert_eq!(f.app.modal, Modal::None);
     }
 }
 
@@ -233,7 +236,7 @@ fn the_question_counts_open_and_completed_tasks() {
         (1, 0, "its 1 task (1 open)"),
         (0, 1, "its 1 task (1 completed)"),
     ] {
-        f.app.ask(asking(f.nudo, open, completed));
+        f.app.ask(asking_project(f.nudo, "nudo", open, completed));
         let question = format!("Delete project “nudo” and {tasks}? y/n");
         let footer = footer(&f.app, 100);
         assert!(footer.contains(&question), "{footer}");
@@ -243,7 +246,7 @@ fn the_question_counts_open_and_completed_tasks() {
 #[test]
 fn only_the_keys_that_confirm_the_deletion_wait_for_the_writes() {
     let mut f = fixture();
-    f.app.ask(asking(f.nudo, 1, 0));
+    f.app.ask(asking_project(f.nudo, "nudo", 1, 0));
     for code in [KeyCode::Char('y'), KeyCode::Char('Y')] {
         assert!(f.app.key_may_write(key(code)), "{code:?}");
     }
@@ -260,12 +263,8 @@ fn only_the_keys_that_confirm_the_deletion_wait_for_the_writes() {
 #[test]
 fn a_long_name_is_shortened_and_the_answer_stays_in_view() {
     let mut f = fixture();
-    f.app.ask(Mode::ConfirmDeleteProject {
-        id: f.nudo,
-        name: "a very long project name ".repeat(20),
-        open: 3,
-        completed: 9,
-    });
+    let name = "a very long project name ".repeat(20);
+    f.app.ask(asking_project(f.nudo, &name, 3, 9));
     let footer = footer(&f.app, 50);
     assert!(footer.contains('…'), "{footer}");
     assert!(footer.ends_with("y/n"), "{footer}");
@@ -327,15 +326,15 @@ fn e_in_the_sidebar_renames_the_project_of_the_view() {
     let mut f = in_sidebar();
     f.app.handle_key(key(KeyCode::Char('e')));
     assert!(matches!(
-        &f.app.mode,
-        Mode::Input(i) if i.kind == InputKind::ProjectName(f.nudo) && i.field.text() == "nudo"
+        &f.app.modal,
+        Modal::Input(i) if i.kind == InputKind::ProjectName(f.nudo) && i.field.text() == "nudo"
     ));
     type_text(&mut f.app, "2");
     assert_eq!(
         f.app.handle_key(key(KeyCode::Enter)),
         Some(Command::RenameProject(f.nudo, "nudo2".into()))
     );
-    assert_eq!(f.app.mode, Mode::Normal);
+    assert_eq!(f.app.modal, Modal::None);
     assert_eq!(f.app.focus, Focus::Sidebar);
 }
 
@@ -352,7 +351,7 @@ fn a_project_name_has_its_own_limit() {
     f.app.handle_paste(&"a".repeat(MAX_TITLE_CHARS));
     type_text(&mut f.app, "b");
     let longest = "a".repeat(MAX_PROJECT_NAME_CHARS);
-    assert!(matches!(&f.app.mode, Mode::Input(i) if i.field.text() == longest));
+    assert!(matches!(&f.app.modal, Modal::Input(i) if i.field.text() == longest));
     assert_eq!(
         f.app.handle_key(key(KeyCode::Enter)),
         Some(Command::RenameProject(f.nudo, longest))
@@ -371,11 +370,11 @@ fn renaming_a_project_to_nothing_or_cancelling_sends_nothing() {
     f.app.handle_key(key(KeyCode::Char('e')));
     f.app.handle_key(ctrl('u'));
     assert_eq!(f.app.handle_key(key(KeyCode::Enter)), None);
-    assert_eq!(f.app.mode, Mode::Normal);
+    assert_eq!(f.app.modal, Modal::None);
 
     f.app.handle_key(key(KeyCode::Char('e')));
     assert_eq!(f.app.handle_key(key(KeyCode::Esc)), None);
-    assert_eq!(f.app.mode, Mode::Normal);
+    assert_eq!(f.app.modal, Modal::None);
 }
 
 #[test]
@@ -383,12 +382,12 @@ fn e_in_the_sidebar_does_nothing_on_the_smart_views_and_refuses_the_inbox() {
     let mut f = in_sidebar();
     f.app.handle_key(key(KeyCode::Char('1')));
     f.app.handle_key(key(KeyCode::Char('e')));
-    assert_eq!(f.app.mode, Mode::Normal);
+    assert_eq!(f.app.modal, Modal::None);
     assert!(!footer(&f.app, 120).contains("rename"));
 
     f.app.handle_key(key(KeyCode::Char('4')));
     f.app.handle_key(key(KeyCode::Char('e')));
-    assert_eq!(f.app.mode, Mode::Normal);
+    assert_eq!(f.app.modal, Modal::None);
     assert!(footer(&f.app, 120).contains("The inbox can't be renamed"));
 }
 
@@ -397,7 +396,7 @@ fn e_still_edits_the_task_outside_the_sidebar() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Char('e')));
-    assert!(matches!(&f.app.mode, Mode::Input(i) if i.kind == InputKind::Title(f.today)));
+    assert!(matches!(&f.app.modal, Modal::Input(i) if i.kind == InputKind::Title(f.today)));
 }
 
 #[test]

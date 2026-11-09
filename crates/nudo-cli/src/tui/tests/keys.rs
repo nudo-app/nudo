@@ -126,7 +126,7 @@ fn removed_keys_do_nothing() {
     let selected = f.app.selected;
     for c in ['h', 'l', 'G', 'x', 'D'] {
         assert_eq!(f.app.handle_key(key(KeyCode::Char(c))), None, "{c}");
-        assert_eq!(f.app.mode, Mode::Normal, "{c}");
+        assert_eq!(f.app.modal, Modal::None, "{c}");
         assert_eq!(f.app.selected, selected, "{c}");
         assert_eq!(f.app.focus, Focus::List, "{c}");
     }
@@ -226,7 +226,7 @@ fn arrows_move_through_search_results_while_typing() {
     let first = f.app.selected;
     f.app.handle_key(key(KeyCode::Down));
     assert_eq!(f.app.selected, first + 1);
-    assert!(matches!(f.app.mode, Mode::Input(_)), "still typing");
+    assert!(matches!(f.app.modal, Modal::Input(_)), "still typing");
     f.app.handle_key(key(KeyCode::Left));
     assert_eq!(
         f.app.selected,
@@ -316,9 +316,9 @@ fn n_on_multi_line_notes_goes_to_the_editor_and_capital_n_always_does() {
         f.app.handle_key(key(KeyCode::Char('N'))),
         Some(Command::EditNotes(f.later))
     );
-    assert_eq!(f.app.mode, Mode::Normal);
+    assert_eq!(f.app.modal, Modal::None);
     assert_eq!(f.app.handle_key(key(KeyCode::Char('n'))), None);
-    assert!(matches!(f.app.mode, Mode::Input(_)));
+    assert!(matches!(f.app.modal, Modal::Input(_)));
     f.app.handle_key(key(KeyCode::Esc));
 
     let mut tasks = f.app.tasks.clone();
@@ -328,7 +328,7 @@ fn n_on_multi_line_notes_goes_to_the_editor_and_capital_n_always_does() {
         f.app.handle_key(key(KeyCode::Char('n'))),
         Some(Command::EditNotes(f.later))
     );
-    assert_eq!(f.app.mode, Mode::Normal);
+    assert_eq!(f.app.modal, Modal::None);
     assert_eq!(
         f.app.handle_key(key(KeyCode::Char('N'))),
         Some(Command::EditNotes(f.later))
@@ -346,8 +346,8 @@ fn both_notes_keys_act_on_the_highlighted_subtask() {
         Some(Command::EditNotes(f.child))
     );
     assert_eq!(f.app.handle_key(key(KeyCode::Char('n'))), None);
-    match &f.app.mode {
-        Mode::Input(input) => assert_eq!(input.kind, InputKind::Notes(f.child)),
+    match &f.app.modal {
+        Modal::Input(input) => assert_eq!(input.kind, InputKind::Notes(f.child)),
         other => panic!("unexpected {other:?}"),
     }
 }

@@ -20,7 +20,10 @@ const STATE_MODULES: &[&str] = &[
     "select.rs",
     "at_date.rs",
     "task_index.rs",
+    "delete_question.rs",
     "components/mod.rs",
+    "components/confirm.rs",
+    "components/help.rs",
     "components/picker.rs",
     "components/text_input.rs",
 ];

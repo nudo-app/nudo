@@ -10,6 +10,8 @@ use ratatui::text::{Span, Text};
 
 use super::theme::ACCENT;
 
+pub mod confirm;
+pub mod help;
 pub mod picker;
 pub mod text_input;
 

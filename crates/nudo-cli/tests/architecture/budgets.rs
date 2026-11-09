@@ -11,8 +11,8 @@ use crate::{assert_no_violations, read};
 /// it once the file is more than [`SLACK`] lines under). A file that is split or moved is
 /// replaced here by its parts, with their counts.
 const BUDGETS: &[(&str, usize)] = &[
-    ("crates/nudo-cli/src/tui/app.rs", 2324),
-    ("crates/nudo-cli/src/tui/ui.rs", 1483),
+    ("crates/nudo-cli/src/tui/app.rs", 2276),
+    ("crates/nudo-cli/src/tui/ui.rs", 1336),
 ];
 
 /// How far under its budget a file may go before the budget has to come down. Without it,

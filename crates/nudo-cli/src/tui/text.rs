@@ -1,6 +1,6 @@
 //! Laying out text in terminal columns: wrapping and truncating.
 
-use ratatui::text::Span;
+use ratatui::text::{Line, Span};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 /// Columns `c` takes in a terminal.
@@ -94,6 +94,17 @@ pub enum Join {
 /// a word longer than a row is cut.
 pub(super) fn wrap_spans(spans: Vec<Span<'static>>, width: usize) -> Vec<Vec<Span<'static>>> {
     wrap_spans_hanging(spans, width, width)
+}
+
+/// Puts a one-column margin in front of each row, as the footer draws its rows.
+pub(super) fn margined(rows: Vec<Vec<Span<'static>>>) -> Vec<Line<'static>> {
+    rows.into_iter()
+        .map(|row| {
+            let mut spans = vec![Span::raw(" ")];
+            spans.extend(row);
+            Line::from(spans)
+        })
+        .collect()
 }
 
 /// [`wrap_spans`], with whether each row starts after a break between words (`true`)

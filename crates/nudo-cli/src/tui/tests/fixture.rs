@@ -9,7 +9,7 @@ use ratatui::crossterm::event::KeyCode;
 use uuid::Uuid;
 
 use super::{TODAY, day, key, render, titles};
-use crate::tui::app::{App, Command, CompletedFilter, Focus, Live, Mode, Row, SectionKey, View};
+use crate::tui::app::{App, Command, CompletedFilter, Focus, Live, Modal, Row, SectionKey, View};
 use crate::tui::job::Loaded;
 use crate::tui::keymap;
 use crate::tui::theme::Theme;
@@ -375,7 +375,7 @@ fn count_older(yesterday: NaiveDate, tasks: &[Task]) -> TaskCount {
 pub(super) fn dismiss_status(app: &mut App) {
     let idle = key(KeyCode::F(12));
     assert_eq!(keymap::action(idle), None, "a key bound to nothing");
-    assert_eq!(app.mode, Mode::Normal);
+    assert_eq!(app.modal, Modal::None);
     assert_eq!(app.handle_key(idle), None);
 }
 
@@ -394,7 +394,7 @@ pub(super) fn search(f: &mut Fixture, text: &str) {
 pub(super) fn searched_for(f: &mut Fixture, text: &str) {
     search(f, text);
     f.press(KeyCode::Enter);
-    assert_eq!(f.app.mode, Mode::Normal);
+    assert_eq!(f.app.modal, Modal::None);
 }
 
 #[test]

@@ -14,8 +14,10 @@ use ratatui::layout::Rect;
 use uuid::Uuid;
 
 use super::app::{
-    App, Command, CompletedFilter, Focus, InputKind, Live, Mode, Row, SectionKey, View,
+    App, Command, CompletedFilter, Focus, InputKind, Live, Modal, Row, SectionKey, View,
 };
+use super::components::confirm::Confirm;
+use super::delete_question;
 use super::job::Search;
 use super::live::Offline;
 use super::{server_label, text, ui};
@@ -101,6 +103,18 @@ fn selected_section(app: &App) -> Option<SectionKey> {
 fn select(app: &mut App, id: Uuid) {
     app.select_task(id);
     assert_eq!(app.selected_task().map(|t| t.id), Some(id));
+}
+
+/// The question before deleting the project `name`, as the worker asks it once its tasks
+/// are counted.
+fn asking_project(id: Uuid, name: &str, open: u64, completed: u64) -> Confirm<Command> {
+    delete_question::project(id, name.into(), open, completed)
+}
+
+/// The question before deleting the task `title`, as the worker asks it once its subtasks
+/// are counted, or as a subtask is asked about at once.
+fn asking_task(id: Uuid, title: &str, open: u64, completed: u64) -> Confirm<Command> {
+    delete_question::task(id, title.into(), open, completed)
 }
 
 fn render(app: &App, width: u16, height: u16) -> String {

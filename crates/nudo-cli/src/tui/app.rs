@@ -23,9 +23,12 @@ use uuid::Uuid;
 
 use super::at_date::split_due;
 use super::components::Outcome;
+use super::components::confirm::{self, Confirm};
+use super::components::help::Help;
 use super::components::picker::{Picker, Purpose};
 use super::components::text_input::{Count, TextInput};
 use super::dates;
+use super::delete_question;
 use super::job::Search;
 use super::keymap::{self, Action};
 use super::live::{ChangeKind, Offline, TaskChange};
@@ -243,25 +246,17 @@ impl Input {
     }
 }
 
+/// What is open over the panels and takes the keys first: at most one prompt, question or
+/// popup at a time.
 #[derive(Debug, Clone, PartialEq)]
-pub enum Mode {
-    Normal,
+pub enum Modal {
+    /// Nothing: the keys go to the panels.
+    None,
     Input(Input),
-    /// Asking about a project with tasks, counted on the server.
-    ConfirmDeleteProject {
-        id: Uuid,
-        name: String,
-        open: u64,
-        completed: u64,
-    },
-    /// Asking before deleting a task, with its subtasks counted on the server.
-    ConfirmDeleteTask {
-        id: Uuid,
-        title: String,
-        open: u64,
-        completed: u64,
-    },
-    Help,
+    /// A yes/no question, such as one of [`delete_question`]'s, and the command a yes sends.
+    Confirm(Confirm<Command>),
+    /// The keys, scrolled while they do not fit.
+    Help(Help),
     /// Choosing a project by typing part of its name.
     Pick(Picker),
 }
@@ -298,7 +293,7 @@ impl LoadState {
     }
 }
 
-/// `ctrl+c`, which ends the session whatever the mode.
+/// `ctrl+c`, which ends the session whatever is open.
 pub fn is_interrupt(key: KeyEvent) -> bool {
     key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL)
 }
@@ -548,11 +543,6 @@ pub struct App {
     /// First visible row of the list, kept between frames so moving the selection
     /// does not scroll until it reaches an edge.
     pub list_offset: Cell<usize>,
-    /// First visible row of the help popup.
-    pub help_offset: Cell<usize>,
-    /// Largest `help_offset` for the current window, 0 when the help fits; set when
-    /// drawing it.
-    pub help_last: Cell<usize>,
     pub focus: Focus,
     detail: Option<Detail>,
     /// Show the sidebar when the terminal is wide enough for it.
@@ -576,7 +566,7 @@ pub struct App {
     sidebar_shown: bool,
     /// Whether the logo was still being drawn at the last tick.
     animating: bool,
-    pub mode: Mode,
+    pub modal: Modal,
     pub status: Option<Status>,
     /// The changes made in this session that `u` can revert, newest last.
     pub undo: Vec<Undo>,
@@ -635,8 +625,6 @@ impl App {
             selected: 0,
             unselected: false,
             list_offset: Cell::new(0),
-            help_offset: Cell::new(0),
-            help_last: Cell::new(0),
             focus: Focus::List,
             detail: None,
             sidebar: true,
@@ -649,7 +637,7 @@ impl App {
             logo_since: None,
             sidebar_shown: false,
             animating: false,
-            mode: Mode::Normal,
+            modal: Modal::None,
             status: None,
             undo: Vec::new(),
             live: Live::Connecting,
@@ -677,7 +665,7 @@ impl App {
         self.projects = projects;
         self.tasks = tasks;
         self.task_index = TaskIndex::of(&self.tasks);
-        if let Mode::Pick(picker) = &mut self.mode {
+        if let Modal::Pick(picker) = &mut self.modal {
             picker.rename(|id| name_in(&self.projects, id).into_owned());
         }
         if let View::Project(id) = self.view
@@ -1277,7 +1265,7 @@ impl App {
     /// Empties the subtask input, which stays open after a subtask was saved, ready for
     /// the next one.
     pub fn added(&mut self) {
-        if let Mode::Input(input) = &mut self.mode
+        if let Modal::Input(input) = &mut self.modal
             && matches!(input.kind, InputKind::Add { .. })
         {
             input.field.clear();
@@ -1287,12 +1275,12 @@ impl App {
     /// The add input as its task goes to the server. The New task prompt closes; the
     /// subtask prompt stays open, emptied for the next subtask.
     pub fn take_added(&mut self) -> Option<Input> {
-        let input = match &self.mode {
-            Mode::Input(input) if matches!(input.kind, InputKind::Add { .. }) => input.clone(),
+        let input = match &self.modal {
+            Modal::Input(input) if matches!(input.kind, InputKind::Add { .. }) => input.clone(),
             _ => return None,
         };
         if matches!(input.kind, InputKind::Add { parent: None, .. }) {
-            self.mode = Mode::Normal;
+            self.modal = Modal::None;
         } else {
             self.added();
         }
@@ -1304,17 +1292,17 @@ impl App {
     /// the user is still at `viewpoint`. Returns whether it did.
     pub fn restore_added(&mut self, added: &Input, viewpoint: &Viewpoint) -> bool {
         let still = self.still_at(viewpoint);
-        match &mut self.mode {
-            Mode::Input(input)
+        match &mut self.modal {
+            Modal::Input(input)
                 if matches!(input.kind, InputKind::Add { .. }) && input.field.text().is_empty() =>
             {
                 input.field.set_text(added.field.text());
                 true
             }
-            Mode::Normal if still => {
+            Modal::None if still => {
                 let mut input = added.clone();
                 input.field.set_text(added.field.text());
-                self.mode = Mode::Input(input);
+                self.modal = Modal::Input(input);
                 true
             }
             _ => false,
@@ -1796,7 +1784,7 @@ impl App {
         match self.deletable_project() {
             Some(id) => {
                 let name = self.project_name(id).into_owned();
-                self.mode = Mode::Input(Input::new(InputKind::ProjectName(id), &name));
+                self.modal = Modal::Input(Input::new(InputKind::ProjectName(id), &name));
             }
             None if matches!(self.view, View::Project(_)) => {
                 self.set_status(fl!("tui-error-inbox-rename"), true);
@@ -1854,7 +1842,7 @@ impl App {
     /// Returns whether there is something to redraw (the view or the home changed), and
     /// what the view change needs.
     pub fn open_followed(&mut self) -> (bool, Option<Command>) {
-        if self.load_state != LoadState::Ready || self.mode != Mode::Normal {
+        if self.load_state != LoadState::Ready || self.modal != Modal::None {
             return (false, None);
         }
         let Some(identity) = self.followed.take() else {
@@ -1915,21 +1903,19 @@ impl App {
     /// [`super::worker::InputQueue`]. Only the keys that end an input or a popup can write there,
     /// and a search is only read. A key that does nothing never waits.
     pub fn key_may_write(&self, key: KeyEvent) -> bool {
-        match &self.mode {
-            Mode::Normal => keymap::action(key).is_some_and(Action::may_write),
-            Mode::Help => false,
-            Mode::Input(input) => input.may_write(key),
-            Mode::Pick(_) => key.code == KeyCode::Enter,
-            Mode::ConfirmDeleteProject { .. } | Mode::ConfirmDeleteTask { .. } => {
-                matches!(key.code, KeyCode::Char('y' | 'Y'))
-            }
+        match &self.modal {
+            Modal::None => keymap::action(key).is_some_and(Action::may_write),
+            Modal::Help(_) => false,
+            Modal::Input(input) => input.may_write(key),
+            Modal::Pick(_) => key.code == KeyCode::Enter,
+            Modal::Confirm(_) => confirm::is_yes(key),
         }
     }
 
     /// Whether the key ends the session as things are now.
     pub fn key_quits(&self, key: KeyEvent) -> bool {
         is_interrupt(key)
-            || (self.mode == Mode::Normal && keymap::action(key) == Some(Action::Quit))
+            || (self.modal == Modal::None && keymap::action(key) == Some(Action::Quit))
     }
 
     pub fn handle_key(&mut self, key: KeyEvent) -> Option<Command> {
@@ -1944,51 +1930,33 @@ impl App {
             self.quit = true;
             return None;
         }
-        match std::mem::replace(&mut self.mode, Mode::Normal) {
-            Mode::Normal => self.normal_key(key),
-            Mode::Help => {
-                self.help_key(key);
+        match &mut self.modal {
+            Modal::None => self.normal_key(key),
+            Modal::Help(help) => {
+                if help.handle_key(key) != Outcome::Consumed {
+                    self.modal = Modal::None;
+                }
                 None
             }
-            Mode::ConfirmDeleteProject {
-                id,
-                name,
-                open,
-                completed,
-            } => match key.code {
-                KeyCode::Char('y') | KeyCode::Char('Y') => Some(Command::DeleteProject(id)),
-                KeyCode::Char('n') | KeyCode::Esc => None,
-                _ => {
-                    self.mode = Mode::ConfirmDeleteProject {
-                        id,
-                        name,
-                        open,
-                        completed,
-                    };
+            Modal::Confirm(confirm) => match confirm.handle_key(key) {
+                Outcome::Submit(command) => {
+                    self.modal = Modal::None;
+                    Some(command)
+                }
+                Outcome::Cancel => {
+                    self.modal = Modal::None;
                     None
                 }
+                Outcome::Consumed | Outcome::Ignored => None,
             },
-            Mode::ConfirmDeleteTask {
-                id,
-                title,
-                open,
-                completed,
-            } => match key.code {
-                KeyCode::Char('y') | KeyCode::Char('Y') => Some(Command::Delete(id)),
-                KeyCode::Char('n') | KeyCode::Esc => None,
-                _ => {
-                    self.mode = Mode::ConfirmDeleteTask {
-                        id,
-                        title,
-                        open,
-                        completed,
-                    };
-                    None
-                }
-            },
-            Mode::Input(input) => self.input_key(input, key),
-            Mode::Pick(picker) => self.pick_key(picker, key),
+            Modal::Input(_) => self.input_key(key),
+            Modal::Pick(_) => self.pick_key(key),
         }
+    }
+
+    /// Asks `question` (see [`delete_question`]); a yes sends its command.
+    pub fn ask(&mut self, question: Confirm<Command>) {
+        self.modal = Modal::Confirm(question);
     }
 
     /// Opens the popup that chooses where a task goes, with the projects in sidebar
@@ -2007,13 +1975,13 @@ impl App {
             id: task.id,
             title: task.title,
         };
-        self.mode = Mode::Pick(Picker::new(purpose, targets));
+        self.modal = Modal::Pick(Picker::new(purpose, targets));
     }
 
     /// Opens the popup that jumps to a project: all of them, inbox first.
     fn start_goto(&mut self) {
         let targets = self.picker_targets(|_| true);
-        self.mode = Mode::Pick(Picker::new(Purpose::Goto, targets));
+        self.modal = Modal::Pick(Picker::new(Purpose::Goto, targets));
     }
 
     /// The projects that `keep` keeps, in sidebar order, with the names to show in the
@@ -2030,47 +1998,34 @@ impl App {
 
     /// Hands the key to the picker, then moves the task to the project chosen or opens
     /// it, as the picker is for.
-    fn pick_key(&mut self, mut picker: Picker, key: KeyEvent) -> Option<Command> {
+    fn pick_key(&mut self, key: KeyEvent) -> Option<Command> {
+        let Modal::Pick(picker) = &mut self.modal else {
+            return None;
+        };
         match picker.handle_key(key) {
-            Outcome::Submit(target) => match picker.purpose() {
-                Purpose::Move { id, .. } => Some(Command::Move(*id, target)),
-                Purpose::Goto => {
-                    let changed = self.set_view(View::Project(target));
-                    self.view_changed(changed)
+            Outcome::Submit(target) => {
+                let purpose = picker.purpose().clone();
+                self.modal = Modal::None;
+                match purpose {
+                    Purpose::Move { id, .. } => Some(Command::Move(id, target)),
+                    Purpose::Goto => {
+                        let changed = self.set_view(View::Project(target));
+                        self.view_changed(changed)
+                    }
                 }
-            },
-            Outcome::Cancel => None,
-            Outcome::Consumed | Outcome::Ignored => {
-                self.mode = Mode::Pick(picker);
+            }
+            Outcome::Cancel => {
+                self.modal = Modal::None;
                 None
             }
+            Outcome::Consumed | Outcome::Ignored => None,
         }
-    }
-
-    /// While the help does not fit, the keys that move scroll it; any other key leaves
-    /// the mode closed, as `dispatch_key` left it.
-    fn help_key(&mut self, key: KeyEvent) {
-        let (line, last) = (self.help_offset.get(), self.help_last.get());
-        if last == 0 {
-            return;
-        }
-        let line = match keymap::action(key) {
-            Some(Action::MoveDown) => line + 1,
-            Some(Action::MoveUp) => line.saturating_sub(1),
-            Some(Action::PageDown) => line + 10,
-            Some(Action::PageUp) => line.saturating_sub(10),
-            Some(Action::Top) => 0,
-            Some(Action::Bottom) => last,
-            _ => return,
-        };
-        self.help_offset.set(line.min(last));
-        self.mode = Mode::Help;
     }
 
     /// A click or the wheel, against the panels of the last frame. Only with nothing
     /// open over the panels. `now` is when the event arrived, to tell a double click.
     pub fn handle_mouse(&mut self, event: MouseEvent, now: Instant) -> Option<Command> {
-        if self.mode != Mode::Normal {
+        if self.modal != Modal::None {
             return None;
         }
         let command = self.dispatch_mouse(event, now);
@@ -2273,7 +2228,7 @@ impl App {
 
     /// Pasted text only means something in an input.
     pub fn handle_paste(&mut self, text: &str) {
-        let Mode::Input(input) = &mut self.mode else {
+        let Modal::Input(input) = &mut self.modal else {
             return;
         };
         let before = input.field.text().to_string();
@@ -2284,14 +2239,19 @@ impl App {
         }
     }
 
-    fn input_key(&mut self, mut input: Input, key: KeyEvent) -> Option<Command> {
+    /// Hands the key to the input. The input is taken out of `modal` meanwhile, and put
+    /// back while it stays open.
+    fn input_key(&mut self, key: KeyEvent) -> Option<Command> {
+        let Modal::Input(mut input) = std::mem::replace(&mut self.modal, Modal::None) else {
+            return None;
+        };
         // While searching, the arrows (and a mouse wheel) move through the results.
         if input.kind == InputKind::Search
             && let Some(delta) = search_step(key.code)
         {
             let len = self.rows.len();
             self.move_selection(delta, len);
-            self.mode = Mode::Input(input);
+            self.modal = Modal::Input(input);
             return None;
         }
         let before = input.field.text().to_string();
@@ -2307,7 +2267,7 @@ impl App {
                 if input.kind == InputKind::Search && input.field.text() != before {
                     self.search_typed(input.field.text().to_string());
                 }
-                self.mode = Mode::Input(input);
+                self.modal = Modal::Input(input);
                 None
             }
         }
@@ -2348,7 +2308,7 @@ impl App {
                         None
                     }
                 };
-                self.mode = Mode::Input(input);
+                self.modal = Modal::Input(input);
                 command
             }
             InputKind::Title(id) => Some(Command::SetTitle(id, text)),
@@ -2782,17 +2742,17 @@ impl App {
                         due_today: self.view == View::Today,
                     },
                 };
-                self.mode = Mode::Input(Input::new(kind, ""));
+                self.modal = Modal::Input(Input::new(kind, ""));
             }
             Action::EditTitle => {
                 if let Some(task) = task {
-                    self.mode = Mode::Input(Input::new(InputKind::Title(task.id), &task.title));
+                    self.modal = Modal::Input(Input::new(InputKind::Title(task.id), &task.title));
                 }
             }
             Action::EditDue => {
                 if let Some(task) = task {
                     let current = task.due_date.map(|d| d.to_string()).unwrap_or_default();
-                    self.mode = Mode::Input(Input::new(InputKind::Due(task.id), &current));
+                    self.modal = Modal::Input(Input::new(InputKind::Due(task.id), &current));
                 }
             }
             // Notes that already span lines were written in an editor, and an inline
@@ -2817,7 +2777,8 @@ impl App {
                     if task.notes_md.contains(['\n', '\r']) {
                         return Some(Command::EditNotes(task.id));
                     }
-                    self.mode = Mode::Input(Input::new(InputKind::Notes(task.id), &task.notes_md));
+                    self.modal =
+                        Modal::Input(Input::new(InputKind::Notes(task.id), &task.notes_md));
                 }
             }
             Action::EditNotesExternal => {
@@ -2836,12 +2797,7 @@ impl App {
                 if let Some(task) = task {
                     // A subtask has none of its own: there is nothing to count.
                     if task.parent_id.is_some() {
-                        self.mode = Mode::ConfirmDeleteTask {
-                            id: task.id,
-                            title: task.title,
-                            open: 0,
-                            completed: 0,
-                        };
+                        self.ask(delete_question::task(task.id, task.title, 0, 0));
                     } else {
                         return Some(Command::AskDeleteTask(task.id));
                     }
@@ -2866,14 +2822,11 @@ impl App {
                 }
             }
             Action::Search => {
-                self.mode = Mode::Input(Input::new(InputKind::Search, &self.filter));
+                self.modal = Modal::Input(Input::new(InputKind::Search, &self.filter));
             }
             Action::Reload => return Some(Command::Reload),
             Action::ToggleSidebar => self.toggle_sidebar(),
-            Action::Help => {
-                self.help_offset.set(0);
-                self.mode = Mode::Help;
-            }
+            Action::Help => self.modal = Modal::Help(Help::default()),
             Action::FocusLeft => {
                 // Too narrow for its column, it takes the whole width, which leaves the
                 // saved choice as it is.

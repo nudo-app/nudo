@@ -130,7 +130,7 @@ fn it_waits_for_the_data_and_for_what_is_being_typed() {
     f.app.set_load_state(LoadState::Ready);
 
     f.app.handle_key(key(KeyCode::Char('a')));
-    assert!(matches!(f.app.mode, Mode::Input(_)));
+    assert!(matches!(f.app.modal, Modal::Input(_)));
     assert_eq!(f.app.open_followed(), (false, None));
     assert_eq!(f.app.view, View::Project(f.nudo));
 

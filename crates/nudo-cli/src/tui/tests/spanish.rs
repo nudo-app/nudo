@@ -91,23 +91,13 @@ fn the_delete_question_is_in_spanish() {
     speak("es");
     let f = fixture();
     let mut app = f.app;
-    app.ask(Mode::ConfirmDeleteProject {
-        id: f.nudo,
-        name: "nudo".into(),
-        open: 1,
-        completed: 0,
-    });
+    app.ask(asking_project(f.nudo, "nudo", 1, 0));
     let screen = render(&app, 100, 16);
     assert!(
         screen.contains("¿Borrar el proyecto “nudo” y su única tarea"),
         "{screen}"
     );
-    app.ask(Mode::ConfirmDeleteProject {
-        id: f.nudo,
-        name: "nudo".into(),
-        open: 3,
-        completed: 9,
-    });
+    app.ask(asking_project(f.nudo, "nudo", 3, 9));
     let screen = render(&app, 100, 16);
     assert!(
         screen.contains("sus 12 tareas (3 pendientes, 9 completadas)? y/n"),
@@ -121,12 +111,6 @@ fn the_task_delete_question_is_in_spanish() {
     speak("es");
     let f = fixture();
     let mut app = f.app;
-    let asking = |open, completed| Mode::ConfirmDeleteTask {
-        id: f.today,
-        title: "leche".into(),
-        open,
-        completed,
-    };
     for (open, completed, question) in [
         (0, 0, "¿Borrar la tarea “leche”? y/n"),
         (
@@ -140,7 +124,7 @@ fn the_task_delete_question_is_in_spanish() {
             "¿Borrar la tarea “leche” y sus 3 subtareas (1 pendiente, 2 completadas)? y/n",
         ),
     ] {
-        app.ask(asking(open, completed));
+        app.ask(asking_task(f.today, "leche", open, completed));
         let screen = render(&app, 100, 16);
         assert!(screen.contains(question), "{screen}");
     }

@@ -394,15 +394,15 @@ fn the_mouse_does_nothing_over_a_popup_or_an_input() {
     let view = f.app.view;
     let s = screen(&f.app, WIDE);
     f.app.handle_key(key(KeyCode::Char('?')));
-    assert_eq!(f.app.mode, Mode::Help);
+    assert!(matches!(f.app.modal, Modal::Help(_)));
     assert_eq!(click(&mut f.app, spot(&s, "other")), None);
     assert_eq!(f.app.view, view);
-    assert_eq!(f.app.mode, Mode::Help);
+    assert!(matches!(f.app.modal, Modal::Help(_)));
 
     f.app.handle_key(key(KeyCode::Esc));
-    assert_eq!(f.app.mode, Mode::Normal);
+    assert_eq!(f.app.modal, Modal::None);
     f.app.handle_key(key(KeyCode::Char('a')));
-    assert!(matches!(f.app.mode, Mode::Input(_)));
+    assert!(matches!(f.app.modal, Modal::Input(_)));
     let selected = f.app.selected;
     click(&mut f.app, spot(&s, "someday"));
     f.app.handle_mouse(
@@ -410,7 +410,7 @@ fn the_mouse_does_nothing_over_a_popup_or_an_input() {
         Instant::now(),
     );
     assert_eq!(f.app.selected, selected);
-    assert!(matches!(f.app.mode, Mode::Input(_)));
+    assert!(matches!(f.app.modal, Modal::Input(_)));
 }
 
 /// The fixture in a window too narrow for the sidebar's column.

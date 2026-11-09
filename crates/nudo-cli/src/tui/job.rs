@@ -9,7 +9,9 @@ use nudo_core::model::{
 };
 use uuid::Uuid;
 
-use super::app::{App, Command, CompletedFilter, Input, Mode, View, Viewpoint};
+use super::app::{App, Command, CompletedFilter, Input, Modal, View, Viewpoint};
+use super::components::confirm::Confirm;
+use super::delete_question;
 use super::undo::Undo;
 use crate::client::Client;
 use crate::error::{Error, Result};
@@ -155,8 +157,8 @@ pub struct Outcome {
 /// A question to ask before deleting, with the tasks counted on the server.
 #[derive(Debug)]
 struct ConfirmDelete {
-    /// The question, as [`Mode::ConfirmDeleteProject`] or [`Mode::ConfirmDeleteTask`].
-    ask: Mode,
+    /// The question, from [`delete_question`].
+    ask: Confirm<Command>,
     /// What to say if the question can no longer be asked.
     dropped: String,
 }
@@ -478,12 +480,7 @@ fn ask_delete_project(client: &Client, id: Uuid, name: String) -> Result<Outcome
     Ok(Outcome {
         confirm_delete: Some(ConfirmDelete {
             dropped: fl!("tui-delete-dropped", name = name.as_str()),
-            ask: Mode::ConfirmDeleteProject {
-                id,
-                name,
-                open,
-                completed,
-            },
+            ask: delete_question::project(id, name, open, completed),
         }),
         ..Default::default()
     })
@@ -504,12 +501,7 @@ fn ask_delete_task(client: &Client, id: Uuid, title: String) -> Result<Outcome> 
     Ok(Outcome {
         confirm_delete: Some(ConfirmDelete {
             dropped: fl!("tui-delete-dropped", name = title.as_str()),
-            ask: Mode::ConfirmDeleteTask {
-                id,
-                title,
-                open,
-                completed,
-            },
+            ask: delete_question::task(id, title, open, completed),
         }),
         ..Default::default()
     })
@@ -589,8 +581,8 @@ pub fn finish(
         }
     };
     if let Some(ConfirmDelete { ask, dropped }) = outcome.confirm_delete {
-        if app.mode == Mode::Normal && app.still_at(&pending.viewpoint) {
-            app.mode = ask;
+        if app.modal == Modal::None && app.still_at(&pending.viewpoint) {
+            app.ask(ask);
         } else {
             // Help, search or another view took the place of the dialog: say so, or the
             // deletion that was asked for vanishes without a word.

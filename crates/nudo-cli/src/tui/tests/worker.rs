@@ -785,7 +785,7 @@ fn moving_and_typing_do_not_wait() {
     s.press(KeyCode::Char('a'));
     s.press(KeyCode::Char('x'));
     s.press(KeyCode::Enter);
-    assert_eq!(s.app.mode, Mode::Normal, "closed once sent");
+    assert_eq!(s.app.modal, Modal::None, "closed once sent");
     let selected = s.app.selected_task().map(|t| t.id);
     s.press(KeyCode::Down);
     assert_eq!(s.queue.waiting(), 0);
@@ -822,7 +822,7 @@ fn adding_waits_for_a_move_that_changes_its_project() {
     s.pump();
     assert_eq!(s.app.task(id).map(|t| t.project_id), Some(other));
     assert_ne!(other, inbox);
-    assert!(matches!(s.app.mode, Mode::Input(_)));
+    assert!(matches!(s.app.modal, Modal::Input(_)));
 }
 
 #[test]
@@ -834,11 +834,11 @@ fn moving_a_task_through_the_picker_moves_it_on_the_server() {
 
     s.press(KeyCode::Char('m'));
     s.press(KeyCode::Char('p'));
-    assert!(matches!(&s.app.mode, Mode::Pick(picker) if picker.selected() == Some(other)));
+    assert!(matches!(&s.app.modal, Modal::Pick(picker) if picker.selected() == Some(other)));
     s.press(KeyCode::Enter);
     s.pump();
 
-    assert_eq!(s.app.mode, Mode::Normal);
+    assert_eq!(s.app.modal, Modal::None);
     let task = s.server_tasks().into_iter().find(|t| t.id == id).unwrap();
     assert_eq!(task.project_id, other);
     assert_eq!(s.app.task(id).map(|t| t.project_id), Some(other));
@@ -1023,7 +1023,7 @@ fn a_write_that_cannot_be_sent_drops_the_keys_behind_it() {
     }
     w.drain();
     assert_eq!(w.queue.waiting(), 0);
-    assert_eq!(w.f.app.mode, Mode::Normal, "`a` never went through");
+    assert_eq!(w.f.app.modal, Modal::None, "`a` never went through");
 }
 
 #[test]
@@ -1039,8 +1039,8 @@ fn a_failure_already_on_screen_is_not_told_again_on_the_way_out() {
 }
 
 fn input_text(app: &App) -> &str {
-    match &app.mode {
-        Mode::Input(input) => input.field.text(),
+    match &app.modal {
+        Modal::Input(input) => input.field.text(),
         other => panic!("unexpected {other:?}"),
     }
 }
@@ -1049,7 +1049,7 @@ fn input_text(app: &App) -> &str {
 fn a_failed_add_brings_the_text_back_and_sends_it_once() {
     let mut w = Fake::new();
     w.add("lost?");
-    assert_eq!(w.f.app.mode, Mode::Normal, "closed once sent");
+    assert_eq!(w.f.app.modal, Modal::None, "closed once sent");
     w.answer(failed());
     assert_eq!(input_text(&w.f.app), "lost?");
     assert_eq!(w.requests.try_iter().count(), 1);
@@ -1064,7 +1064,7 @@ fn a_failed_add_respects_what_was_typed_since() {
     w.press_all(['/', 'n'].map(KeyCode::Char));
     assert_eq!(w.queue.waiting(), 0);
     w.answer(failed());
-    assert!(matches!(&w.f.app.mode, Mode::Input(i) if i.kind == InputKind::Search));
+    assert!(matches!(&w.f.app.modal, Modal::Input(i) if i.kind == InputKind::Search));
     assert_eq!(input_text(&w.f.app), "n");
     let status = w.f.app.status.as_ref().unwrap();
     assert!(
@@ -1195,13 +1195,16 @@ fn the_delete_dialog_opens_only_if_the_user_stayed() {
 
     s.send(Command::AskDeleteProject(project));
     s.pump();
-    assert!(matches!(s.app.mode, Mode::ConfirmDeleteProject { .. }));
+    assert_eq!(
+        s.app.modal,
+        Modal::Confirm(asking_project(project, "p", 1, 0))
+    );
 
     s.press(KeyCode::Esc);
     s.send(Command::AskDeleteProject(project));
     s.press(KeyCode::Char('3'));
     s.pump();
-    assert_eq!(s.app.mode, Mode::Normal);
+    assert_eq!(s.app.modal, Modal::None);
 }
 
 #[test]
@@ -1214,7 +1217,7 @@ fn a_dropped_delete_dialog_says_so_in_the_footer() {
     s.send(Command::AskDeleteProject(project));
     s.press(KeyCode::Char('?'));
     s.pump();
-    assert_eq!(s.app.mode, Mode::Help);
+    assert!(matches!(s.app.modal, Modal::Help(_)));
     let status = s.app.status.as_ref().expect("a notice");
     assert!(!status.error);
     assert!(status.text.contains("not started"), "{}", status.text);
@@ -1223,7 +1226,10 @@ fn a_dropped_delete_dialog_says_so_in_the_footer() {
     dismiss_status(&mut s.app);
     s.send(Command::AskDeleteProject(project));
     s.pump();
-    assert!(matches!(s.app.mode, Mode::ConfirmDeleteProject { .. }));
+    assert_eq!(
+        s.app.modal,
+        Modal::Confirm(asking_project(project, "p", 1, 0))
+    );
     assert!(s.app.status.is_none());
 }
 
@@ -1411,14 +1417,14 @@ fn keys_typed_before_the_first_data_wait_for_it() {
     let handled = w.drain();
     assert!(!handled);
     assert_eq!(w.queue.waiting(), 4);
-    assert_eq!(w.f.app.mode, Mode::Normal);
+    assert_eq!(w.f.app.modal, Modal::None);
 
     w.answer(Response::Home(Ok(None)));
     w.answer_load();
     w.drain();
     assert_eq!(w.queue.waiting(), 0);
     assert!(!w.f.app.quit, "the q was text for the input");
-    assert!(matches!(w.f.app.mode, Mode::Input(_)));
+    assert!(matches!(w.f.app.modal, Modal::Input(_)));
 }
 
 #[test]
@@ -1433,7 +1439,7 @@ fn pasting_goes_through_the_queue_in_order() {
     w.press_all([' ', 'a'].map(KeyCode::Char));
     w.paste("later");
     assert_eq!(w.queue.waiting(), 2);
-    assert_eq!(w.f.app.mode, Mode::Normal);
+    assert_eq!(w.f.app.modal, Modal::None);
     w.write_and_reload_done();
     assert_eq!(w.queue.waiting(), 0);
     assert_eq!(input_text(&w.f.app), "later");
@@ -1693,7 +1699,10 @@ fn counting_the_tasks_of_a_project_opens_the_dialog_without_a_reload() {
     s.send(Command::AskDeleteProject(project));
     assert!(s.worker.busy() && !s.worker.saving());
     assert!(!reload_after_write(&mut s));
-    assert!(matches!(s.app.mode, Mode::ConfirmDeleteProject { .. }));
+    assert_eq!(
+        s.app.modal,
+        Modal::Confirm(asking_project(project, "p", 1, 0))
+    );
 }
 
 #[test]
@@ -1906,16 +1915,16 @@ fn deleting_a_subtask_goes_after_its_move() {
     w.press_all([KeyCode::Char('J'), KeyCode::Delete]);
     assert_eq!(w.reorders(), [(w.f.child, Anchor::After(second_id))]);
     assert_eq!(
-        w.f.app.mode,
-        Mode::Normal,
+        w.f.app.modal,
+        Modal::None,
         "the question waits for the move"
     );
 
     w.write_and_reload_done();
-    assert!(matches!(
-        w.f.app.mode,
-        Mode::ConfirmDeleteTask { id, open: 0, completed: 0, .. } if id == w.f.child
-    ));
+    assert_eq!(
+        w.f.app.modal,
+        Modal::Confirm(asking_task(w.f.child, "a subtask", 0, 0))
+    );
     w.press(KeyCode::Char('y'));
     let deleted: Vec<Uuid> = w
         .jobs()
@@ -1958,19 +1967,14 @@ fn deleting_a_task_asks_with_its_subtasks_counted_on_the_server() {
     s.press(KeyCode::Delete);
     s.pump();
     assert_eq!(
-        s.app.mode,
-        Mode::ConfirmDeleteTask {
-            id: parent,
-            title: "parent".into(),
-            open: 1,
-            completed: 1,
-        }
+        s.app.modal,
+        Modal::Confirm(asking_task(parent, "parent", 1, 1))
     );
     assert_eq!(s.server_tasks().len(), 3, "only counted");
 
     s.press(KeyCode::Char('n'));
     s.pump();
-    assert_eq!(s.app.mode, Mode::Normal);
+    assert_eq!(s.app.modal, Modal::None);
     assert_eq!(s.server_tasks().len(), 3);
     assert!(s.app.task(parent).is_some());
 
@@ -1992,7 +1996,7 @@ fn a_dropped_task_question_says_so_in_the_footer() {
     s.send(Command::AskDeleteTask(parent));
     s.press(KeyCode::Char('?'));
     s.pump();
-    assert_eq!(s.app.mode, Mode::Help);
+    assert!(matches!(s.app.modal, Modal::Help(_)));
     let status = s.app.status.as_ref().expect("a notice");
     assert!(!status.error);
     assert!(status.text.contains("not started"), "{}", status.text);
@@ -2002,10 +2006,11 @@ fn a_dropped_task_question_says_so_in_the_footer() {
 #[test]
 fn a_move_reaches_the_server_before_the_task_is_deleted() {
     let mut s = session(&["a", "b", "c"]);
+    let a = s.app.tasks.iter().find(|t| t.title == "a").unwrap().id;
     s.press(KeyCode::Char('J'));
     s.press(KeyCode::Delete);
     s.pump();
-    assert!(matches!(&s.app.mode, Mode::ConfirmDeleteTask { title, .. } if title == "a"));
+    assert_eq!(s.app.modal, Modal::Confirm(asking_task(a, "a", 0, 0)));
     let order = |s: &Session| {
         let mut tasks = s.server_tasks();
         tasks.sort_by(|a, b| a.position.total_cmp(&b.position));

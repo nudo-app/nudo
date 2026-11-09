@@ -18,9 +18,9 @@ fn adding_a_task_and_a_subtask() {
         })
     );
     // The input stays open until the task is saved.
-    assert!(matches!(&f.app.mode, Mode::Input(input) if input.field.text() == "Write tests"));
+    assert!(matches!(&f.app.modal, Modal::Input(input) if input.field.text() == "Write tests"));
     f.app.handle_key(key(KeyCode::Esc));
-    assert_eq!(f.app.mode, Mode::Normal);
+    assert_eq!(f.app.modal, Modal::None);
 
     // In an open subtask, a adds to its parent (one level only).
     select(&mut f.app, f.child);
@@ -36,8 +36,8 @@ fn adding_a_task_and_a_subtask() {
     // Adding from Today dates the task today.
     f.app.handle_key(key(KeyCode::Char('1')));
     f.app.handle_key(key(KeyCode::Char('a')));
-    match &f.app.mode {
-        Mode::Input(input) => {
+    match &f.app.modal {
+        Modal::Input(input) => {
             assert!(matches!(
                 input.kind,
                 InputKind::Add {
@@ -143,7 +143,7 @@ fn due_dates_and_delete_confirmation() {
         f.app.handle_key(key(KeyCode::Backspace)),
         Some(Command::AskDeleteTask(f.late))
     );
-    assert_eq!(f.app.mode, Mode::Normal);
+    assert_eq!(f.app.modal, Modal::None);
 }
 
 /// The last `rows` lines of the screen.
@@ -229,12 +229,12 @@ fn input_past_the_tallest_footer_scrolls_rows_with_the_cursor() {
 #[test]
 fn delete_confirmation_wraps_the_whole_title() {
     let mut f = fixture();
-    f.app.ask(Mode::ConfirmDeleteProject {
-        id: f.nudo,
-        name: "Configure access to the API of X".into(),
-        open: 1,
-        completed: 0,
-    });
+    f.app.ask(asking_project(
+        f.nudo,
+        "Configure access to the API of X",
+        1,
+        0,
+    ));
     assert_eq!(
         tail(&render(&f.app, 30, 12), 3),
         [
@@ -248,12 +248,8 @@ fn delete_confirmation_wraps_the_whole_title() {
 #[test]
 fn delete_confirmation_shortens_a_huge_title_but_not_the_keys() {
     let mut f = fixture();
-    f.app.ask(Mode::ConfirmDeleteProject {
-        id: f.nudo,
-        name: "very long title ".repeat(50),
-        open: 1,
-        completed: 0,
-    });
+    let name = "very long title ".repeat(50);
+    f.app.ask(asking_project(f.nudo, &name, 1, 0));
     let screen = render(&f.app, 30, 30);
     let footer = tail(&screen, 5).join("\n");
     assert!(footer.starts_with(" Delete project “very"), "{screen}");
@@ -284,9 +280,9 @@ fn long_status_wraps_and_is_cut_only_past_the_tallest_footer() {
 }
 
 fn input_text(app: &App) -> &str {
-    match &app.mode {
-        Mode::Input(input) => input.field.text(),
-        mode => panic!("not in an input: {mode:?}"),
+    match &app.modal {
+        Modal::Input(input) => input.field.text(),
+        modal => panic!("not in an input: {modal:?}"),
     }
 }
 
@@ -297,7 +293,7 @@ fn j_and_k_are_text_in_every_input() {
     let selected = f.app.selected;
     for open in ['a', 'e', 'd', 'n'] {
         f.app.handle_key(key(KeyCode::Char(open)));
-        assert!(matches!(f.app.mode, Mode::Input(_)), "{open}");
+        assert!(matches!(f.app.modal, Modal::Input(_)), "{open}");
         let before = input_text(&f.app).to_string();
         type_text(&mut f.app, "jk");
         assert_eq!(input_text(&f.app), format!("{before}jk"), "{open}");
@@ -365,9 +361,9 @@ fn a_paste_is_cut_to_the_title_limit() {
     let expected = format!("a{}b", "ñ".repeat(MAX_TITLE_CHARS - 2));
     assert_eq!(input_text(&f.app), expected);
     // The cursor stays after what went in, before the `b`.
-    match &f.app.mode {
-        Mode::Input(input) => assert_eq!(input.field.cursor(), MAX_TITLE_CHARS - 1),
-        mode => panic!("not in an input: {mode:?}"),
+    match &f.app.modal {
+        Modal::Input(input) => assert_eq!(input.field.cursor(), MAX_TITLE_CHARS - 1),
+        modal => panic!("not in an input: {modal:?}"),
     }
 }
 
@@ -396,7 +392,7 @@ fn a_paste_only_counts_in_an_input() {
     let mut f = fixture();
     let before = render(&f.app, 60, 12);
     f.app.handle_paste("xD");
-    assert_eq!(f.app.mode, Mode::Normal);
+    assert_eq!(f.app.modal, Modal::None);
     assert_eq!(render(&f.app, 60, 12), before);
 }
 
@@ -474,8 +470,8 @@ fn alt_enter() -> KeyEvent {
 }
 
 fn notes_input(app: &App) -> (&super::super::app::Input, Uuid) {
-    match &app.mode {
-        Mode::Input(input) => match input.kind {
+    match &app.modal {
+        Modal::Input(input) => match input.kind {
             InputKind::Notes(id) => (input, id),
             _ => panic!("unexpected {:?}", input.kind),
         },
@@ -496,7 +492,7 @@ fn n_opens_the_notes_in_an_input_and_enter_saves_them() {
         f.app.handle_key(key(KeyCode::Enter)),
         Some(Command::SetNotes(f.later, "call Ana".into()))
     );
-    assert_eq!(f.app.mode, Mode::Normal);
+    assert_eq!(f.app.modal, Modal::None);
 
     // Single-line notes come prefilled, with the cursor at the end.
     let later = f.later;
@@ -518,7 +514,7 @@ fn esc_cancels_the_notes_without_a_command() {
     f.app.handle_key(key(KeyCode::Char('n')));
     type_text(&mut f.app, "x");
     assert_eq!(f.app.handle_key(key(KeyCode::Esc)), None);
-    assert_eq!(f.app.mode, Mode::Normal);
+    assert_eq!(f.app.modal, Modal::None);
 }
 
 #[test]
@@ -716,7 +712,7 @@ fn enter_closes_the_new_task_input() {
     assert_eq!(input_text(&f.app), "one");
     let taken = f.app.take_added().unwrap();
     assert_eq!(taken.field.text(), "one");
-    assert_eq!(f.app.mode, Mode::Normal);
+    assert_eq!(f.app.modal, Modal::None);
 }
 
 #[test]
@@ -724,12 +720,12 @@ fn esc_and_an_empty_enter_close_the_add_input() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('a')));
     assert_eq!(f.app.handle_key(key(KeyCode::Esc)), None);
-    assert_eq!(f.app.mode, Mode::Normal);
+    assert_eq!(f.app.modal, Modal::None);
 
     for text in ["", "   "] {
         f.app.handle_key(key(KeyCode::Char('a')));
         assert_eq!(add_title(&mut f.app, text), None);
-        assert_eq!(f.app.mode, Mode::Normal);
+        assert_eq!(f.app.modal, Modal::None);
     }
 }
 
@@ -767,7 +763,7 @@ fn the_subtask_input_stays_open_and_empties_once_sent() {
     // After one subtask, an empty enter ends the run.
     f.app.added();
     assert_eq!(f.app.handle_key(key(KeyCode::Enter)), None);
-    assert_eq!(f.app.mode, Mode::Normal);
+    assert_eq!(f.app.modal, Modal::None);
 }
 
 #[test]
@@ -776,9 +772,9 @@ fn editing_inputs_still_close_on_enter() {
     select(&mut f.app, f.later);
     for key_char in ['e', 'd', 'n'] {
         f.app.handle_key(key(KeyCode::Char(key_char)));
-        assert!(matches!(f.app.mode, Mode::Input(_)));
-        assert!(f.app.handle_key(key(KeyCode::Enter)).is_some() || f.app.mode == Mode::Normal);
-        assert_eq!(f.app.mode, Mode::Normal, "{key_char}");
+        assert!(matches!(f.app.modal, Modal::Input(_)));
+        assert!(f.app.handle_key(key(KeyCode::Enter)).is_some() || f.app.modal == Modal::None);
+        assert_eq!(f.app.modal, Modal::None, "{key_char}");
     }
 }
 
@@ -840,7 +836,7 @@ fn a_good_at_date_closes_the_input_once_sent() {
     assert!(add_with(&mut f, "Review @fri").is_some());
     assert_eq!(input_text(&f.app), "Review @fri");
     assert_eq!(f.app.take_added().unwrap().field.text(), "Review @fri");
-    assert_eq!(f.app.mode, Mode::Normal);
+    assert_eq!(f.app.modal, Modal::None);
 }
 
 #[test]
@@ -979,7 +975,7 @@ fn a_failed_add_keeps_the_text_and_shows_the_error_over_the_input() {
     let viewpoint = f.app.viewpoint();
     add_title(&mut f.app, "keep me");
     let taken = f.app.take_added().unwrap();
-    assert_eq!(f.app.mode, Mode::Normal);
+    assert_eq!(f.app.modal, Modal::None);
     assert!(f.app.restore_added(&taken, &viewpoint));
     f.app.set_status("boom", true);
     assert_eq!(input_text(&f.app), "keep me");
@@ -998,11 +994,11 @@ fn a_failed_add_does_not_reopen_the_prompt_elsewhere() {
     // Another view, or another input opened since: the prompt stays closed.
     f.app.handle_key(key(KeyCode::Tab));
     assert!(!f.app.restore_added(&taken, &viewpoint));
-    assert_eq!(f.app.mode, Mode::Normal);
+    assert_eq!(f.app.modal, Modal::None);
     f.app.handle_key(key(KeyCode::Char('/')));
     let here = f.app.viewpoint();
     assert!(!f.app.restore_added(&taken, &here));
-    assert!(matches!(&f.app.mode, Mode::Input(i) if i.kind == InputKind::Search));
+    assert!(matches!(&f.app.modal, Modal::Input(i) if i.kind == InputKind::Search));
 }
 
 /// The id of the fixture's task called `title`.

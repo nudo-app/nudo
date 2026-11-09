@@ -128,13 +128,14 @@ Each line comes from the module's own `//!` comment where it has one.
   - `ui.rs`: drawing.
   - `keymap.rs`: the key table that key handling, the footer hints and the help popup all read.
   - `job.rs`: the server work in three steps: `prepare` reads the app into a `Job`, `Job::run` calls the server, `finish` writes the `Outcome` back.
+  - `delete_question.rs`: the questions asked before deleting a project or a task, with the tasks or subtasks that go with it.
   - `worker.rs`: the thread that runs jobs, reloads and searches in order; `InputQueue` queues the keys that wait for a write.
   - `live.rs`: follows `/events` on its own thread and reconnects.
   - `follow.rs`: `--follow FILE`, which opens the project of a directory another program writes to FILE.
   - `undo.rs`: what `u` can take back.
   - `state.rs`: what the TUI remembers between runs, in `tui.json`.
   - `select.rs`: selecting text in the task detail with the mouse.
-  - `components/`: pieces with their own state and keys, tested without `App`. `mod.rs` has `Outcome<T>`, what a component did with a key, and the popup helpers the view shares with them (`popup_area`, `with_selection_bar`); `text_input.rs` is the text field of the footer's inputs (`TextInput`); `picker.rs` is the popup that chooses a project by typing part of its name (`Picker`), for `m` and `g`.
+  - `components/`: pieces with their own state and keys, tested without `App`. `mod.rs` has `Outcome<T>`, what a component did with a key, and the popup helpers the view shares with them (`popup_area`, `with_selection_bar`); `text_input.rs` is the text field of the footer's inputs (`TextInput`); `picker.rs` is the popup that chooses a project by typing part of its name (`Picker`), for `m` and `g`; `confirm.rs` is a yes/no question in the footer with the action a yes returns (`Confirm`); `help.rs` is the help popup, scrolled while it does not fit (`Help`).
   - Leaves: `markdown.rs` (notes), `text.rs` (wrapping and truncating), `theme.rs`, `pill.rs`, `icons.rs`, `dates.rs`, `at_date.rs` (the `@date` that can end a new task's title).
   - `tests/`: TUI logic and rendering without a terminal or a server.
 
@@ -202,7 +203,7 @@ Decided but not built yet: the offline outbox ([0001](docs/adr/0001-central-serv
 ### Today
 
 ```text
-terminal events ─► tui/event_loop.rs ─────► App::handle_key (app.rs: Mode, keymap::Action)
+terminal events ─► tui/event_loop.rs ─────► App::handle_key (app.rs: Modal, keymap::Action)
                         │                         │ changes state     │ returns Option<Command>
                         │                         ▼                   ▼
                         │                   ui::draw(&App)      worker.rs: InputQueue, Worker
@@ -213,7 +214,7 @@ live.rs ── events ──────┤
 follow.rs ── projects ──┘
 ```
 
-- `App` (`app.rs`) holds all the state. Popups and prompts are variants of `Mode` (`Input`, `ConfirmDeleteProject`, `ConfirmDeleteTask`, `Help`, `Pick`), handled in `App::dispatch_key`. `Mode::Input` and `Mode::Pick` are on components: an `Input` keeps what the input is for (`InputKind`) and hands the keys to a `TextInput`; `Mode::Pick` holds a `Picker`, which keeps what choosing a project does (`Purpose`) and the names it shows, renamed by `App::set_data` on every reload. `App` acts on the `Outcome`, and `ui.rs` draws them through the component.
+- `App` (`app.rs`) holds all the state. What is open over the panels is one `Modal` (`None`, `Input`, `Confirm`, `Help`, `Pick`), and `App::dispatch_key` hands the key to it first. Each variant holds a component: an `Input` keeps what the input is for (`InputKind`) and hands the keys to a `TextInput`; `Modal::Confirm` holds a `Confirm<Command>`, built by `delete_question` and opened with `App::ask`; `Modal::Help` holds a `Help`; `Modal::Pick` holds a `Picker`, which keeps what choosing a project does (`Purpose`) and the names it shows, renamed by `App::set_data` on every reload. `App` acts on the `Outcome`, and `ui.rs` draws them through the component.
 - `keymap.rs` maps keys to `Action`s. `Command` is the work for the server. `job.rs` turns a `Command` into a `Job` and its `Outcome` back into state. `worker.rs` runs it on the worker thread and holds back the keys whose `Action::may_write` is true while a write is on its way (`InputQueue`).
 - `ui.rs` draws from `&App`, but writes the scroll offsets and the mouse geometry of the last frame (`FrameMap`) back into `App` through `Cell`/`RefCell`.
 - The event loop (`event_loop.rs`) reaches the terminal, the clipboard, the editor, `tui.json` and the date only through the `Io` trait; `Tty` in `mod.rs` is the real one. What it decides (how long to wait for keys, when live events reload, what each event does) is in pure functions of the app and the time.
@@ -339,9 +340,9 @@ Until the target exists: whether an action writes is the `match` in `Action::may
 3. Render it in `view/` through the component's widget.
 4. Component tests without `App`.
 
-Not: another 4-field variant in `Mode` with its `match` in `dispatch_key`.
+Not: another 4-field variant in `Modal` with its `match` in `dispatch_key`.
 
-Until the target exists (#410 moves the confirmations and the help to `components/`): the popup is a component as in step 1 (as `Picker` is), held by a variant of `Mode`; `App::dispatch_key` hands it the keys and acts on its `Outcome`, and `ui::draw` calls its widget.
+Until the target exists: the popup is a component as in step 1 (as `Confirm`, `Help` and `Picker` are), held by a variant of `Modal`; `App::dispatch_key` hands it the keys and acts on its `Outcome`, and `ui::draw` calls its widget (or `ui::footer` its lines).
 
 ### UC3: add a task field
 

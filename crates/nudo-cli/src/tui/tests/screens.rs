@@ -212,7 +212,7 @@ fn detail_beside_list() {
 fn help_popup() {
     let mut f = standard(100, 30);
     f.press(KeyCode::Char('?'));
-    assert_eq!(f.app.mode, Mode::Help);
+    assert!(matches!(f.app.modal, Modal::Help(_)));
     assert_screen("help_popup", "the help popup over the list", &f);
 }
 
@@ -221,7 +221,7 @@ fn goto_picker() {
     let mut f = standard(100, 20);
     f.press(KeyCode::Char('g'));
     type_text(&mut f.app, "o");
-    assert!(matches!(&f.app.mode, Mode::Pick(picker) if picker.query() == "o"));
+    assert!(matches!(&f.app.modal, Modal::Pick(picker) if picker.query() == "o"));
     assert_screen(
         "goto_picker",
         "the project picker of `g`, narrowed by typing `o`",
@@ -237,7 +237,10 @@ fn confirm_delete_subtask() {
     f.press(KeyCode::Char('j'));
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
     f.press(KeyCode::Delete);
-    assert!(matches!(f.app.mode, Mode::ConfirmDeleteTask { id, .. } if id == f.child));
+    assert_eq!(
+        f.app.modal,
+        Modal::Confirm(asking_task(f.child, "a subtask", 0, 0))
+    );
     assert_screen(
         "confirm_delete_subtask",
         "the question before deleting the subtask highlighted in the detail",
@@ -250,7 +253,7 @@ fn new_task_input() {
     let mut f = standard(100, 16);
     f.press(KeyCode::Char('a'));
     type_text(&mut f.app, "Call the bank");
-    assert!(matches!(&f.app.mode, Mode::Input(input) if input.field.text() == "Call the bank"));
+    assert!(matches!(&f.app.modal, Modal::Input(input) if input.field.text() == "Call the bank"));
     assert_screen(
         "new_task_input",
         "the input of a new task, with its title typed",
@@ -264,7 +267,7 @@ fn new_task_input_narrow() {
     let title = "Read https://example.com/releases/2026/notes-for-the-next-one";
     f.press(KeyCode::Char('a'));
     type_text(&mut f.app, title);
-    assert!(matches!(&f.app.mode, Mode::Input(input) if input.field.text() == title));
+    assert!(matches!(&f.app.modal, Modal::Input(input) if input.field.text() == title));
     assert_screen(
         "new_task_input_narrow",
         "a new task's title that wraps over the footer, cut inside a long word",
@@ -297,7 +300,7 @@ fn search_results() {
     assert_eq!(f.app.view, View::All);
     search(&mut f, "to");
     found(&mut f.app, &["due today", "other today", "tomorrow thing"]);
-    assert!(matches!(&f.app.mode, Mode::Input(input) if input.kind == InputKind::Search));
+    assert!(matches!(&f.app.modal, Modal::Input(input) if input.kind == InputKind::Search));
     assert_eq!(
         titles(&f.app),
         ["due today", "other today", "tomorrow thing"]

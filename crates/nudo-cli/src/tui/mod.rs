@@ -4,6 +4,7 @@ mod app;
 mod at_date;
 mod components;
 mod dates;
+mod delete_question;
 mod event_loop;
 mod follow;
 mod icons;

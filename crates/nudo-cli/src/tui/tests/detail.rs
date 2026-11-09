@@ -54,13 +54,13 @@ fn arrows_in_an_open_task_go_through_its_subtasks() {
         Some(Command::SetDone(f.child, true))
     );
     f.app.handle_key(key(KeyCode::Char('e')));
-    assert!(matches!(&f.app.mode, Mode::Input(i) if i.kind == InputKind::Title(f.child)));
+    assert!(matches!(&f.app.modal, Modal::Input(i) if i.kind == InputKind::Title(f.child)));
     f.app.handle_key(key(KeyCode::Esc));
     // A subtask of a subtask is not allowed: a adds a sibling under the open task.
     f.app.handle_key(key(KeyCode::Char('a')));
     assert!(matches!(
-        &f.app.mode,
-        Mode::Input(i) if matches!(i.kind, InputKind::Add { parent, .. } if parent == Some(f.today))
+        &f.app.modal,
+        Modal::Input(i) if matches!(i.kind, InputKind::Add { parent, .. } if parent == Some(f.today))
     ));
     f.app.handle_key(key(KeyCode::Esc));
 
@@ -234,20 +234,23 @@ fn help_scrolls_when_it_does_not_fit() {
     assert!(!screen.contains("quit"), "{screen}");
 
     f.app.handle_key(key(KeyCode::Down));
-    assert_eq!(f.app.mode, Mode::Help, "the arrows scroll");
+    assert!(matches!(f.app.modal, Modal::Help(_)), "the arrows scroll");
     let screen = render(&f.app, 60, 12);
     assert!(!screen.contains("move (open task"), "{screen}");
 
     f.app.handle_key(key(KeyCode::Char('k')));
-    assert_eq!(f.app.mode, Mode::Help, "k scrolls back up");
+    assert!(matches!(f.app.modal, Modal::Help(_)), "k scrolls back up");
     let screen = render(&f.app, 60, 12);
     assert!(screen.contains("move (open task"), "{screen}");
     f.app.handle_key(key(KeyCode::Char('j')));
-    assert_eq!(f.app.mode, Mode::Help, "j scrolls down");
+    assert!(matches!(f.app.modal, Modal::Help(_)), "j scrolls down");
 
     f.app.handle_key(key(KeyCode::End));
     f.app.handle_key(key(KeyCode::Down));
-    assert_eq!(f.app.mode, Mode::Help, "the last row does not close it");
+    assert!(
+        matches!(f.app.modal, Modal::Help(_)),
+        "the last row does not close it"
+    );
     let screen = render(&f.app, 60, 12);
     assert!(screen.contains("quit"), "{screen}");
 
@@ -256,14 +259,14 @@ fn help_scrolls_when_it_does_not_fit() {
     assert!(screen.contains("any key closes"), "{screen}");
     assert!(screen.contains("move (open task"), "{screen}");
     f.app.handle_key(key(KeyCode::Down));
-    assert_eq!(f.app.mode, Mode::Normal);
+    assert_eq!(f.app.modal, Modal::None);
 
     // It opens at the top, and a key that does not move closes it.
     f.app.handle_key(key(KeyCode::Char('?')));
     let screen = render(&f.app, 60, 12);
     assert!(screen.contains("move (open task"), "{screen}");
     f.app.handle_key(key(KeyCode::Char('x')));
-    assert_eq!(f.app.mode, Mode::Normal);
+    assert_eq!(f.app.modal, Modal::None);
 }
 
 #[test]
@@ -272,7 +275,7 @@ fn help_and_detail_render() {
     f.app.handle_key(key(KeyCode::Char('?')));
     assert!(render(&f.app, 100, 30).contains("keys · any key closes"));
     f.app.handle_key(key(KeyCode::Down));
-    assert_eq!(f.app.mode, Mode::Normal, "any key closes help");
+    assert_eq!(f.app.modal, Modal::None, "any key closes help");
 
     f.app.handle_key(key(KeyCode::Char('?')));
     let screen = render(&f.app, 120, 30);
