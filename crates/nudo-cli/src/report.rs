@@ -36,7 +36,7 @@ impl JsonOutput for ErrorBody<'_> {
 
 impl From<Error> for Report {
     fn from(err: Error) -> Self {
-        let mut report = Report {
+        let mut report = Self {
             code: err.code().to_string(),
             message: err.to_string(),
             shown: err.localized(),

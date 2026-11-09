@@ -38,16 +38,16 @@ pub(crate) enum Refusal {
 impl fmt::Display for Refusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Refusal::Host => write!(
+            Self::Host => write!(
                 f,
                 "without a token, this server only answers requests addressed to localhost \
                  or a loopback IP; use one of those or set a token"
             ),
-            Refusal::Origin => write!(
+            Self::Origin => write!(
                 f,
                 "without a token, this server refuses requests from web pages served elsewhere"
             ),
-            Refusal::ClientHeader => write!(
+            Self::ClientHeader => write!(
                 f,
                 "without a token, writes need the {CLIENT_HEADER} header that nudo clients send"
             ),
@@ -229,37 +229,44 @@ mod tests {
         headers
     }
 
-    fn check(method: Method, pairs: &[(&'static str, &'static str)], uri: &str) -> Option<Refusal> {
-        refusal(&method, &headers(pairs), &uri.parse().unwrap(), true)
+    fn check(
+        method: &Method,
+        pairs: &[(&'static str, &'static str)],
+        uri: &str,
+    ) -> Option<Refusal> {
+        refusal(method, &headers(pairs), &uri.parse().unwrap(), true)
     }
 
     #[test]
     fn the_host_must_name_this_machine() {
         assert_eq!(
-            check(Method::GET, &[("host", "localhost:7878")], "/tasks"),
+            check(&Method::GET, &[("host", "localhost:7878")], "/tasks"),
             None
         );
-        assert_eq!(check(Method::GET, &[], "/tasks"), None);
+        assert_eq!(check(&Method::GET, &[], "/tasks"), None);
         let refused = Some(Refusal::Host);
         assert_eq!(
-            check(Method::GET, &[("host", "evil.example")], "/tasks"),
+            check(&Method::GET, &[("host", "evil.example")], "/tasks"),
             refused
         );
-        assert_eq!(check(Method::GET, &[("host", "")], "/tasks"), refused);
+        assert_eq!(check(&Method::GET, &[("host", "")], "/tasks"), refused);
         // Every Host counts, not only the first.
         let two = [("host", "localhost"), ("host", "evil.example")];
-        assert_eq!(check(Method::GET, &two, "/tasks"), refused);
+        assert_eq!(check(&Method::GET, &two, "/tasks"), refused);
         // An absolute-form request line puts the authority in the URI.
         assert_eq!(
-            check(Method::GET, &[], "http://evil.example/tasks"),
+            check(&Method::GET, &[], "http://evil.example/tasks"),
             refused
         );
         let mixed = [("host", "localhost")];
         assert_eq!(
-            check(Method::GET, &mixed, "http://evil.example/tasks"),
+            check(&Method::GET, &mixed, "http://evil.example/tasks"),
             refused
         );
-        assert_eq!(check(Method::GET, &[], "http://127.0.0.1:7878/tasks"), None);
+        assert_eq!(
+            check(&Method::GET, &[], "http://127.0.0.1:7878/tasks"),
+            None
+        );
         // A value that is not text names nothing.
         let mut binary = HeaderMap::new();
         binary.insert(
@@ -295,11 +302,11 @@ mod tests {
     #[test]
     fn an_origin_must_be_a_page_on_this_machine() {
         let local = [("origin", "http://localhost:5173")];
-        assert_eq!(check(Method::GET, &local, "/tasks"), None);
+        assert_eq!(check(&Method::GET, &local, "/tasks"), None);
         for origin in ["https://evil.example", "null"] {
             let pairs = [("origin", origin), (CLIENT_HEADER, "test")];
             assert_eq!(
-                check(Method::POST, &pairs, "/shutdown"),
+                check(&Method::POST, &pairs, "/shutdown"),
                 Some(Refusal::Origin),
                 "{origin}"
             );
@@ -308,31 +315,31 @@ mod tests {
             ("origin", "http://localhost"),
             ("origin", "https://evil.example"),
         ];
-        assert_eq!(check(Method::GET, &two, "/tasks"), Some(Refusal::Origin));
+        assert_eq!(check(&Method::GET, &two, "/tasks"), Some(Refusal::Origin));
     }
 
     #[test]
     fn writes_need_the_client_header() {
         for method in [Method::POST, Method::PATCH, Method::DELETE, Method::PUT] {
             assert_eq!(
-                check(method.clone(), &[], "/tasks"),
+                check(&method, &[], "/tasks"),
                 Some(Refusal::ClientHeader),
                 "{method}"
             );
             let pairs = [(CLIENT_HEADER, "")];
-            assert_eq!(check(method.clone(), &pairs, "/tasks"), None, "{method}");
+            assert_eq!(check(&method, &pairs, "/tasks"), None, "{method}");
         }
-        assert_eq!(check(Method::GET, &[], "/tasks"), None);
-        assert_eq!(check(Method::HEAD, &[], "/tasks"), None);
+        assert_eq!(check(&Method::GET, &[], "/tasks"), None);
+        assert_eq!(check(&Method::HEAD, &[], "/tasks"), None);
     }
 
     #[test]
     fn the_host_is_checked_first_then_the_origin() {
         let all = [("host", "evil.example"), ("origin", "https://evil.example")];
-        assert_eq!(check(Method::POST, &all, "/shutdown"), Some(Refusal::Host));
+        assert_eq!(check(&Method::POST, &all, "/shutdown"), Some(Refusal::Host));
         let origin = [("origin", "https://evil.example")];
         assert_eq!(
-            check(Method::POST, &origin, "/shutdown"),
+            check(&Method::POST, &origin, "/shutdown"),
             Some(Refusal::Origin)
         );
     }

@@ -26,7 +26,7 @@ const MIN_POSITION_GAP: f64 = 1e-6;
 const COMPLETION_CLOCK_SKEW: TimeDelta = TimeDelta::minutes(5);
 
 impl Store {
-    pub fn add_task(&mut self, new: NewTask) -> Result<Task> {
+    pub fn add_task(&mut self, new: &NewTask) -> Result<Task> {
         let title = clean_title(&new.title)?;
         let notes = clean_notes(&new.notes_md)?;
         self.project(new.project_id)?;
@@ -140,7 +140,7 @@ impl Store {
         );
         let mut stmt = self.conn.prepare(&sql)?;
         let rows = stmt.query_map(rusqlite::params_from_iter(args.iter()), |r| {
-            Ok((r.get::<_, ProjectId>(0)?, r.get::<_, i64>(1)? as u64))
+            Ok((r.get::<_, ProjectId>(0)?, r.get::<_, u64>(1)?))
         })?;
         let mut count = TaskCount::default();
         for row in rows {
@@ -280,10 +280,12 @@ impl Store {
             }
             None => {
                 siblings.insert(slot, (id, 0.0));
-                for (n, (sibling, _)) in siblings.iter().enumerate() {
+                let mut position = 0.0;
+                for (sibling, _) in &siblings {
+                    position += 1.0;
                     tx.execute(
                         "UPDATE tasks SET position = ?2 WHERE id = ?1",
-                        params![sibling, (n + 1) as f64],
+                        params![sibling, position],
                     )?;
                 }
                 tx.execute(
@@ -345,7 +347,7 @@ fn next_position(conn: &Connection, project: ProjectId, parent: Option<TaskId>) 
 /// midpoint strictly between them, so the siblings must be renumbered.
 fn position_between(lo: Option<f64>, hi: Option<f64>) -> Option<f64> {
     match (lo, hi) {
-        (Some(lo), Some(hi)) => Some((lo + hi) / 2.0)
+        (Some(lo), Some(hi)) => Some(f64::midpoint(lo, hi))
             .filter(|mid| hi - lo >= MIN_POSITION_GAP && *mid > lo && *mid < hi),
         (Some(lo), None) => Some(lo + 1.0),
         (None, Some(hi)) => Some(hi - 1.0),

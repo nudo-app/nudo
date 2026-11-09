@@ -248,7 +248,7 @@ impl Worker {
     /// A worker, and the end of its channel that the thread takes the requests from.
     pub(super) fn channels() -> (Self, Receiver<Request>) {
         let (requests, incoming) = mpsc::channel();
-        let worker = Worker {
+        let worker = Self {
             requests,
             find_home: None,
             thread: ThreadState::Starting,
@@ -514,7 +514,7 @@ impl Worker {
                 self.want(ReloadWanted::Auto);
             }
         }
-        if let Some(after) = write::finish(app, pending, result, writes) {
+        if let Some(after) = write::finish(app, &pending, result, writes) {
             self.write = WriteState::Reloading(after);
             self.want(ReloadWanted::Auto);
         }

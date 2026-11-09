@@ -69,7 +69,7 @@ impl TextRow {
                 col += grapheme.symbol.width();
             }
         }
-        TextRow { cells, join }
+        Self { cells, join }
     }
 
     /// Columns up to the end of its text, without the spaces that pad it.

@@ -10,7 +10,7 @@ use unicode_width::UnicodeWidthStr;
 use crate::tui::anim;
 use crate::tui::app::Live;
 use crate::tui::icons;
-use crate::tui::text::truncate;
+use crate::tui::text::{to_u16, truncate};
 use crate::tui::theme::DIM;
 
 /// Columns below which a project's path says too little to be worth showing.
@@ -93,12 +93,12 @@ impl Header {
             status.extend(right.spans);
             vec![Line::from(status), left]
         };
-        Header { lines }
+        Self { lines }
     }
 
     /// Rows it takes.
     pub(in crate::tui) fn height(&self) -> u16 {
-        self.lines.len() as u16
+        to_u16(self.lines.len())
     }
 }
 
@@ -116,9 +116,10 @@ fn view_line(props: &HeaderProps) -> (Line<'static>, usize) {
         Style::new().bold(),
     )];
     if props.git {
-        let tag = match props.icons {
-            true => icons::GIT.to_string(),
-            false => format!("[{}]", fl!("tui-project-git")),
+        let tag = if props.icons {
+            icons::GIT.to_string()
+        } else {
+            format!("[{}]", fl!("tui-project-git"))
         };
         left.push(Span::styled(format!(" {tag}"), DIM));
     }

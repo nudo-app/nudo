@@ -155,7 +155,7 @@ fn a_failed_write_puts_the_task_back_and_drops_the_moves_on_top_of_it() {
     press(&mut f.app, 'J');
     assert!(f.app.reorder_pending());
 
-    let after = write::finish(&mut f.app, pending, Err(Error::Invalid("no".into())), true);
+    let after = write::finish(&mut f.app, &pending, Err(Error::Invalid("no".into())), true);
     assert!(after.is_none());
     assert_eq!(order(&f.app, &[one, two, three]), ["three", "two", "one"]);
     assert!(!f.app.reorder_pending());
@@ -173,7 +173,7 @@ fn a_write_without_an_answer_leaves_the_task_for_the_reload() {
     let effect = saved(&mut f.app).unwrap();
     let pending = write::begin(&mut f.app, &effect);
     let late = Error::Transport("timeout".into());
-    assert!(write::finish(&mut f.app, pending, Err(late), true).is_none());
+    assert!(write::finish(&mut f.app, &pending, Err(late), true).is_none());
     assert_eq!(order(&f.app, &[one, two, three]), ["three", "one", "two"]);
 }
 

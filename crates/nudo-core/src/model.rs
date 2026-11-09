@@ -6,7 +6,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-/// The id of a task: a UUIDv7, written as the hyphenated lowercase text of the UUID on the
+/// The id of a task: a `UUIDv7`, written as the hyphenated lowercase text of the UUID on the
 /// wire, in `--json` output and in the database. It is a different type from
 /// [`ProjectId`], so one can't be passed where the other is expected:
 ///
@@ -34,12 +34,12 @@ pub struct TaskId(Uuid);
 impl TaskId {
     /// A new id, ordered after the ones made before it.
     pub fn now_v7() -> Self {
-        TaskId(Uuid::now_v7())
+        Self(Uuid::now_v7())
     }
 
     /// The id that is this UUID. Nothing checks that a task has it.
     pub const fn from_uuid(id: Uuid) -> Self {
-        TaskId(id)
+        Self(id)
     }
 
     pub const fn as_uuid(self) -> Uuid {
@@ -62,7 +62,7 @@ impl FromStr for TaskId {
     }
 }
 
-/// The id of a project: a UUIDv7, written like a [`TaskId`], and a different type from it,
+/// The id of a project: a `UUIDv7`, written like a [`TaskId`], and a different type from it,
 /// so one can't be passed where the other is expected:
 ///
 /// ```
@@ -89,12 +89,12 @@ pub struct ProjectId(Uuid);
 impl ProjectId {
     /// A new id, ordered after the ones made before it.
     pub fn now_v7() -> Self {
-        ProjectId(Uuid::now_v7())
+        Self(Uuid::now_v7())
     }
 
     /// The id that is this UUID. Nothing checks that a project has it.
     pub const fn from_uuid(id: Uuid) -> Self {
-        ProjectId(id)
+        Self(id)
     }
 
     pub const fn as_uuid(self) -> Uuid {
@@ -128,17 +128,17 @@ pub enum ProjectKind {
 impl ProjectKind {
     pub fn as_str(self) -> &'static str {
         match self {
-            ProjectKind::Git => "git",
-            ProjectKind::Dir => "dir",
-            ProjectKind::Inbox => "inbox",
+            Self::Git => "git",
+            Self::Dir => "dir",
+            Self::Inbox => "inbox",
         }
     }
 
     pub fn parse(s: &str) -> Option<Self> {
         match s {
-            "git" => Some(ProjectKind::Git),
-            "dir" => Some(ProjectKind::Dir),
-            "inbox" => Some(ProjectKind::Inbox),
+            "git" => Some(Self::Git),
+            "dir" => Some(Self::Dir),
+            "inbox" => Some(Self::Inbox),
             _ => None,
         }
     }
@@ -197,7 +197,7 @@ pub const MAX_TITLE_CHARS: usize = 230;
 /// Longest name a project can be given, in characters.
 pub const MAX_PROJECT_NAME_CHARS: usize = 180;
 
-/// Short form of a task ID: its last characters. A UUIDv7 starts with a timestamp and
+/// Short form of a task ID: its last characters. A `UUIDv7` starts with a timestamp and
 /// ends with random bits, so the tail is what tells tasks apart.
 pub fn short_id(id: &TaskId) -> String {
     let id = id.to_string();
@@ -375,9 +375,17 @@ pub struct TaskCount {
 }
 
 /// Serde for `Option<Option<T>>`: missing field → `None`, `null` → `Some(None)`.
+#[expect(
+    clippy::option_option,
+    reason = "TaskPatch::due_date tells an absent field from null with Option<Option<T>>"
+)]
 mod double_option {
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+    #[expect(
+        clippy::ref_option,
+        reason = "serde's serialize_with passes the field by reference"
+    )]
     pub fn serialize<T: Serialize, S: Serializer>(
         value: &Option<Option<T>>,
         serializer: S,

@@ -13,8 +13,8 @@ const HINT_ROWS: usize = 2;
 
 /// Keys and labels of the footer, left to right: a key is offered only if pressing it
 /// does something now, and its label says what. The help popup stays the full reference.
-pub(in crate::tui) fn footer_hints(context: &HintContext) -> Vec<(&'static str, String)> {
-    let &HintContext {
+pub(in crate::tui) fn footer_hints(context: HintContext) -> Vec<(&'static str, String)> {
+    let HintContext {
         focus,
         target,
         filtered,
@@ -72,7 +72,7 @@ pub(in crate::tui) fn footer_hints(context: &HintContext) -> Vec<(&'static str, 
 /// Key hints that fit the footer, in order on up to two rows, with `? help` always on the
 /// right of the last one: the help lists every key, so it is the one hint that must not be
 /// dropped. A space goes before each hint, and one more after the help.
-pub(super) fn hints(width: u16, max_rows: usize, context: &HintContext) -> Vec<Line<'static>> {
+pub(super) fn hints(width: u16, max_rows: usize, context: HintContext) -> Vec<Line<'static>> {
     let width = width as usize;
     let cells = |key: &str, what: &str| key.width() + what.width() + 2;
     let used = |row: &[(&str, String)]| row.iter().map(|(k, w)| cells(k, w)).sum::<usize>();
@@ -81,9 +81,12 @@ pub(super) fn hints(width: u16, max_rows: usize, context: &HintContext) -> Vec<L
     let max_rows = max_rows.clamp(1, HINT_ROWS);
     // Only the last row there can be keeps room for the help; the others end in a blank
     // column, as the help's does.
-    let room = |row: usize| match row + 1 == max_rows {
-        true => width.saturating_sub(help_width),
-        false => width.saturating_sub(1),
+    let room = |row: usize| {
+        if row + 1 == max_rows {
+            width.saturating_sub(help_width)
+        } else {
+            width.saturating_sub(1)
+        }
     };
 
     let mut rows: Vec<Vec<(&'static str, String)>> = vec![Vec::new()];
@@ -104,9 +107,10 @@ pub(super) fn hints(width: u16, max_rows: usize, context: &HintContext) -> Vec<L
     if help_width <= width && rows.len() < max_rows && used(&rows[last]) + help_width > width {
         let mut next = Vec::new();
         if let Some((key, what)) = rows[last].pop() {
-            match cells(key, &what) + help_width <= width {
-                true => next.push((key, what)),
-                false => rows[last].push((key, what)),
+            if cells(key, &what) + help_width <= width {
+                next.push((key, what));
+            } else {
+                rows[last].push((key, what));
             }
         }
         rows.push(next);

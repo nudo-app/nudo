@@ -47,12 +47,12 @@ pub(super) enum Sent {
 impl Sent {
     fn of(request: &Request) -> Self {
         match request {
-            Request::FindHome(_) => Sent::FindHome,
-            Request::Load { .. } => Sent::Load,
-            Request::Effect(_) => Sent::Effect,
-            Request::Search(_) => Sent::Search,
-            Request::Subtasks(_) => Sent::Subtasks,
-            Request::Health => Sent::Health,
+            Request::FindHome(_) => Self::FindHome,
+            Request::Load { .. } => Self::Load,
+            Request::Effect(_) => Self::Effect,
+            Request::Search(_) => Self::Search,
+            Request::Subtasks(_) => Self::Subtasks,
+            Request::Health => Self::Health,
         }
     }
 }
@@ -174,7 +174,7 @@ pub(super) struct FakeIo {
 
 impl FakeIo {
     fn new(script: Vec<Step>) -> Self {
-        FakeIo {
+        Self {
             terminal: Terminal::new(TestBackend::new(WIDTH, HEIGHT)).unwrap(),
             started: Instant::now(),
             screen: String::new(),
@@ -370,7 +370,7 @@ pub(super) struct Ran {
 impl Session {
     /// Runs the loop through `script`, which must make it end.
     pub(super) fn run(self, script: Vec<Step>) -> Ran {
-        let Session {
+        let Self {
             mut app,
             mut worker,
             log,

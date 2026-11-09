@@ -210,8 +210,8 @@ mod tests {
         s.parse().unwrap()
     }
 
-    fn at(s: &str) -> Option<DateTime<Utc>> {
-        Some(DateTime::parse_from_rfc3339(s).unwrap().to_utc())
+    fn at(s: &str) -> DateTime<Utc> {
+        DateTime::parse_from_rfc3339(s).unwrap().to_utc()
     }
 
     fn titles(tasks: &[Task]) -> Vec<&str> {
@@ -225,7 +225,7 @@ mod tests {
         let plus_two = FixedOffset::east_opt(2 * 3600).unwrap();
         let today = date("2026-11-08");
         let done = |title: &str, when: &str| Task {
-            completed_at: at(when),
+            completed_at: Some(at(when)),
             ..task(title, p, 1.0)
         };
         let due = |title: &str, day: &str| Task {

@@ -44,9 +44,9 @@ pub struct FrameMap {
 impl FrameMap {
     /// A frame that has drawn nothing yet, with the panels scrolled as the state has them.
     pub fn new(scroll: Scroll) -> Self {
-        FrameMap {
+        Self {
             scroll,
-            ..FrameMap::default()
+            ..Self::default()
         }
     }
 }

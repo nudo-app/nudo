@@ -58,7 +58,7 @@ impl Env {
                 axum::serve(listener, nudod::router(state)).await.unwrap();
             });
         });
-        Env {
+        Self {
             server,
             token,
             tmp,

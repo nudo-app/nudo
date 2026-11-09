@@ -151,8 +151,7 @@ fn path_key(path: &Path) -> String {
 
 fn dir_name(path: &Path) -> String {
     path.file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| path_key(path))
+        .map_or_else(|| path_key(path), |n| n.to_string_lossy().into_owned())
 }
 
 #[derive(Debug, PartialEq, Eq)]

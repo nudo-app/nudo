@@ -35,7 +35,7 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
             add(app, task);
             None
         }
-        EditTitle | EditDue | EditNotes | EditNotesExternal => edit(app, action, task?),
+        EditTitle | EditDue | EditNotes | EditNotesExternal => edit(app, action, &task?),
         DueToday | PostponeDue => reschedule(app, action, &task?),
         Move => {
             start_move(app, task?);
@@ -127,7 +127,7 @@ fn add(app: &mut App, task: Option<Task>) {
 }
 
 /// Opens the input for the title, the due date or the notes, or the editor for the notes.
-fn edit(app: &mut App, action: Action, task: Task) -> Option<Effect> {
+fn edit(app: &mut App, action: Action, task: &Task) -> Option<Effect> {
     let input = match action {
         Action::EditTitle => Input::new(InputKind::Title(task.id), &task.title),
         Action::EditDue => {
@@ -260,10 +260,10 @@ fn reorder(app: &mut App, task: &Task, down: bool) -> Option<Effect> {
         Some(parent) => (subtask_neighbour(app, task.id, parent, down)?, false),
         None => top_level_neighbour(app, task.id, down)?,
     };
-    let anchor = if down != reversed {
-        Anchor::After(neighbour)
-    } else {
+    let anchor = if down == reversed {
         Anchor::Before(neighbour)
+    } else {
+        Anchor::After(neighbour)
     };
     app.reorder_locally(task.id, anchor, Instant::now());
     None

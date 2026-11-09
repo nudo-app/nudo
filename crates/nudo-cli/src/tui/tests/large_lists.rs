@@ -117,11 +117,12 @@ fn seeded_task(i: usize) -> Task {
         let ago = match i / 10 % 3 {
             0 => 0,
             1 => 1,
-            _ => 2 + (i % 30) as i64,
+            _ => 2 + i64::try_from(i % 30).unwrap(),
         };
         noon(days_from_today(-ago))
     });
-    let due_date = (!i.is_multiple_of(7)).then(|| days_from_today((i * 7 % 31) as i64 - 10));
+    let due_date =
+        (!i.is_multiple_of(7)).then(|| days_from_today(i64::try_from(i * 7 % 31).unwrap() - 10));
     let notes_md = if matches!(i % 10, 2 | 4 | 7) {
         format!("Notes of task {i}.")
     } else {
@@ -135,7 +136,7 @@ fn seeded_task(i: usize) -> Task {
         notes_md,
         due_date,
         completed_at,
-        position: i as f64,
+        position: f64::from(u32::try_from(i).unwrap()),
         created_at: noon(day(MADE)),
         updated_at: noon(day(MADE)),
         deleted_at: None,

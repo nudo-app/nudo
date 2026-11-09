@@ -104,7 +104,8 @@ fn rust_files(dir: &str) -> Vec<(String, String)> {
     let mut found = Vec::new();
     let mut pending = vec![workspace_root().join(dir)];
     while let Some(dir) = pending.pop() {
-        let entries = fs::read_dir(&dir).unwrap_or_else(|e| panic!("reading {dir:?}: {e}"));
+        let entries =
+            fs::read_dir(&dir).unwrap_or_else(|e| panic!("reading {}: {e}", dir.display()));
         for entry in entries {
             let path = entry.unwrap().path();
             if path.is_dir() {

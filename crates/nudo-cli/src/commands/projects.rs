@@ -309,7 +309,7 @@ fn pick_old_path(project: &Project, own: &[String], from: Option<&Path>) -> Resu
             "cli-project-no-missing-path",
             name = project.name.as_str()
         ))),
-        [only] => Ok(only.to_string()),
+        [only] => Ok((*only).clone()),
         several => {
             let paths: Vec<&str> = several.iter().map(|p| p.as_str()).collect();
             Err(invalid(fl!(

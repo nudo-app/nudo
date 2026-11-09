@@ -10,6 +10,7 @@ use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::text::{Span, Text};
 
+use super::text::to_u16;
 use super::theme::ACCENT;
 
 pub mod confirm;
@@ -35,7 +36,7 @@ pub(in crate::tui) const POPUP_WIDTH: u16 = 50;
 
 /// A centered popup for `rows` rows of text and its borders, as tall as the screen allows.
 pub(in crate::tui) fn popup_area(area: Rect, rows: usize) -> Rect {
-    let height = (rows as u16 + 2).min(area.height);
+    let height = to_u16(rows).saturating_add(2).min(area.height);
     let width = POPUP_WIDTH.min(area.width);
     Rect {
         x: area.x + (area.width - width) / 2,
@@ -46,7 +47,7 @@ pub(in crate::tui) fn popup_area(area: Rect, rows: usize) -> Rect {
 }
 
 /// Puts the selection bar in the first column of a row, which every row keeps blank.
-pub(in crate::tui) fn with_selection_bar<'a>(mut text: Text<'a>) -> Text<'a> {
+pub(in crate::tui) fn with_selection_bar(mut text: Text<'_>) -> Text<'_> {
     let bar = Style::new().fg(ACCENT);
     for line in &mut text.lines {
         if let Some(first) = line.spans.first_mut()

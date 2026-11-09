@@ -14,7 +14,7 @@ mod de {
     language_layout_tests!("de");
 
     #[test]
-    #[ignore]
+    #[ignore = "run by run_in_child, in a process that speaks the language"]
     fn long_german_words_fit_at_narrow_widths() {
         speak("de");
         let mut f = fixture();
@@ -64,7 +64,7 @@ macro_rules! wide_language_tests {
         folder: $folder:expr, kept: $kept:expr
     ) => {
         #[test]
-        #[ignore]
+        #[ignore = "run by run_in_child, in a process that speaks the language"]
         fn wide_characters_are_measured_in_cells() {
             speak($lang);
             let mut f = fixture();
@@ -78,7 +78,7 @@ macro_rules! wide_language_tests {
         }
 
         #[test]
-        #[ignore]
+        #[ignore = "run by run_in_child, in a process that speaks the language"]
         fn a_wide_title_can_be_added_and_edited() {
             speak($lang);
             let mut f = fixture();
@@ -100,7 +100,7 @@ macro_rules! wide_language_tests {
 
         /// Labels are two cells per character: every value of the detail starts in the same column.
         #[test]
-        #[ignore]
+        #[ignore = "run by run_in_child, in a process that speaks the language"]
         fn detail_values_start_in_one_column() {
             speak($lang);
             let mut f = fixture();
@@ -142,7 +142,7 @@ macro_rules! wide_language_tests {
 
         /// The picker's cursor is after the typed wide text, in cells.
         #[test]
-        #[ignore]
+        #[ignore = "run by run_in_child, in a process that speaks the language"]
         fn the_picker_cursor_follows_wide_text() {
             speak($lang);
             let mut f = fixture();
@@ -156,13 +156,13 @@ macro_rules! wide_language_tests {
             type_text(&mut f.app, $picker);
             assert_eq!(
                 at(&mut f.app),
-                before + UnicodeWidthStr::width($picker) as u16
+                before + u16::try_from(UnicodeWidthStr::width($picker)).unwrap()
             );
         }
 
         /// The backup report's labels are two cells per character: its values still line up.
         #[test]
-        #[ignore]
+        #[ignore = "run by run_in_child, in a process that speaks the language"]
         fn the_backup_report_aligns_wide_labels() {
             use nudo_core::backup::BackupStatus;
 

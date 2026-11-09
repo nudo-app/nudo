@@ -53,7 +53,7 @@ impl Store {
         conn.pragma_update(None, "foreign_keys", true)?;
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
         embedded::migrations::runner().run(&mut conn)?;
-        Ok(Store { conn })
+        Ok(Self { conn })
     }
 }
 
@@ -174,7 +174,7 @@ mod testing {
             title: title.into(),
             ..Default::default()
         };
-        let id = store.add_task(task).unwrap().id;
+        let id = store.add_task(&task).unwrap().id;
         (store, id)
     }
 }

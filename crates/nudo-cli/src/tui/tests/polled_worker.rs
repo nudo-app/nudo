@@ -20,7 +20,7 @@ impl PolledWorker {
     /// Over a real worker thread on `client`.
     pub(in crate::tui) fn spawn(client: Client) -> Self {
         let (answers, responses) = mpsc::channel();
-        PolledWorker {
+        Self {
             worker: Worker::spawn(client, answers),
             responses: Some(responses),
         }

@@ -36,11 +36,15 @@ pub(crate) struct Writer {
 impl FromRequestParts<AppState> for Writer {
     type Rejection = Infallible;
 
-    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Infallible> {
-        Ok(Writer {
+    /// Ready at once: it only reads a header.
+    fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> impl Future<Output = Result<Self, Infallible>> + Send {
+        std::future::ready(Ok(Self {
             state: state.clone(),
             session: session_id(&parts.headers),
-        })
+        }))
     }
 }
 

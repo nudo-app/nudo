@@ -13,7 +13,7 @@ use ratatui::widgets::{Block, Clear, Paragraph, Widget};
 
 use super::{Outcome, POPUP_WIDTH, popup_area};
 use crate::tui::keymap::{self, Action};
-use crate::tui::text::wrap;
+use crate::tui::text::{to_u16, wrap};
 use crate::tui::theme::ACCENT;
 
 /// The help popup and how far it is scrolled.
@@ -99,7 +99,7 @@ impl Help {
         };
         Clear.render(popup, buf);
         Paragraph::new(lines)
-            .scroll((offset as u16, 0))
+            .scroll((to_u16(offset), 0))
             .block(
                 Block::bordered()
                     .border_style(Style::new().fg(ACCENT))

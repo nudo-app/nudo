@@ -45,7 +45,7 @@ fn upcoming_groups_by_date_soonest_first() {
         .iter()
         .filter_map(|r| match r {
             Row::Section { title, .. } => Some(title.clone()),
-            _ => None,
+            Row::Task { .. } => None,
         })
         .collect();
     assert_eq!(names, ["Tomorrow", "Sat 24 Oct"]);

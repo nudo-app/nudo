@@ -100,7 +100,7 @@ fn task_text(
     let pills = rows.pills(task, depth, section);
     let pill_widths: Vec<usize> = pills.iter().map(|(l, _, _)| pill::width(l)).collect();
 
-    let title = markdown::inline(&task.title, &context.theme);
+    let title = markdown::inline(&task.title, context.theme);
     let mut layout = task_row_layout(
         title,
         left_width(depth),

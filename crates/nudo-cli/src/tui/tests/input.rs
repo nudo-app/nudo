@@ -43,7 +43,7 @@ fn adding_a_task_and_a_subtask() {
                     due_today: true,
                     ..
                 }
-            ))
+            ));
         }
         other => panic!("unexpected {other:?}"),
     }
@@ -1144,7 +1144,7 @@ fn a_long_project_name_is_cut_in_the_add_input() {
     let mut f = fixture();
     let long = "a project with a very long name";
     edit_projects(&mut f.app, |projects| {
-        projects[0].project.name = long.into()
+        projects[0].project.name = long.into();
     });
     f.app.handle_key(key(KeyCode::Char('a')));
     let screen = render(&mut f.app, 100, 12);

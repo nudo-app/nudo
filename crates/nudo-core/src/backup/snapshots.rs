@@ -111,8 +111,8 @@ pub fn verify(path: &Path) -> Result<u64> {
         result => result?,
     };
     integrity_check(&conn, "PRAGMA integrity_check", path)?;
-    let tasks: i64 = conn.query_row("SELECT count(*) FROM tasks", [], |r| r.get(0))?;
-    Ok(tasks as u64)
+    let tasks: u64 = conn.query_row("SELECT count(*) FROM tasks", [], |r| r.get(0))?;
+    Ok(tasks)
 }
 
 fn integrity_check(conn: &Connection, pragma: &str, path: &Path) -> Result<()> {

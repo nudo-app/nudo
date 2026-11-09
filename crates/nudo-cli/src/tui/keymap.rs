@@ -101,21 +101,21 @@ const fn bind(keys: &'static [KeyCode], action: Action, writes: Writes) -> Bindi
 
 impl Binding {
     const fn help(self, keys: &'static str, what: Label) -> Self {
-        Binding {
+        Self {
             help: Some((keys, what)),
             ..self
         }
     }
 
     const fn hint(self, keys: &'static str, what: Label) -> Self {
-        Binding {
+        Self {
             hint: Some((keys, what)),
             ..self
         }
     }
 
     const fn on_subtask(self) -> Self {
-        Binding {
+        Self {
             on_subtask: true,
             ..self
         }

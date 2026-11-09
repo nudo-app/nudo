@@ -9,7 +9,7 @@ use crate::tui::app::LoadState;
 fn place(key: &str, aliases: &[&str], root: &str) -> ProjectIdentity {
     ProjectIdentity {
         key: key.into(),
-        aliases: aliases.iter().map(|a| a.to_string()).collect(),
+        aliases: aliases.iter().map(ToString::to_string).collect(),
         name: key.into(),
         kind: ProjectKind::Git,
         root: PathBuf::from(root),

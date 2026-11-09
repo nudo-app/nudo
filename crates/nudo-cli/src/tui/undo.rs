@@ -44,20 +44,20 @@ impl Undo {
     /// The entry that puts `field` back from `after` to `before`, if the change moved it.
     /// Only the field the change asked for is compared: the copy on screen may be behind
     /// changes made elsewhere, and `u` must not revert those.
-    pub fn between(field: Field, before: &Task, after: &Task) -> Option<Undo> {
+    pub fn between(field: Field, before: &Task, after: &Task) -> Option<Self> {
         let id = before.id;
         match field {
             Field::Completion => {
-                (before.completed_at != after.completed_at).then_some(Undo::Done {
+                (before.completed_at != after.completed_at).then_some(Self::Done {
                     id,
                     completed_at: before.completed_at,
                 })
             }
-            Field::Due => (before.due_date != after.due_date).then_some(Undo::Due {
+            Field::Due => (before.due_date != after.due_date).then_some(Self::Due {
                 id,
                 due: before.due_date,
             }),
-            Field::Project => (before.project_id != after.project_id).then_some(Undo::Moved {
+            Field::Project => (before.project_id != after.project_id).then_some(Self::Moved {
                 id,
                 project: before.project_id,
             }),
@@ -67,17 +67,17 @@ impl Undo {
     /// What reverting does, for the footer.
     pub fn label(&self) -> String {
         match self {
-            Undo::Done { .. } => fl!("tui-undo-done"),
-            Undo::Deleted { .. } => fl!("tui-undo-delete"),
-            Undo::Moved { .. } => fl!("tui-undo-move"),
-            Undo::Due { .. } => fl!("tui-undo-due"),
+            Self::Done { .. } => fl!("tui-undo-done"),
+            Self::Deleted { .. } => fl!("tui-undo-delete"),
+            Self::Moved { .. } => fl!("tui-undo-move"),
+            Self::Due { .. } => fl!("tui-undo-due"),
         }
     }
 
     /// Reverts the change on the server, returning the task as it is now.
     pub fn revert(&self, client: &Client) -> Result<Task> {
         match *self {
-            Undo::Done {
+            Self::Done {
                 id,
                 completed_at: Some(at),
             } => client.complete(
@@ -86,23 +86,23 @@ impl Undo {
                     completed_at: Some(at),
                 }),
             ),
-            Undo::Done {
+            Self::Done {
                 id,
                 completed_at: None,
             } => client.uncomplete(id),
-            Undo::Deleted { id } => client.restore_task(id),
-            Undo::Moved { id, project } => patch(
+            Self::Deleted { id } => client.restore_task(id),
+            Self::Moved { id, project } => patch(
                 client,
                 id,
-                TaskPatch {
+                &TaskPatch {
                     project_id: Some(project),
                     ..Default::default()
                 },
             ),
-            Undo::Due { id, due } => patch(
+            Self::Due { id, due } => patch(
                 client,
                 id,
-                TaskPatch {
+                &TaskPatch {
                     due_date: Some(due),
                     ..Default::default()
                 },
@@ -111,8 +111,8 @@ impl Undo {
     }
 }
 
-fn patch(client: &Client, id: TaskId, patch: TaskPatch) -> Result<Task> {
-    client.edit_task(&id.to_string(), &patch)
+fn patch(client: &Client, id: TaskId, patch: &TaskPatch) -> Result<Task> {
+    client.edit_task(&id.to_string(), patch)
 }
 
 #[cfg(test)]

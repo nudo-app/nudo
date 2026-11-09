@@ -62,18 +62,16 @@ impl Error {
     pub fn code(&self) -> &'static str {
         match self {
             #[cfg(feature = "store")]
-            Error::Db(_) | Error::Migration(_) => "internal",
-            Error::Config(_) | Error::Corrupt(_) | Error::SearchIndex(_) | Error::Io(_) => {
-                "internal"
-            }
-            Error::NotFound(_) => "not_found",
-            Error::Ambiguous(_) => "ambiguous",
-            Error::Invalid(_) => "invalid",
-            Error::ControlCharacter { .. } => "control_character",
-            Error::NoProject(_) => "no_project",
-            Error::NestedProject { .. } => "nested_project",
-            Error::PathTaken { .. } => "path_taken",
-            Error::ProjectExists { .. } => "project_exists",
+            Self::Db(_) | Self::Migration(_) => "internal",
+            Self::Config(_) | Self::Corrupt(_) | Self::SearchIndex(_) | Self::Io(_) => "internal",
+            Self::NotFound(_) => "not_found",
+            Self::Ambiguous(_) => "ambiguous",
+            Self::Invalid(_) => "invalid",
+            Self::ControlCharacter { .. } => "control_character",
+            Self::NoProject(_) => "no_project",
+            Self::NestedProject { .. } => "nested_project",
+            Self::PathTaken { .. } => "path_taken",
+            Self::ProjectExists { .. } => "project_exists",
         }
     }
 }
@@ -87,17 +85,17 @@ pub enum TextField {
 }
 
 impl TextField {
-    pub const ALL: [TextField; 3] = [TextField::Title, TextField::Notes, TextField::ProjectName];
+    pub const ALL: [Self; 3] = [Self::Title, Self::Notes, Self::ProjectName];
 
     /// The rule this text breaks, which starts the error's English message. Clients find
     /// the field of a `control_character` error by it.
     pub fn rule(self) -> &'static str {
         match self {
-            TextField::Title => "a task title can't contain control characters",
-            TextField::Notes => {
+            Self::Title => "a task title can't contain control characters",
+            Self::Notes => {
                 "task notes can't contain control characters other than line breaks and tabs"
             }
-            TextField::ProjectName => "a project name can't contain control characters",
+            Self::ProjectName => "a project name can't contain control characters",
         }
     }
 }

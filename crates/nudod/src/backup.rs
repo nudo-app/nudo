@@ -1,7 +1,7 @@
 //! Automatic snapshots: a while after the last change, and once more on shutdown.
 
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
@@ -55,7 +55,7 @@ struct State {
 
 impl Backups {
     pub(crate) fn new(settings: BackupSettings, saved_changes: u64) -> Self {
-        Backups {
+        Self {
             settings,
             state: Mutex::new(State {
                 saved_changes,
@@ -66,7 +66,7 @@ impl Backups {
     }
 
     fn state(&self) -> std::sync::MutexGuard<'_, State> {
-        self.state.lock().unwrap_or_else(|p| p.into_inner())
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -167,14 +167,14 @@ impl AppState {
         'run: loop {
             tokio::select! {
                 changed = changes.changed() => if changed.is_err() { break },
-                _ = self.shutdown_requested() => break,
+                () = self.shutdown_requested() => break,
             }
             // Debounce: wait until the store has been quiet for `delay`.
             loop {
                 tokio::select! {
-                    _ = tokio::time::sleep(delay) => break,
+                    () = tokio::time::sleep(delay) => break,
                     changed = changes.changed() => if changed.is_err() { break 'run },
-                    _ = self.shutdown_requested() => break 'run,
+                    () = self.shutdown_requested() => break 'run,
                 }
             }
             if self.has_pending_changes() {

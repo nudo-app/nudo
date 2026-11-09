@@ -33,7 +33,7 @@ use report::Report;
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let json = cli.json;
-    match run(cli) {
+    match run(&cli) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
             eprintln!("{}", Report::from(err).render(json));
@@ -42,7 +42,7 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(cli: Cli) -> Result<()> {
+fn run(cli: &Cli) -> Result<()> {
     let config = Config::load()?;
     // `--json` is for scripts: it never depends on the language.
     if !cli.json {
@@ -67,7 +67,7 @@ fn run(cli: Cli) -> Result<()> {
         style: Style::detect(),
         server_is_local: autostart::is_local(config.server()),
     };
-    dispatch(&cli, &config, &client, &ctx)
+    dispatch(cli, &config, &client, &ctx)
 }
 
 /// Runs the command `cli` names, or the one nudo runs without any. `stop` and `config`

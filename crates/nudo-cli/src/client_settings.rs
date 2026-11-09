@@ -38,7 +38,7 @@ impl Config {
         );
         server.value = server.value.trim_end_matches('/').to_string();
         let flag = |name| env(name).map(|v| !matches!(v.as_str(), "0" | "false" | "no"));
-        Ok(Config {
+        Ok(Self {
             server,
             token: resolve_opt(env("token"), file.token),
             autostart: resolve(flag("autostart"), file.autostart, config::DEFAULT_AUTOSTART),

@@ -33,9 +33,69 @@ uuid = { version = "1.28.0", features = ["serde"] }
 # issue that fixes it, and that fix deletes the marker: a stale `expect` is an
 # error too. The toolchain is floating `stable`, so a clippy release that
 # counts differently can flag an item or fulfil an `expect` with no code
-# change; the fix is one attribute. The pedantic group comes in #425.
+# change; the fix is one attribute. The pedantic group is below.
 [workspace.lints.clippy]
 cognitive_complexity = "warn"
 too_many_lines = "warn"
 struct_excessive_bools = "warn"
 fn_params_excessive_bools = "warn"
+
+# clippy::pedantic (#425): the whole group warns. The lints listed as "warn"
+# below had findings when the group was turned on, all fixed; the rest of the
+# group had none. A one-off exception is `#[expect(clippy::<lint>, reason =
+# "...")]` at the site. A new stable clippy can add lints to the group and fail
+# CI with no code change: fix what they find, or allow them below with a reason.
+pedantic = { level = "warn", priority = -1 }
+# Casts: `try_from`, saturating or checked arithmetic, never a bare `as`.
+cast_possible_truncation = "warn" # screen coordinates saturate (tui::text::to_u16)
+cast_possible_wrap = "warn" # saturating_add_signed, unsigned_abs
+cast_precision_loss = "warn" # integer arithmetic, or f64::from a u32
+cast_sign_loss = "warn" # SQLite counts read as u64 with rusqlite's range check
+# Mostly in tests.
+assert_is_empty = "warn" # assert_eq!(x, []) shows what x held on failure
+default_trait_access = "warn" # TaskFilter::default(), not Default::default()
+ignore_without_reason = "warn" # every #[ignore] says why
+items_after_statements = "warn" # a function's `use` goes first
+match_wildcard_for_single_variants = "warn" # name the variant, so a new one is noticed
+stable_sort_primitive = "warn" # sort_unstable on primitives
+unchecked_time_subtraction = "warn" # Instant/Duration subtraction can panic: checked_sub
+# Signatures.
+needless_pass_by_value = "warn" # borrow what is only read (Store::add_task takes &NewTask)
+ref_option = "warn" # Option<&T>, not &Option<T>
+return_self_not_must_use = "warn" # builders (AppState::with_*) are #[must_use]
+trivially_copy_pass_by_ref = "warn" # Theme and HintContext go by value
+unnecessary_wraps = "warn" # no Option or Result that is always Some or Ok
+unused_async_trait_impl = "warn" # an extractor that never waits returns a ready future
+# Style, fixed mostly by `cargo clippy --fix`.
+bool_to_int_with_if = "warn"
+case_sensitive_file_extension_comparisons = "warn"
+doc_markdown = "warn"
+duration_suboptimal_units = "warn"
+elidable_lifetime_names = "warn"
+if_not_else = "warn"
+ignored_unit_patterns = "warn" # `()` rather than `_` for a unit value
+implicit_clone = "warn"
+manual_midpoint = "warn"
+map_unwrap_or = "warn"
+match_bool = "warn"
+redundant_closure_for_method_calls = "warn"
+semicolon_if_nothing_returned = "warn"
+struct_field_names = "warn"
+unnecessary_debug_formatting = "warn"
+unreadable_literal = "warn"
+# Allowed, each with its reason.
+enum_glob_use = "allow" # the key tables import `Action::*` so their rows fit a line; rustc's bindings_with_variant_name already catches a misspelt variant
+format_collect = "allow" # same as format_push_string
+format_push_string = "allow" # write! into a String must handle an fmt::Result that cannot fail; the extra allocation does not matter here (SQL building)
+match_same_arms = "allow" # equal arms spell out distinct cases on purpose (due-date styles, Fluent expressions)
+missing_errors_doc = "allow" # binary-first workspace: no published library API to document
+missing_panics_doc = "allow" # same as missing_errors_doc
+must_use_candidate = "allow" # would tag nearly every getter; return_self_not_must_use stays on for builders
+similar_names = "allow" # flags pairs such as changes/changed or paused/pauses that read fine
+single_match_else = "allow" # a two-arm match on an Option or Result reads as clearly as if let/else
+
+# Nursery lints are opted into one at a time: the group is unstable and has
+# known false positives. Not adopted (#425): missing_const_for_fn,
+# redundant_pub_crate, option_if_let_else, derive_partial_eq_without_eq,
+# or_fun_call, redundant_clone and the rest of the group.
+use_self = "warn" # `Self` inside an impl instead of repeating its type's name

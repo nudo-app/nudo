@@ -44,6 +44,8 @@ fn recent_work_shows_by_default() {
 
 #[test]
 fn c_cycles_through_completed_tasks() {
+    use SectionKey::{Completed, Today, Yesterday};
+
     let mut f = fixture_with_recent_work();
     let done_sections = |app: &App| {
         let mut keys: Vec<SectionKey> = sections(app)
@@ -56,7 +58,6 @@ fn c_cycles_through_completed_tasks() {
         }
         keys
     };
-    use SectionKey::{Completed, Today, Yesterday};
     assert_eq!(done_sections(&f.app), [Today, Yesterday]);
     f.app.cycle_done();
     assert_eq!(f.app.list().done(), CompletedFilter::All);

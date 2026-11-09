@@ -147,7 +147,7 @@ fn the_selected_row_keeps_the_selection_background_with(theme: Theme) {
                 let line: Vec<&str> = (0..80).map(|x| buffer[(x, y)].symbol()).collect();
                 let text = line.concat();
                 text.find(title).map(|at| {
-                    let x = text[..at].chars().count() as u16;
+                    let x = u16::try_from(text[..at].chars().count()).unwrap();
                     buffer[(x, y)].bg
                 })
             })

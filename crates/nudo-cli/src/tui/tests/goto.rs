@@ -75,7 +75,7 @@ fn no_match_leaves_the_list_empty_and_enter_does_nothing() {
     let mut f = fixture();
     open_goto(&mut f.app);
     type_text(&mut f.app, "zzz");
-    assert!(names(&f.app).is_empty());
+    assert_eq!(names(&f.app), Vec::<String>::new());
     assert_eq!(f.app.handle_key(key(KeyCode::Enter)), None);
     assert!(matches!(f.app.modal(), Modal::Pick(_)));
     let screen = render(&mut f.app, 80, 20);
@@ -104,7 +104,7 @@ fn the_arrows_choose_and_q_is_text() {
     open_goto(&mut f.app);
     type_text(&mut f.app, "q");
     assert!(!f.app.session().quitting());
-    assert!(names(&f.app).is_empty());
+    assert_eq!(names(&f.app), Vec::<String>::new());
 }
 
 #[test]

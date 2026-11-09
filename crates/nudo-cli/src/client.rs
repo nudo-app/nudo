@@ -67,7 +67,7 @@ impl Client {
             .timeout_global(Some(timeout))
             .build()
             .into();
-        Client {
+        Self {
             agent,
             server,
             auth,
@@ -85,8 +85,8 @@ impl Client {
     /// The same client as another `nudo` process, with a session of its own: for tests that
     /// need a write from someone else.
     #[cfg(test)]
-    pub(crate) fn as_another_session(&self) -> Client {
-        Client {
+    pub(crate) fn as_another_session(&self) -> Self {
+        Self {
             session: Uuid::now_v7(),
             ..self.clone()
         }
@@ -677,13 +677,13 @@ pub(crate) mod tests {
             ..completed.clone()
         };
         assert_eq!(titles(&since(before)), ["done"]);
-        assert!(titles(&since(after)).is_empty());
+        assert_eq!(titles(&since(after)), Vec::<String>::new());
         let until = |at| TaskFilter {
             completed_before: Some(at),
             ..completed.clone()
         };
         assert_eq!(titles(&until(after)), ["done"]);
-        assert!(titles(&until(before)).is_empty());
+        assert_eq!(titles(&until(before)), Vec::<String>::new());
         assert_eq!(client.count_tasks(&until(after)).unwrap().total, 1);
         assert_eq!(client.count_tasks(&until(before)).unwrap().total, 0);
     }

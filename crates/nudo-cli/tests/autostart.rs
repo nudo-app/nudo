@@ -36,7 +36,7 @@ struct Args {
 
 impl Args {
     fn parse(args: impl IntoIterator<Item = String>) -> Self {
-        let mut parsed = Args::default();
+        let mut parsed = Self::default();
         let mut args = args.into_iter();
         while let Some(arg) = args.next() {
             match arg.as_str() {
@@ -130,7 +130,7 @@ impl LocalServer {
             .local_addr()
             .unwrap()
             .port();
-        LocalServer { port }
+        Self { port }
     }
 
     fn url(&self) -> String {

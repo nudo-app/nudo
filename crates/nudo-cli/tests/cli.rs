@@ -74,7 +74,7 @@ fn plain_directories_need_init_and_can_nest() {
     let docs = env.path("docs");
     let out = env.ok(&docs, &["init"]);
     assert!(out.contains("keep their own tasks"), "{out}");
-    assert!(env.json(&docs, &["ls"]).as_array().unwrap().is_empty());
+    assert_eq!(env.json(&docs, &["ls"]), serde_json::json!([]));
 }
 
 #[test]
@@ -108,7 +108,7 @@ fn done_undo_and_rm_with_short_ids() {
     let id = short(&task);
 
     env.ok(&repo, &["done", &id]);
-    assert!(titles(&env.json(&repo, &["ls"])).is_empty());
+    assert_eq!(titles(&env.json(&repo, &["ls"])), Vec::<&str>::new());
     assert_eq!(titles(&env.json(&repo, &["ls", "--done"])), ["ship it"]);
 
     env.ok(&repo, &["undo", &id]);
@@ -116,7 +116,10 @@ fn done_undo_and_rm_with_short_ids() {
 
     let out = env.ok(&repo, &["rm", &id]);
     assert!(out.starts_with("Deleted"), "{out}");
-    assert!(titles(&env.json(&repo, &["ls", "--done"])).is_empty());
+    assert_eq!(
+        titles(&env.json(&repo, &["ls", "--done"])),
+        Vec::<&str>::new()
+    );
     env.fails(&repo, &["done", &id]);
 }
 
@@ -191,7 +194,7 @@ fn due_dates_may_be_in_the_past() {
 
     let overdue = env.json(&repo, &["ls", "--overdue"]);
     let mut overdue = titles(&overdue);
-    overdue.sort();
+    overdue.sort_unstable();
     assert_eq!(overdue, ["anteayer", "older", "past"]);
 
     let err = env.fails(&repo, &["add", "bad", "--due", "-3x"]);
@@ -212,7 +215,7 @@ fn no_project_errors_carry_a_hint_in_json() {
         assert!(!out.status.success());
         let err: Value = serde_json::from_slice(&out.stderr).unwrap();
         assert_eq!(err["code"], "no_project");
-        assert!(!err["error"].as_str().unwrap().is_empty());
+        assert_ne!(err["error"].as_str().unwrap(), "");
         let hint = err["hint"].as_str().unwrap();
         assert!(
             hint.contains("nudo init") && hint.contains(alternative),
@@ -638,7 +641,10 @@ fn repeated_ids_and_a_parent_with_its_subtask() {
     // Deleting the parent takes the subtask with it; naming both is no error.
     let deleted = env.json(&repo, &["rm", &id, &sub]);
     assert_eq!(titles(&deleted["deleted"]), ["parent", "child"]);
-    assert!(titles(&env.json(&repo, &["ls", "--done"])).is_empty());
+    assert_eq!(
+        titles(&env.json(&repo, &["ls", "--done"])),
+        Vec::<&str>::new()
+    );
 }
 
 #[test]
@@ -1605,12 +1611,7 @@ fn standup_translates_its_text_but_not_its_json() {
     let json: Value =
         serde_json::from_str(&stdout_in(&env, "es", &repo, &["standup", "--json"])).unwrap();
     assert_eq!(titles(&json["today"]["overdue"]), ["late"]);
-    assert!(
-        json["yesterday"]["completed"]
-            .as_array()
-            .unwrap()
-            .is_empty()
-    );
+    assert_eq!(json["yesterday"]["completed"], serde_json::json!([]));
 }
 
 // ---- Control characters ----

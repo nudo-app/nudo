@@ -12,7 +12,7 @@ use unicode_width::UnicodeWidthStr;
 use super::hints::hints;
 use crate::tui::app::{HintContext, Input, Modal, Status};
 use crate::tui::pill;
-use crate::tui::text::{margined, truncate, wrap};
+use crate::tui::text::{margined, to_u16, truncate, wrap};
 use crate::tui::theme::{ACCENT, Theme};
 
 /// Tallest the footer gets, however long its text; it also stays within a third of
@@ -57,7 +57,7 @@ impl Footer {
     pub(in crate::tui) fn new(props: &FooterProps, width: u16, max_rows: usize) -> Self {
         // Every row starts with this margin.
         let text_width = (width as usize).saturating_sub(1);
-        let plain = |lines| Footer {
+        let plain = |lines| Self {
             lines,
             cursor: None,
             input_scroll: None,
@@ -90,14 +90,14 @@ impl Footer {
                 None if props.slow_write => {
                     status_lines(&fl!("tui-saving"), text_width, max_rows, Color::Yellow)
                 }
-                None => hints(width, max_rows, &props.hints),
+                None => hints(width, max_rows, props.hints),
             }),
         }
     }
 
     /// Rows it takes.
     pub(in crate::tui) fn height(&self) -> u16 {
-        self.lines.len() as u16
+        to_u16(self.lines.len())
     }
 
     /// Where the text cursor goes, as (column, row) within the footer, if it shows one.

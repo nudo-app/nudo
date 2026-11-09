@@ -11,7 +11,7 @@ use super::logo::{LOGO, logo_lines};
 use super::panel::{PanelScrollbar, bar_against_frame, panel};
 use crate::tui::app::View;
 use crate::tui::frame_map::{PanelMap, Scroll};
-use crate::tui::text::truncate;
+use crate::tui::text::{to_u16, truncate};
 use crate::tui::theme::{ACCENT, DIM, Theme};
 
 /// Columns a project name keeps in the sidebar before the open count gives way.
@@ -38,7 +38,7 @@ pub(in crate::tui) struct SidebarView {
     /// The view the list shows.
     pub current: View,
     /// Where the pen is while the logo draws itself; `None` once it is done.
-    pub logo_step: Option<u32>,
+    pub logo_step: Option<usize>,
     pub theme: Theme,
     pub focused: bool,
     /// It has a frame, as a column beside the list. Over the whole width it has none.
@@ -78,7 +78,7 @@ impl SidebarView {
         let total = lines.text.len();
         let offset = sidebar_scroll(scroll, self.current, lines.current, total, inner.height);
         Paragraph::new(lines.text)
-            .scroll((offset as u16, 0))
+            .scroll((to_u16(offset), 0))
             .render(inner, buf);
         if self.framed && self.focused {
             bar_against_frame(inner, buf);
@@ -106,7 +106,7 @@ impl SidebarView {
         let separator = || Line::styled("─".repeat(width.saturating_sub(1)), DIM);
         let mut text = Vec::new();
         if logo_fits(inner.height as usize, self.entries.len()) {
-            text.extend(logo_lines(self.logo_step, &self.theme));
+            text.extend(logo_lines(self.logo_step, self.theme));
             text.push(Line::styled(format!("  v{}", nudo_core::VERSION), DIM));
             text.push(separator());
         }
@@ -123,7 +123,7 @@ impl SidebarView {
                 // Nothing above the first view can be selected, so it brings the logo with it.
                 current = Some(if i == 0 { 0 } else { text.len() });
             }
-            text.push(entry_line(entry, is_current, width, &self.theme));
+            text.push(entry_line(entry, is_current, width, self.theme));
             if i == 3 && self.entries.len() > 4 {
                 text.push(separator());
             }
@@ -140,11 +140,11 @@ impl SidebarView {
 /// A view's line, `width` columns wide: its marker, icon and name, and its overdue and
 /// open counts at the end. The current view is marked like a selected task: the accent
 /// bar, which wins over the home project's marker, and the selection background.
-fn entry_line(entry: &SidebarEntry, current: bool, width: usize, theme: &Theme) -> Line<'static> {
+fn entry_line(entry: &SidebarEntry, current: bool, width: usize, theme: Theme) -> Line<'static> {
     let (marker, marker_style) = match () {
-        _ if current => ("▌ ", Style::new().fg(ACCENT)),
-        _ if entry.home => ("▸ ", Style::new()),
-        _ => ("  ", Style::new()),
+        () if current => ("▌ ", Style::new().fg(ACCENT)),
+        () if entry.home => ("▸ ", Style::new()),
+        () => ("  ", Style::new()),
     };
     let shown = |n: u64| if n > 0 { n.to_string() } else { String::new() };
     let mut count = shown(entry.count as u64);
@@ -285,7 +285,7 @@ mod tests {
             &entry(View::All, "nudo", 12, 3),
             false,
             20,
-            &Theme::default(),
+            Theme::default(),
         );
         assert_eq!(line.to_string(), "  nudo         3/12");
         assert_eq!(line.spans[4].style.fg, Some(Color::Red));
@@ -294,7 +294,7 @@ mod tests {
     #[test]
     fn a_narrow_line_drops_the_open_count_before_the_overdue_one() {
         let entry = entry(View::All, "nudo", 12, 3);
-        let line = |width| entry_line(&entry, false, width, &Theme::default()).to_string();
+        let line = |width| entry_line(&entry, false, width, Theme::default()).to_string();
         // The name keeps three columns before the open count goes.
         assert_eq!(line(10), "  nu…3/12");
         assert_eq!(line(9), "  nudo 3");
@@ -305,7 +305,7 @@ mod tests {
     #[test]
     fn the_current_view_gets_the_bar_and_reaches_the_last_column() {
         let theme = Theme::default();
-        let line = entry_line(&entry(View::All, "All", 7, 0), true, 12, &theme);
+        let line = entry_line(&entry(View::All, "All", 7, 0), true, 12, theme);
         assert_eq!(line.to_string(), "▌ All     7 ");
         assert_eq!(line.style, theme.selection());
         let home = SidebarEntry {
@@ -313,7 +313,7 @@ mod tests {
             ..entry(View::All, "nudo", 0, 0)
         };
         assert!(
-            entry_line(&home, false, 12, &theme)
+            entry_line(&home, false, 12, theme)
                 .to_string()
                 .starts_with("▸ nudo")
         );

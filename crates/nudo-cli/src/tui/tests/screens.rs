@@ -326,7 +326,7 @@ mod de {
     }
 
     #[test]
-    #[ignore]
+    #[ignore = "run by run_in_child, in a process that speaks the language"]
     fn de_list_wide() {
         speak("de");
         let mut f = standard(100, 16);
@@ -348,7 +348,7 @@ mod ja {
     }
 
     #[test]
-    #[ignore]
+    #[ignore = "run by run_in_child, in a process that speaks the language"]
     fn ja_list_narrow() {
         speak("ja");
         let mut f = standard(40, 16);

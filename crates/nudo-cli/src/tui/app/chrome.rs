@@ -86,7 +86,7 @@ pub struct Chrome {
 
 impl Chrome {
     pub(super) fn new(server_label: String) -> Self {
-        Chrome {
+        Self {
             theme: Theme::default(),
             icons: false,
             status: None,

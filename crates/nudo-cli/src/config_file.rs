@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use nudo_core::config::{self, KEYS, Kind, Owner};
-use toml_edit::{DocumentMut, Item, Table, value};
+use toml_edit::{DocumentMut, Item, Table, TableLike, value};
 
 use crate::error::{Error, Result};
 
@@ -161,7 +161,7 @@ pub fn unset(key: &str) -> Result<bool> {
             if doc
                 .get(table)
                 .and_then(Item::as_table_like)
-                .is_some_and(|t| t.is_empty())
+                .is_some_and(TableLike::is_empty)
             {
                 doc.remove(table);
             }

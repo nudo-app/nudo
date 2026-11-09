@@ -30,29 +30,29 @@ pub const LOGO_STROKES: [&[(usize, usize)]; 4] = [
 /// Time the pen takes per cell; it waits a few steps before the first one and lifts for
 /// a few between letters.
 pub const LOGO_STEP: Duration = Duration::from_millis(30);
-const LOGO_DELAY: u32 = 8;
-const LOGO_PAUSE: u32 = 3;
+const LOGO_DELAY: usize = 8;
+const LOGO_PAUSE: usize = 3;
 
 /// Steps of the pen at which each cell of the logo is drawn.
-pub fn logo_schedule() -> impl Iterator<Item = (u32, (usize, usize))> {
+pub fn logo_schedule() -> impl Iterator<Item = (usize, (usize, usize))> {
     let mut step = LOGO_DELAY;
     LOGO_STROKES.into_iter().flat_map(move |letter| {
         let start = step;
-        step += letter.len() as u32 + LOGO_PAUSE;
+        step += letter.len() + LOGO_PAUSE;
         (start..).zip(letter.iter().copied())
     })
 }
 
 /// Steps from the first cell until the last one has stopped glowing.
-fn logo_steps() -> u32 {
-    logo_schedule().last().map_or(0, |(at, _)| at) + GLOW_LEN as u32 + 1
+fn logo_steps() -> usize {
+    logo_schedule().last().map_or(0, |(at, _)| at) + GLOW_LEN + 1
 }
 
 /// Step of the pen at `now` while a logo started at `since` is being drawn.
-pub fn logo_step_at(since: Option<Instant>, now: Instant) -> Option<u32> {
+pub fn logo_step_at(since: Option<Instant>, now: Instant) -> Option<usize> {
     let elapsed = now.saturating_duration_since(since?);
     let step = elapsed.as_millis() / LOGO_STEP.as_millis();
-    u32::try_from(step).ok().filter(|&s| s < logo_steps())
+    usize::try_from(step).ok().filter(|&s| s < logo_steps())
 }
 
 /// Whether a logo started at `since` still needs frames at `now` to finish drawing itself.
@@ -86,8 +86,11 @@ mod tests {
         assert!(logo_animating(Some(since), since));
         assert_eq!(logo_step_at(Some(since), since), Some(0));
         assert_eq!(logo_step_at(Some(since), since + LOGO_STEP), Some(1));
-        let end = since + LOGO_STEP * logo_steps();
-        assert!(logo_animating(Some(since), end - LOGO_STEP));
+        let end = since + LOGO_STEP * u32::try_from(logo_steps()).unwrap();
+        assert!(logo_animating(
+            Some(since),
+            end.checked_sub(LOGO_STEP).unwrap()
+        ));
         assert!(!logo_animating(Some(since), end));
         // A clock that went back reads as the start.
         assert!(logo_animating(Some(end), since));
@@ -95,27 +98,24 @@ mod tests {
 
     #[test]
     fn the_pen_starts_late_and_lifts_between_letters() {
-        let schedule: Vec<(u32, (usize, usize))> = logo_schedule().collect();
+        let schedule: Vec<(usize, (usize, usize))> = logo_schedule().collect();
         assert_eq!(schedule[0], (LOGO_DELAY, LOGO_STROKES[0][0]));
         assert!(schedule.windows(2).all(|w| w[0].0 < w[1].0), "{schedule:?}");
         let mut at = LOGO_DELAY;
         for letter in LOGO_STROKES {
-            let steps: Vec<u32> = schedule
+            let steps: Vec<usize> = schedule
                 .iter()
                 .filter(|(_, cell)| letter.contains(cell))
                 .map(|(step, _)| *step)
                 .collect();
-            let expected: Vec<u32> = (at..).take(letter.len()).collect();
+            let expected: Vec<usize> = (at..).take(letter.len()).collect();
             assert_eq!(steps, expected);
-            at += letter.len() as u32 + LOGO_PAUSE;
+            at += letter.len() + LOGO_PAUSE;
         }
         assert_eq!(
             schedule.len(),
             LOGO_STROKES.iter().map(|l| l.len()).sum::<usize>()
         );
-        assert_eq!(
-            logo_steps(),
-            schedule.last().unwrap().0 + GLOW_LEN as u32 + 1
-        );
+        assert_eq!(logo_steps(), schedule.last().unwrap().0 + GLOW_LEN + 1);
     }
 }

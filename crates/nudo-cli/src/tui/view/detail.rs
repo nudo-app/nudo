@@ -19,7 +19,7 @@ use crate::tui::dates;
 use crate::tui::frame_map::Nav;
 use crate::tui::markdown;
 use crate::tui::select::{DetailText, Selection, TextRow};
-use crate::tui::text::{Join, wrap_spaced, wrap_spans_spaced};
+use crate::tui::text::{Join, to_u16, wrap_spaced, wrap_spans_spaced};
 use crate::tui::theme::{ACCENT, DIM, Theme};
 use crate::width::pad_to_width;
 
@@ -87,7 +87,7 @@ impl DetailPane<'_> {
         let total = paragraph.line_count(inner.width);
         let last = total.saturating_sub(inner.height as usize);
         let scroll = self.scroll.min(last);
-        paragraph.scroll((scroll as u16, 0)).render(inner, buf);
+        paragraph.scroll((to_u16(scroll), 0)).render(inner, buf);
         // Every line is laid out to fit already; one the paragraph wraps again (only in a
         // detail too narrow for a field's label) would put the rows out of step with the
         // screen, so then nothing can be selected.
@@ -139,7 +139,7 @@ impl DetailPane<'_> {
         } else {
             (Span::styled("○ ", Style::new().bold()), Style::new().bold())
         };
-        let title = markdown::inline(&task.title, &self.theme);
+        let title = markdown::inline(&task.title, self.theme);
         wrap_spans_spaced(title, width.saturating_sub(2).max(1))
             .into_iter()
             .enumerate()
@@ -160,7 +160,7 @@ impl DetailPane<'_> {
     fn fields(&self, width: usize) -> Vec<DetailLine> {
         let task = self.task;
         let today = self.today;
-        let field = |label: String, value: Vec<Span<'static>>| field_lines(label, value, width);
+        let field = |label: String, value: Vec<Span<'static>>| field_lines(&label, value, width);
         let mut lines = field(
             fl!("tui-field-id"),
             vec![Span::styled(task.short_id(), DIM)],
@@ -175,7 +175,7 @@ impl DetailPane<'_> {
         if let Some(parent) = self.parent {
             lines.extend(field(
                 fl!("tui-field-parent"),
-                markdown::inline(&parent.title, &self.theme),
+                markdown::inline(&parent.title, self.theme),
             ));
         }
         if let Some(due) = task.due_date {
@@ -220,7 +220,7 @@ impl DetailPane<'_> {
         for sub in &self.subtasks {
             let selected = self.highlighted == Some(sub.id);
             let (check, title_style) = check_and_title(sub);
-            let title = markdown::inline(&sub.title, &self.theme);
+            let title = markdown::inline(&sub.title, self.theme);
             for (i, (row, space)) in wrap_spans_spaced(title, width.saturating_sub(3).max(1))
                 .into_iter()
                 .enumerate()
@@ -274,7 +274,7 @@ impl DetailPane<'_> {
         if notes.trim().is_empty() {
             lines.push((Line::styled(fl!("tui-notes-empty"), DIM), Join::Break));
         } else {
-            lines.extend(markdown::render_rows(notes, width, &self.theme));
+            lines.extend(markdown::render_rows(notes, width, self.theme));
         }
         lines
     }
@@ -295,7 +295,7 @@ impl DetailPane<'_> {
                 continue;
             }
             for col in from..=end.min(usize::from(inner.width) - 1) {
-                let cell = &mut buf[(inner.x + col as u16, inner.y + y)];
+                let cell = &mut buf[(inner.x + to_u16(col), inner.y + y)];
                 cell.set_style(cell.style().add_modifier(Modifier::REVERSED));
             }
         }
@@ -311,8 +311,8 @@ fn rule(width: usize) -> Line<'static> {
 /// the line wraps under itself, keeping its parts (a date, how far it is) whole where it
 /// can; when even that leaves too little room, the value goes below the label.
 /// Each line comes with how it follows the one above.
-fn field_lines(label: String, value: Vec<Span<'static>>, width: usize) -> Vec<DetailLine> {
-    let label = Span::styled(pad_to_width(&label, LABEL_WIDTH), DIM);
+fn field_lines(label: &str, value: Vec<Span<'static>>, width: usize) -> Vec<DetailLine> {
+    let label = Span::styled(pad_to_width(label, LABEL_WIDTH), DIM);
     let value_width: usize = value.iter().map(|s| s.content.width()).sum();
     if LABEL_WIDTH + value_width <= width {
         let mut spans = vec![label];
@@ -421,10 +421,10 @@ mod tests {
 
     #[test]
     fn the_detail_lines_up_its_fields_and_counts_the_done_subtasks() {
-        let parent = task(0xabc100, "due today", Some("2026-10-19"));
-        let mut done = task(0xabc102, "the second", None);
+        let parent = task(0xab_c100, "due today", Some("2026-10-19"));
+        let mut done = task(0xab_c102, "the second", None);
         done.completed_at = Some("2026-10-18T12:00:00Z".parse().unwrap());
-        let open = task(0xabc101, "the first", None);
+        let open = task(0xab_c101, "the first", None);
         let area = Rect::new(0, 0, 40, 20);
         let mut buf = Buffer::empty(area);
         let map = pane(&parent, vec![&open, &done]).render(area, &mut buf);

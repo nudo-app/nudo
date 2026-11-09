@@ -11,7 +11,7 @@ use super::theme::{ACCENT, DIM, Theme};
 /// Renders `md` as lines no wider than `width`. Words wrap whole, so a URL that fits
 /// the width stays on one line and the terminal can still open it.
 #[cfg(test)]
-pub fn render(md: &str, width: usize, theme: &Theme) -> Vec<Line<'static>> {
+pub fn render(md: &str, width: usize, theme: Theme) -> Vec<Line<'static>> {
     render_rows(md, width, theme)
         .into_iter()
         .map(|(line, _)| line)
@@ -21,10 +21,10 @@ pub fn render(md: &str, width: usize, theme: &Theme) -> Vec<Line<'static>> {
 /// Renders `md` as lines no wider than `width`, each with how it follows the one above
 /// it. Words wrap whole, so a URL that fits the width stays on one line and the terminal
 /// can still open it.
-pub fn render_rows(md: &str, width: usize, theme: &Theme) -> Vec<(Line<'static>, Join)> {
+pub fn render_rows(md: &str, width: usize, theme: Theme) -> Vec<(Line<'static>, Join)> {
     let mut writer = Writer {
         width: width.max(1),
-        theme: *theme,
+        theme,
         lines: Vec::new(),
         spans: Vec::new(),
         styles: Vec::new(),
@@ -46,7 +46,7 @@ pub fn render_rows(md: &str, width: usize, theme: &Theme) -> Vec<(Line<'static>,
 /// Renders a task title as inline Markdown: bold, italic, strikethrough and code.
 /// Block syntax (`#`, `-`, `1.`, `>`) and links stay as written. Whitespace collapses,
 /// so the result is a single line of spans, ready for [`text::wrap_spans`].
-pub fn inline(title: &str, theme: &Theme) -> Vec<Span<'static>> {
+pub fn inline(title: &str, theme: Theme) -> Vec<Span<'static>> {
     // A zero-width space in front keeps block markers from being at the start of a line.
     const GUARD: char = '\u{200B}';
     let source = format!(
@@ -387,7 +387,7 @@ impl Writer {
             for span in row {
                 match line.last_mut() {
                     Some(last) if last.style == span.style => {
-                        last.content.to_mut().push_str(&span.content)
+                        last.content.to_mut().push_str(&span.content);
                     }
                     _ => line.push(span),
                 }
@@ -476,7 +476,7 @@ mod tests {
     #[test]
     fn inline_code_has_its_own_color() {
         let theme = Theme::new(false, false);
-        let lines = render("Set `NUDO_TOKEN` first.", 80, &theme);
+        let lines = render("Set `NUDO_TOKEN` first.", 80, theme);
         assert_eq!(text(&lines), ["Set NUDO_TOKEN first."]);
         assert_eq!(span(&lines, "NUDO_TOKEN").style, theme.code_style());
         assert_eq!(span(&lines, "Set ").style, Style::new());
@@ -487,7 +487,7 @@ mod tests {
         let lines = render(
             "See https://example.com/a_b, or (https://en.wikipedia.org/wiki/Knot_(unit)).",
             80,
-            &Theme::default(),
+            Theme::default(),
         );
         assert_eq!(span(&lines, "https://example.com/a_b").style, URL);
         assert_eq!(
@@ -501,7 +501,7 @@ mod tests {
         let lines = render(
             "Read [the plan](https://example.com/plan) and <https://example.com>.",
             80,
-            &Theme::default(),
+            Theme::default(),
         );
         assert_eq!(
             text(&lines),
@@ -518,7 +518,7 @@ mod tests {
         let lines = render(
             &format!("Some words before {url} and after"),
             45,
-            &Theme::default(),
+            Theme::default(),
         );
         assert!(
             text(&lines).iter().any(|l| l.contains(url)),
@@ -532,7 +532,7 @@ mod tests {
     fn lists_hang_their_text_under_the_marker() {
         let md = "Intro:\n\n- first item that wraps\n  - nested\n- [ ] open\n- [x] done\n-\n\n1. one\n\n2. two";
         assert_eq!(
-            text(&render(md, 16, &Theme::default())),
+            text(&render(md, 16, Theme::default())),
             [
                 "Intro:",
                 "",
@@ -552,7 +552,7 @@ mod tests {
     #[test]
     fn line_breaks_and_headings_are_kept() {
         let md = "# Title\nfirst line\nsecond line\n\n> quoted\n> text";
-        let lines = render(md, 40, &Theme::default());
+        let lines = render(md, 40, Theme::default());
         assert_eq!(
             text(&lines),
             [
@@ -570,7 +570,7 @@ mod tests {
     #[test]
     fn code_blocks_keep_their_spacing_on_a_band() {
         let theme = Theme::new(true, false);
-        let lines = render("```sh\ncargo test\n  --workspace\n```\nafter", 20, &theme);
+        let lines = render("```sh\ncargo test\n  --workspace\n```\nafter", 20, theme);
         assert_eq!(
             text(&lines),
             [" cargo test         ", "   --workspace      ", "", "after",]
@@ -580,14 +580,14 @@ mod tests {
 
     #[test]
     fn emphasis_and_strikethrough() {
-        let lines = render("**bold** *it* ~~old~~", 40, &Theme::default());
+        let lines = render("**bold** *it* ~~old~~", 40, Theme::default());
         assert_eq!(span(&lines, "bold").style, Style::new().bold());
         assert_eq!(span(&lines, "it").style, Style::new().italic());
         assert_eq!(span(&lines, "old").style, Style::new().crossed_out());
     }
 
     fn inline_text(title: &str) -> Vec<(String, Style)> {
-        inline(title, &Theme::default())
+        inline(title, Theme::default())
             .into_iter()
             .map(|s| (s.content.to_string(), s.style))
             .collect()
@@ -600,7 +600,7 @@ mod tests {
     #[test]
     fn inline_leaves_plain_text_alone() {
         assert_eq!(inline_text("buy milk"), [("buy milk".into(), Style::new())]);
-        assert!(inline_text("").is_empty());
+        assert_eq!(inline_text(""), []);
     }
 
     #[test]
@@ -711,7 +711,7 @@ mod tests {
     #[test]
     fn wrapped_rows_say_how_they_continue_the_line_above() {
         let md = "- an item that wraps\n\n> quoted words wrap\n\n```\nabcdefghijkl\n```";
-        let joins: Vec<(String, Join)> = render_rows(md, 12, &Theme::default())
+        let joins: Vec<(String, Join)> = render_rows(md, 12, Theme::default())
             .into_iter()
             .map(|(line, join)| (line.to_string(), join))
             .collect();

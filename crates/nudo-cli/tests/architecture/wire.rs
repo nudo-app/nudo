@@ -40,7 +40,7 @@ const FIELDLESS: &[&str] = &[
 /// A frozen payload of a wire type, and whether it still deserializes.
 struct Payload {
     type_name: &'static str,
-    payload: String,
+    text: String,
     result: Result<(), String>,
 }
 
@@ -53,7 +53,7 @@ fn short_type_name<T>() -> &'static str {
 fn from_json<T: DeserializeOwned>(payload: Value) -> Payload {
     Payload {
         type_name: short_type_name::<T>(),
-        payload: payload.to_string(),
+        text: payload.to_string(),
         result: serde_json::from_value::<T>(payload)
             .map(drop)
             .map_err(|e| e.to_string()),
@@ -64,7 +64,7 @@ fn from_json<T: DeserializeOwned>(payload: Value) -> Payload {
 fn from_query<T: DeserializeOwned>(payload: &str) -> Payload {
     Payload {
         type_name: short_type_name::<T>(),
-        payload: format!("?{payload}"),
+        text: format!("?{payload}"),
         result: serde_urlencoded::from_str::<T>(payload)
             .map(drop)
             .map_err(|e| e.to_string()),
@@ -72,7 +72,7 @@ fn from_query<T: DeserializeOwned>(payload: &str) -> Payload {
 }
 
 /// `base` with the fields of `extra` added.
-fn merged(base: &Value, extra: Value) -> Value {
+fn merged(base: &Value, extra: &Value) -> Value {
     let mut merged = base.clone();
     let fields = merged.as_object_mut().unwrap();
     fields.extend(extra.as_object().unwrap().clone());
@@ -98,7 +98,7 @@ fn minimal_payloads() -> Vec<Payload> {
         // api
         from_json::<Health>(json!({ "status": "ok", "version": "0" })),
         from_json::<ErrorBody>(json!({ "error": "e", "code": "c" })),
-        from_json::<ResolveRequest>(merged(&identity, json!({ "machine": "m" }))),
+        from_json::<ResolveRequest>(merged(&identity, &json!({ "machine": "m" }))),
         from_json::<LinkPathRequest>(json!({ "machine": "m", "path": "/p" })),
         from_json::<MoveProjectRequest>(json!({ "machine": "m", "from": "/a", "to": "/b" })),
         from_json::<RenameProjectRequest>(json!({ "name": "n" })),
@@ -120,7 +120,7 @@ fn minimal_payloads() -> Vec<Payload> {
         from_json::<EventEnvelope>(json!({ "type": "resync" })),
         // model
         from_json::<Project>(project.clone()),
-        from_json::<ProjectSummary>(merged(&project, json!({ "open_tasks": 0 }))),
+        from_json::<ProjectSummary>(merged(&project, &json!({ "open_tasks": 0 }))),
         from_json::<ProjectPath>(json!({ "project_id": id, "path": "/p" })),
         from_json::<InitOutcome>(json!({ "project": project, "nested_paths": [] })),
         from_json::<Task>(task.clone()),
@@ -149,7 +149,7 @@ fn wire_types_accept_their_minimal_payloads() {
             Some(format!(
                 "{} no longer deserializes what an older client or server sends, {}: {error}. \
                  Give the new field #[serde(default)]",
-                p.type_name, p.payload
+                p.type_name, p.text
             ))
         })
         .collect();

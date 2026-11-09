@@ -83,7 +83,7 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
     match app.modal() {
         Modal::Help(help) => map.help_scroll = Some(help.render(screen, frame.buffer_mut())),
         Modal::Pick(picker) => {
-            map.picker_scroll = Some(picker.render(frame, screen, &app.chrome().theme()));
+            map.picker_scroll = Some(picker.render(frame, screen, app.chrome().theme()));
         }
         _ => {}
     }
@@ -111,9 +111,9 @@ fn draw_main(app: &App, map: &mut FrameMap, body: Rect, buf: &mut Buffer) {
     // The top row has a button back to the list over a lone detail, or one that shows the
     // sidebar when it is hidden.
     let nav = match () {
-        _ if detail_alone => Some(Nav::List),
-        _ if !with_sidebar => Some(Nav::Sidebar),
-        _ => None,
+        () if detail_alone => Some(Nav::List),
+        () if !with_sidebar => Some(Nav::Sidebar),
+        () => None,
     };
     let main = if framed {
         main
@@ -255,15 +255,15 @@ pub(in crate::tui) fn row_context(app: &App) -> RowContext<'_> {
 
 impl TaskSource for App {
     fn task(&self, id: TaskId) -> Option<&Task> {
-        App::task(self, id)
+        Self::task(self, id)
     }
 
     fn project_name(&self, id: ProjectId) -> Cow<'_, str> {
-        App::project_name(self, id)
+        Self::project_name(self, id)
     }
 
     fn is_highlighted(&self, id: TaskId) -> bool {
-        App::is_highlighted(self, id)
+        Self::is_highlighted(self, id)
     }
 }
 

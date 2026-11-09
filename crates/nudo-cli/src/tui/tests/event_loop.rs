@@ -35,8 +35,8 @@ fn the_loop_loads_draws_captures_the_mouse_and_quits() {
     assert!(ran.result.is_ok(), "{:?}", ran.result);
     assert_eq!(ran.io.mouse_changes, [true], "on once the data came");
     assert_eq!(ran.log.lock().unwrap()[..2], [Sent::FindHome, Sent::Load]);
-    assert!(ran.io.copied.is_empty());
-    assert!(ran.io.sidebars.is_empty());
+    assert_eq!(ran.io.copied, Vec::<String>::new());
+    assert_eq!(ran.io.sidebars, Vec::<bool>::new());
 }
 
 #[test]

@@ -13,7 +13,7 @@ use ratatui::widgets::{Block, Clear, List, ListItem, ListState, Paragraph};
 use unicode_width::UnicodeWidthStr;
 
 use super::{Outcome, popup_area, with_selection_bar};
-use crate::tui::text::truncate;
+use crate::tui::text::{to_u16, truncate};
 use crate::tui::theme::{ACCENT, Theme};
 
 /// What choosing a project in the picker does.
@@ -45,7 +45,7 @@ impl Picker {
     /// A picker over `targets` (ids and names, in the order to list them), with nothing
     /// typed and the first one selected.
     pub fn new(purpose: Purpose, targets: Vec<(ProjectId, String)>) -> Self {
-        Picker {
+        Self {
             purpose,
             targets,
             query: String::new(),
@@ -138,7 +138,7 @@ impl Picker {
     /// Draws the popup in the middle of `area`: the query on its first row, with the
     /// terminal cursor after it, and the matches under it, scrolled to keep the selection
     /// in view. Returns the first row it showed.
-    pub fn render(&self, frame: &mut Frame, area: Rect, theme: &Theme) -> usize {
+    pub fn render(&self, frame: &mut Frame, area: Rect, theme: Theme) -> usize {
         let matches = self.matches();
         let selected = self.selected.min(matches.len().saturating_sub(1));
         let popup = popup_area(area, matches.len().max(1) + 1);
@@ -177,7 +177,7 @@ impl Picker {
         let [input, rows] =
             Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(inner);
         let typed = format!("> {}", self.query);
-        let cursor = input.x + typed.width() as u16;
+        let cursor = input.x.saturating_add(to_u16(typed.width()));
         frame.render_widget(Paragraph::new(typed), input);
         frame.set_cursor_position((cursor.min(input.right().saturating_sub(1)), input.y));
         frame.render_stateful_widget(list, rows, &mut state);
@@ -308,7 +308,7 @@ mod tests {
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
         let mut scroll = 0;
         terminal
-            .draw(|frame| scroll = picker.render(frame, frame.area(), &Theme::default()))
+            .draw(|frame| scroll = picker.render(frame, frame.area(), Theme::default()))
             .unwrap();
         picker.drawn(scroll);
         let cursor = terminal.get_cursor_position().unwrap();
@@ -474,7 +474,7 @@ mod tests {
     fn without_a_match_nothing_is_selected_and_enter_keeps_the_picker() {
         let (mut p, ids) = picker(&["Inbox", "nudo", "other"]);
         type_text(&mut p, "zzz");
-        assert!(p.matches().is_empty());
+        assert_eq!(p.matches(), []);
         assert_eq!(p.selected(), None);
         for code in [
             KeyCode::Down,
@@ -497,7 +497,7 @@ mod tests {
     #[test]
     fn a_picker_without_targets_has_nothing_to_choose() {
         let (mut p, _) = picker(&[]);
-        assert!(p.matches().is_empty());
+        assert_eq!(p.matches(), []);
         for code in [KeyCode::Down, KeyCode::End, KeyCode::Up, KeyCode::Enter] {
             assert_eq!(press(&mut p, code), Outcome::Consumed, "{code:?}");
         }
@@ -511,7 +511,7 @@ mod tests {
         let (mut p, _) = picker(&["Inbox", "nudo"]);
         type_text(&mut p, "jkq");
         assert_eq!(p.query(), "jkq");
-        assert!(p.matches().is_empty());
+        assert_eq!(p.matches(), []);
     }
 
     #[test]

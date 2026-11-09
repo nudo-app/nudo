@@ -61,18 +61,18 @@ pub enum Row {
 
 impl Row {
     /// Whether two rows stand for the same task or section, whatever their counts.
-    fn same(&self, other: &Row) -> bool {
+    fn same(&self, other: &Self) -> bool {
         match (self, other) {
-            (Row::Task { id: a, .. }, Row::Task { id: b, .. }) => a == b,
-            (Row::Section { key: a, .. }, Row::Section { key: b, .. }) => a == b,
+            (Self::Task { id: a, .. }, Self::Task { id: b, .. }) => a == b,
+            (Self::Section { key: a, .. }, Self::Section { key: b, .. }) => a == b,
             _ => false,
         }
     }
 
     pub(super) fn id(&self) -> RowId {
         match self {
-            Row::Task { id, .. } => RowId::Task(*id),
-            Row::Section { key, .. } => RowId::Section(*key),
+            Self::Task { id, .. } => RowId::Task(*id),
+            Self::Section { key, .. } => RowId::Section(*key),
         }
     }
 }
@@ -117,7 +117,7 @@ pub struct ListView {
 
 impl ListView {
     pub(super) fn new(view: View, today: NaiveDate) -> Self {
-        ListView {
+        Self {
             view,
             done: CompletedFilter::Recent,
             collapsed: HashSet::new(),
@@ -298,8 +298,7 @@ impl ListView {
             self.selected = 0;
             return;
         }
-        let next = self.selected as isize + delta;
-        self.selected = next.clamp(0, len as isize - 1) as usize;
+        self.selected = self.selected.saturating_add_signed(delta).min(len - 1);
     }
 
     /// The row the keys act on: none while the list shows no selection.
@@ -872,7 +871,7 @@ mod tests {
         let s = setup();
         let mut list = ListView::new(View::Project(s.p), day(TODAY));
         let empty = s.reload(&mut list, Vec::new());
-        assert!(list.rows().is_empty());
+        assert_eq!(list.rows(), []);
         assert!(!list.has_selection());
         list.check_rows(&empty);
         let data = s.reload(&mut list, s.tasks.clone());
@@ -910,6 +909,8 @@ mod tests {
 
     #[test]
     fn cycling_the_completed_filter_skips_the_ones_that_show_the_same() {
+        use CompletedFilter::{Hidden, Today};
+
         let s = setup();
         let (mut list, data) = s.list(View::Project(s.p));
         assert!(list.cycle_done(&data).is_none(), "nothing completed");
@@ -928,7 +929,6 @@ mod tests {
             no_detail(rows);
             seen.push(next);
         }
-        use CompletedFilter::{Hidden, Today};
         assert_eq!(seen, [Hidden, Today, Hidden]);
         assert!(!shown(&list, &data).contains(&"done today".to_string()));
     }

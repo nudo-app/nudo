@@ -32,7 +32,7 @@ impl JsonOutput for Deleted {
 
 impl From<Vec<Task>> for Deleted {
     fn from(deleted: Vec<Task>) -> Self {
-        Deleted { deleted }
+        Self { deleted }
     }
 }
 

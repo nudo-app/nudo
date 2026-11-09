@@ -235,7 +235,7 @@ fn in_the_open_task_up_goes_back_through_its_subtasks_and_the_page_keys_scroll_i
 fn in_an_open_task_without_subtasks_down_scrolls_it() {
     let mut f = fixture();
     select(&mut f.app, f.late);
-    assert!(f.app.subtasks(f.late).is_empty());
+    assert_eq!(f.app.subtasks(f.late), Vec::<&Task>::new());
     f.focus(Focus::Detail);
 
     f.press(KeyCode::Down);
@@ -399,7 +399,10 @@ fn a_click_on_a_row_gone_since_the_last_frame_selects_nothing() {
     // The first row past the end of the list as it is now.
     let len = f.app.rows().len();
     let line = list.lines.iter().position(|l| *l == Some(len)).unwrap();
-    let at = (list.inner.x + 2, list.inner.y + line as u16);
+    let at = (
+        list.inner.x + 2,
+        list.inner.y + u16::try_from(line).unwrap(),
+    );
     let selected = f.app.list().selected();
 
     assert_eq!(f.update(click_msg(at)), None);

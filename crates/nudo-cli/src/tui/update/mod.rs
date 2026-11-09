@@ -121,12 +121,12 @@ impl Selected {
             Some(Row::Task { id, .. }) => app.task(*id).cloned(),
             _ => None,
         };
-        Selected { row, task }
+        Self { row, task }
     }
 
     /// A task of the open one, which no row stands for.
     fn task(task: Task) -> Self {
-        Selected {
+        Self {
             row: None,
             task: Some(task),
         }

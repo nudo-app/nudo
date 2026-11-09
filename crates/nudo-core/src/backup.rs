@@ -43,7 +43,7 @@ pub struct BackupStatus {
 
 impl BackupStatus {
     pub fn disabled() -> Self {
-        BackupStatus {
+        Self {
             enabled: false,
             dir: None,
             keep: 0,

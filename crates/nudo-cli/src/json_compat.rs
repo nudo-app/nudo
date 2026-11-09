@@ -2,7 +2,7 @@
 //! code a command used before its output had a type of its own (`json!` objects and
 //! `to_string_pretty`), copied as it was. Every output type must print the same bytes,
 //! since scripts and agents may compare them. The fixtures are fixed (IDs, times, paths),
-//! so the comparison is exact; the literal goldens at the end also hold if serde_json
+//! so the comparison is exact; the literal goldens at the end also hold if `serde_json`
 //! ever changes how it orders keys.
 
 use std::collections::HashMap;
@@ -36,7 +36,7 @@ fn legacy_emit<T: Serialize>(value: &T) -> String {
 
 /// `nudo backup --json` before.
 fn legacy_backup(
-    snapshot: &Option<Snapshot>,
+    snapshot: Option<&Snapshot>,
     status: &BackupStatus,
     synced: Option<bool>,
     folders: &[CloudFolder],
@@ -281,7 +281,7 @@ fn sorted_outputs_keep_their_bytes() {
         (None, BackupStatus::disabled(), None, Vec::new()),
     ];
     for (snapshot, status, synced, cloud_folders) in cases {
-        let legacy = legacy_backup(&snapshot, &status, synced, &cloud_folders);
+        let legacy = legacy_backup(snapshot.as_ref(), &status, synced, &cloud_folders);
         let report = BackupReport {
             snapshot,
             status,
@@ -392,7 +392,7 @@ fn error_objects_keep_their_bytes() {
     }
 }
 
-/// Literal bytes, independent of how serde_json orders keys.
+/// Literal bytes, independent of how `serde_json` orders keys.
 #[test]
 fn outputs_match_their_goldens() {
     assert_eq!(

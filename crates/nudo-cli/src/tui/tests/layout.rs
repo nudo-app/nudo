@@ -63,7 +63,7 @@ fn b_hides_and_shows_the_sidebar() {
 fn short_sidebar_drops_the_logo_but_keeps_the_views() {
     let mut f = fixture();
     // The views with their separators, plus the frame, the header and the footer.
-    let height = (f.app.views().len() + 2 + 2 + 2) as u16;
+    let height = u16::try_from(f.app.views().len() + 2 + 2 + 2).unwrap();
     let screen = render(&mut f.app, 100, height);
     assert!(!screen.contains("└╯"), "{screen}");
     assert!(screen.contains("Today"), "{screen}");
@@ -86,7 +86,7 @@ fn the_logo_shows_as_soon_as_it_fits_with_the_views() {
     let view_lines = views.len() + 2;
     // Logo rows, one separator and the views, plus the panel borders, the header and the
     // footer's two rows at this width.
-    let fits = (2 + 1 + view_lines + 2 + 1 + 2) as u16;
+    let fits = u16::try_from(2 + 1 + view_lines + 2 + 1 + 2).unwrap();
     let screen = render(&mut f.app, 100, fits);
     assert!(screen.contains("└╯"), "{screen}");
     let lines: Vec<&str> = screen.lines().collect();
@@ -391,7 +391,7 @@ fn pill_layout(pill_widths: &[usize]) -> view::task_row::TaskRowLayout {
 #[test]
 fn a_row_without_pills_is_just_its_title() {
     let layout = pill_layout(&[]);
-    assert!(layout.pills.is_empty());
+    assert_eq!(layout.pills, Vec::<Vec<usize>>::new());
     assert_eq!(rows(&layout), ["milk"]);
 }
 
@@ -700,7 +700,9 @@ fn logo_draws_itself_stroke_by_stroke() {
     assert!(screen.contains("Today"), "{screen}");
     // Out of sight and back 5 s ago: drawn whole by now.
     f.app.tick(std::time::Instant::now(), today, false);
-    let then = std::time::Instant::now() - std::time::Duration::from_secs(5);
+    let then = std::time::Instant::now()
+        .checked_sub(std::time::Duration::from_secs(5))
+        .unwrap();
     f.app.tick(then, today, true);
     assert!(render(&mut f.app, 100, 16).contains("╰╯ └╯ ╰╯"));
 }
@@ -746,7 +748,7 @@ fn a_narrow_header_drops_the_version_before_moving_the_connection() {
     let mut f = Fixture::standard().with_live(Live::Connected).build();
     let title = format!("{} [git]", f.app.view_title(f.app.list().view()));
     let width = " ".len() + title.chars().count() + " ".len() + "● host:7878 ".chars().count();
-    let screen = render(&mut f.app, width as u16, 6);
+    let screen = render(&mut f.app, u16::try_from(width).unwrap(), 6);
     let header = screen.lines().next().unwrap();
     assert!(header.starts_with(&format!(" {title}")), "{screen}");
     assert!(header.ends_with("● host:7878"), "{screen}");
@@ -832,7 +834,7 @@ fn style_below(app: &mut App, title: &str, text: &str) -> Style {
     let y = (0..29).find(|&y| line(y).contains(title)).unwrap() + 1;
     let below = line(y);
     let x = below[..below.find(text).unwrap()].chars().count();
-    buffer[(x as u16, y)].style()
+    buffer[(u16::try_from(x).unwrap(), y)].style()
 }
 
 #[test]
@@ -1011,7 +1013,7 @@ fn a_subtask_without_its_parent_in_the_view_shows_the_project() {
 #[test]
 fn markers_in_a_title_do_not_count_as_width() {
     let bold = Style::new().bold();
-    let marked = markdown::inline("**milk** and more", &Theme::default());
+    let marked = markdown::inline("**milk** and more", Theme::default());
     let styled = view::task_row::task_row_layout(marked, 5, &[], 0, 14);
     let plain = row_layout("milk and more", 5, 0, 14);
     assert_eq!(rows(&styled), rows(&plain));
@@ -1021,7 +1023,7 @@ fn markers_in_a_title_do_not_count_as_width() {
 #[test]
 fn a_wrapped_marked_title_keeps_its_style_on_every_row() {
     let bold = Style::new().bold();
-    let title = markdown::inline("buy **biscuits and doughnuts** now", &Theme::default());
+    let title = markdown::inline("buy **biscuits and doughnuts** now", Theme::default());
     let layout = view::task_row::task_row_layout(title, 5, &[], 0, 20);
     assert_eq!(rows(&layout), ["buy biscuits", "and doughnuts", "now"]);
     assert!(layout.title[0].contains(&Span::styled("biscuits", bold)));
@@ -1081,7 +1083,7 @@ fn nudo_line(app: &mut App, needle: &str) -> (String, Option<ratatui::style::Col
             let color = line
                 .find(needle)
                 .map(|i| line[..i].chars().count())
-                .map(|x| buffer[(x as u16 + 1, y)].fg);
+                .map(|x| buffer[(u16::try_from(x).unwrap() + 1, y)].fg);
             return (line, color);
         }
     }
@@ -1166,11 +1168,11 @@ fn a_path_that_does_not_fit_whole_moves_the_connection_above() {
 
     // Just wide enough for all of it, it shares the line with the connection.
     let width = " nudo [git] ()".len() + path.len() + 2 + "● host:7878 ".chars().count();
-    let screen = render(&mut f.app, width as u16, 6);
+    let screen = render(&mut f.app, u16::try_from(width).unwrap(), 6);
     let header = screen.lines().next().unwrap();
     assert!(header.contains(&format!("({path})")), "{screen}");
     assert!(header.ends_with(" ● host:7878"), "{screen}");
-    let screen = render(&mut f.app, width as u16 - 1, 6);
+    let screen = render(&mut f.app, u16::try_from(width).unwrap() - 1, 6);
     assert_eq!(screen.lines().next(), Some(" ● host:7878"), "{screen}");
 }
 
@@ -1180,7 +1182,7 @@ fn a_different_server_version_gives_way_to_the_whole_path() {
     let mut f = at_path(path);
     f.app.set_server_version(Some("999.0.0+0000000"));
     let width = " nudo [git] ()".len() + path.len() + 2 + "● host:7878 ".chars().count();
-    let screen = render(&mut f.app, width as u16, 6);
+    let screen = render(&mut f.app, u16::try_from(width).unwrap(), 6);
     let header = screen.lines().next().unwrap();
     assert!(header.contains(&format!("({path})")), "{screen}");
     assert!(!header.contains("999"), "{screen}");
@@ -1260,7 +1262,7 @@ fn tall(f: &Fixture) -> u16 {
     let views = f.app.views().len();
     // Logo, version, its separator, the views with their separators, plus borders, the
     // header and the footer's two rows at 100 columns.
-    (2 + 1 + 1 + views + 2 + 2 + 1 + 2) as u16
+    u16::try_from(2 + 1 + 1 + views + 2 + 2 + 1 + 2).unwrap()
 }
 
 #[test]
@@ -1430,7 +1432,7 @@ fn a_list_that_fits_has_no_scrollbar() {
     assert!(thumb_rows(&mut f.app, 100, 13, 99).is_empty(), "{screen}");
 
     let mut f = with_tasks(8);
-    assert!(!thumb_rows(&mut f.app, 100, 13, 99).is_empty());
+    assert_ne!(thumb_rows(&mut f.app, 100, 13, 99), Vec::<u16>::new());
 }
 
 #[test]
@@ -1447,7 +1449,7 @@ fn the_sidebar_has_a_scrollbar_only_when_the_views_do_not_fit() {
     let mut f = fixture();
     let views = f.app.views().len();
     // The views, their separators, the frame, the header and the footer's two rows.
-    let fits = (views + 2 + 2 + 1 + 2) as u16;
+    let fits = u16::try_from(views + 2 + 2 + 1 + 2).unwrap();
     let screen = render(&mut f.app, 100, fits);
     assert!(
         thumb_rows(&mut f.app, 100, fits, view::SIDEBAR_WIDTH - 1).is_empty(),
@@ -1785,8 +1787,8 @@ fn title_styles(app: &mut App, title: &str, width: u16) -> Vec<Style> {
     for y in 0..30 {
         let text: String = (0..width).map(|x| buffer[(x, y)].symbol()).collect();
         for (at, _) in text.match_indices(title) {
-            let x = text[..at].chars().count() as u16;
-            let len = title.chars().count() as u16;
+            let x = u16::try_from(text[..at].chars().count()).unwrap();
+            let len = u16::try_from(title.chars().count()).unwrap();
             styles.extend((x..x + len).map(|x| buffer[(x, y)].style()));
         }
     }

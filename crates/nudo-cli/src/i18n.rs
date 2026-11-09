@@ -286,7 +286,7 @@ mod tests {
                 match other.get(id) {
                     None => problems.push(format!("{lang}: missing {id}")),
                     Some(got) if got != vars => {
-                        problems.push(format!("{lang}: {id} uses {got:?}, English uses {vars:?}"))
+                        problems.push(format!("{lang}: {id} uses {got:?}, English uses {vars:?}"));
                     }
                     Some(_) => {}
                 }

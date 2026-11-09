@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Utc};
 use nudo_core::backup;
-use nudo_core::model::NewTask;
+use nudo_core::model::{NewTask, TaskFilter};
 use nudo_core::{Error, Store};
 use tempfile::TempDir;
 
@@ -18,7 +18,7 @@ fn store_with_tasks(dir: &Path, count: usize) -> Store {
         .unwrap();
     for i in 0..count {
         store
-            .add_task(NewTask {
+            .add_task(&NewTask {
                 project_id: project.id,
                 title: format!("task {i}"),
                 ..Default::default()
@@ -69,7 +69,10 @@ fn snapshots_can_be_opened_as_a_store() {
     let snapshot = store.snapshot(&tmp.path().join("backups")).unwrap();
 
     let restored = Store::open(&snapshot.path).unwrap();
-    assert_eq!(restored.list_tasks(&Default::default()).unwrap().len(), 2);
+    assert_eq!(
+        restored.list_tasks(&TaskFilter::default()).unwrap().len(),
+        2
+    );
 }
 
 #[test]
@@ -117,7 +120,7 @@ fn verify_doesnt_blame_the_search_index_for_damaged_tasks() {
     let snapshot = store.snapshot(&tmp.path().join("backups")).unwrap();
 
     let conn = rusqlite::Connection::open(&snapshot.path).unwrap();
-    let (root, page_size): (i64, i64) = conn
+    let (root, page_size): (usize, usize) = conn
         .query_row(
             "SELECT rootpage, page_size FROM sqlite_master, pragma_page_size
              WHERE name = 'tasks'",
@@ -127,8 +130,7 @@ fn verify_doesnt_blame_the_search_index_for_damaged_tasks() {
         .unwrap();
     drop(conn);
     let mut bytes = std::fs::read(&snapshot.path).unwrap();
-    let page_size = page_size as usize;
-    let start = (root as usize - 1) * page_size;
+    let start = (root - 1) * page_size;
     bytes[start + 100..start + page_size].fill(0xA5);
     std::fs::write(&snapshot.path, bytes).unwrap();
 
@@ -207,13 +209,13 @@ fn change_counter_moves_only_on_writes() {
     let mut store = store_with_tasks(tmp.path(), 1);
     let before = store.change_counter();
 
-    store.list_tasks(&Default::default()).unwrap();
+    store.list_tasks(&TaskFilter::default()).unwrap();
     store.snapshot(&tmp.path().join("backups")).unwrap();
     assert_eq!(store.change_counter(), before);
 
     let project = store.list_projects(None).unwrap()[0].project.id;
     store
-        .add_task(NewTask {
+        .add_task(&NewTask {
             project_id: project,
             title: "new".into(),
             ..Default::default()
@@ -243,11 +245,7 @@ fn list_ignores_other_files_and_sorts_newest_first() {
     std::fs::write(tmp.path().join(".nudo-x.db.partial"), b"").unwrap();
 
     assert_eq!(names(tmp.path()), ["10-19 09:00", "10-18 10:00"]);
-    assert!(
-        backup::list(&tmp.path().join("missing"))
-            .unwrap()
-            .is_empty()
-    );
+    assert_eq!(backup::list(&tmp.path().join("missing")).unwrap(), []);
 }
 
 #[test]

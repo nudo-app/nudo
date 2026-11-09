@@ -225,7 +225,7 @@ fn push(pointer: &'static str, value: Value) -> Change {
         m.pointer_mut(pointer)
             .and_then(Value::as_array_mut)
             .unwrap()
-            .push(value)
+            .push(value);
     })
 }
 

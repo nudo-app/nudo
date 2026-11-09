@@ -171,7 +171,7 @@ impl KeyboardEnhancement {
         if supports_keyboard_enhancement().unwrap_or(false) {
             push_keyboard();
         }
-        KeyboardEnhancement
+        Self
     }
 }
 
@@ -207,7 +207,7 @@ struct BracketedPaste;
 impl BracketedPaste {
     fn enable() -> Self {
         let _ = execute!(std::io::stdout(), EnableBracketedPaste);
-        BracketedPaste
+        Self
     }
 }
 
@@ -322,7 +322,7 @@ fn apply(
     let pending = write::begin(app, &effect);
     let writes = effect.writes();
     let outcome = effect.run(client);
-    if let Some(after) = write::finish(app, pending, outcome, writes) {
+    if let Some(after) = write::finish(app, &pending, outcome, writes) {
         match load(client, app) {
             Ok(()) => after.apply(app),
             Err(e) => app.set_status(e.localized(), true),
@@ -493,7 +493,7 @@ mod notes_file_tests {
         for file in [&a, &b] {
             let name = name(file);
             assert!(name.starts_with("nudo-abc123-"), "{name}");
-            assert!(name.ends_with(".md"), "{name}");
+            assert_eq!(file.extension(), Some("md".as_ref()), "{name}");
             assert!(name.len() > "nudo-abc123-.md".len(), "{name}");
             assert_eq!(file.parent(), Some(std::env::temp_dir().as_path()));
             assert_eq!(std::fs::read_to_string(file).unwrap(), "x");

@@ -148,10 +148,10 @@ mod tests {
         );
         changes.queue(first, 3);
         changes.queue(second, 4);
-        assert!(changes.take_shown(2).is_empty());
+        assert_eq!(changes.take_shown(2), []);
         assert_eq!(changes.take_shown(3), [first]);
         assert_eq!(changes.take_shown(9), [second]);
-        assert!(changes.take_shown(9).is_empty());
+        assert_eq!(changes.take_shown(9), []);
     }
 
     #[test]

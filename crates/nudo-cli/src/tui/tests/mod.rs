@@ -94,7 +94,7 @@ fn sections(app: &App) -> Vec<(SectionKey, usize)> {
         .iter()
         .filter_map(|r| match *r {
             Row::Section { key, count, .. } => Some((key, count)),
-            _ => None,
+            Row::Task { .. } => None,
         })
         .collect()
 }
@@ -108,7 +108,7 @@ fn titles(app: &App) -> Vec<String> {
                 "  ".repeat(depth.into()),
                 app.task(id).unwrap().title
             )),
-            _ => None,
+            Row::Section { .. } => None,
         })
         .collect()
 }
@@ -120,7 +120,7 @@ fn selected_section(app: &App) -> Option<SectionKey> {
         .rev()
         .find_map(|r| match *r {
             Row::Section { key, .. } => Some(key),
-            _ => None,
+            Row::Task { .. } => None,
         })
 }
 
@@ -211,7 +211,10 @@ fn spot(screen: &str, text: &str) -> (u16, u16) {
         .enumerate()
         .find_map(|(row, line)| {
             let at = line.find(text)?;
-            Some((line[..at].chars().count() as u16, row as u16))
+            Some((
+                u16::try_from(line[..at].chars().count()).unwrap(),
+                u16::try_from(row).unwrap(),
+            ))
         })
         .unwrap_or_else(|| panic!("no {text} in:\n{screen}"))
 }

@@ -22,7 +22,7 @@ fn store_with_project() -> (Store, Project) {
 
 fn add(store: &mut Store, project: &Project, title: &str, due: Option<NaiveDate>) -> TaskId {
     store
-        .add_task(NewTask {
+        .add_task(&NewTask {
             project_id: project.id,
             title: title.into(),
             due_date: due,
@@ -67,7 +67,7 @@ fn same_key_at_another_path_or_machine_is_the_same_project() {
 }
 
 fn with_aliases(mut identity: ProjectIdentity, aliases: &[&str]) -> ProjectIdentity {
-    identity.aliases = aliases.iter().map(|a| a.to_string()).collect();
+    identity.aliases = aliases.iter().map(ToString::to_string).collect();
     identity
 }
 
@@ -261,7 +261,7 @@ fn moving_a_directory_project_replaces_its_path_and_what_derives_from_it() {
     let paths = store.project_paths(MACHINE).unwrap();
     assert_eq!(paths.len(), 1);
     assert_eq!(paths[0].path, "/areas/journal");
-    assert!(store.project_paths("server").unwrap().is_empty());
+    assert_eq!(store.project_paths("server").unwrap(), []);
 }
 
 #[test]
@@ -480,7 +480,7 @@ fn plain_directories_need_init() {
     let outcome = store
         .init_project(&dir_identity("/docs/notes"), MACHINE)
         .unwrap();
-    assert!(outcome.nested_paths.is_empty());
+    assert_eq!(outcome.nested_paths, Vec::<String>::new());
     let again = store
         .init_project(&dir_identity("/docs/notes"), MACHINE)
         .unwrap();
@@ -500,7 +500,7 @@ fn init_on_a_git_repo_is_resolve() {
     let identity = git_identity("forgejo/xleon/foo", "/src/foo");
     let outcome = store.init_project(&identity, MACHINE).unwrap();
     assert_eq!(outcome.project.kind, ProjectKind::Git);
-    assert!(outcome.nested_paths.is_empty());
+    assert_eq!(outcome.nested_paths, Vec::<String>::new());
     assert_eq!(
         store.init_project(&identity, MACHINE).unwrap().project.id,
         outcome.project.id
@@ -546,7 +546,7 @@ fn init_inside_a_project_makes_a_separate_one() {
         .unwrap()
         .project;
     let kept = store
-        .add_task(NewTask {
+        .add_task(&NewTask {
             project_id: notes.id,
             title: "kept".into(),
             ..Default::default()
@@ -600,7 +600,7 @@ fn a_project_with_a_path_inside_another_of_its_own_has_no_parent() {
     assert_eq!(outcome.parent, None);
 
     let top = store.init_project(&dir_identity("/docs"), MACHINE).unwrap();
-    assert!(top.nested_paths.is_empty());
+    assert_eq!(top.nested_paths, Vec::<String>::new());
 }
 
 #[test]
@@ -852,7 +852,7 @@ fn list_without_project_groups_by_project_then_position() {
 fn empty_titles_are_rejected() {
     let (mut store, project) = store_with_project();
     let err = store
-        .add_task(NewTask {
+        .add_task(&NewTask {
             project_id: project.id,
             title: "   ".into(),
             ..Default::default()
@@ -885,13 +885,13 @@ fn titles_over_the_limit_are_rejected() {
     // Characters, not bytes; the spaces around a title do not count.
     let longest = "ñ".repeat(MAX_TITLE_CHARS);
     let id = store
-        .add_task(new_task(format!("  {longest}  ")))
+        .add_task(&new_task(format!("  {longest}  ")))
         .unwrap()
         .id;
     assert_eq!(store.task(id).unwrap().title, longest);
 
     let too_long = "ñ".repeat(MAX_TITLE_CHARS + 1);
-    let err = store.add_task(new_task(too_long.clone())).unwrap_err();
+    let err = store.add_task(&new_task(too_long.clone())).unwrap_err();
     assert!(matches!(err, Error::Invalid(_)));
 
     let title = |title: String| TaskPatch {
@@ -982,7 +982,7 @@ fn complete_and_uncomplete() {
         status: StatusFilter::Completed,
         ..Default::default()
     };
-    assert!(store.list_tasks(&open).unwrap().is_empty());
+    assert_eq!(store.list_tasks(&open).unwrap(), []);
     assert_eq!(store.list_tasks(&completed).unwrap().len(), 1);
 
     assert!(!store.uncomplete_task(id).unwrap().is_completed());
@@ -1076,7 +1076,7 @@ fn due_and_completion_window_filters_combine() {
     };
     let tasks = store.list_tasks(&filter).unwrap();
     let mut found = titles(&tasks);
-    found.sort();
+    found.sort_unstable();
     assert_eq!(found, ["in window", "open"]);
 }
 
@@ -1126,7 +1126,7 @@ fn subtasks_are_one_level_and_same_project() {
     let (mut store, project) = store_with_project();
     let parent = add(&mut store, &project, "parent", None);
     let child = store
-        .add_task(NewTask {
+        .add_task(&NewTask {
             project_id: project.id,
             parent_id: Some(parent),
             title: "child".into(),
@@ -1135,7 +1135,7 @@ fn subtasks_are_one_level_and_same_project() {
         .unwrap();
     assert_eq!(child.parent_id, Some(parent));
 
-    let grandchild = store.add_task(NewTask {
+    let grandchild = store.add_task(&NewTask {
         project_id: project.id,
         parent_id: Some(child.id),
         title: "grandchild".into(),
@@ -1144,7 +1144,7 @@ fn subtasks_are_one_level_and_same_project() {
     assert!(matches!(grandchild, Err(Error::Invalid(_))));
 
     let inbox = store.inbox().unwrap();
-    let elsewhere = store.add_task(NewTask {
+    let elsewhere = store.add_task(&NewTask {
         project_id: inbox.id,
         parent_id: Some(parent),
         title: "elsewhere".into(),
@@ -1155,7 +1155,7 @@ fn subtasks_are_one_level_and_same_project() {
 
 fn add_subtask(store: &mut Store, project: &Project, parent: TaskId, title: &str) -> TaskId {
     store
-        .add_task(NewTask {
+        .add_task(&NewTask {
             project_id: project.id,
             parent_id: Some(parent),
             title: title.into(),
@@ -1174,7 +1174,7 @@ fn restoring_brings_back_the_task_and_the_subtasks_of_that_delete() {
     store.delete_task(earlier).unwrap();
     store.delete_task(parent).unwrap();
     let filter = TaskFilter::default();
-    assert!(store.search("restorable", &filter).unwrap().is_empty());
+    assert_eq!(store.search("restorable", &filter).unwrap(), []);
 
     let restored = store.restore_task(parent).unwrap();
 
@@ -1232,7 +1232,7 @@ fn deleted_task_cannot_be_a_parent() {
     store.delete_task(parent).unwrap();
     let before = store.list_tasks(&TaskFilter::default()).unwrap().len();
 
-    let child = store.add_task(NewTask {
+    let child = store.add_task(&NewTask {
         project_id: project.id,
         parent_id: Some(parent),
         title: "orphan".into(),
@@ -1251,7 +1251,7 @@ fn parent_filter_lists_only_that_tasks_subtasks() {
     add(&mut store, &project, "top level", None);
     let mut sub = |parent, title: &str| {
         store
-            .add_task(NewTask {
+            .add_task(&NewTask {
                 project_id: project.id,
                 parent_id: Some(parent),
                 title: title.into(),
@@ -1285,7 +1285,7 @@ fn delete_is_soft_and_cascades_to_subtasks() {
     let (mut store, project) = store_with_project();
     let parent = add(&mut store, &project, "parent", None);
     let child = store
-        .add_task(NewTask {
+        .add_task(&NewTask {
             project_id: project.id,
             parent_id: Some(parent),
             title: "child".into(),
@@ -1294,7 +1294,7 @@ fn delete_is_soft_and_cascades_to_subtasks() {
         .unwrap();
 
     store.delete_task(parent).unwrap();
-    assert!(store.list_tasks(&TaskFilter::default()).unwrap().is_empty());
+    assert_eq!(store.list_tasks(&TaskFilter::default()).unwrap(), []);
     assert!(store.task(child.id).unwrap().deleted_at.is_some());
     assert!(matches!(store.live_task(child.id), Err(Error::NotFound(_))));
     assert!(matches!(
@@ -1406,20 +1406,13 @@ fn search_ignores_case_and_accents_and_skips_deleted() {
             },
         )
         .unwrap();
-    assert!(
-        store
-            .search("migracion", &TaskFilter::default())
-            .unwrap()
-            .is_empty()
+    assert_eq!(
+        store.search("migracion", &TaskFilter::default()).unwrap(),
+        []
     );
 
     store.delete_task(id).unwrap();
-    assert!(
-        store
-            .search("renamed", &TaskFilter::default())
-            .unwrap()
-            .is_empty()
-    );
+    assert_eq!(store.search("renamed", &TaskFilter::default()).unwrap(), []);
 }
 
 #[test]
@@ -1437,11 +1430,11 @@ fn search_matches_word_prefixes_and_survives_odd_input() {
         hit_titles(&store.search("migra rev", &TaskFilter::default()).unwrap()),
         ["Revisar migración"]
     );
-    assert!(
+    assert_eq!(
         store
             .search("migracion docker", &TaskFilter::default())
-            .unwrap()
-            .is_empty()
+            .unwrap(),
+        []
     );
     for odd in ["C++", "-x", "\"", "a OR", "NEAR(", "*", "   "] {
         assert!(
@@ -1529,7 +1522,7 @@ fn search_by_id_follows_filters_and_skips_deleted() {
             .map(String::from)
             .collect::<Vec<_>>()
     };
-    assert!(search(done, TaskFilter::default()).is_empty());
+    assert_eq!(search(done, TaskFilter::default()), Vec::<String>::new());
     assert_eq!(
         search(
             done,
@@ -1541,25 +1534,25 @@ fn search_by_id_follows_filters_and_skips_deleted() {
         ["Done"]
     );
     assert_eq!(search(elsewhere, TaskFilter::default()), ["Elsewhere"]);
-    assert!(
+    assert_eq!(
         search(
             elsewhere,
             TaskFilter {
                 project_id: Some(project.id),
                 ..Default::default()
             }
-        )
-        .is_empty()
+        ),
+        Vec::<String>::new()
     );
-    assert!(
+    assert_eq!(
         search(
             deleted,
             TaskFilter {
                 status: StatusFilter::All,
                 ..Default::default()
             }
-        )
-        .is_empty()
+        ),
+        Vec::<String>::new()
     );
 }
 
@@ -1587,11 +1580,11 @@ fn search_does_not_match_ids_with_short_or_non_hex_queries() {
     add(&mut store, &project, "zzzz notes", None);
     let short = short_id(&id);
 
-    assert!(
+    assert_eq!(
         store
             .search(&short[..MIN_ID_FRAGMENT_LEN - 1], &TaskFilter::default())
-            .unwrap()
-            .is_empty()
+            .unwrap(),
+        []
     );
     assert_eq!(
         hit_titles(&store.search("zzzz", &TaskFilter::default()).unwrap()),
@@ -1918,7 +1911,7 @@ fn overdue_counts_per_project() {
     let gone = add(&mut store, &project, "gone", Some(before));
     store.delete_task(gone).unwrap();
     store
-        .add_task(NewTask {
+        .add_task(&NewTask {
             project_id: project.id,
             title: "late subtask".into(),
             due_date: Some(before),
@@ -2020,7 +2013,7 @@ fn a_task_moves_to_the_end_of_another_project_with_its_subtasks() {
     let existing = add(&mut store, &to, "already there", None);
     let parent = add(&mut store, &from, "parent", None);
     let child = store
-        .add_task(NewTask {
+        .add_task(&NewTask {
             project_id: from.id,
             parent_id: Some(parent),
             title: "child".into(),
@@ -2028,7 +2021,7 @@ fn a_task_moves_to_the_end_of_another_project_with_its_subtasks() {
         })
         .unwrap();
     let gone = store
-        .add_task(NewTask {
+        .add_task(&NewTask {
             project_id: from.id,
             parent_id: Some(parent),
             title: "deleted child".into(),
@@ -2065,7 +2058,7 @@ fn a_subtask_cannot_leave_its_parent() {
     let to = store.inbox().unwrap();
     let parent = add(&mut store, &from, "parent", None);
     let child = store
-        .add_task(NewTask {
+        .add_task(&NewTask {
             project_id: from.id,
             parent_id: Some(parent),
             title: "child".into(),
@@ -2104,7 +2097,7 @@ fn deleting_a_project_removes_its_tasks_and_paths_and_nothing_else() {
         .unwrap();
     let parent = add(&mut store, &project, "findme parent", None);
     let child = store
-        .add_task(NewTask {
+        .add_task(&NewTask {
             project_id: project.id,
             parent_id: Some(parent),
             title: "findme child".into(),
@@ -2150,7 +2143,7 @@ fn a_deleted_project_leaves_its_key_free() {
         .resolve_project(&git_identity("forgejo/xleon/foo", "/src/foo"), MACHINE)
         .unwrap();
     assert_ne!(again.id, project.id);
-    assert!(store.list_tasks(&TaskFilter::default()).unwrap().is_empty());
+    assert_eq!(store.list_tasks(&TaskFilter::default()).unwrap(), []);
 }
 
 #[test]
@@ -2227,7 +2220,7 @@ fn reorder_leaves_subtasks_alone() {
     let b = add(&mut store, &project, "b", None);
     let sub = |store: &mut Store, parent, title: &str| {
         store
-            .add_task(NewTask {
+            .add_task(&NewTask {
                 project_id: project.id,
                 parent_id: Some(parent),
                 title: title.into(),
@@ -2354,7 +2347,9 @@ fn reorder_renumbers_only_once_the_gap_is_below_the_minimum() {
         } else {
             assert_eq!(moved.position, 2.0);
             let tasks = store.list_tasks(&TaskFilter::default()).unwrap();
-            let expected: Vec<f64> = (1..=tasks.len()).map(|n| n as f64).collect();
+            let expected: Vec<f64> = (1..=u32::try_from(tasks.len()).unwrap())
+                .map(f64::from)
+                .collect();
             let positions: Vec<f64> = tasks.iter().map(|t| t.position).collect();
             assert_eq!(positions, expected);
         }
@@ -2382,7 +2377,7 @@ fn reorder_rejects_what_is_not_a_sibling() {
     let b = add(&mut store, &project, "b", None);
     let elsewhere = add(&mut store, &other, "elsewhere", None);
     let child = store
-        .add_task(NewTask {
+        .add_task(&NewTask {
             project_id: project.id,
             parent_id: Some(a),
             title: "child".into(),
@@ -2537,10 +2532,10 @@ fn renaming_refuses_the_inbox_and_bad_names() {
 
 // ---- Control characters ----
 
-/// The character a `ControlCharacter` error is about, if it is one for `field`.
-fn refused(result: Result<impl std::fmt::Debug, Error>, field: TextField) -> Option<char> {
+/// The character a `ControlCharacter` error is about; panics if it is not one for `field`.
+fn refused(result: Result<impl std::fmt::Debug, Error>, field: TextField) -> char {
     match result {
-        Err(Error::ControlCharacter { field: f, found }) if f == field => Some(found),
+        Err(Error::ControlCharacter { field: f, found }) if f == field => found,
         other => panic!("expected a control character in the {field:?}, got {other:?}"),
     }
 }
@@ -2565,12 +2560,12 @@ fn titles_refuse_control_characters_and_bidi_controls() {
         ("isolated \u{2066}text", '\u{2066}'),
     ] {
         assert_eq!(
-            refused(store.add_task(new(title)), TextField::Title),
-            Some(found),
+            refused(store.add_task(&new(title)), TextField::Title),
+            found,
             "{title:?}"
         );
     }
-    assert!(store.list_tasks(&TaskFilter::default()).unwrap().is_empty());
+    assert_eq!(store.list_tasks(&TaskFilter::default()).unwrap(), []);
 
     // Wide, emoji and right-to-left text, the bidi marks, and line breaks around the
     // title, which are trimmed, all go in.
@@ -2580,7 +2575,7 @@ fn titles_refuse_control_characters_and_bidi_controls() {
         "עברית \u{200f}mark\u{200e}",
         "\ttrimmed\n",
     ] {
-        store.add_task(new(title)).unwrap();
+        store.add_task(&new(title)).unwrap();
     }
     let tasks = store.list_tasks(&TaskFilter::default()).unwrap();
     assert_eq!(
@@ -2600,7 +2595,7 @@ fn titles_refuse_control_characters_and_bidi_controls() {
     };
     assert_eq!(
         refused(store.update_task(id, patch), TextField::Title),
-        Some('\u{1b}')
+        '\u{1b}'
     );
     assert_eq!(store.task(id).unwrap().title, "项目 計画");
 }
@@ -2614,10 +2609,10 @@ fn notes_keep_line_breaks_and_tabs_and_refuse_other_control_characters() {
         notes_md: notes.into(),
         ..Default::default()
     };
-    let task = store.add_task(new("- one\n\t- two\n")).unwrap();
+    let task = store.add_task(&new("- one\n\t- two\n")).unwrap();
     assert_eq!(task.notes_md, "- one\n\t- two\n");
     // Bidi controls stay allowed in notes, for right-to-left writing.
-    let rtl = store.add_task(new("\u{2067}עברית\u{2069}")).unwrap();
+    let rtl = store.add_task(&new("\u{2067}עברית\u{2069}")).unwrap();
     assert_eq!(rtl.notes_md, "\u{2067}עברית\u{2069}");
 
     for (notes, found) in [
@@ -2627,8 +2622,8 @@ fn notes_keep_line_breaks_and_tabs_and_refuse_other_control_characters() {
         ("c1 \u{9b}", '\u{9b}'),
     ] {
         assert_eq!(
-            refused(store.add_task(new(notes)), TextField::Notes),
-            Some(found),
+            refused(store.add_task(&new(notes)), TextField::Notes),
+            found,
             "{notes:?}"
         );
         let patch = TaskPatch {
@@ -2637,7 +2632,7 @@ fn notes_keep_line_breaks_and_tabs_and_refuse_other_control_characters() {
         };
         assert_eq!(
             refused(store.update_task(task.id, patch), TextField::Notes),
-            Some(found),
+            found,
             "{notes:?}"
         );
     }
@@ -2648,7 +2643,7 @@ fn notes_keep_line_breaks_and_tabs_and_refuse_other_control_characters() {
 fn notes_store_crlf_and_a_lone_cr_as_line_breaks() {
     let (mut store, project) = store_with_project();
     let task = store
-        .add_task(NewTask {
+        .add_task(&NewTask {
             project_id: project.id,
             title: "copied".into(),
             notes_md: "from an issue\r\nwith CRLF\rand a lone CR\r\n".into(),
@@ -2676,15 +2671,15 @@ fn a_project_whose_name_has_control_characters_is_not_created() {
             store.resolve_project(&repo, MACHINE),
             TextField::ProjectName
         ),
-        Some('\u{1b}')
+        '\u{1b}'
     );
     let dir = dir_identity("/docs/no\u{202e}tes");
     assert_eq!(
         refused(store.init_project(&dir, MACHINE), TextField::ProjectName),
-        Some('\u{202e}')
+        '\u{202e}'
     );
-    assert!(store.list_projects(None).unwrap().is_empty());
-    assert!(store.project_paths(MACHINE).unwrap().is_empty());
+    assert_eq!(store.list_projects(None).unwrap(), []);
+    assert_eq!(store.project_paths(MACHINE).unwrap(), []);
 }
 
 #[test]
@@ -2696,7 +2691,7 @@ fn a_project_does_not_take_a_name_with_control_characters_from_its_new_directory
         .project;
 
     let result = store.move_project(project.id, MACHINE, "/docs/notes", "/docs/no\u{1b}tes");
-    assert_eq!(refused(result, TextField::ProjectName), Some('\u{1b}'));
+    assert_eq!(refused(result, TextField::ProjectName), '\u{1b}');
     let unchanged = store.project(project.id).unwrap();
     assert_eq!(
         (unchanged.key.as_str(), unchanged.name.as_str()),
@@ -2796,7 +2791,7 @@ fn purged_tasks_leave_the_search_index() {
         status: StatusFilter::All,
         ..Default::default()
     };
-    assert!(store.search("purgeable", &all).unwrap().is_empty());
+    assert_eq!(store.search("purgeable", &all).unwrap(), []);
     let again = add(&mut store, &project, "purgeable chore", None);
     let hits = store.search("purgeable", &all).unwrap();
     assert_eq!(hits.len(), 1);
@@ -2813,7 +2808,7 @@ fn vacuum_after_a_purge_shrinks_the_file() {
     let path = tmp.path().join("nudo.db");
     for i in 0..200 {
         let id = store
-            .add_task(NewTask {
+            .add_task(&NewTask {
                 project_id: project.id,
                 title: format!("task {i}"),
                 notes_md: "x".repeat(4000),

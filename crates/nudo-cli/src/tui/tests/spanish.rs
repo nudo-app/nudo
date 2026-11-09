@@ -7,7 +7,7 @@ use super::*;
 language_layout_tests!("es");
 
 #[test]
-#[ignore]
+#[ignore = "run by run_in_child, in a process that speaks the language"]
 fn the_sidebar_shows_the_translated_inbox_and_views() {
     speak("es");
     let mut f = fixture();
@@ -24,7 +24,7 @@ fn the_sidebar_shows_the_translated_inbox_and_views() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "run by run_in_child, in a process that speaks the language"]
 fn the_main_screen_has_spanish_text() {
     speak("es");
     let mut f = fixture();
@@ -36,7 +36,7 @@ fn the_main_screen_has_spanish_text() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "run by run_in_child, in a process that speaks the language"]
 fn the_detail_is_in_spanish() {
     speak("es");
     let mut f = fixture();
@@ -53,7 +53,7 @@ fn the_detail_is_in_spanish() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "run by run_in_child, in a process that speaks the language"]
 fn dates_use_spanish_names() {
     speak("es");
     let mut f = fixture();
@@ -63,7 +63,7 @@ fn dates_use_spanish_names() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "run by run_in_child, in a process that speaks the language"]
 fn the_help_and_pickers_are_in_spanish() {
     speak("es");
     let mut f = fixture();
@@ -86,7 +86,7 @@ fn the_help_and_pickers_are_in_spanish() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "run by run_in_child, in a process that speaks the language"]
 fn the_delete_question_is_in_spanish() {
     speak("es");
     let f = fixture();
@@ -106,7 +106,7 @@ fn the_delete_question_is_in_spanish() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "run by run_in_child, in a process that speaks the language"]
 fn the_task_delete_question_is_in_spanish() {
     speak("es");
     let f = fixture();
@@ -131,7 +131,7 @@ fn the_task_delete_question_is_in_spanish() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "run by run_in_child, in a process that speaks the language"]
 fn the_add_input_names_the_inbox_in_spanish() {
     speak("es");
     let mut f = Fixture::standard().without_home().build();
@@ -144,7 +144,7 @@ fn the_add_input_names_the_inbox_in_spanish() {
 /// The worker brings back what an effect did, and the footer puts it into words in the
 /// language of the session.
 #[test]
-#[ignore]
+#[ignore = "run by run_in_child, in a process that speaks the language"]
 fn the_footer_tells_what_an_effect_did_in_spanish() {
     use crate::tui::effect::Feedback;
     use crate::tui::undo::Undo;

@@ -40,11 +40,11 @@ pub enum Error {
     Refused { code: &'static str, message: String },
     /// `error`, with advice on how to get past it.
     #[error("{error}")]
-    Hinted { error: Box<Error>, hint: String },
+    Hinted { error: Box<Self>, hint: String },
     /// `error`, met by a command on several tasks after it had changed `applied`.
     #[error("{error}")]
     Partial {
-        error: Box<Error>,
+        error: Box<Self>,
         applied: Vec<Task>,
     },
 }
@@ -52,17 +52,17 @@ pub enum Error {
 impl Error {
     pub fn code(&self) -> &str {
         match self {
-            Error::Api { code, .. } => code,
-            Error::Unreachable(_) | Error::Transport(_) => "transport",
-            Error::Config(_) => "config",
-            Error::Stop(_) => "stop",
-            Error::Terminal(_) => "tui",
-            Error::Io(_) => "io",
-            Error::Usage(_) => "usage",
-            Error::Invalid(_) => "invalid",
-            Error::Core(err) => err.code(),
-            Error::Refused { code, .. } => code,
-            Error::Hinted { error, .. } | Error::Partial { error, .. } => error.code(),
+            Self::Api { code, .. } => code,
+            Self::Unreachable(_) | Self::Transport(_) => "transport",
+            Self::Config(_) => "config",
+            Self::Stop(_) => "stop",
+            Self::Terminal(_) => "tui",
+            Self::Io(_) => "io",
+            Self::Usage(_) => "usage",
+            Self::Invalid(_) => "invalid",
+            Self::Core(err) => err.code(),
+            Self::Refused { code, .. } => code,
+            Self::Hinted { error, .. } | Self::Partial { error, .. } => error.code(),
         }
     }
 
@@ -72,9 +72,9 @@ impl Error {
     /// `Display` stays the server's English text, which `--json` reports.
     pub fn localized(&self) -> String {
         let (code, text) = match self {
-            Error::Api { code, message } => (code.as_str(), message.clone()),
-            Error::Core(err) => (err.code(), err.to_string()),
-            Error::Hinted { error, .. } | Error::Partial { error, .. } => {
+            Self::Api { code, message } => (code.as_str(), message.clone()),
+            Self::Core(err) => (err.code(), err.to_string()),
+            Self::Hinted { error, .. } | Self::Partial { error, .. } => {
                 return error.localized();
             }
             _ => return self.to_string(),
@@ -85,8 +85,8 @@ impl Error {
     /// The advice on how to get past the error, if it has any.
     pub fn hint(&self) -> Option<&str> {
         match self {
-            Error::Hinted { hint, .. } => Some(hint),
-            Error::Partial { error, .. } => error.hint(),
+            Self::Hinted { hint, .. } => Some(hint),
+            Self::Partial { error, .. } => error.hint(),
             _ => None,
         }
     }
@@ -94,10 +94,10 @@ impl Error {
     /// The error with `hint`, which replaces the one it had.
     pub fn with_hint(self, hint: impl Into<String>) -> Self {
         let error = match self {
-            Error::Hinted { error, .. } => error,
+            Self::Hinted { error, .. } => error,
             other => Box::new(other),
         };
-        Error::Hinted {
+        Self::Hinted {
             error,
             hint: hint.into(),
         }
@@ -117,7 +117,7 @@ impl Error {
         if tasks.is_empty() {
             return self;
         }
-        Error::Partial {
+        Self::Partial {
             error: Box::new(self),
             applied: tasks.to_vec(),
         }

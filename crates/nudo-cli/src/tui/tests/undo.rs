@@ -33,7 +33,7 @@ fn asks_to_undo(f: &mut Fixture) {
             last: true
         })
     );
-    assert!(f.app.session().undo().is_empty());
+    assert_eq!(f.app.session().undo(), []);
 }
 
 #[test]
@@ -336,7 +336,7 @@ fn a_failed_change_records_nothing() {
     s.client.delete_task(task.id).unwrap();
 
     run(&s, &mut app, |app| Effect::set_done(app, task.id, true));
-    assert!(app.session().undo().is_empty());
+    assert_eq!(app.session().undo(), []);
     assert!(status(&app).1);
 }
 
@@ -365,7 +365,7 @@ fn several_undos_walk_back_through_the_changes() {
 
     press_u(&s, &mut app);
     assert_eq!(status(&app), ("Undone: done", false));
-    assert!(app.session().undo().is_empty());
+    assert_eq!(app.session().undo(), []);
     assert!(!s.task(task.id).is_completed());
 
     press_u(&s, &mut app);
@@ -435,7 +435,7 @@ fn a_failed_undo_goes_back_under_the_entries_pushed_meanwhile() {
     f.app.push_undo(c.clone());
 
     let failed = Err(crate::error::Error::Invalid("gone".into()));
-    assert!(write::finish(&mut f.app, pending, failed, true).is_none());
+    assert!(write::finish(&mut f.app, &pending, failed, true).is_none());
     assert_eq!(f.app.session().undo(), [a, b, c]);
 }
 

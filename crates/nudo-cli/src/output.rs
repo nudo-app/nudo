@@ -77,7 +77,7 @@ pub struct Style {
 
 impl Style {
     pub fn detect() -> Self {
-        Style {
+        Self {
             color: std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none(),
         }
     }
@@ -85,7 +85,7 @@ impl Style {
     /// No colors, for tests that compare text.
     #[cfg(test)]
     pub fn plain() -> Self {
-        Style { color: false }
+        Self { color: false }
     }
 
     fn paint(&self, ansi: &str, text: &str) -> String {
@@ -478,10 +478,26 @@ fn human_size(bytes: u64) -> String {
     match bytes {
         b if b < 1024 => fl!("cli-size-bytes", size = b.to_string()),
         b if b < 1024 * 1024 => fl!("cli-size-kb", size = (b / 1024).to_string()),
-        b => fl!(
-            "cli-size-mb",
-            size = format!("{:.1}", b as f64 / (1024.0 * 1024.0))
-        ),
+        b => {
+            let tenths = mb_tenths(b);
+            fl!(
+                "cli-size-mb",
+                size = format!("{}.{}", tenths / 10, tenths % 10)
+            )
+        }
+    }
+}
+
+/// `bytes` in tenths of a MB, rounded half to even as `{:.1}` rounds a float: in integers,
+/// so exact at any size.
+fn mb_tenths(bytes: u64) -> u128 {
+    const MB: u128 = 1 << 20;
+    let scaled = u128::from(bytes) * 10;
+    let (tenths, rest) = (scaled / MB, scaled % MB);
+    if rest > MB / 2 || (rest == MB / 2 && tenths % 2 == 1) {
+        tenths + 1
+    } else {
+        tenths
     }
 }
 
@@ -685,6 +701,10 @@ mod tests {
         assert_eq!(human_size(1023), "1023 B");
         assert_eq!(human_size(1024), "1 KB");
         assert_eq!(human_size(1024 * 1024 * 3 / 2), "1.5 MB");
+        // Halfway between two tenths, it rounds to the even one, as `{:.1}` does.
+        assert_eq!(human_size(1024 * 1024 * 5 / 4), "1.2 MB");
+        assert_eq!(human_size(1024 * 1024 * 7 / 4), "1.8 MB");
+        assert_eq!(human_size(1024 * 1024 * 1024 + 1), "1024.0 MB");
     }
 
     fn plain() -> Style {

@@ -20,7 +20,7 @@ pub enum LoadState {
 impl LoadState {
     /// Whether the first load is over without data.
     pub fn is_failed(&self) -> bool {
-        matches!(self, LoadState::Failed(_) | LoadState::Stopped(_))
+        matches!(self, Self::Failed(_) | Self::Stopped(_))
     }
 }
 
@@ -39,7 +39,7 @@ pub struct Session {
 
 impl Session {
     pub(super) fn new(home_project: Option<ProjectId>) -> Self {
-        Session {
+        Self {
             load_state: LoadState::Ready,
             quit: false,
             undo: Vec::new(),

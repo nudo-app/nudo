@@ -7,7 +7,7 @@ use ratatui::text::{Line, Span};
 
 use super::Outcome;
 use crate::tui::at_date;
-use crate::tui::text::input_rows;
+use crate::tui::text::{input_rows, to_u16};
 use crate::tui::theme::DIM;
 
 /// What counts towards a [`TextInput`]'s character limit.
@@ -49,7 +49,7 @@ pub struct InputLines {
 impl TextInput {
     /// A single-line field holding `text`, with the cursor at its end and no limit.
     pub fn new(text: &str) -> Self {
-        TextInput {
+        Self {
             text: text.to_string(),
             initial: text.to_string(),
             cursor: text.chars().count(),
@@ -213,8 +213,8 @@ impl TextInput {
         InputLines {
             lines,
             cursor: (
-                (1 + layout.cursor_column) as u16,
-                (layout.cursor_row - first) as u16,
+                to_u16(1 + layout.cursor_column),
+                to_u16(layout.cursor_row - first),
             ),
             first,
         }
@@ -371,7 +371,7 @@ impl TextInput {
             KeyCode::Home => self.cursor = self.line_bounds().0,
             KeyCode::End => self.cursor = self.line_bounds().1,
             KeyCode::Up | KeyCode::Down if self.multiline => {
-                self.move_line(key.code == KeyCode::Down)
+                self.move_line(key.code == KeyCode::Down);
             }
             KeyCode::Backspace | KeyCode::Delete => {}
             _ => return false,

@@ -153,9 +153,9 @@ pub enum Source {
 impl Source {
     pub fn as_str(self) -> &'static str {
         match self {
-            Source::Env => "env",
-            Source::File => "file",
-            Source::Default => "default",
+            Self::Env => "env",
+            Self::File => "file",
+            Self::Default => "default",
         }
     }
 }
@@ -291,9 +291,10 @@ pub fn tilde(path: &Path) -> String {
     let homes = [Some(home.clone()), home.canonicalize().ok()];
     for home in homes.iter().flatten() {
         if let Ok(rest) = path.strip_prefix(home) {
-            return match rest.as_os_str().is_empty() {
-                true => "~".into(),
-                false => format!("~/{}", rest.display()),
+            return if rest.as_os_str().is_empty() {
+                "~".into()
+            } else {
+                format!("~/{}", rest.display())
             };
         }
     }

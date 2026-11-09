@@ -94,19 +94,19 @@ pub enum CompletedFilter {
 impl CompletedFilter {
     pub(super) fn next(self) -> Self {
         match self {
-            CompletedFilter::Recent => CompletedFilter::All,
-            CompletedFilter::All => CompletedFilter::Hidden,
-            CompletedFilter::Hidden => CompletedFilter::Today,
-            CompletedFilter::Today => CompletedFilter::Recent,
+            Self::Recent => Self::All,
+            Self::All => Self::Hidden,
+            Self::Hidden => Self::Today,
+            Self::Today => Self::Recent,
         }
     }
 
     pub fn label(self) -> String {
         match self {
-            CompletedFilter::Recent => fl!("tui-done-recent"),
-            CompletedFilter::All => fl!("tui-done-all"),
-            CompletedFilter::Hidden => fl!("tui-done-none"),
-            CompletedFilter::Today => fl!("tui-done-today"),
+            Self::Recent => fl!("tui-done-recent"),
+            Self::All => fl!("tui-done-all"),
+            Self::Hidden => fl!("tui-done-none"),
+            Self::Today => fl!("tui-done-today"),
         }
     }
 }
@@ -147,7 +147,7 @@ impl Input {
             InputKind::Notes(_) => field.multiline(),
             InputKind::Due(_) | InputKind::Search => field,
         };
-        Input { kind, field }
+        Self { kind, field }
     }
 
     /// The prompt and, for some inputs, an explanation that goes in parentheses after it.
@@ -282,7 +282,7 @@ pub struct App {
 
 impl App {
     pub fn new(home_project: Option<ProjectId>, today: NaiveDate, server_label: String) -> Self {
-        App {
+        Self {
             data: Data::default(),
             list: ListView::new(home_project.map_or(View::Today, View::Project), today),
             search: SearchState::default(),
@@ -1106,25 +1106,30 @@ impl App {
         }
     }
 
-    pub(super) fn switch_view(&mut self, step: isize) -> bool {
-        let views = self.views();
-        let current = views
+    /// Where the view shown is in `views`: the first one if it is not there.
+    fn view_index(&self, views: &[View]) -> usize {
+        views
             .iter()
             .position(|v| *v == self.list.view())
-            .unwrap_or(0) as isize;
-        let next = (current + step).rem_euclid(views.len() as isize) as usize;
+            .unwrap_or(0)
+    }
+
+    pub(super) fn switch_view(&mut self, step: isize) -> bool {
+        let views = self.views();
+        let current = self.view_index(&views);
+        // `step` modulo the number of views, as a shift forward.
+        let len = views.len();
+        let shift = step.unsigned_abs() % len;
+        let next = (current + if step < 0 { len - shift } else { shift }) % len;
         self.set_view(views[next])
     }
 
     /// Moves through the views like a list, stopping at both ends.
     pub(super) fn step_view(&mut self, step: isize) -> bool {
         let views = self.views();
-        let current = views
-            .iter()
-            .position(|v| *v == self.list.view())
-            .unwrap_or(0) as isize;
-        let last = views.len() as isize - 1;
-        let next = (current + step).clamp(0, last.max(0)) as usize;
+        let current = self.view_index(&views);
+        let last = views.len().saturating_sub(1);
+        let next = current.saturating_add_signed(step).min(last);
         views.get(next).is_some_and(|view| self.set_view(*view))
     }
 
@@ -1146,10 +1151,7 @@ impl App {
             return;
         }
         let views = self.views();
-        let at = views
-            .iter()
-            .position(|v| *v == self.list.view())
-            .unwrap_or(0);
+        let at = self.view_index(&views);
         let neighbour = views.get(at + 1).or(views.get(at.saturating_sub(1)));
         self.set_view(neighbour.copied().unwrap_or(View::Today));
     }

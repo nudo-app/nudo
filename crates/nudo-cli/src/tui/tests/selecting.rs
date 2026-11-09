@@ -34,7 +34,7 @@ fn drag(app: &mut App, from: (u16, u16), through: &[(u16, u16)]) {
 /// Where `text` ends, as the column of its last character.
 fn end_of(screen: &str, text: &str) -> (u16, u16) {
     let (col, row) = spot(screen, text);
-    (col + text.chars().count() as u16 - 1, row)
+    (col + u16::try_from(text.chars().count()).unwrap() - 1, row)
 }
 
 const PARAGRAPH: &str = "alpha bravo charlie delta echo foxtrot golf hotel india juliett \

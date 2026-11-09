@@ -9,11 +9,12 @@ use nudo_core::Error;
 use crate::AppState;
 
 /// Time between two purges.
-const PURGE_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
+const PURGE_EVERY: Duration = Duration::from_hours(24);
 
 impl AppState {
     /// Enables the purge of tasks deleted more than `retention` ago
     /// (see [`AppState::run_purge`]).
+    #[must_use]
     pub fn with_purge(mut self, retention: TimeDelta) -> Self {
         self.purge = Some(retention);
         self
@@ -57,7 +58,7 @@ impl AppState {
         loop {
             tokio::select! {
                 _ = interval.tick() => {}
-                _ = self.shutdown_requested() => break,
+                () = self.shutdown_requested() => break,
             }
             let state = self.clone();
             match tokio::task::spawn_blocking(move || state.purge_once()).await {
@@ -80,7 +81,7 @@ mod tests {
         let mut store = Store::open_in_memory().unwrap();
         let project = store.inbox().unwrap();
         let task = store
-            .add_task(NewTask {
+            .add_task(&NewTask {
                 project_id: project.id,
                 title: "gone".into(),
                 ..Default::default()

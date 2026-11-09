@@ -50,7 +50,7 @@ impl Starter {
         if !config.autostart() {
             return None;
         }
-        Some(Starter {
+        Some(Self {
             listen: local_listen_addr(config.server())?,
             server: config.server().to_string(),
             token: config.token().map(str::to_string),

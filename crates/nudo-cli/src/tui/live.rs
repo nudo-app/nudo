@@ -89,17 +89,17 @@ pub enum Offline {
 impl Offline {
     pub fn label(self) -> String {
         match self {
-            Offline::Unauthorized => fl!("tui-live-unauthorized"),
-            Offline::Forbidden => fl!("tui-live-forbidden"),
-            Offline::Unreachable => fl!("tui-live-unreachable"),
-            Offline::Status(code) => fl!("tui-live-offline-http", code = code),
-            Offline::Dropped => fl!("tui-live-offline"),
+            Self::Unauthorized => fl!("tui-live-unauthorized"),
+            Self::Forbidden => fl!("tui-live-forbidden"),
+            Self::Unreachable => fl!("tui-live-unreachable"),
+            Self::Status(code) => fl!("tui-live-offline-http", code = code),
+            Self::Dropped => fl!("tui-live-offline"),
         }
     }
 
     /// Whether retrying soon is pointless: the token only changes with the config.
     fn is_auth(self) -> bool {
-        matches!(self, Offline::Unauthorized | Offline::Forbidden)
+        matches!(self, Self::Unauthorized | Self::Forbidden)
     }
 }
 
@@ -248,7 +248,7 @@ struct Parser {
 
 impl Parser {
     fn new(own: Uuid) -> Self {
-        Parser { own, name: None }
+        Self { own, name: None }
     }
 
     fn line(&mut self, line: &str) -> Option<LiveEvent> {

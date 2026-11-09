@@ -83,7 +83,7 @@ impl<'a> ListRows<'a> {
     fn due(&mut self, due: NaiveDate) -> Pill {
         let RowContext { today, theme, .. } = self.context;
         let entry = self.due.entry(due);
-        let pill = entry.or_insert_with(|| due_label(due, today, &theme));
+        let pill = entry.or_insert_with(|| due_label(due, today, theme));
         pill.clone()
     }
 
@@ -145,7 +145,7 @@ impl<'a> ListRows<'a> {
         let notes = notes_marker(task, self.context.icons).width();
         title_rows(
             &task.title,
-            &self.context.theme,
+            self.context.theme,
             title_space(self.width, left, notes),
         ) + pill_lines(&widths, pill_room(self.width, left)).len()
     }
@@ -249,7 +249,7 @@ pub(super) fn pill_lines(widths: &[usize], room: usize) -> Vec<Vec<usize>> {
 /// Lines a task title takes in `space` columns, as [`markdown::inline`] and
 /// [`wrap_spans`] lay it out. A title without Markdown is its words a space apart in one
 /// style, whose lines are counted without a parse or building them.
-pub(super) fn title_rows(title: &str, theme: &Theme, space: usize) -> usize {
+pub(super) fn title_rows(title: &str, theme: Theme, space: usize) -> usize {
     if markdown::is_plain(title) {
         wrap_count(title, space)
     } else {
@@ -259,7 +259,7 @@ pub(super) fn title_rows(title: &str, theme: &Theme, space: usize) -> usize {
 
 /// The label of a due date and its pill's background and text colors: red when overdue,
 /// yellow today, a quiet one this week and a fainter one later on.
-fn due_label(due: NaiveDate, today: NaiveDate, theme: &Theme) -> Pill {
+fn due_label(due: NaiveDate, today: NaiveDate, theme: Theme) -> Pill {
     let (label, (bg, fg)) = if due < today {
         (dates::short(due), (Color::Red, Color::Black))
     } else if due == today {
@@ -349,20 +349,20 @@ mod tests {
     fn due_labels_keep_their_format() {
         let today = day("2026-10-19");
         assert_eq!(
-            due_label(day("2026-10-09"), today, &Theme::default()).0,
+            due_label(day("2026-10-09"), today, Theme::default()).0,
             "9 Oct"
         );
-        assert_eq!(due_label(today, today, &Theme::default()).0, "today");
+        assert_eq!(due_label(today, today, Theme::default()).0, "today");
         assert_eq!(
-            due_label(day("2026-10-20"), today, &Theme::default()).0,
+            due_label(day("2026-10-20"), today, Theme::default()).0,
             "tomorrow"
         );
         assert_eq!(
-            due_label(day("2026-10-23"), today, &Theme::default()).0,
+            due_label(day("2026-10-23"), today, Theme::default()).0,
             "Fri"
         );
         assert_eq!(
-            due_label(day("2026-11-03"), today, &Theme::default()).0,
+            due_label(day("2026-11-03"), today, Theme::default()).0,
             "3 Nov"
         );
     }
@@ -404,9 +404,9 @@ mod tests {
         let theme = Theme::default();
         for title in TITLES {
             for space in 1..=40 {
-                let laid_out = wrap_spans(markdown::inline(title, &theme), space).len();
+                let laid_out = wrap_spans(markdown::inline(title, theme), space).len();
                 assert_eq!(
-                    title_rows(title, &theme, space),
+                    title_rows(title, theme, space),
                     laid_out,
                     "{title:?} in {space} columns"
                 );
@@ -417,9 +417,9 @@ mod tests {
     #[test]
     fn a_plain_title_that_fits_takes_one_line_and_one_that_does_not_wraps() {
         let theme = Theme::default();
-        assert_eq!(title_rows("buy milk", &theme, 8), 1);
-        assert_eq!(title_rows("buy milk", &theme, 7), 2);
-        assert_eq!(title_rows("", &theme, 1), 1);
+        assert_eq!(title_rows("buy milk", theme, 8), 1);
+        assert_eq!(title_rows("buy milk", theme, 7), 2);
+        assert_eq!(title_rows("", theme, 1), 1);
         let spans = vec![Span::raw("buy milk")];
         assert_eq!(wrap_spans(spans, 7).len(), 2);
     }

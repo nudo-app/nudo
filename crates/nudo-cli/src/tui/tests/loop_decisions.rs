@@ -21,6 +21,11 @@ fn ms(n: u64) -> Duration {
     Duration::from_millis(n)
 }
 
+/// A millisecond before `at`.
+fn just_before(at: Instant) -> Instant {
+    at.checked_sub(ms(1)).unwrap()
+}
+
 fn idle() -> Timers {
     Timers {
         animating: false,
@@ -195,14 +200,14 @@ fn notices_reload_once_they_stop() {
         reloads.changed(now);
         assert!(!reloads.due(now));
     }
-    assert!(!reloads.due(last + RELOAD_DEBOUNCE - ms(1)));
+    assert!(!reloads.due(just_before(last + RELOAD_DEBOUNCE)));
     assert!(reloads.due(last + RELOAD_DEBOUNCE));
     assert!(!reloads.due(last + RELOAD_DEBOUNCE * 4), "once");
 
     // The next ones wait for a quiet time of their own.
     let next = last + RELOAD_DEBOUNCE * 5;
     reloads.changed(next);
-    assert!(!reloads.due(next + RELOAD_DEBOUNCE - ms(1)));
+    assert!(!reloads.due(just_before(next + RELOAD_DEBOUNCE)));
     assert!(reloads.due(next + RELOAD_DEBOUNCE));
 }
 
@@ -216,12 +221,12 @@ fn notices_that_never_stop_reload_within_the_cap() {
         assert!(!reloads.due(now));
         now += ms(200);
     }
-    assert!(!reloads.due(start + RELOAD_CAP - ms(1)));
+    assert!(!reloads.due(just_before(start + RELOAD_CAP)));
     assert!(reloads.due(start + RELOAD_CAP));
 
     // The cap counts again from the first notice after that reload.
     reloads.changed(start + RELOAD_CAP + ms(100));
-    assert!(!reloads.due(start + RELOAD_CAP + ms(100) + RELOAD_DEBOUNCE - ms(1)));
+    assert!(!reloads.due(just_before(start + RELOAD_CAP + ms(100) + RELOAD_DEBOUNCE)));
 }
 
 #[test]
@@ -233,11 +238,14 @@ fn the_wait_for_a_reload_is_the_time_left() {
     assert_eq!(reloads.wait(start), Some(RELOAD_DEBOUNCE));
     assert_eq!(
         reloads.wait(start + ms(100)),
-        Some(RELOAD_DEBOUNCE - ms(100))
+        Some(RELOAD_DEBOUNCE.checked_sub(ms(100)).unwrap())
     );
     // A later notice pushes it back, but never past the cap.
     reloads.changed(start + ms(800));
-    assert_eq!(reloads.wait(start + ms(800)), Some(RELOAD_CAP - ms(800)));
+    assert_eq!(
+        reloads.wait(start + ms(800)),
+        Some(RELOAD_CAP.checked_sub(ms(800)).unwrap())
+    );
     assert_eq!(reloads.wait(start + RELOAD_CAP * 2), Some(Duration::ZERO));
     assert!(reloads.due(start + RELOAD_CAP));
     assert_eq!(reloads.wait(start + RELOAD_CAP), None);
@@ -267,7 +275,7 @@ fn a_burst_of_ten_task_events_sends_one_reload() {
         worker.poll(&mut f.app);
         now += ms(10);
     }
-    let last = now - ms(10);
+    let last = now.checked_sub(ms(10)).unwrap();
     for at in [last + RELOAD_DEBOUNCE, last + RELOAD_DEBOUNCE * 2] {
         if reloads.due(at) {
             worker.reload();

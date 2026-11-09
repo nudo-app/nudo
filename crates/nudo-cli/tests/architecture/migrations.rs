@@ -84,7 +84,10 @@ fn migration_check_catches_new_gone_and_changed_files() {
             .collect()
     };
     let listed = [("V1__a.sql", "1"), ("V2__b.sql", "2")];
-    assert!(migration_violations(&listed, &found(&listed)).is_empty());
+    assert_eq!(
+        migration_violations(&listed, &found(&listed)),
+        Vec::<String>::new()
+    );
 
     let violations =
         migration_violations(&listed, &found(&[("V2__b.sql", "9"), ("V3__c.sql", "3")]));

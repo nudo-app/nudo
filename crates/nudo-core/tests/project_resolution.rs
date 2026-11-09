@@ -78,7 +78,7 @@ fn origin_alone_identifies_a_repo_that_has_it() {
 
     let id = resolve(&repo);
     assert_eq!(id.key, "forgejo/xleon/foo");
-    assert!(id.aliases.is_empty());
+    assert_eq!(id.aliases, Vec::<String>::new());
 }
 
 #[test]
@@ -95,7 +95,7 @@ fn upstream_only_counts_as_the_last_resort() {
     git(&repo, &["remote", "add", "mine", "git@forgejo:me/foo.git"]);
     let id = resolve(&repo);
     assert_eq!(id.key, "forgejo/me/foo");
-    assert!(id.aliases.is_empty());
+    assert_eq!(id.aliases, Vec::<String>::new());
 }
 
 #[test]
@@ -111,7 +111,7 @@ fn local_remotes_and_repeated_urls_identify_nothing_more() {
 
     let id = resolve(&repo);
     assert_eq!(id.key, "forgejo/xleon/foo");
-    assert!(id.aliases.is_empty());
+    assert_eq!(id.aliases, Vec::<String>::new());
 }
 
 #[test]

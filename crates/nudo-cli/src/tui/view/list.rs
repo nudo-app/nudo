@@ -12,6 +12,7 @@ use super::row_layout::{ListItem, ListRows, RowContext};
 use super::task_row::row_text;
 use crate::tui::app::{LoadState, Row};
 use crate::tui::frame_map::{Nav, PanelMap};
+use crate::tui::text::to_u16;
 use crate::tui::theme::DIM;
 
 /// The rows of the view and how the list sits on screen.
@@ -128,15 +129,15 @@ impl<'a> TaskList<'a> {
             }
             let (text, style) = self.item_text(&mut rows, item);
             let skip = top.saturating_sub(start);
-            let shown_rows = (end.min(top + height) - start - skip) as u16;
+            let shown_rows = to_u16(end.min(top + height) - start - skip);
             let rect = Rect {
-                y: area.y + (start + skip - top) as u16,
+                y: area.y + to_u16(start + skip - top),
                 height: shown_rows,
                 ..area
             };
             Paragraph::new(text)
                 .style(style)
-                .scroll((skip as u16, 0))
+                .scroll((to_u16(skip), 0))
                 .render(rect, buf);
             lines.extend(std::iter::repeat_n(item.row, shown_rows as usize));
         }
@@ -191,9 +192,9 @@ fn list_scroll(previous: usize, heights: &[usize], selected: usize, height: usiz
         // itself, and the neighbour on the side it is moving to. With no room for a
         // row on each side of it, only the item.
         let neighbours = match () {
-            _ if end - start + 2 > height => vec![],
-            _ if start < previous => vec![after, before],
-            _ => vec![before, after],
+            () if end - start + 2 > height => vec![],
+            () if start < previous => vec![after, before],
+            () => vec![before, after],
         };
         for (from, to) in neighbours.into_iter().chain([(start, end)]) {
             if to > top + height {
@@ -306,7 +307,7 @@ mod tests {
         let draw = |load: LoadState| {
             let mut buf = Buffer::empty(area);
             let map = list(&tasks, &[], &load).render(area, &mut buf, &mut 0);
-            assert!(map.rows.lines.is_empty());
+            assert_eq!(map.rows.lines, []);
             screen(&buf)
         };
         assert_eq!(draw(LoadState::Loading)[0], " Loading…");

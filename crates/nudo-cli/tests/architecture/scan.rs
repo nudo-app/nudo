@@ -96,7 +96,7 @@ fn e() {}
 
 #[test]
 fn an_unclosed_test_module_runs_to_the_end() {
-    assert!(code_lines("#[cfg(test)]\nmod tests {\n    fn a() {}\n").is_empty());
+    assert_eq!(code_lines("#[cfg(test)]\nmod tests {\n    fn a() {}\n"), []);
 }
 
 #[test]

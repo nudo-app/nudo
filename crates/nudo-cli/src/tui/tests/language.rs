@@ -67,63 +67,63 @@ macro_rules! language_layout_tests {
         }
 
         #[test]
-        #[ignore]
+        #[ignore = "run by run_in_child, in a process that speaks the language"]
         fn the_sidebar_fits_with_the_translated_inbox() {
             super::language::speak($lang);
             super::language::sidebar_fits();
         }
 
         #[test]
-        #[ignore]
+        #[ignore = "run by run_in_child, in a process that speaks the language"]
         fn no_screen_is_wider_than_the_terminal() {
             super::language::speak($lang);
             super::language::nothing_overflows();
         }
 
         #[test]
-        #[ignore]
+        #[ignore = "run by run_in_child, in a process that speaks the language"]
         fn the_footer_keeps_help_and_the_first_hints() {
             super::language::speak($lang);
             super::language::footer_keeps_help();
         }
 
         #[test]
-        #[ignore]
+        #[ignore = "run by run_in_child, in a process that speaks the language"]
         fn detail_labels_leave_room_before_their_values() {
             super::language::speak($lang);
             super::language::detail_labels_fit();
         }
 
         #[test]
-        #[ignore]
+        #[ignore = "run by run_in_child, in a process that speaks the language"]
         fn help_rows_fit_the_popup() {
             super::language::speak($lang);
             super::language::help_rows_fit();
         }
 
         #[test]
-        #[ignore]
+        #[ignore = "run by run_in_child, in a process that speaks the language"]
         fn pickers_fit() {
             super::language::speak($lang);
             super::language::pickers_fit();
         }
 
         #[test]
-        #[ignore]
+        #[ignore = "run by run_in_child, in a process that speaks the language"]
         fn input_footers_keep_room_to_type() {
             super::language::speak($lang);
             super::language::input_footers_keep_room("xyz");
         }
 
         #[test]
-        #[ignore]
+        #[ignore = "run by run_in_child, in a process that speaks the language"]
         fn input_footers_keep_room_for_wide_text() {
             super::language::speak($lang);
             super::language::input_footers_keep_room("中文标题");
         }
 
         #[test]
-        #[ignore]
+        #[ignore = "run by run_in_child, in a process that speaks the language"]
         fn the_delete_question_keeps_its_answer_in_view() {
             super::language::speak($lang);
             super::language::delete_question_keeps_its_answer();
@@ -135,7 +135,7 @@ pub(super) fn last_rows(screen: &str, rows: usize) -> Vec<String> {
     let all: Vec<&str> = screen.lines().collect();
     all[all.len().saturating_sub(rows)..]
         .iter()
-        .map(|s| s.to_string())
+        .map(ToString::to_string)
         .collect()
 }
 
@@ -217,16 +217,16 @@ pub(super) fn sidebar_fits() {
 pub(super) fn nothing_overflows() {
     let mut f = fixture();
     each_size(&mut f.app, |width, _, screen| {
-        assert_fits(screen, width, "list")
+        assert_fits(screen, width, "list");
     });
     let mut f = in_detail();
     each_size(&mut f.app, |width, _, screen| {
-        assert_fits(screen, width, "detail")
+        assert_fits(screen, width, "detail");
     });
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Left));
     each_size(&mut f.app, |width, _, screen| {
-        assert_fits(screen, width, "sidebar")
+        assert_fits(screen, width, "sidebar");
     });
 }
 
@@ -250,7 +250,7 @@ pub(super) fn footer_keeps_help() {
         }
         // Some hint besides help fits, on the help's row or the one above it.
         let footer = last_rows(&render(&mut f.app, 60, 16), 2).join("\n");
-        let (key, what) = view::hints::footer_hints(&f.app.hint_context()).remove(0);
+        let (key, what) = view::hints::footer_hints(f.app.hint_context()).remove(0);
         assert!(
             footer.contains(&format!("{key} {what}")),
             "{focus}: {footer}"
@@ -301,7 +301,7 @@ pub(super) fn help_rows_fit() {
     let screen = render(&mut f.app, 30, 200);
     assert_help_is_whole(&screen);
     each_size(&mut f.app, |width, _, screen| {
-        assert_fits(screen, width, "help")
+        assert_fits(screen, width, "help");
     });
 }
 
@@ -330,14 +330,14 @@ pub(super) fn pickers_fit() {
     assert!(screen.contains(&fl!("tui-picker-goto-hint")), "{screen}");
     assert!(screen.contains(&fl!("inbox-name")), "{screen}");
     each_size(&mut f.app, |width, _, screen| {
-        assert_fits(screen, width, "goto")
+        assert_fits(screen, width, "goto");
     });
     f.app.handle_key(key(KeyCode::Esc));
     f.app.handle_key(key(KeyCode::Char('m')));
     let screen = render(&mut f.app, 60, 16);
     assert!(screen.contains(&fl!("tui-picker-move-hint")), "{screen}");
     each_size(&mut f.app, |width, _, screen| {
-        assert_fits(screen, width, "move")
+        assert_fits(screen, width, "move");
     });
 }
 

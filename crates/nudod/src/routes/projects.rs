@@ -3,6 +3,7 @@
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
+use nudo_core::Store;
 use nudo_core::api::{
     LinkPathRequest, MoveProjectRequest, ProjectPathsQuery, ProjectsQuery, RenameProjectRequest,
     ResolveRequest,
@@ -52,7 +53,7 @@ pub(crate) async fn init_project(
 /// The inbox, created the first time it is asked for. That creation is not announced on
 /// `/events`.
 pub(crate) async fn inbox(State(state): State<AppState>) -> ApiResult<Json<Project>> {
-    Ok(Json(state.write_unannounced(|store| store.inbox())?))
+    Ok(Json(state.write_unannounced(Store::inbox)?))
 }
 
 /// Adds a path to a project (409 `path_taken` if another project has it, `nested_project`

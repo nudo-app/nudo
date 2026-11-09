@@ -8,6 +8,12 @@ pub(super) fn char_width(c: char) -> usize {
     UnicodeWidthChar::width(c).unwrap_or(0)
 }
 
+/// A count of columns or rows as a screen coordinate, saturating at `u16::MAX`: ratatui
+/// clips whatever falls past the area it draws in.
+pub(super) fn to_u16(n: usize) -> u16 {
+    u16::try_from(n).unwrap_or(u16::MAX)
+}
+
 /// Splits text into lines of at most `width` columns, breaking between words; a word
 /// longer than a line is split where it overflows.
 pub(super) fn wrap(text: &str, width: usize) -> Vec<String> {
@@ -151,7 +157,7 @@ fn wrap_rows(
         }
     }
 
-    let run_width = |run: &[Span]| run.iter().map(|s| s.width()).sum::<usize>();
+    let run_width = |run: &[Span]| run.iter().map(Span::width).sum::<usize>();
     let mut rows = Vec::new();
     let mut row: Vec<Span<'static>> = Vec::new();
     let mut row_width = 0;

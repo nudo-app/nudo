@@ -44,7 +44,7 @@ pub struct Theme {
 impl Theme {
     /// A theme for a terminal that did not tell its background.
     pub fn new(light: bool, truecolor: bool) -> Self {
-        Theme {
+        Self {
             light,
             truecolor,
             background: None,
@@ -53,7 +53,7 @@ impl Theme {
 
     /// The same theme on a terminal whose background is `rgb`.
     pub fn with_background(self, rgb: (u8, u8, u8)) -> Self {
-        Theme {
+        Self {
             background: Some(rgb),
             ..self
         }
@@ -68,21 +68,26 @@ impl Theme {
         match terminal_colorsaurus::color_palette(options) {
             Ok(palette) => {
                 let light = palette.theme_mode() == terminal_colorsaurus::ThemeMode::Light;
-                Theme::new(light, truecolor).with_background(palette.background.scale_to_8bit())
+                Self::new(light, truecolor).with_background(palette.background.scale_to_8bit())
             }
-            Err(_) => Theme::new(false, truecolor),
+            Err(_) => Self::new(false, truecolor),
         }
     }
 
     /// A surface `amount` (0 to 1) of the way from the terminal's background toward white
     /// on a dark one, or toward black on a light one, so it keeps the theme's tint. `None`
     /// when the terminal did not tell its background or does not show 24-bit color.
-    pub fn surface(&self, amount: f32) -> Option<Color> {
+    pub fn surface(self, amount: f32) -> Option<Color> {
         let (r, g, b) = self.background.filter(|_| self.truecolor)?;
         let target = if self.light { 0.0 } else { 255.0 };
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "rounded and clamped to 0..=255 just before the cast"
+        )]
         let mix = |c: u8| {
             let c = f32::from(c);
-            (c + (target - c) * amount).round() as u8
+            (c + (target - c) * amount).round().clamp(0.0, 255.0) as u8
         };
         Some(Color::Rgb(mix(r), mix(g), mix(b)))
     }
@@ -91,7 +96,7 @@ impl Theme {
     /// that the faint gray of a completed title still reads on it. Without the real
     /// background, fixed colors; terminals without 24-bit color (macOS Terminal) misread
     /// an RGB one, so they get the nearest of the 256-color palette.
-    pub fn selection_bg(&self) -> Color {
+    pub fn selection_bg(self) -> Color {
         self.surface(SELECTION)
             .unwrap_or(match (self.light, self.truecolor) {
                 (false, true) => Color::Rgb(58, 63, 74),
@@ -102,7 +107,7 @@ impl Theme {
     }
 
     /// Background and weight of a selected row.
-    pub fn selection(&self) -> Style {
+    pub fn selection(self) -> Style {
         Style::new()
             .bg(self.selection_bg())
             .add_modifier(Modifier::BOLD)
@@ -110,7 +115,7 @@ impl Theme {
 
     /// Background of a row whose task just changed elsewhere: further off the terminal's
     /// own than the selection's. The selected row keeps the latter.
-    pub fn highlight(&self) -> Style {
+    pub fn highlight(self) -> Style {
         Style::new().bg(self
             .surface(HIGHLIGHT)
             .unwrap_or(match (self.light, self.truecolor) {
@@ -124,7 +129,7 @@ impl Theme {
     /// Background and text of a pill that marks nothing urgent, as a `(bg, fg)` pair;
     /// `faint` for one that matters even less. A shade off the terminal's background
     /// under its own text when it told its background, else ANSI grays.
-    pub fn quiet_pill(&self, faint: bool) -> (Color, Color) {
+    pub fn quiet_pill(self, faint: bool) -> (Color, Color) {
         match (self.surface(if faint { PILL_FAINT } else { PILL }), faint) {
             (Some(bg), _) => (bg, Color::Reset),
             (None, false) => (Color::Gray, Color::Black),
@@ -136,7 +141,7 @@ impl Theme {
     /// fainter than any quiet pill, under the faint gray of the rest of a completed row.
     /// Just off the terminal's background when it told it, else fixed colors of the
     /// 256-color palette, apart from the selection's and the highlight's.
-    pub fn done_pill(&self) -> (Color, Color) {
+    pub fn done_pill(self) -> (Color, Color) {
         match self.surface(PILL_DONE) {
             Some(bg) => (bg, Color::DarkGray),
             None if self.light => (Color::Indexed(254), Color::Indexed(245)),
@@ -144,12 +149,12 @@ impl Theme {
         }
     }
 
-    pub fn glow(&self) -> [u8; GLOW_LEN] {
+    pub fn glow(self) -> [u8; GLOW_LEN] {
         if self.light { GLOW_LIGHT } else { GLOW_DARK }
     }
 
     /// Code in the notes: the terminal's own text on a band a shade off its background.
-    pub fn code_style(&self) -> Style {
+    pub fn code_style(self) -> Style {
         Style::new().bg(self.surface(CODE).unwrap_or(Color::Indexed(if self.light {
             254
         } else {

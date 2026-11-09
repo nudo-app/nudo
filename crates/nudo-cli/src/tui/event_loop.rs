@@ -78,7 +78,7 @@ pub(super) struct Timers {
 
 impl Timers {
     pub(super) fn of(app: &App, worker: &Worker, reloads: &Reloads, now: Instant) -> Self {
-        Timers {
+        Self {
             animating: app.animating(),
             highlight: app.next_expiry(now),
             busy: worker.pending(),

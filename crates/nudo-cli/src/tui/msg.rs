@@ -82,19 +82,19 @@ pub(super) enum BgMsg {
 
 impl From<Response> for BgMsg {
     fn from(response: Response) -> Self {
-        BgMsg::Worker(response)
+        Self::Worker(response)
     }
 }
 
 impl From<LiveEvent> for BgMsg {
     fn from(event: LiveEvent) -> Self {
-        BgMsg::Live(event)
+        Self::Live(event)
     }
 }
 
 impl From<ProjectIdentity> for BgMsg {
     fn from(identity: ProjectIdentity) -> Self {
-        BgMsg::Follow(identity)
+        Self::Follow(identity)
     }
 }
 
@@ -110,7 +110,7 @@ pub(super) struct Background {
 impl Background {
     pub(super) fn channel() -> Self {
         let (tx, rx) = mpsc::channel();
-        Background { tx, rx }
+        Self { tx, rx }
     }
 
     /// A sender for one more thread.

@@ -61,8 +61,8 @@ impl Store {
         let rows = stmt.query_map(params![today], |r| {
             Ok(ProjectSummary {
                 project: project_from_row(r)?,
-                open_tasks: r.get::<_, i64>("open_tasks")? as u64,
-                overdue_tasks: r.get::<_, i64>("overdue_tasks")? as u64,
+                open_tasks: r.get("open_tasks")?,
+                overdue_tasks: r.get("overdue_tasks")?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)

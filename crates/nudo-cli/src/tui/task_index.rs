@@ -25,7 +25,7 @@ impl TaskIndex {
         for (at, task) in tasks.iter().enumerate() {
             positions.entry(task.id).or_insert(at);
         }
-        TaskIndex {
+        Self {
             positions,
             len: tasks.len(),
         }

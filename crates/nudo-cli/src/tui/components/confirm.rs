@@ -33,7 +33,7 @@ impl<A: Clone> Confirm<A> {
     pub fn new(subject: String, message: impl FnOnce(&str) -> String, on_yes: A) -> Self {
         let message = message(SUBJECT);
         let (before, after) = message.split_once(SUBJECT).unwrap_or((&message, ""));
-        Confirm {
+        Self {
             before: before.to_string(),
             after: after.to_string(),
             subject,

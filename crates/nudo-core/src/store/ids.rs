@@ -73,7 +73,7 @@ mod tests {
         let (mut store, parent) = store_with_task("parent");
         let project_id = store.task(parent).unwrap().project_id;
         let child = store
-            .add_task(NewTask {
+            .add_task(&NewTask {
                 project_id,
                 parent_id: Some(parent),
                 title: "child".into(),

@@ -27,48 +27,48 @@ pub enum ApiError {
 
 impl From<Error> for ApiError {
     fn from(err: Error) -> Self {
-        ApiError::Core(err)
+        Self::Core(err)
     }
 }
 
 impl From<BackupError> for ApiError {
     fn from(err: BackupError) -> Self {
-        ApiError::Backup(err)
+        Self::Backup(err)
     }
 }
 
 impl From<JsonRejection> for ApiError {
     fn from(rejection: JsonRejection) -> Self {
-        ApiError::BadRequest(rejection.body_text())
+        Self::BadRequest(rejection.body_text())
     }
 }
 
 impl From<QueryRejection> for ApiError {
     fn from(rejection: QueryRejection) -> Self {
-        ApiError::BadRequest(rejection.body_text())
+        Self::BadRequest(rejection.body_text())
     }
 }
 
 impl From<PathRejection> for ApiError {
     fn from(rejection: PathRejection) -> Self {
-        ApiError::BadRequest(rejection.body_text())
+        Self::BadRequest(rejection.body_text())
     }
 }
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let (status, code, message) = match self {
-            ApiError::Unauthorized => (
+            Self::Unauthorized => (
                 StatusCode::UNAUTHORIZED,
                 "unauthorized",
                 "missing or invalid token".into(),
             ),
-            ApiError::Forbidden(message) => (StatusCode::FORBIDDEN, "forbidden", message.into()),
-            ApiError::CrossSite(message) => (StatusCode::FORBIDDEN, "cross_site", message),
-            ApiError::Backup(err @ BackupError::Disabled) => {
+            Self::Forbidden(message) => (StatusCode::FORBIDDEN, "forbidden", message.into()),
+            Self::CrossSite(message) => (StatusCode::FORBIDDEN, "cross_site", message),
+            Self::Backup(err @ BackupError::Disabled) => {
                 (StatusCode::BAD_REQUEST, "invalid", err.to_string())
             }
-            ApiError::Backup(err) => {
+            Self::Backup(err) => {
                 // `backup_now` already logs snapshot failures.
                 if matches!(err, BackupError::Join(_)) {
                     tracing::error!("backup: {err}");
@@ -79,14 +79,14 @@ impl IntoResponse for ApiError {
                     err.to_string(),
                 )
             }
-            ApiError::BadRequest(message) => (StatusCode::BAD_REQUEST, "invalid", message),
-            ApiError::NoRoute => (StatusCode::NOT_FOUND, "not_found", "no such route".into()),
-            ApiError::MethodNotAllowed => (
+            Self::BadRequest(message) => (StatusCode::BAD_REQUEST, "invalid", message),
+            Self::NoRoute => (StatusCode::NOT_FOUND, "not_found", "no such route".into()),
+            Self::MethodNotAllowed => (
                 StatusCode::METHOD_NOT_ALLOWED,
                 "method_not_allowed",
                 "method not allowed".into(),
             ),
-            ApiError::Core(err) => {
+            Self::Core(err) => {
                 let status = match &err {
                     Error::NotFound(_) | Error::NoProject(_) => StatusCode::NOT_FOUND,
                     Error::Ambiguous(_)

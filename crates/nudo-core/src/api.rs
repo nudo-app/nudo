@@ -170,12 +170,12 @@ impl Event {
     /// The SSE event name, which is also the `type` in the JSON.
     pub fn name(&self) -> &'static str {
         match self {
-            Event::TaskCreated { .. } => "task_created",
-            Event::TaskUpdated { .. } => "task_updated",
-            Event::TaskDeleted { .. } => "task_deleted",
-            Event::ProjectUpdated { .. } => "project_updated",
-            Event::ProjectDeleted { .. } => "project_deleted",
-            Event::Resync => "resync",
+            Self::TaskCreated { .. } => "task_created",
+            Self::TaskUpdated { .. } => "task_updated",
+            Self::TaskDeleted { .. } => "task_deleted",
+            Self::ProjectUpdated { .. } => "project_updated",
+            Self::ProjectDeleted { .. } => "project_deleted",
+            Self::Resync => "resync",
         }
     }
 }
@@ -199,7 +199,7 @@ pub struct EventEnvelope {
 
 impl From<Event> for EventEnvelope {
     fn from(event: Event) -> Self {
-        EventEnvelope {
+        Self {
             event,
             session_id: None,
         }

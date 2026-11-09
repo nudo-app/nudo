@@ -7,7 +7,7 @@ use crate::client::Client;
 use crate::client::tests::nudod;
 use crate::error::Error;
 use crate::tui::app::{LoadState, REORDER_DEBOUNCE};
-use crate::tui::effect::{self, Effect, Load, Loaded};
+use crate::tui::effect::{Effect, EffectResult, Load, Loaded};
 use crate::tui::keymap::{self, Writes};
 use crate::tui::live::{ChangeKind, TaskChange};
 use crate::tui::msg::Msg;
@@ -27,7 +27,7 @@ fn answer_with(worker: &Worker, result: Result<Loaded, Error>) -> Response {
 
 /// The write on its way worked.
 fn done() -> Response {
-    Response::Done(Box::new(effect::tests_result()))
+    Response::Done(Box::new(Ok(EffectResult::default())))
 }
 
 /// The write on its way was refused.
@@ -58,7 +58,7 @@ impl Fake {
     /// Nothing on its way.
     fn new() -> Self {
         let (worker, requests, responses) = fake_channels();
-        Fake {
+        Self {
             f: fixture(),
             worker,
             queue: InputQueue::default(),
@@ -1952,7 +1952,7 @@ fn j_and_k_write_nothing_until_the_keys_stop() {
         w.press_all(['K', 'J'].map(KeyCode::Char));
     }
     w.press(KeyCode::Char('K'));
-    assert!(w.reorders().is_empty());
+    assert_eq!(w.reorders(), []);
     assert!(!w.worker.busy());
 
     w.f.app.flush_reorders(Instant::now());
@@ -2105,7 +2105,7 @@ fn a_failed_write_drops_the_moves_not_sent_and_puts_the_tasks_back() {
     w.fail_write();
     assert!(!w.f.app.reorder_pending());
     assert_eq!(titles(&w.f.app), before);
-    assert!(w.reorders().is_empty());
+    assert_eq!(w.reorders(), []);
 }
 
 #[test]
@@ -2213,7 +2213,7 @@ fn deleting_a_task_asks_with_its_subtasks_counted_on_the_server() {
     s.pump();
     s.press(KeyCode::Char('y'));
     s.pump();
-    assert!(s.server_tasks().is_empty());
+    assert_eq!(s.server_tasks(), []);
 
     s.press(KeyCode::Char('u'));
     s.pump();

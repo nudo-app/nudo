@@ -67,7 +67,7 @@ pub struct Data {
 
 impl Default for Data {
     fn default() -> Self {
-        Data {
+        Self {
             projects: Vec::new(),
             tasks: Vec::new(),
             task_index: TaskIndex::default(),

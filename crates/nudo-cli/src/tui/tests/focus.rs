@@ -397,7 +397,7 @@ fn the_footer_follows_the_focus() {
 }
 
 fn hints(app: &App) -> Vec<String> {
-    view::hints::footer_hints(&app.hint_context())
+    view::hints::footer_hints(app.hint_context())
         .into_iter()
         .map(|(key, what)| format!("{key} {what}"))
         .collect()
@@ -499,7 +499,7 @@ fn a_section_header_offers_folding_it() {
 fn an_empty_list_offers_only_the_global_keys() {
     let mut f = fixture();
     press(&mut f, KeyCode::Char('4'));
-    assert!(f.app.rows().is_empty());
+    assert_eq!(f.app.rows(), []);
     assert_eq!(hints(&f.app), GLOBAL_HINTS);
 }
 
@@ -552,7 +552,7 @@ fn a_search_with_no_matches_still_shows_the_way_out() {
     type_text(&mut f.app, "zzz");
     press(&mut f, KeyCode::Enter);
     found(&mut f.app, &[]);
-    assert!(f.app.rows().is_empty());
+    assert_eq!(f.app.rows(), []);
     assert_eq!(hints(&f.app), after(&["esc clear"], &GLOBAL_HINTS));
 }
 

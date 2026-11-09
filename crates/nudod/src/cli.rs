@@ -134,7 +134,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
             addr.set_ip(std::net::Ipv4Addr::LOCALHOST.into());
         }
         let healthy = probe(addr, Duration::from_secs(3));
-        std::process::exit(if healthy { 0 } else { 1 });
+        std::process::exit(i32::from(!healthy));
     }
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -304,9 +304,9 @@ async fn shutdown_signal(state: AppState) {
     let terminate = std::future::pending::<()>();
 
     tokio::select! {
-        _ = ctrl_c => {},
-        _ = terminate => {},
-        _ = state.shutdown_requested() => {},
+        () = ctrl_c => {},
+        () = terminate => {},
+        () = state.shutdown_requested() => {},
     }
     tracing::info!("shutting down");
     state.shutdown();

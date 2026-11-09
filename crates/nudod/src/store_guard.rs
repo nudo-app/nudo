@@ -5,7 +5,7 @@
 //! and which only the writes that clients are not told about call directly.
 
 use std::ops::Deref;
-use std::sync::MutexGuard;
+use std::sync::{MutexGuard, PoisonError};
 
 use nudo_core::Store;
 use tokio::sync::watch;
@@ -16,10 +16,7 @@ impl AppState {
     /// The locked store, to read. It gives no `&mut Store`, so nothing writes through it.
     pub(crate) fn store(&self) -> StoreGuard<'_> {
         // A panic while holding the lock leaves SQLite consistent (each call is atomic).
-        let guard = self
-            .store
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let guard = self.store.lock().unwrap_or_else(PoisonError::into_inner);
         StoreGuard {
             before: guard.change_counter(),
             guard,

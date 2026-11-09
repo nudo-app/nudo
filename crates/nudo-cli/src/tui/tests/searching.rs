@@ -377,7 +377,7 @@ fn several_keys_make_one_request() {
     worker.poll(&mut f.app);
     assert_eq!(searches(&requests), [Search::of(&f.app).unwrap()]);
     worker.poll(&mut f.app);
-    assert!(searches(&requests).is_empty());
+    assert_eq!(searches(&requests), []);
 }
 
 #[test]

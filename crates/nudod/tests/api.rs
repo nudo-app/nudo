@@ -1860,7 +1860,7 @@ impl EventReader {
             .await
             .unwrap();
         assert_eq!(res.status(), StatusCode::OK);
-        EventReader {
+        Self {
             body: res.into_body(),
             buf: String::new(),
         }
@@ -1936,7 +1936,7 @@ impl WriteSetup {
         let deleted = id(add(app, &project, "deleted", None).await);
         let (status, _) = call(app, "DELETE", &format!("/tasks/{deleted}"), None).await;
         assert_eq!(status, StatusCode::NO_CONTENT);
-        WriteSetup {
+        Self {
             inbox: inbox["id"].as_str().unwrap().to_string(),
             project,
             task: id(task),
@@ -1966,19 +1966,19 @@ enum WriteRoute {
 }
 
 impl WriteRoute {
-    const ALL: [WriteRoute; 12] = [
-        WriteRoute::InitProject,
-        WriteRoute::LinkPath,
-        WriteRoute::MoveProject,
-        WriteRoute::RenameProject,
-        WriteRoute::DeleteProject,
-        WriteRoute::AddTask,
-        WriteRoute::UpdateTask,
-        WriteRoute::CompleteTask,
-        WriteRoute::UncompleteTask,
-        WriteRoute::ReorderTask,
-        WriteRoute::RestoreTask,
-        WriteRoute::DeleteTask,
+    const ALL: [Self; 12] = [
+        Self::InitProject,
+        Self::LinkPath,
+        Self::MoveProject,
+        Self::RenameProject,
+        Self::DeleteProject,
+        Self::AddTask,
+        Self::UpdateTask,
+        Self::CompleteTask,
+        Self::UncompleteTask,
+        Self::ReorderTask,
+        Self::RestoreTask,
+        Self::DeleteTask,
     ];
 
     /// Sends the write, with `headers` too, and checks that it succeeds. Returns the event

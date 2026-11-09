@@ -130,7 +130,7 @@ pub fn failure(pending: &PendingWrite, why: &Error, writes: bool) -> String {
 /// [`Effect::writes`]) and no reload is due.
 pub fn finish(
     app: &mut App,
-    pending: PendingWrite,
+    pending: &PendingWrite,
     result: Result<EffectResult>,
     writes: bool,
 ) -> Option<AfterLoad> {
@@ -155,7 +155,7 @@ pub fn finish(
             let why = if restored {
                 reason(&e, writes)
             } else {
-                failure(&pending, &e, writes)
+                failure(pending, &e, writes)
             };
             app.set_status(why, true);
             return None;

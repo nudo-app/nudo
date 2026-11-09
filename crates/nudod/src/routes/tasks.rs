@@ -3,6 +3,7 @@
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
+use nudo_core::Store;
 use nudo_core::api::{ReorderRequest, SearchQuery};
 use nudo_core::model::{
     Completion, NewTask, SearchHit, Task, TaskCount, TaskFilter, TaskId, TaskPatch,
@@ -31,7 +32,7 @@ pub(crate) async fn add_task(
     writer: Writer,
     ApiJson(new): ApiJson<NewTask>,
 ) -> ApiResult<(StatusCode, Json<Task>)> {
-    let task = writer.create_task(|store| store.add_task(new))?;
+    let task = writer.create_task(|store| store.add_task(&new))?;
     Ok((StatusCode::CREATED, Json(task)))
 }
 
@@ -71,7 +72,7 @@ pub(crate) async fn uncomplete_task(
     writer: Writer,
     ApiPath(reference): ApiPath<String>,
 ) -> ApiResult<Json<Task>> {
-    let task = writer.write_task(&reference, |store, id| store.uncomplete_task(id))?;
+    let task = writer.write_task(&reference, Store::uncomplete_task)?;
     Ok(Json(task))
 }
 

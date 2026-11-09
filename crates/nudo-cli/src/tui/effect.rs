@@ -164,7 +164,7 @@ const _: () = {
 impl Effect {
     /// Marks the task `id` done or not done.
     pub fn set_done(app: &App, id: TaskId, done: bool) -> Self {
-        Effect::SetDone {
+        Self::SetDone {
             id,
             done,
             before: app.task(id).cloned(),
@@ -173,7 +173,7 @@ impl Effect {
 
     /// Sets the due date of the task `id`, or clears it with `None`.
     pub fn set_due(app: &App, id: TaskId, due: Option<NaiveDate>) -> Self {
-        Effect::SetDue {
+        Self::SetDue {
             id,
             due,
             before: app.task(id).cloned(),
@@ -182,7 +182,7 @@ impl Effect {
 
     /// Moves the task `id` to `project`.
     pub fn move_to(app: &App, id: TaskId, project: ProjectId) -> Self {
-        Effect::Move {
+        Self::Move {
             id,
             project,
             name: app.project_name(project).into_owned(),
@@ -198,21 +198,21 @@ impl Effect {
     /// so a new one has to say whether it writes.
     pub fn writes(&self) -> bool {
         match self {
-            Effect::Reload
-            | Effect::EditNotesInEditor(_)
-            | Effect::AskDeleteProject { .. }
-            | Effect::AskDeleteTask { .. } => false,
-            Effect::SetDone { .. }
-            | Effect::Add { .. }
-            | Effect::SetTitle(..)
-            | Effect::SetDue { .. }
-            | Effect::SetNotes(..)
-            | Effect::Move { .. }
-            | Effect::Delete(_)
-            | Effect::Reorder(..)
-            | Effect::Undo { .. }
-            | Effect::RenameProject(..)
-            | Effect::DeleteProject { .. } => true,
+            Self::Reload
+            | Self::EditNotesInEditor(_)
+            | Self::AskDeleteProject { .. }
+            | Self::AskDeleteTask { .. } => false,
+            Self::SetDone { .. }
+            | Self::Add { .. }
+            | Self::SetTitle(..)
+            | Self::SetDue { .. }
+            | Self::SetNotes(..)
+            | Self::Move { .. }
+            | Self::Delete(_)
+            | Self::Reorder(..)
+            | Self::Undo { .. }
+            | Self::RenameProject(..)
+            | Self::DeleteProject { .. } => true,
         }
     }
 
@@ -222,8 +222,8 @@ impl Effect {
     pub fn run(self, client: &Client) -> Result<EffectResult> {
         Ok(match self {
             // Never sent: the input queue carries them out on the main thread.
-            Effect::Reload | Effect::EditNotesInEditor(_) => EffectResult::default(),
-            Effect::SetDone { id, done, before } => {
+            Self::Reload | Self::EditNotesInEditor(_) => EffectResult::default(),
+            Self::SetDone { id, done, before } => {
                 let (said, task): (fn(String) -> Feedback, _) = if done {
                     (Feedback::Done, client.complete(id, None)?)
                 } else {
@@ -235,7 +235,7 @@ impl Effect {
                     ..feedback(said(task.title))
                 }
             }
-            Effect::Add {
+            Self::Add {
                 project,
                 parent,
                 title,
@@ -255,11 +255,11 @@ impl Effect {
                     ..feedback(Feedback::Added(task.short_id()))
                 }
             }
-            Effect::SetTitle(id, title) => {
+            Self::SetTitle(id, title) => {
                 edit(client, id, |patch| patch.title = Some(title))?;
                 EffectResult::default()
             }
-            Effect::SetDue { id, due, before } => {
+            Self::SetDue { id, due, before } => {
                 let task = edit(client, id, |patch| patch.due_date = Some(due))?;
                 let said = due.map_or(Feedback::DueCleared, Feedback::DueSet);
                 let undo = undo(Field::Due, before, &task);
@@ -270,11 +270,11 @@ impl Effect {
                     ..Default::default()
                 }
             }
-            Effect::SetNotes(id, notes) => {
+            Self::SetNotes(id, notes) => {
                 edit(client, id, |patch| patch.notes_md = Some(notes))?;
                 feedback(Feedback::NotesSaved)
             }
-            Effect::Move {
+            Self::Move {
                 id,
                 project,
                 name,
@@ -287,15 +287,15 @@ impl Effect {
                     ..feedback(Feedback::Moved(name))
                 }
             }
-            Effect::AskDeleteTask { id, title } => ask_delete(client, Deleting::Task(id), title)?,
-            Effect::Delete(id) => {
+            Self::AskDeleteTask { id, title } => ask_delete(client, Deleting::Task(id), title)?,
+            Self::Delete(id) => {
                 client.delete_task(id)?;
                 EffectResult {
                     undo: Some(Undo::Deleted { id }),
                     ..feedback(Feedback::Deleted)
                 }
             }
-            Effect::Reorder(id, anchor) => {
+            Self::Reorder(id, anchor) => {
                 client.reorder(id, &placed(anchor))?;
                 EffectResult {
                     select: Some(Select::Moved(id)),
@@ -303,7 +303,7 @@ impl Effect {
                 }
             }
             // Reverting is not itself a change that `u` takes back.
-            Effect::Undo { entry, last } => {
+            Self::Undo { entry, last } => {
                 let task = entry.revert(client)?;
                 EffectResult {
                     select: matches!(entry, Undo::Deleted { .. }).then_some(Select::Added(task.id)),
@@ -313,14 +313,12 @@ impl Effect {
                     })
                 }
             }
-            Effect::RenameProject(id, name) => {
+            Self::RenameProject(id, name) => {
                 let project = client.rename_project(id, &RenameProjectRequest { name })?;
                 feedback(Feedback::ProjectRenamed(project.name))
             }
-            Effect::AskDeleteProject { id, name } => {
-                ask_delete(client, Deleting::Project(id), name)?
-            }
-            Effect::DeleteProject { id, name } => delete_project(client, id, name)?,
+            Self::AskDeleteProject { id, name } => ask_delete(client, Deleting::Project(id), name)?,
+            Self::DeleteProject { id, name } => delete_project(client, id, name)?,
         })
     }
 }
@@ -345,12 +343,6 @@ fn feedback(feedback: Feedback) -> EffectResult {
 /// (`None` when it was not loaded) to the task as the server answered.
 fn undo(field: Field, before: Option<Task>, after: &Task) -> Option<Undo> {
     before.and_then(|before| Undo::between(field, &before, after))
-}
-
-/// An effect that worked and left nothing in particular.
-#[cfg(test)]
-pub fn tests_result() -> Result<EffectResult> {
-    Ok(EffectResult::default())
 }
 
 /// Edits the fields of the task `id` that `set` puts in the patch, and returns the task as
@@ -438,7 +430,7 @@ impl Search {
     /// The search the app needs now, if any.
     pub fn of(app: &App) -> Option<Self> {
         let query = app.search().filter().trim();
-        (!query.is_empty()).then(|| Search {
+        (!query.is_empty()).then(|| Self {
             query: query.to_string(),
             project: Self::project_of(app.list().view()),
         })
@@ -447,7 +439,7 @@ impl Search {
     /// A search for `query` in `view`, as [`Self::of`] makes it.
     #[cfg(test)]
     pub fn new(query: &str, view: View) -> Self {
-        Search {
+        Self {
             query: query.into(),
             project: Self::project_of(view),
         }
@@ -500,7 +492,7 @@ impl Load {
     pub fn of(app: &App) -> Self {
         let older_limit =
             (app.list().done() == CompletedFilter::All).then_some(app.data().older_limit());
-        Load {
+        Self {
             ensure_inbox: app.inbox().is_none(),
             today: app.today(),
             since: app
@@ -552,7 +544,7 @@ impl Load {
 impl Loaded {
     #[cfg(test)]
     pub fn of(projects: Vec<ProjectSummary>, tasks: Vec<Task>) -> Self {
-        Loaded {
+        Self {
             projects,
             tasks,
             older: TaskCount::default(),
@@ -563,7 +555,7 @@ impl Loaded {
     /// With this count of older completed tasks, as the server answers it.
     #[cfg(test)]
     pub fn with_older(self, older: TaskCount) -> Self {
-        Loaded { older, ..self }
+        Self { older, ..self }
     }
 
     pub fn apply(self, app: &mut App) {

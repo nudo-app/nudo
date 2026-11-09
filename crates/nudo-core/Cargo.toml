@@ -18,7 +18,8 @@ store = ["dep:refinery", "dep:rusqlite", "dep:tracing"]
 chrono.workspace = true
 gethostname = "1.1.0"
 refinery = { version = "0.10.0", features = ["rusqlite"], optional = true }
-rusqlite = { workspace = true, features = ["bundled", "chrono"], optional = true }
+# `fallible_uint` reads counts as u64 with a range check instead of an `as` cast.
+rusqlite = { workspace = true, features = ["bundled", "chrono", "fallible_uint"], optional = true }
 serde.workspace = true
 thiserror = "2.0.21"
 toml = "1.1.8"

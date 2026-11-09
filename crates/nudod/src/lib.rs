@@ -85,7 +85,7 @@ pub struct AppState {
 impl AppState {
     pub fn new(store: Store, token: Option<String>) -> Self {
         let (events, _) = broadcast::channel(256);
-        AppState {
+        Self {
             changes: watch::Sender::new(store.change_counter()),
             store: Arc::new(Mutex::new(store)),
             events,
@@ -101,6 +101,7 @@ impl AppState {
     /// Without a token, accepts requests addressed to any name, not only to `localhost` or
     /// a loopback IP. For a server that listens beyond loopback, which clients reach by a
     /// tailnet or LAN name. The `Origin` and client-header checks still apply.
+    #[must_use]
     pub fn with_any_host(mut self) -> Self {
         self.any_host = true;
         self
@@ -108,12 +109,14 @@ impl AppState {
 
     /// Makes every request but `/health` take this much longer, to try clients on a slow
     /// connection. See [`slow_down`].
+    #[must_use]
     pub fn with_delay(mut self, delay: Duration) -> Self {
         self.delay = delay;
         self
     }
 
     /// Enables automatic snapshots (see [`AppState::run_backups`]).
+    #[must_use]
     pub fn with_backups(mut self, settings: BackupSettings) -> Self {
         let saved_changes = self.store().change_counter();
         self.backups = Some(Arc::new(backup::Backups::new(settings, saved_changes)));

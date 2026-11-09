@@ -17,7 +17,7 @@ pub(super) const LOGO: [&str; 2] = [
 
 /// The logo, or as much of it as the pen has drawn by `step`, the newest cells glowing.
 /// With no step, the pen is done and the whole logo shows.
-pub(super) fn logo_lines(step: Option<u32>, theme: &Theme) -> Vec<Line<'static>> {
+pub(super) fn logo_lines(step: Option<usize>, theme: Theme) -> Vec<Line<'static>> {
     let accent = Style::new().bold().fg(ACCENT);
     let grid: Vec<Vec<char>> = LOGO.iter().map(|row| row.chars().collect()).collect();
     let Some(step) = step else {
@@ -30,7 +30,7 @@ pub(super) fn logo_lines(step: Option<u32>, theme: &Theme) -> Vec<Line<'static>>
     let mut styles: Vec<Vec<Option<Style>>> =
         grid.iter().map(|row| vec![None; row.len()]).collect();
     for (at, (row, col)) in anim::logo_schedule().take_while(|&(at, _)| at <= step) {
-        styles[row][col] = Some(match glow.get((step - at) as usize) {
+        styles[row][col] = Some(match glow.get(step - at) {
             Some(&color) => Style::new().bold().fg(Color::Indexed(color)),
             None => accent,
         });
@@ -77,9 +77,9 @@ mod tests {
     fn the_pen_draws_nothing_before_its_first_cell_and_everything_at_rest() {
         let text =
             |lines: Vec<Line>| -> Vec<String> { lines.iter().map(ToString::to_string).collect() };
-        let blank = text(logo_lines(Some(0), &Theme::default()));
+        let blank = text(logo_lines(Some(0), Theme::default()));
         assert!(blank.iter().all(|row| row.trim().is_empty()), "{blank:?}");
-        let whole = text(logo_lines(None, &Theme::default()));
+        let whole = text(logo_lines(None, Theme::default()));
         assert_eq!(whole, LOGO.map(|row| format!("  {row}")));
     }
 }
