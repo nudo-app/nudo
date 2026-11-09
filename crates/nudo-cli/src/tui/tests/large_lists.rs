@@ -20,7 +20,7 @@ use uuid::Uuid;
 use super::fixture::{dismiss_status, load, set_tasks};
 use super::{TODAY, buffer_text, day, draw, found_tasks, key, selected_section, type_text};
 use crate::tui::app::{App, CompletedFilter, Row, SectionKey, View};
-use crate::tui::job::Loaded;
+use crate::tui::effect::Loaded;
 use crate::tui::row_layout::{Labels, row_height};
 use crate::tui::ui;
 

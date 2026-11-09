@@ -1,4 +1,4 @@
-//! Stand-ins, for tests only, for the state that the event loop, the worker, a job or the
+//! Stand-ins, for tests only, for the state that the event loop, the worker, an effect or the
 //! settings set on [`App`] and that no key reaches. Tests go through them instead of
 //! writing the fields, so that hiding or moving a field (T12, #414) changes this file
 //! and not the tests. Each one does what the production line it names does, and nothing

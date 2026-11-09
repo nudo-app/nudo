@@ -9,11 +9,10 @@ fn adding_a_task_and_a_subtask() {
     type_text(&mut f.app, "Write tests");
     assert_eq!(
         f.app.handle_key(key(KeyCode::Enter)),
-        Some(Command::Add {
+        Some(Effect::Add {
             project: Some(f.nudo),
             parent: None,
             title: "Write tests".into(),
-            due_today: false,
             due: None,
         })
     );
@@ -28,7 +27,7 @@ fn adding_a_task_and_a_subtask() {
     f.app.handle_key(key(KeyCode::Char('a')));
     type_text(&mut f.app, "x");
     match f.app.handle_key(key(KeyCode::Enter)) {
-        Some(Command::Add { parent, .. }) => assert_eq!(parent, Some(f.today)),
+        Some(Effect::Add { parent, .. }) => assert_eq!(parent, Some(f.today)),
         other => panic!("unexpected {other:?}"),
     }
     f.app.handle_key(key(KeyCode::Esc));
@@ -62,10 +61,10 @@ fn input_editing_and_cancel() {
     f.app.handle_key(key(KeyCode::Backspace));
     assert_eq!(
         f.app.handle_key(key(KeyCode::Enter)),
-        Some(Command::SetTitle(f.later, "Revisar ñanú".into()))
+        Some(Effect::SetTitle(f.later, "Revisar ñanú".into()))
     );
 
-    // Esc cancels without a command; empty titles are ignored.
+    // Esc cancels without an effect; empty titles are ignored.
     f.app.handle_key(key(KeyCode::Char('a')));
     assert_eq!(f.app.handle_key(key(KeyCode::Esc)), None);
     f.app.handle_key(key(KeyCode::Char('a')));
@@ -92,7 +91,7 @@ fn input_readline_bindings() {
     f.app.handle_key(ctrl('k'));
     assert_eq!(
         f.app.handle_key(key(KeyCode::Enter)),
-        Some(Command::SetTitle(f.later, "Xuno dos".into()))
+        Some(Effect::SetTitle(f.later, "Xuno dos".into()))
     );
 
     // While searching, Ctrl-W updates the live filter.
@@ -116,7 +115,7 @@ fn input_ignores_ctrl_and_alt_chars() {
         KeyModifiers::CONTROL | KeyModifiers::ALT,
     ));
     match f.app.handle_key(key(KeyCode::Enter)) {
-        Some(Command::Add { title, .. }) => assert_eq!(title, "ab@"),
+        Some(Effect::Add { title, .. }) => assert_eq!(title, "ab@"),
         other => panic!("unexpected {other:?}"),
     }
 }
@@ -130,18 +129,24 @@ fn due_dates_and_delete_confirmation() {
     type_text(&mut f.app, "viernes");
     assert_eq!(
         f.app.handle_key(key(KeyCode::Enter)),
-        Some(Command::SetDue(f.late, "viernes".into()))
+        Some(Effect::set_due(&f.app, f.late, Some(day("2026-10-23"))))
     );
 
     // Deleting asks first, once the subtasks are counted on the server.
     assert_eq!(
         f.app.handle_key(key(KeyCode::Delete)),
-        Some(Command::AskDeleteTask(f.late))
+        Some(Effect::AskDeleteTask {
+            id: f.late,
+            title: "late one".into()
+        })
     );
     // The key labelled "delete" on a Mac keyboard sends Backspace.
     assert_eq!(
         f.app.handle_key(key(KeyCode::Backspace)),
-        Some(Command::AskDeleteTask(f.late))
+        Some(Effect::AskDeleteTask {
+            id: f.late,
+            title: "late one".into()
+        })
     );
     assert_eq!(f.app.modal, Modal::None);
 }
@@ -350,7 +355,7 @@ fn typing_stops_at_the_title_limit() {
     assert_eq!(input_text(&f.app).chars().next(), Some('b'));
     assert!(matches!(
         f.app.handle_key(key(KeyCode::Enter)),
-        Some(Command::Add { .. })
+        Some(Effect::Add { .. })
     ));
 }
 
@@ -435,7 +440,7 @@ fn an_older_title_cannot_grow_and_must_get_under_the_limit() {
     assert_eq!(input_text(&f.app), old);
     assert_eq!(
         f.app.handle_key(key(KeyCode::Enter)),
-        Some(Command::SetTitle(f.late, old))
+        Some(Effect::SetTitle(f.late, old))
     );
 
     // Edited, it has to fit.
@@ -497,7 +502,7 @@ fn n_opens_the_notes_in_an_input_and_enter_saves_them() {
     type_text(&mut f.app, "call Ana");
     assert_eq!(
         f.app.handle_key(key(KeyCode::Enter)),
-        Some(Command::SetNotes(f.later, "call Ana".into()))
+        Some(Effect::SetNotes(f.later, "call Ana".into()))
     );
     assert_eq!(f.app.modal, Modal::None);
 
@@ -510,12 +515,12 @@ fn n_opens_the_notes_in_an_input_and_enter_saves_them() {
     type_text(&mut f.app, " today");
     assert_eq!(
         f.app.handle_key(key(KeyCode::Enter)),
-        Some(Command::SetNotes(f.later, "call Ana today".into()))
+        Some(Effect::SetNotes(f.later, "call Ana today".into()))
     );
 }
 
 #[test]
-fn esc_cancels_the_notes_without_a_command() {
+fn esc_cancels_the_notes_without_an_effect() {
     let mut f = fixture();
     select(&mut f.app, f.later);
     f.app.handle_key(key(KeyCode::Char('n')));
@@ -588,7 +593,7 @@ fn the_notes_take_new_lines_with_shift_alt_enter_and_ctrl_j() {
     type_text(&mut f.app, "d");
     assert_eq!(
         f.app.handle_key(key(KeyCode::Enter)),
-        Some(Command::SetNotes(f.later, "a\nb\nc\n\nd".into()))
+        Some(Effect::SetNotes(f.later, "a\nb\nc\n\nd".into()))
     );
 }
 
@@ -602,19 +607,19 @@ fn only_the_end_of_the_notes_is_trimmed() {
     type_text(&mut f.app, "  ");
     assert_eq!(
         f.app.handle_key(key(KeyCode::Enter)),
-        Some(Command::SetNotes(
-            f.later,
-            "  - item\n\n    indented".into()
-        ))
+        Some(Effect::SetNotes(f.later, "  - item\n\n    indented".into()))
     );
 
     // Nothing but whitespace clears the notes.
+    let later = f.later;
+    with_notes(&mut f, later, "x");
     f.app.handle_key(key(KeyCode::Char('n')));
+    f.app.handle_key(key(KeyCode::Backspace));
     f.app.handle_key(ctrl('j'));
     type_text(&mut f.app, "  ");
     assert_eq!(
         f.app.handle_key(key(KeyCode::Enter)),
-        Some(Command::SetNotes(f.later, String::new()))
+        Some(Effect::SetNotes(f.later, String::new()))
     );
 }
 
@@ -679,7 +684,7 @@ fn a_title_ignores_new_line_keys_and_up_down() {
     f.app.handle_key(ctrl('j'));
     assert_eq!(
         f.app.handle_key(alt_enter()),
-        Some(Command::SetTitle(f.later, "next week".into()))
+        Some(Effect::SetTitle(f.later, "next week".into()))
     );
 }
 
@@ -703,7 +708,7 @@ fn a_long_note_scrolls_with_the_cursor() {
     assert!(tail(&screen, 4)[0].contains("line 00"), "{screen}");
 }
 
-fn add_title(app: &mut App, title: &str) -> Option<Command> {
+fn add_title(app: &mut App, title: &str) -> Option<Effect> {
     type_text(app, title);
     app.handle_key(key(KeyCode::Enter))
 }
@@ -713,9 +718,9 @@ fn enter_closes_the_new_task_input() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('a')));
     assert!(
-        matches!(add_title(&mut f.app, "one"), Some(Command::Add { title, .. }) if title == "one")
+        matches!(add_title(&mut f.app, "one"), Some(Effect::Add { title, .. }) if title == "one")
     );
-    // Until the command goes out the text stays, so that it can be taken with it.
+    // Until the effect goes out the text stays, so that it can be taken with it.
     assert_eq!(input_text(&f.app), "one");
     let taken = f.app.take_added().unwrap();
     assert_eq!(taken.field.text(), "one");
@@ -744,7 +749,7 @@ fn subtasks_keep_their_parent_while_the_input_stays_open() {
     f.app.handle_key(key(KeyCode::Char('a')));
     for title in ["s1", "s2"] {
         match add_title(&mut f.app, title) {
-            Some(Command::Add { parent, .. }) => assert_eq!(parent, Some(f.today)),
+            Some(Effect::Add { parent, .. }) => assert_eq!(parent, Some(f.today)),
             other => panic!("unexpected {other:?}"),
         }
         f.app.added();
@@ -805,14 +810,14 @@ fn the_add_prompt_says_how_to_close_it() {
 }
 
 /// Opens the add input and submits `text`.
-fn add_with(f: &mut Fixture, text: &str) -> Option<Command> {
+fn add_with(f: &mut Fixture, text: &str) -> Option<Effect> {
     f.app.handle_key(key(KeyCode::Char('a')));
     add_title(&mut f.app, text)
 }
 
-fn added(command: Option<Command>) -> (String, Option<NaiveDate>) {
-    match command {
-        Some(Command::Add { title, due, .. }) => (title, due),
+fn added(effect: Option<Effect>) -> (String, Option<NaiveDate>) {
+    match effect {
+        Some(Effect::Add { title, due, .. }) => (title, due),
         other => panic!("unexpected {other:?}"),
     }
 }
@@ -881,7 +886,7 @@ fn a_subtask_and_the_today_view_take_the_typed_date() {
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
     match add_with(&mut f, "x @fri") {
-        Some(Command::Add { parent, due, .. }) => {
+        Some(Effect::Add { parent, due, .. }) => {
             assert_eq!(parent, Some(f.today));
             assert_eq!(due, Some(day("2026-10-23")));
         }
@@ -891,9 +896,8 @@ fn a_subtask_and_the_today_view_take_the_typed_date() {
 
     f.app.handle_key(key(KeyCode::Char('1')));
     match add_with(&mut f, "y @+3d") {
-        Some(Command::Add { due_today, due, .. }) => {
-            assert_eq!((due_today, due), (true, Some(day("2026-10-22"))))
-        }
+        // The typed date wins over the view's today.
+        Some(Effect::Add { due, .. }) => assert_eq!(due, Some(day("2026-10-22"))),
         other => panic!("unexpected {other:?}"),
     }
 }
@@ -1017,10 +1021,10 @@ fn task_called(app: &App, title: &str) -> Uuid {
 /// The project of the task the add input submits, from the view and row of the moment.
 pub(super) fn add_project(app: &mut App) -> Option<Uuid> {
     app.handle_key(key(KeyCode::Char('a')));
-    let command = add_title(app, "new");
+    let effect = add_title(app, "new");
     app.handle_key(key(KeyCode::Esc));
-    match command {
-        Some(Command::Add { project, .. }) => project,
+    match effect {
+        Some(Effect::Add { project, .. }) => project,
         other => panic!("unexpected {other:?}"),
     }
 }
@@ -1046,7 +1050,9 @@ fn without_a_home_project_global_views_add_to_the_inbox() {
     f.app.handle_key(key(KeyCode::Char('3')));
     let id = task_called(&f.app, "other today");
     select(&mut f.app, id);
-    assert_eq!(add_project(&mut f.app), None);
+    let inbox = f.app.inbox();
+    assert!(inbox.is_some());
+    assert_eq!(add_project(&mut f.app), inbox);
 }
 
 #[test]

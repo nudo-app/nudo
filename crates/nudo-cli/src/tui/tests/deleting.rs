@@ -20,7 +20,10 @@ fn delete_in_the_sidebar_asks_about_the_project_of_the_view() {
         let mut f = in_sidebar();
         assert_eq!(
             f.app.handle_key(key(code)),
-            Some(Command::AskDeleteProject(f.nudo))
+            Some(Effect::AskDeleteProject {
+                id: f.nudo,
+                name: "nudo".into()
+            })
         );
     }
 }
@@ -58,7 +61,10 @@ fn delete_still_acts_on_tasks_outside_the_sidebar() {
     // A task is asked about once its subtasks are counted on the server.
     assert_eq!(
         f.app.handle_key(key(KeyCode::Delete)),
-        Some(Command::AskDeleteTask(f.today))
+        Some(Effect::AskDeleteTask {
+            id: f.today,
+            title: "due today".into()
+        })
     );
     assert_eq!(f.app.modal, Modal::None);
 
@@ -66,7 +72,10 @@ fn delete_still_acts_on_tasks_outside_the_sidebar() {
     assert_eq!(f.app.focus, Focus::Detail);
     assert_eq!(
         f.app.handle_key(key(KeyCode::Delete)),
-        Some(Command::AskDeleteTask(f.today))
+        Some(Effect::AskDeleteTask {
+            id: f.today,
+            title: "due today".into()
+        })
     );
     assert_eq!(f.app.modal, Modal::None);
 }
@@ -113,7 +122,7 @@ fn y_deletes_the_task_and_n_or_esc_keep_it() {
     );
     for code in [KeyCode::Char('y'), KeyCode::Char('Y')] {
         f.app.ask(asking.clone());
-        assert_eq!(f.app.handle_key(key(code)), Some(Command::Delete(f.today)));
+        assert_eq!(f.app.handle_key(key(code)), Some(Effect::Delete(f.today)));
         assert_eq!(f.app.modal, Modal::None);
     }
 
@@ -215,7 +224,10 @@ fn y_confirms_and_n_or_esc_cancel() {
     );
     assert_eq!(
         f.app.handle_key(key(KeyCode::Char('y'))),
-        Some(Command::DeleteProject(f.nudo))
+        Some(Effect::DeleteProject {
+            id: f.nudo,
+            name: "nudo".into()
+        })
     );
     assert_eq!(f.app.modal, Modal::None);
 
@@ -332,7 +344,7 @@ fn e_in_the_sidebar_renames_the_project_of_the_view() {
     type_text(&mut f.app, "2");
     assert_eq!(
         f.app.handle_key(key(KeyCode::Enter)),
-        Some(Command::RenameProject(f.nudo, "nudo2".into()))
+        Some(Effect::RenameProject(f.nudo, "nudo2".into()))
     );
     assert_eq!(f.app.modal, Modal::None);
     assert_eq!(f.app.focus, Focus::Sidebar);
@@ -354,7 +366,7 @@ fn a_project_name_has_its_own_limit() {
     assert!(matches!(&f.app.modal, Modal::Input(i) if i.field.text() == longest));
     assert_eq!(
         f.app.handle_key(key(KeyCode::Enter)),
-        Some(Command::RenameProject(f.nudo, longest))
+        Some(Effect::RenameProject(f.nudo, longest))
     );
 
     // A task title in the same session still counts against its own limit.

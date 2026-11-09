@@ -90,12 +90,12 @@ fn moves_with_j_go_out_as_one_write_once_they_stop() {
         until("the task moved on screen", |io| {
             below(&io.screen, "third task", "first task")
         }),
-        until("the write", move |_| count(&log, Sent::Job) == 1),
+        until("the write", move |_| count(&log, Sent::Effect) == 1),
         pause(REORDER_DEBOUNCE),
         interrupt(),
     ]);
     assert!(ran.result.is_ok(), "{:?}", ran.result);
-    assert_eq!(count(&ran.log, Sent::Job), 1);
+    assert_eq!(count(&ran.log, Sent::Effect), 1);
     // `ctrl+c` waited for the write.
     let mut app = App::new(Some(inbox), day(TODAY), "test".into());
     crate::tui::load(&client, &mut app).unwrap();
@@ -274,7 +274,7 @@ fn notes_from_the_editor_are_saved_and_shown() {
     ]);
     assert!(ran.result.is_ok(), "{:?}", ran.result);
     assert_eq!(ran.io.notes, None, "the editor was opened");
-    assert_eq!(count(&ran.log, Sent::Job), 1);
+    assert_eq!(count(&ran.log, Sent::Effect), 1);
 }
 
 #[test]
@@ -299,7 +299,7 @@ fn a_failed_write_drops_the_keys_behind_it_and_says_so_on_the_way_out() {
         2,
         "and that the second one never went: {why}"
     );
-    assert_eq!(count(&ran.log, Sent::Job), 1);
+    assert_eq!(count(&ran.log, Sent::Effect), 1);
 }
 
 #[test]

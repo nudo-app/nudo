@@ -1,0 +1,567 @@
+//! The work the TUI asks of the outside world, as one [`Effect`] that a key handler makes
+//! with everything it needs already read from the app. The worker runs it through
+//! `client.rs` with [`Effect::run`], which needs no [`App`], and brings back a typed
+//! [`EffectResult`] with no text in it; [`super::write`] takes note of the effect before
+//! it goes, and applies the result and puts it into words on the main thread. A reload
+//! works the same way, with [`Load`].
+
+use chrono::{DateTime, Local, NaiveDate, Utc};
+use nudo_core::api::{Anchor, RenameProjectRequest, ReorderRequest};
+use nudo_core::model::{
+    NewTask, ProjectPath, ProjectSummary, StatusFilter, Task, TaskCount, TaskFilter, TaskPatch,
+};
+use uuid::Uuid;
+
+use super::app::{App, CompletedFilter, View};
+use super::undo::{Field, Undo};
+use crate::client::Client;
+use crate::error::Result;
+
+/// Work the TUI asks of the outside world, with everything it needs read from the app
+/// when it was made. The input queue carries out `Reload` and `EditNotesInEditor` itself;
+/// every other variant goes to the worker, which runs it through `client.rs`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Effect {
+    Reload,
+    /// Opens the notes in `$VISUAL`/`$EDITOR`, which needs the terminal: a `SetNotes`
+    /// follows if they changed.
+    EditNotesInEditor(Uuid),
+    SetDone {
+        id: Uuid,
+        done: bool,
+        /// The task as the app had it; `None` when it is not loaded, and then there is
+        /// nothing for `u` to revert.
+        before: Option<Task>,
+    },
+    Add {
+        /// `None` for the inbox, when the server has not told which one it is yet.
+        project: Option<Uuid>,
+        parent: Option<Uuid>,
+        title: String,
+        due: Option<NaiveDate>,
+    },
+    SetTitle(Uuid, String),
+    /// `None` clears the date.
+    SetDue {
+        id: Uuid,
+        due: Option<NaiveDate>,
+        /// The task as the app had it, as for `SetDone`.
+        before: Option<Task>,
+    },
+    /// The notes, saved as they are.
+    SetNotes(Uuid, String),
+    Move {
+        id: Uuid,
+        project: Uuid,
+        /// The name of `project`, for the message.
+        name: String,
+        /// The task as the app had it, as for `SetDone`.
+        before: Option<Task>,
+    },
+    /// Counts the subtasks of a task, to ask before deleting it.
+    AskDeleteTask {
+        id: Uuid,
+        title: String,
+    },
+    Delete(Uuid),
+    /// Places the task right next to a sibling.
+    Reorder(Uuid, Anchor),
+    /// Reverts `entry`, already taken off [`App::undo`].
+    Undo {
+        entry: Undo,
+        /// Whether no more changes are left to revert after this one.
+        last: bool,
+    },
+    RenameProject(Uuid, String),
+    /// Counts the tasks of a project, to ask before deleting them with it.
+    AskDeleteProject {
+        id: Uuid,
+        name: String,
+    },
+    DeleteProject {
+        id: Uuid,
+        name: String,
+    },
+}
+
+/// A task to select once the data is reloaded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Select {
+    Added(Uuid),
+    Moved(Uuid),
+}
+
+/// What an [`Effect`] that worked leaves for the app. It holds no text: the main thread
+/// puts it into words when it shows it ([`super::write::finish`]).
+#[derive(Debug, Default, PartialEq)]
+pub struct EffectResult {
+    /// What to tell in the footer.
+    pub feedback: Option<Feedback>,
+    /// What `u` will revert.
+    pub undo: Option<Undo>,
+    pub select: Option<Select>,
+    /// Ask before deleting a project with tasks, or a task.
+    pub confirm_delete: Option<ConfirmDelete>,
+    /// The project is gone.
+    pub left_project: Option<Uuid>,
+}
+
+/// What an effect that worked tells the user.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Feedback {
+    /// The task of this title is done.
+    Done(String),
+    /// The task of this title is open again.
+    Reopened(String),
+    /// A task was added, with this short id.
+    Added(String),
+    DueSet(NaiveDate),
+    DueCleared,
+    NotesSaved,
+    /// Moved to the project of this name.
+    Moved(String),
+    Deleted,
+    /// This change was reverted; `more` when older ones are left to revert.
+    Undone {
+        what: Undo,
+        more: bool,
+    },
+    /// Renamed to this name, as the server stored it.
+    ProjectRenamed(String),
+    /// The project of this name is gone.
+    ProjectDeleted(String),
+}
+
+/// What is about to be deleted, and what goes with it, counted on the server: the
+/// question to ask before deleting it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConfirmDelete {
+    pub what: Deleting,
+    pub id: Uuid,
+    /// The title of the task, or the name of the project.
+    pub name: String,
+    /// The subtasks of the task, or the tasks of the project, still open.
+    pub open: u64,
+    /// The same, completed.
+    pub completed: u64,
+}
+
+/// What a [`ConfirmDelete`] is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Deleting {
+    Task,
+    Project,
+}
+
+// These cross to another thread.
+const _: () = {
+    const fn sendable<T: Send>() {}
+    sendable::<Effect>();
+    sendable::<Result<EffectResult>>();
+    sendable::<Load>();
+    sendable::<Result<Loaded>>();
+};
+
+impl Effect {
+    /// Marks the task `id` done or not done.
+    pub fn set_done(app: &App, id: Uuid, done: bool) -> Self {
+        Effect::SetDone {
+            id,
+            done,
+            before: app.task(id).cloned(),
+        }
+    }
+
+    /// Sets the due date of the task `id`, or clears it with `None`.
+    pub fn set_due(app: &App, id: Uuid, due: Option<NaiveDate>) -> Self {
+        Effect::SetDue {
+            id,
+            due,
+            before: app.task(id).cloned(),
+        }
+    }
+
+    /// Moves the task `id` to `project`.
+    pub fn move_to(app: &App, id: Uuid, project: Uuid) -> Self {
+        Effect::Move {
+            id,
+            project,
+            name: app.project_name(project).into_owned(),
+            before: app.task(id).cloned(),
+        }
+    }
+
+    /// Whether the effect changes anything on the server. Only then is "Saving" shown for
+    /// a slow one and a reload due after it. Asking to delete a project only counts its
+    /// tasks, though with none the project goes at once; see
+    /// [`EffectResult::left_project`]. Asking to delete a task only counts its subtasks.
+    /// The input queue carries out a reload and the editor itself. Every effect is listed,
+    /// so a new one has to say whether it writes.
+    pub fn writes(&self) -> bool {
+        match self {
+            Effect::Reload
+            | Effect::EditNotesInEditor(_)
+            | Effect::AskDeleteProject { .. }
+            | Effect::AskDeleteTask { .. } => false,
+            Effect::SetDone { .. }
+            | Effect::Add { .. }
+            | Effect::SetTitle(..)
+            | Effect::SetDue { .. }
+            | Effect::SetNotes(..)
+            | Effect::Move { .. }
+            | Effect::Delete(_)
+            | Effect::Reorder(..)
+            | Effect::Undo { .. }
+            | Effect::RenameProject(..)
+            | Effect::DeleteProject { .. } => true,
+        }
+    }
+
+    /// Calls the server. Every effect is listed, so a new one has to say what it does.
+    /// What `u` reverts is the field the effect asked to change, from the task before to
+    /// the task the server answers with ([`Undo::between`]).
+    pub fn run(self, client: &Client) -> Result<EffectResult> {
+        Ok(match self {
+            // Never sent: the input queue carries them out on the main thread.
+            Effect::Reload | Effect::EditNotesInEditor(_) => EffectResult::default(),
+            Effect::SetDone { id, done, before } => {
+                let (said, task): (fn(String) -> Feedback, _) = if done {
+                    (Feedback::Done, client.complete(id, None)?)
+                } else {
+                    (Feedback::Reopened, client.uncomplete(id)?)
+                };
+                // Told with "u to undo" even when there is nothing to undo, as it always was.
+                EffectResult {
+                    undo: undo(Field::Completion, before, &task),
+                    ..feedback(said(task.title))
+                }
+            }
+            Effect::Add {
+                project,
+                parent,
+                title,
+                due,
+            } => {
+                // The inbox, if the app did not know it yet.
+                let project_id = project.map_or_else(|| client.inbox().map(|p| p.id), Ok)?;
+                let task = client.add_task(&NewTask {
+                    project_id,
+                    parent_id: parent,
+                    title,
+                    notes_md: String::new(),
+                    due_date: due,
+                })?;
+                EffectResult {
+                    select: Some(Select::Added(task.id)),
+                    ..feedback(Feedback::Added(task.short_id()))
+                }
+            }
+            Effect::SetTitle(id, title) => {
+                edit(client, id, |patch| patch.title = Some(title))?;
+                EffectResult::default()
+            }
+            Effect::SetDue { id, due, before } => {
+                let task = edit(client, id, |patch| patch.due_date = Some(due))?;
+                let said = due.map_or(Feedback::DueCleared, Feedback::DueSet);
+                let undo = undo(Field::Due, before, &task);
+                // Only a date that changed is told.
+                EffectResult {
+                    feedback: undo.is_some().then_some(said),
+                    undo,
+                    ..Default::default()
+                }
+            }
+            Effect::SetNotes(id, notes) => {
+                edit(client, id, |patch| patch.notes_md = Some(notes))?;
+                feedback(Feedback::NotesSaved)
+            }
+            Effect::Move {
+                id,
+                project,
+                name,
+                before,
+            } => {
+                let task = edit(client, id, |patch| patch.project_id = Some(project))?;
+                // As for `SetDone`, "u to undo" is told even when there is nothing to undo.
+                EffectResult {
+                    undo: undo(Field::Project, before, &task),
+                    ..feedback(Feedback::Moved(name))
+                }
+            }
+            Effect::AskDeleteTask { id, title } => ask_delete(client, Deleting::Task, id, title)?,
+            Effect::Delete(id) => {
+                client.delete_task(id)?;
+                EffectResult {
+                    undo: Some(Undo::Deleted { id }),
+                    ..feedback(Feedback::Deleted)
+                }
+            }
+            Effect::Reorder(id, anchor) => {
+                client.reorder(id, &placed(anchor))?;
+                EffectResult {
+                    select: Some(Select::Moved(id)),
+                    ..Default::default()
+                }
+            }
+            // Reverting is not itself a change that `u` takes back.
+            Effect::Undo { entry, last } => {
+                let task = entry.revert(client)?;
+                EffectResult {
+                    select: matches!(entry, Undo::Deleted { .. }).then_some(Select::Added(task.id)),
+                    ..feedback(Feedback::Undone {
+                        what: entry,
+                        more: !last,
+                    })
+                }
+            }
+            Effect::RenameProject(id, name) => {
+                let project = client.rename_project(id, &RenameProjectRequest { name })?;
+                feedback(Feedback::ProjectRenamed(project.name))
+            }
+            Effect::AskDeleteProject { id, name } => {
+                ask_delete(client, Deleting::Project, id, name)?
+            }
+            Effect::DeleteProject { id, name } => delete_project(client, id, name)?,
+        })
+    }
+}
+
+/// What asks the server to put a task at `anchor`.
+fn placed(anchor: Anchor) -> ReorderRequest {
+    match anchor {
+        Anchor::After(id) => ReorderRequest::after(id),
+        Anchor::Before(id) => ReorderRequest::before(id),
+    }
+}
+
+/// A result that only tells `feedback`.
+fn feedback(feedback: Feedback) -> EffectResult {
+    EffectResult {
+        feedback: Some(feedback),
+        ..Default::default()
+    }
+}
+
+/// What `u` reverts of an effect that changed `field`, from the task as the app had it
+/// (`None` when it was not loaded) to the task as the server answered.
+fn undo(field: Field, before: Option<Task>, after: &Task) -> Option<Undo> {
+    before.and_then(|before| Undo::between(field, &before, after))
+}
+
+/// An effect that worked and left nothing in particular.
+#[cfg(test)]
+pub fn tests_result() -> Result<EffectResult> {
+    Ok(EffectResult::default())
+}
+
+/// Edits the fields of the task `id` that `set` puts in the patch, and returns the task as
+/// it is now.
+fn edit(client: &Client, id: Uuid, set: impl FnOnce(&mut TaskPatch)) -> Result<Task> {
+    let mut patch = TaskPatch::default();
+    set(&mut patch);
+    client.edit_task(&id.to_string(), &patch)
+}
+
+/// The question to ask before deleting the task or the project `id`, with the subtasks or
+/// the tasks that go with it. They are counted on the server, as only part of the completed
+/// ones are loaded here. A task is always asked about; a project with no task just goes, as
+/// there is nothing to lose.
+fn ask_delete(client: &Client, what: Deleting, id: Uuid, name: String) -> Result<EffectResult> {
+    let total = |status| {
+        let filter = match what {
+            Deleting::Task => TaskFilter {
+                parent_id: Some(id),
+                status,
+                ..Default::default()
+            },
+            Deleting::Project => TaskFilter {
+                project_id: Some(id),
+                status,
+                ..Default::default()
+            },
+        };
+        client.count_tasks(&filter).map(|count| count.total)
+    };
+    let (open, completed) = (total(StatusFilter::Open)?, total(StatusFilter::Completed)?);
+    if what == Deleting::Project && open + completed == 0 {
+        return delete_project(client, id, name);
+    }
+    let confirm = ConfirmDelete {
+        what,
+        id,
+        name,
+        open,
+        completed,
+    };
+    Ok(EffectResult {
+        confirm_delete: Some(confirm),
+        ..Default::default()
+    })
+}
+
+fn delete_project(client: &Client, id: Uuid, name: String) -> Result<EffectResult> {
+    client.delete_project(id)?;
+    Ok(EffectResult {
+        feedback: Some(Feedback::ProjectDeleted(name)),
+        left_project: Some(id),
+        ..Default::default()
+    })
+}
+
+/// What a reload asks for: the open tasks, those completed since yesterday and, while the
+/// Completed section shows, a page of the older ones for the current view. Two equal
+/// loads bring the same, so what differs between views is only here if it matters.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Load {
+    /// The inbox is created on first use; asking for it makes it show in the sidebar from
+    /// the start.
+    ensure_inbox: bool,
+    today: NaiveDate,
+    since: Option<DateTime<Utc>>,
+    /// The page of older completed tasks, if they are showing.
+    older_limit: Option<u64>,
+    /// The project of the view, which that page is limited to, if there is a page.
+    project: Option<Uuid>,
+}
+
+/// What a search asks for: every task on the server, whatever `c` shows, of the project
+/// of the view or of all of them. `/search` can't express the Today view, so the app
+/// applies the rule of the view to the results, and no `limit` fits here for the same
+/// reason. Two equal searches bring the same.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Search {
+    query: String,
+    project: Option<Uuid>,
+}
+
+impl Search {
+    /// The search the app needs now, if any.
+    pub fn of(app: &App) -> Option<Self> {
+        let query = app.filter.trim();
+        (!query.is_empty()).then(|| Search {
+            query: query.to_string(),
+            project: Self::project_of(app.view),
+        })
+    }
+
+    fn project_of(view: View) -> Option<Uuid> {
+        match view {
+            View::Project(id) => Some(id),
+            _ => None,
+        }
+    }
+
+    /// Whether its results are the ones of `view`. The global views share them.
+    pub fn covers_view(&self, view: View) -> bool {
+        self.project == Self::project_of(view)
+    }
+
+    pub fn run(&self, client: &Client) -> Result<Vec<Task>> {
+        let filter = TaskFilter {
+            project_id: self.project,
+            status: StatusFilter::All,
+            ..Default::default()
+        };
+        let hits = client.search(&self.query, &filter)?;
+        Ok(hits.into_iter().map(|hit| hit.task).collect())
+    }
+}
+
+/// The subtasks of a task, done or not.
+pub fn subtasks(client: &Client, id: Uuid) -> Result<Vec<Task>> {
+    client.tasks(&TaskFilter {
+        parent_id: Some(id),
+        status: StatusFilter::All,
+        ..Default::default()
+    })
+}
+
+/// What a [`Load`] brought.
+#[derive(Debug)]
+pub struct Loaded {
+    projects: Vec<ProjectSummary>,
+    tasks: Vec<Task>,
+    older: TaskCount,
+    /// Only the header needs them, so a server that can't answer costs just the path.
+    paths: Option<Vec<ProjectPath>>,
+}
+
+impl Load {
+    /// The reload the app needs now.
+    pub fn of(app: &App) -> Self {
+        let older_limit = (app.done == CompletedFilter::All).then_some(app.older_limit);
+        Load {
+            ensure_inbox: app.inbox().is_none(),
+            today: app.today,
+            since: app
+                .yesterday()
+                .and_hms_opt(0, 0, 0)
+                .and_then(|t| t.and_local_timezone(Local).earliest())
+                .map(|t| t.to_utc()),
+            older_limit,
+            project: match app.view {
+                View::Project(id) if older_limit.is_some() => Some(id),
+                _ => None,
+            },
+        }
+    }
+
+    pub fn run(&self, client: &Client) -> Result<Loaded> {
+        if self.ensure_inbox {
+            client.inbox()?;
+        }
+        let projects = client.projects(Some(self.today))?;
+        let mut tasks = client.tasks(&TaskFilter {
+            status: StatusFilter::All,
+            completed_since: self.since,
+            ..Default::default()
+        })?;
+        let mut older_count = TaskCount::default();
+        if let Some(since) = self.since {
+            let mut older = TaskFilter {
+                status: StatusFilter::Completed,
+                completed_before: Some(since),
+                ..Default::default()
+            };
+            older_count = client.count_tasks(&older)?;
+            if let Some(limit) = self.older_limit {
+                older.project_id = self.project;
+                older.limit = Some(limit);
+                tasks.extend(client.tasks(&older)?);
+            }
+        }
+        Ok(Loaded {
+            projects,
+            tasks,
+            older: older_count,
+            paths: client.project_paths(&nudo_core::machine_name()).ok(),
+        })
+    }
+}
+
+impl Loaded {
+    #[cfg(test)]
+    pub fn of(projects: Vec<ProjectSummary>, tasks: Vec<Task>) -> Self {
+        Loaded {
+            projects,
+            tasks,
+            older: TaskCount::default(),
+            paths: None,
+        }
+    }
+
+    /// With this count of older completed tasks, as the server answers it.
+    #[cfg(test)]
+    pub fn with_older(self, older: TaskCount) -> Self {
+        Loaded { older, ..self }
+    }
+
+    pub fn apply(self, app: &mut App) {
+        app.older = self.older;
+        app.older_page_ended();
+        if let Some(paths) = self.paths {
+            app.set_paths(paths);
+        }
+        app.set_data(self.projects, self.tasks);
+    }
+}

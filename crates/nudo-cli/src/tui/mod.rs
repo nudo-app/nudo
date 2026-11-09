@@ -6,11 +6,11 @@ mod at_date;
 mod components;
 mod dates;
 mod delete_question;
+mod effect;
 mod event_loop;
 mod follow;
 mod frame_map;
 mod icons;
-mod job;
 mod keymap;
 mod live;
 mod markdown;
@@ -24,6 +24,7 @@ mod theme;
 mod ui;
 mod undo;
 mod worker;
+mod write;
 
 use std::io::Write;
 use std::net::Ipv4Addr;
@@ -55,10 +56,10 @@ use crate::client::Client;
 use crate::client_settings::Config;
 use crate::error::{Error, Result};
 use app::{App, LoadState, View};
+#[cfg(test)]
+use effect::{Effect, Load};
 use event_loop::{Io, event_loop};
 use frame_map::FrameMap;
-#[cfg(test)]
-use job::Load;
 pub use worker::FindHome;
 use worker::Worker;
 
@@ -296,21 +297,26 @@ pub(super) fn load(client: &Client, app: &mut App) -> Result<()> {
     Ok(())
 }
 
-/// Carries out a command right here, as the worker does; failures end up in the footer.
+/// Carries out an effect right here, as the input queue and the worker do; failures end up
+/// in the footer. No reload goes through here: it is [`load`].
 #[cfg(test)]
 fn apply(
     client: &Client,
     app: &mut App,
-    command: app::Command,
+    effect: Effect,
     edit_notes: impl FnOnce(&App, Uuid) -> Result<Option<String>>,
 ) {
-    let pending = job::begin(app, &command);
-    let mut writes = true;
-    let outcome = job::prepare(app, command, edit_notes).and_then(|job| {
-        writes = job.writes();
-        job.run(client)
-    });
-    if let Some(after) = job::finish(app, pending, outcome, writes) {
+    let effect = match effect {
+        Effect::EditNotesInEditor(id) => match write::notes_from_editor(app, id, edit_notes) {
+            Some(effect) => effect,
+            None => return,
+        },
+        effect => effect,
+    };
+    let pending = write::begin(app, &effect);
+    let writes = effect.writes();
+    let outcome = effect.run(client);
+    if let Some(after) = write::finish(app, pending, outcome, writes) {
         match load(client, app) {
             Ok(()) => after.apply(app),
             Err(e) => app.set_status(e.localized(), true),

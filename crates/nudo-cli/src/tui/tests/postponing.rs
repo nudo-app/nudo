@@ -6,7 +6,7 @@ fn set_due(app: &mut App, id: Uuid, due: Option<&str>) {
     set_tasks(app, tasks);
 }
 
-fn press(f: &mut Fixture, c: char) -> Option<Command> {
+fn press(f: &mut Fixture, c: char) -> Option<Effect> {
     f.app.handle_key(key(KeyCode::Char(c)))
 }
 
@@ -26,7 +26,7 @@ fn t_sets_the_due_date_to_today() {
         select(&mut f.app, id);
         assert_eq!(
             press(&mut f, 't'),
-            Some(Command::SetDueDate(id, day(TODAY)))
+            Some(Effect::set_due(&f.app, id, Some(day(TODAY))))
         );
     }
     // Already due today: nothing to change.
@@ -46,7 +46,7 @@ fn plus_postpones_from_the_later_of_the_due_date_and_today() {
         select(&mut f.app, id);
         assert_eq!(
             press(&mut f, '+'),
-            Some(Command::SetDueDate(id, day(expected)))
+            Some(Effect::set_due(&f.app, id, Some(day(expected))))
         );
     }
 }
@@ -60,11 +60,11 @@ fn both_keys_act_on_the_highlighted_subtask() {
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
     assert_eq!(
         press(&mut f, 't'),
-        Some(Command::SetDueDate(f.child, day(TODAY)))
+        Some(Effect::set_due(&f.app, f.child, Some(day(TODAY))))
     );
     assert_eq!(
         press(&mut f, '+'),
-        Some(Command::SetDueDate(f.child, day("2026-10-20")))
+        Some(Effect::set_due(&f.app, f.child, Some(day("2026-10-20"))))
     );
 }
 
@@ -130,17 +130,17 @@ fn the_due_prompt_takes_past_days() {
     ] {
         app.handle_key(key(KeyCode::Char('a')));
         type_text(&mut app, title);
-        let command = app.handle_key(key(KeyCode::Enter)).unwrap();
-        crate::tui::apply(&client, &mut app, command, |_, _| Ok(None));
+        let effect = app.handle_key(key(KeyCode::Enter)).unwrap();
+        crate::tui::apply(&client, &mut app, effect, |_, _| Ok(None));
         app.handle_key(key(KeyCode::Esc));
         let id = app.selected_task().unwrap().id;
 
         app.handle_key(key(KeyCode::Char('d')));
         app.handle_key(ctrl('u'));
         type_text(&mut app, typed);
-        let command = app.handle_key(key(KeyCode::Enter)).unwrap();
-        assert_eq!(command, Command::SetDue(id, typed.into()));
-        crate::tui::apply(&client, &mut app, command, |_, _| Ok(None));
+        let effect = app.handle_key(key(KeyCode::Enter)).unwrap();
+        assert_eq!(effect, Effect::set_due(&app, id, Some(day(due))), "{typed}");
+        crate::tui::apply(&client, &mut app, effect, |_, _| Ok(None));
 
         let task = app.tasks.iter().find(|t| t.id == id).unwrap();
         assert_eq!(task.due_date, Some(day(due)), "{typed}");

@@ -143,5 +143,5 @@ fn it_waits_for_the_data_and_for_what_is_being_typed() {
 fn with_every_completed_task_shown_the_new_view_reloads() {
     let mut f = Fixture::standard().with_done(CompletedFilter::All).build();
     f.app.follow(place("other", &[], "/x"));
-    assert_eq!(f.app.open_followed(), (true, Some(Command::Reload)));
+    assert_eq!(f.app.open_followed(), (true, Some(Effect::Reload)));
 }

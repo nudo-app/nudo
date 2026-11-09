@@ -10,8 +10,9 @@ const TUI: &str = "crates/nudo-cli/src/tui";
 const STATE_MODULES: &[&str] = &[
     "anim.rs",
     "app.rs",
-    "job.rs",
+    "effect.rs",
     "worker.rs",
+    "write.rs",
     "state.rs",
     "undo.rs",
     "live.rs",

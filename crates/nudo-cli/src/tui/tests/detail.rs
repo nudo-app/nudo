@@ -51,7 +51,7 @@ fn arrows_in_an_open_task_go_through_its_subtasks() {
     // Keys act on the highlighted subtask.
     assert_eq!(
         f.app.handle_key(key(KeyCode::Char(' '))),
-        Some(Command::SetDone(f.child, true))
+        Some(Effect::set_done(&f.app, f.child, true))
     );
     f.app.handle_key(key(KeyCode::Char('e')));
     assert!(matches!(&f.app.modal, Modal::Input(i) if i.kind == InputKind::Title(f.child)));
@@ -69,7 +69,7 @@ fn arrows_in_an_open_task_go_through_its_subtasks() {
     assert_eq!(f.app.detail_subtask(), None);
     assert_eq!(
         f.app.handle_key(key(KeyCode::Char(' '))),
-        Some(Command::SetDone(f.today, true))
+        Some(Effect::set_done(&f.app, f.today, true))
     );
 
     // → opens the highlighted subtask.

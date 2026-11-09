@@ -1,5 +1,5 @@
 //! TUI state and key handling. No terminal or network here: keys turn into state
-//! changes and [`Command`]s, which `tui::run` carries out against the server.
+//! changes and [`Effect`]s, which the worker carries out against the server.
 
 use std::borrow::Cow;
 use std::cmp::Reverse;
@@ -29,8 +29,8 @@ use super::components::picker::{Picker, Purpose};
 use super::components::text_input::{Count, TextInput};
 use super::dates;
 use super::delete_question;
+use super::effect::{Effect, Search};
 use super::frame_map::{FrameMap, Nav, Scroll};
-use super::job::Search;
 use super::keymap::{self, Action};
 use super::live::{ChangeKind, Offline, TaskChange};
 use super::select::{DetailText, Point, Selection};
@@ -253,8 +253,8 @@ pub enum Modal {
     /// Nothing: the keys go to the panels.
     None,
     Input(Input),
-    /// A yes/no question, such as one of [`delete_question`]'s, and the command a yes sends.
-    Confirm(Confirm<Command>),
+    /// A yes/no question, such as one of [`delete_question`]'s, and the effect a yes sends.
+    Confirm(Confirm<Effect>),
     /// The keys, scrolled while they do not fit.
     Help(Help),
     /// Choosing a project by typing part of its name.
@@ -373,42 +373,6 @@ impl Detail {
             subtask: None,
         }
     }
-}
-
-/// Work for the server, produced by key handling.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Command {
-    Reload,
-    SetDone(Uuid, bool),
-    Add {
-        project: Option<Uuid>,
-        parent: Option<Uuid>,
-        title: String,
-        due_today: bool,
-        /// A date typed after `@`; it wins over `due_today`.
-        due: Option<NaiveDate>,
-    },
-    SetTitle(Uuid, String),
-    /// Raw due text as typed; empty clears the date.
-    SetDue(Uuid, String),
-    /// A due date picked with a key, no parsing needed.
-    SetDueDate(Uuid, NaiveDate),
-    EditNotes(Uuid),
-    /// The notes typed in the TUI, saved as they are.
-    SetNotes(Uuid, String),
-    RenameProject(Uuid, String),
-    /// The task, then the project it goes to.
-    Move(Uuid, Uuid),
-    /// Counts the subtasks of a task, to ask before deleting it.
-    AskDeleteTask(Uuid),
-    Delete(Uuid),
-    /// Places the task right next to a sibling.
-    Reorder(Uuid, Anchor),
-    /// Reverts the latest change in [`App::undo`].
-    Undo,
-    /// Counts the tasks of a project, to ask before deleting them with it.
-    AskDeleteProject(Uuid),
-    DeleteProject(Uuid),
 }
 
 /// A task moved with `J`/`K` whose new place is yet to be saved.
@@ -1774,12 +1738,15 @@ impl App {
     }
 
     /// Asks to delete the project of the view, or says why it can't be.
-    fn delete_project_key(&mut self) -> Option<Command> {
+    fn delete_project_key(&mut self) -> Option<Effect> {
         let project = self.deletable_project();
         if project.is_none() && matches!(self.view, View::Project(_)) {
             self.set_status(fl!("tui-error-inbox-delete"), true);
         }
-        project.map(Command::AskDeleteProject)
+        project.map(|id| Effect::AskDeleteProject {
+            id,
+            name: self.project_name(id).into_owned(),
+        })
     }
 
     /// Forgets a project just deleted, going to the next view, or the previous one if it
@@ -1821,7 +1788,7 @@ impl App {
     /// project: the ▸ marker, `0`, and the project new tasks go to from the global views.
     /// Returns whether there is something to redraw (the view or the home changed), and
     /// what the view change needs.
-    pub fn open_followed(&mut self) -> (bool, Option<Command>) {
+    pub fn open_followed(&mut self) -> (bool, Option<Effect>) {
         if self.load_state != LoadState::Ready || self.modal != Modal::None {
             return (false, None);
         }
@@ -1857,8 +1824,8 @@ impl App {
 
     /// What a view change needs: older completed tasks are loaded for the view (one
     /// project, or all of them).
-    fn view_changed(&self, changed: bool) -> Option<Command> {
-        (changed && self.done == CompletedFilter::All).then_some(Command::Reload)
+    fn view_changed(&self, changed: bool) -> Option<Effect> {
+        (changed && self.done == CompletedFilter::All).then_some(Effect::Reload)
     }
 
     fn toggle_section(&mut self, key: SectionKey) {
@@ -1898,14 +1865,14 @@ impl App {
             || (self.modal == Modal::None && keymap::action(key) == Some(Action::Quit))
     }
 
-    pub fn handle_key(&mut self, key: KeyEvent) -> Option<Command> {
+    pub fn handle_key(&mut self, key: KeyEvent) -> Option<Effect> {
         self.selection = None;
-        let command = self.dispatch_key(key);
+        let effect = self.dispatch_key(key);
         self.sync_detail();
-        command
+        effect
     }
 
-    fn dispatch_key(&mut self, key: KeyEvent) -> Option<Command> {
+    fn dispatch_key(&mut self, key: KeyEvent) -> Option<Effect> {
         if is_interrupt(key) {
             self.quit = true;
             return None;
@@ -1919,9 +1886,9 @@ impl App {
                 None
             }
             Modal::Confirm(confirm) => match confirm.handle_key(key) {
-                Outcome::Submit(command) => {
+                Outcome::Submit(effect) => {
                     self.modal = Modal::None;
-                    Some(command)
+                    Some(effect)
                 }
                 Outcome::Cancel => {
                     self.modal = Modal::None;
@@ -1934,8 +1901,8 @@ impl App {
         }
     }
 
-    /// Asks `question` (see [`delete_question`]); a yes sends its command.
-    pub fn ask(&mut self, question: Confirm<Command>) {
+    /// Asks `question` (see [`delete_question`]); a yes sends its effect.
+    pub fn ask(&mut self, question: Confirm<Effect>) {
         self.modal = Modal::Confirm(question);
     }
 
@@ -1978,7 +1945,7 @@ impl App {
 
     /// Hands the key to the picker, then moves the task to the project chosen or opens
     /// it, as the picker is for.
-    fn pick_key(&mut self, key: KeyEvent) -> Option<Command> {
+    fn pick_key(&mut self, key: KeyEvent) -> Option<Effect> {
         let Modal::Pick(picker) = &mut self.modal else {
             return None;
         };
@@ -1987,7 +1954,7 @@ impl App {
                 let purpose = picker.purpose().clone();
                 self.modal = Modal::None;
                 match purpose {
-                    Purpose::Move { id, .. } => Some(Command::Move(id, target)),
+                    Purpose::Move { id, .. } => Some(Effect::move_to(self, id, target)),
                     Purpose::Goto => {
                         let changed = self.set_view(View::Project(target));
                         self.view_changed(changed)
@@ -2004,20 +1971,20 @@ impl App {
 
     /// A click or the wheel, against the panels of the last frame. Only with nothing
     /// open over the panels. `now` is when the event arrived, to tell a double click.
-    pub fn handle_mouse(&mut self, event: MouseEvent, now: Instant) -> Option<Command> {
+    pub fn handle_mouse(&mut self, event: MouseEvent, now: Instant) -> Option<Effect> {
         if self.modal != Modal::None {
             return None;
         }
-        let command = self.dispatch_mouse(event, now);
+        let effect = self.dispatch_mouse(event, now);
         self.sync_detail();
-        command
+        effect
     }
 
     #[expect(
         clippy::too_many_lines,
         reason = "one body for every click, drag and wheel on every panel; per-panel update handlers in #415"
     )]
-    fn dispatch_mouse(&mut self, event: MouseEvent, now: Instant) -> Option<Command> {
+    fn dispatch_mouse(&mut self, event: MouseEvent, now: Instant) -> Option<Effect> {
         let at = Position::new(event.column, event.row);
         let map = self.frame_map.clone();
         let in_sidebar = map.sidebar.as_ref().is_some_and(|s| s.area.contains(at));
@@ -2046,11 +2013,11 @@ impl App {
                 };
                 let code = if down { KeyCode::Down } else { KeyCode::Up };
                 let focus = std::mem::replace(&mut self.focus, panel);
-                let command = self.dispatch_key(KeyEvent::from(code));
+                let effect = self.dispatch_key(KeyEvent::from(code));
                 if self.focus == panel {
                     self.focus = focus;
                 }
-                command
+                effect
             }
             MouseEventKind::Down(MouseButton::Left) => {
                 self.selection = None;
@@ -2221,7 +2188,7 @@ impl App {
 
     /// Hands the key to the input. The input is taken out of `modal` meanwhile, and put
     /// back while it stays open.
-    fn input_key(&mut self, key: KeyEvent) -> Option<Command> {
+    fn input_key(&mut self, key: KeyEvent) -> Option<Effect> {
         let Modal::Input(mut input) = std::mem::replace(&mut self.modal, Modal::None) else {
             return None;
         };
@@ -2255,7 +2222,7 @@ impl App {
 
     /// What Enter does with the text of `input`, trimmed. The add input stays open, and
     /// the others close.
-    fn submit_input(&mut self, input: Input, text: String) -> Option<Command> {
+    fn submit_input(&mut self, input: Input, text: String) -> Option<Effect> {
         match input.kind {
             InputKind::Search => None,
             InputKind::Add { .. } | InputKind::Title(_) | InputKind::ProjectName(_)
@@ -2269,19 +2236,19 @@ impl App {
                 due_today,
             } => {
                 // Kept open here: it closes (or, for a subtask, empties) once the
-                // command goes out (`take_added`), and a failure brings the text
+                // effect goes out (`take_added`), and a failure brings the text
                 // back (`restore_added`).
-                let command = match split_due(&text, self.today) {
+                let effect = match split_due(&text, self.today) {
                     Ok((title, _)) if title.is_empty() => {
                         self.set_status(fl!("tui-error-title-empty"), true);
                         None
                     }
-                    Ok((title, due)) => Some(Command::Add {
-                        project,
+                    // A date typed after `@` wins over the view's today.
+                    Ok((title, due)) => Some(Effect::Add {
+                        project: project.or(self.inbox()),
                         parent,
                         title,
-                        due_today,
-                        due,
+                        due: due.or(due_today.then_some(self.today)),
                     }),
                     Err(e) => {
                         self.set_status(crate::error::Error::from(e).localized(), true);
@@ -2289,32 +2256,47 @@ impl App {
                     }
                 };
                 self.modal = Modal::Input(input);
-                command
+                effect
             }
-            InputKind::Title(id) => Some(Command::SetTitle(id, text)),
-            InputKind::Due(id) => Some(Command::SetDue(id, text)),
-            InputKind::Notes(id) => Some(Command::SetNotes(id, text)),
-            InputKind::ProjectName(id) => Some(Command::RenameProject(id, text)),
+            InputKind::Title(id) => Some(Effect::SetTitle(id, text)),
+            // Empty clears the date.
+            InputKind::Due(id) if text.is_empty() => Some(Effect::set_due(self, id, None)),
+            InputKind::Due(id) => match nudo_core::due::parse_due(&text, self.today) {
+                Ok(due) => Some(Effect::set_due(self, id, Some(due))),
+                Err(e) => {
+                    self.set_status(crate::error::Error::from(e).localized(), true);
+                    None
+                }
+            },
+            InputKind::Notes(id) => match self.task(id) {
+                None => {
+                    self.set_status(fl!("tui-error-task-not-found"), true);
+                    None
+                }
+                Some(task) if task.notes_md == text => None,
+                Some(_) => Some(Effect::SetNotes(id, text)),
+            },
+            InputKind::ProjectName(id) => Some(Effect::RenameProject(id, text)),
         }
     }
 
-    fn normal_key(&mut self, key: KeyEvent) -> Option<Command> {
+    fn normal_key(&mut self, key: KeyEvent) -> Option<Effect> {
         let action = keymap::action(key);
-        match self.normal_key_command(action) {
+        match self.normal_key_effect(action) {
             None if action.is_some_and(Action::moves) => self.load_more_near_the_end(),
-            command => command,
+            effect => effect,
         }
     }
 
     /// Asks for the next page of completed tasks when the selection gets close to the
     /// end of the list and the server has more.
-    fn load_more_near_the_end(&mut self) -> Option<Command> {
+    fn load_more_near_the_end(&mut self) -> Option<Effect> {
         if self.older_page_asked || !self.near_the_end() {
             return None;
         }
         self.older_limit += DONE_PAGE;
         self.older_page_asked = true;
-        Some(Command::Reload)
+        Some(Effect::Reload)
     }
 
     /// A reload ended, well or not: the next key near the end may ask for a page.
@@ -2331,7 +2313,7 @@ impl App {
             && self.selected + LOAD_AHEAD >= self.rows.len()
     }
 
-    fn normal_key_command(&mut self, action: Option<Action>) -> Option<Command> {
+    fn normal_key_effect(&mut self, action: Option<Action>) -> Option<Effect> {
         self.status = None;
         self.select_when_found = None;
         let action = action?;
@@ -2362,7 +2344,7 @@ impl App {
         row: Option<Row>,
         task: Option<Task>,
         len: usize,
-    ) -> Option<Command> {
+    ) -> Option<Effect> {
         match action {
             Action::MoveDown | Action::MoveUp => {
                 let step = if action == Action::MoveDown { 1 } else { -1 };
@@ -2390,7 +2372,7 @@ impl App {
 
     /// A key in the open task: the arrows go through its subtasks, then scroll it (a
     /// mouse wheel arrives as arrow keys).
-    fn open_task_key(&mut self, action: Action, open: Task, len: usize) -> Option<Command> {
+    fn open_task_key(&mut self, action: Action, open: Task, len: usize) -> Option<Effect> {
         let detail = self.detail.as_ref()?;
         let (line, cursor) = (detail.scroll, detail.subtask);
         let subtasks: Vec<Uuid> = self.subtasks(open.id).iter().map(|t| t.id).collect();
@@ -2429,7 +2411,7 @@ impl App {
     }
 
     /// A key in the open task: with a subtask highlighted, it acts on the subtask.
-    fn detail_key(&mut self, action: Action, open: Task, len: usize) -> Option<Command> {
+    fn detail_key(&mut self, action: Action, open: Task, len: usize) -> Option<Effect> {
         let Some(sub) = self.detail_subtask().cloned() else {
             return self.list_key(action, None, Some(open), len);
         };
@@ -2451,7 +2433,7 @@ impl App {
 
     /// `J`/`K`: puts the task next to its neighbour in the direction, if the list shows its
     /// order. The server places it among all its siblings, so hidden ones stay where they were.
-    fn reorder_key(&mut self, task: &Task, down: bool) -> Option<Command> {
+    fn reorder_key(&mut self, task: &Task, down: bool) -> Option<Effect> {
         if task.is_completed() {
             self.set_status(fl!("tui-error-completed-no-order"), true);
             return None;
@@ -2593,14 +2575,14 @@ impl App {
 
     /// The write of the move made with `J`/`K` that is due at `now`, the oldest first.
     /// It is on its way from here on; see [`Self::take_reorder_sent`].
-    pub fn reorder_due(&mut self, now: Instant) -> Option<Command> {
+    pub fn reorder_due(&mut self, now: Instant) -> Option<Effect> {
         let first = self.reorders.first().filter(|r| r.at <= now)?;
         let PendingReorder {
             id, anchor, saved, ..
         } = *first;
         self.reorders.remove(0);
         self.reorder_sent = Some((id, saved));
-        Some(Command::Reorder(id, anchor))
+        Some(Effect::Reorder(id, anchor))
     }
 
     /// How long until a move made with `J`/`K` is due; see [`super::worker::Worker::reorder_wait`].
@@ -2664,7 +2646,7 @@ impl App {
         row: Option<Row>,
         task: Option<Task>,
         len: usize,
-    ) -> Option<Command> {
+    ) -> Option<Effect> {
         match action {
             Action::Quit => self.quit = true,
             Action::Back => {
@@ -2704,7 +2686,9 @@ impl App {
             }
             Action::ToggleDone => match (row, task) {
                 (Some(Row::Section { key: section, .. }), _) => self.toggle_section(section),
-                (_, Some(task)) => return Some(Command::SetDone(task.id, !task.is_completed())),
+                (_, Some(task)) => {
+                    return Some(Effect::set_done(self, task.id, !task.is_completed()));
+                }
                 _ => {}
             },
             // In the open task, a subtask; one level only, so a subtask gets a sibling.
@@ -2738,7 +2722,7 @@ impl App {
             // input would be a poor place to change them.
             Action::DueToday => {
                 if let Some(task) = task.filter(|t| t.due_date != Some(self.today)) {
-                    return Some(Command::SetDueDate(task.id, self.today));
+                    return Some(Effect::set_due(self, task.id, Some(self.today)));
                 }
             }
             Action::PostponeDue => {
@@ -2747,14 +2731,14 @@ impl App {
                     // goes to tomorrow rather than to another past date.
                     let base = task.due_date.map_or(self.today, |d| d.max(self.today));
                     if let Some(date) = base.succ_opt() {
-                        return Some(Command::SetDueDate(task.id, date));
+                        return Some(Effect::set_due(self, task.id, Some(date)));
                     }
                 }
             }
             Action::EditNotes => {
                 if let Some(task) = task {
                     if task.notes_md.contains(['\n', '\r']) {
-                        return Some(Command::EditNotes(task.id));
+                        return Some(Effect::EditNotesInEditor(task.id));
                     }
                     self.modal =
                         Modal::Input(Input::new(InputKind::Notes(task.id), &task.notes_md));
@@ -2762,7 +2746,7 @@ impl App {
             }
             Action::EditNotesExternal => {
                 if let Some(task) = task {
-                    return Some(Command::EditNotes(task.id));
+                    return Some(Effect::EditNotesInEditor(task.id));
                 }
             }
             Action::Move => {
@@ -2778,7 +2762,10 @@ impl App {
                     if task.parent_id.is_some() {
                         self.ask(delete_question::task(task.id, task.title, 0, 0));
                     } else {
-                        return Some(Command::AskDeleteTask(task.id));
+                        return Some(Effect::AskDeleteTask {
+                            id: task.id,
+                            title: task.title,
+                        });
                     }
                 }
             }
@@ -2787,23 +2774,25 @@ impl App {
                     return self.reorder_key(&task, action == Action::ReorderDown);
                 }
             }
-            Action::Undo => {
-                if self.undo.is_empty() {
-                    self.set_status(fl!("tui-nothing-to-undo"), false);
-                } else {
-                    return Some(Command::Undo);
+            Action::Undo => match self.undo.pop() {
+                None => self.set_status(fl!("tui-nothing-to-undo"), false),
+                Some(entry) => {
+                    return Some(Effect::Undo {
+                        entry,
+                        last: self.undo.is_empty(),
+                    });
                 }
-            }
+            },
             // Only "all" needs the server: the other ways filter the loaded tasks.
             Action::CycleDone => {
                 if self.cycle_done() && self.done == CompletedFilter::All {
-                    return Some(Command::Reload);
+                    return Some(Effect::Reload);
                 }
             }
             Action::Search => {
                 self.modal = Modal::Input(Input::new(InputKind::Search, &self.filter));
             }
-            Action::Reload => return Some(Command::Reload),
+            Action::Reload => return Some(Effect::Reload),
             Action::ToggleSidebar => self.toggle_sidebar(),
             Action::Help => self.modal = Modal::Help(Help::default()),
             Action::FocusLeft => {

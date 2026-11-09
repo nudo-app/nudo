@@ -46,8 +46,9 @@ use nudo_core::model::Task;
 use ratatui::crossterm::event::Event;
 use uuid::Uuid;
 
-use super::app::{self, App, Command, Live, LoadState, Modal};
-use super::job::{self, AfterLoad, Job, Load, Loaded, Outcome, PendingWrite, Search};
+use super::app::{self, App, Live, LoadState};
+use super::effect::{self, Effect, EffectResult, Load, Loaded, Search};
+use super::write::{self, AfterLoad, PendingWrite, Unseen, worker_gone};
 use crate::client::Client;
 use crate::error::{Error, Result};
 
@@ -62,7 +63,7 @@ pub(super) enum Request {
         first: bool,
         generation: u64,
     },
-    Job(Box<Job>),
+    Effect(Box<Effect>),
     Search(Search),
     Subtasks(Uuid),
     Health,
@@ -76,7 +77,7 @@ pub(super) enum Response {
         generation: u64,
         result: Box<Result<Loaded>>,
     },
-    Done(Box<Result<Outcome>>),
+    Done(Box<Result<EffectResult>>),
     Found(Search, Box<Result<Vec<Task>>>),
     Subtasks(Uuid, Box<Result<Vec<Task>>>),
     /// The version of the server, if it answered.
@@ -134,7 +135,7 @@ enum WriteState {
     Idle,
     Sending {
         pending: PendingWrite,
-        /// It changes something, as [`Job::writes`] tells.
+        /// It changes something, as [`Effect::writes`] tells.
         writes: bool,
     },
     /// It ended and changed something; the reload that shows it is wanted or on its way,
@@ -202,7 +203,7 @@ impl Worker {
 
     /// A worker, and the ends of its channels that the thread takes.
     pub(super) fn channels() -> (Self, Receiver<Request>, Sender<Response>) {
-        let (requests, jobs) = mpsc::channel();
+        let (requests, incoming) = mpsc::channel();
         let (done, responses) = mpsc::channel();
         let worker = Worker {
             requests,
@@ -219,7 +220,7 @@ impl Worker {
             failures: 0,
             failures_told: 0,
         };
-        (worker, jobs, done)
+        (worker, incoming, done)
     }
 
     /// Starts the session: finds the project to start on, then loads.
@@ -249,16 +250,20 @@ impl Worker {
     }
 
     /// Sends a write. Only with [`Self::busy`] false, which [`InputQueue`] sees to.
-    pub fn write(&mut self, job: Job, pending: PendingWrite, app: &mut App) {
+    pub fn write(&mut self, effect: Effect, pending: PendingWrite, app: &mut App) {
         self.failure = None;
-        let writes = job.writes();
+        let writes = effect.writes();
         self.write = WriteState::Sending { pending, writes };
-        if self.requests.send(Request::Job(Box::new(job))).is_err() {
-            self.done(Err(gone()), app);
+        if self
+            .requests
+            .send(Request::Effect(Box::new(effect)))
+            .is_err()
+        {
+            self.done(Err(worker_gone()), app);
             return;
         }
-        // A reload on its way may have read before the write: it is stale. Any job counts,
-        // even one that only reads, as asking to delete an empty project deletes it.
+        // A reload on its way may have read before the write: it is stale. Any effect
+        // counts, even one that only reads, as asking to delete an empty project deletes it.
         self.generation += 1;
     }
 
@@ -287,7 +292,7 @@ impl Worker {
         !matches!(self.write, WriteState::Idle)
     }
 
-    /// Whether something is being saved, for the notice: a job that only reads does not
+    /// Whether something is being saved, for the notice: an effect that only reads does not
     /// count, though it holds the keys like any other.
     pub fn saving(&self) -> bool {
         matches!(
@@ -418,7 +423,7 @@ impl Worker {
         {
             self.fetching = self.requests.send(Request::Subtasks(id)).is_ok();
             if !self.fetching {
-                app.subtasks_ended(id, Err(gone()));
+                app.subtasks_ended(id, Err(worker_gone()));
             }
         }
     }
@@ -464,19 +469,19 @@ impl Worker {
         }
     }
 
-    fn done(&mut self, result: Result<Outcome>, app: &mut App) {
+    fn done(&mut self, result: Result<EffectResult>, app: &mut App) {
         let Some((pending, writes)) = self.write.take_sending() else {
             return;
         };
         if let Err(e) = &result {
-            self.write_failed(job::failure(&pending, e, writes));
+            self.write_failed(write::failure(&pending, e, writes));
             // The screen may be behind a write that went through, or show a task moved
             // where the server did not put it.
-            if job::outcome_unknown(e, writes) || pending.reorders() {
+            if write::outcome_unknown(e, writes) || pending.reorders() {
                 self.want(ReloadWanted::Auto);
             }
         }
-        if let Some(after) = job::finish(app, pending, result, writes) {
+        if let Some(after) = write::finish(app, pending, result, writes) {
             self.write = WriteState::Reloading(after);
             self.want(ReloadWanted::Auto);
         }
@@ -538,9 +543,9 @@ impl Worker {
         let pending = self.pending();
         let writing = self.writing();
         if matches!(self.write, WriteState::Reloading(_)) {
-            self.write_failed(gone().localized());
+            self.write_failed(worker_gone().localized());
         }
-        self.done(Err(gone()), app);
+        self.done(Err(worker_gone()), app);
         self.server_had_its_chance = true;
         self.reload = ReloadState::Idle;
         self.wanted = ReloadWanted::No;
@@ -548,17 +553,13 @@ impl Worker {
         self.searching = false;
         self.fetching = false;
         if app.load_state != LoadState::Ready {
-            app.load_state = LoadState::Stopped(gone().localized());
+            app.load_state = LoadState::Stopped(worker_gone().localized());
         } else if pending && !writing {
             // A write in flight was told by `done`, naming the task if it was an add.
-            app.set_status(gone().localized(), true);
+            app.set_status(worker_gone().localized(), true);
         }
         pending
     }
-}
-
-fn gone() -> Error {
-    Error::Transport(fl!("tui-error-worker"))
 }
 
 /// Ends when the app is gone.
@@ -583,12 +584,12 @@ pub(super) fn serve(client: &Client, requests: &Receiver<Request>, responses: &S
                 let result = Box::new(load.run(client));
                 Response::Loaded { generation, result }
             }
-            Request::Job(job) => Response::Done(Box::new(job.run(client))),
+            Request::Effect(effect) => Response::Done(Box::new(effect.run(client))),
             Request::Search(search) => {
                 let result = search.run(client);
                 Response::Found(search, Box::new(result))
             }
-            Request::Subtasks(id) => Response::Subtasks(id, Box::new(job::subtasks(client, id))),
+            Request::Subtasks(id) => Response::Subtasks(id, Box::new(effect::subtasks(client, id))),
             Request::Health => Response::Health(client.health().ok().map(|health| health.version)),
         };
         if responses.send(response).is_err() {
@@ -602,9 +603,9 @@ pub(super) fn serve(client: &Client, requests: &Receiver<Request>, responses: &S
 #[derive(Default)]
 pub struct InputQueue {
     events: VecDeque<Waiting>,
-    /// Why a write failed after the key that ended the session was pressed, so with
-    /// nobody looking at the footer.
-    unseen: Option<String>,
+    /// A write that ended after the key that ended the session was pressed, so with
+    /// nobody looking at the footer, or that the session did not wait for.
+    unseen: Option<Unseen>,
     /// A second `ctrl+c` came while a write was on its way: leave without waiting for it.
     abandon: bool,
     /// A key that would have written was dropped after a failure or by leaving at once,
@@ -650,7 +651,7 @@ impl InputQueue {
                 .any(|waiting| matches!(&waiting.event, Event::Key(key) if app::is_interrupt(*key)))
         {
             self.abandon = true;
-            self.unseen = Some(fl!("tui-write-unknown"));
+            self.unseen = Some(Unseen::OutcomeUnknown);
             self.dropped |= app.reorder_pending()
                 || self
                     .events
@@ -696,8 +697,8 @@ impl InputQueue {
                 {
                     app.flush_reorders(Instant::now());
                 }
-                if let Some(command) = app.reorder_due(Instant::now()) {
-                    self.send(command, worker, app, &mut edit_notes);
+                if let Some(effect) = app.reorder_due(Instant::now()) {
+                    self.send(effect, worker, app, &mut edit_notes);
                     continue;
                 }
             }
@@ -713,7 +714,7 @@ impl InputQueue {
                 at,
             } = self.events.pop_front().expect("just seen");
             handled = true;
-            let command = match event {
+            let effect = match event {
                 Event::Key(key) => app.handle_key(key),
                 Event::Paste(text) => {
                     app.handle_paste(&text);
@@ -723,42 +724,45 @@ impl InputQueue {
                 _ => None,
             };
             if app.quit && worker.failures > failures {
-                self.unseen.clone_from(&worker.failure);
+                self.unseen = worker.failure.clone().map(Unseen::Failed);
             }
-            match command {
+            match effect {
                 // Reloads coalesce: a held key going through the views asks for many.
-                Some(Command::Reload) => {
+                Some(Effect::Reload) => {
                     if matches!(app.load_state, LoadState::Failed(_)) {
                         worker.retry();
                     } else {
                         worker.reload();
                     }
                 }
-                Some(command) => self.send(command, worker, app, &mut edit_notes),
+                Some(effect) => self.send(effect, worker, app, &mut edit_notes),
                 None => {}
             }
         }
         handled
     }
 
-    /// Sends a command that may write. Only with [`Worker::busy`] false.
+    /// Sends an effect that may write. Only with [`Worker::busy`] false. The editor runs
+    /// here, as it needs the terminal, and only notes that changed go to the worker.
     fn send(
         &mut self,
-        command: Command,
+        effect: Effect,
         worker: &mut Worker,
         app: &mut App,
         edit_notes: impl FnOnce(&App, Uuid) -> Result<Option<String>>,
     ) {
-        let pending = job::begin(app, &command);
-        match job::prepare(app, command, edit_notes) {
-            Ok(job) => {
-                worker.write(job, pending, app);
-                // It may have failed without leaving, with the thread gone.
-                if worker.take_failed() {
-                    self.write_failed(app);
-                }
-            }
-            Err(e) => drop(job::finish(app, pending, Err(e), true)),
+        let effect = match effect {
+            Effect::EditNotesInEditor(id) => match write::notes_from_editor(app, id, edit_notes) {
+                Some(effect) => effect,
+                None => return,
+            },
+            effect => effect,
+        };
+        let pending = write::begin(app, &effect);
+        worker.write(effect, pending, app);
+        // It may have failed without leaving, with the thread gone.
+        if worker.take_failed() {
+            self.write_failed(app);
         }
     }
 
@@ -787,18 +791,8 @@ impl InputQueue {
     /// What the app should say on the way out, if anything: why a write failed with nobody
     /// looking, or that the outcome of one is unknown, and what was never sent.
     pub fn parting_failure(&self, app: &App) -> Option<String> {
-        let mut message = self.unseen.clone()?;
-        if self.dropped {
-            message.push('\n');
-            message.push_str(&match &app.modal {
-                // What the user pressed `enter` on and is still in the input.
-                Modal::Input(input) if !input.field.text().is_empty() => {
-                    fl!("tui-error-unsent-text", text = input.field.text())
-                }
-                _ => fl!("tui-error-unsent"),
-            });
-        }
-        Some(message)
+        let unseen = self.unseen.as_ref()?;
+        Some(write::parting_message(unseen, self.dropped, &app.modal))
     }
 
     #[cfg(test)]

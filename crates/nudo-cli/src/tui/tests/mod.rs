@@ -13,12 +13,10 @@ use ratatui::crossterm::event::{
 use ratatui::layout::Rect;
 use uuid::Uuid;
 
-use super::app::{
-    App, Command, CompletedFilter, Focus, InputKind, Live, Modal, Row, SectionKey, View,
-};
+use super::app::{App, CompletedFilter, Focus, InputKind, Live, Modal, Row, SectionKey, View};
 use super::components::confirm::Confirm;
 use super::delete_question;
-use super::job::Search;
+use super::effect::{Effect, Search};
 use super::live::Offline;
 use super::{server_label, text, ui};
 use fixture::*;
@@ -107,13 +105,13 @@ fn select(app: &mut App, id: Uuid) {
 
 /// The question before deleting the project `name`, as the worker asks it once its tasks
 /// are counted.
-fn asking_project(id: Uuid, name: &str, open: u64, completed: u64) -> Confirm<Command> {
+fn asking_project(id: Uuid, name: &str, open: u64, completed: u64) -> Confirm<Effect> {
     delete_question::project(id, name.into(), open, completed)
 }
 
 /// The question before deleting the task `title`, as the worker asks it once its subtasks
 /// are counted, or as a subtask is asked about at once.
-fn asking_task(id: Uuid, title: &str, open: u64, completed: u64) -> Confirm<Command> {
+fn asking_task(id: Uuid, title: &str, open: u64, completed: u64) -> Confirm<Effect> {
     delete_question::task(id, title.into(), open, completed)
 }
 
@@ -163,17 +161,17 @@ fn mouse(kind: MouseEventKind, (column, row): (u16, u16)) -> MouseEvent {
     }
 }
 
-fn click(app: &mut App, at: (u16, u16)) -> Option<Command> {
+fn click(app: &mut App, at: (u16, u16)) -> Option<Effect> {
     click_at(app, at, Instant::now())
 }
 
 /// A click that came at `now`, to tell double clicks.
-fn click_at(app: &mut App, at: (u16, u16), now: Instant) -> Option<Command> {
+fn click_at(app: &mut App, at: (u16, u16), now: Instant) -> Option<Effect> {
     app.handle_mouse(mouse(MouseEventKind::Down(MouseButton::Left), at), now)
 }
 
 /// Two clicks at the same spot, quick enough to be a double click.
-fn double_click(app: &mut App, at: (u16, u16)) -> Option<Command> {
+fn double_click(app: &mut App, at: (u16, u16)) -> Option<Effect> {
     let now = Instant::now();
     click_at(app, at, now);
     click_at(app, at, now + Duration::from_millis(100))
@@ -210,6 +208,7 @@ mod completed;
 mod control_chars;
 mod deleting;
 mod detail;
+mod effects;
 mod event_loop;
 mod fake_io;
 mod focus;

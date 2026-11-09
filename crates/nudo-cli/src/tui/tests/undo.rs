@@ -1,10 +1,11 @@
-use chrono::{Duration, Utc};
+use chrono::{DateTime, Duration, Utc};
 use nudo_core::api::ResolveRequest;
-use nudo_core::model::{NewTask, Project, ProjectKind, TaskPatch};
+use nudo_core::model::{Completion, NewTask, Project, ProjectKind, Task, TaskPatch};
 use nudo_core::project::ProjectIdentity;
 
-use super::super::job;
+use super::super::effect::Effect;
 use super::super::undo::{self, Undo};
+use super::super::write;
 use super::*;
 use crate::client::Client;
 use crate::client::tests::nudod;
@@ -13,30 +14,42 @@ fn entry(id: Uuid) -> Undo {
     Undo::Deleted { id }
 }
 
+/// `u` takes the latest entry off the stack and asks to revert it.
+fn asks_to_undo(f: &mut Fixture) {
+    let older = entry(Uuid::now_v7());
+    f.app.push_undo(older.clone());
+    f.app.push_undo(entry(f.late));
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Char('u'))),
+        Some(Effect::Undo {
+            entry: entry(f.late),
+            last: false
+        })
+    );
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Char('u'))),
+        Some(Effect::Undo {
+            entry: older,
+            last: true
+        })
+    );
+    assert!(f.app.undo.is_empty());
+}
+
 #[test]
 fn u_asks_to_undo_when_there_is_something_to_undo() {
     let mut f = fixture();
-    f.app.push_undo(entry(f.late));
     select(&mut f.app, f.today);
-    assert_eq!(
-        f.app.handle_key(key(KeyCode::Char('u'))),
-        Some(Command::Undo)
-    );
+    asks_to_undo(&mut f);
 
     // From the open task and from the sidebar too.
     f.app.handle_key(key(KeyCode::Right));
     assert_eq!(f.app.focus, Focus::Detail);
-    assert_eq!(
-        f.app.handle_key(key(KeyCode::Char('u'))),
-        Some(Command::Undo)
-    );
+    asks_to_undo(&mut f);
     f.app.handle_key(key(KeyCode::Left));
     f.app.handle_key(key(KeyCode::Left));
     assert_eq!(f.app.focus, Focus::Sidebar);
-    assert_eq!(
-        f.app.handle_key(key(KeyCode::Char('u'))),
-        Some(Command::Undo)
-    );
+    asks_to_undo(&mut f);
 }
 
 #[test]
@@ -67,13 +80,14 @@ fn undo_is_in_the_help() {
     );
 }
 
-struct Server {
-    client: Client,
-    project: Project,
-    other: Project,
+/// An in-process `nudod` with two projects.
+pub(super) struct Server {
+    pub(super) client: Client,
+    pub(super) project: Project,
+    pub(super) other: Project,
 }
 
-fn server() -> Server {
+pub(super) fn server() -> Server {
     let client = nudod();
     let init = |path: &str| {
         client
@@ -100,7 +114,7 @@ fn server() -> Server {
 }
 
 impl Server {
-    fn add(&self, title: &str) -> nudo_core::model::Task {
+    pub(super) fn add(&self, title: &str) -> nudo_core::model::Task {
         self.client
             .add_task(&NewTask {
                 project_id: self.project.id,
@@ -110,7 +124,7 @@ impl Server {
             .unwrap()
     }
 
-    fn task(&self, id: Uuid) -> nudo_core::model::Task {
+    pub(super) fn task(&self, id: Uuid) -> nudo_core::model::Task {
         self.client.task(&id.to_string()).unwrap()
     }
 }
@@ -186,20 +200,29 @@ fn undoing_a_move_and_a_due_date() {
 }
 
 /// A session over the server: the app as `load` fills it.
-fn session(s: &Server) -> App {
+pub(super) fn session(s: &Server) -> App {
     let mut app = App::new(None, day(TODAY), "test".into());
     crate::tui::load(&s.client, &mut app).unwrap();
     app
 }
 
-/// Runs a command as the TUI does; no command here opens an editor.
-fn run(s: &Server, app: &mut App, command: Command) {
-    crate::tui::apply(&s.client, app, command, |_, _| {
+/// Runs the effect that `make` builds from the app, as the TUI does; no effect here opens
+/// an editor.
+pub(super) fn run(s: &Server, app: &mut App, make: impl FnOnce(&App) -> Effect) {
+    let effect = make(app);
+    crate::tui::apply(&s.client, app, effect, |_, _| {
         panic!("no editor in these tests")
     });
 }
 
-fn status(app: &App) -> (&str, bool) {
+/// Presses `u`, and runs the undo it asks for, if any.
+pub(super) fn press_u(s: &Server, app: &mut App) {
+    if let Some(effect) = app.handle_key(key(KeyCode::Char('u'))) {
+        run(s, app, |_| effect);
+    }
+}
+
+pub(super) fn status(app: &App) -> (&str, bool) {
     let status = app.status.as_ref().expect("a message in the footer");
     (&status.text, status.error)
 }
@@ -210,7 +233,7 @@ fn changes_record_what_reverts_them() {
     let task = s.add("recorded");
     let mut app = session(&s);
 
-    run(&s, &mut app, Command::SetDone(task.id, true));
+    run(&s, &mut app, |app| Effect::set_done(app, task.id, true));
     assert_eq!(
         app.undo,
         [Undo::Done {
@@ -220,7 +243,7 @@ fn changes_record_what_reverts_them() {
     );
     assert_eq!(status(&app), ("Done: recorded, u to undo", false));
 
-    run(&s, &mut app, Command::SetDone(task.id, false));
+    run(&s, &mut app, |app| Effect::set_done(app, task.id, false));
     let Some(Undo::Done {
         completed_at: Some(_),
         ..
@@ -232,7 +255,9 @@ fn changes_record_what_reverts_them() {
 
     // From here on, what each change adds after the entries before it.
     let before = app.undo.len();
-    run(&s, &mut app, Command::SetDue(task.id, "2026-10-30".into()));
+    run(&s, &mut app, |app| {
+        Effect::set_due(app, task.id, Some(day("2026-10-30")))
+    });
     assert_eq!(
         app.undo[before..],
         [Undo::Due {
@@ -242,9 +267,11 @@ fn changes_record_what_reverts_them() {
     );
     assert_eq!(status(&app), ("Due 2026-10-30, u to undo", false));
     // The same date again changes nothing, so there is nothing to undo.
-    run(&s, &mut app, Command::SetDue(task.id, "2026-10-30".into()));
+    run(&s, &mut app, |app| {
+        Effect::set_due(app, task.id, Some(day("2026-10-30")))
+    });
     assert_eq!(app.undo.len(), before + 1);
-    run(&s, &mut app, Command::SetDue(task.id, String::new()));
+    run(&s, &mut app, |app| Effect::set_due(app, task.id, None));
     assert_eq!(
         app.undo.last(),
         Some(&Undo::Due {
@@ -256,11 +283,9 @@ fn changes_record_what_reverts_them() {
 
     // The keys `t` and `+` record the same entry, and none when the date stays.
     let before = app.undo.len();
-    run(
-        &s,
-        &mut app,
-        Command::SetDueDate(task.id, day("2026-10-20")),
-    );
+    run(&s, &mut app, |app| {
+        Effect::set_due(app, task.id, Some(day("2026-10-20")))
+    });
     assert_eq!(
         app.undo[before..],
         [Undo::Due {
@@ -269,21 +294,23 @@ fn changes_record_what_reverts_them() {
         }]
     );
     assert_eq!(status(&app), ("Due 2026-10-20, u to undo", false));
-    run(
-        &s,
-        &mut app,
-        Command::SetDueDate(task.id, day("2026-10-20")),
-    );
+    run(&s, &mut app, |app| {
+        Effect::set_due(app, task.id, Some(day("2026-10-20")))
+    });
     assert_eq!(app.undo.len(), before + 1);
 
     let before = app.undo.len();
-    run(&s, &mut app, Command::Move(task.id, s.project.id));
+    run(&s, &mut app, |app| {
+        Effect::move_to(app, task.id, s.project.id)
+    });
     assert_eq!(
         app.undo.len(),
         before,
         "moving to its own project is no change"
     );
-    run(&s, &mut app, Command::Move(task.id, s.other.id));
+    run(&s, &mut app, |app| {
+        Effect::move_to(app, task.id, s.other.id)
+    });
     assert_eq!(
         app.undo[before..],
         [Undo::Moved {
@@ -293,7 +320,7 @@ fn changes_record_what_reverts_them() {
     );
 
     let before = app.undo.len();
-    run(&s, &mut app, Command::Delete(task.id));
+    run(&s, &mut app, |_| Effect::Delete(task.id));
     assert_eq!(app.undo[before..], [Undo::Deleted { id: task.id }]);
     assert_eq!(status(&app), ("Deleted, u to undo", false));
 }
@@ -305,7 +332,7 @@ fn a_failed_change_records_nothing() {
     let mut app = session(&s);
     s.client.delete_task(task.id).unwrap();
 
-    run(&s, &mut app, Command::SetDone(task.id, true));
+    run(&s, &mut app, |app| Effect::set_done(app, task.id, true));
     assert!(app.undo.is_empty());
     assert!(status(&app).1);
 }
@@ -315,26 +342,30 @@ fn several_undos_walk_back_through_the_changes() {
     let s = server();
     let task = s.add("walks back");
     let mut app = session(&s);
-    run(&s, &mut app, Command::SetDone(task.id, true));
-    run(&s, &mut app, Command::SetDue(task.id, "2026-10-30".into()));
-    run(&s, &mut app, Command::Move(task.id, s.other.id));
+    run(&s, &mut app, |app| Effect::set_done(app, task.id, true));
+    run(&s, &mut app, |app| {
+        Effect::set_due(app, task.id, Some(day("2026-10-30")))
+    });
+    run(&s, &mut app, |app| {
+        Effect::move_to(app, task.id, s.other.id)
+    });
     assert_eq!(app.undo.len(), 3);
 
-    run(&s, &mut app, Command::Undo);
+    press_u(&s, &mut app);
     assert_eq!(status(&app), ("Undone: move, u to undo more", false));
     assert_eq!(app.undo.len(), 2);
     assert_eq!(s.task(task.id).project_id, s.project.id);
 
-    run(&s, &mut app, Command::Undo);
+    press_u(&s, &mut app);
     assert_eq!(status(&app), ("Undone: due date, u to undo more", false));
     assert_eq!(s.task(task.id).due_date, None);
 
-    run(&s, &mut app, Command::Undo);
+    press_u(&s, &mut app);
     assert_eq!(status(&app), ("Undone: done", false));
     assert!(app.undo.is_empty());
     assert!(!s.task(task.id).is_completed());
 
-    run(&s, &mut app, Command::Undo);
+    press_u(&s, &mut app);
     assert_eq!(status(&app), ("Nothing to undo", false));
 }
 
@@ -344,10 +375,10 @@ fn undoing_a_delete_selects_the_task_again() {
     let task = s.add("comes back");
     let mut app = session(&s);
     app.handle_key(key(KeyCode::Char('3')));
-    run(&s, &mut app, Command::Delete(task.id));
+    run(&s, &mut app, |_| Effect::Delete(task.id));
     assert!(app.task(task.id).is_none());
 
-    run(&s, &mut app, Command::Undo);
+    press_u(&s, &mut app);
     assert_eq!(status(&app), ("Undone: delete", false));
     assert_eq!(app.selected_task().map(|t| t.id), Some(task.id));
 }
@@ -357,14 +388,20 @@ fn a_failed_undo_is_reported_and_keeps_the_entry() {
     let s = server();
     let task = s.add("deleted elsewhere");
     let mut app = session(&s);
-    run(&s, &mut app, Command::SetDone(task.id, true));
-    run(&s, &mut app, Command::SetDue(task.id, "2026-10-30".into()));
+    run(&s, &mut app, |app| Effect::set_done(app, task.id, true));
+    run(&s, &mut app, |app| {
+        Effect::set_due(app, task.id, Some(day("2026-10-30")))
+    });
     s.client.delete_task(task.id).unwrap();
 
-    run(&s, &mut app, Command::Undo);
+    press_u(&s, &mut app);
     assert!(status(&app).1);
     assert_eq!(app.undo.len(), 2, "the failed entry stays for another try");
-    assert_eq!(app.handle_key(key(KeyCode::Char('u'))), Some(Command::Undo));
+    let entry = app.undo.last().cloned().unwrap();
+    assert_eq!(
+        app.handle_key(key(KeyCode::Char('u'))),
+        Some(Effect::Undo { entry, last: false })
+    );
 }
 
 #[test]
@@ -374,15 +411,20 @@ fn a_failed_undo_goes_back_under_the_entries_pushed_meanwhile() {
     f.app.push_undo(a.clone());
     f.app.push_undo(b.clone());
 
-    let pending = job::begin(&mut f.app, &Command::Undo);
-    let command = Command::Undo;
-    let job = job::prepare(&mut f.app, command, |_, _| unreachable!()).unwrap();
-    assert!(matches!(job, job::Job::Undo { .. }));
+    let effect = f.app.handle_key(key(KeyCode::Char('u'))).unwrap();
+    assert_eq!(
+        effect,
+        Effect::Undo {
+            entry: b.clone(),
+            last: false
+        }
+    );
+    let pending = write::begin(&mut f.app, &effect);
     assert_eq!(f.app.undo, std::slice::from_ref(&a));
     f.app.push_undo(c.clone());
 
     let failed = Err(crate::error::Error::Invalid("gone".into()));
-    assert!(job::finish(&mut f.app, pending, failed, true).is_none());
+    assert!(write::finish(&mut f.app, pending, failed, true).is_none());
     assert_eq!(f.app.undo, [a, b, c]);
 }
 
@@ -424,4 +466,149 @@ fn reverting_fails_when_the_task_or_project_is_gone() {
         project: s.other.id,
     };
     assert!(moved.revert(&s.client).is_err());
+}
+
+/// What `u` puts back of a task: its completion, its due date, its project, and the task
+/// itself after a delete.
+type Restorable = (
+    Option<DateTime<Utc>>,
+    Option<NaiveDate>,
+    Uuid,
+    Option<DateTime<Utc>>,
+);
+
+fn restorable(task: &Task) -> Restorable {
+    (
+        task.completed_at,
+        task.due_date,
+        task.project_id,
+        task.deleted_at,
+    )
+}
+
+/// A change to the task of this id: an effect, or keys that make one.
+type Change<'a> = dyn Fn(Uuid, &mut App) -> Effect + 'a;
+
+#[test]
+fn undoing_every_change_puts_the_task_back() {
+    let s = server();
+    let task = s.add("comes back");
+    let dated = s
+        .client
+        .add_task(&NewTask {
+            project_id: s.project.id,
+            title: "dated".into(),
+            due_date: Some(day("2026-10-25")),
+            ..Default::default()
+        })
+        .unwrap();
+    let finished = s.add("done days ago");
+    let at = Utc::now() - Duration::days(3);
+    let completion = Completion {
+        completed_at: Some(at),
+    };
+    s.client.complete(finished.id, Some(&completion)).unwrap();
+    let mut app = session(&s);
+    // Every task in sight, the one completed days ago too.
+    app.handle_key(key(KeyCode::Char('3')));
+    app.handle_key(key(KeyCode::Char('c')));
+    crate::tui::load(&s.client, &mut app).unwrap();
+    assert!(app.task(finished.id).is_some());
+
+    let press = |code| {
+        move |id, app: &mut App| {
+            select(app, id);
+            app.handle_key(key(code)).expect("a change")
+        }
+    };
+    let changes: [(&str, Uuid, &Change<'_>); 8] = [
+        ("done", task.id, &|id, app| Effect::set_done(app, id, true)),
+        ("reopen", finished.id, &|id, app| {
+            Effect::set_done(app, id, false)
+        }),
+        ("due set", task.id, &|id, app| {
+            Effect::set_due(app, id, Some(day("2026-10-30")))
+        }),
+        ("due cleared", dated.id, &|id, app| {
+            Effect::set_due(app, id, None)
+        }),
+        ("t", task.id, &press(KeyCode::Char('t'))),
+        ("+", dated.id, &press(KeyCode::Char('+'))),
+        ("move", task.id, &|id, app| {
+            Effect::move_to(app, id, s.other.id)
+        }),
+        ("delete", task.id, &|id, _| Effect::Delete(id)),
+    ];
+    for (what, id, change) in changes {
+        let before = restorable(&s.task(id));
+        let effect = change(id, &mut app);
+        run(&s, &mut app, |_| effect);
+        assert_eq!(app.undo.len(), 1, "{what} records one entry");
+
+        press_u(&s, &mut app);
+        assert_eq!(
+            status(&app),
+            (format!("Undone: {}", undone(what)).as_str(), false)
+        );
+        assert!(app.undo.is_empty(), "{what}: undoing records nothing");
+        assert_eq!(restorable(&s.task(id)), before, "{what}");
+    }
+}
+
+/// What the footer calls the change undone.
+fn undone(change: &str) -> &str {
+    match change {
+        "done" | "reopen" => "done",
+        "move" => "move",
+        "delete" => "delete",
+        _ => "due date",
+    }
+}
+
+#[test]
+fn a_stale_copy_does_not_turn_another_change_into_an_undo() {
+    let s = server();
+    let task = s.add("changed elsewhere");
+    let mut app = session(&s);
+    // Another client dates it, behind the app's back.
+    let patch = TaskPatch {
+        due_date: Some(Some(day("2026-11-02"))),
+        ..Default::default()
+    };
+    s.client.edit_task(&task.id.to_string(), &patch).unwrap();
+    assert_eq!(
+        app.task(task.id).unwrap().due_date,
+        None,
+        "the copy is stale"
+    );
+
+    run(&s, &mut app, |_| {
+        Effect::SetTitle(task.id, "renamed".into())
+    });
+    assert!(app.undo.is_empty(), "a title is not taken back");
+
+    // Stale again, and moved: only the move is taken back.
+    let patch = TaskPatch {
+        due_date: Some(Some(day("2026-11-03"))),
+        ..Default::default()
+    };
+    s.client.edit_task(&task.id.to_string(), &patch).unwrap();
+    run(&s, &mut app, |app| {
+        Effect::move_to(app, task.id, s.other.id)
+    });
+    assert_eq!(
+        app.undo,
+        [Undo::Moved {
+            id: task.id,
+            project: s.project.id
+        }]
+    );
+    press_u(&s, &mut app);
+    let now = s.task(task.id);
+    assert_eq!(now.project_id, s.project.id);
+    assert_eq!(
+        now.due_date,
+        Some(day("2026-11-03")),
+        "the other client's date stays"
+    );
 }

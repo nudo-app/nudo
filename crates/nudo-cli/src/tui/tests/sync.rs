@@ -123,8 +123,8 @@ fn every_write_of_the_tui_counts_as_its_own() {
     let second = add(&client, project, "second");
     let mut app = loaded_app(&client, project);
     let events = follow(&client);
-    let run = |app: &mut App, command| {
-        crate::tui::apply(&client, app, command, |_, _| panic!("no editor"));
+    let run = |app: &mut App, effect| {
+        crate::tui::apply(&client, app, effect, |_, _| panic!("no editor"));
         let status = app.status.as_ref();
         assert!(
             !status.is_some_and(|s| s.error),
@@ -133,36 +133,41 @@ fn every_write_of_the_tui_counts_as_its_own() {
         );
     };
 
-    for command in [
-        Command::SetDone(first.id, true),
-        Command::SetDone(first.id, false),
-        Command::SetTitle(first.id, "renamed".into()),
-        Command::SetDueDate(first.id, day("2026-11-02")),
-        Command::SetDue(first.id, String::new()),
-        Command::SetNotes(first.id, "notes".into()),
-        Command::Reorder(second.id, Anchor::Before(first.id)),
-        Command::Move(first.id, other),
-    ] {
-        run(&mut app, command);
+    let changes: [&dyn Fn(&App) -> Effect; 8] = [
+        &|app| Effect::set_done(app, first.id, true),
+        &|app| Effect::set_done(app, first.id, false),
+        &|_| Effect::SetTitle(first.id, "renamed".into()),
+        &|app| Effect::set_due(app, first.id, Some(day("2026-11-02"))),
+        &|app| Effect::set_due(app, first.id, None),
+        &|_| Effect::SetNotes(first.id, "notes".into()),
+        &|_| Effect::Reorder(second.id, Anchor::Before(first.id)),
+        &|app| Effect::move_to(app, first.id, other),
+    ];
+    for change in changes {
+        let effect = change(&app);
+        run(&mut app, effect);
     }
     // Adding, even twice in a row.
     app.open_view(View::Project(project));
     for title in ["one", "two"] {
-        let add = Command::Add {
+        let add = Effect::Add {
             project: Some(project),
             parent: None,
             title: title.into(),
-            due_today: false,
             due: None,
         };
         run(&mut app, add);
     }
     // Deleting and bringing it back, which the server announces as a creation.
-    run(&mut app, Command::Delete(second.id));
-    run(&mut app, Command::Undo);
+    run(&mut app, Effect::Delete(second.id));
+    let undo = app
+        .handle_key(key(KeyCode::Char('u')))
+        .expect("the delete to undo");
+    run(&mut app, undo);
     // Projects too.
-    run(&mut app, Command::RenameProject(other, "renamed".into()));
-    run(&mut app, Command::DeleteProject(gone));
+    run(&mut app, Effect::RenameProject(other, "renamed".into()));
+    let name = app.project_name(gone).into_owned();
+    run(&mut app, Effect::DeleteProject { id: gone, name });
 
     let sentinel = sentinel(&client, project);
     assert_eq!(next(&events), sentinel);

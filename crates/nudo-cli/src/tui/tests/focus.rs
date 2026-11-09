@@ -306,7 +306,7 @@ fn a_section_header_keeps_the_last_task_open() {
     assert_eq!(f.app.focus, Focus::Detail);
     assert_eq!(
         f.app.handle_key(key(KeyCode::Char(' '))),
-        Some(Command::SetDone(f.today, true))
+        Some(Effect::set_done(&f.app, f.today, true))
     );
 
     // Without the panel open, a header has nothing to open.

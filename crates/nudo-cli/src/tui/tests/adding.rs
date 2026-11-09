@@ -10,8 +10,8 @@ fn adding_over_a_server_closes_the_input_and_selects_the_task() {
     for title in ["first", "second"] {
         app.handle_key(key(KeyCode::Char('a')));
         type_text(&mut app, title);
-        let command = app.handle_key(key(KeyCode::Enter)).unwrap();
-        crate::tui::apply(&client, &mut app, command, |_, _| Ok(None));
+        let effect = app.handle_key(key(KeyCode::Enter)).unwrap();
+        crate::tui::apply(&client, &mut app, effect, |_, _| Ok(None));
         assert_eq!(app.modal, Modal::None);
         assert_eq!(app.selected_task().map(|t| t.title.as_str()), Some(title));
     }
@@ -26,25 +26,18 @@ fn a_failed_add_over_a_server_reopens_the_prompt_with_the_text() {
     crate::tui::load(&client, &mut app).unwrap();
     app.handle_key(key(KeyCode::Char('a')));
     type_text(&mut app, "lost?");
-    let command = app.handle_key(key(KeyCode::Enter)).unwrap();
-    let Command::Add {
-        parent,
-        due_today,
-        due,
-        ..
-    } = command
-    else {
-        panic!("{command:?}");
+    let effect = app.handle_key(key(KeyCode::Enter)).unwrap();
+    let Effect::Add { parent, due, .. } = effect else {
+        panic!("{effect:?}");
     };
     // A project the server does not know.
-    let command = Command::Add {
+    let effect = Effect::Add {
         project: Some(Uuid::now_v7()),
         parent,
         title: "lost?".into(),
-        due_today,
         due,
     };
-    crate::tui::apply(&client, &mut app, command, |_, _| Ok(None));
+    crate::tui::apply(&client, &mut app, effect, |_, _| Ok(None));
     match &app.modal {
         Modal::Input(input) => {
             assert!(matches!(input.kind, InputKind::Add { parent: None, .. }));

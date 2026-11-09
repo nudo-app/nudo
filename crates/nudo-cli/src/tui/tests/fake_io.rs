@@ -38,7 +38,7 @@ pub(super) const HEIGHT: u16 = 30;
 pub(super) enum Sent {
     FindHome,
     Load,
-    Job,
+    Effect,
     Search,
     Subtasks,
     Health,
@@ -49,7 +49,7 @@ impl Sent {
         match request {
             Request::FindHome(_) => Sent::FindHome,
             Request::Load { .. } => Sent::Load,
-            Request::Job(_) => Sent::Job,
+            Request::Effect(_) => Sent::Effect,
             Request::Search(_) => Sent::Search,
             Request::Subtasks(_) => Sent::Subtasks,
             Request::Health => Sent::Health,
@@ -72,7 +72,7 @@ fn logged_worker(client: Client, log: Log, fail: Arc<AtomicBool>, answer: Receiv
         for request in requests {
             let sent = Sent::of(&request);
             log.lock().unwrap().push(sent);
-            if sent == Sent::Job && fail.load(Ordering::SeqCst) {
+            if sent == Sent::Effect && fail.load(Ordering::SeqCst) {
                 let _ = answer.recv();
                 let failed = Response::Done(Box::new(Err(Error::Invalid("no".into()))));
                 if responses.send(failed).is_err() {

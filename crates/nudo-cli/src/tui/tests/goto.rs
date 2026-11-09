@@ -139,7 +139,7 @@ fn opening_a_project_reloads_when_all_completed_tasks_are_shown() {
     let mut f = Fixture::standard().with_done(CompletedFilter::All).build();
     open_goto(&mut f.app);
     type_text(&mut f.app, "oth");
-    assert_eq!(f.app.handle_key(key(KeyCode::Enter)), Some(Command::Reload));
+    assert_eq!(f.app.handle_key(key(KeyCode::Enter)), Some(Effect::Reload));
 }
 
 #[test]

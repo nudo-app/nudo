@@ -33,7 +33,7 @@ fn enter_moves_the_task_to_the_chosen_project() {
     f.app.handle_key(key(KeyCode::Down));
     assert_eq!(
         f.app.handle_key(key(KeyCode::Enter)),
-        Some(Command::Move(f.late, f.other))
+        Some(Effect::move_to(&f.app, f.late, f.other))
     );
     assert_eq!(f.app.modal, Modal::None);
 }
@@ -52,7 +52,7 @@ fn j_and_k_are_typed_into_the_filter() {
     assert_eq!(targets(&f.app), ["other"]);
     assert_eq!(
         f.app.handle_key(key(KeyCode::Enter)),
-        Some(Command::Move(f.late, f.other))
+        Some(Effect::move_to(&f.app, f.late, f.other))
     );
 }
 
@@ -65,7 +65,7 @@ fn the_arrows_stop_at_both_ends_of_the_projects() {
     f.app.handle_key(key(KeyCode::Tab));
     assert_eq!(
         f.app.handle_key(key(KeyCode::Enter)),
-        Some(Command::Move(f.late, inbox))
+        Some(Effect::move_to(&f.app, f.late, inbox))
     );
 }
 
@@ -133,6 +133,6 @@ fn a_typed_filter_narrows_where_the_task_goes() {
     assert_eq!(targets(&f.app), ["other"]);
     assert_eq!(
         f.app.handle_key(key(KeyCode::Enter)),
-        Some(Command::Move(f.late, f.other))
+        Some(Effect::move_to(&f.app, f.late, f.other))
     );
 }

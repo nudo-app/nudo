@@ -1,15 +1,20 @@
 //! The questions asked before deleting a project or a task, with what goes with it. The
-//! worker builds them once the tasks are counted on the server (`job.rs`), and `App` builds
-//! the one about a subtask at once, as a subtask has none of its own.
+//! worker counts the tasks on the server (`effect.rs`) and the main thread asks once the
+//! counts are back (`write.rs`); `App` asks about a subtask at once, as a subtask has none
+//! of its own.
 
 use uuid::Uuid;
 
-use super::app::Command;
 use super::components::confirm::Confirm;
+use super::effect::Effect;
 
 /// Whether to delete the project `name` and its tasks, `open` and `completed` of them.
-pub fn project(id: Uuid, name: String, open: u64, completed: u64) -> Confirm<Command> {
+pub fn project(id: Uuid, name: String, open: u64, completed: u64) -> Confirm<Effect> {
     let tasks = project_tasks(open, completed);
+    let delete = Effect::DeleteProject {
+        id,
+        name: name.clone(),
+    };
     Confirm::new(
         name,
         |name| {
@@ -19,12 +24,12 @@ pub fn project(id: Uuid, name: String, open: u64, completed: u64) -> Confirm<Com
                 tasks = tasks.as_str()
             )
         },
-        Command::DeleteProject(id),
+        delete,
     )
 }
 
 /// Whether to delete the task `title`, naming its subtasks when it has any.
-pub fn task(id: Uuid, title: String, open: u64, completed: u64) -> Confirm<Command> {
+pub fn task(id: Uuid, title: String, open: u64, completed: u64) -> Confirm<Effect> {
     let subtasks = (open + completed > 0).then(|| task_subtasks(open, completed));
     Confirm::new(
         title,
@@ -36,7 +41,7 @@ pub fn task(id: Uuid, title: String, open: u64, completed: u64) -> Confirm<Comma
             ),
             None => fl!("tui-confirm-delete-task", name = name),
         },
-        Command::Delete(id),
+        Effect::Delete(id),
     )
 }
 
@@ -80,13 +85,13 @@ mod tests {
     use crate::tui::components::Outcome;
 
     /// The question as one line of text, without the margin.
-    fn text(question: &Confirm<Command>) -> String {
+    fn text(question: &Confirm<Effect>) -> String {
         let lines = question.lines(200, 1);
         assert_eq!(lines.len(), 1);
         lines[0].to_string().trim_start().to_string()
     }
 
-    fn yes(question: &mut Confirm<Command>) -> Outcome<Command> {
+    fn yes(question: &mut Confirm<Effect>) -> Outcome<Effect> {
         question.handle_key(KeyEvent::new(KeyCode::Char('y'), KeyModifiers::NONE))
     }
 
@@ -119,7 +124,10 @@ mod tests {
         );
         assert_eq!(
             yes(&mut question),
-            Outcome::Submit(Command::DeleteProject(id))
+            Outcome::Submit(Effect::DeleteProject {
+                id,
+                name: "nudo".into()
+            })
         );
     }
 
@@ -128,16 +136,13 @@ mod tests {
         let id = Uuid::from_u128(7);
         let mut alone = task(id, "Buy milk".into(), 0, 0);
         assert_eq!(text(&alone), "Delete task “Buy milk”? y/n");
-        assert_eq!(yes(&mut alone), Outcome::Submit(Command::Delete(id)));
+        assert_eq!(yes(&mut alone), Outcome::Submit(Effect::Delete(id)));
 
         let mut with_subtasks = task(id, "Buy milk".into(), 1, 2);
         assert_eq!(
             text(&with_subtasks),
             "Delete task “Buy milk” and its 3 subtasks (1 open, 2 completed)? y/n"
         );
-        assert_eq!(
-            yes(&mut with_subtasks),
-            Outcome::Submit(Command::Delete(id))
-        );
+        assert_eq!(yes(&mut with_subtasks), Outcome::Submit(Effect::Delete(id)));
     }
 }

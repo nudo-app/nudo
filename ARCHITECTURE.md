@@ -124,16 +124,17 @@ Each line comes from the module's own `//!` comment where it has one.
 - `tui/`: the terminal UI, described in [TUI: today and target](#tui-today-and-target).
   - `mod.rs`: terminal setup and restore, and `Tty`, the real terminal of the event loop.
   - `event_loop.rs`: the loop that runs the TUI: draws a frame, reads the keys that came, takes in the live events and the worker's answers, and waits for whatever comes next.
-  - `app.rs`: all the state and the key handling. Keys turn into state changes and `Command`s.
+  - `app.rs`: all the state and the key handling. Keys turn into state changes and `Effect`s.
   - `ui.rs`: drawing. `draw` only reads `&App` and returns a `FrameMap`.
   - `frame_map.rs`: what a frame drew, for the state to take in with `App::drawn`: where each panel is, for the mouse (`FrameMap`, `PanelMap`, `Nav`), and how far each panel and popup is scrolled (`Scroll` and the offsets of the open task and of what is open over the panels).
   - `keymap.rs`: the key table that key handling, the footer hints and the help popup all read.
-  - `job.rs`: the server work in three steps: `prepare` reads the app into a `Job`, `Job::run` calls the server, `finish` writes the `Outcome` back.
+  - `effect.rs`: `Effect`, the work a key handler asks of the outside world with its data already read from the app, and `Effect::run`, which calls the server on the worker thread and returns a typed `EffectResult` with no text in it. `Load` and `Search` do the same for reloads and searches.
+  - `write.rs`: the main-thread side of a write: `begin` remembers what to put back if it fails (`PendingWrite`), `finish` applies the `EffectResult` and puts it into words, and the editor runs here. Every text about a write is built here.
   - `delete_question.rs`: the questions asked before deleting a project or a task, with the tasks or subtasks that go with it.
-  - `worker.rs`: the thread that runs jobs, reloads and searches in order; `InputQueue` queues the keys that wait for a write.
+  - `worker.rs`: the thread that runs effects, reloads and searches in order; `InputQueue` queues the keys that wait for a write.
   - `live.rs`: follows `/events` on its own thread and reconnects.
   - `follow.rs`: `--follow FILE`, which opens the project of a directory another program writes to FILE.
-  - `undo.rs`: what `u` can take back.
+  - `undo.rs`: what `u` can take back, computed from the task before a change and the task the server answers with (`Undo::between`).
   - `state.rs`: what the TUI remembers between runs, in `tui.json`.
   - `select.rs`: selecting text in the task detail with the mouse.
   - `components/`: pieces with their own state and keys, tested without `App`. `mod.rs` has `Outcome<T>`, what a component did with a key, and the popup helpers the view shares with them (`popup_area`, `with_selection_bar`); `text_input.rs` is the text field of the footer's inputs (`TextInput`); `picker.rs` is the popup that chooses a project by typing part of its name (`Picker`), for `m` and `g`; `confirm.rs` is a yes/no question in the footer with the action a yes returns (`Confirm`); `help.rs` is the help popup, scrolled while it does not fit (`Help`).
@@ -142,7 +143,7 @@ Each line comes from the module's own `//!` comment where it has one.
 
 Tests live next to the code they test: `nudo-core/tests/` (store, backups, project resolution), `nudod/tests/api.rs` (every route, in the test process), `nudo-cli/tests/cli.rs` (the binary against a real `nudod`), `nudo-cli/tests/autostart.rs`, the round-trip tests inside `client.rs`, and `nudo-cli/src/tui/tests/`. `nudo-cli/tests/architecture/` holds the fitness tests for the rules in this document.
 
-Files over the size budget today (see [Rules and budgets](#rules-and-budgets)): `tui/app.rs`, `tui/ui.rs`, `tui/job.rs` and `client.rs`. `tui/worker.rs` is close to it.
+Files over the size budget today (see [Rules and budgets](#rules-and-budgets)): `tui/app.rs`, `tui/ui.rs` and `client.rs`. `tui/worker.rs` is close to it.
 
 ## Data model
 
@@ -205,18 +206,18 @@ Decided but not built yet: the offline outbox ([0001](docs/adr/0001-central-serv
 
 ```text
 terminal events ─► tui/event_loop.rs ─────► App::handle_key (app.rs: Modal, keymap::Action)
-                        │                         │ changes state     │ returns Option<Command>
+                        │                         │ changes state     │ returns Option<Effect>
                         │                         ▼                   ▼
                         │                   ui::draw(&App)      worker.rs: InputQueue, Worker
-                        │                   → FrameMap              job::prepare(&App) → Job
-                        │                   → App::drawn            Job::run(&Client), on the worker thread
-                        │                                           job::finish(Outcome) → App
+                        │                   → FrameMap              write::begin(&Effect) → PendingWrite
+                        │                   → App::drawn            Effect::run(&Client) → EffectResult, on the worker thread
+                        │                                           write::finish(EffectResult) → App, text with fl!
 live.rs ── events ──────┤
 follow.rs ── projects ──┘
 ```
 
-- `App` (`app.rs`) holds all the state. What is open over the panels is one `Modal` (`None`, `Input`, `Confirm`, `Help`, `Pick`), and `App::dispatch_key` hands the key to it first. Each variant holds a component: an `Input` keeps what the input is for (`InputKind`) and hands the keys to a `TextInput`; `Modal::Confirm` holds a `Confirm<Command>`, built by `delete_question` and opened with `App::ask`; `Modal::Help` holds a `Help`; `Modal::Pick` holds a `Picker`, which keeps what choosing a project does (`Purpose`) and the names it shows, renamed by `App::set_data` on every reload. `App` acts on the `Outcome`, and `ui.rs` draws them through the component.
-- `keymap.rs` maps keys to `Action`s. `Command` is the work for the server. `job.rs` turns a `Command` into a `Job` and its `Outcome` back into state. `worker.rs` runs it on the worker thread and holds back the keys whose `Action::may_write` is true while a write is on its way (`InputQueue`).
+- `App` (`app.rs`) holds all the state. What is open over the panels is one `Modal` (`None`, `Input`, `Confirm`, `Help`, `Pick`), and `App::dispatch_key` hands the key to it first. Each variant holds a component: an `Input` keeps what the input is for (`InputKind`) and hands the keys to a `TextInput`; `Modal::Confirm` holds a `Confirm<Effect>`, built by `delete_question` and opened with `App::ask`; `Modal::Help` holds a `Help`; `Modal::Pick` holds a `Picker`, which keeps what choosing a project does (`Purpose`) and the names it shows, renamed by `App::set_data` on every reload. `App` acts on the `Outcome`, and `ui.rs` draws them through the component.
+- `keymap.rs` maps keys to `Action`s. The key handler turns an action into an `Effect` with everything it needs read from the app (the task before a change, a project's name, the parsed date). `worker.rs` runs it on the worker thread with `Effect::run` (`effect.rs`) and holds back the keys whose `Action::may_write` is true while a write is on its way (`InputQueue`). The typed `EffectResult` comes back to `write::finish` (`write.rs`), which applies it and builds the footer text; `Undo` entries are computed from the task before and after (`Undo::between`).
 - `ui.rs` only reads `&App`. `ui::draw` returns a `FrameMap` (`frame_map.rs`): where it drew each panel, for the mouse, and the scroll offsets it settled for what it drew (the selection in sight, the end not passed). The event loop gets it from `Io::draw` and hands it straight to `App::drawn`, which keeps the offsets (the list's and the sidebar's in `App`, the open task's in its `Detail`, an input's, the picker's and the help's in their component) and the map for the clicks. Nothing in `App` or its components is a `Cell` or a `RefCell`.
 - The event loop (`event_loop.rs`) reaches the terminal, the clipboard, the editor, `tui.json` and the date only through the `Io` trait; `Tty` in `mod.rs` is the real one. What it decides (how long to wait for keys, when live events reload, what each event does) is in pure functions of the app and the time.
 - Tests in `tui/tests/` build an `App` with the `Fixture` builder (`tui/tests/fixture.rs`), send keys with `handle_key` and render with ratatui's `TestBackend` through one `draw` helper (`tui/tests/mod.rs`) that hands each frame to `App::drawn`, as the event loop does. They never write a field of `App`: data goes in through the worker's load result (`Loaded::apply`), what `tui::run`, the event loop or the worker set (settings, terminal width, connection, load state) through the test-only stand-ins in `tui/app/testing.rs`, and the rest through keys. `tui_tests_do_not_write_app_fields` (`nudo-cli/tests/architecture/`) checks it. The event loop itself runs in `tui/tests/event_loop.rs` on `FakeIo` (`tui/tests/fake_io.rs`), a scripted terminal over a real worker and an in-process `nudod`.
@@ -311,7 +312,10 @@ Names of the client's own concepts. Before T06 (#407) they were metaphors or mis
 | Session id | One UUID per `nudo` process, sent in `Nudo-Session-Id` and echoed in the events of its writes, so that the TUI tells its own writes from others'. Unrelated to the per-device login sessions of [0012](docs/adr/0012-multi-user-within-an-instance.md). | `SESSION` in `client.rs`, `api::SESSION_HEADER`, `EventEnvelope::session_id` |
 | Notice | A live event taken only as "the data is stale": it asks for a debounced reload, and a task event says which task to highlight. | `tui::live::LiveEvent`, `tui::event_loop::Reloads` |
 | Generation | The number each reload and each write takes from the worker's counter. A reload's answer is applied only while its number is the latest. | `Worker::next_generation`, `ReloadInFlight` |
-| Pending write | What is remembered of a write on its way, to put things back on screen if it fails. | `tui::job::PendingWrite` |
+| Effect | Work a key handler asks of the outside world, with its data already read from the app; the worker runs it through `client.rs`. Reloads and the editor are effects the input queue carries out itself. | `tui::effect::Effect` |
+| Effect result | What an effect that worked brings back from the worker, typed and without text: the feedback, the undo entry, the task to select, the question to ask before deleting. | `tui::effect::EffectResult` |
+| Feedback | What an effect that worked tells the user in the footer, put into words on the main thread. Not a live notice. | `tui::effect::Feedback`, `tui::write::feedback_text` |
+| Pending write | What is remembered of a write on its way, to put things back on screen if it fails. | `tui::write::PendingWrite` |
 | Offscreen changes | Changes outside the visible list, counted per project for the footer. | `OffscreenChanges` in `tui/app.rs` |
 | Viewpoint | Where the user is, to tell afterwards whether they moved on. | `tui::app::Viewpoint` |
 | Frame map | What the last frame drew: where each panel is and what each of its lines stands for, for the mouse, and the scroll offsets it settled. Returned by `ui::draw`, kept by `App::drawn`. | `tui::frame_map::FrameMap`, `PanelMap` |
@@ -332,7 +336,7 @@ One recipe per kind of change, written for the target state. Each one says what 
 
 Not: new fields in a central struct, loose `bool`s, logic in the view.
 
-Until the target exists: whether an action writes is the `match` in `Action::may_write`, next to the table (#406 moves it into the rows). The arm goes in `App::dispatch_key` (`app.rs`). A write is a `Command` variant prepared, run and finished in `job.rs` and queued by `worker.rs`. The test goes in `tui/tests/`, with `fixture()` (or `Fixture::standard()` and its builder), `handle_key` and `render`.
+Until the target exists: whether an action writes is the `Writes` column of its row. The arm goes in `App::dispatch_key` (`app.rs`) and returns an `Effect`, built with its data already read from the app. A new kind of write is one `Effect` variant with its arms in `Effect::run` and `Effect::writes` (`effect.rs`), which the compiler points at, and a `Feedback` variant with its text in `write::feedback_text` only if it says something new; `write::begin`, `write::finish`, the worker and `Undo` stay as they are. The test goes in `tui/tests/`, with `fixture()` (or `Fixture::standard()` and its builder), `handle_key` and `render`.
 
 ### UC2: add a popup or mode
 

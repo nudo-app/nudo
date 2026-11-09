@@ -5,14 +5,14 @@ use nudo_core::api::Anchor;
 use super::*;
 use crate::error::Error;
 use crate::tui::app::REORDER_DEBOUNCE;
-use crate::tui::job;
+use crate::tui::write;
 
-fn press(app: &mut App, c: char) -> Option<Command> {
+fn press(app: &mut App, c: char) -> Option<Effect> {
     app.handle_key(key(KeyCode::Char(c)))
 }
 
 /// The write the presses so far end in, once the keys have stopped for long enough.
-fn saved(app: &mut App) -> Option<Command> {
+fn saved(app: &mut App) -> Option<Effect> {
     app.reorder_due(Instant::now() + REORDER_DEBOUNCE)
 }
 
@@ -55,13 +55,13 @@ fn j_and_k_move_a_task_next_to_its_neighbour_in_the_section() {
     assert_eq!(order(&f.app, &[one, two, three]), ["three", "one", "two"]);
     assert_eq!(
         saved(&mut f.app),
-        Some(Command::Reorder(two, Anchor::Before(one)))
+        Some(Effect::Reorder(two, Anchor::Before(one)))
     );
     assert_eq!(press(&mut f.app, 'K'), None);
     assert_eq!(order(&f.app, &[one, two, three]), ["three", "two", "one"]);
     assert_eq!(
         saved(&mut f.app),
-        Some(Command::Reorder(two, Anchor::After(one)))
+        Some(Effect::Reorder(two, Anchor::After(one)))
     );
 }
 
@@ -92,7 +92,7 @@ fn presses_close_together_end_in_one_write_with_the_last_place() {
     assert!(wait > Duration::ZERO && wait <= REORDER_DEBOUNCE);
     assert_eq!(
         saved(&mut f.app),
-        Some(Command::Reorder(two, Anchor::Before(someday)))
+        Some(Effect::Reorder(two, Anchor::Before(someday)))
     );
     assert_eq!(saved(&mut f.app), None, "a single write");
     assert!(!f.app.reorder_pending());
@@ -133,12 +133,12 @@ fn a_press_on_another_task_saves_the_move_before_it_at_once() {
     press(&mut f.app, 'J');
     assert_eq!(
         f.app.reorder_due(Instant::now()),
-        Some(Command::Reorder(two, Anchor::Before(one)))
+        Some(Effect::Reorder(two, Anchor::Before(one)))
     );
     assert_eq!(f.app.reorder_due(Instant::now()), None);
     assert_eq!(
         saved(&mut f.app),
-        Some(Command::Reorder(three, Anchor::Before(one)))
+        Some(Effect::Reorder(three, Anchor::Before(one)))
     );
 }
 
@@ -147,13 +147,13 @@ fn a_failed_write_puts_the_task_back_and_drops_the_moves_on_top_of_it() {
     let (mut f, [one, two, three]) = three();
     select(&mut f.app, two);
     press(&mut f.app, 'J');
-    let command = saved(&mut f.app).unwrap();
-    let pending = job::begin(&mut f.app, &command);
+    let effect = saved(&mut f.app).unwrap();
+    let pending = write::begin(&mut f.app, &effect);
     // One more press while the write is on its way.
     press(&mut f.app, 'J');
     assert!(f.app.reorder_pending());
 
-    let after = job::finish(&mut f.app, pending, Err(Error::Invalid("no".into())), true);
+    let after = write::finish(&mut f.app, pending, Err(Error::Invalid("no".into())), true);
     assert!(after.is_none());
     assert_eq!(order(&f.app, &[one, two, three]), ["three", "two", "one"]);
     assert!(!f.app.reorder_pending());
@@ -168,10 +168,10 @@ fn a_write_without_an_answer_leaves_the_task_for_the_reload() {
     let (mut f, [one, two, three]) = three();
     select(&mut f.app, two);
     press(&mut f.app, 'J');
-    let command = saved(&mut f.app).unwrap();
-    let pending = job::begin(&mut f.app, &command);
+    let effect = saved(&mut f.app).unwrap();
+    let pending = write::begin(&mut f.app, &effect);
     let late = Error::Transport("timeout".into());
-    assert!(job::finish(&mut f.app, pending, Err(late), true).is_none());
+    assert!(write::finish(&mut f.app, pending, Err(late), true).is_none());
     assert_eq!(order(&f.app, &[one, two, three]), ["three", "one", "two"]);
 }
 
@@ -185,7 +185,7 @@ fn a_reload_keeps_a_move_that_is_not_saved_yet() {
     assert_eq!(order(&f.app, &[one, two, three]), ["three", "one", "two"]);
     assert_eq!(
         saved(&mut f.app),
-        Some(Command::Reorder(two, Anchor::Before(one)))
+        Some(Effect::Reorder(two, Anchor::Before(one)))
     );
 
     // Unless the server has dropped the task it went next to.
@@ -206,7 +206,7 @@ fn leaving_the_view_saves_the_move_at_once() {
     press(&mut f.app, '1');
     assert_eq!(
         f.app.reorder_due(Instant::now()),
-        Some(Command::Reorder(two, Anchor::Before(one)))
+        Some(Effect::Reorder(two, Anchor::Before(one)))
     );
 }
 
@@ -241,7 +241,7 @@ fn the_neighbour_is_a_task_not_a_subtask() {
     press(&mut f.app, 'J');
     assert_eq!(
         saved(&mut f.app),
-        Some(Command::Reorder(f.today, Anchor::After(other_id)))
+        Some(Effect::Reorder(f.today, Anchor::After(other_id)))
     );
     // Its subtask goes along with it.
     assert_eq!(
@@ -251,7 +251,7 @@ fn the_neighbour_is_a_task_not_a_subtask() {
     press(&mut f.app, 'K');
     assert_eq!(
         saved(&mut f.app),
-        Some(Command::Reorder(f.today, Anchor::Before(other_id)))
+        Some(Effect::Reorder(f.today, Anchor::Before(other_id)))
     );
 }
 
@@ -278,7 +278,7 @@ fn a_highlighted_subtask_moves_among_its_siblings() {
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
     assert_eq!(
         saved(&mut f.app),
-        Some(Command::Reorder(f.child, Anchor::After(second_id)))
+        Some(Effect::Reorder(f.child, Anchor::After(second_id)))
     );
 }
 
@@ -298,7 +298,7 @@ fn closing_the_task_saves_the_move_of_its_subtask_at_once() {
     assert!(!f.app.detail_open());
     assert_eq!(
         f.app.reorder_due(Instant::now()),
-        Some(Command::Reorder(f.child, Anchor::After(second_id)))
+        Some(Effect::Reorder(f.child, Anchor::After(second_id)))
     );
 }
 
@@ -316,7 +316,7 @@ fn subtasks_move_in_views_that_mix_projects() {
     press(&mut f.app, 'J');
     assert_eq!(
         saved(&mut f.app),
-        Some(Command::Reorder(f.child, Anchor::After(second_id)))
+        Some(Effect::Reorder(f.child, Anchor::After(second_id)))
     );
 }
 
@@ -419,8 +419,8 @@ fn reordering_over_a_server_moves_the_task_and_keeps_it_selected() {
     select(&mut app, ids[2]);
     assert_eq!(press(&mut app, 'J'), None);
     assert_eq!(titles(&app), ["b", "c", "a"], "at once");
-    let command = saved(&mut app).unwrap();
-    crate::tui::apply(&client, &mut app, command, |_, _| Ok(None));
+    let effect = saved(&mut app).unwrap();
+    crate::tui::apply(&client, &mut app, effect, |_, _| Ok(None));
     assert_eq!(titles(&app), ["b", "c", "a"]);
     assert_eq!(app.selected_task().map(|t| t.id), Some(ids[2]));
 }

@@ -10,7 +10,7 @@ fn completed_tasks_show_on_request() {
     );
     assert_eq!(
         f.app.handle_key(key(KeyCode::Char('c'))),
-        Some(Command::Reload)
+        Some(Effect::Reload)
     );
     assert_eq!(f.app.done, CompletedFilter::All);
     assert_eq!(sections(&f.app).last(), Some(&(SectionKey::Completed, 1)));
@@ -108,7 +108,7 @@ fn c_reloads_only_to_show_all() {
     assert_eq!(f.app.done, CompletedFilter::Hidden);
     assert_eq!(
         f.app.handle_key(key(KeyCode::Char('c'))),
-        Some(Command::Reload)
+        Some(Effect::Reload)
     );
     assert_eq!(f.app.done, CompletedFilter::All);
 }
@@ -120,10 +120,10 @@ fn only_a_view_change_reloads_completed_tasks() {
     assert_eq!(f.app.done, CompletedFilter::All);
     assert_eq!(
         f.app.handle_key(key(KeyCode::Char('3'))),
-        Some(Command::Reload)
+        Some(Effect::Reload)
     );
     assert_eq!(f.app.handle_key(key(KeyCode::Char('3'))), None, "same view");
-    assert_eq!(f.app.handle_key(key(KeyCode::Tab)), Some(Command::Reload));
+    assert_eq!(f.app.handle_key(key(KeyCode::Tab)), Some(Effect::Reload));
 
     // Recent work is always loaded.
     let mut f = fixture();
@@ -139,7 +139,7 @@ fn completed_loads_a_page_at_a_time() {
     set_older(&mut f.app, older(250, &[(f.nudo, 240)]));
     assert_eq!(
         f.app.handle_key(key(KeyCode::Char('c'))),
-        Some(Command::Reload)
+        Some(Effect::Reload)
     );
     assert_eq!(f.app.done, CompletedFilter::All);
     assert_eq!(f.app.older_not_loaded(), 239);
@@ -148,7 +148,7 @@ fn completed_loads_a_page_at_a_time() {
     // The page depends on the view, so switching views reloads.
     assert_eq!(
         f.app.handle_key(key(KeyCode::Char('3'))),
-        Some(Command::Reload)
+        Some(Effect::Reload)
     );
     assert_eq!(f.app.older_not_loaded(), 249);
 }
@@ -187,7 +187,7 @@ fn c_counts_older_tasks_that_are_not_loaded() {
     set_older(&mut f.app, older(3, &[(f.nudo, 3)]));
     assert_eq!(
         f.app.handle_key(key(KeyCode::Char('c'))),
-        Some(Command::Reload)
+        Some(Effect::Reload)
     );
     assert_eq!(f.app.done, CompletedFilter::All);
 }
@@ -199,7 +199,7 @@ fn reaching_the_end_loads_the_next_page() {
     f.app.handle_key(key(KeyCode::Char('c')));
     assert_eq!(f.app.older_limit, 100);
     // The fixture's list is short: any move is within ten rows of the end.
-    assert_eq!(f.app.handle_key(key(KeyCode::Down)), Some(Command::Reload));
+    assert_eq!(f.app.handle_key(key(KeyCode::Down)), Some(Effect::Reload));
     assert_eq!(f.app.older_limit, 200);
 
     // Everything loaded: moving is just moving.

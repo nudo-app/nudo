@@ -16,7 +16,7 @@ fn clicking_a_view_switches_to_it_and_focuses_the_sidebar() {
     let s = screen(&mut f.app, WIDE);
     assert_eq!(
         click(&mut f.app, spot(&s, "Upcoming")),
-        Some(Command::Reload)
+        Some(Effect::Reload)
     );
     assert_eq!(f.app.view, View::Upcoming);
     assert_eq!(f.app.focus, Focus::Sidebar);

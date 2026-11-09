@@ -9,8 +9,9 @@ use ratatui::crossterm::event::KeyCode;
 use uuid::Uuid;
 
 use super::{TODAY, day, key, render, titles};
-use crate::tui::app::{App, Command, CompletedFilter, Focus, Live, Modal, Row, SectionKey, View};
-use crate::tui::job::Loaded;
+use crate::tui::app::{App, CompletedFilter, Focus, Live, Modal, Row, SectionKey, View};
+use crate::tui::effect::Effect;
+use crate::tui::effect::Loaded;
 use crate::tui::keymap;
 use crate::tui::theme::Theme;
 use crate::tui::ui;
@@ -155,7 +156,7 @@ impl Fixture {
         }
     }
 
-    pub(super) fn press(&mut self, code: KeyCode) -> Option<Command> {
+    pub(super) fn press(&mut self, code: KeyCode) -> Option<Effect> {
         self.app.handle_key(key(code))
     }
 

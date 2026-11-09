@@ -1,0 +1,268 @@
+//! The main-thread side of an [`Effect`]: what the app remembers of it while it is on its
+//! way ([`begin`], [`PendingWrite`]), and what it does with the [`EffectResult`] once the
+//! worker has run it ([`finish`]). The notes edited in the editor are read here too, as the
+//! editor needs the terminal ([`notes_from_editor`]).
+//!
+//! Every text about a write is put into words here, on the main thread, from the typed
+//! result: what it did ([`feedback_text`]), why it failed ([`failure`]), and what is left
+//! untold when the session ends ([`parting_message`]). The worker builds none.
+
+use nudo_core::api::Anchor;
+use uuid::Uuid;
+
+use super::app::{App, Input, Modal, Viewpoint};
+use super::components::confirm::Confirm;
+use super::delete_question;
+use super::effect::{ConfirmDelete, Deleting, Effect, EffectResult, Feedback, Select};
+use super::undo::Undo;
+use crate::error::{Error, Result};
+
+/// What is left to do once the data is reloaded.
+#[derive(Debug)]
+#[must_use]
+pub struct AfterLoad {
+    select: Option<Select>,
+    /// Where the user was; the selection is theirs if they have moved on.
+    viewpoint: Viewpoint,
+}
+
+impl AfterLoad {
+    pub fn apply(self, app: &mut App) {
+        if !app.still_at(&self.viewpoint) {
+            return;
+        }
+        match self.select {
+            Some(Select::Added(id)) => app.select_added(id),
+            Some(Select::Moved(id)) => app.select_moved(id),
+            None => {}
+        }
+    }
+}
+
+/// What the app remembers of an effect while it is on its way.
+#[derive(Debug)]
+pub struct PendingWrite {
+    /// The add input, closed or emptied as its task goes out, to bring back if adding
+    /// fails.
+    added: Option<Input>,
+    viewpoint: Viewpoint,
+    /// The entry an undo took, to put back if it fails, and how many older entries lie
+    /// under it.
+    undo: Option<(Undo, usize)>,
+    /// The task a reorder moves, and where it was before, to put it back if it fails.
+    reorder: Option<(Uuid, Option<Anchor>)>,
+}
+
+impl PendingWrite {
+    /// Whether it moves a task with `J`/`K`.
+    pub fn reorders(&self) -> bool {
+        self.reorder.is_some()
+    }
+}
+
+/// Takes note of what `effect` is about to do. The add input closes (or, for a subtask,
+/// empties) now, so that what is typed next is not mixed with a task on its way.
+pub fn begin(app: &mut App, effect: &Effect) -> PendingWrite {
+    PendingWrite {
+        viewpoint: app.viewpoint(),
+        added: matches!(effect, Effect::Add { .. })
+            .then(|| app.take_added())
+            .flatten(),
+        // The key took this very entry off the stack, and nothing ran between the two.
+        undo: match effect {
+            Effect::Undo { entry, .. } => Some((entry.clone(), app.undo.len())),
+            _ => None,
+        },
+        // `App::reorder_due` made this very effect.
+        reorder: matches!(effect, Effect::Reorder(..))
+            .then(|| app.take_reorder_sent())
+            .flatten(),
+    }
+}
+
+/// Opens the notes of the task `id` in the editor with `edit_notes`, and returns the
+/// effect that saves them if they changed. Why the editor failed goes to the footer.
+pub fn notes_from_editor(
+    app: &mut App,
+    id: Uuid,
+    edit_notes: impl FnOnce(&App, Uuid) -> Result<Option<String>>,
+) -> Option<Effect> {
+    match edit_notes(app, id) {
+        Ok(notes) => notes.map(|notes| Effect::SetNotes(id, notes)),
+        Err(e) => {
+            app.set_status(e.localized(), true);
+            None
+        }
+    }
+}
+
+/// Whether a failed effect may have gone through all the same: it wrote, and the server was
+/// reached but its answer never came or made no sense.
+pub fn outcome_unknown(why: &Error, writes: bool) -> bool {
+    writes && matches!(why, Error::Transport(_))
+}
+
+/// The reason to show for a failed effect.
+fn reason(why: &Error, writes: bool) -> String {
+    if outcome_unknown(why, writes) {
+        fl!("tui-write-no-answer")
+    } else {
+        why.localized()
+    }
+}
+
+/// Why a write failed, for someone who no longer has the input it came from: the text of
+/// a task that could not be added goes with it.
+pub fn failure(pending: &PendingWrite, why: &Error, writes: bool) -> String {
+    let reason = reason(why, writes);
+    match &pending.added {
+        Some(added) => fl!(
+            "tui-error-add-failed",
+            title = added.field.text(),
+            error = reason
+        ),
+        None => reason,
+    }
+}
+
+/// Writes to the app what an effect left, and tells it in the footer. Returns what follows
+/// the reload, or `None` when the effect failed or changed nothing (`writes` is
+/// [`Effect::writes`]) and no reload is due.
+pub fn finish(
+    app: &mut App,
+    pending: PendingWrite,
+    result: Result<EffectResult>,
+    writes: bool,
+) -> Option<AfterLoad> {
+    let result = match result {
+        Ok(result) => result,
+        Err(e) => {
+            // The task goes back on screen, unless the move may have gone through: the
+            // reload that follows shows where it is.
+            if let Some((id, saved)) = pending.reorder
+                && !outcome_unknown(&e, writes)
+            {
+                app.revert_reorder(id, saved);
+            }
+            // The failed undo can be tried again.
+            if let Some((entry, depth)) = pending.undo.clone() {
+                app.restore_undo(entry, depth);
+            }
+            let restored = pending
+                .added
+                .as_ref()
+                .is_some_and(|added| app.restore_added(added, &pending.viewpoint));
+            let why = if restored {
+                reason(&e, writes)
+            } else {
+                failure(&pending, &e, writes)
+            };
+            app.set_status(why, true);
+            return None;
+        }
+    };
+    if let Some(confirm) = result.confirm_delete {
+        if app.modal == Modal::None && app.still_at(&pending.viewpoint) {
+            app.ask(question(confirm));
+        } else {
+            // Help, search or another view took the place of the dialog: say so, or the
+            // deletion that was asked for vanishes without a word.
+            let dropped = fl!("tui-delete-dropped", name = confirm.name.as_str());
+            app.set_status(dropped, false);
+        }
+    }
+    let left_project = result.left_project;
+    if let Some(id) = left_project {
+        app.leave_project(id);
+    }
+    if let Some(entry) = result.undo {
+        app.push_undo(entry);
+    }
+    // An effect that tells nothing keeps the message set by the key that asked for it.
+    if let Some(feedback) = &result.feedback {
+        app.set_status(feedback_text(feedback), false);
+    }
+    // An effect that only read leaves the data as it was, unless it found nothing to ask
+    // about and deleted the project.
+    if !writes && left_project.is_none() {
+        return None;
+    }
+    Some(AfterLoad {
+        select: result.select,
+        viewpoint: pending.viewpoint,
+    })
+}
+
+/// The question to ask before deleting, from [`delete_question`].
+fn question(confirm: ConfirmDelete) -> Confirm<Effect> {
+    let ConfirmDelete {
+        what,
+        id,
+        name,
+        open,
+        completed,
+    } = confirm;
+    match what {
+        Deleting::Task => delete_question::task(id, name, open, completed),
+        Deleting::Project => delete_question::project(id, name, open, completed),
+    }
+}
+
+/// What an effect did, for the footer. The changes that `u` can take back say so.
+pub fn feedback_text(feedback: &Feedback) -> String {
+    match feedback {
+        Feedback::Done(title) => undoable(fl!("tui-task-done", title = title.as_str())),
+        Feedback::Reopened(title) => undoable(fl!("tui-task-reopened", title = title.as_str())),
+        Feedback::Added(id) => fl!("tui-task-added", id = id.as_str()),
+        Feedback::DueSet(date) => undoable(fl!("tui-due-set", date = date.to_string())),
+        Feedback::DueCleared => undoable(fl!("tui-due-cleared")),
+        Feedback::NotesSaved => fl!("tui-notes-saved"),
+        Feedback::Moved(project) => undoable(fl!("tui-task-moved", project = project.as_str())),
+        Feedback::Deleted => undoable(fl!("tui-task-deleted")),
+        Feedback::Undone { what, more: false } => fl!("tui-undone", what = what.label()),
+        Feedback::Undone { what, more: true } => fl!("tui-undone-more", what = what.label()),
+        Feedback::ProjectRenamed(name) => fl!("tui-project-renamed", name = name.as_str()),
+        Feedback::ProjectDeleted(name) => fl!("tui-project-deleted", name = name.as_str()),
+    }
+}
+
+/// Tells that the change can be taken back.
+fn undoable(message: String) -> String {
+    fl!("tui-undoable", message = message)
+}
+
+/// The worker thread is gone. Like a request whose answer never came, a write on its way
+/// may or may not have gone through.
+pub fn worker_gone() -> Error {
+    Error::Transport(fl!("tui-error-worker"))
+}
+
+/// A write that nobody saw end, when the session ends: the footer was not looked at, or the
+/// session did not wait for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unseen {
+    /// Why it failed, as the footer said it.
+    Failed(String),
+    /// The session was left with it on its way.
+    OutcomeUnknown,
+}
+
+/// What to say on the way out about an `unseen` write, and, if keys that would have written
+/// were `dropped`, that they never went: with the text still in the input (`modal`), if the
+/// user pressed `enter` on it.
+pub fn parting_message(unseen: &Unseen, dropped: bool, modal: &Modal) -> String {
+    let mut message = match unseen {
+        Unseen::Failed(why) => why.clone(),
+        Unseen::OutcomeUnknown => fl!("tui-write-unknown"),
+    };
+    if dropped {
+        message.push('\n');
+        message.push_str(&match modal {
+            Modal::Input(input) if !input.field.text().is_empty() => {
+                fl!("tui-error-unsent-text", text = input.field.text())
+            }
+            _ => fl!("tui-error-unsent"),
+        });
+    }
+    message
+}

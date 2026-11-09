@@ -7,10 +7,11 @@ use crate::client::Client;
 use crate::client::tests::nudod;
 use crate::error::Error;
 use crate::tui::app::{LoadState, REORDER_DEBOUNCE};
-use crate::tui::job::{self, Job, Load, Loaded};
+use crate::tui::effect::{self, Effect, Load, Loaded};
 use crate::tui::keymap::{self, Writes};
 use crate::tui::live::{ChangeKind, TaskChange};
 use crate::tui::worker::{InputQueue, Request, Response, Worker};
+use crate::tui::write;
 use nudo_core::api::Anchor;
 use nudo_core::model::NewTask;
 use ratatui::crossterm::event::Event;
@@ -26,7 +27,7 @@ fn answer_with(worker: &Worker, result: Result<Loaded, Error>) -> Response {
 
 /// The write on its way worked.
 fn done() -> Response {
-    Response::Done(Box::new(job::tests_outcome()))
+    Response::Done(Box::new(effect::tests_result()))
 }
 
 /// The write on its way was refused.
@@ -175,7 +176,7 @@ impl Fake {
             let response = match request {
                 Request::FindHome(_) => Response::Home(Ok(None)),
                 Request::Load { .. } => self.loaded(),
-                Request::Job(_) => done(),
+                Request::Effect(_) => done(),
                 _ => panic!("not asked for here"),
             };
             self.answer(response);
@@ -210,11 +211,11 @@ impl Fake {
         self.drain();
     }
 
-    /// Sends `job` as the write on its way, and takes it off the requests.
-    fn send_job(&mut self, job: Job) {
-        let pending = job::begin(&mut self.f.app, &Command::Reload);
-        self.worker.write(job, pending, &mut self.f.app);
-        assert!(matches!(self.requests.try_recv(), Ok(Request::Job(_))));
+    /// Sends `effect` as the write on its way, and takes it off the requests.
+    fn send_effect(&mut self, effect: Effect) {
+        let pending = write::begin(&mut self.f.app, &Effect::Reload);
+        self.worker.write(effect, pending, &mut self.f.app);
+        assert!(matches!(self.requests.try_recv(), Ok(Request::Effect(_))));
     }
 
     /// The reloads sent since the last look, which must be all that was sent.
@@ -242,12 +243,12 @@ impl Fake {
         }
     }
 
-    /// The jobs sent since the last look, leaving out everything else.
-    fn jobs(&self) -> Vec<Job> {
+    /// The effects sent since the last look, leaving out everything else.
+    fn effects(&self) -> Vec<Effect> {
         self.requests
             .try_iter()
             .filter_map(|request| match request {
-                Request::Job(job) => Some(*job),
+                Request::Effect(effect) => Some(*effect),
                 _ => None,
             })
             .collect()
@@ -255,10 +256,10 @@ impl Fake {
 
     /// The moves sent since the last look.
     fn reorders(&self) -> Vec<(Uuid, Anchor)> {
-        self.jobs()
+        self.effects()
             .into_iter()
-            .filter_map(|job| match job {
-                Job::Reorder(id, anchor) => Some((id, anchor)),
+            .filter_map(|effect| match effect {
+                Effect::Reorder(id, anchor) => Some((id, anchor)),
                 _ => None,
             })
             .collect()
@@ -339,7 +340,7 @@ fn a_load_for_another_page_is_dropped_and_asked_for_again() {
     assert_eq!(w.started(), 1);
 
     // The end of the list asks for the next page.
-    assert_eq!(w.f.press(KeyCode::End), Some(Command::Reload));
+    assert_eq!(w.f.press(KeyCode::End), Some(Effect::Reload));
     let empty = Loaded::of(Vec::new(), Vec::new());
     w.answer(answer_with(&w.worker, Ok(empty)));
     assert_eq!(w.f.app.tasks, before, "the answer was not applied");
@@ -470,7 +471,7 @@ fn a_page_is_asked_for_once_until_it_arrives() {
     let mut f = fixture();
     set_older(&mut f.app, older(450, &[(f.nudo, 440)]));
     f.app.handle_key(key(KeyCode::Char('c')));
-    assert_eq!(f.app.handle_key(key(KeyCode::Down)), Some(Command::Reload));
+    assert_eq!(f.app.handle_key(key(KeyCode::Down)), Some(Effect::Reload));
     assert_eq!(f.app.older_limit, 200);
     assert_eq!(f.app.handle_key(key(KeyCode::Up)), None);
     assert_eq!(f.app.handle_key(key(KeyCode::Down)), None);
@@ -478,7 +479,7 @@ fn a_page_is_asked_for_once_until_it_arrives() {
 
     // The page arrives, with the count of the server.
     set_older(&mut f.app, older(450, &[(f.nudo, 440)]));
-    assert_eq!(f.app.handle_key(key(KeyCode::Down)), Some(Command::Reload));
+    assert_eq!(f.app.handle_key(key(KeyCode::Down)), Some(Effect::Reload));
     assert_eq!(f.app.older_limit, 300);
 }
 
@@ -487,18 +488,12 @@ fn a_page_that_failed_is_asked_for_on_the_next_move() {
     let mut w = Fake::new();
     set_older(&mut w.f.app, older(450, &[(w.f.nudo, 440)]));
     w.f.app.handle_key(key(KeyCode::Char('c')));
-    assert_eq!(
-        w.f.app.handle_key(key(KeyCode::Down)),
-        Some(Command::Reload)
-    );
+    assert_eq!(w.f.app.handle_key(key(KeyCode::Down)), Some(Effect::Reload));
 
     w.worker.reload();
     w.poll();
     w.fail_load();
-    assert_eq!(
-        w.f.app.handle_key(key(KeyCode::Down)),
-        Some(Command::Reload)
-    );
+    assert_eq!(w.f.app.handle_key(key(KeyCode::Down)), Some(Effect::Reload));
 }
 
 #[test]
@@ -575,10 +570,15 @@ impl Session {
             .drain(&mut self.worker, &mut self.app, |_, _| panic!("no editor"));
     }
 
-    fn send(&mut self, command: Command) {
-        let pending = job::begin(&mut self.app, &command);
-        let job = job::prepare(&mut self.app, command, |_, _| Ok(None)).unwrap();
-        self.worker.write(job, pending, &mut self.app);
+    fn send(&mut self, effect: Effect) {
+        let pending = write::begin(&mut self.app, &effect);
+        self.worker.write(effect, pending, &mut self.app);
+    }
+
+    /// Asks to delete the project `id`, as `D` in the sidebar does.
+    fn ask_delete_project(&mut self, id: Uuid) {
+        let name = self.app.project_name(id).into_owned();
+        self.send(Effect::AskDeleteProject { id, name });
     }
 
     /// Runs the event loop until nothing is left to do.
@@ -816,7 +816,7 @@ fn adding_waits_for_a_move_that_changes_its_project() {
     let id = s.app.selected_task().unwrap().id;
     s.app.open_view(View::All);
 
-    s.send(Command::Move(id, other));
+    s.send(Effect::move_to(&s.app, id, other));
     s.press(KeyCode::Char('a'));
     assert_eq!(s.queue.waiting(), 1, "it reads the project of the task");
     s.pump();
@@ -872,10 +872,9 @@ fn quitting_waits_for_every_key_before_it() {
 fn quitting_after_a_write_does_not_wait_for_its_reload() {
     let mut w = Fake::new();
     let id = w.f.app.tasks[0].id;
-    let command = Command::Reorder(id, Anchor::After(id));
-    let pending = job::begin(&mut w.f.app, &command);
-    let prepared = job::prepare(&mut w.f.app, command, |_, _| Ok(None)).unwrap();
-    w.worker.write(prepared, pending, &mut w.f.app);
+    let effect = Effect::Reorder(id, Anchor::After(id));
+    let pending = write::begin(&mut w.f.app, &effect);
+    w.worker.write(effect, pending, &mut w.f.app);
     w.answer(done());
     assert!(w.worker.busy() && !w.worker.writing());
 
@@ -926,7 +925,7 @@ fn a_failed_write_drops_the_keys_behind_it_and_a_quit_that_may_be_text() {
     w.fail_write();
     assert_eq!(w.queue.waiting(), 0);
     assert!(!w.f.app.quit, "behind `a` it was going to be text");
-    assert_eq!(w.jobs().len(), 1, "the postponing never went");
+    assert_eq!(w.effects().len(), 1, "the postponing never went");
 }
 
 #[test]
@@ -948,7 +947,7 @@ fn a_reload_after_a_write_that_fails_or_dies_drops_the_keys_behind_it() {
         w.take_failure();
         assert_eq!(w.queue.waiting(), 0);
         let never = "the postponing would count from the old date";
-        assert!(w.jobs().is_empty(), "{never}");
+        assert!(w.effects().is_empty(), "{never}");
     }
 }
 
@@ -1193,7 +1192,7 @@ fn the_delete_dialog_opens_only_if_the_user_stayed() {
     crate::tui::load(&s.client, &mut s.app).unwrap();
     s.app.open_view(View::Project(project));
 
-    s.send(Command::AskDeleteProject(project));
+    s.ask_delete_project(project);
     s.pump();
     assert_eq!(
         s.app.modal,
@@ -1201,7 +1200,7 @@ fn the_delete_dialog_opens_only_if_the_user_stayed() {
     );
 
     s.press(KeyCode::Esc);
-    s.send(Command::AskDeleteProject(project));
+    s.ask_delete_project(project);
     s.press(KeyCode::Char('3'));
     s.pump();
     assert_eq!(s.app.modal, Modal::None);
@@ -1214,7 +1213,7 @@ fn a_dropped_delete_dialog_says_so_in_the_footer() {
     crate::tui::load(&s.client, &mut s.app).unwrap();
     s.app.open_view(View::Project(project));
 
-    s.send(Command::AskDeleteProject(project));
+    s.ask_delete_project(project);
     s.press(KeyCode::Char('?'));
     s.pump();
     assert!(matches!(s.app.modal, Modal::Help(_)));
@@ -1224,7 +1223,7 @@ fn a_dropped_delete_dialog_says_so_in_the_footer() {
 
     s.press(KeyCode::Esc);
     dismiss_status(&mut s.app);
-    s.send(Command::AskDeleteProject(project));
+    s.ask_delete_project(project);
     s.pump();
     assert_eq!(
         s.app.modal,
@@ -1506,7 +1505,7 @@ fn a_first_load_lets_the_client_start_the_server_again() {
     for first in [false, true] {
         // The state after the home was found.
         client.start_tried.set(true);
-        let (requests, jobs) = std::sync::mpsc::channel();
+        let (requests, incoming) = std::sync::mpsc::channel();
         let (done, responses) = std::sync::mpsc::channel();
         requests
             .send(Request::Load {
@@ -1517,7 +1516,7 @@ fn a_first_load_lets_the_client_start_the_server_again() {
             .unwrap();
         // The thread ends when the sender is gone.
         drop(requests);
-        crate::tui::worker::serve(&client, &jobs, &done);
+        crate::tui::worker::serve(&client, &incoming, &done);
         // Nothing else can answer, so a missing answer fails instead of waiting forever.
         drop(done);
         responses.recv().unwrap();
@@ -1612,38 +1611,102 @@ fn leaving_at_once_names_the_add_it_did_not_send() {
     assert!(why.contains("was not saved"), "{why}");
 }
 
-#[test]
-fn only_jobs_that_change_something_write() {
+/// One effect of each kind. The `match` has no wildcard, so a new effect has to be added
+/// here, and so to the tests that go through them all.
+fn all_effects() -> Vec<Effect> {
     let id = Uuid::now_v7();
-    assert!(!Job::Nothing(None).writes());
-    assert!(
-        !Job::AskDeleteProject {
+    let effects = vec![
+        Effect::Reload,
+        Effect::EditNotesInEditor(id),
+        Effect::SetDone {
             id,
-            name: String::new()
-        }
-        .writes()
-    );
-    assert!(
-        !Job::AskDeleteTask {
+            done: true,
+            before: None,
+        },
+        Effect::Add {
+            project: None,
+            parent: None,
+            title: "x".into(),
+            due: None,
+        },
+        Effect::SetTitle(id, "x".into()),
+        Effect::SetDue {
             id,
-            title: String::new()
-        }
-        .writes()
-    );
-    assert!(Job::SetTitle(id, String::new()).writes());
-    assert!(
-        Job::DeleteProject {
+            due: None,
+            before: None,
+        },
+        Effect::SetNotes(id, "x".into()),
+        Effect::Move {
             id,
-            name: String::new()
+            project: id,
+            name: "x".into(),
+            before: None,
+        },
+        Effect::AskDeleteTask {
+            id,
+            title: "x".into(),
+        },
+        Effect::Delete(id),
+        Effect::Reorder(id, Anchor::After(id)),
+        Effect::Undo {
+            entry: crate::tui::undo::Undo::Deleted { id },
+            last: true,
+        },
+        Effect::RenameProject(id, "x".into()),
+        Effect::AskDeleteProject {
+            id,
+            name: "x".into(),
+        },
+        Effect::DeleteProject {
+            id,
+            name: "x".into(),
+        },
+    ];
+    for effect in &effects {
+        match effect {
+            Effect::Reload
+            | Effect::EditNotesInEditor(_)
+            | Effect::SetDone { .. }
+            | Effect::Add { .. }
+            | Effect::SetTitle(..)
+            | Effect::SetDue { .. }
+            | Effect::SetNotes(..)
+            | Effect::Move { .. }
+            | Effect::AskDeleteTask { .. }
+            | Effect::Delete(_)
+            | Effect::Reorder(..)
+            | Effect::Undo { .. }
+            | Effect::RenameProject(..)
+            | Effect::AskDeleteProject { .. }
+            | Effect::DeleteProject { .. } => {}
         }
-        .writes()
-    );
+    }
+    effects
 }
 
 #[test]
-fn a_job_that_writes_nothing_holds_the_keys_but_is_not_saving_and_does_not_reload() {
+fn only_effects_that_change_something_write() {
+    for effect in all_effects() {
+        // A reload and the editor never reach the worker; asking to delete only counts.
+        let reads = matches!(
+            effect,
+            Effect::Reload
+                | Effect::EditNotesInEditor(_)
+                | Effect::AskDeleteTask { .. }
+                | Effect::AskDeleteProject { .. }
+        );
+        assert_eq!(effect.writes(), !reads, "{effect:?}");
+    }
+}
+
+#[test]
+fn an_effect_that_writes_nothing_holds_the_keys_but_is_not_saving_and_does_not_reload() {
     let mut w = Fake::new();
-    w.send_job(Job::Nothing(None));
+    let id = w.f.app.tasks[0].id;
+    w.send_effect(Effect::AskDeleteTask {
+        id,
+        title: "x".into(),
+    });
     assert!(w.worker.busy() && !w.worker.saving());
 
     w.answer(done());
@@ -1652,29 +1715,79 @@ fn a_job_that_writes_nothing_holds_the_keys_but_is_not_saving_and_does_not_reloa
 }
 
 #[test]
-fn nothing_to_undo_says_so_without_reloading() {
+fn nothing_to_undo_says_so_without_asking_the_worker() {
     let mut w = Fake::new();
-    w.send_job(Job::Nothing(Some("none".into())));
-    let outcome = Job::Nothing(Some("none".into())).run(&nudod());
-    w.answer(Response::Done(Box::new(outcome)));
+    w.press(KeyCode::Char('u'));
     assert_eq!(
         w.f.app.status.as_ref().map(|s| s.text.as_str()),
-        Some("none")
+        Some("Nothing to undo")
     );
     assert!(!w.worker.pending());
-    assert_eq!(w.loads().len(), 0);
+    assert!(w.requests.try_recv().is_err(), "nothing was sent");
 }
 
 #[test]
-fn a_job_that_writes_is_saving_and_reloads() {
+fn an_effect_that_writes_is_saving_and_reloads() {
     let mut w = Fake::new();
     let id = w.f.app.tasks[0].id;
-    w.send_job(Job::SetTitle(id, "x".into()));
+    w.send_effect(Effect::SetTitle(id, "x".into()));
     assert!(w.worker.busy() && w.worker.saving());
 
     w.answer(done());
     assert!(w.worker.saving(), "its reload is part of it");
     assert_eq!(w.loads().len(), 1);
+}
+
+/// `N` with the editor leaving `edited`, through the queue: the requests sent, and the
+/// task the editor was opened on.
+fn notes_in_the_editor(edited: crate::error::Result<Option<String>>) -> (Fake, Option<Uuid>) {
+    let mut w = Fake::new();
+    let later = w.f.later;
+    w.f.app.select_task(later);
+    w.push(KeyCode::Char('N'));
+    let mut opened = None;
+    let mut edited = Some(edited);
+    w.queue.drain(&mut w.worker, &mut w.f.app, |_, id| {
+        opened = Some(id);
+        edited.take().expect("the editor opens once")
+    });
+    (w, opened)
+}
+
+/// The editor needs the terminal, so it runs on the main thread: only notes that changed
+/// go to the worker.
+#[test]
+fn the_editor_runs_on_the_main_thread() {
+    let (w, opened) = notes_in_the_editor(Ok(Some("call Ana".into())));
+    assert_eq!(opened, Some(w.f.later));
+    assert_eq!(
+        w.effects(),
+        [Effect::SetNotes(w.f.later, "call Ana".into())]
+    );
+    assert!(w.worker.saving());
+
+    // Unchanged: nothing goes, and nothing holds the keys.
+    let (w, opened) = notes_in_the_editor(Ok(None));
+    assert_eq!(opened, Some(w.f.later));
+    assert!(w.requests.try_recv().is_err(), "nothing was sent");
+    assert!(!w.worker.busy());
+
+    // The editor failed: the footer says why, and nothing goes.
+    let (w, _) = notes_in_the_editor(Err(Error::Io("vi: not found".into())));
+    assert!(w.requests.try_recv().is_err(), "nothing was sent");
+    let status = w.f.app.status.as_ref().expect("a message");
+    assert_eq!(
+        (status.text.as_str(), status.error),
+        ("vi: not found", true)
+    );
+}
+
+#[test]
+fn reload_keys_coalesce_into_one_reload_and_send_no_effect() {
+    let mut w = Fake::new();
+    w.press_all([KeyCode::Char('r'), KeyCode::Char('r'), KeyCode::Char('r')]);
+    assert_eq!(w.started(), 1);
+    assert!(!w.worker.busy(), "a reload is no write");
 }
 
 /// Polls until the write on its way has been answered, and returns whether a reload was
@@ -1696,7 +1809,7 @@ fn counting_the_tasks_of_a_project_opens_the_dialog_without_a_reload() {
     crate::tui::load(&s.client, &mut s.app).unwrap();
     s.app.open_view(View::Project(project));
 
-    s.send(Command::AskDeleteProject(project));
+    s.ask_delete_project(project);
     assert!(s.worker.busy() && !s.worker.saving());
     assert!(!reload_after_write(&mut s));
     assert_eq!(
@@ -1717,7 +1830,7 @@ fn asking_to_delete_an_empty_project_deletes_it_and_reloads() {
     crate::tui::load(&s.client, &mut s.app).unwrap();
     s.app.open_view(View::Project(project));
 
-    s.send(Command::AskDeleteProject(project));
+    s.ask_delete_project(project);
     assert!(reload_after_write(&mut s));
     s.pump();
     assert!(!s.app.projects.iter().any(|p| p.project.id == project));
@@ -1891,10 +2004,10 @@ fn asking_to_delete_a_task_goes_after_its_move() {
 
     w.write_and_reload_done();
     let asked: Vec<Uuid> = w
-        .jobs()
+        .effects()
         .into_iter()
-        .filter_map(|job| match job {
-            Job::AskDeleteTask { id, .. } => Some(id),
+        .filter_map(|effect| match effect {
+            Effect::AskDeleteTask { id, .. } => Some(id),
             _ => None,
         })
         .collect();
@@ -1927,10 +2040,10 @@ fn deleting_a_subtask_goes_after_its_move() {
     );
     w.press(KeyCode::Char('y'));
     let deleted: Vec<Uuid> = w
-        .jobs()
+        .effects()
         .into_iter()
-        .filter_map(|job| match job {
-            Job::Delete(id) => Some(id),
+        .filter_map(|effect| match effect {
+            Effect::Delete(id) => Some(id),
             _ => None,
         })
         .collect();
@@ -1993,7 +2106,8 @@ fn deleting_a_task_asks_with_its_subtasks_counted_on_the_server() {
 #[test]
 fn a_dropped_task_question_says_so_in_the_footer() {
     let (mut s, parent) = with_subtasks();
-    s.send(Command::AskDeleteTask(parent));
+    let title = s.app.task(parent).unwrap().title.clone();
+    s.send(Effect::AskDeleteTask { id: parent, title });
     s.press(KeyCode::Char('?'));
     s.pump();
     assert!(matches!(s.app.modal, Modal::Help(_)));

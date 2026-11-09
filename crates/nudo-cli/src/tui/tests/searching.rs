@@ -139,7 +139,7 @@ fn a_result_that_is_not_loaded_can_be_opened_and_acted_on() {
     assert_eq!(f.app.selected_task().map(|t| t.id), Some(id));
     assert_eq!(
         f.app.handle_key(key(KeyCode::Char(' '))),
-        Some(Command::SetDone(id, false))
+        Some(Effect::set_done(&f.app, id, false))
     );
     f.app.handle_key(key(KeyCode::Right));
     assert_eq!(f.app.open_task().map(|t| t.id), Some(id));
@@ -557,7 +557,7 @@ fn subtasks_still_reorder_under_their_parent_in_the_detail() {
     assert_eq!(subtasks.last(), Some(&moved), "it moves at once");
     assert_eq!(
         f.app.reorder_due(Instant::now() + REORDER_DEBOUNCE),
-        Some(Command::Reorder(
+        Some(Effect::Reorder(
             moved,
             nudo_core::api::Anchor::After(sibling.id)
         ))
@@ -589,7 +589,7 @@ fn a_subtask_known_only_through_the_search_moves_at_once() {
     assert_eq!(order(&f.app), [b.id, a.id]);
     assert_eq!(
         f.app.reorder_due(Instant::now() + REORDER_DEBOUNCE),
-        Some(Command::Reorder(a.id, nudo_core::api::Anchor::After(b.id)))
+        Some(Effect::Reorder(a.id, nudo_core::api::Anchor::After(b.id)))
     );
 }
 
@@ -639,7 +639,7 @@ fn a_filter_of_spaces_is_no_search() {
     assert!(!header.contains("/ "), "{header}");
     assert_eq!(
         f.app.handle_key(key(KeyCode::Down)),
-        Some(Command::Reload),
+        Some(Effect::Reload),
         "older pages still load"
     );
 }

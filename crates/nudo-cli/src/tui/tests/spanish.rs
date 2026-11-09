@@ -140,3 +140,36 @@ fn the_add_input_names_the_inbox_in_spanish() {
     let screen = render(&mut f.app, 100, 20);
     assert!(screen.contains(" Bandeja de entrada "), "{screen}");
 }
+
+/// The worker brings back what an effect did, and the footer puts it into words in the
+/// language of the session.
+#[test]
+#[ignore]
+fn the_footer_tells_what_an_effect_did_in_spanish() {
+    use crate::tui::effect::Feedback;
+    use crate::tui::undo::Undo;
+    use crate::tui::write::feedback_text;
+
+    speak("es");
+    let id = Uuid::now_v7();
+    for (feedback, text) in [
+        (
+            Feedback::Done("leche".into()),
+            "Completada: leche, u para deshacer",
+        ),
+        (
+            Feedback::Moved("nudo".into()),
+            "Movida a nudo, u para deshacer",
+        ),
+        (Feedback::NotesSaved, "Notas guardadas"),
+        (
+            Feedback::Undone {
+                what: Undo::Deleted { id },
+                more: true,
+            },
+            "Deshecho: borrado, u para deshacer más",
+        ),
+    ] {
+        assert_eq!(feedback_text(&feedback), text, "{feedback:?}");
+    }
+}
