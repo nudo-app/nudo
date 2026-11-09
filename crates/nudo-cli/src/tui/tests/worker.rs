@@ -7,6 +7,7 @@ use crate::client::tests::nudod;
 use crate::error::Error;
 use crate::tui::app::{LoadState, REORDER_DEBOUNCE};
 use crate::tui::job::{self, Job, Load, Loaded};
+use crate::tui::keymap::{self, Writes};
 use crate::tui::live::{ChangeKind, TaskChange};
 use crate::tui::worker::{InputQueue, Request, Response, Worker};
 use nudo_core::api::Anchor;
@@ -498,6 +499,20 @@ fn moving_and_typing_do_not_wait() {
     assert_eq!(s.queue.waiting(), 0);
     assert_ne!(s.app.selected_task().map(|t| t.id), selected);
     s.pump();
+}
+
+#[test]
+fn a_key_waits_for_a_write_exactly_when_its_row_says_it_may_write() {
+    for binding in keymap::BINDINGS {
+        for &code in binding.keys {
+            let (mut f, mut worker, mut queue, _responses, _requests) = fake_worker();
+            push(&mut queue, &mut worker, &mut f.app, key(KeyCode::Char(' ')));
+            assert!(worker.writing());
+            push(&mut queue, &mut worker, &mut f.app, key(code));
+            let waits = binding.writes == Writes::Maybe;
+            assert_eq!(queue.waiting(), usize::from(waits), "{code:?}");
+        }
+    }
 }
 
 #[test]

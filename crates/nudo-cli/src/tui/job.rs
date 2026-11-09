@@ -274,7 +274,8 @@ fn parse_due(raw: &str, app: &App) -> Result<Option<NaiveDate>> {
 
 /// The task whose events are not news: the one the command writes, whatever the route.
 /// Only the server can tell the id of a task being added or restored; see
-/// [`Outcome::written`].
+/// [`Outcome::written`]. Every command is listed, so a new one has to say which task it
+/// writes.
 fn written_by(command: &Command) -> Option<Uuid> {
     match command {
         Command::SetDone(id, _)
@@ -286,7 +287,15 @@ fn written_by(command: &Command) -> Option<Uuid> {
         | Command::Move(id, _)
         | Command::Delete(id)
         | Command::Reorder(id, _) => Some(*id),
-        _ => None,
+        // A reload writes nothing, asking only reads, projects are not tasks, and an
+        // added or restored task has no id until the server answers.
+        Command::Reload
+        | Command::AskDeleteTask(_)
+        | Command::AskDeleteProject(_)
+        | Command::RenameProject(..)
+        | Command::DeleteProject(_)
+        | Command::Add { .. }
+        | Command::Undo => None,
     }
 }
 
@@ -294,12 +303,23 @@ impl Job {
     /// Whether the job changes anything on the server. Only then is "Saving" shown for a
     /// slow one and a reload due after it. Asking to delete a project only counts its
     /// tasks, though with none the project goes at once; see [`Outcome::left_project`].
-    /// Asking to delete a task only counts its subtasks.
+    /// Asking to delete a task only counts its subtasks. Every job is listed, so a new
+    /// one has to say whether it writes.
     pub fn writes(&self) -> bool {
-        !matches!(
-            self,
-            Job::Nothing(_) | Job::AskDeleteProject { .. } | Job::AskDeleteTask { .. }
-        )
+        match self {
+            Job::Nothing(_) | Job::AskDeleteProject { .. } | Job::AskDeleteTask { .. } => false,
+            Job::SetDone { .. }
+            | Job::Add { .. }
+            | Job::SetTitle(..)
+            | Job::SetDue { .. }
+            | Job::SetNotes(..)
+            | Job::Move { .. }
+            | Job::Delete(_)
+            | Job::Reorder(..)
+            | Job::Undo { .. }
+            | Job::RenameProject(..)
+            | Job::DeleteProject { .. } => true,
+        }
     }
 
     /// Calls the server.

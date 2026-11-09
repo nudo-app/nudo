@@ -57,20 +57,17 @@ pub enum Action {
     Help,
 }
 
-impl Action {
-    /// Whether it writes, or reads a value that a write on its way could change. These
-    /// wait for the writes before them; see [`super::worker::InputQueue`]. `J`/`K` only move the
-    /// task on screen: the write goes later, once they stop; see [`super::app::App::reorder_due`].
-    pub fn may_write(self) -> bool {
-        match self {
-            Quit | ToggleDone | Add | Goto | EditTitle | EditDue | DueToday | PostponeDue
-            | EditNotes | EditNotesExternal | Move | Delete | Undo => true,
-            ReorderDown | ReorderUp | Back | MoveDown | MoveUp | PageDown | PageUp | Top
-            | Bottom | FocusLeft | FocusRight | NextView | PrevView | ViewToday | ViewUpcoming
-            | ViewAll | ViewInbox | ViewHome | CycleDone | Search | Reload | ToggleSidebar
-            | Help => false,
-        }
-    }
+/// Whether a key waits in [`super::worker::InputQueue`] for the writes before it. Every
+/// row of [`BINDINGS`] states it, so a new action cannot leave it out.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Writes {
+    /// It writes, or reads a value that a write on its way could change: it waits.
+    /// Quitting waits for the writes to end, and `g` lists the projects a move may change.
+    Maybe,
+    /// It moves around or changes what the screen shows: it goes ahead. `J`/`K` are here:
+    /// they only move the task on screen, and the write goes later, once they stop; see
+    /// [`super::app::App::reorder_due`].
+    No,
 }
 
 /// A description resolved when it is shown, so that it follows the language.
@@ -87,15 +84,18 @@ pub struct Binding {
     /// These are the keys for a task, which do nothing in the sidebar, except delete: there
     /// it acts on the project.
     pub on_subtask: bool,
+    /// Whether the key waits for the writes before it.
+    pub writes: Writes,
 }
 
-const fn bind(keys: &'static [KeyCode], action: Action) -> Binding {
+const fn bind(keys: &'static [KeyCode], action: Action, writes: Writes) -> Binding {
     Binding {
         keys,
         action,
         help: None,
         hint: None,
         on_subtask: false,
+        writes,
     }
 }
 
@@ -124,82 +124,82 @@ impl Binding {
 
 /// Every binding, in help order.
 pub const BINDINGS: &[Binding] = &[
-    bind(&[Down, Char('j')], MoveDown).help("↑ ↓ j k", || fl!("tui-help-move")),
-    bind(&[Up, Char('k')], MoveUp),
-    bind(&[KeyCode::PageDown], PageDown),
-    bind(&[KeyCode::PageUp], PageUp),
-    bind(&[Left], FocusLeft)
+    bind(&[Down, Char('j')], MoveDown, Writes::No).help("↑ ↓ j k", || fl!("tui-help-move")),
+    bind(&[Up, Char('k')], MoveUp, Writes::No),
+    bind(&[KeyCode::PageDown], PageDown, Writes::No),
+    bind(&[KeyCode::PageUp], PageUp, Writes::No),
+    bind(&[Left], FocusLeft, Writes::No)
         .help("← →", || fl!("tui-help-focus"))
         .hint("←", || fl!("tui-hint-tasks")),
-    bind(&[Right], FocusRight).hint("→", || fl!("tui-hint-open")),
-    bind(&[Home], Top).help("home end", || fl!("tui-help-top-bottom")),
-    bind(&[End], Bottom),
-    bind(&[Tab], NextView)
+    bind(&[Right], FocusRight, Writes::No).hint("→", || fl!("tui-hint-open")),
+    bind(&[Home], Top, Writes::No).help("home end", || fl!("tui-help-top-bottom")),
+    bind(&[End], Bottom, Writes::No),
+    bind(&[Tab], NextView, Writes::No)
         .help("tab ⇧tab", || fl!("tui-help-next-view"))
         .hint("tab", || fl!("tui-hint-view")),
-    bind(&[BackTab], PrevView),
-    bind(&[Char('1')], ViewToday).help("1 2 3 4", || fl!("tui-help-views")),
-    bind(&[Char('2')], ViewUpcoming),
-    bind(&[Char('3')], ViewAll),
-    bind(&[Char('4')], ViewInbox),
-    bind(&[Char('0')], ViewHome).help("0", || fl!("tui-help-home")),
-    bind(&[Esc], Back)
+    bind(&[BackTab], PrevView, Writes::No),
+    bind(&[Char('1')], ViewToday, Writes::No).help("1 2 3 4", || fl!("tui-help-views")),
+    bind(&[Char('2')], ViewUpcoming, Writes::No),
+    bind(&[Char('3')], ViewAll, Writes::No),
+    bind(&[Char('4')], ViewInbox, Writes::No),
+    bind(&[Char('0')], ViewHome, Writes::No).help("0", || fl!("tui-help-home")),
+    bind(&[Esc], Back, Writes::No)
         .help("esc", || fl!("tui-help-close"))
         .hint("esc", || fl!("tui-hint-close")),
-    bind(&[Char(' ')], ToggleDone)
+    bind(&[Char(' ')], ToggleDone, Writes::Maybe)
         .help("space", || fl!("tui-help-done"))
         .hint("space", || fl!("tui-hint-done"))
         .on_subtask(),
-    bind(&[Char('a')], Add)
+    bind(&[Char('a')], Add, Writes::Maybe)
         .help("a", || fl!("tui-help-add"))
         .hint("a", || fl!("tui-hint-add")),
-    bind(&[Char('e')], EditTitle)
+    bind(&[Char('e')], EditTitle, Writes::Maybe)
         .help("e", || fl!("tui-help-edit"))
         .hint("e", || fl!("tui-hint-edit"))
         .on_subtask(),
-    bind(&[Char('d')], EditDue)
+    bind(&[Char('d')], EditDue, Writes::Maybe)
         .help("d", || fl!("tui-help-due"))
         .hint("d", || fl!("tui-hint-due"))
         .on_subtask(),
-    bind(&[Char('t')], DueToday)
+    bind(&[Char('t')], DueToday, Writes::Maybe)
         .help("t", || fl!("tui-help-due-today"))
         .on_subtask(),
-    bind(&[Char('+')], PostponeDue)
+    bind(&[Char('+')], PostponeDue, Writes::Maybe)
         .help("+", || fl!("tui-help-postpone"))
         .on_subtask(),
-    bind(&[Char('n')], EditNotes)
+    bind(&[Char('n')], EditNotes, Writes::Maybe)
         .help("n", || fl!("tui-help-notes"))
         .hint("n", || fl!("tui-hint-notes"))
         .on_subtask(),
-    bind(&[Char('N')], EditNotesExternal)
+    bind(&[Char('N')], EditNotesExternal, Writes::Maybe)
         .help("N", || fl!("tui-help-notes-editor"))
         .on_subtask(),
-    bind(&[Char('m')], Move)
+    bind(&[Char('m')], Move, Writes::Maybe)
         .help("m", || fl!("tui-help-move-project"))
         .on_subtask(),
-    bind(&[Char('g')], Goto).help("g", || fl!("tui-help-goto")),
+    bind(&[Char('g')], Goto, Writes::Maybe).help("g", || fl!("tui-help-goto")),
     // The key labelled "delete" on a Mac keyboard sends Backspace.
-    bind(&[KeyCode::Delete, Backspace], Delete)
+    bind(&[KeyCode::Delete, Backspace], Delete, Writes::Maybe)
         .help("del bksp", || fl!("tui-help-delete"))
         .hint("del", || fl!("tui-hint-delete"))
         .on_subtask(),
-    bind(&[Char('J')], ReorderDown)
+    bind(&[Char('J')], ReorderDown, Writes::No)
         .help("J K", || fl!("tui-help-reorder"))
         .on_subtask(),
-    bind(&[Char('K')], ReorderUp).on_subtask(),
-    bind(&[Char('u')], Undo).help("u", || fl!("tui-help-undo")),
-    bind(&[Char('c')], CycleDone)
+    bind(&[Char('K')], ReorderUp, Writes::No).on_subtask(),
+    bind(&[Char('u')], Undo, Writes::Maybe).help("u", || fl!("tui-help-undo")),
+    bind(&[Char('c')], CycleDone, Writes::No)
         .help("c", || fl!("tui-help-cycle-done"))
         .hint("c", || fl!("tui-hint-completed")),
-    bind(&[Char('s'), Char('/')], Search)
+    bind(&[Char('s'), Char('/')], Search, Writes::No)
         .help("s /", || fl!("tui-help-search"))
         .hint("s", || fl!("tui-hint-search")),
-    bind(&[Char('r')], Reload).help("r", || fl!("tui-help-reload")),
-    bind(&[Char('b')], ToggleSidebar).help("b", || fl!("tui-help-sidebar")),
-    bind(&[Char('q')], Quit)
+    bind(&[Char('r')], Reload, Writes::No).help("r", || fl!("tui-help-reload")),
+    bind(&[Char('b')], ToggleSidebar, Writes::No).help("b", || fl!("tui-help-sidebar")),
+    bind(&[Char('q')], Quit, Writes::Maybe)
         .help("q", || fl!("tui-help-quit"))
         .hint("q", || fl!("tui-hint-quit")),
-    bind(&[Char('?')], Help).hint("?", || fl!("tui-hint-help")),
+    bind(&[Char('?')], Help, Writes::No).hint("?", || fl!("tui-hint-help")),
 ];
 
 /// The footer hints, left to right; a narrow footer drops them from the right.
@@ -240,6 +240,12 @@ impl Action {
     /// Whether, with a subtask highlighted in the open task, the action targets it.
     pub fn on_subtask(self) -> bool {
         self.binding().on_subtask
+    }
+
+    /// Whether it writes, or reads a value that a write on its way could change, so that
+    /// it waits for the writes before it; its row in [`BINDINGS`] says.
+    pub fn may_write(self) -> bool {
+        self.binding().writes == Writes::Maybe
     }
 
     /// Keys and label of the action's footer hint.
@@ -327,6 +333,29 @@ mod tests {
         for action in HINTS.iter().chain([&Help, &Back, &FocusLeft]) {
             assert!(action.hint().is_some(), "{action:?}");
         }
+    }
+
+    #[test]
+    fn the_actions_that_may_write_are_these() {
+        let writing: Vec<Action> = all().into_iter().filter(|a| a.may_write()).collect();
+        assert_eq!(
+            writing,
+            [
+                Quit,
+                ToggleDone,
+                Add,
+                EditTitle,
+                EditDue,
+                DueToday,
+                PostponeDue,
+                EditNotes,
+                EditNotesExternal,
+                Move,
+                Goto,
+                Delete,
+                Undo,
+            ]
+        );
     }
 
     #[test]
