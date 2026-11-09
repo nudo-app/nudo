@@ -59,7 +59,7 @@ nudo-core ◄── nudod      (features = ["store"])
 - **`nudo-cli`** (binary `nudo`) depends on `nudo-core` without `store`. It talks HTTP through blocking `ureq` and has no `tokio` outside dev-dependencies ([0022](docs/adr/0022-tui-worker-thread-without-optimistic-updates.md)). `nudod` and `nudo-core/store` are only dev-dependencies: the tests run a real server in the test process and inspect its database. The `autostart` test doubles as the `nudod` that `nudo` starts.
 - Nothing depends on `nudo-cli`, and `nudod` never depends on `nudo-cli`.
 
-Nothing checks these rules yet: T04 (#399) turns them into tests.
+`crate_dependencies_point_inward` in `crates/nudo-cli/tests/architecture/` checks these rules.
 
 ## Code map
 
@@ -116,7 +116,7 @@ Each line comes from the module's own `//!` comment where it has one.
   - Leaves: `markdown.rs` (notes), `text.rs` (wrapping and truncating), `theme.rs`, `pill.rs`, `icons.rs`, `dates.rs`.
   - `tests/`: TUI logic and rendering without a terminal or a server.
 
-Tests live next to the code they test: `nudo-core/tests/` (store, backups, project resolution), `nudod/tests/api.rs` (every route, in the test process), `nudo-cli/tests/cli.rs` (the binary against a real `nudod`), `nudo-cli/tests/autostart.rs`, the round-trip tests inside `client.rs`, and `nudo-cli/src/tui/tests/`.
+Tests live next to the code they test: `nudo-core/tests/` (store, backups, project resolution), `nudod/tests/api.rs` (every route, in the test process), `nudo-cli/tests/cli.rs` (the binary against a real `nudod`), `nudo-cli/tests/autostart.rs`, the round-trip tests inside `client.rs`, and `nudo-cli/src/tui/tests/`. `nudo-cli/tests/architecture/` holds the fitness tests for the rules in this document.
 
 Files over the size budget today (see [Rules and budgets](#rules-and-budgets)): `tui/app.rs`, `tui/ui.rs`, `nudo-core/src/store.rs`, `tui/job.rs` and `client.rs`. `tui/worker.rs` and `nudod/src/lib.rs` are close to it.
 
@@ -152,12 +152,12 @@ From the migrations in `crates/nudo-core/migrations/`:
 
 | Invariant | Decision | Checked by |
 |---|---|---|
-| Only `nudod` writes SQLite; agents go through the `nudo` CLI. | [0009](docs/adr/0009-local-mode-autostarts-nudod.md) | Partly by Cargo: only `nudod` enables the `store` feature in normal dependencies. No test yet (T04, #399). |
-| Never edit an applied migration; add a new `V<n>__<name>.sql`. | | Partly at runtime: refinery refuses to run when an applied migration changed. Nothing in CI yet (T04, #399). |
-| "Today" comes from the client (its time zone), never from the server. `nudod` knows no "today"; the purge counts elapsed time, which is not a calendar day. | [0021](docs/adr/0021-languages-fluent-slang-none-in-nudod.md), [0025](docs/adr/0025-purge-soft-deleted-tasks-after-90-days.md) | Nothing yet (T04, #399). |
-| Project identity is resolved client-side (`nudo_core::project`); the server only receives the result. | [0010](docs/adr/0010-project-identity-from-repo-root-and-remote.md) | Nothing yet (T04, #399). |
+| Only `nudod` writes SQLite; agents go through the `nudo` CLI. | [0009](docs/adr/0009-local-mode-autostarts-nudod.md) | Partly: `crate_dependencies_point_inward` (`nudo-cli/tests/architecture/`) checks that only `nudod` enables the `store` feature in normal dependencies. |
+| Never edit an applied migration; add a new `V<n>__<name>.sql`. | | `applied_migrations_are_unchanged` (`nudo-cli/tests/architecture/`) compares them with a list of hashes. At runtime, refinery refuses to run when an applied migration changed. |
+| "Today" comes from the client (its time zone), never from the server. `nudod` knows no "today"; the purge counts elapsed time, which is not a calendar day. | [0021](docs/adr/0021-languages-fluent-slang-none-in-nudod.md), [0025](docs/adr/0025-purge-soft-deleted-tasks-after-90-days.md) | Nothing yet. |
+| Project identity is resolved client-side (`nudo_core::project`); the server only receives the result. | [0010](docs/adr/0010-project-identity-from-repo-root-and-remote.md) | Nothing yet. |
 | User-visible CLI and TUI text lives in `crates/nudo-cli/i18n/<lang>/nudo.ftl` and is read with `fl!`. `--json` is not translated. `nudod` and the database know no language. | [0021](docs/adr/0021-languages-fluent-slang-none-in-nudod.md) | `fl!` checks ids and arguments against the English catalog at compile time. `i18n::tests::every_language_matches_the_english_ids_and_variables`. Literals: nothing yet. |
-| Wire types live in `nudo_core::{api,model,backup,project}`, and new fields need `#[serde(default)]`. `nudod` and `nudo` never build or read API JSON by hand. The CLI and the TUI call `client.rs`, which has one typed method per route; only `tui/live.rs` follows `/events` on its own. | [0018](docs/adr/0018-shared-api-types-no-client-crate.md) | Nothing yet (T04, #399). |
+| Wire types live in `nudo_core::{api,model,backup,project}`, and new fields need `#[serde(default)]`. `nudod` and `nudo` never build or read API JSON by hand. The CLI and the TUI call `client.rs`, which has one typed method per route; only `tui/live.rs` follows `/events` on its own. | [0018](docs/adr/0018-shared-api-types-no-client-crate.md) | `#[serde(default)]`: `wire_types_accept_their_minimal_payloads` and `every_wire_type_has_a_minimal_payload` (`nudo-cli/tests/architecture/`). The rest: nothing yet. |
 | Tasks are soft-deleted. The only permanent deletes are deleting a project and the purge. | [0001](docs/adr/0001-central-server-with-offline-outbox.md), [0016](docs/adr/0016-project-delete-is-permanent-and-tui-only.md), [0025](docs/adr/0025-purge-soft-deleted-tasks-after-90-days.md) | Store tests in `nudo-core/tests/store.rs` (delete, restore, purge). |
 | Every error carries a stable `code` (`ErrorBody.code` on the API, the CLI's `Error` for `--json`). The wording may change; the code does not. | [0021](docs/adr/0021-languages-fluent-slang-none-in-nudod.md) | Codes asserted in `nudod/tests/api.rs` and `nudo-cli/tests/cli.rs`. |
 
@@ -243,7 +243,7 @@ The milestone issues that move the code there:
 - **Tests** drive logic through a `Fixture` and views through snapshots, never through private fields.
 - **Every rule that can be mechanised becomes a lint or a test.**
 
-The budgets apply to new code. Existing offenders are ratcheted down by #397 (workspace lints and clippy thresholds) and #399 (fitness tests and file-size ratchets). Until the target TUI exists, the first rules describe where changes should head, not what `app.rs` and `ui.rs` do today.
+The budgets apply to new code. Existing offenders are ratcheted down by #397 (workspace lints and clippy thresholds) and by `crates/nudo-cli/tests/architecture/`, which caps the code lines of `tui/app.rs` and `tui/ui.rs` and keeps the TUI state modules from importing `ui`. Until the target TUI exists, the first rules describe where changes should head, not what `app.rs` and `ui.rs` do today.
 
 ## Glossary
 
@@ -318,7 +318,7 @@ Until the target exists (#408–#410 create `components/`): the popup is a varia
 
 ### UC3: add a task field
 
-1. A new migration `V<n>__<name>.sql` (never edit an applied one).
+1. A new migration `V<n>__<name>.sql` (never edit an applied one), and its line in `MIGRATIONS` in `nudo-cli/tests/architecture/migrations.rs` (the test prints it).
 2. `nudo_core::model::Task` with `#[serde(default)]`.
 3. `store.rs`: `TASK_COLS`, `task_from_row`, and `TaskPatch` if it is editable.
 4. Nothing in `nudod` or `client.rs`.
@@ -329,7 +329,7 @@ This path works as written today.
 
 ### UC4: add an API route
 
-1. Request/response types in `nudo_core::api` with `#[serde(default)]`.
+1. Request/response types in `nudo_core::api` with `#[serde(default)]`, each with a minimal payload in `nudo-cli/tests/architecture/wire.rs`.
 2. A `Store` method. Logic and validation live here, not in the handler.
 3. A thin handler that extracts, calls the store, emits the event and responds. New routes follow the status-code rules at the top of `nudod/src/lib.rs`.
 4. A typed method in `client.rs`.
@@ -358,4 +358,4 @@ Not: changing sync, threads or layers without an ADR.
 
 ## Changing this document
 
-This document describes the code as it is, plus the target marked as such. Update it when the map, a layer, an invariant or a golden path changes; small changes inside a module do not need it. A new or changed decision goes to [docs/adr/](docs/adr/README.md) first. What can be checked goes into tests and CI (T04, #399), not into prose here or in AGENTS.md.
+This document describes the code as it is, plus the target marked as such. Update it when the map, a layer, an invariant or a golden path changes; small changes inside a module do not need it. A new or changed decision goes to [docs/adr/](docs/adr/README.md) first. What can be checked goes into tests and CI (`crates/nudo-cli/tests/architecture/` for the architecture rules), not into prose here or in AGENTS.md.

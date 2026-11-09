@@ -1,0 +1,278 @@
+//! New wire fields carry `#[serde(default)]` (AGENTS.md): what an older client or server
+//! sends must keep deserializing.
+
+use std::collections::BTreeSet;
+
+use nudo_core::api::{
+    ErrorBody, Event, Health, LinkPathRequest, MoveProjectRequest, ProjectPathsQuery,
+    ProjectsQuery, RenameProjectRequest, ReorderRequest, ResolveRequest, SearchQuery,
+};
+use nudo_core::backup::{BackupStatus, Snapshot};
+use nudo_core::model::{
+    Completion, InitOutcome, NewTask, Project, ProjectPath, ProjectSummary, SearchHit, Task,
+    TaskCount, TaskFilter, TaskPatch,
+};
+use nudo_core::project::ProjectIdentity;
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+
+use crate::scan::{code_lines, identifiers};
+use crate::{assert_no_violations, read};
+
+/// The files that hold the wire types (AGENTS.md).
+const WIRE_FILES: &[&str] = &[
+    "crates/nudo-core/src/api.rs",
+    "crates/nudo-core/src/model.rs",
+    "crates/nudo-core/src/backup.rs",
+    "crates/nudo-core/src/project.rs",
+];
+
+/// Wire types with no fields to default: unit enums, and newtypes such as an ID.
+const FIELDLESS: &[&str] = &["ProjectKind", "StatusFilter", "DueFilter"];
+
+/// A frozen payload of a wire type, and whether it still deserializes.
+struct Payload {
+    type_name: &'static str,
+    payload: String,
+    result: Result<(), String>,
+}
+
+fn short_type_name<T>() -> &'static str {
+    let name = std::any::type_name::<T>();
+    name.rsplit("::").next().unwrap_or(name)
+}
+
+/// A JSON body or event.
+fn from_json<T: DeserializeOwned>(payload: Value) -> Payload {
+    Payload {
+        type_name: short_type_name::<T>(),
+        payload: payload.to_string(),
+        result: serde_json::from_value::<T>(payload)
+            .map(drop)
+            .map_err(|e| e.to_string()),
+    }
+}
+
+/// A query string, decoded as axum's `Query` does.
+fn from_query<T: DeserializeOwned>(payload: &str) -> Payload {
+    Payload {
+        type_name: short_type_name::<T>(),
+        payload: format!("?{payload}"),
+        result: serde_urlencoded::from_str::<T>(payload)
+            .map(drop)
+            .map_err(|e| e.to_string()),
+    }
+}
+
+/// `base` with the fields of `extra` added.
+fn merged(base: &Value, extra: Value) -> Value {
+    let mut merged = base.clone();
+    let fields = merged.as_object_mut().unwrap();
+    fields.extend(extra.as_object().unwrap().clone());
+    merged
+}
+
+/// What an older client or server sends for each wire type: only the fields that had no
+/// default when this test was written. Never add a field here; a field added to a type
+/// later needs `#[serde(default)]` so that these payloads keep deserializing. A new type
+/// gets its payload with its fields that have no default.
+fn minimal_payloads() -> Vec<Payload> {
+    let id = "0190a8a0-0000-7000-8000-000000000001";
+    let time = "2026-11-09T00:00:00Z";
+    let project = json!({
+        "id": id, "key": "k", "name": "n", "kind": "dir", "created_at": time, "updated_at": time,
+    });
+    let task = json!({
+        "id": id, "project_id": id, "title": "t", "notes_md": "", "position": 1.0,
+        "created_at": time, "updated_at": time,
+    });
+    let identity = json!({ "key": "k", "name": "n", "kind": "dir", "root": "/r" });
+    vec![
+        // api
+        from_json::<Health>(json!({ "status": "ok", "version": "0" })),
+        from_json::<ErrorBody>(json!({ "error": "e", "code": "c" })),
+        from_json::<ResolveRequest>(merged(&identity, json!({ "machine": "m" }))),
+        from_json::<LinkPathRequest>(json!({ "machine": "m", "path": "/p" })),
+        from_json::<MoveProjectRequest>(json!({ "machine": "m", "from": "/a", "to": "/b" })),
+        from_json::<RenameProjectRequest>(json!({ "name": "n" })),
+        from_json::<ReorderRequest>(json!({})),
+        from_query::<ProjectsQuery>(""),
+        from_query::<ProjectPathsQuery>("machine=m"),
+        from_query::<SearchQuery>("q=x"),
+        from_json::<Event>(json!({ "type": "task_created", "task": task })),
+        from_json::<Event>(json!({ "type": "task_updated", "task": task })),
+        from_json::<Event>(json!({ "type": "task_deleted", "id": id, "project_id": id })),
+        from_json::<Event>(json!({ "type": "project_updated", "project": project })),
+        from_json::<Event>(json!({ "type": "project_deleted", "id": id })),
+        from_json::<Event>(json!({ "type": "resync" })),
+        // model
+        from_json::<Project>(project.clone()),
+        from_json::<ProjectSummary>(merged(&project, json!({ "open_tasks": 0 }))),
+        from_json::<ProjectPath>(json!({ "project_id": id, "path": "/p" })),
+        from_json::<InitOutcome>(json!({ "project": project, "nested_paths": [] })),
+        from_json::<Task>(task.clone()),
+        from_json::<SearchHit>(task),
+        from_json::<NewTask>(json!({ "project_id": id, "title": "t" })),
+        from_json::<TaskPatch>(json!({})),
+        from_json::<Completion>(json!({})),
+        from_query::<TaskFilter>(""),
+        from_json::<TaskCount>(json!({ "total": 0, "by_project": {} })),
+        // backup
+        from_json::<Snapshot>(json!({ "path": "/s", "taken_at": time, "size": 0 })),
+        from_json::<BackupStatus>(json!({
+            "enabled": false, "keep": 0, "days": 0, "delay_secs": 0, "count": 0, "pending": false,
+        })),
+        // project
+        from_json::<ProjectIdentity>(identity),
+    ]
+}
+
+#[test]
+fn wire_types_accept_their_minimal_payloads() {
+    let violations: Vec<String> = minimal_payloads()
+        .into_iter()
+        .filter_map(|p| {
+            let error = p.result.err()?;
+            Some(format!(
+                "{} no longer deserializes what an older client or server sends, {}: {error}. \
+                 Give the new field #[serde(default)]",
+                p.type_name, p.payload
+            ))
+        })
+        .collect();
+    assert_no_violations("wire types that broke old payloads", &violations);
+}
+
+/// The `pub` types in `src` that derive `Deserialize`, outside `#[cfg(test)]` modules.
+fn deserialize_types(src: &str) -> Vec<String> {
+    let mut types = Vec::new();
+    // The attributes above the current line, joined, and how many of their `[` are open.
+    let mut attributes = String::new();
+    let mut open = 0_usize;
+    for (_, line) in code_lines(src) {
+        let line = line.trim();
+        if open > 0 || line.starts_with("#[") {
+            attributes.push_str(line);
+            open = (open + line.matches('[').count()).saturating_sub(line.matches(']').count());
+            continue;
+        }
+        if let Some(name) = pub_type_name(line).filter(|_| derives_deserialize(&attributes)) {
+            types.push(name.to_string());
+        }
+        attributes.clear();
+    }
+    types
+}
+
+/// The name of the `pub struct` or `pub enum` that `line` declares.
+fn pub_type_name(line: &str) -> Option<&str> {
+    let item = line.strip_prefix("pub ")?;
+    let rest = item
+        .strip_prefix("struct ")
+        .or_else(|| item.strip_prefix("enum "))?;
+    identifiers(rest).next()
+}
+
+fn derives_deserialize(attributes: &str) -> bool {
+    let mut derives = attributes
+        .split("#[")
+        .filter(|attribute| attribute.starts_with("derive("));
+    derives.any(|derive| identifiers(derive).any(|id| id == "Deserialize"))
+}
+
+/// Wire types without a payload, and payloads of types that are not wire types any more.
+fn coverage_violations(scanned: &BTreeSet<String>, covered: &BTreeSet<&str>) -> Vec<String> {
+    let uncovered = scanned
+        .iter()
+        .filter(|name| !covered.contains(name.as_str()));
+    let stale = covered.iter().filter(|&&name| !scanned.contains(name));
+    let mut violations: Vec<String> = uncovered
+        .map(|name| {
+            format!(
+                "{name} derives Deserialize but has no minimal payload: add one to \
+                 minimal_payloads with its fields that have no default, or add it to \
+                 FIELDLESS if it is a unit enum or a newtype"
+            )
+        })
+        .collect();
+    violations.extend(stale.map(|name| {
+        format!(
+            "{name} has a minimal payload but is not a wire type in WIRE_FILES any more: \
+             remove it"
+        )
+    }));
+    violations
+}
+
+#[test]
+fn every_wire_type_has_a_minimal_payload() {
+    let scanned: BTreeSet<String> = WIRE_FILES
+        .iter()
+        .flat_map(|&path| {
+            let src = read(path).unwrap_or_else(|| panic!("{path} is gone: update WIRE_FILES"));
+            deserialize_types(&src)
+        })
+        .collect();
+    let covered: BTreeSet<&str> = minimal_payloads()
+        .iter()
+        .map(|p| p.type_name)
+        .chain(FIELDLESS.iter().copied())
+        .collect();
+    assert_no_violations(
+        "wire types without a minimal payload",
+        &coverage_violations(&scanned, &covered),
+    );
+}
+
+#[test]
+fn coverage_catches_missing_and_stale_payloads() {
+    let scanned: BTreeSet<String> = ["Kept", "New"].map(String::from).into();
+    let covered: BTreeSet<&str> = ["Kept", "Removed"].into();
+    let violations = coverage_violations(&scanned, &covered);
+    assert_eq!(violations.len(), 2, "{violations:#?}");
+    assert!(violations[0].starts_with("New derives Deserialize"));
+    assert!(violations[1].starts_with("Removed has a minimal payload"));
+}
+
+#[test]
+fn deserialize_scan_reads_derives_across_lines_and_skips_tests() {
+    let src = "\
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = \"lowercase\")]
+pub enum One {
+    A,
+}
+
+/// Docs.
+#[derive(
+    Debug,
+    serde::Deserialize,
+)]
+#[serde(
+    tag = \"type\",
+)]
+pub struct Two {
+    pub x: u8,
+}
+
+#[derive(Serialize)]
+pub struct SerializeOnly;
+
+#[derive(Deserialize)]
+struct Private;
+
+#[derive(Deserialize)]
+pub(crate) struct CrateOnly;
+
+#[derive(Deserialize)]
+fn not_a_type() {}
+pub struct AfterAFunction;
+
+#[cfg(test)]
+mod tests {
+    #[derive(Deserialize)]
+    pub struct InTests;
+}
+";
+    assert_eq!(deserialize_types(src), ["One", "Two"]);
+}

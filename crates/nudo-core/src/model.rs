@@ -231,19 +231,26 @@ pub enum DueFilter {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct TaskFilter {
     /// `None` means every project (global view).
+    #[serde(default)]
     pub project_id: Option<Uuid>,
     /// Only subtasks of this task.
+    #[serde(default)]
     pub parent_id: Option<Uuid>,
     #[serde(default)]
     pub status: StatusFilter,
+    #[serde(default)]
     pub due: Option<DueFilter>,
+    #[serde(default)]
     pub today: Option<NaiveDate>,
     /// Leaves out tasks completed before this instant; open tasks are unaffected.
+    #[serde(default)]
     pub completed_since: Option<DateTime<Utc>>,
     /// Leaves out tasks completed at or after this instant; open tasks are unaffected.
+    #[serde(default)]
     pub completed_before: Option<DateTime<Utc>>,
     /// At most this many tasks. With `status=completed` the most recently completed come
     /// first, so a growing limit pages back in time.
+    #[serde(default)]
     pub limit: Option<u64>,
 }
 
