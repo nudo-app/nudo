@@ -26,7 +26,9 @@ nudo is a to-do list per repo or directory. One server process, `nudod`, owns a 
               │ HTTP/JSON                │ GET /events (SSE), followed by tui/live.rs
               ▼                          │
  ┌─────────────── nudod (crates/nudod) ──┴───────────────┐
- │ lib.rs: axum router, token check, handlers, events    │
+ │ lib.rs: AppState, the route table, emit() of events   │
+ │ routes/: handlers; error.rs: ApiError                 │
+ │ auth.rs: token, or cross_site.rs checks without one   │
  │ backup.rs: snapshots after changes and on shutdown    │
  │ purge.rs: purge of deleted tasks, daily               │
  └────────────┬──────────────────────────────────────────┘
@@ -85,8 +87,13 @@ Each line comes from the module's own `//!` comment where it has one.
 
 - `main.rs`: calls `cli`.
 - `cli.rs`: the command line (database, listen address, token, backups, purge), in the library so tests can run it from their own binary.
-- `lib.rs`: the axum router, the token check, the handlers, `ApiError`, the `/events` stream and the status-code rules for new routes.
+- `lib.rs`: `AppState`, `router()` with every route in one table, `AppState::emit` (where every event leaves the server) and the status-code rules for new routes.
+- `routes/`: the handlers, one module per area: `projects.rs`, `tasks.rs`, `events.rs` (the `/events` stream, which ends on shutdown) and `server.rs` (health, shutdown and backups).
+- `error.rs`: `ApiError`, every failure as a status and a JSON `{"error", "code"}` body with a stable code, including the 404/405 fallbacks.
+- `extract.rs`: extractors for JSON bodies, queries and paths that reject with an `ApiError` instead of axum's `text/plain`.
+- `auth.rs`: the middleware in front of the API routes: the bearer token when one is configured, the checks of `cross_site.rs` when not.
 - `cross_site.rs`: what a server without a token refuses, the requests a web page could make: a foreign `Host` on loopback, a foreign `Origin`, and writes without the client header.
+- `store_guard.rs`: the lock on the store, which publishes the change counter when a write is done, so the backup loop wakes up.
 - `backup.rs`: automatic snapshots, a while after the last change and once more on shutdown.
 - `purge.rs`: the purge of soft-deleted tasks.
 
@@ -121,7 +128,7 @@ Each line comes from the module's own `//!` comment where it has one.
 
 Tests live next to the code they test: `nudo-core/tests/` (store, backups, project resolution), `nudod/tests/api.rs` (every route, in the test process), `nudo-cli/tests/cli.rs` (the binary against a real `nudod`), `nudo-cli/tests/autostart.rs`, the round-trip tests inside `client.rs`, and `nudo-cli/src/tui/tests/`. `nudo-cli/tests/architecture/` holds the fitness tests for the rules in this document.
 
-Files over the size budget today (see [Rules and budgets](#rules-and-budgets)): `tui/app.rs`, `tui/ui.rs`, `nudo-core/src/store.rs`, `tui/job.rs` and `client.rs`. `tui/worker.rs` and `nudod/src/lib.rs` are close to it.
+Files over the size budget today (see [Rules and budgets](#rules-and-budgets)): `tui/app.rs`, `tui/ui.rs`, `nudo-core/src/store.rs`, `tui/job.rs` and `client.rs`. `tui/worker.rs` is close to it.
 
 ## Data model
 
@@ -140,7 +147,7 @@ From the migrations in `crates/nudo-core/migrations/`:
 
 ## Sync and refresh
 
-- Every change is an HTTP request to `nudod`. The handler writes through the `Store`, then broadcasts an `Event` (`TaskCreated`, `TaskUpdated`, `TaskDeleted`, `ProjectUpdated`, `ProjectDeleted`) to every `/events` subscriber; a subscriber that fell behind gets `Resync`. The purge sends nothing, because deleted tasks are already hidden. The CLI does not follow events.
+- Every change is an HTTP request to `nudod`. The handler writes through the `Store`, then broadcasts an `Event` (`TaskCreated`, `TaskUpdated`, `TaskDeleted`, `ProjectUpdated`, `ProjectDeleted`) to every `/events` subscriber through `AppState::emit` (`nudod/src/lib.rs`); a subscriber that fell behind gets `Resync`. The purge sends nothing, because deleted tasks are already hidden. The CLI does not follow events.
 - The TUI follows `/events` in `tui/live.rs`. An event marks the data as stale, and the event loop asks the worker for a full reload, at most one every 300 ms (`RELOAD_DEBOUNCE` in `tui/mod.rs`). Reloads coalesce: at most one is on its way and one more is wanted. There is no client cache patched by events: a reload replaces the data.
 - The TUI's writes go through `tui/worker.rs`, one thread, in order. Keys that may write wait in `InputQueue` for the write before them and its reload; moving around and typing go ahead. The first live event of a write made in this session does not reload again while a reload that began after the write is on its way (`Worker::reload_includes`). Updates are not optimistic, except `J`/`K`, which move the task on screen at once and put it back if the write fails ([0019](docs/adr/0019-manual-order-with-server-computed-positions.md)).
 - Decisions: [0022](docs/adr/0022-tui-worker-thread-without-optimistic-updates.md) and [0026](docs/adr/0026-full-reloads-with-sse-notices.md).
@@ -342,11 +349,11 @@ This path works as written today.
 
 1. Request/response types in `nudo_core::api` with `#[serde(default)]`, each with a minimal payload in `nudo-cli/tests/architecture/wire.rs`.
 2. A `Store` method. Logic and validation live here, not in the handler.
-3. A thin handler that extracts, calls the store, emits the event and responds. New routes follow the status-code rules at the top of `nudod/src/lib.rs`.
+3. A thin handler in `nudod/src/routes/<area>.rs` that extracts, calls the store, emits the event and responds, and its line in the route table in `router()` (`nudod/src/lib.rs`). New routes follow the status-code rules at the top of `nudod/src/lib.rs`.
 4. A typed method in `client.rs`.
 5. `oneshot` tests in `nudod/tests/api.rs` and round-trip tests for the client.
 
-Until #422 splits it, the handler goes in `nudod/src/lib.rs`. The client's round-trip tests are in the `tests` module of `client.rs`.
+This path works as written today. The client's round-trip tests are in the `tests` module of `client.rs`.
 
 ### UC5: add a CLI command
 
