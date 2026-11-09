@@ -1,0 +1,20 @@
+---
+source: crates/nudo-cli/src/tui/tests/screens.rs
+description: "40x16: the narrow list in Japanese, two cells per character"
+---
+| ● host:7878                            |
+| nudo [git] (/srv/code/nudo)            |
+| ☰                                     |
+| ▾ 期限切れ  1                         ▐|
+|▌  ○ late one                          ▐|
+|▌     10月15日                         ▐|
+|                                       ▐|
+| ▾ 今日  2                             ▐|
+|   ○ due today                         ▐|
+|      ○ a subtask                      ▐|
+|                                       ▐|
+| ▾ 今後  1                              |
+|   ○ next week                          |
+|      土                                |
+| a 追加 space 完了 d 期限 e 編集 n メモ |
+| del 削除 → 開く tab ビュー    ? ヘルプ |

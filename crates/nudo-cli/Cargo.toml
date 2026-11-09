@@ -43,6 +43,7 @@ harness = false
 [dev-dependencies]
 axum.workspace = true
 fluent-syntax = "0.12.0"
+insta = "1.49.0"
 # The tests inspect the database directly; this does not reach the binary.
 nudo-core = { workspace = true, features = ["store"] }
 nudod.workspace = true

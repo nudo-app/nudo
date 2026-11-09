@@ -1,0 +1,34 @@
+---
+source: crates/nudo-cli/src/tui/tests/screens.rs
+description: "100x30: the help popup over the list"
+---
+| nudo [git] (/srv/code/nudo)                                                            ● host:7878 |
+|                         ┌ keys · any key closes ─────────────────────────┐────────────────────────╮|
+|   ╭╮ ╷╷ ┌╮ ╭╮           │ ↑ ↓ j k   move (open task: subtasks, scroll)   │                        │|
+|   ╵╵ ╰╯ └╯ ╰╯           │ ← →       move focus, open task or subtask     │                        │|
+|   vx.y.z                │ home end  top / bottom                         │                        │|
+| ────────────────────────│ tab ⇧tab  next / prev view                     │                        │|
+|   Today                 │ 1 2 3 4   Today Upcoming All Inbox             │                        │|
+|   Upcoming              │ 0         starting project                     │                        │|
+|   All                   │ esc       close task, clear search             │                        │|
+| ────────────────────────│ space     done / not done, fold section        │                        │|
+|   Inbox                 │ a         add task or subtask (title @fri: due)│                        │|
+| ────────────────────────│ e         edit title (sidebar: rename project) │                        │|
+| ▌ nudo                  │ d         due: today, fri, +3d…                │                        │|
+|   other                 │ t         due today                            │                        │|
+|                         │ +         postpone one day                     │                        │|
+|                         │ n         quick notes (several lines: $EDITOR) │                        │|
+|                         │ N         notes in $EDITOR                     │                        │|
+|                         │ m         move to another project              │                        │|
+|                         │ g         go to a project                      │                        │|
+|                         │ del bksp  delete (sidebar: project)            │                        │|
+|                         │ J K       move task down / up                  │                        │|
+|                         │ u         undo last change                     │                        │|
+|                         │ c         done: all, none, today…              │                        │|
+|                         │ s /       search (esc clears)                  │                        │|
+|                         │ r         reload                               │                        │|
+|                         │ b         show / hide sidebar                  │                        │|
+|                         │ q         quit                                 │                        │|
+|                         └────────────────────────────────────────────────┘────────────────────────╯|
+| a add space done d due e edit n notes del delete → open tab view s search c completed              |
+| q quit                                                                                      ? help |

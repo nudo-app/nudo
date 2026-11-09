@@ -1,0 +1,357 @@
+//! Whole screens pinned as text with insta snapshots, so that a column that moves, a
+//! border that breaks or a line that wraps differently fails a test. The `contains`
+//! checks of the other modules say what a screen must show; these say where.
+//!
+//! Each test reaches its screen from the [`Fixture`] with data loads and keys only, checks
+//! that it got there, and compares the screen with `snapshots/<name>.snap`. The screen is
+//! the text of [`render`] without colour, every row framed in `|` and padded to the
+//! terminal's width, so the snapshot pins the width and the height and has no trailing
+//! spaces for an editor to strip.
+//!
+//! Nothing on screen may depend on when, where or how often the tests run: [`standard`]
+//! gives the tasks fixed ids and creation times (the detail shows both), "today" is the
+//! fixture's, and [`assert_screen`] masks our version under the logo, which carries the
+//! commit hash.
+//!
+//! A `.snap` diff is reviewed like code. When a change to the layout is meant:
+//!
+//! - with `cargo install cargo-insta`: `cargo insta test -p nudo-cli --all-features`, then
+//!   `cargo insta review` to accept or reject each change;
+//! - without it: `INSTA_UPDATE=always cargo test -p nudo-cli --all-features --
+//!   tui::tests::screens`, then `git diff` on the `.snap` files.
+//!
+//! Check the framed rows and the description of each snapshot (its size and what it
+//! shows). With `CI` set, insta fails instead of writing files. The German and Japanese
+//! screens run in a child process that speaks the language, as the layout tests of
+//! `languages.rs` do; the commands above cover them too.
+
+use std::collections::HashMap;
+
+use nudo_core::model::ProjectPath;
+use unicode_width::UnicodeWidthStr;
+
+use super::*;
+
+/// When every task was created and last changed: a week before [`TODAY`].
+const MADE: &str = "2026-10-12";
+
+/// What stands for our version, which changes with every commit.
+const VERSION_MASK: &str = "vx.y.z";
+
+/// The standard fixture at `width`×`height`, connected, with `nudo` at a path on this
+/// machine, and its tasks pinned (see [`pin_tasks`]).
+fn standard(width: u16, height: u16) -> Fixture {
+    let mut f = Fixture::standard()
+        .with_size(width, height)
+        .with_live(Live::Connected)
+        .build();
+    f.app.set_paths(vec![ProjectPath {
+        project_id: f.nudo,
+        path: "/srv/code/nudo".into(),
+    }]);
+    pin_tasks(&mut f);
+    f
+}
+
+/// The first fixed task id; the detail shows its last six digits, `abc100`.
+const FIRST_ID: u128 = 0x019a_0000_0000_7000_8000_0000_00ab_c100;
+
+/// Gives every task a fixed id, in the order they load, and fixed times, reloading as
+/// the worker does. The ids of `f` follow.
+fn pin_tasks(f: &mut Fixture) {
+    let selected = selected_title(&f.app);
+    let ids: HashMap<Uuid, Uuid> = (f.app.tasks.iter().zip(FIRST_ID..))
+        .map(|(t, id)| (t.id, Uuid::from_u128(id)))
+        .collect();
+    let tasks = f
+        .app
+        .tasks
+        .iter()
+        .cloned()
+        .map(|mut t| {
+            t.id = ids[&t.id];
+            t.parent_id = t.parent_id.map(|id| ids[&id]);
+            t.created_at = local_noon(MADE);
+            t.updated_at = local_noon(MADE);
+            t
+        })
+        .collect();
+    set_tasks(&mut f.app, tasks);
+    for id in [&mut f.late, &mut f.today, &mut f.child, &mut f.later] {
+        *id = ids[id];
+    }
+    assert_eq!(
+        selected_title(&f.app),
+        selected,
+        "pinning moved the selection"
+    );
+}
+
+/// Compares the screen of `f` with the snapshot `name`, described as `what`.
+fn assert_screen(name: &str, what: &str, f: &Fixture) {
+    let (width, height) = f.size();
+    let text = framed(&mask_version(&f.screen()), width);
+    assert_eq!(text.lines().count(), usize::from(height));
+    let mut settings = insta::Settings::clone_current();
+    settings.set_prepend_module_to_snapshot(false);
+    settings.set_omit_expression(true);
+    settings.set_description(format!("{width}x{height}: {what}"));
+    settings.bind(|| insta::assert_snapshot!(name, text));
+}
+
+/// Every row between `|`, padded with spaces to `width` cells.
+fn framed(screen: &str, width: u16) -> String {
+    screen
+        .lines()
+        .map(|row| {
+            let pad = usize::from(width)
+                .checked_sub(row.width())
+                .unwrap_or_else(|| panic!("wider than {width}: {row}"));
+            format!("|{row}{}|", " ".repeat(pad))
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Puts [`VERSION_MASK`] in place of our version, padded with spaces to the length the
+/// version shows: whole, or cut by a popup over the sidebar. Only padding follows the
+/// version on its row, so the row comes out the same for any version and commit.
+fn mask_version(screen: &str) -> String {
+    let version = format!("v{}", nudo_core::VERSION);
+    let semver = format!("v{}", env!("CARGO_PKG_VERSION"));
+    let mask_row = |row: &str| {
+        let Some(at) = row.find(&semver) else {
+            return row.to_string();
+        };
+        // The characters that match are the version's, all ASCII: one byte each.
+        let shown = (row[at..].chars().zip(version.chars()))
+            .take_while(|(on_screen, ours)| on_screen == ours)
+            .count();
+        assert!(
+            shown >= VERSION_MASK.len(),
+            "a version shorter than the mask: {version}"
+        );
+        let (before, after) = (&row[..at], &row[at + shown..]);
+        format!("{before}{VERSION_MASK:<shown$}{after}")
+    };
+    screen.lines().map(mask_row).collect::<Vec<_>>().join("\n")
+}
+
+#[test]
+fn list_wide() {
+    let f = standard(100, 16);
+    assert!(f.app.sidebar_fits && f.app.sidebar);
+    assert_eq!(f.app.view, View::Project(f.nudo));
+    assert_screen(
+        "list_wide",
+        "the home project's list beside the sidebar, with the logo and the version",
+        &f,
+    );
+}
+
+#[test]
+fn list_wide_sidebar_hidden() {
+    let mut f = standard(100, 16);
+    f.press(KeyCode::Char('b'));
+    assert!(!f.app.sidebar);
+    assert_screen(
+        "list_wide_sidebar_hidden",
+        "the list alone after `b`, with the button that shows the sidebar",
+        &f,
+    );
+}
+
+#[test]
+fn list_narrow() {
+    let f = standard(40, 16);
+    assert!(!f.app.sidebar_fits);
+    assert_screen(
+        "list_narrow",
+        "the list alone, too narrow for the sidebar, and the header on two rows",
+        &f,
+    );
+}
+
+#[test]
+fn sidebar_narrow() {
+    let mut f = standard(40, 10);
+    f.press(KeyCode::Left);
+    assert_eq!(f.app.focus, Focus::Sidebar);
+    assert_screen(
+        "sidebar_narrow",
+        "the sidebar over the whole width, scrolled to the current view",
+        &f,
+    );
+}
+
+#[test]
+fn detail_beside_list() {
+    let mut f = standard(120, 24);
+    let mut tasks = f.app.tasks.clone();
+    let notes = [
+        "Notes with **bold** and `code` in them.",
+        "",
+        "- the first point",
+        "- the second point",
+        "- a third point, long enough to wrap onto the next row of the detail panel",
+    ];
+    tasks.iter_mut().find(|t| t.id == f.today).unwrap().notes_md = notes.join("\n");
+    set_tasks(&mut f.app, tasks);
+    select(&mut f.app, f.today);
+    f.press(KeyCode::Right);
+    assert!(f.app.detail_open());
+    assert_eq!(f.app.focus, Focus::Detail);
+    assert_screen(
+        "detail_beside_list",
+        "`due today` open beside the list, with its subtask and notes",
+        &f,
+    );
+}
+
+#[test]
+fn help_popup() {
+    let mut f = standard(100, 30);
+    f.press(KeyCode::Char('?'));
+    assert_eq!(f.app.mode, Mode::Help);
+    assert_screen("help_popup", "the help popup over the list", &f);
+}
+
+#[test]
+fn goto_picker() {
+    let mut f = standard(100, 20);
+    f.press(KeyCode::Char('g'));
+    type_text(&mut f.app, "o");
+    assert!(matches!(&f.app.mode, Mode::Pick(picker) if picker.query == "o"));
+    assert_screen(
+        "goto_picker",
+        "the project picker of `g`, narrowed by typing `o`",
+        &f,
+    );
+}
+
+#[test]
+fn confirm_delete_subtask() {
+    let mut f = standard(100, 16);
+    select(&mut f.app, f.today);
+    f.press(KeyCode::Right);
+    f.press(KeyCode::Char('j'));
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
+    f.press(KeyCode::Delete);
+    assert!(matches!(f.app.mode, Mode::ConfirmDeleteTask { id, .. } if id == f.child));
+    assert_screen(
+        "confirm_delete_subtask",
+        "the question before deleting the subtask highlighted in the detail",
+        &f,
+    );
+}
+
+#[test]
+fn new_task_input() {
+    let mut f = standard(100, 16);
+    f.press(KeyCode::Char('a'));
+    type_text(&mut f.app, "Call the bank");
+    assert!(matches!(&f.app.mode, Mode::Input(input) if input.text == "Call the bank"));
+    assert_screen(
+        "new_task_input",
+        "the input of a new task, with its title typed",
+        &f,
+    );
+}
+
+#[test]
+fn new_task_input_narrow() {
+    let mut f = standard(40, 16);
+    let title = "Read https://example.com/releases/2026/notes-for-the-next-one";
+    f.press(KeyCode::Char('a'));
+    type_text(&mut f.app, title);
+    assert!(matches!(&f.app.mode, Mode::Input(input) if input.text == title));
+    assert_screen(
+        "new_task_input_narrow",
+        "a new task's title that wraps over the footer, cut inside a long word",
+        &f,
+    );
+}
+
+#[test]
+fn completed_all() {
+    let mut f = with_recent_work(standard(100, 28));
+    // The work just added has random ids and times of its own.
+    pin_tasks(&mut f);
+    f.show_done(CompletedFilter::All);
+    let shown: Vec<SectionKey> = sections(&f.app).into_iter().map(|(s, _)| s).collect();
+    assert!(
+        shown.ends_with(&[SectionKey::Yesterday, SectionKey::Completed]),
+        "{shown:?}"
+    );
+    assert_screen(
+        "completed_all",
+        "every completed task, done today, yesterday and before",
+        &f,
+    );
+}
+
+#[test]
+fn search_results() {
+    let mut f = standard(100, 16);
+    f.press(KeyCode::Char('3'));
+    assert_eq!(f.app.view, View::All);
+    search(&mut f, "to");
+    found(&mut f.app, &["due today", "other today", "tomorrow thing"]);
+    assert!(matches!(&f.app.mode, Mode::Input(input) if input.kind == InputKind::Search));
+    assert_eq!(
+        titles(&f.app),
+        ["due today", "other today", "tomorrow thing"]
+    );
+    assert_screen(
+        "search_results",
+        "the results of searching all projects for `to`, with the search open",
+        &f,
+    );
+}
+
+/// Each language runs in a process of its own; see `language.rs`. The child runs the
+/// ignored tests that match `screens::de` or `screens::ja`, which `screens::detail_…`
+/// also does: only these two modules may hold ignored tests.
+mod de {
+    use super::super::language::{run_in_child, speak};
+    use super::*;
+
+    #[test]
+    fn screens_hold() {
+        run_in_child(module_path!(), "de");
+    }
+
+    #[test]
+    #[ignore]
+    fn de_list_wide() {
+        speak("de");
+        let f = standard(100, 16);
+        assert_screen(
+            "de_list_wide",
+            "the list beside the sidebar in German, the longest language",
+            &f,
+        );
+    }
+}
+
+mod ja {
+    use super::super::language::{run_in_child, speak};
+    use super::*;
+
+    #[test]
+    fn screens_hold() {
+        run_in_child(module_path!(), "ja");
+    }
+
+    #[test]
+    #[ignore]
+    fn ja_list_narrow() {
+        speak("ja");
+        let f = standard(40, 16);
+        assert_screen(
+            "ja_list_narrow",
+            "the narrow list in Japanese, two cells per character",
+            &f,
+        );
+    }
+}

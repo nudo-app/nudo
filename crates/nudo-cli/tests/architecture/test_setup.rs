@@ -114,10 +114,12 @@ fn field_write_violations(files: &[(String, String)]) -> Vec<String> {
 #[test]
 fn tui_tests_do_not_write_app_fields() {
     let dir = workspace_root().join(TUI_TESTS);
+    // The Rust files only: `snapshots/` holds the screens that `screens.rs` pins.
     let mut files: Vec<(String, String)> = fs::read_dir(&dir)
         .unwrap_or_else(|e| panic!("reading {}: {e}", dir.display()))
-        .map(|entry| {
-            let path = entry.unwrap().path();
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.is_file() && path.extension().is_some_and(|ext| ext == "rs"))
+        .map(|path| {
             let name = path.file_name().unwrap().to_string_lossy().into_owned();
             (name, fs::read_to_string(&path).unwrap())
         })

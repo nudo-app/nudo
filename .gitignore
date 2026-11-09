@@ -4,3 +4,6 @@
 *.db-wal
 .env
 /backups
+# insta snapshots waiting for review (`cargo insta review`)
+*.snap.new
+*.pending-snap

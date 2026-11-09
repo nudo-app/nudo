@@ -80,7 +80,11 @@ pub(super) fn fixture() -> Fixture {
 
 /// The fixture plus work done today and yesterday.
 pub(super) fn fixture_with_recent_work() -> Fixture {
-    let mut f = fixture();
+    with_recent_work(fixture())
+}
+
+/// `f` plus work done today and yesterday, in both projects.
+pub(super) fn with_recent_work(mut f: Fixture) -> Fixture {
     let mut tasks = f.app.tasks.clone();
     let mut today = task("done here today", f.nudo, None, None);
     today.completed_at = Some(local_noon(TODAY));
@@ -160,6 +164,11 @@ impl Fixture {
     pub(super) fn resize(&mut self, width: u16, height: u16) {
         self.size = (width, height);
         self.app.set_sidebar_fits(width >= ui::SIDEBAR_MIN_WIDTH);
+    }
+
+    /// The terminal's size, as (width, height).
+    pub(super) fn size(&self) -> (u16, u16) {
+        self.size
     }
 
     /// The screen at the terminal's size.

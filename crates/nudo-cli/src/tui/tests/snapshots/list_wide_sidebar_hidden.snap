@@ -1,0 +1,20 @@
+---
+source: crates/nudo-cli/src/tui/tests/screens.rs
+description: "100x16: the list alone after `b`, with the button that shows the sidebar"
+---
+| nudo [git] (/srv/code/nudo)                                                            ● host:7878 |
+| ☰                                                                                                 |
+| ▾ Overdue  1                                                                                      ▐|
+|▌  ○ late one                                                                                      ▐|
+|▌     15 Oct                                                                                       ▐|
+|                                                                                                   ▐|
+| ▾ Today  2                                                                                        ▐|
+|   ○ due today                                                                                     ▐|
+|      ○ a subtask                                                                                  ▐|
+|                                                                                                   ▐|
+| ▾ Upcoming  1                                                                                     ▐|
+|   ○ next week                                                                                     ▐|
+|      Sat                                                                                           |
+|                                                                                                    |
+| a add space done d due e edit n notes del delete → open tab view s search c completed              |
+| q quit                                                                                      ? help |

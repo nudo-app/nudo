@@ -1,0 +1,20 @@
+---
+source: crates/nudo-cli/src/tui/tests/screens.rs
+description: "40x16: the list alone, too narrow for the sidebar, and the header on two rows"
+---
+| ● host:7878                            |
+| nudo [git] (/srv/code/nudo)            |
+| ☰                                     |
+| ▾ Overdue  1                          ▐|
+|▌  ○ late one                          ▐|
+|▌     15 Oct                           ▐|
+|                                       ▐|
+| ▾ Today  2                            ▐|
+|   ○ due today                         ▐|
+|      ○ a subtask                      ▐|
+|                                       ▐|
+| ▾ Upcoming  1                          |
+|   ○ next week                          |
+|      Sat                               |
+| a add space done d due e edit n notes  |
+| del delete → open tab view      ? help |
