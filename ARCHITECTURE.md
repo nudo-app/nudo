@@ -1,0 +1,355 @@
+# Architecture
+
+This document is the map of nudo: what the parts are, where they live, which way the dependencies point, what must stay true, and how to make the usual kinds of change. It describes the code as it is. Where the code is heading, it says so and names the issue that gets it there. It is revised a few times a year, not on every change.
+
+- Vision and roadmap: [docs/PLAN.md](docs/PLAN.md).
+- Decisions and their reasons: [docs/adr/](docs/adr/README.md).
+- Project rules for agents: [AGENTS.md](AGENTS.md).
+
+## Bird's-eye view
+
+nudo is a to-do list per repo or directory. One server process, `nudod`, owns a SQLite database and serves an HTTP/JSON API plus a server-sent events stream. One client binary, `nudo`, is both the CLI (for people and for AI agents) and a terminal UI. The client works out which project the current directory belongs to and sends the result; the server stores tasks and tells every connected client what changed. Desktop and mobile apps in Flutter are planned as more clients of the same API.
+
+## System map
+
+```text
+ AI agents (skills/nudo/SKILL.md)
+      │  nudo … --json
+      ▼
+ ┌─────────────── nudo (crates/nudo-cli) ────────────────┐
+ │ CLI: cli.rs → commands/ → output.rs                   │
+ │ TUI: tui/ (nudo with no arguments, or nudo tui)       │
+ │ both call ▼                                           │
+ │ client.rs: one typed method per route (blocking ureq) │
+ │ autostart.rs: starts nudod if the local one is down   │
+ └────────────┬──────────────────────────▲───────────────┘
+              │ HTTP/JSON                │ GET /events (SSE), followed by tui/live.rs
+              ▼                          │
+ ┌─────────────── nudod (crates/nudod) ──┴───────────────┐
+ │ lib.rs: axum router, token check, handlers, events    │
+ │ backup.rs: snapshots after changes and on shutdown    │
+ │ purge.rs: purge of deleted tasks, daily               │
+ └────────────┬──────────────────────────────────────────┘
+              ▼
+   nudo_core::Store (store feature) ──► SQLite, WAL mode
+
+ Flutter apps (planned) ── their own Dart HTTP/SSE client ──► nudod
+```
+
+- **One writer.** Only `nudod` opens the database (tests aside), behind an `Arc<Mutex<Store>>`. Agents use the `nudo` CLI. The CLI never writes SQLite, not even in local mode ([0001](docs/adr/0001-central-server-with-offline-outbox.md), [0009](docs/adr/0009-local-mode-autostarts-nudod.md)).
+- **One typed client.** `nudo-cli/src/client.rs` has one blocking method per route, used by the CLI and the TUI. The only exception is the `/events` stream, which `tui/live.rs` follows on its own long-lived connection ([0018](docs/adr/0018-shared-api-types-no-client-crate.md)).
+- **Shared wire types** live in `nudo_core::{api, model, backup, project}`.
+- **Live refresh.** The handlers that change a task or a project broadcast a `nudo_core::api::Event` on `GET /events`. See [Sync and refresh](#sync-and-refresh).
+- **Local mode.** When the configured server is on this machine (the default, `http://127.0.0.1:7878`) and nobody answers, `Client` starts `nudod` in the background and waits for it (`autostart.rs`, [0009](docs/adr/0009-local-mode-autostarts-nudod.md)).
+- **Listening.** By default `nudod` listens on `127.0.0.1:7878` (`--listen`/`NUDO_LISTEN`). With `--listen tailscale:<port>` it listens only on the Tailscale IP. In Docker it listens on `0.0.0.0:7878` behind the published port.
+- **Authentication** is an optional bearer token (`--token`/`NUDO_TOKEN`), required on all existing routes except `/health`. Unknown routes and wrong methods answer 404/405 without a token. If `nudod` listens outside loopback without a token, it warns in the log. Per-device tokens and a login method are decided but not built ([0012](docs/adr/0012-multi-user-within-an-instance.md)).
+- **Background work in `nudod`**: backups a few minutes after the last change and on shutdown ([0007](docs/adr/0007-backups-on-change-to-a-folder.md)); the purge of deleted tasks at startup and every 24 hours ([0025](docs/adr/0025-purge-soft-deleted-tasks-after-90-days.md)).
+- **Configuration.** One file, `~/.config/nudo/config.toml`, is read by both programs (`nudo_core::config`). Environment variables and flags take precedence.
+
+## Crates and dependency direction
+
+```text
+nudo-core ◄── nudod      (features = ["store"])
+    ▲
+    └──────── nudo-cli   (no store; dev-dependencies: nudod, nudo-core/store)
+```
+
+- **`nudo-core`** depends on no other crate of the workspace. Without features it holds the model, the API types, project identity, due-date parsing, the config file and the backup types. The `store` feature adds `rusqlite` (bundled SQLite), `refinery` and `tracing`, and with them `store.rs`, the migrations and `backup/snapshots.rs`.
+- **`nudod`** depends on `nudo-core` with `store`, plus `axum` and `tokio`. It is the only crate that enables `store` in its normal dependencies, so clients never link SQLite.
+- **`nudo-cli`** (binary `nudo`) depends on `nudo-core` without `store`. It talks HTTP through blocking `ureq` and has no `tokio` outside dev-dependencies ([0022](docs/adr/0022-tui-worker-thread-without-optimistic-updates.md)). `nudod` and `nudo-core/store` are only dev-dependencies: the tests run a real server in the test process and inspect its database. The `autostart` test doubles as the `nudod` that `nudo` starts.
+- Nothing depends on `nudo-cli`, and `nudod` never depends on `nudo-cli`.
+
+Nothing checks these rules yet: T04 (#399) turns them into tests.
+
+## Code map
+
+Each line comes from the module's own `//!` comment where it has one.
+
+### `crates/nudo-core`
+
+- `lib.rs`: the crate root, the build `VERSION` and `machine_name()`.
+- `model.rs`: projects, tasks and their filters, patches, counts and search hits.
+- `api.rs`: types that exist only because of the HTTP API: requests, queries, `Event`, `ErrorBody`, `Health`.
+- `project.rs`: project identity, which project a directory belongs to. It runs on the client, the side that sees the file system.
+- `due.rs`: hand-written dates (`today`, `mañana`, `viernes`, `+3d`, `2026-10-20`…) and completion times, in eight languages at all times.
+- `config.rs`: the config file shared by `nudo` and `nudod`, the standard locations and the `KEYS` table that `nudo config` derives from.
+- `backup.rs`: snapshot types. `backup/snapshots.rs` (store feature) takes, verifies, lists and prunes them.
+- `store.rs` (store feature): database access for projects and tasks, used only by `nudod`.
+- `error.rs`: the crate's `Error` and `Result`.
+- `migrations/`: `V1__init.sql`, `V2__project_keys.sql`, embedded with `refinery` and applied by `Store::open`.
+- `build.rs`: the version string with the commit hash.
+
+### `crates/nudod`
+
+- `main.rs`: calls `cli`.
+- `cli.rs`: the command line (database, listen address, token, backups, purge), in the library so tests can run it from their own binary.
+- `lib.rs`: the axum router, the token check, the handlers, `ApiError`, the `/events` stream and the status-code rules for new routes.
+- `backup.rs`: automatic snapshots, a while after the last change and once more on shutdown.
+- `purge.rs`: the purge of soft-deleted tasks.
+
+### `crates/nudo-cli`
+
+- `main.rs`: parses the command line, builds the `Client` and runs the command.
+- `cli.rs`: the clap definitions.
+- `client.rs`: the blocking HTTP client, one typed method per route.
+- `autostart.rs`: local mode.
+- `config.rs`: client settings (server, token, auto-start, language, icons) and their precedence.
+- `settings.rs`: `nudo config`, which edits the config file and keeps its comments.
+- `commands/`: one file per area (`tasks.rs`, `projects.rs`, `standup.rs`, `backup.rs`, `config.rs`). `mod.rs` holds `Ctx` (client, `--json`, directory, today, style) and `Ctx::emit`.
+- `output.rs`: human-readable rendering. `--json` bypasses it.
+- `error.rs`: the CLI's error type; each variant carries the stable `code` that `--json` reports. `failure.rs`: what is reported to the user, with an optional hint.
+- `i18n.rs`: translation with Fluent and the `fl!` macro. The catalogs are in `i18n/<lang>/nudo.ftl`.
+- `cloud.rs`: synced cloud folders on this machine, to suggest a backup folder.
+- `width.rs`: display width of text in the terminal.
+- `tui/`: the terminal UI, described in [TUI: today and target](#tui-today-and-target).
+  - `mod.rs`: terminal setup and restore, and the event loop.
+  - `app.rs`: all the state and the key handling. Keys turn into state changes and `Command`s.
+  - `ui.rs`: drawing.
+  - `keymap.rs`: the key table that key handling, the footer hints and the help popup all read.
+  - `job.rs`: the server work in three steps: `prepare` reads the app into a `Job`, `Job::run` calls the server, `finish` writes the `Outcome` back.
+  - `worker.rs`: the thread that runs jobs, reloads and searches in order; `Turns` queues the keys that wait for a write.
+  - `live.rs`: follows `/events` on its own thread and reconnects.
+  - `follow.rs`: `--follow FILE`, which opens the project of a directory another program writes to FILE.
+  - `undo.rs`: what `u` can take back.
+  - `state.rs`: what the TUI remembers between runs, in `tui.json`.
+  - `select.rs`: selecting text in the task detail with the mouse.
+  - Leaves: `markdown.rs` (notes), `text.rs` (wrapping and truncating), `theme.rs`, `pill.rs`, `icons.rs`, `dates.rs`.
+  - `tests/`: TUI logic and rendering without a terminal or a server.
+
+Tests live next to the code they test: `nudo-core/tests/` (store, backups, project resolution), `nudod/tests/api.rs` (every route, in the test process), `nudo-cli/tests/cli.rs` (the binary against a real `nudod`), `nudo-cli/tests/autostart.rs`, the round-trip tests inside `client.rs`, and `nudo-cli/src/tui/tests/`.
+
+Files over the size budget today (see [Rules and budgets](#rules-and-budgets)): `tui/app.rs`, `tui/ui.rs`, `nudo-core/src/store.rs`, `tui/job.rs` and `client.rs`. `tui/worker.rs` and `nudod/src/lib.rs` are close to it.
+
+## Data model
+
+From the migrations in `crates/nudo-core/migrations/`:
+
+- `projects(id, key UNIQUE, name, kind, created_at, updated_at, archived_at)`. `kind` is `git`, `dir` or `inbox`.
+- `project_keys(key PRIMARY KEY, project_id)`: more keys of a project besides `projects.key`, the other remotes of a repo ([0023](docs/adr/0023-identify-a-repo-by-all-its-remotes.md)). A key points to a single project.
+- `project_paths(machine, path, project_id)`, keyed by `(machine, path)`: the known paths of each project, per machine. A path points to a single project ([0010](docs/adr/0010-project-identity-from-repo-root-and-remote.md), [0015](docs/adr/0015-second-machine-link-adds-a-path.md)).
+- `tasks(id, project_id, parent_id, title, notes_md, due_date, completed_at, position, created_at, updated_at, deleted_at)`.
+  - `parent_id`: subtasks, one level in the UIs; the schema allows more.
+  - `position` (`REAL`): manual order among siblings, computed by the server ([0019](docs/adr/0019-manual-order-with-server-computed-positions.md)).
+  - `deleted_at`: soft delete. Deleted tasks are hidden from every client and purged after 90 days ([0025](docs/adr/0025-purge-soft-deleted-tasks-after-90-days.md)). Deleting a project is permanent ([0016](docs/adr/0016-project-delete-is-permanent-and-tui-only.md)).
+  - `due_date` is a date without a time.
+- `tasks_fts`: an FTS5 external-content table over `title` and `notes_md`, kept in sync by triggers, with `unicode61 remove_diacritics 2`.
+- IDs are UUIDv7 text and timestamps are UTC text ([0001](docs/adr/0001-central-server-with-offline-outbox.md)).
+
+## Sync and refresh
+
+- Every change is an HTTP request to `nudod`. The handler writes through the `Store`, then broadcasts an `Event` (`TaskCreated`, `TaskUpdated`, `TaskDeleted`, `ProjectUpdated`, `ProjectDeleted`) to every `/events` subscriber; a subscriber that fell behind gets `Resync`. The purge sends nothing, because deleted tasks are already hidden. The CLI does not follow events.
+- The TUI follows `/events` in `tui/live.rs`. An event marks the data as stale, and the event loop asks the worker for a full reload, at most one every 300 ms (`RELOAD_DEBOUNCE` in `tui/mod.rs`). Reloads coalesce: at most one is on its way and one more is wanted. There is no client cache patched by events: a reload replaces the data.
+- The TUI's writes go through `tui/worker.rs`, one thread, in order. Keys that may write wait in `Turns` for the write before them and its reload; moving around and typing go ahead. The first live event of a write made in this session does not reload again while a reload that began after the write is on its way (`Worker::covers`). Updates are not optimistic, except `J`/`K`, which move the task on screen at once and put it back if the write fails ([0019](docs/adr/0019-manual-order-with-server-computed-positions.md)).
+- Decision: [0022](docs/adr/0022-tui-worker-thread-without-optimistic-updates.md). T14 (#416) records here the decision to keep full reloads and drop the TUI's anti-duplicate bookkeeping, as ADR 0026.
+
+## Invariants
+
+| Invariant | Decision | Checked by |
+|---|---|---|
+| Only `nudod` writes SQLite; agents go through the `nudo` CLI. | [0009](docs/adr/0009-local-mode-autostarts-nudod.md) | Partly by Cargo: only `nudod` enables the `store` feature in normal dependencies. No test yet (T04, #399). |
+| Never edit an applied migration; add a new `V<n>__<name>.sql`. | | Partly at runtime: refinery refuses to run when an applied migration changed. Nothing in CI yet (T04, #399). |
+| "Today" comes from the client (its time zone), never from the server. `nudod` knows no "today"; the purge counts elapsed time, which is not a calendar day. | [0021](docs/adr/0021-languages-fluent-slang-none-in-nudod.md), [0025](docs/adr/0025-purge-soft-deleted-tasks-after-90-days.md) | Nothing yet (T04, #399). |
+| Project identity is resolved client-side (`nudo_core::project`); the server only receives the result. | [0010](docs/adr/0010-project-identity-from-repo-root-and-remote.md) | Nothing yet (T04, #399). |
+| User-visible CLI and TUI text lives in `crates/nudo-cli/i18n/<lang>/nudo.ftl` and is read with `fl!`. `--json` is not translated. `nudod` and the database know no language. | [0021](docs/adr/0021-languages-fluent-slang-none-in-nudod.md) | `fl!` checks ids and arguments against the English catalog at compile time. `i18n::tests::every_language_matches_the_english_ids_and_variables`. Literals: nothing yet. |
+| Wire types live in `nudo_core::{api,model,backup,project}`, and new fields need `#[serde(default)]`. `nudod` and `nudo` never build or read API JSON by hand. The CLI and the TUI call `client.rs`, which has one typed method per route; only `tui/live.rs` follows `/events` on its own. | [0018](docs/adr/0018-shared-api-types-no-client-crate.md) | Nothing yet (T04, #399). |
+| Tasks are soft-deleted. The only permanent deletes are deleting a project and the purge. | [0001](docs/adr/0001-central-server-with-offline-outbox.md), [0016](docs/adr/0016-project-delete-is-permanent-and-tui-only.md), [0025](docs/adr/0025-purge-soft-deleted-tasks-after-90-days.md) | Store tests in `nudo-core/tests/store.rs` (delete, restore, purge). |
+| Every error carries a stable `code` (`ErrorBody.code` on the API, the CLI's `Error` for `--json`). The wording may change; the code does not. | [0021](docs/adr/0021-languages-fluent-slang-none-in-nudod.md) | Codes asserted in `nudod/tests/api.rs` and `nudo-cli/tests/cli.rs`. |
+
+## What deliberately does not exist
+
+- **An async client or `tokio` in `nudo`.** One worker thread with blocking `ureq` ([0022](docs/adr/0022-tui-worker-thread-without-optimistic-updates.md)).
+- **A `nudo-client` crate.** `Client` stays a module of `nudo-cli` until a second Rust consumer appears ([0018](docs/adr/0018-shared-api-types-no-client-crate.md)).
+- **Optimistic updates** in the TUI, apart from the `J`/`K` reorder ([0022](docs/adr/0022-tui-worker-thread-without-optimistic-updates.md), [0019](docs/adr/0019-manual-order-with-server-computed-positions.md)).
+- **CLI writes to SQLite**, even in local mode ([0009](docs/adr/0009-local-mode-autostarts-nudod.md)).
+- **A CLI command that deletes a project**, so that an agent cannot delete one ([0016](docs/adr/0016-project-delete-is-permanent-and-tui-only.md)).
+- **A `.nudo` marker file** in projects ([0014](docs/adr/0014-moved-projects-repaired-with-nudo-link.md)).
+- **A project hierarchy.** Nested directory projects are independent; the nearest wins ([0017](docs/adr/0017-nested-directory-projects.md)).
+- **Merging projects** that share a key ([0023](docs/adr/0023-identify-a-repo-by-all-its-remotes.md)).
+- **Languages in `nudod`** ([0021](docs/adr/0021-languages-fluent-slang-none-in-nudod.md)).
+- **A normalised client cache** patched by events: the TUI reloads ([0022](docs/adr/0022-tui-worker-thread-without-optimistic-updates.md); T14, #416, records the decision to keep it that way).
+
+Decided but not built yet: the offline outbox ([0001](docs/adr/0001-central-server-with-offline-outbox.md)), multi-user ([0012](docs/adr/0012-multi-user-within-an-instance.md)), push notifications ([0013](docs/adr/0013-push-notifications-through-own-gateway.md)) and the Flutter apps ([0020](docs/adr/0020-flutter-for-desktop-and-mobile.md)).
+
+## TUI: today and target
+
+### Today
+
+```text
+terminal events ─► tui/mod.rs event_loop ─► App::handle_key (app.rs: Mode, keymap::Action)
+                        │                         │ changes state     │ returns Option<Command>
+                        │                         ▼                   ▼
+                        │                   ui::draw(&App)      worker.rs: Turns, Worker
+                        │                   writes Cell/RefCell     job::prepare(&App) → Job
+                        │                   (hits, list_offset,     Job::run(&Client), on the worker thread
+                        │                    detail scroll…)        job::finish(Outcome) → App
+live.rs ── events ──────┤
+follow.rs ── projects ──┘
+```
+
+- `App` (`app.rs`) holds all the state. Popups and prompts are variants of `Mode` (`Input`, `ConfirmDeleteProject`, `ConfirmDeleteTask`, `Help`, `Pick`), handled in `App::dispatch_key`.
+- `keymap.rs` maps keys to `Action`s. `Command` is the work for the server. `job.rs` turns a `Command` into a `Job` and its `Outcome` back into state. `worker.rs` runs it on the worker thread and holds back the keys whose `Action::may_write` is true while a write is on its way (`Turns`).
+- `ui.rs` draws from `&App`, but writes the scroll offsets and the mouse geometry of the last frame (`Hits`) back into `App` through `Cell`/`RefCell`.
+- Tests in `tui/tests/` build an `App` with `fixture()`, set its fields, send keys with `handle_key` and render with ratatui's `TestBackend`.
+
+### Target (the destination, not the first step)
+
+```text
+crates/nudo-cli/src/tui/
+  mod.rs          terminal setup and restore
+  event_loop.rs   collect Msg → update → effects → draw
+  msg.rs          enum Msg (inputs) and enum Effect (outputs)
+  state/          state slices, each owning its invariants: data, list, detail, search, reorder, chrome
+  update/         one file per focus: list, sidebar, detail, mouse
+  components/     state + handle_key + widget + tests: text_input, picker, confirm, help
+  view/           pure widgets that don't write state: sidebar, list, detail, footer, header
+  worker.rs       I/O thread: Effect → Msg
+  live.rs follow.rs   Msg producers
+  keymap.rs theme.rs text.rs markdown.rs select.rs pill.rs dates.rs anim.rs   (leaves)
+```
+
+Today's `tui/state.rs` (what is remembered between runs) becomes `state/persisted.rs` when T12 (#414) creates `state/`.
+
+The milestone issues that move the code there:
+
+| Issue | What it moves |
+|---|---|
+| #404 (T05) | A `Fixture` builder, so tests stop writing `App` fields. |
+| #405 (T26) | The event loop's decisions into pure, tested functions. |
+| #406 (T27) | `Action::may_write` into the keymap table; `written_by` and `Job::writes` made exhaustive. |
+| #407 (T06) | The names in the [glossary](#names-in-transition). |
+| #408, #409, #410 (T07–T09) | `components/`: text input, project picker, confirmations and help. |
+| #411 (T10) | Drawing returns a `FrameMap` instead of writing `Cell`/`RefCell`; animation timing to `anim.rs`. |
+| #412 (T22) | Snapshots of the key screens, before the render moves. |
+| #413 (T11) | `ui.rs` into `view/`, one widget per panel. |
+| #414 (T12) | `App` into `state/` slices. |
+| #415 (T13) | Input through `Msg` and the `update/` handlers. |
+| #416 (T14), #418 (T16) | The sync decision and its implementation: events as reload notices, stale reloads discarded by generation, own writes recognised by `request_id`. |
+| #419 (T17) | The worker's flags into a `WorkerState` enum. |
+| #420 (T18) | `Command` and `Job` merged into one `Effect`. |
+
+## Rules and budgets
+
+- **One direction: `view → state ← update`.** `update` does no I/O and returns `Effect`s. The view writes only to an explicit `&mut ViewState` (scroll + `LayoutCache`), never through a hidden `Cell`/`RefCell`.
+- **One type per concept**: a key is an `Action`, an event is a `Msg`, an effect is an `Effect`. No parallel enums.
+- **At most 3 `bool`s per struct.** More states mean an explicit state machine.
+- **Domain names** from the [glossary](#glossary), not metaphors.
+- **Budgets**: a file ≤ 600 lines of code; a function ≤ 60 lines (warning) and ≤ 100 (error); cognitive complexity ≤ 15 for new code; ≤ 5 parameters.
+- **Tests** drive logic through a `Fixture` and views through snapshots, never through private fields.
+- **Every rule that can be mechanised becomes a lint or a test.**
+
+The budgets apply to new code. Existing offenders are ratcheted down by #397 (workspace lints and clippy thresholds) and #399 (fitness tests and file-size ratchets). Until the target TUI exists, the first rules describe where changes should head, not what `app.rs` and `ui.rs` do today.
+
+## Glossary
+
+### Domain
+
+| Term | Meaning | In the code |
+|---|---|---|
+| Project | What tasks belong to: a whole git repo, a directory after `nudo init`, or the Inbox. | `model::Project`, `ProjectKind::{Git, Dir, Inbox}` |
+| Key | A project's stable identity: the normalized remote URL (`forgejo/xleon/foo`), or the absolute path of a directory or a repo without a remote. | `projects.key`, `project_keys` |
+| Identity | What the client resolves for a directory and sends: key, other keys (remotes), name, kind and root. | `project::ProjectIdentity` |
+| Path, machine | Where a project lives on one machine, named by its hostname. Paths are per machine. | `project_paths`, `machine_name()` |
+| Inbox | The project for tasks without one. It cannot be deleted. | `ProjectKind::Inbox` |
+| Task | A title, Markdown notes, an optional due date and a position. | `model::Task` |
+| Subtask | A task with a parent; one level in the UIs. | `Task::parent_id` |
+| Open, completed | Whether `completed_at` is set. | `Task::completed_at` |
+| Deleted | Soft-deleted: hidden everywhere, purged after 90 days. | `Task::deleted_at` |
+| Due date | A calendar date without a time, typed by hand in eight languages. | `Task::due_date`, `nudo_core::due` |
+| Overdue | Open, with a due date before today. | |
+| Today | The client's local date, never the server's. | `Ctx::today`, `App::today` |
+| View | What the TUI list shows: Today (overdue and due today, every project), Upcoming (due after today, by date), All, Inbox, or one project. | `tui::app::View` |
+| Position, anchor | Manual order among siblings, computed by the server from a neighbour (`after` or `before`). | `Task::position`, `api::Anchor` |
+| Short id | The last 6 characters of a task id, shown by the CLI and accepted as a prefix. | `model::short_id` |
+| Event | A change `nudod` announces on `/events`. | `api::Event` |
+| Snapshot | A backup: a standalone SQLite file `nudo-<UTC timestamp>.db` in `backup.dir`. | `nudo_core::backup` |
+| Purge | Removing tasks deleted longer than `--purge-after` days ago. | `nudod/src/purge.rs` |
+
+### Names in transition
+
+These names are metaphors for what they hold. T06 (#407) renames them; new code uses the new name for new things.
+
+| Today | What it really is | New name |
+|---|---|---|
+| `Done` (enum) | which completed tasks the list shows | `CompletedFilter` |
+| `Start` | state of the first load | `LoadState` |
+| `Turns` / `Taken` | queue of events waiting for a write / result of draining it | `InputQueue` / `Drained` |
+| `Flight` | reload in flight | `ReloadInFlight` |
+| `Sent` | what is remembered of a write in flight to undo it on failure | `PendingWrite` |
+| `Elsewhere` | count of changes outside the visible list | `OffscreenChanges` |
+| `Place` | where the user was, to know whether they moved | `Viewpoint` |
+| `Hits` / `PanelHits` | last frame's geometry for the mouse | `FrameMap` / `PanelMap` |
+| `covers()` | does the reload in flight already include this event? | `reload_includes()` |
+| `wanted`, `asked`, `found`, `finding` | worker flags | `enum WorkerState` |
+| `cli/config.rs` | client settings (server, token, language) | `client_settings.rs` |
+| `cli/settings.rs` | editing the config file (`nudo config`) | `config_file.rs` |
+
+## Golden paths
+
+One recipe per kind of change, written for the target state. Each one says what to do until the target exists. The catalogs are `crates/nudo-cli/i18n/<lang>/nudo.ftl` for `en` and the other 7 languages: `de`, `es`, `fr`, `ja`, `pt-BR`, `ru`, `zh-Hans`.
+
+### UC1: add a key action
+
+1. `keymap.rs`: a variant in `Action` and a table row with the key, help, hint and whether it writes.
+2. One arm in `update/<focus>.rs` that only changes state or returns an `Effect`.
+3. If it writes, an `Effect` variant executed in `worker.rs` through a `client.rs` method.
+4. Texts in `i18n/en/nudo.ftl` and the other 7 languages.
+5. A test with `Msg::Key` on a `Fixture`, and a snapshot if the screen changes.
+
+Not: new fields in a central struct, loose `bool`s, logic in the view.
+
+Until the target exists: whether an action writes is the `match` in `Action::may_write`, next to the table (#406 moves it into the rows). The arm goes in `App::dispatch_key` (`app.rs`). A write is a `Command` variant prepared, run and finished in `job.rs` and queued by `worker.rs`. The test goes in `tui/tests/`, with `fixture()`, `handle_key` and `render`.
+
+### UC2: add a popup or mode
+
+1. `components/<name>.rs`: a state struct, `handle_key(&mut self, KeyEvent) -> Outcome`, and a widget.
+2. One variant in `Modal`.
+3. Render it in `view/` through the component's widget.
+4. Component tests without `App`.
+
+Not: another 4-field variant in `Mode` with its `match` in `dispatch_key`.
+
+Until the target exists (#408–#410 create `components/`): the popup is a variant of `Mode`, but its state goes in a struct of its own (as `Picker` does) and its key handling in its own method, so that it can move to a component later. It is drawn in `ui.rs`.
+
+### UC3: add a task field
+
+1. A new migration `V<n>__<name>.sql` (never edit an applied one).
+2. `nudo_core::model::Task` with `#[serde(default)]`.
+3. `store.rs`: `TASK_COLS`, `task_from_row`, and `TaskPatch` if it is editable.
+4. Nothing in `nudod` or `client.rs`.
+5. Show it in `output.rs` and in the detail view, with i18n.
+6. Tests in the store, `nudod/tests/api.rs` and the CLI/TUI.
+
+This path works as written today.
+
+### UC4: add an API route
+
+1. Request/response types in `nudo_core::api` with `#[serde(default)]`.
+2. A `Store` method. Logic and validation live here, not in the handler.
+3. A thin handler that extracts, calls the store, emits the event and responds. New routes follow the status-code rules at the top of `nudod/src/lib.rs`.
+4. A typed method in `client.rs`.
+5. `oneshot` tests in `nudod/tests/api.rs` and round-trip tests for the client.
+
+Until #422 splits it, the handler goes in `nudod/src/lib.rs`. The client's round-trip tests are in the `tests` module of `client.rs`.
+
+### UC5: add a CLI command
+
+1. A variant in `cli::Command` with an `XArgs` struct.
+2. `commands/<area>.rs` taking `&XArgs`.
+3. A `Serialize` struct for `--json` and an `output.rs` function for humans, both through `Ctx::emit`.
+4. `.ftl` texts, and errors with a stable `code`.
+5. A test in `tests/cli.rs`.
+
+Until #421 lands: commands are methods on `Ctx` in `commands/<area>.rs`, and only some of them take an args struct (`LsArgs`); others take loose parameters, and some `--json` outputs are built with `json!`. New commands follow the target.
+
+### UC6: change an architecture decision
+
+1. Write an ADR first ([docs/adr/README.md](docs/adr/README.md)).
+2. If it replaces another, mark the old one "Superseded by NNNN" without deleting it.
+3. Update this document if the map or an invariant changes.
+4. Then the code and, if it can be mechanised, a test that pins the new rule.
+
+Not: changing sync, threads or layers without an ADR.
+
+## Changing this document
+
+This document describes the code as it is, plus the target marked as such. Update it when the map, a layer, an invariant or a golden path changes; small changes inside a module do not need it. A new or changed decision goes to [docs/adr/](docs/adr/README.md) first. What can be checked goes into tests and CI (T04, #399), not into prose here or in AGENTS.md.

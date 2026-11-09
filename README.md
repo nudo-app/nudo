@@ -4,13 +4,15 @@
 
 Tasks anchored to each repo or directory. Manage them from AI agents (the `nudo` CLI), a terminal UI, a Superlist-style desktop app and, later, your phone. Everything talks to your own server over Tailscale, with configurable backups.
 
-> Early development: the core, the server and the CLI work, locally or against a server; backups are automatic, Docker is supported, and there is a terminal UI. Plan: [docs/PLAN.md](docs/PLAN.md)
+> Early development: the core, the server and the CLI work, locally or against a server; backups are automatic, Docker is supported, and there is a terminal UI. Vision and roadmap: [docs/PLAN.md](docs/PLAN.md) · Architecture: [ARCHITECTURE.md](ARCHITECTURE.md) · Decisions: [docs/adr/](docs/adr/README.md)
 
 ## How it works
 
 - `nudod` is the server. It owns a single SQLite database and exposes an HTTP API.
 - `nudo` is the client: the CLI, and a terminal UI (`nudo` with no arguments, or `nudo tui`). It figures out which project you are in and talks to `nudod`.
 - A git repo is a project automatically: any subdirectory belongs to the repo root, and the same remote cloned elsewhere is the same project. A plain directory becomes a project with `nudo init`; its subdirectories belong to it, and the nearest project wins, so a directory project can sit inside another one. A git repo is one project as a whole: nothing inside it can become a project, beyond a repo of its own.
+
+How the pieces fit together, and the rules that keep them that way, is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Build from source
 

@@ -1,0 +1,70 @@
+# Architecture decision records
+
+An architecture decision record (ADR) holds one decision: what was decided, why, what follows from it and what was set aside. The records are numbered and kept forever, so the reasons behind the code stay readable after the code changes.
+
+How the system looks today is in [ARCHITECTURE.md](../../ARCHITECTURE.md). The product vision and roadmap are in [docs/PLAN.md](../PLAN.md).
+
+## Rules
+
+- **One decision per file**: `NNNN-kebab-title.md`, numbered with four digits in the order they are written. The next free number is the one after the last row of the index below.
+- **Date** is the day the decision was taken, not the day it was written down.
+- **Immutable once accepted.** Only the `Status` line of an accepted record may change. A correction or a reversal is a new record.
+- **Superseding** (golden path UC6 in [ARCHITECTURE.md](../../ARCHITECTURE.md#golden-paths)): write the new record first. If it replaces an older one, set the old one's status to `Superseded by [NNNN](…)` and do not delete it. If it changes only part of it, use `Amended by [NNNN](…)`. Then update ARCHITECTURE.md if the map or an invariant changes, then the code, and, if it can be mechanised, a test that pins the new rule.
+- **Do not invent the reasons.** If a section has nothing to say, write "Not recorded at the time."
+- A decision that is accepted but not built yet keeps `Accepted` and says so under Consequences.
+- Records 0001–0025 were moved out of PLAN.md on 2026-11-09. Notes added during the move are marked `Note (2026-11-09, moved from PLAN.md): …`.
+
+## Template
+
+```markdown
+# NNNN. Title
+
+- Status: Accepted
+- Date: YYYY-MM-DD
+
+## Context
+
+What forces the decision: the problem, the constraints, what exists.
+
+## Decision
+
+What was decided, in the active voice.
+
+## Consequences
+
+What follows, good and bad, including what is not built yet.
+
+## Alternatives considered
+
+- The option, and why it was set aside.
+```
+
+## Index
+
+| # | Decision | Date | Status |
+|---|---|---|---|
+| [0001](0001-central-server-with-offline-outbox.md) | Central server with an offline outbox | 2026-10-19 | Accepted (outbox not implemented) |
+| [0002](0002-rust-for-server-and-cli.md) | Rust for the server and the CLI | 2026-10-19 | Accepted |
+| [0003](0003-tauri-for-the-apps.md) | Tauri for the desktop and mobile apps | 2026-10-19 | Superseded by 0020 |
+| [0004](0004-linux-and-docker-reference-server.md) | Linux and Docker for the reference server | 2026-10-19 | Accepted |
+| [0005](0005-litestream-snapshots-and-restore-test.md) | Litestream, daily snapshots and a weekly restore test | 2026-10-19 | Superseded by 0006 |
+| [0006](0006-configurable-backups.md) | Configurable backups | 2026-10-19 | Superseded by 0007 |
+| [0007](0007-backups-on-change-to-a-folder.md) | Backups on change, to a folder | 2026-10-19 | Accepted |
+| [0008](0008-tui-before-desktop-app.md) | A TUI before the desktop app | 2026-10-19 | Accepted |
+| [0009](0009-local-mode-autostarts-nudod.md) | Local mode starts nudod on demand | 2026-10-19 | Accepted |
+| [0010](0010-project-identity-from-repo-root-and-remote.md) | Project identity from the repo root and its remote | 2026-10-19 | Accepted, amended by 0023 |
+| [0011](0011-directory-projects-need-nudo-init.md) | Directories without git become projects with nudo init | 2026-10-19 | Accepted; nesting rule superseded by 0017 |
+| [0012](0012-multi-user-within-an-instance.md) | Multi-user within an instance | 2026-10-20 | Accepted (not implemented) |
+| [0013](0013-push-notifications-through-own-gateway.md) | Push notifications through our own gateway | 2026-10-20 | Accepted (not implemented) |
+| [0014](0014-moved-projects-repaired-with-nudo-link.md) | Moved projects are repaired with nudo link | 2026-10-31 | Accepted |
+| [0015](0015-second-machine-link-adds-a-path.md) | On another machine, nudo link adds a path | 2026-11-01 | Accepted |
+| [0016](0016-project-delete-is-permanent-and-tui-only.md) | Deleting a project is permanent and only in the TUI | 2026-11-01 | Accepted |
+| [0017](0017-nested-directory-projects.md) | Directory projects can be nested | 2026-11-01 | Accepted |
+| [0018](0018-shared-api-types-no-client-crate.md) | Shared API types and no nudo-client crate, for now | 2026-11-01 | Accepted |
+| [0019](0019-manual-order-with-server-computed-positions.md) | Manual order with positions computed by the server | 2026-11-01 | Accepted |
+| [0020](0020-flutter-for-desktop-and-mobile.md) | Flutter for desktop and mobile | 2026-11-02 | Accepted (not implemented) |
+| [0021](0021-languages-fluent-slang-none-in-nudod.md) | Languages: Fluent in the terminal, slang in Flutter, none in nudod | 2026-11-02 | Accepted |
+| [0022](0022-tui-worker-thread-without-optimistic-updates.md) | The TUI does not block on the server: one worker thread, no optimistic updates | 2026-11-02 | Accepted |
+| [0023](0023-identify-a-repo-by-all-its-remotes.md) | Identify a repo by all its remotes | 2026-11-02 | Accepted; amends 0010 |
+| [0024](0024-projects-ordered-most-used-first.md) | Projects ordered most used first | 2026-11-03 | Accepted |
+| [0025](0025-purge-soft-deleted-tasks-after-90-days.md) | nudod purges soft-deleted tasks after 90 days | 2026-11-08 | Accepted |
