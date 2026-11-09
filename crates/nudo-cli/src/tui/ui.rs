@@ -402,6 +402,10 @@ const MIN_NAME: usize = 3;
 /// The views, in `area`. Over the whole width it has no frame, as a lone list or detail:
 /// a blank row on top, so the views start where the list rows do, and the last column
 /// left for the scrollbar.
+#[expect(
+    clippy::too_many_lines,
+    reason = "frame, rows, counts and scrollbar drawn in one function; one widget per panel in #413"
+)]
 fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect, framed: bool) {
     let focused = app.focus == Focus::Sidebar;
     let inner = if framed {
@@ -620,6 +624,10 @@ fn logo_lines(app: &App) -> Vec<Line<'static>> {
 }
 
 /// The list, in `outer`. With `nav`, its first row inside the frame is for that button.
+#[expect(
+    clippy::too_many_lines,
+    reason = "frame, rows, scrolling and hit areas drawn in one function; one widget per panel in #413"
+)]
 fn draw_list(frame: &mut Frame, app: &App, outer: Rect, framed: bool, nav: Option<Nav>) {
     let focused = app.focus == Focus::List;
     let mut area = if framed {
@@ -815,6 +823,10 @@ fn with_selection_bar<'a>(mut text: Text<'a>) -> Text<'a> {
 
 /// A list row without the selection bar. A task's due date is left out when the section
 /// header already says it; see [`task_row_layout`] for where the rest goes.
+#[expect(
+    clippy::too_many_lines,
+    reason = "section headers and task rows laid out in one function; one widget per panel in #413"
+)]
 fn unmarked_row_text<'a>(
     app: &'a App,
     row: &Row,
@@ -1075,6 +1087,10 @@ fn due_label(due: NaiveDate, today: NaiveDate, theme: &Theme) -> (String, Color,
 
 /// The open task. Beside another panel it has a frame; alone, it needs none. With `nav`, its
 /// first row inside the frame is for that button.
+#[expect(
+    clippy::too_many_lines,
+    reason = "title, metadata, notes, subtasks and scrolling drawn in one function; one widget per panel in #413"
+)]
 fn draw_detail(frame: &mut Frame, app: &App, area: Rect, framed: bool, nav: Option<Nav>) {
     let Some(task) = app.open_task() else {
         return;

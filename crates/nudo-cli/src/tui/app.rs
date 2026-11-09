@@ -669,6 +669,10 @@ pub enum Target {
 
 /// What the footer hints depend on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "four independent facts about the screen; the footer's own props replace this type in #413"
+)]
 pub struct HintContext {
     pub focus: Focus,
     pub target: Target,
@@ -766,6 +770,10 @@ pub enum Live {
     Offline(Offline),
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "every piece of TUI state lives in one struct; split into state slices in #414"
+)]
 pub struct App {
     pub start: Start,
     /// Since when something is on its way to the server.
@@ -2436,6 +2444,10 @@ impl App {
         command
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one body for every click, drag and wheel on every panel; per-panel update handlers in #415"
+    )]
     fn dispatch_mouse(&mut self, event: MouseEvent, now: Instant) -> Option<Command> {
         let at = Position::new(event.column, event.row);
         let hits = self.hits.borrow().clone();
@@ -3085,6 +3097,10 @@ impl App {
         }
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one match over every list key; per-focus update handlers in #415"
+    )]
     fn list_key(
         &mut self,
         action: Action,

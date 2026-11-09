@@ -173,6 +173,10 @@ pub(crate) enum ConfigAction {
 
 #[derive(Args, Default)]
 #[command(group(ArgGroup::new("due_filter").args(["today", "overdue", "upcoming", "no_date"])))]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "each bool is a clap command-line flag"
+)]
 pub(crate) struct LsArgs {
     /// Every project, not just the current one.
     #[arg(short, long)]

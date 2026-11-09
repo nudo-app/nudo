@@ -76,6 +76,10 @@ struct Flight {
     skipped: Vec<Uuid>,
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the request flags are states of one machine; WorkerState enum in #419"
+)]
 pub struct Worker {
     requests: Sender<Request>,
     responses: Receiver<Response>,

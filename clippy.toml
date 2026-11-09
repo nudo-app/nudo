@@ -1,0 +1,14 @@
+# Thresholds for the lints enabled in [workspace.lints.clippy] (Cargo.toml).
+# Each value is clippy's own default, written out so that it is visible and
+# only changes on purpose.
+
+# Clippy's cognitive complexity of a function (not SonarQube's S3776).
+cognitive-complexity-threshold = 25
+# Lines of a function, not counting blank lines and comments.
+too-many-lines-threshold = 100
+# `bool` fields of a struct; more usually hide a state machine (an enum).
+max-struct-bools = 3
+# `bool` parameters of a function.
+max-fn-params-bools = 3
+# Parameters of a function (`clippy::too_many_arguments`, on by default).
+too-many-arguments-threshold = 7

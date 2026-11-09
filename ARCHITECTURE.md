@@ -243,7 +243,7 @@ The milestone issues that move the code there:
 - **Tests** drive logic through a `Fixture` and views through snapshots, never through private fields.
 - **Every rule that can be mechanised becomes a lint or a test.**
 
-The budgets apply to new code. Existing offenders are ratcheted down by #397 (workspace lints and clippy thresholds) and by `crates/nudo-cli/tests/architecture/`, which caps the code lines of `tui/app.rs` and `tui/ui.rs` and keeps the TUI state modules from importing `ui`. Until the target TUI exists, the first rules describe where changes should head, not what `app.rs` and `ui.rs` do today.
+The budgets apply to new code. Existing offenders are ratcheted down by the clippy lints in the root `Cargo.toml` (thresholds in `clippy.toml`), which fail CI on a function over 100 lines, a struct with more than 3 `bool`s or more than 3 `bool` parameters, and clippy's own cognitive complexity over 25 (not the measure of the budget of 15, which SonarQube and `rust-code-analysis` report). Each item that already crosses a limit carries an `#[expect(clippy::…, reason)]` naming the issue that fixes it, and that fix deletes it. They are also ratcheted down by `crates/nudo-cli/tests/architecture/`, which caps the code lines of `tui/app.rs` and `tui/ui.rs` and keeps the TUI state modules from importing `ui`. Until the target TUI exists, the first rules describe where changes should head, not what `app.rs` and `ui.rs` do today.
 
 ## Glossary
 

@@ -303,6 +303,10 @@ impl Job {
     }
 
     /// Calls the server.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one match arm per job kind, each building its outcome inline; Command and Job become one Effect in #420"
+    )]
     pub fn run(self, client: &Client) -> Result<Outcome> {
         let message = |text| Outcome {
             message: text,

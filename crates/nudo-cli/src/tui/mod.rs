@@ -222,6 +222,14 @@ impl Drop for MouseCapture {
     }
 }
 
+#[expect(
+    clippy::cognitive_complexity,
+    reason = "every timer, wake-up and event source is decided inline in the loop; pure decision functions in #405"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "polls input, live events and the worker in one body; input goes through Msg and update handlers in #415"
+)]
 fn event_loop(
     terminal: &mut DefaultTerminal,
     app: &mut App,

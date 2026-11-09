@@ -22,3 +22,17 @@ serde_json = "1.0.154"
 tempfile = "3.27.0"
 tokio = { version = "1.53.3", features = ["rt-multi-thread", "net"] }
 uuid = { version = "1.28.0", features = ["serde"] }
+
+# Size and complexity limits that new code must not cross. The thresholds live
+# in clippy.toml; the lints warn here and CI fails on any warning
+# (`cargo clippy ... -- -D warnings`). Every item that already crosses one
+# carries `#[expect(clippy::<lint>, reason = "...")]` whose reason names the
+# issue that fixes it, and that fix deletes the marker: a stale `expect` is an
+# error too. The toolchain is floating `stable`, so a clippy release that
+# counts differently can flag an item or fulfil an `expect` with no code
+# change; the fix is one attribute. The pedantic group comes in #425.
+[workspace.lints.clippy]
+cognitive_complexity = "warn"
+too_many_lines = "warn"
+struct_excessive_bools = "warn"
+fn_params_excessive_bools = "warn"

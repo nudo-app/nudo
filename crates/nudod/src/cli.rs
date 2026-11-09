@@ -141,6 +141,10 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
         .block_on(serve(args))
 }
 
+#[allow(
+    clippy::cognitive_complexity,
+    reason = "false positive: clippy counts the desugaring of ? and .await in this async fn; SonarQube and rust-code-analysis rate it under 15"
+)]
 async fn serve(args: Args) -> Result<(), Box<dyn std::error::Error>> {
     let file = config::load()?;
 
