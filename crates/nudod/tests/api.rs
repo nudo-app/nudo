@@ -117,6 +117,33 @@ async fn token_is_required_on_events() {
 }
 
 #[tokio::test]
+async fn wrong_tokens_are_rejected_even_with_the_right_length() {
+    let app = app(Some("secret"));
+    let req = |token: &str| {
+        Request::get("/projects")
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .body(Body::empty())
+            .unwrap()
+    };
+    // The first four have the length of "secret", so they reach the byte comparison:
+    // every byte differs, only the last one does, only the first one does, and two
+    // bytes differ by the same bit, which an XOR of the differences would cancel out.
+    // The last three differ in length but share a prefix with "secret", which a
+    // comparison that stopped at the shorter slice would accept.
+    for token in [
+        "public", "secreT", "Secret", "SEcret", "secre", "secrets", "",
+    ] {
+        let res = app.clone().oneshot(req(token)).await.unwrap();
+        assert_eq!(res.status(), StatusCode::UNAUTHORIZED, "{token:?}");
+        let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        let err: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(err["code"], "unauthorized", "{token:?}");
+    }
+    let right = app.clone().oneshot(req("secret")).await.unwrap();
+    assert_eq!(right.status(), StatusCode::OK);
+}
+
+#[tokio::test]
 async fn resolve_is_stable_and_projects_are_listed() {
     let app = app(None);
     let first = project(&app).await;
