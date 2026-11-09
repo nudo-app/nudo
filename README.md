@@ -45,9 +45,10 @@ CI (`.forgejo/workflows/ci.yml`) runs these checks on every pull request and on 
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo llvm-cov --workspace --all-features --fail-under-lines 90   # the tests, with at least 90 % line coverage
+cargo deny --locked check advisories licenses bans sources        # dependencies, against deny.toml
 ```
 
-The last one needs `cargo install cargo-llvm-cov` and `rustup component add llvm-tools-preview` once; `cargo test` runs the same tests without measuring coverage.
+`cargo llvm-cov` needs `cargo install cargo-llvm-cov` and `rustup component add llvm-tools-preview` once; `cargo test` runs the same tests without measuring coverage. `cargo deny` needs `cargo install --locked cargo-deny` once.
 
 The installed `nudo` in `~/.cargo/bin` is a fixed copy: it does not pick up changes in the repo until you run `cargo install --path crates/nudo-cli` again. A TUI that is already open keeps running the old code; quit and reopen it. Changes to `nudod` only take effect where the server runs: reinstall it for local mode, or redeploy it (e.g. rebuild the Docker image) when `nudo` talks to a remote server.
 

@@ -14,7 +14,7 @@ i18n-embed = { version = "0.16.0", features = ["fluent-system"] }
 i18n-embed-fl = "0.10.1"
 nudo-core.workspace = true
 percent-encoding = "2.3.2"
-pulldown-cmark = { version = "0.13.4", default-features = false }
+pulldown-cmark = { version = "0.13.6", default-features = false }
 ratatui = { version = "0.30.2", features = ["unstable-rendered-line-info"] }
 rust-embed = "8.13.0"
 serde.workspace = true

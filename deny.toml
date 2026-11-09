@@ -1,0 +1,40 @@
+# Supply-chain checks for the workspace (cargo-deny). Run locally with:
+#   cargo deny --locked check advisories licenses bans sources
+# CI runs the same command (job `deny` in .forgejo/workflows/ci.yml).
+
+[graph]
+# Same feature set as clippy and the tests in CI (`--all-features`).
+all-features = true
+
+[advisories]
+# Vulnerabilities and unmaintained crates fail the check; anything ignored
+# here needs a date and a reason.
+ignore = [
+    # 2026-11-09: unmaintained, comes in through i18n-embed and has no
+    # maintained replacement there. Revisit when i18n-embed drops it.
+    { id = "RUSTSEC-2026-0374", reason = "basic-toml is unmaintained; transitive via i18n-embed, no alternative yet" },
+]
+
+[licenses]
+# Permissive licences only: exactly what the dependency tree uses today. A
+# licence that no crate uses would raise a `license-not-encountered` warning.
+allow = [
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "CDLA-Permissive-2.0",
+    "ISC",
+    "MIT",
+    "Unicode-3.0",
+    "Zlib",
+]
+
+[bans]
+# Two versions of one crate are reported but do not fail the check.
+multiple-versions = "warn"
+
+[sources]
+# crates.io only: no other registry, no git dependencies.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []
