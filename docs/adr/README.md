@@ -64,7 +64,8 @@ What follows, good and bad, including what is not built yet.
 | [0019](0019-manual-order-with-server-computed-positions.md) | Manual order with positions computed by the server | 2026-11-01 | Accepted |
 | [0020](0020-flutter-for-desktop-and-mobile.md) | Flutter for desktop and mobile | 2026-11-02 | Accepted (not implemented) |
 | [0021](0021-languages-fluent-slang-none-in-nudod.md) | Languages: Fluent in the terminal, slang in Flutter, none in nudod | 2026-11-02 | Accepted |
-| [0022](0022-tui-worker-thread-without-optimistic-updates.md) | The TUI does not block on the server: one worker thread, no optimistic updates | 2026-11-02 | Accepted |
+| [0022](0022-tui-worker-thread-without-optimistic-updates.md) | The TUI does not block on the server: one worker thread, no optimistic updates | 2026-11-02 | Accepted, amended by 0026 |
 | [0023](0023-identify-a-repo-by-all-its-remotes.md) | Identify a repo by all its remotes | 2026-11-02 | Accepted; amends 0010 |
 | [0024](0024-projects-ordered-most-used-first.md) | Projects ordered most used first | 2026-11-03 | Accepted |
 | [0025](0025-purge-soft-deleted-tasks-after-90-days.md) | nudod purges soft-deleted tasks after 90 days | 2026-11-08 | Accepted |
+| [0026](0026-full-reloads-with-sse-notices.md) | Full reloads, with SSE events as notices and own writes known by a session id | 2026-11-09 | Accepted (pending #418); amends 0022 |

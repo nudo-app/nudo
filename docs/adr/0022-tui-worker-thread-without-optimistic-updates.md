@@ -1,6 +1,6 @@
 # 0022. The TUI does not block on the server: one worker thread, no optimistic updates
 
-- Status: Accepted
+- Status: Accepted, amended by [0026](0026-full-reloads-with-sse-notices.md)
 - Date: 2026-11-02
 
 ## Context

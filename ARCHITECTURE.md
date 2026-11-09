@@ -140,7 +140,13 @@ From the migrations in `crates/nudo-core/migrations/`:
 - Every change is an HTTP request to `nudod`. The handler writes through the `Store`, then broadcasts an `Event` (`TaskCreated`, `TaskUpdated`, `TaskDeleted`, `ProjectUpdated`, `ProjectDeleted`) to every `/events` subscriber; a subscriber that fell behind gets `Resync`. The purge sends nothing, because deleted tasks are already hidden. The CLI does not follow events.
 - The TUI follows `/events` in `tui/live.rs`. An event marks the data as stale, and the event loop asks the worker for a full reload, at most one every 300 ms (`RELOAD_DEBOUNCE` in `tui/mod.rs`). Reloads coalesce: at most one is on its way and one more is wanted. There is no client cache patched by events: a reload replaces the data.
 - The TUI's writes go through `tui/worker.rs`, one thread, in order. Keys that may write wait in `Turns` for the write before them and its reload; moving around and typing go ahead. The first live event of a write made in this session does not reload again while a reload that began after the write is on its way (`Worker::covers`). Updates are not optimistic, except `J`/`K`, which move the task on screen at once and put it back if the write fails ([0019](docs/adr/0019-manual-order-with-server-computed-positions.md)).
-- Decision: [0022](docs/adr/0022-tui-worker-thread-without-optimistic-updates.md). T14 (#416) records here the decision to keep full reloads and drop the TUI's anti-duplicate bookkeeping, as ADR 0026.
+- Decisions: [0022](docs/adr/0022-tui-worker-thread-without-optimistic-updates.md) and [0026](docs/adr/0026-full-reloads-with-sse-notices.md).
+- **Where it is heading** ([0026](docs/adr/0026-full-reloads-with-sse-notices.md), implemented by #418): the full reload stays, and the bookkeeping around it goes.
+  - Every event is a notice. Bursts are debounced into one reload: 300 ms of quiet, and at most 1 s after the first notice.
+  - Every reload and every write takes a generation number, and a reload answer that is no longer the latest is dropped.
+  - `nudo` sends a per-process `Nudo-Session-Id` header, which nudod echoes as `session_id` in the event. The TUI ignores its own events and highlights only other clients' changes. An event without `session_id`, from an older server, counts as foreign.
+  - `J`/`K` stay optimistic.
+  - Until #418 lands, the code works as described above.
 
 ## Invariants
 
@@ -159,16 +165,16 @@ From the migrations in `crates/nudo-core/migrations/`:
 
 - **An async client or `tokio` in `nudo`.** One worker thread with blocking `ureq` ([0022](docs/adr/0022-tui-worker-thread-without-optimistic-updates.md)).
 - **A `nudo-client` crate.** `Client` stays a module of `nudo-cli` until a second Rust consumer appears ([0018](docs/adr/0018-shared-api-types-no-client-crate.md)).
-- **Optimistic updates** in the TUI, apart from the `J`/`K` reorder ([0022](docs/adr/0022-tui-worker-thread-without-optimistic-updates.md), [0019](docs/adr/0019-manual-order-with-server-computed-positions.md)).
+- **Optimistic updates** in the TUI, apart from the `J`/`K` reorder ([0022](docs/adr/0022-tui-worker-thread-without-optimistic-updates.md), [0019](docs/adr/0019-manual-order-with-server-computed-positions.md), [0026](docs/adr/0026-full-reloads-with-sse-notices.md)).
 - **CLI writes to SQLite**, even in local mode ([0009](docs/adr/0009-local-mode-autostarts-nudod.md)).
 - **A CLI command that deletes a project**, so that an agent cannot delete one ([0016](docs/adr/0016-project-delete-is-permanent-and-tui-only.md)).
 - **A `.nudo` marker file** in projects ([0014](docs/adr/0014-moved-projects-repaired-with-nudo-link.md)).
 - **A project hierarchy.** Nested directory projects are independent; the nearest wins ([0017](docs/adr/0017-nested-directory-projects.md)).
 - **Merging projects** that share a key ([0023](docs/adr/0023-identify-a-repo-by-all-its-remotes.md)).
 - **Languages in `nudod`** ([0021](docs/adr/0021-languages-fluent-slang-none-in-nudod.md)).
-- **A normalised client cache** patched by events: the TUI reloads ([0022](docs/adr/0022-tui-worker-thread-without-optimistic-updates.md); T14, #416, records the decision to keep it that way).
+- **A normalized client cache** patched by responses or events: the TUI reloads in full ([0026](docs/adr/0026-full-reloads-with-sse-notices.md)).
 
-Decided but not built yet: the offline outbox ([0001](docs/adr/0001-central-server-with-offline-outbox.md)), multi-user ([0012](docs/adr/0012-multi-user-within-an-instance.md)), push notifications ([0013](docs/adr/0013-push-notifications-through-own-gateway.md)) and the Flutter apps ([0020](docs/adr/0020-flutter-for-desktop-and-mobile.md)).
+Decided but not built yet: the offline outbox ([0001](docs/adr/0001-central-server-with-offline-outbox.md)), multi-user ([0012](docs/adr/0012-multi-user-within-an-instance.md)), push notifications ([0013](docs/adr/0013-push-notifications-through-own-gateway.md)), the Flutter apps ([0020](docs/adr/0020-flutter-for-desktop-and-mobile.md)) and the sync protocol without anti-duplicate bookkeeping ([0026](docs/adr/0026-full-reloads-with-sse-notices.md), #418).
 
 ## TUI: today and target
 
@@ -223,7 +229,7 @@ The milestone issues that move the code there:
 | #413 (T11) | `ui.rs` into `view/`, one widget per panel. |
 | #414 (T12) | `App` into `state/` slices. |
 | #415 (T13) | Input through `Msg` and the `update/` handlers. |
-| #416 (T14), #418 (T16) | The sync decision and its implementation: events as reload notices, stale reloads discarded by generation, own writes recognised by `request_id`. |
+| #416 (T14), #418 (T16) | The sync decision ([0026](docs/adr/0026-full-reloads-with-sse-notices.md)) and its implementation: events as reload notices, stale reloads discarded by generation, own writes recognised by a session id. |
 | #419 (T17) | The worker's flags into a `WorkerState` enum. |
 | #420 (T18) | `Command` and `Job` merged into one `Effect`. |
 
