@@ -96,6 +96,7 @@ fn task(n: u128, title: &str) -> Task {
         created_at: at("2026-11-08T10:00:00Z"),
         updated_at: at("2026-11-08T10:00:00.123456Z"),
         deleted_at: None,
+        labels: Vec::new(),
     }
 }
 
@@ -447,7 +448,8 @@ fn outputs_match_their_goldens() {
   "position": 1.5,
   "created_at": "2026-11-08T10:00:00Z",
   "updated_at": "2026-11-08T10:00:00.123456Z",
-  "deleted_at": null
+  "deleted_at": null,
+  "labels": []
 }"#;
     assert_eq!(render_json(&task), pretty);
     // Sorted, the task inside too.
@@ -459,6 +461,7 @@ fn outputs_match_their_goldens() {
       "deleted_at": null,
       "due_date": "2026-11-09",
       "id": "01910000-0000-7000-8000-000000000001",
+      "labels": [],
       "notes_md": "",
       "parent_id": null,
       "position": 1.5,

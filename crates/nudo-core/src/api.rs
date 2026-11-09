@@ -136,6 +136,12 @@ pub struct ProjectPathsQuery {
     pub machine: String,
 }
 
+/// Query of `GET /labels`: the project whose labels to list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LabelsQuery {
+    pub project: ProjectId,
+}
+
 /// Query of `GET /search`, next to a [`TaskFilter`](crate::model::TaskFilter).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SearchQuery {
@@ -227,6 +233,7 @@ mod tests {
             created_at: Utc::now(),
             updated_at: Utc::now(),
             deleted_at: None,
+            labels: Vec::new(),
         }
     }
 

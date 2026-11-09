@@ -249,6 +249,7 @@ impl Effect {
                     title,
                     notes_md: String::new(),
                     due_date: due,
+                    labels: Vec::new(),
                 })?;
                 EffectResult {
                     select: Some(Select::Added(task.id)),

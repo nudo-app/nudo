@@ -1,11 +1,12 @@
 //! Tasks: adding, finding, listing, changing, completing, reordering, deleting and
-//! restoring them.
+//! restoring them. Their labels are read and written through `labels`.
 
 use std::borrow::Cow;
 
 use chrono::{DateTime, TimeDelta, Utc};
 use rusqlite::{Connection, OptionalExtension, params};
 
+use super::labels::{attach_labels, carry_labels, clean_label_names, label_ids, set_task_labels};
 use super::{
     SqlArgs, Store, TASK_COLS, check_text, is_id_fragment, task_conditions, task_from_row,
 };
@@ -29,6 +30,7 @@ impl Store {
     pub fn add_task(&mut self, new: &NewTask) -> Result<Task> {
         let title = clean_title(&new.title)?;
         let notes = clean_notes(&new.notes_md)?;
+        let labels = clean_label_names(&new.labels)?;
         self.project(new.project_id)?;
         if let Some(parent) = new.parent_id {
             self.check_parent(new.project_id, parent)?;
@@ -53,20 +55,25 @@ impl Store {
                 now
             ],
         )?;
+        let labels = label_ids(&tx, new.project_id, &labels, true, now)?;
+        set_task_labels(&tx, id, &labels, &[])?;
         tx.commit()?;
         self.task(id)
     }
 
     /// Task by ID (deleted ones included; see [`Self::live_task`] to exclude them).
     pub fn task(&self, id: TaskId) -> Result<Task> {
-        self.conn
+        let mut task = self
+            .conn
             .query_row(
                 &format!("SELECT {TASK_COLS} FROM tasks t WHERE t.id = ?1"),
                 params![id],
                 task_from_row,
             )
             .optional()?
-            .ok_or_else(|| Error::NotFound(format!("task {id}")))
+            .ok_or_else(|| Error::NotFound(format!("task {id}")))?;
+        attach_labels(&self.conn, std::slice::from_mut(&mut task))?;
+        Ok(task)
     }
 
     /// Task by ID, `NotFound` if it was deleted.
@@ -95,7 +102,10 @@ impl Store {
             .collect::<rusqlite::Result<Vec<_>>>()?;
         match found.len() {
             0 => Err(Error::NotFound(format!("task {fragment}"))),
-            1 => Ok(found.remove(0)),
+            1 => {
+                attach_labels(&self.conn, &mut found)?;
+                Ok(found.remove(0))
+            }
             _ => Err(Error::Ambiguous(fragment)),
         }
     }
@@ -118,7 +128,9 @@ impl Store {
 
         let mut stmt = self.conn.prepare(&sql)?;
         let rows = stmt.query_map(rusqlite::params_from_iter(args.iter()), task_from_row)?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        let mut tasks = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+        attach_labels(&self.conn, &mut tasks)?;
+        Ok(tasks)
     }
 
     /// Tasks matching a filter (its `limit` aside), per project.
@@ -181,7 +193,9 @@ impl Store {
     /// Changes the fields the patch carries (see [`TaskPatch`]). A new project moves the
     /// task, with its subtasks, to the end of that project; a new parent moves it to the
     /// end of that parent's subtasks, or of the top level. The project and the parent are
-    /// changed by separate patches. The id and `created_at` never change.
+    /// changed by separate patches. A task that moves keeps its labels by name, and so do
+    /// its subtasks; the labels the patch adds or removes are those of its new project.
+    /// The id and `created_at` never change.
     pub fn update_task(&mut self, id: TaskId, patch: TaskPatch) -> Result<Task> {
         let mut task = self.live_task(id)?;
         // A title or notes may predate a rule (the title's length, control characters), so
@@ -195,6 +209,8 @@ impl Store {
         if let Some(due) = patch.due_date {
             task.due_date = due;
         }
+        let add_labels = clean_label_names(&patch.add_labels)?;
+        let remove_labels = clean_label_names(&patch.remove_labels)?;
         let target = patch.project_id.filter(|p| *p != task.project_id);
         if let Some(project) = target {
             self.project(project)?;
@@ -227,12 +243,19 @@ impl Store {
                 "UPDATE tasks SET project_id = ?2, position = ?3 WHERE id = ?1",
                 params![id, project, next_position(&tx, project, None)?],
             )?;
+            carry_labels(&tx, id, project, now)?;
         }
         if let Some(parent) = new_parent {
             tx.execute(
                 "UPDATE tasks SET parent_id = ?2, position = ?3 WHERE id = ?1",
                 params![id, parent, next_position(&tx, task.project_id, parent)?],
             )?;
+        }
+        if !(add_labels.is_empty() && remove_labels.is_empty()) {
+            let project = target.unwrap_or(task.project_id);
+            let add = label_ids(&tx, project, &add_labels, true, now)?;
+            let remove = label_ids(&tx, project, &remove_labels, false, now)?;
+            set_task_labels(&tx, id, &add, &remove)?;
         }
         tx.execute(
             "UPDATE tasks SET title = ?2, notes_md = ?3, due_date = ?4, updated_at = ?5 WHERE id = ?1",

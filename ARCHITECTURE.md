@@ -72,23 +72,25 @@ Each line comes from the module's own `//!` comment where it has one.
 ### `crates/nudo-core`
 
 - `lib.rs`: the crate root, the build `VERSION` and `machine_name()`.
-- `model.rs`: projects, tasks, their ids (`TaskId`, `ProjectId`) and their filters, patches, counts and search hits.
+- `model.rs`: projects, tasks, labels, their ids (`TaskId`, `ProjectId`, `LabelId`), colors (`Rgb`) and their filters, patches, counts and search hits.
+- `color.rs`: label colors: the palette new labels take their color from, and the black or white text that reads on any color by WCAG contrast ([0029](docs/adr/0029-per-project-labels-with-rgb-colors.md)).
 - `api.rs`: types that exist only because of the HTTP API: requests, queries, `Event`, `ErrorBody`, `Health`.
 - `project.rs`: project identity, which project a directory belongs to. It runs on the client, the side that sees the file system.
 - `due.rs`: hand-written dates (`today`, `mañana`, `viernes`, `+3d`, `2026-10-20`…) and completion times, in eight languages at all times.
 - `config.rs`: the config file shared by `nudo` and `nudod`, the standard locations and the `KEYS` table that `nudo config` derives from.
 - `backup.rs`: snapshot types. `backup/snapshots.rs` (store feature) takes, verifies, lists and prunes them.
-- `store/` (store feature): database access for projects and tasks, used only by `nudod`. `Store` has one `impl` block per file:
+- `store/` (store feature): database access for projects, tasks and labels, used only by `nudod`. `Store` has one `impl` block per file:
   - `mod.rs`: opening the database and applying the migrations, and what the other files share (`TASK_COLS`, `task_from_row`, `task_conditions`, `check_text`).
   - `resolve.rs`: project identity on the server side: which project a resolved directory belongs to, and the paths and keys that lead to each project.
   - `projects.rs`: projects: the inbox, listing, renaming and deleting them.
   - `tasks.rs`: tasks: adding, finding, listing, changing, completing, reordering, deleting and restoring them.
+  - `labels.rs`: labels: listing them, creating them on first use, giving them to tasks, reading them with the tasks (one query per listing) and carrying them over by name when a task moves.
   - `search.rs`: full-text search over task titles and notes, and search by task ID.
   - `purge.rs`: removing soft-deleted tasks for good, and giving the space back.
-  - `ids.rs`: task and project ids as SQLite text, the hyphenated UUID.
+  - `ids.rs`: task, project and label ids as SQLite text, the hyphenated UUID, and colors as an integer.
 - `text.rs`: control characters in user text, which ones the store refuses and how clients escape the ones stored before that rule ([0028](docs/adr/0028-control-characters-refused-in-text-and-escaped-on-output.md)).
 - `error.rs`: the crate's `Error` and `Result`.
-- `migrations/`: `V1__init.sql`, `V2__project_keys.sql`, embedded with `refinery` and applied by `Store::open`.
+- `migrations/`: `V1__init.sql`, `V2__project_keys.sql`, `V3__labels.sql`, embedded with `refinery` and applied by `Store::open`.
 - `build.rs`: the version string with the commit hash.
 
 ### `crates/nudod`
@@ -97,7 +99,7 @@ Each line comes from the module's own `//!` comment where it has one.
 - `cli.rs`: the command line (database, listen address, token, backups, purge), in the library so tests can run it from their own binary.
 - `lib.rs`: `AppState`, `router()` with every route in one table and the status-code rules for new routes.
 - `writes.rs`: `Writer`, the extractor every write route writes through. Its helpers (`write_task`, `create_task`, `delete_task`, `write_project`, `delete_project`) lock the store, run the route's store call and then send the event that fits; `Writer::emit` is where every event leaves the server.
-- `routes/`: the handlers, one module per area: `projects.rs`, `tasks.rs`, `events.rs` (the `/events` stream, which ends on shutdown) and `server.rs` (health, shutdown and backups).
+- `routes/`: the handlers, one module per area: `projects.rs`, `tasks.rs`, `labels.rs`, `events.rs` (the `/events` stream, which ends on shutdown) and `server.rs` (health, shutdown and backups).
 - `error.rs`: `ApiError`, every failure as a status and a JSON `{"error", "code"}` body with a stable code, including the 404/405 fallbacks.
 - `extract.rs`: extractors for JSON bodies, queries and paths that reject with an `ApiError` instead of axum's `text/plain`.
 - `auth.rs`: the middleware in front of the API routes: the bearer token when one is configured, the checks of `cross_site.rs` when not.
@@ -179,8 +181,10 @@ From the migrations in `crates/nudo-core/migrations/`:
   - `position` (`REAL`): manual order among siblings, computed by the server ([0019](docs/adr/0019-manual-order-with-server-computed-positions.md)).
   - `deleted_at`: soft delete. Deleted tasks are hidden from every client and purged after 90 days ([0025](docs/adr/0025-purge-soft-deleted-tasks-after-90-days.md)). Deleting a project is permanent ([0016](docs/adr/0016-project-delete-is-permanent-and-tui-only.md)).
   - `due_date` is a date without a time.
+- `labels(id, project_id, name, color, description, created_at, updated_at)`, unique by `(project_id, name COLLATE NOCASE)`: the labels of each project ([0029](docs/adr/0029-per-project-labels-with-rgb-colors.md)). `color` is `0xRRGGBB` as an `INTEGER`, sent as `"rrggbb"` on the wire. A label is created the first time a task of its project names it and stays when no task has it.
+- `task_labels(task_id, label_id)`, keyed by both: the labels of each task, always of the task's project. Rows go with their task or label (`ON DELETE CASCADE`).
 - `tasks_fts`: an FTS5 external-content table over `title` and `notes_md`, kept in sync by triggers, with `unicode61 remove_diacritics 2`.
-- IDs are UUIDv7 text and timestamps are UTC text ([0001](docs/adr/0001-central-server-with-offline-outbox.md)). In the code a task id is a `TaskId` and a project id a `ProjectId`, written the same way.
+- IDs are UUIDv7 text and timestamps are UTC text ([0001](docs/adr/0001-central-server-with-offline-outbox.md)). In the code a task id is a `TaskId`, a project id a `ProjectId` and a label id a `LabelId`, written the same way.
 
 ## Sync and refresh
 
@@ -319,6 +323,7 @@ The budgets apply to new code. Existing offenders are ratcheted down by the clip
 | Overdue | Open, with a due date before today. | |
 | Today | The client's local date, never the server's. | `Ctx::today`, `App::today` |
 | View | What the TUI list shows: Today (overdue and due today, every project), Upcoming (due after today, by date), All, Inbox, or one project. | `tui::app::View` |
+| Label | A name and a color that tasks of one project share, like a forge's labels. Unique per project, ignoring ASCII case; a moved task keeps its labels by name. | `model::Label`, `nudo_core::color` |
 | Position, anchor | Manual order among siblings, computed by the server from a neighbour (`after` or `before`). | `Task::position`, `api::Anchor` |
 | Task id, project id | A UUIDv7, the hyphenated text of the UUID on the wire, in `--json` and in SQLite. Two types, so that one can't be passed for the other. | `model::TaskId`, `model::ProjectId` |
 | Short id | The last 6 characters of a task id, shown by the CLI and accepted as a prefix. | `model::short_id` |

@@ -1,10 +1,11 @@
-//! Task and project ids in SQLite: TEXT, the hyphenated lowercase UUID, as they were
-//! written before they had types of their own. rusqlite's `uuid` feature would store
-//! BLOBs instead, and no lookup on an existing database would find anything.
+//! Task, project and label ids in SQLite: TEXT, the hyphenated lowercase UUID, as they
+//! were written before they had types of their own. rusqlite's `uuid` feature would store
+//! BLOBs instead, and no lookup on an existing database would find anything. Colors are an
+//! INTEGER, `0xRRGGBB`.
 
 use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ToSql, ToSqlOutput, ValueRef};
 
-use crate::model::{ProjectId, TaskId};
+use crate::model::{LabelId, ProjectId, Rgb, TaskId};
 
 impl ToSql for TaskId {
     fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
@@ -33,6 +34,37 @@ impl FromSql for ProjectId {
             .as_str()?
             .parse()
             .map_err(|e| FromSqlError::Other(Box::new(e)))
+    }
+}
+
+impl ToSql for LabelId {
+    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
+        Ok(ToSqlOutput::from(self.to_string()))
+    }
+}
+
+impl FromSql for LabelId {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        value
+            .as_str()?
+            .parse()
+            .map_err(|e| FromSqlError::Other(Box::new(e)))
+    }
+}
+
+impl ToSql for Rgb {
+    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
+        Ok(ToSqlOutput::from(i64::from(self.as_u32())))
+    }
+}
+
+impl FromSql for Rgb {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        let value = value.as_i64()?;
+        u32::try_from(value)
+            .ok()
+            .and_then(Self::from_u32)
+            .ok_or(FromSqlError::OutOfRange(value))
     }
 }
 

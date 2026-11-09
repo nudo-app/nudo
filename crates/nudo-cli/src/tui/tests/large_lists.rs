@@ -140,6 +140,7 @@ fn seeded_task(i: usize) -> Task {
         created_at: noon(day(MADE)),
         updated_at: noon(day(MADE)),
         deleted_at: None,
+        labels: Vec::new(),
     }
 }
 

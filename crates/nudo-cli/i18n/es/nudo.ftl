@@ -71,6 +71,7 @@ error-no-project = '{ $path }' no está dentro de un repositorio git ni de un pr
 error-control-character-title = el título de una tarea no puede contener caracteres de control (se encontró { $char })
 error-control-character-notes = las notas de una tarea no pueden contener caracteres de control, salvo saltos de línea y tabuladores (se encontró { $char })
 error-control-character-project-name = el nombre de un proyecto no puede contener caracteres de control (se encontró { $char })
+error-control-character-label = el nombre de una etiqueta no puede contener caracteres de control (se encontró { $char })
 
 cli-err-no-log-dir = no se encuentra un directorio para el registro de nudod; define HOME
 cli-err-create = no se puede crear { $path }: { $reason }

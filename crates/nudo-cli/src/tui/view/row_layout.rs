@@ -331,6 +331,7 @@ pub(super) mod testing {
             created_at: made,
             updated_at: made,
             deleted_at: None,
+            labels: Vec::new(),
         }
     }
 }

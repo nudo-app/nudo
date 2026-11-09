@@ -8,14 +8,14 @@ use std::time::Duration;
 
 use chrono::NaiveDate;
 use nudo_core::api::{
-    CLIENT_HEADER, ErrorBody, Health, LinkPathRequest, MoveProjectRequest, ProjectPathsQuery,
-    ProjectsQuery, RenameProjectRequest, ReorderRequest, ResolveRequest, SESSION_HEADER,
-    SearchQuery,
+    CLIENT_HEADER, ErrorBody, Health, LabelsQuery, LinkPathRequest, MoveProjectRequest,
+    ProjectPathsQuery, ProjectsQuery, RenameProjectRequest, ReorderRequest, ResolveRequest,
+    SESSION_HEADER, SearchQuery,
 };
 use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::model::{
-    Completion, InitOutcome, NewTask, Project, ProjectId, ProjectPath, ProjectSummary, SearchHit,
-    Task, TaskCount, TaskFilter, TaskId, TaskPatch,
+    Completion, InitOutcome, LabelSummary, NewTask, Project, ProjectId, ProjectPath,
+    ProjectSummary, SearchHit, Task, TaskCount, TaskFilter, TaskId, TaskPatch,
 };
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::Serialize;
@@ -206,6 +206,16 @@ impl Client {
     /// Brings back a deleted task and the subtasks deleted with it.
     pub fn restore_task(&self, id: TaskId) -> Result<Task> {
         self.post_empty(&format!("/tasks/{id}/restore"))
+    }
+
+    /// The labels of a project, by name, with their open tasks.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "`nudo labels` calls it, in the next part of #349")
+    )]
+    pub fn labels(&self, project: ProjectId) -> Result<Vec<LabelSummary>> {
+        let query = query_string(&LabelsQuery { project });
+        self.get(&format!("/labels?{query}"))
     }
 
     /// Two query strings joined: nudod reads them as two extractors too.
@@ -791,6 +801,45 @@ pub(crate) mod tests {
                 .iter()
                 .all(|p| p.project.id != project.id)
         );
+    }
+
+    #[test]
+    fn labels_go_through_tasks_and_come_back_listed() {
+        let client = nudod();
+        let project = client
+            .init(&resolve_request("/tmp/labels"))
+            .unwrap()
+            .project;
+        assert_eq!(client.labels(project.id).unwrap(), []);
+        let new = NewTask {
+            project_id: project.id,
+            title: "labelled".into(),
+            labels: vec!["type/bug".into(), "ui".into()],
+            ..Default::default()
+        };
+        let task = client.add_task(&new).unwrap();
+        let names = |task: &nudo_core::model::Task| -> Vec<String> {
+            task.labels.iter().map(|l| l.name.clone()).collect()
+        };
+        assert_eq!(names(&task), ["type/bug", "ui"]);
+        let patch = TaskPatch {
+            add_labels: vec!["later".into()],
+            remove_labels: vec!["UI".into()],
+            ..Default::default()
+        };
+        let task = client.edit_task(&task.short_id(), &patch).unwrap();
+        assert_eq!(names(&task), ["later", "type/bug"]);
+
+        let labels = client.labels(project.id).unwrap();
+        let listed: Vec<(&str, u64)> = labels
+            .iter()
+            .map(|l| (l.label.name.as_str(), l.open_tasks))
+            .collect();
+        assert_eq!(listed, [("later", 1), ("type/bug", 1), ("ui", 0)]);
+        assert_eq!(labels[0].label.project_id, project.id);
+
+        let missing = client.labels(nudo_core::model::ProjectId::now_v7());
+        assert_eq!(missing.unwrap_err().code(), "not_found");
     }
 
     #[test]

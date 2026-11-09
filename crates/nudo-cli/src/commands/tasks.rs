@@ -63,6 +63,7 @@ impl Ctx<'_> {
             title: args.title.join(" "),
             notes_md: args.notes.clone().unwrap_or_default(),
             due_date,
+            labels: Vec::new(),
         })?;
         self.emit(&task, || {
             output::task_line(&task, self.today, 0, &self.style)
@@ -328,6 +329,7 @@ mod tests {
             created_at: Utc::now(),
             updated_at: Utc::now(),
             deleted_at: None,
+            labels: Vec::new(),
         }
     }
 

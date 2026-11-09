@@ -136,6 +136,7 @@ mod tests {
             created_at: created,
             updated_at: created,
             deleted_at: None,
+            labels: Vec::new(),
         }
     }
 

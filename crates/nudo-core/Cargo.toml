@@ -27,11 +27,17 @@ tracing = { version = "0.1.44", optional = true }
 uuid = { workspace = true, features = ["v7"] }
 
 [dev-dependencies]
+# `trace` counts the statements a store call runs, in its tests.
+rusqlite = { workspace = true, features = ["trace"] }
 serde_json.workspace = true
 tempfile.workspace = true
 
 [[test]]
 name = "store"
+required-features = ["store"]
+
+[[test]]
+name = "labels"
 required-features = ["store"]
 
 [[test]]

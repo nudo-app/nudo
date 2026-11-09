@@ -514,6 +514,7 @@ fn a_real_worker_loads_and_reads_the_version() {
             title: "from the worker".into(),
             notes_md: String::new(),
             due_date: None,
+            labels: Vec::new(),
         })
         .unwrap();
 
@@ -557,6 +558,7 @@ fn session(titles: &[&str]) -> Session {
                 title: (*title).into(),
                 notes_md: String::new(),
                 due_date: Some(day(TODAY)),
+                labels: Vec::new(),
             })
             .unwrap();
     }
@@ -644,6 +646,7 @@ fn other_project(s: &Session) -> ProjectId {
             title: "t".into(),
             notes_md: String::new(),
             due_date: None,
+            labels: Vec::new(),
         })
         .unwrap();
     project.id
@@ -2181,6 +2184,7 @@ fn with_subtasks() -> (Session, TaskId) {
                 title: title.into(),
                 notes_md: String::new(),
                 due_date: None,
+                labels: Vec::new(),
             })
             .unwrap();
         if title == "done one" {

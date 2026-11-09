@@ -83,7 +83,8 @@ impl Store {
         self.project(id)
     }
 
-    /// Removes a project, its paths and all its tasks, the soft-deleted ones included. Unlike
+    /// Removes a project, its paths, its labels and all its tasks, the soft-deleted ones
+    /// included. Unlike
     /// a deleted task this is for good: its key is free again, so a git repo gets a new,
     /// empty project the next time it is resolved. The inbox can't be deleted.
     pub fn delete_project(&mut self, id: ProjectId) -> Result<()> {
@@ -93,7 +94,9 @@ impl Store {
         }
         // A subtask is always in its parent's project, and foreign keys are checked at the
         // end of the statement, so parents and subtasks can go in the same one.
+        // Their labels go with them, through the `task_labels` cascade.
         tx.execute("DELETE FROM tasks WHERE project_id = ?1", params![id])?;
+        tx.execute("DELETE FROM labels WHERE project_id = ?1", params![id])?;
         tx.execute(
             "DELETE FROM project_paths WHERE project_id = ?1",
             params![id],

@@ -4,6 +4,7 @@
 
 pub mod api;
 pub mod backup;
+pub mod color;
 pub mod config;
 pub mod due;
 mod error;

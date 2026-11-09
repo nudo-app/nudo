@@ -1,9 +1,9 @@
-//! Database access: projects and tasks. Used by the server (`nudod`).
+//! Database access: projects, tasks and labels. Used by the server (`nudod`).
 //!
 //! [`Store`] is one type with one `impl` block per aggregate: project resolution and
-//! paths in `resolve`, projects in `projects`, tasks in `tasks`, search in `search` and
-//! the purge in `purge`. `ids` writes and reads task and project ids as SQLite text. This
-//! module opens the database and holds what they share.
+//! paths in `resolve`, projects in `projects`, tasks in `tasks`, labels in `labels`, search
+//! in `search` and the purge in `purge`. `ids` writes and reads ids and colors in SQLite.
+//! This module opens the database and holds what they share.
 
 use std::path::Path;
 
@@ -14,6 +14,7 @@ use crate::model::{DueFilter, MIN_ID_FRAGMENT_LEN, StatusFilter, Task, TaskFilte
 use crate::{Error, Result, TextField};
 
 mod ids;
+mod labels;
 mod projects;
 mod purge;
 mod resolve;
@@ -70,6 +71,7 @@ fn task_from_row(r: &Row) -> rusqlite::Result<Task> {
         created_at: r.get(8)?,
         updated_at: r.get(9)?,
         deleted_at: r.get(10)?,
+        labels: Vec::new(),
     })
 }
 

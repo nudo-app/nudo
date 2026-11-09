@@ -295,6 +295,7 @@ mod tests {
             created_at: now,
             updated_at: now,
             deleted_at: None,
+            labels: Vec::new(),
         }
     }
 

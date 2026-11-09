@@ -2332,3 +2332,104 @@ async fn resolve_and_inbox_announce_nothing() {
     let inbox = inbox["id"].as_str().unwrap();
     assert_eq!(events.until_sentinel(&app, inbox).await, []);
 }
+
+#[tokio::test]
+async fn labels_are_given_by_name_and_listed_per_project() {
+    let app = app(None);
+    let project_id = project(&app).await;
+
+    let body = json!({ "project_id": project_id, "title": "t", "labels": ["type/bug", "UI"] });
+    let (status, task) = call(&app, "POST", "/tasks", Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let labels = task["labels"].as_array().unwrap();
+    assert_eq!(labels.len(), 2);
+    assert_eq!(labels[0]["name"], "type/bug");
+    assert_eq!(labels[0]["project_id"], project_id);
+    assert_eq!(labels[0]["color"], "b60205");
+    assert_eq!(labels[0]["description"], "");
+    assert_eq!(labels[1]["name"], "UI");
+    assert_eq!(labels[1]["color"], "d93f0b");
+
+    // A task without labels still has the field.
+    let plain = add(&app, &project_id, "plain", None).await;
+    assert_eq!(plain["labels"], json!([]));
+
+    let uri = format!("/labels?project={project_id}");
+    let (status, listed) = call(&app, "GET", &uri, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let listed: Vec<(&str, u64)> = listed
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| {
+            (
+                l["name"].as_str().unwrap(),
+                l["open_tasks"].as_u64().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(listed, [("type/bug", 1), ("UI", 1)]);
+
+    let uri = format!("/labels?project={}", uuid::Uuid::now_v7());
+    let (status, err) = call(&app, "GET", &uri, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(err["code"], "not_found");
+    let (status, err) = call(&app, "GET", "/labels", None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(err["code"], "invalid");
+}
+
+#[tokio::test]
+async fn a_label_change_is_one_write_and_one_event() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    let task = add(&app, &project_id, "t", None).await;
+    let uri = format!("/tasks/{}", task["id"].as_str().unwrap());
+
+    let res = app
+        .clone()
+        .oneshot(Request::get("/events").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let mut body = res.into_body();
+
+    let patch = json!({ "add_labels": ["bug", "ui"], "remove_labels": [] });
+    let (status, changed) = call(&app, "PATCH", &uri, Some(patch)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(changed["labels"].as_array().unwrap().len(), 2);
+
+    let frame = tokio::time::timeout(Duration::from_secs(2), body.frame())
+        .await
+        .expect("an event within 2s")
+        .unwrap()
+        .unwrap();
+    let text = String::from_utf8(frame.into_data().unwrap().to_vec()).unwrap();
+    assert!(text.starts_with("event: task_updated\n"), "{text}");
+    assert_eq!(text.matches("event: ").count(), 1, "{text}");
+    assert!(text.contains(r#""name":"bug""#), "{text}");
+    let more = tokio::time::timeout(Duration::from_millis(200), body.frame()).await;
+    assert!(more.is_err(), "a second event: {more:?}");
+
+    let patch = json!({ "remove_labels": ["typo"] });
+    let (status, err) = call(&app, "PATCH", &uri, Some(patch)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(err["code"], "not_found");
+    assert!(err["error"].as_str().unwrap().contains("'typo'"), "{err}");
+    let patch = json!({ "add_labels": ["a\u{1b}b"] });
+    let (status, err) = call(&app, "PATCH", &uri, Some(patch)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(err["code"], "control_character");
+    assert_eq!(
+        err["error"],
+        "a label name can't contain control characters (found U+001B)"
+    );
+
+    let (_, task) = call(&app, "GET", &uri, None).await;
+    let names: Vec<&str> = task["labels"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["bug", "ui"]);
+}

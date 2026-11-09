@@ -801,6 +801,7 @@ mod tests {
             created_at: Utc::now(),
             updated_at: Utc::now(),
             deleted_at: None,
+            labels: Vec::new(),
         };
         let today = NaiveDate::from_ymd_opt(2026, 10, 1).unwrap();
         let detail = task_detail(&task, "foo", &[], today, &plain());
@@ -827,6 +828,7 @@ mod tests {
             created_at: Utc::now(),
             updated_at: Utc::now(),
             deleted_at: None,
+            labels: Vec::new(),
         }
     }
 

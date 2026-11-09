@@ -60,7 +60,7 @@ use nudo_core::Store;
 use tokio::sync::{broadcast, watch};
 use tower_http::compression::CompressionLayer;
 
-use crate::routes::{events, projects, server, tasks};
+use crate::routes::{events, labels, projects, server, tasks};
 
 #[derive(Clone)]
 pub struct AppState {
@@ -161,6 +161,7 @@ pub fn router(state: AppState) -> Router {
         .route("/tasks/{task}/uncomplete", post(tasks::uncomplete_task))
         .route("/tasks/{task}/reorder", post(tasks::reorder_task))
         .route("/tasks/{task}/restore", post(tasks::restore_task))
+        .route("/labels", get(labels::list_labels))
         .route("/search", get(tasks::search))
         .route("/events", get(events::events))
         .route("/shutdown", post(server::shutdown))

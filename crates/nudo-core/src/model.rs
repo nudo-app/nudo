@@ -117,6 +117,140 @@ impl FromStr for ProjectId {
     }
 }
 
+/// The id of a label: a `UUIDv7`, written like a [`TaskId`], and a type of its own.
+/// `Default` is the nil UUID, which names no label.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
+)]
+#[serde(transparent)]
+pub struct LabelId(Uuid);
+
+impl LabelId {
+    /// A new id, ordered after the ones made before it.
+    pub fn now_v7() -> Self {
+        Self(Uuid::now_v7())
+    }
+
+    /// The id that is this UUID. Nothing checks that a label has it.
+    pub const fn from_uuid(id: Uuid) -> Self {
+        Self(id)
+    }
+
+    pub const fn as_uuid(self) -> Uuid {
+        self.0
+    }
+}
+
+impl fmt::Display for LabelId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(&self.0, f)
+    }
+}
+
+/// Parses what [`Uuid::parse_str`] does: hyphenated or not, in either case.
+impl FromStr for LabelId {
+    type Err = uuid::Error;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        s.parse().map(LabelId)
+    }
+}
+
+/// A 24-bit color, `0xRRGGBB`. On the wire and in `--json` it is six lowercase hex digits
+/// such as `"d93f0b"`, the form Forgejo and GitHub use for label colors. Parsing also
+/// takes a leading `#` and uppercase digits. The palette and the text color that goes on
+/// it are in [`crate::color`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Rgb(u32);
+
+impl Rgb {
+    pub const BLACK: Self = Self(0x00_0000);
+    pub const WHITE: Self = Self(0xff_ffff);
+
+    pub const fn new(r: u8, g: u8, b: u8) -> Self {
+        Self((r as u32) << 16 | (g as u32) << 8 | b as u32)
+    }
+
+    /// The color `0xRRGGBB`, or `None` above `0xffffff`.
+    pub const fn from_u32(value: u32) -> Option<Self> {
+        if value <= 0xff_ffff {
+            Some(Self(value))
+        } else {
+            None
+        }
+    }
+
+    pub const fn as_u32(self) -> u32 {
+        self.0
+    }
+
+    /// Red, green and blue, each 0–255.
+    pub const fn channels(self) -> [u8; 3] {
+        let [_, r, g, b] = self.0.to_be_bytes();
+        [r, g, b]
+    }
+}
+
+impl fmt::Display for Rgb {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:06x}", self.0)
+    }
+}
+
+/// A color that is not `rrggbb` or `#rrggbb` in hex digits.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("invalid color '{0}': expected six hex digits such as d93f0b")]
+pub struct InvalidColor(pub String);
+
+impl FromStr for Rgb {
+    type Err = InvalidColor;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let hex = s.strip_prefix('#').unwrap_or(s);
+        if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(InvalidColor(s.to_string()));
+        }
+        u32::from_str_radix(hex, 16)
+            .map(Self)
+            .map_err(|_| InvalidColor(s.to_string()))
+    }
+}
+
+impl Serialize for Rgb {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(self)
+    }
+}
+
+impl<'de> Deserialize<'de> for Rgb {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = <std::borrow::Cow<'de, str>>::deserialize(deserializer)?;
+        text.parse().map_err(serde::de::Error::custom)
+    }
+}
+
+/// A label of a project. Names are unique in their project, ignoring ASCII case, and keep
+/// the spelling they were created with. Two projects can each have a label with the same
+/// name, with their own colors (ADR 0029).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Label {
+    pub id: LabelId,
+    pub project_id: ProjectId,
+    pub name: String,
+    pub color: Rgb,
+    /// Empty when it has none.
+    #[serde(default)]
+    pub description: String,
+}
+
+/// A label with its number of open tasks, for listings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LabelSummary {
+    #[serde(flatten)]
+    pub label: Label,
+    pub open_tasks: u64,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ProjectKind {
@@ -197,6 +331,10 @@ pub const MAX_TITLE_CHARS: usize = 230;
 /// Longest name a project can be given, in characters.
 pub const MAX_PROJECT_NAME_CHARS: usize = 180;
 
+/// Longest name a label can be given, in characters: only a safety limit, so that names
+/// synced from a forge go in as they are.
+pub const MAX_LABEL_CHARS: usize = 255;
+
 /// Short form of a task ID: its last characters. A `UUIDv7` starts with a timestamp and
 /// ends with random bits, so the tail is what tells tasks apart.
 pub fn short_id(id: &TaskId) -> String {
@@ -219,6 +357,10 @@ pub struct Task {
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub deleted_at: Option<DateTime<Utc>>,
+    /// Its labels, by name. Always sent, as `[]` when it has none; missing from an older
+    /// server's tasks.
+    #[serde(default)]
+    pub labels: Vec<Label>,
 }
 
 impl Task {
@@ -248,6 +390,7 @@ impl Serialize for Task {
             created_at: &'a DateTime<Utc>,
             updated_at: &'a DateTime<Utc>,
             deleted_at: &'a Option<DateTime<Utc>>,
+            labels: &'a [Label],
         }
         TaskWire {
             id: &self.id,
@@ -262,6 +405,7 @@ impl Serialize for Task {
             created_at: &self.created_at,
             updated_at: &self.updated_at,
             deleted_at: &self.deleted_at,
+            labels: &self.labels,
         }
         .serialize(serializer)
     }
@@ -287,6 +431,9 @@ pub struct NewTask {
     #[serde(default)]
     pub notes_md: String,
     pub due_date: Option<NaiveDate>,
+    /// Names of its labels in its project. A name with no label there creates one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub labels: Vec<String>,
 }
 
 /// Partial update of a task. `None` leaves a field unchanged;
@@ -295,6 +442,11 @@ pub struct NewTask {
 /// A new `parent_id` moves the task to the end of that parent's subtasks, and
 /// `Some(None)` moves it to the end of the top level; the parent must be a top-level
 /// task of the same project, and a task with subtasks cannot become a subtask.
+///
+/// `add_labels` and `remove_labels` are label names in the task's project (its new one,
+/// when the patch moves it). Adding a name with no label there creates one; removing one
+/// fails with `not_found`. Adding a label the task has, or removing one it doesn't have,
+/// changes nothing. A task that moves keeps its labels by name (ADR 0029).
 ///
 /// Unchanged fields are left out of the JSON: for `due_date` and `parent_id`, `null`
 /// means "clear".
@@ -318,6 +470,10 @@ pub struct TaskPatch {
         with = "double_option"
     )]
     pub parent_id: Option<Option<TaskId>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub add_labels: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub remove_labels: Vec<String>,
 }
 
 /// Body of a completion. Without `completed_at`, the task is completed now.
@@ -495,6 +651,13 @@ mod tests {
             created_at: at("2026-11-08T10:00:00Z"),
             updated_at: at("2026-11-08T10:00:00.123456Z"),
             deleted_at: None,
+            labels: vec![Label {
+                id: LabelId::from_uuid(Uuid::from_u128(4)),
+                project_id: ProjectId::from_uuid(Uuid::from_u128(2)),
+                name: "type/bug".into(),
+                color: Rgb::new(0xd9, 0x3f, 0x0b),
+                description: String::new(),
+            }],
         }
     }
 
@@ -517,9 +680,26 @@ mod tests {
                 "created_at": "2026-11-08T10:00:00Z",
                 "updated_at": "2026-11-08T10:00:00.123456Z",
                 "deleted_at": null,
+                "labels": [{
+                    "id": "00000000-0000-0000-0000-000000000004",
+                    "project_id": "00000000-0000-0000-0000-000000000002",
+                    "name": "type/bug",
+                    "color": "d93f0b",
+                    "description": "",
+                }],
             })
         );
         assert_eq!(serde_json::from_value::<Task>(json).unwrap(), task);
+
+        let bare = Task {
+            labels: Vec::new(),
+            ..fixed_task()
+        };
+        let mut json = serde_json::to_value(&bare).unwrap();
+        assert_eq!(json["labels"], json!([]));
+        // An older server sends no labels.
+        json.as_object_mut().unwrap().remove("labels");
+        assert_eq!(serde_json::from_value::<Task>(json).unwrap(), bare);
 
         let top = Task {
             parent_id: None,
@@ -620,6 +800,7 @@ mod tests {
             created_at: now,
             updated_at: now,
             deleted_at: None,
+            labels: Vec::new(),
         };
         let json = serde_json::to_value(&task).unwrap();
         let short = json["short_id"].as_str().unwrap();
@@ -679,5 +860,56 @@ mod tests {
 
         let rename = serde_json::from_value::<TaskPatch>(serde_json::json!({ "title": "t" }));
         assert_eq!(rename.unwrap().parent_id, None);
+    }
+
+    #[test]
+    fn label_changes_are_sent_only_when_there_are_some() {
+        let relabel = TaskPatch {
+            add_labels: vec!["bug".into()],
+            remove_labels: vec!["type/ui".into()],
+            ..Default::default()
+        };
+        let json = serde_json::to_value(&relabel).unwrap();
+        assert_eq!(
+            json,
+            json!({ "add_labels": ["bug"], "remove_labels": ["type/ui"] })
+        );
+        assert_eq!(serde_json::from_value::<TaskPatch>(json).unwrap(), relabel);
+
+        let new = NewTask {
+            title: "t".into(),
+            labels: vec!["bug".into()],
+            ..Default::default()
+        };
+        assert_eq!(
+            serde_json::to_value(&new).unwrap()["labels"],
+            json!(["bug"])
+        );
+        let parsed: NewTask = serde_json::from_value(json!({
+            "project_id": "00000000-0000-0000-0000-000000000002",
+            "title": "t",
+        }))
+        .unwrap();
+        assert_eq!(parsed.labels, Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_label_summary_is_the_label_with_its_count() {
+        let summary = LabelSummary {
+            label: fixed_task().labels.remove(0),
+            open_tasks: 3,
+        };
+        let json = serde_json::to_value(&summary).unwrap();
+        assert_eq!(json["name"], "type/bug");
+        assert_eq!(json["open_tasks"], 3);
+        assert_eq!(
+            serde_json::from_value::<LabelSummary>(json).unwrap(),
+            summary
+        );
+
+        let id = LabelId::from_uuid(Uuid::from_u128(4));
+        assert_eq!(id.to_string().parse::<LabelId>().unwrap(), id);
+        assert_eq!(id.as_uuid(), Uuid::from_u128(4));
+        assert_ne!(LabelId::now_v7(), LabelId::default());
     }
 }
