@@ -23,8 +23,8 @@ use crate::tui::shared::dates;
 
 /// The next page loads when the selection gets this close to the end of the list.
 const LOAD_AHEAD: usize = 10;
-/// Two clicks on the same row this close together are a double click; terminals do
-/// not report the system's setting.
+/// Two clicks on the same row or subtask this close together are a double click;
+/// terminals do not report the system's setting.
 const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -69,7 +69,7 @@ impl Row {
         }
     }
 
-    pub(super) fn id(&self) -> RowId {
+    pub(in crate::tui) fn id(&self) -> RowId {
         match self {
             Self::Task { id, .. } => RowId::Task(*id),
             Self::Section { key, .. } => RowId::Section(*key),
@@ -82,6 +82,16 @@ impl Row {
 pub enum RowId {
     Task(TaskId),
     Section(SectionKey),
+}
+
+/// What a click landed on, to tell a double click: two clicks make one only on the same
+/// target, so a row of the list and the same task as a subtask in the detail differ.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClickTarget {
+    /// A row of the list.
+    Row(RowId),
+    /// A subtask in the open task.
+    Subtask(TaskId),
 }
 
 /// The rows were rebuilt: the selection may be on another task. Only this module makes
@@ -111,8 +121,8 @@ pub struct ListView {
     /// The list shows no selection: the open task was deleted, and nothing took its place
     /// on purpose. `selected` still tracks the row, so the next move starts from there.
     unselected: bool,
-    /// The last click on a row of the list, and when, to tell a double click.
-    last_click: Option<(Instant, RowId)>,
+    /// The last click on a row of the list or a subtask, and when, to tell a double click.
+    last_click: Option<(Instant, ClickTarget)>,
 }
 
 impl ListView {
@@ -333,23 +343,26 @@ impl ListView {
         self.position_of(id).is_some()
     }
 
-    /// The last click on a row, which any click takes: only another one on a row of the
-    /// list puts one back ([`Self::clicked`]).
-    pub(super) fn take_click(&mut self) -> Option<(Instant, RowId)> {
+    /// The last click, which any click takes: only another one on a row of the list or a
+    /// subtask puts one back ([`Self::clicked`]).
+    pub(super) fn take_click(&mut self) -> Option<(Instant, ClickTarget)> {
         self.last_click.take()
     }
 
-    /// Whether a click at `now` on row `i` makes a double click with `last`.
-    pub(super) fn is_double(&self, i: usize, now: Instant, last: Option<(Instant, RowId)>) -> bool {
-        let row = self.rows[i].id();
+    /// Whether a click at `now` on `target` makes a double click with `last`.
+    pub(super) fn is_double(
+        target: ClickTarget,
+        now: Instant,
+        last: Option<(Instant, ClickTarget)>,
+    ) -> bool {
         last.is_some_and(|(at, last)| {
-            last == row && now.saturating_duration_since(at) < DOUBLE_CLICK
+            last == target && now.saturating_duration_since(at) < DOUBLE_CLICK
         })
     }
 
-    /// Remembers a click at `now` on row `i`, to tell a double click.
-    pub(super) fn clicked(&mut self, i: usize, now: Instant) {
-        self.last_click = Some((now, self.rows[i].id()));
+    /// Remembers a click at `now` on `target`, to tell a double click.
+    pub(super) fn clicked(&mut self, target: ClickTarget, now: Instant) {
+        self.last_click = Some((now, target));
     }
 
     /// Whether the selection is close enough to the end of the list to load the next
@@ -985,12 +998,31 @@ mod tests {
         let s = setup();
         let (mut list, _) = s.list(View::Project(s.p));
         let now = Instant::now();
-        assert!(!list.is_double(1, now, list.last_click));
-        list.clicked(1, now);
+        let soon = now + Duration::from_millis(100);
+        let row = |i: usize| ClickTarget::Row(list.rows[i].id());
+        let (first, second) = (row(1), row(2));
+        assert!(!ListView::is_double(first, now, list.last_click));
+        list.clicked(first, now);
         let last = list.take_click();
-        assert!(list.is_double(1, now + Duration::from_millis(100), last));
-        assert!(!list.is_double(2, now + Duration::from_millis(100), last));
-        assert!(!list.is_double(1, now + DOUBLE_CLICK, last));
+        assert!(ListView::is_double(first, soon, last));
+        assert!(!ListView::is_double(second, soon, last));
+        assert!(!ListView::is_double(first, now + DOUBLE_CLICK, last));
         assert_eq!(list.take_click(), None, "taken");
+    }
+
+    #[test]
+    fn a_row_and_the_same_task_as_a_subtask_are_not_a_double_click() {
+        let s = setup();
+        let (list, _) = s.list(View::Project(s.p));
+        let Some(&Row::Task { id, .. }) = list.rows.iter().find(|r| matches!(r, Row::Task { .. }))
+        else {
+            panic!("a task row");
+        };
+        let now = Instant::now();
+        let last = Some((now, ClickTarget::Row(RowId::Task(id))));
+        let soon = now + Duration::from_millis(100);
+        assert!(!ListView::is_double(ClickTarget::Subtask(id), soon, last));
+        let last = Some((now, ClickTarget::Subtask(id)));
+        assert!(ListView::is_double(ClickTarget::Subtask(id), soon, last));
     }
 }

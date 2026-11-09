@@ -64,7 +64,7 @@ pub use detail::Detail;
 pub use focus::{Focus, HintContext, Target, Viewpoint};
 use frame_map::{FrameMap, Scroll};
 use list::RowsChanged;
-pub use list::{ListView, Row, RowId, SectionKey};
+pub use list::{ClickTarget, ListView, Row, RowId, SectionKey};
 pub use modal::{Input, InputKind, Modal, is_interrupt};
 #[cfg(test)]
 pub use reorders::REORDER_DEBOUNCE;
@@ -393,25 +393,24 @@ impl App {
         self.list.select_row(i);
     }
 
-    /// The last click on a row of the list, which any click takes: only another one on a
-    /// row puts one back ([`Self::remember_click`]).
-    pub(super) fn take_click(&mut self) -> Option<(Instant, RowId)> {
+    /// The last click, which any click takes: only another one on a row of the list or a
+    /// subtask puts one back ([`Self::remember_click`]).
+    pub(super) fn take_click(&mut self) -> Option<(Instant, ClickTarget)> {
         self.list.take_click()
     }
 
-    /// Whether a click at `now` on row `i` of the list makes a double click with `last`.
+    /// Whether a click at `now` on `target` makes a double click with `last`.
     pub(super) fn is_double_click(
-        &self,
-        i: usize,
+        target: ClickTarget,
         now: Instant,
-        last: Option<(Instant, RowId)>,
+        last: Option<(Instant, ClickTarget)>,
     ) -> bool {
-        self.list.is_double(i, now, last)
+        ListView::is_double(target, now, last)
     }
 
-    /// Remembers a click at `now` on row `i` of the list, to tell a double click.
-    pub(super) fn remember_click(&mut self, i: usize, now: Instant) {
-        self.list.clicked(i, now);
+    /// Remembers a click at `now` on `target`, to tell a double click.
+    pub(super) fn remember_click(&mut self, target: ClickTarget, now: Instant) {
+        self.list.clicked(target, now);
     }
 
     /// A loaded task, or else one a search found.
@@ -785,7 +784,7 @@ impl App {
         changed
     }
 
-    /// The user moved to another place (see `tui::follow`): its project is opened by
+    /// The user moved to another place (see `tui::runtime::follow`): its project is opened by
     /// [`Self::open_followed`].
     pub fn follow(&mut self, identity: ProjectIdentity) {
         self.session.follow(identity);

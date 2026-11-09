@@ -14,7 +14,7 @@ use unicode_width::UnicodeWidthStr;
 
 use super::panel::{PanelProps, PanelScrollbar, button_on_top, panel};
 use super::task_row::{check_and_title, title_spans};
-use crate::tui::app::frame_map::Nav;
+use crate::tui::app::frame_map::{Nav, PanelMap};
 use crate::tui::app::select::{DetailText, Selection, TextRow};
 use crate::tui::components::with_selection_bar;
 use crate::tui::shared::dates;
@@ -57,6 +57,9 @@ pub(in crate::tui) struct DetailMap {
     /// The text as laid out, to select it; `None` when it could not be laid out row for
     /// row.
     pub text: Option<DetailText>,
+    /// The subtask each visible line shows, to click it; `None` when the text could not
+    /// be laid out row for row.
+    pub subtasks: Option<PanelMap<TaskId>>,
     pub nav: Option<(Rect, Nav)>,
 }
 
@@ -77,7 +80,7 @@ impl DetailPane<'_> {
         } else {
             (None, area.inner(Margin::new(1, 1)))
         };
-        let lines = self.lines(inner.width as usize);
+        let (lines, ids) = self.lines(inner.width as usize);
         let rows: Vec<TextRow> = lines
             .iter()
             .map(|(line, join)| TextRow::new(line, *join))
@@ -90,8 +93,18 @@ impl DetailPane<'_> {
         paragraph.scroll((to_u16(scroll), 0)).render(inner, buf);
         // Every line is laid out to fit already; one the paragraph wraps again (only in a
         // detail too narrow for a field's label) would put the rows out of step with the
-        // screen, so then nothing can be selected.
-        let text = (total == rows.len()).then(|| {
+        // screen, so then nothing can be selected or clicked.
+        let in_step = total == rows.len();
+        let subtasks = in_step.then(|| PanelMap {
+            area,
+            inner,
+            lines: ids
+                .into_iter()
+                .skip(scroll)
+                .take(usize::from(inner.height))
+                .collect(),
+        });
+        let text = in_step.then(|| {
             self.highlight_selection(inner, scroll, &rows, buf);
             DetailText {
                 task: self.task.id,
@@ -111,21 +124,28 @@ impl DetailPane<'_> {
             area,
             scroll,
             text,
+            subtasks,
             nav,
         }
     }
 
     /// Every line of the detail, `width` columns wide: the title and a rule, the fields,
-    /// the subtasks if it has any, and the notes.
-    fn lines(&self, width: usize) -> Vec<DetailLine> {
+    /// the subtasks if it has any, and the notes. Next to them, the subtask each line
+    /// shows, if any.
+    fn lines(&self, width: usize) -> (Vec<DetailLine>, Vec<Option<TaskId>>) {
         let mut lines = self.title_lines(width);
         lines.push((rule(width), Join::Break));
         lines.extend(self.fields(width));
+        let mut ids = vec![None; lines.len()];
         if !self.subtasks.is_empty() {
-            lines.extend(self.subtask_lines(width));
+            let (sub_lines, sub_ids): (Vec<_>, Vec<_>) =
+                self.subtask_lines(width).into_iter().unzip();
+            lines.extend(sub_lines);
+            ids.extend(sub_ids);
         }
         lines.extend(self.notes_lines(width));
-        lines
+        ids.resize(lines.len(), None);
+        (lines, ids)
     }
 
     /// The title with its check, wrapped under itself.
@@ -203,19 +223,23 @@ impl DetailPane<'_> {
     }
 
     /// The subtasks under a header that counts the done ones, the highlighted one marked
-    /// like a selected row of the list.
-    fn subtask_lines(&self, width: usize) -> Vec<DetailLine> {
+    /// like a selected row of the list. Each line comes with the subtask it shows, if any:
+    /// every row of a wrapped title has it.
+    fn subtask_lines(&self, width: usize) -> Vec<(DetailLine, Option<TaskId>)> {
         let done = self.subtasks.iter().filter(|t| t.is_completed()).count();
         let mut lines = vec![
-            (Line::raw(""), Join::Break),
+            ((Line::raw(""), Join::Break), None),
             (
-                Line::from(vec![
-                    Span::styled(fl!("tui-subtasks"), Style::new().bold()),
-                    Span::styled(format!("  {done}/{}", self.subtasks.len()), DIM),
-                ]),
-                Join::Break,
+                (
+                    Line::from(vec![
+                        Span::styled(fl!("tui-subtasks"), Style::new().bold()),
+                        Span::styled(format!("  {done}/{}", self.subtasks.len()), DIM),
+                    ]),
+                    Join::Break,
+                ),
+                None,
             ),
-            (rule(width), Join::Break),
+            ((rule(width), Join::Break), None),
         ];
         for sub in &self.subtasks {
             let selected = self.highlighted == Some(sub.id);
@@ -243,7 +267,7 @@ impl DetailPane<'_> {
                 } else {
                     line
                 };
-                lines.push((line, join));
+                lines.push(((line, join), Some(sub.id)));
             }
         }
         lines
@@ -446,6 +470,73 @@ mod tests {
         assert_eq!(text.inner, Rect::new(1, 1, 38, 18));
         assert_eq!(text.rows.len(), 15, "{rows:#?}");
         assert_eq!(text.last, 0);
+    }
+
+    /// The subtask the map gives each screen row of `buf`, by its title's first word.
+    fn subtask_rows(map: &DetailMap, buf: &Buffer, subtasks: &[&Task]) -> Vec<(String, String)> {
+        let lines = &map.subtasks.as_ref().expect("the subtasks' lines").lines;
+        let rows = screen(buf);
+        lines
+            .iter()
+            .enumerate()
+            .filter_map(|(i, id)| {
+                let sub = subtasks.iter().find(|t| Some(t.id) == *id)?;
+                Some((rows[i + 1].trim().to_string(), sub.title.clone()))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_map_gives_every_row_of_a_subtask_its_id() {
+        let parent = task(0xab_c100, "due today", None);
+        let short = task(0xab_c101, "short", None);
+        let long = task(
+            0xab_c102,
+            "a long subtask title that has to wrap over two rows",
+            None,
+        );
+        let subtasks = [&short, &long];
+        let area = Rect::new(0, 0, 40, 14);
+        let mut buf = Buffer::empty(area);
+        let map = pane(&parent, subtasks.to_vec()).render(area, &mut buf);
+        let inner = Rect::new(1, 1, 38, 12);
+        let sub_map = map.subtasks.as_ref().unwrap();
+        assert_eq!((sub_map.area, sub_map.inner), (area, inner));
+        assert_eq!(sub_map.lines.len(), 12);
+        let rows = subtask_rows(&map, &buf, &subtasks);
+        assert_eq!(rows.len(), 3, "{:#?}", screen(&buf));
+        assert!(rows[0].0.starts_with("○ short"), "{rows:#?}");
+        assert!(rows[1].0.starts_with("○ a long"), "{rows:#?}");
+        // Every wrapped row of a title is that subtask's.
+        assert_eq!(rows[1].1, long.title);
+        assert_eq!(rows[2].1, long.title);
+        // Not the header, the rule or the notes.
+        let first = sub_map.lines.iter().position(Option::is_some).unwrap();
+        assert!(screen(&buf)[first + 1].contains("short"));
+        assert_eq!(sub_map.lines[first - 1], None);
+
+        // Scrolled, the lines follow what is on screen.
+        let mut buf = Buffer::empty(area);
+        let mut scrolled = pane(&parent, subtasks.to_vec());
+        scrolled.scroll = 3;
+        let map = scrolled.render(area, &mut buf);
+        assert_eq!(map.scroll, 3);
+        let rows = subtask_rows(&map, &buf, &subtasks);
+        assert_eq!(rows.len(), 3);
+        assert!(rows[0].0.starts_with("○ short"), "{rows:#?}");
+        let first_scrolled = map.subtasks.unwrap().lines.iter().position(Option::is_some);
+        assert_eq!(first_scrolled, Some(first - 3));
+    }
+
+    #[test]
+    fn a_detail_too_narrow_for_its_labels_has_no_subtasks_to_click() {
+        let parent = task(0xab_c100, "due today", None);
+        let sub = task(0xab_c101, "short", None);
+        let area = Rect::new(0, 0, 8, 30);
+        let mut buf = Buffer::empty(area);
+        let map = pane(&parent, vec![&sub]).render(area, &mut buf);
+        assert!(map.text.is_none());
+        assert!(map.subtasks.is_none());
     }
 
     fn relative(date: &str) -> String {

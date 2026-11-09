@@ -1,8 +1,9 @@
 //! Clicks, drags and the wheel, against the panels as the last frame drew them
 //! ([`App::frame_map`]). [`mouse`] sends each kind of event to a function of its own: the
 //! wheel scrolls the sidebar or moves like the arrow keys, a press of the left button acts
-//! on the panel under it, and dragging over the open task selects its text, which letting
-//! go copies.
+//! on the panel under it (a row of the list or a subtask of the open task: one click
+//! selects it, a double click opens it), and dragging over the open task selects its
+//! text, which letting go copies.
 
 use std::time::Instant;
 
@@ -11,7 +12,7 @@ use ratatui::layout::Position;
 
 use crate::tui::app::frame_map::{FrameMap, Nav, PanelMap};
 use crate::tui::app::select::{DetailText, Point, Selection};
-use crate::tui::app::{App, Focus, Row, RowId, View};
+use crate::tui::app::{App, ClickTarget, Focus, Row, View};
 use crate::tui::runtime::effect::Effect;
 
 /// A click, a drag or the wheel. `now` is when it came, to tell a double click.
@@ -81,7 +82,8 @@ fn wheel(app: &mut App, map: &FrameMap, at: Position, down: bool) -> Option<Effe
 /// message, and acts on the button or the panel under it.
 fn press(app: &mut App, map: &FrameMap, at: Position, now: Instant) -> Option<Effect> {
     app.clear_text_selection();
-    // Only a click on a row of the list keeps it (`press_list`).
+    // Only a click on a row of the list or a subtask keeps it (`press_list`,
+    // `press_detail`).
     let last_click = app.take_click();
     app.dismiss();
     if let Some((_, nav)) = map.nav.filter(|(area, _)| area.contains(at)) {
@@ -95,7 +97,7 @@ fn press(app: &mut App, map: &FrameMap, at: Position, now: Instant) -> Option<Ef
             None
         }
         Under::Detail => {
-            press_detail(app, map.detail_text.as_ref(), at);
+            press_detail(app, map, at, now, last_click);
             None
         }
     }
@@ -132,7 +134,7 @@ fn press_list(
     list: &PanelMap<usize>,
     at: Position,
     now: Instant,
-    last: Option<(Instant, RowId)>,
+    last: Option<(Instant, ClickTarget)>,
     beside: bool,
 ) {
     app.set_focus(Focus::List);
@@ -140,7 +142,8 @@ fn press_list(
         return;
     };
     app.select_row(i);
-    let double = app.is_double_click(i, now, last);
+    let target = ClickTarget::Row(app.rows()[i].id());
+    let double = App::is_double_click(target, now, last);
     match app.rows()[i] {
         // A double click on a header folds or unfolds its section, as `space` does; a
         // third click starts over.
@@ -157,16 +160,34 @@ fn press_list(
         }
         _ => {}
     }
-    app.remember_click(i, now);
+    app.remember_click(target, now);
 }
 
-/// A click on the open task moves the focus there, and on its text marks where a drag
-/// would start selecting.
-fn press_detail(app: &mut App, text: Option<&DetailText>, at: Position) {
+/// A click on the open task at `now`, `last` being the click before it, moves the focus
+/// there. On a subtask it highlights it, as `↑`/`↓` do, and a double click opens it, as
+/// `→` does; a third click starts over. On its text, a click that opens nothing marks
+/// where a drag would start selecting.
+fn press_detail(
+    app: &mut App,
+    map: &FrameMap,
+    at: Position,
+    now: Instant,
+    last: Option<(Instant, ClickTarget)>,
+) {
     if app.detail().task().is_none() {
         return;
     }
     app.set_focus(Focus::Detail);
+    if let Some(id) = map.detail_subtasks.as_ref().and_then(|s| s.line_at(at)) {
+        app.highlight_subtask(Some(id));
+        let target = ClickTarget::Subtask(id);
+        if App::is_double_click(target, now, last) {
+            super::detail::open_highlighted_subtask(app);
+            return;
+        }
+        app.remember_click(target, now);
+    }
+    let text = map.detail_text.as_ref();
     let Some(text) = text.filter(|text| text.inner.contains(at)) else {
         return;
     };

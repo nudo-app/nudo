@@ -486,3 +486,143 @@ fn clicking_the_list_icon_over_a_lone_detail_beside_the_sidebar_goes_back_to_the
     assert_eq!(f.app.focus(), Focus::List);
     assert!(screen(&mut f.app, SIZE).contains("late one"));
 }
+
+/// Where the first `text` inside the detail is, as (column, row): the list may show the
+/// same text, as it does a subtask's title.
+fn in_detail(app: &App, screen: &str, text: &str) -> (u16, u16) {
+    let left = usize::from(app.frame_map().detail.expect("the detail is drawn").x);
+    let wanted: Vec<char> = text.chars().collect();
+    screen
+        .lines()
+        .enumerate()
+        .find_map(|(row, line)| {
+            let chars: Vec<char> = line.chars().collect();
+            let col = (left..chars.len()).find(|&c| chars[c..].starts_with(&wanted))?;
+            Some((u16::try_from(col).unwrap(), u16::try_from(row).unwrap()))
+        })
+        .unwrap_or_else(|| panic!("no {text} in the detail of:\n{screen}"))
+}
+
+/// The fixture with `due today` open beside the list, as a click opens it, and the screen.
+fn today_open_beside() -> (Fixture, String) {
+    let mut f = fixture();
+    let s = screen(&mut f.app, WIDE);
+    click(&mut f.app, spot(&s, "due today"));
+    let s = screen(&mut f.app, WIDE);
+    (f, s)
+}
+
+#[test]
+fn clicking_a_subtask_in_the_detail_highlights_it() {
+    let (mut f, s) = today_open_beside();
+    let at = in_detail(&f.app, &s, "a subtask");
+    assert_eq!(click(&mut f.app, at), None);
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
+    assert_eq!(f.app.focus(), Focus::Detail);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
+    let s = screen(&mut f.app, WIDE);
+    let left = usize::from(f.app.frame_map().detail.unwrap().x);
+    let line: String = s
+        .lines()
+        .nth(usize::from(at.1))
+        .unwrap()
+        .chars()
+        .skip(left)
+        .collect();
+    assert!(line.contains('▌'), "the selection bar on it: {s}");
+}
+
+#[test]
+fn double_clicking_a_subtask_opens_it() {
+    let (mut f, s) = today_open_beside();
+    let at = in_detail(&f.app, &s, "a subtask");
+    double_click(&mut f.app, at);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
+    assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.child));
+    assert_eq!(f.app.focus(), Focus::Detail);
+}
+
+#[test]
+fn two_slow_clicks_on_a_subtask_do_not_open_it() {
+    let (mut f, s) = today_open_beside();
+    let at = in_detail(&f.app, &s, "a subtask");
+    let now = Instant::now();
+    click_at(&mut f.app, at, now);
+    click_at(&mut f.app, at, now + Duration::from_millis(500));
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
+}
+
+#[test]
+fn a_click_on_the_list_then_on_a_subtask_is_not_a_double_click() {
+    let (mut f, s) = today_open_beside();
+    let now = Instant::now();
+    // The child row in the list, which opens it...
+    let row = spot(&s, "a subtask");
+    assert!(row.0 < in_detail(&f.app, &s, "a subtask").0, "{s}");
+    click_at(&mut f.app, row, now);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
+    // ... then, back on its parent with the keys, which keep that click, the same task
+    // as a subtask in the detail.
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    let s = screen(&mut f.app, WIDE);
+    let sub = in_detail(&f.app, &s, "a subtask");
+    click_at(&mut f.app, sub, now + Duration::from_millis(100));
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
+}
+
+#[test]
+fn double_clicking_a_subtask_over_the_whole_width_opens_it() {
+    let mut f = narrow();
+    let s = screen(&mut f.app, NARROW);
+    double_click(&mut f.app, spot(&s, "due today"));
+    let s = screen(&mut f.app, NARROW);
+    assert!(!s.contains("late one"), "the detail alone: {s}");
+    let at = in_detail(&f.app, &s, "a subtask");
+    double_click(&mut f.app, at);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
+    assert_eq!(f.app.focus(), Focus::Detail);
+}
+
+#[test]
+fn double_clicking_a_subtask_the_view_does_not_list_keeps_the_open_task() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('1')));
+    let mut tasks = f.app.data().tasks().to_vec();
+    tasks.iter_mut().find(|t| t.id == f.child).unwrap().due_date = Some(day("2026-10-24"));
+    set_tasks(&mut f.app, tasks);
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    let s = screen(&mut f.app, WIDE);
+    let at = in_detail(&f.app, &s, "a subtask");
+    double_click(&mut f.app, at);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
+    assert_eq!(
+        f.app.chrome().status().map(|s| s.text.as_str()),
+        Some("That subtask is not in this view")
+    );
+}
+
+#[test]
+fn dragging_from_a_subtask_still_selects_text() {
+    let (mut f, s) = today_open_beside();
+    let from = in_detail(&f.app, &s, "a subtask");
+    let to = (from.0 + 4, from.1);
+    let now = Instant::now();
+    for (kind, at) in [
+        (MouseEventKind::Down(MouseButton::Left), from),
+        (MouseEventKind::Drag(MouseButton::Left), to),
+        (MouseEventKind::Up(MouseButton::Left), to),
+    ] {
+        f.app.handle_mouse(mouse(kind, at), now);
+    }
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
+    assert_eq!(f.app.take_clipboard().as_deref(), Some("a sub"));
+    assert_eq!(
+        f.app.chrome().status().map(|s| s.text.as_str()),
+        Some("Copied")
+    );
+}

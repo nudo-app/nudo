@@ -3,6 +3,7 @@
 //! reads `&App` and returns a [`FrameMap`]; `App::drawn` keeps it, right after the frame,
 //! and nothing else writes it.
 
+use nudo_core::model::TaskId;
 use ratatui::layout::{Position, Rect};
 
 use super::select::DetailText;
@@ -23,6 +24,8 @@ pub struct FrameMap {
     pub detail: Option<Rect>,
     /// The detail's text as laid out, to select it.
     pub detail_text: Option<DetailText>,
+    /// The subtask each visible line of the detail shows, to click it.
+    pub detail_subtasks: Option<PanelMap<TaskId>>,
     /// The button at the top that shows the sidebar or goes back to the list.
     pub nav: Option<(Rect, Nav)>,
     /// There is room for the detail beside the list, so opening a task leaves the

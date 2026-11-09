@@ -187,6 +187,7 @@ fn draw_detail(app: &App, map: &mut FrameMap, area: Rect, panel: PanelProps, buf
     map.detail = Some(drawn.area);
     map.detail_scroll = Some(drawn.scroll);
     map.detail_text = drawn.text;
+    map.detail_subtasks = drawn.subtasks;
     if drawn.nav.is_some() {
         map.nav = drawn.nav;
     }

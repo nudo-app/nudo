@@ -58,7 +58,9 @@ fn task_key(app: &mut App, action: Action, open: Task) -> Option<Effect> {
     super::list::key(app, action, Selected::task(target))
 }
 
-fn open_highlighted_subtask(app: &mut App) {
+/// Opens the highlighted subtask, as `→` and a double click on it do: it is selected in
+/// the list and opened, or the footer says the view does not list it.
+pub(super) fn open_highlighted_subtask(app: &mut App) {
     let Some(id) = app.detail_subtask().map(|t| t.id) else {
         return;
     };
