@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use nudo_core::model::{ProjectId, TaskId};
 
+use super::App;
 use crate::tui::live::{ChangeKind, TaskChange};
 
 /// How long a task changed elsewhere stands out.
@@ -123,6 +124,53 @@ impl Changes {
     /// The footer shows the counts, in a message set at `status_since`.
     pub(super) fn counts_shown(&mut self, status_since: Option<Instant>) {
         self.offscreen.shown = status_since;
+    }
+}
+
+impl App {
+    /// Keeps a change announced by the server until the reload of generation `shown_by`,
+    /// the first sure to show its effect, or a later one has landed.
+    pub fn queue_change(&mut self, change: TaskChange, shown_by: u64) {
+        self.changes.queue(change, shown_by);
+    }
+
+    /// Once the reload of `generation` has landed: makes the rows of tasks changed
+    /// elsewhere stand out, and tells in the footer about the changes the list does not
+    /// show. Only the changes that reload shows; the others wait for a later one. The live
+    /// stream leaves out what this TUI wrote itself.
+    pub fn apply_changes(&mut self, generation: u64, now: Instant) {
+        let shown = self.changes.take_shown(generation);
+        // A footer message with an error in it is not worth replacing.
+        let footer = !self.chrome.status().is_some_and(|s| s.error);
+        // The counts go on only while the footer still shows them.
+        self.changes
+            .count_on_if_shown(self.chrome.status().map(|s| s.since));
+        let mut counted = false;
+        for change in shown {
+            if change.kind != ChangeKind::Deleted && self.list.shows(change.id) {
+                self.changes.highlight(change.id, now);
+            } else if footer {
+                self.changes.count(&change);
+                counted = true;
+            }
+        }
+        if counted {
+            let text = self
+                .changes
+                .counts_text(|id| self.data.project_name(id).into_owned());
+            self.set_status(text, false);
+            self.changes
+                .counts_shown(self.chrome.status().map(|s| s.since));
+        }
+    }
+
+    pub fn is_highlighted(&self, id: TaskId) -> bool {
+        self.changes.is_highlighted(id)
+    }
+
+    /// Time left until the next highlight fades, so that the screen is repainted then.
+    pub fn next_expiry(&self, now: Instant) -> Option<Duration> {
+        self.changes.next_expiry(now)
     }
 }
 

@@ -4,6 +4,7 @@
 use nudo_core::model::ProjectId;
 use nudo_core::project::ProjectIdentity;
 
+use super::App;
 use crate::tui::undo::{self, Undo};
 
 /// Of the first load. Nothing else on screen means anything until it is `Ready`.
@@ -115,6 +116,24 @@ impl Session {
     /// The place followed last, which is opened once.
     pub(super) fn take_followed(&mut self) -> Option<ProjectIdentity> {
         self.followed.take()
+    }
+}
+
+impl App {
+    /// Takes the last change made in this session, for `u` to take back.
+    pub(in crate::tui) fn pop_undo(&mut self) -> Option<Undo> {
+        self.session.pop_undo()
+    }
+
+    /// Remembers a change for `u`, forgetting the oldest beyond [`crate::tui::undo::LIMIT`].
+    pub fn push_undo(&mut self, entry: Undo) {
+        self.session.push_undo(entry);
+    }
+
+    /// Puts back an entry that failed to revert, under the newer ones, `depth` entries
+    /// from the bottom (less if older ones were forgotten meanwhile).
+    pub fn restore_undo(&mut self, entry: Undo, depth: usize) {
+        self.session.restore_undo(entry, depth);
     }
 }
 

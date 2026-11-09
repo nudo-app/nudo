@@ -3,7 +3,10 @@
 
 use std::time::{Duration, Instant};
 
-use nudo_core::model::TaskId;
+use nudo_core::model::{Task, TaskId};
+
+use super::App;
+use crate::tui::effect::Search;
 
 /// How long typing has to stop before a search goes to the server.
 pub const SEARCH_DEBOUNCE: Duration = Duration::from_millis(200);
@@ -76,6 +79,107 @@ impl SearchState {
     /// Selects `id` once the search finds it, or nothing.
     pub(super) fn select_once_found(&mut self, id: Option<TaskId>) {
         self.select_when_found = id;
+    }
+}
+
+impl App {
+    /// Whether something is being searched for. Spaces search for nothing.
+    pub fn search_active(&self) -> bool {
+        self.search.active()
+    }
+
+    /// Sets what is searched for. An empty search clears at once, with no request; any
+    /// other goes to the server when typing stops, and the list stays until it answers.
+    pub(in crate::tui) fn set_filter(&mut self, filter: String) {
+        if !self.search.set_filter(filter, Instant::now()) {
+            let stale = self.data.clear_search();
+            self.data_changed(stale);
+        }
+    }
+
+    /// The search box changed.
+    pub(in crate::tui) fn search_typed(&mut self, filter: String) {
+        self.set_filter(filter);
+        if !self.search_active() {
+            self.list.select_first_task();
+        }
+    }
+
+    /// Runs the active search again, as soon as the wait for typing to stop allows.
+    pub(super) fn search_soon(&mut self) {
+        self.search.soon(Instant::now());
+    }
+
+    /// The search to send at `now`, if one is due.
+    pub fn search_due(&self, now: Instant) -> Option<Search> {
+        self.search.due(now).then(|| Search::of(self)).flatten()
+    }
+
+    /// The search that was due is on its way.
+    pub fn search_sent(&mut self) {
+        self.search.sent();
+    }
+
+    /// Takes in the answer to a search. An answer to anything but the search of the
+    /// moment is dropped, which also means that one is still to be sent.
+    pub fn search_ended(&mut self, search: Search, result: crate::error::Result<Vec<Task>>) {
+        if Search::of(self).as_ref() != Some(&search) {
+            self.search_soon();
+            return;
+        }
+        match result {
+            Ok(hits) => {
+                let same = self.data.results().is_some_and(|r| r.search == search);
+                let stale = self.data.set_results(search, hits);
+                self.data_changed(stale);
+                let shown = self
+                    .search
+                    .select_when_found()
+                    .filter(|id| self.list.shows(*id));
+                if let Some(id) = shown {
+                    self.select_written(id);
+                } else if !same {
+                    self.list.select_first_task();
+                    self.sync_detail();
+                }
+                // With a search still due, this answer may predate the write.
+                if self.search.at().is_none() {
+                    self.search.select_once_found(None);
+                }
+            }
+            Err(e) => self.set_status(e.localized(), true),
+        }
+    }
+
+    /// Whether the list shows what the server found.
+    pub fn searched(&self) -> bool {
+        self.list.shown_results(&self.data).is_some()
+    }
+
+    /// The open task, when a search shows and its subtasks have not come: a result need
+    /// not be loaded, and neither need its subtasks.
+    pub fn subtasks_wanted(&self) -> Option<TaskId> {
+        self.data.results()?;
+        let id = self.open_task()?.id;
+        (!self.data.subtasks_fresh(id)).then_some(id)
+    }
+
+    /// Takes in the subtasks of a task opened from the results.
+    pub fn subtasks_ended(&mut self, id: TaskId, result: crate::error::Result<Vec<Task>>) {
+        if self.data.results().is_none() {
+            return;
+        }
+        match result {
+            Ok(subtasks) => {
+                self.data.subtasks_came(id, Some(subtasks));
+                self.reorders.reapply_to_found(&mut self.data);
+            }
+            Err(e) => {
+                // Asked once per reload, whatever the answer.
+                self.data.subtasks_came(id, None);
+                self.set_status(e.localized(), true);
+            }
+        }
     }
 }
 

@@ -9,7 +9,11 @@
 //! (theme, server, sidebar, footer message, clocks) and [`Session`]. Every field is private;
 //! the view, the worker, the update handlers and the tests read a slice through its getter
 //! (`app.list().view()`) and change state only through `App`'s methods, as the slices'
-//! setters are `pub(super)`.
+//! setters are `pub(super)`. The operations that drive a single slice sit next to it, in an
+//! `impl App` block of that slice's module: search, changes, undo (in `session`) and
+//! reorders. The types around `App` have modules of their own: [`View`] and
+//! [`CompletedFilter`] in `views`, [`Modal`] and its [`Input`] in `modal`, and [`Focus`],
+//! [`Target`], [`Viewpoint`] and [`HintContext`] in `focus`.
 //!
 //! The rows of the list are kept, not built at every key. A change to what they are built
 //! from returns a `#[must_use]` token: a `RowsStale` from [`Data`], which only
@@ -18,48 +22,46 @@
 //! the rows against a fresh build whenever the view or a test reads them ([`App::rows`]).
 
 use std::borrow::Cow;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use chrono::NaiveDate;
-use nudo_core::api::Anchor;
 use nudo_core::model::{
-    MAX_PROJECT_NAME_CHARS, MAX_TITLE_CHARS, ProjectId, ProjectKind, ProjectPath, ProjectSummary,
-    Task, TaskCount, TaskId,
+    ProjectId, ProjectKind, ProjectPath, ProjectSummary, Task, TaskCount, TaskId,
 };
 use nudo_core::project::ProjectIdentity;
-use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
 use super::components::confirm::{self, Confirm};
-use super::components::help::Help;
-use super::components::picker::Picker;
-use super::components::text_input::{Count, TextInput};
-use super::effect::{Effect, Search};
+use super::effect::Effect;
 use super::frame_map::{FrameMap, Scroll};
 use super::keymap::{self, Action};
-use super::live::{ChangeKind, TaskChange};
 use super::select::Selection;
 use super::theme::Theme;
-use super::undo::Undo;
 
 mod changes;
 mod chrome;
 mod data;
 mod detail;
+mod focus;
 mod list;
+mod modal;
 mod reorders;
 mod search;
 mod session;
 /// Stand-ins for the state set outside key handling, for the tests to reach it.
 #[cfg(test)]
 mod testing;
+mod views;
 
 use changes::Changes;
 pub use chrome::{Chrome, Live, Status};
 pub use data::Data;
 use data::RowsStale;
 pub use detail::Detail;
+pub use focus::{Focus, HintContext, Target, Viewpoint};
 use list::RowsChanged;
 pub use list::{ListView, Row, RowId, SectionKey};
+pub use modal::{Input, InputKind, Modal, is_interrupt};
 #[cfg(test)]
 pub use reorders::REORDER_DEBOUNCE;
 use reorders::Reorders;
@@ -67,190 +69,7 @@ use reorders::Reorders;
 pub use search::SEARCH_DEBOUNCE;
 pub use search::SearchState;
 pub use session::{LoadState, Session};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum View {
-    /// Overdue and due today, every project.
-    Today,
-    /// Due after today, every project, grouped by date.
-    Upcoming,
-    /// Every project.
-    All,
-    Project(ProjectId),
-}
-
-/// `c` steps through them in declaration order.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CompletedFilter {
-    /// Today's (at the end of the Today section) and yesterday's (in their own section).
-    Recent,
-    /// Also the older ones, in a Completed section loaded a page at a time.
-    All,
-    Hidden,
-    /// Only today's.
-    Today,
-}
-
-impl CompletedFilter {
-    pub(super) fn next(self) -> Self {
-        match self {
-            Self::Recent => Self::All,
-            Self::All => Self::Hidden,
-            Self::Hidden => Self::Today,
-            Self::Today => Self::Recent,
-        }
-    }
-
-    pub fn label(self) -> String {
-        match self {
-            Self::Recent => fl!("tui-done-recent"),
-            Self::All => fl!("tui-done-all"),
-            Self::Hidden => fl!("tui-done-none"),
-            Self::Today => fl!("tui-done-today"),
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub enum InputKind {
-    Add {
-        project: Option<ProjectId>,
-        parent: Option<TaskId>,
-        due_today: bool,
-    },
-    Title(TaskId),
-    Due(TaskId),
-    /// The notes of a task: the only input that spans several lines.
-    Notes(TaskId),
-    /// The name of a project.
-    ProjectName(ProjectId),
-    Search,
-}
-
-/// An input open in the footer: what it is for, and its text.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Input {
-    pub kind: InputKind,
-    pub field: TextInput,
-}
-
-impl Input {
-    /// A task title (add or title edit) has `MAX_TITLE_CHARS`, a project name
-    /// `MAX_PROJECT_NAME_CHARS`; the add input leaves a trailing `@date` out of its count.
-    /// Only the notes span several lines.
-    pub(super) fn new(kind: InputKind, text: &str) -> Self {
-        let field = TextInput::new(text);
-        let field = match kind {
-            InputKind::Add { .. } => field.limited(MAX_TITLE_CHARS, Count::BeforeAtDate),
-            InputKind::Title(_) => field.limited(MAX_TITLE_CHARS, Count::All),
-            InputKind::ProjectName(_) => field.limited(MAX_PROJECT_NAME_CHARS, Count::All),
-            InputKind::Notes(_) => field.multiline(),
-            InputKind::Due(_) | InputKind::Search => field,
-        };
-        Self { kind, field }
-    }
-
-    /// The prompt and, for some inputs, an explanation that goes in parentheses after it.
-    pub fn prompt(&self) -> (String, Option<String>) {
-        match self.kind {
-            InputKind::Add {
-                parent: Some(_), ..
-            } => (
-                fl!("tui-prompt-add-subtask"),
-                Some(fl!("tui-prompt-add-subtask-hint")),
-            ),
-            InputKind::Add { .. } => (fl!("tui-prompt-add"), Some(fl!("tui-prompt-add-hint"))),
-            InputKind::Title(_) => (fl!("tui-prompt-title"), None),
-            InputKind::Due(_) => (fl!("tui-prompt-due"), Some(fl!("tui-prompt-due-hint"))),
-            InputKind::Notes(_) => (fl!("tui-prompt-notes"), Some(fl!("tui-prompt-notes-hint"))),
-            InputKind::ProjectName(_) => (fl!("tui-prompt-project-name"), None),
-            InputKind::Search => (fl!("tui-prompt-search"), None),
-        }
-    }
-
-    /// Whether Enter only closes the input: an empty add, title or project name sends nothing.
-    fn enter_is_noop(&self) -> bool {
-        matches!(
-            self.kind,
-            InputKind::Add { .. } | InputKind::Title(_) | InputKind::ProjectName(_)
-        ) && self.field.text().trim().is_empty()
-    }
-
-    /// Whether `key` may write: an Enter that sends something. A search is only read, and
-    /// a new line in the notes is typing.
-    fn may_write(&self, key: KeyEvent) -> bool {
-        key.code == KeyCode::Enter
-            && self.kind != InputKind::Search
-            && !self.field.is_new_line(key)
-            && !self.enter_is_noop()
-    }
-}
-
-/// What is open over the panels and takes the keys first: at most one prompt, question or
-/// popup at a time.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Modal {
-    /// Nothing: the keys go to the panels.
-    None,
-    Input(Input),
-    /// A yes/no question, such as one of [`super::delete_question`]'s, and the effect a yes
-    /// sends.
-    Confirm(Confirm<Effect>),
-    /// The keys, scrolled while they do not fit.
-    Help(Help),
-    /// Choosing a project by typing part of its name.
-    Pick(Picker),
-}
-
-/// `ctrl+c`, which ends the session whatever is open.
-pub fn is_interrupt(key: KeyEvent) -> bool {
-    key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL)
-}
-
-/// Where the user is, to tell afterwards whether they moved on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Viewpoint {
-    view: View,
-    focus: Focus,
-    /// `None` only when the list has no rows.
-    selected: Option<RowId>,
-    /// The open task and its highlighted subtask.
-    detail: Option<(TaskId, Option<TaskId>)>,
-}
-
-/// The panel the keys act on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Focus {
-    Sidebar,
-    List,
-    Detail,
-}
-
-/// What `space` and the other keys for a task act on right now.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Target {
-    Nothing,
-    Section { collapsed: bool },
-    Task { completed: bool },
-}
-
-/// What the footer hints depend on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[allow(
-    clippy::struct_excessive_bools,
-    reason = "four independent facts the footer hints depend on, not a state machine"
-)]
-pub struct HintContext {
-    pub focus: Focus,
-    pub target: Target,
-    /// A search is narrowing the list.
-    pub filtered: bool,
-    pub task_open: bool,
-    /// The view is a project that can be deleted.
-    pub project_deletable: bool,
-    /// The open task is a subtask whose parent the view lists.
-    pub to_parent: bool,
-}
+pub use views::{CompletedFilter, View};
 
 pub struct App {
     /// What the server sent.
@@ -473,22 +292,6 @@ impl App {
         self.rows_changed(rows);
     }
 
-    /// Takes the last change made in this session, for `u` to take back.
-    pub(super) fn pop_undo(&mut self) -> Option<Undo> {
-        self.session.pop_undo()
-    }
-
-    /// Remembers a change for `u`, forgetting the oldest beyond [`super::undo::LIMIT`].
-    pub fn push_undo(&mut self, entry: Undo) {
-        self.session.push_undo(entry);
-    }
-
-    /// Puts back an entry that failed to revert, under the newer ones, `depth` entries
-    /// from the bottom (less if older ones were forgotten meanwhile).
-    pub fn restore_undo(&mut self, entry: Undo, depth: usize) {
-        self.session.restore_undo(entry, depth);
-    }
-
     /// Shows a message in the footer, its time starting now even if it is already shown.
     pub fn set_status(&mut self, text: impl Into<String>, error: bool) {
         self.chrome.set_status(text.into(), error);
@@ -532,51 +335,6 @@ impl App {
         self.chrome.server_answered(version);
     }
 
-    /// Keeps a change announced by the server until the reload of generation `shown_by`,
-    /// the first sure to show its effect, or a later one has landed.
-    pub fn queue_change(&mut self, change: TaskChange, shown_by: u64) {
-        self.changes.queue(change, shown_by);
-    }
-
-    /// Once the reload of `generation` has landed: makes the rows of tasks changed
-    /// elsewhere stand out, and tells in the footer about the changes the list does not
-    /// show. Only the changes that reload shows; the others wait for a later one. The live
-    /// stream leaves out what this TUI wrote itself.
-    pub fn apply_changes(&mut self, generation: u64, now: Instant) {
-        let shown = self.changes.take_shown(generation);
-        // A footer message with an error in it is not worth replacing.
-        let footer = !self.chrome.status().is_some_and(|s| s.error);
-        // The counts go on only while the footer still shows them.
-        self.changes
-            .count_on_if_shown(self.chrome.status().map(|s| s.since));
-        let mut counted = false;
-        for change in shown {
-            if change.kind != ChangeKind::Deleted && self.list.shows(change.id) {
-                self.changes.highlight(change.id, now);
-            } else if footer {
-                self.changes.count(&change);
-                counted = true;
-            }
-        }
-        if counted {
-            let text = self
-                .changes
-                .counts_text(|id| self.data.project_name(id).into_owned());
-            self.set_status(text, false);
-            self.changes
-                .counts_shown(self.chrome.status().map(|s| s.since));
-        }
-    }
-
-    pub fn is_highlighted(&self, id: TaskId) -> bool {
-        self.changes.is_highlighted(id)
-    }
-
-    /// Time left until the next highlight fades, so that the screen is repainted then.
-    pub fn next_expiry(&self, now: Instant) -> Option<Duration> {
-        self.changes.next_expiry(now)
-    }
-
     /// Per-frame bookkeeping: starts the logo when the sidebar comes into view, moves
     /// to a new day and lets the footer message expire. Returns whether to redraw.
     pub fn tick(&mut self, now: Instant, today: NaiveDate, sidebar_visible: bool) -> bool {
@@ -597,105 +355,6 @@ impl App {
     /// Whether the logo was still being drawn at the last tick.
     pub fn animating(&self) -> bool {
         self.chrome.animating()
-    }
-
-    /// Whether something is being searched for. Spaces search for nothing.
-    pub fn search_active(&self) -> bool {
-        self.search.active()
-    }
-
-    /// Sets what is searched for. An empty search clears at once, with no request; any
-    /// other goes to the server when typing stops, and the list stays until it answers.
-    pub(super) fn set_filter(&mut self, filter: String) {
-        if !self.search.set_filter(filter, Instant::now()) {
-            let stale = self.data.clear_search();
-            self.data_changed(stale);
-        }
-    }
-
-    /// The search box changed.
-    pub(super) fn search_typed(&mut self, filter: String) {
-        self.set_filter(filter);
-        if !self.search_active() {
-            self.list.select_first_task();
-        }
-    }
-
-    /// Runs the active search again, as soon as the wait for typing to stop allows.
-    fn search_soon(&mut self) {
-        self.search.soon(Instant::now());
-    }
-
-    /// The search to send at `now`, if one is due.
-    pub fn search_due(&self, now: Instant) -> Option<Search> {
-        self.search.due(now).then(|| Search::of(self)).flatten()
-    }
-
-    /// The search that was due is on its way.
-    pub fn search_sent(&mut self) {
-        self.search.sent();
-    }
-
-    /// Takes in the answer to a search. An answer to anything but the search of the
-    /// moment is dropped, which also means that one is still to be sent.
-    pub fn search_ended(&mut self, search: Search, result: crate::error::Result<Vec<Task>>) {
-        if Search::of(self).as_ref() != Some(&search) {
-            self.search_soon();
-            return;
-        }
-        match result {
-            Ok(hits) => {
-                let same = self.data.results().is_some_and(|r| r.search == search);
-                let stale = self.data.set_results(search, hits);
-                self.data_changed(stale);
-                let shown = self
-                    .search
-                    .select_when_found()
-                    .filter(|id| self.list.shows(*id));
-                if let Some(id) = shown {
-                    self.select_written(id);
-                } else if !same {
-                    self.list.select_first_task();
-                    self.sync_detail();
-                }
-                // With a search still due, this answer may predate the write.
-                if self.search.at().is_none() {
-                    self.search.select_once_found(None);
-                }
-            }
-            Err(e) => self.set_status(e.localized(), true),
-        }
-    }
-
-    /// Whether the list shows what the server found.
-    pub fn searched(&self) -> bool {
-        self.list.shown_results(&self.data).is_some()
-    }
-
-    /// The open task, when a search shows and its subtasks have not come: a result need
-    /// not be loaded, and neither need its subtasks.
-    pub fn subtasks_wanted(&self) -> Option<TaskId> {
-        self.data.results()?;
-        let id = self.open_task()?.id;
-        (!self.data.subtasks_fresh(id)).then_some(id)
-    }
-
-    /// Takes in the subtasks of a task opened from the results.
-    pub fn subtasks_ended(&mut self, id: TaskId, result: crate::error::Result<Vec<Task>>) {
-        if self.data.results().is_none() {
-            return;
-        }
-        match result {
-            Ok(subtasks) => {
-                self.data.subtasks_came(id, Some(subtasks));
-                self.reorders.reapply_to_found(&mut self.data);
-            }
-            Err(e) => {
-                // Asked once per reload, whatever the answer.
-                self.data.subtasks_came(id, None);
-                self.set_status(e.localized(), true);
-            }
-        }
     }
 
     /// The data the rows are built from changed: rebuilds them.
@@ -849,33 +508,6 @@ impl App {
     pub fn parent_in_view(&self) -> Option<TaskId> {
         let parent = self.open_task()?.parent_id?;
         self.list.shows(parent).then_some(parent)
-    }
-
-    /// The state of the keys, for the footer to offer only those that do something.
-    pub fn hint_context(&self) -> HintContext {
-        let task = |t: &Task| Target::Task {
-            completed: t.is_completed(),
-        };
-        let target = if self.focus == Focus::Detail {
-            self.detail_subtask()
-                .or(self.open_task())
-                .map_or(Target::Nothing, task)
-        } else {
-            match self.list.selected_row() {
-                Some(Row::Section { collapsed, .. }) => Target::Section {
-                    collapsed: *collapsed,
-                },
-                _ => self.selected_task().map_or(Target::Nothing, task),
-            }
-        };
-        HintContext {
-            focus: self.focus,
-            target,
-            filtered: self.search_active(),
-            task_open: self.detail_open(),
-            project_deletable: self.deletable_project().is_some(),
-            to_parent: self.parent_in_view().is_some(),
-        }
     }
 
     /// Opens the selected task from its top, with no subtask highlighted.
@@ -1271,77 +903,6 @@ impl App {
     /// page of completed tasks, if there is one.
     pub(super) fn near_the_end(&self) -> bool {
         !self.search_active() && self.list.near_the_end(&self.data)
-    }
-
-    /// Moves the task on screen at once; the server is told once the presses stop, see
-    /// [`Self::reorder_due`].
-    pub(super) fn reorder_locally(&mut self, id: TaskId, anchor: Anchor, now: Instant) {
-        // A press on another task ends the burst of the one before.
-        self.flush_reorders(now);
-        let saved = self.data.place_of(id);
-        let Some(stale) = self.data.move_task(id, anchor) else {
-            return;
-        };
-        self.reorders.record(id, anchor, saved, now);
-        self.data_changed(stale);
-        self.select_moved(id);
-    }
-
-    /// Makes the moves not saved yet due now, before something that needs them on the
-    /// server or takes them out of sight.
-    pub fn flush_reorders(&mut self, now: Instant) {
-        self.reorders.flush(now);
-    }
-
-    /// Whether a move made with `J`/`K` has yet to go to the server.
-    pub fn reorder_pending(&self) -> bool {
-        self.reorders.is_pending()
-    }
-
-    /// The write of the move made with `J`/`K` that is due at `now`, the oldest first.
-    /// It is on its way from here on; see [`Self::take_reorder_sent`].
-    pub fn reorder_due(&mut self, now: Instant) -> Option<Effect> {
-        let (id, anchor) = self.reorders.due(now)?;
-        Some(Effect::Reorder(id, anchor))
-    }
-
-    /// How long until a move made with `J`/`K` is due; see [`super::worker::Worker::reorder_wait`].
-    pub fn reorder_wait(&self, now: Instant) -> Option<Duration> {
-        self.reorders.wait(now)
-    }
-
-    /// The task of the move just taken by [`Self::reorder_due`], and where it was before.
-    pub fn take_reorder_sent(&mut self) -> Option<(TaskId, Option<Anchor>)> {
-        self.reorders.take_sent()
-    }
-
-    /// Drops the moves not saved yet, newest first, putting each task back where it was.
-    /// Returns whether there were any.
-    pub fn drop_reorders(&mut self) -> bool {
-        let (any, moved) = self.reorders.drop_all(&mut self.data);
-        if let Some(stale) = moved {
-            self.data_changed(stale);
-        }
-        any
-    }
-
-    /// A move failed: the task goes back to where it was, and the moves of it made since,
-    /// which counted on that one, are dropped.
-    pub fn revert_reorder(&mut self, id: TaskId, saved: Option<Anchor>) {
-        if let Some(stale) = self.reorders.revert(id, saved, &mut self.data) {
-            self.data_changed(stale);
-        }
-    }
-
-    /// Shows a task just moved: the highlighted subtask when the open task has the keys,
-    /// otherwise its row.
-    pub fn select_moved(&mut self, id: TaskId) {
-        let parent = self.task(id).and_then(|t| t.parent_id);
-        if self.focus == Focus::Detail && parent.is_some() && parent == self.detail.task() {
-            self.highlight_subtask(Some(id));
-        } else {
-            self.select_written(id);
-        }
     }
 
     /// What `b` does: shows or hides the sidebar's column, or, too narrow for it, shows

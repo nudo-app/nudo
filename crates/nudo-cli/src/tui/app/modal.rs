@@ -1,0 +1,107 @@
+//! What is open over the panels and takes the keys first: an input in the footer, a
+//! question or a popup.
+
+use nudo_core::model::{MAX_PROJECT_NAME_CHARS, MAX_TITLE_CHARS, ProjectId, TaskId};
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+use crate::tui::components::confirm::Confirm;
+use crate::tui::components::help::Help;
+use crate::tui::components::picker::Picker;
+use crate::tui::components::text_input::{Count, TextInput};
+use crate::tui::effect::Effect;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum InputKind {
+    Add {
+        project: Option<ProjectId>,
+        parent: Option<TaskId>,
+        due_today: bool,
+    },
+    Title(TaskId),
+    Due(TaskId),
+    /// The notes of a task: the only input that spans several lines.
+    Notes(TaskId),
+    /// The name of a project.
+    ProjectName(ProjectId),
+    Search,
+}
+
+/// An input open in the footer: what it is for, and its text.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Input {
+    pub kind: InputKind,
+    pub field: TextInput,
+}
+
+impl Input {
+    /// A task title (add or title edit) has `MAX_TITLE_CHARS`, a project name
+    /// `MAX_PROJECT_NAME_CHARS`; the add input leaves a trailing `@date` out of its count.
+    /// Only the notes span several lines.
+    pub(in crate::tui) fn new(kind: InputKind, text: &str) -> Self {
+        let field = TextInput::new(text);
+        let field = match kind {
+            InputKind::Add { .. } => field.limited(MAX_TITLE_CHARS, Count::BeforeAtDate),
+            InputKind::Title(_) => field.limited(MAX_TITLE_CHARS, Count::All),
+            InputKind::ProjectName(_) => field.limited(MAX_PROJECT_NAME_CHARS, Count::All),
+            InputKind::Notes(_) => field.multiline(),
+            InputKind::Due(_) | InputKind::Search => field,
+        };
+        Self { kind, field }
+    }
+
+    /// The prompt and, for some inputs, an explanation that goes in parentheses after it.
+    pub fn prompt(&self) -> (String, Option<String>) {
+        match self.kind {
+            InputKind::Add {
+                parent: Some(_), ..
+            } => (
+                fl!("tui-prompt-add-subtask"),
+                Some(fl!("tui-prompt-add-subtask-hint")),
+            ),
+            InputKind::Add { .. } => (fl!("tui-prompt-add"), Some(fl!("tui-prompt-add-hint"))),
+            InputKind::Title(_) => (fl!("tui-prompt-title"), None),
+            InputKind::Due(_) => (fl!("tui-prompt-due"), Some(fl!("tui-prompt-due-hint"))),
+            InputKind::Notes(_) => (fl!("tui-prompt-notes"), Some(fl!("tui-prompt-notes-hint"))),
+            InputKind::ProjectName(_) => (fl!("tui-prompt-project-name"), None),
+            InputKind::Search => (fl!("tui-prompt-search"), None),
+        }
+    }
+
+    /// Whether Enter only closes the input: an empty add, title or project name sends nothing.
+    fn enter_is_noop(&self) -> bool {
+        matches!(
+            self.kind,
+            InputKind::Add { .. } | InputKind::Title(_) | InputKind::ProjectName(_)
+        ) && self.field.text().trim().is_empty()
+    }
+
+    /// Whether `key` may write: an Enter that sends something. A search is only read, and
+    /// a new line in the notes is typing.
+    pub(super) fn may_write(&self, key: KeyEvent) -> bool {
+        key.code == KeyCode::Enter
+            && self.kind != InputKind::Search
+            && !self.field.is_new_line(key)
+            && !self.enter_is_noop()
+    }
+}
+
+/// What is open over the panels and takes the keys first: at most one prompt, question or
+/// popup at a time.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Modal {
+    /// Nothing: the keys go to the panels.
+    None,
+    Input(Input),
+    /// A yes/no question, such as one of [`crate::tui::delete_question`]'s, and the effect a yes
+    /// sends.
+    Confirm(Confirm<Effect>),
+    /// The keys, scrolled while they do not fit.
+    Help(Help),
+    /// Choosing a project by typing part of its name.
+    Pick(Picker),
+}
+
+/// `ctrl+c`, which ends the session whatever is open.
+pub fn is_interrupt(key: KeyEvent) -> bool {
+    key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL)
+}

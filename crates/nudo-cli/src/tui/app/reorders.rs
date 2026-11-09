@@ -8,6 +8,8 @@ use nudo_core::api::Anchor;
 use nudo_core::model::TaskId;
 
 use super::data::{Data, RowsStale};
+use super::{App, Focus};
+use crate::tui::effect::Effect;
 
 /// How long `J`/`K` wait for the next press before the new place of the task is saved.
 pub const REORDER_DEBOUNCE: Duration = Duration::from_millis(500);
@@ -136,6 +138,80 @@ impl Reorders {
     ) -> Option<RowsStale> {
         self.pending.retain(|r| r.id != id);
         saved.and_then(|anchor| data.move_task(id, anchor))
+    }
+}
+
+impl App {
+    /// Moves the task on screen at once; the server is told once the presses stop, see
+    /// [`Self::reorder_due`].
+    pub(in crate::tui) fn reorder_locally(&mut self, id: TaskId, anchor: Anchor, now: Instant) {
+        // A press on another task ends the burst of the one before.
+        self.flush_reorders(now);
+        let saved = self.data.place_of(id);
+        let Some(stale) = self.data.move_task(id, anchor) else {
+            return;
+        };
+        self.reorders.record(id, anchor, saved, now);
+        self.data_changed(stale);
+        self.select_moved(id);
+    }
+
+    /// Makes the moves not saved yet due now, before something that needs them on the
+    /// server or takes them out of sight.
+    pub fn flush_reorders(&mut self, now: Instant) {
+        self.reorders.flush(now);
+    }
+
+    /// Whether a move made with `J`/`K` has yet to go to the server.
+    pub fn reorder_pending(&self) -> bool {
+        self.reorders.is_pending()
+    }
+
+    /// The write of the move made with `J`/`K` that is due at `now`, the oldest first.
+    /// It is on its way from here on; see [`Self::take_reorder_sent`].
+    pub fn reorder_due(&mut self, now: Instant) -> Option<Effect> {
+        let (id, anchor) = self.reorders.due(now)?;
+        Some(Effect::Reorder(id, anchor))
+    }
+
+    /// How long until a move made with `J`/`K` is due; see
+    /// [`crate::tui::worker::Worker::reorder_wait`].
+    pub fn reorder_wait(&self, now: Instant) -> Option<Duration> {
+        self.reorders.wait(now)
+    }
+
+    /// The task of the move just taken by [`Self::reorder_due`], and where it was before.
+    pub fn take_reorder_sent(&mut self) -> Option<(TaskId, Option<Anchor>)> {
+        self.reorders.take_sent()
+    }
+
+    /// Drops the moves not saved yet, newest first, putting each task back where it was.
+    /// Returns whether there were any.
+    pub fn drop_reorders(&mut self) -> bool {
+        let (any, moved) = self.reorders.drop_all(&mut self.data);
+        if let Some(stale) = moved {
+            self.data_changed(stale);
+        }
+        any
+    }
+
+    /// A move failed: the task goes back to where it was, and the moves of it made since,
+    /// which counted on that one, are dropped.
+    pub fn revert_reorder(&mut self, id: TaskId, saved: Option<Anchor>) {
+        if let Some(stale) = self.reorders.revert(id, saved, &mut self.data) {
+            self.data_changed(stale);
+        }
+    }
+
+    /// Shows a task just moved: the highlighted subtask when the open task has the keys,
+    /// otherwise its row.
+    pub fn select_moved(&mut self, id: TaskId) {
+        let parent = self.task(id).and_then(|t| t.parent_id);
+        if self.focus == Focus::Detail && parent.is_some() && parent == self.detail.task() {
+            self.highlight_subtask(Some(id));
+        } else {
+            self.select_written(id);
+        }
     }
 }
 
