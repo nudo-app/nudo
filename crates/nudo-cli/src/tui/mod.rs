@@ -18,6 +18,7 @@ mod ui;
 mod undo;
 mod worker;
 
+use std::io::Write;
 use std::net::Ipv4Addr;
 use std::panic::PanicHookInfo;
 use std::path::PathBuf;
@@ -308,13 +309,13 @@ fn apply(
 }
 
 /// Opens the notes in `$VISUAL`/`$EDITOR` (default `vi`) with the TUI suspended. Returns
-/// them if they changed.
+/// them if they changed. They go through a private temporary file (see [`notes_file`])
+/// that is removed afterwards, whatever happens.
 fn edit_notes(terminal: &mut DefaultTerminal, app: &App, id: Uuid) -> Result<Option<String>> {
     let task = app
         .task(id)
         .ok_or_else(|| Error::Invalid(fl!("tui-error-task-not-found")))?;
-    let path = std::env::temp_dir().join(format!("nudo-{}.md", task.short_id()));
-    std::fs::write(&path, &task.notes_md).map_err(|e| Error::Io(e.to_string()))?;
+    let path = notes_file(&task.short_id(), &task.notes_md)?;
 
     let editor = std::env::var("VISUAL")
         .or_else(|_| std::env::var("EDITOR"))
@@ -361,8 +362,9 @@ fn edit_notes(terminal: &mut DefaultTerminal, app: &App, id: Uuid) -> Result<Opt
         let _ = terminal.resize(Rect::new(0, 0, size.width, size.height));
     }
 
+    // By path, not through a handle: many editors save by writing a new file and renaming
+    // it over this one.
     let notes = std::fs::read_to_string(&path).map_err(|e| Error::Io(e.to_string()));
-    let _ = std::fs::remove_file(&path);
     match status {
         Ok(s) if s.success() => {}
         Ok(s) => {
@@ -382,6 +384,26 @@ fn edit_notes(terminal: &mut DefaultTerminal, app: &App, id: Uuid) -> Result<Opt
     }
     let notes = notes?;
     Ok((notes != task.notes_md).then_some(notes))
+}
+
+/// How note files are named: `<prefix><6 random characters>.md`, so that `$EDITOR` picks
+/// Markdown mode. They are created exclusively (an existing file or symlink at that name
+/// is an error, never followed) and readable only by the user.
+fn notes_builder(prefix: &str) -> tempfile::Builder<'_, 'static> {
+    let mut builder = tempfile::Builder::new();
+    builder.prefix(prefix).suffix(".md");
+    builder
+}
+
+/// Writes `notes` to a new file in the temp dir for `$EDITOR`, named after the task so
+/// that the editor shows which one it is. The file is closed, and removed when the
+/// returned path is dropped.
+fn notes_file(short_id: &str, notes: &str) -> Result<tempfile::TempPath> {
+    let io = |e: std::io::Error| Error::Io(e.to_string());
+    let prefix = format!("nudo-{short_id}-");
+    let mut file = notes_builder(&prefix).tempfile().map_err(io)?;
+    file.write_all(notes.as_bytes()).map_err(io)?;
+    Ok(file.into_temp_path())
 }
 
 /// Short name for the header: `host:7878`, or `local`. IPv4 and bracketed
@@ -428,5 +450,93 @@ mod panic_hook_tests {
         let main = std::thread::current().id();
         assert!(on_main(main));
         assert!(!std::thread::spawn(move || on_main(main)).join().unwrap());
+    }
+}
+
+#[cfg(test)]
+mod notes_file_tests {
+    use std::path::Path;
+
+    use super::{notes_builder, notes_file};
+
+    fn name(path: &Path) -> &str {
+        path.file_name().unwrap().to_str().unwrap()
+    }
+
+    #[test]
+    fn note_files_have_random_markdown_names() {
+        let a = notes_file("abc123", "x").unwrap();
+        let b = notes_file("abc123", "x").unwrap();
+        assert_ne!(*a, *b);
+        for file in [&a, &b] {
+            let name = name(file);
+            assert!(name.starts_with("nudo-abc123-"), "{name}");
+            assert!(name.ends_with(".md"), "{name}");
+            assert!(name.len() > "nudo-abc123-.md".len(), "{name}");
+            assert_eq!(file.parent(), Some(std::env::temp_dir().as_path()));
+            assert_eq!(std::fs::read_to_string(file).unwrap(), "x");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn note_files_are_private() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let file = notes_file("abc123", "x").unwrap();
+        let mode = std::fs::metadata(&file).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600, "{mode:o}");
+    }
+
+    #[test]
+    fn note_files_go_when_dropped() {
+        let file = notes_file("abc123", "x").unwrap();
+        let path = file.to_path_buf();
+        assert!(path.exists());
+        drop(file);
+        assert!(!path.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn note_files_do_not_follow_a_planted_symlink() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("target");
+        std::fs::write(&target, "secret").unwrap();
+        std::os::unix::fs::symlink(&target, dir.path().join("nudo-x-.md")).unwrap();
+
+        // No random part, so the name is the planted one.
+        let err = notes_builder("nudo-x-")
+            .rand_bytes(0)
+            .tempfile_in(dir.path())
+            .unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::AlreadyExists, "{err}");
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "secret");
+    }
+
+    /// Runs a program on the file as `edit_notes` runs `$EDITOR`, with the path as its
+    /// last argument. This one saves the way vim and many editors do, by renaming a new
+    /// file over the old one.
+    #[cfg(unix)]
+    #[test]
+    fn an_editor_that_replaces_the_file_is_read_back_and_cleaned_up() {
+        let file = notes_file("abc123", "original").unwrap();
+        let status = std::process::Command::new("sh")
+            .args([
+                "-c",
+                r#"printf edited > "$1.new" && mv "$1.new" "$1""#,
+                "sh",
+            ])
+            .arg(&file)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "edited");
+
+        let path = file.to_path_buf();
+        let new = path.with_file_name(format!("{}.new", name(&path)));
+        drop(file);
+        assert!(!path.exists());
+        assert!(!new.exists());
     }
 }
