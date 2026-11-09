@@ -88,7 +88,7 @@ fn pin_tasks(f: &mut Fixture) {
 }
 
 /// Compares the screen of `f` with the snapshot `name`, described as `what`.
-fn assert_screen(name: &str, what: &str, f: &Fixture) {
+fn assert_screen(name: &str, what: &str, f: &mut Fixture) {
     let (width, height) = f.size();
     let text = framed(&mask_version(&f.screen()), width);
     assert_eq!(text.lines().count(), usize::from(height));
@@ -139,13 +139,13 @@ fn mask_version(screen: &str) -> String {
 
 #[test]
 fn list_wide() {
-    let f = standard(100, 16);
+    let mut f = standard(100, 16);
     assert!(f.app.sidebar_fits && f.app.sidebar);
     assert_eq!(f.app.view, View::Project(f.nudo));
     assert_screen(
         "list_wide",
         "the home project's list beside the sidebar, with the logo and the version",
-        &f,
+        &mut f,
     );
 }
 
@@ -157,18 +157,18 @@ fn list_wide_sidebar_hidden() {
     assert_screen(
         "list_wide_sidebar_hidden",
         "the list alone after `b`, with the button that shows the sidebar",
-        &f,
+        &mut f,
     );
 }
 
 #[test]
 fn list_narrow() {
-    let f = standard(40, 16);
+    let mut f = standard(40, 16);
     assert!(!f.app.sidebar_fits);
     assert_screen(
         "list_narrow",
         "the list alone, too narrow for the sidebar, and the header on two rows",
-        &f,
+        &mut f,
     );
 }
 
@@ -180,7 +180,7 @@ fn sidebar_narrow() {
     assert_screen(
         "sidebar_narrow",
         "the sidebar over the whole width, scrolled to the current view",
-        &f,
+        &mut f,
     );
 }
 
@@ -204,7 +204,7 @@ fn detail_beside_list() {
     assert_screen(
         "detail_beside_list",
         "`due today` open beside the list, with its subtask and notes",
-        &f,
+        &mut f,
     );
 }
 
@@ -213,7 +213,7 @@ fn help_popup() {
     let mut f = standard(100, 30);
     f.press(KeyCode::Char('?'));
     assert!(matches!(f.app.modal, Modal::Help(_)));
-    assert_screen("help_popup", "the help popup over the list", &f);
+    assert_screen("help_popup", "the help popup over the list", &mut f);
 }
 
 #[test]
@@ -225,7 +225,7 @@ fn goto_picker() {
     assert_screen(
         "goto_picker",
         "the project picker of `g`, narrowed by typing `o`",
-        &f,
+        &mut f,
     );
 }
 
@@ -244,7 +244,7 @@ fn confirm_delete_subtask() {
     assert_screen(
         "confirm_delete_subtask",
         "the question before deleting the subtask highlighted in the detail",
-        &f,
+        &mut f,
     );
 }
 
@@ -257,7 +257,7 @@ fn new_task_input() {
     assert_screen(
         "new_task_input",
         "the input of a new task, with its title typed",
-        &f,
+        &mut f,
     );
 }
 
@@ -271,7 +271,7 @@ fn new_task_input_narrow() {
     assert_screen(
         "new_task_input_narrow",
         "a new task's title that wraps over the footer, cut inside a long word",
-        &f,
+        &mut f,
     );
 }
 
@@ -289,7 +289,7 @@ fn completed_all() {
     assert_screen(
         "completed_all",
         "every completed task, done today, yesterday and before",
-        &f,
+        &mut f,
     );
 }
 
@@ -308,7 +308,7 @@ fn search_results() {
     assert_screen(
         "search_results",
         "the results of searching all projects for `to`, with the search open",
-        &f,
+        &mut f,
     );
 }
 
@@ -328,11 +328,11 @@ mod de {
     #[ignore]
     fn de_list_wide() {
         speak("de");
-        let f = standard(100, 16);
+        let mut f = standard(100, 16);
         assert_screen(
             "de_list_wide",
             "the list beside the sidebar in German, the longest language",
-            &f,
+            &mut f,
         );
     }
 }
@@ -350,11 +350,11 @@ mod ja {
     #[ignore]
     fn ja_list_narrow() {
         speak("ja");
-        let f = standard(40, 16);
+        let mut f = standard(40, 16);
         assert_screen(
             "ja_list_narrow",
             "the narrow list in Japanese, two cells per character",
-            &f,
+            &mut f,
         );
     }
 }

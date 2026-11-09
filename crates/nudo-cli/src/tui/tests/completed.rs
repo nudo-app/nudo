@@ -61,7 +61,7 @@ fn c_cycles_through_completed_tasks() {
     f.app.cycle_done();
     assert_eq!(f.app.done, CompletedFilter::All);
     assert_eq!(done_sections(&f.app), [Today, Yesterday, Completed]);
-    assert!(render(&f.app, 60, 30).contains("done: all"));
+    assert!(render(&mut f.app, 60, 30).contains("done: all"));
     f.app.cycle_done();
     assert_eq!(f.app.done, CompletedFilter::Hidden);
     assert_eq!(done_sections(&f.app), []);
@@ -143,7 +143,7 @@ fn completed_loads_a_page_at_a_time() {
     );
     assert_eq!(f.app.done, CompletedFilter::All);
     assert_eq!(f.app.older_not_loaded(), 239);
-    assert!(render(&f.app, 60, 30).contains("Completed  1 · 239 more"));
+    assert!(render(&mut f.app, 60, 30).contains("Completed  1 · 239 more"));
 
     // The page depends on the view, so switching views reloads.
     assert_eq!(

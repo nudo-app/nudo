@@ -1,0 +1,97 @@
+//! What a frame drew, for the state to take in once it is on screen: where each panel is,
+//! for the mouse, and how far each panel and popup is scrolled. Drawing (`ui.rs`) only
+//! reads `&App` and returns a [`FrameMap`]; `App::drawn` keeps it, right after the frame,
+//! and nothing else writes it.
+
+use ratatui::layout::{Position, Rect};
+
+use super::app::View;
+use super::components::help::HelpScroll;
+use super::select::DetailText;
+
+/// Where a frame drew each panel, for the mouse, and how far it scrolled each one. Each
+/// frame starts a new one: a panel that was not drawn has none, so it cannot be clicked.
+///
+/// The offsets are the frame's answer: it starts from the state's, settles each one for
+/// what it drew (the selection in sight, the end not passed), and `App::drawn` takes them
+/// over. The state reads offsets from `App`, never from the map it kept.
+#[derive(Debug, Clone, Default)]
+pub struct FrameMap {
+    pub sidebar: Option<PanelMap<View>>,
+    /// The row each line of the list shows.
+    pub list: Option<PanelMap<usize>>,
+    pub detail: Option<Rect>,
+    /// The detail's text as laid out, to select it.
+    pub detail_text: Option<DetailText>,
+    /// The button at the top that shows the sidebar or goes back to the list.
+    pub nav: Option<(Rect, Nav)>,
+    /// There is room for the detail beside the list, so opening a task leaves the
+    /// focus in the list.
+    pub beside: bool,
+    /// The offsets of the panels `App` keeps between frames. A panel that was not drawn
+    /// keeps the state's.
+    pub scroll: Scroll,
+    /// First visible line of the open task, when the detail was drawn.
+    pub detail_scroll: Option<usize>,
+    /// First visible row of the input in the footer, when one was drawn.
+    pub input_scroll: Option<usize>,
+    /// First visible row of the project picker, when it was drawn.
+    pub picker_scroll: Option<usize>,
+    /// How far the help popup is scrolled and can be, when it was drawn.
+    pub help_scroll: Option<HelpScroll>,
+}
+
+impl FrameMap {
+    /// A frame that has drawn nothing yet, with the panels scrolled as the state has them.
+    pub fn new(scroll: Scroll) -> Self {
+        FrameMap {
+            scroll,
+            ..FrameMap::default()
+        }
+    }
+}
+
+/// How far the panels that `App` keeps between frames are scrolled.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Scroll {
+    /// First visible line of the list, kept so that moving the selection does not scroll
+    /// until it reaches an edge.
+    pub list: usize,
+    /// First visible line of the sidebar, capped by drawing at the last screenful.
+    pub sidebar: usize,
+    /// The view and the sidebar's height when it last brought the view into sight.
+    pub sidebar_shown_view: Option<(View, u16)>,
+}
+
+/// Where a button at the top of the screen leads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Nav {
+    /// The sidebar, as `b` shows it.
+    Sidebar,
+    /// The list, from a detail that took its place.
+    List,
+}
+
+/// A panel on screen, and what each of its visible lines stands for.
+#[derive(Debug, Clone, Default)]
+pub struct PanelMap<T> {
+    /// The whole panel, its frame included.
+    pub area: Rect,
+    /// Where its lines are drawn.
+    pub inner: Rect,
+    /// One entry per line from the top of `inner`; `None` for one that means nothing.
+    pub lines: Vec<Option<T>>,
+}
+
+impl<T: Copy> PanelMap<T> {
+    /// What the line under the pointer stands for, if anything.
+    pub fn line_at(&self, at: Position) -> Option<T> {
+        if !self.inner.contains(at) {
+            return None;
+        }
+        self.lines
+            .get(usize::from(at.y - self.inner.y))
+            .copied()
+            .flatten()
+    }
+}

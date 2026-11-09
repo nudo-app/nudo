@@ -1,5 +1,5 @@
-//! TUI state does not import the view (ARCHITECTURE.md, "Rules and budgets": one direction,
-//! `view → state`).
+//! TUI state does not import the view, and the view does not write the state behind a
+//! shared reference (ARCHITECTURE.md, "Rules and budgets": one direction, `view → state`).
 
 use crate::scan::{code_lines, identifiers, is_identifier_char, strip_visibility};
 use crate::{assert_no_violations, read};
@@ -8,6 +8,7 @@ const TUI: &str = "crates/nudo-cli/src/tui";
 
 /// TUI modules that hold state or logic. They must not depend on the view.
 const STATE_MODULES: &[&str] = &[
+    "anim.rs",
     "app.rs",
     "job.rs",
     "worker.rs",
@@ -21,6 +22,7 @@ const STATE_MODULES: &[&str] = &[
     "at_date.rs",
     "task_index.rs",
     "delete_question.rs",
+    "frame_map.rs",
     "components/mod.rs",
     "components/confirm.rs",
     "components/help.rs",
@@ -33,13 +35,9 @@ const STATE_MODULES: &[&str] = &[
 const VIEW_MODULES: &[&str] = &["ui", "row_layout"];
 
 /// Known reaches from state into the view, as (module, text of the offending line or `use`
-/// statement). T10 (#411) removes them. This list only shrinks: an entry that matches
-/// nothing fails the test, so it is removed together with the code.
-const VIEW_IMPORT_ALLOWLIST: &[(&str, &str)] = &[
-    ("app.rs", "use super::ui;"),
-    ("app.rs", "ui::logo_animating_at"),
-    ("app.rs", "ui::spinner_frame"),
-];
+/// statement). Empty since T10 (#411), and it stays so: an entry that matches nothing fails
+/// the test, so one is only ever removed together with the code.
+const VIEW_IMPORT_ALLOWLIST: &[(&str, &str)] = &[];
 
 /// Where `src` reaches a view module, as (line number, code): a `use` statement that names
 /// it, or a path through it such as `ui::draw` (but not `tui::draw` or `build_ui::draw`).
@@ -119,6 +117,41 @@ fn view_import_violations(
     violations
 }
 
+/// Types that let a shared reference write: drawing reads `&App`, so a field of one of these
+/// in the state is the view writing the state where nobody sees it.
+const INTERIOR_MUTABILITY: &[&str] = &["Cell", "RefCell", "OnceCell", "UnsafeCell"];
+
+/// Where `src` names a type of [`INTERIOR_MUTABILITY`] or `std::cell`, as (line number,
+/// code).
+fn cells(src: &str) -> Vec<(usize, String)> {
+    code_lines(src)
+        .into_iter()
+        .filter(|(_, line)| {
+            line.contains("std::cell")
+                || line.contains("core::cell")
+                || identifiers(line).any(|id| INTERIOR_MUTABILITY.contains(&id))
+        })
+        .map(|(number, line)| (number, line.trim().to_string()))
+        .collect()
+}
+
+/// The cells in the state modules. A module that does not exist has none here;
+/// [`view_import_violations`] reports it.
+fn cell_violations(modules: &[(&str, Option<&str>)]) -> Vec<String> {
+    modules
+        .iter()
+        .filter_map(|&(module, src)| Some((module, src?)))
+        .flat_map(|(module, src)| {
+            cells(src).into_iter().map(move |(number, code)| {
+                format!(
+                    "{module}:{number} has `{code}`: the state is written through `&mut`, and \
+                     drawing hands back what it settled in a `FrameMap` (`App::drawn`)"
+                )
+            })
+        })
+        .collect()
+}
+
 /// Whether an allowlist entry covers `code` in `module`, marking every entry that does.
 fn allow(allowlist: &[(&str, &str)], matched: &mut [bool], module: &str, code: &str) -> bool {
     let mut allowed = false;
@@ -131,20 +164,61 @@ fn allow(allowlist: &[(&str, &str)], matched: &mut [bool], module: &str, code: &
     allowed
 }
 
-#[test]
-fn state_modules_do_not_import_the_view() {
-    let sources: Vec<(&str, Option<String>)> = STATE_MODULES
+/// The source of each of the [`STATE_MODULES`], `None` for one that does not exist.
+fn state_sources() -> Vec<(&'static str, Option<String>)> {
+    STATE_MODULES
         .iter()
         .map(|&module| (module, read(&format!("{TUI}/{module}"))))
-        .collect();
-    let modules: Vec<(&str, Option<&str>)> = sources
+        .collect()
+}
+
+fn borrowed<'a>(sources: &'a [(&'a str, Option<String>)]) -> Vec<(&'a str, Option<&'a str>)> {
+    sources
         .iter()
         .map(|(module, src)| (*module, src.as_deref()))
-        .collect();
+        .collect()
+}
+
+#[test]
+fn state_modules_do_not_import_the_view() {
+    let sources = state_sources();
     assert_no_violations(
         "TUI state that depends on the view",
-        &view_import_violations(&modules, VIEW_IMPORT_ALLOWLIST),
+        &view_import_violations(&borrowed(&sources), VIEW_IMPORT_ALLOWLIST),
     );
+}
+
+#[test]
+fn state_modules_hold_no_cells() {
+    let sources = state_sources();
+    assert_no_violations(
+        "TUI state that the view can write through a shared reference",
+        &cell_violations(&borrowed(&sources)),
+    );
+}
+
+#[test]
+fn cell_scan_catches_the_types_and_their_module() {
+    let src = "\
+use std::cell::Cell;
+struct A {
+    offset: Cell<usize>,
+    map: std::cell::RefCell<Map>,
+    // A Cell in a comment.
+    cell: usize,
+    cells: Vec<Cellar>,
+}
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+}
+";
+    let lines: Vec<usize> = cells(src).iter().map(|&(n, _)| n).collect();
+    assert_eq!(lines, [1, 3, 4]);
+
+    let violations = cell_violations(&[("a.rs", Some(src)), ("gone.rs", None)]);
+    assert_eq!(violations.len(), 3, "{violations:#?}");
+    assert!(violations[1].starts_with("a.rs:3 has `offset: Cell<usize>,`"));
 }
 
 #[test]

@@ -699,7 +699,7 @@ fn keys_behind_a_held_key_keep_their_order() {
 #[test]
 fn a_click_behind_a_held_key_waits_for_it() {
     let mut s = session(&["first task", "second task"]);
-    let screen = render(&s.app, 100, 20);
+    let screen = render(&mut s.app, 100, 20);
     let first = s.app.selected_task().map(|t| t.id);
     assert_eq!(s.app.selected_task().unwrap().title, "first task");
     s.press(KeyCode::Char('+'));

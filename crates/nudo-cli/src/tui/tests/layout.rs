@@ -11,8 +11,8 @@ use super::*;
 
 #[test]
 fn wide_layout_has_a_sidebar() {
-    let f = fixture();
-    let screen = render(&f.app, 100, 16);
+    let mut f = fixture();
+    let screen = render(&mut f.app, 100, 16);
     assert!(screen.starts_with(" nudo [git]  "), "{screen}");
     assert!(screen.contains("host:7878"), "{screen}");
     assert!(screen.contains("Upcoming"), "{screen}");
@@ -29,7 +29,7 @@ fn the_sidebar_shows_no_project_kind_and_sets_the_inbox_apart() {
     edit_projects(&mut f.app, |projects| {
         projects.insert(0, project("notes", ProjectKind::Dir));
     });
-    let screen = sidebar_of(&render(&f.app, 100, 30));
+    let screen = sidebar_of(&render(&mut f.app, 100, 30));
     let lines: Vec<&str> = screen.lines().collect();
     let row = |name: &str| {
         lines
@@ -52,19 +52,19 @@ fn b_hides_and_shows_the_sidebar() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('b')));
     assert!(!f.app.sidebar);
-    let screen = render(&f.app, 100, 16);
+    let screen = render(&mut f.app, 100, 16);
     assert!(!screen.contains("└╯"), "{screen}");
     assert!(screen.contains("○ due today"), "{screen}");
     f.app.handle_key(key(KeyCode::Char('b')));
-    assert!(render(&f.app, 100, 16).contains("└╯"));
+    assert!(render(&mut f.app, 100, 16).contains("└╯"));
 }
 
 #[test]
 fn short_sidebar_drops_the_logo_but_keeps_the_views() {
-    let f = fixture();
+    let mut f = fixture();
     // The views with their separators, plus the frame, the header and the footer.
     let height = (f.app.views().len() + 2 + 2 + 2) as u16;
-    let screen = render(&f.app, 100, height);
+    let screen = render(&mut f.app, 100, height);
     assert!(!screen.contains("└╯"), "{screen}");
     assert!(screen.contains("Today"), "{screen}");
     assert!(screen.contains("All"), "{screen}");
@@ -72,27 +72,27 @@ fn short_sidebar_drops_the_logo_but_keeps_the_views() {
 
 #[test]
 fn short_sidebar_has_no_blank_line_above_the_views() {
-    let f = Fixture::standard().at_view(View::Today).build();
-    let screen = render(&f.app, 100, 8);
+    let mut f = Fixture::standard().at_view(View::Today).build();
+    let screen = render(&mut f.app, 100, 8);
     let lines: Vec<&str> = screen.lines().collect();
     assert!(lines[2].contains("▌ Today"), "{screen}");
 }
 
 #[test]
 fn the_logo_shows_as_soon_as_it_fits_with_the_views() {
-    let f = fixture();
+    let mut f = fixture();
     let views = f.app.views();
     // The views, a separator after the smart views and another after the inbox.
     let view_lines = views.len() + 2;
     // Logo rows, one separator and the views, plus the panel borders, the header and the
     // footer's two rows at this width.
     let fits = (2 + 1 + view_lines + 2 + 1 + 2) as u16;
-    let screen = render(&f.app, 100, fits);
+    let screen = render(&mut f.app, 100, fits);
     assert!(screen.contains("└╯"), "{screen}");
     let lines: Vec<&str> = screen.lines().collect();
     assert!(lines[3].contains("╵╵"), "{screen}");
     assert!(lines[4].contains(nudo_core::VERSION), "{screen}");
-    let screen = render(&f.app, 100, fits - 1);
+    let screen = render(&mut f.app, 100, fits - 1);
     assert!(!screen.contains("└╯"), "{screen}");
     assert!(screen.contains("Today"), "{screen}");
 }
@@ -120,8 +120,8 @@ fn with_many_projects() -> (Builder, Vec<Uuid>) {
 #[test]
 fn short_sidebar_starts_scrolled_to_the_current_view() {
     let (many, ids) = with_many_projects();
-    let f = many.at_view(View::Project(ids[11])).build();
-    let screen = sidebar_of(&render(&f.app, 100, 8));
+    let mut f = many.at_view(View::Project(ids[11])).build();
+    let screen = sidebar_of(&render(&mut f.app, 100, 8));
     assert!(screen.contains("▌ p11"), "{screen}");
     assert!(!screen.contains("Today"), "{screen}");
 }
@@ -129,7 +129,7 @@ fn short_sidebar_starts_scrolled_to_the_current_view() {
 #[test]
 fn a_short_whole_width_sidebar_scrolls_to_the_current_view() {
     let (many, ids) = with_many_projects();
-    let f = many
+    let mut f = many
         .with_size(40, 8)
         .at_view(View::Project(ids[11]))
         .focused(Focus::Sidebar)
@@ -138,7 +138,7 @@ fn a_short_whole_width_sidebar_scrolls_to_the_current_view() {
     assert!(screen.contains("▌ p11"), "{screen}");
     assert!(!screen.contains("Today"), "{screen}");
     // The scrollbar goes in the last column, which the views leave blank.
-    assert!(!thumb_rows(&f.app, 40, 8, 39).is_empty(), "{screen}");
+    assert!(!thumb_rows(&mut f.app, 40, 8, 39).is_empty(), "{screen}");
 }
 
 #[test]
@@ -147,33 +147,33 @@ fn a_project_view_comes_into_sight_once_the_projects_load() {
     let data = many.build().app;
     // Started from the directory of p11, which is drawn before the first data.
     let mut app = App::new(Some(ids[11]), day(TODAY), "host:7878".into());
-    render(&app, 100, 8);
+    render(&mut app, 100, 8);
     load(&mut app, data.projects.clone(), data.tasks.clone());
-    assert!(render(&app, 100, 8).contains("▌ p11"));
+    assert!(render(&mut app, 100, 8).contains("▌ p11"));
 }
 
 #[test]
 fn moving_through_the_sidebar_keeps_the_view_in_sight() {
     let (many, _) = with_many_projects();
     let mut f = many.at_view(View::Today).focused(Focus::Sidebar).build();
-    render(&f.app, 100, 8);
+    render(&mut f.app, 100, 8);
     for _ in 0..15 {
         f.app.handle_key(key(KeyCode::Down));
-        let screen = sidebar_of(&render(&f.app, 100, 8));
+        let screen = sidebar_of(&render(&mut f.app, 100, 8));
         assert!(screen.contains('▐'), "{screen}");
     }
-    assert!(!sidebar_of(&render(&f.app, 100, 8)).contains("Today"));
+    assert!(!sidebar_of(&render(&mut f.app, 100, 8)).contains("Today"));
     for _ in 0..15 {
         f.app.handle_key(key(KeyCode::Up));
-        let screen = sidebar_of(&render(&f.app, 100, 8));
+        let screen = sidebar_of(&render(&mut f.app, 100, 8));
         assert!(screen.contains('▐'), "{screen}");
     }
-    assert!(sidebar_of(&render(&f.app, 100, 8)).contains("▐  Today"));
+    assert!(sidebar_of(&render(&mut f.app, 100, 8)).contains("▐  Today"));
 }
 
 /// A point inside the sidebar of the last frame.
 fn in_sidebar(app: &App) -> (u16, u16) {
-    let frame_map = app.frame_map.borrow();
+    let frame_map = app.frame_map();
     let inner = frame_map.sidebar.as_ref().expect("a sidebar").inner;
     (inner.x + 1, inner.y + 1)
 }
@@ -182,7 +182,7 @@ fn in_sidebar(app: &App) -> (u16, u16) {
 fn the_wheel_scrolls_the_sidebar_without_changing_the_view() {
     let (many, _) = with_many_projects();
     let mut f = many.at_view(View::Today).build();
-    render(&f.app, 100, 8);
+    render(&mut f.app, 100, 8);
     let at = in_sidebar(&f.app);
     let wheel = |app: &mut App, kind| app.handle_mouse(mouse(kind, at), std::time::Instant::now());
     for _ in 0..4 {
@@ -190,7 +190,7 @@ fn the_wheel_scrolls_the_sidebar_without_changing_the_view() {
     }
     // Wherever the focus is.
     assert_eq!(f.app.focus, Focus::List);
-    let screen = sidebar_of(&render(&f.app, 100, 8));
+    let screen = sidebar_of(&render(&mut f.app, 100, 8));
     assert_eq!(f.app.view, View::Today);
     assert!(
         !screen.contains("Today"),
@@ -202,15 +202,15 @@ fn the_wheel_scrolls_the_sidebar_without_changing_the_view() {
     for _ in 0..100 {
         wheel(&mut f.app, MouseEventKind::ScrollDown);
     }
-    let screen = sidebar_of(&render(&f.app, 100, 8));
+    let screen = sidebar_of(&render(&mut f.app, 100, 8));
     assert!(screen.contains("p11"), "{screen}");
     wheel(&mut f.app, MouseEventKind::ScrollUp);
-    assert!(sidebar_of(&render(&f.app, 100, 8)).contains("p10"));
+    assert!(sidebar_of(&render(&mut f.app, 100, 8)).contains("p10"));
 
     // The next view comes back into sight.
     f.focus(Focus::Sidebar);
     f.app.handle_key(key(KeyCode::Down));
-    let screen = sidebar_of(&render(&f.app, 100, 8));
+    let screen = sidebar_of(&render(&mut f.app, 100, 8));
     assert!(screen.contains("▐  Upcoming"), "{screen}");
 }
 
@@ -218,25 +218,25 @@ fn the_wheel_scrolls_the_sidebar_without_changing_the_view() {
 fn moving_the_pointer_does_nothing() {
     let (many, _) = with_many_projects();
     let mut f = many.focused(Focus::Sidebar).build();
-    render(&f.app, 100, 8);
+    render(&mut f.app, 100, 8);
     let at = in_sidebar(&f.app);
-    let (view, selected, offset) = (f.app.view, f.app.selected, f.app.sidebar_offset.get());
+    let (view, selected, offset) = (f.app.view, f.app.selected, f.app.scroll().sidebar);
     assert_eq!(
         f.app
             .handle_mouse(mouse(MouseEventKind::Moved, at), std::time::Instant::now()),
         None
     );
-    assert_eq!(f.app.sidebar_offset.get(), offset);
+    assert_eq!(f.app.scroll().sidebar, offset);
     assert_eq!((f.app.view, f.app.selected), (view, selected));
 }
 
 #[test]
 fn a_shorter_window_keeps_the_view_in_sight_and_a_taller_one_shows_all() {
     let (many, ids) = with_many_projects();
-    let f = many.at_view(View::Project(ids[5])).build();
-    render(&f.app, 100, 30);
-    assert!(render(&f.app, 100, 8).contains("▌ p05"));
-    let screen = sidebar_of(&render(&f.app, 100, 30));
+    let mut f = many.at_view(View::Project(ids[5])).build();
+    render(&mut f.app, 100, 30);
+    assert!(render(&mut f.app, 100, 8).contains("▌ p05"));
+    let screen = sidebar_of(&render(&mut f.app, 100, 30));
     assert!(screen.contains("Today"), "{screen}");
     assert!(screen.contains("p11"), "{screen}");
 }
@@ -245,7 +245,7 @@ fn a_shorter_window_keeps_the_view_in_sight_and_a_taller_one_shows_all() {
 fn narrow_layout_is_just_the_list() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('1')));
-    let screen = render(&f.app, 40, 16);
+    let screen = render(&mut f.app, 40, 16);
     let body: Vec<&str> = screen.lines().skip(1).collect();
     assert!(!body.iter().any(|l| l.contains("Upcoming")), "{screen}");
     assert!(screen.starts_with(" Today  "), "{screen}");
@@ -259,18 +259,18 @@ fn moving_up_keeps_the_scroll_until_the_top_edge() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::End));
     // Three list rows: header and footer take the other two.
-    let screen = render(&f.app, 40, 5);
+    let screen = render(&mut f.app, 40, 5);
     assert!(screen.contains("someday"), "{screen}");
     f.app.handle_key(key(KeyCode::Up));
-    let screen = render(&f.app, 40, 5);
+    let screen = render(&mut f.app, 40, 5);
     assert!(screen.contains("someday"), "{screen}");
     assert!(!screen.contains("Upcoming"), "{screen}");
 }
 
 #[test]
 fn sections_are_separated_by_a_blank_line() {
-    let f = fixture();
-    let screen = render_text(&f.app, 40, 14);
+    let mut f = fixture();
+    let screen = render_text(&mut f.app, 40, 14);
     let lines: Vec<&str> = screen.lines().collect();
     let today = lines.iter().position(|l| l.contains("▾ Today")).unwrap();
     assert_eq!(lines[today - 1], "", "{screen}");
@@ -286,7 +286,7 @@ fn the_end_of_the_list_leaves_a_blank_line() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::End));
     // The footer takes two rows.
-    let screen = render_text(&f.app, 40, 7);
+    let screen = render_text(&mut f.app, 40, 7);
     let lines: Vec<&str> = screen.lines().collect();
     assert!(lines[3].contains("someday"), "{screen}");
     assert_eq!(lines[4], "", "{screen}");
@@ -296,9 +296,9 @@ fn the_end_of_the_list_leaves_a_blank_line() {
 fn a_taller_window_resets_the_scroll() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::End));
-    let screen = render(&f.app, 40, 5);
+    let screen = render(&mut f.app, 40, 5);
     assert!(!screen.contains("Overdue"), "{screen}");
-    let screen = render(&f.app, 40, 30);
+    let screen = render(&mut f.app, 40, 30);
     assert!(
         screen.lines().nth(2).unwrap().contains("Overdue"),
         "{screen}"
@@ -437,7 +437,7 @@ fn long_titles_wrap_instead_of_being_cut() {
         None,
     ));
     set_tasks(&mut f.app, tasks);
-    let screen = render(&f.app, 30, 30);
+    let screen = render(&mut f.app, 30, 30);
     assert!(!screen.contains('…'), "{screen}");
     let lines: Vec<&str> = screen.lines().collect();
     let first = lines
@@ -460,7 +460,7 @@ fn the_date_goes_as_a_pill_below_the_title() {
         None,
     ));
     set_tasks(&mut f.app, tasks);
-    let screen = render(&f.app, 30, 30);
+    let screen = render(&mut f.app, 30, 30);
     let lines: Vec<&str> = screen.lines().collect();
     let first = lines
         .iter()
@@ -474,9 +474,9 @@ fn the_date_goes_as_a_pill_below_the_title() {
 }
 
 /// The cells of the row holding `title`, drawn `width` columns wide, as (symbol, style).
-fn row_cells(app: &App, title: &str, width: u16) -> Vec<(String, Style)> {
+fn row_cells(app: &mut App, title: &str, width: u16) -> Vec<(String, Style)> {
     let mut terminal = Terminal::new(TestBackend::new(width, 30)).unwrap();
-    terminal.draw(|f| ui::draw(f, app)).unwrap();
+    draw(&mut terminal, app);
     let buffer = terminal.backend().buffer();
     (0..30)
         .map(|y| {
@@ -495,7 +495,7 @@ fn row_cells(app: &App, title: &str, width: u16) -> Vec<(String, Style)> {
 }
 
 /// Background of the first cell of `label` in the row holding `title`.
-fn label_bg(app: &App, title: &str, label: &str) -> Option<Color> {
+fn label_bg(app: &mut App, title: &str, label: &str) -> Option<Color> {
     let cells = row_cells(app, title, 50);
     let text: String = cells.iter().map(|(s, _)| s.as_str()).collect();
     let at = text.find(label)?;
@@ -507,33 +507,33 @@ fn the_date_pill_keeps_its_color_on_the_selected_row_too() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     assert_eq!(
-        style_below(&f.app, "late one", "15 Oct").bg,
+        style_below(&mut f.app, "late one", "15 Oct").bg,
         Some(Color::Red)
     );
     select(&mut f.app, f.late);
     assert_eq!(
-        style_below(&f.app, "late one", "15 Oct").bg,
+        style_below(&mut f.app, "late one", "15 Oct").bg,
         Some(Color::Red)
     );
     // The rest of the row still has the selection's background.
     assert_eq!(
-        label_bg(&f.app, "late one", "late one"),
+        label_bg(&mut f.app, "late one", "late one"),
         Some(f.app.theme.selection_bg())
     );
 }
 
 #[test]
 fn with_icons_the_date_pill_has_round_caps() {
-    let f = Fixture::standard().with_icons().build();
-    let below = line_below(&f.app, "late one", 50);
+    let mut f = Fixture::standard().with_icons().build();
+    let below = line_below(&mut f.app, "late one", 50);
     assert!(
         below.trim_end().ends_with("    \u{e0b6}15 Oct\u{e0b4}"),
         "{below}"
     );
     // The caps are drawn in the pill's color on the row's own background.
-    let cap = style_below(&f.app, "late one", "\u{e0b6}");
+    let cap = style_below(&mut f.app, "late one", "\u{e0b6}");
     assert_eq!(cap.fg, Some(Color::Red));
-    assert_eq!(cap.bg, style_below(&f.app, "late one", " ").bg);
+    assert_eq!(cap.bg, style_below(&mut f.app, "late one", " ").bg);
 }
 
 #[test]
@@ -544,7 +544,7 @@ fn completed_tasks_show_no_date_pill() {
     late.completed_at = Some(local_noon(TODAY));
     set_tasks(&mut f.app, tasks);
     f.app.handle_key(key(KeyCode::Char('3')));
-    let screen = render(&f.app, 50, 30);
+    let screen = render(&mut f.app, 50, 30);
     let line = screen
         .lines()
         .find(|l| l.contains("late one"))
@@ -554,16 +554,16 @@ fn completed_tasks_show_no_date_pill() {
 
 #[test]
 fn the_icons_setting_swaps_the_git_tag_for_an_icon() {
-    let f = Fixture::standard().with_icons().build();
-    let screen = render(&f.app, 100, 30);
+    let mut f = Fixture::standard().with_icons().build();
+    let screen = render(&mut f.app, 100, 30);
     assert!(screen.starts_with(" nudo \u{e725}  "), "{screen}");
     assert!(!screen.contains("[git]"), "{screen}");
 }
 
 #[test]
 fn the_icons_setting_marks_the_fixed_views_and_leaves_projects_as_they_are() {
-    let f = Fixture::standard().with_icons().build();
-    let screen = sidebar_of(&render(&f.app, 100, 30));
+    let mut f = Fixture::standard().with_icons().build();
+    let screen = sidebar_of(&render(&mut f.app, 100, 30));
     let row = |name: &str| {
         screen
             .lines()
@@ -586,16 +586,16 @@ fn the_icons_setting_marks_the_fixed_views_and_leaves_projects_as_they_are() {
 #[test]
 fn the_icons_setting_tells_where_the_server_is_and_its_state() {
     let mut f = Fixture::standard().with_icons().build();
-    let header = |app: &App| render(app, 100, 30).lines().next().unwrap().to_string();
+    let header = |app: &mut App| render(app, 100, 30).lines().next().unwrap().to_string();
 
     f.app.set_live(Live::Connected);
-    assert!(header(&f.app).ends_with("\u{f233} host:7878"));
+    assert!(header(&mut f.app).ends_with("\u{f233} host:7878"));
     f.app.set_server_is_local(true);
-    assert!(header(&f.app).ends_with("\u{f109} host:7878"));
+    assert!(header(&mut f.app).ends_with("\u{f109} host:7878"));
     f.app.set_live(Live::Connecting);
-    assert!(header(&f.app).contains("\u{f021} connecting"));
+    assert!(header(&mut f.app).contains("\u{f021} connecting"));
     f.app.set_live(Live::Offline(Offline::Dropped));
-    assert!(header(&f.app).contains('\u{f127}'));
+    assert!(header(&mut f.app).contains('\u{f127}'));
 }
 
 #[test]
@@ -604,18 +604,18 @@ fn the_icons_setting_changes_the_notes_mark() {
     let mut tasks = f.app.tasks.clone();
     tasks[0].notes_md = "some notes".into();
     set_tasks(&mut f.app, tasks);
-    assert!(render(&f.app, 100, 30).contains('≡'));
+    assert!(render(&mut f.app, 100, 30).contains('≡'));
 
     f.app.set_icons(true);
-    let screen = render(&f.app, 100, 30);
+    let screen = render(&mut f.app, 100, 30);
     assert!(screen.contains('\u{f24a}'), "{screen}");
     assert!(!screen.contains('≡'), "{screen}");
 }
 
 #[test]
 fn the_icons_setting_marks_only_the_date_sections_that_matter() {
-    let f = Fixture::standard().with_icons().build();
-    let screen = render(&f.app, 100, 30);
+    let mut f = Fixture::standard().with_icons().build();
+    let screen = render(&mut f.app, 100, 30);
     assert!(screen.contains("▾ \u{f071} Overdue"), "{screen}");
     assert!(screen.contains("▾ \u{f017} Today"), "{screen}");
     assert!(screen.contains("\u{f073} Upcoming"), "{screen}");
@@ -623,8 +623,8 @@ fn the_icons_setting_marks_only_the_date_sections_that_matter() {
 
 #[test]
 fn a_narrow_header_puts_the_connection_above_the_view() {
-    let f = fixture();
-    let screen = render(&f.app, 28, 12);
+    let mut f = fixture();
+    let screen = render(&mut f.app, 28, 12);
     let lines: Vec<&str> = screen.lines().collect();
     assert_eq!(lines[0], " ○ connecting  host:7878", "{screen}");
     assert_eq!(lines[1], " nudo [git]", "{screen}");
@@ -634,8 +634,8 @@ fn a_narrow_header_puts_the_connection_above_the_view() {
 
 #[test]
 fn due_dates_are_left_out_when_the_section_says_them() {
-    let f = fixture();
-    let screen = render(&f.app, 40, 20);
+    let mut f = fixture();
+    let screen = render(&mut f.app, 40, 20);
     let line = |text: &str| {
         screen
             .lines()
@@ -656,7 +656,7 @@ fn due_dates_are_left_out_when_the_section_says_them() {
 
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('2')));
-    let screen = render(&f.app, 40, 20);
+    let screen = render(&mut f.app, 40, 20);
     // Each day is a section: no date on the tasks, and the project goes below.
     let mut lines = screen.lines().skip_while(|l| !l.contains("tomorrow thing"));
     assert!(
@@ -668,13 +668,13 @@ fn due_dates_are_left_out_when_the_section_says_them() {
 
 #[test]
 fn the_footer_always_shows_how_to_get_help() {
-    let f = fixture();
+    let mut f = fixture();
     for width in [30, 50, 80, 140] {
-        let screen = render(&f.app, width, 10);
+        let screen = render(&mut f.app, width, 10);
         let footer = screen.lines().last().unwrap();
         assert!(footer.ends_with("? help"), "{width}: {footer:?}");
     }
-    let wide = render(&f.app, 140, 10);
+    let wide = render(&mut f.app, 140, 10);
     assert!(wide.lines().last().unwrap().contains("c completed"));
 }
 
@@ -684,26 +684,26 @@ fn logo_draws_itself_stroke_by_stroke() {
     let today = f.app.today;
     // The first tick with the sidebar on screen starts the logo.
     f.app.tick(std::time::Instant::now(), today, true);
-    let screen = render(&f.app, 100, 16);
+    let screen = render(&mut f.app, 100, 16);
     assert!(!screen.contains("└╯"), "{screen}");
     assert!(screen.contains("Today"), "{screen}");
     // Out of sight and back 5 s ago: drawn whole by now.
     f.app.tick(std::time::Instant::now(), today, false);
     let then = std::time::Instant::now() - std::time::Duration::from_secs(5);
     f.app.tick(then, today, true);
-    assert!(render(&f.app, 100, 16).contains("╰╯ └╯ ╰╯"));
+    assert!(render(&mut f.app, 100, 16).contains("╰╯ └╯ ╰╯"));
 }
 
 #[test]
 fn the_header_spells_out_the_connection_only_when_not_live() {
     let mut f = fixture();
     f.app.set_live(Live::Connected);
-    let screen = render(&f.app, 60, 6);
+    let screen = render(&mut f.app, 60, 6);
     let header = screen.lines().next().unwrap();
     assert!(header.ends_with("● host:7878"), "{screen}");
     assert!(!header.contains("live"), "{screen}");
     f.app.set_live(Live::Offline(Offline::Dropped));
-    let screen = render(&f.app, 60, 6);
+    let screen = render(&mut f.app, 60, 6);
     assert!(
         screen
             .lines()
@@ -717,12 +717,12 @@ fn the_header_spells_out_the_connection_only_when_not_live() {
 #[test]
 fn the_header_never_shows_the_version() {
     for sidebar in [true, false] {
-        let f = Fixture::standard()
+        let mut f = Fixture::standard()
             .with_live(Live::Connected)
             .with_sidebar(sidebar)
             .build();
         for (width, height) in [(30, 6), (80, 6), (140, 6), (140, 40)] {
-            let screen = render(&f.app, width, height);
+            let screen = render(&mut f.app, width, height);
             let header = screen.lines().next().unwrap();
             assert!(header.ends_with(" ● host:7878"), "{screen}");
             assert!(!header.contains(nudo_core::VERSION), "{screen}");
@@ -732,10 +732,10 @@ fn the_header_never_shows_the_version() {
 
 #[test]
 fn a_narrow_header_drops_the_version_before_moving_the_connection() {
-    let f = Fixture::standard().with_live(Live::Connected).build();
+    let mut f = Fixture::standard().with_live(Live::Connected).build();
     let title = format!("{} [git]", f.app.view_title(f.app.view));
     let width = " ".len() + title.chars().count() + " ".len() + "● host:7878 ".chars().count();
-    let screen = render(&f.app, width as u16, 6);
+    let screen = render(&mut f.app, width as u16, 6);
     let header = screen.lines().next().unwrap();
     assert!(header.starts_with(&format!(" {title}")), "{screen}");
     assert!(header.ends_with("● host:7878"), "{screen}");
@@ -744,11 +744,11 @@ fn a_narrow_header_drops_the_version_before_moving_the_connection() {
 
 #[test]
 fn a_narrow_header_keeps_the_server_version() {
-    let f = Fixture::standard()
+    let mut f = Fixture::standard()
         .with_live(Live::Connected)
         .with_server_version("999.0.0+0000000")
         .build();
-    let screen = render(&f.app, 45, 6);
+    let screen = render(&mut f.app, 45, 6);
     let header = screen.lines().next().unwrap();
     assert!(
         header.ends_with("srv v999.0.0+0000000 ● host:7878"),
@@ -764,7 +764,7 @@ fn a_long_view_puts_the_server_version_with_the_connection() {
         .with_server_version("999.0.0+0000000")
         .build();
     searched_for(&mut f, &"x".repeat(60));
-    let screen = render(&f.app, 60, 6);
+    let screen = render(&mut f.app, 60, 6);
     let header = screen.lines().next().unwrap();
     assert_eq!(header, " srv v999.0.0+0000000 ● host:7878", "{screen}");
 }
@@ -776,27 +776,27 @@ fn the_header_shows_the_server_version_only_when_the_semver_differs() {
         .unwrap_or((nudo_core::VERSION, ""));
     let mut f = fixture();
     f.app.set_server_version(Some(&format!("{semver}+0000000")));
-    assert!(!render(&f.app, 100, 6).contains("srv"));
+    assert!(!render(&mut f.app, 100, 6).contains("srv"));
     f.app.set_server_version(Some(semver));
-    assert!(!render(&f.app, 100, 6).contains("srv"));
+    assert!(!render(&mut f.app, 100, 6).contains("srv"));
     f.app.set_server_version(Some("999.0.0+0000000"));
-    let screen = render(&f.app, 100, 6);
+    let screen = render(&mut f.app, 100, 6);
     assert!(screen.contains(" srv v999.0.0+0000000 ○ "), "{screen}");
     assert!(!screen.contains('·'), "{screen}");
 }
 
 #[test]
 fn the_header_says_why_the_connection_is_offline() {
-    let f = Fixture::standard()
+    let mut f = Fixture::standard()
         .with_live(Live::Offline(Offline::Unauthorized))
         .build();
-    let screen = render(&f.app, 60, 6);
+    let screen = render(&mut f.app, 60, 6);
     let header = screen.lines().next().unwrap();
     assert!(header.ends_with("○ unauthorized  host:7878"), "{screen}");
 }
 
 /// The rendered line of the row with this title, in a list without the sidebar.
-fn row_of(app: &App, title: &str) -> String {
+fn row_of(app: &mut App, title: &str) -> String {
     render(app, 50, 16)
         .lines()
         .find(|line| line.contains(title))
@@ -805,7 +805,7 @@ fn row_of(app: &App, title: &str) -> String {
 }
 
 /// The rendered line right after the row with this title, `width` columns wide.
-fn line_below(app: &App, title: &str, width: u16) -> String {
+fn line_below(app: &mut App, title: &str, width: u16) -> String {
     let screen = render(app, width, 30);
     let mut lines = screen.lines().skip_while(|line| !line.contains(title));
     lines.next().unwrap_or_else(|| panic!("no row for {title}"));
@@ -813,9 +813,9 @@ fn line_below(app: &App, title: &str, width: u16) -> String {
 }
 
 /// Background and foreground of the first cell of `text` on the line below `title`.
-fn style_below(app: &App, title: &str, text: &str) -> Style {
+fn style_below(app: &mut App, title: &str, text: &str) -> Style {
     let mut terminal = Terminal::new(TestBackend::new(50, 30)).unwrap();
-    terminal.draw(|f| ui::draw(f, app)).unwrap();
+    draw(&mut terminal, app);
     let buffer = terminal.backend().buffer();
     let line = |y: u16| -> String { (0..50).map(|x| buffer[(x, y)].symbol()).collect() };
     let y = (0..29).find(|&y| line(y).contains(title)).unwrap() + 1;
@@ -830,13 +830,16 @@ fn a_global_view_shows_the_project_as_a_pill_below_the_title() {
     f.app.handle_key(key(KeyCode::Char('3')));
     assert_eq!(f.app.view, View::All);
 
-    assert!(!row_of(&f.app, "due today").contains("nudo"));
-    assert_eq!(line_below(&f.app, "due today", 50).trim_end(), "      nudo");
+    assert!(!row_of(&mut f.app, "due today").contains("nudo"));
+    assert_eq!(
+        line_below(&mut f.app, "due today", 50).trim_end(),
+        "      nudo"
+    );
     let (bg, fg) = f.app.theme.quiet_pill(true);
-    let style = style_below(&f.app, "due today", "nudo");
+    let style = style_below(&mut f.app, "due today", "nudo");
     assert_eq!((style.bg, style.fg), (Some(bg), Some(fg)));
     // The pill box starts right after the check's column.
-    assert_eq!(style_below(&f.app, "due today", " nudo").bg, Some(bg));
+    assert_eq!(style_below(&mut f.app, "due today", " nudo").bg, Some(bg));
 }
 
 #[test]
@@ -844,9 +847,9 @@ fn the_project_pill_keeps_its_color_on_the_selected_row() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('3')));
     select(&mut f.app, f.today);
-    assert!(line_below(&f.app, "due today", 50).starts_with("▌"));
+    assert!(line_below(&mut f.app, "due today", 50).starts_with("▌"));
     let (bg, _) = f.app.theme.quiet_pill(true);
-    assert_eq!(style_below(&f.app, "due today", "nudo").bg, Some(bg));
+    assert_eq!(style_below(&mut f.app, "due today", "nudo").bg, Some(bg));
 }
 
 #[test]
@@ -854,10 +857,10 @@ fn a_completed_task_fades_its_project_pill() {
     let mut f = fixture_with_recent_work();
     f.app.handle_key(key(KeyCode::Char('1')));
     let (bg, fg) = f.app.theme.done_pill();
-    let style = style_below(&f.app, "done here today", "nudo");
+    let style = style_below(&mut f.app, "done here today", "nudo");
     assert_eq!((style.bg, style.fg), (Some(bg), Some(fg)));
     let (bg, fg) = f.app.theme.quiet_pill(true);
-    let style = style_below(&f.app, "due today", "nudo");
+    let style = style_below(&mut f.app, "due today", "nudo");
     assert_eq!((style.bg, style.fg), (Some(bg), Some(fg)));
 }
 
@@ -866,7 +869,7 @@ fn with_icons_the_project_pill_has_round_caps() {
     let mut f = Fixture::standard().with_icons().build();
     f.app.handle_key(key(KeyCode::Char('3')));
     assert_eq!(
-        line_below(&f.app, "due today", 50).trim_end(),
+        line_below(&mut f.app, "due today", 50).trim_end(),
         "     \u{e0b6}nudo\u{e0b4}"
     );
 }
@@ -883,7 +886,7 @@ fn a_long_title_wraps_and_the_project_pill_goes_after_its_last_line() {
     ));
     set_tasks(&mut f.app, tasks);
     f.app.handle_key(key(KeyCode::Char('3')));
-    let screen = render(&f.app, 30, 30);
+    let screen = render(&mut f.app, 30, 30);
     let lines: Vec<&str> = screen.lines().collect();
     let first = lines
         .iter()
@@ -899,9 +902,9 @@ fn a_long_title_wraps_and_the_project_pill_goes_after_its_last_line() {
 
 #[test]
 fn a_project_view_shows_no_project_pill() {
-    let f = fixture();
+    let mut f = fixture();
     assert!(!f.app.is_global());
-    let below = line_below(&f.app, "late one", 50);
+    let below = line_below(&mut f.app, "late one", 50);
     assert!(!below.contains("nudo"), "{below}");
 }
 
@@ -915,7 +918,7 @@ fn a_narrow_list_cuts_the_project_name_in_its_pill() {
     });
     f.app.handle_key(key(KeyCode::Char('3')));
     // Only a pill wider than the whole row is cut, here to its 24 columns.
-    let below = line_below(&f.app, "due today", 24);
+    let below = line_below(&mut f.app, "due today", 24);
     assert!(below.contains('…'), "{below}");
     assert!(below.contains(" a project"), "{below}");
     assert!(
@@ -938,8 +941,8 @@ fn all_with_project_named(name: &str) -> Fixture {
 
 #[test]
 fn in_a_global_view_the_date_pill_comes_first_and_the_project_shares_its_line() {
-    let f = all_with_project_named("nudo");
-    let screen = render_text(&f.app, 50, 30);
+    let mut f = all_with_project_named("nudo");
+    let screen = render_text(&mut f.app, 50, 30);
     let lines: Vec<&str> = screen
         .lines()
         .skip_while(|l| !l.contains("late one"))
@@ -952,14 +955,14 @@ fn in_a_global_view_the_date_pill_comes_first_and_the_project_shares_its_line() 
 #[test]
 fn a_project_pill_that_does_not_fit_after_the_date_goes_whole_to_the_next_line() {
     let name = "a project with a long name";
-    let f = all_with_project_named(name);
-    let screen = render_text(&f.app, 50, 30);
+    let mut f = all_with_project_named(name);
+    let screen = render_text(&mut f.app, 50, 30);
     assert!(
         screen.contains(&format!("▌     15 Oct   {name}")),
         "{screen}"
     );
 
-    let screen = render_text(&f.app, 36, 30);
+    let screen = render_text(&mut f.app, 36, 30);
     let lines: Vec<&str> = screen
         .lines()
         .skip_while(|l| !l.contains("late one"))
@@ -975,9 +978,9 @@ fn a_subtask_under_its_parent_does_not_repeat_the_project() {
     f.app.handle_key(key(KeyCode::Char('3')));
     assert_eq!(f.app.view, View::All);
 
-    assert!(line_below(&f.app, "due today", 50).contains("nudo"));
-    assert!(!row_of(&f.app, "a subtask").contains("nudo"));
-    assert!(!line_below(&f.app, "a subtask", 50).contains("nudo"));
+    assert!(line_below(&mut f.app, "due today", 50).contains("nudo"));
+    assert!(!row_of(&mut f.app, "a subtask").contains("nudo"));
+    assert!(!line_below(&mut f.app, "a subtask", 50).contains("nudo"));
 }
 
 #[test]
@@ -991,7 +994,7 @@ fn a_subtask_without_its_parent_in_the_view_shows_the_project() {
     set_tasks(&mut f.app, tasks);
     f.app.handle_key(key(KeyCode::Char('1')));
 
-    assert!(line_below(&f.app, "a subtask", 50).contains("nudo"));
+    assert!(line_below(&mut f.app, "a subtask", 50).contains("nudo"));
 }
 
 #[test]
@@ -1024,7 +1027,7 @@ fn marked_titles_show_without_their_markers_everywhere() {
     let child = tasks.iter_mut().find(|t| t.id == f.child).unwrap();
     child.title = "a *sub* task".into();
     set_tasks(&mut f.app, tasks);
-    let screen = render(&f.app, 140, 20);
+    let screen = render(&mut f.app, 140, 20);
     assert!(
         screen.contains("due today") && !screen.contains("**"),
         "{screen}"
@@ -1033,7 +1036,7 @@ fn marked_titles_show_without_their_markers_everywhere() {
     // Opened: the header, the subtask and, from the subtask, the parent field.
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
-    let screen = render(&f.app, 140, 20);
+    let screen = render(&mut f.app, 140, 20);
     assert!(
         screen.contains("○ due today") && screen.contains("a sub task"),
         "{screen}"
@@ -1044,7 +1047,7 @@ fn marked_titles_show_without_their_markers_everywhere() {
     );
     f.app.handle_key(key(KeyCode::Down));
     f.app.handle_key(key(KeyCode::Right));
-    let screen = render(&f.app, 140, 20);
+    let screen = render(&mut f.app, 140, 20);
     assert!(
         screen.contains("a sub task") && screen.contains("due today"),
         "{screen}"
@@ -1053,9 +1056,9 @@ fn marked_titles_show_without_their_markers_everywhere() {
 }
 
 /// The sidebar line of the home project (`nudo`) and the color of the cell holding `needle`.
-fn nudo_line(app: &App, needle: &str) -> (String, Option<ratatui::style::Color>) {
+fn nudo_line(app: &mut App, needle: &str) -> (String, Option<ratatui::style::Color>) {
     let mut terminal = Terminal::new(TestBackend::new(100, 16)).unwrap();
-    terminal.draw(|f| ui::draw(f, app)).unwrap();
+    draw(&mut terminal, app);
     let buffer = terminal.backend().buffer().clone();
     for y in 0..16 {
         let line: String = (1..ui::SIDEBAR_WIDTH - 1)
@@ -1081,18 +1084,18 @@ fn nudo_line(app: &App, needle: &str) -> (String, Option<ratatui::style::Color>)
 #[test]
 fn sidebar_shows_the_overdue_count_in_red_before_the_open_one() {
     let mut f = fixture();
-    let (line, _) = nudo_line(&f.app, "9");
+    let (line, _) = nudo_line(&mut f.app, "9");
     assert!(!line.contains('9'), "{line}");
     edit_projects(&mut f.app, |projects| projects[0].overdue_tasks = 9);
-    let (line, color) = nudo_line(&f.app, "9");
+    let (line, color) = nudo_line(&mut f.app, "9");
     assert!(line.trim_end().ends_with(" 9/5"), "{line}");
     assert_eq!(color, Some(ratatui::style::Color::Red));
 }
 
 #[test]
 fn sidebar_without_overdue_tasks_looks_as_before() {
-    let f = fixture();
-    let (line, _) = nudo_line(&f.app, "5");
+    let mut f = fixture();
+    let (line, _) = nudo_line(&mut f.app, "5");
     assert!(line.trim_end().ends_with(" 5"), "{line}");
     assert!(!line.trim_end().ends_with("0 5"), "{line}");
 }
@@ -1103,7 +1106,7 @@ fn narrow_sidebar_drops_the_open_count_before_the_overdue_one() {
     edit_projects(&mut f.app, |projects| {
         projects[0].overdue_tasks = 12_345_678_901_234_567;
     });
-    let (line, _) = nudo_line(&f.app, "12345");
+    let (line, _) = nudo_line(&mut f.app, "12345");
     assert!(line.contains("12345678901234567"), "{line}");
     assert!(!line.trim_end().ends_with(" 5"), "{line}");
     assert_eq!(line.chars().count(), ui::SIDEBAR_WIDTH as usize - 2);
@@ -1123,8 +1126,8 @@ fn at_path(path: &str) -> Fixture {
 
 #[test]
 fn the_header_shows_the_path_of_a_project_next_to_its_name() {
-    let f = at_path("/srv/code/nudo");
-    let screen = render(&f.app, 100, 6);
+    let mut f = at_path("/srv/code/nudo");
+    let screen = render(&mut f.app, 100, 6);
     let header = screen.lines().next().unwrap();
     assert!(
         header.starts_with(" nudo [git] (/srv/code/nudo) "),
@@ -1136,9 +1139,9 @@ fn the_header_shows_the_path_of_a_project_next_to_its_name() {
 #[test]
 fn a_path_that_does_not_fit_whole_moves_the_connection_above() {
     let path = format!("/srv/{}/nudo", "long/".repeat(30));
-    let f = at_path(&path);
+    let mut f = at_path(&path);
     let width = 60;
-    let screen = render(&f.app, width, 6);
+    let screen = render(&mut f.app, width, 6);
     let lines: Vec<&str> = screen.lines().collect();
     assert_eq!(lines[0], " ● host:7878", "{screen}");
     assert!(lines[1].starts_with(" nudo [git] (/srv/long/"), "{screen}");
@@ -1152,11 +1155,11 @@ fn a_path_that_does_not_fit_whole_moves_the_connection_above() {
 
     // Just wide enough for all of it, it shares the line with the connection.
     let width = " nudo [git] ()".len() + path.len() + 2 + "● host:7878 ".chars().count();
-    let screen = render(&f.app, width as u16, 6);
+    let screen = render(&mut f.app, width as u16, 6);
     let header = screen.lines().next().unwrap();
     assert!(header.contains(&format!("({path})")), "{screen}");
     assert!(header.ends_with(" ● host:7878"), "{screen}");
-    let screen = render(&f.app, width as u16 - 1, 6);
+    let screen = render(&mut f.app, width as u16 - 1, 6);
     assert_eq!(screen.lines().next(), Some(" ● host:7878"), "{screen}");
 }
 
@@ -1166,7 +1169,7 @@ fn a_different_server_version_gives_way_to_the_whole_path() {
     let mut f = at_path(path);
     f.app.set_server_version(Some("999.0.0+0000000"));
     let width = " nudo [git] ()".len() + path.len() + 2 + "● host:7878 ".chars().count();
-    let screen = render(&f.app, width as u16, 6);
+    let screen = render(&mut f.app, width as u16, 6);
     let header = screen.lines().next().unwrap();
     assert!(header.contains(&format!("({path})")), "{screen}");
     assert!(!header.contains("999"), "{screen}");
@@ -1174,8 +1177,8 @@ fn a_different_server_version_gives_way_to_the_whole_path() {
 
 #[test]
 fn a_header_with_no_room_leaves_the_path_out() {
-    let f = at_path("/srv/code/nudo");
-    let screen = render(&f.app, 20, 6);
+    let mut f = at_path("/srv/code/nudo");
+    let screen = render(&mut f.app, 20, 6);
     assert!(!screen.contains("/srv"), "{screen}");
 }
 
@@ -1183,13 +1186,13 @@ fn a_header_with_no_room_leaves_the_path_out() {
 fn views_without_a_path_show_none() {
     let mut f = at_path("/srv/code/nudo");
     f.app.handle_key(key(KeyCode::Char('1')));
-    let screen = render(&f.app, 100, 6);
+    let screen = render(&mut f.app, 100, 6);
     assert!(!screen.contains("/srv"), "{screen}");
 
     // A project with no path on this machine, as one made on another.
     f.app.handle_key(key(KeyCode::Tab));
     f.app.set_paths(Vec::new());
-    assert!(!render(&f.app, 100, 6).contains('('));
+    assert!(!render(&mut f.app, 100, 6).contains('('));
 }
 
 #[test]
@@ -1206,13 +1209,13 @@ fn a_project_with_several_paths_shows_always_the_same() {
 
 #[test]
 fn the_git_tag_stays_when_the_path_is_hidden_or_unknown() {
-    let f = at_path(&format!("/srv/{}/nudo", "long/".repeat(30)));
-    let screen = render(&f.app, 20, 6);
+    let mut f = at_path(&format!("/srv/{}/nudo", "long/".repeat(30)));
+    let screen = render(&mut f.app, 20, 6);
     assert_eq!(screen.lines().nth(1), Some(" nudo [git]"), "{screen}");
     assert!(!screen.contains("(/srv"), "{screen}");
 
-    let f = Fixture::standard().with_live(Live::Connected).build();
-    let screen = render(&f.app, 100, 6);
+    let mut f = Fixture::standard().with_live(Live::Connected).build();
+    let screen = render(&mut f.app, 100, 6);
     assert!(
         screen.lines().next().unwrap().starts_with(" nudo [git] "),
         "{screen}"
@@ -1227,7 +1230,7 @@ fn only_git_projects_have_the_tag() {
         let nudo = projects.iter_mut().find(|p| p.project.id == id).unwrap();
         nudo.project.kind = ProjectKind::Dir;
     });
-    let screen = render(&f.app, 100, 6);
+    let screen = render(&mut f.app, 100, 6);
     assert!(
         screen
             .lines()
@@ -1238,7 +1241,7 @@ fn only_git_projects_have_the_tag() {
     );
 
     f.app.handle_key(key(KeyCode::Char('1')));
-    assert!(!render(&f.app, 100, 6).contains("[git]"));
+    assert!(!render(&mut f.app, 100, 6).contains("[git]"));
 }
 
 /// Rows of a screen with room for the logo, the version and its separator in the sidebar.
@@ -1257,19 +1260,19 @@ fn going_back_to_the_first_view_shows_the_logo_above_it() {
     let views = f.app.views().len();
     f.app.handle_key(key(KeyCode::Char('1')));
     f.focus(Focus::Sidebar);
-    render(&f.app, 100, height);
+    render(&mut f.app, 100, height);
     for _ in 0..views {
         f.app.handle_key(key(KeyCode::Down));
-        render(&f.app, 100, height);
+        render(&mut f.app, 100, height);
     }
-    let screen = render(&f.app, 100, height);
+    let screen = render(&mut f.app, 100, height);
     assert!(!screen.contains("╭╮ ╷╷"), "{screen}");
 
     for _ in 0..views {
         f.app.handle_key(key(KeyCode::Up));
-        render(&f.app, 100, height);
+        render(&mut f.app, 100, height);
     }
-    let screen = render(&f.app, 100, height);
+    let screen = render(&mut f.app, 100, height);
     assert!(screen.contains("╭╮ ╷╷"), "{screen}");
     assert!(screen.contains("▐  Today"), "{screen}");
 }
@@ -1278,7 +1281,7 @@ fn going_back_to_the_first_view_shows_the_logo_above_it() {
 fn the_version_goes_below_the_logo_whenever_the_logo_shows() {
     let mut f = at_path("/srv/code/nudo");
     let height = tall(&f);
-    let screen = render(&f.app, 100, height);
+    let screen = render(&mut f.app, 100, height);
     let version = format!("v{}", nudo_core::VERSION);
     let lines: Vec<&str> = screen.lines().collect();
     assert!(lines[0].ends_with(" ● host:7878"), "{screen}");
@@ -1296,13 +1299,13 @@ fn the_version_goes_below_the_logo_whenever_the_logo_shows() {
     assert!(lines[6].contains("Today"), "{screen}");
 
     assert!(
-        thumb_rows(&f.app, 100, height, ui::SIDEBAR_WIDTH - 1).is_empty(),
+        thumb_rows(&mut f.app, 100, height, ui::SIDEBAR_WIDTH - 1).is_empty(),
         "everything fits: {screen}"
     );
 
     // One row less, they still go there: the last view needs scrolling, and the scrollbar
     // says so.
-    let screen = render(&f.app, 100, height - 1);
+    let screen = render(&mut f.app, 100, height - 1);
     let lines: Vec<&str> = screen.lines().collect();
     assert!(!lines[0].contains(&version), "{screen}");
     assert!(lines[4].starts_with(&format!("   {version}")), "{screen}");
@@ -1313,19 +1316,19 @@ fn the_version_goes_below_the_logo_whenever_the_logo_shows() {
     assert!(lines[6].contains("Today"), "{screen}");
     assert!(!screen.contains("other"), "{screen}");
     assert!(
-        !thumb_rows(&f.app, 100, height - 1, ui::SIDEBAR_WIDTH - 1).is_empty(),
+        !thumb_rows(&mut f.app, 100, height - 1, ui::SIDEBAR_WIDTH - 1).is_empty(),
         "{screen}"
     );
 
     // Without room for the logo, it shows nowhere.
-    let screen = render(&f.app, 100, height - 2);
+    let screen = render(&mut f.app, 100, height - 2);
     assert!(!screen.contains("╰╯"), "{screen}");
     assert!(!screen.contains(&version), "{screen}");
 
     // Without the sidebar, neither.
     f.app.handle_key(key(KeyCode::Char('b')));
     assert!(!f.app.sidebar);
-    let screen = render(&f.app, 100, height);
+    let screen = render(&mut f.app, 100, height);
     assert!(!screen.contains(&version), "{screen}");
 }
 
@@ -1344,11 +1347,12 @@ fn the_version_goes_below_the_logo_of_the_whole_width_sidebar() {
 
 #[test]
 fn a_different_server_version_stays_in_the_header() {
-    let f = Fixture::standard()
+    let mut f = Fixture::standard()
         .with_live(Live::Connected)
         .with_server_version("999.0.0+0000000")
         .build();
-    let screen = render(&f.app, 100, tall(&f));
+    let height = tall(&f);
+    let screen = render(&mut f.app, 100, height);
     let header = screen.lines().next().unwrap();
     assert!(
         header.ends_with("srv v999.0.0+0000000 ● host:7878"),
@@ -1362,9 +1366,9 @@ fn a_different_server_version_stays_in_the_header() {
 }
 
 /// The rows of column `x` that show a scrollbar's thumb.
-fn thumb_rows(app: &App, width: u16, height: u16, x: u16) -> Vec<u16> {
+fn thumb_rows(app: &mut App, width: u16, height: u16, x: u16) -> Vec<u16> {
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
-    terminal.draw(|frame| ui::draw(frame, app)).unwrap();
+    draw(&mut terminal, app);
     let buffer = terminal.backend().buffer();
     (0..height)
         .filter(|y| {
@@ -1388,15 +1392,15 @@ fn with_tasks(count: usize) -> Fixture {
 #[test]
 fn the_list_has_a_scrollbar_on_its_frame_that_follows_the_selection() {
     let mut f = with_tasks(30);
-    let screen = render(&f.app, 100, 13);
-    let rows = thumb_rows(&f.app, 100, 13, 99);
+    let screen = render(&mut f.app, 100, 13);
+    let rows = thumb_rows(&mut f.app, 100, 13, 99);
     assert_eq!(rows.first(), Some(&2), "starts at the top: {screen}");
     assert!(rows.len() < 8, "{screen}");
 
     f.app.handle_key(key(KeyCode::End));
-    let screen = render(&f.app, 100, 13);
+    let screen = render(&mut f.app, 100, 13);
     assert_eq!(
-        thumb_rows(&f.app, 100, 13, 99).last(),
+        thumb_rows(&mut f.app, 100, 13, 99).last(),
         Some(&9),
         "ends at the bottom: {screen}"
     );
@@ -1406,38 +1410,38 @@ fn the_list_has_a_scrollbar_on_its_frame_that_follows_the_selection() {
 fn a_list_that_fits_has_no_scrollbar() {
     // Eight rows inside the frame: seven tasks and a header, with no room for the blank
     // line below them, which is not something to scroll to.
-    let f = with_tasks(7);
-    let screen = render(&f.app, 100, 13);
+    let mut f = with_tasks(7);
+    let screen = render(&mut f.app, 100, 13);
     assert!(screen.contains("task 6"), "{screen}");
-    assert!(thumb_rows(&f.app, 100, 13, 99).is_empty(), "{screen}");
+    assert!(thumb_rows(&mut f.app, 100, 13, 99).is_empty(), "{screen}");
 
-    let f = with_tasks(8);
-    assert!(!thumb_rows(&f.app, 100, 13, 99).is_empty());
+    let mut f = with_tasks(8);
+    assert!(!thumb_rows(&mut f.app, 100, 13, 99).is_empty());
 }
 
 #[test]
 fn a_panel_without_a_frame_has_its_scrollbar_in_the_blank_column() {
-    let f = with_tasks(30);
-    let screen = render(&f.app, 40, 12);
+    let mut f = with_tasks(30);
+    let screen = render(&mut f.app, 40, 12);
     assert!(!screen.contains('╭'), "{screen}");
-    assert!(!thumb_rows(&f.app, 40, 12, 39).is_empty(), "{screen}");
+    assert!(!thumb_rows(&mut f.app, 40, 12, 39).is_empty(), "{screen}");
     assert!(screen.contains("task 29"), "{screen}");
 }
 
 #[test]
 fn the_sidebar_has_a_scrollbar_only_when_the_views_do_not_fit() {
-    let f = fixture();
+    let mut f = fixture();
     let views = f.app.views().len();
     // The views, their separators, the frame, the header and the footer's two rows.
     let fits = (views + 2 + 2 + 1 + 2) as u16;
-    let screen = render(&f.app, 100, fits);
+    let screen = render(&mut f.app, 100, fits);
     assert!(
-        thumb_rows(&f.app, 100, fits, ui::SIDEBAR_WIDTH - 1).is_empty(),
+        thumb_rows(&mut f.app, 100, fits, ui::SIDEBAR_WIDTH - 1).is_empty(),
         "{screen}"
     );
-    let screen = render(&f.app, 100, fits - 1);
+    let screen = render(&mut f.app, 100, fits - 1);
     assert!(
-        !thumb_rows(&f.app, 100, fits - 1, ui::SIDEBAR_WIDTH - 1).is_empty(),
+        !thumb_rows(&mut f.app, 100, fits - 1, ui::SIDEBAR_WIDTH - 1).is_empty(),
         "{screen}"
     );
 }
@@ -1447,24 +1451,24 @@ fn the_open_task_has_a_scrollbar_only_when_it_does_not_fit() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
-    let screen = render(&f.app, 120, 40);
-    assert!(thumb_rows(&f.app, 120, 40, 119).is_empty(), "{screen}");
+    let screen = render(&mut f.app, 120, 40);
+    assert!(thumb_rows(&mut f.app, 120, 40, 119).is_empty(), "{screen}");
 
     let mut tasks = f.app.tasks.clone();
     let notes: Vec<String> = (1..=30).map(|i| format!("line {i}")).collect();
     tasks.iter_mut().find(|t| t.id == f.today).unwrap().notes_md = notes.join("\n");
     set_tasks(&mut f.app, tasks);
-    let screen = render(&f.app, 120, 20);
+    let screen = render(&mut f.app, 120, 20);
     assert_eq!(
-        thumb_rows(&f.app, 120, 20, 119).first(),
+        thumb_rows(&mut f.app, 120, 20, 119).first(),
         Some(&2),
         "{screen}"
     );
 
     f.app.handle_key(key(KeyCode::End));
-    let screen = render(&f.app, 120, 20);
+    let screen = render(&mut f.app, 120, 20);
     assert_eq!(
-        thumb_rows(&f.app, 120, 20, 119).last(),
+        thumb_rows(&mut f.app, 120, 20, 119).last(),
         Some(&17),
         "{screen}"
     );
@@ -1478,19 +1482,22 @@ fn only_the_focused_panel_has_the_thick_scrollbar() {
             projects.push(project(&format!("p{i:02}"), ProjectKind::Git));
         }
     });
-    let thumb = |app: &App, x: u16| {
+    let thumb = |app: &mut App, x: u16| {
         let mut terminal = Terminal::new(TestBackend::new(100, 12)).unwrap();
-        terminal.draw(|frame| ui::draw(frame, app)).unwrap();
+        draw(&mut terminal, app);
         let row = thumb_rows(app, 100, 12, x)[0];
         terminal.backend().buffer()[(x, row)].symbol().to_string()
     };
     assert_eq!(f.app.focus, Focus::List);
-    assert_eq!(thumb(&f.app, 99), ui::SCROLL_THUMB);
-    assert_eq!(thumb(&f.app, ui::SIDEBAR_WIDTH - 1), ui::SCROLL_THUMB_THIN);
+    assert_eq!(thumb(&mut f.app, 99), ui::SCROLL_THUMB);
+    assert_eq!(
+        thumb(&mut f.app, ui::SIDEBAR_WIDTH - 1),
+        ui::SCROLL_THUMB_THIN
+    );
     // The thin thumb stands alone in the blank column of the sidebar's hidden frame.
-    let rows = thumb_rows(&f.app, 100, 12, ui::SIDEBAR_WIDTH - 1);
+    let rows = thumb_rows(&mut f.app, 100, 12, ui::SIDEBAR_WIDTH - 1);
     let mut terminal = Terminal::new(TestBackend::new(100, 12)).unwrap();
-    terminal.draw(|frame| ui::draw(frame, &f.app)).unwrap();
+    draw(&mut terminal, &mut f.app);
     let column: Vec<&str> = (1..10)
         .filter(|y| !rows.contains(y))
         .map(|y| terminal.backend().buffer()[(ui::SIDEBAR_WIDTH - 1, y)].symbol())
@@ -1499,17 +1506,17 @@ fn only_the_focused_panel_has_the_thick_scrollbar() {
 
     f.app.handle_key(key(KeyCode::Left));
     assert_eq!(f.app.focus, Focus::Sidebar);
-    assert_eq!(thumb(&f.app, 99), ui::SCROLL_THUMB_THIN);
-    assert_eq!(thumb(&f.app, ui::SIDEBAR_WIDTH - 1), ui::SCROLL_THUMB);
+    assert_eq!(thumb(&mut f.app, 99), ui::SCROLL_THUMB_THIN);
+    assert_eq!(thumb(&mut f.app, ui::SIDEBAR_WIDTH - 1), ui::SCROLL_THUMB);
 }
 
 #[test]
 fn a_lone_panel_keeps_the_thick_scrollbar() {
     let (many, _) = with_many_projects();
-    let f = many.focused(Focus::Sidebar).build();
-    let rows = thumb_rows(&f.app, 40, 12, 39);
+    let mut f = many.focused(Focus::Sidebar).build();
+    let rows = thumb_rows(&mut f.app, 40, 12, 39);
     let mut terminal = Terminal::new(TestBackend::new(40, 12)).unwrap();
-    terminal.draw(|frame| ui::draw(frame, &f.app)).unwrap();
+    draw(&mut terminal, &mut f.app);
     assert_eq!(
         terminal.backend().buffer()[(39, rows[0])].symbol(),
         ui::SCROLL_THUMB
@@ -1520,9 +1527,9 @@ fn a_lone_panel_keeps_the_thick_scrollbar() {
 fn the_scrollbar_stands_out_from_the_frame_of_the_focused_panel() {
     use crate::tui::theme::ACCENT;
 
-    let f = with_tasks(30);
+    let mut f = with_tasks(30);
     let mut terminal = Terminal::new(TestBackend::new(100, 13)).unwrap();
-    terminal.draw(|frame| ui::draw(frame, &f.app)).unwrap();
+    draw(&mut terminal, &mut f.app);
     let buffer = terminal.backend().buffer();
     assert_eq!(buffer[(99, 1)].fg, ACCENT, "the frame");
     assert_eq!(buffer[(99, 2)].symbol(), ui::SCROLL_THUMB);
@@ -1542,9 +1549,9 @@ fn the_scrollbar_stands_out_from_the_frame_of_the_focused_panel() {
 fn the_focused_frame_has_the_same_weight_as_its_corners() {
     use crate::tui::theme::ACCENT;
 
-    let f = with_tasks(3);
+    let mut f = with_tasks(3);
     let mut terminal = Terminal::new(TestBackend::new(100, 13)).unwrap();
-    terminal.draw(|frame| ui::draw(frame, &f.app)).unwrap();
+    draw(&mut terminal, &mut f.app);
     let buffer = terminal.backend().buffer();
     let (left, right) = (ui::SIDEBAR_WIDTH, 99);
     let top = (0..13)
@@ -1568,7 +1575,7 @@ fn the_focused_frame_has_the_same_weight_as_its_corners() {
         assert_eq!(buffer[(x, y)].symbol(), symbol, "({x}, {y})");
         assert_eq!(buffer[(x, y)].fg, ACCENT, "({x}, {y})");
     }
-    let screen = render(&f.app, 100, 13);
+    let screen = render(&mut f.app, 100, 13);
     assert!(!screen.contains(['━', '┃']), "{screen}");
 }
 
@@ -1595,7 +1602,7 @@ fn left_or_b_show_the_sidebar_over_the_whole_width_of_a_narrow_window() {
 
         // Right goes back to the list.
         f.app.handle_key(key(KeyCode::Right));
-        let screen = render(&f.app, 40, 20);
+        let screen = render(&mut f.app, 40, 20);
         assert!(screen.contains("late one"), "{screen}");
         assert!(!screen.contains("Inbox"), "{screen}");
     }
@@ -1605,7 +1612,7 @@ fn left_or_b_show_the_sidebar_over_the_whole_width_of_a_narrow_window() {
 fn a_wide_window_keeps_the_sidebar_column() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Left));
-    let screen = render(&f.app, 100, 16);
+    let screen = render(&mut f.app, 100, 16);
     let row = screen.lines().nth(1).unwrap();
     assert_eq!(
         row.find('╮').map(|at| row[..at].chars().count() + 1),
@@ -1619,17 +1626,17 @@ fn a_wide_window_keeps_the_sidebar_column() {
 fn the_burger_shows_only_while_the_sidebar_is_hidden() {
     let mut f = fixture();
     // Narrow, on the row above the first section.
-    let screen = render(&f.app, 40, 14);
+    let screen = render(&mut f.app, 40, 14);
     let lines: Vec<&str> = screen.lines().collect();
     assert_eq!(lines[1], " ☰", "{screen}");
     assert!(lines[2].contains("▾ Overdue"), "{screen}");
 
     // With the sidebar's column, none.
-    assert!(!render(&f.app, 100, 16).contains('☰'));
+    assert!(!render(&mut f.app, 100, 16).contains('☰'));
 
     // Wide with the sidebar hidden, inside the list's frame.
     f.app.handle_key(key(KeyCode::Char('b')));
-    let screen = render(&f.app, 100, 16);
+    let screen = render(&mut f.app, 100, 16);
     let lines: Vec<&str> = screen.lines().collect();
     assert_eq!(lines[1], " ☰", "{screen}");
     assert!(lines[2].contains("▾ Overdue"), "{screen}");
@@ -1637,7 +1644,7 @@ fn the_burger_shows_only_while_the_sidebar_is_hidden() {
     // Beside the detail, the list gives its first row to it.
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
-    let screen = render(&f.app, 120, 20);
+    let screen = render(&mut f.app, 120, 20);
     let lines: Vec<&str> = screen.lines().collect();
     // The detail has the focus, so the list's frame keeps its cells blank.
     assert!(lines[1].starts_with(' '), "{screen}");
@@ -1650,7 +1657,7 @@ fn the_list_icon_shows_over_a_lone_detail() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
-    let screen = render(&f.app, 40, 20);
+    let screen = render(&mut f.app, 40, 20);
     let lines: Vec<&str> = screen.lines().collect();
     assert_eq!(lines[1], " ←", "{screen}");
     assert!(!screen.contains('☰'), "{screen}");
@@ -1663,7 +1670,7 @@ fn the_list_icon_shows_over_a_lone_detail_beside_the_sidebar() {
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
     // The sidebar column fits, but there is no room for the detail beside the list.
-    let screen = render(&f.app, 100, 20);
+    let screen = render(&mut f.app, 100, 20);
     let lines: Vec<&str> = screen.lines().collect();
     assert!(!screen.contains("late one"), "{screen}");
     assert!(screen.contains("due today"), "{screen}");
@@ -1672,7 +1679,7 @@ fn the_list_icon_shows_over_a_lone_detail_beside_the_sidebar() {
     assert!(!screen.contains('☰'), "{screen}");
 
     f.app.set_icons(true);
-    let screen = render(&f.app, 100, 20);
+    let screen = render(&mut f.app, 100, 20);
     let row: String = screen
         .lines()
         .nth(2)
@@ -1686,11 +1693,11 @@ fn the_list_icon_shows_over_a_lone_detail_beside_the_sidebar() {
 #[test]
 fn the_icons_setting_swaps_the_buttons_for_icons() {
     let mut f = Fixture::standard().with_icons().build();
-    let screen = render(&f.app, 40, 14);
+    let screen = render(&mut f.app, 40, 14);
     assert_eq!(screen.lines().nth(1), Some(" \u{f0c9}"), "{screen}");
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
-    let screen = render(&f.app, 40, 20);
+    let screen = render(&mut f.app, 40, 20);
     assert_eq!(screen.lines().nth(1), Some(" \u{f03a}"), "{screen}");
 }
 
@@ -1711,7 +1718,7 @@ fn the_footer_wraps_onto_a_second_row_and_never_a_third() {
     f.app.handle_key(key(KeyCode::Char('b')));
     assert!(!f.app.sidebar);
     for width in [20, 30, 40, 60, 80, 100] {
-        let screen = render_text(&f.app, width, 30);
+        let screen = render_text(&mut f.app, width, 30);
         let footer = footer_rows(&screen);
         assert!(footer.len() <= 2, "{width}:\n{screen}");
         assert!(
@@ -1726,12 +1733,12 @@ fn the_footer_wraps_onto_a_second_row_and_never_a_third() {
         }
     }
     // Wide enough for every hint, one row.
-    let screen = render_text(&f.app, 140, 30);
+    let screen = render_text(&mut f.app, 140, 30);
     let footer = footer_rows(&screen);
     assert_eq!(footer.len(), 1, "{screen}");
     assert!(footer[0].contains("q quit"), "{screen}");
     // Not quite, two: the help never stands alone.
-    let screen = render_text(&f.app, 100, 30);
+    let screen = render_text(&mut f.app, 100, 30);
     let footer = footer_rows(&screen);
     assert_eq!(footer.len(), 2, "{screen}");
     assert!(footer[1].trim_start().starts_with("q quit"), "{screen}");
@@ -1741,7 +1748,7 @@ fn the_footer_wraps_onto_a_second_row_and_never_a_third() {
         "{screen}"
     );
     // A short window keeps one row for it.
-    let screen = render_text(&f.app, 40, 5);
+    let screen = render_text(&mut f.app, 40, 5);
     assert!(
         screen.lines().last().unwrap().ends_with("? help"),
         "{screen}"
@@ -1750,9 +1757,9 @@ fn the_footer_wraps_onto_a_second_row_and_never_a_third() {
 }
 
 /// The style of every cell of each `title` drawn on the screen, `width` columns wide.
-fn title_styles(app: &App, title: &str, width: u16) -> Vec<Style> {
+fn title_styles(app: &mut App, title: &str, width: u16) -> Vec<Style> {
     let mut terminal = Terminal::new(TestBackend::new(width, 30)).unwrap();
-    terminal.draw(|f| ui::draw(f, app)).unwrap();
+    draw(&mut terminal, app);
     let buffer = terminal.backend().buffer();
     let mut styles = Vec::new();
     for y in 0..30 {
@@ -1779,7 +1786,7 @@ fn completed_tasks_are_gray_and_not_crossed_out() {
     f.app.handle_key(key(KeyCode::Char('1')));
 
     // A completed row of the list.
-    for style in title_styles(&f.app, "done here today", 100) {
+    for style in title_styles(&mut f.app, "done here today", 100) {
         assert!(!style.add_modifier.contains(Modifier::CROSSED_OUT));
         assert_eq!(style.fg, Some(Color::DarkGray));
     }
@@ -1787,7 +1794,7 @@ fn completed_tasks_are_gray_and_not_crossed_out() {
     // A completed subtask among those of the open task.
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
-    for style in title_styles(&f.app, "a subtask", 140) {
+    for style in title_styles(&mut f.app, "a subtask", 140) {
         assert!(!style.add_modifier.contains(Modifier::CROSSED_OUT));
         assert_eq!(style.fg, Some(Color::DarkGray));
     }
@@ -1806,9 +1813,9 @@ fn sidebar_marks_the_current_view_like_a_selected_task() {
     use crate::tui::theme::ACCENT;
     use ratatui::style::Modifier;
 
-    let f = fixture();
+    let mut f = fixture();
     let mut terminal = Terminal::new(TestBackend::new(100, 16)).unwrap();
-    terminal.draw(|frame| ui::draw(frame, &f.app)).unwrap();
+    draw(&mut terminal, &mut f.app);
     let buffer = terminal.backend().buffer();
     let bg = f.app.theme.selection_bg();
     let (first, last) = (1, ui::SIDEBAR_WIDTH - 2);
@@ -1841,7 +1848,7 @@ fn sidebar_current_counts_keep_their_colours() {
     let mut f = fixture();
     edit_projects(&mut f.app, |projects| projects[0].overdue_tasks = 9);
     let mut terminal = Terminal::new(TestBackend::new(100, 16)).unwrap();
-    terminal.draw(|frame| ui::draw(frame, &f.app)).unwrap();
+    draw(&mut terminal, &mut f.app);
     let buffer = terminal.backend().buffer();
     let y = bar_row(buffer, 1, 16);
     let x = (1..ui::SIDEBAR_WIDTH - 1)
@@ -1856,7 +1863,7 @@ fn unframed_sidebar_marks_the_current_view_like_a_selected_task() {
     let mut f = Fixture::standard().with_size(40, 20).build();
     f.app.handle_key(key(KeyCode::Char('b')));
     let mut terminal = Terminal::new(TestBackend::new(40, 20)).unwrap();
-    terminal.draw(|frame| ui::draw(frame, &f.app)).unwrap();
+    draw(&mut terminal, &mut f.app);
     let buffer = terminal.backend().buffer();
     let bg = f.app.theme.selection_bg();
     let y = bar_row(buffer, 0, 20);
@@ -1879,8 +1886,8 @@ fn a_task_that_does_not_fit_is_cut_at_the_bottom_of_the_list() {
         f.app.handle_key(key(KeyCode::Down));
     }
     for height in 14..22 {
-        let s = render_text(&f.app, 30, height);
-        let inner = f.app.frame_map.borrow().list.as_ref().unwrap().inner;
+        let s = render_text(&mut f.app, 30, height);
+        let inner = f.app.frame_map().list.as_ref().unwrap().inner;
         let last = s.lines().nth(usize::from(inner.bottom() - 1)).unwrap();
         assert!(!last.trim().is_empty(), "height {height}:\n{s}");
     }

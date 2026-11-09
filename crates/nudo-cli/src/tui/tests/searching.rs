@@ -106,7 +106,7 @@ fn open_tasks_keep_the_ranking_and_completed_ones_go_last_the_newest_first() {
         [(SectionKey::CompletedResults, 2)],
         "only the completed ones have a header"
     );
-    let drawn = render(&f.app, 80, 24);
+    let drawn = render(&mut f.app, 80, 24);
     assert!(drawn.contains("Completed"), "{drawn}");
 }
 
@@ -635,7 +635,7 @@ fn a_filter_of_spaces_is_no_search() {
     search(&mut f, " ");
     f.app.handle_key(key(KeyCode::Enter));
     assert!(!f.app.hint_context().filtered, "nothing to clear");
-    let header = render(&f.app, 80, 24);
+    let header = render(&mut f.app, 80, 24);
     assert!(!header.contains("/ "), "{header}");
     assert_eq!(
         f.app.handle_key(key(KeyCode::Down)),
@@ -779,7 +779,7 @@ fn an_empty_view_says_no_task_matches_while_the_search_waits() {
     let mut f = fixture();
     set_tasks(&mut f.app, Vec::new());
     search(&mut f, "zzz");
-    let shown = render(&f.app, 80, 24);
+    let shown = render(&mut f.app, 80, 24);
     assert!(shown.contains(&fl!("tui-empty-search")));
     assert!(!shown.contains(&fl!("tui-empty-list")));
 }

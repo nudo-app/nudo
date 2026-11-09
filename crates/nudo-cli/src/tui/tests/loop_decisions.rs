@@ -12,6 +12,7 @@ use super::super::event_loop::{
 use super::super::live::{ChangeKind, LiveEvent, TaskChange};
 use super::super::worker::{Request, Worker};
 use super::*;
+use crate::tui::anim;
 use crate::tui::app::LoadState;
 
 fn ms(n: u64) -> Duration {
@@ -50,12 +51,12 @@ fn the_logo_wakes_the_loop_for_each_step() {
         animating: true,
         ..idle()
     };
-    assert_eq!(animating.wait(), ui::LOGO_STEP);
+    assert_eq!(animating.wait(), anim::LOGO_STEP);
     let sooner = Timers {
-        search: Some(ui::LOGO_STEP / 2),
+        search: Some(anim::LOGO_STEP / 2),
         ..animating
     };
-    assert_eq!(sooner.wait(), ui::LOGO_STEP / 2);
+    assert_eq!(sooner.wait(), anim::LOGO_STEP / 2);
 }
 
 #[test]
@@ -176,7 +177,7 @@ fn the_logo_coming_into_view_animates() {
     f.app.tick(Instant::now(), today, true);
     let timers = Timers::of(&f.app, &worker, &Reloads::default(), Instant::now());
     assert!(timers.animating);
-    assert_eq!(timers.wait(), ui::LOGO_STEP);
+    assert_eq!(timers.wait(), anim::LOGO_STEP);
 }
 
 #[test]

@@ -140,7 +140,7 @@ pub(super) fn last_rows(screen: &str, rows: usize) -> Vec<String> {
 }
 
 /// Draws the app at every size: nothing may panic.
-pub(super) fn each_size(app: &App, check: impl Fn(u16, u16, &str)) {
+pub(super) fn each_size(app: &mut App, check: impl Fn(u16, u16, &str)) {
     for width in WIDTHS {
         for height in HEIGHTS {
             check(width, height, &render(app, width, height));
@@ -187,12 +187,12 @@ fn in_detail() -> Fixture {
 }
 
 pub(super) fn sidebar_fits() {
-    let f = fixture();
+    let mut f = fixture();
     let inbox = crate::i18n::project_name(&f.app.projects[2].project).into_owned();
     assert_ne!(inbox, "Inbox");
     // The stored name is untouched.
     assert_eq!(f.app.projects[2].project.name, "Inbox");
-    let screen = render(&f.app, 100, 30);
+    let screen = render(&mut f.app, 100, 30);
     let sidebar: Vec<String> = screen
         .lines()
         .skip(1)
@@ -211,21 +211,21 @@ pub(super) fn sidebar_fits() {
     for row in sidebar.lines() {
         assert!(row.width() <= ui::SIDEBAR_WIDTH as usize, "{row}");
     }
-    each_size(&f.app, |_, _, _| {});
+    each_size(&mut f.app, |_, _, _| {});
 }
 
 pub(super) fn nothing_overflows() {
-    let f = fixture();
-    each_size(&f.app, |width, _, screen| {
+    let mut f = fixture();
+    each_size(&mut f.app, |width, _, screen| {
         assert_fits(screen, width, "list")
     });
-    let f = in_detail();
-    each_size(&f.app, |width, _, screen| {
+    let mut f = in_detail();
+    each_size(&mut f.app, |width, _, screen| {
         assert_fits(screen, width, "detail")
     });
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Left));
-    each_size(&f.app, |width, _, screen| {
+    each_size(&mut f.app, |width, _, screen| {
         assert_fits(screen, width, "sidebar")
     });
 }
@@ -242,20 +242,20 @@ pub(super) fn footer_keeps_help() {
         }
         let help = format!("? {}", fl!("tui-hint-help"));
         for width in WIDTHS {
-            let screen = render(&f.app, width, 16);
+            let screen = render(&mut f.app, width, 16);
             let footer = last_rows(&screen, 1).remove(0);
             // The help hint must never be dropped, nor cut in the middle.
             assert!(footer.contains(&help), "{focus} at {width}: {footer}");
             assert!(footer.width() <= width as usize, "{focus}: {footer}");
         }
         // Some hint besides help fits, on the help's row or the one above it.
-        let footer = last_rows(&render(&f.app, 60, 16), 2).join("\n");
+        let footer = last_rows(&render(&mut f.app, 60, 16), 2).join("\n");
         let (key, what) = ui::footer_hints(&f.app.hint_context()).remove(0);
         assert!(
             footer.contains(&format!("{key} {what}")),
             "{focus}: {footer}"
         );
-        let at_100 = last_rows(&render(&f.app, 100, 16), 2).join("\n");
+        let at_100 = last_rows(&render(&mut f.app, 100, 16), 2).join("\n");
         assert!(
             focus != "list" || at_100.contains(&fl!("tui-hint-add")),
             "{at_100}"
@@ -279,7 +279,7 @@ pub(super) fn detail_labels_fit() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
-    let screen = render(&f.app, 100, 24);
+    let screen = render(&mut f.app, 100, 24);
     for text in [
         fl!("tui-field-project"),
         fl!("tui-field-due"),
@@ -288,19 +288,19 @@ pub(super) fn detail_labels_fit() {
     ] {
         assert!(screen.contains(&text), "{text} in:\n{screen}");
     }
-    each_size(&f.app, |_, _, _| {});
+    each_size(&mut f.app, |_, _, _| {});
 }
 
 pub(super) fn help_rows_fit() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('?')));
     assert!(matches!(f.app.modal, Modal::Help(_)));
-    let screen = render(&f.app, 60, 40);
+    let screen = render(&mut f.app, 60, 40);
     assert!(screen.contains(&fl!("tui-help-title")), "{screen}");
     // Narrower than the popup, descriptions wrap instead of being cut.
-    let screen = render(&f.app, 30, 200);
+    let screen = render(&mut f.app, 30, 200);
     assert_help_is_whole(&screen);
-    each_size(&f.app, |width, _, screen| {
+    each_size(&mut f.app, |width, _, screen| {
         assert_fits(screen, width, "help")
     });
 }
@@ -325,18 +325,18 @@ pub(super) fn assert_help_is_whole(screen: &str) {
 pub(super) fn pickers_fit() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('g')));
-    let screen = render(&f.app, 60, 16);
+    let screen = render(&mut f.app, 60, 16);
     assert!(screen.contains(&fl!("tui-picker-goto-title")), "{screen}");
     assert!(screen.contains(&fl!("tui-picker-goto-hint")), "{screen}");
     assert!(screen.contains(&fl!("inbox-name")), "{screen}");
-    each_size(&f.app, |width, _, screen| {
+    each_size(&mut f.app, |width, _, screen| {
         assert_fits(screen, width, "goto")
     });
     f.app.handle_key(key(KeyCode::Esc));
     f.app.handle_key(key(KeyCode::Char('m')));
-    let screen = render(&f.app, 60, 16);
+    let screen = render(&mut f.app, 60, 16);
     assert!(screen.contains(&fl!("tui-picker-move-hint")), "{screen}");
-    each_size(&f.app, |width, _, screen| {
+    each_size(&mut f.app, |width, _, screen| {
         assert_fits(screen, width, "move")
     });
 }
@@ -379,7 +379,7 @@ pub(super) fn input_footers_keep_room(typed: &str) {
             f.app.set_slow_write(slow);
             for width in WIDTHS {
                 for height in HEIGHTS {
-                    let screen = render(&f.app, width, height);
+                    let screen = render(&mut f.app, width, height);
                     assert_fits(&screen, width, name);
                     // Past the narrowest sizes the typed text is on the screen, which
                     // means the prompt left room for it.
@@ -410,7 +410,7 @@ pub(super) fn delete_question_keeps_its_answer() {
         app.ask(question);
         for width in WIDTHS {
             for height in HEIGHTS {
-                let screen = render(&app, width, height);
+                let screen = render(&mut app, width, height);
                 assert!(
                     screen.trim_end().ends_with("y/n"),
                     "{width}x{height}:\n{screen}"

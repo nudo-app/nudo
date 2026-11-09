@@ -35,7 +35,7 @@ fn g_lists_every_project_in_sidebar_order_and_esc_keeps_the_view() {
 fn the_popup_shows_no_project_kind() {
     let mut f = fixture();
     open_goto(&mut f.app);
-    let screen = render(&f.app, 100, 30);
+    let screen = render(&mut f.app, 100, 30);
     assert!(screen.contains("nudo"), "{screen}");
     assert!(!screen.contains('±'), "{screen}");
 }
@@ -78,7 +78,7 @@ fn no_match_leaves_the_list_empty_and_enter_does_nothing() {
     assert!(names(&f.app).is_empty());
     assert_eq!(f.app.handle_key(key(KeyCode::Enter)), None);
     assert!(matches!(f.app.modal, Modal::Pick(_)));
-    let screen = render(&f.app, 80, 20);
+    let screen = render(&mut f.app, 80, 20);
     assert!(screen.contains("No match"), "{screen}");
 }
 
@@ -157,7 +157,7 @@ fn a_reload_while_it_is_open_shows_projects_renamed_or_deleted_meanwhile() {
     assert_eq!(names(&f.app), ["Inbox", "nudo", "renamed"]);
     type_text(&mut f.app, "ren");
     assert_eq!(names(&f.app), ["renamed"]);
-    let screen = render(&f.app, 80, 20);
+    let screen = render(&mut f.app, 80, 20);
     assert!(screen.contains("renamed"), "{screen}");
     f.app.handle_key(key(KeyCode::Enter));
     assert_eq!(f.app.view, View::Project(f.other));
@@ -175,7 +175,7 @@ fn the_popup_shows_the_input_and_the_matches() {
     let mut f = fixture();
     open_goto(&mut f.app);
     type_text(&mut f.app, "o");
-    let screen = render(&f.app, 80, 20);
+    let screen = render(&mut f.app, 80, 20);
     assert!(screen.contains("Go to project"), "{screen}");
     assert!(screen.contains("> o"), "{screen}");
     assert!(screen.contains("enter open · esc cancel"), "{screen}");

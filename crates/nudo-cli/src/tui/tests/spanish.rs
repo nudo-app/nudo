@@ -10,8 +10,8 @@ language_layout_tests!("es");
 #[ignore]
 fn the_sidebar_shows_the_translated_inbox_and_views() {
     speak("es");
-    let f = fixture();
-    let screen = super::layout::sidebar_of(&render(&f.app, 100, 30));
+    let mut f = fixture();
+    let screen = super::layout::sidebar_of(&render(&mut f.app, 100, 30));
     for name in ["Hoy", "Próximas", "Todas", "Bandeja de entrada", "nudo"] {
         assert!(screen.contains(name), "{name} in:\n{screen}");
     }
@@ -20,16 +20,16 @@ fn the_sidebar_shows_the_translated_inbox_and_views() {
         f.app.view_title(View::Project(f.app.inbox().unwrap())),
         "Bandeja de entrada"
     );
-    each_size(&f.app, |_, _, _| {});
+    each_size(&mut f.app, |_, _, _| {});
 }
 
 #[test]
 #[ignore]
 fn the_main_screen_has_spanish_text() {
     speak("es");
-    let f = fixture();
+    let mut f = fixture();
     for height in [10, 16] {
-        let screen = render(&f.app, 100, height);
+        let screen = render(&mut f.app, 100, height);
         assert!(screen.contains("▾ Vencidas"), "{screen}");
         assert!(screen.contains("ayuda"), "{screen}");
     }
@@ -42,7 +42,7 @@ fn the_detail_is_in_spanish() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
-    let screen = render(&f.app, 100, 24);
+    let screen = render(&mut f.app, 100, 24);
     assert!(screen.contains("proyecto"), "{screen}");
     assert!(screen.contains("vence"), "{screen}");
     assert!(screen.contains("Subtareas"), "{screen}");
@@ -56,8 +56,8 @@ fn the_detail_is_in_spanish() {
 #[ignore]
 fn dates_use_spanish_names() {
     speak("es");
-    let f = fixture();
-    let screen = render(&f.app, 100, 24);
+    let mut f = fixture();
+    let screen = render(&mut f.app, 100, 24);
     assert!(screen.contains("15 oct"), "{screen}");
     assert!(screen.contains("sáb"), "{screen}");
 }
@@ -68,19 +68,19 @@ fn the_help_and_pickers_are_in_spanish() {
     speak("es");
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('?')));
-    let screen = render(&f.app, 60, 40);
+    let screen = render(&mut f.app, 60, 40);
     assert!(
         screen.contains("teclas · cualquier tecla cierra"),
         "{screen}"
     );
     f.app.handle_key(key(KeyCode::Esc));
     f.app.handle_key(key(KeyCode::Char('g')));
-    let screen = render(&f.app, 60, 16);
+    let screen = render(&mut f.app, 60, 16);
     assert!(screen.contains("Ir a un proyecto"), "{screen}");
     assert!(screen.contains("enter abrir · esc cancelar"), "{screen}");
     f.app.handle_key(key(KeyCode::Esc));
     f.app.handle_key(key(KeyCode::Char('m')));
-    let screen = render(&f.app, 60, 16);
+    let screen = render(&mut f.app, 60, 16);
     assert!(screen.contains("Mover “"), "{screen}");
     assert!(screen.contains("enter mover · esc cancelar"), "{screen}");
 }
@@ -92,13 +92,13 @@ fn the_delete_question_is_in_spanish() {
     let f = fixture();
     let mut app = f.app;
     app.ask(asking_project(f.nudo, "nudo", 1, 0));
-    let screen = render(&app, 100, 16);
+    let screen = render(&mut app, 100, 16);
     assert!(
         screen.contains("¿Borrar el proyecto “nudo” y su única tarea"),
         "{screen}"
     );
     app.ask(asking_project(f.nudo, "nudo", 3, 9));
-    let screen = render(&app, 100, 16);
+    let screen = render(&mut app, 100, 16);
     assert!(
         screen.contains("sus 12 tareas (3 pendientes, 9 completadas)? y/n"),
         "{screen}"
@@ -125,7 +125,7 @@ fn the_task_delete_question_is_in_spanish() {
         ),
     ] {
         app.ask(asking_task(f.today, "leche", open, completed));
-        let screen = render(&app, 100, 16);
+        let screen = render(&mut app, 100, 16);
         assert!(screen.contains(question), "{screen}");
     }
 }
@@ -137,6 +137,6 @@ fn the_add_input_names_the_inbox_in_spanish() {
     let mut f = Fixture::standard().without_home().build();
     f.app.handle_key(key(KeyCode::Char('1')));
     f.app.handle_key(key(KeyCode::Char('a')));
-    let screen = render(&f.app, 100, 20);
+    let screen = render(&mut f.app, 100, 20);
     assert!(screen.contains(" Bandeja de entrada "), "{screen}");
 }

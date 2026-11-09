@@ -1,0 +1,168 @@
+//! The contract between drawing and the state: `ui::draw` only reads the app and returns
+//! a `FrameMap`, and nothing the frame decided (offsets, where the panels are) reaches the
+//! app until `App::drawn` takes it in.
+
+use super::*;
+
+/// Draws a frame of `app` without keeping it.
+fn draw_only(app: &App, width: u16, height: u16) -> crate::tui::frame_map::FrameMap {
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+    let mut map = None;
+    terminal.draw(|f| map = Some(ui::draw(f, app))).unwrap();
+    map.expect("a frame")
+}
+
+/// A fixture with `count` more projects than the standard one, on the view of the last of
+/// them, so that the sidebar of a short window has to scroll to show it.
+fn many_projects(count: usize) -> Fixture {
+    let extra: Vec<_> = (0..count)
+        .map(|i| project(&format!("p{i:02}"), ProjectKind::Git))
+        .collect();
+    let last = extra.last().expect("some projects").project.id;
+    let mut f = Fixture::standard().with_projects(extra).build();
+    f.app.open_view(View::Project(last));
+    f
+}
+
+#[test]
+fn drawing_changes_nothing_until_the_frame_is_kept() {
+    // The last task is out of sight in a short window, and the help does not fit in it.
+    let mut f = fixture();
+    f.press(KeyCode::End);
+    f.press(KeyCode::Char('?'));
+    let scroll = f.app.scroll();
+
+    let map = draw_only(&f.app, 100, 10);
+    assert!(
+        map.scroll.list > 0,
+        "the frame scrolled the list to the selection"
+    );
+    assert!(map.list.is_some() && map.help_scroll.is_some());
+    assert_eq!(f.app.scroll(), scroll, "the app has not taken it in");
+    assert!(f.app.frame_map().list.is_none(), "nothing to click yet");
+    // Not kept, the help is as before any frame: any key closes it.
+    let mut unkept = fixture();
+    unkept.press(KeyCode::Char('?'));
+    draw_only(&unkept.app, 100, 10);
+    unkept.press(KeyCode::Down);
+    assert_eq!(unkept.app.modal, Modal::None);
+
+    f.app.drawn(map);
+    assert_eq!(f.app.scroll().list, f.app.frame_map().scroll.list);
+    assert!(f.app.scroll().list > 0);
+    assert!(f.app.frame_map().list.is_some());
+    // Kept, the help knows it does not fit: the arrows scroll it.
+    f.press(KeyCode::Down);
+    assert!(matches!(f.app.modal, Modal::Help(_)));
+}
+
+#[test]
+fn a_click_before_any_frame_does_nothing() {
+    let mut f = fixture();
+    let (view, focus, selected) = (f.app.view, f.app.focus, f.app.selected);
+    for at in [(1, 1), (5, 4), (40, 6), (90, 10)] {
+        assert_eq!(click(&mut f.app, at), None);
+    }
+    assert_eq!(
+        (f.app.view, f.app.focus, f.app.selected),
+        (view, focus, selected)
+    );
+    assert!(!f.app.detail_open());
+}
+
+#[test]
+fn each_frame_starts_a_new_map() {
+    let mut f = fixture();
+    f.press(KeyCode::Right);
+    render(&mut f.app, 120, 20);
+    let map = f.app.frame_map();
+    assert!(map.sidebar.is_some() && map.list.is_some() && map.detail.is_some());
+    assert!(map.beside);
+    assert_eq!(map.nav, None);
+
+    // Too narrow for the sidebar, the detail takes the whole width.
+    f.app.set_sidebar_fits(false);
+    render(&mut f.app, 50, 20);
+    let map = f.app.frame_map();
+    assert!(
+        map.sidebar.is_none(),
+        "the sidebar of the last frame is gone"
+    );
+    assert!(map.list.is_none(), "and so is the list");
+    assert!(map.detail.is_some());
+    assert!(!map.beside);
+    assert!(map.nav.is_some(), "the button back to the list");
+}
+
+#[test]
+fn the_wheel_past_the_end_is_capped_by_the_next_frame() {
+    let mut f = many_projects(12);
+    render(&mut f.app, 100, 8);
+    let shown = f.app.scroll().sidebar;
+    assert!(shown > 0, "the last view is in sight, at the end");
+    let inner = f.app.frame_map().sidebar.as_ref().expect("a sidebar").inner;
+    let at = (inner.x + 2, inner.y + 1);
+    for _ in 0..100 {
+        f.app
+            .handle_mouse(mouse(MouseEventKind::ScrollDown, at), Instant::now());
+    }
+    assert_eq!(
+        f.app.scroll().sidebar,
+        shown + 100,
+        "the wheel goes as far as it is turned"
+    );
+
+    render(&mut f.app, 100, 8);
+    let last = f.app.scroll().sidebar;
+    assert_eq!(last, shown, "the view was the last line");
+    render(&mut f.app, 100, 8);
+    assert_eq!(f.app.scroll().sidebar, last, "a capped offset stays");
+
+    // From the end, a turn up scrolls at once: the frame left nothing past it.
+    f.app
+        .handle_mouse(mouse(MouseEventKind::ScrollUp, at), Instant::now());
+    render(&mut f.app, 100, 8);
+    assert_eq!(f.app.scroll().sidebar, last - 1);
+}
+
+#[test]
+fn the_detail_scroll_is_capped_by_the_frame() {
+    let mut f = fixture();
+    select(&mut f.app, f.later);
+    f.press(KeyCode::Right);
+    f.press(KeyCode::End);
+    let end = f.app.detail_scroll().expect("an open task");
+    assert!(
+        end > 1_000,
+        "the key asks for the end, whatever it is: {end}"
+    );
+
+    let screen = render(&mut f.app, 120, 8);
+    let last = f.app.detail_scroll().unwrap();
+    assert!(last > 0 && last < 100, "{last}\n{screen}");
+    // Up from there scrolls at once: the frame left nothing past the last line.
+    f.press(KeyCode::Up);
+    assert_eq!(f.app.detail_scroll(), Some(last - 1));
+    // A taller window has room for all of it.
+    render(&mut f.app, 120, 60);
+    assert_eq!(f.app.detail_scroll(), Some(0));
+}
+
+#[test]
+fn the_help_scroll_is_capped_by_a_taller_frame() {
+    let mut f = fixture();
+    f.press(KeyCode::Char('?'));
+    render(&mut f.app, 60, 12);
+    f.press(KeyCode::End);
+    let screen = render(&mut f.app, 60, 12);
+    assert!(screen.contains("quit"), "{screen}");
+
+    let screen = render(&mut f.app, 60, 60);
+    assert!(
+        screen.contains("move (open task"),
+        "back to the top:\n{screen}"
+    );
+    // Everything fits, so there is nothing to scroll and the next key closes it.
+    f.press(KeyCode::Up);
+    assert_eq!(f.app.modal, Modal::None);
+}

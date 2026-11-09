@@ -1,5 +1,6 @@
 //! Terminal UI: `nudo` with no arguments in a terminal, or `nudo tui`.
 
+mod anim;
 mod app;
 mod at_date;
 mod components;
@@ -7,6 +8,7 @@ mod dates;
 mod delete_question;
 mod event_loop;
 mod follow;
+mod frame_map;
 mod icons;
 mod job;
 mod keymap;
@@ -54,6 +56,7 @@ use crate::client_settings::Config;
 use crate::error::{Error, Result};
 use app::{App, LoadState, View};
 use event_loop::{Io, event_loop};
+use frame_map::FrameMap;
 #[cfg(test)]
 use job::Load;
 pub use worker::FindHome;
@@ -247,11 +250,12 @@ impl Io for Tty<'_> {
         Ok(size.width)
     }
 
-    fn draw(&mut self, app: &App) -> Result<()> {
+    fn draw(&mut self, app: &App) -> Result<FrameMap> {
+        let mut map = None;
         self.terminal
-            .draw(|frame| ui::draw(frame, app))
+            .draw(|frame| map = Some(ui::draw(frame, app)))
             .map_err(|e| Error::Terminal(e.to_string()))?;
-        Ok(())
+        Ok(map.expect("ratatui calls the closure on every draw"))
     }
 
     fn poll(&mut self, wait: Duration) -> Result<bool> {

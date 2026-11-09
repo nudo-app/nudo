@@ -18,7 +18,7 @@ use ratatui::layout::Rect;
 use uuid::Uuid;
 
 use super::fixture::{dismiss_status, load, set_tasks};
-use super::{TODAY, buffer_text, day, found_tasks, key, selected_section, type_text};
+use super::{TODAY, buffer_text, day, draw, found_tasks, key, selected_section, type_text};
 use crate::tui::app::{App, CompletedFilter, Row, SectionKey, View};
 use crate::tui::job::Loaded;
 use crate::tui::row_layout::{Labels, row_height};
@@ -308,11 +308,11 @@ fn row_heights_match_the_rows_drawn() {
 
 /// The screen at the benchmark's size, where the list's lines are, and the lines of its
 /// scrollbar's thumb.
-fn list_screen(app: &App) -> (String, Rect, Vec<u16>) {
+fn list_screen(app: &mut App) -> (String, Rect, Vec<u16>) {
     let mut terminal = Terminal::new(TestBackend::new(WIDTH, HEIGHT)).unwrap();
-    terminal.draw(|f| ui::draw(f, app)).unwrap();
+    draw(&mut terminal, app);
     let (area, inner) = {
-        let map = app.frame_map.borrow();
+        let map = app.frame_map();
         let list = map.list.as_ref().expect("a list");
         (list.area, list.inner)
     };
@@ -329,7 +329,7 @@ fn the_end_of_a_long_list_shows_the_last_task_and_the_thumb_at_the_bottom() {
     let Some(Row::Section { title: first, .. }) = app.rows().first().cloned() else {
         panic!("the list starts with a section");
     };
-    let (screen, inner, thumb) = list_screen(&app);
+    let (screen, inner, thumb) = list_screen(&mut app);
     assert!(screen.contains(&first), "{screen}");
     assert_eq!(thumb.first(), Some(&inner.top()), "{screen}");
 
@@ -339,25 +339,25 @@ fn the_end_of_a_long_list_shows_the_last_task_and_the_thumb_at_the_bottom() {
         panic!("the list ends with a task");
     };
     let title = app.task(*id).unwrap().title.clone();
-    let (screen, inner, thumb) = list_screen(&app);
+    let (screen, inner, thumb) = list_screen(&mut app);
     assert!(screen.contains(&title), "{title} at the end:\n{screen}");
     assert_eq!(thumb.last(), Some(&(inner.bottom() - 1)), "{screen}");
     // The mouse finds it on the last line drawn, above the blank one below the list.
-    let lines = app.frame_map.borrow().list.as_ref().unwrap().lines.clone();
+    let lines = app.frame_map().list.as_ref().unwrap().lines.clone();
     assert_eq!(lines.len(), inner.height as usize - 1);
     assert_eq!(lines.last(), Some(&Some(last)), "{lines:?}");
 
     app.handle_key(key(KeyCode::Home));
-    let (screen, inner, thumb) = list_screen(&app);
+    let (screen, inner, thumb) = list_screen(&mut app);
     assert!(screen.contains(&first), "{screen}");
     assert!(!screen.contains(&title), "{screen}");
     assert_eq!(thumb.first(), Some(&inner.top()), "{screen}");
 }
 
 /// Draws one frame and says how long it took.
-fn timed_frame(terminal: &mut Terminal<TestBackend>, app: &App) -> Duration {
+fn timed_frame(terminal: &mut Terminal<TestBackend>, app: &mut App) -> Duration {
     let start = Instant::now();
-    terminal.draw(|f| ui::draw(f, app)).unwrap();
+    draw(terminal, app);
     start.elapsed()
 }
 
@@ -386,22 +386,22 @@ fn time_size(n: usize) -> Timings {
     assert_eq!(task_rows(&app), n, "every seeded task is a row");
     let mut terminal = Terminal::new(TestBackend::new(WIDTH, HEIGHT)).unwrap();
     for _ in 0..WARM_UP {
-        timed_frame(&mut terminal, &app);
+        timed_frame(&mut terminal, &mut app);
     }
-    let top = (0..FRAMES).map(|_| timed_frame(&mut terminal, &app));
+    let top = (0..FRAMES).map(|_| timed_frame(&mut terminal, &mut app));
     let top = stats(top.collect());
 
     app.handle_key(key(KeyCode::End));
-    let end = (0..FRAMES).map(|_| timed_frame(&mut terminal, &app));
+    let end = (0..FRAMES).map(|_| timed_frame(&mut terminal, &mut app));
     let end = stats(end.collect());
 
     app.handle_key(key(KeyCode::Home));
-    timed_frame(&mut terminal, &app);
+    timed_frame(&mut terminal, &mut app);
     let mut keys = Vec::with_capacity(FRAMES);
     for _ in 0..FRAMES {
         let start = Instant::now();
         app.handle_key(key(KeyCode::Char('j')));
-        terminal.draw(|f| ui::draw(f, &app)).unwrap();
+        draw(&mut terminal, &mut app);
         keys.push(start.elapsed());
     }
     let key_and_frame = stats(keys);

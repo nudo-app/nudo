@@ -23,6 +23,7 @@ use crate::client::Client;
 use crate::client::tests::nudod;
 use crate::error::{Error, Result};
 use crate::tui::app::LoadState;
+use crate::tui::frame_map::FrameMap;
 
 /// How long a step may wait for the loop before the test fails.
 const PATIENCE: Duration = Duration::from_secs(10);
@@ -195,12 +196,15 @@ impl Io for FakeIo {
         Ok(self.terminal.backend().buffer().area.width)
     }
 
-    fn draw(&mut self, app: &App) -> Result<()> {
-        self.terminal.draw(|frame| ui::draw(frame, app)).unwrap();
+    fn draw(&mut self, app: &App) -> Result<FrameMap> {
+        let mut map = None;
+        self.terminal
+            .draw(|frame| map = Some(ui::draw(frame, app)))
+            .unwrap();
         self.screen = buffer_text(self.terminal.backend().buffer());
         self.draws += 1;
         self.last_draw = Instant::now();
-        Ok(())
+        Ok(map.expect("a frame"))
     }
 
     fn poll(&mut self, wait: Duration) -> Result<bool> {

@@ -172,8 +172,8 @@ impl Fixture {
     }
 
     /// The screen at the terminal's size.
-    pub(super) fn screen(&self) -> String {
-        render(&self.app, self.size.0, self.size.1)
+    pub(super) fn screen(&mut self) -> String {
+        render(&mut self.app, self.size.0, self.size.1)
     }
 
     /// Moves the focus with the arrows, as the user does.

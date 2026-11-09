@@ -115,7 +115,7 @@ fn the_popup_shows_the_task_and_the_selected_project_in_a_short_window() {
         f.app.handle_key(key(KeyCode::Down));
     }
 
-    let screen = render(&f.app, 80, 12);
+    let screen = render(&mut f.app, 80, 12);
 
     assert!(screen.contains("Move “late one”"), "{screen}");
     assert!(screen.contains("project 19"), "{screen}");

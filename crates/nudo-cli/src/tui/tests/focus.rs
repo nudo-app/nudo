@@ -271,16 +271,16 @@ fn the_open_task_follows_the_list_and_forgets_its_place() {
     press(&mut f, KeyCode::Right);
     press(&mut f, KeyCode::Down);
     press(&mut f, KeyCode::Down);
-    assert_eq!(f.app.detail_scroll().map(|s| s.get()), Some(1));
+    assert_eq!(f.app.detail_scroll(), Some(1));
 
     press(&mut f, KeyCode::Left);
     assert!(f.app.detail_open());
-    assert_eq!(f.app.detail_scroll().map(|s| s.get()), Some(1));
+    assert_eq!(f.app.detail_scroll(), Some(1));
 
     press(&mut f, KeyCode::Down);
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
     assert_eq!(f.app.detail_subtask(), None);
-    assert_eq!(f.app.detail_scroll().map(|s| s.get()), Some(0));
+    assert_eq!(f.app.detail_scroll(), Some(0));
 
     // Back to the panel, where esc then closes it.
     press(&mut f, KeyCode::Right);
@@ -299,7 +299,7 @@ fn a_section_header_keeps_the_last_task_open() {
     press(&mut f, KeyCode::Up);
     assert!(f.app.selected_task().is_none(), "on the Today header");
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
-    assert!(render(&f.app, 120, 20).contains("Subtasks  0/1"));
+    assert!(render(&mut f.app, 120, 20).contains("Subtasks  0/1"));
 
     // The keys of the panel reach that task even with a header selected.
     press(&mut f, KeyCode::Right);
@@ -346,12 +346,12 @@ fn without_room_for_both_only_the_focused_panel_shows() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     press(&mut f, KeyCode::Right);
-    let screen = render(&f.app, 60, 20);
+    let screen = render(&mut f.app, 60, 20);
     assert!(screen.contains("Subtasks"), "{screen}");
     assert!(!screen.contains("▾ Overdue"), "{screen}");
 
     press(&mut f, KeyCode::Left);
-    let screen = render(&f.app, 60, 20);
+    let screen = render(&mut f.app, 60, 20);
     assert!(!screen.contains("Subtasks"), "{screen}");
     assert!(screen.contains("▾ Overdue"), "{screen}");
 
@@ -359,12 +359,12 @@ fn without_room_for_both_only_the_focused_panel_shows() {
     let mut f = Fixture::standard().with_sidebar(false).build();
     select(&mut f.app, f.today);
     press(&mut f, KeyCode::Right);
-    let screen = render(&f.app, 100, 20);
+    let screen = render(&mut f.app, 100, 20);
     assert!(screen.contains("Subtasks") && screen.contains("▾ Overdue"));
     press(&mut f, KeyCode::Left);
     press(&mut f, KeyCode::Left);
     assert_eq!(f.app.focus, Focus::Sidebar);
-    let screen = render(&f.app, 100, 20);
+    let screen = render(&mut f.app, 100, 20);
     assert!(!screen.contains("Subtasks"), "{screen}");
     assert!(screen.contains("▾ Overdue"), "{screen}");
 }
@@ -373,13 +373,13 @@ fn without_room_for_both_only_the_focused_panel_shows() {
 fn the_footer_follows_the_focus() {
     let mut f = fixture();
     select(&mut f.app, f.today);
-    let footer = |app: &App| render(app, 140, 10).lines().last().unwrap().to_string();
+    let footer = |app: &mut App| render(app, 140, 10).lines().last().unwrap().to_string();
 
-    let line = footer(&f.app);
+    let line = footer(&mut f.app);
     assert!(line.contains("→ open"), "{line}");
     assert!(line.contains("del delete"), "{line}");
     press(&mut f, KeyCode::Right);
-    let line = footer(&f.app);
+    let line = footer(&mut f.app);
     assert!(
         line.contains("esc close") && line.contains("← tasks"),
         "{line}"
@@ -387,7 +387,7 @@ fn the_footer_follows_the_focus() {
     assert!(line.contains("del delete"), "{line}");
     press(&mut f, KeyCode::Left);
     press(&mut f, KeyCode::Left);
-    let line = footer(&f.app);
+    let line = footer(&mut f.app);
     assert!(line.contains("→ tasks"), "{line}");
     assert!(!line.contains("space done"), "{line}");
 }
@@ -506,7 +506,11 @@ fn a_list_of_hidden_completed_tasks_offers_no_task_key() {
     set_tasks(&mut f.app, vec![only]);
     f.show_done(CompletedFilter::Hidden);
 
-    let line = render(&f.app, 140, 10).lines().last().unwrap().to_string();
+    let line = render(&mut f.app, 140, 10)
+        .lines()
+        .last()
+        .unwrap()
+        .to_string();
 
     for hint in [
         "space",
@@ -625,9 +629,9 @@ fn the_task_keys_come_back_when_a_task_is_selected() {
 }
 
 /// The top-left corner of the frame at column `x`, below the header, with its color.
-fn frame_corner(app: &App, x: u16) -> (String, ratatui::style::Color) {
+fn frame_corner(app: &mut App, x: u16) -> (String, ratatui::style::Color) {
     let mut terminal = Terminal::new(TestBackend::new(120, 20)).unwrap();
-    terminal.draw(|f| ui::draw(f, app)).unwrap();
+    draw(&mut terminal, app);
     let cell = &terminal.backend().buffer()[(x, 1)];
     (cell.symbol().to_string(), cell.fg)
 }
@@ -643,7 +647,7 @@ fn only_the_focused_panel_shows_its_frame() {
     let list = ui::SIDEBAR_WIDTH;
     // The list takes 55% of the 92 columns after the sidebar.
     let detail = list + 51;
-    let corners = |app: &App| {
+    let corners = |app: &mut App| {
         [
             frame_corner(app, 0),
             frame_corner(app, list),
@@ -654,16 +658,16 @@ fn only_the_focused_panel_shows_its_frame() {
     let hidden = (" ".to_string(), Color::Reset);
 
     assert_eq!(
-        corners(&f.app),
+        corners(&mut f.app),
         [hidden.clone(), hidden.clone(), shown.clone()]
     );
     press(&mut f, KeyCode::Left);
     assert_eq!(
-        corners(&f.app),
+        corners(&mut f.app),
         [hidden.clone(), shown.clone(), hidden.clone()]
     );
     press(&mut f, KeyCode::Left);
-    assert_eq!(corners(&f.app), [shown, hidden.clone(), hidden]);
+    assert_eq!(corners(&mut f.app), [shown, hidden.clone(), hidden]);
 }
 
 #[test]
@@ -673,7 +677,7 @@ fn moving_the_focus_does_not_rewrap_the_panels() {
     press(&mut f, KeyCode::Right);
     // Everything but the footer, which follows the focus; only the focused panel shows its
     // frame, so frame lines count as blanks.
-    let panels = |app: &App| {
+    let panels = |app: &mut App| {
         let screen = render(app, 120, 20);
         screen
             .lines()
@@ -686,31 +690,31 @@ fn moving_the_focus_does_not_rewrap_the_panels() {
             .collect::<Vec<_>>()
             .join("\n")
     };
-    let in_detail = panels(&f.app);
+    let in_detail = panels(&mut f.app);
     press(&mut f, KeyCode::Left);
-    assert_eq!(panels(&f.app), in_detail);
+    assert_eq!(panels(&mut f.app), in_detail);
 }
 
 #[test]
 fn a_lone_panel_has_no_frame() {
     let mut f = fixture();
-    let screen = render(&f.app, 40, 12);
+    let screen = render(&mut f.app, 40, 12);
     assert!(!screen.contains('╭'), "{screen}");
     press(&mut f, KeyCode::Right);
-    let screen = render(&f.app, 40, 12);
+    let screen = render(&mut f.app, 40, 12);
     assert!(!screen.contains('╭'), "{screen}");
     // The sidebar over the whole width, too.
     press(&mut f, KeyCode::Esc);
     press(&mut f, KeyCode::Left);
     assert_eq!(f.app.focus, Focus::Sidebar);
-    let screen = render(&f.app, 40, 12);
+    let screen = render(&mut f.app, 40, 12);
     assert!(screen.contains("Today"), "{screen}");
     // The logo has corners of its own, but no sides.
     assert!(!screen.contains('│'), "{screen}");
 
     // With another panel beside it, it gets one.
     assert!(f.app.sidebar);
-    assert!(render(&f.app, 70, 12).contains('╭'));
+    assert!(render(&mut f.app, 70, 12).contains('╭'));
 }
 
 #[test]
@@ -718,7 +722,7 @@ fn only_the_selected_row_has_the_selection_bar() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     let title = f.app.selected_task().unwrap().title.clone();
-    let screen = render(&f.app, 120, 20);
+    let screen = render(&mut f.app, 120, 20);
     // The list's rows, right of the sidebar, which marks its current view the same way.
     let rows = screen.lines().map(|l| {
         l.chars()
@@ -744,7 +748,7 @@ fn the_selection_bar_sits_on_the_frame_of_the_focused_panel() {
     let mut row = |focus: Focus| {
         f.focus(focus);
         let mut terminal = Terminal::new(TestBackend::new(120, 20)).unwrap();
-        terminal.draw(|frame| ui::draw(frame, &f.app)).unwrap();
+        draw(&mut terminal, &mut f.app);
         let buffer = terminal.backend().buffer().clone();
         let y = (0..20)
             .find(|&y| {

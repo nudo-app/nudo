@@ -11,23 +11,23 @@ fn moving_in_an_open_task_scrolls_it_and_keeps_the_selection() {
     f.app.handle_key(key(KeyCode::Right));
     let selected = f.app.selected;
 
-    assert!(!render(&f.app, 120, 20).contains("line 30"));
+    assert!(!render(&mut f.app, 120, 20).contains("line 30"));
     for _ in 0..5 {
         f.app.handle_key(key(KeyCode::Down));
     }
     assert_eq!(f.app.selected, selected);
-    let screen = render(&f.app, 120, 20);
+    let screen = render(&mut f.app, 120, 20);
     assert!(
         !screen.contains("│ ○ due today"),
         "scrolled past the title: {screen}"
     );
 
     f.app.handle_key(key(KeyCode::End));
-    let screen = render(&f.app, 120, 20);
+    let screen = render(&mut f.app, 120, 20);
     assert!(screen.contains("line 30"), "{screen}");
     // Scrolling past the end is capped, so one step up moves at once.
     f.app.handle_key(key(KeyCode::Up));
-    assert!(!render(&f.app, 120, 20).contains("line 30"));
+    assert!(!render(&mut f.app, 120, 20).contains("line 30"));
     assert_eq!(f.app.selected, selected);
 
     // Closed, the arrows move through the list again.
@@ -42,7 +42,7 @@ fn arrows_in_an_open_task_go_through_its_subtasks() {
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
     let selected = f.app.selected;
-    let screen = render(&f.app, 120, 20);
+    let screen = render(&mut f.app, 120, 20);
     assert!(screen.contains("Subtasks  0/1"), "{screen}");
 
     f.app.handle_key(key(KeyCode::Down));
@@ -88,14 +88,14 @@ fn left_in_an_open_subtask_goes_back_to_its_parent() {
     f.app.handle_key(key(KeyCode::Right));
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
     assert_eq!(f.app.focus, Focus::Detail);
-    assert!(render(&f.app, 140, 10).contains("← parent"));
+    assert!(render(&mut f.app, 140, 10).contains("← parent"));
 
     f.app.handle_key(key(KeyCode::Left));
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
     assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.today));
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
     assert_eq!(f.app.focus, Focus::Detail);
-    assert!(render(&f.app, 140, 10).contains("← tasks"));
+    assert!(render(&mut f.app, 140, 10).contains("← tasks"));
 
     f.app.handle_key(key(KeyCode::Left));
     assert_eq!(f.app.focus, Focus::List);
@@ -115,7 +115,7 @@ fn left_in_an_open_subtask_without_its_parent_in_the_view_goes_to_the_list() {
     select(&mut f.app, f.child);
     f.app.handle_key(key(KeyCode::Right));
     assert_eq!(f.app.parent_in_view(), None);
-    assert!(render(&f.app, 140, 10).contains("← tasks"));
+    assert!(render(&mut f.app, 140, 10).contains("← tasks"));
 
     f.app.handle_key(key(KeyCode::Left));
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
@@ -173,7 +173,7 @@ fn switching_view_closes_the_task_and_forgets_its_place() {
     f.app.handle_key(key(KeyCode::Down));
     f.app.handle_key(key(KeyCode::Down));
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
-    assert_eq!(f.app.detail_scroll().map(|s| s.get()), Some(1));
+    assert_eq!(f.app.detail_scroll(), Some(1));
 
     f.app.handle_key(key(KeyCode::Char('2')));
     assert!(matches!(f.app.focus, Focus::List));
@@ -181,7 +181,7 @@ fn switching_view_closes_the_task_and_forgets_its_place() {
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
     assert_eq!(f.app.detail_subtask(), None);
-    assert_eq!(f.app.detail_scroll().map(|s| s.get()), Some(0));
+    assert_eq!(f.app.detail_scroll(), Some(0));
 }
 
 #[test]
@@ -191,19 +191,19 @@ fn top_in_an_open_task_clears_the_highlight_and_the_scroll() {
     f.app.handle_key(key(KeyCode::Right));
     f.app.handle_key(key(KeyCode::Down));
     f.app.handle_key(key(KeyCode::Down));
-    assert_eq!(f.app.detail_scroll().map(|s| s.get()), Some(1));
+    assert_eq!(f.app.detail_scroll(), Some(1));
 
     f.app.handle_key(key(KeyCode::Home));
     assert!(f.app.detail_open());
     assert_eq!(f.app.detail_subtask(), None);
-    assert_eq!(f.app.detail_scroll().map(|s| s.get()), Some(0));
+    assert_eq!(f.app.detail_scroll(), Some(0));
 }
 
 #[test]
 fn help_wraps_long_descriptions() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('?')));
-    let screen = render(&f.app, 30, 200);
+    let screen = render(&mut f.app, 30, 200);
     assert!(screen.contains("any key closes"), "{screen}");
     super::language::assert_help_is_whole(&screen);
     // A continuation row has no key: it starts at the description column.
@@ -216,12 +216,12 @@ fn help_wraps_long_descriptions() {
     );
 
     // When the wrapped rows do not fit, it scrolls to the last one.
-    let screen = render(&f.app, 30, 8);
+    let screen = render(&mut f.app, 30, 8);
     assert!(screen.contains("↑↓ scroll"), "{screen}");
     let (_, quit) = crate::tui::keymap::help_rows().last().unwrap();
     let last_word = quit.split_whitespace().last().unwrap().to_string();
     f.app.handle_key(key(KeyCode::End));
-    let screen = render(&f.app, 30, 8);
+    let screen = render(&mut f.app, 30, 8);
     assert!(screen.contains(&last_word), "{screen}");
 }
 
@@ -229,18 +229,18 @@ fn help_wraps_long_descriptions() {
 fn help_scrolls_when_it_does_not_fit() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('?')));
-    let screen = render(&f.app, 60, 12);
+    let screen = render(&mut f.app, 60, 12);
     assert!(screen.contains("↑↓ scroll"), "{screen}");
     assert!(!screen.contains("quit"), "{screen}");
 
     f.app.handle_key(key(KeyCode::Down));
     assert!(matches!(f.app.modal, Modal::Help(_)), "the arrows scroll");
-    let screen = render(&f.app, 60, 12);
+    let screen = render(&mut f.app, 60, 12);
     assert!(!screen.contains("move (open task"), "{screen}");
 
     f.app.handle_key(key(KeyCode::Char('k')));
     assert!(matches!(f.app.modal, Modal::Help(_)), "k scrolls back up");
-    let screen = render(&f.app, 60, 12);
+    let screen = render(&mut f.app, 60, 12);
     assert!(screen.contains("move (open task"), "{screen}");
     f.app.handle_key(key(KeyCode::Char('j')));
     assert!(matches!(f.app.modal, Modal::Help(_)), "j scrolls down");
@@ -251,11 +251,11 @@ fn help_scrolls_when_it_does_not_fit() {
         matches!(f.app.modal, Modal::Help(_)),
         "the last row does not close it"
     );
-    let screen = render(&f.app, 60, 12);
+    let screen = render(&mut f.app, 60, 12);
     assert!(screen.contains("quit"), "{screen}");
 
     // A taller window brings the offset back, and any key closes the help again.
-    let screen = render(&f.app, 60, 30);
+    let screen = render(&mut f.app, 60, 30);
     assert!(screen.contains("any key closes"), "{screen}");
     assert!(screen.contains("move (open task"), "{screen}");
     f.app.handle_key(key(KeyCode::Down));
@@ -263,7 +263,7 @@ fn help_scrolls_when_it_does_not_fit() {
 
     // It opens at the top, and a key that does not move closes it.
     f.app.handle_key(key(KeyCode::Char('?')));
-    let screen = render(&f.app, 60, 12);
+    let screen = render(&mut f.app, 60, 12);
     assert!(screen.contains("move (open task"), "{screen}");
     f.app.handle_key(key(KeyCode::Char('x')));
     assert_eq!(f.app.modal, Modal::None);
@@ -273,12 +273,12 @@ fn help_scrolls_when_it_does_not_fit() {
 fn help_and_detail_render() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('?')));
-    assert!(render(&f.app, 100, 30).contains("keys · any key closes"));
+    assert!(render(&mut f.app, 100, 30).contains("keys · any key closes"));
     f.app.handle_key(key(KeyCode::Down));
     assert_eq!(f.app.modal, Modal::None, "any key closes help");
 
     f.app.handle_key(key(KeyCode::Char('?')));
-    let screen = render(&f.app, 120, 30);
+    let screen = render(&mut f.app, 120, 30);
     for (keys, what) in crate::tui::keymap::help_rows() {
         assert!(screen.contains(&format!(" {keys:<10}{what}")), "{screen}");
     }
@@ -286,7 +286,7 @@ fn help_and_detail_render() {
 
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
-    let screen = render(&f.app, 120, 20);
+    let screen = render(&mut f.app, 120, 20);
     assert!(screen.contains("project  nudo"), "{screen}");
     assert!(screen.contains("○ a subtask"), "{screen}");
     assert!(screen.contains("None yet"), "{screen}");
@@ -300,7 +300,7 @@ fn help_and_detail_render() {
     assert!(screen.contains("esc close"), "{screen}");
 
     f.app.handle_key(key(KeyCode::Esc));
-    assert!(render(&f.app, 120, 20).contains("→ open"));
+    assert!(render(&mut f.app, 120, 20).contains("→ open"));
 }
 
 #[test]
@@ -318,7 +318,7 @@ fn long_subtask_title_wraps_under_itself() {
         let lines = screen.lines().filter(|l| l.contains("wrapped"));
         lines.map(String::from).collect()
     };
-    let screen = render(&f.app, 40, 30);
+    let screen = render(&mut f.app, 40, 30);
     let wrapped = rows(&screen);
     assert!(wrapped.len() > 1, "{screen}");
     assert!(wrapped[0].contains("○ wrapped"), "{screen}");
@@ -330,7 +330,7 @@ fn long_subtask_title_wraps_under_itself() {
 
     // Selected, every row of the subtask is marked.
     f.app.handle_key(key(KeyCode::Down));
-    let screen = render(&f.app, 40, 30);
+    let screen = render(&mut f.app, 40, 30);
     let wrapped = rows(&screen);
     assert!(wrapped.iter().all(|l| l.contains('▌')), "{screen}");
     assert!(
@@ -344,14 +344,14 @@ fn narrow_detail_wraps_values_under_themselves() {
     let mut f = fixture();
     select(&mut f.app, f.late);
     f.app.handle_key(key(KeyCode::Right));
-    let screen = render_text(&f.app, 27, 20);
+    let screen = render_text(&mut f.app, 27, 20);
     let lines: Vec<&str> = screen.lines().collect();
     let due = lines.iter().position(|l| l.contains(" due")).unwrap();
     assert_eq!(lines[due], " due      Thu 15 Oct 2026", "{screen}");
     assert_eq!(lines[due + 1], "          · 4 days ago", "{screen}");
 
     // Narrower still, values go below their labels.
-    let screen = render_text(&f.app, 20, 20);
+    let screen = render_text(&mut f.app, 20, 20);
     let lines: Vec<&str> = screen.lines().collect();
     let due = lines.iter().position(|l| l.contains(" due")).unwrap();
     assert_eq!(lines[due], " due", "{screen}");

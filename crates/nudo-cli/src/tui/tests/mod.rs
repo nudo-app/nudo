@@ -117,9 +117,17 @@ fn asking_task(id: Uuid, title: &str, open: u64, completed: u64) -> Confirm<Comm
     delete_question::task(id, title.into(), open, completed)
 }
 
-fn render(app: &App, width: u16, height: u16) -> String {
+/// Draws a frame of `app` on `terminal` and keeps what it drew, as the event loop does:
+/// the only way the tests draw, so that every frame is followed by `App::drawn`.
+fn draw(terminal: &mut Terminal<TestBackend>, app: &mut App) {
+    let mut map = None;
+    terminal.draw(|f| map = Some(ui::draw(f, app))).unwrap();
+    app.drawn(map.expect("a frame"));
+}
+
+fn render(app: &mut App, width: u16, height: u16) -> String {
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
-    terminal.draw(|f| ui::draw(f, app)).unwrap();
+    draw(&mut terminal, app);
     buffer_text(terminal.backend().buffer())
 }
 
@@ -185,7 +193,7 @@ fn spot(screen: &str, text: &str) -> (u16, u16) {
 }
 
 /// Like [`render`], without the scrollbars, for tests about what they sit next to.
-fn render_text(app: &App, width: u16, height: u16) -> String {
+fn render_text(app: &mut App, width: u16, height: u16) -> String {
     render(app, width, height)
         .lines()
         .map(|line| line.replace(ui::SCROLL_THUMB, " ").trim_end().to_string())
@@ -206,6 +214,7 @@ mod event_loop;
 mod fake_io;
 mod focus;
 mod following;
+mod frame_map;
 mod goto;
 mod highlight;
 mod input;

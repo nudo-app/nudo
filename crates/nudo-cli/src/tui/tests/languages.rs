@@ -17,19 +17,19 @@ mod de {
     #[ignore]
     fn long_german_words_fit_at_narrow_widths() {
         speak("de");
-        let f = fixture();
-        let screen = render(&f.app, 100, 16);
+        let mut f = fixture();
+        let screen = render(&mut f.app, 100, 16);
         assert!(screen.contains("▾ Überfällig"), "{screen}");
         assert!(screen.contains("Hilfe"), "{screen}");
         // The longest compounds still get cut by the layout, never overflow it.
-        each_size(&f.app, |width, _, screen| {
+        each_size(&mut f.app, |width, _, screen| {
             for line in screen.lines() {
                 assert!(line.width() <= width as usize, "{line}");
             }
         });
         let mut f = fixture();
         f.app.handle_key(key(KeyCode::Char('?')));
-        each_size(&f.app, |width, _, screen| {
+        each_size(&mut f.app, |width, _, screen| {
             for line in screen.lines() {
                 assert!(line.width() <= width as usize, "{line}");
             }
@@ -67,8 +67,8 @@ macro_rules! wide_language_tests {
         #[ignore]
         fn wide_characters_are_measured_in_cells() {
             speak($lang);
-            let f = fixture();
-            let screen = render(&f.app, 100, 16);
+            let mut f = fixture();
+            let screen = render(&mut f.app, 100, 16);
             assert!(screen.contains($inbox), "{screen}");
             assert!(screen.contains($overdue), "{screen}");
             assert!(screen.contains($help), "{screen}");
@@ -86,14 +86,14 @@ macro_rules! wide_language_tests {
             type_text(&mut f.app, $title);
             for width in [20, 30, 40, 60] {
                 for height in [6, 10, 16] {
-                    let screen = render(&f.app, width, height);
+                    let screen = render(&mut f.app, width, height);
                     for line in screen.lines() {
                         assert!(line.width() <= width as usize, "{line}");
                     }
                 }
             }
             // The cursor is over the typed text, in cells, not in characters.
-            let screen = render(&f.app, 60, 16);
+            let screen = render(&mut f.app, 60, 16);
             assert!(screen.contains($new_task), "{screen}");
             assert!(screen.contains($title_start), "{screen}");
         }
@@ -106,7 +106,7 @@ macro_rules! wide_language_tests {
             let mut f = fixture();
             select(&mut f.app, f.today);
             f.app.handle_key(key(KeyCode::Right));
-            let screen = render(&f.app, 100, 24);
+            let screen = render(&mut f.app, 100, 24);
             let mut starts = Vec::new();
             for line in screen.lines() {
                 // Skip the sidebar, then the pane's border.
@@ -145,14 +145,17 @@ macro_rules! wide_language_tests {
             speak($lang);
             let mut f = fixture();
             f.app.handle_key(key(KeyCode::Char('g')));
-            let at = |app: &App| {
+            let at = |app: &mut App| {
                 let mut terminal = Terminal::new(TestBackend::new(60, 16)).unwrap();
-                terminal.draw(|frame| ui::draw(frame, app)).unwrap();
+                draw(&mut terminal, app);
                 terminal.get_cursor_position().unwrap().x
             };
-            let before = at(&f.app);
+            let before = at(&mut f.app);
             type_text(&mut f.app, $picker);
-            assert_eq!(at(&f.app), before + UnicodeWidthStr::width($picker) as u16);
+            assert_eq!(
+                at(&mut f.app),
+                before + UnicodeWidthStr::width($picker) as u16
+            );
         }
 
         /// The backup report's labels are two cells per character: its values still line up.

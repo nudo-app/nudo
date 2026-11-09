@@ -2,7 +2,6 @@
 //! changes and [`Command`]s, which `tui::run` carries out against the server.
 
 use std::borrow::Cow;
-use std::cell::{Cell, RefCell};
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -18,9 +17,10 @@ use nudo_core::project::ProjectIdentity;
 use ratatui::crossterm::event::{
     KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
-use ratatui::layout::{Position, Rect};
+use ratatui::layout::Position;
 use uuid::Uuid;
 
+use super::anim;
 use super::at_date::split_due;
 use super::components::Outcome;
 use super::components::confirm::{self, Confirm};
@@ -29,13 +29,13 @@ use super::components::picker::{Picker, Purpose};
 use super::components::text_input::{Count, TextInput};
 use super::dates;
 use super::delete_question;
+use super::frame_map::{FrameMap, Nav, Scroll};
 use super::job::Search;
 use super::keymap::{self, Action};
 use super::live::{ChangeKind, Offline, TaskChange};
 use super::select::{DetailText, Point, Selection};
 use super::task_index::{TaskIndex, move_in, place_in};
 use super::theme::Theme;
-use super::ui;
 use super::undo::{self, Undo};
 
 /// Stand-ins for the state set outside key handling, for the tests to reach it.
@@ -309,56 +309,6 @@ pub struct Viewpoint {
     detail: Option<(Uuid, Option<Uuid>)>,
 }
 
-/// Where the last frame drew each panel, for the mouse. Filled while drawing; a panel
-/// that was not drawn has none, so it cannot be clicked.
-#[derive(Debug, Clone, Default)]
-pub struct FrameMap {
-    pub sidebar: Option<PanelMap<View>>,
-    /// The row each line of the list shows.
-    pub list: Option<PanelMap<usize>>,
-    pub detail: Option<Rect>,
-    /// The detail's text as laid out, to select it.
-    pub detail_text: Option<DetailText>,
-    /// The button at the top that shows the sidebar or goes back to the list.
-    pub nav: Option<(Rect, Nav)>,
-    /// There is room for the detail beside the list, so opening a task leaves the
-    /// focus in the list.
-    pub beside: bool,
-}
-
-/// Where a button at the top of the screen leads.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Nav {
-    /// The sidebar, as `b` shows it.
-    Sidebar,
-    /// The list, from a detail that took its place.
-    List,
-}
-
-/// A panel on screen, and what each of its visible lines stands for.
-#[derive(Debug, Clone, Default)]
-pub struct PanelMap<T> {
-    /// The whole panel, its frame included.
-    pub area: Rect,
-    /// Where its lines are drawn.
-    pub inner: Rect,
-    /// One entry per line from the top of `inner`; `None` for one that means nothing.
-    pub lines: Vec<Option<T>>,
-}
-
-impl<T: Copy> PanelMap<T> {
-    /// What the line under the pointer stands for, if anything.
-    fn line_at(&self, at: Position) -> Option<T> {
-        if !self.inner.contains(at) {
-            return None;
-        }
-        self.lines
-            .get(usize::from(at.y - self.inner.y))
-            .copied()
-            .flatten()
-    }
-}
-
 /// The panel the keys act on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Focus {
@@ -410,7 +360,7 @@ struct Results {
 pub struct Detail {
     task: Uuid,
     /// First visible line, capped by drawing at the last screenful.
-    scroll: Cell<usize>,
+    scroll: usize,
     /// The highlighted subtask, which keys act on instead of the task.
     subtask: Option<Uuid>,
 }
@@ -419,7 +369,7 @@ impl Detail {
     fn new(task: Uuid) -> Self {
         Detail {
             task,
-            scroll: Cell::new(0),
+            scroll: 0,
             subtask: None,
         }
     }
@@ -540,21 +490,16 @@ pub struct App {
     /// The list shows no selection: the open task was deleted, and nothing took its place
     /// on purpose. `selected` still tracks the row, so the next move starts from there.
     unselected: bool,
-    /// First visible row of the list, kept between frames so moving the selection
-    /// does not scroll until it reaches an edge.
-    pub list_offset: Cell<usize>,
     pub focus: Focus,
     detail: Option<Detail>,
     /// Show the sidebar when the terminal is wide enough for it.
     pub sidebar: bool,
     /// Whether the terminal is wide enough for the sidebar.
     pub sidebar_fits: bool,
-    /// First visible line of the sidebar, capped by drawing at the last screenful.
-    pub sidebar_offset: Cell<usize>,
-    /// The view and the sidebar's height when it last brought the view into sight.
-    pub sidebar_shown_view: Cell<Option<(View, u16)>>,
-    /// Where the last frame drew each panel, for the mouse.
-    pub frame_map: RefCell<FrameMap>,
+    /// How far the list and the sidebar are scrolled, as the last frame left them.
+    scroll: Scroll,
+    /// Where the last frame drew each panel, for the mouse. Only [`App::drawn`] writes it.
+    frame_map: FrameMap,
     /// Text selected with the mouse in the detail.
     selection: Option<Selection>,
     /// Text to put on the terminal's clipboard, once the event loop gets to it.
@@ -624,14 +569,12 @@ impl App {
             rows: Vec::new(),
             selected: 0,
             unselected: false,
-            list_offset: Cell::new(0),
             focus: Focus::List,
             detail: None,
             sidebar: true,
             sidebar_fits: true,
-            sidebar_offset: Cell::new(0),
-            sidebar_shown_view: Cell::new(None),
-            frame_map: RefCell::new(FrameMap::default()),
+            scroll: Scroll::default(),
+            frame_map: FrameMap::default(),
             selection: None,
             clipboard: None,
             logo_since: None,
@@ -890,7 +833,7 @@ impl App {
         }
         // One more frame after the last one leaves the logo at rest.
         let was_animating = self.animating;
-        self.animating = ui::logo_animating_at(self, now);
+        self.animating = anim::logo_animating(self.logo_since, now);
         if self.animating || was_animating {
             redraw = true;
         }
@@ -907,7 +850,7 @@ impl App {
             redraw = true;
         }
         let waited = |since: Option<Instant>| since.map(|at| now.saturating_duration_since(at));
-        let spinner = waited(self.pending_since).and_then(ui::spinner_frame);
+        let spinner = waited(self.pending_since).and_then(anim::spinner_frame);
         let slow_write = waited(self.writing_since).is_some_and(|time| time >= SLOW_WRITE);
         redraw |= spinner != self.spinner || slow_write != self.slow_write;
         self.spinner = spinner;
@@ -1168,8 +1111,45 @@ impl App {
     }
 
     /// First visible line of the open task.
-    pub fn detail_scroll(&self) -> Option<&Cell<usize>> {
-        self.detail.as_ref().map(|d| &d.scroll)
+    pub fn detail_scroll(&self) -> Option<usize> {
+        self.detail.as_ref().map(|d| d.scroll)
+    }
+
+    /// Scrolls the open task to `line`; the next frame caps it at the last screenful.
+    fn set_detail_scroll(&mut self, line: usize) {
+        if let Some(detail) = &mut self.detail {
+            detail.scroll = line;
+        }
+    }
+
+    /// How far the list and the sidebar are scrolled, as the last frame left them.
+    pub fn scroll(&self) -> Scroll {
+        self.scroll
+    }
+
+    /// Takes in the frame just drawn (see [`super::frame_map`]): the offsets it settled,
+    /// in place of the state's, and its map, for the mouse. The event loop calls it right
+    /// after each frame, with nothing in between.
+    pub fn drawn(&mut self, map: FrameMap) {
+        self.scroll = map.scroll;
+        if let Some(line) = map.detail_scroll {
+            self.set_detail_scroll(line);
+        }
+        // What is open scrolls on its own: it keeps what the frame settled for it.
+        let (input, picker, help) = (map.input_scroll, map.picker_scroll, map.help_scroll);
+        match (&mut self.modal, input, picker, help) {
+            (Modal::Input(input), Some(first), _, _) => input.field.drawn(first),
+            (Modal::Pick(picker), _, Some(first), _) => picker.drawn(first),
+            (Modal::Help(help), _, _, Some(scroll)) => help.drawn(scroll),
+            _ => {}
+        }
+        self.frame_map = map;
+    }
+
+    /// Where the last frame drew each panel.
+    #[cfg(test)]
+    pub fn frame_map(&self) -> &FrameMap {
+        &self.frame_map
     }
 
     /// The highlighted subtask, if it still belongs to the open task.
@@ -2039,7 +2019,7 @@ impl App {
     )]
     fn dispatch_mouse(&mut self, event: MouseEvent, now: Instant) -> Option<Command> {
         let at = Position::new(event.column, event.row);
-        let map = self.frame_map.borrow().clone();
+        let map = self.frame_map.clone();
         let in_sidebar = map.sidebar.as_ref().is_some_and(|s| s.area.contains(at));
         let in_list = map.list.as_ref().is_some_and(|l| l.area.contains(at));
         let in_detail = map.detail.is_some_and(|d| d.contains(at));
@@ -2048,13 +2028,12 @@ impl App {
                 let down = event.kind == MouseEventKind::ScrollDown;
                 if in_sidebar {
                     // It scrolls, leaving the view as it is.
-                    let offset = self.sidebar_offset.get();
-                    let offset = if down {
+                    let offset = self.scroll.sidebar;
+                    self.scroll.sidebar = if down {
                         offset + 1
                     } else {
                         offset.saturating_sub(1)
                     };
-                    self.sidebar_offset.set(offset);
                     return None;
                 }
                 // The arrow keys of the panel under the pointer, which keeps the focus.
@@ -2193,24 +2172,25 @@ impl App {
     /// The cell of the detail's text under the pointer. Past the top or the bottom of
     /// the detail it scrolls a row that way, and stands for the start or the end of the
     /// row that comes into view, so that dragging out of the detail keeps selecting.
-    fn detail_point(&self, text: &DetailText, at: Position) -> Option<Point> {
-        let scroll = self.detail_scroll()?;
+    fn detail_point(&mut self, text: &DetailText, at: Position) -> Option<Point> {
+        let mut scroll = self.detail_scroll()?;
         let inner = text.inner;
         if inner.is_empty() {
             return None;
         }
         let bottom = inner.bottom() - 1;
         let (y, col) = if at.y < inner.y {
-            scroll.set(scroll.get().saturating_sub(1));
+            scroll = scroll.saturating_sub(1);
             (inner.y, 0)
         } else if at.y > bottom {
-            scroll.set((scroll.get() + 1).min(text.last));
+            scroll = (scroll + 1).min(text.last);
             (bottom, usize::MAX)
         } else {
             let x = at.x.clamp(inner.x, inner.right() - 1);
             (at.y, usize::from(x - inner.x))
         };
-        let row = (scroll.get() + usize::from(y - inner.y)).min(text.rows.len().saturating_sub(1));
+        self.set_detail_scroll(scroll);
+        let row = (scroll + usize::from(y - inner.y)).min(text.rows.len().saturating_sub(1));
         Some(Point { row, col })
     }
 
@@ -2412,29 +2392,28 @@ impl App {
     /// mouse wheel arrives as arrow keys).
     fn open_task_key(&mut self, action: Action, open: Task, len: usize) -> Option<Command> {
         let detail = self.detail.as_ref()?;
-        let (line, cursor) = (detail.scroll.get(), detail.subtask);
+        let (line, cursor) = (detail.scroll, detail.subtask);
         let subtasks: Vec<Uuid> = self.subtasks(open.id).iter().map(|t| t.id).collect();
         let at = cursor.and_then(|c| subtasks.iter().position(|s| *s == c));
-        let scroll = |line: usize| detail.scroll.set(line);
         match action {
             Action::MoveDown => match at {
                 None if !subtasks.is_empty() => self.highlight_subtask(Some(subtasks[0])),
                 Some(i) if i + 1 < subtasks.len() => self.highlight_subtask(Some(subtasks[i + 1])),
-                _ => scroll(line.saturating_add(1)),
+                _ => self.set_detail_scroll(line.saturating_add(1)),
             },
             Action::MoveUp => match at {
-                _ if line > 0 => scroll(line - 1),
+                _ if line > 0 => self.set_detail_scroll(line - 1),
                 Some(0) => self.highlight_subtask(None),
                 Some(i) => self.highlight_subtask(Some(subtasks[i - 1])),
                 None => {}
             },
-            Action::PageDown => scroll(line.saturating_add(10)),
-            Action::PageUp => scroll(line.saturating_sub(10)),
+            Action::PageDown => self.set_detail_scroll(line.saturating_add(10)),
+            Action::PageUp => self.set_detail_scroll(line.saturating_sub(10)),
             Action::Top => {
-                scroll(0);
+                self.set_detail_scroll(0);
                 self.highlight_subtask(None);
             }
-            Action::Bottom => scroll(usize::MAX / 2),
+            Action::Bottom => self.set_detail_scroll(usize::MAX / 2),
             Action::FocusLeft => match self.parent_in_view() {
                 Some(parent) => {
                     self.select_task(parent);

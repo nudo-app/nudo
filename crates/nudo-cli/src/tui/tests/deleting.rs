@@ -8,7 +8,7 @@ fn in_sidebar() -> Fixture {
     f
 }
 
-fn footer(app: &App, width: u16) -> String {
+fn footer(app: &mut App, width: u16) -> String {
     let screen = render(app, width, 24);
     let rows: Vec<_> = screen.lines().rev().take(4).collect();
     rows.into_iter().rev().collect::<Vec<_>>().join("\n")
@@ -163,7 +163,7 @@ fn only_the_keys_that_confirm_deleting_a_task_wait_for_the_writes() {
 fn the_task_question_names_it_and_counts_its_subtasks() {
     let mut f = fixture();
     f.app.ask(asking_task(f.today, "Buy milk", 0, 0));
-    let alone = footer(&f.app, 100);
+    let alone = footer(&mut f.app, 100);
     assert!(alone.contains("Delete task “Buy milk”? y/n"), "{alone}");
     for (open, completed, subtasks) in [
         (1, 2, "its 3 subtasks (1 open, 2 completed)"),
@@ -174,7 +174,7 @@ fn the_task_question_names_it_and_counts_its_subtasks() {
     ] {
         f.app.ask(asking_task(f.today, "Buy milk", open, completed));
         let question = format!("Delete task “Buy milk” and {subtasks}? y/n");
-        let footer = footer(&f.app, 100);
+        let footer = footer(&mut f.app, 100);
         assert!(footer.contains(&question), "{footer}");
     }
 }
@@ -185,7 +185,7 @@ fn a_long_task_title_is_shortened_and_the_answer_stays_in_view() {
     for completed in [0, 2] {
         let title = "a very long task title ".repeat(20);
         f.app.ask(asking_task(f.today, &title, 1, completed));
-        let footer = footer(&f.app, 50);
+        let footer = footer(&mut f.app, 50);
         assert!(footer.contains('…'), "{footer}");
         assert!(footer.ends_with("y/n"), "{footer}");
     }
@@ -238,7 +238,7 @@ fn the_question_counts_open_and_completed_tasks() {
     ] {
         f.app.ask(asking_project(f.nudo, "nudo", open, completed));
         let question = format!("Delete project “nudo” and {tasks}? y/n");
-        let footer = footer(&f.app, 100);
+        let footer = footer(&mut f.app, 100);
         assert!(footer.contains(&question), "{footer}");
     }
 }
@@ -265,7 +265,7 @@ fn a_long_name_is_shortened_and_the_answer_stays_in_view() {
     let mut f = fixture();
     let name = "a very long project name ".repeat(20);
     f.app.ask(asking_project(f.nudo, &name, 3, 9));
-    let footer = footer(&f.app, 50);
+    let footer = footer(&mut f.app, 50);
     assert!(footer.contains('…'), "{footer}");
     assert!(footer.ends_with("y/n"), "{footer}");
 }
@@ -346,7 +346,7 @@ fn a_project_name_has_its_own_limit() {
     let mut f = in_sidebar();
     f.app.handle_key(key(KeyCode::Char('e')));
     let counter = format!("(4/{MAX_PROJECT_NAME_CHARS}");
-    assert!(footer(&f.app, 120).contains(&counter));
+    assert!(footer(&mut f.app, 120).contains(&counter));
     f.app.handle_key(ctrl('u'));
     f.app.handle_paste(&"a".repeat(MAX_TITLE_CHARS));
     type_text(&mut f.app, "b");
@@ -361,7 +361,7 @@ fn a_project_name_has_its_own_limit() {
     f.app.handle_key(key(KeyCode::Right));
     f.app.handle_key(key(KeyCode::Char('a')));
     let counter = format!("(0/{MAX_TITLE_CHARS}");
-    assert!(footer(&f.app, 120).contains(&counter));
+    assert!(footer(&mut f.app, 120).contains(&counter));
 }
 
 #[test]
@@ -383,12 +383,12 @@ fn e_in_the_sidebar_does_nothing_on_the_smart_views_and_refuses_the_inbox() {
     f.app.handle_key(key(KeyCode::Char('1')));
     f.app.handle_key(key(KeyCode::Char('e')));
     assert_eq!(f.app.modal, Modal::None);
-    assert!(!footer(&f.app, 120).contains("rename"));
+    assert!(!footer(&mut f.app, 120).contains("rename"));
 
     f.app.handle_key(key(KeyCode::Char('4')));
     f.app.handle_key(key(KeyCode::Char('e')));
     assert_eq!(f.app.modal, Modal::None);
-    assert!(footer(&f.app, 120).contains("The inbox can't be renamed"));
+    assert!(footer(&mut f.app, 120).contains("The inbox can't be renamed"));
 }
 
 #[test]
@@ -401,8 +401,8 @@ fn e_still_edits_the_task_outside_the_sidebar() {
 
 #[test]
 fn the_sidebar_footer_offers_to_rename_the_project() {
-    let f = in_sidebar();
-    assert!(footer(&f.app, 120).contains("e rename"));
+    let mut f = in_sidebar();
+    assert!(footer(&mut f.app, 120).contains("e rename"));
 }
 
 /// The fixture's tasks, as a reload brings them, without these.
@@ -412,9 +412,9 @@ fn tasks_without(f: &Fixture, gone: &[Uuid]) -> Vec<Task> {
 }
 
 /// Whether any cell of the screen has the selection's background.
-fn selection_drawn(app: &App) -> bool {
+fn selection_drawn(app: &mut App) -> bool {
     let mut terminal = Terminal::new(TestBackend::new(120, 24)).unwrap();
-    terminal.draw(|frame| ui::draw(frame, app)).unwrap();
+    draw(&mut terminal, app);
     let bg = app.theme.selection_bg();
     let buffer = terminal.backend().buffer();
     // Right of the sidebar, which marks its current view the same way.
@@ -428,7 +428,7 @@ fn open_task_deleted() -> Fixture {
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
     assert_eq!(f.app.focus, Focus::Detail);
-    assert!(selection_drawn(&f.app));
+    assert!(selection_drawn(&mut f.app));
     let tasks = tasks_without(&f, &[f.today, f.child]);
     set_tasks(&mut f.app, tasks);
     f
@@ -441,7 +441,7 @@ fn deleting_the_open_task_leaves_the_list_with_nothing_selected() {
     assert_eq!(f.app.focus, Focus::List);
     assert!(f.app.selected_task().is_none());
     assert!(!f.app.has_selection());
-    assert!(!selection_drawn(&f.app));
+    assert!(!selection_drawn(&mut f.app));
     for code in [
         KeyCode::Char(' '),
         KeyCode::Delete,
@@ -459,7 +459,7 @@ fn down_selects_the_task_that_took_the_deleted_ones_place() {
     let mut f = open_task_deleted();
     f.app.handle_key(key(KeyCode::Down));
     assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.later));
-    assert!(selection_drawn(&f.app));
+    assert!(selection_drawn(&mut f.app));
     assert!(!f.app.detail_open());
 
     let mut f = open_task_deleted();
@@ -517,7 +517,7 @@ fn undo_brings_the_deleted_task_back_selected() {
     set_tasks(&mut f.app, tasks);
     f.app.select_added(f.today);
     assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.today));
-    assert!(selection_drawn(&f.app));
+    assert!(selection_drawn(&mut f.app));
 }
 
 #[test]
@@ -551,8 +551,8 @@ fn changing_view_or_clicking_a_row_shows_the_selection_again() {
     assert!(f.app.selected_task().is_some());
 
     let mut f = open_task_deleted();
-    let screen = render(&f.app, 120, 24);
+    let screen = render(&mut f.app, 120, 24);
     click(&mut f.app, spot(&screen, "someday"));
     assert_eq!(f.app.selected_task().unwrap().title, "someday");
-    assert!(selection_drawn(&f.app));
+    assert!(selection_drawn(&mut f.app));
 }

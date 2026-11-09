@@ -1,8 +1,10 @@
 //! Pieces of the TUI that keep their own state and handle their own keys, apart from
 //! `App`. Each one has the same shape: a state struct, `handle_key(..) -> Outcome<T>`, one
-//! way to draw it, and tests that do not build an `App`. The drawing helpers that their
-//! popups share with the rest of the view live here too, so that a component never
-//! reaches into the view.
+//! way to draw it, and tests that do not build an `App`. Drawing only reads the component:
+//! one that scrolls returns how far the frame scrolled it, and its `drawn` keeps that once
+//! the frame is on screen (see `tui::frame_map`). The drawing helpers that their popups
+//! share with the rest of the view live here too, so that a component never reaches into
+//! the view.
 
 use ratatui::layout::Rect;
 use ratatui::style::Style;

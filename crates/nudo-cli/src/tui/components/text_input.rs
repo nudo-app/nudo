@@ -2,8 +2,6 @@
 //! limit, and the rows it takes in the footer, scrolled to keep the cursor in view. It
 //! knows nothing of what the text is for; `App` decides that.
 
-use std::cell::Cell;
-
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::text::{Line, Span};
 
@@ -35,8 +33,8 @@ pub struct TextInput {
     /// The most characters the text may have, and which of them count.
     limit: Option<(usize, Count)>,
     /// First row shown, kept between frames so that the text only scrolls when the
-    /// cursor reaches an edge.
-    scroll: Cell<usize>,
+    /// cursor reaches an edge. Each frame settles it, and [`TextInput::drawn`] keeps that.
+    scroll: usize,
 }
 
 /// A [`TextInput`] laid out for the screen.
@@ -44,6 +42,8 @@ pub struct InputLines {
     pub lines: Vec<Line<'static>>,
     /// Text cursor as (column, row) within `lines`.
     pub cursor: (u16, u16),
+    /// The first row of the text in `lines`, for [`TextInput::drawn`].
+    pub first: usize,
 }
 
 impl TextInput {
@@ -55,7 +55,7 @@ impl TextInput {
             cursor: text.chars().count(),
             multiline: false,
             limit: None,
-            scroll: Cell::new(0),
+            scroll: 0,
         }
     }
 
@@ -85,7 +85,7 @@ impl TextInput {
     pub fn set_text(&mut self, text: &str) {
         self.text = text.to_string();
         self.cursor = self.text.chars().count();
-        self.scroll.set(0);
+        self.scroll = 0;
     }
 
     /// Empties the field as if it had opened empty.
@@ -93,7 +93,7 @@ impl TextInput {
         self.text.clear();
         self.initial.clear();
         self.cursor = 0;
-        self.scroll.set(0);
+        self.scroll = 0;
     }
 
     /// Whether `key` adds a line. Shift only arrives on terminals that report it.
@@ -166,9 +166,16 @@ impl TextInput {
         self.insert_within_limit(&line);
     }
 
+    /// Takes in the first row that the frame that drew it showed (see
+    /// [`TextInput::lines`]).
+    pub fn drawn(&mut self, first: usize) {
+        self.scroll = first;
+    }
+
     /// The text after `prompt` (`prompt_width` columns wide), wrapped at `width` columns.
     /// Every row starts with a one-column margin. Past `max_rows` it shows the rows
-    /// around the cursor, with `…` in the margin next to hidden ones.
+    /// around the cursor, with `…` in the margin next to hidden ones, moved from the last
+    /// frame's only as far as the cursor needs.
     pub fn lines(
         &self,
         prompt: Vec<Span<'static>>,
@@ -180,8 +187,7 @@ impl TextInput {
         let layout = input_rows(&chars, prompt_width, self.cursor, width);
         let total = layout.rows.len();
         let visible = total.min(max_rows);
-        let first = scroll_to_cursor(self.scroll.get(), layout.cursor_row, total, visible);
-        self.scroll.set(first);
+        let first = scroll_to_cursor(self.scroll, layout.cursor_row, total, visible);
 
         let mut prompt = Some(prompt);
         let lines = layout
@@ -210,6 +216,7 @@ impl TextInput {
                 (1 + layout.cursor_column) as u16,
                 (layout.cursor_row - first) as u16,
             ),
+            first,
         }
     }
 
@@ -761,18 +768,18 @@ mod tests {
     #[test]
     fn set_text_keeps_what_it_opened_with_and_clear_does_not() {
         let mut field = TextInput::new("abcdefgh").limited(5, Count::All);
-        field.scroll.set(3);
+        field.scroll = 3;
         field.set_text("abcdefg");
         assert_eq!(shown(&field), ("abcdefg", 7));
-        assert_eq!(field.scroll.get(), 0);
+        assert_eq!(field.scroll, 0);
         assert!(field.over_limit());
         field.set_text("abcdefgh");
         assert!(!field.over_limit());
 
-        field.scroll.set(3);
+        field.scroll = 3;
         field.clear();
         assert_eq!(shown(&field), ("", 0));
-        assert_eq!(field.scroll.get(), 0);
+        assert_eq!(field.scroll, 0);
         field.paste("abcdefgh");
         assert_eq!(field.text(), "abcde");
     }
@@ -793,22 +800,24 @@ mod tests {
     #[test]
     fn lines_past_max_rows_show_the_rows_around_the_cursor() {
         let mut field = TextInput::new("a\nb\nc\nd\ne").multiline();
-        let lines = |field: &TextInput| {
+        // Each frame keeps the scroll it settled, as `App::drawn` does.
+        let lines = |field: &mut TextInput| {
             let shown = field.lines(Vec::new(), 0, 10, 2);
+            field.drawn(shown.first);
             (texts(&shown), shown.cursor)
         };
-        assert_eq!(lines(&field), (vec!["…d".into(), " e".into()], (2, 1)));
+        assert_eq!(lines(&mut field), (vec!["…d".into(), " e".into()], (2, 1)));
         // The rows only scroll once the cursor reaches an edge.
         press(&mut field, KeyCode::Up);
-        assert_eq!(lines(&field), (vec!["…d".into(), " e".into()], (2, 0)));
+        assert_eq!(lines(&mut field), (vec!["…d".into(), " e".into()], (2, 0)));
         press(&mut field, KeyCode::Up);
-        assert_eq!(lines(&field), (vec!["…c".into(), "…d".into()], (2, 0)));
+        assert_eq!(lines(&mut field), (vec!["…c".into(), "…d".into()], (2, 0)));
         press(&mut field, KeyCode::Down);
-        assert_eq!(lines(&field), (vec!["…c".into(), "…d".into()], (2, 1)));
+        assert_eq!(lines(&mut field), (vec!["…c".into(), "…d".into()], (2, 1)));
         for _ in 0..3 {
             press(&mut field, KeyCode::Up);
         }
-        assert_eq!(lines(&field), (vec![" a".into(), "…b".into()], (2, 0)));
+        assert_eq!(lines(&mut field), (vec![" a".into(), "…b".into()], (2, 0)));
         // A taller footer shows it all.
         let all = field.lines(Vec::new(), 0, 10, 9);
         assert_eq!(texts(&all), [" a", " b", " c", " d", " e"]);

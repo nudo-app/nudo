@@ -14,7 +14,9 @@ use nudo_core::project::ProjectIdentity;
 use ratatui::crossterm::event::{Event, KeyEventKind, MouseButton, MouseEventKind};
 use uuid::Uuid;
 
+use super::anim;
 use super::app::{App, Focus, Live, LoadState, Modal};
+use super::frame_map::FrameMap;
 use super::live::LiveEvent;
 use super::ui;
 use super::worker::{InputQueue, Worker};
@@ -37,7 +39,8 @@ pub(super) const IDLE_WAIT: Duration = Duration::from_millis(200);
 pub(super) trait Io {
     /// Columns of the terminal.
     fn width(&mut self) -> Result<u16>;
-    fn draw(&mut self, app: &App) -> Result<()>;
+    /// Draws a frame of `app` and returns what it drew, for [`App::drawn`].
+    fn draw(&mut self, app: &App) -> Result<FrameMap>;
     /// Whether an event is waiting, after waiting up to `wait` for one.
     fn poll(&mut self, wait: Duration) -> Result<bool>;
     fn read(&mut self) -> Result<Event>;
@@ -56,7 +59,7 @@ pub(super) trait Io {
 /// What the loop wakes up for while it waits for keys.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Timers {
-    /// The logo is being drawn, a step every [`ui::LOGO_STEP`].
+    /// The logo is being drawn, a step every [`anim::LOGO_STEP`].
     pub animating: bool,
     /// Until the next highlight fades.
     pub highlight: Option<Duration>,
@@ -86,7 +89,7 @@ impl Timers {
     /// [`IDLE_WAIT`].
     pub(super) fn wait(&self) -> Duration {
         let most = if self.animating {
-            ui::LOGO_STEP
+            anim::LOGO_STEP
         } else {
             IDLE_WAIT
         };
@@ -298,7 +301,10 @@ impl<F: FnOnce() -> Receiver<LiveEvent>> LoopState<F> {
         }
         io.set_mouse(wants_mouse(app));
         if std::mem::take(&mut self.redraw) {
-            io.draw(app)?;
+            // The offsets the frame settled and where it put each panel, for the keys and
+            // the clicks that come before the next one.
+            let map = io.draw(app)?;
+            app.drawn(map);
         }
         Ok(())
     }

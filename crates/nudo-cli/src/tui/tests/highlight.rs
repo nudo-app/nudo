@@ -139,7 +139,7 @@ fn the_selected_row_keeps_the_selection_background_with(theme: Theme) {
     select(&mut f.app, f.late);
 
     let mut terminal = Terminal::new(TestBackend::new(80, 30)).unwrap();
-    terminal.draw(|frame| ui::draw(frame, &f.app)).unwrap();
+    draw(&mut terminal, &mut f.app);
     let buffer = terminal.backend().buffer().clone();
     let background = |title: &str| {
         (0..30)

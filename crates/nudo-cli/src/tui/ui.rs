@@ -2,7 +2,7 @@
 //! herdr or tmux) one panel at a time: the list, or the sidebar or the open task over the
 //! whole width while it has the focus.
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use chrono::{Local, NaiveDate};
 use nudo_core::model::Task;
@@ -16,12 +16,14 @@ use ratatui::widgets::{
 };
 use unicode_width::UnicodeWidthStr;
 
+use super::anim;
 use super::app::{
-    App, CompletedFilter, Focus, FrameMap, HintContext, Input, Live, LoadState, Modal, Nav,
-    PanelMap, Row, SectionKey, Status, Target, View,
+    App, CompletedFilter, Focus, HintContext, Input, Live, LoadState, Modal, Row, SectionKey,
+    Status, Target, View,
 };
 use super::components::with_selection_bar;
 use super::dates;
+use super::frame_map::{FrameMap, Nav, PanelMap, Scroll};
 use super::icons;
 use super::keymap::{self, Action};
 use super::markdown;
@@ -32,7 +34,7 @@ use super::row_layout::{
 };
 use super::select::{DetailText, TextRow};
 use super::text::{Join, margined, truncate, wrap, wrap_spaced, wrap_spans, wrap_spans_spaced};
-use super::theme::{self, ACCENT, DIM};
+use super::theme::{ACCENT, DIM};
 use crate::width::pad_to_width;
 
 /// Below this width the sidebar is hidden.
@@ -45,36 +47,26 @@ pub(super) const INPUT_MIN_WIDTH: usize = 20;
 /// the screen, so that the list keeps most of it.
 const FOOTER_MAX_ROWS: usize = 5;
 
-/// Sidebar logo, drawn only when the sidebar is tall enough to keep every view.
+/// Sidebar logo, drawn only when the sidebar is tall enough to keep every view, a stroke at
+/// a time as [`anim::LOGO_STROKES`] goes through it.
 #[rustfmt::skip]
 const LOGO: [&str; 2] = [
     "╭╮ ╷╷ ┌╮ ╭╮",
     "╵╵ ╰╯ └╯ ╰╯",
 ];
 
-/// Pen path through each letter of the logo, as (row, column) in drawing order.
-#[rustfmt::skip]
-const LOGO_STROKES: [&[(usize, usize)]; 4] = [
-    &[(1, 0), (0, 0), (0, 1), (1, 1)],
-    &[(0, 3), (1, 3), (1, 4), (0, 4)],
-    &[(0, 6), (1, 6), (1, 7), (0, 7)],
-    &[(0, 10), (0, 9), (1, 9), (1, 10)],
-];
-/// Time the pen takes per cell; it waits a few steps before the first one and lifts for
-/// a few between letters.
-pub const LOGO_STEP: Duration = Duration::from_millis(30);
-const LOGO_DELAY: u32 = 8;
-const LOGO_PAUSE: u32 = 3;
-
-pub fn draw(frame: &mut Frame, app: &App) {
-    // Only what this frame draws can be clicked.
-    *app.frame_map.borrow_mut() = FrameMap::default();
+/// Draws `app`, which it only reads, and returns what it drew: where each panel is and how
+/// far each one is scrolled, for `App::drawn` to take in.
+pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
+    // Only what this frame draws can be clicked; the offsets start where the state has them.
+    let mut map = FrameMap::new(app.scroll());
     let header_lines = header_lines(app, frame.area().width);
     let footer = footer(
         app,
         frame.area().width,
         footer_max_rows(frame.area().height),
     );
+    map.input_scroll = footer.input_scroll;
     let [header, body, footer_area] = Layout::vertical([
         Constraint::Length(header_lines.len() as u16),
         Constraint::Min(1),
@@ -86,9 +78,9 @@ pub fn draw(frame: &mut Frame, app: &App) {
     if body.width < SIDEBAR_MIN_WIDTH && app.focus == Focus::Sidebar {
         // Without room for a column, the sidebar takes the whole width while it has the
         // focus, as the detail does.
-        draw_sidebar(frame, app, body, false);
+        draw_sidebar(frame, app, &mut map, body, false);
     } else {
-        draw_main(frame, app, body);
+        draw_main(frame, app, &mut map, body);
     }
 
     if let Some((column, row)) = footer.cursor {
@@ -97,25 +89,31 @@ pub fn draw(frame: &mut Frame, app: &App) {
     }
     frame.render_widget(Paragraph::new(footer.lines), footer_area);
     match &app.modal {
-        Modal::Help(help) => frame.render_widget(help, frame.area()),
-        Modal::Pick(picker) => picker.render(frame, frame.area(), &app.theme),
+        Modal::Help(help) => {
+            let area = frame.area();
+            map.help_scroll = Some(help.render(area, frame.buffer_mut()));
+        }
+        Modal::Pick(picker) => {
+            map.picker_scroll = Some(picker.render(frame, frame.area(), &app.theme));
+        }
         _ => {}
     }
+    map
 }
 
 /// The sidebar's column when it shows, and the list and the detail.
-fn draw_main(frame: &mut Frame, app: &App, body: Rect) {
+fn draw_main(frame: &mut Frame, app: &App, map: &mut FrameMap, body: Rect) {
     let sidebar = app.sidebar && body.width >= SIDEBAR_MIN_WIDTH;
     let main = if sidebar {
         let [side, main] =
             Layout::horizontal([Constraint::Length(SIDEBAR_WIDTH), Constraint::Min(1)]).areas(body);
-        draw_sidebar(frame, app, side, true);
+        draw_sidebar(frame, app, map, side, true);
         main
     } else {
         body
     };
     let room_beside = main.width >= DETAIL_SIDE_MIN_WIDTH;
-    app.frame_map.borrow_mut().beside = room_beside;
+    map.beside = room_beside;
     let beside = app.detail_open() && room_beside;
     // Without room for both, the detail takes the whole width while it has the focus.
     let detail_alone = !beside && app.detail_open() && app.focus == Focus::Detail;
@@ -137,7 +135,7 @@ fn draw_main(frame: &mut Frame, app: &App, body: Rect) {
         // holds the button.
         let [top, main] = Layout::vertical([Constraint::Length(1), Constraint::Min(1)]).areas(main);
         if let Some(nav) = nav {
-            draw_nav(frame, app, top, nav);
+            draw_nav(frame, app, map, top, nav);
         }
         main
     };
@@ -147,18 +145,18 @@ fn draw_main(frame: &mut Frame, app: &App, body: Rect) {
             Layout::horizontal([Constraint::Percentage(55), Constraint::Percentage(45)])
                 .areas(main);
         // Framed, the list gives its first row to the button.
-        draw_list(frame, app, list, framed, nav.filter(|_| framed));
-        draw_detail(frame, app, detail, framed, None);
+        draw_list(frame, app, map, list, framed, nav.filter(|_| framed));
+        draw_detail(frame, app, map, detail, framed, None);
     } else if detail_alone {
         // Framed, the detail gives its first row to the button.
-        draw_detail(frame, app, main, framed, nav.filter(|_| framed));
+        draw_detail(frame, app, map, main, framed, nav.filter(|_| framed));
     } else {
-        draw_list(frame, app, main, framed, None);
+        draw_list(frame, app, map, main, framed, None);
     }
 }
 
 /// The button for `nav` at the start of `row`, after the margin, and where to click it.
-fn draw_nav(frame: &mut Frame, app: &App, row: Rect, nav: Nav) {
+fn draw_nav(frame: &mut Frame, app: &App, map: &mut FrameMap, row: Rect, nav: Nav) {
     let icon = match (nav, app.icons) {
         (Nav::Sidebar, true) => icons::MENU,
         (Nav::Sidebar, false) => "☰",
@@ -175,18 +173,7 @@ fn draw_nav(frame: &mut Frame, app: &App, row: Rect, nav: Nav) {
         Paragraph::new(Line::styled(format!("{icon} "), Style::new().fg(ACCENT))),
         area,
     );
-    app.frame_map.borrow_mut().nav = Some((area, nav));
-}
-
-const SPINNER: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
-/// Waits shorter than this show nothing, so that a fast server does not flicker.
-const SPINNER_AFTER: Duration = Duration::from_millis(150);
-const SPINNER_STEP: Duration = Duration::from_millis(100);
-
-/// The frame to draw after waiting this long, if any.
-pub fn spinner_frame(waited: Duration) -> Option<usize> {
-    let steps = waited.checked_sub(SPINNER_AFTER)?.as_millis() / SPINNER_STEP.as_millis();
-    Some(steps as usize % SPINNER.len())
+    map.nav = Some((area, nav));
 }
 
 /// A version without its commit. Releases are compared by this: a different commit
@@ -277,7 +264,7 @@ fn header_lines(app: &App, width: u16) -> Vec<Line<'static>> {
     if let Some(frame) = app.spinner {
         right
             .spans
-            .insert(0, Span::styled(format!("{} ", SPINNER[frame]), DIM));
+            .insert(0, Span::styled(format!("{} ", anim::SPINNER[frame]), DIM));
     }
     let path = app.view_path(app.view);
     // A path takes its own " ()", then a gap before the right side and the last column.
@@ -409,7 +396,7 @@ const MIN_NAME: usize = 3;
     clippy::too_many_lines,
     reason = "frame, rows, counts and scrollbar drawn in one function; one widget per panel in #413"
 )]
-fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect, framed: bool) {
+fn draw_sidebar(frame: &mut Frame, app: &App, map: &mut FrameMap, area: Rect, framed: bool) {
     let focused = app.focus == Focus::Sidebar;
     let inner = if framed {
         panel(frame, area, focused)
@@ -509,9 +496,9 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect, framed: bool) {
         }
     }
     let total = lines.len();
-    let offset = sidebar_scroll(app, current_line, total, inner.height);
+    let offset = sidebar_scroll(&mut map.scroll, app.view, current_line, total, inner.height);
     line_views.resize(total, None);
-    app.frame_map.borrow_mut().sidebar = Some(PanelMap {
+    map.sidebar = Some(PanelMap {
         area,
         inner,
         lines: line_views
@@ -541,16 +528,23 @@ fn view_icon(app: &App, view: View) -> String {
     format!("{icon} ")
 }
 
-/// First visible line of the sidebar. The current view comes into sight when it changes
-/// or the height does, and only then: in between, the wheel can leave it out of sight.
-fn sidebar_scroll(app: &App, current_line: Option<usize>, total: usize, height: u16) -> usize {
-    let mut offset = app.sidebar_offset.get();
-    let shown = Some((app.view, height));
+/// First visible line of the sidebar, settled in `scroll` from the last frame's. The current
+/// `view`, on `current_line`, comes into sight when it changes or the height does, and only
+/// then: in between, the wheel can leave it out of sight.
+fn sidebar_scroll(
+    scroll: &mut Scroll,
+    view: View,
+    current_line: Option<usize>,
+    total: usize,
+    height: u16,
+) -> usize {
+    let mut offset = scroll.sidebar;
+    let shown = Some((view, height));
     // Before the projects load, a project view has no line yet: it waits for them.
     if let Some(line) = current_line
-        && app.sidebar_shown_view.get() != shown
+        && scroll.sidebar_shown_view != shown
     {
-        app.sidebar_shown_view.set(shown);
+        scroll.sidebar_shown_view = shown;
         let rows = height as usize;
         if line < offset {
             offset = line;
@@ -559,46 +553,15 @@ fn sidebar_scroll(app: &App, current_line: Option<usize>, total: usize, height: 
         }
     }
     let offset = offset.min(total.saturating_sub(height as usize));
-    app.sidebar_offset.set(offset);
+    scroll.sidebar = offset;
     offset
-}
-
-/// Steps of the pen at which each cell of the logo is drawn.
-fn logo_schedule() -> impl Iterator<Item = (u32, (usize, usize))> {
-    let mut step = LOGO_DELAY;
-    LOGO_STROKES.into_iter().flat_map(move |letter| {
-        let start = step;
-        step += letter.len() as u32 + LOGO_PAUSE;
-        (start..).zip(letter.iter().copied())
-    })
-}
-
-/// Steps from the first cell until the last one has stopped glowing.
-fn logo_steps() -> u32 {
-    logo_schedule().last().map_or(0, |(at, _)| at) + theme::GLOW_LEN as u32 + 1
-}
-
-/// Step of the pen at `now` while the logo is being drawn.
-fn logo_step_at(app: &App, now: Instant) -> Option<u32> {
-    let elapsed = now.saturating_duration_since(app.logo_since?);
-    let step = elapsed.as_millis() / LOGO_STEP.as_millis();
-    u32::try_from(step).ok().filter(|&s| s < logo_steps())
-}
-
-fn logo_step(app: &App) -> Option<u32> {
-    logo_step_at(app, Instant::now())
-}
-
-/// Whether the logo still needs frames at `now` to finish drawing itself.
-pub fn logo_animating_at(app: &App, now: Instant) -> bool {
-    logo_step_at(app, now).is_some()
 }
 
 /// The logo, or as much of it as the pen has drawn, the newest cells glowing.
 fn logo_lines(app: &App) -> Vec<Line<'static>> {
     let accent = Style::new().bold().fg(ACCENT);
     let grid: Vec<Vec<char>> = LOGO.iter().map(|row| row.chars().collect()).collect();
-    let Some(step) = logo_step(app) else {
+    let Some(step) = anim::logo_step_at(app.logo_since, Instant::now()) else {
         return LOGO
             .iter()
             .map(|row| Line::styled(format!("  {row}"), accent))
@@ -607,7 +570,7 @@ fn logo_lines(app: &App) -> Vec<Line<'static>> {
     let glow = app.theme.glow();
     let mut styles: Vec<Vec<Option<Style>>> =
         grid.iter().map(|row| vec![None; row.len()]).collect();
-    for (at, (row, col)) in logo_schedule().take_while(|&(at, _)| at <= step) {
+    for (at, (row, col)) in anim::logo_schedule().take_while(|&(at, _)| at <= step) {
         styles[row][col] = Some(match glow.get((step - at) as usize) {
             Some(&color) => Style::new().bold().fg(Color::Indexed(color)),
             None => accent,
@@ -627,7 +590,14 @@ fn logo_lines(app: &App) -> Vec<Line<'static>> {
 }
 
 /// The list, in `outer`. With `nav`, its first row inside the frame is for that button.
-fn draw_list(frame: &mut Frame, app: &App, outer: Rect, framed: bool, nav: Option<Nav>) {
+fn draw_list(
+    frame: &mut Frame,
+    app: &App,
+    map: &mut FrameMap,
+    outer: Rect,
+    framed: bool,
+    nav: Option<Nav>,
+) {
     let focused = app.focus == Focus::List;
     let mut area = if framed {
         panel(frame, outer, focused)
@@ -636,11 +606,11 @@ fn draw_list(frame: &mut Frame, app: &App, outer: Rect, framed: bool, nav: Optio
     };
     if let Some(nav) = nav {
         let [top, rest] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
-        draw_nav(frame, app, top, nav);
+        draw_nav(frame, app, map, top, nav);
         area = rest;
     }
     let rows = app.rows();
-    app.frame_map.borrow_mut().list = Some(PanelMap {
+    map.list = Some(PanelMap {
         area: outer,
         inner: area,
         lines: Vec::new(),
@@ -686,8 +656,8 @@ fn draw_list(frame: &mut Frame, app: &App, outer: Rect, framed: bool, nav: Optio
     // Scrolled by lines, not by items, so a task that doesn't fit is cut at the bottom
     // instead of leaving the rows below the last whole one blank.
     let height = area.height as usize;
-    let top = list_scroll(app.list_offset.get(), &heights, selected, height);
-    app.list_offset.set(top);
+    let top = list_scroll(map.scroll.list, &heights, selected, height);
+    map.scroll.list = top;
     let mut lines = Vec::with_capacity(height);
     let mut y = 0;
     for item in &items {
@@ -716,7 +686,7 @@ fn draw_list(frame: &mut Frame, app: &App, outer: Rect, framed: bool, nav: Optio
     if framed && focused {
         bar_against_frame(frame, area);
     }
-    if let Some(list) = app.frame_map.borrow_mut().list.as_mut() {
+    if let Some(list) = map.list.as_mut() {
         list.lines = lines;
     }
     if content_rows > height {
@@ -1010,18 +980,25 @@ fn check_and_title(task: &Task) -> (Span<'static>, Style) {
     clippy::too_many_lines,
     reason = "title, metadata, notes, subtasks and scrolling drawn in one function; one widget per panel in #413"
 )]
-fn draw_detail(frame: &mut Frame, app: &App, area: Rect, framed: bool, nav: Option<Nav>) {
+fn draw_detail(
+    frame: &mut Frame,
+    app: &App,
+    map: &mut FrameMap,
+    area: Rect,
+    framed: bool,
+    nav: Option<Nav>,
+) {
     let Some(task) = app.open_task() else {
         return;
     };
-    app.frame_map.borrow_mut().detail = Some(area);
+    map.detail = Some(area);
     let focused = app.focus == Focus::Detail;
     let inner = if framed {
         let mut content = panel(frame, area, focused);
         if let Some(nav) = nav {
             let [top, rest] =
                 Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(content);
-            draw_nav(frame, app, top, nav);
+            draw_nav(frame, app, map, top, nav);
             content = rest;
         }
         content.inner(Margin::new(1, 0))
@@ -1170,17 +1147,15 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, framed: bool, nav: Opti
         .wrap(Wrap { trim: false });
     let total = paragraph.line_count(inner.width);
     let last = total.saturating_sub(inner.height as usize);
-    let scroll = app.detail_scroll().map_or(0, |cell| {
-        cell.set(cell.get().min(last));
-        cell.get()
-    });
+    let scroll = app.detail_scroll().unwrap_or(0).min(last);
+    map.detail_scroll = Some(scroll);
     frame.render_widget(paragraph.scroll((scroll as u16, 0)), inner);
     // Every line is laid out to fit already; one the paragraph wraps again (only in a
     // detail too narrow for a field's label) would put the rows out of step with the
     // screen, so then nothing can be selected.
     if total == rows.len() {
         highlight_selection(frame, app, task.id, inner, scroll, &rows);
-        app.frame_map.borrow_mut().detail_text = Some(DetailText {
+        map.detail_text = Some(DetailText {
             task: task.id,
             inner,
             last,
@@ -1304,6 +1279,8 @@ struct Footer {
     lines: Vec<Line<'static>>,
     /// Text cursor as (column, row) within the footer.
     cursor: Option<(u16, u16)>,
+    /// The first row of the input it shows, if it shows one.
+    input_scroll: Option<usize>,
 }
 
 fn footer_max_rows(height: u16) -> usize {
@@ -1316,6 +1293,7 @@ fn footer(app: &App, width: u16, max_rows: usize) -> Footer {
     let plain = |lines| Footer {
         lines,
         cursor: None,
+        input_scroll: None,
     };
     match &app.modal {
         Modal::Input(input) => match &app.status {
@@ -1369,6 +1347,7 @@ fn over_input(
     Footer {
         lines,
         cursor: footer.cursor.map(|(column, row)| (column, row + 1)),
+        input_scroll: footer.input_scroll,
     }
 }
 
@@ -1450,6 +1429,7 @@ fn input_footer(app: &App, input: &Input, width: usize, max_rows: usize) -> Foot
     Footer {
         lines: shown.lines,
         cursor: Some(shown.cursor),
+        input_scroll: Some(shown.first),
     }
 }
 
@@ -1593,6 +1573,67 @@ mod tests {
     fn relative(date: &str) -> String {
         let spans = date_value(day(date), day("2026-10-19"), Style::new());
         spans[1].content.to_string()
+    }
+
+    #[test]
+    fn the_sidebar_brings_the_view_into_sight_when_it_or_the_height_changes() {
+        let mut scroll = Scroll::default();
+        // 20 lines, 5 on screen: the view on line 12 brings the lines up to it.
+        assert_eq!(sidebar_scroll(&mut scroll, View::All, Some(12), 20, 5), 8);
+        assert_eq!(scroll.sidebar, 8);
+        assert_eq!(scroll.sidebar_shown_view, Some((View::All, 5)));
+        // Another view above the lines shown starts them.
+        assert_eq!(sidebar_scroll(&mut scroll, View::Today, Some(2), 20, 5), 2);
+        // The same view in a shorter sidebar is brought into sight again.
+        scroll.sidebar = 0;
+        assert_eq!(sidebar_scroll(&mut scroll, View::Today, Some(2), 20, 2), 1);
+    }
+
+    #[test]
+    fn the_sidebar_leaves_a_wheel_offset_alone_but_caps_it_at_the_end() {
+        let mut scroll = Scroll::default();
+        sidebar_scroll(&mut scroll, View::All, Some(12), 20, 5);
+        // The wheel took the view out of sight; the next frames leave it there.
+        scroll.sidebar = 1;
+        assert_eq!(sidebar_scroll(&mut scroll, View::All, Some(12), 20, 5), 1);
+        assert_eq!(sidebar_scroll(&mut scroll, View::All, Some(12), 20, 5), 1);
+        // Past the end it stops at the last screenful.
+        scroll.sidebar = 100;
+        assert_eq!(sidebar_scroll(&mut scroll, View::All, Some(12), 20, 5), 15);
+        assert_eq!(scroll.sidebar, 15);
+        // All of it on screen: nothing to scroll.
+        assert_eq!(sidebar_scroll(&mut scroll, View::All, Some(12), 20, 30), 0);
+    }
+
+    #[test]
+    fn the_sidebar_waits_for_the_line_of_a_view_that_has_none_yet() {
+        let mut scroll = Scroll::default();
+        // A project view before the projects load.
+        assert_eq!(sidebar_scroll(&mut scroll, View::All, None, 6, 5), 0);
+        assert_eq!(scroll.sidebar_shown_view, None);
+        // Once they do, it comes into sight.
+        assert_eq!(sidebar_scroll(&mut scroll, View::All, Some(12), 20, 5), 8);
+    }
+
+    #[test]
+    fn logo_strokes_cover_exactly_the_drawn_cells() {
+        let mut strokes: Vec<(usize, usize)> = anim::LOGO_STROKES
+            .iter()
+            .flat_map(|l| l.iter().copied())
+            .collect();
+        strokes.sort_unstable();
+        let mut drawn: Vec<(usize, usize)> = LOGO
+            .iter()
+            .enumerate()
+            .flat_map(|(row, line)| {
+                line.chars()
+                    .enumerate()
+                    .filter(|(_, c)| *c != ' ')
+                    .map(move |(col, _)| (row, col))
+            })
+            .collect();
+        drawn.sort_unstable();
+        assert_eq!(strokes, drawn);
     }
 
     #[test]

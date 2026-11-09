@@ -116,7 +116,7 @@ fn the_sidebar_marks_the_followed_home() {
     f.app.follow(place("other", &[], "/x"));
     f.app.open_followed();
     f.app.handle_key(key(KeyCode::Char('1')));
-    let screen = render_text(&f.app, 100, 30);
+    let screen = render_text(&mut f.app, 100, 30);
     assert!(screen.contains("▸ other"), "{screen}");
     assert!(!screen.contains("▸ nudo"), "{screen}");
 }

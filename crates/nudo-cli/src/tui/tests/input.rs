@@ -153,9 +153,9 @@ fn tail(screen: &str, rows: usize) -> Vec<&str> {
 }
 
 /// Where the text cursor is drawn.
-fn cursor(app: &App, width: u16, height: u16) -> (u16, u16) {
+fn cursor(app: &mut App, width: u16, height: u16) -> (u16, u16) {
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
-    terminal.draw(|f| ui::draw(f, app)).unwrap();
+    draw(&mut terminal, app);
     let position = terminal.get_cursor_position().unwrap();
     (position.x, position.y)
 }
@@ -166,15 +166,15 @@ fn long_input_wraps_and_the_cursor_follows() {
     f.app.handle_key(key(KeyCode::Char('a')));
     type_text(&mut f.app, "configure access to the api");
     assert_eq!(
-        tail(&render(&f.app, 30, 10), 2),
+        tail(&render(&mut f.app, 30, 10), 2),
         [
             format!(" New task (27/{MAX_TITLE_CHARS}): configure").as_str(),
             " access to the api"
         ]
     );
-    assert_eq!(cursor(&f.app, 30, 10), (18, 9));
+    assert_eq!(cursor(&mut f.app, 30, 10), (18, 9));
     f.app.handle_key(key(KeyCode::Home));
-    assert_eq!(cursor(&f.app, 30, 10), (20, 8));
+    assert_eq!(cursor(&mut f.app, 30, 10), (20, 8));
 }
 
 #[test]
@@ -182,7 +182,7 @@ fn the_list_gives_up_rows_to_a_long_input() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('a')));
     type_text(&mut f.app, &"word ".repeat(30));
-    let screen = render(&f.app, 30, 12);
+    let screen = render(&mut f.app, 30, 12);
     // The tallest footer for this screen: a third of it.
     assert_eq!(footer_rows(&screen), 4, "{screen}");
     assert!(screen.contains("late one"), "{screen}");
@@ -204,26 +204,26 @@ fn input_past_the_tallest_footer_scrolls_rows_with_the_cursor() {
     let text: String = (0..40).map(|i| format!("w{i:02} ")).collect();
     type_text(&mut f.app, text.trim_end());
     // The end stays in view, with the hidden start marked.
-    let screen = render(&f.app, 24, 9);
+    let screen = render(&mut f.app, 24, 9);
     assert!(tail(&screen, 3)[0].starts_with('…'), "{screen}");
     assert!(screen.lines().last().unwrap().ends_with("w39"), "{screen}");
-    let (_, bottom) = cursor(&f.app, 24, 9);
+    let (_, bottom) = cursor(&mut f.app, 24, 9);
     assert_eq!(bottom, 8);
     // Moving up does not scroll until the cursor reaches the top row.
-    let end = render(&f.app, 24, 9);
-    while cursor(&f.app, 24, 9).1 > 6 {
+    let end = render(&mut f.app, 24, 9);
+    while cursor(&mut f.app, 24, 9).1 > 6 {
         f.app.handle_key(key(KeyCode::Left));
     }
-    assert_eq!(render(&f.app, 24, 9), end);
-    while render(&f.app, 24, 9) == end {
+    assert_eq!(render(&mut f.app, 24, 9), end);
+    while render(&mut f.app, 24, 9) == end {
         f.app.handle_key(key(KeyCode::Left));
     }
-    assert_eq!(cursor(&f.app, 24, 9).1, 6);
+    assert_eq!(cursor(&mut f.app, 24, 9).1, 6);
     f.app.handle_key(key(KeyCode::Home));
-    let screen = render(&f.app, 24, 9);
+    let screen = render(&mut f.app, 24, 9);
     assert!(tail(&screen, 3)[0].starts_with(" New task"), "{screen}");
     assert!(tail(&screen, 3)[2].starts_with('…'), "{screen}");
-    assert_eq!(cursor(&f.app, 24, 9), (21, 6));
+    assert_eq!(cursor(&mut f.app, 24, 9), (21, 6));
 }
 
 #[test]
@@ -236,7 +236,7 @@ fn delete_confirmation_wraps_the_whole_title() {
         0,
     ));
     assert_eq!(
-        tail(&render(&f.app, 30, 12), 3),
+        tail(&render(&mut f.app, 30, 12), 3),
         [
             " Delete project “Configure",
             " access to the API of X” and",
@@ -250,14 +250,14 @@ fn delete_confirmation_shortens_a_huge_title_but_not_the_keys() {
     let mut f = fixture();
     let name = "very long title ".repeat(50);
     f.app.ask(asking_project(f.nudo, &name, 1, 0));
-    let screen = render(&f.app, 30, 30);
+    let screen = render(&mut f.app, 30, 30);
     let footer = tail(&screen, 5).join("\n");
     assert!(footer.starts_with(" Delete project “very"), "{screen}");
     assert!(footer.contains('…'), "{screen}");
     assert!(footer.ends_with("y/n"), "{screen}");
 
     // Too narrow for anything else, the answer is what stays.
-    let screen = render(&f.app, 20, 5);
+    let screen = render(&mut f.app, 20, 5);
     assert_eq!(screen.lines().last(), Some(" open)? y/n"), "{screen}");
 }
 
@@ -266,16 +266,16 @@ fn long_status_wraps_and_is_cut_only_past_the_tallest_footer() {
     let mut f = fixture();
     f.app.set_status("could not reach the server at home", true);
     assert_eq!(
-        tail(&render(&f.app, 20, 12), 2),
+        tail(&render(&mut f.app, 20, 12), 2),
         [" could not reach the", " server at home"]
     );
     f.app.set_status("failure ".repeat(40), true);
-    let screen = render(&f.app, 20, 12);
+    let screen = render(&mut f.app, 20, 12);
     assert_eq!(tail(&screen, 4)[3], " failure failure…", "{screen}");
 
     // On a full row, the `…` takes the last column.
     f.app.set_status("abcdefgh ".repeat(40), true);
-    let screen = render(&f.app, 9, 12);
+    let screen = render(&mut f.app, 9, 12);
     assert_eq!(tail(&screen, 4)[3], " abcdefg…", "{screen}");
 }
 
@@ -310,25 +310,28 @@ fn j_and_k_are_text_in_every_input() {
 fn title_inputs_count_as_you_type() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('a')));
-    assert!(render(&f.app, 60, 12).contains(&format!("New task  nudo  (0/{MAX_TITLE_CHARS}):")));
+    assert!(
+        render(&mut f.app, 60, 12).contains(&format!("New task  nudo  (0/{MAX_TITLE_CHARS}):"))
+    );
     type_text(&mut f.app, "añb");
     assert!(
-        render(&f.app, 60, 12).contains(&format!("New task  nudo  (3/{MAX_TITLE_CHARS}): añb"))
+        render(&mut f.app, 60, 12).contains(&format!("New task  nudo  (3/{MAX_TITLE_CHARS}): añb"))
     );
     f.app.handle_paste("cd");
     assert!(
-        render(&f.app, 60, 12).contains(&format!("New task  nudo  (5/{MAX_TITLE_CHARS}): añbcd"))
+        render(&mut f.app, 60, 12)
+            .contains(&format!("New task  nudo  (5/{MAX_TITLE_CHARS}): añbcd"))
     );
     f.app.handle_key(key(KeyCode::Esc));
 
     select(&mut f.app, f.late);
     f.app.handle_key(key(KeyCode::Char('e')));
-    assert!(render(&f.app, 60, 12).contains(&format!("Title (8/{MAX_TITLE_CHARS}): late one")));
+    assert!(render(&mut f.app, 60, 12).contains(&format!("Title (8/{MAX_TITLE_CHARS}): late one")));
     f.app.handle_key(key(KeyCode::Esc));
 
     // Other inputs have no limit to count against.
     f.app.handle_key(key(KeyCode::Char('s')));
-    assert!(!render(&f.app, 60, 12).contains(&format!("/{MAX_TITLE_CHARS}")));
+    assert!(!render(&mut f.app, 60, 12).contains(&format!("/{MAX_TITLE_CHARS}")));
 }
 
 #[test]
@@ -390,10 +393,10 @@ fn a_paste_keeps_the_spaces_at_its_ends() {
 #[test]
 fn a_paste_only_counts_in_an_input() {
     let mut f = fixture();
-    let before = render(&f.app, 60, 12);
+    let before = render(&mut f.app, 60, 12);
     f.app.handle_paste("xD");
     assert_eq!(f.app.modal, Modal::None);
-    assert_eq!(render(&f.app, 60, 12), before);
+    assert_eq!(render(&mut f.app, 60, 12), before);
 }
 
 #[test]
@@ -439,7 +442,7 @@ fn an_older_title_cannot_grow_and_must_get_under_the_limit() {
     f.app.handle_key(key(KeyCode::Char('e')));
     f.app.handle_key(key(KeyCode::Backspace));
     assert_eq!(f.app.handle_key(key(KeyCode::Enter)), None);
-    assert!(render(&f.app, 200, 12).contains(&format!(
+    assert!(render(&mut f.app, 200, 12).contains(&format!(
         "Title ({}/{MAX_TITLE_CHARS}):",
         MAX_TITLE_CHARS + 19
     )));
@@ -450,7 +453,11 @@ fn long_prompts_shorten_when_narrow() {
     let mut f = fixture();
     select(&mut f.app, f.later);
     f.app.handle_key(key(KeyCode::Char('d')));
-    let footer = render(&f.app, 40, 10).lines().last().unwrap().to_string();
+    let footer = render(&mut f.app, 40, 10)
+        .lines()
+        .last()
+        .unwrap()
+        .to_string();
     assert!(footer.starts_with(" Due: "), "{footer:?}");
 }
 
@@ -683,7 +690,7 @@ fn a_long_note_scrolls_with_the_cursor() {
     f.app.handle_key(key(KeyCode::Char('n')));
     let text: Vec<String> = (0..12).map(|i| format!("line {i:02}")).collect();
     f.app.handle_paste(&text.join("\n"));
-    let screen = render(&f.app, 40, 12);
+    let screen = render(&mut f.app, 40, 12);
     assert!(
         screen.lines().last().unwrap().ends_with("line 11"),
         "{screen}"
@@ -692,7 +699,7 @@ fn a_long_note_scrolls_with_the_cursor() {
     for _ in 0..11 {
         f.app.handle_key(key(KeyCode::Up));
     }
-    let screen = render(&f.app, 40, 12);
+    let screen = render(&mut f.app, 40, 12);
     assert!(tail(&screen, 4)[0].contains("line 00"), "{screen}");
 }
 
@@ -782,15 +789,15 @@ fn editing_inputs_still_close_on_enter() {
 fn the_add_prompt_says_how_to_close_it() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('a')));
-    let screen = render(&f.app, 100, 20);
+    let screen = render(&mut f.app, 100, 20);
     assert!(screen.contains("esc cancels"), "{screen}");
     type_text(&mut f.app, "abc");
-    let screen = render(&f.app, 100, 20);
+    let screen = render(&mut f.app, 100, 20);
     assert!(
         screen.contains(&format!("3/{MAX_TITLE_CHARS}, enter adds, esc cancels")),
         "{screen}"
     );
-    let narrow = render(&f.app, 30, 20);
+    let narrow = render(&mut f.app, 30, 20);
     assert!(
         narrow.contains(&format!("New task (3/{MAX_TITLE_CHARS}): abc")),
         "{narrow}"
@@ -891,7 +898,7 @@ fn a_subtask_and_the_today_view_take_the_typed_date() {
     }
 }
 
-fn shows_count(app: &App, chars: usize) -> bool {
+fn shows_count(app: &mut App, chars: usize) -> bool {
     render(app, 200, 12).contains(&format!("({chars}/{MAX_TITLE_CHARS}"))
 }
 
@@ -909,7 +916,7 @@ fn the_add_count_leaves_out_the_trailing_at_date() {
         let mut f = fixture();
         f.app.handle_key(key(KeyCode::Char('a')));
         type_text(&mut f.app, text);
-        assert!(shows_count(&f.app, chars), "{text}");
+        assert!(shows_count(&mut f.app, chars), "{text}");
     }
 }
 
@@ -930,7 +937,7 @@ fn the_at_date_can_be_typed_after_a_title_at_the_limit() {
     type_text(&mut f.app, &longest);
     type_text(&mut f.app, " @fri");
     assert_eq!(input_text(&f.app), format!("{longest} @fri"));
-    assert!(shows_count(&f.app, MAX_TITLE_CHARS));
+    assert!(shows_count(&mut f.app, MAX_TITLE_CHARS));
 
     // The title part is still full.
     f.app.handle_key(key(KeyCode::Home));
@@ -964,7 +971,8 @@ fn the_title_edit_counts_an_at_word() {
     f.app.handle_key(key(KeyCode::Char('e')));
     type_text(&mut f.app, " @fri");
     assert!(
-        render(&f.app, 60, 12).contains(&format!("Title (13/{MAX_TITLE_CHARS}): late one @fri"))
+        render(&mut f.app, 60, 12)
+            .contains(&format!("Title (13/{MAX_TITLE_CHARS}): late one @fri"))
     );
 }
 
@@ -979,7 +987,7 @@ fn a_failed_add_keeps_the_text_and_shows_the_error_over_the_input() {
     assert!(f.app.restore_added(&taken, &viewpoint));
     f.app.set_status("boom", true);
     assert_eq!(input_text(&f.app), "keep me");
-    let screen = render(&f.app, 100, 20);
+    let screen = render(&mut f.app, 100, 20);
     assert!(screen.contains("boom"), "{screen}");
     assert!(screen.contains("keep me"), "{screen}");
 }
@@ -1057,7 +1065,7 @@ fn the_add_input_shows_the_project_it_adds_to() {
     let id = task_called(&f.app, "other today");
     select(&mut f.app, id);
     f.app.handle_key(key(KeyCode::Char('a')));
-    let screen = render(&f.app, 60, 12);
+    let screen = render(&mut f.app, 60, 12);
     assert!(
         screen.contains(&format!("New task  nudo  (0/{MAX_TITLE_CHARS}):")),
         "{screen}"
@@ -1070,7 +1078,7 @@ fn the_add_input_shows_the_project_it_adds_to() {
     f.app.handle_key(key(KeyCode::Tab));
     assert_eq!(f.app.view, View::Project(f.other));
     f.app.handle_key(key(KeyCode::Char('a')));
-    let screen = render(&f.app, 60, 12);
+    let screen = render(&mut f.app, 60, 12);
     assert!(
         screen.contains(&format!("New task  other  (0/{MAX_TITLE_CHARS}):")),
         "{screen}"
@@ -1081,7 +1089,7 @@ fn the_add_input_shows_the_project_it_adds_to() {
     let mut f = Fixture::standard().without_home().build();
     f.app.handle_key(key(KeyCode::Char('1')));
     f.app.handle_key(key(KeyCode::Char('a')));
-    let screen = render(&f.app, 60, 12);
+    let screen = render(&mut f.app, 60, 12);
     assert!(
         screen.contains(&format!("New task  Inbox  (0/{MAX_TITLE_CHARS}):")),
         "{screen}"
@@ -1094,7 +1102,7 @@ fn the_add_input_shows_the_project_it_adds_to() {
     select(&mut f.app, id);
     f.app.handle_key(key(KeyCode::Right));
     f.app.handle_key(key(KeyCode::Char('a')));
-    let screen = render(&f.app, 100, 20);
+    let screen = render(&mut f.app, 100, 20);
     assert!(
         screen.contains(&format!("New subtask  other  (0/{MAX_TITLE_CHARS}")),
         "{screen}"
@@ -1107,13 +1115,13 @@ fn the_project_pill_goes_before_the_counter_when_room_is_short() {
     f.app.handle_key(key(KeyCode::Char('a')));
     type_text(&mut f.app, "abc");
     // Room for the counter and the pill, not for the explanation.
-    let screen = render(&f.app, 50, 12);
+    let screen = render(&mut f.app, 50, 12);
     assert!(
         screen.contains(&format!("New task  nudo  (3/{MAX_TITLE_CHARS}): abc")),
         "{screen}"
     );
     // Room for the counter only.
-    let screen = render(&f.app, 30, 12);
+    let screen = render(&mut f.app, 30, 12);
     assert!(
         screen.contains(&format!("New task (3/{MAX_TITLE_CHARS}): abc")),
         "{screen}"
@@ -1128,7 +1136,7 @@ fn a_long_project_name_is_cut_in_the_add_input() {
         projects[0].project.name = long.into()
     });
     f.app.handle_key(key(KeyCode::Char('a')));
-    let screen = render(&f.app, 100, 12);
+    let screen = render(&mut f.app, 100, 12);
     let line = tail(&screen, 1)[0];
     assert!(
         line.contains(&format!(
@@ -1140,5 +1148,5 @@ fn a_long_project_name_is_cut_in_the_add_input() {
     // The cursor goes right after the prompt, past the space the render trims.
     let end = unicode_width::UnicodeWidthStr::width(line) + 1;
     assert!(line.ends_with("):"), "{screen}");
-    assert_eq!(cursor(&f.app, 100, 12).0 as usize, end);
+    assert_eq!(cursor(&mut f.app, 100, 12).0 as usize, end);
 }

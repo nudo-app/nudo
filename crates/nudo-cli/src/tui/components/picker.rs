@@ -3,8 +3,6 @@
 //! knows nothing of `App`: `App` hands it the names when it opens it and again when they
 //! change, and decides what choosing a project does.
 
-use std::cell::Cell;
-
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -38,8 +36,9 @@ pub struct Picker {
     /// fewer match after a rename; every use clamps it.
     selected: usize,
     /// First visible row, kept between frames so that moving the selection does not
-    /// scroll until it reaches an edge.
-    scroll: Cell<usize>,
+    /// scroll until it reaches an edge. Each frame settles it, and [`Picker::drawn`]
+    /// keeps that.
+    scroll: usize,
 }
 
 impl Picker {
@@ -51,7 +50,7 @@ impl Picker {
             targets,
             query: String::new(),
             selected: 0,
-            scroll: Cell::new(0),
+            scroll: 0,
         }
     }
 
@@ -131,9 +130,15 @@ impl Picker {
         Outcome::Consumed
     }
 
+    /// Takes in the first row that the frame that drew it showed (see [`Picker::render`]).
+    pub fn drawn(&mut self, scroll: usize) {
+        self.scroll = scroll;
+    }
+
     /// Draws the popup in the middle of `area`: the query on its first row, with the
-    /// terminal cursor after it, and the matches under it.
-    pub fn render(&self, frame: &mut Frame, area: Rect, theme: &Theme) {
+    /// terminal cursor after it, and the matches under it, scrolled to keep the selection
+    /// in view. Returns the first row it showed.
+    pub fn render(&self, frame: &mut Frame, area: Rect, theme: &Theme) -> usize {
         let matches = self.matches();
         let selected = self.selected.min(matches.len().saturating_sub(1));
         let popup = popup_area(area, matches.len().max(1) + 1);
@@ -165,7 +170,7 @@ impl Picker {
         let inner = block.inner(popup);
         let list = List::new(items).highlight_style(theme.selection());
         let mut state = ListState::default()
-            .with_offset(self.scroll.get())
+            .with_offset(self.scroll)
             .with_selected((!matches.is_empty()).then_some(selected));
         frame.render_widget(Clear, popup);
         frame.render_widget(block, popup);
@@ -176,7 +181,7 @@ impl Picker {
         frame.render_widget(Paragraph::new(typed), input);
         frame.set_cursor_position((cursor.min(input.right().saturating_sub(1)), input.y));
         frame.render_stateful_widget(list, rows, &mut state);
-        self.scroll.set(state.offset());
+        state.offset()
     }
 
     /// The popup's title and the hint on its bottom border; the title of a task to move
@@ -203,7 +208,7 @@ impl Picker {
     /// The query changed: back to the first match, at the top.
     fn restart(&mut self) {
         self.selected = 0;
-        self.scroll.set(0);
+        self.scroll = 0;
     }
 }
 
@@ -298,12 +303,14 @@ mod tests {
     }
 
     /// The picker drawn alone on a `width` × `height` screen: its text, row by row, and
-    /// where the terminal cursor is.
-    fn draw(picker: &Picker, width: u16, height: u16) -> (String, Position) {
+    /// where the terminal cursor is. It keeps the scroll of that frame.
+    fn draw(picker: &mut Picker, width: u16, height: u16) -> (String, Position) {
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        let mut scroll = 0;
         terminal
-            .draw(|frame| picker.render(frame, frame.area(), &Theme::default()))
+            .draw(|frame| scroll = picker.render(frame, frame.area(), &Theme::default()))
             .unwrap();
+        picker.drawn(scroll);
         let cursor = terminal.get_cursor_position().unwrap();
         let buffer = terminal.backend().buffer();
         let screen = (0..buffer.area.height)
@@ -412,22 +419,22 @@ mod tests {
     fn typing_and_backspace_go_back_to_the_first_match_at_the_top() {
         let (mut p, ids) = numbered(30);
         press(&mut p, KeyCode::End);
-        draw(&p, 60, 10);
-        assert!(p.scroll.get() > 0, "the last project is scrolled into view");
+        draw(&mut p, 60, 10);
+        assert!(p.scroll > 0, "the last project is scrolled into view");
 
         type_text(&mut p, "1");
         assert_eq!(p.query(), "1");
         // `project 10` is the first whose `1` starts a word.
         assert_eq!(p.selected(), Some(ids[10]));
-        assert_eq!(p.scroll.get(), 0);
+        assert_eq!(p.scroll, 0);
 
         press(&mut p, KeyCode::End);
-        draw(&p, 60, 10);
-        assert!(p.scroll.get() > 0);
+        draw(&mut p, 60, 10);
+        assert!(p.scroll > 0);
         assert_eq!(press(&mut p, KeyCode::Backspace), Outcome::Consumed);
         assert_eq!(p.query(), "");
         assert_eq!(p.selected(), Some(ids[0]));
-        assert_eq!(p.scroll.get(), 0);
+        assert_eq!(p.scroll, 0);
     }
 
     #[test]
@@ -495,7 +502,7 @@ mod tests {
             assert_eq!(press(&mut p, code), Outcome::Consumed, "{code:?}");
         }
         assert_eq!(p.selected(), None);
-        let (screen, _) = draw(&p, 60, 10);
+        let (screen, _) = draw(&mut p, 60, 10);
         assert!(screen.contains("No match"), "{screen}");
     }
 
@@ -554,8 +561,8 @@ mod tests {
 
     #[test]
     fn the_goto_popup_has_its_title_hint_and_the_projects() {
-        let (p, _) = picker(&["Inbox", "nudo", "other"]);
-        let (screen, _) = draw(&p, 60, 16);
+        let (mut p, _) = picker(&["Inbox", "nudo", "other"]);
+        let (screen, _) = draw(&mut p, 60, 16);
         assert!(screen.contains("Go to project"), "{screen}");
         assert!(screen.contains("enter open · esc cancel"), "{screen}");
         assert!(screen.contains("▌Inbox"), "{screen}");
@@ -569,8 +576,8 @@ mod tests {
             id: Uuid::now_v7(),
             title: title.clone(),
         };
-        let (p, _) = picker_for(purpose, &["Inbox", "other"]);
-        let (screen, _) = draw(&p, 30, 10);
+        let (mut p, _) = picker_for(purpose, &["Inbox", "other"]);
+        let (screen, _) = draw(&mut p, 30, 10);
         assert!(screen.contains("Move “a task title"), "{screen}");
         assert!(screen.contains("…”"), "{screen}");
         assert!(!screen.contains(&title), "{screen}");
@@ -580,9 +587,9 @@ mod tests {
     #[test]
     fn the_cursor_follows_the_typed_text_in_cells() {
         let (mut p, _) = picker(&["Inbox", "中文项目"]);
-        let (_, before) = draw(&p, 60, 16);
+        let (_, before) = draw(&mut p, 60, 16);
         type_text(&mut p, "中文");
-        let (screen, after) = draw(&p, 60, 16);
+        let (screen, after) = draw(&mut p, 60, 16);
         assert!(screen.contains("> 中文"), "{screen}");
         assert_eq!(after.x, before.x + 4);
     }
@@ -591,7 +598,7 @@ mod tests {
     fn no_match_shows_a_row_that_says_so() {
         let (mut p, _) = picker(&["Inbox", "nudo"]);
         type_text(&mut p, "zzz");
-        let (screen, _) = draw(&p, 60, 16);
+        let (screen, _) = draw(&mut p, 60, 16);
         assert!(screen.contains("> zzz"), "{screen}");
         assert!(screen.contains("No match"), "{screen}");
         assert!(!screen.contains("Inbox"), "{screen}");
@@ -601,12 +608,12 @@ mod tests {
     fn a_short_screen_scrolls_to_keep_the_selection_in_view() {
         let (mut p, _) = numbered(20);
         press(&mut p, KeyCode::End);
-        let (screen, _) = draw(&p, 80, 12);
+        let (screen, _) = draw(&mut p, 80, 12);
         assert!(screen.contains("▌project 19"), "{screen}");
         assert!(!screen.contains("project 00"), "{screen}");
         // The scroll is kept: going up one row does not move the list.
         press(&mut p, KeyCode::Up);
-        let (again, _) = draw(&p, 80, 12);
+        let (again, _) = draw(&mut p, 80, 12);
         assert!(again.contains("▌project 18"), "{again}");
         assert!(again.contains(" project 19"), "{again}");
     }
@@ -617,7 +624,7 @@ mod tests {
         type_text(&mut p, "pro");
         for width in 1..=60 {
             for height in 1..=8 {
-                draw(&p, width, height);
+                draw(&mut p, width, height);
             }
         }
     }
