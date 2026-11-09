@@ -31,134 +31,179 @@ pub(crate) struct Cli {
 #[derive(Subcommand)]
 pub(crate) enum Command {
     /// Make this directory a project (git repos are projects already).
-    Init {
-        /// Create a new project even if this looks like an existing one that moved.
-        #[arg(long)]
-        new: bool,
-    },
+    Init(InitArgs),
     /// Point a project whose directory moved to this directory, or attach a project that
     /// has no path on this machine (made on another) to it.
-    Link {
-        /// Project name or id.
-        project: String,
-        /// The old path, if the project has several that no longer exist.
-        #[arg(long, value_name = "PATH")]
-        from: Option<PathBuf>,
-    },
+    Link(LinkArgs),
     /// Rename the current project, or the one given with --project.
-    Rename {
-        /// New name (several words are joined).
-        #[arg(required = true, num_args = 1..)]
-        name: Vec<String>,
-        /// Project to rename: its name or id, instead of the current one.
-        #[arg(short, long)]
-        project: Option<String>,
-    },
+    Rename(RenameArgs),
     /// Add a task to the current project.
-    Add {
-        /// Task title (several words are joined).
-        #[arg(required = true, num_args = 1..)]
-        title: Vec<String>,
-        /// Due date: today, tomorrow, yesterday, friday, +3d, -1, 2026-10-20… (Spanish works too).
-        #[arg(short, long, allow_hyphen_values = true)]
-        due: Option<String>,
-        /// Notes, in Markdown.
-        #[arg(short, long, allow_hyphen_values = true)]
-        notes: Option<String>,
-        /// Add as a subtask of this task.
-        #[arg(short, long, value_name = "ID")]
-        parent: Option<String>,
-        /// Add to the inbox instead of the current project.
-        #[arg(long, conflicts_with = "parent")]
-        inbox: bool,
-    },
+    Add(AddArgs),
     /// List tasks of the current project.
     Ls(LsArgs),
     /// Show a task with its notes and subtasks.
-    Show { id: String },
+    Show(ShowArgs),
     /// Mark tasks as done.
-    Done {
-        #[arg(required = true)]
-        ids: Vec<String>,
-        /// When it was done: yesterday, 2026-10-18, "2026-10-18 21:30", RFC 3339… (default: now).
-        #[arg(long, value_name = "WHEN")]
-        at: Option<String>,
-    },
+    Done(DoneArgs),
     /// Mark tasks as not done.
-    Undo {
-        #[arg(required = true)]
-        ids: Vec<String>,
-    },
+    Undo(IdsArgs),
     /// Change a task.
-    Edit {
-        id: String,
-        #[arg(short, long, allow_hyphen_values = true)]
-        title: Option<String>,
-        /// New due date (see `add --due`).
-        #[arg(short, long, conflicts_with = "no_due", allow_hyphen_values = true)]
-        due: Option<String>,
-        /// Remove the due date.
-        #[arg(long)]
-        no_due: bool,
-        /// Replace the notes.
-        #[arg(short, long, allow_hyphen_values = true)]
-        notes: Option<String>,
-    },
+    Edit(EditArgs),
     /// Delete tasks (and their subtasks).
-    Rm {
-        #[arg(required = true)]
-        ids: Vec<String>,
-    },
+    Rm(IdsArgs),
     /// Show yesterday's, today's and tomorrow's tasks, for a standup.
-    Standup {
-        /// Project names or ids; every project if none.
-        projects: Vec<String>,
-    },
+    Standup(StandupArgs),
     /// List projects with their open task count.
-    Projects {
-        /// Also show each project's paths on this machine.
-        #[arg(long)]
-        paths: bool,
-    },
+    Projects(ProjectsArgs),
     /// Search titles and notes; every project, open and completed, by default.
-    Search {
-        #[arg(required = true, num_args = 1..)]
-        query: Vec<String>,
-        /// Only the current project.
-        #[arg(long)]
-        here: bool,
-        /// Only open tasks.
-        #[arg(long, conflicts_with = "done")]
-        open: bool,
-        /// Only completed tasks.
-        #[arg(long)]
-        done: bool,
-    },
+    Search(SearchArgs),
     /// Dump every project and task as JSON.
     Export,
     /// Stop the local server (it starts again on the next command).
     Stop,
     /// Open the terminal UI (the default when nudo runs in a terminal with no command).
-    Tui {
-        /// Open on every project (the All view).
-        #[arg(short, long)]
-        all: bool,
-        /// Open the project of the directory written in FILE whenever it changes, and make
-        /// it the home project.
-        #[arg(long, value_name = "FILE")]
-        follow: Option<PathBuf>,
-    },
+    Tui(TuiArgs),
     /// Take a backup now and show where backups go.
-    Backup {
-        /// Only show the status, without taking a backup.
-        #[arg(long)]
-        status: bool,
-    },
+    Backup(BackupArgs),
     /// Show or change settings (`nudo config set backup.dir ~/Dropbox/nudo`).
-    Config {
-        #[command(subcommand)]
-        action: Option<ConfigAction>,
-    },
+    Config(ConfigArgs),
+}
+
+// The arguments of each command, which it takes whole. Their help is the doc comment on
+// their `Command` variant: one on the struct would take its place.
+
+#[derive(Args)]
+pub(crate) struct InitArgs {
+    /// Create a new project even if this looks like an existing one that moved.
+    #[arg(long)]
+    pub(crate) new: bool,
+}
+
+#[derive(Args)]
+pub(crate) struct LinkArgs {
+    /// Project name or id.
+    pub(crate) project: String,
+    /// The old path, if the project has several that no longer exist.
+    #[arg(long, value_name = "PATH")]
+    pub(crate) from: Option<PathBuf>,
+}
+
+#[derive(Args)]
+pub(crate) struct RenameArgs {
+    /// New name (several words are joined).
+    #[arg(required = true, num_args = 1..)]
+    pub(crate) name: Vec<String>,
+    /// Project to rename: its name or id, instead of the current one.
+    #[arg(short, long)]
+    pub(crate) project: Option<String>,
+}
+
+#[derive(Args)]
+pub(crate) struct AddArgs {
+    /// Task title (several words are joined).
+    #[arg(required = true, num_args = 1..)]
+    pub(crate) title: Vec<String>,
+    /// Due date: today, tomorrow, yesterday, friday, +3d, -1, 2026-10-20… (Spanish works too).
+    #[arg(short, long, allow_hyphen_values = true)]
+    pub(crate) due: Option<String>,
+    /// Notes, in Markdown.
+    #[arg(short, long, allow_hyphen_values = true)]
+    pub(crate) notes: Option<String>,
+    /// Add as a subtask of this task.
+    #[arg(short, long, value_name = "ID")]
+    pub(crate) parent: Option<String>,
+    /// Add to the inbox instead of the current project.
+    #[arg(long, conflicts_with = "parent")]
+    pub(crate) inbox: bool,
+}
+
+#[derive(Args)]
+pub(crate) struct ShowArgs {
+    pub(crate) id: String,
+}
+
+#[derive(Args)]
+pub(crate) struct DoneArgs {
+    #[arg(required = true)]
+    pub(crate) ids: Vec<String>,
+    /// When it was done: yesterday, 2026-10-18, "2026-10-18 21:30", RFC 3339… (default: now).
+    #[arg(long, value_name = "WHEN")]
+    pub(crate) at: Option<String>,
+}
+
+// For `undo` and `rm`.
+#[derive(Args)]
+pub(crate) struct IdsArgs {
+    #[arg(required = true)]
+    pub(crate) ids: Vec<String>,
+}
+
+#[derive(Args)]
+pub(crate) struct EditArgs {
+    pub(crate) id: String,
+    #[arg(short, long, allow_hyphen_values = true)]
+    pub(crate) title: Option<String>,
+    /// New due date (see `add --due`).
+    #[arg(short, long, conflicts_with = "no_due", allow_hyphen_values = true)]
+    pub(crate) due: Option<String>,
+    /// Remove the due date.
+    #[arg(long)]
+    pub(crate) no_due: bool,
+    /// Replace the notes.
+    #[arg(short, long, allow_hyphen_values = true)]
+    pub(crate) notes: Option<String>,
+}
+
+#[derive(Args)]
+pub(crate) struct StandupArgs {
+    /// Project names or ids; every project if none.
+    pub(crate) projects: Vec<String>,
+}
+
+#[derive(Args)]
+pub(crate) struct ProjectsArgs {
+    /// Also show each project's paths on this machine.
+    #[arg(long)]
+    pub(crate) paths: bool,
+}
+
+#[derive(Args)]
+pub(crate) struct SearchArgs {
+    #[arg(required = true, num_args = 1..)]
+    pub(crate) query: Vec<String>,
+    /// Only the current project.
+    #[arg(long)]
+    pub(crate) here: bool,
+    /// Only open tasks.
+    #[arg(long, conflicts_with = "done")]
+    pub(crate) open: bool,
+    /// Only completed tasks.
+    #[arg(long)]
+    pub(crate) done: bool,
+}
+
+#[derive(Args, Default)]
+pub(crate) struct TuiArgs {
+    /// Open on every project (the All view).
+    #[arg(short, long)]
+    pub(crate) all: bool,
+    /// Open the project of the directory written in FILE whenever it changes, and make
+    /// it the home project.
+    #[arg(long, value_name = "FILE")]
+    pub(crate) follow: Option<PathBuf>,
+}
+
+#[derive(Args)]
+pub(crate) struct BackupArgs {
+    /// Only show the status, without taking a backup.
+    #[arg(long)]
+    pub(crate) status: bool,
+}
+
+#[derive(Args)]
+pub(crate) struct ConfigArgs {
+    #[command(subcommand)]
+    pub(crate) action: Option<ConfigAction>,
 }
 
 #[derive(Subcommand)]

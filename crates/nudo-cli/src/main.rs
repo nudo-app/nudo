@@ -9,8 +9,10 @@ mod cloud;
 mod commands;
 mod config_file;
 mod error;
-mod failure;
+#[cfg(test)]
+mod json_compat;
 mod output;
+mod report;
 mod tui;
 mod width;
 
@@ -19,34 +21,22 @@ use std::process::ExitCode;
 
 use chrono::Local;
 use clap::Parser;
-use nudo_core::text::escape_notes;
 
-use cli::{Cli, Command, LsArgs};
+use cli::{Cli, Command, LsArgs, TuiArgs};
 use client::Client;
 use client_settings::Config;
 use commands::Ctx;
-use error::Error;
-use failure::Result;
+use error::{Error, Result};
 use output::Style;
+use report::Report;
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let json = cli.json;
     match run(cli) {
         Ok(()) => ExitCode::SUCCESS,
-        Err(failure) => {
-            if json {
-                eprintln!("{}", failure.to_json());
-            } else {
-                // Errors and hints may quote user text (a title, a name, a path). Hints may
-                // span lines, so line breaks stay.
-                let message = escape_notes(failure.text());
-                eprintln!("{}", fl!("cli-error-line", message = message.as_ref()));
-                if let Some(hint) = &failure.hint {
-                    let hint = escape_notes(hint);
-                    eprintln!("{}", fl!("cli-hint-line", hint = hint.as_ref()));
-                }
-            }
+        Err(err) => {
+            eprintln!("{}", Report::from(err).render(json));
             ExitCode::FAILURE
         }
     }
@@ -58,85 +48,68 @@ fn run(cli: Cli) -> Result<()> {
     if !cli.json {
         i18n::init(config.lang());
     }
-    let dir = match cli.dir {
-        Some(dir) => dir,
+    let dir = match &cli.dir {
+        Some(dir) => dir.clone(),
         None => std::env::current_dir().map_err(|e| Error::Io(e.to_string()))?,
     };
-    if cli.all && !matches!(cli.command, None | Some(Command::Tui { .. })) {
-        return Err(Error::Usage(fl!("cli-usage-all-alone")).into());
+    if cli.all && !matches!(cli.command, None | Some(Command::Tui(_))) {
+        return Err(Error::Usage(fl!("cli-usage-all-alone")));
     }
     let client = Client::new(&config);
     // Only commands that talk to the server start it, when their first request finds it
     // down; `stop` and `config` never do.
     let autostart_client = Client::new(&config).with_autostart(&config);
-    let connect = || Ctx {
+    let ctx = Ctx {
         client: &autostart_client,
         json: cli.json,
-        dir: dir.clone(),
+        dir,
         today: Local::now().date_naive(),
         style: Style::detect(),
         server_is_local: autostart::is_local(config.server()),
     };
+    dispatch(&cli, &config, &client, &ctx)
+}
 
-    match cli.command {
-        Some(Command::Stop) => commands::stop(&config, &client, cli.json),
-        Some(Command::Config { action }) => {
-            commands::config::run(action, &config, &client, cli.json)
-        }
+/// Runs the command `cli` names, or the one nudo runs without any. `stop` and `config`
+/// get `client`, which never starts a server; the others go through `ctx`.
+fn dispatch(cli: &Cli, config: &Config, client: &Client, ctx: &Ctx) -> Result<()> {
+    // `nudo -a` and `nudo --follow FILE` are for the TUI too.
+    let tui = |args: &TuiArgs| {
+        let all = args.all || cli.all;
+        let follow = args.follow.clone().or_else(|| cli.follow.clone());
+        ctx.tui(config, &TuiArgs { all, follow })
+    };
+    let every_project = LsArgs {
+        all: true,
+        ..Default::default()
+    };
+    match &cli.command {
+        Some(Command::Stop) => commands::stop(config, client, cli.json),
+        Some(Command::Config(args)) => commands::config::run(args, config, client, cli.json),
         // In a terminal, no command opens the TUI; otherwise (pipes, scripts, --json) list.
         None if !cli.json && std::io::stdout().is_terminal() && std::io::stdin().is_terminal() => {
-            connect().tui(&config, cli.all, cli.follow)
+            tui(&TuiArgs::default())
         }
-        Some(Command::Tui { all, follow }) => {
-            connect().tui(&config, all || cli.all, follow.or(cli.follow))
-        }
-        None if cli.all => connect().ls(&LsArgs {
-            all: true,
-            ..Default::default()
-        }),
-        None => {
-            let ctx = connect();
-            match ctx.ls(&LsArgs::default()) {
-                Err(f) if f.code == "no_project" => ctx.ls(&LsArgs {
-                    all: true,
-                    ..Default::default()
-                }),
-                other => other,
-            }
-        }
-        Some(Command::Init { new }) => connect().init(new),
-        Some(Command::Link { project, from }) => connect().link(&project, from),
-        Some(Command::Rename { name, project }) => {
-            connect().rename(&name.join(" "), project.as_deref())
-        }
-        Some(Command::Add {
-            title,
-            due,
-            notes,
-            parent,
-            inbox,
-        }) => connect().add(title.join(" "), due, notes, parent, inbox),
-        Some(Command::Ls(args)) => connect().ls(&args),
-        Some(Command::Show { id }) => connect().show(&id),
-        Some(Command::Done { ids, at }) => connect().complete(&ids, at),
-        Some(Command::Undo { ids }) => connect().uncomplete(&ids),
-        Some(Command::Edit {
-            id,
-            title,
-            due,
-            no_due,
-            notes,
-        }) => connect().edit(&id, title, due, no_due, notes),
-        Some(Command::Rm { ids }) => connect().rm(&ids),
-        Some(Command::Standup { projects }) => connect().standup(&projects),
-        Some(Command::Projects { paths }) => connect().projects(paths),
-        Some(Command::Search {
-            query,
-            here,
-            open,
-            done,
-        }) => connect().search(&query.join(" "), here, open, done),
-        Some(Command::Export) => connect().export(),
-        Some(Command::Backup { status }) => connect().backup(status),
+        Some(Command::Tui(args)) => tui(args),
+        None if cli.all => ctx.ls(&every_project),
+        None => match ctx.ls(&LsArgs::default()) {
+            Err(err) if err.code() == "no_project" => ctx.ls(&every_project),
+            other => other,
+        },
+        Some(Command::Init(args)) => ctx.init(args),
+        Some(Command::Link(args)) => ctx.link(args),
+        Some(Command::Rename(args)) => ctx.rename(args),
+        Some(Command::Add(args)) => ctx.add(args),
+        Some(Command::Ls(args)) => ctx.ls(args),
+        Some(Command::Show(args)) => ctx.show(args),
+        Some(Command::Done(args)) => ctx.complete(args),
+        Some(Command::Undo(args)) => ctx.uncomplete(args),
+        Some(Command::Edit(args)) => ctx.edit(args),
+        Some(Command::Rm(args)) => ctx.rm(args),
+        Some(Command::Standup(args)) => ctx.standup(args),
+        Some(Command::Projects(args)) => ctx.projects(args),
+        Some(Command::Search(args)) => ctx.search(args),
+        Some(Command::Export) => ctx.export(),
+        Some(Command::Backup(args)) => ctx.backup(args),
     }
 }

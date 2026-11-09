@@ -3,7 +3,9 @@
 
 use std::path::{Path, PathBuf};
 
-#[derive(Debug, Clone, PartialEq)]
+use serde::Serialize;
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct CloudFolder {
     pub path: PathBuf,
     pub label: String,

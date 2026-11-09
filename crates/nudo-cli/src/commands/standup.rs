@@ -9,8 +9,9 @@ use serde::Serialize;
 use uuid::Uuid;
 
 use super::Ctx;
-use crate::failure::Result;
-use crate::output;
+use crate::cli::StandupArgs;
+use crate::error::Result;
+use crate::output::{self, JsonOutput};
 
 /// The three sections of a standup. Serialized as is for `--json`: CLI output, not an
 /// API wire type.
@@ -23,6 +24,8 @@ pub(crate) struct Standup {
     #[serde(skip)]
     pub(crate) titles: HashMap<Uuid, String>,
 }
+
+impl JsonOutput for Standup {}
 
 #[derive(Debug, Serialize)]
 pub(crate) struct Yesterday {
@@ -50,10 +53,10 @@ pub(crate) struct Tomorrow {
 }
 
 impl Ctx<'_> {
-    /// Every project when `projects` is empty; otherwise only those, by name or id.
-    pub(crate) fn standup(&self, projects: &[String]) -> Result<()> {
+    /// Every project when no project is named; otherwise only those, by name or id.
+    pub(crate) fn standup(&self, args: &StandupArgs) -> Result<()> {
         let mut wanted: Vec<Uuid> = Vec::new();
-        for name in projects {
+        for name in &args.projects {
             let id = self.find_project(name)?.id;
             if !wanted.contains(&id) {
                 wanted.push(id);

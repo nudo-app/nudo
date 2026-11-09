@@ -1,0 +1,184 @@
+//! What `nudo` prints on stderr when a command fails: text for a person, or one line of
+//! JSON with `--json`.
+
+use nudo_core::model::Task;
+use nudo_core::text::escape_notes;
+use serde::Serialize;
+
+use crate::error::Error;
+use crate::output::{JsonLayout, JsonOutput, render_json};
+
+/// A failed command's error, ready to print. Only `main` makes one.
+pub(crate) struct Report {
+    code: String,
+    /// The server's own text: what `--json` reports.
+    message: String,
+    /// The text for a person: the catalog's, when it has one for this error.
+    shown: String,
+    hint: Option<String>,
+    /// Tasks a command on several IDs had already changed when it failed.
+    applied: Vec<Task>,
+}
+
+/// The error object printed to stderr with `--json`.
+#[derive(Serialize)]
+struct ErrorBody<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    applied: Option<&'a [Task]>,
+    code: &'a str,
+    error: &'a str,
+    hint: Option<&'a str>,
+}
+
+impl JsonOutput for ErrorBody<'_> {
+    const LAYOUT: JsonLayout = JsonLayout::CompactSorted;
+}
+
+impl From<Error> for Report {
+    fn from(err: Error) -> Self {
+        let mut report = Report {
+            code: err.code().to_string(),
+            message: err.to_string(),
+            shown: err.localized(),
+            hint: None,
+            applied: Vec::new(),
+        };
+        // The outermost hint wins, as it is the one added last.
+        let mut err = err;
+        loop {
+            err = match err {
+                Error::Hinted { error, hint } => {
+                    report.hint.get_or_insert(hint);
+                    *error
+                }
+                Error::Partial { error, applied } => {
+                    if report.applied.is_empty() {
+                        report.applied = applied;
+                    }
+                    *error
+                }
+                _ => break report,
+            };
+        }
+    }
+}
+
+impl Report {
+    fn body(&self) -> ErrorBody<'_> {
+        ErrorBody {
+            applied: (!self.applied.is_empty()).then_some(self.applied.as_slice()),
+            code: &self.code,
+            error: &self.message,
+            hint: self.hint.as_deref(),
+        }
+    }
+
+    /// What to print on stderr: the JSON object with `json`, otherwise the error and its
+    /// hint, each on its own line.
+    pub(crate) fn render(&self, json: bool) -> String {
+        if json {
+            return render_json(&self.body());
+        }
+        // Errors and hints may quote user text (a title, a name, a path). Hints may span
+        // lines, so line breaks stay.
+        let message = escape_notes(&self.shown);
+        let mut out = fl!("cli-error-line", message = message.as_ref());
+        if let Some(hint) = &self.hint {
+            let hint = escape_notes(hint);
+            out.push('\n');
+            out.push_str(&fl!("cli-hint-line", hint = hint.as_ref()));
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::Utc;
+    use nudo_core::model::Task;
+    use serde_json::Value;
+    use uuid::Uuid;
+
+    use super::Report;
+    use crate::error::Error;
+
+    fn task(title: &str) -> Task {
+        Task {
+            id: Uuid::now_v7(),
+            project_id: Uuid::now_v7(),
+            parent_id: None,
+            title: title.into(),
+            notes_md: String::new(),
+            due_date: None,
+            completed_at: None,
+            position: 1.0,
+            created_at: Utc::now(),
+            updated_at: Utc::now(),
+            deleted_at: None,
+        }
+    }
+
+    fn json(err: Error) -> Value {
+        serde_json::from_str(&Report::from(err).render(true)).unwrap()
+    }
+
+    fn refused(message: &str) -> Error {
+        Error::Refused {
+            code: "not_found",
+            message: message.into(),
+        }
+    }
+
+    #[test]
+    fn json_error_keeps_the_server_text_when_a_translation_is_shown() {
+        let err = Error::Api {
+            code: "not_found".into(),
+            message: "not found: task 1a2b".into(),
+        };
+        let report = Report::from(err);
+        assert_eq!(report.shown, "not found: task 1a2b");
+        let body: Value = serde_json::from_str(&report.render(true)).unwrap();
+        assert_eq!(body["error"], "not found: task 1a2b");
+        assert_eq!(body["code"], "not_found");
+        assert!(body["hint"].is_null());
+    }
+
+    #[test]
+    fn json_error_omits_applied_when_nothing_changed() {
+        let body = json(refused("no such task").with_applied(&[]));
+        assert_eq!(body["code"], "not_found");
+        assert_eq!(body["error"], "no such task");
+        assert!(body["hint"].is_null());
+        assert!(body.get("applied").is_none());
+    }
+
+    #[test]
+    fn json_error_lists_the_applied_tasks_with_their_short_id() {
+        let done = task("first");
+        let body = json(refused("no such task").with_applied(std::slice::from_ref(&done)));
+        assert_eq!(body["applied"][0]["title"], "first");
+        assert_eq!(body["applied"][0]["short_id"], done.short_id());
+    }
+
+    #[test]
+    fn hints_and_applied_tasks_are_found_inside_each_other() {
+        let err = refused("no such task")
+            .with_hint("inner")
+            .with_applied(&[task("first")])
+            .with_hint("outer");
+        let report = Report::from(err);
+        assert_eq!(report.hint.as_deref(), Some("outer"));
+        assert_eq!(report.applied.len(), 1);
+        assert_eq!(report.code, "not_found");
+    }
+
+    #[test]
+    fn text_is_the_error_then_the_hint_with_control_characters_escaped() {
+        let err = refused("no task 'a\u{1b}[2Jb'").with_hint("try:\n  nudo ls");
+        assert_eq!(
+            Report::from(err).render(false),
+            "error: no task 'a\\u{1b}[2Jb'\nhint: try:\n  nudo ls"
+        );
+        assert_eq!(Report::from(refused("gone")).render(false), "error: gone");
+    }
+}

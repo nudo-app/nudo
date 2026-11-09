@@ -1,20 +1,43 @@
-use nudo_core::backup::Snapshot;
-use serde_json::json;
+use nudo_core::backup::{BackupStatus, Snapshot};
+use serde::Serialize;
 
 use super::Ctx;
-use crate::failure::{Failure, Result};
-use crate::{cloud, output};
+use crate::cli::BackupArgs;
+use crate::cloud::{self, CloudFolder};
+use crate::error::Result;
+use crate::output::{self, JsonLayout, JsonOutput};
+
+/// `nudo backup`: the snapshot just taken, if any, the backup status, and whether the
+/// backups leave this disk.
+#[derive(Serialize)]
+pub(crate) struct BackupReport {
+    pub(crate) snapshot: Option<Snapshot>,
+    pub(crate) status: BackupStatus,
+    /// Whether the backup folder is one a cloud service syncs; `None` when it is not a
+    /// folder on this machine.
+    pub(crate) synced: Option<bool>,
+    /// The folders on this machine a cloud service syncs, to suggest one.
+    pub(crate) cloud_folders: Vec<CloudFolder>,
+    /// The server's paths are paths on this machine.
+    #[serde(skip)]
+    pub(crate) local_paths: bool,
+}
+
+impl JsonOutput for BackupReport {
+    const LAYOUT: JsonLayout = JsonLayout::PrettySorted;
+}
 
 impl Ctx<'_> {
-    pub(crate) fn backup(&self, status_only: bool) -> Result<()> {
-        let snapshot: Option<Snapshot> =
-            if status_only {
-                None
-            } else {
-                Some(self.client.backup().map_err(|f| {
-                    Failure::from(f).hint_if("invalid", &fl!("cli-hint-backup-enable"))
-                })?)
-            };
+    pub(crate) fn backup(&self, args: &BackupArgs) -> Result<()> {
+        let snapshot: Option<Snapshot> = if args.status {
+            None
+        } else {
+            Some(
+                self.client
+                    .backup()
+                    .map_err(|err| err.hint_if("invalid", &fl!("cli-hint-backup-enable")))?,
+            )
+        };
         let status = self.client.backup_status()?;
 
         // The server's paths are paths on this machine only if it runs here and not in a
@@ -29,24 +52,14 @@ impl Ctx<'_> {
             _ => None,
         };
 
-        let human = || {
-            output::backup_report(
-                snapshot.as_ref(),
-                &status,
-                &folders,
-                synced,
-                local_paths,
-                &self.style,
-            )
+        let report = BackupReport {
+            snapshot,
+            status,
+            synced,
+            cloud_folders: folders,
+            local_paths,
         };
-        let cloud_folders: Vec<_> = folders
-            .iter()
-            .map(|f| json!({ "path": f.path, "label": f.label }))
-            .collect();
-        self.emit(
-            &json!({ "snapshot": snapshot, "status": status, "synced": synced, "cloud_folders": cloud_folders }),
-            human,
-        );
+        self.emit(&report, || output::backup_report(&report, &self.style));
         Ok(())
     }
 }

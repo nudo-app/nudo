@@ -1,8 +1,8 @@
-mod backup;
+pub(crate) mod backup;
 pub(crate) mod config;
-mod projects;
+pub(crate) mod projects;
 pub(crate) mod standup;
-mod tasks;
+pub(crate) mod tasks;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -13,15 +13,25 @@ use nudo_core::api::ResolveRequest;
 use nudo_core::model::{Project, ProjectKind};
 use nudo_core::project::{self, ProjectIdentity};
 use serde::Serialize;
-use serde_json::json;
 use uuid::Uuid;
 
 use crate::autostart;
+use crate::cli::TuiArgs;
 use crate::client::Client;
 use crate::client_settings::Config;
-use crate::failure::{Failure, Result};
-use crate::output::Style;
+use crate::error::{Error, Result};
+use crate::output::{self, JsonLayout, JsonOutput, Style};
 use crate::tui;
+
+/// `nudo stop`: whether a local nudod was running and stopped.
+#[derive(Serialize)]
+pub(crate) struct Stopped {
+    pub(crate) stopped: bool,
+}
+
+impl JsonOutput for Stopped {
+    const LAYOUT: JsonLayout = JsonLayout::CompactSorted;
+}
 
 pub(crate) struct Ctx<'a> {
     pub(crate) client: &'a Client,
@@ -36,15 +46,8 @@ pub(crate) struct Ctx<'a> {
 impl Ctx<'_> {
     /// Prints `value` as JSON with `--json`, or the human rendering otherwise.
     /// Tasks serialize with their `short_id`, so agents never have to cut IDs by hand.
-    fn emit<T: Serialize>(&self, value: &T, human: impl FnOnce() -> String) {
-        if self.json {
-            println!(
-                "{}",
-                serde_json::to_string_pretty(value).expect("API values always serialize")
-            );
-        } else {
-            println!("{}", human());
-        }
+    fn emit<T: JsonOutput + ?Sized>(&self, value: &T, human: impl FnOnce() -> String) {
+        output::emit(self.json, value, human);
     }
 
     fn identity_request(&self) -> Result<ResolveRequest> {
@@ -56,7 +59,7 @@ impl Ctx<'_> {
     }
 
     /// The TUI starts on the project of the current directory, if there is one.
-    pub(crate) fn tui(&self, config: &Config, all: bool, follow: Option<PathBuf>) -> Result<()> {
+    pub(crate) fn tui(&self, config: &Config, args: &TuiArgs) -> Result<()> {
         let (json, dir, today, server_is_local) = (
             self.json,
             self.dir.clone(),
@@ -74,14 +77,15 @@ impl Ctx<'_> {
             };
             match ctx.current_project() {
                 Ok(project) => Ok(Some(project.id)),
-                Err(f) if f.code == "no_project" => Ok(None),
-                Err(f) => Err(match &f.hint {
-                    Some(hint) => format!("{}\n{hint}", f.text()),
-                    None => f.text().to_string(),
+                Err(err) if err.code() == "no_project" => Ok(None),
+                Err(err) => Err(match err.hint() {
+                    Some(hint) => format!("{}\n{hint}", err.localized()),
+                    None => err.localized(),
                 }),
             }
         });
-        Ok(tui::run(self.client, config, find_home, all, follow)?)
+        let follow = args.follow.clone();
+        tui::run(self.client, config, find_home, args.all, follow)
     }
 
     /// A repo keyed by its path gets a new project wherever it goes, so one that moved must
@@ -97,15 +101,19 @@ impl Ctx<'_> {
                         "cli-no-project-at",
                         path = request.identity.root.display().to_string()
                     );
-                    return Err(Failure::new("no_project", message).with_hint(hint));
+                    let refused = Error::Refused {
+                        code: "no_project",
+                        message,
+                    };
+                    return Err(refused.with_hint(hint));
                 }
                 if !guarded {
-                    return Err(err.into());
+                    return Err(err);
                 }
                 request.create = true;
-                Ok(self.client.resolve(&request)?)
+                self.client.resolve(&request)
             }
-            other => Ok(other?),
+            other => other,
         }
     }
 
@@ -136,12 +144,8 @@ fn keyed_by_path(identity: &ProjectIdentity) -> bool {
 /// Not a `Ctx` method: stopping must never auto-start a server first.
 pub(crate) fn stop(config: &Config, client: &Client, json: bool) -> Result<()> {
     let stopped = autostart::stop_server(config, client)?;
-    if json {
-        println!("{}", json!({ "stopped": stopped }));
-    } else if stopped {
-        println!("{}", fl!("cli-stopped", server = config.server()));
-    } else {
-        println!("{}", fl!("cli-not-running", server = config.server()));
-    }
+    output::emit(json, &Stopped { stopped }, || {
+        output::stopped(stopped, config.server())
+    });
     Ok(())
 }

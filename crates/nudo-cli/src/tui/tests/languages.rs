@@ -174,18 +174,18 @@ macro_rules! wide_language_tests {
                 last_error: None,
                 search_index_rebuilt_at: None,
             };
-            let folders = [crate::cloud::CloudFolder {
+            let folders = vec![crate::cloud::CloudFolder {
                 path: $cloud.into(),
                 label: $tag.into(),
             }];
-            let report = crate::output::backup_report(
-                None,
-                &status,
-                &folders,
-                Some(false),
-                false,
-                &crate::output::Style::plain(),
-            );
+            let report = crate::commands::backup::BackupReport {
+                snapshot: None,
+                status,
+                synced: Some(false),
+                cloud_folders: folders,
+                local_paths: false,
+            };
+            let report = crate::output::backup_report(&report, &crate::output::Style::plain());
             let column = |label: &str, value: &str| {
                 let line = report.lines().find(|l| l.starts_with(label)).unwrap();
                 UnicodeWidthStr::width(&line[..line.find(value).unwrap()])

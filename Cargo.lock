@@ -1600,6 +1600,7 @@ dependencies = [
  "serde_urlencoded",
  "tempfile",
  "terminal-colorsaurus",
+ "thiserror 2.0.21",
  "tokio",
  "toml_edit",
  "unic-langid",

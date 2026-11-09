@@ -4,8 +4,12 @@ mod common;
 
 use std::path::Path;
 
+use chrono::NaiveDate;
 use common::Env;
 use nudo_core::api::CLIENT_HEADER;
+use nudo_core::model::{InitOutcome, Project, ProjectSummary, SearchHit, Task};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 fn titles(tasks: &Value) -> Vec<&str> {
@@ -711,6 +715,9 @@ fn inbox_global_view_and_search() {
     );
     // Bare `nudo` outside any project falls back to the global view.
     assert_eq!(env.ok(&outside, &[]), all);
+    // Inside one it lists that project, unless `-a` asks for every one.
+    assert_eq!(titles(&env.json(&repo, &[])), ["fix the build"]);
+    assert_eq!(env.ok(&repo, &["-a"]), all);
 
     assert_eq!(
         titles(&env.json(&outside, &["search", "BUILD"])),
@@ -1080,6 +1087,152 @@ fn json_output_does_not_depend_on_the_language() {
     }
 }
 
+/// `nudo standup --json`, as the CLI declares it, to read its output back.
+#[derive(Serialize, Deserialize)]
+struct Standup {
+    yesterday: Yesterday,
+    today: Today,
+    tomorrow: Tomorrow,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Yesterday {
+    date: NaiveDate,
+    completed: Vec<Task>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Today {
+    date: NaiveDate,
+    completed: Vec<Task>,
+    overdue: Vec<Task>,
+    due: Vec<Task>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Tomorrow {
+    date: NaiveDate,
+    due: Vec<Task>,
+}
+
+/// A project in `nudo projects --json`, as the CLI declares it.
+#[derive(Serialize, Deserialize)]
+struct ProjectRow {
+    #[serde(flatten)]
+    summary: ProjectSummary,
+    paths: Vec<String>,
+    missing_path: bool,
+}
+
+/// `out` is `T` printed pretty, its fields in the order `T` declares them.
+fn in_declaration_order<T: Serialize + DeserializeOwned>(out: &str) -> T {
+    let value: T = serde_json::from_str(out).unwrap();
+    assert_eq!(
+        out,
+        format!("{}\n", serde_json::to_string_pretty(&value).unwrap())
+    );
+    value
+}
+
+/// `out` is printed pretty, with the keys of every object sorted.
+fn pretty_and_sorted(out: &str) {
+    let value: Value = serde_json::from_str(out).unwrap();
+    assert_eq!(
+        out,
+        format!("{}\n", serde_json::to_string_pretty(&value).unwrap())
+    );
+}
+
+/// `out` is one line, with the keys of every object sorted.
+fn compact_and_sorted(out: &str) {
+    let value: Value = serde_json::from_str(out).unwrap();
+    assert_eq!(out, format!("{value}\n"));
+}
+
+/// `--json` output keeps its bytes, which scripts and agents may compare. Each command
+/// prints in one of three layouts, checked by printing the parsed output back in it.
+#[test]
+fn json_output_keeps_its_layout() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let json = |dir: &Path, args: &[&str]| env.ok(dir, &[args, &["--json"]].concat());
+
+    // Pretty, fields in the order their type declares them.
+    let added = json(
+        &repo,
+        &["add", "parent", "--due", "today", "-n", "release notes"],
+    );
+    let id = in_declaration_order::<Task>(&added).short_id();
+    let child = json(&repo, &["add", "child", "--parent", &id]);
+    let child = in_declaration_order::<Task>(&child).short_id();
+    in_declaration_order::<Task>(&json(&repo, &["edit", &id, "--title", "the parent"]));
+    in_declaration_order::<Vec<Task>>(&json(&repo, &["ls"]));
+    in_declaration_order::<Vec<Task>>(&json(&repo, &[]));
+    in_declaration_order::<Vec<SearchHit>>(&json(&repo, &["search", "release"]));
+    in_declaration_order::<Vec<Task>>(&json(&repo, &["done", &child]));
+    in_declaration_order::<Vec<Task>>(&json(&repo, &["undo", &child]));
+    in_declaration_order::<Standup>(&json(&repo, &["standup"]));
+    in_declaration_order::<Vec<ProjectRow>>(&json(&repo, &["projects", "--paths"]));
+    let old = env.path("docs/notes");
+    in_declaration_order::<InitOutcome>(&json(&old, &["init"]));
+    in_declaration_order::<Project>(&json(&old, &["rename", "journal"]));
+    let new = env.path("areas").join("notes");
+    std::fs::rename(&old, &new).unwrap();
+    in_declaration_order::<Project>(&json(&new, &["link", "journal"]));
+
+    // Pretty, with the keys of every object sorted, tasks' fields too.
+    pretty_and_sorted(&json(&repo, &["show", &id]));
+    pretty_and_sorted(&json(&repo, &["export"]));
+    pretty_and_sorted(&json(&repo, &["backup", "--status"]));
+    pretty_and_sorted(&json(&repo, &["rm", &id]));
+
+    // One line with sorted keys: `stop`, `config` and errors, on stderr.
+    let config = env.tmp.path().join("layout.toml");
+    let run = |server: &str, args: &[&str]| {
+        env.cmd(env.tmp.path(), &[args, &["--json"]].concat())
+            .env("NUDO_CONFIG", &config)
+            .env("NUDO_SERVER", server)
+            .output()
+            .unwrap()
+    };
+    // Nothing listens on port 1: a local server that is down.
+    let down = "http://127.0.0.1:1";
+    let stopped = run(down, &["stop"]);
+    assert_eq!(
+        String::from_utf8(stopped.stdout).unwrap(),
+        "{\"stopped\":false}\n"
+    );
+    let config_cases: [(&str, &[&str]); 8] = [
+        (down, &["config"]),
+        (down, &["config", "set", "backup.keep", "5"]),
+        (
+            "http://remote.example:7878",
+            &["config", "set", "backup.keep", "6"],
+        ),
+        (down, &["config", "set", "lang", "es"]),
+        (down, &["config"]),
+        (down, &["config", "get", "server"]),
+        (down, &["config", "get", "backup.dir"]),
+        (down, &["config", "unset", "backup.keep"]),
+    ];
+    for (server, args) in config_cases {
+        let out = run(server, args);
+        assert!(out.status.success(), "{args:?}");
+        compact_and_sorted(&String::from_utf8(out.stdout).unwrap());
+    }
+    let plain = env.path("plain");
+    let error_cases: [(&Path, &[&str]); 3] = [
+        (&repo, &["show", "zzzz"]),
+        (&plain, &["ls"]),
+        (&repo, &["backup"]),
+    ];
+    for (dir, args) in error_cases {
+        let out = env.run(dir, &[args, &["--json"]].concat());
+        assert!(!out.status.success(), "{args:?}");
+        compact_and_sorted(&String::from_utf8(out.stderr).unwrap());
+    }
+}
+
 /// Runs `nudo` with `NUDO_LANG` set; returns the output, which may be a failure.
 fn run_in(env: &Env, lang: &str, dir: &Path, args: &[&str]) -> std::process::Output {
     env.cmd(dir, args).env("NUDO_LANG", lang).output().unwrap()
@@ -1122,6 +1275,11 @@ fn nudo_lang_es_shows_spanish_text() {
     let out = run_in(&env, "es", &plain, &["add", "idea"]);
     let err = String::from_utf8(out.stderr).unwrap();
     assert!(err.starts_with("error: "), "{err}");
+    // The server's error is translated even under the hint the CLI adds to it.
+    assert!(
+        err.contains("no está dentro de un repositorio git"),
+        "{err}"
+    );
     assert!(err.contains("\npista: ejecuta `nudo init`"), "{err}");
     assert!(err.contains("`--inbox`"), "{err}");
 

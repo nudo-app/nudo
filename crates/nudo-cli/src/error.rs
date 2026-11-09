@@ -1,31 +1,52 @@
-//! The CLI's error type. Each variant carries the stable `code` reported by `--json`.
-
-use std::fmt;
+//! The CLI's error type, the only one its commands, the client and the TUI return. Each
+//! variant carries the stable `code` reported by `--json`; `main` turns it into a
+//! [`Report`](crate::report::Report).
 
 use nudo_core::TextField;
+use nudo_core::model::Task;
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// nudod answered with an error.
-    Api {
-        code: String,
-        message: String,
-    },
+    #[error("{message}")]
+    Api { code: String, message: String },
     /// Nothing answers at the server address: the connection itself failed.
+    #[error("{0}")]
     Unreachable(String),
     /// nudod cannot be started, or was reached but its answer was missing, late or unexpected.
+    #[error("{0}")]
     Transport(String),
     /// The config file: its location, reading, parsing, unknown keys, bad values, writing.
+    #[error("{0}")]
     Config(String),
     /// Stopping the local server failed.
+    #[error("{0}")]
     Stop(String),
     /// The terminal UI could not start or draw.
+    #[error("{0}")]
     Terminal(String),
     /// Other local I/O: the current directory, the notes temp file, the editor.
+    #[error("{0}")]
     Io(String),
+    #[error("{0}")]
     Usage(String),
+    #[error("{0}")]
     Invalid(String),
-    Core(nudo_core::Error),
+    #[error(transparent)]
+    Core(#[from] nudo_core::Error),
+    /// A check made by the CLI itself, reported with a stable `code` and its own text,
+    /// already in the user's language.
+    #[error("{message}")]
+    Refused { code: &'static str, message: String },
+    /// `error`, with advice on how to get past it.
+    #[error("{error}")]
+    Hinted { error: Box<Error>, hint: String },
+    /// `error`, met by a command on several tasks after it had changed `applied`.
+    #[error("{error}")]
+    Partial {
+        error: Box<Error>,
+        applied: Vec<Task>,
+    },
 }
 
 impl Error {
@@ -40,6 +61,8 @@ impl Error {
             Error::Usage(_) => "usage",
             Error::Invalid(_) => "invalid",
             Error::Core(err) => err.code(),
+            Error::Refused { code, .. } => code,
+            Error::Hinted { error, .. } | Error::Partial { error, .. } => error.code(),
         }
     }
 
@@ -51,9 +74,53 @@ impl Error {
         let (code, text) = match self {
             Error::Api { code, message } => (code.as_str(), message.clone()),
             Error::Core(err) => (err.code(), err.to_string()),
+            Error::Hinted { error, .. } | Error::Partial { error, .. } => {
+                return error.localized();
+            }
             _ => return self.to_string(),
         };
         localize(code, &text).unwrap_or(text)
+    }
+
+    /// The advice on how to get past the error, if it has any.
+    pub fn hint(&self) -> Option<&str> {
+        match self {
+            Error::Hinted { hint, .. } => Some(hint),
+            Error::Partial { error, .. } => error.hint(),
+            _ => None,
+        }
+    }
+
+    /// The error with `hint`, which replaces the one it had.
+    pub fn with_hint(self, hint: impl Into<String>) -> Self {
+        let error = match self {
+            Error::Hinted { error, .. } => error,
+            other => Box::new(other),
+        };
+        Error::Hinted {
+            error,
+            hint: hint.into(),
+        }
+    }
+
+    /// Adds `hint` if the error has this `code` and no hint yet.
+    pub fn hint_if(self, code: &str, hint: &str) -> Self {
+        if self.code() == code && self.hint().is_none() {
+            self.with_hint(hint)
+        } else {
+            self
+        }
+    }
+
+    /// Records the tasks changed before the error; nothing when there are none.
+    pub fn with_applied(self, tasks: &[Task]) -> Self {
+        if tasks.is_empty() {
+            return self;
+        }
+        Error::Partial {
+            error: Box::new(self),
+            applied: tasks.to_vec(),
+        }
     }
 }
 
@@ -97,36 +164,15 @@ fn quoted(text: &str) -> Option<&str> {
     (start <= end).then(|| &text[start..end])
 }
 
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Error::Api { message, .. }
-            | Error::Unreachable(message)
-            | Error::Transport(message)
-            | Error::Config(message)
-            | Error::Stop(message)
-            | Error::Terminal(message)
-            | Error::Io(message)
-            | Error::Usage(message)
-            | Error::Invalid(message) => f.write_str(message),
-            Error::Core(err) => err.fmt(f),
-        }
-    }
-}
-
-impl std::error::Error for Error {}
-
-impl From<nudo_core::Error> for Error {
-    fn from(err: nudo_core::Error) -> Self {
-        Error::Core(err)
-    }
-}
-
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 #[cfg(test)]
 mod tests {
+    use chrono::Utc;
+    use nudo_core::Error as Core;
     use nudo_core::TextField;
+    use nudo_core::model::Task;
+    use uuid::Uuid;
 
     use super::Error;
 
@@ -257,5 +303,87 @@ mod tests {
         ] {
             assert_eq!(api("control_character", text).localized(), text);
         }
+    }
+
+    fn task(title: &str) -> Task {
+        Task {
+            id: Uuid::now_v7(),
+            project_id: Uuid::now_v7(),
+            parent_id: None,
+            title: title.into(),
+            notes_md: String::new(),
+            due_date: None,
+            completed_at: None,
+            position: 1.0,
+            created_at: Utc::now(),
+            updated_at: Utc::now(),
+            deleted_at: None,
+        }
+    }
+
+    #[test]
+    fn hints_and_applied_tasks_keep_the_code_and_the_texts() {
+        let wrapped = [
+            api("not_found", "not found: task 1a2b").with_hint("see `nudo ls`"),
+            api("not_found", "not found: task 1a2b").with_applied(&[task("first")]),
+            api("not_found", "not found: task 1a2b")
+                .with_hint("see `nudo ls`")
+                .with_applied(&[task("first")]),
+        ];
+        let alone = api("not_found", "not found: task 1a2b");
+        for err in wrapped {
+            assert_eq!(err.code(), "not_found");
+            assert_eq!(err.to_string(), alone.to_string());
+            // The wrappers add no text of their own, to `--json` or to a person.
+            assert_eq!(err.localized(), alone.localized());
+        }
+        let core = Error::from(Core::Ambiguous("1a".into())).with_hint("use more characters");
+        assert_eq!(core.code(), "ambiguous");
+        assert_eq!(core.hint(), Some("use more characters"));
+        assert!(core.localized().contains("'1a'"), "{}", core.localized());
+    }
+
+    #[test]
+    fn a_hint_is_added_once_and_only_for_its_code() {
+        let none = api("no_project", "x").hint_if("not_found", "h");
+        assert_eq!(none.hint(), None);
+        let added = api("no_project", "x").hint_if("no_project", "first");
+        assert_eq!(added.hint(), Some("first"));
+        let kept = added.hint_if("no_project", "second");
+        assert_eq!(kept.hint(), Some("first"));
+        // An explicit hint replaces it, without nesting the error twice.
+        let replaced = kept.with_hint("third");
+        assert_eq!(replaced.hint(), Some("third"));
+        assert!(
+            matches!(&replaced, Error::Hinted { error, .. } if matches!(**error, Error::Api { .. }))
+        );
+        // Through the tasks changed before, the hint is still found.
+        let partial = replaced.with_applied(&[task("first")]);
+        assert_eq!(partial.hint(), Some("third"));
+    }
+
+    #[test]
+    fn no_applied_tasks_leave_the_error_as_it_was() {
+        let err = Error::Invalid("bad".into()).with_applied(&[]);
+        assert!(matches!(err, Error::Invalid(_)), "{err:?}");
+        let err = Error::Invalid("bad".into()).with_applied(&[task("a"), task("b")]);
+        assert!(
+            matches!(&err, Error::Partial { applied, .. } if applied.len() == 2),
+            "{err:?}"
+        );
+        assert_eq!(err.code(), "invalid");
+    }
+
+    #[test]
+    fn refused_keeps_its_code_and_its_own_text() {
+        // Its text is already the user's: not looked up again, even with a known code.
+        let err = Error::Refused {
+            code: "not_found",
+            message: "not found: no project called 'x'".into(),
+        };
+        assert_eq!(err.code(), "not_found");
+        assert_eq!(err.to_string(), "not found: no project called 'x'");
+        assert_eq!(err.localized(), "not found: no project called 'x'");
+        assert_eq!(err.hint(), None);
     }
 }

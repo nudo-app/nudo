@@ -101,15 +101,17 @@ Each line comes from the module's own `//!` comment where it has one.
 
 ### `crates/nudo-cli`
 
-- `main.rs`: parses the command line, builds the `Client` and runs the command.
-- `cli.rs`: the clap definitions.
+- `main.rs`: parses the command line, builds the `Client` and `Ctx`, and `dispatch` hands each command its clap arguments struct.
+- `cli.rs`: the clap definitions, one `XArgs` struct per command that takes arguments.
 - `client.rs`: the blocking HTTP client, one typed method per route.
 - `autostart.rs`: local mode.
 - `client_settings.rs`: client settings (server, token, auto-start, language, icons) and their precedence.
 - `config_file.rs`: `nudo config`, which edits the config file and keeps its comments.
-- `commands/`: one file per area (`tasks.rs`, `projects.rs`, `standup.rs`, `backup.rs`, `config.rs`). `mod.rs` holds `Ctx` (client, `--json`, directory, today, style) and `Ctx::emit`.
-- `output.rs`: human-readable rendering. `--json` bypasses it.
-- `error.rs`: the CLI's error type; each variant carries the stable `code` that `--json` reports. `failure.rs`: what is reported to the user, with an optional hint.
+- `commands/`: one file per area (`tasks.rs`, `projects.rs`, `standup.rs`, `backup.rs`, `config.rs`), each with the `Serialize` types of its outputs. `mod.rs` holds `Ctx` (client, `--json`, directory, today, style) and `Ctx::emit`.
+- `output.rs`: `emit`, the one place that prints a command's result, as JSON in the output type's `JsonLayout` (the layout each output has always had) or as text for a person; and the human-readable rendering.
+- `json_compat.rs` (tests only): the `--json` bytes of every output type, against the `json!` builders they replaced and literal goldens.
+- `error.rs`: the CLI's error type and its `Result`, the only ones that commands, the client and the TUI return. Each variant carries the stable `code` that `--json` reports; a hint and the tasks changed before the error wrap it.
+- `report.rs`: what `main` prints on stderr when a command fails, as text with an optional hint or as one JSON object.
 - `i18n.rs`: translation with Fluent and the `fl!` macro. The catalogs are in `i18n/<lang>/nudo.ftl`.
 - `cloud.rs`: synced cloud folders on this machine, to suggest a backup folder.
 - `width.rs`: display width of text in the terminal.
@@ -360,13 +362,11 @@ This path works as written today. The client's round-trip tests are in the `test
 
 ### UC5: add a CLI command
 
-1. A variant in `cli::Command` with an `XArgs` struct.
-2. `commands/<area>.rs` taking `&XArgs`.
-3. A `Serialize` struct for `--json` and an `output.rs` function for humans, both through `Ctx::emit`.
-4. `.ftl` texts, and errors with a stable `code`.
-5. A test in `tests/cli.rs`.
-
-Until #421 lands: commands are methods on `Ctx` in `commands/<area>.rs`, and only some of them take an args struct (`LsArgs`); others take loose parameters, and some `--json` outputs are built with `json!`. New commands follow the target.
+1. A variant in `cli::Command` with an `XArgs` struct, and its arm in `main::dispatch`.
+2. A method on `Ctx` in `commands/<area>.rs` taking `&XArgs`.
+3. A `Serialize` struct for `--json` that implements `output::JsonOutput` (layout `Pretty` for new outputs), and an `output.rs` function for humans, both through `Ctx::emit`.
+4. `.ftl` texts, and errors with a stable `code`: an `error::Error`, with `Error::Refused` for a check made by the CLI itself.
+5. A test in `tests/cli.rs`, and the output's layout in `json_output_keeps_its_layout`.
 
 ### UC6: change an architecture decision
 
