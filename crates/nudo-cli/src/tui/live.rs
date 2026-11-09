@@ -1,5 +1,9 @@
 //! Live updates: a background thread follows the server's `/events` stream and tells
 //! the TUI when something changed, reconnecting when the connection drops.
+//!
+//! Every event is a notice that the data is stale; the TUI reloads (ADR 0026). The events
+//! of this session's own writes are dropped here: the reload after the write shows them
+//! already.
 
 use std::io::{BufRead, BufReader, Read};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -16,8 +20,8 @@ pub enum LiveEvent {
     /// Something changed on the server; reload. It says nothing about what, which is also
     /// the case for a resync and for the reload after reconnecting.
     Changed,
-    /// A task was created, updated or deleted; reload, unless the reload on its way
-    /// already shows this session's own write of it.
+    /// Another session created, updated or deleted a task; reload. Which task and how is
+    /// only for the highlight and the footer.
     Task(TaskChange),
 }
 
@@ -36,26 +40,33 @@ pub enum ChangeKind {
     Deleted,
 }
 
-/// Turns an event of the stream into what the TUI cares about. Anything that is not a task
-/// event, or does not parse (a newer server's, for one), is just a [`LiveEvent::Changed`].
-fn parse_event(name: &str, data: &str) -> LiveEvent {
-    let Ok(event) = serde_json::from_str::<api::Event>(data) else {
-        return LiveEvent::Changed;
+/// Turns an event of the stream into what the TUI cares about, or into nothing if this
+/// session (`own`) caused it. An event without a session is someone else's: a write from
+/// a client that sends none, or any event of a server too old to echo it. Anything that is
+/// not a task event, or does not parse (a newer server's, for one), is just a
+/// [`LiveEvent::Changed`].
+fn parse_event(name: &str, data: &str, own: Uuid) -> Option<LiveEvent> {
+    let Ok(envelope) = serde_json::from_str::<api::EventEnvelope>(data) else {
+        return Some(LiveEvent::Changed);
     };
+    if envelope.session_id == Some(own) {
+        return None;
+    }
+    let event = envelope.event;
     if event.name() != name {
-        return LiveEvent::Changed;
+        return Some(LiveEvent::Changed);
     }
     let (id, project_id, kind) = match event {
         api::Event::TaskCreated { task } => (task.id, task.project_id, ChangeKind::Created),
         api::Event::TaskUpdated { task } => (task.id, task.project_id, ChangeKind::Updated),
         api::Event::TaskDeleted { id, project_id } => (id, project_id, ChangeKind::Deleted),
-        _ => return LiveEvent::Changed,
+        _ => return Some(LiveEvent::Changed),
     };
-    LiveEvent::Task(TaskChange {
+    Some(LiveEvent::Task(TaskChange {
         id,
         project_id,
         kind,
-    })
+    }))
 }
 
 /// Why the live connection is down.
@@ -110,11 +121,14 @@ const SILENCE_LIMIT: Duration = Duration::from_secs(40);
 /// The body of an open `/events` stream.
 type Stream = Box<dyn Read + Send>;
 
-pub fn spawn(server: String, token: Option<String>) -> Receiver<LiveEvent> {
+/// Follows the stream of `server` on a thread of its own. `own` is this process's session
+/// id, whose events are dropped.
+pub fn spawn(server: String, token: Option<String>, own: Uuid) -> Receiver<LiveEvent> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         follow(
             connector(server, token),
+            own,
             SILENCE_LIMIT,
             std::thread::sleep,
             &tx,
@@ -150,10 +164,12 @@ fn connector(server: String, token: Option<String>) -> impl FnMut() -> Result<St
 }
 
 /// Follows the stream that `connect` opens, and opens it again whenever it fails or ends,
-/// after `pause`-ing for the [`backoff`] of the reason. A stream with no line for `silence`
-/// is taken as dead. Returns once nobody listens to `tx`.
+/// after `pause`-ing for the [`backoff`] of the reason. The events of session `own` are
+/// dropped. A stream with no line for `silence` is taken as dead. Returns once nobody
+/// listens to `tx`.
 fn follow(
     mut connect: impl FnMut() -> Result<Stream, Offline>,
+    own: Uuid,
     silence: Duration,
     mut pause: impl FnMut(Duration),
     tx: &Sender<LiveEvent>,
@@ -167,7 +183,7 @@ fn follow(
                 }
                 // Changes made while we were offline are picked up by this reload.
                 let _ = tx.send(LiveEvent::Changed);
-                if !read_stream(stream, silence, tx) {
+                if !read_stream(stream, own, silence, tx) {
                     return;
                 }
                 Offline::Dropped
@@ -185,9 +201,9 @@ fn backoff(reason: Offline) -> Duration {
     if reason.is_auth() { AUTH_RETRY } else { RETRY }
 }
 
-/// Sends the events of an open stream until it closes or goes silent for `silence`.
-/// Returns false once nobody listens to `tx`.
-fn read_stream(stream: Stream, silence: Duration, tx: &Sender<LiveEvent>) -> bool {
+/// Sends the events of an open stream, but those of session `own`, until it closes or
+/// goes silent for `silence`. Returns false once nobody listens to `tx`.
+fn read_stream(stream: Stream, own: Uuid, silence: Duration, tx: &Sender<LiveEvent>) -> bool {
     // Lines are read on their own thread so a read that never returns can be abandoned;
     // that thread ends once its read fails or it has nowhere to send.
     let (lines_tx, lines) = mpsc::channel();
@@ -199,7 +215,7 @@ fn read_stream(stream: Stream, silence: Duration, tx: &Sender<LiveEvent>) -> boo
             }
         }
     });
-    let mut parser = Parser::default();
+    let mut parser = Parser::new(own);
     while let Ok(line) = lines.recv_timeout(silence) {
         if let Some(event) = parser.line(&line)
             && tx.send(event).is_err()
@@ -212,13 +228,19 @@ fn read_stream(stream: Stream, silence: Duration, tx: &Sender<LiveEvent>) -> boo
 
 /// Turns the lines of the stream into events. The `event:` line comes first and its
 /// `data:` line follows.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct Parser {
+    /// This session, whose events are dropped.
+    own: Uuid,
     /// The name of the event whose data has not come yet.
     name: Option<String>,
 }
 
 impl Parser {
+    fn new(own: Uuid) -> Self {
+        Parser { own, name: None }
+    }
+
     fn line(&mut self, line: &str) -> Option<LiveEvent> {
         if let Some(next) = line.strip_prefix("event:") {
             // A name whose data never came still means something changed.
@@ -226,7 +248,8 @@ impl Parser {
                 .replace(next.trim().to_string())
                 .map(|_| LiveEvent::Changed)
         } else if let Some(data) = line.strip_prefix("data:") {
-            self.name.take().map(|name| parse_event(&name, data.trim()))
+            let name = self.name.take()?;
+            parse_event(&name, data.trim(), self.own)
         } else if line.is_empty() {
             self.name.take().map(|_| LiveEvent::Changed)
         } else {
@@ -263,8 +286,75 @@ mod tests {
         }
     }
 
+    /// The session of the TUI in these tests.
+    fn own() -> Uuid {
+        static OWN: std::sync::LazyLock<Uuid> = std::sync::LazyLock::new(Uuid::now_v7);
+        *OWN
+    }
+
+    /// What the TUI makes of `event`, sent by session `by`.
+    fn parsed_from(event: &api::Event, by: Option<Uuid>) -> Option<LiveEvent> {
+        let envelope = api::EventEnvelope {
+            event: event.clone(),
+            session_id: by,
+        };
+        parse_event(
+            event.name(),
+            &serde_json::to_string(&envelope).unwrap(),
+            own(),
+        )
+    }
+
+    /// What the TUI makes of `event`, sent by another session.
     fn parsed(event: &api::Event) -> LiveEvent {
-        parse_event(event.name(), &serde_json::to_string(event).unwrap())
+        parsed_from(event, Some(Uuid::now_v7())).expect("another session's event")
+    }
+
+    fn every_event(task: &nudo_core::model::Task) -> Vec<api::Event> {
+        let project = nudo_core::model::Project {
+            id: task.project_id,
+            key: "/tmp/p".into(),
+            name: "p".into(),
+            kind: nudo_core::model::ProjectKind::Dir,
+            created_at: task.created_at,
+            updated_at: task.updated_at,
+            archived_at: None,
+        };
+        vec![
+            api::Event::TaskCreated { task: task.clone() },
+            api::Event::TaskUpdated { task: task.clone() },
+            api::Event::TaskDeleted {
+                id: task.id,
+                project_id: task.project_id,
+            },
+            api::Event::ProjectUpdated { project },
+            api::Event::ProjectDeleted {
+                id: task.project_id,
+            },
+        ]
+    }
+
+    #[test]
+    fn the_events_of_this_session_say_nothing() {
+        for event in every_event(&task()) {
+            assert_eq!(parsed_from(&event, Some(own())), None, "{event:?}");
+        }
+    }
+
+    #[test]
+    fn an_event_without_a_session_is_someone_elses() {
+        let task = task();
+        for event in every_event(&task) {
+            let old_server = serde_json::to_string(&event).unwrap();
+            let from_old = parse_event(event.name(), &old_server, own());
+            assert_eq!(from_old, Some(parsed(&event)), "{event:?}");
+            assert_eq!(parsed_from(&event, None), Some(parsed(&event)), "{event:?}");
+        }
+        let updated = api::Event::TaskUpdated { task: task.clone() };
+        assert!(matches!(
+            parsed_from(&updated, None),
+            Some(LiveEvent::Task(_))
+        ));
     }
 
     #[test]
@@ -307,12 +397,11 @@ mod tests {
             LiveEvent::Changed
         );
         let data = serde_json::to_string(&api::Event::TaskDeleted { id, project_id: id }).unwrap();
-        assert_eq!(parse_event("something_new", &data), LiveEvent::Changed);
-        assert_eq!(parse_event("task_created", "{not json"), LiveEvent::Changed);
-        assert_eq!(
-            parse_event("task_created", r#"{"type":"from_the_future"}"#),
-            LiveEvent::Changed
-        );
+        let changed = Some(LiveEvent::Changed);
+        assert_eq!(parse_event("something_new", &data, own()), changed);
+        assert_eq!(parse_event("task_created", "{not json", own()), changed);
+        let future = r#"{"type":"from_the_future"}"#;
+        assert_eq!(parse_event("task_created", future, own()), changed);
     }
 
     #[test]
@@ -322,7 +411,7 @@ mod tests {
             id: task.id,
             project_id: task.project_id,
         };
-        let mut parser = Parser::default();
+        let mut parser = Parser::new(own());
         assert_eq!(parser.line("event: task_deleted"), None);
         let data = format!("data: {}", serde_json::to_string(&deleted).unwrap());
         assert_eq!(
@@ -337,8 +426,21 @@ mod tests {
     }
 
     #[test]
+    fn an_own_event_is_over_once_its_data_comes() {
+        let own_event = api::EventEnvelope {
+            event: api::Event::Resync,
+            session_id: Some(own()),
+        };
+        let mut parser = Parser::new(own());
+        assert_eq!(parser.line("event: resync"), None);
+        let data = format!("data: {}", serde_json::to_string(&own_event).unwrap());
+        assert_eq!(parser.line(&data), None);
+        assert_eq!(parser.line(""), None, "the event is over");
+    }
+
+    #[test]
     fn a_name_whose_data_never_came_still_says_something_changed() {
-        let mut parser = Parser::default();
+        let mut parser = Parser::new(own());
         assert_eq!(parser.line("event: resync"), None);
         assert_eq!(parser.line("event: task_created"), Some(LiveEvent::Changed));
         assert_eq!(parser.line(""), Some(LiveEvent::Changed));
@@ -347,7 +449,7 @@ mod tests {
 
     #[test]
     fn comments_and_other_fields_say_nothing_and_keep_the_name() {
-        let mut parser = Parser::default();
+        let mut parser = Parser::new(own());
         for line in [": keep-alive", "id: 7", "retry: 1000", "data: {}"] {
             assert_eq!(parser.line(line), None, "{line}");
         }
@@ -439,7 +541,7 @@ mod tests {
             })
         };
         let pause = move |time| paused.send(time).unwrap();
-        let thread = std::thread::spawn(move || follow(connect, silence, pause, &tx));
+        let thread = std::thread::spawn(move || follow(connect, own(), silence, pause, &tx));
         Following {
             events,
             pauses,
@@ -547,9 +649,9 @@ mod tests {
             opened += 1;
             Ok(text(""))
         };
-        follow(connect, WAIT, no_pause, &tx);
+        follow(connect, own(), WAIT, no_pause, &tx);
         assert_eq!(opened, 1);
-        follow(|| Err(Offline::Unreachable), WAIT, no_pause, &tx);
+        follow(|| Err(Offline::Unreachable), own(), WAIT, no_pause, &tx);
     }
 
     /// Answers one request with `reply`, and sends the head of the request, lowercased,
@@ -623,9 +725,15 @@ mod tests {
     }
 
     #[test]
-    fn spawn_follows_the_stream_of_the_server() {
-        let (server, _heads) = one_reply(stream_of("event: resync\ndata: {}\n\n"));
-        let events = spawn(server, None);
+    fn spawn_follows_the_stream_of_the_server_without_its_own_events() {
+        let own_event = api::EventEnvelope {
+            event: api::Event::Resync,
+            session_id: Some(own()),
+        };
+        let own_event = serde_json::to_string(&own_event).unwrap();
+        let body = format!("event: resync\ndata: {own_event}\n\nevent: resync\ndata: {{}}\n\n");
+        let (server, _heads) = one_reply(stream_of(&body));
+        let events = spawn(server, None, own());
         let got: Vec<_> = (0..4).map(|_| events.recv_timeout(WAIT).unwrap()).collect();
         let dropped = Disconnected(Offline::Dropped);
         assert_eq!(got, [Connected, Changed, Changed, dropped]);

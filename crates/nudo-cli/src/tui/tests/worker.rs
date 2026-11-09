@@ -14,11 +14,24 @@ use nudo_core::api::Anchor;
 use nudo_core::model::NewTask;
 use ratatui::crossterm::event::Event;
 
-fn loaded(app: &App) -> Response {
-    Response::Loaded(Box::new(Ok(Loaded::of(
-        app.projects.clone(),
-        app.tasks.clone(),
-    ))))
+/// The answer to the reload on its way.
+fn answer_with(worker: &Worker, result: Result<Loaded, Error>) -> Response {
+    let generation = worker.reload_generation().expect("a reload on its way");
+    Response::Loaded {
+        generation,
+        result: Box::new(result),
+    }
+}
+
+/// The reload on its way brings the data of `app`.
+fn loaded(worker: &Worker, app: &App) -> Response {
+    let data = Loaded::of(app.projects.clone(), app.tasks.clone());
+    answer_with(worker, Ok(data))
+}
+
+/// The reload on its way failed.
+fn load_failed(worker: &Worker) -> Response {
+    answer_with(worker, Err(Error::Invalid("no".into())))
 }
 
 fn sent(requests: &Receiver<Request>) -> Vec<Load> {
@@ -37,7 +50,7 @@ fn started(worker: &mut Worker, requests: &Receiver<Request>, app: &mut App) -> 
 }
 
 fn answer(worker: &mut Worker, responses: &Sender<Response>, app: &mut App) {
-    responses.send(loaded(app)).unwrap();
+    responses.send(loaded(worker, app)).unwrap();
     assert!(worker.poll(app), "the answer counts as news");
 }
 
@@ -83,12 +96,8 @@ fn a_load_for_another_page_is_dropped_and_asked_for_again() {
 
     // The end of the list asks for the next page.
     assert_eq!(f.press(KeyCode::End), Some(Command::Reload));
-    responses
-        .send(Response::Loaded(Box::new(Ok(Loaded::of(
-            Vec::new(),
-            Vec::new(),
-        )))))
-        .unwrap();
+    let empty = Loaded::of(Vec::new(), Vec::new());
+    responses.send(answer_with(&worker, Ok(empty))).unwrap();
     worker.poll(&mut f.app);
     assert_eq!(f.app.tasks, before, "the answer was not applied");
     assert_eq!(sent(&requests).len(), 1, "with the page of now");
@@ -113,15 +122,17 @@ fn changes_announced_during_a_load_wait_for_the_next_one() {
     let mut f = fixture();
     let (mut worker, requests, responses) = Worker::channels();
     let id = f.app.tasks[0].id;
-    f.app.queue_change(TaskChange { id, ..change() });
+    f.app
+        .queue_change(TaskChange { id, ..change() }, worker.next_generation());
     worker.reload();
     worker.poll(&mut f.app);
 
     let late = f.app.tasks[1].id;
-    f.app.queue_change(TaskChange {
+    let late_change = TaskChange {
         id: late,
         ..change()
-    });
+    };
+    f.app.queue_change(late_change, worker.next_generation());
     answer(&mut worker, &responses, &mut f.app);
     assert!(f.app.is_highlighted(id));
     assert!(!f.app.is_highlighted(late));
@@ -138,19 +149,81 @@ fn a_failed_load_keeps_the_data_and_the_changes_and_shows_the_error() {
     let mut f = fixture();
     let (mut worker, _requests, responses) = Worker::channels();
     let id = f.app.tasks[0].id;
-    f.app.queue_change(TaskChange { id, ..change() });
+    f.app
+        .queue_change(TaskChange { id, ..change() }, worker.next_generation());
     let before = f.app.tasks.clone();
 
     worker.reload();
     worker.poll(&mut f.app);
-    responses
-        .send(Response::Loaded(Box::new(Err(Error::Invalid("no".into())))))
-        .unwrap();
+    responses.send(load_failed(&worker)).unwrap();
     worker.poll(&mut f.app);
 
     assert_eq!(f.app.tasks, before);
     assert!(f.app.status.as_ref().is_some_and(|s| s.error));
-    assert_eq!(f.app.pending_changes(), 1);
+    assert!(!f.app.is_highlighted(id));
+
+    // The next reload that lands shows it.
+    worker.reload();
+    worker.poll(&mut f.app);
+    answer(&mut worker, &responses, &mut f.app);
+    assert!(f.app.is_highlighted(id));
+}
+
+#[test]
+fn a_stale_reload_answer_is_discarded() {
+    let (mut f, mut worker, mut queue, responses, requests) = fake_worker();
+    worker.reload();
+    worker.poll(&mut f.app);
+    // A write goes out while the reload is on its way, which may have read before it.
+    queue.push(Event::Key(key(KeyCode::Char(' '))), &worker, &f.app);
+    queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    assert!(worker.writing());
+    requests.try_iter().for_each(drop);
+
+    let before = f.app.tasks.clone();
+    let empty = Loaded::of(Vec::new(), Vec::new());
+    responses.send(answer_with(&worker, Ok(empty))).unwrap();
+    worker.poll(&mut f.app);
+    assert_eq!(f.app.tasks, before, "the answer was not applied");
+    assert!(
+        requests.try_recv().is_err(),
+        "not while the write is on its way"
+    );
+
+    // Once the write ends, the reload after it goes out, and that one counts.
+    responses
+        .send(Response::Done(Box::new(job::tests_outcome())))
+        .unwrap();
+    worker.poll(&mut f.app);
+    assert_eq!(sent(&requests).len(), 1);
+    answer(&mut worker, &responses, &mut f.app);
+    assert!(!worker.pending());
+}
+
+#[test]
+fn an_answer_for_an_older_generation_is_dropped() {
+    let mut f = fixture();
+    let (mut worker, requests, responses) = Worker::channels();
+    worker.reload();
+    worker.poll(&mut f.app);
+    let generation = worker.reload_generation().unwrap();
+    let empty = Loaded::of(Vec::new(), Vec::new());
+    let old = Response::Loaded {
+        generation: generation - 1,
+        result: Box::new(Ok(empty)),
+    };
+    responses.send(old).unwrap();
+    worker.poll(&mut f.app);
+    assert!(!f.app.tasks.is_empty(), "not applied");
+    assert_eq!(
+        worker.reload_generation(),
+        Some(generation),
+        "still on its way"
+    );
+
+    answer(&mut worker, &responses, &mut f.app);
+    assert_eq!(sent(&requests).len(), 1, "the one sent");
+    assert!(!worker.pending());
 }
 
 #[test]
@@ -192,9 +265,7 @@ fn a_page_that_failed_is_asked_for_on_the_next_move() {
 
     worker.reload();
     worker.poll(&mut f.app);
-    responses
-        .send(Response::Loaded(Box::new(Err(Error::Invalid("no".into())))))
-        .unwrap();
+    responses.send(load_failed(&worker)).unwrap();
     worker.poll(&mut f.app);
     assert_eq!(f.app.handle_key(key(KeyCode::Down)), Some(Command::Reload));
 }
@@ -716,9 +787,7 @@ fn reload_on_its_way() -> (
 #[test]
 fn a_failed_reload_after_a_write_drops_the_keys_behind_it() {
     let (mut f, mut worker, mut queue, responses, requests) = reload_on_its_way();
-    responses
-        .send(Response::Loaded(Box::new(Err(Error::Invalid("no".into())))))
-        .unwrap();
+    responses.send(load_failed(&worker)).unwrap();
     worker.poll(&mut f.app);
     assert!(worker.take_failed());
     queue.write_failed(&mut f.app);
@@ -732,15 +801,31 @@ fn a_failed_reload_after_a_write_drops_the_keys_behind_it() {
 }
 
 #[test]
+fn a_failed_reload_after_a_write_is_asked_for_once_more() {
+    let (mut f, mut worker, _queue, responses, requests) = reload_on_its_way();
+    requests.try_iter().for_each(drop);
+    responses.send(load_failed(&worker)).unwrap();
+    worker.poll(&mut f.app);
+    assert!(worker.take_failed());
+    assert_eq!(sent(&requests).len(), 1, "the screen is behind the write");
+
+    // The retry is a plain reload: failing again asks for nothing more.
+    responses.send(load_failed(&worker)).unwrap();
+    worker.poll(&mut f.app);
+    assert!(!worker.take_failed());
+    assert_eq!(sent(&requests).len(), 0);
+    assert!(!worker.pending());
+}
+
+#[test]
 fn a_failed_plain_reload_holds_nothing_back() {
     let (mut f, mut worker, _turns, responses, _requests) = fake_worker();
     worker.reload();
     worker.poll(&mut f.app);
-    responses
-        .send(Response::Loaded(Box::new(Err(Error::Invalid("no".into())))))
-        .unwrap();
+    responses.send(load_failed(&worker)).unwrap();
     worker.poll(&mut f.app);
     assert!(!worker.take_failed());
+    assert!(!worker.pending(), "and asks for no other");
 }
 
 #[test]
@@ -1064,29 +1149,6 @@ fn a_dropped_delete_dialog_says_so_in_the_footer() {
 }
 
 #[test]
-fn an_event_ahead_of_the_response_is_not_taken_for_a_change_elsewhere() {
-    let mut s = session(&["a"]);
-    for code in [KeyCode::Char('a'), KeyCode::Char('n'), KeyCode::Enter] {
-        s.press(code);
-    }
-    let deadline = Instant::now() + Duration::from_secs(5);
-    let added = loop {
-        if let Some(task) = s.server_tasks().into_iter().find(|t| t.title == "n") {
-            break task;
-        }
-        assert!(Instant::now() < deadline, "stuck");
-    };
-    s.app.queue_change(TaskChange {
-        id: added.id,
-        project_id: added.project_id,
-        kind: ChangeKind::Created,
-    });
-    s.pump();
-    assert!(s.app.tasks.iter().any(|t| t.id == added.id));
-    assert!(!s.app.is_highlighted(added.id));
-}
-
-#[test]
 fn the_worker_thread_dying_leaves_nothing_pending() {
     let mut f = fixture();
     let (mut worker, requests, responses) = Worker::channels();
@@ -1187,9 +1249,7 @@ fn an_automatic_reload_keeps_the_reason_on_a_failed_first_load() {
     let (mut f, mut worker, requests, responses) = starting();
     responses.send(Response::Home(Ok(None))).unwrap();
     worker.poll(&mut f.app);
-    responses
-        .send(Response::Loaded(Box::new(Err(Error::Invalid("no".into())))))
-        .unwrap();
+    responses.send(load_failed(&worker)).unwrap();
     worker.poll(&mut f.app);
     let LoadState::Failed(why) = f.app.load_state.clone() else {
         panic!("not failed");
@@ -1243,9 +1303,7 @@ fn a_reload_asked_during_a_failed_first_load_does_not_try_again() {
     responses.send(Response::Home(Ok(None))).unwrap();
     worker.poll(&mut f.app);
     worker.reload();
-    responses
-        .send(Response::Loaded(Box::new(Err(Error::Invalid("no".into())))))
-        .unwrap();
+    responses.send(load_failed(&worker)).unwrap();
     worker.poll(&mut f.app);
     assert_eq!(f.app.load_state, LoadState::Failed("no".into()));
     assert!(!worker.pending());
@@ -1256,9 +1314,7 @@ fn a_failed_first_load_says_why_inside_the_tui() {
     let (mut f, mut worker, _requests, responses) = starting();
     responses.send(Response::Home(Ok(None))).unwrap();
     worker.poll(&mut f.app);
-    responses
-        .send(Response::Loaded(Box::new(Err(Error::Invalid("no".into())))))
-        .unwrap();
+    responses.send(load_failed(&worker)).unwrap();
     worker.poll(&mut f.app);
     assert_eq!(f.app.load_state, LoadState::Failed("no".into()));
     assert!(f.app.status.is_none());
@@ -1274,8 +1330,8 @@ fn keys_typed_before_the_first_data_wait_for_it() {
     }
     queue.push(Event::Paste("text".into()), &worker, &f.app);
     assert_eq!(queue.waiting(), 4);
-    let drained = queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    assert!(!drained.events);
+    let handled = queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    assert!(!handled);
     assert_eq!(queue.waiting(), 4);
     assert_eq!(f.app.mode, Mode::Normal);
 
@@ -1347,9 +1403,7 @@ fn only_a_load_before_the_first_data_may_start_the_server() {
     responses.send(Response::Home(Ok(None))).unwrap();
     worker.poll(&mut f.app);
     assert!(first_of(&requests));
-    responses
-        .send(Response::Loaded(Box::new(Err(Error::Invalid("no".into())))))
-        .unwrap();
+    responses.send(load_failed(&worker)).unwrap();
     worker.poll(&mut f.app);
 
     // The user's retry after the home was found.
@@ -1377,6 +1431,7 @@ fn a_first_load_lets_the_client_start_the_server_again() {
             .send(Request::Load {
                 load: load.clone(),
                 first,
+                generation: 1,
             })
             .unwrap();
         // The thread ends when the sender is gone.
@@ -1586,106 +1641,6 @@ fn asking_to_delete_an_empty_project_deletes_it_and_reloads() {
     assert!(!s.app.projects.iter().any(|p| p.project.id == project));
 }
 
-/// What the event loop does with a live event of a task.
-fn live_task(worker: &mut Worker, app: &mut App, id: Uuid) -> bool {
-    if worker.reload_includes(app, id) {
-        return false;
-    }
-    app.queue_change(TaskChange { id, ..change() });
-    worker.reload();
-    true
-}
-
-/// A write of the first task that has worked, its response in but not yet polled.
-fn own_write_reloading() -> (Fixture, Worker, Sender<Response>, Receiver<Request>) {
-    let (mut f, mut worker, mut queue, responses, requests) = fake_worker();
-    queue.push(Event::Key(key(KeyCode::Char(' '))), &worker, &f.app);
-    queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    requests.try_iter().for_each(drop);
-    responses
-        .send(Response::Done(Box::new(job::tests_outcome())))
-        .unwrap();
-    (f, worker, responses, requests)
-}
-
-#[test]
-fn the_event_of_an_own_write_does_not_reload_again() {
-    let (mut f, mut worker, responses, requests) = own_write_reloading();
-    let (own, other) = (f.app.tasks[0].id, f.app.tasks[1].id);
-    assert_eq!(started(&mut worker, &requests, &mut f.app), 1);
-
-    assert!(!live_task(&mut worker, &mut f.app, own));
-    assert!(live_task(&mut worker, &mut f.app, other));
-    answer(&mut worker, &responses, &mut f.app);
-    assert_eq!(
-        started(&mut worker, &requests, &mut f.app),
-        1,
-        "for the other"
-    );
-    answer(&mut worker, &responses, &mut f.app);
-    assert!(!f.app.is_highlighted(own));
-    assert!(f.app.is_highlighted(other));
-}
-
-#[test]
-fn only_the_first_event_of_an_own_write_is_skipped() {
-    let (mut f, mut worker, _responses, requests) = own_write_reloading();
-    let own = f.app.tasks[0].id;
-    assert_eq!(started(&mut worker, &requests, &mut f.app), 1);
-    assert!(!live_task(&mut worker, &mut f.app, own));
-    assert!(live_task(&mut worker, &mut f.app, own));
-}
-
-#[test]
-fn an_event_before_the_reload_starts_or_after_it_ends_reloads() {
-    let (mut f, mut worker, responses, requests) = own_write_reloading();
-    let own = f.app.tasks[0].id;
-    // The write's response is not polled yet, so no reload is on its way.
-    assert!(live_task(&mut worker, &mut f.app, own));
-    assert_eq!(started(&mut worker, &requests, &mut f.app), 1);
-    answer(&mut worker, &responses, &mut f.app);
-    assert!(live_task(&mut worker, &mut f.app, own));
-}
-
-#[test]
-fn a_failed_reload_that_stood_in_for_an_event_is_asked_for_again() {
-    let (mut f, mut worker, responses, requests) = own_write_reloading();
-    let own = f.app.tasks[0].id;
-    assert_eq!(started(&mut worker, &requests, &mut f.app), 1);
-    assert!(!live_task(&mut worker, &mut f.app, own));
-    responses
-        .send(Response::Loaded(Box::new(Err(Error::Invalid("no".into())))))
-        .unwrap();
-    assert_eq!(started(&mut worker, &requests, &mut f.app), 1);
-}
-
-#[test]
-fn an_event_after_one_already_waiting_for_the_task_reloads() {
-    let (mut f, mut worker, _responses, requests) = own_write_reloading();
-    let own = f.app.tasks[0].id;
-    // The write's own event came before its response was noted.
-    f.app.queue_change(TaskChange {
-        id: own,
-        ..change()
-    });
-    assert_eq!(started(&mut worker, &requests, &mut f.app), 1);
-    assert!(live_task(&mut worker, &mut f.app, own));
-}
-
-#[test]
-fn a_failed_write_does_not_make_the_next_event_of_its_task_own() {
-    let (mut f, mut worker, mut queue, responses, requests) = fake_worker();
-    let own = f.app.tasks[0].id;
-    queue.push(Event::Key(key(KeyCode::Char(' '))), &worker, &f.app);
-    queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    responses.send(failed()).unwrap();
-    worker.poll(&mut f.app);
-    requests.try_iter().for_each(drop);
-    worker.reload();
-    assert_eq!(started(&mut worker, &requests, &mut f.app), 1);
-    assert!(live_task(&mut worker, &mut f.app, own));
-}
-
 /// The fake worker with two more tasks in the No date section, the first of them selected.
 fn reorderable() -> (
     Fixture,
@@ -1793,7 +1748,7 @@ fn a_move_waits_for_the_reload_of_the_write_before_it() {
         "not while the reload is on its way"
     );
 
-    responses.send(loaded(&f.app)).unwrap();
+    responses.send(loaded(&worker, &f.app)).unwrap();
     worker.poll(&mut f.app);
     queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
     assert_eq!(reorders(&requests), [(someday, Anchor::After(one_id))]);
@@ -1920,7 +1875,7 @@ fn write_and_reload_done(
         .send(Response::Done(Box::new(job::tests_outcome())))
         .unwrap();
     worker.poll(&mut f.app);
-    responses.send(loaded(&f.app)).unwrap();
+    responses.send(loaded(worker, &f.app)).unwrap();
     worker.poll(&mut f.app);
     queue.drain(worker, &mut f.app, |_, _| panic!("no editor"));
 }

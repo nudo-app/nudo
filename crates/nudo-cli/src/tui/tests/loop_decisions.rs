@@ -6,11 +6,11 @@ use std::time::{Duration, Instant};
 use ratatui::crossterm::event::{Event, KeyEventKind};
 
 use super::super::event_loop::{
-    BUSY_POLL, Handling, IDLE_WAIT, LiveAction, RELOAD_DEBOUNCE, Reloads, Timers, handling,
-    on_live, sidebar_visible, wants_mouse,
+    BUSY_POLL, Handling, IDLE_WAIT, LiveAction, RELOAD_CAP, RELOAD_DEBOUNCE, Reloads, Timers,
+    handling, on_live, sidebar_visible, wants_mouse,
 };
 use super::super::live::{ChangeKind, LiveEvent, TaskChange};
-use super::super::worker::Worker;
+use super::super::worker::{Request, Worker};
 use super::*;
 use crate::tui::app::LoadState;
 
@@ -25,6 +25,7 @@ fn idle() -> Timers {
         busy: false,
         search: None,
         reorder: None,
+        reload: None,
     }
 }
 
@@ -37,6 +38,7 @@ fn an_idle_loop_waits_for_the_clock() {
         highlight: late,
         search: late,
         reorder: late,
+        reload: late,
         ..idle()
     };
     assert_eq!(all_late.wait(), IDLE_WAIT);
@@ -80,6 +82,11 @@ fn the_first_timer_to_be_up_wins() {
         ..timers
     };
     assert_eq!(search_now.wait(), Duration::ZERO);
+    let reload = Timers {
+        reload: Some(ms(25)),
+        ..timers
+    };
+    assert_eq!(reload.wait(), ms(25));
 }
 
 #[test]
@@ -102,12 +109,18 @@ fn work_on_its_way_shortens_the_wait() {
 }
 
 #[test]
-fn timers_come_from_the_app_and_the_worker() {
+fn timers_come_from_the_app_the_worker_and_the_notices() {
     let f = fixture();
     let (mut worker, _requests, _responses) = Worker::channels();
-    assert_eq!(Timers::of(&f.app, &worker, Instant::now()), idle());
+    let now = Instant::now();
+    let mut reloads = Reloads::default();
+    assert_eq!(Timers::of(&f.app, &worker, &reloads, now), idle());
+    reloads.changed(now);
+    let timers = Timers::of(&f.app, &worker, &reloads, now);
+    assert_eq!(timers.reload, Some(RELOAD_DEBOUNCE));
+    assert_eq!(timers.wait(), IDLE_WAIT.min(RELOAD_DEBOUNCE));
     worker.reload();
-    assert!(Timers::of(&f.app, &worker, Instant::now()).busy);
+    assert!(Timers::of(&f.app, &worker, &reloads, now).busy);
 }
 
 #[test]
@@ -115,13 +128,14 @@ fn a_highlight_wakes_the_loop_when_it_fades() {
     let mut f = fixture();
     let (worker, _requests, _responses) = Worker::channels();
     let now = Instant::now();
-    f.app.queue_change(TaskChange {
+    let change = TaskChange {
         id: f.later,
         project_id: f.nudo,
         kind: ChangeKind::Updated,
-    });
-    f.app.apply_changes_before(1, now);
-    let timers = Timers::of(&f.app, &worker, now);
+    };
+    f.app.queue_change(change, 1);
+    f.app.apply_changes(1, now);
+    let timers = Timers::of(&f.app, &worker, &Reloads::default(), now);
     assert!(timers.highlight.is_some_and(|left| left > Duration::ZERO));
     assert_eq!(timers.wait(), IDLE_WAIT, "it fades in seconds");
 }
@@ -132,7 +146,7 @@ fn typing_a_search_wakes_the_loop_when_it_is_due() {
     let (worker, _requests, _responses) = Worker::channels();
     f.app.handle_key(key(KeyCode::Char('/')));
     type_text(&mut f.app, "late");
-    let search = Timers::of(&f.app, &worker, Instant::now()).search;
+    let search = Timers::of(&f.app, &worker, &Reloads::default(), Instant::now()).search;
     assert!(search.is_some_and(|left| left <= crate::tui::app::SEARCH_DEBOUNCE));
 }
 
@@ -150,7 +164,7 @@ fn moving_a_task_wakes_the_loop_when_its_place_is_due() {
     set_tasks(&mut f.app, tasks);
     select(&mut f.app, moved);
     f.app.handle_key(key(KeyCode::Char('J')));
-    let reorder = Timers::of(&f.app, &worker, Instant::now()).reorder;
+    let reorder = Timers::of(&f.app, &worker, &Reloads::default(), Instant::now()).reorder;
     assert!(reorder.is_some_and(|left| left <= crate::tui::app::REORDER_DEBOUNCE));
 }
 
@@ -160,61 +174,115 @@ fn the_logo_coming_into_view_animates() {
     let (worker, _requests, _responses) = Worker::channels();
     let today = f.app.today;
     f.app.tick(Instant::now(), today, true);
-    let timers = Timers::of(&f.app, &worker, Instant::now());
+    let timers = Timers::of(&f.app, &worker, &Reloads::default(), Instant::now());
     assert!(timers.animating);
     assert_eq!(timers.wait(), ui::LOGO_STEP);
 }
 
 #[test]
-fn live_changes_reload_once_per_pause() {
+fn notices_reload_once_they_stop() {
     let start = Instant::now();
-    let mut reloads = Reloads::new(start);
-    assert!(
-        !reloads.due(start + RELOAD_DEBOUNCE),
-        "nothing was announced"
-    );
+    let mut reloads = Reloads::default();
+    assert!(!reloads.due(start + RELOAD_CAP), "nothing was announced");
 
-    reloads.changed();
-    reloads.changed();
-    assert!(!reloads.due(start + RELOAD_DEBOUNCE - ms(1)));
-    assert!(reloads.due(start + RELOAD_DEBOUNCE));
-    assert!(!reloads.due(start + RELOAD_DEBOUNCE * 4), "once");
-
-    // The next pause counts from that reload.
-    let last = start + RELOAD_DEBOUNCE;
-    reloads.changed();
+    // Ten notices 10 ms apart: one reload, 300 ms after the last.
+    let last = start + ms(90);
+    for n in 0..10 {
+        let now = start + ms(10 * n);
+        reloads.changed(now);
+        assert!(!reloads.due(now));
+    }
     assert!(!reloads.due(last + RELOAD_DEBOUNCE - ms(1)));
     assert!(reloads.due(last + RELOAD_DEBOUNCE));
+    assert!(!reloads.due(last + RELOAD_DEBOUNCE * 4), "once");
+
+    // The next ones wait for a quiet time of their own.
+    let next = last + RELOAD_DEBOUNCE * 5;
+    reloads.changed(next);
+    assert!(!reloads.due(next + RELOAD_DEBOUNCE - ms(1)));
+    assert!(reloads.due(next + RELOAD_DEBOUNCE));
 }
 
 #[test]
-fn a_reload_for_another_reason_pushes_the_next_one_back() {
+fn notices_that_never_stop_reload_within_the_cap() {
     let start = Instant::now();
-    let mut reloads = Reloads::new(start);
-    reloads.changed();
-    reloads.reloaded(start + ms(200));
-    assert!(!reloads.due(start + RELOAD_DEBOUNCE));
-    assert!(reloads.due(start + ms(200) + RELOAD_DEBOUNCE));
+    let mut reloads = Reloads::default();
+    let mut now = start;
+    while now < start + RELOAD_CAP {
+        reloads.changed(now);
+        assert!(!reloads.due(now));
+        now += ms(200);
+    }
+    assert!(!reloads.due(start + RELOAD_CAP - ms(1)));
+    assert!(reloads.due(start + RELOAD_CAP));
+
+    // The cap counts again from the first notice after that reload.
+    reloads.changed(start + RELOAD_CAP + ms(100));
+    assert!(!reloads.due(start + RELOAD_CAP + ms(100) + RELOAD_DEBOUNCE - ms(1)));
 }
 
 #[test]
-fn a_reload_asked_long_ago_lets_the_first_change_reload_at_once() {
+fn the_wait_for_a_reload_is_the_time_left() {
     let start = Instant::now();
-    let mut reloads = Reloads::new(start);
-    let later = start + RELOAD_DEBOUNCE * 10;
-    reloads.changed();
-    assert!(reloads.due(later));
+    let mut reloads = Reloads::default();
+    assert_eq!(reloads.wait(start), None);
+    reloads.changed(start);
+    assert_eq!(reloads.wait(start), Some(RELOAD_DEBOUNCE));
+    assert_eq!(
+        reloads.wait(start + ms(100)),
+        Some(RELOAD_DEBOUNCE - ms(100))
+    );
+    // A later notice pushes it back, but never past the cap.
+    reloads.changed(start + ms(800));
+    assert_eq!(reloads.wait(start + ms(800)), Some(RELOAD_CAP - ms(800)));
+    assert_eq!(reloads.wait(start + RELOAD_CAP * 2), Some(Duration::ZERO));
+    assert!(reloads.due(start + RELOAD_CAP));
+    assert_eq!(reloads.wait(start + RELOAD_CAP), None);
 }
 
-fn not_a_task(_: &App, _: Uuid) -> bool {
-    panic!("only task events ask")
+#[test]
+fn a_burst_of_ten_task_events_sends_one_reload() {
+    let mut f = fixture();
+    let (mut worker, requests, _responses) = Worker::channels();
+    let mut reloads = Reloads::default();
+    let start = Instant::now();
+    let mut now = start;
+    for _ in 0..10 {
+        let change = TaskChange {
+            id: f.late,
+            project_id: f.nudo,
+            kind: ChangeKind::Updated,
+        };
+        let shown_by = worker.next_generation();
+        if on_live(&mut f.app, LiveEvent::Task(change), shown_by) == LiveAction::Reload {
+            reloads.changed(now);
+        }
+        // What the loop does after each turn.
+        if reloads.due(now) {
+            worker.reload();
+        }
+        worker.poll(&mut f.app);
+        now += ms(10);
+    }
+    let last = now - ms(10);
+    for at in [last + RELOAD_DEBOUNCE, last + RELOAD_DEBOUNCE * 2] {
+        if reloads.due(at) {
+            worker.reload();
+        }
+        worker.poll(&mut f.app);
+    }
+    let loads = requests
+        .try_iter()
+        .filter(|request| matches!(request, Request::Load { .. }))
+        .count();
+    assert_eq!(loads, 1);
 }
 
 #[test]
 fn a_connection_asks_for_the_version_of_the_server() {
     let mut f = fixture();
     f.app.set_live(Live::Connecting);
-    let action = on_live(&mut f.app, LiveEvent::Connected, not_a_task);
+    let action = on_live(&mut f.app, LiveEvent::Connected, 1);
     assert_eq!(action, LiveAction::Health);
     assert_eq!(f.app.live, Live::Connected);
 }
@@ -225,39 +293,38 @@ fn a_disconnection_says_why_and_forgets_the_version() {
     f.app.set_live(Live::Connected);
     f.app.set_server_version(Some("1.2.3"));
     let event = LiveEvent::Disconnected(Offline::Unauthorized);
-    assert_eq!(on_live(&mut f.app, event, not_a_task), LiveAction::Nothing);
+    assert_eq!(on_live(&mut f.app, event, 1), LiveAction::Nothing);
     assert_eq!(f.app.live, Live::Offline(Offline::Unauthorized));
     assert_eq!(f.app.server_version, None);
 }
 
 #[test]
-fn a_change_reloads() {
+fn a_change_reloads_and_highlights_nothing() {
     let mut f = fixture();
-    let action = on_live(&mut f.app, LiveEvent::Changed, not_a_task);
+    let action = on_live(&mut f.app, LiveEvent::Changed, 1);
     assert_eq!(action, LiveAction::Reload);
-    assert_eq!(f.app.pending_changes(), 0);
+    f.app.apply_changes(u64::MAX, Instant::now());
+    assert!(f.app.status.is_none());
+    assert_eq!(f.app.next_expiry(Instant::now()), None);
 }
 
 #[test]
-fn a_task_change_waits_for_a_reload_unless_the_one_on_its_way_shows_it() {
+fn a_task_change_reloads_and_waits_for_its_reload_to_highlight() {
     let mut f = fixture();
     let change = TaskChange {
         id: f.late,
         project_id: f.nudo,
         kind: ChangeKind::Updated,
     };
-    let mut asked = None;
-    let action = on_live(&mut f.app, LiveEvent::Task(change), |_, id| {
-        asked = Some(id);
-        true
-    });
-    assert_eq!(action, LiveAction::Nothing);
-    assert_eq!(asked, Some(f.late));
-    assert_eq!(f.app.pending_changes(), 0);
-
-    let action = on_live(&mut f.app, LiveEvent::Task(change), |_, _| false);
+    let action = on_live(&mut f.app, LiveEvent::Task(change), 3);
     assert_eq!(action, LiveAction::Reload);
-    assert_eq!(f.app.pending_changes(), 1);
+    f.app.apply_changes(2, Instant::now());
+    assert!(
+        !f.app.is_highlighted(f.late),
+        "an older reload may not show it"
+    );
+    f.app.apply_changes(3, Instant::now());
+    assert!(f.app.is_highlighted(f.late));
 }
 
 #[test]

@@ -102,8 +102,6 @@ impl AfterLoad {
 /// What the app remembers of a command while it is on its way.
 #[derive(Debug)]
 pub struct PendingWrite {
-    /// The task whose events are not news, when the command tells; see [`Outcome::written`].
-    written: Option<Uuid>,
     /// The add input, closed or emptied as its task goes out, to bring back if adding
     /// fails.
     added: Option<Input>,
@@ -126,7 +124,6 @@ impl PendingWrite {
 /// empties) now, so that what is typed next is not mixed with a task on its way.
 pub fn begin(app: &mut App, command: &Command) -> PendingWrite {
     PendingWrite {
-        written: written_by(command),
         viewpoint: app.viewpoint(),
         added: matches!(command, Command::Add { .. })
             .then(|| app.take_added())
@@ -148,8 +145,6 @@ pub struct Outcome {
     message: Option<String>,
     /// What `u` will revert.
     undo: Option<Undo>,
-    /// The task written, when only the server could tell which one.
-    written: Option<Uuid>,
     select: Option<Select>,
     /// Ask before deleting a project with tasks, or a task.
     confirm_delete: Option<ConfirmDelete>,
@@ -272,33 +267,6 @@ fn parse_due(raw: &str, app: &App) -> Result<Option<NaiveDate>> {
     Ok(Some(nudo_core::due::parse_due(raw, app.today)?))
 }
 
-/// The task whose events are not news: the one the command writes, whatever the route.
-/// Only the server can tell the id of a task being added or restored; see
-/// [`Outcome::written`]. Every command is listed, so a new one has to say which task it
-/// writes.
-fn written_by(command: &Command) -> Option<Uuid> {
-    match command {
-        Command::SetDone(id, _)
-        | Command::SetTitle(id, _)
-        | Command::SetDue(id, _)
-        | Command::SetDueDate(id, _)
-        | Command::EditNotes(id)
-        | Command::SetNotes(id, _)
-        | Command::Move(id, _)
-        | Command::Delete(id)
-        | Command::Reorder(id, _) => Some(*id),
-        // A reload writes nothing, asking only reads, projects are not tasks, and an
-        // added or restored task has no id until the server answers.
-        Command::Reload
-        | Command::AskDeleteTask(_)
-        | Command::AskDeleteProject(_)
-        | Command::RenameProject(..)
-        | Command::DeleteProject(_)
-        | Command::Add { .. }
-        | Command::Undo => None,
-    }
-}
-
 impl Job {
     /// Whether the job changes anything on the server. Only then is "Saving" shown for a
     /// slow one and a reload due after it. Asking to delete a project only counts its
@@ -367,7 +335,6 @@ impl Job {
                     due_date: due,
                 })?;
                 Ok(Outcome {
-                    written: Some(task.id),
                     select: Some(Select::Added(task.id)),
                     ..message(Some(fl!("tui-task-added", id = task.short_id())))
                 })
@@ -457,7 +424,6 @@ impl Job {
             Job::Undo { entry, last } => {
                 let task = entry.revert(client)?;
                 Ok(Outcome {
-                    written: Some(task.id),
                     select: matches!(entry, Undo::Deleted { .. }).then_some(Select::Added(task.id)),
                     ..message(Some(if last {
                         fl!("tui-undone", what = entry.label())
@@ -587,26 +553,14 @@ pub fn failure(pending: &PendingWrite, why: &Error, writes: bool) -> String {
     }
 }
 
-/// Writes to the app what a job left. A job that failed may have gone through, so what
-/// [`PendingWrite`] says it wrote counts anyway. Returns what follows the reload, or `None` when
-/// the job failed or changed nothing (`writes` is [`Job::writes`]) and no reload is due.
+/// Writes to the app what a job left. Returns what follows the reload, or `None` when the
+/// job failed or changed nothing (`writes` is [`Job::writes`]) and no reload is due.
 pub fn finish(
     app: &mut App,
     pending: PendingWrite,
     result: Result<Outcome>,
     writes: bool,
 ) -> Option<AfterLoad> {
-    // Noted before the reload, and the events of this write are read after it.
-    let written = pending
-        .written
-        .or(result.as_ref().ok().and_then(|outcome| outcome.written));
-    if let Some(id) = written {
-        let now = std::time::Instant::now();
-        app.note_own_write(id, now);
-        if result.is_ok() {
-            app.note_confirmed_write(id, now);
-        }
-    }
     let outcome = match result {
         Ok(outcome) => outcome,
         Err(e) => {

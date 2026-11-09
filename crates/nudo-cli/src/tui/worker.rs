@@ -4,6 +4,13 @@
 //! Reloads coalesce: at most one is on its way and one more is wanted, which reads the
 //! state of the app at the moment it starts.
 //!
+//! Every reload and every write takes the next number of one counter, the *generation*
+//! (ADR 0026). A reload's answer is applied only if no reload or write has taken a number
+//! since, and the view still needs what it asked for; otherwise it is dropped and another
+//! one is wanted. A change announced by another client waits for the first reload that
+//! is sure to show it, [`Worker::next_generation`]. The events of this session's own
+//! writes never get here (see [`super::live`]): the reload after each write shows it.
+//!
 //! Searches keep to the same idea: one on its way, and whatever the app needs when it ends
 //! goes next, so typing never leaves a queue of old queries behind.
 //!
@@ -45,6 +52,7 @@ pub(super) enum Request {
     Load {
         load: Load,
         first: bool,
+        generation: u64,
     },
     Job(Box<Job>),
     Search(Search),
@@ -55,7 +63,11 @@ pub(super) enum Request {
 #[derive(Debug)]
 pub(super) enum Response {
     Home(std::result::Result<Option<Uuid>, String>),
-    Loaded(Box<Result<Loaded>>),
+    /// The answer to the reload of that generation.
+    Loaded {
+        generation: u64,
+        result: Box<Result<Loaded>>,
+    },
     Done(Box<Result<Outcome>>),
     Found(Search, Box<Result<Vec<Task>>>),
     Subtasks(Uuid, Box<Result<Vec<Task>>>),
@@ -65,14 +77,7 @@ pub(super) enum Response {
 
 struct ReloadInFlight {
     load: Load,
-    /// How many of the changes announced by the server it was sent after.
-    changes: usize,
-    /// A write came after it, so it no longer tells how things are.
-    outdated: bool,
-    /// When it was sent.
-    started: Instant,
-    /// Tasks whose live event it stood in for, one event each. See [`Worker::reload_includes`].
-    skipped: Vec<Uuid>,
+    generation: u64,
 }
 
 #[expect(
@@ -89,6 +94,9 @@ pub struct Worker {
     /// It has answered once, so a local server has had its chance to start.
     found: bool,
     reload_in_flight: Option<ReloadInFlight>,
+    /// The number the last reload or write took. A reload's answer is current only while
+    /// it is still its own.
+    generation: u64,
     /// A search is on its way.
     searching: bool,
     /// The subtasks of a result are on their way.
@@ -128,6 +136,7 @@ impl Worker {
             finding: false,
             found: false,
             reload_in_flight: None,
+            generation: 0,
             searching: false,
             fetching: false,
             wanted: false,
@@ -174,9 +183,15 @@ impl Worker {
             return;
         }
         self.writing = Some(pending);
-        if let Some(reload) = &mut self.reload_in_flight {
-            reload.outdated = true;
-        }
+        // A reload on its way may have read before the write: it is stale. Any job counts,
+        // even one that only reads, as asking to delete an empty project deletes it.
+        self.generation += 1;
+    }
+
+    /// The generation of the first reload sure to show a change announced now: the next
+    /// one to be sent. One on its way may have read before the change.
+    pub fn next_generation(&self) -> u64 {
+        self.generation + 1
     }
 
     /// Whether the first request has ended, which may have started a local server.
@@ -192,27 +207,6 @@ impl Worker {
             || self.fetching
             || self.reload_in_flight.is_some()
             || self.busy()
-    }
-
-    /// Whether the live event of a task needs no reload of its own: this session wrote the
-    /// task, and the reload on its way began after the write ended, so it shows the write.
-    /// Only the first event of each task is taken for the write's own; a second one, or
-    /// any that comes once the reload has ended, may be someone else's and reloads. So does
-    /// one for a task that already has a change waiting: the write's own event came first.
-    /// A failed write does not count, as no reload is tied to it.
-    pub fn reload_includes(&mut self, app: &App, id: Uuid) -> bool {
-        let Some(reload) = &mut self.reload_in_flight else {
-            return false;
-        };
-        if reload.outdated
-            || reload.skipped.contains(&id)
-            || app.has_pending_change(id)
-            || !app.wrote_before(id, reload.started)
-        {
-            return false;
-        }
-        reload.skipped.push(id);
-        true
     }
 
     /// Whether a write or the reload that follows it has not ended.
@@ -270,26 +264,36 @@ impl Worker {
                     .send(Request::FindHome(Arc::clone(find_home)))
                     .is_ok();
             } else {
-                let load = Load::of(app);
-                let changes = app.pending_changes();
-                let first = app.load_state != LoadState::Ready;
-                let request = Request::Load {
-                    load: load.clone(),
-                    first,
-                };
-                if self.requests.send(request).is_ok() {
-                    self.reload_in_flight = Some(ReloadInFlight {
-                        load,
-                        changes,
-                        outdated: false,
-                        started: Instant::now(),
-                        skipped: Vec::new(),
-                    });
-                }
+                self.send_load(app);
             }
         }
         self.send_reads(app);
         arrived
+    }
+
+    /// Sends the reload the app needs now, with the next generation.
+    fn send_load(&mut self, app: &App) {
+        self.generation += 1;
+        let load = Load::of(app);
+        let request = Request::Load {
+            load: load.clone(),
+            first: app.load_state != LoadState::Ready,
+            generation: self.generation,
+        };
+        if self.requests.send(request).is_ok() {
+            self.reload_in_flight = Some(ReloadInFlight {
+                load,
+                generation: self.generation,
+            });
+        }
+    }
+
+    /// The generation of the reload on its way, which its answer carries.
+    #[cfg(test)]
+    pub fn reload_generation(&self) -> Option<u64> {
+        self.reload_in_flight
+            .as_ref()
+            .map(|reload| reload.generation)
     }
 
     /// How long until the search that is due can go out. Nothing while one is on its way:
@@ -329,7 +333,7 @@ impl Worker {
     fn receive(&mut self, response: Response, app: &mut App) {
         match response {
             Response::Home(result) => self.found_home(result, app),
-            Response::Loaded(result) => self.loaded(*result, app),
+            Response::Loaded { generation, result } => self.loaded(generation, *result, app),
             Response::Done(result) => self.done(*result, app),
             Response::Found(search, result) => {
                 self.searching = false;
@@ -389,13 +393,17 @@ impl Worker {
         self.failed = true;
     }
 
-    fn loaded(&mut self, result: Result<Loaded>, app: &mut App) {
-        let Some(reload) = self.reload_in_flight.take() else {
+    fn loaded(&mut self, generation: u64, result: Result<Loaded>, app: &mut App) {
+        // Only the answer to the reload on its way counts.
+        let Some(reload) = self
+            .reload_in_flight
+            .take_if(|reload| reload.generation == generation)
+        else {
             return;
         };
-        // A write came after it, or the view or the page changed meanwhile: this is not
-        // what the app needs now.
-        if reload.outdated || reload.load != Load::of(app) {
+        // A write or another reload took a number after it, or the view or the page
+        // changed meanwhile: this is not what the app needs now.
+        if generation != self.generation || reload.load != Load::of(app) {
             self.wanted = true;
             return;
         }
@@ -406,19 +414,20 @@ impl Worker {
                 }
                 loaded.apply(app);
                 app.load_state = LoadState::Ready;
-                app.apply_changes_before(reload.changes, Instant::now());
+                app.apply_changes(generation, Instant::now());
                 if let Some(after) = self.after.take() {
                     after.apply(app);
                 }
             }
             Err(e) => {
-                // The keys behind the write would read what it left, which never came.
+                // The keys behind the write would read what it left, which never came. Its
+                // own event will not reload either, so one more reload is asked for, once:
+                // it has no `after`.
                 if self.after.take().is_some() {
                     self.write_failed(e.localized());
+                    self.wanted = true;
                 }
                 app.older_page_ended();
-                // It was to show what the skipped events announced.
-                self.wanted |= !reload.skipped.is_empty();
                 if app.load_state == LoadState::Ready {
                     app.set_status(e.localized(), true);
                 } else {
@@ -469,13 +478,18 @@ pub(super) fn serve(client: &Client, requests: &Receiver<Request>, responses: &S
                 client.may_start_again();
                 Response::Home(find_home(client))
             }
-            Request::Load { load, first } => {
+            Request::Load {
+                load,
+                first,
+                generation,
+            } => {
                 // The home may have been found before the local server went down, so
                 // a retry of the first load is a chance to start it again.
                 if first {
                     client.may_start_again();
                 }
-                Response::Loaded(Box::new(load.run(client)))
+                let result = Box::new(load.run(client));
+                Response::Loaded { generation, result }
             }
             Request::Job(job) => Response::Done(Box::new(job.run(client))),
             Request::Search(search) => {
@@ -489,15 +503,6 @@ pub(super) fn serve(client: &Client, requests: &Receiver<Request>, responses: &S
             return;
         }
     }
-}
-
-/// What [`InputQueue::drain`] did.
-#[derive(Debug, Default, Clone, Copy)]
-pub struct Drained {
-    /// Events were handled, so the screen may have changed.
-    pub events: bool,
-    /// Commands ran, which reload on their own.
-    pub commands: bool,
 }
 
 /// Keys, pastes and clicks in the order they came. They go through as soon as they can, and once
@@ -570,19 +575,19 @@ impl InputQueue {
     }
 
     /// Handles what can go through. `edit_notes` opens the editor and returns the notes
-    /// if they changed.
+    /// if they changed. Returns whether any event was handled, so the screen may have
+    /// changed.
     pub fn drain(
         &mut self,
         worker: &mut Worker,
         app: &mut App,
         mut edit_notes: impl FnMut(&App, Uuid) -> Result<Option<String>>,
-    ) -> Drained {
-        let mut drained = Drained::default();
+    ) -> bool {
         if self.abandon {
             app.quit = true;
-            drained.events = true;
-            return drained;
+            return true;
         }
+        let mut handled = false;
         // The first load failed: what was held while it ran has nothing to act on.
         if app.load_state.is_failed() {
             self.events.retain(
@@ -601,7 +606,6 @@ impl InputQueue {
                 }
                 if let Some(command) = app.reorder_due(Instant::now()) {
                     self.send(command, worker, app, &mut edit_notes);
-                    drained.commands = true;
                     continue;
                 }
             }
@@ -616,7 +620,7 @@ impl InputQueue {
                 failures,
                 at,
             } = self.events.pop_front().expect("just seen");
-            drained.events = true;
+            handled = true;
             let command = match event {
                 Event::Key(key) => app.handle_key(key),
                 Event::Paste(text) => {
@@ -637,16 +641,12 @@ impl InputQueue {
                     } else {
                         worker.reload();
                     }
-                    drained.commands = true;
                 }
-                Some(command) => {
-                    self.send(command, worker, app, &mut edit_notes);
-                    drained.commands = true;
-                }
+                Some(command) => self.send(command, worker, app, &mut edit_notes),
                 None => {}
             }
         }
-        drained
+        handled
     }
 
     /// Sends a command that may write. Only with [`Worker::busy`] false.

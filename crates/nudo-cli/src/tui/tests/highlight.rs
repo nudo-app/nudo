@@ -27,9 +27,9 @@ fn a_task_changed_elsewhere_stands_out_and_then_fades() {
     let mut f = fixture();
     let now = Instant::now();
     f.app
-        .queue_change(change(f.later, f.nudo, ChangeKind::Updated));
+        .queue_change(change(f.later, f.nudo, ChangeKind::Updated), 1);
     assert!(!f.app.is_highlighted(f.later));
-    f.app.apply_changes(now);
+    f.app.apply_changes(1, now);
     assert!(f.app.is_highlighted(f.later));
     assert!(!f.app.is_highlighted(f.late));
     assert_eq!(footer(&f.app), None);
@@ -44,37 +44,21 @@ fn a_task_changed_elsewhere_stands_out_and_then_fades() {
 }
 
 #[test]
-fn what_this_tui_wrote_is_not_highlighted() {
+fn a_change_waits_for_the_reload_it_was_tagged_with() {
     let mut f = fixture();
     let now = Instant::now();
-    f.app.note_own_write(f.later, now);
     f.app
-        .queue_change(change(f.later, f.nudo, ChangeKind::Updated));
+        .queue_change(change(f.later, f.nudo, ChangeKind::Updated), 2);
     f.app
-        .queue_change(change(f.late, f.nudo, ChangeKind::Updated));
-    f.app.apply_changes(now);
+        .queue_change(change(f.late, f.nudo, ChangeKind::Updated), 3);
+    f.app.apply_changes(1, now);
     assert!(!f.app.is_highlighted(f.later));
-    assert!(f.app.is_highlighted(f.late));
-
-    // Not for ever: the write is forgotten after a few seconds.
-    let today = f.app.today;
-    f.app.tick(now + secs(6), today, false);
-    f.app
-        .queue_change(change(f.later, f.nudo, ChangeKind::Updated));
-    f.app.apply_changes(now + secs(6));
+    f.app.apply_changes(2, now);
     assert!(f.app.is_highlighted(f.later));
-}
-
-#[test]
-fn own_writes_outside_the_list_say_nothing_in_the_footer() {
-    let mut f = fixture();
-    let now = Instant::now();
-    let gone = Uuid::now_v7();
-    f.app.note_own_write(gone, now);
-    f.app
-        .queue_change(change(gone, f.other, ChangeKind::Deleted));
-    f.app.apply_changes(now);
-    assert_eq!(footer(&f.app), None);
+    assert!(!f.app.is_highlighted(f.late));
+    // A later reload shows what an earlier generation would have.
+    f.app.apply_changes(7, now);
+    assert!(f.app.is_highlighted(f.late));
 }
 
 #[test]
@@ -83,17 +67,17 @@ fn changes_outside_the_list_go_to_the_footer_in_one_line() {
     let now = Instant::now();
     let inbox = f.app.inbox().unwrap();
     f.app
-        .queue_change(change(Uuid::now_v7(), f.other, ChangeKind::Created));
-    f.app.apply_changes(now);
+        .queue_change(change(Uuid::now_v7(), f.other, ChangeKind::Created), 1);
+    f.app.apply_changes(1, now);
     assert_eq!(footer(&f.app), Some("+1 task in other"));
 
     f.app
-        .queue_change(change(Uuid::now_v7(), f.other, ChangeKind::Created));
+        .queue_change(change(Uuid::now_v7(), f.other, ChangeKind::Created), 1);
     f.app
-        .queue_change(change(Uuid::now_v7(), inbox, ChangeKind::Created));
+        .queue_change(change(Uuid::now_v7(), inbox, ChangeKind::Created), 1);
     f.app
-        .queue_change(change(Uuid::now_v7(), f.other, ChangeKind::Deleted));
-    f.app.apply_changes(now);
+        .queue_change(change(Uuid::now_v7(), f.other, ChangeKind::Deleted), 1);
+    f.app.apply_changes(1, now);
     assert_eq!(
         footer(&f.app),
         Some("+2 tasks in other, 1 task changed in other, +1 task in Inbox")
@@ -105,12 +89,12 @@ fn the_counts_start_over_once_the_footer_shows_something_else() {
     let mut f = fixture();
     let now = Instant::now();
     f.app
-        .queue_change(change(Uuid::now_v7(), f.other, ChangeKind::Created));
-    f.app.apply_changes(now);
+        .queue_change(change(Uuid::now_v7(), f.other, ChangeKind::Created), 1);
+    f.app.apply_changes(1, now);
     f.app.set_status("Done: something", false);
     f.app
-        .queue_change(change(Uuid::now_v7(), f.other, ChangeKind::Created));
-    f.app.apply_changes(now);
+        .queue_change(change(Uuid::now_v7(), f.other, ChangeKind::Created), 1);
+    f.app.apply_changes(1, now);
     assert_eq!(footer(&f.app), Some("+1 task in other"));
 }
 
@@ -119,8 +103,8 @@ fn an_error_in_the_footer_is_left_alone() {
     let mut f = fixture();
     f.app.set_status("it broke", true);
     f.app
-        .queue_change(change(Uuid::now_v7(), f.other, ChangeKind::Created));
-    f.app.apply_changes(Instant::now());
+        .queue_change(change(Uuid::now_v7(), f.other, ChangeKind::Created), 1);
+    f.app.apply_changes(1, Instant::now());
     assert_eq!(footer(&f.app), Some("it broke"));
 }
 
@@ -128,7 +112,7 @@ fn an_error_in_the_footer_is_left_alone() {
 fn a_change_that_does_not_say_what_changed_highlights_nothing() {
     let mut f = fixture();
     // A resync or a reconnection sends no `TaskChange`: nothing is queued.
-    f.app.apply_changes(Instant::now());
+    f.app.apply_changes(1, Instant::now());
     assert!(!f.app.is_highlighted(f.later));
     assert_eq!(footer(&f.app), None);
 }
@@ -148,10 +132,10 @@ fn the_selected_row_keeps_a_background_derived_from_the_terminal() {
 fn the_selected_row_keeps_the_selection_background_with(theme: Theme) {
     let mut f = Fixture::standard().with_theme(theme).build();
     f.app
-        .queue_change(change(f.late, f.nudo, ChangeKind::Updated));
+        .queue_change(change(f.late, f.nudo, ChangeKind::Updated), 1);
     f.app
-        .queue_change(change(f.later, f.nudo, ChangeKind::Updated));
-    f.app.apply_changes(Instant::now());
+        .queue_change(change(f.later, f.nudo, ChangeKind::Updated), 1);
+    f.app.apply_changes(1, Instant::now());
     select(&mut f.app, f.late);
 
     let mut terminal = Terminal::new(TestBackend::new(80, 30)).unwrap();

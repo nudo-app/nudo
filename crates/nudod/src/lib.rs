@@ -27,6 +27,10 @@
 //! announced: creating a project or a path alias in `POST /projects/resolve`, creating the
 //! inbox in `GET /projects/inbox`, and the purge of deleted tasks. They go through
 //! `AppState::write_unannounced`.
+//!
+//! A write that sends a `Nudo-Session-Id` header with a UUID has it echoed as `session_id`
+//! in the data of its event ([`EventEnvelope`]), so that a client can tell its own writes
+//! from the others' (ADR 0026). A missing or malformed header is ignored.
 
 mod auth;
 mod backup;
@@ -41,7 +45,7 @@ mod writes;
 
 pub use backup::{BackupError, BackupSettings};
 pub use error::ApiError;
-pub use nudo_core::api::Event;
+pub use nudo_core::api::{Event, EventEnvelope};
 pub use nudo_core::backup::BackupStatus;
 
 use std::sync::{Arc, Mutex};
@@ -64,7 +68,7 @@ pub struct AppState {
     store: Arc<Mutex<Store>>,
     /// Store change counter, published whenever a store call changed something.
     changes: watch::Sender<u64>,
-    events: broadcast::Sender<Event>,
+    events: broadcast::Sender<EventEnvelope>,
     token: Option<Arc<str>>,
     /// Flips to `true` once the server should stop.
     shutdown: watch::Sender<bool>,

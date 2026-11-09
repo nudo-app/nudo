@@ -13,8 +13,10 @@
 use std::convert::Infallible;
 
 use axum::extract::FromRequestParts;
+use axum::http::HeaderMap;
 use axum::http::request::Parts;
 use nudo_core::Store;
+use nudo_core::api::{EventEnvelope, SESSION_HEADER};
 use nudo_core::model::{InitOutcome, Project, Task};
 use uuid::Uuid;
 
@@ -23,20 +25,31 @@ use crate::{AppState, Event};
 /// What a write route writes through. Extracted from the request like `State`.
 ///
 /// It is the one place that sees both the request and the event it causes: the session id
-/// of ADR 0026 (#418) is read from the request in [`Writer::from_request_parts`] and goes
-/// into every event in [`Writer::emit`].
+/// of the client (ADR 0026) is read from the request in [`Writer::from_request_parts`] and
+/// goes into every event in [`Writer::emit`].
 pub(crate) struct Writer {
     state: AppState,
+    /// The session that sent the request, echoed in the events it causes.
+    session: Option<Uuid>,
 }
 
 impl FromRequestParts<AppState> for Writer {
     type Rejection = Infallible;
 
-    async fn from_request_parts(_: &mut Parts, state: &AppState) -> Result<Self, Infallible> {
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Infallible> {
         Ok(Writer {
             state: state.clone(),
+            session: session_id(&parts.headers),
         })
     }
+}
+
+/// The session id in [`SESSION_HEADER`], if the request sent one that is a UUID. Any other
+/// value is ignored, never refused: it only tells a client which events are its own, and
+/// failing a write over it would be worse.
+fn session_id(headers: &HeaderMap) -> Option<Uuid> {
+    let value = headers.get(SESSION_HEADER)?.to_str().ok()?;
+    Uuid::parse_str(value.trim()).ok()
 }
 
 impl Writer {
@@ -103,11 +116,15 @@ impl Writer {
         Ok(())
     }
 
-    /// Sends `event` to every `/events` subscriber, after the lock is released. Events
-    /// leave the server only through here.
+    /// Sends `event` to every `/events` subscriber, with the session of the request, after
+    /// the lock is released. Events leave the server only through here.
     fn emit(&self, event: Event) {
+        let envelope = EventEnvelope {
+            event,
+            session_id: self.session,
+        };
         // No subscribers is not an error.
-        let _ = self.state.events.send(event);
+        let _ = self.state.events.send(envelope);
     }
 }
 

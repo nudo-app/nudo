@@ -209,6 +209,7 @@ mod searching;
 mod selecting;
 mod server;
 mod spanish;
+mod sync;
 mod tick;
 mod undo;
 mod waiting;

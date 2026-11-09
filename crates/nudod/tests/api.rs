@@ -9,7 +9,7 @@ use axum::extract::ConnectInfo;
 use axum::http::{Request, StatusCode, header};
 use http_body_util::BodyExt;
 use nudo_core::Store;
-use nudo_core::api::CLIENT_HEADER;
+use nudo_core::api::{CLIENT_HEADER, SESSION_HEADER};
 use nudod::{AppState, router};
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -23,10 +23,24 @@ fn app(token: Option<&str>) -> Router {
 
 /// Sends a request as `nudo` does, with the client header.
 async fn call(app: &Router, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
+    call_with(app, method, uri, body, &[]).await
+}
+
+/// Like [`call`], with these headers too.
+async fn call_with(
+    app: &Router,
+    method: &str,
+    uri: &str,
+    body: Option<Value>,
+    headers: &[(&str, &str)],
+) -> (StatusCode, Value) {
     let mut req = Request::builder()
         .method(method)
         .uri(uri)
         .header(CLIENT_HEADER, "test");
+    for (name, value) in headers {
+        req = req.header(*name, *value);
+    }
     let body = match body {
         Some(json) => {
             req = req.header(header::CONTENT_TYPE, "application/json");
@@ -1967,9 +1981,14 @@ impl WriteRoute {
         WriteRoute::DeleteTask,
     ];
 
-    /// Sends the write and checks that it succeeds. Returns the event that should announce
-    /// it and the ID that event should name.
-    async fn send(self, app: &Router, setup: &WriteSetup) -> (&'static str, Value) {
+    /// Sends the write, with `headers` too, and checks that it succeeds. Returns the event
+    /// that should announce it and the ID that event should name.
+    async fn send(
+        self,
+        app: &Router,
+        setup: &WriteSetup,
+        headers: &[(&str, &str)],
+    ) -> (&'static str, Value) {
         use WriteRoute::*;
         let project = |rest: &str| format!("/projects/{}{rest}", setup.project);
         let task = |rest: &str| format!("/tasks/{}{rest}", setup.short);
@@ -2007,7 +2026,7 @@ impl WriteRoute {
             RestoreTask => ("POST", format!("/tasks/{}/restore", setup.deleted), None),
             DeleteTask => ("DELETE", task(""), None),
         };
-        let (status, response) = call(app, method, &uri, body).await;
+        let (status, response) = call_with(app, method, &uri, body, headers).await;
         assert!(status.is_success(), "{self:?}: {status} {response}");
         match self {
             InitProject => ("project_updated", response["project"]["id"].clone()),
@@ -2030,12 +2049,63 @@ async fn every_write_route_emits_exactly_one_event() {
         let setup = WriteSetup::new(&app).await;
         let mut events = EventReader::open(&app).await;
 
-        let (expected, subject) = route.send(&app, &setup).await;
+        let (expected, subject) = route.send(&app, &setup, &[]).await;
 
         let seen = events.until_sentinel(&app, &setup.inbox).await;
         let names: Vec<&str> = seen.iter().map(|(name, _)| name.as_str()).collect();
         assert_eq!(names, [expected], "{route:?}");
         assert_eq!(event_subject(&seen[0].1), &subject, "{route:?}");
+        // Without the header, the event names no session.
+        assert_eq!(seen[0].1.get("session_id"), None, "{route:?}");
+    }
+}
+
+#[tokio::test]
+async fn every_write_echoes_the_session_in_its_event() {
+    for route in WriteRoute::ALL {
+        let app = app(None);
+        let setup = WriteSetup::new(&app).await;
+        let mut events = EventReader::open(&app).await;
+        let session = uuid::Uuid::now_v7();
+
+        let header = session.to_string();
+        let (expected, subject) = route.send(&app, &setup, &[(SESSION_HEADER, &header)]).await;
+
+        let seen = events.until_sentinel(&app, &setup.inbox).await;
+        assert_eq!(seen.len(), 1, "{route:?}: {seen:?}");
+        let (name, data) = &seen[0];
+        assert_eq!(name, expected, "{route:?}");
+        assert_eq!(event_subject(data), &subject, "{route:?}");
+        let envelope: nudod::EventEnvelope = serde_json::from_value(data.clone()).unwrap();
+        assert_eq!(envelope.session_id, Some(session), "{route:?}");
+        assert_eq!(envelope.event.name(), expected, "{route:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_malformed_session_header_is_ignored() {
+    let app = app(None);
+    let setup = WriteSetup::new(&app).await;
+    let mut events = EventReader::open(&app).await;
+
+    let junk = [
+        "junk",
+        "",
+        "0190a8a0-0000-7000",
+        "not-a-uuid-at-all-0000000000000000",
+    ];
+    for (n, value) in junk.into_iter().enumerate() {
+        let body = json!({ "project_id": setup.project, "title": format!("task {n}") });
+        let headers = [(SESSION_HEADER, value)];
+        let (status, task) = call_with(&app, "POST", "/tasks", Some(body), &headers).await;
+        assert_eq!(status, StatusCode::CREATED, "{value:?}: {task}");
+    }
+
+    let seen = events.until_sentinel(&app, &setup.inbox).await;
+    assert_eq!(seen.len(), junk.len(), "{seen:?}");
+    for (name, data) in seen {
+        assert_eq!(name, "task_created");
+        assert_eq!(data.get("session_id"), None, "{data}");
     }
 }
 

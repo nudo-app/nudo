@@ -280,11 +280,12 @@ Request, response and event types live in `nudo_core::{api,model,backup,project}
 | `POST /tasks/{id}/reorder` | Place a task right next to a sibling (same project and parent): body `{"after": id}` or `{"before": id}`, exactly one; 400 `invalid` otherwise or for a non-sibling, 404 for an unknown task or neighbour; emits `task_updated` for the moved task (siblings may be renumbered without an event) |
 | `POST /tasks/{id}/restore` | Undo a delete: brings back the task and the subtasks deleted with it (full ID only; 400 `invalid` if it is not deleted or its parent is; emits `task_created`) |
 | `GET /search?q=…&…` (same filters as `/tasks`) | Full-text search over titles and notes, best matches first (title matches before notes matches); a query that is a task id or a prefix of a short id also returns that task, ahead of the rest; like `/tasks`, only open tasks unless `status` says otherwise. Each result is a task plus `snippet`: an excerpt of the notes with the matches in `**bold**` (the only `**` in it), or `null` if the notes don't match |
-| `GET /events` | Server-sent events for live updates |
+| `GET /events` | Server-sent events for live updates: each `data` is an `EventEnvelope`, the event plus `session_id` when the write that caused it sent `Nudo-Session-Id` |
 | `POST /shutdown` | Stop the server (only from its own machine) |
 | `GET /backup`, `POST /backup` | Backup status; back up now |
 
 `{id}` accepts a full task UUID or a short fragment of it (its last characters).
+`nudo` sends a `Nudo-Session-Id` header with a UUID, one per process, on every request; nudod echoes it as `session_id` in the events of that request's writes, so that a client can tell its own changes from the others'. It is optional and not a credential, and a value that is not a UUID is ignored.
 Errors are JSON: `{"error": "...", "code": "not_found" | "no_project" | ...}`.
 Malformed requests (a bad path, query or body) answer 400 with code `invalid`.
 An unknown path answers 404 with code `not_found`; a known path with the wrong method answers 405 with code `method_not_allowed`.

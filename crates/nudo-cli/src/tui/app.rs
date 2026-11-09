@@ -109,8 +109,6 @@ const MESSAGE_TIME: Duration = Duration::from_secs(3);
 const ERROR_TIME: Duration = Duration::from_secs(6);
 /// How long a task changed elsewhere stands out.
 const HIGHLIGHT_FOR: Duration = Duration::from_secs(5);
-/// How long the events of a write made here are taken as its own.
-const OWN_WRITE_FOR: Duration = Duration::from_secs(5);
 /// How long a write can take before the footer explains why keys wait.
 const SLOW_WRITE: Duration = Duration::from_secs(1);
 /// Two clicks on the same row this close together are a double click; terminals do
@@ -638,14 +636,11 @@ pub struct App {
     pub live: Live,
     /// Tasks changed elsewhere that stand out in the list, and since when.
     highlights: HashMap<Uuid, Instant>,
-    /// Tasks this TUI wrote just now, whose events are not news.
-    own_writes: Vec<(Uuid, Instant)>,
-    /// The ones of them that the server confirmed; a failed write may or may not have gone through.
-    confirmed_writes: Vec<(Uuid, Instant)>,
     /// The last click on a row of the list, and when, to tell a double click.
     last_click: Option<(Instant, RowId)>,
-    /// Changes announced by the server, waiting for the reload that shows what they did.
-    pending_changes: Vec<TaskChange>,
+    /// Changes announced by the server, each waiting for the reload that shows what it did:
+    /// the one of that generation or a later one.
+    pending_changes: Vec<(u64, TaskChange)>,
     /// What the footer says about changes outside the list, and the status it was set as.
     offscreen_changes: OffscreenChanges,
     /// The server's version, while the live connection is up.
@@ -712,8 +707,6 @@ impl App {
             undo: Vec::new(),
             live: Live::Connecting,
             highlights: HashMap::new(),
-            own_writes: Vec::new(),
-            confirmed_writes: Vec::new(),
             last_click: None,
             pending_changes: Vec::new(),
             offscreen_changes: OffscreenChanges::default(),
@@ -860,51 +853,21 @@ impl App {
         });
     }
 
-    /// Remembers that this TUI just wrote the task, so that its events are not news.
-    pub fn note_own_write(&mut self, id: Uuid, now: Instant) {
-        self.own_writes.push((id, now));
+    /// Keeps a change announced by the server until the reload of generation `shown_by`,
+    /// the first sure to show its effect, or a later one has landed.
+    pub fn queue_change(&mut self, change: TaskChange, shown_by: u64) {
+        self.pending_changes.push((shown_by, change));
     }
 
-    /// Remembers that the server confirmed a write of the task.
-    pub fn note_confirmed_write(&mut self, id: Uuid, now: Instant) {
-        self.confirmed_writes.push((id, now));
-    }
-
-    /// Whether the task has a change announced that no reload has shown yet.
-    pub fn has_pending_change(&self, id: Uuid) -> bool {
-        self.pending_changes.iter().any(|change| change.id == id)
-    }
-
-    /// Whether the server confirmed a write of the task by this TUI that had ended by `at`.
-    pub fn wrote_before(&self, id: Uuid, at: Instant) -> bool {
-        self.confirmed_writes
-            .iter()
-            .any(|(written, ended)| *written == id && *ended <= at)
-    }
-
-    /// Keeps a change announced by the server until the reload that shows its effect.
-    pub fn queue_change(&mut self, change: TaskChange) {
-        self.pending_changes.push(change);
-    }
-
-    /// How many changes are waiting for a reload.
-    pub fn pending_changes(&self) -> usize {
-        self.pending_changes.len()
-    }
-
-    /// [`Self::apply_changes`] for the first `count` changes; the others came too late
-    /// for the reload that just ended and wait for the next one.
-    pub fn apply_changes_before(&mut self, count: usize, now: Instant) {
-        let late = self.pending_changes.split_off(count);
-        self.apply_changes(now);
-        self.pending_changes = late;
-    }
-
-    /// Once the data is reloaded: makes the rows of tasks changed elsewhere stand out, and
-    /// tells in the footer about the changes the list does not show. What this TUI wrote
-    /// itself is skipped.
-    pub fn apply_changes(&mut self, now: Instant) {
-        let changes = std::mem::take(&mut self.pending_changes);
+    /// Once the reload of `generation` has landed: makes the rows of tasks changed
+    /// elsewhere stand out, and tells in the footer about the changes the list does not
+    /// show. Only the changes that reload shows; the others wait for a later one. The live
+    /// stream leaves out what this TUI wrote itself.
+    pub fn apply_changes(&mut self, generation: u64, now: Instant) {
+        let (shown, later): (Vec<_>, Vec<_>) = std::mem::take(&mut self.pending_changes)
+            .into_iter()
+            .partition(|(shown_by, _)| *shown_by <= generation);
+        self.pending_changes = later;
         // A footer message with an error in it is not worth replacing.
         let footer = !self.status.as_ref().is_some_and(|s| s.error);
         // The counts go on only while the footer still shows them.
@@ -912,10 +875,7 @@ impl App {
             self.offscreen_changes.counts.clear();
         }
         let mut counted = false;
-        for change in changes {
-            if self.own_writes.iter().any(|(id, _)| *id == change.id) {
-                continue;
-            }
+        for (_, change) in shown {
             let in_list = change.kind != ChangeKind::Deleted
                 && self
                     .rows
@@ -1003,10 +963,6 @@ impl App {
         self.highlights
             .retain(|_, since| now.saturating_duration_since(*since) < HIGHLIGHT_FOR);
         redraw |= self.highlights.len() != highlighted;
-        self.own_writes
-            .retain(|(_, at)| now.saturating_duration_since(*at) < OWN_WRITE_FOR);
-        self.confirmed_writes
-            .retain(|(_, at)| now.saturating_duration_since(*at) < OWN_WRITE_FOR);
         if self.status.as_ref().is_some_and(|s| s.expired(now)) {
             self.status = None;
             redraw = true;

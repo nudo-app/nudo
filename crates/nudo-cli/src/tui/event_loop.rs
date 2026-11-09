@@ -20,8 +20,11 @@ use super::ui;
 use super::worker::{InputQueue, Worker};
 use crate::error::{Error, Result};
 
-/// Pause between reloads triggered by live events, so bursts reload once.
+/// How long live notices have to stop before they reload, so that a burst reloads once.
 pub(super) const RELOAD_DEBOUNCE: Duration = Duration::from_millis(300);
+/// Longest wait for that reload after the first notice it is for, so that a client that
+/// writes without pause cannot keep the screen stale.
+pub(super) const RELOAD_CAP: Duration = Duration::from_secs(1);
 /// Longest stretch of key handling between two frames.
 pub(super) const FRAME_BUDGET: Duration = Duration::from_millis(50);
 /// Longest wait for keys while work is on its way, so that it shows when it arrives.
@@ -63,16 +66,19 @@ pub(super) struct Timers {
     pub search: Option<Duration>,
     /// Until `J`/`K` have stopped for long enough to save the new order.
     pub reorder: Option<Duration>,
+    /// Until the live notices that came are due to reload.
+    pub reload: Option<Duration>,
 }
 
 impl Timers {
-    pub(super) fn of(app: &App, worker: &Worker, now: Instant) -> Self {
+    pub(super) fn of(app: &App, worker: &Worker, reloads: &Reloads, now: Instant) -> Self {
         Timers {
             animating: app.animating(),
             highlight: app.next_expiry(now),
             busy: worker.pending(),
             search: worker.search_wait(app, now),
             reorder: worker.reorder_wait(app, now),
+            reload: reloads.wait(now),
         }
     }
 
@@ -85,49 +91,57 @@ impl Timers {
             IDLE_WAIT
         };
         let busy = self.busy.then_some(BUSY_POLL);
-        [self.highlight, busy, self.search, self.reorder]
+        [self.highlight, busy, self.search, self.reorder, self.reload]
             .into_iter()
             .flatten()
             .fold(most, Duration::min)
     }
 }
 
-/// The reloads that live events ask for: at most one every [`RELOAD_DEBOUNCE`], so that a
-/// burst reloads once. A reload for another reason (a command, a new day) counts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The reload that live notices ask for: once they have stopped for [`RELOAD_DEBOUNCE`],
+/// and no later than [`RELOAD_CAP`] after the first of them, so that a burst reloads once
+/// (ADR 0026). Reloads for other reasons, after a write or on a new day, go on their own.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Reloads {
-    /// The server announced a change that no reload has asked for yet.
-    dirty: bool,
-    /// When the last reload was asked for.
+    /// The notices that no reload has been asked for yet.
+    waiting: Option<Notices>,
+}
+
+/// When the first and the last of the waiting notices came.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Notices {
+    first: Instant,
     last: Instant,
 }
 
 impl Reloads {
-    pub(super) fn new(now: Instant) -> Self {
-        Reloads {
-            dirty: false,
-            last: now,
-        }
-    }
-
     /// The server announced a change.
-    pub(super) fn changed(&mut self) {
-        self.dirty = true;
-    }
-
-    /// A reload was asked for another reason, which shows the changes too.
-    pub(super) fn reloaded(&mut self, now: Instant) {
-        self.last = now;
-    }
-
-    /// Whether to reload now for the changes announced; if so, it counts as asked.
-    pub(super) fn due(&mut self, now: Instant) -> bool {
-        if !self.dirty || now.saturating_duration_since(self.last) < RELOAD_DEBOUNCE {
-            return false;
+    pub(super) fn changed(&mut self, now: Instant) {
+        match &mut self.waiting {
+            Some(notices) => notices.last = now,
+            None => {
+                self.waiting = Some(Notices {
+                    first: now,
+                    last: now,
+                });
+            }
         }
-        self.dirty = false;
-        self.last = now;
-        true
+    }
+
+    /// How long until the reload for the waiting notices is due, if any are waiting.
+    pub(super) fn wait(&self, now: Instant) -> Option<Duration> {
+        let Notices { first, last } = self.waiting?;
+        let due = (last + RELOAD_DEBOUNCE).min(first + RELOAD_CAP);
+        Some(due.saturating_duration_since(now))
+    }
+
+    /// Whether to reload now for the waiting notices; if so, they count as asked for.
+    pub(super) fn due(&mut self, now: Instant) -> bool {
+        let due = self.wait(now).is_some_and(|left| left.is_zero());
+        if due {
+            self.waiting = None;
+        }
+        due
     }
 }
 
@@ -137,17 +151,14 @@ pub(super) enum LiveAction {
     Nothing,
     /// Ask the server for its version.
     Health,
-    /// Reload, when [`Reloads`] lets it.
+    /// Reload, once [`Reloads`] says it is due.
     Reload,
 }
 
-/// Takes a live event into the app. `reload_includes` tells whether the reload on its way
-/// already shows this session's own write of a task (see [`Worker::reload_includes`]).
-pub(super) fn on_live(
-    app: &mut App,
-    event: LiveEvent,
-    reload_includes: impl FnOnce(&App, Uuid) -> bool,
-) -> LiveAction {
+/// Takes a live event into the app. The live stream leaves out this session's own events,
+/// so every change it brings is someone else's; it is highlighted once the reload of
+/// generation `shown_by` has landed ([`Worker::next_generation`]).
+pub(super) fn on_live(app: &mut App, event: LiveEvent, shown_by: u64) -> LiveAction {
     match event {
         LiveEvent::Connected => {
             app.live = Live::Connected;
@@ -161,10 +172,7 @@ pub(super) fn on_live(
         }
         LiveEvent::Changed => LiveAction::Reload,
         LiveEvent::Task(change) => {
-            if reload_includes(app, change.id) {
-                return LiveAction::Nothing;
-            }
-            app.queue_change(change);
+            app.queue_change(change, shown_by);
             LiveAction::Reload
         }
     }
@@ -232,7 +240,7 @@ pub(super) fn event_loop(
         start_live: Some(live),
         live: None,
         followed,
-        reloads: Reloads::new(Instant::now()),
+        reloads: Reloads::default(),
         redraw: true,
         sidebar: app.sidebar,
         queue: InputQueue::default(),
@@ -286,7 +294,6 @@ impl<F: FnOnce() -> Receiver<LiveEvent>> LoopState<F> {
         if app.today != day {
             // The overdue counts of the sidebar come from the server for the new day.
             worker.reload();
-            self.reloads.reloaded(Instant::now());
             self.redraw = true;
         }
         io.set_mouse(wants_mouse(app));
@@ -300,7 +307,7 @@ impl<F: FnOnce() -> Receiver<LiveEvent>> LoopState<F> {
     /// keys faster than a frame per key could keep up with. Batches still end every
     /// [`FRAME_BUDGET`], so the list keeps moving while the keys come.
     fn read_input(&mut self, io: &mut impl Io, app: &mut App, worker: &mut Worker) -> Result<()> {
-        let mut wait = Timers::of(app, worker, Instant::now()).wait();
+        let mut wait = Timers::of(app, worker, &self.reloads, Instant::now()).wait();
         let mut batch = None;
         while !app.quit
             && batch.is_none_or(|start: Instant| start.elapsed() < FRAME_BUDGET)
@@ -332,10 +339,10 @@ impl<F: FnOnce() -> Receiver<LiveEvent>> LoopState<F> {
         };
         while let Ok(event) = live.try_recv() {
             self.redraw = true;
-            match on_live(app, event, |app, id| worker.reload_includes(app, id)) {
+            match on_live(app, event, worker.next_generation()) {
                 LiveAction::Nothing => {}
                 LiveAction::Health => worker.health(),
-                LiveAction::Reload => self.reloads.changed(),
+                LiveAction::Reload => self.reloads.changed(Instant::now()),
             }
         }
     }
@@ -369,13 +376,7 @@ impl<F: FnOnce() -> Receiver<LiveEvent>> LoopState<F> {
     /// Handles the input that can go through. Returns whether any did, which may have
     /// changed the screen.
     fn drain(&mut self, io: &mut impl Io, app: &mut App, worker: &mut Worker) -> bool {
-        let drained = self
-            .queue
-            .drain(worker, app, |app, id| io.edit_notes(app, id));
-        // Commands reload on their own.
-        if drained.commands {
-            self.reloads.reloaded(Instant::now());
-        }
-        drained.events
+        self.queue
+            .drain(worker, app, |app, id| io.edit_notes(app, id))
     }
 }

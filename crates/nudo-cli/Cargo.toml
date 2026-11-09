@@ -30,7 +30,7 @@ toml_edit = "0.25.17"
 unic-langid = "0.9.6"
 unicode-width = "0.2.2"
 ureq = { version = "3.4.2", features = ["json"] }
-uuid.workspace = true
+uuid = { workspace = true, features = ["v7"] }
 
 [[bin]]
 name = "nudo"

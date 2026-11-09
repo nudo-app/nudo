@@ -3,12 +3,14 @@
 //! the `/events` stream, which `tui::live` follows on its own long-lived connection.
 
 use std::cell::Cell;
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use chrono::NaiveDate;
 use nudo_core::api::{
     CLIENT_HEADER, ErrorBody, Health, LinkPathRequest, MoveProjectRequest, ProjectPathsQuery,
-    ProjectsQuery, RenameProjectRequest, ReorderRequest, ResolveRequest, SearchQuery,
+    ProjectsQuery, RenameProjectRequest, ReorderRequest, ResolveRequest, SESSION_HEADER,
+    SearchQuery,
 };
 use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::model::{
@@ -33,11 +35,18 @@ const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
 /// can take well beyond the default timeout.
 const BACKUP_TIMEOUT: Duration = Duration::from_secs(600);
 
+/// The session of this process: one per run of `nudo`, a TUI or a CLI command. It goes
+/// with every request, and nudod echoes it in the events the request causes, so that the
+/// TUI can tell its own writes from the others' (ADR 0026).
+static SESSION: LazyLock<Uuid> = LazyLock::new(Uuid::now_v7);
+
 #[derive(Clone)]
 pub struct Client {
     agent: Agent,
     server: String,
     auth: Option<String>,
+    /// Sent in [`SESSION_HEADER`]: [`SESSION`], except for a test's other session.
+    session: Uuid,
     /// Starts a local server when a request finds nobody listening; see [`Client::send`].
     starter: Option<Starter>,
     pub(crate) start_tried: Cell<bool>,
@@ -62,9 +71,31 @@ impl Client {
             agent,
             server,
             auth,
+            session: *SESSION,
             starter: None,
             start_tried: Cell::new(false),
         }
+    }
+
+    /// The session id this client sends, which comes back in the events of its writes.
+    pub fn session_id(&self) -> Uuid {
+        self.session
+    }
+
+    /// The same client as another `nudo` process, with a session of its own: for tests that
+    /// need a write from someone else.
+    #[cfg(test)]
+    pub(crate) fn as_another_session(&self) -> Client {
+        Client {
+            session: Uuid::now_v7(),
+            ..self.clone()
+        }
+    }
+
+    /// The server's URL.
+    #[cfg(test)]
+    pub(crate) fn server(&self) -> &str {
+        &self.server
     }
 
     /// Lets the next request that finds nobody listening try to start the server again.
@@ -258,9 +289,11 @@ impl Client {
     }
 
     /// Adds what every request carries: [`CLIENT_HEADER`], without which a server with
-    /// no token refuses writes, and the bearer token, if any.
+    /// no token refuses writes, [`SESSION_HEADER`], and the bearer token, if any.
     fn prepare<B>(&self, req: RequestBuilder<B>) -> RequestBuilder<B> {
-        let req = req.header(CLIENT_HEADER, client_id(nudo_core::VERSION));
+        let req = req
+            .header(CLIENT_HEADER, client_id(nudo_core::VERSION))
+            .header(SESSION_HEADER, self.session.to_string());
         match &self.auth {
             Some(auth) => req.header("Authorization", auth),
             None => req,
@@ -378,7 +411,9 @@ pub(crate) mod tests {
 
     use chrono::{Days, Utc};
     use nudo_core::Store;
-    use nudo_core::api::{CLIENT_HEADER, MoveProjectRequest, ReorderRequest, ResolveRequest};
+    use nudo_core::api::{
+        CLIENT_HEADER, MoveProjectRequest, ReorderRequest, ResolveRequest, SESSION_HEADER,
+    };
     use nudo_core::model::{
         Completion, DueFilter, NewTask, ProjectKind, StatusFilter, TaskFilter, TaskPatch,
     };
@@ -442,7 +477,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn every_request_carries_the_client_header_and_the_token() {
+    fn every_request_carries_the_client_header_the_session_and_the_token() {
         let (server, heads) = recording_server(6);
         let auth = Some("Bearer secret".to_string());
         let client = Client::with_timeout(server, auth, Duration::from_secs(5));
@@ -458,10 +493,22 @@ pub(crate) mod tests {
         let heads: Vec<String> = heads.iter().take(6).collect();
         assert_eq!(heads.len(), 6);
         let id = format!("{CLIENT_HEADER}: nudo/{}\r\n", nudo_core::VERSION);
+        let session = format!("{SESSION_HEADER}: {}\r\n", client.session_id());
         for head in heads {
             assert!(head.contains(&id.to_ascii_lowercase()), "{head}");
+            assert!(head.contains(&session), "{head}");
             assert!(head.contains("authorization: bearer secret\r\n"), "{head}");
         }
+    }
+
+    #[test]
+    fn a_process_has_one_session_and_another_client_another() {
+        let one = Client::with_timeout("http://a".into(), None, Duration::from_secs(1));
+        let two = Client::with_timeout("http://b".into(), None, Duration::from_secs(1));
+        assert_eq!(one.session_id(), two.session_id());
+        let other = one.as_another_session();
+        assert_ne!(other.session_id(), one.session_id());
+        assert_eq!(other.server(), "http://a");
     }
 
     #[test]

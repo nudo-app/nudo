@@ -4,8 +4,9 @@
 use std::collections::BTreeSet;
 
 use nudo_core::api::{
-    ErrorBody, Event, Health, LinkPathRequest, MoveProjectRequest, ProjectPathsQuery,
-    ProjectsQuery, RenameProjectRequest, ReorderRequest, ResolveRequest, SearchQuery,
+    ErrorBody, Event, EventEnvelope, Health, LinkPathRequest, MoveProjectRequest,
+    ProjectPathsQuery, ProjectsQuery, RenameProjectRequest, ReorderRequest, ResolveRequest,
+    SearchQuery,
 };
 use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::model::{
@@ -105,6 +106,12 @@ fn minimal_payloads() -> Vec<Payload> {
         from_json::<Event>(json!({ "type": "project_updated", "project": project })),
         from_json::<Event>(json!({ "type": "project_deleted", "id": id })),
         from_json::<Event>(json!({ "type": "resync" })),
+        from_json::<EventEnvelope>(json!({ "type": "task_created", "task": task })),
+        from_json::<EventEnvelope>(json!({ "type": "task_updated", "task": task })),
+        from_json::<EventEnvelope>(json!({ "type": "task_deleted", "id": id, "project_id": id })),
+        from_json::<EventEnvelope>(json!({ "type": "project_updated", "project": project })),
+        from_json::<EventEnvelope>(json!({ "type": "project_deleted", "id": id })),
+        from_json::<EventEnvelope>(json!({ "type": "resync" })),
         // model
         from_json::<Project>(project.clone()),
         from_json::<ProjectSummary>(merged(&project, json!({ "open_tasks": 0 }))),

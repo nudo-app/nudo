@@ -93,6 +93,7 @@ pub fn run(
         live::spawn(
             config.server().to_string(),
             config.token().map(String::from),
+            client.session_id(),
         )
     };
     let result = {

@@ -18,6 +18,13 @@ use crate::project::ProjectIdentity;
 /// case-insensitive on the wire.
 pub const CLIENT_HEADER: &str = "nudo-client";
 
+/// Request header with the session id of the `nudo` process that sends it, a UUID (written
+/// `Nudo-Session-Id` in the docs). nudod echoes it as [`EventEnvelope::session_id`] in the
+/// events that the request causes, so that a client can tell its own writes from the
+/// others' (ADR 0026). It is not a credential, and a missing or malformed one is ignored.
+/// Lowercase, like [`CLIENT_HEADER`].
+pub const SESSION_HEADER: &str = "nudo-session-id";
+
 /// Answer of `GET /health`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Health {
@@ -173,6 +180,32 @@ impl Event {
     }
 }
 
+/// The `data` of every `/events` message: the event's own fields, flat, and the session
+/// of the request that caused it, if that request sent [`SESSION_HEADER`].
+///
+/// ```text
+/// {"type":"task_updated","task":{…},"session_id":"019a…"}
+/// ```
+///
+/// An older client reads it as a plain [`Event`], which ignores the extra key; an older
+/// server's data reads as an envelope without a session.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EventEnvelope {
+    #[serde(flatten)]
+    pub event: Event,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<Uuid>,
+}
+
+impl From<Event> for EventEnvelope {
+    fn from(event: Event) -> Self {
+        EventEnvelope {
+            event,
+            session_id: None,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use chrono::Utc;
@@ -209,9 +242,8 @@ mod tests {
         }
     }
 
-    #[test]
-    fn events_round_trip_with_their_name_as_type() {
-        let events = [
+    fn events() -> [Event; 6] {
+        [
             Event::TaskCreated { task: task() },
             Event::TaskUpdated { task: task() },
             Event::TaskDeleted {
@@ -221,11 +253,69 @@ mod tests {
             Event::ProjectUpdated { project: project() },
             Event::ProjectDeleted { id: Uuid::now_v7() },
             Event::Resync,
-        ];
-        for event in events {
+        ]
+    }
+
+    #[test]
+    fn events_round_trip_with_their_name_as_type() {
+        for event in events() {
             let json = serde_json::to_value(&event).unwrap();
             assert_eq!(json["type"], event.name());
             assert_eq!(serde_json::from_value::<Event>(json).unwrap(), event);
+        }
+    }
+
+    #[test]
+    fn envelopes_round_trip_with_and_without_a_session() {
+        for event in events() {
+            for session_id in [None, Some(Uuid::now_v7())] {
+                let envelope = EventEnvelope {
+                    event: event.clone(),
+                    session_id,
+                };
+                let json = serde_json::to_value(&envelope).unwrap();
+                assert_eq!(json["type"], event.name());
+                let parsed: EventEnvelope = serde_json::from_value(json).unwrap();
+                assert_eq!(parsed, envelope);
+            }
+        }
+    }
+
+    #[test]
+    fn an_envelope_is_the_event_with_the_session_beside_its_fields() {
+        let session = Uuid::now_v7();
+        for event in events() {
+            let plain = serde_json::to_value(&event).unwrap();
+            let without = serde_json::to_value(EventEnvelope::from(event.clone())).unwrap();
+            assert_eq!(without, plain, "no session_id key without a session");
+
+            let envelope = EventEnvelope {
+                event,
+                session_id: Some(session),
+            };
+            let mut with = serde_json::to_value(&envelope).unwrap();
+            assert_eq!(with["session_id"], json!(session));
+            with.as_object_mut().unwrap().remove("session_id");
+            assert_eq!(with, plain);
+        }
+    }
+
+    #[test]
+    fn old_clients_and_old_servers_read_each_other() {
+        let session = Uuid::now_v7();
+        for event in events() {
+            // An old client reads a new server's envelope as a plain event.
+            let envelope = EventEnvelope {
+                event: event.clone(),
+                session_id: Some(session),
+            };
+            let new = serde_json::to_string(&envelope).unwrap();
+            assert_eq!(serde_json::from_str::<Event>(&new).unwrap(), event);
+
+            // A new client reads an old server's event as an envelope without a session.
+            let old = serde_json::to_string(&event).unwrap();
+            let parsed: EventEnvelope = serde_json::from_str(&old).unwrap();
+            assert_eq!(parsed, EventEnvelope::from(event));
         }
     }
 
