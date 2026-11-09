@@ -1,0 +1,341 @@
+//! Keys in the list, and the keys of the sidebar and the open task that act as they do here.
+//! [`key`] sends each group of actions to a function of its own.
+
+use std::time::Instant;
+
+use nudo_core::api::Anchor;
+use nudo_core::model::Task;
+use uuid::Uuid;
+
+use super::Selected;
+use crate::tui::app::{
+    App, CompletedFilter, Focus, Input, InputKind, Modal, Row, SectionKey, View,
+};
+use crate::tui::components::help::Help;
+use crate::tui::components::picker::{Picker, Purpose};
+use crate::tui::delete_question;
+use crate::tui::effect::Effect;
+use crate::tui::keymap::Action;
+
+/// A key in the list, on the selected row and its task. A key for a task with no task
+/// selected does nothing.
+pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<Effect> {
+    // Spelled out, the variants of most arms would not fit a line.
+    use Action::*;
+    let Selected { row, task } = selected;
+    match action {
+        MoveDown | MoveUp | PageDown | PageUp | Top | Bottom => {
+            move_selection(app, action);
+            None
+        }
+        NextView | PrevView | ViewToday | ViewUpcoming | ViewAll | ViewInbox | ViewHome => {
+            open_view(app, action)
+        }
+        ToggleDone => toggle_done(app, row, task),
+        Add => {
+            add(app, task);
+            None
+        }
+        EditTitle | EditDue | EditNotes | EditNotesExternal => edit(app, action, task?),
+        DueToday | PostponeDue => reschedule(app, action, &task?),
+        Move => {
+            start_move(app, task?);
+            None
+        }
+        Goto => {
+            start_goto(app);
+            None
+        }
+        Delete => delete(app, task?),
+        ReorderDown | ReorderUp => reorder(app, &task?, action == ReorderDown),
+        Undo => undo(app),
+        CycleDone => cycle_done(app),
+        Search => {
+            let input = Input::new(InputKind::Search, app.search().filter());
+            app.open(Modal::Input(input));
+            None
+        }
+        Reload => Some(Effect::Reload),
+        Quit | Back | ToggleSidebar | Help | FocusLeft | FocusRight => {
+            panel_key(app, action);
+            None
+        }
+    }
+}
+
+/// The arrows, the page keys, `Home` and `End`.
+fn move_selection(app: &mut App, action: Action) {
+    match action {
+        Action::MoveDown => app.move_selection(1),
+        Action::MoveUp => app.move_selection(-1),
+        Action::PageDown => app.move_selection(10),
+        Action::PageUp => app.move_selection(-10),
+        Action::Top => app.select_row(0),
+        Action::Bottom => app.move_selection(isize::MAX / 2),
+        _ => {}
+    }
+}
+
+/// The keys that open a view; older completed tasks are loaded for the new one if they
+/// show.
+fn open_view(app: &mut App, action: Action) -> Option<Effect> {
+    let changed = match action {
+        Action::NextView => app.switch_view(1),
+        Action::PrevView => app.switch_view(-1),
+        Action::ViewToday => app.set_view(View::Today),
+        Action::ViewUpcoming => app.set_view(View::Upcoming),
+        Action::ViewAll => app.set_view(View::All),
+        Action::ViewInbox => app
+            .inbox()
+            .is_some_and(|inbox| app.set_view(View::Project(inbox))),
+        Action::ViewHome => app
+            .session()
+            .home_project()
+            .is_some_and(|home| app.set_view(View::Project(home))),
+        _ => false,
+    };
+    app.view_changed(changed)
+}
+
+/// `space`: folds or unfolds the section of a header, or marks the task done or not done.
+fn toggle_done(app: &mut App, row: Option<Row>, task: Option<Task>) -> Option<Effect> {
+    match (row, task) {
+        (Some(Row::Section { key: section, .. }), _) => {
+            app.toggle_section(section);
+            None
+        }
+        (_, Some(task)) => Some(Effect::set_done(app, task.id, !task.is_completed())),
+        _ => None,
+    }
+}
+
+/// Opens the input of a new task. In the open task, a subtask; one level only, so a
+/// subtask gets a sibling.
+fn add(app: &mut App, task: Option<Task>) {
+    let kind = match task.filter(|_| app.focus() == Focus::Detail) {
+        Some(task) => InputKind::Add {
+            project: Some(task.project_id),
+            parent: Some(task.parent_id.unwrap_or(task.id)),
+            due_today: false,
+        },
+        None => InputKind::Add {
+            project: app.target_project(),
+            parent: None,
+            due_today: app.list().view() == View::Today,
+        },
+    };
+    app.open(Modal::Input(Input::new(kind, "")));
+}
+
+/// Opens the input for the title, the due date or the notes, or the editor for the notes.
+fn edit(app: &mut App, action: Action, task: Task) -> Option<Effect> {
+    let input = match action {
+        Action::EditTitle => Input::new(InputKind::Title(task.id), &task.title),
+        Action::EditDue => {
+            let current = task.due_date.map(|d| d.to_string()).unwrap_or_default();
+            Input::new(InputKind::Due(task.id), &current)
+        }
+        // Notes that already span lines were written in an editor, and an inline input
+        // would be a poor place to change them.
+        Action::EditNotes if !task.notes_md.contains(['\n', '\r']) => {
+            Input::new(InputKind::Notes(task.id), &task.notes_md)
+        }
+        Action::EditNotes | Action::EditNotesExternal => {
+            return Some(Effect::EditNotesInEditor(task.id));
+        }
+        _ => return None,
+    };
+    app.open(Modal::Input(input));
+    None
+}
+
+/// Makes the task due today, or puts it off a day: from the later of the due date and
+/// today, so an overdue task goes to tomorrow rather than to another past date.
+fn reschedule(app: &App, action: Action, task: &Task) -> Option<Effect> {
+    let today = app.today();
+    let due = match action {
+        Action::DueToday if task.due_date != Some(today) => today,
+        Action::PostponeDue => task.due_date.map_or(today, |d| d.max(today)).succ_opt()?,
+        _ => return None,
+    };
+    Some(Effect::set_due(app, task.id, Some(due)))
+}
+
+/// Always asked first; once deleted, `u` still brings the task back.
+fn delete(app: &mut App, task: Task) -> Option<Effect> {
+    // A subtask has none of its own: there is nothing to count.
+    if task.parent_id.is_some() {
+        app.ask(delete_question::task(task.id, task.title, 0, 0));
+        return None;
+    }
+    Some(Effect::AskDeleteTask {
+        id: task.id,
+        title: task.title,
+    })
+}
+
+/// Takes back the last change made in this session, or says there is none.
+fn undo(app: &mut App) -> Option<Effect> {
+    let Some(entry) = app.pop_undo() else {
+        app.set_status(fl!("tui-nothing-to-undo"), false);
+        return None;
+    };
+    Some(Effect::Undo {
+        entry,
+        last: app.session().undo().is_empty(),
+    })
+}
+
+/// Only "all" needs the server: the other ways filter the loaded tasks.
+fn cycle_done(app: &mut App) -> Option<Effect> {
+    (app.cycle_done() && app.list().done() == CompletedFilter::All).then_some(Effect::Reload)
+}
+
+/// The keys that leave, go back, show the sidebar or the help, or move between panels.
+fn panel_key(app: &mut App, action: Action) {
+    match action {
+        Action::Quit => app.quit(),
+        Action::Back if app.detail().task().is_some() => app.close_detail(),
+        Action::Back => app.set_filter(String::new()),
+        Action::ToggleSidebar => app.toggle_sidebar(),
+        Action::Help => app.open(Modal::Help(Help::default())),
+        Action::FocusLeft => {
+            // Too narrow for its column, it takes the whole width, which leaves the
+            // saved choice as it is.
+            if app.chrome().sidebar_fits() {
+                app.set_sidebar(true);
+            }
+            app.set_focus(Focus::Sidebar);
+        }
+        Action::FocusRight => app.focus_detail(),
+        _ => {}
+    }
+}
+
+/// Opens the popup that chooses where a task goes, with the projects in sidebar
+/// order, or says why it cannot move.
+fn start_move(app: &mut App, task: Task) {
+    if task.parent_id.is_some() {
+        app.set_status(fl!("tui-error-subtask-move"), true);
+        return;
+    }
+    let targets = picker_targets(app, |id| id != task.project_id);
+    if targets.is_empty() {
+        app.set_status(fl!("tui-error-no-other-project"), true);
+        return;
+    }
+    let purpose = Purpose::Move {
+        id: task.id,
+        title: task.title,
+    };
+    app.open(Modal::Pick(Picker::new(purpose, targets)));
+}
+
+/// Opens the popup that jumps to a project: all of them, inbox first.
+fn start_goto(app: &mut App) {
+    let targets = picker_targets(app, |_| true);
+    app.open(Modal::Pick(Picker::new(Purpose::Goto, targets)));
+}
+
+/// The projects that `keep` keeps, in sidebar order, with the names to show in the
+/// picker.
+fn picker_targets(app: &App, keep: impl Fn(Uuid) -> bool) -> Vec<(Uuid, String)> {
+    app.views()
+        .into_iter()
+        .filter_map(|view| match view {
+            View::Project(id) if keep(id) => Some((id, app.project_name(id).into_owned())),
+            _ => None,
+        })
+        .collect()
+}
+
+/// `J`/`K`: puts the task next to its neighbour in the direction, if the list shows its
+/// order. The server places it among all its siblings, so hidden ones stay where they were.
+fn reorder(app: &mut App, task: &Task, down: bool) -> Option<Effect> {
+    if let Some(why) = order_hidden(app, task) {
+        app.set_status(why, true);
+        return None;
+    }
+    let (neighbour, reversed) = match task.parent_id {
+        // The order of subtasks always comes from their position under the parent.
+        Some(parent) => (subtask_neighbour(app, task.id, parent, down)?, false),
+        None => top_level_neighbour(app, task.id, down)?,
+    };
+    let anchor = if down != reversed {
+        Anchor::After(neighbour)
+    } else {
+        Anchor::Before(neighbour)
+    };
+    app.reorder_locally(task.id, anchor, Instant::now());
+    None
+}
+
+/// Why the order of `task` does not show, if it does not: a completed task has none, and
+/// the results of a search go by ranking. Only the subtasks listed in the open task show
+/// their order there, so only they can move.
+fn order_hidden(app: &App, task: &Task) -> Option<String> {
+    if task.is_completed() {
+        return Some(fl!("tui-error-completed-no-order"));
+    }
+    let in_detail =
+        app.focus() == Focus::Detail && app.detail_subtask().is_some_and(|t| t.id == task.id);
+    (app.searched() && !in_detail).then(|| fl!("tui-error-order-in-search"))
+}
+
+/// The open subtask next to `id` under `parent` in the direction.
+fn subtask_neighbour(app: &App, id: Uuid, parent: Uuid, down: bool) -> Option<Uuid> {
+    let open: Vec<Uuid> = app
+        .subtasks(parent)
+        .into_iter()
+        .filter(|t| !t.is_completed())
+        .map(|t| t.id)
+        .collect();
+    let at = open.iter().position(|sub| *sub == id)?;
+    neighbour_in(&open, at, down)
+}
+
+/// The top-level task next to `id` in its section in the direction, and whether the list
+/// shows that section against the tasks' positions; or none, saying why when the list
+/// does not show their order: only a project view does, and not in the sections that go
+/// by due date.
+fn top_level_neighbour(app: &mut App, id: Uuid, down: bool) -> Option<(Uuid, bool)> {
+    if !matches!(app.list().view(), View::Project(_)) {
+        app.set_status(fl!("tui-error-order-in-project"), true);
+        return None;
+    }
+    let siblings = app.list().siblings(id)?;
+    let section = siblings.section;
+    if matches!(section, Some(SectionKey::Overdue | SectionKey::Upcoming)) {
+        app.set_status(fl!("tui-error-order-by-due"), true);
+        return None;
+    }
+    let reversed = section == Some(SectionKey::NoDate);
+    Some((neighbour_in(&siblings.ids, siblings.at, down)?, reversed))
+}
+
+/// The item next to `at` in the direction, or none at the edge.
+fn neighbour_in(items: &[Uuid], at: usize, down: bool) -> Option<Uuid> {
+    let next = if down {
+        at.checked_add(1)?
+    } else {
+        at.checked_sub(1)?
+    };
+    items.get(next).copied()
+}
+
+#[cfg(test)]
+mod tests {
+    use uuid::Uuid;
+
+    use super::neighbour_in;
+
+    #[test]
+    fn the_neighbour_is_the_next_item_in_the_direction_and_none_past_either_end() {
+        let items: Vec<Uuid> = (0..3).map(|_| Uuid::now_v7()).collect();
+        assert_eq!(neighbour_in(&items, 0, true), Some(items[1]));
+        assert_eq!(neighbour_in(&items, 1, false), Some(items[0]));
+        assert_eq!(neighbour_in(&items, 2, true), None);
+        assert_eq!(neighbour_in(&items, 0, false), None);
+        assert_eq!(neighbour_in(&items, usize::MAX, true), None);
+    }
+}

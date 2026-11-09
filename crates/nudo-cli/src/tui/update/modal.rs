@@ -1,0 +1,211 @@
+//! Keys and pasted text while something is open over the panels: an input, a question, the
+//! help or the project picker. What is open is taken out of the app while it handles the
+//! key, and put back while it stays open; what the component returns (its `Outcome`) says
+//! which.
+
+use ratatui::crossterm::event::{KeyCode, KeyEvent};
+use uuid::Uuid;
+
+use crate::error::Error;
+use crate::tui::app::{App, Input, InputKind, Modal, View};
+use crate::tui::at_date::split_due;
+use crate::tui::components::Outcome;
+use crate::tui::components::confirm::Confirm;
+use crate::tui::components::help::Help;
+use crate::tui::components::picker::{Picker, Purpose};
+use crate::tui::effect::Effect;
+
+/// A key for what is open over the panels.
+pub(super) fn key(app: &mut App, key: KeyEvent) -> Option<Effect> {
+    match app.take_modal() {
+        Modal::None => None,
+        Modal::Help(help) => {
+            help_key(app, help, key);
+            None
+        }
+        Modal::Confirm(confirm) => confirm_key(app, confirm, key),
+        Modal::Input(input) => input_key(app, input, key),
+        Modal::Pick(picker) => pick_key(app, picker, key),
+    }
+}
+
+/// The help scrolls with the keys that scroll it, and any other key closes it.
+fn help_key(app: &mut App, mut help: Help, key: KeyEvent) {
+    if help.handle_key(key) == Outcome::Consumed {
+        app.open(Modal::Help(help));
+    }
+}
+
+/// A yes sends the question's effect, and a no or `Esc` closes it.
+fn confirm_key(app: &mut App, mut confirm: Confirm<Effect>, key: KeyEvent) -> Option<Effect> {
+    match confirm.handle_key(key) {
+        Outcome::Submit(effect) => Some(effect),
+        Outcome::Cancel => None,
+        Outcome::Consumed | Outcome::Ignored => {
+            app.open(Modal::Confirm(confirm));
+            None
+        }
+    }
+}
+
+/// Hands the key to the picker, then moves the task to the project chosen or opens it, as
+/// the picker is for.
+fn pick_key(app: &mut App, mut picker: Picker, key: KeyEvent) -> Option<Effect> {
+    match picker.handle_key(key) {
+        Outcome::Submit(target) => match picker.purpose() {
+            Purpose::Move { id, .. } => Some(Effect::move_to(app, *id, target)),
+            Purpose::Goto => {
+                let changed = app.set_view(View::Project(target));
+                app.view_changed(changed)
+            }
+        },
+        Outcome::Cancel => None,
+        Outcome::Consumed | Outcome::Ignored => {
+            app.open(Modal::Pick(picker));
+            None
+        }
+    }
+}
+
+/// Pasted text only means something in an input.
+pub(super) fn paste(app: &mut App, text: &str) {
+    let mut input = match app.take_modal() {
+        Modal::Input(input) => input,
+        other => {
+            app.open(other);
+            return;
+        }
+    };
+    let before = input.field.text().to_string();
+    input.field.paste(text);
+    let typed = input.kind == InputKind::Search && input.field.text() != before;
+    let filter = input.field.text().to_string();
+    app.open(Modal::Input(input));
+    if typed {
+        app.search_typed(filter);
+    }
+}
+
+/// Hands the key to the input, which is put back while it stays open.
+fn input_key(app: &mut App, mut input: Input, key: KeyEvent) -> Option<Effect> {
+    // While searching, the arrows (and a mouse wheel) move through the results.
+    if input.kind == InputKind::Search
+        && let Some(delta) = search_step(key.code)
+    {
+        app.move_selection(delta);
+        app.open(Modal::Input(input));
+        return None;
+    }
+    let before = input.field.text().to_string();
+    match input.field.handle_key(key) {
+        Outcome::Cancel => {
+            if input.kind == InputKind::Search {
+                app.set_filter(String::new());
+            }
+            None
+        }
+        Outcome::Submit(text) => submit(app, input, text),
+        Outcome::Consumed | Outcome::Ignored => {
+            if input.kind == InputKind::Search && input.field.text() != before {
+                app.search_typed(input.field.text().to_string());
+            }
+            app.open(Modal::Input(input));
+            None
+        }
+    }
+}
+
+/// What Enter does with the text of `input`, trimmed. The add input stays open, and
+/// the others close.
+fn submit(app: &mut App, input: Input, text: String) -> Option<Effect> {
+    match input.kind {
+        InputKind::Search => None,
+        InputKind::Add { .. } | InputKind::Title(_) | InputKind::ProjectName(_)
+            if text.is_empty() =>
+        {
+            None
+        }
+        InputKind::Add {
+            project,
+            parent,
+            due_today,
+        } => {
+            // Kept open here: it closes (or, for a subtask, empties) once the
+            // effect goes out (`take_added`), and a failure brings the text
+            // back (`restore_added`).
+            let effect = add(app, project, parent, due_today, &text);
+            app.open(Modal::Input(input));
+            effect
+        }
+        InputKind::Title(id) => Some(Effect::SetTitle(id, text)),
+        InputKind::Due(id) => set_due(app, id, &text),
+        InputKind::Notes(id) => set_notes(app, id, text),
+        InputKind::ProjectName(id) => Some(Effect::RenameProject(id, text)),
+    }
+}
+
+/// The task the add input asks for, with a date typed after `@` winning over the view's
+/// today; or none, saying why in the footer.
+fn add(
+    app: &mut App,
+    project: Option<Uuid>,
+    parent: Option<Uuid>,
+    due_today: bool,
+    text: &str,
+) -> Option<Effect> {
+    let today = app.today();
+    match split_due(text, today) {
+        Ok((title, _)) if title.is_empty() => {
+            app.set_status(fl!("tui-error-title-empty"), true);
+            None
+        }
+        Ok((title, due)) => Some(Effect::Add {
+            project: project.or(app.inbox()),
+            parent,
+            title,
+            due: due.or(due_today.then_some(today)),
+        }),
+        Err(e) => {
+            app.set_status(Error::from(e).localized(), true);
+            None
+        }
+    }
+}
+
+/// The due date typed for a task; empty clears it.
+fn set_due(app: &mut App, id: Uuid, text: &str) -> Option<Effect> {
+    if text.is_empty() {
+        return Some(Effect::set_due(app, id, None));
+    }
+    match nudo_core::due::parse_due(text, app.today()) {
+        Ok(due) => Some(Effect::set_due(app, id, Some(due))),
+        Err(e) => {
+            app.set_status(Error::from(e).localized(), true);
+            None
+        }
+    }
+}
+
+/// The notes typed for a task, if they changed.
+fn set_notes(app: &mut App, id: Uuid, text: String) -> Option<Effect> {
+    match app.task(id) {
+        None => {
+            app.set_status(fl!("tui-error-task-not-found"), true);
+            None
+        }
+        Some(task) if task.notes_md == text => None,
+        Some(_) => Some(Effect::SetNotes(id, text)),
+    }
+}
+
+/// How far a key moves the selection through the results of a search, if it is one of
+/// the keys that do.
+fn search_step(code: KeyCode) -> Option<isize> {
+    match code {
+        KeyCode::Up => Some(-1),
+        KeyCode::Down => Some(1),
+        KeyCode::PageUp => Some(-10),
+        KeyCode::PageDown => Some(10),
+        _ => None,
+    }
+}

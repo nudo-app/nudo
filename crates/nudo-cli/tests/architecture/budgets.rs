@@ -1,5 +1,6 @@
 //! Code-line ratchet for the files that grew too large, and the caps on the files of the
-//! TUI's view and of the slices of its state (ARCHITECTURE.md, "Rules and budgets").
+//! TUI's view, of the slices of its state and of its update handlers (ARCHITECTURE.md,
+//! "Rules and budgets").
 
 use std::fs;
 
@@ -12,7 +13,7 @@ use crate::{assert_no_violations, read, workspace_root};
 /// that shrinks one of these files lowers its budget to the new count (the test asks for
 /// it once the file is more than [`SLACK`] lines under). A file that is split or moved is
 /// replaced here by its parts, with their counts.
-const BUDGETS: &[(&str, usize)] = &[("crates/nudo-cli/src/tui/app.rs", 1589)];
+const BUDGETS: &[(&str, usize)] = &[("crates/nudo-cli/src/tui/app.rs", 1077)];
 
 /// The TUI's view: one module per panel, none of them over [`VIEW_FILE_CAP`].
 const VIEW_DIR: &str = "crates/nudo-cli/src/tui/view";
@@ -28,6 +29,14 @@ const SLICE_DIR: &str = "crates/nudo-cli/src/tui/app";
 /// Code lines a slice may have, counted by [`code_lines`]: the budget of a file in
 /// ARCHITECTURE.md. A slice that needs more owns two things, each worth a slice.
 const SLICE_FILE_CAP: usize = 600;
+
+/// What each message does to the TUI's state (T13, #415): one module per focus, none of
+/// them over [`UPDATE_FILE_CAP`].
+const UPDATE_DIR: &str = "crates/nudo-cli/src/tui/update";
+
+/// Code lines a module of the update handlers may have, counted by [`code_lines`]: the
+/// budget of a file in ARCHITECTURE.md.
+const UPDATE_FILE_CAP: usize = 600;
 
 /// How far under its budget a file may go before the budget has to come down. Without it,
 /// every PR that touches one of the files would have to edit this test.
@@ -142,6 +151,15 @@ fn state_slices_stay_within_the_cap() {
     assert_no_violations(
         "state slices over the cap",
         &cap_violations(SLICE_DIR, &rust_files(SLICE_DIR), SLICE_FILE_CAP, split),
+    );
+}
+
+#[test]
+fn update_handlers_stay_within_the_cap() {
+    let split = "split it by focus, or by group of actions";
+    assert_no_violations(
+        "update handlers over the cap",
+        &cap_violations(UPDATE_DIR, &rust_files(UPDATE_DIR), UPDATE_FILE_CAP, split),
     );
 }
 

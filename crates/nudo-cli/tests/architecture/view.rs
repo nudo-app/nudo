@@ -28,6 +28,7 @@ const STATE_MODULES: &[&str] = &[
     "follow.rs",
     "dates.rs",
     "keymap.rs",
+    "msg.rs",
     "select.rs",
     "at_date.rs",
     "task_index.rs",
@@ -38,6 +39,11 @@ const STATE_MODULES: &[&str] = &[
     "components/help.rs",
     "components/picker.rs",
     "components/text_input.rs",
+    "update/mod.rs",
+    "update/detail.rs",
+    "update/list.rs",
+    "update/modal.rs",
+    "update/sidebar.rs",
 ];
 
 /// The view modules of the TUI: everything under `view/`.

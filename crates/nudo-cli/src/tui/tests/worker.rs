@@ -10,11 +10,11 @@ use crate::tui::app::{LoadState, REORDER_DEBOUNCE};
 use crate::tui::effect::{self, Effect, Load, Loaded};
 use crate::tui::keymap::{self, Writes};
 use crate::tui::live::{ChangeKind, TaskChange};
+use crate::tui::msg::Msg;
 use crate::tui::worker::{InputQueue, Request, Response, Worker};
 use crate::tui::write;
 use nudo_core::api::Anchor;
 use nudo_core::model::NewTask;
-use ratatui::crossterm::event::Event;
 
 /// The answer to the reload on its way.
 fn answer_with(worker: &Worker, result: Result<Loaded, Error>) -> Response {
@@ -109,8 +109,8 @@ impl Fake {
 
     /// Queues a key, letting nothing through.
     fn push(&mut self, pressed: impl Into<KeyEvent>) {
-        let event = Event::Key(pressed.into());
-        self.queue.push(event, &self.worker, &self.f.app);
+        let msg = Msg::Key(pressed.into());
+        self.queue.push(msg, &self.worker, &self.f.app);
     }
 
     /// Lets through what can go. Returns whether anything did.
@@ -134,8 +134,8 @@ impl Fake {
 
     /// Pastes `text` through the queue, and lets through what can go.
     fn paste(&mut self, text: &str) {
-        let event = Event::Paste(text.into());
-        self.queue.push(event, &self.worker, &self.f.app);
+        let msg = Msg::Paste(text.into());
+        self.queue.push(msg, &self.worker, &self.f.app);
         self.drain();
     }
 
@@ -573,8 +573,8 @@ fn session(titles: &[&str]) -> Session {
 
 impl Session {
     fn press(&mut self, code: KeyCode) {
-        let event = Event::Key(key(code));
-        self.queue.push(event, &self.worker, &self.app);
+        let msg = Msg::Key(key(code));
+        self.queue.push(msg, &self.worker, &self.app);
         self.drain();
     }
 
@@ -718,8 +718,9 @@ fn a_click_behind_a_held_key_waits_for_it() {
     s.press(KeyCode::Char('+'));
     s.press(KeyCode::Char('+'));
     let at = spot(&screen, "second task");
-    let event = Event::Mouse(mouse(MouseEventKind::Down(MouseButton::Left), at));
-    s.queue.push(event, &s.worker, &s.app);
+    let click = mouse(MouseEventKind::Down(MouseButton::Left), at);
+    s.queue
+        .push(Msg::Mouse(click, Instant::now()), &s.worker, &s.app);
     s.drain();
     assert_eq!(s.queue.waiting(), 2);
     assert_eq!(s.app.selected_task().map(|t| t.id), first);
@@ -742,7 +743,7 @@ fn ctrl_c_keeps_the_keys_waiting_for_a_save() {
     s.press(KeyCode::Char('+'));
     assert_eq!(s.queue.waiting(), 1);
     let ctrl_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
-    s.queue.push(Event::Key(ctrl_c), &s.worker, &s.app);
+    s.queue.push(Msg::Key(ctrl_c), &s.worker, &s.app);
     assert_eq!(s.queue.waiting(), 2);
     s.pump();
     assert!(s.app.session().quitting());
@@ -1453,8 +1454,7 @@ fn keys_typed_before_the_first_data_wait_for_it() {
     for code in ['a', 'x', 'q'] {
         w.push(KeyCode::Char(code));
     }
-    w.queue
-        .push(Event::Paste("text".into()), &w.worker, &w.f.app);
+    w.queue.push(Msg::Paste("text".into()), &w.worker, &w.f.app);
     assert_eq!(w.queue.waiting(), 4);
     let handled = w.drain();
     assert!(!handled);

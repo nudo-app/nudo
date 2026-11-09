@@ -2,22 +2,24 @@
 //! events and the worker's answers, and waits for whatever comes next.
 //!
 //! What it decides is in pure functions of the app and the time ([`Timers`], [`Reloads`],
-//! [`on_live`], [`handling`]); what it reads from or does to the terminal goes through
-//! [`Io`], so that tests can drive it without one. Keys are read on this thread, never on
-//! one of their own, which would take them from `$EDITOR`.
+//! [`on_live`], and [`msg::read`] for what each terminal event is); what it reads from or
+//! does to the terminal goes through [`Io`], so that tests can drive it without one. Keys
+//! are read on this thread, never on one of their own, which would take them from
+//! `$EDITOR`.
 
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
 use chrono::NaiveDate;
 use nudo_core::project::ProjectIdentity;
-use ratatui::crossterm::event::{Event, KeyEventKind, MouseButton, MouseEventKind};
+use ratatui::crossterm::event::Event;
 use uuid::Uuid;
 
 use super::anim;
 use super::app::{App, Focus, Live, Modal};
 use super::frame_map::FrameMap;
 use super::live::LiveEvent;
+use super::msg::{self, Read};
 use super::view;
 use super::worker::{InputQueue, Worker};
 use crate::error::{Error, Result};
@@ -180,35 +182,6 @@ pub(super) fn on_live(app: &mut App, event: LiveEvent, shown_by: u64) -> LiveAct
     }
 }
 
-/// What an event from the terminal asks of the loop.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Handling {
-    /// Nothing: pointer moves come by the hundred and mean nothing.
-    Ignore,
-    /// A new frame, as the screen may change (a resize), and nothing else.
-    Redraw,
-    /// A new frame, and a place in the [`InputQueue`].
-    Queue,
-}
-
-pub(super) fn handling(event: &Event) -> Handling {
-    match event {
-        // Clicks reach the panels, dragging selects text in the detail and the wheel
-        // scrolls the panel under the pointer.
-        Event::Mouse(mouse) => match mouse.kind {
-            MouseEventKind::Down(MouseButton::Left)
-            | MouseEventKind::Drag(MouseButton::Left)
-            | MouseEventKind::Up(MouseButton::Left)
-            | MouseEventKind::ScrollUp
-            | MouseEventKind::ScrollDown => Handling::Queue,
-            _ => Handling::Ignore,
-        },
-        Event::Paste(_) => Handling::Queue,
-        Event::Key(key) if key.kind == KeyEventKind::Press => Handling::Queue,
-        _ => Handling::Redraw,
-    }
-}
-
 /// Whether mouse reporting is on. Captured, clicks reach the panels and the wheel arrives
 /// as mouse events, which scroll the panel under the pointer. Inputs, popups and the
 /// screens before the data leave it off: there the terminal turns the wheel into arrow
@@ -320,13 +293,12 @@ impl<F: FnOnce() -> Receiver<LiveEvent>> LoopState<F> {
         {
             wait = Duration::ZERO;
             batch.get_or_insert_with(Instant::now);
-            let event = io.read()?;
-            match handling(&event) {
-                Handling::Ignore => {}
-                Handling::Redraw => self.redraw = true,
-                Handling::Queue => {
+            match msg::read(io.read()?, Instant::now()) {
+                Read::Ignore => {}
+                Read::Redraw => self.redraw = true,
+                Read::Msg(msg) => {
                     self.redraw = true;
-                    self.queue.push(event, worker, app);
+                    self.queue.push(msg, worker, app);
                     self.drain(io, app, worker);
                 }
             }

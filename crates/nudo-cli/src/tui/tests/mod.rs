@@ -18,6 +18,8 @@ use super::components::confirm::Confirm;
 use super::delete_question;
 use super::effect::{Effect, Search};
 use super::live::Offline;
+use super::msg::Msg;
+use super::update::update;
 use super::{server_label, text, view};
 use fixture::*;
 
@@ -25,6 +27,29 @@ const TODAY: &str = "2026-10-19";
 
 fn day(s: &str) -> NaiveDate {
     s.parse().unwrap()
+}
+
+/// What the tests hand the app, as the input queue does once it lets it through: each call
+/// is one [`Msg`] through [`update`].
+trait Drive {
+    fn handle_key(&mut self, key: KeyEvent) -> Option<Effect>;
+    /// A click, a drag or the wheel, that came at `now`.
+    fn handle_mouse(&mut self, event: MouseEvent, now: Instant) -> Option<Effect>;
+    fn handle_paste(&mut self, text: &str) -> Option<Effect>;
+}
+
+impl Drive for App {
+    fn handle_key(&mut self, key: KeyEvent) -> Option<Effect> {
+        update(self, Msg::Key(key))
+    }
+
+    fn handle_mouse(&mut self, event: MouseEvent, now: Instant) -> Option<Effect> {
+        update(self, Msg::Mouse(event, now))
+    }
+
+    fn handle_paste(&mut self, text: &str) -> Option<Effect> {
+        update(self, Msg::Paste(text.into()))
+    }
 }
 
 fn key(code: KeyCode) -> KeyEvent {
@@ -239,5 +264,6 @@ mod spanish;
 mod sync;
 mod tick;
 mod undo;
+mod update;
 mod waiting;
 mod worker;

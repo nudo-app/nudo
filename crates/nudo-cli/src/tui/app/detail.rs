@@ -26,7 +26,7 @@ pub struct Detail {
 
 impl Detail {
     /// The open task, if any; it may be gone from the data.
-    pub(super) fn task(&self) -> Option<Uuid> {
+    pub fn task(&self) -> Option<Uuid> {
         self.open.as_ref().map(|open| open.task)
     }
 
@@ -36,7 +36,7 @@ impl Detail {
     }
 
     /// The highlighted subtask, if any; it may no longer be a subtask of the open task.
-    pub(super) fn subtask(&self) -> Option<Uuid> {
+    pub fn subtask(&self) -> Option<Uuid> {
         self.open.as_ref()?.subtask
     }
 

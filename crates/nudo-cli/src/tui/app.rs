@@ -1,13 +1,16 @@
-//! TUI state and key handling. No terminal or network here: keys turn into state
-//! changes and [`Effect`]s, which the worker carries out against the server.
+//! TUI state, and the operations that change it. No terminal or network here: the handlers
+//! of `super::update` turn each message into calls to these operations and the [`Effect`]s
+//! the worker carries out against the server. The mouse is still handled here
+//! ([`App::dispatch_mouse`]) until it moves there too.
 //!
 //! [`App`] is a composition of slices, one per child module, each owning its fields and
 //! the invariants between them: [`Data`] (what the server sent), [`ListView`] (what the
 //! list shows, and its rows), [`SearchState`], `Reorders` (the `J`/`K` moves not saved
-//! yet), `Detail` (the open task), `Changes` (what other clients changed), [`Chrome`]
+//! yet), [`Detail`] (the open task), `Changes` (what other clients changed), [`Chrome`]
 //! (theme, server, sidebar, footer message, clocks) and [`Session`]. Every field is private;
-//! the view, the worker and the tests read a slice through its getter (`app.list().view()`)
-//! and change state only through `App`'s methods, as the slices' setters are `pub(super)`.
+//! the view, the worker, the update handlers and the tests read a slice through its getter
+//! (`app.list().view()`) and change state only through `App`'s methods, as the slices'
+//! setters are `pub(super)`.
 //!
 //! The rows of the list are kept, not built at every key. A change to what they are built
 //! from returns a `#[must_use]` token: a `RowsStale` from [`Data`], which only
@@ -31,13 +34,10 @@ use ratatui::crossterm::event::{
 use ratatui::layout::Position;
 use uuid::Uuid;
 
-use super::at_date::split_due;
-use super::components::Outcome;
 use super::components::confirm::{self, Confirm};
 use super::components::help::Help;
-use super::components::picker::{Picker, Purpose};
+use super::components::picker::Picker;
 use super::components::text_input::{Count, TextInput};
-use super::delete_question;
 use super::effect::{Effect, Search};
 use super::frame_map::{FrameMap, Nav, Scroll};
 use super::keymap::{self, Action};
@@ -62,7 +62,7 @@ use changes::Changes;
 pub use chrome::{Chrome, Live, Status};
 pub use data::Data;
 use data::RowsStale;
-use detail::Detail;
+pub use detail::Detail;
 pub use list::{ListView, Row, SectionKey};
 use list::{RowId, RowsChanged};
 #[cfg(test)]
@@ -143,7 +143,7 @@ impl Input {
     /// A task title (add or title edit) has `MAX_TITLE_CHARS`, a project name
     /// `MAX_PROJECT_NAME_CHARS`; the add input leaves a trailing `@date` out of its count.
     /// Only the notes span several lines.
-    fn new(kind: InputKind, text: &str) -> Self {
+    pub(super) fn new(kind: InputKind, text: &str) -> Self {
         let field = TextInput::new(text);
         let field = match kind {
             InputKind::Add { .. } => field.limited(MAX_TITLE_CHARS, Count::BeforeAtDate),
@@ -198,7 +198,8 @@ pub enum Modal {
     /// Nothing: the keys go to the panels.
     None,
     Input(Input),
-    /// A yes/no question, such as one of [`delete_question`]'s, and the effect a yes sends.
+    /// A yes/no question, such as one of [`super::delete_question`]'s, and the effect a yes
+    /// sends.
     Confirm(Confirm<Effect>),
     /// The keys, scrolled while they do not fit.
     Help(Help),
@@ -317,6 +318,11 @@ impl App {
         &self.search
     }
 
+    /// The open task, the text selected in it, and the text copied from it.
+    pub fn detail(&self) -> &Detail {
+        &self.detail
+    }
+
     /// Everything on screen around the tasks.
     pub fn chrome(&self) -> &Chrome {
         &self.chrome
@@ -335,6 +341,29 @@ impl App {
     /// What is open over the panels.
     pub fn modal(&self) -> &Modal {
         &self.modal
+    }
+
+    /// Moves the keys to another panel.
+    pub(super) fn set_focus(&mut self, focus: Focus) {
+        self.focus = focus;
+    }
+
+    /// Opens a prompt, a question or a popup over the panels, in place of what was open.
+    pub(super) fn open(&mut self, modal: Modal) {
+        self.modal = modal;
+    }
+
+    /// Takes what is open over the panels out for a key to act on, leaving nothing open;
+    /// [`Self::open`] puts it back while it stays open.
+    pub(super) fn take_modal(&mut self) -> Modal {
+        std::mem::replace(&mut self.modal, Modal::None)
+    }
+
+    /// The user did something new: the footer message goes, and a task just written is no
+    /// longer selected once a search finds it.
+    pub(super) fn dismiss(&mut self) {
+        self.chrome.clear_status();
+        self.search.select_once_found(None);
     }
 
     /// The client's date.
@@ -447,6 +476,11 @@ impl App {
     pub fn set_today(&mut self, today: NaiveDate) {
         let rows = self.list.set_today(today, &self.data);
         self.rows_changed(rows);
+    }
+
+    /// Takes the last change made in this session, for `u` to take back.
+    pub(super) fn pop_undo(&mut self) -> Option<Undo> {
+        self.session.pop_undo()
     }
 
     /// Remembers a change for `u`, forgetting the oldest beyond [`super::undo::LIMIT`].
@@ -577,7 +611,7 @@ impl App {
 
     /// Sets what is searched for. An empty search clears at once, with no request; any
     /// other goes to the server when typing stops, and the list stays until it answers.
-    fn set_filter(&mut self, filter: String) {
+    pub(super) fn set_filter(&mut self, filter: String) {
         if !self.search.set_filter(filter, Instant::now()) {
             let stale = self.data.clear_search();
             self.data_changed(stale);
@@ -585,7 +619,7 @@ impl App {
     }
 
     /// The search box changed.
-    fn search_typed(&mut self, filter: String) {
+    pub(super) fn search_typed(&mut self, filter: String) {
         self.set_filter(filter);
         if !self.search_active() {
             self.list.select_first_task();
@@ -690,6 +724,16 @@ impl App {
         self.list.has_selection()
     }
 
+    /// Moves the selection by `delta` rows, stopping at both ends.
+    pub(super) fn move_selection(&mut self, delta: isize) {
+        self.list.move_selection(delta);
+    }
+
+    /// Selects row `i` of the list.
+    pub(super) fn select_row(&mut self, i: usize) {
+        self.list.select_row(i);
+    }
+
     /// A loaded task, or else one a search found.
     pub fn task(&self, id: Uuid) -> Option<&Task> {
         self.data.task(id)
@@ -710,13 +754,18 @@ impl App {
         self.open_task().is_some()
     }
 
+    /// Forgets the text selected in the detail with the mouse.
+    pub(super) fn clear_text_selection(&mut self) {
+        self.detail.set_selection(None);
+    }
+
     /// First visible line of the open task.
     pub fn detail_scroll(&self) -> Option<usize> {
         self.detail.scroll()
     }
 
     /// Scrolls the open task to `line`; the next frame caps it at the last screenful.
-    fn set_detail_scroll(&mut self, line: usize) {
+    pub(super) fn set_detail_scroll(&mut self, line: usize) {
         self.detail.set_scroll(line);
     }
 
@@ -794,13 +843,13 @@ impl App {
     }
 
     /// Opens the selected task from its top, with no subtask highlighted.
-    fn open_detail(&mut self) {
+    pub(super) fn open_detail(&mut self) {
         let selected = self.selected_task().map(|t| t.id);
         self.detail.open(selected);
     }
 
     /// Moves to the open task, opening the selected one if there is none.
-    fn focus_detail(&mut self) {
+    pub(super) fn focus_detail(&mut self) {
         if self.detail.task().is_none() {
             self.open_detail();
         }
@@ -809,7 +858,7 @@ impl App {
         }
     }
 
-    fn close_detail(&mut self) {
+    pub(super) fn close_detail(&mut self) {
         // The subtask moved in it goes out of sight.
         self.flush_reorders(Instant::now());
         self.detail.open(None);
@@ -818,14 +867,14 @@ impl App {
         }
     }
 
-    fn highlight_subtask(&mut self, id: Option<Uuid>) {
+    pub(super) fn highlight_subtask(&mut self, id: Option<Uuid>) {
         self.detail.highlight(id);
     }
 
     /// Keeps the detail on the selected task. On a section header there is no selected
     /// task, so it stays on the last one rather than reflowing the list at every header;
     /// it closes when that task is gone too.
-    fn sync_detail(&mut self) {
+    pub(super) fn sync_detail(&mut self) {
         let Some(open) = self.detail.task() else {
             return;
         };
@@ -1021,7 +1070,7 @@ impl App {
         }
     }
 
-    fn switch_view(&mut self, step: isize) -> bool {
+    pub(super) fn switch_view(&mut self, step: isize) -> bool {
         let views = self.views();
         let current = views
             .iter()
@@ -1032,7 +1081,7 @@ impl App {
     }
 
     /// Moves through the views like a list, stopping at both ends.
-    fn step_view(&mut self, step: isize) -> bool {
+    pub(super) fn step_view(&mut self, step: isize) -> bool {
         let views = self.views();
         let current = views
             .iter()
@@ -1044,37 +1093,11 @@ impl App {
     }
 
     /// The project of the view, if it is one that can be deleted.
-    fn deletable_project(&self) -> Option<Uuid> {
+    pub(super) fn deletable_project(&self) -> Option<Uuid> {
         match self.list.view() {
             View::Project(id) if Some(id) != self.inbox() => Some(id),
             _ => None,
         }
-    }
-
-    /// Opens the input to rename the project of the view, or says why it can't be.
-    fn rename_project_key(&mut self) {
-        match self.deletable_project() {
-            Some(id) => {
-                let name = self.project_name(id).into_owned();
-                self.modal = Modal::Input(Input::new(InputKind::ProjectName(id), &name));
-            }
-            None if matches!(self.list.view(), View::Project(_)) => {
-                self.set_status(fl!("tui-error-inbox-rename"), true);
-            }
-            None => {}
-        }
-    }
-
-    /// Asks to delete the project of the view, or says why it can't be.
-    fn delete_project_key(&mut self) -> Option<Effect> {
-        let project = self.deletable_project();
-        if project.is_none() && matches!(self.list.view(), View::Project(_)) {
-            self.set_status(fl!("tui-error-inbox-delete"), true);
-        }
-        project.map(|id| Effect::AskDeleteProject {
-            id,
-            name: self.project_name(id).into_owned(),
-        })
     }
 
     /// Forgets a project just deleted, going to the next view, or the previous one if it
@@ -1102,7 +1125,7 @@ impl App {
     }
 
     /// Shows a view from its first task. Returns whether it is another view.
-    fn set_view(&mut self, view: View) -> bool {
+    pub(super) fn set_view(&mut self, view: View) -> bool {
         // The task moved in it goes out of sight; `close_detail` saves it now.
         self.close_detail();
         self.search_soon();
@@ -1141,11 +1164,11 @@ impl App {
 
     /// What a view change needs: older completed tasks are loaded for the view (one
     /// project, or all of them).
-    fn view_changed(&self, changed: bool) -> Option<Effect> {
+    pub(super) fn view_changed(&self, changed: bool) -> Option<Effect> {
         (changed && self.list.done() == CompletedFilter::All).then_some(Effect::Reload)
     }
 
-    fn toggle_section(&mut self, key: SectionKey) {
+    pub(super) fn toggle_section(&mut self, key: SectionKey) {
         let rows = self.list.toggle_section(key, &self.data);
         self.rows_changed(rows);
     }
@@ -1153,7 +1176,7 @@ impl App {
     /// Project for a new task: the current project in a project view, else the home
     /// project (the starting directory's, or under `--follow` the one followed last)
     /// whatever row is selected; `None` means the inbox.
-    fn target_project(&self) -> Option<Uuid> {
+    pub(super) fn target_project(&self) -> Option<Uuid> {
         match self.list.view() {
             View::Project(id) => Some(id),
             _ => self.session.home_project(),
@@ -1179,126 +1202,16 @@ impl App {
             || (self.modal == Modal::None && keymap::action(key) == Some(Action::Quit))
     }
 
-    pub fn handle_key(&mut self, key: KeyEvent) -> Option<Effect> {
-        self.detail.set_selection(None);
-        let effect = self.dispatch_key(key);
-        self.sync_detail();
-        effect
-    }
-
-    fn dispatch_key(&mut self, key: KeyEvent) -> Option<Effect> {
-        if is_interrupt(key) {
-            self.session.quit();
-            return None;
-        }
-        match &mut self.modal {
-            Modal::None => self.normal_key(key),
-            Modal::Help(help) => {
-                if help.handle_key(key) != Outcome::Consumed {
-                    self.modal = Modal::None;
-                }
-                None
-            }
-            Modal::Confirm(confirm) => match confirm.handle_key(key) {
-                Outcome::Submit(effect) => {
-                    self.modal = Modal::None;
-                    Some(effect)
-                }
-                Outcome::Cancel => {
-                    self.modal = Modal::None;
-                    None
-                }
-                Outcome::Consumed | Outcome::Ignored => None,
-            },
-            Modal::Input(_) => self.input_key(key),
-            Modal::Pick(_) => self.pick_key(key),
-        }
-    }
-
-    /// Asks `question` (see [`delete_question`]); a yes sends its effect.
+    /// Asks `question` (see [`super::delete_question`]); a yes sends its effect.
     pub fn ask(&mut self, question: Confirm<Effect>) {
         self.modal = Modal::Confirm(question);
-    }
-
-    /// Opens the popup that chooses where a task goes, with the projects in sidebar
-    /// order, or says why it cannot move.
-    fn start_move(&mut self, task: Task) {
-        if task.parent_id.is_some() {
-            self.set_status(fl!("tui-error-subtask-move"), true);
-            return;
-        }
-        let targets = self.picker_targets(|id| id != task.project_id);
-        if targets.is_empty() {
-            self.set_status(fl!("tui-error-no-other-project"), true);
-            return;
-        }
-        let purpose = Purpose::Move {
-            id: task.id,
-            title: task.title,
-        };
-        self.modal = Modal::Pick(Picker::new(purpose, targets));
-    }
-
-    /// Opens the popup that jumps to a project: all of them, inbox first.
-    fn start_goto(&mut self) {
-        let targets = self.picker_targets(|_| true);
-        self.modal = Modal::Pick(Picker::new(Purpose::Goto, targets));
-    }
-
-    /// The projects that `keep` keeps, in sidebar order, with the names to show in the
-    /// picker.
-    fn picker_targets(&self, keep: impl Fn(Uuid) -> bool) -> Vec<(Uuid, String)> {
-        self.views()
-            .into_iter()
-            .filter_map(|view| match view {
-                View::Project(id) if keep(id) => Some((id, self.project_name(id).into_owned())),
-                _ => None,
-            })
-            .collect()
-    }
-
-    /// Hands the key to the picker, then moves the task to the project chosen or opens
-    /// it, as the picker is for.
-    fn pick_key(&mut self, key: KeyEvent) -> Option<Effect> {
-        let Modal::Pick(picker) = &mut self.modal else {
-            return None;
-        };
-        match picker.handle_key(key) {
-            Outcome::Submit(target) => {
-                let purpose = picker.purpose().clone();
-                self.modal = Modal::None;
-                match purpose {
-                    Purpose::Move { id, .. } => Some(Effect::move_to(self, id, target)),
-                    Purpose::Goto => {
-                        let changed = self.set_view(View::Project(target));
-                        self.view_changed(changed)
-                    }
-                }
-            }
-            Outcome::Cancel => {
-                self.modal = Modal::None;
-                None
-            }
-            Outcome::Consumed | Outcome::Ignored => None,
-        }
-    }
-
-    /// A click or the wheel, against the panels of the last frame. Only with nothing
-    /// open over the panels. `now` is when the event arrived, to tell a double click.
-    pub fn handle_mouse(&mut self, event: MouseEvent, now: Instant) -> Option<Effect> {
-        if self.modal != Modal::None {
-            return None;
-        }
-        let effect = self.dispatch_mouse(event, now);
-        self.sync_detail();
-        effect
     }
 
     #[expect(
         clippy::too_many_lines,
         reason = "one body for every click, drag and wheel on every panel; per-panel update handlers in #415"
     )]
-    fn dispatch_mouse(&mut self, event: MouseEvent, now: Instant) -> Option<Effect> {
+    pub(super) fn dispatch_mouse(&mut self, event: MouseEvent, now: Instant) -> Option<Effect> {
         let at = Position::new(event.column, event.row);
         let map = self.frame_map.clone();
         let in_sidebar = map.sidebar.as_ref().is_some_and(|s| s.area.contains(at));
@@ -1327,7 +1240,8 @@ impl App {
                 };
                 let code = if down { KeyCode::Down } else { KeyCode::Up };
                 let focus = std::mem::replace(&mut self.focus, panel);
-                let effect = self.dispatch_key(KeyEvent::from(code));
+                // Until the mouse moves to `update/` too (#415).
+                let effect = super::update::dispatch_key(self, KeyEvent::from(code));
                 if self.focus == panel {
                     self.focus = focus;
                 }
@@ -1488,124 +1402,10 @@ impl App {
         self.detail.take_clipboard()
     }
 
-    /// Pasted text only means something in an input.
-    pub fn handle_paste(&mut self, text: &str) {
-        let Modal::Input(input) = &mut self.modal else {
-            return;
-        };
-        let before = input.field.text().to_string();
-        input.field.paste(text);
-        if input.kind == InputKind::Search && input.field.text() != before {
-            let filter = input.field.text().to_string();
-            self.search_typed(filter);
-        }
-    }
-
-    /// Hands the key to the input. The input is taken out of `modal` meanwhile, and put
-    /// back while it stays open.
-    fn input_key(&mut self, key: KeyEvent) -> Option<Effect> {
-        let Modal::Input(mut input) = std::mem::replace(&mut self.modal, Modal::None) else {
-            return None;
-        };
-        // While searching, the arrows (and a mouse wheel) move through the results.
-        if input.kind == InputKind::Search
-            && let Some(delta) = search_step(key.code)
-        {
-            self.list.move_selection(delta);
-            self.modal = Modal::Input(input);
-            return None;
-        }
-        let before = input.field.text().to_string();
-        match input.field.handle_key(key) {
-            Outcome::Cancel => {
-                if input.kind == InputKind::Search {
-                    self.set_filter(String::new());
-                }
-                None
-            }
-            Outcome::Submit(text) => self.submit_input(input, text),
-            Outcome::Consumed | Outcome::Ignored => {
-                if input.kind == InputKind::Search && input.field.text() != before {
-                    self.search_typed(input.field.text().to_string());
-                }
-                self.modal = Modal::Input(input);
-                None
-            }
-        }
-    }
-
-    /// What Enter does with the text of `input`, trimmed. The add input stays open, and
-    /// the others close.
-    fn submit_input(&mut self, input: Input, text: String) -> Option<Effect> {
-        match input.kind {
-            InputKind::Search => None,
-            InputKind::Add { .. } | InputKind::Title(_) | InputKind::ProjectName(_)
-                if text.is_empty() =>
-            {
-                None
-            }
-            InputKind::Add {
-                project,
-                parent,
-                due_today,
-            } => {
-                // Kept open here: it closes (or, for a subtask, empties) once the
-                // effect goes out (`take_added`), and a failure brings the text
-                // back (`restore_added`).
-                let effect = match split_due(&text, self.list.today()) {
-                    Ok((title, _)) if title.is_empty() => {
-                        self.set_status(fl!("tui-error-title-empty"), true);
-                        None
-                    }
-                    // A date typed after `@` wins over the view's today.
-                    Ok((title, due)) => Some(Effect::Add {
-                        project: project.or(self.inbox()),
-                        parent,
-                        title,
-                        due: due.or(due_today.then_some(self.list.today())),
-                    }),
-                    Err(e) => {
-                        self.set_status(crate::error::Error::from(e).localized(), true);
-                        None
-                    }
-                };
-                self.modal = Modal::Input(input);
-                effect
-            }
-            InputKind::Title(id) => Some(Effect::SetTitle(id, text)),
-            // Empty clears the date.
-            InputKind::Due(id) if text.is_empty() => Some(Effect::set_due(self, id, None)),
-            InputKind::Due(id) => match nudo_core::due::parse_due(&text, self.list.today()) {
-                Ok(due) => Some(Effect::set_due(self, id, Some(due))),
-                Err(e) => {
-                    self.set_status(crate::error::Error::from(e).localized(), true);
-                    None
-                }
-            },
-            InputKind::Notes(id) => match self.task(id) {
-                None => {
-                    self.set_status(fl!("tui-error-task-not-found"), true);
-                    None
-                }
-                Some(task) if task.notes_md == text => None,
-                Some(_) => Some(Effect::SetNotes(id, text)),
-            },
-            InputKind::ProjectName(id) => Some(Effect::RenameProject(id, text)),
-        }
-    }
-
-    fn normal_key(&mut self, key: KeyEvent) -> Option<Effect> {
-        let action = keymap::action(key);
-        match self.normal_key_effect(action) {
-            None if action.is_some_and(Action::moves) => self.load_more_near_the_end(),
-            effect => effect,
-        }
-    }
-
-    /// Asks for the next page of completed tasks when the selection gets close to the
-    /// end of the list and the server has more.
-    fn load_more_near_the_end(&mut self) -> Option<Effect> {
-        (self.near_the_end() && self.data.ask_older_page()).then_some(Effect::Reload)
+    /// Asks for the next page of older completed tasks, unless one is on its way. Returns
+    /// whether it did.
+    pub(super) fn ask_older_page(&mut self) -> bool {
+        self.data.ask_older_page()
     }
 
     /// A reload ended, well or not: the next key near the end may ask for a page.
@@ -1615,183 +1415,13 @@ impl App {
 
     /// Whether the selection is close enough to the end of the list to load the next
     /// page of completed tasks, if there is one.
-    fn near_the_end(&self) -> bool {
+    pub(super) fn near_the_end(&self) -> bool {
         !self.search_active() && self.list.near_the_end(&self.data)
-    }
-
-    fn normal_key_effect(&mut self, action: Option<Action>) -> Option<Effect> {
-        self.chrome.clear_status();
-        self.search.select_once_found(None);
-        let action = action?;
-        // Rows are cached: a mouse wheel sends keys by the hundred.
-        let row = self.list.selected_row().cloned();
-        let task = match &row {
-            Some(Row::Task { id, .. }) => self.task(*id).cloned(),
-            _ => None,
-        };
-
-        match self.focus {
-            Focus::Sidebar => self.sidebar_key(action, row, task),
-            Focus::Detail => match self.open_task().cloned() {
-                Some(open) => self.open_task_key(action, open),
-                None => self.list_key(action, row, task),
-            },
-            Focus::List => self.list_key(action, row, task),
-        }
-    }
-
-    /// A key in the sidebar: the arrows go through the views, and edit and delete act on
-    /// the project. Other keys for a task do nothing, as the selected one is not what the user
-    /// is looking at here.
-    fn sidebar_key(
-        &mut self,
-        action: Action,
-        row: Option<Row>,
-        task: Option<Task>,
-    ) -> Option<Effect> {
-        match action {
-            Action::MoveDown | Action::MoveUp => {
-                let step = if action == Action::MoveDown { 1 } else { -1 };
-                let changed = self.step_view(step);
-                self.view_changed(changed)
-            }
-            Action::FocusRight | Action::Back => {
-                self.focus = Focus::List;
-                None
-            }
-            Action::FocusLeft
-            | Action::PageDown
-            | Action::PageUp
-            | Action::Top
-            | Action::Bottom => None,
-            Action::Delete => self.delete_project_key(),
-            Action::EditTitle => {
-                self.rename_project_key();
-                None
-            }
-            _ if action.on_subtask() => None,
-            _ => self.list_key(action, row, task),
-        }
-    }
-
-    /// A key in the open task: the arrows go through its subtasks, then scroll it (a
-    /// mouse wheel arrives as arrow keys).
-    fn open_task_key(&mut self, action: Action, open: Task) -> Option<Effect> {
-        let line = self.detail.scroll()?;
-        let cursor = self.detail.subtask();
-        let subtasks: Vec<Uuid> = self.subtasks(open.id).iter().map(|t| t.id).collect();
-        let at = cursor.and_then(|c| subtasks.iter().position(|s| *s == c));
-        match action {
-            Action::MoveDown => match at {
-                None if !subtasks.is_empty() => self.highlight_subtask(Some(subtasks[0])),
-                Some(i) if i + 1 < subtasks.len() => self.highlight_subtask(Some(subtasks[i + 1])),
-                _ => self.set_detail_scroll(line.saturating_add(1)),
-            },
-            Action::MoveUp => match at {
-                _ if line > 0 => self.set_detail_scroll(line - 1),
-                Some(0) => self.highlight_subtask(None),
-                Some(i) => self.highlight_subtask(Some(subtasks[i - 1])),
-                None => {}
-            },
-            Action::PageDown => self.set_detail_scroll(line.saturating_add(10)),
-            Action::PageUp => self.set_detail_scroll(line.saturating_sub(10)),
-            Action::Top => {
-                self.set_detail_scroll(0);
-                self.highlight_subtask(None);
-            }
-            Action::Bottom => self.set_detail_scroll(usize::MAX / 2),
-            Action::FocusLeft => match self.parent_in_view() {
-                Some(parent) => {
-                    self.select_task(parent);
-                    self.open_detail();
-                    self.highlight_subtask(Some(open.id));
-                }
-                None => self.focus = Focus::List,
-            },
-            Action::FocusRight => self.open_highlighted_subtask(),
-            _ => return self.detail_key(action, open),
-        }
-        None
-    }
-
-    /// A key in the open task: with a subtask highlighted, it acts on the subtask.
-    fn detail_key(&mut self, action: Action, open: Task) -> Option<Effect> {
-        let Some(sub) = self.detail_subtask().cloned() else {
-            return self.list_key(action, None, Some(open));
-        };
-        let target = if action.on_subtask() { sub } else { open };
-        self.list_key(action, None, Some(target))
-    }
-
-    fn open_highlighted_subtask(&mut self) {
-        let Some(id) = self.detail_subtask().map(|t| t.id) else {
-            return;
-        };
-        self.select_task(id);
-        if self.selected_task().is_none_or(|t| t.id != id) {
-            self.set_status(fl!("tui-error-subtask-not-in-view"), true);
-        } else {
-            self.open_detail();
-        }
-    }
-
-    /// `J`/`K`: puts the task next to its neighbour in the direction, if the list shows its
-    /// order. The server places it among all its siblings, so hidden ones stay where they were.
-    fn reorder_key(&mut self, task: &Task, down: bool) -> Option<Effect> {
-        if task.is_completed() {
-            self.set_status(fl!("tui-error-completed-no-order"), true);
-            return None;
-        }
-        // The results go by ranking. Only the subtasks listed in the open task show
-        // their order, so only they can move.
-        let in_detail =
-            self.focus == Focus::Detail && self.detail_subtask().is_some_and(|t| t.id == task.id);
-        if self.searched() && !in_detail {
-            self.set_status(fl!("tui-error-order-in-search"), true);
-            return None;
-        }
-        // Whether the list shows this task's siblings against their position.
-        let mut reversed = false;
-        let neighbour = match task.parent_id {
-            // The order of subtasks always comes from their position under the parent.
-            Some(parent) => {
-                let open: Vec<Uuid> = self
-                    .subtasks(parent)
-                    .into_iter()
-                    .filter(|t| !t.is_completed())
-                    .map(|t| t.id)
-                    .collect();
-                let at = open.iter().position(|id| *id == task.id)?;
-                neighbour_in(&open, at, down)
-            }
-            None => {
-                if !matches!(self.list.view(), View::Project(_)) {
-                    self.set_status(fl!("tui-error-order-in-project"), true);
-                    return None;
-                }
-                let siblings = self.list.siblings(task.id)?;
-                let section = siblings.section;
-                if matches!(section, Some(SectionKey::Overdue | SectionKey::Upcoming)) {
-                    self.set_status(fl!("tui-error-order-by-due"), true);
-                    return None;
-                }
-                reversed = section == Some(SectionKey::NoDate);
-                neighbour_in(&siblings.ids, siblings.at, down)
-            }
-        };
-        let neighbour = neighbour?;
-        let anchor = if down != reversed {
-            Anchor::After(neighbour)
-        } else {
-            Anchor::Before(neighbour)
-        };
-        self.reorder_locally(task.id, anchor, Instant::now());
-        None
     }
 
     /// Moves the task on screen at once; the server is told once the presses stop, see
     /// [`Self::reorder_due`].
-    fn reorder_locally(&mut self, id: Uuid, anchor: Anchor, now: Instant) {
+    pub(super) fn reorder_locally(&mut self, id: Uuid, anchor: Anchor, now: Instant) {
         // A press on another task ends the burst of the one before.
         self.flush_reorders(now);
         let saved = self.data.place_of(id);
@@ -1860,179 +1490,9 @@ impl App {
         }
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one match over every list key; per-focus update handlers in #415"
-    )]
-    fn list_key(&mut self, action: Action, row: Option<Row>, task: Option<Task>) -> Option<Effect> {
-        match action {
-            Action::Quit => self.session.quit(),
-            Action::Back => {
-                if self.detail.task().is_some() {
-                    self.close_detail();
-                } else {
-                    self.set_filter(String::new());
-                }
-            }
-            Action::MoveDown => self.list.move_selection(1),
-            Action::MoveUp => self.list.move_selection(-1),
-            Action::PageDown => self.list.move_selection(10),
-            Action::PageUp => self.list.move_selection(-10),
-            Action::Top => self.list.select_row(0),
-            Action::Bottom => self.list.move_selection(isize::MAX / 2),
-            Action::NextView
-            | Action::PrevView
-            | Action::ViewToday
-            | Action::ViewUpcoming
-            | Action::ViewAll
-            | Action::ViewInbox
-            | Action::ViewHome => {
-                let changed = match action {
-                    Action::NextView => self.switch_view(1),
-                    Action::PrevView => self.switch_view(-1),
-                    Action::ViewToday => self.set_view(View::Today),
-                    Action::ViewUpcoming => self.set_view(View::Upcoming),
-                    Action::ViewAll => self.set_view(View::All),
-                    Action::ViewInbox => self
-                        .inbox()
-                        .is_some_and(|inbox| self.set_view(View::Project(inbox))),
-                    _ => self
-                        .session
-                        .home_project()
-                        .is_some_and(|home| self.set_view(View::Project(home))),
-                };
-                return self.view_changed(changed);
-            }
-            Action::ToggleDone => match (row, task) {
-                (Some(Row::Section { key: section, .. }), _) => self.toggle_section(section),
-                (_, Some(task)) => {
-                    return Some(Effect::set_done(self, task.id, !task.is_completed()));
-                }
-                _ => {}
-            },
-            // In the open task, a subtask; one level only, so a subtask gets a sibling.
-            Action::Add => {
-                let kind = match task.filter(|_| self.focus == Focus::Detail) {
-                    Some(task) => InputKind::Add {
-                        project: Some(task.project_id),
-                        parent: Some(task.parent_id.unwrap_or(task.id)),
-                        due_today: false,
-                    },
-                    None => InputKind::Add {
-                        project: self.target_project(),
-                        parent: None,
-                        due_today: self.list.view() == View::Today,
-                    },
-                };
-                self.modal = Modal::Input(Input::new(kind, ""));
-            }
-            Action::EditTitle => {
-                if let Some(task) = task {
-                    self.modal = Modal::Input(Input::new(InputKind::Title(task.id), &task.title));
-                }
-            }
-            Action::EditDue => {
-                if let Some(task) = task {
-                    let current = task.due_date.map(|d| d.to_string()).unwrap_or_default();
-                    self.modal = Modal::Input(Input::new(InputKind::Due(task.id), &current));
-                }
-            }
-            // Notes that already span lines were written in an editor, and an inline
-            // input would be a poor place to change them.
-            Action::DueToday => {
-                if let Some(task) = task.filter(|t| t.due_date != Some(self.list.today())) {
-                    return Some(Effect::set_due(self, task.id, Some(self.list.today())));
-                }
-            }
-            Action::PostponeDue => {
-                if let Some(task) = task {
-                    // From the later of the due date and today, so an overdue task
-                    // goes to tomorrow rather than to another past date.
-                    let base = task
-                        .due_date
-                        .map_or(self.list.today(), |d| d.max(self.list.today()));
-                    if let Some(date) = base.succ_opt() {
-                        return Some(Effect::set_due(self, task.id, Some(date)));
-                    }
-                }
-            }
-            Action::EditNotes => {
-                if let Some(task) = task {
-                    if task.notes_md.contains(['\n', '\r']) {
-                        return Some(Effect::EditNotesInEditor(task.id));
-                    }
-                    self.modal =
-                        Modal::Input(Input::new(InputKind::Notes(task.id), &task.notes_md));
-                }
-            }
-            Action::EditNotesExternal => {
-                if let Some(task) = task {
-                    return Some(Effect::EditNotesInEditor(task.id));
-                }
-            }
-            Action::Move => {
-                if let Some(task) = task {
-                    self.start_move(task);
-                }
-            }
-            Action::Goto => self.start_goto(),
-            // Always asked first; once deleted, `u` still brings the task back.
-            Action::Delete => {
-                if let Some(task) = task {
-                    // A subtask has none of its own: there is nothing to count.
-                    if task.parent_id.is_some() {
-                        self.ask(delete_question::task(task.id, task.title, 0, 0));
-                    } else {
-                        return Some(Effect::AskDeleteTask {
-                            id: task.id,
-                            title: task.title,
-                        });
-                    }
-                }
-            }
-            Action::ReorderDown | Action::ReorderUp => {
-                if let Some(task) = task {
-                    return self.reorder_key(&task, action == Action::ReorderDown);
-                }
-            }
-            Action::Undo => match self.session.pop_undo() {
-                None => self.set_status(fl!("tui-nothing-to-undo"), false),
-                Some(entry) => {
-                    return Some(Effect::Undo {
-                        entry,
-                        last: self.session.undo().is_empty(),
-                    });
-                }
-            },
-            // Only "all" needs the server: the other ways filter the loaded tasks.
-            Action::CycleDone => {
-                if self.cycle_done() && self.list.done() == CompletedFilter::All {
-                    return Some(Effect::Reload);
-                }
-            }
-            Action::Search => {
-                let filter = self.search.filter();
-                self.modal = Modal::Input(Input::new(InputKind::Search, filter));
-            }
-            Action::Reload => return Some(Effect::Reload),
-            Action::ToggleSidebar => self.toggle_sidebar(),
-            Action::Help => self.modal = Modal::Help(Help::default()),
-            Action::FocusLeft => {
-                // Too narrow for its column, it takes the whole width, which leaves the
-                // saved choice as it is.
-                if self.chrome.sidebar_fits() {
-                    self.chrome.set_sidebar(true);
-                }
-                self.focus = Focus::Sidebar;
-            }
-            Action::FocusRight => self.focus_detail(),
-        }
-        None
-    }
-
     /// What `b` does: shows or hides the sidebar's column, or, too narrow for it, shows
     /// the sidebar over the whole width or goes back from it to the list.
-    fn toggle_sidebar(&mut self) {
+    pub(super) fn toggle_sidebar(&mut self) {
         if !self.chrome.sidebar_fits() {
             self.focus = match self.focus {
                 Focus::Sidebar => Focus::List,
@@ -2045,27 +1505,5 @@ impl App {
         if !shown && self.focus == Focus::Sidebar {
             self.focus = Focus::List;
         }
-    }
-}
-
-/// The item next to `at` in the direction, or none at the edge.
-fn neighbour_in(items: &[Uuid], at: usize, down: bool) -> Option<Uuid> {
-    let next = if down {
-        at.checked_add(1)?
-    } else {
-        at.checked_sub(1)?
-    };
-    items.get(next).copied()
-}
-
-/// How far a key moves the selection through the results of a search, if it is one of
-/// the keys that do.
-fn search_step(code: KeyCode) -> Option<isize> {
-    match code {
-        KeyCode::Up => Some(-1),
-        KeyCode::Down => Some(1),
-        KeyCode::PageUp => Some(-10),
-        KeyCode::PageDown => Some(10),
-        _ => None,
     }
 }

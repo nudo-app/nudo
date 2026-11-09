@@ -19,7 +19,7 @@ use ratatui::layout::Rect;
 use uuid::Uuid;
 
 use super::fixture::{dismiss_status, load, set_tasks};
-use super::{TODAY, buffer_text, day, draw, found_tasks, key, selected_section, type_text};
+use super::{Drive, TODAY, buffer_text, day, draw, found_tasks, key, selected_section, type_text};
 use crate::tui::app::{App, CompletedFilter, Row, SectionKey, View};
 use crate::tui::effect::Loaded;
 use crate::tui::view;

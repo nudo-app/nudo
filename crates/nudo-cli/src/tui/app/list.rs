@@ -91,13 +91,13 @@ pub(super) enum RowId {
 pub struct RowsChanged(());
 
 /// Where a top-level task is among the tasks of its section, for `J`/`K`.
-pub(super) struct Siblings {
+pub struct Siblings {
     /// The section it is in, if any.
-    pub(super) section: Option<SectionKey>,
+    pub section: Option<SectionKey>,
     /// The top-level tasks of the section, in the order of the list.
-    pub(super) ids: Vec<Uuid>,
+    pub ids: Vec<Uuid>,
     /// Where the task is in `ids`.
-    pub(super) at: usize,
+    pub at: usize,
 }
 
 pub struct ListView {
@@ -304,7 +304,7 @@ impl ListView {
     }
 
     /// The row the keys act on: none while the list shows no selection.
-    pub(super) fn selected_row(&self) -> Option<&Row> {
+    pub fn selected_row(&self) -> Option<&Row> {
         if self.unselected {
             None
         } else {
@@ -364,7 +364,7 @@ impl ListView {
 
     /// The section of a top-level task and the other top-level tasks of it, in the order
     /// of the list, if the view lists the task.
-    pub(super) fn siblings(&self, id: Uuid) -> Option<Siblings> {
+    pub fn siblings(&self, id: Uuid) -> Option<Siblings> {
         let at = self.position_of(id)?;
         let section = self.rows[..at].iter().rev().find_map(|r| match r {
             Row::Section { key, .. } => Some(*key),

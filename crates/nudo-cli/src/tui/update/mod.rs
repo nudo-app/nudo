@@ -1,0 +1,131 @@
+//! What each message does to the app: [`update`] takes a [`Msg`], changes the state, and
+//! returns the [`Effect`] it asks of the outside world, if any. A key goes first to what is
+//! open over the panels ([`modal`]), and with nothing open to the panel with the focus: the
+//! list ([`list`]), the sidebar ([`sidebar`]) or the open task ([`detail`]), which turn it
+//! into an [`Action`] of the `keymap` table.
+//!
+//! The handlers are free functions over `&mut App`. They see none of its fields, only the
+//! operations it offers, so the state keeps its invariants whatever a handler does. The
+//! state depends on nothing here, but for the wheel: `App::dispatch_mouse` sends its arrow
+//! keys through [`dispatch_key`] until the mouse moves here too.
+
+use std::time::Instant;
+
+use nudo_core::model::Task;
+use ratatui::crossterm::event::{KeyEvent, MouseEvent};
+
+use super::app::{App, Focus, Modal, Row, is_interrupt};
+use super::effect::Effect;
+use super::keymap::{self, Action};
+use super::msg::Msg;
+
+mod detail;
+mod list;
+mod modal;
+mod sidebar;
+
+/// Hands a message to the app, as the input queue does once it can go through.
+pub(super) fn update(app: &mut App, msg: Msg) -> Option<Effect> {
+    match msg {
+        Msg::Key(key) => on_key(app, key),
+        Msg::Mouse(event, now) => on_mouse(app, event, now),
+        Msg::Paste(text) => {
+            modal::paste(app, &text);
+            None
+        }
+    }
+}
+
+/// A key ends the text selected in the detail, and the detail follows the selection after
+/// it.
+fn on_key(app: &mut App, key: KeyEvent) -> Option<Effect> {
+    app.clear_text_selection();
+    let effect = dispatch_key(app, key);
+    app.sync_detail();
+    effect
+}
+
+/// A click or the wheel, against the panels of the last frame. Only with nothing open over
+/// the panels. `now` is when the event arrived, to tell a double click.
+fn on_mouse(app: &mut App, event: MouseEvent, now: Instant) -> Option<Effect> {
+    if *app.modal() != Modal::None {
+        return None;
+    }
+    let effect = app.dispatch_mouse(event, now);
+    app.sync_detail();
+    effect
+}
+
+/// `ctrl+c` ends the session whatever is open; otherwise what is open over the panels takes
+/// the key, and with nothing open the panel with the focus.
+pub(super) fn dispatch_key(app: &mut App, key: KeyEvent) -> Option<Effect> {
+    if is_interrupt(key) {
+        app.quit();
+        return None;
+    }
+    if matches!(app.modal(), Modal::None) {
+        normal_key(app, key)
+    } else {
+        modal::key(app, key)
+    }
+}
+
+/// A key with nothing open over the panels. One that moves the selection near the end of
+/// the list may also ask for the next page of completed tasks.
+fn normal_key(app: &mut App, key: KeyEvent) -> Option<Effect> {
+    let action = keymap::action(key);
+    match by_focus(app, action) {
+        None if action.is_some_and(Action::moves) => load_more_near_the_end(app),
+        effect => effect,
+    }
+}
+
+/// Asks for the next page of completed tasks when the selection gets close to the
+/// end of the list and the server has more.
+fn load_more_near_the_end(app: &mut App) -> Option<Effect> {
+    (app.near_the_end() && app.ask_older_page()).then_some(Effect::Reload)
+}
+
+/// What the key's action does in the panel with the focus. Any key, bound or not, takes
+/// the footer message away.
+fn by_focus(app: &mut App, action: Option<Action>) -> Option<Effect> {
+    app.dismiss();
+    let action = action?;
+    let selected = Selected::of(app);
+    match app.focus() {
+        Focus::Sidebar => sidebar::key(app, action, selected),
+        Focus::Detail => match app.open_task().cloned() {
+            Some(open) => detail::key(app, action, open),
+            None => list::key(app, action, selected),
+        },
+        Focus::List => list::key(app, action, selected),
+    }
+}
+
+/// What a key for a task acts on: the selected row of the list and its task, or a task of
+/// the open one.
+struct Selected {
+    row: Option<Row>,
+    task: Option<Task>,
+}
+
+impl Selected {
+    /// The selected row of the list, and its task if it is one.
+    fn of(app: &App) -> Self {
+        // Rows are cached: a mouse wheel sends keys by the hundred.
+        let row = app.list().selected_row().cloned();
+        let task = match &row {
+            Some(Row::Task { id, .. }) => app.task(*id).cloned(),
+            _ => None,
+        };
+        Selected { row, task }
+    }
+
+    /// A task of the open one, which no row stands for.
+    fn task(task: Task) -> Self {
+        Selected {
+            row: None,
+            task: Some(task),
+        }
+    }
+}

@@ -43,11 +43,12 @@ use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::time::{Duration, Instant};
 
 use nudo_core::model::Task;
-use ratatui::crossterm::event::Event;
 use uuid::Uuid;
 
 use super::app::{self, App, LoadState};
 use super::effect::{self, Effect, EffectResult, Load, Loaded, Search};
+use super::msg::Msg;
+use super::update::update;
 use super::write::{self, AfterLoad, PendingWrite, Unseen, worker_gone};
 use crate::client::Client;
 use crate::error::{Error, Result};
@@ -609,23 +610,21 @@ pub struct InputQueue {
 }
 
 struct Waiting {
-    event: Event,
+    msg: Msg,
     /// How many writes had failed when it came.
     failures: u64,
-    /// When it came, so that a click queued behind a save still tells a double click.
-    at: Instant,
 }
 
 impl InputQueue {
-    pub fn push(&mut self, event: Event, worker: &Worker, app: &App) {
+    pub fn push(&mut self, msg: Msg, worker: &Worker, app: &App) {
         // A click acts on the frame the user sees, so none is held for later.
-        if matches!(event, Event::Mouse(_)) && !app.session().is_ready() {
+        if matches!(msg, Msg::Mouse(..)) && !app.session().is_ready() {
             return;
         }
         // While the first data loads, keys are held and run once it arrives. If the
         // load failed there is nothing to act on, so only the way out and `r` stay.
         if app.session().load_state().is_failed()
-            && !matches!(&event, Event::Key(key) if app.key_works_at_start(*key))
+            && !matches!(&msg, Msg::Key(key) if app.key_works_at_start(*key))
         {
             return;
         }
@@ -633,17 +632,17 @@ impl InputQueue {
         // Once ready, keys queued behind a save stay: quitting waits for the save and
         // they are part of it.
         if *app.session().load_state() == LoadState::Loading
-            && matches!(&event, Event::Key(key) if app::is_interrupt(*key))
+            && matches!(&msg, Msg::Key(key) if app::is_interrupt(*key))
         {
             self.events.clear();
         }
         // The user is stuck behind a write that does not end.
         if worker.writing()
-            && matches!(&event, Event::Key(key) if app::is_interrupt(*key))
+            && matches!(&msg, Msg::Key(key) if app::is_interrupt(*key))
             && self
                 .events
                 .iter()
-                .any(|waiting| matches!(&waiting.event, Event::Key(key) if app::is_interrupt(*key)))
+                .any(|waiting| matches!(&waiting.msg, Msg::Key(key) if app::is_interrupt(*key)))
         {
             self.abandon = true;
             self.unseen = Some(Unseen::OutcomeUnknown);
@@ -651,19 +650,18 @@ impl InputQueue {
                 || self
                     .events
                     .iter()
-                    .any(|waiting| may_write(&waiting.event, app));
+                    .any(|waiting| may_write(&waiting.msg, app));
             self.events.clear();
             return;
         }
         self.events.push_back(Waiting {
-            event,
+            msg,
             failures: worker.failures,
-            at: Instant::now(),
         });
     }
 
     /// Handles what can go through. `edit_notes` opens the editor and returns the notes
-    /// if they changed. Returns whether any event was handled, so the screen may have
+    /// if they changed. Returns whether any message was handled, so the screen may have
     /// changed.
     pub fn drain(
         &mut self,
@@ -679,7 +677,7 @@ impl InputQueue {
         // The first load failed: what was held while it ran has nothing to act on.
         if app.session().load_state().is_failed() {
             self.events.retain(
-                |waiting| matches!(&waiting.event, Event::Key(key) if app.key_works_at_start(*key)),
+                |waiting| matches!(&waiting.msg, Msg::Key(key) if app.key_works_at_start(*key)),
             );
         }
         while !app.session().quitting() {
@@ -688,7 +686,7 @@ impl InputQueue {
                 if self
                     .events
                     .front()
-                    .is_some_and(|waiting| needs_reorders(&waiting.event, app))
+                    .is_some_and(|waiting| needs_reorders(&waiting.msg, app))
                 {
                     app.flush_reorders(Instant::now());
                 }
@@ -700,24 +698,12 @@ impl InputQueue {
             let Some(waiting) = self.events.front() else {
                 break;
             };
-            if must_wait(&waiting.event, worker, app) {
+            if must_wait(&waiting.msg, worker, app) {
                 break;
             }
-            let Waiting {
-                event,
-                failures,
-                at,
-            } = self.events.pop_front().expect("just seen");
+            let Waiting { msg, failures } = self.events.pop_front().expect("just seen");
             handled = true;
-            let effect = match event {
-                Event::Key(key) => app.handle_key(key),
-                Event::Paste(text) => {
-                    app.handle_paste(&text);
-                    None
-                }
-                Event::Mouse(mouse) => app.handle_mouse(mouse, at),
-                _ => None,
-            };
+            let effect = update(app, msg);
             if app.session().quitting() && worker.failures > failures {
                 self.unseen = worker.failure.clone().map(Unseen::Failed);
             }
@@ -771,11 +757,11 @@ impl InputQueue {
         let mut dropped = false;
         self.events.retain(|waiting| {
             let keep = matches!(
-                &waiting.event,
-                Event::Key(key) if app::is_interrupt(*key) || (first && app.key_quits(*key))
+                &waiting.msg,
+                Msg::Key(key) if app::is_interrupt(*key) || (first && app.key_quits(*key))
             );
             first = false;
-            dropped |= !keep && may_write(&waiting.event, app);
+            dropped |= !keep && may_write(&waiting.msg, app);
             keep
         });
         let dropped = app.drop_reorders() || dropped;
@@ -796,24 +782,24 @@ impl InputQueue {
     }
 }
 
-/// Whether the event is a key that would write as things are now.
-fn may_write(event: &Event, app: &App) -> bool {
-    matches!(event, Event::Key(key) if app.key_may_write(*key))
+/// Whether the message is a key that would write as things are now.
+fn may_write(msg: &Msg, app: &App) -> bool {
+    matches!(msg, Msg::Key(key) if app.key_may_write(*key))
 }
 
-/// Whether the event is a key that must find the moves made with `J`/`K` on the server:
+/// Whether the message is a key that must find the moves made with `J`/`K` on the server:
 /// one that writes, or one that leaves.
-fn needs_reorders(event: &Event, app: &App) -> bool {
-    matches!(event, Event::Key(key) if app.key_may_write(*key) || app.key_quits(*key))
+fn needs_reorders(msg: &Msg, app: &App) -> bool {
+    matches!(msg, Msg::Key(key) if app.key_may_write(*key) || app.key_quits(*key))
 }
 
-fn must_wait(event: &Event, worker: &Worker, app: &App) -> bool {
+fn must_wait(msg: &Msg, worker: &Worker, app: &App) -> bool {
     // Before the first data, only a quit or `r` at the front acts; behind a held key it
     // may be text for an input that key opens.
     if !app.session().is_ready() {
-        return !matches!(event, Event::Key(key) if app.key_works_at_start(*key));
+        return !matches!(msg, Msg::Key(key) if app.key_works_at_start(*key));
     }
-    let Event::Key(key) = event else {
+    let Msg::Key(key) = msg else {
         return false;
     };
     if !worker.busy() {

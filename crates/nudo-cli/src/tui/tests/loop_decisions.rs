@@ -6,10 +6,11 @@ use std::time::{Duration, Instant};
 use ratatui::crossterm::event::{Event, KeyEventKind};
 
 use super::super::event_loop::{
-    BUSY_POLL, Handling, IDLE_WAIT, LiveAction, RELOAD_CAP, RELOAD_DEBOUNCE, Reloads, Timers,
-    handling, on_live, sidebar_visible, wants_mouse,
+    BUSY_POLL, IDLE_WAIT, LiveAction, RELOAD_CAP, RELOAD_DEBOUNCE, Reloads, Timers, on_live,
+    sidebar_visible, wants_mouse,
 };
 use super::super::live::{ChangeKind, LiveEvent, TaskChange};
+use super::super::msg::{self, Msg, Read};
 use super::super::worker::{Request, Worker};
 use super::*;
 use crate::tui::anim;
@@ -330,6 +331,7 @@ fn a_task_change_reloads_and_waits_for_its_reload_to_highlight() {
 
 #[test]
 fn only_left_clicks_drags_and_the_wheel_count() {
+    let now = Instant::now();
     for kind in [
         MouseEventKind::Down(MouseButton::Left),
         MouseEventKind::Drag(MouseButton::Left),
@@ -337,8 +339,9 @@ fn only_left_clicks_drags_and_the_wheel_count() {
         MouseEventKind::ScrollUp,
         MouseEventKind::ScrollDown,
     ] {
-        let event = Event::Mouse(mouse(kind, (3, 4)));
-        assert_eq!(handling(&event), Handling::Queue, "{kind:?}");
+        let event = mouse(kind, (3, 4));
+        let read = msg::read(Event::Mouse(event), now);
+        assert_eq!(read, Read::Msg(Msg::Mouse(event, now)), "{kind:?}");
     }
     for kind in [
         MouseEventKind::Moved,
@@ -350,21 +353,28 @@ fn only_left_clicks_drags_and_the_wheel_count() {
         MouseEventKind::ScrollRight,
     ] {
         let event = Event::Mouse(mouse(kind, (3, 4)));
-        assert_eq!(handling(&event), Handling::Ignore, "{kind:?}");
+        assert_eq!(msg::read(event, now), Read::Ignore, "{kind:?}");
     }
 }
 
 #[test]
 fn pressed_keys_and_pastes_queue_and_the_rest_redraws() {
+    let now = Instant::now();
     let press = key(KeyCode::Char('a'));
-    assert_eq!(handling(&Event::Key(press)), Handling::Queue);
-    assert_eq!(handling(&Event::Paste("text".into())), Handling::Queue);
+    assert_eq!(
+        msg::read(Event::Key(press), now),
+        Read::Msg(Msg::Key(press))
+    );
+    assert_eq!(
+        msg::read(Event::Paste("text".into()), now),
+        Read::Msg(Msg::Paste("text".into()))
+    );
     for kind in [KeyEventKind::Release, KeyEventKind::Repeat] {
         let other = KeyEvent { kind, ..press };
-        assert_eq!(handling(&Event::Key(other)), Handling::Redraw, "{kind:?}");
+        assert_eq!(msg::read(Event::Key(other), now), Read::Redraw, "{kind:?}");
     }
     for event in [Event::Resize(80, 24), Event::FocusGained, Event::FocusLost] {
-        assert_eq!(handling(&event), Handling::Redraw, "{event:?}");
+        assert_eq!(msg::read(event.clone(), now), Read::Redraw, "{event:?}");
     }
 }
 

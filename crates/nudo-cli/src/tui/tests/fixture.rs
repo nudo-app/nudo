@@ -9,12 +9,14 @@ use nudo_core::model::{Project, ProjectKind, ProjectSummary, Task, TaskCount};
 use ratatui::crossterm::event::KeyCode;
 use uuid::Uuid;
 
-use super::{TODAY, day, key, render, titles};
+use super::{Drive, TODAY, day, key, render, titles};
 use crate::tui::app::{App, CompletedFilter, Focus, Live, Modal, Row, SectionKey, View};
 use crate::tui::effect::Effect;
 use crate::tui::effect::Loaded;
 use crate::tui::keymap;
+use crate::tui::msg::Msg;
 use crate::tui::theme::Theme;
+use crate::tui::update::update;
 use crate::tui::view;
 
 /// The terminal's size when a test does not say: room for the sidebar.
@@ -162,8 +164,13 @@ impl Fixture {
         }
     }
 
+    /// Hands the app one message, as the input queue does once it lets it through.
+    pub(super) fn update(&mut self, msg: Msg) -> Option<Effect> {
+        update(&mut self.app, msg)
+    }
+
     pub(super) fn press(&mut self, code: KeyCode) -> Option<Effect> {
-        self.app.handle_key(key(code))
+        self.update(Msg::Key(key(code)))
     }
 
     /// The terminal changes size: the event loop tells the app whether the sidebar's
