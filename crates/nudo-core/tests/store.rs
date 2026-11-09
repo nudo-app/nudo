@@ -4,7 +4,7 @@ use chrono::{Days, NaiveDate, TimeDelta, Utc};
 use nudo_core::api::Anchor;
 use nudo_core::model::{
     DueFilter, MAX_PROJECT_NAME_CHARS, MAX_TITLE_CHARS, MIN_ID_FRAGMENT_LEN, NewTask, Project,
-    ProjectKind, StatusFilter, TaskFilter, TaskPatch, short_id,
+    ProjectId, ProjectKind, StatusFilter, TaskFilter, TaskId, TaskPatch, short_id,
 };
 use nudo_core::project::ProjectIdentity;
 use nudo_core::{Error, Store, TextField};
@@ -20,7 +20,7 @@ fn store_with_project() -> (Store, Project) {
     (store, project)
 }
 
-fn add(store: &mut Store, project: &Project, title: &str, due: Option<NaiveDate>) -> uuid::Uuid {
+fn add(store: &mut Store, project: &Project, title: &str, due: Option<NaiveDate>) -> TaskId {
     store
         .add_task(NewTask {
             project_id: project.id,
@@ -188,7 +188,7 @@ fn linking_a_path_to_another_project_is_refused() {
 fn link_path_to_unknown_project_is_not_found() {
     let mut store = Store::open_in_memory().unwrap();
     assert!(matches!(
-        store.link_path(uuid::Uuid::now_v7(), MACHINE, "/src/ghost"),
+        store.link_path(ProjectId::now_v7(), MACHINE, "/src/ghost"),
         Err(Error::NotFound(_))
     ));
     assert!(matches!(
@@ -1153,12 +1153,7 @@ fn subtasks_are_one_level_and_same_project() {
     assert!(matches!(elsewhere, Err(Error::Invalid(_))));
 }
 
-fn add_subtask(
-    store: &mut Store,
-    project: &Project,
-    parent: uuid::Uuid,
-    title: &str,
-) -> uuid::Uuid {
+fn add_subtask(store: &mut Store, project: &Project, parent: TaskId, title: &str) -> TaskId {
     store
         .add_task(NewTask {
             project_id: project.id,
@@ -1201,7 +1196,7 @@ fn restoring_a_live_or_unknown_task_is_an_error() {
     let id = add(&mut store, &project, "alive", None);
     assert!(matches!(store.restore_task(id), Err(Error::Invalid(_))));
     assert!(matches!(
-        store.restore_task(uuid::Uuid::from_u128(1)),
+        store.restore_task(TaskId::from_uuid(uuid::Uuid::from_u128(1))),
         Err(Error::NotFound(_))
     ));
 }
@@ -1528,7 +1523,7 @@ fn search_by_id_follows_filters_and_skips_deleted() {
     let deleted = add(&mut store, &project, "Deleted", None);
     store.delete_task(deleted).unwrap();
 
-    let search = |id: uuid::Uuid, filter: TaskFilter| {
+    let search = |id: TaskId, filter: TaskFilter| {
         hit_titles(&store.search(&short_id(&id), &filter).unwrap())
             .into_iter()
             .map(String::from)
@@ -1979,7 +1974,7 @@ fn projects_are_listed_most_used_first() {
     let task = add(&mut store, &zeta, "gone", None);
     store.delete_task(task).unwrap();
 
-    let order = |store: &Store| -> Vec<uuid::Uuid> {
+    let order = |store: &Store| -> Vec<ProjectId> {
         store
             .list_projects(None)
             .unwrap()
@@ -2089,7 +2084,7 @@ fn a_task_cannot_move_to_a_project_that_does_not_exist() {
     let (mut store, project) = store_with_project();
     let id = add(&mut store, &project, "stays", None);
     let patch = TaskPatch {
-        project_id: Some(uuid::Uuid::now_v7()),
+        project_id: Some(ProjectId::now_v7()),
         title: Some("renamed".into()),
         ..Default::default()
     };
@@ -2175,7 +2170,7 @@ fn the_inbox_cannot_be_deleted() {
 fn deleting_an_unknown_project_is_not_found() {
     let (mut store, _) = store_with_project();
     assert!(matches!(
-        store.delete_project(uuid::Uuid::now_v7()),
+        store.delete_project(ProjectId::now_v7()),
         Err(Error::NotFound(_))
     ));
 }
@@ -2295,7 +2290,7 @@ fn reorder_renumbers_the_siblings_when_the_gap_runs_out() {
     assert!(store.task(last).unwrap().position < 100.0);
 }
 
-fn positions(store: &Store, ids: &[uuid::Uuid]) -> Vec<f64> {
+fn positions(store: &Store, ids: &[TaskId]) -> Vec<f64> {
     ids.iter()
         .map(|id| store.task(*id).unwrap().position)
         .collect()
@@ -2342,7 +2337,7 @@ fn reorder_renumbers_only_once_the_gap_is_below_the_minimum() {
     // 2^-20 is below it, so move 20 renumbers the siblings 1, 2, 3… in list order.
     for n in 0..=20 {
         let id = add(&mut store, &project, &format!("t{n}"), None);
-        let others = |store: &Store| -> Vec<(uuid::Uuid, f64)> {
+        let others = |store: &Store| -> Vec<(TaskId, f64)> {
             store
                 .list_tasks(&TaskFilter::default())
                 .unwrap()
@@ -2535,7 +2530,7 @@ fn renaming_refuses_the_inbox_and_bad_names() {
     assert_eq!(store.project(project.id).unwrap().name, longest);
 
     assert!(matches!(
-        store.rename_project(uuid::Uuid::now_v7(), "x"),
+        store.rename_project(ProjectId::now_v7(), "x"),
         Err(Error::NotFound(_))
     ));
 }

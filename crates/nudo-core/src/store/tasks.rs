@@ -5,14 +5,14 @@ use std::borrow::Cow;
 
 use chrono::{DateTime, TimeDelta, Utc};
 use rusqlite::{Connection, OptionalExtension, params};
-use uuid::Uuid;
 
 use super::{
-    SqlArgs, Store, TASK_COLS, check_text, is_id_fragment, task_conditions, task_from_row, uuid_at,
+    SqlArgs, Store, TASK_COLS, check_text, is_id_fragment, task_conditions, task_from_row,
 };
 use crate::api::Anchor;
 use crate::model::{
-    MAX_TITLE_CHARS, NewTask, StatusFilter, Task, TaskCount, TaskFilter, TaskPatch,
+    MAX_TITLE_CHARS, NewTask, ProjectId, StatusFilter, Task, TaskCount, TaskFilter, TaskId,
+    TaskPatch,
 };
 use crate::text::{forbidden_in_line, forbidden_in_notes};
 use crate::{Error, Result, TextField};
@@ -44,7 +44,7 @@ impl Store {
             }
         }
 
-        let id = Uuid::now_v7();
+        let id = TaskId::now_v7();
         let now = Utc::now();
         let tx = self.conn.transaction()?;
         let position = next_position(&tx, new.project_id, new.parent_id)?;
@@ -53,9 +53,9 @@ impl Store {
                                 created_at, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)",
             params![
-                id.to_string(),
-                new.project_id.to_string(),
-                new.parent_id.map(|p| p.to_string()),
+                id,
+                new.project_id,
+                new.parent_id,
                 title,
                 notes,
                 new.due_date,
@@ -68,11 +68,11 @@ impl Store {
     }
 
     /// Task by ID (deleted ones included; see [`Self::live_task`] to exclude them).
-    pub fn task(&self, id: Uuid) -> Result<Task> {
+    pub fn task(&self, id: TaskId) -> Result<Task> {
         self.conn
             .query_row(
                 &format!("SELECT {TASK_COLS} FROM tasks t WHERE t.id = ?1"),
-                params![id.to_string()],
+                params![id],
                 task_from_row,
             )
             .optional()?
@@ -80,7 +80,7 @@ impl Store {
     }
 
     /// Task by ID, `NotFound` if it was deleted.
-    pub fn live_task(&self, id: Uuid) -> Result<Task> {
+    pub fn live_task(&self, id: TaskId) -> Result<Task> {
         let task = self.task(id)?;
         if task.deleted_at.is_some() {
             return Err(Error::NotFound(format!("task {id}")));
@@ -140,7 +140,7 @@ impl Store {
         );
         let mut stmt = self.conn.prepare(&sql)?;
         let rows = stmt.query_map(rusqlite::params_from_iter(args.iter()), |r| {
-            Ok((uuid_at(r, 0)?, r.get::<_, i64>(1)? as u64))
+            Ok((r.get::<_, ProjectId>(0)?, r.get::<_, i64>(1)? as u64))
         })?;
         let mut count = TaskCount::default();
         for row in rows {
@@ -151,7 +151,7 @@ impl Store {
         Ok(count)
     }
 
-    pub fn update_task(&mut self, id: Uuid, patch: TaskPatch) -> Result<Task> {
+    pub fn update_task(&mut self, id: TaskId, patch: TaskPatch) -> Result<Task> {
         let mut task = self.live_task(id)?;
         // A title or notes may predate a rule (the title's length, control characters), so
         // only new ones are checked: sending back what is stored never fails.
@@ -179,54 +179,50 @@ impl Store {
             // Deleted ones go too: a subtask is always in its parent's project.
             tx.execute(
                 "UPDATE tasks SET project_id = ?2, updated_at = ?3 WHERE parent_id = ?1",
-                params![id.to_string(), project.to_string(), now],
+                params![id, project, now],
             )?;
             tx.execute(
                 "UPDATE tasks SET project_id = ?2, position = ?3 WHERE id = ?1",
-                params![
-                    id.to_string(),
-                    project.to_string(),
-                    next_position(&tx, project, None)?
-                ],
+                params![id, project, next_position(&tx, project, None)?],
             )?;
         }
         tx.execute(
             "UPDATE tasks SET title = ?2, notes_md = ?3, due_date = ?4, updated_at = ?5 WHERE id = ?1",
-            params![id.to_string(), task.title, task.notes_md, task.due_date, now],
+            params![id, task.title, task.notes_md, task.due_date, now],
         )?;
         tx.commit()?;
         self.task(id)
     }
 
     /// Marks a task as done. Subtasks are left alone: a task may be closed with open subtasks.
-    pub fn complete_task(&mut self, id: Uuid) -> Result<Task> {
+    pub fn complete_task(&mut self, id: TaskId) -> Result<Task> {
         self.live_task(id)?;
         let now = Utc::now();
         self.conn.execute(
             "UPDATE tasks SET completed_at = coalesce(completed_at, ?2), updated_at = ?2 WHERE id = ?1",
-            params![id.to_string(), now],
+            params![id, now],
         )?;
         self.task(id)
     }
 
     /// Marks a task as done at a given time in the past, replacing any earlier completion time.
     /// A time slightly ahead of the server's clock is clamped to now.
-    pub fn complete_task_at(&mut self, id: Uuid, at: DateTime<Utc>) -> Result<Task> {
+    pub fn complete_task_at(&mut self, id: TaskId, at: DateTime<Utc>) -> Result<Task> {
         self.live_task(id)?;
         let now = Utc::now();
         let at = completion_time(at, now)?;
         self.conn.execute(
             "UPDATE tasks SET completed_at = ?2, updated_at = ?3 WHERE id = ?1",
-            params![id.to_string(), at, now],
+            params![id, at, now],
         )?;
         self.task(id)
     }
 
-    pub fn uncomplete_task(&mut self, id: Uuid) -> Result<Task> {
+    pub fn uncomplete_task(&mut self, id: TaskId) -> Result<Task> {
         self.live_task(id)?;
         self.conn.execute(
             "UPDATE tasks SET completed_at = NULL, updated_at = ?2 WHERE id = ?1",
-            params![id.to_string(), Utc::now()],
+            params![id, Utc::now()],
         )?;
         self.task(id)
     }
@@ -236,7 +232,7 @@ impl Store {
     /// tasks around the gap, or one past the end; when the gap is too small, the siblings
     /// are renumbered in the same transaction. Only the moved task gets a new `updated_at`.
     /// Subtasks of the moved task keep their positions: those only order them under it.
-    pub fn reorder_task(&mut self, id: Uuid, anchor: Anchor) -> Result<Task> {
+    pub fn reorder_task(&mut self, id: TaskId, anchor: Anchor) -> Result<Task> {
         let task = self.live_task(id)?;
         let (neighbour_id, after) = match anchor {
             Anchor::After(n) => (n, true),
@@ -255,25 +251,20 @@ impl Store {
         }
 
         let tx = self.conn.transaction()?;
-        let mut siblings: Vec<(String, f64)> = {
+        let mut siblings: Vec<(TaskId, f64)> = {
             let mut stmt = tx.prepare(
                 "SELECT id, position FROM tasks
                  WHERE project_id = ?1 AND parent_id IS ?2 AND deleted_at IS NULL AND id != ?3
                  ORDER BY position, id",
             )?;
-            stmt.query_map(
-                params![
-                    task.project_id.to_string(),
-                    task.parent_id.map(|p| p.to_string()),
-                    id.to_string()
-                ],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )?
+            stmt.query_map(params![task.project_id, task.parent_id, id], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })?
             .collect::<rusqlite::Result<_>>()?
         };
         let at = siblings
             .iter()
-            .position(|(sibling, _)| *sibling == neighbour_id.to_string())
+            .position(|(sibling, _)| *sibling == neighbour_id)
             .ok_or_else(|| Error::NotFound(format!("task {neighbour_id}")))?;
         // Index in `siblings` where the moved task goes.
         let slot = if after { at + 1 } else { at };
@@ -284,11 +275,11 @@ impl Store {
             Some(position) => {
                 tx.execute(
                     "UPDATE tasks SET position = ?2, updated_at = ?3 WHERE id = ?1",
-                    params![id.to_string(), position, now],
+                    params![id, position, now],
                 )?;
             }
             None => {
-                siblings.insert(slot, (id.to_string(), 0.0));
+                siblings.insert(slot, (id, 0.0));
                 for (n, (sibling, _)) in siblings.iter().enumerate() {
                     tx.execute(
                         "UPDATE tasks SET position = ?2 WHERE id = ?1",
@@ -297,7 +288,7 @@ impl Store {
                 }
                 tx.execute(
                     "UPDATE tasks SET updated_at = ?2 WHERE id = ?1",
-                    params![id.to_string(), now],
+                    params![id, now],
                 )?;
             }
         }
@@ -306,19 +297,19 @@ impl Store {
     }
 
     /// Soft-deletes a task and its subtasks. [`Self::restore_task`] brings them back.
-    pub fn delete_task(&mut self, id: Uuid) -> Result<()> {
+    pub fn delete_task(&mut self, id: TaskId) -> Result<()> {
         self.live_task(id)?;
         self.conn.execute(
             "UPDATE tasks SET deleted_at = ?2, updated_at = ?2
              WHERE (id = ?1 OR parent_id = ?1) AND deleted_at IS NULL",
-            params![id.to_string(), Utc::now()],
+            params![id, Utc::now()],
         )?;
         Ok(())
     }
 
     /// Undoes [`Self::delete_task`]: brings back the task and the subtasks that delete
     /// removed with it, which share its `deleted_at`. Subtasks deleted earlier stay deleted.
-    pub fn restore_task(&mut self, id: Uuid) -> Result<Task> {
+    pub fn restore_task(&mut self, id: TaskId) -> Result<Task> {
         let task = self.task(id)?;
         let Some(deleted_at) = task.deleted_at else {
             return Err(Error::Invalid("task is not deleted".into()));
@@ -332,18 +323,18 @@ impl Store {
         self.conn.execute(
             "UPDATE tasks SET deleted_at = NULL, updated_at = ?3
              WHERE id = ?1 OR (parent_id = ?1 AND deleted_at = ?2)",
-            params![id.to_string(), deleted_at, Utc::now()],
+            params![id, deleted_at, Utc::now()],
         )?;
         self.task(id)
     }
 }
 
 /// Position after the last task of a project, or of a parent within it.
-fn next_position(conn: &Connection, project: Uuid, parent: Option<Uuid>) -> Result<f64> {
+fn next_position(conn: &Connection, project: ProjectId, parent: Option<TaskId>) -> Result<f64> {
     Ok(conn.query_row(
         "SELECT coalesce(max(position), 0) + 1 FROM tasks
          WHERE project_id = ?1 AND parent_id IS ?2",
-        params![project.to_string(), parent.map(|p| p.to_string())],
+        params![project, parent],
         |r| r.get(0),
     )?)
 }

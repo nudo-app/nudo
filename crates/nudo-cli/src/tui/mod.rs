@@ -39,6 +39,7 @@ use std::time::Duration;
 
 use chrono::{Local, NaiveDate};
 use crossterm::clipboard::CopyToClipboard;
+use nudo_core::model::TaskId;
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::cursor::MoveTo;
 use ratatui::crossterm::event::{
@@ -51,7 +52,6 @@ use ratatui::crossterm::terminal::{
     enable_raw_mode, supports_keyboard_enhancement,
 };
 use ratatui::layout::Rect;
-use uuid::Uuid;
 
 use crate::client::Client;
 use crate::client_settings::Config;
@@ -283,7 +283,7 @@ impl Io for Tty<'_> {
         let _ = execute!(std::io::stdout(), CopyToClipboard::to_clipboard_from(text));
     }
 
-    fn edit_notes(&mut self, app: &App, id: Uuid) -> Result<Option<String>> {
+    fn edit_notes(&mut self, app: &App, id: TaskId) -> Result<Option<String>> {
         edit_notes(self.terminal, app, id)
     }
 
@@ -310,7 +310,7 @@ fn apply(
     client: &Client,
     app: &mut App,
     effect: Effect,
-    edit_notes: impl FnOnce(&App, Uuid) -> Result<Option<String>>,
+    edit_notes: impl FnOnce(&App, TaskId) -> Result<Option<String>>,
 ) {
     let effect = match effect {
         Effect::EditNotesInEditor(id) => match write::notes_from_editor(app, id, edit_notes) {
@@ -333,7 +333,7 @@ fn apply(
 /// Opens the notes in `$VISUAL`/`$EDITOR` (default `vi`) with the TUI suspended. Returns
 /// them if they changed. They go through a private temporary file (see [`notes_file`])
 /// that is removed afterwards, whatever happens.
-fn edit_notes(terminal: &mut DefaultTerminal, app: &App, id: Uuid) -> Result<Option<String>> {
+fn edit_notes(terminal: &mut DefaultTerminal, app: &App, id: TaskId) -> Result<Option<String>> {
     let task = app
         .task(id)
         .ok_or_else(|| Error::Invalid(fl!("tui-error-task-not-found")))?;

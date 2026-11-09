@@ -172,7 +172,7 @@ mod tests {
     use nudo_core::Error as Core;
     use nudo_core::TextField;
     use nudo_core::model::Task;
-    use uuid::Uuid;
+    use nudo_core::model::{ProjectId, TaskId};
 
     use super::Error;
 
@@ -307,8 +307,8 @@ mod tests {
 
     fn task(title: &str) -> Task {
         Task {
-            id: Uuid::now_v7(),
-            project_id: Uuid::now_v7(),
+            id: TaskId::now_v7(),
+            project_id: ProjectId::now_v7(),
             parent_id: None,
             title: title.into(),
             notes_md: String::new(),

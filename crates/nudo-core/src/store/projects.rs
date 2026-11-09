@@ -2,10 +2,9 @@
 
 use chrono::{DateTime, NaiveDate, Utc};
 use rusqlite::{Connection, OptionalExtension, Row, params};
-use uuid::Uuid;
 
-use super::{INBOX_KEY, Store, check_text, conversion_error, uuid_at};
-use crate::model::{MAX_PROJECT_NAME_CHARS, Project, ProjectKind, ProjectSummary};
+use super::{INBOX_KEY, Store, check_text, conversion_error};
+use crate::model::{MAX_PROJECT_NAME_CHARS, Project, ProjectId, ProjectKind, ProjectSummary};
 use crate::text::forbidden_in_line;
 use crate::{Error, Result, TextField};
 
@@ -26,7 +25,7 @@ impl Store {
         )
     }
 
-    pub fn project(&self, id: Uuid) -> Result<Project> {
+    pub fn project(&self, id: ProjectId) -> Result<Project> {
         get_project_in(&self.conn, id)
     }
 
@@ -72,14 +71,14 @@ impl Store {
     /// Changes what a project is called. Only the name: its key, paths and tasks stay, and
     /// resolving or moving it later keeps the new name. Names need not be unique. The inbox
     /// can't be renamed.
-    pub fn rename_project(&mut self, id: Uuid, name: &str) -> Result<Project> {
+    pub fn rename_project(&mut self, id: ProjectId, name: &str) -> Result<Project> {
         if self.project(id)?.kind == ProjectKind::Inbox {
             return Err(Error::Invalid("the inbox can't be renamed".into()));
         }
         let name = clean_project_name(name)?;
         self.conn.execute(
             "UPDATE projects SET name = ?2, updated_at = ?3 WHERE id = ?1",
-            params![id.to_string(), name, Utc::now()],
+            params![id, name, Utc::now()],
         )?;
         self.project(id)
     }
@@ -87,12 +86,11 @@ impl Store {
     /// Removes a project, its paths and all its tasks, the soft-deleted ones included. Unlike
     /// a deleted task this is for good: its key is free again, so a git repo gets a new,
     /// empty project the next time it is resolved. The inbox can't be deleted.
-    pub fn delete_project(&mut self, id: Uuid) -> Result<()> {
+    pub fn delete_project(&mut self, id: ProjectId) -> Result<()> {
         let tx = self.conn.transaction()?;
         if get_project_in(&tx, id)?.kind == ProjectKind::Inbox {
             return Err(Error::Invalid("the inbox can't be deleted".into()));
         }
-        let id = id.to_string();
         // A subtask is always in its parent's project, and foreign keys are checked at the
         // end of the statement, so parents and subtasks can go in the same one.
         tx.execute("DELETE FROM tasks WHERE project_id = ?1", params![id])?;
@@ -119,17 +117,17 @@ pub(super) fn insert_project(
 ) -> Result<Project> {
     // Names come from directory names too: one with control characters can't be a project.
     check_text(name, TextField::ProjectName, forbidden_in_line)?;
-    let id = Uuid::now_v7();
+    let id = ProjectId::now_v7();
     conn.execute(
         "INSERT INTO projects (id, key, name, kind, created_at, updated_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
-        params![id.to_string(), key, name, kind.as_str(), now],
+        params![id, key, name, kind.as_str(), now],
     )?;
     get_project_in(conn, id)
 }
 
-pub(super) fn get_project_in(conn: &Connection, id: Uuid) -> Result<Project> {
-    query_project(conn, "WHERE id = ?1", params![id.to_string()])?
+pub(super) fn get_project_in(conn: &Connection, id: ProjectId) -> Result<Project> {
+    query_project(conn, "WHERE id = ?1", params![id])?
         .ok_or_else(|| Error::NotFound(format!("project {id}")))
 }
 
@@ -150,7 +148,7 @@ pub(super) fn query_project(
 fn project_from_row(r: &Row) -> rusqlite::Result<Project> {
     let kind: String = r.get(3)?;
     Ok(Project {
-        id: uuid_at(r, 0)?,
+        id: r.get(0)?,
         key: r.get(1)?,
         name: r.get(2)?,
         kind: ProjectKind::parse(&kind)

@@ -1,8 +1,7 @@
 //! Keys in the open task: the arrows go through its subtasks and scroll it, and the keys
 //! for a task act on the highlighted subtask, or else on the open task.
 
-use nudo_core::model::Task;
-use uuid::Uuid;
+use nudo_core::model::{Task, TaskId};
 
 use super::Selected;
 use crate::tui::app::{App, Focus};
@@ -14,7 +13,7 @@ use crate::tui::keymap::Action;
 pub(super) fn key(app: &mut App, action: Action, open: Task) -> Option<Effect> {
     let line = app.detail_scroll()?;
     let cursor = app.detail().subtask();
-    let subtasks: Vec<Uuid> = app.subtasks(open.id).iter().map(|t| t.id).collect();
+    let subtasks: Vec<TaskId> = app.subtasks(open.id).iter().map(|t| t.id).collect();
     let at = cursor.and_then(|c| subtasks.iter().position(|s| *s == c));
     match action {
         Action::MoveDown => match at {

@@ -3,7 +3,7 @@
 
 use std::time::{Duration, Instant};
 
-use uuid::Uuid;
+use nudo_core::model::TaskId;
 
 /// How long typing has to stop before a search goes to the server.
 pub const SEARCH_DEBOUNCE: Duration = Duration::from_millis(200);
@@ -15,7 +15,7 @@ pub struct SearchState {
     /// When the search that is due goes to the server.
     at: Option<Instant>,
     /// A task just written that the search has yet to find, to select when it does.
-    select_when_found: Option<Uuid>,
+    select_when_found: Option<TaskId>,
 }
 
 impl SearchState {
@@ -39,7 +39,7 @@ impl SearchState {
     }
 
     /// The task to select once the search finds it.
-    pub(super) fn select_when_found(&self) -> Option<Uuid> {
+    pub(super) fn select_when_found(&self) -> Option<TaskId> {
         self.select_when_found
     }
 
@@ -74,7 +74,7 @@ impl SearchState {
     }
 
     /// Selects `id` once the search finds it, or nothing.
-    pub(super) fn select_once_found(&mut self, id: Option<Uuid>) {
+    pub(super) fn select_once_found(&mut self, id: Option<TaskId>) {
         self.select_when_found = id;
     }
 }
@@ -105,7 +105,7 @@ mod tests {
         let mut search = SearchState::default();
         let now = Instant::now();
         search.set_filter("milk".into(), now);
-        search.select_once_found(Some(Uuid::now_v7()));
+        search.select_once_found(Some(TaskId::now_v7()));
         assert!(!search.set_filter("  ".into(), now));
         assert_eq!((search.filter(), search.at()), ("  ", None));
         assert_eq!(search.select_when_found(), None);

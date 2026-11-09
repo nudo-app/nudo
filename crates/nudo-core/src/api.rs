@@ -7,7 +7,7 @@ use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::model::{Project, Task};
+use crate::model::{Project, ProjectId, Task, TaskId};
 use crate::project::ProjectIdentity;
 
 /// Request header that nudo clients send on every request, with a value such as
@@ -80,8 +80,8 @@ pub struct RenameProjectRequest {
 /// Where to put a task relative to one of its siblings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Anchor {
-    After(Uuid),
-    Before(Uuid),
+    After(TaskId),
+    Before(TaskId),
 }
 
 /// Body of `POST /tasks/{task}/reorder`: the sibling to sit next to. Exactly one of the two
@@ -90,21 +90,21 @@ pub enum Anchor {
 pub struct ReorderRequest {
     /// Place the task right after this sibling.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub after: Option<Uuid>,
+    pub after: Option<TaskId>,
     /// Place the task right before this sibling.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub before: Option<Uuid>,
+    pub before: Option<TaskId>,
 }
 
 impl ReorderRequest {
-    pub fn after(id: Uuid) -> Self {
+    pub fn after(id: TaskId) -> Self {
         Self {
             after: Some(id),
             before: None,
         }
     }
 
-    pub fn before(id: Uuid) -> Self {
+    pub fn before(id: TaskId) -> Self {
         Self {
             after: None,
             before: Some(id),
@@ -153,14 +153,14 @@ pub enum Event {
         task: Task,
     },
     TaskDeleted {
-        id: Uuid,
-        project_id: Uuid,
+        id: TaskId,
+        project_id: ProjectId,
     },
     ProjectUpdated {
         project: Project,
     },
     ProjectDeleted {
-        id: Uuid,
+        id: ProjectId,
     },
     /// The subscriber fell behind and missed events: it should reload everything.
     Resync,
@@ -216,8 +216,8 @@ mod tests {
 
     fn task() -> Task {
         Task {
-            id: Uuid::now_v7(),
-            project_id: Uuid::now_v7(),
+            id: TaskId::now_v7(),
+            project_id: ProjectId::now_v7(),
             parent_id: None,
             title: "a task".into(),
             notes_md: String::new(),
@@ -232,7 +232,7 @@ mod tests {
 
     fn project() -> Project {
         Project {
-            id: Uuid::now_v7(),
+            id: ProjectId::now_v7(),
             key: "/tmp/a".into(),
             name: "a".into(),
             kind: ProjectKind::Dir,
@@ -247,11 +247,13 @@ mod tests {
             Event::TaskCreated { task: task() },
             Event::TaskUpdated { task: task() },
             Event::TaskDeleted {
-                id: Uuid::now_v7(),
-                project_id: Uuid::now_v7(),
+                id: TaskId::now_v7(),
+                project_id: ProjectId::now_v7(),
             },
             Event::ProjectUpdated { project: project() },
-            Event::ProjectDeleted { id: Uuid::now_v7() },
+            Event::ProjectDeleted {
+                id: ProjectId::now_v7(),
+            },
             Event::Resync,
         ]
     }
@@ -317,6 +319,48 @@ mod tests {
             let parsed: EventEnvelope = serde_json::from_str(&old).unwrap();
             assert_eq!(parsed, EventEnvelope::from(event));
         }
+    }
+
+    #[test]
+    fn deletions_and_reorders_keep_their_wire_form() {
+        let deleted = Event::TaskDeleted {
+            id: TaskId::from_uuid(Uuid::from_u128(1)),
+            project_id: ProjectId::from_uuid(Uuid::from_u128(2)),
+        };
+        let json = serde_json::to_string(&deleted).unwrap();
+        assert_eq!(
+            json,
+            r#"{"type":"task_deleted","id":"00000000-0000-0000-0000-000000000001","project_id":"00000000-0000-0000-0000-000000000002"}"#
+        );
+        assert_eq!(serde_json::from_str::<Event>(&json).unwrap(), deleted);
+
+        let gone = Event::ProjectDeleted {
+            id: ProjectId::from_uuid(Uuid::from_u128(2)),
+        };
+        let json = serde_json::to_string(&gone).unwrap();
+        assert_eq!(
+            json,
+            r#"{"type":"project_deleted","id":"00000000-0000-0000-0000-000000000002"}"#
+        );
+        assert_eq!(serde_json::from_str::<Event>(&json).unwrap(), gone);
+
+        let after = ReorderRequest::after(TaskId::from_uuid(Uuid::from_u128(1)));
+        let json = serde_json::to_string(&after).unwrap();
+        assert_eq!(json, r#"{"after":"00000000-0000-0000-0000-000000000001"}"#);
+        assert_eq!(
+            serde_json::from_str::<ReorderRequest>(&json).unwrap(),
+            after
+        );
+        let before = ReorderRequest::before(TaskId::from_uuid(Uuid::from_u128(1)));
+        let json = serde_json::to_string(&before).unwrap();
+        assert_eq!(json, r#"{"before":"00000000-0000-0000-0000-000000000001"}"#);
+        assert_eq!(
+            serde_json::from_str::<ReorderRequest>(&json)
+                .unwrap()
+                .anchor()
+                .unwrap(),
+            Anchor::Before(TaskId::from_uuid(Uuid::from_u128(1)))
+        );
     }
 
     #[test]

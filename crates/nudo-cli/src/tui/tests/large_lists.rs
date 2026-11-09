@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Days, NaiveDate, Utc};
 use nudo_core::model::{Project, ProjectKind, ProjectSummary, Task};
+use nudo_core::model::{ProjectId, TaskId};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::crossterm::event::KeyCode;
@@ -51,12 +52,16 @@ fn days_from_today(days: i64) -> NaiveDate {
     if days < 0 { today - by } else { today + by }
 }
 
-fn project_id(p: usize) -> Uuid {
-    Uuid::from_u128(0x5eed_0000_0000_0000_0000_0000_0000_0000 + p as u128)
+fn project_id(p: usize) -> ProjectId {
+    ProjectId::from_uuid(Uuid::from_u128(
+        0x5eed_0000_0000_0000_0000_0000_0000_0000 + p as u128,
+    ))
 }
 
-fn task_id(i: usize) -> Uuid {
-    Uuid::from_u128(0x5eed_0000_0000_0000_0000_0001_0000_0000 + i as u128)
+fn task_id(i: usize) -> TaskId {
+    TaskId::from_uuid(Uuid::from_u128(
+        0x5eed_0000_0000_0000_0000_0001_0000_0000 + i as u128,
+    ))
 }
 
 /// `PROJECTS` projects and the inbox, last.

@@ -10,10 +10,10 @@ use std::sync::Arc;
 
 use chrono::NaiveDate;
 use nudo_core::api::ResolveRequest;
+use nudo_core::model::ProjectId;
 use nudo_core::model::{Project, ProjectKind};
 use nudo_core::project::{self, ProjectIdentity};
 use serde::Serialize;
-use uuid::Uuid;
 
 use crate::autostart;
 use crate::cli::TuiArgs;
@@ -117,7 +117,7 @@ impl Ctx<'_> {
         }
     }
 
-    fn project_names(&self) -> Result<HashMap<Uuid, String>> {
+    fn project_names(&self) -> Result<HashMap<ProjectId, String>> {
         Ok(self
             .client
             .projects(None)?

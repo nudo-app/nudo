@@ -54,7 +54,7 @@ fn a_click_in_a_scrolled_sidebar_finds_the_view_under_it() {
     let extra: Vec<_> = (0..12)
         .map(|i| project(&format!("p{i:02}"), ProjectKind::Git))
         .collect();
-    let ids: Vec<Uuid> = extra.iter().map(|p| p.project.id).collect();
+    let ids: Vec<ProjectId> = extra.iter().map(|p| p.project.id).collect();
     let mut f = Fixture::standard().with_projects(extra).build();
     f.app.open_view(View::Project(ids[11]));
     let s = render(&mut f.app, 100, 8);

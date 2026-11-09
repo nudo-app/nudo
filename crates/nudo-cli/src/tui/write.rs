@@ -8,7 +8,7 @@
 //! untold when the session ends ([`parting_message`]). The worker builds none.
 
 use nudo_core::api::Anchor;
-use uuid::Uuid;
+use nudo_core::model::TaskId;
 
 use super::app::{App, Input, Modal, Viewpoint};
 use super::components::confirm::Confirm;
@@ -50,7 +50,7 @@ pub struct PendingWrite {
     /// under it.
     undo: Option<(Undo, usize)>,
     /// The task a reorder moves, and where it was before, to put it back if it fails.
-    reorder: Option<(Uuid, Option<Anchor>)>,
+    reorder: Option<(TaskId, Option<Anchor>)>,
 }
 
 impl PendingWrite {
@@ -84,8 +84,8 @@ pub fn begin(app: &mut App, effect: &Effect) -> PendingWrite {
 /// effect that saves them if they changed. Why the editor failed goes to the footer.
 pub fn notes_from_editor(
     app: &mut App,
-    id: Uuid,
-    edit_notes: impl FnOnce(&App, Uuid) -> Result<Option<String>>,
+    id: TaskId,
+    edit_notes: impl FnOnce(&App, TaskId) -> Result<Option<String>>,
 ) -> Option<Effect> {
     match edit_notes(app, id) {
         Ok(notes) => notes.map(|notes| Effect::SetNotes(id, notes)),
@@ -197,14 +197,13 @@ pub fn finish(
 fn question(confirm: ConfirmDelete) -> Confirm<Effect> {
     let ConfirmDelete {
         what,
-        id,
         name,
         open,
         completed,
     } = confirm;
     match what {
-        Deleting::Task => delete_question::task(id, name, open, completed),
-        Deleting::Project => delete_question::project(id, name, open, completed),
+        Deleting::Task(id) => delete_question::task(id, name, open, completed),
+        Deleting::Project(id) => delete_question::project(id, name, open, completed),
     }
 }
 

@@ -209,7 +209,7 @@ fn in_the_open_task_up_goes_back_through_its_subtasks_and_the_page_keys_scroll_i
     set_tasks(&mut f.app, tasks);
     select(&mut f.app, f.today);
     f.focus(Focus::Detail);
-    let subtasks: Vec<Uuid> = f.app.subtasks(f.today).iter().map(|t| t.id).collect();
+    let subtasks: Vec<TaskId> = f.app.subtasks(f.today).iter().map(|t| t.id).collect();
     assert_eq!(subtasks.len(), 2);
     let highlighted = |f: &Fixture| f.app.detail_subtask().map(|t| t.id);
 

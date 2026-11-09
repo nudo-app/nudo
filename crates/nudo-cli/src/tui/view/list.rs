@@ -209,6 +209,7 @@ fn list_scroll(previous: usize, heights: &[usize], selected: usize, height: usiz
 
 #[cfg(test)]
 mod tests {
+    use nudo_core::model::TaskId;
     use uuid::Uuid;
 
     use super::super::row_layout::testing::{Tasks, task};
@@ -228,7 +229,7 @@ mod tests {
 
     fn task_row(n: u128) -> Row {
         Row::Task {
-            id: Uuid::from_u128(n),
+            id: TaskId::from_uuid(Uuid::from_u128(n)),
             depth: 0,
         }
     }
@@ -263,7 +264,7 @@ mod tests {
     fn sections_are_a_blank_line_apart_and_the_map_gives_each_line_its_row() {
         let tasks = Tasks {
             tasks: vec![task(1, "milk", Some("2026-10-19")), task(2, "bread", None)],
-            highlighted: vec![Uuid::from_u128(1)],
+            highlighted: vec![TaskId::from_uuid(Uuid::from_u128(1))],
         };
         let rows = [
             section(SectionKey::Today, "Today"),

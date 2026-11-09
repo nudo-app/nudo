@@ -3,13 +3,13 @@
 //! counts are back (`write.rs`); `App` asks about a subtask at once, as a subtask has none
 //! of its own.
 
-use uuid::Uuid;
+use nudo_core::model::{ProjectId, TaskId};
 
 use super::components::confirm::Confirm;
 use super::effect::Effect;
 
 /// Whether to delete the project `name` and its tasks, `open` and `completed` of them.
-pub fn project(id: Uuid, name: String, open: u64, completed: u64) -> Confirm<Effect> {
+pub fn project(id: ProjectId, name: String, open: u64, completed: u64) -> Confirm<Effect> {
     let tasks = project_tasks(open, completed);
     let delete = Effect::DeleteProject {
         id,
@@ -29,7 +29,7 @@ pub fn project(id: Uuid, name: String, open: u64, completed: u64) -> Confirm<Eff
 }
 
 /// Whether to delete the task `title`, naming its subtasks when it has any.
-pub fn task(id: Uuid, title: String, open: u64, completed: u64) -> Confirm<Effect> {
+pub fn task(id: TaskId, title: String, open: u64, completed: u64) -> Confirm<Effect> {
     let subtasks = (open + completed > 0).then(|| task_subtasks(open, completed));
     Confirm::new(
         title,
@@ -116,7 +116,7 @@ mod tests {
 
     #[test]
     fn the_project_question_names_it_counts_its_tasks_and_deletes_it() {
-        let id = Uuid::from_u128(7);
+        let id = ProjectId::from_uuid(uuid::Uuid::from_u128(7));
         let mut question = project(id, "nudo".into(), 3, 9);
         assert_eq!(
             text(&question),
@@ -133,7 +133,7 @@ mod tests {
 
     #[test]
     fn the_task_question_names_its_subtasks_only_when_it_has_any() {
-        let id = Uuid::from_u128(7);
+        let id = TaskId::from_uuid(uuid::Uuid::from_u128(7));
         let mut alone = task(id, "Buy milk".into(), 0, 0);
         assert_eq!(text(&alone), "Delete task “Buy milk”? y/n");
         assert_eq!(yes(&mut alone), Outcome::Submit(Effect::Delete(id)));

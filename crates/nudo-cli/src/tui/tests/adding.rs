@@ -32,7 +32,7 @@ fn a_failed_add_over_a_server_reopens_the_prompt_with_the_text() {
     };
     // A project the server does not know.
     let effect = Effect::Add {
-        project: Some(Uuid::now_v7()),
+        project: Some(ProjectId::now_v7()),
         parent,
         title: "lost?".into(),
         due,

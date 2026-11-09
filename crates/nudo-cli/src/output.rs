@@ -12,11 +12,10 @@ use std::path::Path;
 
 use chrono::{DateTime, Days, Local, NaiveDate, TimeZone, Utc};
 use nudo_core::config::{Source, tilde};
-use nudo_core::model::{InitOutcome, Project, ProjectKind, SearchHit, Task};
+use nudo_core::model::{InitOutcome, Project, ProjectId, ProjectKind, SearchHit, Task, TaskId};
 use nudo_core::project::ProjectIdentity;
 use nudo_core::text::{escape_line, escape_notes};
 use serde::Serialize;
-use uuid::Uuid;
 
 use crate::commands::backup::BackupReport;
 use crate::commands::config::ConfigFile;
@@ -123,7 +122,7 @@ impl Style {
 pub fn task_list(
     tasks: &[Task],
     today: NaiveDate,
-    projects: Option<&HashMap<Uuid, String>>,
+    projects: Option<&HashMap<ProjectId, String>>,
     style: &Style,
 ) -> String {
     task_list_with(tasks, today, projects, style, |_| None)
@@ -133,11 +132,11 @@ pub fn task_list(
 pub fn search_results(
     hits: &[SearchHit],
     today: NaiveDate,
-    projects: Option<&HashMap<Uuid, String>>,
+    projects: Option<&HashMap<ProjectId, String>>,
     style: &Style,
 ) -> String {
     let tasks: Vec<Task> = hits.iter().map(|h| h.task.clone()).collect();
-    let snippets: HashMap<Uuid, &str> = hits
+    let snippets: HashMap<TaskId, &str> = hits
         .iter()
         .filter_map(|h| Some((h.task.id, h.snippet.as_deref()?)))
         .collect();
@@ -151,7 +150,7 @@ pub fn search_results(
 fn task_list_with(
     tasks: &[Task],
     today: NaiveDate,
-    projects: Option<&HashMap<Uuid, String>>,
+    projects: Option<&HashMap<ProjectId, String>>,
     style: &Style,
     below: impl Fn(&Task) -> Option<String>,
 ) -> String {
@@ -159,7 +158,7 @@ fn task_list_with(
         return style.dim(&fl!("cli-no-tasks"));
     }
 
-    let mut groups: Vec<(Uuid, Vec<&Task>)> = Vec::new();
+    let mut groups: Vec<(ProjectId, Vec<&Task>)> = Vec::new();
     for task in tasks {
         match groups.iter_mut().find(|(id, _)| *id == task.project_id) {
             Some((_, group)) => group.push(task),
@@ -180,7 +179,7 @@ fn task_list_with(
                 style.dim(&group.len().to_string())
             ));
         }
-        let shown: Vec<Uuid> = group.iter().map(|t| t.id).collect();
+        let shown: Vec<TaskId> = group.iter().map(|t| t.id).collect();
         // A subtask whose parent is filtered out is shown at the top level.
         let top = group
             .iter()
@@ -272,7 +271,7 @@ fn task_line_under(
 pub fn standup(
     s: &Standup,
     today: NaiveDate,
-    projects: Option<&HashMap<Uuid, String>>,
+    projects: Option<&HashMap<ProjectId, String>>,
     style: &Style,
 ) -> String {
     let line = |task: &Task, overdue: bool| {
@@ -665,6 +664,8 @@ mod tests {
     use nudo_core::backup::{BackupStatus, Snapshot};
     use nudo_core::model::ProjectSummary;
 
+    use uuid::Uuid;
+
     use super::*;
     use crate::cloud::CloudFolder;
 
@@ -769,8 +770,8 @@ mod tests {
     #[test]
     fn task_detail_aligns_its_fields() {
         let task = Task {
-            id: Uuid::nil(),
-            project_id: Uuid::nil(),
+            id: TaskId::from_uuid(Uuid::nil()),
+            project_id: ProjectId::from_uuid(Uuid::nil()),
             parent_id: None,
             title: "t".into(),
             notes_md: String::new(),
@@ -793,9 +794,9 @@ mod tests {
         );
     }
 
-    fn standup_task(title: &str, project: Uuid) -> Task {
+    fn standup_task(title: &str, project: ProjectId) -> Task {
         Task {
-            id: Uuid::now_v7(),
+            id: TaskId::now_v7(),
             project_id: project,
             parent_id: None,
             title: title.into(),
@@ -813,7 +814,7 @@ mod tests {
     fn standup_shows_every_section_with_markers_and_parents() {
         use crate::commands::standup::{Today, Tomorrow, Yesterday};
 
-        let project = Uuid::now_v7();
+        let project = ProjectId::now_v7();
         let today = NaiveDate::from_ymd_opt(2026, 11, 8).unwrap();
         let parent = standup_task("release", project);
         let sub = Task {
@@ -882,7 +883,7 @@ mod tests {
         let today = NaiveDate::from_ymd_opt(2026, 11, 8).unwrap();
         let task = Task {
             notes_md: "first\n\tindented \u{1b}[2J\u{9b}31m".into(),
-            ..standup_task(HOSTILE_TITLE, Uuid::nil())
+            ..standup_task(HOSTILE_TITLE, ProjectId::from_uuid(Uuid::nil()))
         };
 
         let line = task_line_under(&task, Some("par\u{1b}[8ment"), today, 0, &plain());
@@ -987,7 +988,7 @@ mod tests {
 
     fn project(name: &str, kind: ProjectKind) -> Project {
         Project {
-            id: Uuid::now_v7(),
+            id: ProjectId::now_v7(),
             key: "KEY".into(),
             name: name.into(),
             kind,
@@ -1116,7 +1117,7 @@ mod tests {
             project_renamed(&old, &new, &plain()),
             "Renamed old\\u{7}name to new"
         );
-        let task = standup_task("x\u{1b}[2Jy", Uuid::nil());
+        let task = standup_task("x\u{1b}[2Jy", ProjectId::from_uuid(Uuid::nil()));
         assert_eq!(
             deleted_line(&task, &plain()),
             format!("Deleted {} x\\u{{1b}}[2Jy", task.short_id())

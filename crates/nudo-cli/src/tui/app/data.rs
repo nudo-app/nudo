@@ -12,9 +12,10 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use nudo_core::api::Anchor;
-use nudo_core::model::{ProjectKind, ProjectPath, ProjectSummary, Task, TaskCount};
+use nudo_core::model::{
+    ProjectId, ProjectKind, ProjectPath, ProjectSummary, Task, TaskCount, TaskId,
+};
 use nudo_core::project::ProjectIdentity;
-use uuid::Uuid;
 
 use super::View;
 use crate::tui::effect::Search;
@@ -38,7 +39,7 @@ pub struct Results {
     /// Those of them that were loaded when it came. If a reload that always brings one
     /// no longer does, it is gone; any other may just be newer than the last reload, or
     /// too old for every reload to bring.
-    pub(super) loaded: HashSet<Uuid>,
+    pub(super) loaded: HashSet<TaskId>,
 }
 
 pub struct Data {
@@ -50,7 +51,7 @@ pub struct Data {
     /// Completed tasks older than yesterday on the server, counted rather than loaded.
     older: TaskCount,
     /// Where each project is on this machine, as shown; one made elsewhere has no entry.
-    paths: HashMap<Uuid, String>,
+    paths: HashMap<ProjectId, String>,
     /// How many older completed tasks to load while they are shown; reaching the end of the
     /// list raises it a page.
     older_limit: u64,
@@ -61,7 +62,7 @@ pub struct Data {
     /// Subtasks fetched for tasks opened from the results, which may not be loaded.
     found_subtasks: Vec<Task>,
     /// The tasks whose subtasks came since the last reload.
-    fresh_subtasks: HashSet<Uuid>,
+    fresh_subtasks: HashSet<TaskId>,
 }
 
 impl Default for Data {
@@ -102,12 +103,12 @@ impl Data {
     }
 
     /// A loaded task.
-    pub(super) fn loaded(&self, id: Uuid) -> Option<&Task> {
+    pub(super) fn loaded(&self, id: TaskId) -> Option<&Task> {
         self.task_index.get(&self.tasks, id)
     }
 
     /// A loaded task, or else one a search found.
-    pub(super) fn task(&self, id: Uuid) -> Option<&Task> {
+    pub(super) fn task(&self, id: TaskId) -> Option<&Task> {
         self.loaded(id).or_else(|| self.found_task(id))
     }
 
@@ -121,7 +122,7 @@ impl Data {
 
     /// The first of [`Self::found_tasks`] with this id. The subtasks fetched for the
     /// results are few, so they are not indexed.
-    pub(super) fn found_task(&self, id: Uuid) -> Option<&Task> {
+    pub(super) fn found_task(&self, id: TaskId) -> Option<&Task> {
         self.results
             .as_ref()
             .and_then(|r| r.index.get(&r.hits, id))
@@ -130,7 +131,7 @@ impl Data {
 
     /// Subtasks of a task, done or not, in the order the detail lists them: the open
     /// ones first, then the completed ones, the most recent first.
-    pub(super) fn subtasks(&self, id: Uuid) -> Vec<&Task> {
+    pub(super) fn subtasks(&self, id: TaskId) -> Vec<&Task> {
         let mut seen = HashSet::new();
         let mut subtasks: Vec<&Task> = self
             .tasks
@@ -148,12 +149,12 @@ impl Data {
     }
 
     /// Whether the subtasks of a task came since the last reload.
-    pub(super) fn subtasks_fresh(&self, id: Uuid) -> bool {
+    pub(super) fn subtasks_fresh(&self, id: TaskId) -> bool {
         self.fresh_subtasks.contains(&id)
     }
 
     /// The name to show for a project (the inbox is translated), `?` when it is not there.
-    pub(super) fn project_name(&self, id: Uuid) -> Cow<'_, str> {
+    pub(super) fn project_name(&self, id: ProjectId) -> Cow<'_, str> {
         self.projects
             .iter()
             .find(|p| p.project.id == id)
@@ -162,11 +163,11 @@ impl Data {
             })
     }
 
-    pub(super) fn has_project(&self, id: Uuid) -> bool {
+    pub(super) fn has_project(&self, id: ProjectId) -> bool {
         self.projects.iter().any(|p| p.project.id == id)
     }
 
-    pub(super) fn inbox(&self) -> Option<Uuid> {
+    pub(super) fn inbox(&self) -> Option<ProjectId> {
         self.projects
             .iter()
             .find(|p| p.project.kind == ProjectKind::Inbox)
@@ -216,7 +217,7 @@ impl Data {
 
     /// The project loaded with this identity: by its key or one of its aliases, else by
     /// its path on this machine (a project keyed by a path made elsewhere).
-    pub(super) fn project_of(&self, identity: &ProjectIdentity) -> Option<Uuid> {
+    pub(super) fn project_of(&self, identity: &ProjectIdentity) -> Option<ProjectId> {
         let keys = || std::iter::once(&identity.key).chain(&identity.aliases);
         self.projects
             .iter()
@@ -234,7 +235,7 @@ impl Data {
 
     /// Where the task is now, as an anchor: after the sibling before it, or before the
     /// one after it. `None` when it has no sibling loaded.
-    pub(super) fn place_of(&self, id: Uuid) -> Option<Anchor> {
+    pub(super) fn place_of(&self, id: TaskId) -> Option<Anchor> {
         [&self.tasks, &self.found_subtasks]
             .into_iter()
             .find_map(|tasks| place_in(tasks, id))
@@ -298,7 +299,7 @@ impl Data {
 
     /// Takes in the subtasks of a task opened from the results, or that they could not
     /// come: either way they are asked once per reload. The rows are not built from them.
-    pub(super) fn subtasks_came(&mut self, id: Uuid, subtasks: Option<Vec<Task>>) {
+    pub(super) fn subtasks_came(&mut self, id: TaskId, subtasks: Option<Vec<Task>>) {
         self.fresh_subtasks.insert(id);
         if let Some(subtasks) = subtasks {
             self.found_subtasks.retain(|t| t.parent_id != Some(id));
@@ -309,7 +310,7 @@ impl Data {
     /// Puts the task right next to the anchor wherever both are loaded or found, as the
     /// server will. `None` when it could not.
     #[must_use = "the rows are built from the tasks moved: hand it to `App::data_changed`"]
-    pub(super) fn move_task(&mut self, id: Uuid, anchor: Anchor) -> Option<RowsStale> {
+    pub(super) fn move_task(&mut self, id: TaskId, anchor: Anchor) -> Option<RowsStale> {
         let loaded = move_in(&mut self.tasks, id, anchor);
         if loaded {
             self.task_index = TaskIndex::of(&self.tasks);
@@ -320,7 +321,7 @@ impl Data {
 
     /// Puts the task right next to the anchor among the subtasks fetched for the results,
     /// which the rows are not built from. Returns whether both are there.
-    pub(super) fn move_found(&mut self, id: Uuid, anchor: Anchor) -> bool {
+    pub(super) fn move_found(&mut self, id: TaskId, anchor: Anchor) -> bool {
         move_in(&mut self.found_subtasks, id, anchor)
     }
 
@@ -368,7 +369,7 @@ mod tests {
 
     #[test]
     fn a_task_is_loaded_or_else_found() {
-        let p = Uuid::now_v7();
+        let p = ProjectId::now_v7();
         let here = task("loaded", p, None, None);
         let mut data = loaded(vec![here.clone()]);
         let older = Task {
@@ -392,7 +393,7 @@ mod tests {
 
     #[test]
     fn subtasks_come_once_each_open_first_then_the_latest_completed() {
-        let p = Uuid::now_v7();
+        let p = ProjectId::now_v7();
         let parent = task("parent", p, None, None);
         let open = task("open", p, None, Some(parent.id));
         let mut old = task("done long ago", p, None, Some(parent.id));
@@ -418,7 +419,7 @@ mod tests {
 
     #[test]
     fn moving_a_task_makes_the_rows_stale_only_when_it_moved() {
-        let (p, q) = (Uuid::now_v7(), Uuid::now_v7());
+        let (p, q) = (ProjectId::now_v7(), ProjectId::now_v7());
         let a = task("a", p, None, None);
         let b = task("b", p, None, None);
         let elsewhere = task("elsewhere", q, None, None);
@@ -439,7 +440,7 @@ mod tests {
         // Not siblings, or not there: nothing moves.
         assert!(data.move_task(a.id, Anchor::After(elsewhere.id)).is_none());
         assert!(
-            data.move_task(a.id, Anchor::After(Uuid::now_v7()))
+            data.move_task(a.id, Anchor::After(TaskId::now_v7()))
                 .is_none()
         );
         assert!(data.move_task(a.id, Anchor::After(a.id)).is_none());
@@ -447,7 +448,7 @@ mod tests {
 
     #[test]
     fn each_project_keeps_its_first_path() {
-        let (p, q) = (Uuid::now_v7(), Uuid::now_v7());
+        let (p, q) = (ProjectId::now_v7(), ProjectId::now_v7());
         let path = |project_id, path: &str| ProjectPath {
             project_id,
             path: path.into(),
@@ -490,7 +491,7 @@ mod tests {
             data.view_kind(View::Project(ids[2])),
             Some(ProjectKind::Dir)
         );
-        assert_eq!(data.project_name(Uuid::now_v7()), "?");
+        assert_eq!(data.project_name(ProjectId::now_v7()), "?");
     }
 
     #[test]

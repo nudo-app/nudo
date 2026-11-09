@@ -13,7 +13,7 @@ use crate::tui::worker::{Request, Response};
 use nudo_core::model::NewTask;
 
 /// Not loaded, as an older completed task isn't while `c` hides it.
-fn old_done(title: &str, project: Uuid) -> Task {
+fn old_done(title: &str, project: ProjectId) -> Task {
     let mut task = task(title, project, None, None);
     task.completed_at = Some(local_noon("2026-01-15"));
     task
@@ -193,7 +193,7 @@ fn subtasks_of_a_result_are_asked_for_once_per_reload() {
 
 /// A result open in the detail, whose subtask the app wants. Returns its id and the
 /// subtask.
-fn result_with_a_subtask_open(f: &mut Fixture) -> (Uuid, Task) {
+fn result_with_a_subtask_open(f: &mut Fixture) -> (TaskId, Task) {
     let old = old_done("old report", f.nudo);
     let id = old.id;
     let mut sub = old_done("old step", f.nudo);
@@ -212,7 +212,7 @@ fn subtasks_of_a_result_go_through_the_worker_one_at_a_time() {
     let (id, sub) = result_with_a_subtask_open(&mut f);
     let (mut worker, requests, responses) = fake_channels();
     worker.poll(&mut f.app);
-    let asked: Vec<Uuid> = requests
+    let asked: Vec<TaskId> = requests
         .try_iter()
         .map(|request| match request {
             Request::Subtasks(id) => id,
@@ -553,7 +553,7 @@ fn subtasks_still_reorder_under_their_parent_in_the_detail() {
     f.app.handle_key(key(KeyCode::Down));
     let moved = f.app.detail_subtask().unwrap().id;
     assert_eq!(f.app.handle_key(key(KeyCode::Char('J'))), None);
-    let subtasks: Vec<Uuid> = f.app.subtasks(parent).iter().map(|t| t.id).collect();
+    let subtasks: Vec<TaskId> = f.app.subtasks(parent).iter().map(|t| t.id).collect();
     assert_eq!(subtasks.last(), Some(&moved), "it moves at once");
     assert_eq!(
         f.app.reorder_due(Instant::now() + REORDER_DEBOUNCE),
@@ -581,7 +581,8 @@ fn a_subtask_known_only_through_the_search_moves_at_once() {
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(a.id));
 
     f.app.handle_key(key(KeyCode::Char('J')));
-    let order = |app: &App| -> Vec<Uuid> { app.subtasks(parent.id).iter().map(|t| t.id).collect() };
+    let order =
+        |app: &App| -> Vec<TaskId> { app.subtasks(parent.id).iter().map(|t| t.id).collect() };
     assert_eq!(order(&f.app), [b.id, a.id]);
     // The subtasks come again in the order of the server, and the move stays on top.
     f.app
@@ -731,7 +732,7 @@ fn a_task_added_during_a_search_is_selected_when_the_search_finds_it() {
 }
 
 /// A search for `docker c` in flight, and «docker compose» added before it answers.
-fn written_before_the_first_answer() -> (Fixture, Uuid) {
+fn written_before_the_first_answer() -> (Fixture, TaskId) {
     let mut f = fixture();
     search(&mut f, "e");
     f.app.handle_key(key(KeyCode::Enter));

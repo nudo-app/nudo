@@ -4,8 +4,7 @@
 use std::time::Instant;
 
 use nudo_core::api::Anchor;
-use nudo_core::model::Task;
-use uuid::Uuid;
+use nudo_core::model::{ProjectId, Task, TaskId};
 
 use super::Selected;
 use crate::tui::app::{
@@ -239,7 +238,7 @@ fn start_goto(app: &mut App) {
 
 /// The projects that `keep` keeps, in sidebar order, with the names to show in the
 /// picker.
-fn picker_targets(app: &App, keep: impl Fn(Uuid) -> bool) -> Vec<(Uuid, String)> {
+fn picker_targets(app: &App, keep: impl Fn(ProjectId) -> bool) -> Vec<(ProjectId, String)> {
     app.views()
         .into_iter()
         .filter_map(|view| match view {
@@ -283,8 +282,8 @@ fn order_hidden(app: &App, task: &Task) -> Option<String> {
 }
 
 /// The open subtask next to `id` under `parent` in the direction.
-fn subtask_neighbour(app: &App, id: Uuid, parent: Uuid, down: bool) -> Option<Uuid> {
-    let open: Vec<Uuid> = app
+fn subtask_neighbour(app: &App, id: TaskId, parent: TaskId, down: bool) -> Option<TaskId> {
+    let open: Vec<TaskId> = app
         .subtasks(parent)
         .into_iter()
         .filter(|t| !t.is_completed())
@@ -298,7 +297,7 @@ fn subtask_neighbour(app: &App, id: Uuid, parent: Uuid, down: bool) -> Option<Uu
 /// shows that section against the tasks' positions; or none, saying why when the list
 /// does not show their order: only a project view does, and not in the sections that go
 /// by due date.
-fn top_level_neighbour(app: &mut App, id: Uuid, down: bool) -> Option<(Uuid, bool)> {
+fn top_level_neighbour(app: &mut App, id: TaskId, down: bool) -> Option<(TaskId, bool)> {
     if !matches!(app.list().view(), View::Project(_)) {
         app.set_status(fl!("tui-error-order-in-project"), true);
         return None;
@@ -314,7 +313,7 @@ fn top_level_neighbour(app: &mut App, id: Uuid, down: bool) -> Option<(Uuid, boo
 }
 
 /// The item next to `at` in the direction, or none at the edge.
-fn neighbour_in(items: &[Uuid], at: usize, down: bool) -> Option<Uuid> {
+fn neighbour_in(items: &[TaskId], at: usize, down: bool) -> Option<TaskId> {
     let next = if down {
         at.checked_add(1)?
     } else {
@@ -325,13 +324,13 @@ fn neighbour_in(items: &[Uuid], at: usize, down: bool) -> Option<Uuid> {
 
 #[cfg(test)]
 mod tests {
-    use uuid::Uuid;
+    use nudo_core::model::TaskId;
 
     use super::neighbour_in;
 
     #[test]
     fn the_neighbour_is_the_next_item_in_the_direction_and_none_past_either_end() {
-        let items: Vec<Uuid> = (0..3).map(|_| Uuid::now_v7()).collect();
+        let items: Vec<TaskId> = (0..3).map(|_| TaskId::now_v7()).collect();
         assert_eq!(neighbour_in(&items, 0, true), Some(items[1]));
         assert_eq!(neighbour_in(&items, 1, false), Some(items[0]));
         assert_eq!(neighbour_in(&items, 2, true), None);

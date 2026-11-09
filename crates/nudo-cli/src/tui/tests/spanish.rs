@@ -151,7 +151,7 @@ fn the_footer_tells_what_an_effect_did_in_spanish() {
     use crate::tui::write::feedback_text;
 
     speak("es");
-    let id = Uuid::now_v7();
+    let id = TaskId::now_v7();
     for (feedback, text) in [
         (
             Feedback::Done("leche".into()),

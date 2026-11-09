@@ -1,11 +1,11 @@
 //! Selecting text in the task detail with the mouse: the rows the detail laid out, which
 //! of their cells a drag covers, and the text that copies.
 
+use nudo_core::model::TaskId;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::text::Line;
 use unicode_width::UnicodeWidthStr;
-use uuid::Uuid;
 
 use super::text::Join;
 
@@ -23,7 +23,7 @@ pub struct Point {
 pub struct Selection {
     /// The open task and the detail's width when it started: it means nothing for
     /// another task or once the text is laid out again.
-    pub task: Uuid,
+    pub task: TaskId,
     pub width: u16,
     pub anchor: Point,
     pub head: Point,
@@ -97,7 +97,7 @@ impl TextRow {
 /// The detail as the last frame laid it out, for the mouse.
 #[derive(Debug, Clone, Default)]
 pub struct DetailText {
-    pub task: Uuid,
+    pub task: TaskId,
     /// Where its rows are drawn.
     pub inner: Rect,
     /// The largest scroll it can take.
@@ -201,7 +201,7 @@ mod tests {
     #[test]
     fn the_range_reads_forwards_whichever_way_it_was_dragged() {
         let selection = Selection {
-            task: Uuid::nil(),
+            task: TaskId::from_uuid(uuid::Uuid::nil()),
             width: 10,
             anchor: at(3, 2),
             head: at(1, 5),

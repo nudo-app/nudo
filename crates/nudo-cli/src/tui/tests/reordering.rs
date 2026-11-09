@@ -17,7 +17,7 @@ fn saved(app: &mut App) -> Option<Effect> {
 }
 
 /// The titles of these tasks, as the list shows them.
-fn order(app: &App, ids: &[Uuid]) -> Vec<String> {
+fn order(app: &App, ids: &[TaskId]) -> Vec<String> {
     let shown: Vec<String> = ids
         .iter()
         .map(|id| app.task(*id).unwrap().title.clone())
@@ -33,7 +33,7 @@ fn message(app: &App) -> Option<(&str, bool)> {
 }
 
 /// Three tasks without a date in the starting project, and the rest of the fixture.
-fn three() -> (Fixture, [Uuid; 3]) {
+fn three() -> (Fixture, [TaskId; 3]) {
     let mut f = fixture();
     let mut tasks = f.app.data().tasks().to_vec();
     let extra: Vec<Task> = ["one", "two", "three"]
@@ -274,7 +274,7 @@ fn a_highlighted_subtask_moves_among_its_siblings() {
     press(&mut f.app, 'K');
     assert!(!f.app.reorder_pending());
     press(&mut f.app, 'J');
-    let subtasks: Vec<Uuid> = f.app.subtasks(f.today).iter().map(|t| t.id).collect();
+    let subtasks: Vec<TaskId> = f.app.subtasks(f.today).iter().map(|t| t.id).collect();
     assert_eq!(subtasks, [second_id, f.child]);
     // The highlight follows it.
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
@@ -402,7 +402,7 @@ fn reordering_over_a_server_moves_the_task_and_keeps_it_selected() {
         })
         .unwrap()
         .project;
-    let ids: Vec<Uuid> = ["a", "b", "c"]
+    let ids: Vec<TaskId> = ["a", "b", "c"]
         .into_iter()
         .map(|title| {
             client

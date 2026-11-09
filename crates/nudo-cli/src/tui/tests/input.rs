@@ -467,7 +467,7 @@ fn long_prompts_shorten_when_narrow() {
 }
 
 /// Gives a task notes.
-fn with_notes(f: &mut Fixture, id: Uuid, notes: &str) {
+fn with_notes(f: &mut Fixture, id: TaskId, notes: &str) {
     let mut tasks = f.app.data().tasks().to_vec();
     tasks.iter_mut().find(|t| t.id == id).unwrap().notes_md = notes.into();
     set_tasks(&mut f.app, tasks);
@@ -481,7 +481,7 @@ fn alt_enter() -> KeyEvent {
     KeyEvent::new(KeyCode::Enter, KeyModifiers::ALT)
 }
 
-fn notes_input(app: &App) -> (&super::super::app::Input, Uuid) {
+fn notes_input(app: &App) -> (&super::super::app::Input, TaskId) {
     match app.modal() {
         Modal::Input(input) => match input.kind {
             InputKind::Notes(id) => (input, id),
@@ -1014,7 +1014,7 @@ fn a_failed_add_does_not_reopen_the_prompt_elsewhere() {
 }
 
 /// The id of the fixture's task called `title`.
-fn task_called(app: &App, title: &str) -> Uuid {
+fn task_called(app: &App, title: &str) -> TaskId {
     app.data()
         .tasks()
         .iter()
@@ -1024,7 +1024,7 @@ fn task_called(app: &App, title: &str) -> Uuid {
 }
 
 /// The project of the task the add input submits, from the view and row of the moment.
-pub(super) fn add_project(app: &mut App) -> Option<Uuid> {
+pub(super) fn add_project(app: &mut App) -> Option<ProjectId> {
     app.handle_key(key(KeyCode::Char('a')));
     let effect = add_title(app, "new");
     app.handle_key(key(KeyCode::Esc));

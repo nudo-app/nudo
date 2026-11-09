@@ -251,6 +251,7 @@ pub(super) fn check_and_title(task: &Task) -> (Span<'static>, Style) {
 
 #[cfg(test)]
 mod tests {
+    use nudo_core::model::TaskId;
     use uuid::Uuid;
 
     use super::super::row_layout::RowContext;
@@ -292,7 +293,7 @@ mod tests {
             ..Tasks::default()
         };
         let row = Row::Task {
-            id: Uuid::from_u128(1),
+            id: TaskId::from_uuid(Uuid::from_u128(1)),
             depth: 0,
         };
         let mut here = ListRows::new(tasks.context(false), 30);

@@ -1,7 +1,8 @@
 use chrono::Local;
-use nudo_core::model::{Completion, DueFilter, NewTask, StatusFilter, Task, TaskFilter, TaskPatch};
+use nudo_core::model::{
+    Completion, DueFilter, NewTask, StatusFilter, Task, TaskFilter, TaskId, TaskPatch,
+};
 use serde::Serialize;
-use uuid::Uuid;
 
 use super::Ctx;
 use crate::cli::{AddArgs, DoneArgs, EditArgs, IdsArgs, LsArgs, SearchArgs, ShowArgs};
@@ -157,7 +158,7 @@ impl Ctx<'_> {
         self.toggle(&args.ids, |id| self.client.uncomplete(id))
     }
 
-    fn toggle(&self, ids: &[String], change: impl Fn(Uuid) -> Result<Task>) -> Result<()> {
+    fn toggle(&self, ids: &[String], change: impl Fn(TaskId) -> Result<Task>) -> Result<()> {
         self.change_each::<Vec<Task>>(
             self.resolve_all(ids)?,
             |task, _| change(task.id),
@@ -302,8 +303,8 @@ mod tests {
 
     fn task(title: &str) -> Task {
         Task {
-            id: Uuid::now_v7(),
-            project_id: Uuid::now_v7(),
+            id: TaskId::now_v7(),
+            project_id: nudo_core::model::ProjectId::now_v7(),
             parent_id: None,
             title: title.into(),
             notes_md: String::new(),

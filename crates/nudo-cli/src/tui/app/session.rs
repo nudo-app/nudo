@@ -1,8 +1,8 @@
 //! The session as a whole: whether the first load is over, whether the user is leaving,
 //! what `u` can revert, and the home project, with the place `--follow` moved to last.
 
+use nudo_core::model::ProjectId;
 use nudo_core::project::ProjectIdentity;
-use uuid::Uuid;
 
 use crate::tui::undo::{self, Undo};
 
@@ -32,13 +32,13 @@ pub struct Session {
     /// The home project: the starting directory's, or under `--follow` the one followed
     /// last. It gets the ▸ in the sidebar, `0` goes to it, and new tasks go to it from the
     /// global views.
-    home_project: Option<Uuid>,
+    home_project: Option<ProjectId>,
     /// The place `--follow` moved to last, waiting for data and for nothing being typed.
     followed: Option<ProjectIdentity>,
 }
 
 impl Session {
-    pub(super) fn new(home_project: Option<Uuid>) -> Self {
+    pub(super) fn new(home_project: Option<ProjectId>) -> Self {
         Session {
             load_state: LoadState::Ready,
             quit: false,
@@ -67,7 +67,7 @@ impl Session {
         &self.undo
     }
 
-    pub fn home_project(&self) -> Option<Uuid> {
+    pub fn home_project(&self) -> Option<ProjectId> {
         self.home_project
     }
 
@@ -103,7 +103,7 @@ impl Session {
         self.undo.pop()
     }
 
-    pub(super) fn set_home(&mut self, home: Option<Uuid>) {
+    pub(super) fn set_home(&mut self, home: Option<ProjectId>) {
         self.home_project = home;
     }
 
@@ -120,11 +120,14 @@ impl Session {
 
 #[cfg(test)]
 mod tests {
+    use nudo_core::model::TaskId;
+    use uuid::Uuid;
+
     use super::*;
 
     fn deleted(n: u128) -> Undo {
         Undo::Deleted {
-            id: Uuid::from_u128(n),
+            id: TaskId::from_uuid(Uuid::from_u128(n)),
         }
     }
 
@@ -154,8 +157,11 @@ mod tests {
 
     #[test]
     fn the_place_followed_is_opened_once() {
-        let mut session = Session::new(Some(Uuid::from_u128(1)));
-        assert_eq!(session.home_project(), Some(Uuid::from_u128(1)));
+        let mut session = Session::new(Some(ProjectId::from_uuid(Uuid::from_u128(1))));
+        assert_eq!(
+            session.home_project(),
+            Some(ProjectId::from_uuid(Uuid::from_u128(1)))
+        );
         assert!(session.take_followed().is_none());
         session.follow(ProjectIdentity {
             key: "/srv/nudo".into(),

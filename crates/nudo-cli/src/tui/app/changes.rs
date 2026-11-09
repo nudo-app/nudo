@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use uuid::Uuid;
+use nudo_core::model::{ProjectId, TaskId};
 
 use crate::tui::live::{ChangeKind, TaskChange};
 
@@ -17,7 +17,7 @@ const HIGHLIGHT_FOR: Duration = Duration::from_secs(5);
 #[derive(Default)]
 struct OffscreenChanges {
     /// Project, tasks created there, tasks changed or deleted there.
-    counts: Vec<(Uuid, usize, usize)>,
+    counts: Vec<(ProjectId, usize, usize)>,
     /// When the footer message these counts were last written as was set.
     shown: Option<Instant>,
 }
@@ -28,7 +28,7 @@ pub struct Changes {
     /// did: the one of that generation or a later one.
     pending: Vec<(u64, TaskChange)>,
     /// Tasks changed elsewhere that stand out in the list, and since when.
-    highlights: HashMap<Uuid, Instant>,
+    highlights: HashMap<TaskId, Instant>,
     offscreen: OffscreenChanges,
 }
 
@@ -49,11 +49,11 @@ impl Changes {
     }
 
     /// Makes a task of the list stand out from `now`.
-    pub(super) fn highlight(&mut self, id: Uuid, now: Instant) {
+    pub(super) fn highlight(&mut self, id: TaskId, now: Instant) {
         self.highlights.insert(id, now);
     }
 
-    pub(super) fn is_highlighted(&self, id: Uuid) -> bool {
+    pub(super) fn is_highlighted(&self, id: TaskId) -> bool {
         self.highlights.contains_key(&id)
     }
 
@@ -98,7 +98,7 @@ impl Changes {
     }
 
     /// The counts as the footer says them, with the projects named by `name`.
-    pub(super) fn counts_text(&self, name: impl Fn(Uuid) -> String) -> String {
+    pub(super) fn counts_text(&self, name: impl Fn(ProjectId) -> String) -> String {
         let mut parts = Vec::new();
         for &(project, created, changed) in &self.offscreen.counts {
             let name = name(project);
@@ -130,9 +130,9 @@ impl Changes {
 mod tests {
     use super::*;
 
-    fn change(kind: ChangeKind, project: Uuid) -> TaskChange {
+    fn change(kind: ChangeKind, project: ProjectId) -> TaskChange {
         TaskChange {
-            id: Uuid::now_v7(),
+            id: TaskId::now_v7(),
             project_id: project,
             kind,
         }
@@ -141,7 +141,7 @@ mod tests {
     #[test]
     fn a_change_waits_for_the_reload_that_shows_it() {
         let mut changes = Changes::default();
-        let p = Uuid::now_v7();
+        let p = ProjectId::now_v7();
         let (first, second) = (
             change(ChangeKind::Created, p),
             change(ChangeKind::Updated, p),
@@ -157,7 +157,7 @@ mod tests {
     #[test]
     fn a_highlight_fades_after_a_while() {
         let mut changes = Changes::default();
-        let (id, now) = (Uuid::now_v7(), Instant::now());
+        let (id, now) = (TaskId::now_v7(), Instant::now());
         assert_eq!(changes.next_expiry(now), None);
         changes.highlight(id, now);
         assert!(changes.is_highlighted(id));
@@ -171,7 +171,7 @@ mod tests {
     #[test]
     fn changes_outside_the_list_are_counted_per_project_while_the_footer_shows_them() {
         let mut changes = Changes::default();
-        let (p, q) = (Uuid::now_v7(), Uuid::now_v7());
+        let (p, q) = (ProjectId::now_v7(), ProjectId::now_v7());
         let name = |id| {
             if id == p {
                 "p".to_string()

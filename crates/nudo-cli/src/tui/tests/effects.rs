@@ -144,7 +144,7 @@ fn effects_that_say_nothing_and_the_ones_that_always_offer_undo() {
 
 #[test]
 fn every_feedback_has_its_words() {
-    let id = Uuid::now_v7();
+    let (id, project) = (TaskId::now_v7(), ProjectId::now_v7());
     for (feedback, text) in [
         (Feedback::Done("milk".into()), "Done: milk, u to undo"),
         (
@@ -169,7 +169,7 @@ fn every_feedback_has_its_words() {
         ),
         (
             Feedback::Undone {
-                what: Undo::Moved { id, project: id },
+                what: Undo::Moved { id, project },
                 more: true,
             },
             "Undone: move, u to undo more",

@@ -3,6 +3,7 @@
 //! knows nothing of `App`: `App` hands it the names when it opens it and again when they
 //! change, and decides what choosing a project does.
 
+use nudo_core::model::{ProjectId, TaskId};
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -10,7 +11,6 @@ use ratatui::style::Style;
 use ratatui::text::Line;
 use ratatui::widgets::{Block, Clear, List, ListItem, ListState, Paragraph};
 use unicode_width::UnicodeWidthStr;
-use uuid::Uuid;
 
 use super::{Outcome, popup_area, with_selection_bar};
 use crate::tui::text::truncate;
@@ -20,7 +20,7 @@ use crate::tui::theme::{ACCENT, Theme};
 #[derive(Debug, Clone, PartialEq)]
 pub enum Purpose {
     /// Move the task to the project.
-    Move { id: Uuid, title: String },
+    Move { id: TaskId, title: String },
     /// Open the project as the view.
     Goto,
 }
@@ -30,7 +30,7 @@ pub enum Purpose {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Picker {
     purpose: Purpose,
-    targets: Vec<(Uuid, String)>,
+    targets: Vec<(ProjectId, String)>,
     query: String,
     /// Position of the selection among the matches. It can be past the last one when
     /// fewer match after a rename; every use clamps it.
@@ -44,7 +44,7 @@ pub struct Picker {
 impl Picker {
     /// A picker over `targets` (ids and names, in the order to list them), with nothing
     /// typed and the first one selected.
-    pub fn new(purpose: Purpose, targets: Vec<(Uuid, String)>) -> Self {
+    pub fn new(purpose: Purpose, targets: Vec<(ProjectId, String)>) -> Self {
         Picker {
             purpose,
             targets,
@@ -65,8 +65,8 @@ impl Picker {
 
     /// The candidates that match the query, with their names, best first; ties keep the
     /// order of the targets.
-    pub fn matches(&self) -> Vec<(Uuid, &str)> {
-        let mut ranked: Vec<(usize, Uuid, &str)> = self
+    pub fn matches(&self) -> Vec<(ProjectId, &str)> {
+        let mut ranked: Vec<(usize, ProjectId, &str)> = self
             .targets
             .iter()
             .filter_map(|(id, name)| Some((rank(name, &self.query)?, *id, name.as_str())))
@@ -77,7 +77,7 @@ impl Picker {
 
     /// The selected match, `None` when nothing matches.
     #[cfg(test)]
-    pub fn selected(&self) -> Option<Uuid> {
+    pub fn selected(&self) -> Option<ProjectId> {
         let matches = self.matches();
         let at = self.selected.min(matches.len().saturating_sub(1));
         matches.get(at).map(|(id, _)| *id)
@@ -85,7 +85,7 @@ impl Picker {
 
     /// Names every target again, as `name` says, so that a project renamed or deleted
     /// while the picker is open shows as it is now.
-    pub fn rename(&mut self, name: impl Fn(Uuid) -> String) {
+    pub fn rename(&mut self, name: impl Fn(ProjectId) -> String) {
         for (id, shown) in &mut self.targets {
             *shown = name(*id);
         }
@@ -95,8 +95,8 @@ impl Picker {
     /// cancels, the arrows and the page keys go through the matches, and any other
     /// character without Ctrl or Alt is typed into the query, so `j`, `k` and `q` are
     /// text here. Typing goes back to the first match.
-    pub fn handle_key(&mut self, key: KeyEvent) -> Outcome<Uuid> {
-        let matches: Vec<Uuid> = self.matches().into_iter().map(|(id, _)| id).collect();
+    pub fn handle_key(&mut self, key: KeyEvent) -> Outcome<ProjectId> {
+        let matches: Vec<ProjectId> = self.matches().into_iter().map(|(id, _)| id).collect();
         let last = matches.len().saturating_sub(1);
         let selected = self.selected.min(last);
         self.selected = selected;
@@ -267,7 +267,7 @@ mod tests {
         KeyEvent::new(code, KeyModifiers::NONE)
     }
 
-    fn press(picker: &mut Picker, code: KeyCode) -> Outcome<Uuid> {
+    fn press(picker: &mut Picker, code: KeyCode) -> Outcome<ProjectId> {
         picker.handle_key(key(code))
     }
 
@@ -278,14 +278,14 @@ mod tests {
     }
 
     /// A goto picker over projects with these names, and their ids in the same order.
-    fn picker(names: &[&str]) -> (Picker, Vec<Uuid>) {
+    fn picker(names: &[&str]) -> (Picker, Vec<ProjectId>) {
         picker_for(Purpose::Goto, names)
     }
 
-    fn picker_for(purpose: Purpose, names: &[&str]) -> (Picker, Vec<Uuid>) {
-        let targets: Vec<(Uuid, String)> = names
+    fn picker_for(purpose: Purpose, names: &[&str]) -> (Picker, Vec<ProjectId>) {
+        let targets: Vec<(ProjectId, String)> = names
             .iter()
-            .map(|name| (Uuid::now_v7(), (*name).to_string()))
+            .map(|name| (ProjectId::now_v7(), (*name).to_string()))
             .collect();
         let ids = targets.iter().map(|(id, _)| *id).collect();
         (Picker::new(purpose, targets), ids)
@@ -296,7 +296,7 @@ mod tests {
     }
 
     /// `count` projects named `project 00`, `project 01`…
-    fn numbered(count: usize) -> (Picker, Vec<Uuid>) {
+    fn numbered(count: usize) -> (Picker, Vec<ProjectId>) {
         let names: Vec<String> = (0..count).map(|i| format!("project {i:02}")).collect();
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
         picker(&names)
@@ -573,7 +573,7 @@ mod tests {
     fn the_move_popup_cuts_a_long_task_title_to_fit() {
         let title = "a task title far too long for a narrow popup".to_string();
         let purpose = Purpose::Move {
-            id: Uuid::now_v7(),
+            id: TaskId::now_v7(),
             title: title.clone(),
         };
         let (mut p, _) = picker_for(purpose, &["Inbox", "other"]);

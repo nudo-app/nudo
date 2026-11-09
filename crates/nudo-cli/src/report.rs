@@ -96,16 +96,16 @@ impl Report {
 mod tests {
     use chrono::Utc;
     use nudo_core::model::Task;
+    use nudo_core::model::{ProjectId, TaskId};
     use serde_json::Value;
-    use uuid::Uuid;
 
     use super::Report;
     use crate::error::Error;
 
     fn task(title: &str) -> Task {
         Task {
-            id: Uuid::now_v7(),
-            project_id: Uuid::now_v7(),
+            id: TaskId::now_v7(),
+            project_id: ProjectId::now_v7(),
             parent_id: None,
             title: title.into(),
             notes_md: String::new(),

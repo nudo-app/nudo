@@ -1,6 +1,6 @@
 use super::*;
 
-fn open_move(app: &mut App, id: Uuid) {
+fn open_move(app: &mut App, id: TaskId) {
     select(app, id);
     assert_eq!(app.handle_key(key(KeyCode::Char('m'))), None);
 }

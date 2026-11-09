@@ -5,9 +5,8 @@
 //! private.
 
 use chrono::{NaiveDate, Utc};
-use nudo_core::model::{Project, ProjectKind, ProjectSummary, Task, TaskCount};
+use nudo_core::model::{Project, ProjectId, ProjectKind, ProjectSummary, Task, TaskCount, TaskId};
 use ratatui::crossterm::event::KeyCode;
-use uuid::Uuid;
 
 use super::{Drive, TODAY, day, key, render, titles};
 use crate::tui::app::{App, CompletedFilter, Focus, Live, Modal, Row, SectionKey, View};
@@ -25,7 +24,7 @@ const SIZE: (u16, u16) = (100, 30);
 pub(in crate::tui) fn project(name: &str, kind: ProjectKind) -> ProjectSummary {
     ProjectSummary {
         project: Project {
-            id: Uuid::now_v7(),
+            id: ProjectId::now_v7(),
             key: name.into(),
             name: name.into(),
             kind,
@@ -40,12 +39,12 @@ pub(in crate::tui) fn project(name: &str, kind: ProjectKind) -> ProjectSummary {
 
 pub(in crate::tui) fn task(
     title: &str,
-    project: Uuid,
+    project: ProjectId,
     due: Option<&str>,
-    parent: Option<Uuid>,
+    parent: Option<TaskId>,
 ) -> Task {
     Task {
-        id: Uuid::now_v7(),
+        id: TaskId::now_v7(),
         project_id: project,
         parent_id: parent,
         title: title.into(),
@@ -72,12 +71,12 @@ pub(in crate::tui) fn local_noon(date: &str) -> chrono::DateTime<Utc> {
 /// An app with a project `nudo` (the home one), another project and the inbox.
 pub(super) struct Fixture {
     pub(super) app: App,
-    pub(super) nudo: Uuid,
-    pub(super) other: Uuid,
-    pub(super) late: Uuid,
-    pub(super) today: Uuid,
-    pub(super) child: Uuid,
-    pub(super) later: Uuid,
+    pub(super) nudo: ProjectId,
+    pub(super) other: ProjectId,
+    pub(super) late: TaskId,
+    pub(super) today: TaskId,
+    pub(super) child: TaskId,
+    pub(super) later: TaskId,
     /// The terminal's size, which [`Fixture::screen`] draws at.
     size: (u16, u16),
 }
@@ -112,9 +111,11 @@ pub(super) fn with_recent_work(mut f: Fixture) -> Fixture {
 pub(super) struct Builder {
     projects: Vec<ProjectSummary>,
     tasks: Vec<Task>,
-    /// `nudo`, `other`, `late`, `today`, `child` and `later`, for the [`Fixture`].
-    ids: [Uuid; 6],
-    home: Option<Uuid>,
+    /// `nudo` and `other`, for the [`Fixture`].
+    projects_ids: [ProjectId; 2],
+    /// `late`, `today`, `child` and `later`, for the [`Fixture`].
+    task_ids: [TaskId; 4],
+    home: Option<ProjectId>,
     size: (u16, u16),
     theme: Option<Theme>,
     icons: bool,
@@ -146,7 +147,8 @@ impl Fixture {
         let tomorrow = task("tomorrow thing", o, Some("2026-10-20"), None);
 
         Builder {
-            ids: [n, o, late.id, today.id, child.id, later.id],
+            projects_ids: [n, o],
+            task_ids: [late.id, today.id, child.id, later.id],
             projects: vec![nudo, other, inbox],
             tasks: vec![
                 late, today, child, later, someday, done, elsewhere, tomorrow,
@@ -295,7 +297,8 @@ impl Builder {
     }
 
     pub(super) fn build(self) -> Fixture {
-        let [nudo, other, late, today, child, later] = self.ids;
+        let [nudo, other] = self.projects_ids;
+        let [late, today, child, later] = self.task_ids;
         let mut app = App::new(self.home, day(TODAY), "host:7878".into());
         if let Some(theme) = self.theme {
             app.set_theme(theme);
@@ -365,7 +368,7 @@ pub(super) fn set_older(app: &mut App, older: TaskCount) {
 }
 
 /// A count of older completed tasks: `total`, and per project.
-pub(super) fn older(total: u64, by_project: &[(Uuid, u64)]) -> TaskCount {
+pub(super) fn older(total: u64, by_project: &[(ProjectId, u64)]) -> TaskCount {
     TaskCount {
         total,
         by_project: by_project.iter().copied().collect(),

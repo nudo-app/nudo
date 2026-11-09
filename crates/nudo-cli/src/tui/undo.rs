@@ -1,8 +1,7 @@
 //! What `u` can take back: the changes made in this session, newest last.
 
 use chrono::{DateTime, NaiveDate, Utc};
-use nudo_core::model::{Completion, Task, TaskPatch};
-use uuid::Uuid;
+use nudo_core::model::{Completion, ProjectId, Task, TaskId, TaskPatch};
 
 use crate::client::Client;
 use crate::error::Result;
@@ -23,20 +22,20 @@ pub enum Field {
 pub enum Undo {
     /// The task was marked done or not done; this is its completion time before.
     Done {
-        id: Uuid,
+        id: TaskId,
         completed_at: Option<DateTime<Utc>>,
     },
     Deleted {
-        id: Uuid,
+        id: TaskId,
     },
     /// The project the task was in before.
     Moved {
-        id: Uuid,
-        project: Uuid,
+        id: TaskId,
+        project: ProjectId,
     },
     /// The due date before.
     Due {
-        id: Uuid,
+        id: TaskId,
         due: Option<NaiveDate>,
     },
 }
@@ -112,21 +111,22 @@ impl Undo {
     }
 }
 
-fn patch(client: &Client, id: Uuid, patch: TaskPatch) -> Result<Task> {
+fn patch(client: &Client, id: TaskId, patch: TaskPatch) -> Result<Task> {
     client.edit_task(&id.to_string(), &patch)
 }
 
 #[cfg(test)]
 mod tests {
     use chrono::{Duration, TimeZone};
+    use uuid::Uuid;
 
     use super::*;
 
     fn task() -> Task {
         let created = Utc.with_ymd_and_hms(2026, 10, 1, 9, 0, 0).unwrap();
         Task {
-            id: Uuid::from_u128(1),
-            project_id: Uuid::from_u128(2),
+            id: TaskId::from_uuid(Uuid::from_u128(1)),
+            project_id: ProjectId::from_uuid(Uuid::from_u128(2)),
             parent_id: None,
             title: "travels".into(),
             notes_md: String::new(),
@@ -185,7 +185,7 @@ mod tests {
             })
         );
         let moved = Task {
-            project_id: Uuid::from_u128(3),
+            project_id: ProjectId::from_uuid(Uuid::from_u128(3)),
             ..task()
         };
         assert_eq!(
@@ -213,7 +213,7 @@ mod tests {
         let elsewhere = Task {
             title: "renamed elsewhere".into(),
             due_date: Some(day("2026-11-02")),
-            project_id: Uuid::from_u128(3),
+            project_id: ProjectId::from_uuid(Uuid::from_u128(3)),
             completed_at: Some(Utc::now() - Duration::days(1)),
             ..task()
         };

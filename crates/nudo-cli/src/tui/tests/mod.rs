@@ -3,7 +3,7 @@
 use std::time::{Duration, Instant};
 
 use chrono::NaiveDate;
-use nudo_core::model::{ProjectKind, Task};
+use nudo_core::model::{ProjectId, ProjectKind, Task, TaskId};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
@@ -124,20 +124,20 @@ fn selected_section(app: &App) -> Option<SectionKey> {
         })
 }
 
-fn select(app: &mut App, id: Uuid) {
+fn select(app: &mut App, id: TaskId) {
     app.select_task(id);
     assert_eq!(app.selected_task().map(|t| t.id), Some(id));
 }
 
 /// The question before deleting the project `name`, as the worker asks it once its tasks
 /// are counted.
-fn asking_project(id: Uuid, name: &str, open: u64, completed: u64) -> Confirm<Effect> {
+fn asking_project(id: ProjectId, name: &str, open: u64, completed: u64) -> Confirm<Effect> {
     delete_question::project(id, name.into(), open, completed)
 }
 
 /// The question before deleting the task `title`, as the worker asks it once its subtasks
 /// are counted, or as a subtask is asked about at once.
-fn asking_task(id: Uuid, title: &str, open: u64, completed: u64) -> Confirm<Effect> {
+fn asking_task(id: TaskId, title: &str, open: u64, completed: u64) -> Confirm<Effect> {
     delete_question::task(id, title.into(), open, completed)
 }
 

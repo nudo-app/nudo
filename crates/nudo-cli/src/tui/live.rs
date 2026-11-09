@@ -11,6 +11,7 @@ use std::sync::mpsc::{self, Sender};
 use std::time::Duration;
 
 use nudo_core::api;
+use nudo_core::model::{ProjectId, TaskId};
 use ureq::Agent;
 use uuid::Uuid;
 
@@ -29,8 +30,8 @@ pub enum LiveEvent {
 /// What happened to one task, as the server announced it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TaskChange {
-    pub id: Uuid,
-    pub project_id: Uuid,
+    pub id: TaskId,
+    pub project_id: ProjectId,
     pub kind: ChangeKind,
 }
 
@@ -283,8 +284,8 @@ mod tests {
     fn task() -> nudo_core::model::Task {
         let now = chrono::Utc::now();
         nudo_core::model::Task {
-            id: Uuid::now_v7(),
-            project_id: Uuid::now_v7(),
+            id: TaskId::now_v7(),
+            project_id: ProjectId::now_v7(),
             parent_id: None,
             title: "a task".into(),
             notes_md: String::new(),
@@ -402,12 +403,12 @@ mod tests {
     #[test]
     fn other_events_just_say_something_changed() {
         assert_eq!(parsed(&api::Event::Resync), LiveEvent::Changed);
-        let id = Uuid::now_v7();
+        let (id, project_id) = (TaskId::now_v7(), ProjectId::now_v7());
         assert_eq!(
-            parsed(&api::Event::ProjectDeleted { id }),
+            parsed(&api::Event::ProjectDeleted { id: project_id }),
             LiveEvent::Changed
         );
-        let data = serde_json::to_string(&api::Event::TaskDeleted { id, project_id: id }).unwrap();
+        let data = serde_json::to_string(&api::Event::TaskDeleted { id, project_id }).unwrap();
         let changed = Some(LiveEvent::Changed);
         assert_eq!(parse_event("something_new", &data, own()), changed);
         assert_eq!(parse_event("task_created", "{not json", own()), changed);

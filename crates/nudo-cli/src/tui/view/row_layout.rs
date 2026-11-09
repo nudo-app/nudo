@@ -7,10 +7,9 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 
 use chrono::{Days, NaiveDate};
-use nudo_core::model::Task;
+use nudo_core::model::{ProjectId, Task, TaskId};
 use ratatui::style::Color;
 use unicode_width::UnicodeWidthStr;
-use uuid::Uuid;
 
 use crate::tui::app::{Row, SectionKey};
 use crate::tui::dates;
@@ -27,11 +26,11 @@ pub(super) type Pill = (String, Color, Color);
 /// have its own.
 pub(in crate::tui) trait TaskSource {
     /// A loaded task, or else one a search found.
-    fn task(&self, id: Uuid) -> Option<&Task>;
+    fn task(&self, id: TaskId) -> Option<&Task>;
     /// The name to show for a project (the inbox is translated).
-    fn project_name(&self, id: Uuid) -> Cow<'_, str>;
+    fn project_name(&self, id: ProjectId) -> Cow<'_, str>;
     /// Whether a task changed elsewhere stands out.
-    fn is_highlighted(&self, id: Uuid) -> bool;
+    fn is_highlighted(&self, id: TaskId) -> bool;
 }
 
 /// What the rows of the list are drawn from, besides the rows themselves.
@@ -53,7 +52,7 @@ pub(in crate::tui) struct ListRows<'a> {
     pub(super) context: RowContext<'a>,
     pub(super) width: usize,
     due: HashMap<NaiveDate, Pill>,
-    projects: HashMap<Uuid, String>,
+    projects: HashMap<ProjectId, String>,
 }
 
 /// An item of the list as drawn: a row, or the blank line before a section.
@@ -76,7 +75,7 @@ impl<'a> ListRows<'a> {
     }
 
     /// A loaded task, or one a search found.
-    pub(super) fn task(&self, id: Uuid) -> Option<&'a Task> {
+    pub(super) fn task(&self, id: TaskId) -> Option<&'a Task> {
         let source = self.context.source;
         source.task(id)
     }
@@ -88,7 +87,7 @@ impl<'a> ListRows<'a> {
         pill.clone()
     }
 
-    fn project(&mut self, id: Uuid) -> String {
+    fn project(&mut self, id: ProjectId) -> String {
         let source = self.context.source;
         let entry = self.projects.entry(id);
         let name = entry.or_insert_with(|| source.project_name(id).into_owned());
@@ -279,6 +278,7 @@ fn due_label(due: NaiveDate, today: NaiveDate, theme: &Theme) -> Pill {
 #[cfg(test)]
 pub(super) mod testing {
     use chrono::{DateTime, Utc};
+    use uuid::Uuid;
 
     use super::*;
 
@@ -286,19 +286,19 @@ pub(super) mod testing {
     #[derive(Default)]
     pub(in crate::tui::view) struct Tasks {
         pub tasks: Vec<Task>,
-        pub highlighted: Vec<Uuid>,
+        pub highlighted: Vec<TaskId>,
     }
 
     impl TaskSource for Tasks {
-        fn task(&self, id: Uuid) -> Option<&Task> {
+        fn task(&self, id: TaskId) -> Option<&Task> {
             self.tasks.iter().find(|t| t.id == id)
         }
 
-        fn project_name(&self, _: Uuid) -> Cow<'_, str> {
+        fn project_name(&self, _: ProjectId) -> Cow<'_, str> {
             Cow::Borrowed("nudo")
         }
 
-        fn is_highlighted(&self, id: Uuid) -> bool {
+        fn is_highlighted(&self, id: TaskId) -> bool {
             self.highlighted.contains(&id)
         }
     }
@@ -320,8 +320,8 @@ pub(super) mod testing {
     pub(in crate::tui::view) fn task(n: u128, title: &str, due: Option<&str>) -> Task {
         let made: DateTime<Utc> = "2026-10-12T12:00:00Z".parse().unwrap();
         Task {
-            id: Uuid::from_u128(n),
-            project_id: Uuid::from_u128(1000),
+            id: TaskId::from_uuid(Uuid::from_u128(n)),
+            project_id: ProjectId::from_uuid(Uuid::from_u128(1000)),
             parent_id: None,
             title: title.into(),
             notes_md: String::new(),

@@ -6,14 +6,13 @@
 use std::collections::HashMap;
 
 use nudo_core::api::Anchor;
-use nudo_core::model::Task;
-use uuid::Uuid;
+use nudo_core::model::{Task, TaskId};
 
 /// Where each task of a slice is, by id. It is built from the slice and holds no
 /// reference to it, so whoever owns the slice rebuilds it whenever the slice changes.
 #[derive(Debug, Default)]
 pub struct TaskIndex {
-    positions: HashMap<Uuid, usize>,
+    positions: HashMap<TaskId, usize>,
     /// How many tasks the slice had, to catch a slice that changed without a rebuild.
     len: usize,
 }
@@ -35,21 +34,21 @@ impl TaskIndex {
     /// The task of `tasks` with this id. `tasks` is the slice the index was built from:
     /// a debug build checks that its length did not change, and a stale position never
     /// gives another task.
-    pub fn get<'a>(&self, tasks: &'a [Task], id: Uuid) -> Option<&'a Task> {
+    pub fn get<'a>(&self, tasks: &'a [Task], id: TaskId) -> Option<&'a Task> {
         debug_assert_eq!(tasks.len(), self.len, "the tasks changed under their index");
         let task = tasks.get(*self.positions.get(&id)?)?;
         (task.id == id).then_some(task)
     }
 
     /// Whether a task of the slice has this id.
-    pub fn contains(&self, id: Uuid) -> bool {
+    pub fn contains(&self, id: TaskId) -> bool {
         self.positions.contains_key(&id)
     }
 }
 
 /// Where the task is among its siblings in `tasks`: after the one before it, or before
 /// the one after it.
-pub(super) fn place_in(tasks: &[Task], id: Uuid) -> Option<Anchor> {
+pub(super) fn place_in(tasks: &[Task], id: TaskId) -> Option<Anchor> {
     let at = tasks.iter().position(|t| t.id == id)?;
     let sibling = |t: &&Task| same_siblings(t, &tasks[at]);
     tasks[..at]
@@ -72,7 +71,7 @@ fn same_siblings(a: &Task, b: &Task) -> bool {
 
 /// Puts the task right next to its sibling in `tasks`, as the server does with the same
 /// anchor. Returns whether both are there.
-pub(super) fn move_in(tasks: &mut Vec<Task>, id: Uuid, anchor: Anchor) -> bool {
+pub(super) fn move_in(tasks: &mut Vec<Task>, id: TaskId, anchor: Anchor) -> bool {
     let (Anchor::After(neighbour) | Anchor::Before(neighbour)) = anchor;
     let Some(from) = tasks.iter().position(|t| t.id == id) else {
         return false;
@@ -99,13 +98,15 @@ pub(super) fn move_in(tasks: &mut Vec<Task>, id: Uuid, anchor: Anchor) -> bool {
 #[cfg(test)]
 mod tests {
     use chrono::Utc;
+    use nudo_core::model::ProjectId;
+    use uuid::Uuid;
 
     use super::*;
 
     fn task(n: u128, title: &str) -> Task {
         Task {
-            id: Uuid::from_u128(n),
-            project_id: Uuid::from_u128(1000),
+            id: TaskId::from_uuid(Uuid::from_u128(n)),
+            project_id: ProjectId::from_uuid(Uuid::from_u128(1000)),
             parent_id: None,
             title: title.into(),
             notes_md: String::new(),
@@ -132,9 +133,15 @@ mod tests {
     fn an_unknown_id_finds_nothing() {
         let tasks = vec![task(1, "one"), task(2, "two")];
         let index = TaskIndex::of(&tasks);
-        assert!(!index.contains(Uuid::from_u128(3)));
-        assert_eq!(index.get(&tasks, Uuid::from_u128(3)), None);
-        assert_eq!(TaskIndex::default().get(&[], Uuid::from_u128(1)), None);
+        assert!(!index.contains(TaskId::from_uuid(Uuid::from_u128(3))));
+        assert_eq!(
+            index.get(&tasks, TaskId::from_uuid(Uuid::from_u128(3))),
+            None
+        );
+        assert_eq!(
+            TaskIndex::default().get(&[], TaskId::from_uuid(Uuid::from_u128(1))),
+            None
+        );
     }
 
     #[test]
@@ -142,7 +149,7 @@ mod tests {
         let tasks = vec![task(1, "first"), task(2, "other"), task(1, "second")];
         let index = TaskIndex::of(&tasks);
         let found = index
-            .get(&tasks, Uuid::from_u128(1))
+            .get(&tasks, TaskId::from_uuid(Uuid::from_u128(1)))
             .map(|t| t.title.as_str());
         assert_eq!(found, Some("first"));
     }
@@ -152,7 +159,13 @@ mod tests {
         let mut tasks = vec![task(1, "one"), task(2, "two")];
         let index = TaskIndex::of(&tasks);
         tasks.swap(0, 1);
-        assert_eq!(index.get(&tasks, Uuid::from_u128(1)), None);
-        assert_eq!(index.get(&tasks, Uuid::from_u128(2)), None);
+        assert_eq!(
+            index.get(&tasks, TaskId::from_uuid(Uuid::from_u128(1))),
+            None
+        );
+        assert_eq!(
+            index.get(&tasks, TaskId::from_uuid(Uuid::from_u128(2))),
+            None
+        );
     }
 }

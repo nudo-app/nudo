@@ -10,12 +10,11 @@
 use std::borrow::Cow;
 use std::time::Instant;
 
-use nudo_core::model::Task;
+use nudo_core::model::{ProjectId, Task, TaskId};
 use ratatui::Frame;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::widgets::Widget;
-use uuid::Uuid;
 
 use super::anim;
 use super::app::{App, CompletedFilter, Focus, Modal, View};
@@ -255,15 +254,15 @@ pub(in crate::tui) fn row_context(app: &App) -> RowContext<'_> {
 }
 
 impl TaskSource for App {
-    fn task(&self, id: Uuid) -> Option<&Task> {
+    fn task(&self, id: TaskId) -> Option<&Task> {
         App::task(self, id)
     }
 
-    fn project_name(&self, id: Uuid) -> Cow<'_, str> {
+    fn project_name(&self, id: ProjectId) -> Cow<'_, str> {
         App::project_name(self, id)
     }
 
-    fn is_highlighted(&self, id: Uuid) -> bool {
+    fn is_highlighted(&self, id: TaskId) -> bool {
         App::is_highlighted(self, id)
     }
 }

@@ -3,8 +3,8 @@
 //! key, and put back while it stays open; what the component returns (its `Outcome`) says
 //! which.
 
+use nudo_core::model::{ProjectId, TaskId};
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
-use uuid::Uuid;
 
 use crate::error::Error;
 use crate::tui::app::{App, Input, InputKind, Modal, View};
@@ -148,8 +148,8 @@ fn submit(app: &mut App, input: Input, text: String) -> Option<Effect> {
 /// today; or none, saying why in the footer.
 fn add(
     app: &mut App,
-    project: Option<Uuid>,
-    parent: Option<Uuid>,
+    project: Option<ProjectId>,
+    parent: Option<TaskId>,
     due_today: bool,
     text: &str,
 ) -> Option<Effect> {
@@ -173,7 +173,7 @@ fn add(
 }
 
 /// The due date typed for a task; empty clears it.
-fn set_due(app: &mut App, id: Uuid, text: &str) -> Option<Effect> {
+fn set_due(app: &mut App, id: TaskId, text: &str) -> Option<Effect> {
     if text.is_empty() {
         return Some(Effect::set_due(app, id, None));
     }
@@ -187,7 +187,7 @@ fn set_due(app: &mut App, id: Uuid, text: &str) -> Option<Effect> {
 }
 
 /// The notes typed for a task, if they changed.
-fn set_notes(app: &mut App, id: Uuid, text: String) -> Option<Effect> {
+fn set_notes(app: &mut App, id: TaskId, text: String) -> Option<Effect> {
     match app.task(id) {
         None => {
             app.set_status(fl!("tui-error-task-not-found"), true);

@@ -37,8 +37,8 @@ fn failed() -> Response {
 
 fn change() -> TaskChange {
     TaskChange {
-        id: Uuid::now_v7(),
-        project_id: Uuid::now_v7(),
+        id: TaskId::now_v7(),
+        project_id: ProjectId::now_v7(),
         kind: ChangeKind::Updated,
     }
 }
@@ -87,7 +87,7 @@ impl Fake {
     }
 
     /// Two more tasks in the No date section, the first of them selected.
-    fn reorderable() -> (Self, [Uuid; 2]) {
+    fn reorderable() -> (Self, [TaskId; 2]) {
         let mut w = Self::new();
         let mut tasks = w.f.app.data().tasks().to_vec();
         let one = task("one", w.f.nudo, None, None);
@@ -262,7 +262,7 @@ impl Fake {
     }
 
     /// The moves sent since the last look.
-    fn reorders(&self) -> Vec<(Uuid, Anchor)> {
+    fn reorders(&self) -> Vec<(TaskId, Anchor)> {
         self.effects()
             .into_iter()
             .filter_map(|effect| match effect {
@@ -589,7 +589,7 @@ impl Session {
     }
 
     /// Asks to delete the project `id`, as `D` in the sidebar does.
-    fn ask_delete_project(&mut self, id: Uuid) {
+    fn ask_delete_project(&mut self, id: ProjectId) {
         let name = self.app.project_name(id).into_owned();
         self.send(Effect::AskDeleteProject { id, name });
     }
@@ -622,7 +622,7 @@ impl Session {
 }
 
 /// A second project, with a task.
-fn other_project(s: &Session) -> Uuid {
+fn other_project(s: &Session) -> ProjectId {
     let project = s
         .client
         .resolve(&nudo_core::api::ResolveRequest {
@@ -727,7 +727,7 @@ fn a_click_behind_a_held_key_waits_for_it() {
     s.pump();
     assert_ne!(s.app.selected_task().map(|t| t.id), first);
     // Both presses went to the task selected before the click.
-    let postponed: Vec<Uuid> = s
+    let postponed: Vec<TaskId> = s
         .server_tasks()
         .iter()
         .filter(|t| t.due_date == Some(day("2026-10-21")))
@@ -1717,7 +1717,7 @@ fn leaving_at_once_names_the_add_it_did_not_send() {
 /// One effect of each kind. The `match` has no wildcard, so a new effect has to be added
 /// here, and so to the tests that go through them all.
 fn all_effects() -> Vec<Effect> {
-    let id = Uuid::now_v7();
+    let (id, project) = (TaskId::now_v7(), ProjectId::now_v7());
     let effects = vec![
         Effect::Reload,
         Effect::EditNotesInEditor(id),
@@ -1741,7 +1741,7 @@ fn all_effects() -> Vec<Effect> {
         Effect::SetNotes(id, "x".into()),
         Effect::Move {
             id,
-            project: id,
+            project,
             name: "x".into(),
             before: None,
         },
@@ -1755,13 +1755,13 @@ fn all_effects() -> Vec<Effect> {
             entry: crate::tui::undo::Undo::Deleted { id },
             last: true,
         },
-        Effect::RenameProject(id, "x".into()),
+        Effect::RenameProject(project, "x".into()),
         Effect::AskDeleteProject {
-            id,
+            id: project,
             name: "x".into(),
         },
         Effect::DeleteProject {
-            id,
+            id: project,
             name: "x".into(),
         },
     ];
@@ -1843,7 +1843,7 @@ fn an_effect_that_writes_is_saving_and_reloads() {
 
 /// `N` with the editor leaving `edited`, through the queue: the requests sent, and the
 /// task the editor was opened on.
-fn notes_in_the_editor(edited: crate::error::Result<Option<String>>) -> (Fake, Option<Uuid>) {
+fn notes_in_the_editor(edited: crate::error::Result<Option<String>>) -> (Fake, Option<TaskId>) {
     let mut w = Fake::new();
     let later = w.f.later;
     w.f.app.select_task(later);
@@ -2117,7 +2117,7 @@ fn asking_to_delete_a_task_goes_after_its_move() {
     assert_eq!(w.queue.waiting(), 1, "the question waits for the move");
 
     w.write_and_reload_done();
-    let asked: Vec<Uuid> = w
+    let asked: Vec<TaskId> = w
         .effects()
         .into_iter()
         .filter_map(|effect| match effect {
@@ -2157,7 +2157,7 @@ fn deleting_a_subtask_goes_after_its_move() {
         Modal::Confirm(asking_task(w.f.child, "a subtask", 0, 0))
     );
     w.press(KeyCode::Char('y'));
-    let deleted: Vec<Uuid> = w
+    let deleted: Vec<TaskId> = w
         .effects()
         .into_iter()
         .filter_map(|effect| match effect {
@@ -2169,7 +2169,7 @@ fn deleting_a_subtask_goes_after_its_move() {
 }
 
 /// A session with a task that has an open and a completed subtask, the task selected.
-fn with_subtasks() -> (Session, Uuid) {
+fn with_subtasks() -> (Session, TaskId) {
     let mut s = session(&["parent"]);
     let parent = s.app.data().tasks()[0].clone();
     for title in ["open one", "done one"] {

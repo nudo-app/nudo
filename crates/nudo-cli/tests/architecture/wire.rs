@@ -29,7 +29,13 @@ const WIRE_FILES: &[&str] = &[
 ];
 
 /// Wire types with no fields to default: unit enums, and newtypes such as an ID.
-const FIELDLESS: &[&str] = &["ProjectKind", "StatusFilter", "DueFilter"];
+const FIELDLESS: &[&str] = &[
+    "ProjectKind",
+    "StatusFilter",
+    "DueFilter",
+    "TaskId",
+    "ProjectId",
+];
 
 /// A frozen payload of a wire type, and whether it still deserializes.
 struct Payload {

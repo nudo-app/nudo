@@ -10,13 +10,13 @@ use super::*;
 use crate::client::Client;
 use crate::client::tests::nudod;
 
-fn entry(id: Uuid) -> Undo {
+fn entry(id: TaskId) -> Undo {
     Undo::Deleted { id }
 }
 
 /// `u` takes the latest entry off the stack and asks to revert it.
 fn asks_to_undo(f: &mut Fixture) {
-    let older = entry(Uuid::now_v7());
+    let older = entry(TaskId::now_v7());
     f.app.push_undo(older.clone());
     f.app.push_undo(entry(f.late));
     assert_eq!(
@@ -64,7 +64,7 @@ fn u_with_nothing_to_undo_says_so() {
 #[test]
 fn only_the_latest_changes_are_remembered() {
     let mut f = fixture();
-    let first = Uuid::now_v7();
+    let first = TaskId::now_v7();
     f.app.push_undo(entry(first));
     for _ in 0..undo::LIMIT {
         f.app.push_undo(entry(f.late));
@@ -124,7 +124,7 @@ impl Server {
             .unwrap()
     }
 
-    pub(super) fn task(&self, id: Uuid) -> nudo_core::model::Task {
+    pub(super) fn task(&self, id: TaskId) -> nudo_core::model::Task {
         self.client.task(&id.to_string()).unwrap()
     }
 }
@@ -414,7 +414,11 @@ fn a_failed_undo_is_reported_and_keeps_the_entry() {
 #[test]
 fn a_failed_undo_goes_back_under_the_entries_pushed_meanwhile() {
     let mut f = fixture();
-    let (a, b, c) = (entry(Uuid::now_v7()), entry(Uuid::now_v7()), entry(f.late));
+    let (a, b, c) = (
+        entry(TaskId::now_v7()),
+        entry(TaskId::now_v7()),
+        entry(f.late),
+    );
     f.app.push_undo(a.clone());
     f.app.push_undo(b.clone());
 
@@ -438,7 +442,7 @@ fn a_failed_undo_goes_back_under_the_entries_pushed_meanwhile() {
 #[test]
 fn restoring_an_undo_at_the_limit_forgets_the_oldest() {
     let mut f = fixture();
-    let first = entry(Uuid::now_v7());
+    let first = entry(TaskId::now_v7());
     f.app.push_undo(first.clone());
     for _ in 1..undo::LIMIT {
         f.app.push_undo(entry(f.late));
@@ -469,7 +473,7 @@ fn reverting_fails_when_the_task_or_project_is_gone() {
     s.client.delete_project(s.project.id).unwrap();
     assert!(entry(task.id).revert(&s.client).is_err());
     let moved = Undo::Moved {
-        id: Uuid::now_v7(),
+        id: TaskId::now_v7(),
         project: s.other.id,
     };
     assert!(moved.revert(&s.client).is_err());
@@ -480,7 +484,7 @@ fn reverting_fails_when_the_task_or_project_is_gone() {
 type Restorable = (
     Option<DateTime<Utc>>,
     Option<NaiveDate>,
-    Uuid,
+    ProjectId,
     Option<DateTime<Utc>>,
 );
 
@@ -494,7 +498,7 @@ fn restorable(task: &Task) -> Restorable {
 }
 
 /// A change to the task of this id: an effect, or keys that make one.
-type Change<'a> = dyn Fn(Uuid, &mut App) -> Effect + 'a;
+type Change<'a> = dyn Fn(TaskId, &mut App) -> Effect + 'a;
 
 #[test]
 fn undoing_every_change_puts_the_task_back() {
@@ -528,7 +532,7 @@ fn undoing_every_change_puts_the_task_back() {
             app.handle_key(key(code)).expect("a change")
         }
     };
-    let changes: [(&str, Uuid, &Change<'_>); 8] = [
+    let changes: [(&str, TaskId, &Change<'_>); 8] = [
         ("done", task.id, &|id, app| Effect::set_done(app, id, true)),
         ("reopen", finished.id, &|id, app| {
             Effect::set_done(app, id, false)

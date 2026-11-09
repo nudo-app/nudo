@@ -11,7 +11,9 @@ use std::path::PathBuf;
 use chrono::{DateTime, NaiveDate, Utc};
 use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::config::Source;
-use nudo_core::model::{InitOutcome, Project, ProjectKind, ProjectSummary, SearchHit, Task};
+use nudo_core::model::{
+    InitOutcome, Project, ProjectId, ProjectKind, ProjectSummary, SearchHit, Task, TaskId,
+};
 use serde::Serialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -67,7 +69,9 @@ fn date(text: &str) -> NaiveDate {
 
 fn project(n: u128, name: &str, kind: ProjectKind) -> Project {
     Project {
-        id: Uuid::from_u128(0x0190_0000_0000_7000_8000_0000_0000_0000 + n),
+        id: ProjectId::from_uuid(Uuid::from_u128(
+            0x0190_0000_0000_7000_8000_0000_0000_0000 + n,
+        )),
         key: format!("forgejo.example.com/xleon/{name}"),
         name: name.into(),
         kind,
@@ -79,7 +83,9 @@ fn project(n: u128, name: &str, kind: ProjectKind) -> Project {
 
 fn task(n: u128, title: &str) -> Task {
     Task {
-        id: Uuid::from_u128(0x0191_0000_0000_7000_8000_0000_0000_0000 + n),
+        id: TaskId::from_uuid(Uuid::from_u128(
+            0x0191_0000_0000_7000_8000_0000_0000_0000 + n,
+        )),
         project_id: project(1, "nudo", ProjectKind::Git).id,
         parent_id: None,
         title: title.into(),

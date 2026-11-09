@@ -1,6 +1,6 @@
 use super::*;
 
-fn set_due(app: &mut App, id: Uuid, due: Option<&str>) {
+fn set_due(app: &mut App, id: TaskId, due: Option<&str>) {
     let mut tasks = app.data().tasks().to_vec();
     tasks.iter_mut().find(|t| t.id == id).unwrap().due_date = due.map(day);
     set_tasks(app, tasks);
@@ -10,7 +10,7 @@ fn press(f: &mut Fixture, c: char) -> Option<Effect> {
     f.app.handle_key(key(KeyCode::Char(c)))
 }
 
-fn someday(f: &Fixture) -> Uuid {
+fn someday(f: &Fixture) -> TaskId {
     f.app
         .data()
         .tasks()

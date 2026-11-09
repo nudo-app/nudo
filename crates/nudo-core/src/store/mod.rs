@@ -2,17 +2,18 @@
 //!
 //! [`Store`] is one type with one `impl` block per aggregate: project resolution and
 //! paths in `resolve`, projects in `projects`, tasks in `tasks`, search in `search` and
-//! the purge in `purge`. This module opens the database and holds what they share.
+//! the purge in `purge`. `ids` writes and reads task and project ids as SQLite text. This
+//! module opens the database and holds what they share.
 
 use std::path::Path;
 
 use chrono::NaiveDate;
 use rusqlite::{Connection, Row};
-use uuid::Uuid;
 
 use crate::model::{DueFilter, MIN_ID_FRAGMENT_LEN, StatusFilter, Task, TaskFilter};
 use crate::{Error, Result, TextField};
 
+mod ids;
 mod projects;
 mod purge;
 mod resolve;
@@ -58,12 +59,9 @@ impl Store {
 
 fn task_from_row(r: &Row) -> rusqlite::Result<Task> {
     Ok(Task {
-        id: uuid_at(r, 0)?,
-        project_id: uuid_at(r, 1)?,
-        parent_id: r
-            .get::<_, Option<String>>(2)?
-            .map(|s| Uuid::parse_str(&s).map_err(|e| conversion_error(2, e.to_string())))
-            .transpose()?,
+        id: r.get(0)?,
+        project_id: r.get(1)?,
+        parent_id: r.get(2)?,
         title: r.get(3)?,
         notes_md: r.get(4)?,
         due_date: r.get::<_, Option<NaiveDate>>(5)?,
@@ -96,11 +94,11 @@ fn check_text(text: &str, field: TextField, forbidden: fn(char) -> bool) -> Resu
 fn task_conditions(filter: &TaskFilter, args: &mut SqlArgs) -> Result<String> {
     let mut sql = String::from("t.deleted_at IS NULL");
     if let Some(project_id) = filter.project_id {
-        args.push(Box::new(project_id.to_string()));
+        args.push(Box::new(project_id));
         sql += &format!(" AND t.project_id = ?{}", args.len());
     }
     if let Some(parent_id) = filter.parent_id {
-        args.push(Box::new(parent_id.to_string()));
+        args.push(Box::new(parent_id));
         sql += &format!(" AND t.parent_id = ?{}", args.len());
     }
     match filter.status {
@@ -147,11 +145,6 @@ fn due_comparison(due: DueFilter) -> Option<&'static str> {
     }
 }
 
-fn uuid_at(r: &Row, idx: usize) -> rusqlite::Result<Uuid> {
-    let s: String = r.get(idx)?;
-    Uuid::parse_str(&s).map_err(|e| conversion_error(idx, e.to_string()))
-}
-
 fn conversion_error(idx: usize, msg: String) -> rusqlite::Error {
     rusqlite::Error::FromSqlConversionFailure(idx, rusqlite::types::Type::Text, msg.into())
 }
@@ -161,14 +154,12 @@ fn conversion_error(idx: usize, msg: String) -> rusqlite::Error {
 mod testing {
     use std::path::PathBuf;
 
-    use uuid::Uuid;
-
     use super::Store;
-    use crate::model::{NewTask, ProjectKind};
+    use crate::model::{NewTask, ProjectKind, TaskId};
     use crate::project::ProjectIdentity;
 
     /// A store with one project and a task in it, titled `title`.
-    pub(super) fn store_with_task(title: &str) -> (Store, Uuid) {
+    pub(super) fn store_with_task(title: &str) -> (Store, TaskId) {
         let mut store = Store::open_in_memory().unwrap();
         let identity = ProjectIdentity {
             aliases: Vec::new(),

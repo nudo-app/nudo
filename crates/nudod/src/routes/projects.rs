@@ -7,8 +7,7 @@ use nudo_core::api::{
     LinkPathRequest, MoveProjectRequest, ProjectPathsQuery, ProjectsQuery, RenameProjectRequest,
     ResolveRequest,
 };
-use nudo_core::model::{InitOutcome, Project, ProjectPath, ProjectSummary};
-use uuid::Uuid;
+use nudo_core::model::{InitOutcome, Project, ProjectId, ProjectPath, ProjectSummary};
 
 use crate::AppState;
 use crate::error::ApiResult;
@@ -60,7 +59,7 @@ pub(crate) async fn inbox(State(state): State<AppState>) -> ApiResult<Json<Proje
 /// if that puts a directory inside a repo).
 pub(crate) async fn link_path(
     writer: Writer,
-    ApiPath(id): ApiPath<Uuid>,
+    ApiPath(id): ApiPath<ProjectId>,
     ApiJson(req): ApiJson<LinkPathRequest>,
 ) -> ApiResult<StatusCode> {
     let path = req.path.to_string_lossy();
@@ -72,7 +71,7 @@ pub(crate) async fn link_path(
 /// if the new one can't be used).
 pub(crate) async fn move_project(
     writer: Writer,
-    ApiPath(id): ApiPath<Uuid>,
+    ApiPath(id): ApiPath<ProjectId>,
     ApiJson(req): ApiJson<MoveProjectRequest>,
 ) -> ApiResult<Json<Project>> {
     let (from, to) = (req.from.to_string_lossy(), req.to.to_string_lossy());
@@ -83,7 +82,7 @@ pub(crate) async fn move_project(
 /// Changes a project's name (400 for the inbox or an invalid name).
 pub(crate) async fn rename_project(
     writer: Writer,
-    ApiPath(id): ApiPath<Uuid>,
+    ApiPath(id): ApiPath<ProjectId>,
     ApiJson(req): ApiJson<RenameProjectRequest>,
 ) -> ApiResult<Json<Project>> {
     let project = writer.write_project(|store| store.rename_project(id, &req.name))?;
@@ -93,7 +92,7 @@ pub(crate) async fn rename_project(
 /// Removes a project and all its tasks for good (400 for the inbox).
 pub(crate) async fn delete_project(
     writer: Writer,
-    ApiPath(id): ApiPath<Uuid>,
+    ApiPath(id): ApiPath<ProjectId>,
 ) -> ApiResult<StatusCode> {
     writer.delete_project(id)?;
     Ok(StatusCode::NO_CONTENT)

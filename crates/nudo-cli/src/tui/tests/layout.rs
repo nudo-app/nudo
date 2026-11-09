@@ -109,7 +109,7 @@ pub(super) fn sidebar_of(screen: &str) -> String {
 }
 
 /// The fixture with projects `p00`, `p01`… after its own, too many for a short sidebar.
-fn with_many_projects() -> (Builder, Vec<Uuid>) {
+fn with_many_projects() -> (Builder, Vec<ProjectId>) {
     let extra: Vec<_> = (0..12)
         .map(|i| project(&format!("p{i:02}"), ProjectKind::Git))
         .collect();

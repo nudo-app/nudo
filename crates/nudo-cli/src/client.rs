@@ -14,8 +14,8 @@ use nudo_core::api::{
 };
 use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::model::{
-    Completion, InitOutcome, NewTask, Project, ProjectPath, ProjectSummary, SearchHit, Task,
-    TaskCount, TaskFilter, TaskPatch,
+    Completion, InitOutcome, NewTask, Project, ProjectId, ProjectPath, ProjectSummary, SearchHit,
+    Task, TaskCount, TaskFilter, TaskId, TaskPatch,
 };
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::Serialize;
@@ -142,20 +142,20 @@ impl Client {
     }
 
     /// Adds a path to a project without removing the others.
-    pub fn link_path(&self, id: Uuid, request: &LinkPathRequest) -> Result<()> {
+    pub fn link_path(&self, id: ProjectId, request: &LinkPathRequest) -> Result<()> {
         self.post(&format!("/projects/{id}/paths"), request)
     }
 
-    pub fn move_project(&self, id: Uuid, request: &MoveProjectRequest) -> Result<Project> {
+    pub fn move_project(&self, id: ProjectId, request: &MoveProjectRequest) -> Result<Project> {
         self.post(&format!("/projects/{id}/move"), request)
     }
 
-    pub fn rename_project(&self, id: Uuid, request: &RenameProjectRequest) -> Result<Project> {
+    pub fn rename_project(&self, id: ProjectId, request: &RenameProjectRequest) -> Result<Project> {
         self.patch(&format!("/projects/{id}"), request)
     }
 
     /// Removes the project and all its tasks for good.
-    pub fn delete_project(&self, id: Uuid) -> Result<()> {
+    pub fn delete_project(&self, id: ProjectId) -> Result<()> {
         self.delete(&format!("/projects/{id}"))
     }
 
@@ -181,12 +181,12 @@ impl Client {
         self.patch(&format!("/tasks/{}", path_segment(reference)), patch)
     }
 
-    pub fn delete_task(&self, id: Uuid) -> Result<()> {
+    pub fn delete_task(&self, id: TaskId) -> Result<()> {
         self.delete(&format!("/tasks/{id}"))
     }
 
     /// Without a body, the task is completed now.
-    pub fn complete(&self, id: Uuid, body: Option<&Completion>) -> Result<Task> {
+    pub fn complete(&self, id: TaskId, body: Option<&Completion>) -> Result<Task> {
         let path = format!("/tasks/{id}/complete");
         match body {
             Some(body) => self.post(&path, body),
@@ -194,17 +194,17 @@ impl Client {
         }
     }
 
-    pub fn uncomplete(&self, id: Uuid) -> Result<Task> {
+    pub fn uncomplete(&self, id: TaskId) -> Result<Task> {
         self.post_empty(&format!("/tasks/{id}/uncomplete"))
     }
 
     /// Places a task right after or before one of its siblings.
-    pub fn reorder(&self, id: Uuid, request: &ReorderRequest) -> Result<Task> {
+    pub fn reorder(&self, id: TaskId, request: &ReorderRequest) -> Result<Task> {
         self.post(&format!("/tasks/{id}/reorder"), request)
     }
 
     /// Brings back a deleted task and the subtasks deleted with it.
-    pub fn restore_task(&self, id: Uuid) -> Result<Task> {
+    pub fn restore_task(&self, id: TaskId) -> Result<Task> {
         self.post_empty(&format!("/tasks/{id}/restore"))
     }
 
@@ -415,12 +415,12 @@ pub(crate) mod tests {
         CLIENT_HEADER, MoveProjectRequest, ReorderRequest, ResolveRequest, SESSION_HEADER,
     };
     use nudo_core::model::{
-        Completion, DueFilter, NewTask, ProjectKind, StatusFilter, TaskFilter, TaskPatch,
+        Completion, DueFilter, NewTask, ProjectId, ProjectKind, StatusFilter, TaskFilter, TaskId,
+        TaskPatch,
     };
     use nudo_core::project::ProjectIdentity;
     use serde_json::{Value, json};
     use ureq::{Error, Timeout};
-    use uuid::Uuid;
 
     use super::{Client, client_id, is_unreachable, query_string};
     use crate::error::Error as ClientError;
@@ -562,8 +562,8 @@ pub(crate) mod tests {
     fn every_filter_field_survives_the_query_string() {
         let now = Utc::now();
         let filter = TaskFilter {
-            project_id: Some(Uuid::now_v7()),
-            parent_id: Some(Uuid::now_v7()),
+            project_id: Some(ProjectId::now_v7()),
+            parent_id: Some(TaskId::now_v7()),
             status: StatusFilter::Completed,
             due: Some(DueFilter::NoDate),
             today: Some(now.date_naive()),
@@ -581,6 +581,27 @@ pub(crate) mod tests {
         assert_eq!(parsed.completed_since, filter.completed_since);
         assert_eq!(parsed.completed_before, filter.completed_before);
         assert_eq!(parsed.limit, filter.limit);
+    }
+
+    #[test]
+    fn ids_go_in_the_query_string_as_hyphenated_uuids() {
+        let project = "0190a8a0-0000-7000-8000-00000000000a";
+        let parent = "0190a8a0-0000-7000-8000-00000000000b";
+        let filter = TaskFilter {
+            project_id: Some(project.parse().unwrap()),
+            parent_id: Some(parent.parse().unwrap()),
+            ..Default::default()
+        };
+        let query = query_string(&filter);
+        let pairs: Vec<&str> = query.split('&').collect();
+        assert!(
+            pairs.contains(&format!("project_id={project}").as_str()),
+            "{query}"
+        );
+        assert!(
+            pairs.contains(&format!("parent_id={parent}").as_str()),
+            "{query}"
+        );
     }
 
     /// Each assertion would fail if the server didn't read that field.

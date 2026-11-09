@@ -5,11 +5,10 @@ use std::path::Path;
 
 use chrono::Utc;
 use rusqlite::{Connection, OptionalExtension, params};
-use uuid::Uuid;
 
 use super::projects::{get_project_in, insert_project, query_project};
-use super::{Store, check_text, uuid_at};
-use crate::model::{InitOutcome, Project, ProjectKind, ProjectPath};
+use super::{Store, check_text};
+use crate::model::{InitOutcome, Project, ProjectId, ProjectKind, ProjectPath};
 use crate::project::ProjectIdentity;
 use crate::text::forbidden_in_line;
 use crate::{Error, Result, TextField};
@@ -78,7 +77,7 @@ impl Store {
                     tx.execute(
                         "UPDATE projects SET key = ?2, kind = ?3, updated_at = ?4
                          WHERE id = ?1",
-                        params![id.to_string(), identity.key, identity.kind.as_str(), now],
+                        params![id, identity.key, identity.kind.as_str(), now],
                     )?;
                     get_project_in(&tx, id)?
                 }
@@ -181,7 +180,12 @@ impl Store {
     /// Links a path to an existing project (e.g. after moving a repo without a remote)
     /// and returns that project. Fails if the path belongs to another project, or if a
     /// directory project would end up inside a git repo.
-    pub fn link_path(&mut self, project_id: Uuid, machine: &str, path: &str) -> Result<Project> {
+    pub fn link_path(
+        &mut self,
+        project_id: ProjectId,
+        machine: &str,
+        path: &str,
+    ) -> Result<Project> {
         let project = self.project(project_id)?;
         if let Some(owner) = project_at_path(&self.conn, machine, path)?
             && owner != project_id
@@ -206,7 +210,7 @@ impl Store {
     /// belongs to another project, or if a directory project would end up inside a git repo.
     pub fn move_project(
         &mut self,
-        project_id: Uuid,
+        project_id: ProjectId,
         machine: &str,
         from: &str,
         to: &str,
@@ -266,7 +270,7 @@ impl Store {
         tx.execute(
             "UPDATE projects SET key = ?2, name = ?3, updated_at = ?4 WHERE id = ?1",
             params![
-                project_id.to_string(),
+                project_id,
                 if key_moves { to } else { project.key.as_str() },
                 name,
                 Utc::now()
@@ -284,7 +288,7 @@ impl Store {
         )?;
         let rows = stmt.query_map(params![machine], |r| {
             Ok(ProjectPath {
-                project_id: uuid_at(r, 0)?,
+                project_id: r.get(0)?,
                 path: r.get(1)?,
             })
         })?;
@@ -293,22 +297,22 @@ impl Store {
 }
 
 /// Skips no-op updates so that resolving a known project doesn't count as a change for backups.
-fn upsert_path(conn: &Connection, machine: &str, path: &str, project_id: Uuid) -> Result<()> {
+fn upsert_path(conn: &Connection, machine: &str, path: &str, project_id: ProjectId) -> Result<()> {
     conn.execute(
         "INSERT INTO project_paths (machine, path, project_id) VALUES (?1, ?2, ?3)
          ON CONFLICT (machine, path) DO UPDATE SET project_id = excluded.project_id
          WHERE project_paths.project_id IS NOT excluded.project_id",
-        params![machine, path, project_id.to_string()],
+        params![machine, path, project_id],
     )?;
     Ok(())
 }
 
-fn project_at_path(conn: &Connection, machine: &str, path: &str) -> Result<Option<Uuid>> {
+fn project_at_path(conn: &Connection, machine: &str, path: &str) -> Result<Option<ProjectId>> {
     Ok(conn
         .query_row(
             "SELECT project_id FROM project_paths WHERE machine = ?1 AND path = ?2",
             params![machine, path],
-            |r| uuid_at(r, 0),
+            |r| r.get(0),
         )
         .optional()?)
 }
@@ -318,7 +322,7 @@ fn nearest_project_path(
     conn: &Connection,
     machine: &str,
     path: &Path,
-) -> Result<Option<(Uuid, String)>> {
+) -> Result<Option<(ProjectId, String)>> {
     for candidate in path.ancestors() {
         let candidate = candidate.to_string_lossy();
         if let Some(id) = project_at_path(conn, machine, &candidate)? {
@@ -328,10 +332,10 @@ fn nearest_project_path(
     Ok(None)
 }
 
-fn set_kind(conn: &Connection, id: Uuid, kind: ProjectKind) -> Result<Project> {
+fn set_kind(conn: &Connection, id: ProjectId, kind: ProjectKind) -> Result<Project> {
     conn.execute(
         "UPDATE projects SET kind = ?2, updated_at = ?3 WHERE id = ?1",
-        params![id.to_string(), kind.as_str(), Utc::now()],
+        params![id, kind.as_str(), Utc::now()],
     )?;
     get_project_in(conn, id)
 }
@@ -341,7 +345,7 @@ fn paths_below(
     conn: &Connection,
     machine: &str,
     root: &Path,
-    project_id: Uuid,
+    project_id: ProjectId,
     kind: Option<ProjectKind>,
 ) -> Result<Vec<String>> {
     let path = root.to_string_lossy();
@@ -359,12 +363,7 @@ fn paths_below(
              ORDER BY pp.path",
         )?
         .query_map(
-            params![
-                machine,
-                prefix,
-                project_id.to_string(),
-                kind.map(ProjectKind::as_str)
-            ],
+            params![machine, prefix, project_id, kind.map(ProjectKind::as_str)],
             |r| r.get(0),
         )?
         .collect::<rusqlite::Result<Vec<String>>>()?;
@@ -396,7 +395,7 @@ fn refuse_inside_repo(conn: &Connection, machine: &str, path: &Path) -> Result<(
 fn owner_by_keys(
     conn: &Connection,
     identity: &ProjectIdentity,
-    here: Option<Uuid>,
+    here: Option<ProjectId>,
 ) -> Result<Option<Project>> {
     let mut owners = Vec::new();
     for key in identity_keys(identity) {
@@ -415,7 +414,7 @@ fn record_path_and_aliases(
     conn: &Connection,
     machine: &str,
     path: &str,
-    project: Uuid,
+    project: ProjectId,
     identity: &ProjectIdentity,
 ) -> Result<()> {
     match project_at_path(conn, machine, path)? {
@@ -437,7 +436,7 @@ fn record_path_and_aliases(
         conn.execute(
             "INSERT OR IGNORE INTO project_keys (key, project_id)
              SELECT ?1, ?2 WHERE NOT EXISTS (SELECT 1 FROM projects WHERE key = ?1)",
-            params![key, project.to_string()],
+            params![key, project],
         )?;
     }
     Ok(())

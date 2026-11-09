@@ -46,8 +46,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
-use nudo_core::model::Task;
-use uuid::Uuid;
+use nudo_core::model::{ProjectId, Task, TaskId};
 
 use super::app::{self, App, LoadState};
 use super::effect::{self, Effect, EffectResult, Load, Loaded, Search};
@@ -58,7 +57,8 @@ use crate::client::Client;
 use crate::error::{Error, Result};
 
 /// Finds the project to start on, if any, or says in words why it could not.
-pub type FindHome = Arc<dyn Fn(&Client) -> std::result::Result<Option<Uuid>, String> + Send + Sync>;
+pub type FindHome =
+    Arc<dyn Fn(&Client) -> std::result::Result<Option<ProjectId>, String> + Send + Sync>;
 
 pub(super) enum Request {
     FindHome(FindHome),
@@ -70,13 +70,13 @@ pub(super) enum Request {
     },
     Effect(Box<Effect>),
     Search(Search),
-    Subtasks(Uuid),
+    Subtasks(TaskId),
     Health,
 }
 
 #[derive(Debug)]
 pub(super) enum Response {
-    Home(std::result::Result<Option<Uuid>, String>),
+    Home(std::result::Result<Option<ProjectId>, String>),
     /// The answer to the reload of that generation.
     Loaded {
         generation: u64,
@@ -84,7 +84,7 @@ pub(super) enum Response {
     },
     Done(Box<Result<EffectResult>>),
     Found(Search, Box<Result<Vec<Task>>>),
-    Subtasks(Uuid, Box<Result<Vec<Task>>>),
+    Subtasks(TaskId, Box<Result<Vec<Task>>>),
     /// The version of the server, if it answered.
     Health(Option<String>),
     /// The thread ended. Sent as it ends, a panic included, so after everything else it
@@ -479,7 +479,11 @@ impl Worker {
         true
     }
 
-    fn found_home(&mut self, result: std::result::Result<Option<Uuid>, String>, app: &mut App) {
+    fn found_home(
+        &mut self,
+        result: std::result::Result<Option<ProjectId>, String>,
+        app: &mut App,
+    ) {
         self.reload = ReloadState::Idle;
         self.thread = self.thread.max(ThreadState::Serving);
         match result {
@@ -705,7 +709,7 @@ impl InputQueue {
         &mut self,
         worker: &mut Worker,
         app: &mut App,
-        mut edit_notes: impl FnMut(&App, Uuid) -> Result<Option<String>>,
+        mut edit_notes: impl FnMut(&App, TaskId) -> Result<Option<String>>,
     ) -> bool {
         if self.abandon {
             app.quit();
@@ -768,7 +772,7 @@ impl InputQueue {
         effect: Effect,
         worker: &mut Worker,
         app: &mut App,
-        edit_notes: impl FnOnce(&App, Uuid) -> Result<Option<String>>,
+        edit_notes: impl FnOnce(&App, TaskId) -> Result<Option<String>>,
     ) {
         let effect = match effect {
             Effect::EditNotesInEditor(id) => match write::notes_from_editor(app, id, edit_notes) {

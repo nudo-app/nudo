@@ -4,9 +4,8 @@ use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
 use chrono::{Days, Local, NaiveDate, TimeZone};
-use nudo_core::model::{StatusFilter, Task, TaskFilter};
+use nudo_core::model::{ProjectId, StatusFilter, Task, TaskFilter, TaskId};
 use serde::Serialize;
-use uuid::Uuid;
 
 use super::Ctx;
 use crate::cli::StandupArgs;
@@ -22,7 +21,7 @@ pub(crate) struct Standup {
     pub(crate) tomorrow: Tomorrow,
     /// Title of every task fetched, so a subtask's line can name its parent.
     #[serde(skip)]
-    pub(crate) titles: HashMap<Uuid, String>,
+    pub(crate) titles: HashMap<TaskId, String>,
 }
 
 impl JsonOutput for Standup {}
@@ -55,7 +54,7 @@ pub(crate) struct Tomorrow {
 impl Ctx<'_> {
     /// Every project when no project is named; otherwise only those, by name or id.
     pub(crate) fn standup(&self, args: &StandupArgs) -> Result<()> {
-        let mut wanted: Vec<Uuid> = Vec::new();
+        let mut wanted: Vec<ProjectId> = Vec::new();
         for name in &args.projects {
             let id = self.find_project(name)?.id;
             if !wanted.contains(&id) {
@@ -98,7 +97,7 @@ pub(crate) fn sections<Tz: TimeZone>(
     tasks: Vec<Task>,
     today: NaiveDate,
     tz: &Tz,
-    names: &HashMap<Uuid, String>,
+    names: &HashMap<ProjectId, String>,
 ) -> Standup {
     let yesterday = today - Days::new(1);
     let tomorrow = today + Days::new(1);
@@ -167,7 +166,7 @@ pub(crate) fn sections<Tz: TimeZone>(
 /// is in the list too.
 fn ordered(mut tasks: Vec<Task>, cmp: impl Fn(&Task, &Task) -> Ordering) -> Vec<Task> {
     tasks.sort_by(|a, b| cmp(a, b));
-    let ids: HashSet<Uuid> = tasks.iter().map(|t| t.id).collect();
+    let ids: HashSet<TaskId> = tasks.iter().map(|t| t.id).collect();
     let mut out = Vec::with_capacity(tasks.len());
     for task in tasks
         .iter()
@@ -191,9 +190,9 @@ mod tests {
 
     use super::*;
 
-    fn task(title: &str, project: Uuid, position: f64) -> Task {
+    fn task(title: &str, project: ProjectId, position: f64) -> Task {
         Task {
-            id: Uuid::now_v7(),
+            id: TaskId::now_v7(),
             project_id: project,
             parent_id: None,
             title: title.into(),
@@ -221,7 +220,7 @@ mod tests {
 
     #[test]
     fn sorts_tasks_by_their_dates_in_the_given_time_zone() {
-        let p = Uuid::now_v7();
+        let p = ProjectId::now_v7();
         let names = HashMap::from([(p, "p".to_string())]);
         let plus_two = FixedOffset::east_opt(2 * 3600).unwrap();
         let today = date("2026-11-08");
@@ -264,7 +263,7 @@ mod tests {
 
     #[test]
     fn groups_by_project_and_puts_subtasks_after_their_parent() {
-        let (a, b) = (Uuid::now_v7(), Uuid::now_v7());
+        let (a, b) = (ProjectId::now_v7(), ProjectId::now_v7());
         let names = HashMap::from([(a, "Alpha".to_string()), (b, "beta".to_string())]);
         let today = date("2026-11-08");
         let due = |title: &str, project, position| Task {

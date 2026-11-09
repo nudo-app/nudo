@@ -13,8 +13,8 @@ use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
 use chrono::NaiveDate;
+use nudo_core::model::TaskId;
 use ratatui::crossterm::event::Event;
-use uuid::Uuid;
 
 use super::anim;
 use super::app::{App, Focus, Live, Modal};
@@ -52,7 +52,7 @@ pub(super) trait Io {
     /// Puts the text on the system clipboard.
     fn copy(&mut self, text: String);
     /// Opens the notes of the task in the editor; returns them if they changed.
-    fn edit_notes(&mut self, app: &App, id: Uuid) -> Result<Option<String>>;
+    fn edit_notes(&mut self, app: &App, id: TaskId) -> Result<Option<String>>;
     /// Remembers whether the sidebar is shown, for the next run.
     fn save_sidebar(&mut self, sidebar: bool);
     /// The local date.

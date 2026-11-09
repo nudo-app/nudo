@@ -17,7 +17,7 @@ use axum::http::HeaderMap;
 use axum::http::request::Parts;
 use nudo_core::Store;
 use nudo_core::api::{EventEnvelope, SESSION_HEADER};
-use nudo_core::model::{InitOutcome, Project, Task};
+use nudo_core::model::{InitOutcome, Project, ProjectId, Task, TaskId};
 use uuid::Uuid;
 
 use crate::{AppState, Event};
@@ -58,7 +58,7 @@ impl Writer {
     pub(crate) fn write_task(
         &self,
         reference: &str,
-        write: impl FnOnce(&mut Store, Uuid) -> nudo_core::Result<Task>,
+        write: impl FnOnce(&mut Store, TaskId) -> nudo_core::Result<Task>,
     ) -> nudo_core::Result<Task> {
         let task = self.state.write_unannounced(|store| {
             let id = task_id(store, reference)?;
@@ -109,7 +109,7 @@ impl Writer {
     }
 
     /// Deletes a project and all its tasks, and announces it as `project_deleted`.
-    pub(crate) fn delete_project(&self, id: Uuid) -> nudo_core::Result<()> {
+    pub(crate) fn delete_project(&self, id: ProjectId) -> nudo_core::Result<()> {
         self.state
             .write_unannounced(|store| store.delete_project(id))?;
         self.emit(Event::ProjectDeleted { id });
@@ -146,8 +146,8 @@ impl WrittenProject for InitOutcome {
 }
 
 /// A task can be addressed by its full UUID or by a short fragment of it.
-pub(crate) fn task_id(store: &Store, reference: &str) -> nudo_core::Result<Uuid> {
-    match Uuid::parse_str(reference) {
+pub(crate) fn task_id(store: &Store, reference: &str) -> nudo_core::Result<TaskId> {
+    match reference.parse::<TaskId>() {
         Ok(id) => Ok(id),
         Err(_) => Ok(store.find_task(reference)?.id),
     }

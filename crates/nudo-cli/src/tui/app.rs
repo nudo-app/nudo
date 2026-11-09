@@ -23,12 +23,11 @@ use std::time::{Duration, Instant};
 use chrono::NaiveDate;
 use nudo_core::api::Anchor;
 use nudo_core::model::{
-    MAX_PROJECT_NAME_CHARS, MAX_TITLE_CHARS, ProjectKind, ProjectPath, ProjectSummary, Task,
-    TaskCount,
+    MAX_PROJECT_NAME_CHARS, MAX_TITLE_CHARS, ProjectId, ProjectKind, ProjectPath, ProjectSummary,
+    Task, TaskCount, TaskId,
 };
 use nudo_core::project::ProjectIdentity;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use uuid::Uuid;
 
 use super::components::confirm::{self, Confirm};
 use super::components::help::Help;
@@ -77,7 +76,7 @@ pub enum View {
     Upcoming,
     /// Every project.
     All,
-    Project(Uuid),
+    Project(ProjectId),
 }
 
 /// `c` steps through them in declaration order.
@@ -115,16 +114,16 @@ impl CompletedFilter {
 #[derive(Debug, Clone, PartialEq)]
 pub enum InputKind {
     Add {
-        project: Option<Uuid>,
-        parent: Option<Uuid>,
+        project: Option<ProjectId>,
+        parent: Option<TaskId>,
         due_today: bool,
     },
-    Title(Uuid),
-    Due(Uuid),
+    Title(TaskId),
+    Due(TaskId),
     /// The notes of a task: the only input that spans several lines.
-    Notes(Uuid),
+    Notes(TaskId),
     /// The name of a project.
-    ProjectName(Uuid),
+    ProjectName(ProjectId),
     Search,
 }
 
@@ -216,7 +215,7 @@ pub struct Viewpoint {
     /// `None` only when the list has no rows.
     selected: Option<RowId>,
     /// The open task and its highlighted subtask.
-    detail: Option<(Uuid, Option<Uuid>)>,
+    detail: Option<(TaskId, Option<TaskId>)>,
 }
 
 /// The panel the keys act on.
@@ -282,7 +281,7 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(home_project: Option<Uuid>, today: NaiveDate, server_label: String) -> Self {
+    pub fn new(home_project: Option<ProjectId>, today: NaiveDate, server_label: String) -> Self {
         App {
             data: Data::default(),
             list: ListView::new(home_project.map_or(View::Today, View::Project), today),
@@ -398,7 +397,7 @@ impl App {
 
     /// The open task is gone: closes it, then opens its parent if the view lists it, or
     /// else leaves nothing selected if the list was on it.
-    fn open_task_deleted(&mut self, stale: RowsStale, parent: Option<Uuid>, was_selected: bool) {
+    fn open_task_deleted(&mut self, stale: RowsStale, parent: Option<TaskId>, was_selected: bool) {
         let focus = self.focus;
         // Closed first, so that the rows have no detail to move to the next task.
         self.close_detail();
@@ -416,7 +415,7 @@ impl App {
 
     /// Whether a task is known to be gone: no reload brings it, and no search shows it
     /// but as one a reload has shown to be gone.
-    fn is_gone(&self, id: Uuid) -> bool {
+    fn is_gone(&self, id: TaskId) -> bool {
         if self.data.loaded(id).is_some() {
             return false;
         }
@@ -437,7 +436,7 @@ impl App {
 
     /// The project of the starting directory, for [`Self::go_home`]. Under `--follow`,
     /// [`Self::open_followed`] replaces it with the project followed.
-    pub fn set_home(&mut self, id: Uuid) {
+    pub fn set_home(&mut self, id: ProjectId) {
         self.session.set_home(Some(id));
     }
 
@@ -569,7 +568,7 @@ impl App {
         }
     }
 
-    pub fn is_highlighted(&self, id: Uuid) -> bool {
+    pub fn is_highlighted(&self, id: TaskId) -> bool {
         self.changes.is_highlighted(id)
     }
 
@@ -675,14 +674,14 @@ impl App {
 
     /// The open task, when a search shows and its subtasks have not come: a result need
     /// not be loaded, and neither need its subtasks.
-    pub fn subtasks_wanted(&self) -> Option<Uuid> {
+    pub fn subtasks_wanted(&self) -> Option<TaskId> {
         self.data.results()?;
         let id = self.open_task()?.id;
         (!self.data.subtasks_fresh(id)).then_some(id)
     }
 
     /// Takes in the subtasks of a task opened from the results.
-    pub fn subtasks_ended(&mut self, id: Uuid, result: crate::error::Result<Vec<Task>>) {
+    pub fn subtasks_ended(&mut self, id: TaskId, result: crate::error::Result<Vec<Task>>) {
         if self.data.results().is_none() {
             return;
         }
@@ -711,7 +710,7 @@ impl App {
     }
 
     /// Moves the selection to a task, if the current view shows it.
-    pub fn select_task(&mut self, id: Uuid) {
+    pub fn select_task(&mut self, id: TaskId) {
         self.list.select_task(id);
     }
 
@@ -752,13 +751,13 @@ impl App {
     }
 
     /// A loaded task, or else one a search found.
-    pub fn task(&self, id: Uuid) -> Option<&Task> {
+    pub fn task(&self, id: TaskId) -> Option<&Task> {
         self.data.task(id)
     }
 
     /// Subtasks of a task, done or not, in the order the detail lists them: the open
     /// ones first, then the completed ones, the most recent first.
-    pub fn subtasks(&self, id: Uuid) -> Vec<&Task> {
+    pub fn subtasks(&self, id: TaskId) -> Vec<&Task> {
         self.data.subtasks(id)
     }
 
@@ -847,7 +846,7 @@ impl App {
 
     /// The parent of the open task, when it is a subtask and the view lists the parent:
     /// where ← goes from the open task, instead of the list.
-    pub fn parent_in_view(&self) -> Option<Uuid> {
+    pub fn parent_in_view(&self) -> Option<TaskId> {
         let parent = self.open_task()?.parent_id?;
         self.list.shows(parent).then_some(parent)
     }
@@ -904,7 +903,7 @@ impl App {
         }
     }
 
-    pub(super) fn highlight_subtask(&mut self, id: Option<Uuid>) {
+    pub(super) fn highlight_subtask(&mut self, id: Option<TaskId>) {
         self.detail.highlight(id);
     }
 
@@ -988,7 +987,7 @@ impl App {
     }
 
     /// Selects a task just written. A search only lists it once it has run again.
-    fn select_written(&mut self, id: Uuid) {
+    fn select_written(&mut self, id: TaskId) {
         self.select_task(id);
         self.sync_detail();
         let selected = self.selected_task().is_some_and(|t| t.id == id);
@@ -998,7 +997,7 @@ impl App {
 
     /// Shows a task just added: under the open task when the keys are there, otherwise
     /// in the list.
-    pub fn select_added(&mut self, id: Uuid) {
+    pub fn select_added(&mut self, id: TaskId) {
         if self.focus == Focus::Detail {
             self.highlight_subtask(Some(id));
         } else {
@@ -1007,7 +1006,7 @@ impl App {
     }
 
     /// The name to show for a project (the inbox is translated).
-    pub fn project_name(&self, id: Uuid) -> Cow<'_, str> {
+    pub fn project_name(&self, id: ProjectId) -> Cow<'_, str> {
         self.data.project_name(id)
     }
 
@@ -1020,7 +1019,7 @@ impl App {
         }
     }
 
-    pub fn inbox(&self) -> Option<Uuid> {
+    pub fn inbox(&self) -> Option<ProjectId> {
         self.data.inbox()
     }
 
@@ -1130,7 +1129,7 @@ impl App {
     }
 
     /// The project of the view, if it is one that can be deleted.
-    pub(super) fn deletable_project(&self) -> Option<Uuid> {
+    pub(super) fn deletable_project(&self) -> Option<ProjectId> {
         match self.list.view() {
             View::Project(id) if Some(id) != self.inbox() => Some(id),
             _ => None,
@@ -1139,7 +1138,7 @@ impl App {
 
     /// Forgets a project just deleted, going to the next view, or the previous one if it
     /// was the last. Before the reload, as older completed tasks are loaded for the view.
-    pub fn leave_project(&mut self, id: Uuid) {
+    pub fn leave_project(&mut self, id: ProjectId) {
         if self.session.home_project() == Some(id) {
             self.session.set_home(None);
         }
@@ -1213,7 +1212,7 @@ impl App {
     /// Project for a new task: the current project in a project view, else the home
     /// project (the starting directory's, or under `--follow` the one followed last)
     /// whatever row is selected; `None` means the inbox.
-    pub(super) fn target_project(&self) -> Option<Uuid> {
+    pub(super) fn target_project(&self) -> Option<ProjectId> {
         match self.list.view() {
             View::Project(id) => Some(id),
             _ => self.session.home_project(),
@@ -1246,7 +1245,7 @@ impl App {
 
     /// The text dragged over in the detail, while it shows `task`. It means nothing at
     /// another width than its own, which only drawing knows.
-    pub fn detail_selection(&self, task: Uuid) -> Option<&Selection> {
+    pub fn detail_selection(&self, task: TaskId) -> Option<&Selection> {
         self.detail.selection_of(task)
     }
 
@@ -1274,7 +1273,7 @@ impl App {
 
     /// Moves the task on screen at once; the server is told once the presses stop, see
     /// [`Self::reorder_due`].
-    pub(super) fn reorder_locally(&mut self, id: Uuid, anchor: Anchor, now: Instant) {
+    pub(super) fn reorder_locally(&mut self, id: TaskId, anchor: Anchor, now: Instant) {
         // A press on another task ends the burst of the one before.
         self.flush_reorders(now);
         let saved = self.data.place_of(id);
@@ -1310,7 +1309,7 @@ impl App {
     }
 
     /// The task of the move just taken by [`Self::reorder_due`], and where it was before.
-    pub fn take_reorder_sent(&mut self) -> Option<(Uuid, Option<Anchor>)> {
+    pub fn take_reorder_sent(&mut self) -> Option<(TaskId, Option<Anchor>)> {
         self.reorders.take_sent()
     }
 
@@ -1326,7 +1325,7 @@ impl App {
 
     /// A move failed: the task goes back to where it was, and the moves of it made since,
     /// which counted on that one, are dropped.
-    pub fn revert_reorder(&mut self, id: Uuid, saved: Option<Anchor>) {
+    pub fn revert_reorder(&mut self, id: TaskId, saved: Option<Anchor>) {
         if let Some(stale) = self.reorders.revert(id, saved, &mut self.data) {
             self.data_changed(stale);
         }
@@ -1334,7 +1333,7 @@ impl App {
 
     /// Shows a task just moved: the highlighted subtask when the open task has the keys,
     /// otherwise its row.
-    pub fn select_moved(&mut self, id: Uuid) {
+    pub fn select_moved(&mut self, id: TaskId) {
         let parent = self.task(id).and_then(|t| t.parent_id);
         if self.focus == Focus::Detail && parent.is_some() && parent == self.detail.task() {
             self.highlight_subtask(Some(id));

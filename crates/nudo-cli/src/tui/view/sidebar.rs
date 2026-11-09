@@ -231,6 +231,7 @@ fn sidebar_scroll(
 
 #[cfg(test)]
 mod tests {
+    use nudo_core::model::ProjectId;
     use uuid::Uuid;
 
     use super::*;
@@ -253,10 +254,15 @@ mod tests {
             entry(View::Today, "Today", 1, 0),
             entry(View::Upcoming, "Upcoming", 1, 0),
             entry(View::All, "All", 1, 0),
-            entry(View::Project(Uuid::from_u128(0)), "Inbox", 1, 0),
+            entry(
+                View::Project(ProjectId::from_uuid(Uuid::from_u128(0))),
+                "Inbox",
+                1,
+                0,
+            ),
         ];
         entries.extend((1..=projects).map(|i| {
-            let view = View::Project(Uuid::from_u128(i as u128));
+            let view = View::Project(ProjectId::from_uuid(Uuid::from_u128(i as u128)));
             entry(view, &format!("project {i}"), 1, 0)
         }));
         SidebarView {
@@ -316,7 +322,7 @@ mod tests {
     #[test]
     fn the_map_gives_the_view_of_each_line_on_screen() {
         // Eleven views in eight rows: no logo, and scrolled to the last project.
-        let last = View::Project(Uuid::from_u128(7));
+        let last = View::Project(ProjectId::from_uuid(Uuid::from_u128(7)));
         let area = Rect::new(0, 0, 20, 10);
         let mut buf = Buffer::empty(area);
         let mut scroll = Scroll::default();
@@ -325,7 +331,7 @@ mod tests {
         // The lines are: 3 smart views, a separator, the inbox, a separator, 7 projects.
         assert_eq!(scroll.sidebar, 13 - 8);
         let views: Vec<Option<View>> = (1..4)
-            .map(|i| Some(View::Project(Uuid::from_u128(i))))
+            .map(|i| Some(View::Project(ProjectId::from_uuid(Uuid::from_u128(i)))))
             .collect();
         assert_eq!(map.lines[0], None, "the separator below the inbox");
         assert_eq!(map.lines[1..4], views[..]);

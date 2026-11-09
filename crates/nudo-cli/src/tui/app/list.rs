@@ -15,8 +15,7 @@ use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use chrono::{Days, Local, NaiveDate};
-use nudo_core::model::Task;
-use uuid::Uuid;
+use nudo_core::model::{ProjectId, Task, TaskId};
 
 use super::data::{Data, Results, RowsStale};
 use super::{CompletedFilter, View};
@@ -55,7 +54,7 @@ pub enum Row {
         collapsed: bool,
     },
     Task {
-        id: Uuid,
+        id: TaskId,
         depth: u8,
     },
 }
@@ -81,7 +80,7 @@ impl Row {
 /// What identifies a row across rebuilds of the list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RowId {
-    Task(Uuid),
+    Task(TaskId),
     Section(SectionKey),
 }
 
@@ -95,7 +94,7 @@ pub struct Siblings {
     /// The section it is in, if any.
     pub section: Option<SectionKey>,
     /// The top-level tasks of the section, in the order of the list.
-    pub ids: Vec<Uuid>,
+    pub ids: Vec<TaskId>,
     /// Where the task is in `ids`.
     pub at: usize,
 }
@@ -271,7 +270,7 @@ impl ListView {
     }
 
     /// Moves the selection to a task, if the view shows it.
-    pub(super) fn select_task(&mut self, id: Uuid) {
+    pub(super) fn select_task(&mut self, id: TaskId) {
         if let Some(i) = self.position_of(id) {
             self.select_row(i);
         }
@@ -324,14 +323,14 @@ impl ListView {
     }
 
     /// Where the row of a task is, if the view lists it.
-    fn position_of(&self, id: Uuid) -> Option<usize> {
+    fn position_of(&self, id: TaskId) -> Option<usize> {
         self.rows
             .iter()
             .position(|r| matches!(r, Row::Task { id: t, .. } if *t == id))
     }
 
     /// Whether the view lists a task.
-    pub(super) fn shows(&self, id: Uuid) -> bool {
+    pub(super) fn shows(&self, id: TaskId) -> bool {
         self.position_of(id).is_some()
     }
 
@@ -364,7 +363,7 @@ impl ListView {
 
     /// The section of a top-level task and the other top-level tasks of it, in the order
     /// of the list, if the view lists the task.
-    pub fn siblings(&self, id: Uuid) -> Option<Siblings> {
+    pub fn siblings(&self, id: TaskId) -> Option<Siblings> {
         let at = self.position_of(id)?;
         let section = self.rows[..at].iter().rev().find_map(|r| match r {
             Row::Section { key, .. } => Some(*key),
@@ -434,7 +433,7 @@ impl ListView {
     }
 
     /// Whether the view lists completed tasks of a project.
-    fn done_in_view(&self, project: Uuid) -> bool {
+    fn done_in_view(&self, project: ProjectId) -> bool {
         match self.view {
             View::Upcoming => false,
             View::Project(id) => project == id,
@@ -467,7 +466,7 @@ impl ListView {
 
     /// What the list would show of completed tasks under `done`: the loaded ones, and
     /// whether older ones (maybe not loaded yet) would appear.
-    fn done_shown(&self, done: CompletedFilter, data: &Data) -> (HashSet<Uuid>, bool) {
+    fn done_shown(&self, done: CompletedFilter, data: &Data) -> (HashSet<TaskId>, bool) {
         let loaded = data
             .tasks()
             .iter()
@@ -583,8 +582,8 @@ impl ListView {
             .iter()
             .filter(|t| self.shown(t, self.done))
             .collect();
-        let ids: HashSet<Uuid> = shown.iter().map(|t| t.id).collect();
-        let mut children: HashMap<Uuid, Vec<&Task>> = HashMap::new();
+        let ids: HashSet<TaskId> = shown.iter().map(|t| t.id).collect();
+        let mut children: HashMap<TaskId, Vec<&Task>> = HashMap::new();
         let mut sections: HashMap<SectionKey, Vec<&Task>> = HashMap::new();
         for task in &shown {
             match task.parent_id.filter(|p| ids.contains(p)) {
@@ -679,8 +678,8 @@ mod tests {
     struct Setup {
         projects: Vec<ProjectSummary>,
         tasks: Vec<Task>,
-        p: Uuid,
-        q: Uuid,
+        p: ProjectId,
+        q: ProjectId,
     }
 
     fn setup() -> Setup {
@@ -707,7 +706,7 @@ mod tests {
     }
 
     impl Setup {
-        fn id(&self, title: &str) -> Uuid {
+        fn id(&self, title: &str) -> TaskId {
             self.tasks.iter().find(|t| t.title == title).unwrap().id
         }
 
@@ -898,7 +897,7 @@ mod tests {
     #[test]
     fn a_view_whose_project_is_gone_moves_to_today_on_a_reload_only() {
         let s = setup();
-        let gone = Uuid::now_v7();
+        let gone = ProjectId::now_v7();
         let (mut list, data) = s.list(View::Project(s.q));
         // Before the data names it, a project view stays.
         let (_, rows) = list.set_view(View::Project(gone), &data);

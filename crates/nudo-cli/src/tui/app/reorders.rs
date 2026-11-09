@@ -5,7 +5,7 @@
 use std::time::{Duration, Instant};
 
 use nudo_core::api::Anchor;
-use uuid::Uuid;
+use nudo_core::model::TaskId;
 
 use super::data::{Data, RowsStale};
 
@@ -15,7 +15,7 @@ pub const REORDER_DEBOUNCE: Duration = Duration::from_millis(500);
 /// A task moved with `J`/`K` whose new place is yet to be saved.
 #[derive(Debug, Clone, Copy)]
 struct PendingReorder {
-    id: Uuid,
+    id: TaskId,
     /// Where it goes, as the server will be told.
     anchor: Anchor,
     /// Where it was before the presses, to go back to if the write fails.
@@ -30,7 +30,7 @@ pub struct Reorders {
     /// the same task.
     pending: Vec<PendingReorder>,
     /// The task of the move on its way, and where it was before.
-    sent: Option<(Uuid, Option<Anchor>)>,
+    sent: Option<(TaskId, Option<Anchor>)>,
 }
 
 impl Reorders {
@@ -42,7 +42,13 @@ impl Reorders {
     /// A press moved task `id` to `anchor` at `now`, from `saved`. A press on the task
     /// of the last move gathers into it: the task goes back to where it was before the
     /// first one if the write fails.
-    pub(super) fn record(&mut self, id: Uuid, anchor: Anchor, saved: Option<Anchor>, now: Instant) {
+    pub(super) fn record(
+        &mut self,
+        id: TaskId,
+        anchor: Anchor,
+        saved: Option<Anchor>,
+        now: Instant,
+    ) {
         let at = now + REORDER_DEBOUNCE;
         match self.pending.last_mut() {
             Some(last) if last.id == id => {
@@ -67,7 +73,7 @@ impl Reorders {
 
     /// The move that is due at `now`, the oldest first. It is on its way from here on;
     /// see [`Self::take_sent`].
-    pub(super) fn due(&mut self, now: Instant) -> Option<(Uuid, Anchor)> {
+    pub(super) fn due(&mut self, now: Instant) -> Option<(TaskId, Anchor)> {
         let first = self.pending.first().filter(|r| r.at <= now)?;
         let PendingReorder {
             id, anchor, saved, ..
@@ -84,7 +90,7 @@ impl Reorders {
     }
 
     /// The task of the move just taken by [`Self::due`], and where it was before.
-    pub(super) fn take_sent(&mut self) -> Option<(Uuid, Option<Anchor>)> {
+    pub(super) fn take_sent(&mut self) -> Option<(TaskId, Option<Anchor>)> {
         self.sent.take()
     }
 
@@ -124,7 +130,7 @@ impl Reorders {
     #[must_use = "the rows are built from the tasks moved: hand it to `App::data_changed`"]
     pub(super) fn revert(
         &mut self,
-        id: Uuid,
+        id: TaskId,
         saved: Option<Anchor>,
         data: &mut Data,
     ) -> Option<RowsStale> {
@@ -135,7 +141,7 @@ impl Reorders {
 
 #[cfg(test)]
 mod tests {
-    use nudo_core::model::{Task, TaskCount};
+    use nudo_core::model::{ProjectId, Task, TaskCount};
 
     use super::*;
     use crate::tui::tests::fixture::task;
@@ -157,7 +163,7 @@ mod tests {
     #[test]
     fn presses_on_one_task_gather_and_another_task_starts_a_move_of_its_own() {
         let mut reorders = Reorders::default();
-        let (a, b) = (Uuid::now_v7(), Uuid::now_v7());
+        let (a, b) = (TaskId::now_v7(), TaskId::now_v7());
         let now = Instant::now();
         reorders.record(a, Anchor::After(b), Some(Anchor::Before(b)), now);
         let later = now + REORDER_DEBOUNCE / 2;
@@ -191,7 +197,7 @@ mod tests {
     fn flushing_makes_every_move_due_now() {
         let mut reorders = Reorders::default();
         let now = Instant::now();
-        reorders.record(Uuid::now_v7(), Anchor::After(Uuid::now_v7()), None, now);
+        reorders.record(TaskId::now_v7(), Anchor::After(TaskId::now_v7()), None, now);
         assert!(reorders.due(now).is_none());
         reorders.flush(now);
         assert_eq!(reorders.wait(now), Some(Duration::ZERO));
@@ -200,7 +206,7 @@ mod tests {
 
     #[test]
     fn dropping_the_moves_puts_the_tasks_back_newest_first() {
-        let p = Uuid::now_v7();
+        let p = ProjectId::now_v7();
         let (a, b, c) = (
             task("a", p, None, None),
             task("b", p, None, None),
@@ -227,7 +233,7 @@ mod tests {
 
     #[test]
     fn a_failed_move_goes_back_and_drops_the_later_moves_of_its_task() {
-        let p = Uuid::now_v7();
+        let p = ProjectId::now_v7();
         let (a, b, c) = (
             task("a", p, None, None),
             task("b", p, None, None),
@@ -252,7 +258,7 @@ mod tests {
 
     #[test]
     fn a_reload_keeps_the_moves_that_still_apply() {
-        let p = Uuid::now_v7();
+        let p = ProjectId::now_v7();
         let (a, b, c) = (
             task("a", p, None, None),
             task("b", p, None, None),
@@ -261,7 +267,7 @@ mod tests {
         let mut reorders = Reorders::default();
         let now = Instant::now();
         reorders.record(a.id, Anchor::After(b.id), None, now);
-        reorders.record(c.id, Anchor::Before(Uuid::now_v7()), None, now);
+        reorders.record(c.id, Anchor::Before(TaskId::now_v7()), None, now);
 
         let mut data = Data::default();
         let stale = data.replace(Vec::new(), vec![a, b, c], TaskCount::default());

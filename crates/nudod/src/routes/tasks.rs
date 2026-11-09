@@ -4,8 +4,9 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use nudo_core::api::{ReorderRequest, SearchQuery};
-use nudo_core::model::{Completion, NewTask, SearchHit, Task, TaskCount, TaskFilter, TaskPatch};
-use uuid::Uuid;
+use nudo_core::model::{
+    Completion, NewTask, SearchHit, Task, TaskCount, TaskFilter, TaskId, TaskPatch,
+};
 
 use crate::AppState;
 use crate::error::ApiResult;
@@ -92,7 +93,8 @@ pub(crate) async fn restore_task(
     writer: Writer,
     ApiPath(reference): ApiPath<String>,
 ) -> ApiResult<Json<Task>> {
-    let id = Uuid::parse_str(&reference)
+    let id = reference
+        .parse::<TaskId>()
         .map_err(|_| nudo_core::Error::Invalid(format!("invalid ID: '{reference}'")))?;
     let task = writer.create_task(|store| store.restore_task(id))?;
     Ok(Json(task))

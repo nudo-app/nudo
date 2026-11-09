@@ -76,7 +76,7 @@ mod tests {
 
     use super::*;
 
-    fn state_with_deleted_task() -> (AppState, uuid::Uuid) {
+    fn state_with_deleted_task() -> (AppState, nudo_core::model::TaskId) {
         let mut store = Store::open_in_memory().unwrap();
         let project = store.inbox().unwrap();
         let task = store

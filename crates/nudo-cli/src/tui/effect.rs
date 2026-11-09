@@ -8,9 +8,9 @@
 use chrono::{DateTime, Local, NaiveDate, Utc};
 use nudo_core::api::{Anchor, RenameProjectRequest, ReorderRequest};
 use nudo_core::model::{
-    NewTask, ProjectPath, ProjectSummary, StatusFilter, Task, TaskCount, TaskFilter, TaskPatch,
+    NewTask, ProjectId, ProjectPath, ProjectSummary, StatusFilter, Task, TaskCount, TaskFilter,
+    TaskId, TaskPatch,
 };
-use uuid::Uuid;
 
 use super::app::{App, CompletedFilter, View};
 use super::undo::{Field, Undo};
@@ -25,9 +25,9 @@ pub enum Effect {
     Reload,
     /// Opens the notes in `$VISUAL`/`$EDITOR`, which needs the terminal: a `SetNotes`
     /// follows if they changed.
-    EditNotesInEditor(Uuid),
+    EditNotesInEditor(TaskId),
     SetDone {
-        id: Uuid,
+        id: TaskId,
         done: bool,
         /// The task as the app had it; `None` when it is not loaded, and then there is
         /// nothing for `u` to revert.
@@ -35,24 +35,24 @@ pub enum Effect {
     },
     Add {
         /// `None` for the inbox, when the server has not told which one it is yet.
-        project: Option<Uuid>,
-        parent: Option<Uuid>,
+        project: Option<ProjectId>,
+        parent: Option<TaskId>,
         title: String,
         due: Option<NaiveDate>,
     },
-    SetTitle(Uuid, String),
+    SetTitle(TaskId, String),
     /// `None` clears the date.
     SetDue {
-        id: Uuid,
+        id: TaskId,
         due: Option<NaiveDate>,
         /// The task as the app had it, as for `SetDone`.
         before: Option<Task>,
     },
     /// The notes, saved as they are.
-    SetNotes(Uuid, String),
+    SetNotes(TaskId, String),
     Move {
-        id: Uuid,
-        project: Uuid,
+        id: TaskId,
+        project: ProjectId,
         /// The name of `project`, for the message.
         name: String,
         /// The task as the app had it, as for `SetDone`.
@@ -60,26 +60,26 @@ pub enum Effect {
     },
     /// Counts the subtasks of a task, to ask before deleting it.
     AskDeleteTask {
-        id: Uuid,
+        id: TaskId,
         title: String,
     },
-    Delete(Uuid),
+    Delete(TaskId),
     /// Places the task right next to a sibling.
-    Reorder(Uuid, Anchor),
+    Reorder(TaskId, Anchor),
     /// Reverts `entry`, already taken off what `u` can revert ([`super::app::Session::undo`]).
     Undo {
         entry: Undo,
         /// Whether no more changes are left to revert after this one.
         last: bool,
     },
-    RenameProject(Uuid, String),
+    RenameProject(ProjectId, String),
     /// Counts the tasks of a project, to ask before deleting them with it.
     AskDeleteProject {
-        id: Uuid,
+        id: ProjectId,
         name: String,
     },
     DeleteProject {
-        id: Uuid,
+        id: ProjectId,
         name: String,
     },
 }
@@ -87,8 +87,8 @@ pub enum Effect {
 /// A task to select once the data is reloaded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Select {
-    Added(Uuid),
-    Moved(Uuid),
+    Added(TaskId),
+    Moved(TaskId),
 }
 
 /// What an [`Effect`] that worked leaves for the app. It holds no text: the main thread
@@ -103,7 +103,7 @@ pub struct EffectResult {
     /// Ask before deleting a project with tasks, or a task.
     pub confirm_delete: Option<ConfirmDelete>,
     /// The project is gone.
-    pub left_project: Option<Uuid>,
+    pub left_project: Option<ProjectId>,
 }
 
 /// What an effect that worked tells the user.
@@ -137,7 +137,6 @@ pub enum Feedback {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConfirmDelete {
     pub what: Deleting,
-    pub id: Uuid,
     /// The title of the task, or the name of the project.
     pub name: String,
     /// The subtasks of the task, or the tasks of the project, still open.
@@ -149,8 +148,8 @@ pub struct ConfirmDelete {
 /// What a [`ConfirmDelete`] is about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Deleting {
-    Task,
-    Project,
+    Task(TaskId),
+    Project(ProjectId),
 }
 
 // These cross to another thread.
@@ -164,7 +163,7 @@ const _: () = {
 
 impl Effect {
     /// Marks the task `id` done or not done.
-    pub fn set_done(app: &App, id: Uuid, done: bool) -> Self {
+    pub fn set_done(app: &App, id: TaskId, done: bool) -> Self {
         Effect::SetDone {
             id,
             done,
@@ -173,7 +172,7 @@ impl Effect {
     }
 
     /// Sets the due date of the task `id`, or clears it with `None`.
-    pub fn set_due(app: &App, id: Uuid, due: Option<NaiveDate>) -> Self {
+    pub fn set_due(app: &App, id: TaskId, due: Option<NaiveDate>) -> Self {
         Effect::SetDue {
             id,
             due,
@@ -182,7 +181,7 @@ impl Effect {
     }
 
     /// Moves the task `id` to `project`.
-    pub fn move_to(app: &App, id: Uuid, project: Uuid) -> Self {
+    pub fn move_to(app: &App, id: TaskId, project: ProjectId) -> Self {
         Effect::Move {
             id,
             project,
@@ -288,7 +287,7 @@ impl Effect {
                     ..feedback(Feedback::Moved(name))
                 }
             }
-            Effect::AskDeleteTask { id, title } => ask_delete(client, Deleting::Task, id, title)?,
+            Effect::AskDeleteTask { id, title } => ask_delete(client, Deleting::Task(id), title)?,
             Effect::Delete(id) => {
                 client.delete_task(id)?;
                 EffectResult {
@@ -319,7 +318,7 @@ impl Effect {
                 feedback(Feedback::ProjectRenamed(project.name))
             }
             Effect::AskDeleteProject { id, name } => {
-                ask_delete(client, Deleting::Project, id, name)?
+                ask_delete(client, Deleting::Project(id), name)?
             }
             Effect::DeleteProject { id, name } => delete_project(client, id, name)?,
         })
@@ -356,25 +355,25 @@ pub fn tests_result() -> Result<EffectResult> {
 
 /// Edits the fields of the task `id` that `set` puts in the patch, and returns the task as
 /// it is now.
-fn edit(client: &Client, id: Uuid, set: impl FnOnce(&mut TaskPatch)) -> Result<Task> {
+fn edit(client: &Client, id: TaskId, set: impl FnOnce(&mut TaskPatch)) -> Result<Task> {
     let mut patch = TaskPatch::default();
     set(&mut patch);
     client.edit_task(&id.to_string(), &patch)
 }
 
-/// The question to ask before deleting the task or the project `id`, with the subtasks or
-/// the tasks that go with it. They are counted on the server, as only part of the completed
+/// The question to ask before deleting the task or the project, with the subtasks or the
+/// tasks that go with it. They are counted on the server, as only part of the completed
 /// ones are loaded here. A task is always asked about; a project with no task just goes, as
 /// there is nothing to lose.
-fn ask_delete(client: &Client, what: Deleting, id: Uuid, name: String) -> Result<EffectResult> {
+fn ask_delete(client: &Client, what: Deleting, name: String) -> Result<EffectResult> {
     let total = |status| {
         let filter = match what {
-            Deleting::Task => TaskFilter {
+            Deleting::Task(id) => TaskFilter {
                 parent_id: Some(id),
                 status,
                 ..Default::default()
             },
-            Deleting::Project => TaskFilter {
+            Deleting::Project(id) => TaskFilter {
                 project_id: Some(id),
                 status,
                 ..Default::default()
@@ -383,12 +382,13 @@ fn ask_delete(client: &Client, what: Deleting, id: Uuid, name: String) -> Result
         client.count_tasks(&filter).map(|count| count.total)
     };
     let (open, completed) = (total(StatusFilter::Open)?, total(StatusFilter::Completed)?);
-    if what == Deleting::Project && open + completed == 0 {
+    if let Deleting::Project(id) = what
+        && open + completed == 0
+    {
         return delete_project(client, id, name);
     }
     let confirm = ConfirmDelete {
         what,
-        id,
         name,
         open,
         completed,
@@ -399,7 +399,7 @@ fn ask_delete(client: &Client, what: Deleting, id: Uuid, name: String) -> Result
     })
 }
 
-fn delete_project(client: &Client, id: Uuid, name: String) -> Result<EffectResult> {
+fn delete_project(client: &Client, id: ProjectId, name: String) -> Result<EffectResult> {
     client.delete_project(id)?;
     Ok(EffectResult {
         feedback: Some(Feedback::ProjectDeleted(name)),
@@ -421,7 +421,7 @@ pub struct Load {
     /// The page of older completed tasks, if they are showing.
     older_limit: Option<u64>,
     /// The project of the view, which that page is limited to, if there is a page.
-    project: Option<Uuid>,
+    project: Option<ProjectId>,
 }
 
 /// What a search asks for: every task on the server, whatever `c` shows, of the project
@@ -431,7 +431,7 @@ pub struct Load {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Search {
     query: String,
-    project: Option<Uuid>,
+    project: Option<ProjectId>,
 }
 
 impl Search {
@@ -453,7 +453,7 @@ impl Search {
         }
     }
 
-    fn project_of(view: View) -> Option<Uuid> {
+    fn project_of(view: View) -> Option<ProjectId> {
         match view {
             View::Project(id) => Some(id),
             _ => None,
@@ -477,7 +477,7 @@ impl Search {
 }
 
 /// The subtasks of a task, done or not.
-pub fn subtasks(client: &Client, id: Uuid) -> Result<Vec<Task>> {
+pub fn subtasks(client: &Client, id: TaskId) -> Result<Vec<Task>> {
     client.tasks(&TaskFilter {
         parent_id: Some(id),
         status: StatusFilter::All,

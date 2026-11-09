@@ -44,7 +44,7 @@ fn next(events: &Receiver<LiveEvent>) -> LiveEvent {
     events.recv_timeout(WAIT).expect("a live event")
 }
 
-fn add(client: &Client, project: Uuid, title: &str) -> Task {
+fn add(client: &Client, project: ProjectId, title: &str) -> Task {
     let task = NewTask {
         project_id: project,
         title: title.into(),
@@ -63,13 +63,13 @@ fn task_change(task: &Task, kind: ChangeKind) -> LiveEvent {
 }
 
 /// A write from another client, and the event it comes back as.
-fn sentinel(client: &Client, project: Uuid) -> LiveEvent {
+fn sentinel(client: &Client, project: ProjectId) -> LiveEvent {
     let task = add(&client.as_another_session(), project, "sentinel");
     task_change(&task, ChangeKind::Created)
 }
 
 /// The TUI's data, loaded from the server of `client`, starting on project `home`.
-fn loaded_app(client: &Client, home: Uuid) -> App {
+fn loaded_app(client: &Client, home: ProjectId) -> App {
     let mut app = App::new(Some(home), day(TODAY), "test".into());
     crate::tui::load(client, &mut app).unwrap();
     app

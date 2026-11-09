@@ -4,11 +4,10 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, Utc};
 use nudo_core::api::{LinkPathRequest, MoveProjectRequest, RenameProjectRequest};
 use nudo_core::model::{
-    Project, ProjectKind, ProjectPath, ProjectSummary, StatusFilter, Task, TaskFilter,
+    Project, ProjectId, ProjectKind, ProjectPath, ProjectSummary, StatusFilter, Task, TaskFilter,
 };
 use nudo_core::project::ProjectIdentity;
 use serde::Serialize;
-use uuid::Uuid;
 
 use super::{Ctx, keyed_by_path};
 use crate::cli::{InitArgs, LinkArgs, ProjectsArgs, RenameArgs};
@@ -162,7 +161,7 @@ impl Ctx<'_> {
 
     /// Name of the nearest other project around `root`. Only a notice, so a server that
     /// can't answer just means no notice.
-    fn enclosing_project(&self, root: &Path, id: Uuid) -> Option<String> {
+    fn enclosing_project(&self, root: &Path, id: ProjectId) -> Option<String> {
         let paths = self.project_paths().ok()?;
         let nearest = paths
             .iter()
@@ -173,7 +172,7 @@ impl Ctx<'_> {
 
     pub(super) fn find_project(&self, wanted: &str) -> Result<Project> {
         let projects = self.client.projects(None)?;
-        let id = Uuid::parse_str(wanted).ok();
+        let id = wanted.parse::<ProjectId>().ok();
         let name = wanted.to_lowercase();
         let projects: Vec<Project> = projects.into_iter().map(|p| p.project).collect();
         let by_name = |p: &&Project| id == Some(p.id) || p.name.to_lowercase() == name;
@@ -224,7 +223,7 @@ impl Ctx<'_> {
         if paths.iter().any(|p| Path::new(&p.path) == identity.root) {
             return None;
         }
-        let names: HashMap<Uuid, String> = self.project_names().ok()?;
+        let names: HashMap<ProjectId, String> = self.project_names().ok()?;
         let mut commands: Vec<String> = paths
             .iter()
             .filter(|p| Path::new(&p.path).file_name() == identity.root.file_name())
@@ -244,7 +243,7 @@ impl Ctx<'_> {
         let projects = self.client.projects(None)?;
         // A nicety: a server older than this client has no paths to give.
         let paths = self.project_paths().unwrap_or_default();
-        let own = |id: Uuid| {
+        let own = |id: ProjectId| {
             paths
                 .iter()
                 .filter(move |p| p.project_id == id)

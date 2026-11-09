@@ -60,8 +60,8 @@ const FIRST_ID: u128 = 0x019a_0000_0000_7000_8000_0000_00ab_c100;
 /// the worker does. The ids of `f` follow.
 fn pin_tasks(f: &mut Fixture) {
     let selected = selected_title(&f.app);
-    let ids: HashMap<Uuid, Uuid> = (f.app.data().tasks().iter().zip(FIRST_ID..))
-        .map(|(t, id)| (t.id, Uuid::from_u128(id)))
+    let ids: HashMap<TaskId, TaskId> = (f.app.data().tasks().iter().zip(FIRST_ID..))
+        .map(|(t, id)| (t.id, TaskId::from_uuid(Uuid::from_u128(id))))
         .collect();
     let tasks = f
         .app

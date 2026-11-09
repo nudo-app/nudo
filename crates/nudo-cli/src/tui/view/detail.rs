@@ -4,14 +4,13 @@
 use std::borrow::Cow;
 
 use chrono::{Local, NaiveDate};
-use nudo_core::model::Task;
+use nudo_core::model::{Task, TaskId};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Margin, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Widget, Wrap};
 use unicode_width::UnicodeWidthStr;
-use uuid::Uuid;
 
 use super::panel::{PanelProps, PanelScrollbar, button_on_top, panel};
 use super::task_row::{check_and_title, title_spans};
@@ -37,7 +36,7 @@ pub(in crate::tui) struct DetailPane<'a> {
     /// Its subtasks, in the order the detail lists them.
     pub subtasks: Vec<&'a Task>,
     /// The subtask the keys act on.
-    pub highlighted: Option<Uuid>,
+    pub highlighted: Option<TaskId>,
     /// Text dragged over with the mouse in it.
     pub selection: Option<&'a Selection>,
     /// First visible line, as the state has it.

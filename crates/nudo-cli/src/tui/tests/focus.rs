@@ -6,7 +6,7 @@ fn press(f: &mut Fixture, code: KeyCode) {
     f.app.handle_key(key(code));
 }
 
-fn add_parent(app: &App) -> Option<Uuid> {
+fn add_parent(app: &App) -> Option<TaskId> {
     match app.modal() {
         Modal::Input(input) => match input.kind {
             InputKind::Add { parent, .. } => parent,

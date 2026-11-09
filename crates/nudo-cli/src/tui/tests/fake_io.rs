@@ -273,7 +273,7 @@ impl Io for FakeIo {
         self.copied.push(text);
     }
 
-    fn edit_notes(&mut self, _: &App, _: Uuid) -> Result<Option<String>> {
+    fn edit_notes(&mut self, _: &App, _: TaskId) -> Result<Option<String>> {
         // The editor has the terminal: what comes in while it is open goes to it.
         self.typed_in_the_editor = (self.script.iter())
             .map_while(|step| match step {
@@ -297,7 +297,7 @@ impl Io for FakeIo {
 /// it, without the sidebar so that no logo is drawn.
 pub(super) struct Session {
     pub(super) client: Client,
-    pub(super) inbox: Uuid,
+    pub(super) inbox: ProjectId,
     pub(super) app: App,
     pub(super) worker: Worker,
     pub(super) log: Log,
@@ -350,7 +350,7 @@ pub(super) fn session(titles: &[&str]) -> Session {
     }
 }
 
-pub(super) fn add(client: &Client, project: Uuid, title: &str, notes: &str) -> Task {
+pub(super) fn add(client: &Client, project: ProjectId, title: &str, notes: &str) -> Task {
     let task = NewTask {
         project_id: project,
         title: title.into(),

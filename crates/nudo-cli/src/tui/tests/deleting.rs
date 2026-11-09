@@ -421,7 +421,7 @@ fn the_sidebar_footer_offers_to_rename_the_project() {
 }
 
 /// The fixture's tasks, as a reload brings them, without these.
-fn tasks_without(f: &Fixture, gone: &[Uuid]) -> Vec<Task> {
+fn tasks_without(f: &Fixture, gone: &[TaskId]) -> Vec<Task> {
     let tasks = f
         .app
         .data()

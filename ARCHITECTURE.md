@@ -72,7 +72,7 @@ Each line comes from the module's own `//!` comment where it has one.
 ### `crates/nudo-core`
 
 - `lib.rs`: the crate root, the build `VERSION` and `machine_name()`.
-- `model.rs`: projects, tasks and their filters, patches, counts and search hits.
+- `model.rs`: projects, tasks, their ids (`TaskId`, `ProjectId`) and their filters, patches, counts and search hits.
 - `api.rs`: types that exist only because of the HTTP API: requests, queries, `Event`, `ErrorBody`, `Health`.
 - `project.rs`: project identity, which project a directory belongs to. It runs on the client, the side that sees the file system.
 - `due.rs`: hand-written dates (`today`, `mañana`, `viernes`, `+3d`, `2026-10-20`…) and completion times, in eight languages at all times.
@@ -85,6 +85,7 @@ Each line comes from the module's own `//!` comment where it has one.
   - `tasks.rs`: tasks: adding, finding, listing, changing, completing, reordering, deleting and restoring them.
   - `search.rs`: full-text search over task titles and notes, and search by task ID.
   - `purge.rs`: removing soft-deleted tasks for good, and giving the space back.
+  - `ids.rs`: task and project ids as SQLite text, the hyphenated UUID.
 - `text.rs`: control characters in user text, which ones the store refuses and how clients escape the ones stored before that rule ([0028](docs/adr/0028-control-characters-refused-in-text-and-escaped-on-output.md)).
 - `error.rs`: the crate's `Error` and `Result`.
 - `migrations/`: `V1__init.sql`, `V2__project_keys.sql`, embedded with `refinery` and applied by `Store::open`.
@@ -174,7 +175,7 @@ From the migrations in `crates/nudo-core/migrations/`:
   - `deleted_at`: soft delete. Deleted tasks are hidden from every client and purged after 90 days ([0025](docs/adr/0025-purge-soft-deleted-tasks-after-90-days.md)). Deleting a project is permanent ([0016](docs/adr/0016-project-delete-is-permanent-and-tui-only.md)).
   - `due_date` is a date without a time.
 - `tasks_fts`: an FTS5 external-content table over `title` and `notes_md`, kept in sync by triggers, with `unicode61 remove_diacritics 2`.
-- IDs are UUIDv7 text and timestamps are UTC text ([0001](docs/adr/0001-central-server-with-offline-outbox.md)).
+- IDs are UUIDv7 text and timestamps are UTC text ([0001](docs/adr/0001-central-server-with-offline-outbox.md)). In the code a task id is a `TaskId` and a project id a `ProjectId`, written the same way.
 
 ## Sync and refresh
 
@@ -312,6 +313,7 @@ The budgets apply to new code. Existing offenders are ratcheted down by the clip
 | Today | The client's local date, never the server's. | `Ctx::today`, `App::today` |
 | View | What the TUI list shows: Today (overdue and due today, every project), Upcoming (due after today, by date), All, Inbox, or one project. | `tui::app::View` |
 | Position, anchor | Manual order among siblings, computed by the server from a neighbour (`after` or `before`). | `Task::position`, `api::Anchor` |
+| Task id, project id | A UUIDv7, the hyphenated text of the UUID on the wire, in `--json` and in SQLite. Two types, so that one can't be passed for the other. | `model::TaskId`, `model::ProjectId` |
 | Short id | The last 6 characters of a task id, shown by the CLI and accepted as a prefix. | `model::short_id` |
 | Event | A change `nudod` announces on `/events`. | `api::Event` |
 | Snapshot | A backup: a standalone SQLite file `nudo-<UTC timestamp>.db` in `backup.dir`. | `nudo_core::backup` |

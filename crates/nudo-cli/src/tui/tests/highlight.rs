@@ -10,7 +10,7 @@ fn secs(s: u64) -> Duration {
     Duration::from_secs(s)
 }
 
-fn change(id: Uuid, project_id: Uuid, kind: ChangeKind) -> TaskChange {
+fn change(id: TaskId, project_id: ProjectId, kind: ChangeKind) -> TaskChange {
     TaskChange {
         id,
         project_id,
@@ -67,16 +67,16 @@ fn changes_outside_the_list_go_to_the_footer_in_one_line() {
     let now = Instant::now();
     let inbox = f.app.inbox().unwrap();
     f.app
-        .queue_change(change(Uuid::now_v7(), f.other, ChangeKind::Created), 1);
+        .queue_change(change(TaskId::now_v7(), f.other, ChangeKind::Created), 1);
     f.app.apply_changes(1, now);
     assert_eq!(footer(&f.app), Some("+1 task in other"));
 
     f.app
-        .queue_change(change(Uuid::now_v7(), f.other, ChangeKind::Created), 1);
+        .queue_change(change(TaskId::now_v7(), f.other, ChangeKind::Created), 1);
     f.app
-        .queue_change(change(Uuid::now_v7(), inbox, ChangeKind::Created), 1);
+        .queue_change(change(TaskId::now_v7(), inbox, ChangeKind::Created), 1);
     f.app
-        .queue_change(change(Uuid::now_v7(), f.other, ChangeKind::Deleted), 1);
+        .queue_change(change(TaskId::now_v7(), f.other, ChangeKind::Deleted), 1);
     f.app.apply_changes(1, now);
     assert_eq!(
         footer(&f.app),
@@ -89,11 +89,11 @@ fn the_counts_start_over_once_the_footer_shows_something_else() {
     let mut f = fixture();
     let now = Instant::now();
     f.app
-        .queue_change(change(Uuid::now_v7(), f.other, ChangeKind::Created), 1);
+        .queue_change(change(TaskId::now_v7(), f.other, ChangeKind::Created), 1);
     f.app.apply_changes(1, now);
     f.app.set_status("Done: something", false);
     f.app
-        .queue_change(change(Uuid::now_v7(), f.other, ChangeKind::Created), 1);
+        .queue_change(change(TaskId::now_v7(), f.other, ChangeKind::Created), 1);
     f.app.apply_changes(1, now);
     assert_eq!(footer(&f.app), Some("+1 task in other"));
 }
@@ -103,7 +103,7 @@ fn an_error_in_the_footer_is_left_alone() {
     let mut f = fixture();
     f.app.set_status("it broke", true);
     f.app
-        .queue_change(change(Uuid::now_v7(), f.other, ChangeKind::Created), 1);
+        .queue_change(change(TaskId::now_v7(), f.other, ChangeKind::Created), 1);
     f.app.apply_changes(1, Instant::now());
     assert_eq!(footer(&f.app), Some("it broke"));
 }

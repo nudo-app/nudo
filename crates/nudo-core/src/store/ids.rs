@@ -1,0 +1,140 @@
+//! Task and project ids in SQLite: TEXT, the hyphenated lowercase UUID, as they were
+//! written before they had types of their own. rusqlite's `uuid` feature would store
+//! BLOBs instead, and no lookup on an existing database would find anything.
+
+use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ToSql, ToSqlOutput, ValueRef};
+
+use crate::model::{ProjectId, TaskId};
+
+impl ToSql for TaskId {
+    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
+        Ok(ToSqlOutput::from(self.to_string()))
+    }
+}
+
+impl FromSql for TaskId {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        value
+            .as_str()?
+            .parse()
+            .map_err(|e| FromSqlError::Other(Box::new(e)))
+    }
+}
+
+impl ToSql for ProjectId {
+    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
+        Ok(ToSqlOutput::from(self.to_string()))
+    }
+}
+
+impl FromSql for ProjectId {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        value
+            .as_str()?
+            .parse()
+            .map_err(|e| FromSqlError::Other(Box::new(e)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::testing::store_with_task;
+    use crate::model::NewTask;
+
+    /// The type SQLite gives a column, and its value as text.
+    fn stored(store: &super::super::Store, sql: &str) -> (String, String) {
+        store
+            .conn
+            .query_row(sql, [], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+    }
+
+    #[test]
+    fn ids_are_stored_as_hyphenated_text() {
+        let (store, id) = store_with_task("stored");
+        let task = store.task(id).unwrap();
+        let (task_id, project_id) = (task.id.to_string(), task.project_id.to_string());
+        assert_eq!(task_id.len(), 36, "hyphenated: {task_id}");
+        assert_eq!(task_id, task_id.to_lowercase());
+
+        let text = |value: &str| ("text".to_string(), value.to_string());
+        let sql = "SELECT typeof(id), id FROM tasks";
+        assert_eq!(stored(&store, sql), text(&task_id));
+        let sql = "SELECT typeof(project_id), project_id FROM tasks";
+        assert_eq!(stored(&store, sql), text(&project_id));
+        let sql = "SELECT typeof(id), id FROM projects";
+        assert_eq!(stored(&store, sql), text(&project_id));
+        let sql = "SELECT typeof(project_id), project_id FROM project_paths";
+        assert_eq!(stored(&store, sql), text(&project_id));
+    }
+
+    #[test]
+    fn a_parent_id_is_stored_as_text_too() {
+        let (mut store, parent) = store_with_task("parent");
+        let project_id = store.task(parent).unwrap().project_id;
+        let child = store
+            .add_task(NewTask {
+                project_id,
+                parent_id: Some(parent),
+                title: "child".into(),
+                ..Default::default()
+            })
+            .unwrap();
+        let sql = format!(
+            "SELECT typeof(parent_id), parent_id FROM tasks WHERE id = '{}'",
+            child.id
+        );
+        assert_eq!(
+            stored(&store, &sql),
+            ("text".to_string(), parent.to_string())
+        );
+        // Read back through the same impl.
+        assert_eq!(store.task(child.id).unwrap().parent_id, Some(parent));
+    }
+
+    #[test]
+    fn an_id_written_as_text_before_the_types_reads_back() {
+        let (store, id) = store_with_task("old");
+        // What the store bound before the ids had types of their own: `id.to_string()`.
+        let as_text = id.to_string();
+        let found: crate::model::TaskId = store
+            .conn
+            .query_row("SELECT id FROM tasks WHERE id = ?1", [&as_text], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(found, id);
+    }
+
+    #[test]
+    fn a_malformed_id_reads_back_as_a_conversion_failure() {
+        let (store, id) = store_with_task("broken");
+        // Foreign keys would refuse an id that is no project's or task's.
+        store
+            .conn
+            .execute_batch("PRAGMA foreign_keys = OFF")
+            .unwrap();
+        let fails_at = |column: &str, index: usize| {
+            store
+                .conn
+                .execute(
+                    &format!("UPDATE tasks SET {column} = 'not-a-uuid' WHERE id = ?1"),
+                    [id],
+                )
+                .unwrap();
+            let error = store.task(id).unwrap_err();
+            assert!(
+                matches!(
+                    error,
+                    crate::Error::Db(rusqlite::Error::FromSqlConversionFailure(i, _, _))
+                        if i == index
+                ),
+                "{column}: {error:?}"
+            );
+        };
+        // A task id: the parent's, read after the project's.
+        fails_at("parent_id", 2);
+        // A project id, read first.
+        fails_at("project_id", 1);
+    }
+}
