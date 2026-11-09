@@ -1,0 +1,71 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main, arch]
+
+jobs:
+  check:
+    # Instance runner: default image node:22-bookworm, one job at a time. The
+    # image is kept (not `container: rust:1`) because actions/checkout and
+    # actions/cache need node; Rust comes from rustup below.
+    runs-on: docker
+    # A hung test must not hold the only runner slot.
+    timeout-minutes: 60
+    env:
+      CARGO_TERM_COLOR: always
+      # Less disk and link memory on a small shared machine. Failing tests still
+      # print file:line, and coverage does not need full debug info.
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      CARGO_LLVM_COV_VERSION: 0.9.1
+      CARGO_LLVM_COV_SHA256: b3f68e625481fed9b16444174f3fa5ebcdbde4a1878803a35eabe2dcefcdc41a
+    steps:
+      - uses: actions/checkout@v4
+      # Only the downloaded crates are cached; target/ is several GB that change
+      # on every run.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: cargo-registry-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-registry-
+      # The toolchain developers use: rust-toolchain.toml (stable, rustfmt,
+      # clippy), plus llvm-tools for coverage, which only CI needs.
+      - name: Rust toolchain from rust-toolchain.toml
+        run: |
+          set -eu
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          "$HOME/.cargo/bin/rustup" toolchain install
+          "$HOME/.cargo/bin/rustup" component add llvm-tools-preview
+          "$HOME/.cargo/bin/rustc" -Vv
+      # The CLI tests run with TZ=Etc/GMT-14 and TZ=Etc/GMT+12.
+      - name: Time zone data for the tests
+        run: test -e /usr/share/zoneinfo/Etc/GMT-14 || { apt-get update && apt-get install -y --no-install-recommends tzdata; }
+      # Prebuilt and checksum-verified: `cargo install` would compile it on
+      # every run. It stays in the checkout: outside it, rust-toolchain.toml
+      # does not apply and rustup has no default toolchain.
+      - name: Install cargo-llvm-cov
+        run: |
+          set -eu
+          archive=/tmp/cargo-llvm-cov.tar.gz
+          curl -fsSLo "$archive" "https://github.com/taiki-e/cargo-llvm-cov/releases/download/v${CARGO_LLVM_COV_VERSION}/cargo-llvm-cov-x86_64-unknown-linux-gnu.tar.gz"
+          echo "${CARGO_LLVM_COV_SHA256}  $archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$HOME/.cargo/bin"
+          cargo llvm-cov --version
+      # Cheapest first: a formatting slip fails in seconds.
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      # T25 adds cargo deny here.
+      # Runs the same tests as `cargo test --workspace --all-features` (there are
+      # no doctests; add `cargo test --doc` if some appear) and fails on a
+      # failing test or on line coverage below 90 %.
+      - name: Tests with coverage (at least 90 % of lines)
+        run: cargo llvm-cov --workspace --all-features --locked --summary-only --fail-under-lines 90

@@ -39,6 +39,16 @@ cargo test                # run the test suite
 cargo run -p nudo-cli -- ls   # run the working copy without installing it
 ```
 
+CI (`.forgejo/workflows/ci.yml`) runs these checks on every pull request and on every push to `main` and `arch`; run them before pushing to get the same result:
+
+```sh
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo llvm-cov --workspace --all-features --fail-under-lines 90   # the tests, with at least 90 % line coverage
+```
+
+The last one needs `cargo install cargo-llvm-cov` and `rustup component add llvm-tools-preview` once; `cargo test` runs the same tests without measuring coverage.
+
 The installed `nudo` in `~/.cargo/bin` is a fixed copy: it does not pick up changes in the repo until you run `cargo install --path crates/nudo-cli` again. A TUI that is already open keeps running the old code; quit and reopen it. Changes to `nudod` only take effect where the server runs: reinstall it for local mode, or redeploy it (e.g. rebuild the Docker image) when `nudo` talks to a remote server.
 
 `nudo --version` and `nudod --version` print the workspace version, set in the root `Cargo.toml`, plus the commit they were built from, like `0.1.0+8eb107d`.
