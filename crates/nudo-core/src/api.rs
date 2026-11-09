@@ -10,6 +10,14 @@ use uuid::Uuid;
 use crate::model::{Project, Task};
 use crate::project::ProjectIdentity;
 
+/// Request header that nudo clients send on every request, with a value such as
+/// `nudo/0.1.0+4485354`. A nudod without a token refuses writes that lack it (403
+/// `cross_site`): a web page can only add a custom header to a cross-site request after a
+/// CORS preflight, and nudod answers no preflight, so a page cannot write to it. Any
+/// value is accepted. Lowercase, as `HeaderName` wants it; header names are
+/// case-insensitive on the wire.
+pub const CLIENT_HEADER: &str = "nudo-client";
+
 /// Answer of `GET /health`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Health {

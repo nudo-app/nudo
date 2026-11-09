@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use clap::Parser;
 use nudo_core::Store;
+use nudo_core::api::CLIENT_HEADER;
 use nudo_core::config::{self, resolve, resolve_opt};
 
 use crate::{AppState, BackupSettings, router};
@@ -194,10 +195,14 @@ async fn serve(args: Args) -> Result<(), Box<dyn std::error::Error>> {
         state = state.with_delay(delay);
     }
 
-    if args.token.is_none() && !addr.ip().is_loopback() {
-        tracing::warn!(
-            "listening on {addr} without a token: anyone who can reach it has full access"
-        );
+    state = accept_hosts(state, addr);
+    if args.token.is_none() {
+        if !addr.ip().is_loopback() {
+            tracing::warn!(
+                "listening on {addr} without a token: anyone who can reach it has full access"
+            );
+        }
+        tracing::info!("{}", tokenless_refusals(addr));
     }
 
     tracing::info!("nudod listening on {addr}, database {}", db.display());
@@ -211,6 +216,29 @@ async fn serve(args: Args) -> Result<(), Box<dyn std::error::Error>> {
     backups.await?;
     purge.await?;
     Ok(())
+}
+
+/// Off loopback, clients reach the server by a tailnet or LAN name, so without a token
+/// it accepts any `Host` there (see `cross_site`).
+fn accept_hosts(state: AppState, addr: SocketAddr) -> AppState {
+    if addr.ip().is_loopback() {
+        state
+    } else {
+        state.with_any_host()
+    }
+}
+
+/// The startup line that says what a server without a token refuses (see `cross_site`).
+fn tokenless_refusals(addr: SocketAddr) -> String {
+    let host = if addr.ip().is_loopback() {
+        "requests not addressed to localhost or a loopback IP, "
+    } else {
+        ""
+    };
+    format!(
+        "without a token, {host}requests from web pages served elsewhere and writes without \
+         the {CLIENT_HEADER} header are refused"
+    )
 }
 
 fn default_db_path() -> Result<PathBuf, Box<dyn std::error::Error>> {
@@ -325,6 +353,29 @@ mod tests {
             .get_default_values()
             .to_vec();
         assert_eq!(default, ["90"]);
+    }
+
+    #[test]
+    fn only_a_loopback_server_checks_the_host() {
+        let state = || AppState::new(Store::open_in_memory().unwrap(), None);
+        for loopback in ["127.0.0.1:7878", "127.0.0.2:7878", "[::1]:7878"] {
+            let state = accept_hosts(state(), loopback.parse().unwrap());
+            assert!(!state.any_host, "{loopback}");
+        }
+        for beyond in ["100.64.0.1:7878", "0.0.0.0:7878", "[::]:7878"] {
+            let state = accept_hosts(state(), beyond.parse().unwrap());
+            assert!(state.any_host, "{beyond}");
+        }
+    }
+
+    #[test]
+    fn the_tokenless_startup_line_names_the_host_rule_only_on_loopback() {
+        let loopback = tokenless_refusals("127.0.0.1:7878".parse().unwrap());
+        assert!(loopback.contains("localhost"), "{loopback}");
+        assert!(loopback.contains(CLIENT_HEADER), "{loopback}");
+        let tailnet = tokenless_refusals("100.64.0.1:7878".parse().unwrap());
+        assert!(!tailnet.contains("localhost"), "{tailnet}");
+        assert!(tailnet.contains(CLIENT_HEADER), "{tailnet}");
     }
 
     #[tokio::test]

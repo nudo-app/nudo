@@ -5,6 +5,7 @@ mod common;
 use std::path::Path;
 
 use common::Env;
+use nudo_core::api::CLIENT_HEADER;
 use serde_json::Value;
 
 fn titles(tasks: &Value) -> Vec<&str> {
@@ -526,6 +527,7 @@ fn init_on_other_machine(env: &Env, root: &Path) -> Value {
         "machine": "other-machine",
     });
     ureq::post(format!("{}/projects/init", env.server))
+        .header(CLIENT_HEADER, "test")
         .send_json(identity)
         .unwrap()
         .body_mut()

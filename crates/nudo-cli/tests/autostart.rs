@@ -8,6 +8,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use common::Env;
+use nudo_core::api::CLIENT_HEADER;
 use serde_json::Value;
 
 /// Set on the `nudo` commands under test; the nudod they spawn inherits it.
@@ -149,7 +150,9 @@ impl Drop for LocalServer {
     /// `/shutdown` is only accepted from loopback, and only reaches the server on this
     /// port. Nothing running is fine.
     fn drop(&mut self) {
-        let _ = ureq::post(format!("{}/shutdown", self.url())).send_empty();
+        let _ = ureq::post(format!("{}/shutdown", self.url()))
+            .header(CLIENT_HEADER, "test")
+            .send_empty();
         let deadline = Instant::now() + Duration::from_secs(5);
         while std::net::TcpStream::connect(("127.0.0.1", self.port)).is_ok()
             && Instant::now() < deadline

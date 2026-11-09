@@ -16,9 +16,12 @@
 //!
 //! Errors go through [`ApiError`]: 400, 401, 403, 404, 405, 409 or 500 with a JSON
 //! `{"error", "code"}` body, including unknown routes (404) and wrong methods (405).
+//! Without a token, requests a web page could make are refused with 403 `cross_site`
+//! (see [`cross_site`]).
 
 mod backup;
 pub mod cli;
+mod cross_site;
 mod purge;
 
 pub use backup::{BackupError, BackupSettings};
@@ -74,6 +77,8 @@ pub struct AppState {
     /// How long deleted tasks are kept before the purge removes them; `None` disables it.
     /// See [`AppState::with_purge`].
     purge: Option<chrono::TimeDelta>,
+    /// Accept any `Host` without a token; see [`AppState::with_any_host`].
+    any_host: bool,
 }
 
 impl AppState {
@@ -88,7 +93,16 @@ impl AppState {
             backups: None,
             delay: Duration::ZERO,
             purge: None,
+            any_host: false,
         }
+    }
+
+    /// Without a token, accepts requests addressed to any name, not only to `localhost` or
+    /// a loopback IP. For a server that listens beyond loopback, which clients reach by a
+    /// tailnet or LAN name. The `Origin` and client-header checks still apply.
+    pub fn with_any_host(mut self) -> Self {
+        self.any_host = true;
+        self
     }
 
     /// Makes every request but `/health` take this much longer, to try clients on a slow
@@ -195,7 +209,7 @@ pub fn router(state: AppState) -> Router {
         .route("/events", get(events))
         .route("/shutdown", post(shutdown))
         .route("/backup", get(backup_status).post(backup_now))
-        .route_layer(middleware::from_fn_with_state(state.clone(), require_token));
+        .route_layer(middleware::from_fn_with_state(state.clone(), authorize));
 
     // Gzip when the client asks for it; the default predicate leaves `/events` alone.
     Router::new()
@@ -228,6 +242,8 @@ pub enum ApiError {
     Core(Error),
     Unauthorized,
     Forbidden(&'static str),
+    /// A request to a server without a token that a web page could have made.
+    CrossSite(String),
     Backup(BackupError),
     /// A request axum could not extract (bad path, query or body).
     BadRequest(String),
@@ -276,6 +292,7 @@ impl IntoResponse for ApiError {
                 "missing or invalid token".into(),
             ),
             ApiError::Forbidden(message) => (StatusCode::FORBIDDEN, "forbidden", message.into()),
+            ApiError::CrossSite(message) => (StatusCode::FORBIDDEN, "cross_site", message),
             ApiError::Backup(err @ BackupError::Disabled) => {
                 (StatusCode::BAD_REQUEST, "invalid", err.to_string())
             }
@@ -337,8 +354,9 @@ async fn wrong_method() -> ApiError {
 type ApiResult<T> = Result<T, ApiError>;
 
 /// When a token is configured, every existing route except `/health` needs `Authorization: Bearer <token>`.
+/// Without one, the requests a web page could make are refused instead ([`cross_site`]).
 /// Unknown paths and wrong methods never reach this layer, so they answer 404/405 without it.
-async fn require_token(State(state): State<AppState>, req: Request, next: Next) -> Response {
+async fn authorize(State(state): State<AppState>, req: Request, next: Next) -> Response {
     if let Some(expected) = &state.token {
         let given = req
             .headers()
@@ -348,6 +366,12 @@ async fn require_token(State(state): State<AppState>, req: Request, next: Next) 
         if !given.is_some_and(|g| constant_time_eq(g.as_bytes(), expected.as_bytes())) {
             return ApiError::Unauthorized.into_response();
         }
+    } else if let Some(refusal) =
+        cross_site::refusal(req.method(), req.headers(), req.uri(), !state.any_host)
+    {
+        // Not logged above debug: a page that keeps trying would fill the log.
+        tracing::debug!("refused {} {}: {refusal}", req.method(), req.uri());
+        return ApiError::CrossSite(refusal.to_string()).into_response();
     }
     next.run(req).await
 }

@@ -9,6 +9,7 @@ use axum::extract::ConnectInfo;
 use axum::http::{Request, StatusCode, header};
 use http_body_util::BodyExt;
 use nudo_core::Store;
+use nudo_core::api::CLIENT_HEADER;
 use nudod::{AppState, router};
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -20,8 +21,12 @@ fn app(token: Option<&str>) -> Router {
     ))
 }
 
+/// Sends a request as `nudo` does, with the client header.
 async fn call(app: &Router, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
-    let mut req = Request::builder().method(method).uri(uri);
+    let mut req = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header(CLIENT_HEADER, "test");
     let body = match body {
         Some(json) => {
             req = req.header(header::CONTENT_TYPE, "application/json");
@@ -29,7 +34,12 @@ async fn call(app: &Router, method: &str, uri: &str, body: Option<Value>) -> (St
         }
         None => Body::empty(),
     };
-    let res = app.clone().oneshot(req.body(body).unwrap()).await.unwrap();
+    respond(app, req.body(body).unwrap()).await
+}
+
+/// Sends `req` as it is and returns the status and the JSON body (`null` if empty).
+async fn respond(app: &Router, req: Request<Body>) -> (StatusCode, Value) {
+    let res = app.clone().oneshot(req).await.unwrap();
     let status = res.status();
     let bytes = res.into_body().collect().await.unwrap().to_bytes();
     let value = if bytes.is_empty() {
@@ -70,12 +80,223 @@ async fn add(app: &Router, project_id: &str, title: &str, due: Option<&str>) -> 
     task
 }
 
+/// A request with these headers and no body.
+fn request(method: &str, uri: &str, headers: &[(&str, &str)]) -> Request<Body> {
+    let mut req = Request::builder().method(method).uri(uri);
+    for (name, value) in headers {
+        req = req.header(*name, *value);
+    }
+    req.body(Body::empty()).unwrap()
+}
+
+/// A request with a JSON body and nothing else: no client header.
+fn with_body(method: &str, uri: &str, body: &Value) -> Request<Body> {
+    Request::builder()
+        .method(method)
+        .uri(uri)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap()
+}
+
+#[track_caller]
+fn assert_cross_site((status, err): (StatusCode, Value), what: &str) {
+    assert_eq!(status, StatusCode::FORBIDDEN, "{what}");
+    assert_eq!(err["code"], "cross_site", "{what}");
+    assert!(err["error"].is_string(), "{what}");
+}
+
 #[tokio::test]
 async fn health_is_open() {
     let (status, body) = call(&app(Some("secret")), "GET", "/health", None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["status"], "ok");
     assert_eq!(body["version"], nudo_core::VERSION);
+
+    // Neither the token nor the checks of a server without one apply to it.
+    let foreign = [
+        ("host", "attacker.example"),
+        ("origin", "https://evil.example"),
+    ];
+    for app in [app(None), app(Some("secret"))] {
+        let (status, body) = respond(&app, request("GET", "/health", &foreign)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["status"], "ok");
+    }
+}
+
+#[tokio::test]
+async fn a_tokenless_server_refuses_foreign_origins() {
+    let state = AppState::new(Store::open_in_memory().unwrap(), None);
+    let app = router(state.clone());
+
+    // The audit's request: a web page posting text to /shutdown. The client header, which
+    // a page could not send, leaves the Origin as the only thing wrong with it.
+    let req = Request::post("/shutdown")
+        .header(header::ORIGIN, "https://evil.example")
+        .header(header::CONTENT_TYPE, "text/plain")
+        .header(CLIENT_HEADER, "test")
+        .body(Body::from("stop"))
+        .unwrap();
+    assert_cross_site(respond(&app, req).await, "POST /shutdown");
+    let requested =
+        tokio::time::timeout(Duration::from_millis(100), state.shutdown_requested()).await;
+    assert!(requested.is_err(), "shutdown was requested");
+
+    for origin in ["https://evil.example", "null"] {
+        let req = request("GET", "/tasks", &[("origin", origin)]);
+        assert_cross_site(respond(&app, req).await, origin);
+    }
+    for origin in [
+        "http://localhost:5173",
+        "http://127.0.0.1:7878",
+        "http://[::1]:7878",
+    ] {
+        let req = request("GET", "/tasks", &[("origin", origin)]);
+        let (status, _) = respond(&app, req).await;
+        assert_eq!(status, StatusCode::OK, "{origin}");
+    }
+}
+
+#[tokio::test]
+async fn a_tokenless_loopback_server_refuses_foreign_hosts() {
+    let app = app(None);
+    // What a page on a rebound domain sends.
+    for host in [
+        "attacker.example",
+        "localhost.attacker.example",
+        "127.0.0.1.nip.io",
+    ] {
+        let req = request("GET", "/tasks", &[("host", host)]);
+        assert_cross_site(respond(&app, req).await, host);
+    }
+    for host in [
+        "localhost",
+        "LOCALHOST:7878",
+        "127.0.0.1:7878",
+        "[::1]:7878",
+    ] {
+        let (status, _) = respond(&app, request("GET", "/tasks", &[("host", host)])).await;
+        assert_eq!(status, StatusCode::OK, "{host}");
+    }
+
+    // Beyond loopback (Tailscale, Docker, a LAN), clients use other names, but a web page
+    // still cannot write or send its own Origin.
+    let state = AppState::new(Store::open_in_memory().unwrap(), None).with_any_host();
+    let any = router(state);
+    let tailnet = ("host", "nudo.tailnet.example");
+    let (status, _) = respond(&any, request("GET", "/tasks", &[tailnet])).await;
+    assert_eq!(status, StatusCode::OK);
+    let page = request(
+        "GET",
+        "/tasks",
+        &[tailnet, ("origin", "https://evil.example")],
+    );
+    assert_cross_site(respond(&any, page).await, "Origin beyond loopback");
+    let write = request("POST", "/shutdown", &[tailnet]);
+    assert_cross_site(respond(&any, write).await, "write beyond loopback");
+}
+
+#[tokio::test]
+async fn tokenless_writes_need_the_client_header() {
+    let state = AppState::new(Store::open_in_memory().unwrap(), None);
+    let app = router(state.clone());
+    let project_id = project(&app).await;
+    let task = add(&app, &project_id, "keep me", None).await;
+    let task_uri = format!("/tasks/{}", task["id"].as_str().unwrap());
+    let (_, projects) = call(&app, "GET", "/projects", None).await;
+
+    let identity = json!({
+        "key": "forgejo/xleon/bar",
+        "name": "bar",
+        "kind": "git",
+        "root": "/src/bar",
+        "machine": "laptop",
+    });
+    let new_task = json!({ "project_id": project_id, "title": "planted" });
+    let rename = json!({ "title": "changed" });
+    let refused = [
+        with_body("POST", "/projects/resolve", &identity),
+        with_body("POST", "/tasks", &new_task),
+        with_body("PATCH", &task_uri, &rename),
+        request("POST", &format!("{task_uri}/complete"), &[]),
+        request("DELETE", &task_uri, &[]),
+        request("POST", "/shutdown", &[]),
+    ];
+    for req in refused {
+        let what = format!("{} {}", req.method(), req.uri());
+        assert_cross_site(respond(&app, req).await, &what);
+    }
+
+    // Nothing changed.
+    let (_, tasks) = call(&app, "GET", "/tasks", None).await;
+    let tasks = tasks.as_array().unwrap();
+    assert_eq!(tasks.len(), 1);
+    assert_eq!(tasks[0]["title"], "keep me");
+    assert!(tasks[0]["completed_at"].is_null());
+    assert_eq!(call(&app, "GET", "/projects", None).await.1, projects);
+    let requested =
+        tokio::time::timeout(Duration::from_millis(100), state.shutdown_requested()).await;
+    assert!(requested.is_err(), "shutdown was requested");
+
+    // With the header, under any capitalization and with any value, the same writes work.
+    let req = with_body("PATCH", &task_uri, &rename);
+    let (mut parts, body) = req.into_parts();
+    parts.headers.insert(
+        header::HeaderName::from_bytes(b"Nudo-Client").unwrap(),
+        header::HeaderValue::from_static(""),
+    );
+    let req = Request::from_parts(parts, body);
+    assert_eq!(respond(&app, req).await.0, StatusCode::OK);
+    let (status, _) = call(&app, "POST", "/projects/resolve", Some(identity)).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = call(&app, "POST", "/tasks", Some(new_task)).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, _) = call(&app, "POST", &format!("{task_uri}/complete"), None).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = call(&app, "DELETE", &task_uri, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) = call(&app, "POST", "/shutdown", None).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+}
+
+#[tokio::test]
+async fn with_a_token_host_origin_and_client_header_are_not_checked() {
+    let app = app(Some("secret"));
+    // A deployment behind Tailscale Serve: the tailnet name in Host. No client header, as
+    // from an older client.
+    let foreign = [
+        ("host", "nudo.tailnet.example"),
+        ("origin", "https://evil.example"),
+    ];
+    let authorized = [foreign[0], foreign[1], ("authorization", "Bearer secret")];
+    let (status, _) = respond(&app, request("GET", "/tasks", &authorized)).await;
+    assert_eq!(status, StatusCode::OK);
+    let identity = json!({
+        "key": "forgejo/xleon/foo",
+        "name": "foo",
+        "kind": "git",
+        "root": "/src/foo",
+        "machine": "laptop",
+    });
+    let (mut parts, body) = with_body("POST", "/projects/resolve", &identity).into_parts();
+    for (name, value) in authorized {
+        parts
+            .headers
+            .insert(name, header::HeaderValue::from_static(value));
+    }
+    let resolve = Request::from_parts(parts, body);
+    assert_eq!(respond(&app, resolve).await.0, StatusCode::OK);
+
+    // Without the bearer it is the token that is missing, not a check that fails.
+    for req in [
+        request("GET", "/tasks", &foreign),
+        request("POST", "/shutdown", &foreign),
+    ] {
+        let (status, err) = respond(&app, req).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert_eq!(err["code"], "unauthorized");
+    }
 }
 
 #[tokio::test]
@@ -394,7 +615,10 @@ async fn assert_invalid(
     content_type: Option<&str>,
     body: &str,
 ) {
-    let mut req = Request::builder().method(method).uri(uri);
+    let mut req = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header(CLIENT_HEADER, "test");
     if let Some(content_type) = content_type {
         req = req.header(header::CONTENT_TYPE, content_type);
     }
@@ -1062,9 +1286,12 @@ async fn shutdown_ends_open_event_streams() {
         .expect("shutdown was requested");
 }
 
-/// A `POST /shutdown` as `nudod` serves it, with the peer address attached.
+/// A `POST /shutdown` from `nudo`, as `nudod` serves it, with the peer address attached.
 fn shutdown_from(peer: &str) -> Request<Body> {
-    let mut req = Request::post("/shutdown").body(Body::empty()).unwrap();
+    let mut req = Request::post("/shutdown")
+        .header(CLIENT_HEADER, "test")
+        .body(Body::empty())
+        .unwrap();
     let peer: SocketAddr = peer.parse().unwrap();
     req.extensions_mut().insert(ConnectInfo(peer));
     req

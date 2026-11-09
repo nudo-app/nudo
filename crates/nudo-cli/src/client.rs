@@ -7,8 +7,8 @@ use std::time::Duration;
 
 use chrono::NaiveDate;
 use nudo_core::api::{
-    ErrorBody, Health, LinkPathRequest, MoveProjectRequest, ProjectPathsQuery, ProjectsQuery,
-    RenameProjectRequest, ReorderRequest, ResolveRequest, SearchQuery,
+    CLIENT_HEADER, ErrorBody, Health, LinkPathRequest, MoveProjectRequest, ProjectPathsQuery,
+    ProjectsQuery, RenameProjectRequest, ReorderRequest, ResolveRequest, SearchQuery,
 };
 use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::model::{
@@ -257,8 +257,10 @@ impl Client {
         result
     }
 
-    /// Adds what every request carries: the bearer token, if any.
+    /// Adds what every request carries: [`CLIENT_HEADER`], without which a server with
+    /// no token refuses writes, and the bearer token, if any.
     fn prepare<B>(&self, req: RequestBuilder<B>) -> RequestBuilder<B> {
+        let req = req.header(CLIENT_HEADER, client_id(nudo_core::VERSION));
         match &self.auth {
             Some(auth) => req.header("Authorization", auth),
             None => req,
@@ -318,6 +320,15 @@ impl Client {
     }
 }
 
+/// The value of [`CLIENT_HEADER`]: `nudo/` and the version, keeping only what a header
+/// value can hold (the commit in the version can come from the build environment).
+fn client_id(version: &str) -> String {
+    format!("nudo/{version}")
+        .chars()
+        .filter(char::is_ascii_graphic)
+        .collect()
+}
+
 fn bad_response(reason: &dyn std::fmt::Display) -> Error {
     Error::Transport(fl!("cli-err-bad-response", reason = reason.to_string()))
 }
@@ -359,23 +370,24 @@ fn is_unreachable(err: &ureq::Error) -> bool {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use std::io::{ErrorKind, Read, Write};
+    use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
     use std::net::TcpListener;
+    use std::sync::mpsc;
     use std::thread;
     use std::time::Duration;
 
     use chrono::{Days, Utc};
     use nudo_core::Store;
-    use nudo_core::api::{MoveProjectRequest, ReorderRequest, ResolveRequest};
+    use nudo_core::api::{CLIENT_HEADER, MoveProjectRequest, ReorderRequest, ResolveRequest};
     use nudo_core::model::{
         Completion, DueFilter, NewTask, ProjectKind, StatusFilter, TaskFilter, TaskPatch,
     };
     use nudo_core::project::ProjectIdentity;
-    use serde_json::Value;
+    use serde_json::{Value, json};
     use ureq::{Error, Timeout};
     use uuid::Uuid;
 
-    use super::{Client, is_unreachable, query_string};
+    use super::{Client, client_id, is_unreachable, query_string};
     use crate::error::Error as ClientError;
 
     /// Serves `requests` connections, each answering `{}` after `delay`.
@@ -394,6 +406,68 @@ pub(crate) mod tests {
             }
         });
         format!("http://{addr}")
+    }
+
+    /// Answers `requests` connections with an empty 200, and sends the head of each
+    /// request, lowercased, down the channel.
+    fn recording_server(requests: usize) -> (String, mpsc::Receiver<String>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let server = format!("http://{}", listener.local_addr().unwrap());
+        let (heads, received) = mpsc::channel();
+        thread::spawn(move || {
+            for stream in listener.incoming().take(requests) {
+                let mut stream = stream.unwrap();
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(5)))
+                    .unwrap();
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut head = String::new();
+                loop {
+                    let mut line = String::new();
+                    if reader.read_line(&mut line).unwrap() == 0 || line == "\r\n" {
+                        break;
+                    }
+                    head.push_str(&line.to_ascii_lowercase());
+                }
+                stream
+                    .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 0\r\nconnection: close\r\n\r\n")
+                    .unwrap();
+                // Read the body, if any, until the client hangs up: closing with unread
+                // data would reset the connection under it.
+                let _ = std::io::copy(&mut reader, &mut std::io::sink());
+                heads.send(head).unwrap();
+            }
+        });
+        (server, received)
+    }
+
+    #[test]
+    fn every_request_carries_the_client_header_and_the_token() {
+        let (server, heads) = recording_server(6);
+        let auth = Some("Bearer secret".to_string());
+        let client = Client::with_timeout(server, auth, Duration::from_secs(5));
+        client.get::<Value>("/health").unwrap();
+        client.post::<_, Value>("/tasks", &json!({})).unwrap();
+        client.post_empty::<Value>("/shutdown").unwrap();
+        client
+            .post_empty_with_timeout::<Value>("/backup", Duration::from_secs(5))
+            .unwrap();
+        client.patch::<_, Value>("/tasks/abc", &json!({})).unwrap();
+        client.delete("/tasks/abc").unwrap();
+
+        let heads: Vec<String> = heads.iter().take(6).collect();
+        assert_eq!(heads.len(), 6);
+        let id = format!("{CLIENT_HEADER}: nudo/{}\r\n", nudo_core::VERSION);
+        for head in heads {
+            assert!(head.contains(&id.to_ascii_lowercase()), "{head}");
+            assert!(head.contains("authorization: bearer secret\r\n"), "{head}");
+        }
+    }
+
+    #[test]
+    fn the_client_id_is_a_valid_header_value() {
+        assert_eq!(client_id("0.1.0+4485354"), "nudo/0.1.0+4485354");
+        assert_eq!(client_id("0.1.0+ab c\nd\u{e9}"), "nudo/0.1.0+abcd");
     }
 
     /// A real nudod on a free local port, for as long as the test process lives.
