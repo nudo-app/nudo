@@ -11,9 +11,9 @@ use unicode_width::UnicodeWidthStr;
 
 use super::hints::hints;
 use crate::tui::app::{HintContext, Input, Modal, Status};
-use crate::tui::pill;
-use crate::tui::text::{margined, to_u16, truncate, wrap};
-use crate::tui::theme::{ACCENT, Theme};
+use crate::tui::shared::text::{margined, to_u16, truncate, wrap};
+use crate::tui::shared::theme::{ACCENT, Theme};
+use crate::tui::view::pill;
 
 /// Tallest the footer gets, however long its text; it also stays within a third of
 /// the screen, so that the list keeps most of it.

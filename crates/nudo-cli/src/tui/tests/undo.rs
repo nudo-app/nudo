@@ -3,12 +3,12 @@ use nudo_core::api::ResolveRequest;
 use nudo_core::model::{Completion, NewTask, Project, ProjectKind, Task, TaskPatch};
 use nudo_core::project::ProjectIdentity;
 
-use super::super::effect::Effect;
-use super::super::undo::{self, Undo};
-use super::super::write;
 use super::*;
 use crate::client::Client;
 use crate::client::tests::nudod;
+use crate::tui::app::undo::{self, Undo};
+use crate::tui::runtime::effect::Effect;
+use crate::tui::runtime::write;
 
 fn entry(id: TaskId) -> Undo {
     Undo::Deleted { id }
@@ -76,7 +76,8 @@ fn only_the_latest_changes_are_remembered() {
 #[test]
 fn undo_is_in_the_help() {
     assert!(
-        crate::tui::keymap::help_rows().any(|(keys, what)| keys == "u" && what.contains("undo"))
+        crate::tui::shared::keymap::help_rows()
+            .any(|(keys, what)| keys == "u" && what.contains("undo"))
     );
 }
 

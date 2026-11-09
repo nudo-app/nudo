@@ -10,11 +10,11 @@ use ratatui::crossterm::event::KeyCode;
 
 use super::{Drive, TODAY, day, key, render, titles};
 use crate::tui::app::{App, CompletedFilter, Focus, Live, Modal, Row, SectionKey, View};
-use crate::tui::effect::Effect;
-use crate::tui::effect::Loaded;
-use crate::tui::keymap;
-use crate::tui::msg::Msg;
-use crate::tui::theme::Theme;
+use crate::tui::runtime::effect::Effect;
+use crate::tui::runtime::effect::Loaded;
+use crate::tui::runtime::msg::Msg;
+use crate::tui::shared::keymap;
+use crate::tui::shared::theme::Theme;
 use crate::tui::update::update;
 use crate::tui::view;
 

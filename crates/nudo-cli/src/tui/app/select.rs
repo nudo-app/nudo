@@ -7,7 +7,7 @@ use ratatui::style::Style;
 use ratatui::text::Line;
 use unicode_width::UnicodeWidthStr;
 
-use super::text::Join;
+use crate::tui::shared::text::Join;
 
 /// A cell of the detail's text: its row from the top of the text, not of the screen,
 /// so that it stays put while the detail scrolls.

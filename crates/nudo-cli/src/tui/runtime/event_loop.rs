@@ -16,30 +16,30 @@ use chrono::NaiveDate;
 use nudo_core::model::TaskId;
 use ratatui::crossterm::event::Event;
 
-use super::anim;
-use super::app::{App, Focus, Live, Modal};
-use super::frame_map::FrameMap;
 use super::live::LiveEvent;
 use super::msg::{self, Background, BgMsg, Read};
-use super::view;
 use super::worker::{InputQueue, Worker};
 use crate::error::{Error, Result};
+use crate::tui::app::frame_map::FrameMap;
+use crate::tui::app::{App, Focus, Live, Modal};
+use crate::tui::shared::anim;
+use crate::tui::view;
 
 /// How long live notices have to stop before they reload, so that a burst reloads once.
-pub(super) const RELOAD_DEBOUNCE: Duration = Duration::from_millis(300);
+pub(in crate::tui) const RELOAD_DEBOUNCE: Duration = Duration::from_millis(300);
 /// Longest wait for that reload after the first notice it is for, so that a client that
 /// writes without pause cannot keep the screen stale.
-pub(super) const RELOAD_CAP: Duration = Duration::from_secs(1);
+pub(in crate::tui) const RELOAD_CAP: Duration = Duration::from_secs(1);
 /// Longest stretch of key handling between two frames.
-pub(super) const FRAME_BUDGET: Duration = Duration::from_millis(50);
+pub(in crate::tui) const FRAME_BUDGET: Duration = Duration::from_millis(50);
 /// Longest wait for keys while work is on its way, so that it shows when it arrives.
-pub(super) const BUSY_POLL: Duration = Duration::from_millis(30);
+pub(in crate::tui) const BUSY_POLL: Duration = Duration::from_millis(30);
 /// Longest wait for keys otherwise, for the new day, the spinner and the footer to expire.
-pub(super) const IDLE_WAIT: Duration = Duration::from_millis(200);
+pub(in crate::tui) const IDLE_WAIT: Duration = Duration::from_millis(200);
 
 /// Everything the loop reads from or does to the world outside the app: the terminal, the
 /// clipboard, the editor, the file of what is remembered between runs, and the date.
-pub(super) trait Io {
+pub(in crate::tui) trait Io {
     /// Columns of the terminal.
     fn width(&mut self) -> Result<u16>;
     /// Draws a frame of `app` and returns what it drew, for [`App::drawn`].
@@ -61,7 +61,7 @@ pub(super) trait Io {
 
 /// What the loop wakes up for while it waits for keys.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct Timers {
+pub(in crate::tui) struct Timers {
     /// The logo is being drawn, a step every [`anim::LOGO_STEP`].
     pub animating: bool,
     /// Until the next highlight fades.
@@ -77,7 +77,7 @@ pub(super) struct Timers {
 }
 
 impl Timers {
-    pub(super) fn of(app: &App, worker: &Worker, reloads: &Reloads, now: Instant) -> Self {
+    pub(in crate::tui) fn of(app: &App, worker: &Worker, reloads: &Reloads, now: Instant) -> Self {
         Self {
             animating: app.animating(),
             highlight: app.next_expiry(now),
@@ -90,7 +90,7 @@ impl Timers {
 
     /// How long to wait for keys: until the first timer is up, and never longer than
     /// [`IDLE_WAIT`].
-    pub(super) fn wait(&self) -> Duration {
+    pub(in crate::tui) fn wait(&self) -> Duration {
         let most = if self.animating {
             anim::LOGO_STEP
         } else {
@@ -108,7 +108,7 @@ impl Timers {
 /// and no later than [`RELOAD_CAP`] after the first of them, so that a burst reloads once
 /// (ADR 0026). Reloads for other reasons, after a write or on a new day, go on their own.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub(super) struct Reloads {
+pub(in crate::tui) struct Reloads {
     /// The notices that no reload has been asked for yet.
     waiting: Option<Notices>,
 }
@@ -122,7 +122,7 @@ struct Notices {
 
 impl Reloads {
     /// The server announced a change.
-    pub(super) fn changed(&mut self, now: Instant) {
+    pub(in crate::tui) fn changed(&mut self, now: Instant) {
         match &mut self.waiting {
             Some(notices) => notices.last = now,
             None => {
@@ -135,14 +135,14 @@ impl Reloads {
     }
 
     /// How long until the reload for the waiting notices is due, if any are waiting.
-    pub(super) fn wait(&self, now: Instant) -> Option<Duration> {
+    pub(in crate::tui) fn wait(&self, now: Instant) -> Option<Duration> {
         let Notices { first, last } = self.waiting?;
         let due = (last + RELOAD_DEBOUNCE).min(first + RELOAD_CAP);
         Some(due.saturating_duration_since(now))
     }
 
     /// Whether to reload now for the waiting notices; if so, they count as asked for.
-    pub(super) fn due(&mut self, now: Instant) -> bool {
+    pub(in crate::tui) fn due(&mut self, now: Instant) -> bool {
         let due = self.wait(now).is_some_and(|left| left.is_zero());
         if due {
             self.waiting = None;
@@ -153,7 +153,7 @@ impl Reloads {
 
 /// What a live event asks of the loop once the app has taken it in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum LiveAction {
+pub(in crate::tui) enum LiveAction {
     Nothing,
     /// Ask the server for its version.
     Health,
@@ -164,7 +164,7 @@ pub(super) enum LiveAction {
 /// Takes a live event into the app. The live stream leaves out this session's own events,
 /// so every change it brings is someone else's; it is highlighted once the reload of
 /// generation `shown_by` has landed ([`Worker::next_generation`]).
-pub(super) fn on_live(app: &mut App, event: LiveEvent, shown_by: u64) -> LiveAction {
+pub(in crate::tui) fn on_live(app: &mut App, event: LiveEvent, shown_by: u64) -> LiveAction {
     match event {
         LiveEvent::Connected => {
             app.connection_changed(Live::Connected);
@@ -187,13 +187,13 @@ pub(super) fn on_live(app: &mut App, event: LiveEvent, shown_by: u64) -> LiveAct
 /// as mouse events, which scroll the panel under the pointer. Inputs, popups and the
 /// screens before the data leave it off: there the terminal turns the wheel into arrow
 /// keys, and text can be selected without the terminal's bypass modifier.
-pub(super) fn wants_mouse(app: &App) -> bool {
+pub(in crate::tui) fn wants_mouse(app: &App) -> bool {
     *app.modal() == Modal::None && app.session().is_ready()
 }
 
 /// Whether the sidebar is on screen: in its column, or over the whole width while it has
 /// the focus.
-pub(super) fn sidebar_visible(app: &App) -> bool {
+pub(in crate::tui) fn sidebar_visible(app: &App) -> bool {
     if app.chrome().sidebar_fits() {
         app.chrome().sidebar()
     } else {
@@ -204,7 +204,7 @@ pub(super) fn sidebar_visible(app: &App) -> bool {
 /// Runs the TUI until the user leaves. `background` is the channel that `worker`'s thread,
 /// and `--follow`'s if any, send through; `start_live` opens the stream of live events,
 /// which sends through it too.
-pub(super) fn event_loop(
+pub(in crate::tui) fn event_loop(
     io: &mut impl Io,
     app: &mut App,
     worker: &mut Worker,

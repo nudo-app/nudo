@@ -10,12 +10,12 @@
 use nudo_core::api::Anchor;
 use nudo_core::model::TaskId;
 
-use super::app::{App, Input, Modal, Viewpoint};
-use super::components::confirm::Confirm;
 use super::delete_question;
 use super::effect::{ConfirmDelete, Deleting, Effect, EffectResult, Feedback, Select};
-use super::undo::Undo;
 use crate::error::{Error, Result};
+use crate::tui::app::undo::Undo;
+use crate::tui::app::{App, Input, Modal, Viewpoint};
+use crate::tui::components::confirm::Confirm;
 
 /// What is left to do once the data is reloaded.
 #[derive(Debug)]

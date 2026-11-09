@@ -151,7 +151,7 @@ fn removed_keys_do_nothing() {
 
 #[test]
 fn j_and_k_are_bound_like_the_down_and_up_arrows() {
-    use crate::tui::keymap::{Action, action};
+    use crate::tui::shared::keymap::{Action, action};
     assert_eq!(action(key(KeyCode::Char('j'))), Some(Action::MoveDown));
     assert_eq!(action(key(KeyCode::Char('k'))), Some(Action::MoveUp));
 }

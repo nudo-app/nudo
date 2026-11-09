@@ -14,13 +14,13 @@ use unicode_width::UnicodeWidthStr;
 
 use super::panel::{PanelProps, PanelScrollbar, button_on_top, panel};
 use super::task_row::{check_and_title, title_spans};
+use crate::tui::app::frame_map::Nav;
+use crate::tui::app::select::{DetailText, Selection, TextRow};
 use crate::tui::components::with_selection_bar;
-use crate::tui::dates;
-use crate::tui::frame_map::Nav;
-use crate::tui::markdown;
-use crate::tui::select::{DetailText, Selection, TextRow};
-use crate::tui::text::{Join, to_u16, wrap_spaced, wrap_spans_spaced};
-use crate::tui::theme::{ACCENT, DIM, Theme};
+use crate::tui::shared::dates;
+use crate::tui::shared::text::{Join, to_u16, wrap_spaced, wrap_spans_spaced};
+use crate::tui::shared::theme::{ACCENT, DIM, Theme};
+use crate::tui::view::markdown;
 use crate::width::pad_to_width;
 
 /// Width of a field's label column in the task detail.

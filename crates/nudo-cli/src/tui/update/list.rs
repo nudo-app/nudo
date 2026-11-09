@@ -12,9 +12,9 @@ use crate::tui::app::{
 };
 use crate::tui::components::help::Help;
 use crate::tui::components::picker::{Picker, Purpose};
-use crate::tui::delete_question;
-use crate::tui::effect::Effect;
-use crate::tui::keymap::Action;
+use crate::tui::runtime::delete_question;
+use crate::tui::runtime::effect::Effect;
+use crate::tui::shared::keymap::Action;
 
 /// A key in the list, on the selected row and its task. A key for a task with no task
 /// selected does nothing.

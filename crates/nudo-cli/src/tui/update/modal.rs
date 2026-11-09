@@ -8,12 +8,12 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
 use crate::error::Error;
 use crate::tui::app::{App, Input, InputKind, Modal, View};
-use crate::tui::at_date::split_due;
 use crate::tui::components::Outcome;
 use crate::tui::components::confirm::Confirm;
 use crate::tui::components::help::Help;
 use crate::tui::components::picker::{Picker, Purpose};
-use crate::tui::effect::Effect;
+use crate::tui::runtime::effect::Effect;
+use crate::tui::shared::at_date::split_due;
 
 /// A key for what is open over the panels.
 pub(super) fn key(app: &mut App, key: KeyEvent) -> Option<Effect> {

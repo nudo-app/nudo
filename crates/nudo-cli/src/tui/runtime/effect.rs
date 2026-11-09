@@ -12,10 +12,10 @@ use nudo_core::model::{
     TaskId, TaskPatch,
 };
 
-use super::app::{App, CompletedFilter, View};
-use super::undo::{Field, Undo};
 use crate::client::Client;
 use crate::error::Result;
+use crate::tui::app::undo::{Field, Undo};
+use crate::tui::app::{App, CompletedFilter, View};
 
 /// Work the TUI asks of the outside world, with everything it needs read from the app
 /// when it was made. The input queue carries out `Reload` and `EditNotesInEditor` itself;
@@ -66,7 +66,7 @@ pub enum Effect {
     Delete(TaskId),
     /// Places the task right next to a sibling.
     Reorder(TaskId, Anchor),
-    /// Reverts `entry`, already taken off what `u` can revert ([`super::app::Session::undo`]).
+    /// Reverts `entry`, already taken off what `u` can revert ([`crate::tui::app::Session::undo`]).
     Undo {
         entry: Undo,
         /// Whether no more changes are left to revert after this one.

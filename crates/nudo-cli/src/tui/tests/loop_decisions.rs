@@ -6,16 +6,16 @@ use std::time::{Duration, Instant};
 use nudo_core::project::ProjectIdentity;
 use ratatui::crossterm::event::{Event, KeyEventKind};
 
-use super::super::event_loop::{
+use super::*;
+use crate::tui::app::LoadState;
+use crate::tui::runtime::event_loop::{
     BUSY_POLL, IDLE_WAIT, LiveAction, RELOAD_CAP, RELOAD_DEBOUNCE, Reloads, Timers, on_live,
     sidebar_visible, wants_mouse,
 };
-use super::super::live::{ChangeKind, LiveEvent, TaskChange};
-use super::super::msg::{self, Background, BgMsg, Msg, Read};
-use super::super::worker::{Request, Response};
-use super::*;
-use crate::tui::anim;
-use crate::tui::app::LoadState;
+use crate::tui::runtime::live::{ChangeKind, LiveEvent, TaskChange};
+use crate::tui::runtime::msg::{self, Background, BgMsg, Msg, Read};
+use crate::tui::runtime::worker::{Request, Response};
+use crate::tui::shared::anim;
 
 fn ms(n: u64) -> Duration {
     Duration::from_millis(n)

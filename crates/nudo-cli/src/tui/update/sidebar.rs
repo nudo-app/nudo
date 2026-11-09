@@ -3,8 +3,8 @@
 
 use super::Selected;
 use crate::tui::app::{App, Focus, Input, InputKind, Modal, View};
-use crate::tui::effect::Effect;
-use crate::tui::keymap::Action;
+use crate::tui::runtime::effect::Effect;
+use crate::tui::shared::keymap::Action;
 
 /// A key in the sidebar: the arrows go through the views, and edit and delete act on
 /// the project. Other keys for a task do nothing, as the selected one is not what the user

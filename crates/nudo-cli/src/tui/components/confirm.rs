@@ -9,7 +9,7 @@ use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::Outcome;
-use crate::tui::text::{margined, truncate, wrap_spans};
+use crate::tui::shared::text::{margined, truncate, wrap_spans};
 
 /// Where the subject goes in the message. A private-use character that no subject has, so
 /// that a translation can put the subject anywhere and the message is split there.

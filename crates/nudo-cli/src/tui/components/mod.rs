@@ -2,7 +2,7 @@
 //! `App`. Each one has the same shape: a state struct, `handle_key(..) -> Outcome<T>`, one
 //! way to draw it, and tests that do not build an `App`. Drawing only reads the component:
 //! one that scrolls returns how far the frame scrolled it, and its `drawn` keeps that once
-//! the frame is on screen (see `tui::frame_map`). The drawing helpers that their popups
+//! the frame is on screen (see `tui::app::frame_map`). The drawing helpers that their popups
 //! share with the rest of the view live here too, so that a component never reaches into
 //! the view.
 
@@ -10,8 +10,8 @@ use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::text::{Span, Text};
 
-use super::text::to_u16;
-use super::theme::ACCENT;
+use crate::tui::shared::text::to_u16;
+use crate::tui::shared::theme::ACCENT;
 
 pub mod confirm;
 pub mod help;

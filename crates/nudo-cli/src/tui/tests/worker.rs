@@ -7,12 +7,12 @@ use crate::client::Client;
 use crate::client::tests::nudod;
 use crate::error::Error;
 use crate::tui::app::{LoadState, REORDER_DEBOUNCE};
-use crate::tui::effect::{Effect, EffectResult, Load, Loaded};
-use crate::tui::keymap::{self, Writes};
-use crate::tui::live::{ChangeKind, TaskChange};
-use crate::tui::msg::Msg;
-use crate::tui::worker::{InputQueue, Request, Response, Worker};
-use crate::tui::write;
+use crate::tui::runtime::effect::{Effect, EffectResult, Load, Loaded};
+use crate::tui::runtime::live::{ChangeKind, TaskChange};
+use crate::tui::runtime::msg::Msg;
+use crate::tui::runtime::worker::{InputQueue, Request, Response, Worker};
+use crate::tui::runtime::write;
+use crate::tui::shared::keymap::{self, Writes};
 use nudo_core::api::Anchor;
 use nudo_core::model::NewTask;
 
@@ -1619,7 +1619,7 @@ fn a_first_load_lets_the_client_start_the_server_again() {
             .unwrap();
         // The thread ends when the sender is gone.
         drop(requests);
-        crate::tui::worker::serve(&client, &incoming, &done);
+        crate::tui::runtime::worker::serve(&client, &incoming, &done);
         // Nothing else can answer, so a missing answer fails instead of waiting forever.
         drop(done);
         responses.recv().unwrap();
@@ -1752,7 +1752,7 @@ fn all_effects() -> Vec<Effect> {
         Effect::Delete(id),
         Effect::Reorder(id, Anchor::After(id)),
         Effect::Undo {
-            entry: crate::tui::undo::Undo::Deleted { id },
+            entry: crate::tui::app::undo::Undo::Deleted { id },
             last: true,
         },
         Effect::RenameProject(project, "x".into()),

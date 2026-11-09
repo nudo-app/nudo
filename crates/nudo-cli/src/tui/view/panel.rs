@@ -11,9 +11,9 @@ use ratatui::widgets::{
     StatefulWidget, Widget,
 };
 
-use crate::tui::frame_map::Nav;
-use crate::tui::icons;
-use crate::tui::theme::ACCENT;
+use crate::tui::app::frame_map::Nav;
+use crate::tui::shared::theme::ACCENT;
+use crate::tui::view::icons;
 
 /// The part of a scrollbar that shows where the view is; it has no track, so it only adds
 /// a mark to the frame. It sits to the right of the frame's line, in the terminal's own

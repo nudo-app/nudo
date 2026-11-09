@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use nudo_core::model::{Task, TaskId};
 
 use super::App;
-use crate::tui::effect::Search;
+use crate::tui::runtime::effect::Search;
 
 /// How long typing has to stop before a search goes to the server.
 pub const SEARCH_DEBOUNCE: Duration = Duration::from_millis(200);

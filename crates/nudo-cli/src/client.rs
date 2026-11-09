@@ -1,6 +1,6 @@
 //! Blocking HTTP client for the nudod API: one typed method per route, so routes and
 //! their types are written here and nowhere else in the CLI or the TUI. The exception is
-//! the `/events` stream, which `tui::live` follows on its own long-lived connection.
+//! the `/events` stream, which `tui::runtime::live` follows on its own long-lived connection.
 
 use std::cell::Cell;
 use std::sync::LazyLock;

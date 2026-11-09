@@ -6,7 +6,7 @@ use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 
 use crate::client::Client;
 use crate::tui::app::App;
-use crate::tui::worker::{Request, Response, Worker};
+use crate::tui::runtime::worker::{Request, Response, Worker};
 
 /// A [`Worker`] and the channel its answers come through, which [`Self::poll`] takes in as
 /// the event loop takes in the background channel. Everything else is the worker's.

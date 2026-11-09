@@ -13,8 +13,8 @@ use ratatui::widgets::{Block, Clear, List, ListItem, ListState, Paragraph};
 use unicode_width::UnicodeWidthStr;
 
 use super::{Outcome, popup_area, with_selection_bar};
-use crate::tui::text::{to_u16, truncate};
-use crate::tui::theme::{ACCENT, Theme};
+use crate::tui::shared::text::{to_u16, truncate};
+use crate::tui::shared::theme::{ACCENT, Theme};
 
 /// What choosing a project in the picker does.
 #[derive(Debug, Clone, PartialEq)]

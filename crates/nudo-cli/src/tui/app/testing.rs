@@ -11,7 +11,7 @@ use super::{App, Live, SectionKey};
 
 impl App {
     /// What the event loop sets from the live connection (`LiveEvent::Connected` and
-    /// `LiveEvent::Disconnected`, `on_live` in `tui/event_loop.rs`).
+    /// `LiveEvent::Disconnected`, `on_live` in `tui/runtime/event_loop.rs`).
     pub(in crate::tui) fn set_live(&mut self, live: Live) {
         self.chrome.set_live(live);
     }

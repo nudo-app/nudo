@@ -7,11 +7,11 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Widget};
 use unicode_width::UnicodeWidthStr;
 
-use crate::tui::anim;
 use crate::tui::app::Live;
-use crate::tui::icons;
-use crate::tui::text::{to_u16, truncate};
-use crate::tui::theme::DIM;
+use crate::tui::shared::anim;
+use crate::tui::shared::text::{to_u16, truncate};
+use crate::tui::shared::theme::DIM;
+use crate::tui::view::icons;
 
 /// Columns below which a project's path says too little to be worth showing.
 const MIN_PATH_WIDTH: usize = 8;

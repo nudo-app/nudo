@@ -5,7 +5,7 @@ use nudo_core::model::ProjectId;
 use nudo_core::project::ProjectIdentity;
 
 use super::App;
-use crate::tui::undo::{self, Undo};
+use crate::tui::app::undo::{self, Undo};
 
 /// Of the first load. Nothing else on screen means anything until it is `Ready`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -125,7 +125,7 @@ impl App {
         self.session.pop_undo()
     }
 
-    /// Remembers a change for `u`, forgetting the oldest beyond [`crate::tui::undo::LIMIT`].
+    /// Remembers a change for `u`, forgetting the oldest beyond [`crate::tui::app::undo::LIMIT`].
     pub fn push_undo(&mut self, entry: Undo) {
         self.session.push_undo(entry);
     }

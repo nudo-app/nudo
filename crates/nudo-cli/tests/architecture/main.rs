@@ -12,6 +12,7 @@ mod dependencies;
 mod migrations;
 mod scan;
 mod test_setup;
+mod tui_layout;
 mod view;
 mod wire;
 

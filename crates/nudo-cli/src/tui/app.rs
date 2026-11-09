@@ -10,10 +10,11 @@
 //! the view, the worker, the update handlers and the tests read a slice through its getter
 //! (`app.list().view()`) and change state only through `App`'s methods, as the slices'
 //! setters are `pub(super)`. The operations that drive a single slice sit next to it, in an
-//! `impl App` block of that slice's module: search, changes, undo (in `session`) and
-//! reorders. The types around `App` have modules of their own: [`View`] and
-//! [`CompletedFilter`] in `views`, [`Modal`] and its [`Input`] in `modal`, and [`Focus`],
-//! [`Target`], [`Viewpoint`] and [`HintContext`] in `focus`.
+//! `impl App` block of that slice's module: search, changes, undo (in `session`),
+//! reorders, and taking in the frame just drawn (in `frame_map`). The types around `App`
+//! have modules of their own: [`View`] and [`CompletedFilter`] in `views`, [`Modal`] and
+//! its [`Input`] in `modal`, [`Focus`], [`Target`], [`Viewpoint`] and [`HintContext`] in
+//! `focus`, and those the slices hold in `frame_map`, `select`, `task_index` and `undo`.
 //!
 //! The rows of the list are kept, not built at every key. A change to what they are built
 //! from returns a `#[must_use]` token: a `RowsStale` from [`Data`], which only
@@ -32,25 +33,27 @@ use nudo_core::project::ProjectIdentity;
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
 use super::components::confirm::{self, Confirm};
-use super::effect::Effect;
-use super::frame_map::{FrameMap, Scroll};
-use super::keymap::{self, Action};
-use super::select::Selection;
-use super::theme::Theme;
+use crate::tui::runtime::effect::Effect;
+use crate::tui::shared::keymap::{self, Action};
+use crate::tui::shared::theme::Theme;
 
 mod changes;
 mod chrome;
 mod data;
 mod detail;
 mod focus;
+pub(in crate::tui) mod frame_map;
 mod list;
 mod modal;
 mod reorders;
 mod search;
+pub(in crate::tui) mod select;
 mod session;
+mod task_index;
 /// Stand-ins for the state set outside key handling, for the tests to reach it.
 #[cfg(test)]
 mod testing;
+pub(in crate::tui) mod undo;
 mod views;
 
 use changes::Changes;
@@ -59,6 +62,7 @@ pub use data::Data;
 use data::RowsStale;
 pub use detail::Detail;
 pub use focus::{Focus, HintContext, Target, Viewpoint};
+use frame_map::{FrameMap, Scroll};
 use list::RowsChanged;
 pub use list::{ListView, Row, RowId, SectionKey};
 pub use modal::{Input, InputKind, Modal, is_interrupt};
@@ -68,6 +72,7 @@ use reorders::Reorders;
 #[cfg(test)]
 pub use search::SEARCH_DEBOUNCE;
 pub use search::SearchState;
+use select::Selection;
 pub use session::{LoadState, Session};
 pub use views::{CompletedFilter, View};
 
@@ -470,30 +475,6 @@ impl App {
         };
     }
 
-    /// Takes in the frame just drawn (see [`super::frame_map`]): the offsets it settled,
-    /// in place of the state's, and its map, for the mouse. The event loop calls it right
-    /// after each frame, with nothing in between.
-    pub fn drawn(&mut self, map: FrameMap) {
-        self.scroll = map.scroll;
-        if let Some(line) = map.detail_scroll {
-            self.set_detail_scroll(line);
-        }
-        // What is open scrolls on its own: it keeps what the frame settled for it.
-        let (input, picker, help) = (map.input_scroll, map.picker_scroll, map.help_scroll);
-        match (&mut self.modal, input, picker, help) {
-            (Modal::Input(input), Some(first), _, _) => input.field.drawn(first),
-            (Modal::Pick(picker), _, Some(first), _) => picker.drawn(first),
-            (Modal::Help(help), _, _, Some(scroll)) => help.drawn(scroll),
-            _ => {}
-        }
-        self.frame_map = map;
-    }
-
-    /// Where the last frame drew each panel, for the mouse.
-    pub fn frame_map(&self) -> &FrameMap {
-        &self.frame_map
-    }
-
     /// The highlighted subtask, if it still belongs to the open task.
     pub fn detail_subtask(&self) -> Option<&Task> {
         let open = self.detail.task()?;
@@ -854,7 +835,7 @@ impl App {
     }
 
     /// Whether the key must wait for the writes before it, see
-    /// [`super::worker::InputQueue`]. Only the keys that end an input or a popup can write there,
+    /// [`crate::tui::runtime::worker::InputQueue`]. Only the keys that end an input or a popup can write there,
     /// and a search is only read. A key that does nothing never waits.
     pub fn key_may_write(&self, key: KeyEvent) -> bool {
         match &self.modal {
@@ -872,7 +853,7 @@ impl App {
             || (self.modal == Modal::None && keymap::action(key) == Some(Action::Quit))
     }
 
-    /// Asks `question` (see [`super::delete_question`]); a yes sends its effect.
+    /// Asks `question` (see [`crate::tui::runtime::delete_question`]); a yes sends its effect.
     pub fn ask(&mut self, question: Confirm<Effect>) {
         self.modal = Modal::Confirm(question);
     }

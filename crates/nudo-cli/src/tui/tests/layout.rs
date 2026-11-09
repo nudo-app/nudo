@@ -2,8 +2,8 @@ use ratatui::crossterm::event::MouseEventKind;
 use ratatui::style::{Color, Style};
 use ratatui::text::Span;
 
-use crate::tui::markdown;
-use crate::tui::theme::Theme;
+use crate::tui::shared::theme::Theme;
+use crate::tui::view::markdown;
 
 use nudo_core::model::ProjectPath;
 
@@ -1544,7 +1544,7 @@ fn a_lone_panel_keeps_the_thick_scrollbar() {
 
 #[test]
 fn the_scrollbar_stands_out_from_the_frame_of_the_focused_panel() {
-    use crate::tui::theme::ACCENT;
+    use crate::tui::shared::theme::ACCENT;
 
     let mut f = with_tasks(30);
     let mut terminal = Terminal::new(TestBackend::new(100, 13)).unwrap();
@@ -1566,7 +1566,7 @@ fn the_scrollbar_stands_out_from_the_frame_of_the_focused_panel() {
 
 #[test]
 fn the_focused_frame_has_the_same_weight_as_its_corners() {
-    use crate::tui::theme::ACCENT;
+    use crate::tui::shared::theme::ACCENT;
 
     let mut f = with_tasks(3);
     let mut terminal = Terminal::new(TestBackend::new(100, 13)).unwrap();
@@ -1832,7 +1832,7 @@ fn bar_row(buffer: &ratatui::buffer::Buffer, x: u16, height: u16) -> u16 {
 
 #[test]
 fn sidebar_marks_the_current_view_like_a_selected_task() {
-    use crate::tui::theme::ACCENT;
+    use crate::tui::shared::theme::ACCENT;
     use ratatui::style::Modifier;
 
     let mut f = fixture();

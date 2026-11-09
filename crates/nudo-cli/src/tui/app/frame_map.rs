@@ -5,9 +5,9 @@
 
 use ratatui::layout::{Position, Rect};
 
-use super::app::View;
-use super::components::help::HelpScroll;
 use super::select::DetailText;
+use super::{App, Modal, View};
+use crate::tui::components::help::HelpScroll;
 
 /// Where a frame drew each panel, for the mouse, and how far it scrolled each one. Each
 /// frame starts a new one: a panel that was not drawn has none, so it cannot be clicked.
@@ -39,6 +39,32 @@ pub struct FrameMap {
     pub picker_scroll: Option<usize>,
     /// How far the help popup is scrolled and can be, when it was drawn.
     pub help_scroll: Option<HelpScroll>,
+}
+
+impl App {
+    /// Takes in the frame just drawn: the offsets it settled,
+    /// in place of the state's, and its map, for the mouse. The event loop calls it right
+    /// after each frame, with nothing in between.
+    pub fn drawn(&mut self, map: FrameMap) {
+        self.scroll = map.scroll;
+        if let Some(line) = map.detail_scroll {
+            self.set_detail_scroll(line);
+        }
+        // What is open scrolls on its own: it keeps what the frame settled for it.
+        let (input, picker, help) = (map.input_scroll, map.picker_scroll, map.help_scroll);
+        match (&mut self.modal, input, picker, help) {
+            (Modal::Input(input), Some(first), _, _) => input.field.drawn(first),
+            (Modal::Pick(picker), _, Some(first), _) => picker.drawn(first),
+            (Modal::Help(help), _, _, Some(scroll)) => help.drawn(scroll),
+            _ => {}
+        }
+        self.frame_map = map;
+    }
+
+    /// Where the last frame drew each panel, for the mouse.
+    pub fn frame_map(&self) -> &FrameMap {
+        &self.frame_map
+    }
 }
 
 impl FrameMap {

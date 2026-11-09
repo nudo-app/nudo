@@ -9,7 +9,7 @@ use super::*;
 use crate::client::tests::nudod;
 use crate::error::Error;
 use crate::tui::app::{REORDER_DEBOUNCE, SEARCH_DEBOUNCE};
-use crate::tui::worker::{Request, Response};
+use crate::tui::runtime::worker::{Request, Response};
 use nudo_core::model::NewTask;
 
 /// Not loaded, as an older completed task isn't while `c` hides it.

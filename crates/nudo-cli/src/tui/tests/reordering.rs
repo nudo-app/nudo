@@ -5,7 +5,7 @@ use nudo_core::api::Anchor;
 use super::*;
 use crate::error::Error;
 use crate::tui::app::REORDER_DEBOUNCE;
-use crate::tui::write;
+use crate::tui::runtime::write;
 
 fn press(app: &mut App, c: char) -> Option<Effect> {
     app.handle_key(key(KeyCode::Char(c)))
@@ -378,7 +378,7 @@ fn completed_tasks_do_not_move() {
 
 #[test]
 fn the_keys_are_in_the_help() {
-    assert!(crate::tui::keymap::help_rows().any(|(keys, _)| keys == "J K"));
+    assert!(crate::tui::shared::keymap::help_rows().any(|(keys, _)| keys == "J K"));
 }
 
 #[test]

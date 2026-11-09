@@ -4,8 +4,8 @@
 use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 
-use crate::tui::anim;
-use crate::tui::theme::{ACCENT, Theme};
+use crate::tui::shared::anim;
+use crate::tui::shared::theme::{ACCENT, Theme};
 
 /// The glyphs of the logo, drawn only when the sidebar is tall enough to keep every view,
 /// a stroke at a time as [`anim::LOGO_STROKES`] goes through it.

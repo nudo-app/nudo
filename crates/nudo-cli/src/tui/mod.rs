@@ -1,31 +1,11 @@
 //! Terminal UI: `nudo` with no arguments in a terminal, or `nudo tui`.
 
-mod anim;
 mod app;
-mod at_date;
 mod components;
-mod dates;
-mod delete_question;
-mod effect;
-mod event_loop;
-mod follow;
-mod frame_map;
-mod icons;
-mod keymap;
-mod live;
-mod markdown;
-mod msg;
-mod pill;
-mod select;
-mod state;
-mod task_index;
-mod text;
-mod theme;
-mod undo;
+mod runtime;
+mod shared;
 mod update;
 mod view;
-mod worker;
-mod write;
 
 use std::io::Write;
 use std::net::Ipv4Addr;
@@ -56,14 +36,15 @@ use ratatui::layout::Rect;
 use crate::client::Client;
 use crate::client_settings::Config;
 use crate::error::{Error, Result};
+use app::frame_map::FrameMap;
 use app::{App, LoadState, View};
 #[cfg(test)]
-use effect::{Effect, Load};
-use event_loop::{Io, event_loop};
-use frame_map::FrameMap;
-use msg::Background;
-pub use worker::FindHome;
-use worker::Worker;
+use runtime::effect::{Effect, Load};
+use runtime::event_loop::{Io, event_loop};
+use runtime::msg::Background;
+pub use runtime::worker::FindHome;
+use runtime::worker::Worker;
+use runtime::{follow, live, state};
 
 /// `follow`: a file where another program writes the directory the user is at; see
 /// [`follow`].
@@ -83,7 +64,7 @@ pub fn run(
         app.open_view(View::All);
     }
     app.set_load_state(LoadState::Loading);
-    app.set_theme(theme::Theme::detect());
+    app.set_theme(shared::theme::Theme::detect());
     app.set_icons(config.tui_icons());
     app.set_server_is_local(crate::autostart::is_local(config.server()));
     app.set_sidebar(state::load().sidebar);
@@ -313,16 +294,18 @@ fn apply(
     edit_notes: impl FnOnce(&App, TaskId) -> Result<Option<String>>,
 ) {
     let effect = match effect {
-        Effect::EditNotesInEditor(id) => match write::notes_from_editor(app, id, edit_notes) {
-            Some(effect) => effect,
-            None => return,
-        },
+        Effect::EditNotesInEditor(id) => {
+            match runtime::write::notes_from_editor(app, id, edit_notes) {
+                Some(effect) => effect,
+                None => return,
+            }
+        }
         effect => effect,
     };
-    let pending = write::begin(app, &effect);
+    let pending = runtime::write::begin(app, &effect);
     let writes = effect.writes();
     let outcome = effect.run(client);
-    if let Some(after) = write::finish(app, &pending, outcome, writes) {
+    if let Some(after) = runtime::write::finish(app, &pending, outcome, writes) {
         match load(client, app) {
             Ok(()) => after.apply(app),
             Err(e) => app.set_status(e.localized(), true),

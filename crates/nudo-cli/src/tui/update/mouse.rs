@@ -9,10 +9,10 @@ use std::time::Instant;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::Position;
 
+use crate::tui::app::frame_map::{FrameMap, Nav, PanelMap};
+use crate::tui::app::select::{DetailText, Point, Selection};
 use crate::tui::app::{App, Focus, Row, RowId, View};
-use crate::tui::effect::Effect;
-use crate::tui::frame_map::{FrameMap, Nav, PanelMap};
-use crate::tui::select::{DetailText, Point, Selection};
+use crate::tui::runtime::effect::Effect;
 
 /// A click, a drag or the wheel. `now` is when it came, to tell a double click.
 pub(super) fn mouse(app: &mut App, event: MouseEvent, now: Instant) -> Option<Effect> {

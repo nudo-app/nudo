@@ -57,7 +57,7 @@ pub enum Action {
     Help,
 }
 
-/// Whether a key waits in [`super::worker::InputQueue`] for the writes before it. Every
+/// Whether a key waits in [`crate::tui::runtime::worker::InputQueue`] for the writes before it. Every
 /// row of [`BINDINGS`] states it, so a new action cannot leave it out.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Writes {
@@ -66,7 +66,7 @@ pub enum Writes {
     Maybe,
     /// It moves around or changes what the screen shows: it goes ahead. `J`/`K` are here:
     /// they only move the task on screen, and the write goes later, once they stop; see
-    /// [`super::app::App::reorder_due`].
+    /// [`crate::tui::app::App::reorder_due`].
     No,
 }
 

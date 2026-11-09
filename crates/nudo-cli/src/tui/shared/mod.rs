@@ -1,0 +1,9 @@
+//! The leaves of the TUI: read by more than one of the state, the update handlers, the
+//! components and the view, and importing nothing from the TUI but each other.
+
+pub(in crate::tui) mod anim;
+pub(in crate::tui) mod at_date;
+pub(in crate::tui) mod dates;
+pub(in crate::tui) mod keymap;
+pub(in crate::tui) mod text;
+pub(in crate::tui) mod theme;

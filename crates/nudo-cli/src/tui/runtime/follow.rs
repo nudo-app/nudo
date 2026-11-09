@@ -55,7 +55,7 @@ mod tests {
     use std::sync::mpsc;
 
     use super::{Duration, read, spawn};
-    use crate::tui::msg::BgMsg;
+    use crate::tui::runtime::msg::BgMsg;
 
     fn temp_dir() -> PathBuf {
         let dir = std::env::temp_dir().join(format!("nudo-follow-{}", uuid::Uuid::now_v7()));

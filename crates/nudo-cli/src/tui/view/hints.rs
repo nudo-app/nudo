@@ -5,8 +5,8 @@ use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use crate::tui::app::{Focus, HintContext, Target};
-use crate::tui::keymap::{self, Action};
-use crate::tui::theme::{ACCENT, DIM};
+use crate::tui::shared::keymap::{self, Action};
+use crate::tui::shared::theme::{ACCENT, DIM};
 
 /// Rows the key hints may take, however many more the footer has.
 const HINT_ROWS: usize = 2;

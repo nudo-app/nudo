@@ -5,7 +5,7 @@
 use super::*;
 
 /// Draws a frame of `app` without keeping it.
-fn draw_only(app: &App, width: u16, height: u16) -> crate::tui::frame_map::FrameMap {
+fn draw_only(app: &App, width: u16, height: u16) -> crate::tui::app::frame_map::FrameMap {
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
     let mut map = None;
     terminal.draw(|f| map = Some(view::draw(f, app))).unwrap();

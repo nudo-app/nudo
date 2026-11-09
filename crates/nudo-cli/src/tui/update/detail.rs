@@ -5,8 +5,8 @@ use nudo_core::model::{Task, TaskId};
 
 use super::Selected;
 use crate::tui::app::{App, Focus};
-use crate::tui::effect::Effect;
-use crate::tui::keymap::Action;
+use crate::tui::runtime::effect::Effect;
+use crate::tui::shared::keymap::Action;
 
 /// A key in the open task: the arrows go through its subtasks, then scroll it (a
 /// mouse wheel arrives as arrow keys).

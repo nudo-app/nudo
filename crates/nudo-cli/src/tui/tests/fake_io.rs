@@ -14,16 +14,16 @@ use std::sync::{Arc, Mutex};
 use nudo_core::model::NewTask;
 use ratatui::crossterm::event::Event;
 
-use super::super::event_loop::{Io, event_loop};
-use super::super::live::LiveEvent;
-use super::super::msg::{Background, BgMsg};
-use super::super::worker::{Request, Response, Worker, serve};
 use super::*;
 use crate::client::Client;
 use crate::client::tests::nudod;
 use crate::error::{Error, Result};
 use crate::tui::app::LoadState;
-use crate::tui::frame_map::FrameMap;
+use crate::tui::app::frame_map::FrameMap;
+use crate::tui::runtime::event_loop::{Io, event_loop};
+use crate::tui::runtime::live::LiveEvent;
+use crate::tui::runtime::msg::{Background, BgMsg};
+use crate::tui::runtime::worker::{Request, Response, Worker, serve};
 
 /// How long a step may wait for the loop before the test fails.
 const PATIENCE: Duration = Duration::from_secs(10);

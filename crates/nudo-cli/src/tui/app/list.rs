@@ -19,7 +19,7 @@ use nudo_core::model::{ProjectId, Task, TaskId};
 
 use super::data::{Data, Results, RowsStale};
 use super::{CompletedFilter, View};
-use crate::tui::dates;
+use crate::tui::shared::dates;
 
 /// The next page loads when the selection gets this close to the end of the list.
 const LOAD_AHEAD: usize = 10;

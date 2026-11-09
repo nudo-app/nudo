@@ -10,9 +10,9 @@ use unicode_width::UnicodeWidthStr;
 use super::logo::{LOGO, logo_lines};
 use super::panel::{PanelScrollbar, bar_against_frame, panel};
 use crate::tui::app::View;
-use crate::tui::frame_map::{PanelMap, Scroll};
-use crate::tui::text::{to_u16, truncate};
-use crate::tui::theme::{ACCENT, DIM, Theme};
+use crate::tui::app::frame_map::{PanelMap, Scroll};
+use crate::tui::shared::text::{to_u16, truncate};
+use crate::tui::shared::theme::{ACCENT, DIM, Theme};
 
 /// Columns a project name keeps in the sidebar before the open count gives way.
 const MIN_NAME: usize = 3;

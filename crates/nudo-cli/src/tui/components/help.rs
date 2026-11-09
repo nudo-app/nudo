@@ -12,9 +12,9 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, Paragraph, Widget};
 
 use super::{Outcome, POPUP_WIDTH, popup_area};
-use crate::tui::keymap::{self, Action};
-use crate::tui::text::{to_u16, wrap};
-use crate::tui::theme::ACCENT;
+use crate::tui::shared::keymap::{self, Action};
+use crate::tui::shared::text::{to_u16, wrap};
+use crate::tui::shared::theme::ACCENT;
 
 /// The help popup and how far it is scrolled.
 #[derive(Debug, Clone, Default, PartialEq)]

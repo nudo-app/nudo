@@ -6,9 +6,9 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::text::{Line, Span};
 
 use super::Outcome;
-use crate::tui::at_date;
-use crate::tui::text::{input_rows, to_u16};
-use crate::tui::theme::DIM;
+use crate::tui::shared::at_date;
+use crate::tui::shared::text::{input_rows, to_u16};
+use crate::tui::shared::theme::DIM;
 
 /// What counts towards a [`TextInput`]'s character limit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

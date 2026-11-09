@@ -16,9 +16,9 @@ use nudo_core::model::Task;
 use ratatui::crossterm::event::{KeyEvent, MouseEvent};
 
 use super::app::{App, Focus, Modal, Row, is_interrupt};
-use super::effect::Effect;
-use super::keymap::{self, Action};
-use super::msg::Msg;
+use crate::tui::runtime::effect::Effect;
+use crate::tui::runtime::msg::Msg;
+use crate::tui::shared::keymap::{self, Action};
 
 mod detail;
 mod list;

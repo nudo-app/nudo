@@ -218,7 +218,7 @@ fn help_wraps_long_descriptions() {
     // When the wrapped rows do not fit, it scrolls to the last one.
     let screen = render(&mut f.app, 30, 8);
     assert!(screen.contains("↑↓ scroll"), "{screen}");
-    let (_, quit) = crate::tui::keymap::help_rows().last().unwrap();
+    let (_, quit) = crate::tui::shared::keymap::help_rows().last().unwrap();
     let last_word = quit.split_whitespace().last().unwrap().to_string();
     f.app.handle_key(key(KeyCode::End));
     let screen = render(&mut f.app, 30, 8);
@@ -279,7 +279,7 @@ fn help_and_detail_render() {
 
     f.app.handle_key(key(KeyCode::Char('?')));
     let screen = render(&mut f.app, 120, 30);
-    for (keys, what) in crate::tui::keymap::help_rows() {
+    for (keys, what) in crate::tui::shared::keymap::help_rows() {
         assert!(screen.contains(&format!(" {keys:<10}{what}")), "{screen}");
     }
     f.app.handle_key(key(KeyCode::Esc));

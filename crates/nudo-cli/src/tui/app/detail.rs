@@ -4,7 +4,7 @@
 
 use nudo_core::model::TaskId;
 
-use crate::tui::select::Selection;
+use crate::tui::app::select::Selection;
 
 /// The open task. It outlives the focus: moving to the list leaves it on screen.
 struct OpenTask {
@@ -94,7 +94,7 @@ impl Detail {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tui::select::Point;
+    use crate::tui::app::select::Point;
 
     #[test]
     fn opening_a_task_starts_from_its_top_with_no_subtask() {

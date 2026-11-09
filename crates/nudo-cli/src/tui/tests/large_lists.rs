@@ -22,7 +22,7 @@ use uuid::Uuid;
 use super::fixture::{dismiss_status, load, set_tasks};
 use super::{Drive, TODAY, buffer_text, day, draw, found_tasks, key, selected_section, type_text};
 use crate::tui::app::{App, CompletedFilter, Row, SectionKey, View};
-use crate::tui::effect::Loaded;
+use crate::tui::runtime::effect::Loaded;
 use crate::tui::view;
 use crate::tui::view::row_layout::ListRows;
 use crate::tui::view::task_row::row_text;

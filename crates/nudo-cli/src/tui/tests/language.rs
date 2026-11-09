@@ -13,7 +13,7 @@ use i18n_embed::LanguageLoader;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use super::*;
-use crate::tui::keymap;
+use crate::tui::shared::keymap;
 
 const IN_LANGUAGE: &str = "NUDO_TEST_LANGUAGE";
 pub(super) const WIDTHS: [u16; 4] = [20, 30, 40, 60];

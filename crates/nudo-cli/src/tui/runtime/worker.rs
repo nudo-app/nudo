@@ -48,19 +48,19 @@ use std::time::{Duration, Instant};
 
 use nudo_core::model::{ProjectId, Task, TaskId};
 
-use super::app::{self, App, LoadState};
 use super::effect::{self, Effect, EffectResult, Load, Loaded, Search};
 use super::msg::Msg;
-use super::update::update;
 use super::write::{self, AfterLoad, PendingWrite, Unseen, worker_gone};
 use crate::client::Client;
 use crate::error::{Error, Result};
+use crate::tui::app::{self, App, LoadState};
+use crate::tui::update::update;
 
 /// Finds the project to start on, if any, or says in words why it could not.
 pub type FindHome =
     Arc<dyn Fn(&Client) -> std::result::Result<Option<ProjectId>, String> + Send + Sync>;
 
-pub(super) enum Request {
+pub(in crate::tui) enum Request {
     FindHome(FindHome),
     /// `first` when the app has no data yet, so the server may need starting.
     Load {
@@ -75,7 +75,7 @@ pub(super) enum Request {
 }
 
 #[derive(Debug)]
-pub(super) enum Response {
+pub(in crate::tui) enum Response {
     Home(std::result::Result<Option<ProjectId>, String>),
     /// The answer to the reload of that generation.
     Loaded {
@@ -233,7 +233,7 @@ impl Worker {
 
     /// A worker whose thread runs `serve` over its requests, which sends its answers
     /// through `answers` and then [`Response::Gone`] as it ends, a panic included.
-    pub(super) fn on_thread<T: From<Response> + Send + 'static>(
+    pub(in crate::tui) fn on_thread<T: From<Response> + Send + 'static>(
         answers: Sender<T>,
         serve: impl FnOnce(Receiver<Request>, &Sender<T>) + Send + 'static,
     ) -> Self {
@@ -246,7 +246,7 @@ impl Worker {
     }
 
     /// A worker, and the end of its channel that the thread takes the requests from.
-    pub(super) fn channels() -> (Self, Receiver<Request>) {
+    pub(in crate::tui) fn channels() -> (Self, Receiver<Request>) {
         let (requests, incoming) = mpsc::channel();
         let worker = Self {
             requests,
@@ -597,7 +597,7 @@ impl Worker {
 }
 
 /// Answers each request through `responses`, in order. Ends when the app is gone.
-pub(super) fn serve<T: From<Response>>(
+pub(in crate::tui) fn serve<T: From<Response>>(
     client: &Client,
     requests: &Receiver<Request>,
     responses: &Sender<T>,

@@ -4,19 +4,19 @@ use ratatui::text::{Line, Span};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 /// Columns `c` takes in a terminal.
-pub(super) fn char_width(c: char) -> usize {
+pub(in crate::tui) fn char_width(c: char) -> usize {
     UnicodeWidthChar::width(c).unwrap_or(0)
 }
 
 /// A count of columns or rows as a screen coordinate, saturating at `u16::MAX`: ratatui
 /// clips whatever falls past the area it draws in.
-pub(super) fn to_u16(n: usize) -> u16 {
+pub(in crate::tui) fn to_u16(n: usize) -> u16 {
     u16::try_from(n).unwrap_or(u16::MAX)
 }
 
 /// Splits text into lines of at most `width` columns, breaking between words; a word
 /// longer than a line is split where it overflows.
-pub(super) fn wrap(text: &str, width: usize) -> Vec<String> {
+pub(in crate::tui) fn wrap(text: &str, width: usize) -> Vec<String> {
     wrap_spaced(text, width)
         .into_iter()
         .map(|(row, _)| row)
@@ -27,7 +27,7 @@ pub(super) fn wrap(text: &str, width: usize) -> Vec<String> {
 /// measures every title at every frame. It takes the same breaks as [`wrap_rows`] with one
 /// style and words a space apart (each step is marked with the one it stands for), and a
 /// test checks the two against each other.
-pub(super) fn wrap_count(text: &str, width: usize) -> usize {
+pub(in crate::tui) fn wrap_count(text: &str, width: usize) -> usize {
     let mut rows = 0;
     let mut row_width = 0;
     let mut row_empty = true;
@@ -70,7 +70,7 @@ pub(super) fn wrap_count(text: &str, width: usize) -> usize {
 
 /// [`wrap`], with whether each row starts after a break between words; see
 /// [`wrap_spans_spaced`].
-pub(super) fn wrap_spaced(text: &str, width: usize) -> Vec<(String, bool)> {
+pub(in crate::tui) fn wrap_spaced(text: &str, width: usize) -> Vec<(String, bool)> {
     let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
     wrap_spans_spaced(vec![Span::raw(words)], width)
         .into_iter()
@@ -98,12 +98,15 @@ pub enum Join {
 
 /// Splits styled text into rows of at most `width` columns, breaking between words;
 /// a word longer than a row is cut.
-pub(super) fn wrap_spans(spans: Vec<Span<'static>>, width: usize) -> Vec<Vec<Span<'static>>> {
+pub(in crate::tui) fn wrap_spans(
+    spans: Vec<Span<'static>>,
+    width: usize,
+) -> Vec<Vec<Span<'static>>> {
     wrap_spans_hanging(spans, width, width)
 }
 
 /// Puts a one-column margin in front of each row, as the footer draws its rows.
-pub(super) fn margined(rows: Vec<Vec<Span<'static>>>) -> Vec<Line<'static>> {
+pub(in crate::tui) fn margined(rows: Vec<Vec<Span<'static>>>) -> Vec<Line<'static>> {
     rows.into_iter()
         .map(|row| {
             let mut spans = vec![Span::raw(" ")];
@@ -115,7 +118,7 @@ pub(super) fn margined(rows: Vec<Vec<Span<'static>>>) -> Vec<Line<'static>> {
 
 /// [`wrap_spans`], with whether each row starts after a break between words (`true`)
 /// rather than inside a word that was cut; `false` for the first.
-pub(super) fn wrap_spans_spaced(
+pub(in crate::tui) fn wrap_spans_spaced(
     spans: Vec<Span<'static>>,
     width: usize,
 ) -> Vec<(Vec<Span<'static>>, bool)> {
@@ -125,7 +128,7 @@ pub(super) fn wrap_spans_spaced(
 /// [`wrap_spans`] with a first row of only `first_width` columns, for text that shares
 /// its first row with something before it. A first word that does not fit there but
 /// fits a whole row starts on the second row, which leaves the first one empty.
-pub(super) fn wrap_spans_hanging(
+pub(in crate::tui) fn wrap_spans_hanging(
     spans: Vec<Span<'static>>,
     first_width: usize,
     width: usize,
@@ -219,7 +222,7 @@ fn wrap_rows(
 }
 
 /// Cuts `text` into pieces of at most `width` columns.
-pub(super) fn split_width(text: &str, width: usize) -> Vec<String> {
+pub(in crate::tui) fn split_width(text: &str, width: usize) -> Vec<String> {
     let mut rows = vec![String::new()];
     let mut row_width = 0;
     for c in text.chars() {
@@ -235,7 +238,7 @@ pub(super) fn split_width(text: &str, width: usize) -> Vec<String> {
 }
 
 /// Cuts `text` to `width` columns, with an ellipsis if it does not fit.
-pub(super) fn truncate(text: &str, width: usize) -> String {
+pub(in crate::tui) fn truncate(text: &str, width: usize) -> String {
     if text.width() <= width {
         return text.to_string();
     }
@@ -257,7 +260,7 @@ pub(super) fn truncate(text: &str, width: usize) -> String {
 
 /// An input laid out in rows, with where its cursor falls.
 #[derive(Debug, PartialEq)]
-pub(super) struct InputRows {
+pub(in crate::tui) struct InputRows {
     pub rows: Vec<String>,
     pub cursor_row: usize,
     pub cursor_column: usize,
@@ -268,7 +271,12 @@ pub(super) struct InputRows {
 /// character, so that the cursor (a position in `chars`) has a place in the rows: a
 /// space past the end hangs off its row, which keeps words aligned, and after a full
 /// row the cursor starts a new one.
-pub(super) fn input_rows(chars: &[char], start: usize, cursor: usize, width: usize) -> InputRows {
+pub(in crate::tui) fn input_rows(
+    chars: &[char],
+    start: usize,
+    cursor: usize,
+    width: usize,
+) -> InputRows {
     let mut rows = vec![String::new()];
     let mut column = start;
     let mut cursor_at = (0, start);

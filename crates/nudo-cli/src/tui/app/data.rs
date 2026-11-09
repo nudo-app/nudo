@@ -18,8 +18,8 @@ use nudo_core::model::{
 use nudo_core::project::ProjectIdentity;
 
 use super::View;
-use crate::tui::effect::Search;
-use crate::tui::task_index::{TaskIndex, move_in, place_in};
+use crate::tui::app::task_index::{TaskIndex, move_in, place_in};
+use crate::tui::runtime::effect::Search;
 
 /// Older completed tasks loaded per page of the Completed section.
 const DONE_PAGE: u64 = 100;

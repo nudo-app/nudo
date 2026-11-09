@@ -15,12 +15,13 @@ use uuid::Uuid;
 
 use super::app::{App, CompletedFilter, Focus, InputKind, Live, Modal, Row, SectionKey, View};
 use super::components::confirm::Confirm;
-use super::delete_question;
-use super::effect::{Effect, Search};
-use super::live::Offline;
-use super::msg::Msg;
 use super::update::update;
-use super::{server_label, text, view};
+use super::{server_label, view};
+use crate::tui::runtime::delete_question;
+use crate::tui::runtime::effect::{Effect, Search};
+use crate::tui::runtime::live::Offline;
+use crate::tui::runtime::msg::Msg;
+use crate::tui::shared::text;
 use fixture::*;
 use polled_worker::{PolledWorker, fake_channels};
 

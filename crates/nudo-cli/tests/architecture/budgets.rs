@@ -13,7 +13,7 @@ use crate::{assert_no_violations, read, workspace_root};
 /// that shrinks one of these files lowers its budget to the new count (the test asks for
 /// it once the file is more than [`SLACK`] lines under). A file that is split or moved is
 /// replaced here by its parts, with their counts.
-const BUDGETS: &[(&str, usize)] = &[("crates/nudo-cli/src/tui/app.rs", 619)];
+const BUDGETS: &[(&str, usize)] = &[("crates/nudo-cli/src/tui/app.rs", 606)];
 
 /// The TUI's view: one module per panel, none of them over [`VIEW_FILE_CAP`].
 const VIEW_DIR: &str = "crates/nudo-cli/src/tui/view";

@@ -5,8 +5,8 @@
 
 use nudo_core::model::{ProjectId, TaskId};
 
-use super::components::confirm::Confirm;
 use super::effect::Effect;
+use crate::tui::components::confirm::Confirm;
 
 /// Whether to delete the project `name` and its tasks, `open` and `completed` of them.
 pub fn project(id: ProjectId, name: String, open: u64, completed: u64) -> Confirm<Effect> {

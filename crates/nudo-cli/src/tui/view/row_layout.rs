@@ -12,12 +12,12 @@ use ratatui::style::Color;
 use unicode_width::UnicodeWidthStr;
 
 use crate::tui::app::{Row, SectionKey};
-use crate::tui::dates;
-use crate::tui::icons;
-use crate::tui::markdown;
-use crate::tui::pill;
-use crate::tui::text::{truncate, wrap_count, wrap_spans};
-use crate::tui::theme::Theme;
+use crate::tui::shared::dates;
+use crate::tui::shared::text::{truncate, wrap_count, wrap_spans};
+use crate::tui::shared::theme::Theme;
+use crate::tui::view::icons;
+use crate::tui::view::markdown;
+use crate::tui::view::pill;
 
 /// A pill's label and its background and text colors.
 pub(super) type Pill = (String, Color, Color);

@@ -9,7 +9,7 @@ use nudo_core::model::TaskId;
 
 use super::data::{Data, RowsStale};
 use super::{App, Focus};
-use crate::tui::effect::Effect;
+use crate::tui::runtime::effect::Effect;
 
 /// How long `J`/`K` wait for the next press before the new place of the task is saved.
 pub const REORDER_DEBOUNCE: Duration = Duration::from_millis(500);
@@ -175,7 +175,7 @@ impl App {
     }
 
     /// How long until a move made with `J`/`K` is due; see
-    /// [`crate::tui::worker::Worker::reorder_wait`].
+    /// [`crate::tui::runtime::worker::Worker::reorder_wait`].
     pub fn reorder_wait(&self, now: Instant) -> Option<Duration> {
         self.reorders.wait(now)
     }

@@ -10,10 +10,10 @@ use ratatui::widgets::{Paragraph, Widget, Wrap};
 use super::panel::{PanelProps, PanelScrollbar, bar_against_frame, button_on_top, panel};
 use super::row_layout::{ListItem, ListRows, RowContext};
 use super::task_row::row_text;
+use crate::tui::app::frame_map::{Nav, PanelMap};
 use crate::tui::app::{LoadState, Row};
-use crate::tui::frame_map::{Nav, PanelMap};
-use crate::tui::text::to_u16;
-use crate::tui::theme::DIM;
+use crate::tui::shared::text::to_u16;
+use crate::tui::shared::theme::DIM;
 
 /// The rows of the view and how the list sits on screen.
 pub(in crate::tui) struct TaskList<'a> {
@@ -216,7 +216,7 @@ mod tests {
     use super::super::row_layout::testing::{Tasks, task};
     use super::*;
     use crate::tui::app::SectionKey;
-    use crate::tui::theme::Theme;
+    use crate::tui::shared::theme::Theme;
 
     fn section(key: SectionKey, title: &str) -> Row {
         Row::Section {

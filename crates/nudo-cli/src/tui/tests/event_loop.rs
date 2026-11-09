@@ -12,15 +12,15 @@ use nudo_core::model::Completion;
 use nudo_core::project::ProjectIdentity;
 use ratatui::crossterm::event::Event;
 
-use super::super::event_loop::RELOAD_DEBOUNCE;
-use super::super::live::{ChangeKind, LiveEvent, TaskChange};
-use super::super::msg::BgMsg;
-use super::super::worker::Response;
 use super::fake_io::*;
 use super::*;
 use crate::client::Client;
 use crate::error::Error;
 use crate::tui::app::{REORDER_DEBOUNCE, SEARCH_DEBOUNCE};
+use crate::tui::runtime::event_loop::RELOAD_DEBOUNCE;
+use crate::tui::runtime::live::{ChangeKind, LiveEvent, TaskChange};
+use crate::tui::runtime::msg::BgMsg;
+use crate::tui::runtime::worker::Response;
 
 #[test]
 fn the_loop_loads_draws_captures_the_mouse_and_quits() {

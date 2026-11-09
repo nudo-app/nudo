@@ -3,11 +3,11 @@
 
 use nudo_core::api::Anchor;
 
-use super::super::effect::{Effect, Feedback};
-use super::super::undo::Undo;
-use super::super::write::feedback_text;
 use super::undo::{Server, press_u, run, server, session, status};
 use super::*;
+use crate::tui::app::undo::Undo;
+use crate::tui::runtime::effect::{Effect, Feedback};
+use crate::tui::runtime::write::feedback_text;
 
 /// The footer after `effect`, run as the TUI runs it.
 fn footer_after(s: &Server, app: &mut App, make: impl FnOnce(&App) -> Effect) -> String {

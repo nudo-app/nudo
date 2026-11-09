@@ -4,7 +4,7 @@
 //! key, a click, a drag or a turn of the wheel, or pasted text. The event loop reads each
 //! event with [`read`] and queues the message in the
 //! [`InputQueue`](super::worker::InputQueue), which hands it to
-//! [`update`](super::update::update) as soon as it can go through.
+//! [`update`](crate::tui::update::update) as soon as it can go through.
 //!
 //! [`BgMsg`] is what the threads in the background send: the worker's answers, the live
 //! stream's events and the places `--follow` reads. They all come through one channel,
@@ -22,7 +22,7 @@ use ratatui::crossterm::event::{
 use super::live::LiveEvent;
 use super::worker::Response;
 
-/// Something the user did, for [`super::update::update`].
+/// Something the user did, for [`crate::tui::update::update`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Msg {
     /// A key pressed.
@@ -71,7 +71,7 @@ fn counts(kind: MouseEventKind) -> bool {
 
 /// Something a thread in the background sent the event loop.
 #[derive(Debug)]
-pub(super) enum BgMsg {
+pub(in crate::tui) enum BgMsg {
     /// The worker's answer to a request, or the news that its thread ended.
     Worker(Response),
     /// An event of the live stream.
@@ -102,25 +102,25 @@ impl From<ProjectIdentity> for BgMsg {
 /// own, so it never disconnects while the loop holds it: a thread that ends says so with a
 /// message ([`Response::Gone`]), and the threads that outlive the loop stop at their next
 /// send, once the loop has dropped this.
-pub(super) struct Background {
+pub(in crate::tui) struct Background {
     tx: Sender<BgMsg>,
     rx: Receiver<BgMsg>,
 }
 
 impl Background {
-    pub(super) fn channel() -> Self {
+    pub(in crate::tui) fn channel() -> Self {
         let (tx, rx) = mpsc::channel();
         Self { tx, rx }
     }
 
     /// A sender for one more thread.
-    pub(super) fn sender(&self) -> Sender<BgMsg> {
+    pub(in crate::tui) fn sender(&self) -> Sender<BgMsg> {
         self.tx.clone()
     }
 
     /// The next message that came, if any. What one thread sends comes in the order it
     /// sent it.
-    pub(super) fn try_recv(&self) -> Option<BgMsg> {
+    pub(in crate::tui) fn try_recv(&self) -> Option<BgMsg> {
         self.rx.try_recv().ok()
     }
 }

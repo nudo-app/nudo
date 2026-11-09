@@ -5,8 +5,8 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
-use super::text::{self, Join};
-use super::theme::{ACCENT, DIM, Theme};
+use crate::tui::shared::text::{self, Join};
+use crate::tui::shared::theme::{ACCENT, DIM, Theme};
 
 /// Renders `md` as lines no wider than `width`. Words wrap whole, so a URL that fits
 /// the width stays on one line and the terminal can still open it.
