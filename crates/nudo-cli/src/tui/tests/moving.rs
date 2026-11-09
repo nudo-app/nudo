@@ -8,9 +8,9 @@ fn open_move(app: &mut App, id: Uuid) {
 fn targets(app: &App) -> Vec<String> {
     match &app.mode {
         Mode::Pick(picker) => picker
-            .matches(app)
-            .iter()
-            .map(|id| app.project_name(*id).to_string())
+            .matches()
+            .into_iter()
+            .map(|(_, name)| name.to_string())
             .collect(),
         mode => panic!("not choosing a project: {mode:?}"),
     }

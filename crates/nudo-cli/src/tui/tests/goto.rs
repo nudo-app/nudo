@@ -13,9 +13,9 @@ fn type_text(app: &mut App, text: &str) {
 fn names(app: &App) -> Vec<String> {
     match &app.mode {
         Mode::Pick(picker) => picker
-            .matches(app)
-            .iter()
-            .map(|id| app.project_name(*id).to_string())
+            .matches()
+            .into_iter()
+            .map(|(_, name)| name.to_string())
             .collect(),
         mode => panic!("not choosing a project: {mode:?}"),
     }
@@ -140,6 +140,34 @@ fn opening_a_project_reloads_when_all_completed_tasks_are_shown() {
     open_goto(&mut f.app);
     type_text(&mut f.app, "oth");
     assert_eq!(f.app.handle_key(key(KeyCode::Enter)), Some(Command::Reload));
+}
+
+#[test]
+fn a_reload_while_it_is_open_shows_projects_renamed_or_deleted_meanwhile() {
+    let mut f = fixture();
+    open_goto(&mut f.app);
+    let other = f.other;
+    edit_projects(&mut f.app, |projects| {
+        for summary in projects.iter_mut() {
+            if summary.project.id == other {
+                summary.project.name = "renamed".into();
+            }
+        }
+    });
+    assert_eq!(names(&f.app), ["Inbox", "nudo", "renamed"]);
+    type_text(&mut f.app, "ren");
+    assert_eq!(names(&f.app), ["renamed"]);
+    let screen = render(&f.app, 80, 20);
+    assert!(screen.contains("renamed"), "{screen}");
+    f.app.handle_key(key(KeyCode::Enter));
+    assert_eq!(f.app.view, View::Project(f.other));
+
+    open_goto(&mut f.app);
+    let nudo = f.nudo;
+    edit_projects(&mut f.app, |projects| {
+        projects.retain(|summary| summary.project.id != nudo);
+    });
+    assert_eq!(names(&f.app), ["Inbox", "?", "renamed"]);
 }
 
 #[test]

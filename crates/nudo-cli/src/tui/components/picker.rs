@@ -1,0 +1,624 @@
+//! The popup that chooses a project by typing part of its name: the candidates with the
+//! names shown, what is typed, the selection, and the rows scrolled to keep it in view. It
+//! knows nothing of `App`: `App` hands it the names when it opens it and again when they
+//! change, and decides what choosing a project does.
+
+use std::cell::Cell;
+
+use ratatui::Frame;
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::style::Style;
+use ratatui::text::Line;
+use ratatui::widgets::{Block, Clear, List, ListItem, ListState, Paragraph};
+use unicode_width::UnicodeWidthStr;
+use uuid::Uuid;
+
+use super::{Outcome, popup_area, with_selection_bar};
+use crate::tui::text::truncate;
+use crate::tui::theme::{ACCENT, Theme};
+
+/// What choosing a project in the picker does.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Purpose {
+    /// Move the task to the project.
+    Move { id: Uuid, title: String },
+    /// Open the project as the view.
+    Goto,
+}
+
+/// The popup that chooses a project: `targets` are all the candidates in sidebar order,
+/// with the name shown for each, and `query` narrows them down.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Picker {
+    purpose: Purpose,
+    targets: Vec<(Uuid, String)>,
+    query: String,
+    /// Position of the selection among the matches. It can be past the last one when
+    /// fewer match after a rename; every use clamps it.
+    selected: usize,
+    /// First visible row, kept between frames so that moving the selection does not
+    /// scroll until it reaches an edge.
+    scroll: Cell<usize>,
+}
+
+impl Picker {
+    /// A picker over `targets` (ids and names, in the order to list them), with nothing
+    /// typed and the first one selected.
+    pub fn new(purpose: Purpose, targets: Vec<(Uuid, String)>) -> Self {
+        Picker {
+            purpose,
+            targets,
+            query: String::new(),
+            selected: 0,
+            scroll: Cell::new(0),
+        }
+    }
+
+    pub fn purpose(&self) -> &Purpose {
+        &self.purpose
+    }
+
+    #[cfg(test)]
+    pub fn query(&self) -> &str {
+        &self.query
+    }
+
+    /// The candidates that match the query, with their names, best first; ties keep the
+    /// order of the targets.
+    pub fn matches(&self) -> Vec<(Uuid, &str)> {
+        let mut ranked: Vec<(usize, Uuid, &str)> = self
+            .targets
+            .iter()
+            .filter_map(|(id, name)| Some((rank(name, &self.query)?, *id, name.as_str())))
+            .collect();
+        ranked.sort_by_key(|(score, ..)| *score);
+        ranked.into_iter().map(|(_, id, name)| (id, name)).collect()
+    }
+
+    /// The selected match, `None` when nothing matches.
+    #[cfg(test)]
+    pub fn selected(&self) -> Option<Uuid> {
+        let matches = self.matches();
+        let at = self.selected.min(matches.len().saturating_sub(1));
+        matches.get(at).map(|(id, _)| *id)
+    }
+
+    /// Names every target again, as `name` says, so that a project renamed or deleted
+    /// while the picker is open shows as it is now.
+    pub fn rename(&mut self, name: impl Fn(Uuid) -> String) {
+        for (id, shown) in &mut self.targets {
+            *shown = name(*id);
+        }
+    }
+
+    /// Enter submits the selected project (and does nothing when none matches), Esc
+    /// cancels, the arrows and the page keys go through the matches, and any other
+    /// character without Ctrl or Alt is typed into the query, so `j`, `k` and `q` are
+    /// text here. Typing goes back to the first match.
+    pub fn handle_key(&mut self, key: KeyEvent) -> Outcome<Uuid> {
+        let matches: Vec<Uuid> = self.matches().into_iter().map(|(id, _)| id).collect();
+        let last = matches.len().saturating_sub(1);
+        let selected = self.selected.min(last);
+        self.selected = selected;
+        match key.code {
+            KeyCode::Esc => return Outcome::Cancel,
+            KeyCode::Enter => {
+                return matches
+                    .get(selected)
+                    .map_or(Outcome::Consumed, |&id| Outcome::Submit(id));
+            }
+            KeyCode::Down => self.selected = (selected + 1).min(last),
+            KeyCode::Up => self.selected = selected.saturating_sub(1),
+            KeyCode::PageDown => self.selected = (selected + 10).min(last),
+            KeyCode::PageUp => self.selected = selected.saturating_sub(10),
+            KeyCode::Home => self.selected = 0,
+            KeyCode::End => self.selected = last,
+            KeyCode::Backspace => {
+                self.query.pop();
+                self.restart();
+            }
+            KeyCode::Char(c)
+                if !key
+                    .modifiers
+                    .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) =>
+            {
+                self.query.push(c);
+                self.restart();
+            }
+            _ => return Outcome::Ignored,
+        }
+        Outcome::Consumed
+    }
+
+    /// Draws the popup in the middle of `area`: the query on its first row, with the
+    /// terminal cursor after it, and the matches under it.
+    pub fn render(&self, frame: &mut Frame, area: Rect, theme: &Theme) {
+        let matches = self.matches();
+        let selected = self.selected.min(matches.len().saturating_sub(1));
+        let popup = popup_area(area, matches.len().max(1) + 1);
+        let room = (popup.width as usize).saturating_sub(4);
+        let items: Vec<ListItem> = if matches.is_empty() {
+            vec![ListItem::new(Line::styled(
+                format!(" {}", fl!("tui-picker-no-match")),
+                Style::new().dim(),
+            ))]
+        } else {
+            matches
+                .iter()
+                .enumerate()
+                .map(|(i, (_, name))| {
+                    let row = Line::raw(format!(" {}", truncate(name, room)));
+                    ListItem::new(if i == selected {
+                        with_selection_bar(row.into())
+                    } else {
+                        row.into()
+                    })
+                })
+                .collect()
+        };
+        let (title, bottom) = self.titles(room);
+        let block = Block::bordered()
+            .border_style(Style::new().fg(ACCENT))
+            .title(title)
+            .title_bottom(bottom);
+        let inner = block.inner(popup);
+        let list = List::new(items).highlight_style(theme.selection());
+        let mut state = ListState::default()
+            .with_offset(self.scroll.get())
+            .with_selected((!matches.is_empty()).then_some(selected));
+        frame.render_widget(Clear, popup);
+        frame.render_widget(block, popup);
+        let [input, rows] =
+            Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(inner);
+        let typed = format!("> {}", self.query);
+        let cursor = input.x + typed.width() as u16;
+        frame.render_widget(Paragraph::new(typed), input);
+        frame.set_cursor_position((cursor.min(input.right().saturating_sub(1)), input.y));
+        frame.render_stateful_widget(list, rows, &mut state);
+        self.scroll.set(state.offset());
+    }
+
+    /// The popup's title and the hint on its bottom border; the title of a task to move
+    /// is cut to fit `room` columns with the rest of the title.
+    fn titles(&self, room: usize) -> (String, String) {
+        match &self.purpose {
+            Purpose::Move { title, .. } => (
+                format!(
+                    " {} ",
+                    fl!(
+                        "tui-picker-move-title",
+                        title = truncate(title, room.saturating_sub(7))
+                    )
+                ),
+                format!(" {} ", fl!("tui-picker-move-hint")),
+            ),
+            Purpose::Goto => (
+                format!(" {} ", fl!("tui-picker-goto-title")),
+                format!(" {} ", fl!("tui-picker-goto-hint")),
+            ),
+        }
+    }
+
+    /// The query changed: back to the first match, at the top.
+    fn restart(&mut self) {
+        self.selected = 0;
+        self.scroll.set(0);
+    }
+}
+
+/// How well `query` matches `name`, ignoring case and accents: `None` unless the query
+/// is a subsequence of the name, 0 when the match starts at the start of a word, and
+/// otherwise one more than where it starts.
+fn rank(name: &str, query: &str) -> Option<usize> {
+    let name: Vec<char> = fold(name).chars().collect();
+    let query: Vec<char> = fold(query).chars().collect();
+    let Some(first) = query.first() else {
+        return Some(0);
+    };
+    let fits = |start: usize| {
+        let mut rest = query.iter().peekable();
+        for c in &name[start..] {
+            if rest.peek() == Some(&c) {
+                rest.next();
+            }
+        }
+        rest.peek().is_none()
+    };
+    let starts: Vec<usize> = (0..name.len()).filter(|i| name[*i] == *first).collect();
+    let word_start = |i: usize| i == 0 || matches!(name[i - 1], ' ' | '-' | '_' | '/' | '.');
+    if starts.iter().any(|i| word_start(*i) && fits(*i)) {
+        return Some(0);
+    }
+    starts.into_iter().find(|i| fits(*i)).map(|i| i + 1)
+}
+
+/// Lowercase without accents, for forgiving search.
+fn fold(text: &str) -> String {
+    text.to_lowercase()
+        .chars()
+        .map(|c| match c {
+            'á' | 'à' | 'ä' | 'â' => 'a',
+            'é' | 'è' | 'ë' | 'ê' => 'e',
+            'í' | 'ì' | 'ï' | 'î' => 'i',
+            'ó' | 'ò' | 'ö' | 'ô' => 'o',
+            'ú' | 'ù' | 'ü' | 'û' => 'u',
+            'ñ' => 'n',
+            c => c,
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use ratatui::Terminal;
+    use ratatui::backend::TestBackend;
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    use ratatui::layout::Position;
+
+    use super::*;
+
+    fn key(code: KeyCode) -> KeyEvent {
+        KeyEvent::new(code, KeyModifiers::NONE)
+    }
+
+    fn press(picker: &mut Picker, code: KeyCode) -> Outcome<Uuid> {
+        picker.handle_key(key(code))
+    }
+
+    fn type_text(picker: &mut Picker, text: &str) {
+        for c in text.chars() {
+            assert_eq!(press(picker, KeyCode::Char(c)), Outcome::Consumed, "{c}");
+        }
+    }
+
+    /// A goto picker over projects with these names, and their ids in the same order.
+    fn picker(names: &[&str]) -> (Picker, Vec<Uuid>) {
+        picker_for(Purpose::Goto, names)
+    }
+
+    fn picker_for(purpose: Purpose, names: &[&str]) -> (Picker, Vec<Uuid>) {
+        let targets: Vec<(Uuid, String)> = names
+            .iter()
+            .map(|name| (Uuid::now_v7(), (*name).to_string()))
+            .collect();
+        let ids = targets.iter().map(|(id, _)| *id).collect();
+        (Picker::new(purpose, targets), ids)
+    }
+
+    fn names(picker: &Picker) -> Vec<&str> {
+        picker.matches().into_iter().map(|(_, name)| name).collect()
+    }
+
+    /// `count` projects named `project 00`, `project 01`…
+    fn numbered(count: usize) -> (Picker, Vec<Uuid>) {
+        let names: Vec<String> = (0..count).map(|i| format!("project {i:02}")).collect();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        picker(&names)
+    }
+
+    /// The picker drawn alone on a `width` × `height` screen: its text, row by row, and
+    /// where the terminal cursor is.
+    fn draw(picker: &Picker, width: u16, height: u16) -> (String, Position) {
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal
+            .draw(|frame| picker.render(frame, frame.area(), &Theme::default()))
+            .unwrap();
+        let cursor = terminal.get_cursor_position().unwrap();
+        let buffer = terminal.backend().buffer();
+        let screen = (0..buffer.area.height)
+            .map(|y| {
+                let mut line = String::new();
+                let mut covered = 0;
+                for x in 0..buffer.area.width {
+                    if covered > 0 {
+                        covered -= 1;
+                        continue;
+                    }
+                    let symbol = buffer[(x, y)].symbol();
+                    covered = symbol.width().saturating_sub(1);
+                    line.push_str(symbol);
+                }
+                line.trim_end().to_string()
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        (screen, cursor)
+    }
+
+    #[test]
+    fn rank_is_zero_at_the_start_of_a_word() {
+        assert_eq!(rank("nudo", "nu"), Some(0));
+        for name in ["my nudo", "my-nudo", "my_nudo", "my/nudo", "my.nudo"] {
+            assert_eq!(rank(name, "nu"), Some(0), "{name}");
+        }
+    }
+
+    #[test]
+    fn rank_is_one_past_the_start_inside_a_word() {
+        assert_eq!(rank("bound", "nd"), Some(4));
+        assert_eq!(rank("banana", "an"), Some(2));
+        // Only the separators above start a word.
+        assert_eq!(rank("my+nudo", "nu"), Some(4));
+    }
+
+    #[test]
+    fn rank_is_none_unless_the_query_is_a_subsequence() {
+        assert_eq!(rank("nudo", "dn"), None);
+        assert_eq!(rank("nudo", "nudos"), None);
+        assert_eq!(rank("", "a"), None);
+    }
+
+    #[test]
+    fn an_empty_query_ranks_every_name_first() {
+        assert_eq!(rank("nudo", ""), Some(0));
+        assert_eq!(rank("", ""), Some(0));
+    }
+
+    #[test]
+    fn rank_ignores_case_and_accents() {
+        assert_eq!(rank("Café", "CAFE"), Some(0));
+        assert_eq!(rank("cafe", "CAFÉ"), Some(0));
+        assert_eq!(rank("Año nuevo", "ano"), Some(0));
+        assert_eq!(rank("ÉCOLE", "ecole"), Some(0));
+        assert_eq!(rank("Pingüino", "guino"), Some(4));
+    }
+
+    #[test]
+    fn rank_prefers_a_later_word_start_to_an_earlier_match_inside_a_word() {
+        // The `n` of `an` comes first, but the one after `-` starts a word.
+        assert_eq!(rank("an-nudo", "nu"), Some(0));
+        assert_eq!(rank("anudo", "nu"), Some(2));
+    }
+
+    #[test]
+    fn word_starts_come_first_and_ties_keep_the_order_of_the_targets() {
+        let (mut p, _) = picker(&["Inbox", "my-nudo", "bound", "nudo", "other"]);
+        type_text(&mut p, "nd");
+        assert_eq!(names(&p), ["my-nudo", "nudo", "bound"]);
+    }
+
+    #[test]
+    fn an_empty_query_lists_every_target_in_order() {
+        let (p, ids) = picker(&["Inbox", "nudo", "other"]);
+        assert_eq!(p.query(), "");
+        assert_eq!(names(&p), ["Inbox", "nudo", "other"]);
+        assert_eq!(p.selected(), Some(ids[0]));
+        assert_eq!(p.purpose(), &Purpose::Goto);
+    }
+
+    #[test]
+    fn the_arrows_and_page_keys_stop_at_both_ends() {
+        let (mut p, ids) = numbered(15);
+        let at = |p: &mut Picker, code: KeyCode| {
+            assert_eq!(press(p, code), Outcome::Consumed, "{code:?}");
+            ids.iter().position(|id| Some(*id) == p.selected()).unwrap()
+        };
+        assert_eq!(at(&mut p, KeyCode::Up), 0);
+        assert_eq!(at(&mut p, KeyCode::PageUp), 0);
+        assert_eq!(at(&mut p, KeyCode::Down), 1);
+        assert_eq!(at(&mut p, KeyCode::PageDown), 11);
+        assert_eq!(at(&mut p, KeyCode::PageDown), 14);
+        assert_eq!(at(&mut p, KeyCode::Down), 14);
+        assert_eq!(at(&mut p, KeyCode::End), 14);
+        assert_eq!(at(&mut p, KeyCode::PageUp), 4);
+        assert_eq!(at(&mut p, KeyCode::Up), 3);
+        assert_eq!(at(&mut p, KeyCode::PageUp), 0);
+        assert_eq!(at(&mut p, KeyCode::End), 14);
+        assert_eq!(at(&mut p, KeyCode::Home), 0);
+    }
+
+    #[test]
+    fn typing_and_backspace_go_back_to_the_first_match_at_the_top() {
+        let (mut p, ids) = numbered(30);
+        press(&mut p, KeyCode::End);
+        draw(&p, 60, 10);
+        assert!(p.scroll.get() > 0, "the last project is scrolled into view");
+
+        type_text(&mut p, "1");
+        assert_eq!(p.query(), "1");
+        // `project 10` is the first whose `1` starts a word.
+        assert_eq!(p.selected(), Some(ids[10]));
+        assert_eq!(p.scroll.get(), 0);
+
+        press(&mut p, KeyCode::End);
+        draw(&p, 60, 10);
+        assert!(p.scroll.get() > 0);
+        assert_eq!(press(&mut p, KeyCode::Backspace), Outcome::Consumed);
+        assert_eq!(p.query(), "");
+        assert_eq!(p.selected(), Some(ids[0]));
+        assert_eq!(p.scroll.get(), 0);
+    }
+
+    #[test]
+    fn backspace_on_an_empty_query_lists_every_target() {
+        let (mut p, ids) = picker(&["Inbox", "nudo"]);
+        press(&mut p, KeyCode::Down);
+        assert_eq!(press(&mut p, KeyCode::Backspace), Outcome::Consumed);
+        assert_eq!(p.query(), "");
+        assert_eq!(names(&p), ["Inbox", "nudo"]);
+        assert_eq!(p.selected(), Some(ids[0]));
+    }
+
+    #[test]
+    fn enter_submits_the_selected_project() {
+        let (mut p, ids) = picker(&["Inbox", "nudo", "other"]);
+        press(&mut p, KeyCode::Down);
+        assert_eq!(press(&mut p, KeyCode::Enter), Outcome::Submit(ids[1]));
+    }
+
+    #[test]
+    fn enter_submits_the_match_of_the_typed_filter() {
+        let (mut p, ids) = picker(&["Inbox", "nudo", "other"]);
+        type_text(&mut p, "oth");
+        assert_eq!(names(&p), ["other"]);
+        assert_eq!(press(&mut p, KeyCode::Enter), Outcome::Submit(ids[2]));
+    }
+
+    #[test]
+    fn esc_cancels() {
+        let (mut p, _) = picker(&["Inbox", "nudo"]);
+        assert_eq!(press(&mut p, KeyCode::Esc), Outcome::Cancel);
+        type_text(&mut p, "nu");
+        assert_eq!(press(&mut p, KeyCode::Esc), Outcome::Cancel);
+    }
+
+    #[test]
+    fn without_a_match_nothing_is_selected_and_enter_keeps_the_picker() {
+        let (mut p, ids) = picker(&["Inbox", "nudo", "other"]);
+        type_text(&mut p, "zzz");
+        assert!(p.matches().is_empty());
+        assert_eq!(p.selected(), None);
+        for code in [
+            KeyCode::Down,
+            KeyCode::Up,
+            KeyCode::PageDown,
+            KeyCode::PageUp,
+            KeyCode::Home,
+            KeyCode::End,
+            KeyCode::Enter,
+        ] {
+            assert_eq!(press(&mut p, code), Outcome::Consumed, "{code:?}");
+        }
+        assert_eq!(p.selected(), None);
+        for _ in 0..3 {
+            press(&mut p, KeyCode::Backspace);
+        }
+        assert_eq!(p.selected(), Some(ids[0]));
+    }
+
+    #[test]
+    fn a_picker_without_targets_has_nothing_to_choose() {
+        let (mut p, _) = picker(&[]);
+        assert!(p.matches().is_empty());
+        for code in [KeyCode::Down, KeyCode::End, KeyCode::Up, KeyCode::Enter] {
+            assert_eq!(press(&mut p, code), Outcome::Consumed, "{code:?}");
+        }
+        assert_eq!(p.selected(), None);
+        let (screen, _) = draw(&p, 60, 10);
+        assert!(screen.contains("No match"), "{screen}");
+    }
+
+    #[test]
+    fn j_k_and_q_are_typed_into_the_query() {
+        let (mut p, _) = picker(&["Inbox", "nudo"]);
+        type_text(&mut p, "jkq");
+        assert_eq!(p.query(), "jkq");
+        assert!(p.matches().is_empty());
+    }
+
+    #[test]
+    fn ctrl_alt_tab_and_function_keys_are_ignored() {
+        let (mut p, ids) = picker(&["Inbox", "nudo", "other"]);
+        type_text(&mut p, "o");
+        assert_eq!(names(&p), ["other", "Inbox", "nudo"]);
+        press(&mut p, KeyCode::Down);
+        let before = p.clone();
+        for key in [
+            KeyEvent::new(KeyCode::Char('n'), KeyModifiers::CONTROL),
+            KeyEvent::new(KeyCode::Char('x'), KeyModifiers::ALT),
+            key(KeyCode::Tab),
+            key(KeyCode::F(1)),
+        ] {
+            assert_eq!(p.handle_key(key), Outcome::Ignored, "{key:?}");
+        }
+        assert_eq!(p, before);
+        assert_eq!(p.query(), "o");
+        assert_eq!(p.selected(), Some(ids[0]));
+    }
+
+    #[test]
+    fn a_renamed_project_is_matched_and_listed_under_its_new_name() {
+        let (mut p, ids) = picker(&["Inbox", "nudo", "other"]);
+        let now = ["Inbox", "renamed", "other"];
+        p.rename(|id| now[ids.iter().position(|i| *i == id).unwrap()].to_string());
+        assert_eq!(names(&p), now);
+        type_text(&mut p, "ren");
+        assert_eq!(p.matches(), [(ids[1], "renamed")]);
+        assert_eq!(press(&mut p, KeyCode::Enter), Outcome::Submit(ids[1]));
+    }
+
+    #[test]
+    fn a_selection_past_the_matches_after_a_rename_is_kept_on_the_last() {
+        let (mut p, ids) = picker(&["a1", "a2", "a3"]);
+        type_text(&mut p, "a");
+        press(&mut p, KeyCode::End);
+        assert_eq!(p.selected(), Some(ids[2]));
+        let now = ["a1", "a2", "b3"];
+        p.rename(|id| now[ids.iter().position(|i| *i == id).unwrap()].to_string());
+        assert_eq!(names(&p), ["a1", "a2"]);
+        assert_eq!(p.selected(), Some(ids[1]));
+        assert_eq!(press(&mut p, KeyCode::Up), Outcome::Consumed);
+        assert_eq!(p.selected(), Some(ids[0]));
+    }
+
+    #[test]
+    fn the_goto_popup_has_its_title_hint_and_the_projects() {
+        let (p, _) = picker(&["Inbox", "nudo", "other"]);
+        let (screen, _) = draw(&p, 60, 16);
+        assert!(screen.contains("Go to project"), "{screen}");
+        assert!(screen.contains("enter open · esc cancel"), "{screen}");
+        assert!(screen.contains("▌Inbox"), "{screen}");
+        assert!(screen.contains(" nudo"), "{screen}");
+    }
+
+    #[test]
+    fn the_move_popup_cuts_a_long_task_title_to_fit() {
+        let title = "a task title far too long for a narrow popup".to_string();
+        let purpose = Purpose::Move {
+            id: Uuid::now_v7(),
+            title: title.clone(),
+        };
+        let (p, _) = picker_for(purpose, &["Inbox", "other"]);
+        let (screen, _) = draw(&p, 30, 10);
+        assert!(screen.contains("Move “a task title"), "{screen}");
+        assert!(screen.contains("…”"), "{screen}");
+        assert!(!screen.contains(&title), "{screen}");
+        assert!(screen.contains("enter move · esc cancel"), "{screen}");
+    }
+
+    #[test]
+    fn the_cursor_follows_the_typed_text_in_cells() {
+        let (mut p, _) = picker(&["Inbox", "中文项目"]);
+        let (_, before) = draw(&p, 60, 16);
+        type_text(&mut p, "中文");
+        let (screen, after) = draw(&p, 60, 16);
+        assert!(screen.contains("> 中文"), "{screen}");
+        assert_eq!(after.x, before.x + 4);
+    }
+
+    #[test]
+    fn no_match_shows_a_row_that_says_so() {
+        let (mut p, _) = picker(&["Inbox", "nudo"]);
+        type_text(&mut p, "zzz");
+        let (screen, _) = draw(&p, 60, 16);
+        assert!(screen.contains("> zzz"), "{screen}");
+        assert!(screen.contains("No match"), "{screen}");
+        assert!(!screen.contains("Inbox"), "{screen}");
+    }
+
+    #[test]
+    fn a_short_screen_scrolls_to_keep_the_selection_in_view() {
+        let (mut p, _) = numbered(20);
+        press(&mut p, KeyCode::End);
+        let (screen, _) = draw(&p, 80, 12);
+        assert!(screen.contains("▌project 19"), "{screen}");
+        assert!(!screen.contains("project 00"), "{screen}");
+        // The scroll is kept: going up one row does not move the list.
+        press(&mut p, KeyCode::Up);
+        let (again, _) = draw(&p, 80, 12);
+        assert!(again.contains("▌project 18"), "{again}");
+        assert!(again.contains(" project 19"), "{again}");
+    }
+
+    #[test]
+    fn it_draws_at_any_size() {
+        let (mut p, _) = numbered(5);
+        type_text(&mut p, "pro");
+        for width in 1..=60 {
+            for height in 1..=8 {
+                draw(&p, width, height);
+            }
+        }
+    }
+}

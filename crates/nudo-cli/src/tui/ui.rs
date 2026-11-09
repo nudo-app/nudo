@@ -12,15 +12,16 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::symbols::border;
 use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{
-    Block, BorderType, Borders, Clear, List, ListItem, ListState, Paragraph, Scrollbar,
-    ScrollbarOrientation, ScrollbarState, Wrap,
+    Block, BorderType, Borders, Clear, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState,
+    Wrap,
 };
 use unicode_width::UnicodeWidthStr;
 
 use super::app::{
     App, CompletedFilter, Focus, FrameMap, HintContext, Input, Live, LoadState, Mode, Nav,
-    PanelMap, Picker, Purpose, Row, SectionKey, Status, Target, View,
+    PanelMap, Row, SectionKey, Status, Target, View,
 };
+use super::components::{POPUP_WIDTH, popup_area, with_selection_bar};
 use super::dates;
 use super::icons;
 use super::keymap::{self, Action};
@@ -40,7 +41,6 @@ pub(super) const INPUT_MIN_WIDTH: usize = 20;
 /// Tallest the footer gets, however long its text; it also stays within a third of
 /// the screen, so that the list keeps most of it.
 const FOOTER_MAX_ROWS: usize = 5;
-pub(super) const POPUP_WIDTH: u16 = 50;
 
 /// Sidebar logo, drawn only when the sidebar is tall enough to keep every view.
 #[rustfmt::skip]
@@ -95,7 +95,7 @@ pub fn draw(frame: &mut Frame, app: &App) {
     frame.render_widget(Paragraph::new(footer.lines), footer_area);
     match &app.mode {
         Mode::Help => draw_help(frame, app, frame.area()),
-        Mode::Pick(picker) => draw_picker(frame, app, picker, frame.area()),
+        Mode::Pick(picker) => picker.render(frame, frame.area(), &app.theme),
         _ => {}
     }
 }
@@ -805,20 +805,6 @@ fn row_text<'a>(
     } else {
         text
     }
-}
-
-/// Puts the selection bar in the first column of a row, which every row keeps blank.
-fn with_selection_bar<'a>(mut text: Text<'a>) -> Text<'a> {
-    let bar = Style::new().fg(ACCENT);
-    for line in &mut text.lines {
-        if let Some(first) = line.spans.first_mut()
-            && let Some(rest) = first.content.strip_prefix(' ')
-        {
-            first.content = rest.to_string().into();
-            line.spans.insert(0, Span::styled("▌", bar));
-        }
-    }
-    text
 }
 
 /// A list row without the selection bar. A task's due date is left out when the section
@@ -1778,80 +1764,6 @@ fn hints(width: u16, max_rows: usize, context: &HintContext) -> Vec<Line<'static
             Line::from(spans)
         })
         .collect()
-}
-
-/// A centered popup for `rows` rows of text and its borders, as tall as the screen allows.
-fn popup_area(area: Rect, rows: usize) -> Rect {
-    let height = (rows as u16 + 2).min(area.height);
-    let width = POPUP_WIDTH.min(area.width);
-    Rect {
-        x: area.x + (area.width - width) / 2,
-        y: area.y + (area.height - height) / 2,
-        width,
-        height,
-    }
-}
-
-/// The projects that match what is typed, under an input row.
-fn draw_picker(frame: &mut Frame, app: &App, picker: &Picker, area: Rect) {
-    let matches = picker.matches(app);
-    let selected = picker.selected.min(matches.len().saturating_sub(1));
-    let popup = popup_area(area, matches.len().max(1) + 1);
-    let room = (popup.width as usize).saturating_sub(4);
-    let items: Vec<ListItem> = if matches.is_empty() {
-        vec![ListItem::new(Line::styled(
-            format!(" {}", fl!("tui-picker-no-match")),
-            Style::new().dim(),
-        ))]
-    } else {
-        matches
-            .iter()
-            .enumerate()
-            .map(|(i, id)| {
-                let name = truncate(&app.project_name(*id), room);
-                ListItem::new(if i == selected {
-                    let row = Line::raw(format!(" {name}"));
-                    with_selection_bar(row.into())
-                } else {
-                    Line::raw(format!(" {name}")).into()
-                })
-            })
-            .collect()
-    };
-    let (title, bottom) = match &picker.purpose {
-        Purpose::Move { title, .. } => (
-            format!(
-                " {} ",
-                fl!(
-                    "tui-picker-move-title",
-                    title = truncate(title, room.saturating_sub(7))
-                )
-            ),
-            format!(" {} ", fl!("tui-picker-move-hint")),
-        ),
-        Purpose::Goto => (
-            format!(" {} ", fl!("tui-picker-goto-title")),
-            format!(" {} ", fl!("tui-picker-goto-hint")),
-        ),
-    };
-    let block = Block::bordered()
-        .border_style(Style::new().fg(ACCENT))
-        .title(title)
-        .title_bottom(bottom);
-    let inner = block.inner(popup);
-    let list = List::new(items).highlight_style(app.theme.selection());
-    let mut state = ListState::default()
-        .with_offset(app.move_offset.get())
-        .with_selected((!matches.is_empty()).then_some(selected));
-    frame.render_widget(Clear, popup);
-    frame.render_widget(block, popup);
-    let [input, rows] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(inner);
-    let typed = format!("> {}", picker.query);
-    let cursor = input.x + typed.width() as u16;
-    frame.render_widget(Paragraph::new(typed), input);
-    frame.set_cursor_position((cursor.min(input.right().saturating_sub(1)), input.y));
-    frame.render_stateful_widget(list, rows, &mut state);
-    app.move_offset.set(state.offset());
 }
 
 fn draw_help(frame: &mut Frame, app: &App, area: Rect) {

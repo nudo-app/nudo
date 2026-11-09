@@ -23,6 +23,7 @@ use uuid::Uuid;
 
 use super::at_date::split_due;
 use super::components::Outcome;
+use super::components::picker::{Picker, Purpose};
 use super::components::text_input::{Count, TextInput};
 use super::dates;
 use super::job::Search;
@@ -262,64 +263,6 @@ pub enum Mode {
     Help,
     /// Choosing a project by typing part of its name.
     Pick(Picker),
-}
-
-/// What choosing a project in the picker does.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Purpose {
-    /// Move the task to the project.
-    Move { id: Uuid, title: String },
-    /// Open the project as the view.
-    Goto,
-}
-
-/// The popup that chooses a project: `targets` are all the candidates in sidebar order
-/// and `query` narrows them down.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Picker {
-    pub purpose: Purpose,
-    pub targets: Vec<Uuid>,
-    pub query: String,
-    pub selected: usize,
-}
-
-impl Picker {
-    /// The candidates that match the query, best first; ties keep sidebar order.
-    pub fn matches(&self, app: &App) -> Vec<Uuid> {
-        let mut ranked: Vec<(usize, Uuid)> = self
-            .targets
-            .iter()
-            .filter_map(|id| Some((rank(&app.project_name(*id), &self.query)?, *id)))
-            .collect();
-        ranked.sort_by_key(|(score, _)| *score);
-        ranked.into_iter().map(|(_, id)| id).collect()
-    }
-}
-
-/// How well `query` matches `name`, ignoring case and accents: `None` unless the query
-/// is a subsequence of the name, 0 when the match starts at the start of a word, and
-/// otherwise one more than where it starts.
-fn rank(name: &str, query: &str) -> Option<usize> {
-    let name: Vec<char> = fold(name).chars().collect();
-    let query: Vec<char> = fold(query).chars().collect();
-    let Some(first) = query.first() else {
-        return Some(0);
-    };
-    let fits = |start: usize| {
-        let mut rest = query.iter().peekable();
-        for c in &name[start..] {
-            if rest.peek() == Some(&c) {
-                rest.next();
-            }
-        }
-        rest.peek().is_none()
-    };
-    let starts: Vec<usize> = (0..name.len()).filter(|i| name[*i] == *first).collect();
-    let word_start = |i: usize| i == 0 || matches!(name[i - 1], ' ' | '-' | '_' | '/' | '.');
-    if starts.iter().any(|i| word_start(*i) && fits(*i)) {
-        return Some(0);
-    }
-    starts.into_iter().find(|i| fits(*i)).map(|i| i + 1)
 }
 
 /// Message for the footer, until it expires.
@@ -604,8 +547,6 @@ pub struct App {
     /// Largest `help_offset` for the current window, 0 when the help fits; set when
     /// drawing it.
     pub help_last: Cell<usize>,
-    /// First visible row of the popup that chooses a project.
-    pub move_offset: Cell<usize>,
     pub focus: Focus,
     detail: Option<Detail>,
     /// Show the sidebar when the terminal is wide enough for it.
@@ -689,7 +630,6 @@ impl App {
             list_offset: Cell::new(0),
             help_offset: Cell::new(0),
             help_last: Cell::new(0),
-            move_offset: Cell::new(0),
             focus: Focus::List,
             detail: None,
             sidebar: true,
@@ -729,6 +669,9 @@ impl App {
             open.is_some_and(|(id, _)| self.selected_task().is_some_and(|t| t.id == id));
         self.projects = projects;
         self.tasks = tasks;
+        if let Mode::Pick(picker) = &mut self.mode {
+            picker.rename(|id| name_in(&self.projects, id).into_owned());
+        }
         if let View::Project(id) = self.view
             && !self.projects.iter().any(|p| p.project.id == id)
         {
@@ -1401,12 +1344,7 @@ impl App {
 
     /// The name to show for a project (the inbox is translated).
     pub fn project_name(&self, id: Uuid) -> Cow<'_, str> {
-        self.projects
-            .iter()
-            .find(|p| p.project.id == id)
-            .map_or(Cow::Borrowed("?"), |p| {
-                crate::i18n::project_name(&p.project)
-            })
+        name_in(&self.projects, id)
     }
 
     /// The name of the project a new task of `input` goes to, shown in the add input; the
@@ -2046,14 +1984,7 @@ impl App {
             self.set_status(fl!("tui-error-subtask-move"), true);
             return;
         }
-        let targets: Vec<Uuid> = self
-            .views()
-            .into_iter()
-            .filter_map(|view| match view {
-                View::Project(id) if id != task.project_id => Some(id),
-                _ => None,
-            })
-            .collect();
+        let targets = self.picker_targets(|id| id != task.project_id);
         if targets.is_empty() {
             self.set_status(fl!("tui-error-no-other-project"), true);
             return;
@@ -2062,76 +1993,44 @@ impl App {
             id: task.id,
             title: task.title,
         };
-        self.open_picker(purpose, targets);
+        self.mode = Mode::Pick(Picker::new(purpose, targets));
     }
 
     /// Opens the popup that jumps to a project: all of them, inbox first.
     fn start_goto(&mut self) {
-        let targets: Vec<Uuid> = self
-            .views()
+        let targets = self.picker_targets(|_| true);
+        self.mode = Mode::Pick(Picker::new(Purpose::Goto, targets));
+    }
+
+    /// The projects that `keep` keeps, in sidebar order, with the names to show in the
+    /// picker.
+    fn picker_targets(&self, keep: impl Fn(Uuid) -> bool) -> Vec<(Uuid, String)> {
+        self.views()
             .into_iter()
             .filter_map(|view| match view {
-                View::Project(id) => Some(id),
+                View::Project(id) if keep(id) => Some((id, self.project_name(id).into_owned())),
                 _ => None,
             })
-            .collect();
-        self.open_picker(Purpose::Goto, targets);
+            .collect()
     }
 
-    fn open_picker(&mut self, purpose: Purpose, targets: Vec<Uuid>) {
-        self.move_offset.set(0);
-        self.mode = Mode::Pick(Picker {
-            purpose,
-            targets,
-            query: String::new(),
-            selected: 0,
-        });
-    }
-
-    /// Enter chooses, esc cancels, the arrows go through the matches and any other
-    /// character is typed into the filter (so `j`, `k` and `q` are text here).
+    /// Hands the key to the picker, then moves the task to the project chosen or opens
+    /// it, as the picker is for.
     fn pick_key(&mut self, mut picker: Picker, key: KeyEvent) -> Option<Command> {
-        let matches = picker.matches(self);
-        let last = matches.len().saturating_sub(1);
-        let selected = picker.selected.min(last);
-        picker.selected = selected;
-        match key.code {
-            KeyCode::Esc => return None,
-            KeyCode::Enter => {
-                if let Some(&target) = matches.get(selected) {
-                    return match picker.purpose {
-                        Purpose::Move { id, .. } => Some(Command::Move(id, target)),
-                        Purpose::Goto => {
-                            let changed = self.set_view(View::Project(target));
-                            self.view_changed(changed)
-                        }
-                    };
+        match picker.handle_key(key) {
+            Outcome::Submit(target) => match picker.purpose() {
+                Purpose::Move { id, .. } => Some(Command::Move(*id, target)),
+                Purpose::Goto => {
+                    let changed = self.set_view(View::Project(target));
+                    self.view_changed(changed)
                 }
+            },
+            Outcome::Cancel => None,
+            Outcome::Consumed | Outcome::Ignored => {
+                self.mode = Mode::Pick(picker);
+                None
             }
-            KeyCode::Down => picker.selected = (selected + 1).min(last),
-            KeyCode::Up => picker.selected = selected.saturating_sub(1),
-            KeyCode::PageDown => picker.selected = (selected + 10).min(last),
-            KeyCode::PageUp => picker.selected = selected.saturating_sub(10),
-            KeyCode::Home => picker.selected = 0,
-            KeyCode::End => picker.selected = last,
-            KeyCode::Backspace => {
-                picker.query.pop();
-                picker.selected = 0;
-                self.move_offset.set(0);
-            }
-            KeyCode::Char(c)
-                if !key
-                    .modifiers
-                    .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) =>
-            {
-                picker.query.push(c);
-                picker.selected = 0;
-                self.move_offset.set(0);
-            }
-            _ => {}
         }
-        self.mode = Mode::Pick(picker);
-        None
     }
 
     /// While the help does not fit, the keys that move scroll it; any other key leaves
@@ -3047,20 +2946,15 @@ fn neighbour_in(items: &[Uuid], at: usize, down: bool) -> Option<Uuid> {
     items.get(next).copied()
 }
 
-/// Lowercase without accents, for forgiving search.
-fn fold(text: &str) -> String {
-    text.to_lowercase()
-        .chars()
-        .map(|c| match c {
-            'á' | 'à' | 'ä' | 'â' => 'a',
-            'é' | 'è' | 'ë' | 'ê' => 'e',
-            'í' | 'ì' | 'ï' | 'î' => 'i',
-            'ó' | 'ò' | 'ö' | 'ô' => 'o',
-            'ú' | 'ù' | 'ü' | 'û' => 'u',
-            'ñ' => 'n',
-            c => c,
+/// The name to show for project `id` of `projects` (the inbox is translated), `?` when it
+/// is not there.
+fn name_in(projects: &[ProjectSummary], id: Uuid) -> Cow<'_, str> {
+    projects
+        .iter()
+        .find(|p| p.project.id == id)
+        .map_or(Cow::Borrowed("?"), |p| {
+            crate::i18n::project_name(&p.project)
         })
-        .collect()
 }
 
 /// How far a key moves the selection through the results of a search, if it is one of

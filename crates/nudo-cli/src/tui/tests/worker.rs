@@ -605,6 +605,25 @@ fn adding_waits_for_a_move_that_changes_its_project() {
 }
 
 #[test]
+fn moving_a_task_through_the_picker_moves_it_on_the_server() {
+    let mut s = session(&["task"]);
+    let other = other_project(&s);
+    crate::tui::load(&s.client, &mut s.app).unwrap();
+    let id = s.app.selected_task().unwrap().id;
+
+    s.press(KeyCode::Char('m'));
+    s.press(KeyCode::Char('p'));
+    assert!(matches!(&s.app.mode, Mode::Pick(picker) if picker.selected() == Some(other)));
+    s.press(KeyCode::Enter);
+    s.pump();
+
+    assert_eq!(s.app.mode, Mode::Normal);
+    let task = s.server_tasks().into_iter().find(|t| t.id == id).unwrap();
+    assert_eq!(task.project_id, other);
+    assert_eq!(s.app.task(id).map(|t| t.project_id), Some(other));
+}
+
+#[test]
 fn quitting_waits_for_the_write() {
     let mut s = session(&["task"]);
     s.press(KeyCode::Char(' '));

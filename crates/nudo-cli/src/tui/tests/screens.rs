@@ -221,7 +221,7 @@ fn goto_picker() {
     let mut f = standard(100, 20);
     f.press(KeyCode::Char('g'));
     type_text(&mut f.app, "o");
-    assert!(matches!(&f.app.mode, Mode::Pick(picker) if picker.query == "o"));
+    assert!(matches!(&f.app.mode, Mode::Pick(picker) if picker.query() == "o"));
     assert_screen(
         "goto_picker",
         "the project picker of `g`, narrowed by typing `o`",
