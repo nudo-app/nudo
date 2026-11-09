@@ -57,9 +57,9 @@ pub enum SectionKey {
     CompletedResults,
 }
 
-/// Which completed tasks the list shows. `c` steps through them in declaration order.
+/// `c` steps through them in declaration order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Done {
+pub enum CompletedFilter {
     /// Today's (at the end of the Today section) and yesterday's (in their own section).
     Recent,
     /// Also the older ones, in a Completed section loaded a page at a time.
@@ -69,22 +69,22 @@ pub enum Done {
     Today,
 }
 
-impl Done {
+impl CompletedFilter {
     fn next(self) -> Self {
         match self {
-            Done::Recent => Done::All,
-            Done::All => Done::Hidden,
-            Done::Hidden => Done::Today,
-            Done::Today => Done::Recent,
+            CompletedFilter::Recent => CompletedFilter::All,
+            CompletedFilter::All => CompletedFilter::Hidden,
+            CompletedFilter::Hidden => CompletedFilter::Today,
+            CompletedFilter::Today => CompletedFilter::Recent,
         }
     }
 
     pub fn label(self) -> String {
         match self {
-            Done::Recent => fl!("tui-done-recent"),
-            Done::All => fl!("tui-done-all"),
-            Done::Hidden => fl!("tui-done-none"),
-            Done::Today => fl!("tui-done-today"),
+            CompletedFilter::Recent => fl!("tui-done-recent"),
+            CompletedFilter::All => fl!("tui-done-all"),
+            CompletedFilter::Hidden => fl!("tui-done-none"),
+            CompletedFilter::Today => fl!("tui-done-today"),
         }
     }
 }
@@ -113,7 +113,7 @@ const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 /// Changes outside the list, counted per project in the order they came, for one line
 /// in the footer. It starts over once the footer shows something else.
 #[derive(Default)]
-struct Elsewhere {
+struct OffscreenChanges {
     /// Project, tasks created there, tasks changed or deleted there.
     counts: Vec<(Uuid, usize, usize)>,
     /// The footer message these counts were last written as.
@@ -567,9 +567,9 @@ impl Status {
     }
 }
 
-/// Whether the first data has come. Nothing else on screen means anything until then.
+/// Of the first load. Nothing else on screen means anything until it is `Ready`.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Start {
+pub enum LoadState {
     Loading,
     /// Why not, ready to show.
     Failed(String),
@@ -578,10 +578,10 @@ pub enum Start {
     Ready,
 }
 
-impl Start {
+impl LoadState {
     /// Whether the first load is over without data.
     pub fn is_failed(&self) -> bool {
-        matches!(self, Start::Failed(_) | Start::Stopped(_))
+        matches!(self, LoadState::Failed(_) | LoadState::Stopped(_))
     }
 }
 
@@ -592,7 +592,7 @@ pub fn is_interrupt(key: KeyEvent) -> bool {
 
 /// Where the user is, to tell afterwards whether they moved on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Place {
+pub struct Viewpoint {
     view: View,
     focus: Focus,
     /// `None` only when the list has no rows.
@@ -604,10 +604,10 @@ pub struct Place {
 /// Where the last frame drew each panel, for the mouse. Filled while drawing; a panel
 /// that was not drawn has none, so it cannot be clicked.
 #[derive(Debug, Clone, Default)]
-pub struct Hits {
-    pub sidebar: Option<PanelHits<View>>,
+pub struct FrameMap {
+    pub sidebar: Option<PanelMap<View>>,
     /// The row each line of the list shows.
-    pub list: Option<PanelHits<usize>>,
+    pub list: Option<PanelMap<usize>>,
     pub detail: Option<Rect>,
     /// The detail's text as laid out, to select it.
     pub detail_text: Option<DetailText>,
@@ -629,7 +629,7 @@ pub enum Nav {
 
 /// A panel on screen, and what each of its visible lines stands for.
 #[derive(Debug, Clone, Default)]
-pub struct PanelHits<T> {
+pub struct PanelMap<T> {
     /// The whole panel, its frame included.
     pub area: Rect,
     /// Where its lines are drawn.
@@ -638,7 +638,7 @@ pub struct PanelHits<T> {
     pub lines: Vec<Option<T>>,
 }
 
-impl<T: Copy> PanelHits<T> {
+impl<T: Copy> PanelMap<T> {
     /// What the line under the pointer stands for, if anything.
     fn line_at(&self, at: Position) -> Option<T> {
         if !self.inner.contains(at) {
@@ -775,7 +775,7 @@ pub enum Live {
     reason = "every piece of TUI state lives in one struct; split into state slices in #414"
 )]
 pub struct App {
-    pub start: Start,
+    pub load_state: LoadState,
     /// Since when something is on its way to the server.
     pending_since: Option<Instant>,
     /// Since when a write has not ended.
@@ -794,7 +794,7 @@ pub struct App {
     pub home_project: Option<Uuid>,
     /// The place `--follow` moved to last, waiting for data and for nothing being typed.
     followed: Option<ProjectIdentity>,
-    pub done: Done,
+    pub done: CompletedFilter,
     /// Completed tasks older than yesterday on the server, counted rather than loaded.
     pub older: TaskCount,
     /// Where each project is on this machine, as shown; one made elsewhere has no entry.
@@ -851,7 +851,7 @@ pub struct App {
     /// The view and the sidebar's height when it last brought the view into sight.
     pub sidebar_shown_view: Cell<Option<(View, u16)>>,
     /// Where the last frame drew each panel, for the mouse.
-    pub hits: RefCell<Hits>,
+    pub frame_map: RefCell<FrameMap>,
     /// Text selected with the mouse in the detail.
     selection: Option<Selection>,
     /// Text to put on the terminal's clipboard, once the event loop gets to it.
@@ -879,7 +879,7 @@ pub struct App {
     /// Changes announced by the server, waiting for the reload that shows what they did.
     pending_changes: Vec<TaskChange>,
     /// What the footer says about changes outside the list, and the status it was set as.
-    elsewhere: Elsewhere,
+    offscreen_changes: OffscreenChanges,
     /// The server's version, while the live connection is up.
     pub server_version: Option<String>,
     /// Colors for the terminal's background and what it can show.
@@ -895,7 +895,7 @@ pub struct App {
 impl App {
     pub fn new(home_project: Option<Uuid>, today: NaiveDate, server_label: String) -> Self {
         App {
-            start: Start::Ready,
+            load_state: LoadState::Ready,
             pending_since: None,
             writing_since: None,
             spinner: None,
@@ -906,7 +906,7 @@ impl App {
             view: home_project.map_or(View::Today, View::Project),
             home_project,
             followed: None,
-            done: Done::Recent,
+            done: CompletedFilter::Recent,
             older: TaskCount::default(),
             paths: HashMap::new(),
             older_limit: DONE_PAGE,
@@ -934,7 +934,7 @@ impl App {
             sidebar_fits: true,
             sidebar_offset: Cell::new(0),
             sidebar_shown_view: Cell::new(None),
-            hits: RefCell::new(Hits::default()),
+            frame_map: RefCell::new(FrameMap::default()),
             selection: None,
             clipboard: None,
             logo_since: None,
@@ -949,7 +949,7 @@ impl App {
             confirmed_writes: Vec::new(),
             last_click: None,
             pending_changes: Vec::new(),
-            elsewhere: Elsewhere::default(),
+            offscreen_changes: OffscreenChanges::default(),
             server_version: None,
             theme: Theme::default(),
             icons: false,
@@ -1056,7 +1056,7 @@ impl App {
     pub fn key_works_at_start(&self, key: KeyEvent) -> bool {
         self.key_quits(key)
             || (keymap::action(key) == Some(Action::Reload)
-                && !matches!(self.start, Start::Stopped(_)))
+                && !matches!(self.load_state, LoadState::Stopped(_)))
     }
 
     /// Moves to another day, which moves tasks between sections.
@@ -1141,8 +1141,8 @@ impl App {
         // A footer message with an error in it is not worth replacing.
         let footer = !self.status.as_ref().is_some_and(|s| s.error);
         // The counts go on only while the footer still shows them.
-        if self.status.as_ref().map(|s| s.since) != self.elsewhere.shown {
-            self.elsewhere.counts.clear();
+        if self.status.as_ref().map(|s| s.since) != self.offscreen_changes.shown {
+            self.offscreen_changes.counts.clear();
         }
         let mut counted = false;
         for change in changes {
@@ -1157,7 +1157,7 @@ impl App {
             if in_list {
                 self.highlights.insert(change.id, now);
             } else if footer {
-                let counts = &mut self.elsewhere.counts;
+                let counts = &mut self.offscreen_changes.counts;
                 let at = counts
                     .iter()
                     .position(|(project, ..)| *project == change.project_id)
@@ -1174,7 +1174,7 @@ impl App {
         }
         if counted {
             let mut parts = Vec::new();
-            for &(project, created, changed) in &self.elsewhere.counts {
+            for &(project, created, changed) in &self.offscreen_changes.counts {
                 let name = self.project_name(project).into_owned();
                 if created > 0 {
                     parts.push(fl!(
@@ -1192,7 +1192,7 @@ impl App {
                 }
             }
             self.set_status(parts.join(", "), false);
-            self.elsewhere.shown = self.status.as_ref().map(|s| s.since);
+            self.offscreen_changes.shown = self.status.as_ref().map(|s| s.since);
         }
     }
 
@@ -1622,9 +1622,9 @@ impl App {
 
     /// Brings back the text of a task that could not be added: into the add input if it
     /// is open and empty, or by reopening the prompt if nothing else has been opened and
-    /// the user is still at `place`. Returns whether it did.
-    pub fn restore_added(&mut self, added: &Input, place: &Place) -> bool {
-        let still = self.still_at(place);
+    /// the user is still at `viewpoint`. Returns whether it did.
+    pub fn restore_added(&mut self, added: &Input, viewpoint: &Viewpoint) -> bool {
+        let still = self.still_at(viewpoint);
         match &mut self.mode {
             Mode::Input(input)
                 if matches!(input.kind, InputKind::Add { .. }) && input.text.is_empty() =>
@@ -1645,8 +1645,8 @@ impl App {
     }
 
     /// Where the user is now.
-    pub fn place(&self) -> Place {
-        Place {
+    pub fn viewpoint(&self) -> Viewpoint {
+        Viewpoint {
             view: self.view,
             focus: self.focus,
             selected: self.rows.get(self.selected).map(Row::id),
@@ -1655,10 +1655,11 @@ impl App {
     }
 
     /// Whether the user has stayed there. An empty list has no selection to lose.
-    pub fn still_at(&self, place: &Place) -> bool {
-        let now = self.place();
-        (place.selected.is_none() || place.selected == now.selected)
-            && (now.view, now.focus, now.detail) == (place.view, place.focus, place.detail)
+    pub fn still_at(&self, viewpoint: &Viewpoint) -> bool {
+        let now = self.viewpoint();
+        (viewpoint.selected.is_none() || viewpoint.selected == now.selected)
+            && (now.view, now.focus, now.detail)
+                == (viewpoint.view, viewpoint.focus, viewpoint.detail)
     }
 
     /// Selects a task just written. A search only lists it once it has run again.
@@ -1798,20 +1799,21 @@ impl App {
 
     /// Section of a completed task under `done`, or `None` when it is hidden. The day
     /// it was completed on is the client's, like "today".
-    fn done_section(&self, task: &Task, done: Done) -> Option<SectionKey> {
+    fn done_section(&self, task: &Task, done: CompletedFilter) -> Option<SectionKey> {
         let day = task.completed_at?.with_timezone(&Local).date_naive();
         if day >= self.today {
-            (done != Done::Hidden).then_some(SectionKey::Today)
+            (done != CompletedFilter::Hidden).then_some(SectionKey::Today)
         } else if day == self.yesterday() {
-            matches!(done, Done::Recent | Done::All).then_some(SectionKey::Yesterday)
+            matches!(done, CompletedFilter::Recent | CompletedFilter::All)
+                .then_some(SectionKey::Yesterday)
         } else {
-            (done == Done::All).then_some(SectionKey::Completed)
+            (done == CompletedFilter::All).then_some(SectionKey::Completed)
         }
     }
 
     /// Whether the current view lists a task under `done`. Completed tasks show in
     /// every view but Upcoming, whatever their due date.
-    fn shown(&self, task: &Task, done: Done) -> bool {
+    fn shown(&self, task: &Task, done: CompletedFilter) -> bool {
         if !task.is_completed() {
             return self.in_view(task, self.view);
         }
@@ -1842,7 +1844,7 @@ impl App {
             .tasks
             .iter()
             .filter(|t| {
-                self.done_section(t, Done::All) == Some(SectionKey::Completed)
+                self.done_section(t, CompletedFilter::All) == Some(SectionKey::Completed)
                     && self.done_in_view(t.project_id)
             })
             .count();
@@ -1851,14 +1853,17 @@ impl App {
 
     /// What the list would show of completed tasks under `done`: the loaded ones, and
     /// whether older ones (maybe not loaded yet) would appear.
-    fn done_shown(&self, done: Done) -> (HashSet<Uuid>, bool) {
+    fn done_shown(&self, done: CompletedFilter) -> (HashSet<Uuid>, bool) {
         let loaded = self
             .tasks
             .iter()
             .filter(|t| t.is_completed() && self.shown(t, done))
             .map(|t| t.id)
             .collect();
-        (loaded, done == Done::All && self.older_in_view() > 0)
+        (
+            loaded,
+            done == CompletedFilter::All && self.older_in_view() > 0,
+        )
     }
 
     /// Moves to the next way of showing completed tasks, skipping those that would not
@@ -1869,7 +1874,7 @@ impl App {
         while next != self.done {
             if self.done_shown(next) != current {
                 self.done = next;
-                if next == Done::All {
+                if next == CompletedFilter::All {
                     self.older_limit = DONE_PAGE;
                 }
                 self.refresh_rows();
@@ -1945,7 +1950,7 @@ impl App {
 
     /// Whether every reload brings the task, whatever `c` shows.
     fn reloads_bring(&self, task: &Task) -> bool {
-        !task.is_completed() || self.done_section(task, Done::Recent).is_some()
+        !task.is_completed() || self.done_section(task, CompletedFilter::Recent).is_some()
     }
 
     /// The results of a search, not nested, as that would break their order: the open
@@ -2178,7 +2183,7 @@ impl App {
     /// Returns whether there is something to redraw (the view or the home changed), and
     /// what the view change needs.
     pub fn open_followed(&mut self) -> (bool, Option<Command>) {
-        if self.start != Start::Ready || self.mode != Mode::Normal {
+        if self.load_state != LoadState::Ready || self.mode != Mode::Normal {
             return (false, None);
         }
         let Some(identity) = self.followed.take() else {
@@ -2214,7 +2219,7 @@ impl App {
     /// What a view change needs: older completed tasks are loaded for the view (one
     /// project, or all of them).
     fn view_changed(&self, changed: bool) -> Option<Command> {
-        (changed && self.done == Done::All).then_some(Command::Reload)
+        (changed && self.done == CompletedFilter::All).then_some(Command::Reload)
     }
 
     fn toggle_section(&mut self, key: SectionKey) {
@@ -2236,7 +2241,7 @@ impl App {
     }
 
     /// Whether the key must wait for the writes before it, see
-    /// [`super::worker::Turns`]. Only the keys that end an input or a popup can write there,
+    /// [`super::worker::InputQueue`]. Only the keys that end an input or a popup can write there,
     /// and a search is only read. A key that does nothing never waits.
     pub fn key_may_write(&self, key: KeyEvent) -> bool {
         match &self.mode {
@@ -2450,10 +2455,10 @@ impl App {
     )]
     fn dispatch_mouse(&mut self, event: MouseEvent, now: Instant) -> Option<Command> {
         let at = Position::new(event.column, event.row);
-        let hits = self.hits.borrow().clone();
-        let in_sidebar = hits.sidebar.as_ref().is_some_and(|s| s.area.contains(at));
-        let in_list = hits.list.as_ref().is_some_and(|l| l.area.contains(at));
-        let in_detail = hits.detail.is_some_and(|d| d.contains(at));
+        let map = self.frame_map.borrow().clone();
+        let in_sidebar = map.sidebar.as_ref().is_some_and(|s| s.area.contains(at));
+        let in_list = map.list.as_ref().is_some_and(|l| l.area.contains(at));
+        let in_detail = map.detail.is_some_and(|d| d.contains(at));
         match event.kind {
             MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
                 let down = event.kind == MouseEventKind::ScrollDown;
@@ -2490,14 +2495,14 @@ impl App {
                 let last_click = self.last_click.take();
                 self.status = None;
                 self.select_when_found = None;
-                if let Some((_, nav)) = hits.nav.filter(|(area, _)| area.contains(at)) {
+                if let Some((_, nav)) = map.nav.filter(|(area, _)| area.contains(at)) {
                     match nav {
                         Nav::Sidebar => self.toggle_sidebar(),
                         Nav::List => self.focus = Focus::List,
                     }
                     return None;
                 }
-                if let Some(sidebar) = hits.sidebar.filter(|_| in_sidebar) {
+                if let Some(sidebar) = map.sidebar.filter(|_| in_sidebar) {
                     self.focus = Focus::Sidebar;
                     let view = sidebar.line_at(at)?;
                     // Over the whole width, choosing a view goes back to its tasks; the
@@ -2511,7 +2516,7 @@ impl App {
                     let changed = self.set_view(view);
                     return self.view_changed(changed);
                 }
-                if let Some(list) = hits.list.filter(|_| in_list) {
+                if let Some(list) = map.list.filter(|_| in_list) {
                     self.focus = Focus::List;
                     let i = list.line_at(at).filter(|i| *i < self.rows.len())?;
                     self.select_row(i);
@@ -2529,7 +2534,7 @@ impl App {
                             }
                         }
                         Row::Task { .. } => {
-                            if hits.beside {
+                            if map.beside {
                                 self.open_detail();
                             } else if double {
                                 // Without room for both, the detail takes the list's
@@ -2546,7 +2551,7 @@ impl App {
                 if in_detail && self.detail.is_some() {
                     self.focus = Focus::Detail;
                     // Where a drag would start selecting text.
-                    if let Some((text, point)) = hits
+                    if let Some((text, point)) = map
                         .detail_text
                         .as_ref()
                         .filter(|text| text.inner.contains(at))
@@ -2565,7 +2570,7 @@ impl App {
                 None
             }
             MouseEventKind::Drag(MouseButton::Left) => {
-                let text = hits.detail_text.as_ref()?;
+                let text = map.detail_text.as_ref()?;
                 let selection = self.selection.filter(|s| s.held && s.task == text.task)?;
                 let head = self.detail_point(text, at)?;
                 self.selection = Some(Selection {
@@ -2577,7 +2582,7 @@ impl App {
             }
             MouseEventKind::Up(MouseButton::Left) => {
                 let selection = self.selection.take().filter(|s| s.held)?;
-                let text = hits
+                let text = map
                     .detail_text
                     .as_ref()
                     .filter(|t| t.task == selection.task)?;
@@ -2770,7 +2775,7 @@ impl App {
     /// Whether the selection is close enough to the end of the list to load the next
     /// page of completed tasks, if there is one.
     fn near_the_end(&self) -> bool {
-        self.done == Done::All
+        self.done == CompletedFilter::All
             && !self.search_active()
             && self.older_not_loaded() > 0
             && self.selected + LOAD_AHEAD >= self.rows.len()
@@ -3243,7 +3248,7 @@ impl App {
             }
             // Only "all" needs the server: the other ways filter the loaded tasks.
             Action::CycleDone => {
-                if self.cycle_done() && self.done == Done::All {
+                if self.cycle_done() && self.done == CompletedFilter::All {
                     return Some(Command::Reload);
                 }
             }

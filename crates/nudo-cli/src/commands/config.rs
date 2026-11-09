@@ -3,9 +3,9 @@ use serde_json::json;
 use crate::autostart;
 use crate::cli::ConfigAction;
 use crate::client::Client;
-use crate::config::{Config, Source};
+use crate::client_settings::{Config, Source};
+use crate::config_file;
 use crate::failure::Result;
-use crate::settings;
 
 /// Not a `Ctx` method: settings must be readable and fixable even when the server
 /// cannot start (e.g. because of a bad setting).
@@ -17,7 +17,7 @@ pub(crate) fn run(
 ) -> Result<()> {
     let changed_key = match action {
         None => {
-            let (path, content) = settings::show()?;
+            let (path, content) = config_file::show()?;
             if json {
                 println!("{}", json!({ "path": path, "content": content }));
             } else if content.trim().is_empty() {
@@ -25,14 +25,14 @@ pub(crate) fn run(
                     "{}",
                     fl!("cli-config-empty", path = path.display().to_string())
                 );
-                println!("{}", settings::key_list());
+                println!("{}", config_file::key_list());
             } else {
                 println!("# {}\n{}", path.display(), content.trim_end());
             }
             return Ok(());
         }
         Some(ConfigAction::Get { key }) => {
-            let (value, source) = config.effective(&key, settings::get(&key)?);
+            let (value, source) = config.effective(&key, config_file::get(&key)?);
             if json {
                 println!(
                     "{}",
@@ -41,7 +41,7 @@ pub(crate) fn run(
             } else {
                 match (value, source) {
                     // Only backup.dir: its default is computed by nudod.
-                    (None, Source::Default) if settings::is_server_key(&key) => {
+                    (None, Source::Default) if config_file::is_server_key(&key) => {
                         println!("{}", fl!("cli-config-not-set-backup-dir"))
                     }
                     (None, _) => println!("{}", fl!("cli-config-not-set")),
@@ -58,17 +58,17 @@ pub(crate) fn run(
             return Ok(());
         }
         Some(ConfigAction::Set { key, value }) => {
-            settings::set(&key, &value)?;
+            config_file::set(&key, &value)?;
             key
         }
         Some(ConfigAction::Unset { key }) => {
-            settings::unset(&key)?;
+            config_file::unset(&key)?;
             key
         }
     };
 
     let mut note = None;
-    if settings::is_server_key(&changed_key) {
+    if config_file::is_server_key(&changed_key) {
         if autostart::is_local(config.server()) {
             // Restart a running local server so it reads the new setting.
             let was_running = autostart::stop_server(config, client)?;

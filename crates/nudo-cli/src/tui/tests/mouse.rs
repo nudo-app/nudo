@@ -17,7 +17,7 @@ fn selected_title(app: &App) -> Option<String> {
 #[test]
 fn clicking_a_view_switches_to_it_and_focuses_the_sidebar() {
     let mut f = fixture();
-    f.app.done = Done::All;
+    f.app.done = CompletedFilter::All;
     let s = screen(&f.app, WIDE);
     assert_eq!(
         click(&mut f.app, spot(&s, "Upcoming")),
@@ -342,7 +342,12 @@ fn clicking_the_detail_moves_the_focus_to_it() {
     let s = screen(&f.app, WIDE);
     click(&mut f.app, spot(&s, "due today"));
     screen(&f.app, WIDE);
-    let detail = f.app.hits.borrow().detail.expect("the detail is drawn");
+    let detail = f
+        .app
+        .frame_map
+        .borrow()
+        .detail
+        .expect("the detail is drawn");
     click(&mut f.app, (detail.x + 2, detail.y + 2));
     assert_eq!(f.app.focus, Focus::Detail);
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));

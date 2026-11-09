@@ -11,7 +11,9 @@ use ratatui::crossterm::event::{
 };
 use uuid::Uuid;
 
-use super::app::{App, Command, Done, Focus, InputKind, Live, Mode, Row, SectionKey, View};
+use super::app::{
+    App, Command, CompletedFilter, Focus, InputKind, Live, Mode, Row, SectionKey, View,
+};
 use super::job::Search;
 use super::live::Offline;
 use super::{server_label, text, ui};

@@ -4,13 +4,13 @@ mod i18n;
 mod autostart;
 mod cli;
 mod client;
+mod client_settings;
 mod cloud;
 mod commands;
-mod config;
+mod config_file;
 mod error;
 mod failure;
 mod output;
-mod settings;
 mod tui;
 mod width;
 
@@ -22,8 +22,8 @@ use clap::Parser;
 
 use cli::{Cli, Command, LsArgs};
 use client::Client;
+use client_settings::Config;
 use commands::Ctx;
-use config::Config;
 use error::Error;
 use failure::Result;
 use output::Style;

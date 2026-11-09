@@ -18,8 +18,8 @@ use ratatui::widgets::{
 use unicode_width::UnicodeWidthStr;
 
 use super::app::{
-    App, Done, Focus, HintContext, Hits, Input, Live, Mode, Nav, PanelHits, Picker, Purpose, Row,
-    SectionKey, Start, Status, Target, View,
+    App, CompletedFilter, Focus, FrameMap, HintContext, Input, Live, LoadState, Mode, Nav,
+    PanelMap, Picker, Purpose, Row, SectionKey, Status, Target, View,
 };
 use super::dates;
 use super::icons;
@@ -65,7 +65,7 @@ const LOGO_PAUSE: u32 = 3;
 
 pub fn draw(frame: &mut Frame, app: &App) {
     // Only what this frame draws can be clicked.
-    *app.hits.borrow_mut() = Hits::default();
+    *app.frame_map.borrow_mut() = FrameMap::default();
     let header_lines = header_lines(app, frame.area().width);
     let footer = footer(
         app,
@@ -112,7 +112,7 @@ fn draw_main(frame: &mut Frame, app: &App, body: Rect) {
         body
     };
     let room_beside = main.width >= DETAIL_SIDE_MIN_WIDTH;
-    app.hits.borrow_mut().beside = room_beside;
+    app.frame_map.borrow_mut().beside = room_beside;
     let beside = app.detail_open() && room_beside;
     // Without room for both, the detail takes the whole width while it has the focus.
     let detail_alone = !beside && app.detail_open() && app.focus == Focus::Detail;
@@ -172,7 +172,7 @@ fn draw_nav(frame: &mut Frame, app: &App, row: Rect, nav: Nav) {
         Paragraph::new(Line::styled(format!("{icon} "), Style::new().fg(ACCENT))),
         area,
     );
-    app.hits.borrow_mut().nav = Some((area, nav));
+    app.frame_map.borrow_mut().nav = Some((area, nav));
 }
 
 const SPINNER: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
@@ -245,7 +245,7 @@ fn header_lines(app: &App, width: u16) -> Vec<Line<'static>> {
             Style::new().fg(Color::Yellow),
         ));
     }
-    if app.done != Done::Recent {
+    if app.done != CompletedFilter::Recent {
         left.push(Span::styled(
             format!("  {}", fl!("tui-header-done", what = app.done.label())),
             DIM,
@@ -508,7 +508,7 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect, framed: bool) {
     let total = lines.len();
     let offset = sidebar_scroll(app, current_line, total, inner.height);
     line_views.resize(total, None);
-    app.hits.borrow_mut().sidebar = Some(PanelHits {
+    app.frame_map.borrow_mut().sidebar = Some(PanelMap {
         area,
         inner,
         lines: line_views
@@ -641,17 +641,17 @@ fn draw_list(frame: &mut Frame, app: &App, outer: Rect, framed: bool, nav: Optio
         area = rest;
     }
     let rows = app.rows();
-    app.hits.borrow_mut().list = Some(PanelHits {
+    app.frame_map.borrow_mut().list = Some(PanelMap {
         area: outer,
         inner: area,
         lines: Vec::new(),
     });
-    if let Start::Failed(why) | Start::Stopped(why) = &app.start {
+    if let LoadState::Failed(why) | LoadState::Stopped(why) = &app.load_state {
         let mut lines: Vec<Line> = why
             .lines()
             .map(|line| Line::styled(line, Style::new().fg(Color::Red)))
             .collect();
-        let hint = if matches!(app.start, Start::Stopped(_)) {
+        let hint = if matches!(app.load_state, LoadState::Stopped(_)) {
             fl!("tui-start-quit")
         } else {
             fl!("tui-start-retry")
@@ -663,7 +663,7 @@ fn draw_list(frame: &mut Frame, app: &App, outer: Rect, framed: bool, nav: Optio
         return;
     }
     if rows.is_empty() {
-        let message = if app.start == Start::Loading {
+        let message = if app.load_state == LoadState::Loading {
             fl!("tui-loading")
         } else if !app.search_active() {
             fl!("tui-empty-list")
@@ -744,8 +744,8 @@ fn draw_list(frame: &mut Frame, app: &App, outer: Rect, framed: bool, nav: Optio
     if framed && focused {
         bar_against_frame(frame, area);
     }
-    if let Some(hits) = app.hits.borrow_mut().list.as_mut() {
-        hits.lines = lines;
+    if let Some(list) = app.frame_map.borrow_mut().list.as_mut() {
+        list.lines = lines;
     }
     if content_rows > height {
         // One more row: the room below the last task.
@@ -1095,7 +1095,7 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, framed: bool, nav: Opti
     let Some(task) = app.open_task() else {
         return;
     };
-    app.hits.borrow_mut().detail = Some(area);
+    app.frame_map.borrow_mut().detail = Some(area);
     let focused = app.focus == Focus::Detail;
     let inner = if framed {
         let mut content = panel(frame, area, focused);
@@ -1261,7 +1261,7 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, framed: bool, nav: Opti
     // screen, so then nothing can be selected.
     if total == rows.len() {
         highlight_selection(frame, app, task.id, inner, scroll, &rows);
-        app.hits.borrow_mut().detail_text = Some(DetailText {
+        app.frame_map.borrow_mut().detail_text = Some(DetailText {
             task: task.id,
             inner,
             last,
@@ -1468,7 +1468,7 @@ fn footer(app: &App, width: u16, max_rows: usize) -> Footer {
                 status_lines(text, text_width, max_rows, color)
             }
             // The keys do nothing yet.
-            None if app.start != Start::Ready => Vec::new(),
+            None if app.load_state != LoadState::Ready => Vec::new(),
             None if app.slow_write => {
                 status_lines(&fl!("tui-saving"), text_width, max_rows, Color::Yellow)
             }

@@ -10,7 +10,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use crate::client::Client;
-use crate::config::Config;
+use crate::client_settings::Config;
 use crate::error::{Error, Result};
 
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(5);

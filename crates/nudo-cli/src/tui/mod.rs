@@ -46,14 +46,14 @@ use ratatui::layout::Rect;
 use uuid::Uuid;
 
 use crate::client::Client;
-use crate::config::Config;
+use crate::client_settings::Config;
 use crate::error::{Error, Result};
-use app::{App, Live, Mode, Start, View};
+use app::{App, Live, LoadState, Mode, View};
 #[cfg(test)]
 use job::Load;
 use live::LiveEvent;
 pub use worker::FindHome;
-use worker::{Turns, Worker};
+use worker::{InputQueue, Worker};
 
 /// Pause between reloads triggered by live events, so bursts reload once.
 const RELOAD_DEBOUNCE: Duration = Duration::from_millis(300);
@@ -80,7 +80,7 @@ pub fn run(
     if all {
         app.view = View::All;
     }
-    app.start = Start::Loading;
+    app.load_state = LoadState::Loading;
     app.theme = theme::Theme::detect();
     app.icons = config.tui_icons();
     app.server_is_local = crate::autostart::is_local(config.server());
@@ -249,7 +249,7 @@ fn event_loop(
     // Saved as soon as it changes, so it survives the UI being killed.
     let mut sidebar = app.sidebar;
     let mut mouse = MouseCapture::default();
-    let mut turns = Turns::default();
+    let mut queue = InputQueue::default();
     while !app.quit {
         if app.sidebar != sidebar {
             sidebar = app.sidebar;
@@ -281,7 +281,7 @@ fn event_loop(
         // scroll the panel under the pointer. Inputs, popups and the screens before the
         // data leave it off: there the terminal turns the wheel into arrow keys, and text
         // can be selected without the terminal's bypass modifier.
-        mouse.set(app.mode == Mode::Normal && app.start == Start::Ready);
+        mouse.set(app.mode == Mode::Normal && app.load_state == LoadState::Ready);
         if redraw {
             redraw = false;
             terminal
@@ -339,14 +339,14 @@ fn event_loop(
             }
             redraw = true;
             match &event {
-                Event::Paste(_) | Event::Mouse(_) => turns.push(event, worker, app),
+                Event::Paste(_) | Event::Mouse(_) => queue.push(event, worker, app),
                 Event::Key(key) if key.kind == KeyEventKind::Press => {
-                    turns.push(event, worker, app);
+                    queue.push(event, worker, app);
                 }
                 _ => continue,
             }
-            let taken = turns.take(worker, app, |app, id| edit_notes(terminal, app, id));
-            if taken.commands {
+            let drained = queue.drain(worker, app, |app, id| edit_notes(terminal, app, id));
+            if drained.commands {
                 last_reload = Instant::now();
             }
         }
@@ -372,7 +372,7 @@ fn event_loop(
                 LiveEvent::Changed => dirty = true,
                 LiveEvent::Task(change) => {
                     // The reload on its way shows this session's own write already.
-                    if !worker.covers(app, change.id) {
+                    if !worker.reload_includes(app, change.id) {
                         app.queue_change(change);
                         dirty = true;
                     }
@@ -394,11 +394,11 @@ fn event_loop(
             worker.reload();
         }
         if worker.take_failed() {
-            turns.write_failed(app);
+            queue.write_failed(app);
         }
-        let taken = turns.take(worker, app, |app, id| edit_notes(terminal, app, id));
-        redraw |= taken.events;
-        if taken.commands {
+        let drained = queue.drain(worker, app, |app, id| edit_notes(terminal, app, id));
+        redraw |= drained.events;
+        if drained.commands {
             last_reload = Instant::now();
         }
         if let Some(text) = app.take_clipboard() {
@@ -408,7 +408,7 @@ fn event_loop(
         }
     }
     // Keys wait for the writes before them, so none is on its way by now.
-    match turns.parting_failure(app) {
+    match queue.parting_failure(app) {
         Some(failure) => Err(Error::Terminal(failure)),
         None => Ok(()),
     }
@@ -429,13 +429,13 @@ fn apply(
     command: app::Command,
     edit_notes: impl FnOnce(&App, Uuid) -> Result<Option<String>>,
 ) {
-    let sent = job::begin(app, &command);
+    let pending = job::begin(app, &command);
     let mut writes = true;
     let outcome = job::prepare(app, command, edit_notes).and_then(|job| {
         writes = job.writes();
         job.run(client)
     });
-    if let Some(after) = job::finish(app, sent, outcome, writes) {
+    if let Some(after) = job::finish(app, pending, outcome, writes) {
         match load(client, app) {
             Ok(()) => after.apply(app),
             Err(e) => app.set_status(e.localized(), true),

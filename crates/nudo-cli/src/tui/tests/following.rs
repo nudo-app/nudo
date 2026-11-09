@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use nudo_core::project::ProjectIdentity;
 
 use super::*;
-use crate::tui::app::Start;
+use crate::tui::app::LoadState;
 
 fn place(key: &str, aliases: &[&str], root: &str) -> ProjectIdentity {
     ProjectIdentity {
@@ -120,10 +120,10 @@ fn the_sidebar_marks_the_followed_home() {
 #[test]
 fn it_waits_for_the_data_and_for_what_is_being_typed() {
     let mut f = fixture();
-    f.app.start = Start::Loading;
+    f.app.load_state = LoadState::Loading;
     f.app.follow(place("other", &[], "/x"));
     assert_eq!(f.app.open_followed(), (false, None));
-    f.app.start = Start::Ready;
+    f.app.load_state = LoadState::Ready;
 
     f.app.handle_key(key(KeyCode::Char('a')));
     assert!(matches!(f.app.mode, Mode::Input(_)));
@@ -138,7 +138,7 @@ fn it_waits_for_the_data_and_for_what_is_being_typed() {
 #[test]
 fn with_every_completed_task_shown_the_new_view_reloads() {
     let mut f = fixture();
-    f.app.done = Done::All;
+    f.app.done = CompletedFilter::All;
     f.app.follow(place("other", &[], "/x"));
     assert_eq!(f.app.open_followed(), (true, Some(Command::Reload)));
 }

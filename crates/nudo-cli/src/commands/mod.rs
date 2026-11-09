@@ -18,7 +18,7 @@ use uuid::Uuid;
 
 use crate::autostart;
 use crate::client::Client;
-use crate::config::Config;
+use crate::client_settings::Config;
 use crate::failure::{Failure, Result};
 use crate::output::Style;
 use crate::tui;

@@ -136,7 +136,7 @@ fn it_works_from_the_sidebar_the_open_task_and_without_a_sidebar() {
 #[test]
 fn opening_a_project_reloads_when_all_completed_tasks_are_shown() {
     let mut f = fixture();
-    f.app.done = Done::All;
+    f.app.done = CompletedFilter::All;
     open_goto(&mut f.app);
     type_text(&mut f.app, "oth");
     assert_eq!(f.app.handle_key(key(KeyCode::Enter)), Some(Command::Reload));

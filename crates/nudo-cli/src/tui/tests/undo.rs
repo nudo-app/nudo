@@ -373,7 +373,7 @@ fn a_failed_undo_goes_back_under_the_entries_pushed_meanwhile() {
     f.app.push_undo(a.clone());
     f.app.push_undo(b.clone());
 
-    let sent = job::begin(&mut f.app, &Command::Undo);
+    let pending = job::begin(&mut f.app, &Command::Undo);
     let command = Command::Undo;
     let job = job::prepare(&mut f.app, command, |_, _| unreachable!()).unwrap();
     assert!(matches!(job, job::Job::Undo { .. }));
@@ -381,7 +381,7 @@ fn a_failed_undo_goes_back_under_the_entries_pushed_meanwhile() {
     f.app.push_undo(c.clone());
 
     let failed = Err(crate::error::Error::Invalid("gone".into()));
-    assert!(job::finish(&mut f.app, sent, failed, true).is_none());
+    assert!(job::finish(&mut f.app, pending, failed, true).is_none());
     assert_eq!(f.app.undo, [a, b, c]);
 }
 

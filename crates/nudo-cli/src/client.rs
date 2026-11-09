@@ -24,7 +24,7 @@ use ureq::{Agent, RequestBuilder};
 use uuid::Uuid;
 
 use crate::autostart::Starter;
-use crate::config::Config;
+use crate::client_settings::Config;
 use crate::error::{Error, Result};
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);

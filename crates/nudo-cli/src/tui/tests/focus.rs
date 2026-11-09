@@ -499,7 +499,7 @@ fn a_list_of_hidden_completed_tasks_offers_no_task_key() {
     let mut f = fixture();
     let mut only = task("finished", f.nudo, None, None);
     only.completed_at = Some(local_noon(TODAY));
-    f.app.done = Done::Hidden;
+    f.app.done = CompletedFilter::Hidden;
     set_tasks(&mut f.app, vec![only]);
 
     let line = render(&f.app, 140, 10).lines().last().unwrap().to_string();

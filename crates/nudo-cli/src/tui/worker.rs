@@ -9,7 +9,7 @@
 //!
 //! Writes go one at a time. A key reads the state the previous one left: postponing twice
 //! counts from the new date, undoing reverts the last change. So keys that may write wait
-//! in [`Turns`] until the write before them and its reload have ended; moving around and
+//! in [`InputQueue`] until the write before them and its reload have ended; moving around and
 //! typing go ahead.
 //!
 //! `J`/`K` move the task on screen at once and write nothing; the new place goes to the
@@ -31,8 +31,8 @@ use nudo_core::model::Task;
 use ratatui::crossterm::event::Event;
 use uuid::Uuid;
 
-use super::app::{self, App, Command, Live, Mode, Start};
-use super::job::{self, AfterLoad, Job, Load, Loaded, Outcome, Search, Sent};
+use super::app::{self, App, Command, Live, LoadState, Mode};
+use super::job::{self, AfterLoad, Job, Load, Loaded, Outcome, PendingWrite, Search};
 use crate::client::Client;
 use crate::error::{Error, Result};
 
@@ -63,8 +63,7 @@ pub(super) enum Response {
     Health(Option<String>),
 }
 
-/// A reload on its way.
-struct Flight {
+struct ReloadInFlight {
     load: Load,
     /// How many of the changes announced by the server it was sent after.
     changes: usize,
@@ -72,7 +71,7 @@ struct Flight {
     outdated: bool,
     /// When it was sent.
     started: Instant,
-    /// Tasks whose live event it stood in for, one event each. See [`Worker::covers`].
+    /// Tasks whose live event it stood in for, one event each. See [`Worker::reload_includes`].
     skipped: Vec<Uuid>,
 }
 
@@ -89,7 +88,7 @@ pub struct Worker {
     finding: bool,
     /// It has answered once, so a local server has had its chance to start.
     found: bool,
-    flight: Option<Flight>,
+    reload_in_flight: Option<ReloadInFlight>,
     /// A search is on its way.
     searching: bool,
     /// The subtasks of a result are on their way.
@@ -98,7 +97,7 @@ pub struct Worker {
     /// The pending reload was asked by the user.
     asked: bool,
     /// The write on its way.
-    writing: Option<Sent>,
+    writing: Option<PendingWrite>,
     /// The write on its way changes something, as [`Job::writes`] tells.
     writes: bool,
     /// What follows the reload after a write; it counts as part of the write.
@@ -128,7 +127,7 @@ impl Worker {
             find_home: None,
             finding: false,
             found: false,
-            flight: None,
+            reload_in_flight: None,
             searching: false,
             fetching: false,
             wanted: false,
@@ -165,18 +164,18 @@ impl Worker {
         let _ = self.requests.send(Request::Health);
     }
 
-    /// Sends a write. Only with [`Self::busy`] false, which [`Turns`] sees to.
-    pub fn write(&mut self, job: Job, sent: Sent, app: &mut App) {
+    /// Sends a write. Only with [`Self::busy`] false, which [`InputQueue`] sees to.
+    pub fn write(&mut self, job: Job, pending: PendingWrite, app: &mut App) {
         self.failure = None;
         self.writes = job.writes();
         if self.requests.send(Request::Job(Box::new(job))).is_err() {
-            self.writing = Some(sent);
+            self.writing = Some(pending);
             self.done(Err(gone()), app);
             return;
         }
-        self.writing = Some(sent);
-        if let Some(flight) = &mut self.flight {
-            flight.outdated = true;
+        self.writing = Some(pending);
+        if let Some(reload) = &mut self.reload_in_flight {
+            reload.outdated = true;
         }
     }
 
@@ -191,7 +190,7 @@ impl Worker {
             || self.finding
             || self.searching
             || self.fetching
-            || self.flight.is_some()
+            || self.reload_in_flight.is_some()
             || self.busy()
     }
 
@@ -201,18 +200,18 @@ impl Worker {
     /// any that comes once the reload has ended, may be someone else's and reloads. So does
     /// one for a task that already has a change waiting: the write's own event came first.
     /// A failed write does not count, as no reload is tied to it.
-    pub fn covers(&mut self, app: &App, id: Uuid) -> bool {
-        let Some(flight) = &mut self.flight else {
+    pub fn reload_includes(&mut self, app: &App, id: Uuid) -> bool {
+        let Some(reload) = &mut self.reload_in_flight else {
             return false;
         };
-        if flight.outdated
-            || flight.skipped.contains(&id)
+        if reload.outdated
+            || reload.skipped.contains(&id)
             || app.has_pending_change(id)
-            || !app.wrote_before(id, flight.started)
+            || !app.wrote_before(id, reload.started)
         {
             return false;
         }
-        flight.skipped.push(id);
+        reload.skipped.push(id);
         true
     }
 
@@ -255,13 +254,14 @@ impl Worker {
             }
         }
         // After a write, whose reload must see it.
-        if self.wanted && !self.finding && self.flight.is_none() && self.writing.is_none() {
+        if self.wanted && !self.finding && self.reload_in_flight.is_none() && self.writing.is_none()
+        {
             self.wanted = false;
             let asked = std::mem::take(&mut self.asked);
             // A retry the user asked for after a first load that failed. An automatic
             // one keeps the reason on screen until it works.
-            if asked && matches!(app.start, Start::Failed(_)) {
-                app.start = Start::Loading;
+            if asked && matches!(app.load_state, LoadState::Failed(_)) {
+                app.load_state = LoadState::Loading;
                 arrived = true;
             }
             if let Some(find_home) = &self.find_home {
@@ -272,13 +272,13 @@ impl Worker {
             } else {
                 let load = Load::of(app);
                 let changes = app.pending_changes();
-                let first = app.start != Start::Ready;
+                let first = app.load_state != LoadState::Ready;
                 let request = Request::Load {
                     load: load.clone(),
                     first,
                 };
                 if self.requests.send(request).is_ok() {
-                    self.flight = Some(Flight {
+                    self.reload_in_flight = Some(ReloadInFlight {
                         load,
                         changes,
                         outdated: false,
@@ -362,22 +362,22 @@ impl Worker {
             // A reload asked meanwhile is part of what failed; only `r` tries again.
             Err(why) => {
                 self.wanted = false;
-                app.start = Start::Failed(why);
+                app.load_state = LoadState::Failed(why);
             }
         }
     }
 
     fn done(&mut self, result: Result<Outcome>, app: &mut App) {
-        let Some(sent) = self.writing.take() else {
+        let Some(pending) = self.writing.take() else {
             return;
         };
         if let Err(e) = &result {
-            self.write_failed(job::failure(&sent, e, self.writes));
+            self.write_failed(job::failure(&pending, e, self.writes));
             // The screen may be behind a write that went through, or show a task moved
             // where the server did not put it.
-            self.wanted |= job::outcome_unknown(e, self.writes) || sent.reorders();
+            self.wanted |= job::outcome_unknown(e, self.writes) || pending.reorders();
         }
-        self.after = job::finish(app, sent, result, self.writes);
+        self.after = job::finish(app, pending, result, self.writes);
         if self.after.is_some() {
             self.wanted = true;
         }
@@ -390,23 +390,23 @@ impl Worker {
     }
 
     fn loaded(&mut self, result: Result<Loaded>, app: &mut App) {
-        let Some(flight) = self.flight.take() else {
+        let Some(reload) = self.reload_in_flight.take() else {
             return;
         };
         // A write came after it, or the view or the page changed meanwhile: this is not
         // what the app needs now.
-        if flight.outdated || flight.load != Load::of(app) {
+        if reload.outdated || reload.load != Load::of(app) {
             self.wanted = true;
             return;
         }
         match result {
             Ok(loaded) => {
-                if app.start != Start::Ready {
+                if app.load_state != LoadState::Ready {
                     app.go_home();
                 }
                 loaded.apply(app);
-                app.start = Start::Ready;
-                app.apply_changes_before(flight.changes, Instant::now());
+                app.load_state = LoadState::Ready;
+                app.apply_changes_before(reload.changes, Instant::now());
                 if let Some(after) = self.after.take() {
                     after.apply(app);
                 }
@@ -418,13 +418,13 @@ impl Worker {
                 }
                 app.older_page_ended();
                 // It was to show what the skipped events announced.
-                self.wanted |= !flight.skipped.is_empty();
-                if app.start == Start::Ready {
+                self.wanted |= !reload.skipped.is_empty();
+                if app.load_state == LoadState::Ready {
                     app.set_status(e.localized(), true);
                 } else {
                     // A reload asked meanwhile is part of what failed; only `r` tries again.
                     self.wanted = false;
-                    app.start = Start::Failed(e.localized());
+                    app.load_state = LoadState::Failed(e.localized());
                 }
             }
         }
@@ -441,13 +441,13 @@ impl Worker {
         self.done(Err(gone()), app);
         self.finding = false;
         self.found = true;
-        self.flight = None;
+        self.reload_in_flight = None;
         self.searching = false;
         self.fetching = false;
         self.wanted = false;
         self.after = None;
-        if app.start != Start::Ready {
-            app.start = Start::Stopped(gone().localized());
+        if app.load_state != LoadState::Ready {
+            app.load_state = LoadState::Stopped(gone().localized());
         } else if pending && !writing {
             // A write in flight was told by `done`, naming the task if it was an add.
             app.set_status(gone().localized(), true);
@@ -491,9 +491,9 @@ pub(super) fn serve(client: &Client, requests: &Receiver<Request>, responses: &S
     }
 }
 
-/// What taking turns did.
+/// What [`InputQueue::drain`] did.
 #[derive(Debug, Default, Clone, Copy)]
-pub struct Taken {
+pub struct Drained {
     /// Events were handled, so the screen may have changed.
     pub events: bool,
     /// Commands ran, which reload on their own.
@@ -503,7 +503,7 @@ pub struct Taken {
 /// Keys, pastes and clicks in the order they came. They go through as soon as they can, and once
 /// one has to wait the ones behind it wait too, or they would act on another task.
 #[derive(Default)]
-pub struct Turns {
+pub struct InputQueue {
     events: VecDeque<Waiting>,
     /// Why a write failed after the key that ended the session was pressed, so with
     /// nobody looking at the footer.
@@ -523,15 +523,15 @@ struct Waiting {
     at: Instant,
 }
 
-impl Turns {
+impl InputQueue {
     pub fn push(&mut self, event: Event, worker: &Worker, app: &App) {
         // A click acts on the frame the user sees, so none is held for later.
-        if matches!(event, Event::Mouse(_)) && app.start != Start::Ready {
+        if matches!(event, Event::Mouse(_)) && app.load_state != LoadState::Ready {
             return;
         }
         // While the first data loads, keys are held and run once it arrives. If the
         // load failed there is nothing to act on, so only the way out and `r` stay.
-        if app.start.is_failed()
+        if app.load_state.is_failed()
             && !matches!(&event, Event::Key(key) if app.key_works_at_start(*key))
         {
             return;
@@ -539,7 +539,7 @@ impl Turns {
         // `ctrl+c` always acts, so it must not wait behind keys held for the first data.
         // Once ready, keys queued behind a save stay: quitting waits for the save and
         // they are part of it.
-        if app.start == Start::Loading
+        if app.load_state == LoadState::Loading
             && matches!(&event, Event::Key(key) if app::is_interrupt(*key))
         {
             self.events.clear();
@@ -571,20 +571,20 @@ impl Turns {
 
     /// Handles what can go through. `edit_notes` opens the editor and returns the notes
     /// if they changed.
-    pub fn take(
+    pub fn drain(
         &mut self,
         worker: &mut Worker,
         app: &mut App,
         mut edit_notes: impl FnMut(&App, Uuid) -> Result<Option<String>>,
-    ) -> Taken {
-        let mut taken = Taken::default();
+    ) -> Drained {
+        let mut drained = Drained::default();
         if self.abandon {
             app.quit = true;
-            taken.events = true;
-            return taken;
+            drained.events = true;
+            return drained;
         }
         // The first load failed: what was held while it ran has nothing to act on.
-        if app.start.is_failed() {
+        if app.load_state.is_failed() {
             self.events.retain(
                 |waiting| matches!(&waiting.event, Event::Key(key) if app.key_works_at_start(*key)),
             );
@@ -601,7 +601,7 @@ impl Turns {
                 }
                 if let Some(command) = app.reorder_due(Instant::now()) {
                     self.send(command, worker, app, &mut edit_notes);
-                    taken.commands = true;
+                    drained.commands = true;
                     continue;
                 }
             }
@@ -616,7 +616,7 @@ impl Turns {
                 failures,
                 at,
             } = self.events.pop_front().expect("just seen");
-            taken.events = true;
+            drained.events = true;
             let command = match event {
                 Event::Key(key) => app.handle_key(key),
                 Event::Paste(text) => {
@@ -632,21 +632,21 @@ impl Turns {
             match command {
                 // Reloads coalesce: a held key going through the views asks for many.
                 Some(Command::Reload) => {
-                    if matches!(app.start, Start::Failed(_)) {
+                    if matches!(app.load_state, LoadState::Failed(_)) {
                         worker.retry();
                     } else {
                         worker.reload();
                     }
-                    taken.commands = true;
+                    drained.commands = true;
                 }
                 Some(command) => {
                     self.send(command, worker, app, &mut edit_notes);
-                    taken.commands = true;
+                    drained.commands = true;
                 }
                 None => {}
             }
         }
-        taken
+        drained
     }
 
     /// Sends a command that may write. Only with [`Worker::busy`] false.
@@ -657,16 +657,16 @@ impl Turns {
         app: &mut App,
         edit_notes: impl FnOnce(&App, Uuid) -> Result<Option<String>>,
     ) {
-        let sent = job::begin(app, &command);
+        let pending = job::begin(app, &command);
         match job::prepare(app, command, edit_notes) {
             Ok(job) => {
-                worker.write(job, sent, app);
+                worker.write(job, pending, app);
                 // It may have failed without leaving, with the thread gone.
                 if worker.take_failed() {
                     self.write_failed(app);
                 }
             }
-            Err(e) => drop(job::finish(app, sent, Err(e), true)),
+            Err(e) => drop(job::finish(app, pending, Err(e), true)),
         }
     }
 
@@ -729,7 +729,7 @@ fn needs_reorders(event: &Event, app: &App) -> bool {
 fn must_wait(event: &Event, worker: &Worker, app: &App) -> bool {
     // Before the first data, only a quit or `r` at the front acts; behind a held key it
     // may be text for an input that key opens.
-    if app.start != Start::Ready {
+    if app.load_state != LoadState::Ready {
         return !matches!(event, Event::Key(key) if app.key_works_at_start(*key));
     }
     let Event::Key(key) = event else {

@@ -95,8 +95,8 @@ Each line comes from the module's own `//!` comment where it has one.
 - `cli.rs`: the clap definitions.
 - `client.rs`: the blocking HTTP client, one typed method per route.
 - `autostart.rs`: local mode.
-- `config.rs`: client settings (server, token, auto-start, language, icons) and their precedence.
-- `settings.rs`: `nudo config`, which edits the config file and keeps its comments.
+- `client_settings.rs`: client settings (server, token, auto-start, language, icons) and their precedence.
+- `config_file.rs`: `nudo config`, which edits the config file and keeps its comments.
 - `commands/`: one file per area (`tasks.rs`, `projects.rs`, `standup.rs`, `backup.rs`, `config.rs`). `mod.rs` holds `Ctx` (client, `--json`, directory, today, style) and `Ctx::emit`.
 - `output.rs`: human-readable rendering. `--json` bypasses it.
 - `error.rs`: the CLI's error type; each variant carries the stable `code` that `--json` reports. `failure.rs`: what is reported to the user, with an optional hint.
@@ -109,7 +109,7 @@ Each line comes from the module's own `//!` comment where it has one.
   - `ui.rs`: drawing.
   - `keymap.rs`: the key table that key handling, the footer hints and the help popup all read.
   - `job.rs`: the server work in three steps: `prepare` reads the app into a `Job`, `Job::run` calls the server, `finish` writes the `Outcome` back.
-  - `worker.rs`: the thread that runs jobs, reloads and searches in order; `Turns` queues the keys that wait for a write.
+  - `worker.rs`: the thread that runs jobs, reloads and searches in order; `InputQueue` queues the keys that wait for a write.
   - `live.rs`: follows `/events` on its own thread and reconnects.
   - `follow.rs`: `--follow FILE`, which opens the project of a directory another program writes to FILE.
   - `undo.rs`: what `u` can take back.
@@ -141,7 +141,7 @@ From the migrations in `crates/nudo-core/migrations/`:
 
 - Every change is an HTTP request to `nudod`. The handler writes through the `Store`, then broadcasts an `Event` (`TaskCreated`, `TaskUpdated`, `TaskDeleted`, `ProjectUpdated`, `ProjectDeleted`) to every `/events` subscriber; a subscriber that fell behind gets `Resync`. The purge sends nothing, because deleted tasks are already hidden. The CLI does not follow events.
 - The TUI follows `/events` in `tui/live.rs`. An event marks the data as stale, and the event loop asks the worker for a full reload, at most one every 300 ms (`RELOAD_DEBOUNCE` in `tui/mod.rs`). Reloads coalesce: at most one is on its way and one more is wanted. There is no client cache patched by events: a reload replaces the data.
-- The TUI's writes go through `tui/worker.rs`, one thread, in order. Keys that may write wait in `Turns` for the write before them and its reload; moving around and typing go ahead. The first live event of a write made in this session does not reload again while a reload that began after the write is on its way (`Worker::covers`). Updates are not optimistic, except `J`/`K`, which move the task on screen at once and put it back if the write fails ([0019](docs/adr/0019-manual-order-with-server-computed-positions.md)).
+- The TUI's writes go through `tui/worker.rs`, one thread, in order. Keys that may write wait in `InputQueue` for the write before them and its reload; moving around and typing go ahead. The first live event of a write made in this session does not reload again while a reload that began after the write is on its way (`Worker::reload_includes`). Updates are not optimistic, except `J`/`K`, which move the task on screen at once and put it back if the write fails ([0019](docs/adr/0019-manual-order-with-server-computed-positions.md)).
 - Decisions: [0022](docs/adr/0022-tui-worker-thread-without-optimistic-updates.md) and [0026](docs/adr/0026-full-reloads-with-sse-notices.md).
 - **Where it is heading** ([0026](docs/adr/0026-full-reloads-with-sse-notices.md), implemented by #418): the full reload stays, and the bookkeeping around it goes.
   - Every event is a notice. Bursts are debounced into one reload: 300 ms of quiet, and at most 1 s after the first notice.
@@ -187,17 +187,17 @@ Decided but not built yet: the offline outbox ([0001](docs/adr/0001-central-serv
 terminal events ─► tui/mod.rs event_loop ─► App::handle_key (app.rs: Mode, keymap::Action)
                         │                         │ changes state     │ returns Option<Command>
                         │                         ▼                   ▼
-                        │                   ui::draw(&App)      worker.rs: Turns, Worker
+                        │                   ui::draw(&App)      worker.rs: InputQueue, Worker
                         │                   writes Cell/RefCell     job::prepare(&App) → Job
-                        │                   (hits, list_offset,     Job::run(&Client), on the worker thread
+                        │                   (frame_map, offsets,    Job::run(&Client), on the worker thread
                         │                    detail scroll…)        job::finish(Outcome) → App
 live.rs ── events ──────┤
 follow.rs ── projects ──┘
 ```
 
 - `App` (`app.rs`) holds all the state. Popups and prompts are variants of `Mode` (`Input`, `ConfirmDeleteProject`, `ConfirmDeleteTask`, `Help`, `Pick`), handled in `App::dispatch_key`.
-- `keymap.rs` maps keys to `Action`s. `Command` is the work for the server. `job.rs` turns a `Command` into a `Job` and its `Outcome` back into state. `worker.rs` runs it on the worker thread and holds back the keys whose `Action::may_write` is true while a write is on its way (`Turns`).
-- `ui.rs` draws from `&App`, but writes the scroll offsets and the mouse geometry of the last frame (`Hits`) back into `App` through `Cell`/`RefCell`.
+- `keymap.rs` maps keys to `Action`s. `Command` is the work for the server. `job.rs` turns a `Command` into a `Job` and its `Outcome` back into state. `worker.rs` runs it on the worker thread and holds back the keys whose `Action::may_write` is true while a write is on its way (`InputQueue`).
+- `ui.rs` draws from `&App`, but writes the scroll offsets and the mouse geometry of the last frame (`FrameMap`) back into `App` through `Cell`/`RefCell`.
 - Tests in `tui/tests/` build an `App` with `fixture()`, set its fields, send keys with `handle_key` and render with ratatui's `TestBackend`.
 
 ### Target (the destination, not the first step)
@@ -225,7 +225,7 @@ The milestone issues that move the code there:
 | #404 (T05) | A `Fixture` builder, so tests stop writing `App` fields. |
 | #405 (T26) | The event loop's decisions into pure, tested functions. |
 | #406 (T27) | `Action::may_write` into the keymap table; `written_by` and `Job::writes` made exhaustive. |
-| #407 (T06) | The names in the [glossary](#names-in-transition). |
+| #407 (T06) | The names in the [glossary](#tui-and-cli). |
 | #408, #409, #410 (T07–T09) | `components/`: text input, project picker, confirmations and help. |
 | #411 (T10) | Drawing returns a `FrameMap` instead of writing `Cell`/`RefCell`; animation timing to `anim.rs`. |
 | #412 (T22) | Snapshots of the key screens, before the render moves. |
@@ -273,24 +273,30 @@ The budgets apply to new code. Existing offenders are ratcheted down by the clip
 | Snapshot | A backup: a standalone SQLite file `nudo-<UTC timestamp>.db` in `backup.dir`. | `nudo_core::backup` |
 | Purge | Removing tasks deleted longer than `--purge-after` days ago. | `nudod/src/purge.rs` |
 
+### TUI and CLI
+
+Names of the client's own concepts. Before T06 (#407) they were metaphors or misleading names: `Done`, `Start`, `Turns`/`Taken`, `Flight`, `Sent`, `Elsewhere`, `Place`, `Hits`/`PanelHits`, `covers()`, and the modules `config.rs` and `settings.rs`. Some older records, such as [0022](docs/adr/0022-tui-worker-thread-without-optimistic-updates.md), still use the old names.
+
+| Term | Meaning | In the code |
+|---|---|---|
+| Completed filter | Which completed tasks the list shows; `c` steps through them. | `tui::app::CompletedFilter` |
+| Load state | State of the first load. Nothing else on screen means anything until it is ready. | `tui::app::LoadState` |
+| Input queue | Keys, pastes and clicks waiting for the write before them; draining it handles what can go through. | `tui::worker::InputQueue`, `Drained` |
+| Reload in flight | The reload on its way, and whether it already includes the write behind a live event. | `tui::worker::ReloadInFlight`, `Worker::reload_includes` |
+| Pending write | What is remembered of a write on its way, to put things back on screen if it fails. | `tui::job::PendingWrite` |
+| Offscreen changes | Changes outside the visible list, counted per project for the footer. | `OffscreenChanges` in `tui/app.rs` |
+| Viewpoint | Where the user is, to tell afterwards whether they moved on. | `tui::app::Viewpoint` |
+| Frame map | The last frame's geometry for the mouse: where each panel is and what each of its lines stands for. | `tui::app::FrameMap`, `PanelMap` |
+| Client settings | Server, token, auto-start, language and icons, with their precedence. | `nudo-cli/src/client_settings.rs` |
+| Config file | Reading and editing the config file (`nudo config`). | `nudo-cli/src/config_file.rs` |
+
 ### Names in transition
 
-These names are metaphors for what they hold. T06 (#407) renames them; new code uses the new name for new things.
+These names are metaphors for what they hold. T17 (#419) replaces them; new code uses the new name for new things.
 
 | Today | What it really is | New name |
 |---|---|---|
-| `Done` (enum) | which completed tasks the list shows | `CompletedFilter` |
-| `Start` | state of the first load | `LoadState` |
-| `Turns` / `Taken` | queue of events waiting for a write / result of draining it | `InputQueue` / `Drained` |
-| `Flight` | reload in flight | `ReloadInFlight` |
-| `Sent` | what is remembered of a write in flight to undo it on failure | `PendingWrite` |
-| `Elsewhere` | count of changes outside the visible list | `OffscreenChanges` |
-| `Place` | where the user was, to know whether they moved | `Viewpoint` |
-| `Hits` / `PanelHits` | last frame's geometry for the mouse | `FrameMap` / `PanelMap` |
-| `covers()` | does the reload in flight already include this event? | `reload_includes()` |
 | `wanted`, `asked`, `found`, `finding` | worker flags | `enum WorkerState` |
-| `cli/config.rs` | client settings (server, token, language) | `client_settings.rs` |
-| `cli/settings.rs` | editing the config file (`nudo config`) | `config_file.rs` |
 
 ## Golden paths
 

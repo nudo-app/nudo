@@ -11,9 +11,9 @@ The TUI keeps its data in step with the server through a protocol that no docume
 - **Every SSE event** carries the whole `Task`, but `parse_event` (`tui/live.rs`) keeps only `{id, project_id, kind}` for the highlight. The event loop then reloads again, at most once every 300 ms (`RELOAD_DEBOUNCE` in `tui/mod.rs`). Project events and resyncs reload without saying what changed.
 - **Bookkeeping in five places** keeps one write from causing two reloads, and highlights only other clients' changes:
   - `App` (`tui/app.rs`): `own_writes` and `confirmed_writes`, each kept for 5 s (`OWN_WRITE_FOR`); `pending_changes`; `apply_changes_before`.
-  - `tui/worker.rs`: `Flight { changes, outdated, skipped, .. }` and `Worker::covers`. `covers` decides whether the reload in flight already shows the write behind an event. It does so only for the first event of each task, and only if the write ended before the reload began.
-  - `tui/job.rs`: `Sent.written`, `Outcome.written` and `written_by`, which tell `finish` which task to note as written. Next to them are `Sent`'s restore data and `AfterLoad`.
-  - `Turns` (`tui/worker.rs`): it holds the keys that may write until the write before them and its reload have ended.
+  - `tui/worker.rs`: `ReloadInFlight { changes, outdated, skipped, .. }` and `Worker::reload_includes`. `reload_includes` decides whether the reload in flight already shows the write behind an event. It does so only for the first event of each task, and only if the write ended before the reload began.
+  - `tui/job.rs`: `PendingWrite.written`, `Outcome.written` and `written_by`, which tell `finish` which task to note as written. Next to them are `PendingWrite`'s restore data and `AfterLoad`.
+  - `InputQueue` (`tui/worker.rs`): it holds the keys that may write until the write before them and its reload have ended.
   - The event loop (`tui/mod.rs`): `dirty`, `last_reload`, and the resets of `last_reload` after commands, so that a notice does not reload right behind a write's own reload.
 - `Worker` has 8 `bool`s and 5 `Option`s, and no type says which combinations are valid. Its tests, `tui/tests/worker.rs`, are the longest file in the repo at 2,038 lines.
 - **The time windows are guesses.**
@@ -44,7 +44,7 @@ The TUI reloads everything after every write and after SSE notices. It never app
 - A reload answer is applied only if two things hold: its number is still the latest, and its `Load` still matches what the app needs. The second is today's check for a change of view or page. Otherwise the answer is dropped and another reload is wanted.
 - A change announced by another client is tagged with the number the next reload will take, which is the first reload sure to show it. A reload that lands applies the highlights tagged with its number or lower and keeps the rest.
 - The counter is local to the TUI and never goes on the wire.
-- It replaces `Flight.outdated`, `Flight.changes`, `Flight.skipped`, `Worker::covers` and `App::apply_changes_before`.
+- It replaces `ReloadInFlight.outdated`, `ReloadInFlight.changes`, `ReloadInFlight.skipped`, `Worker::reload_includes` and `App::apply_changes_before`.
 
 ### 4. Own writes are recognised by a session id
 
@@ -68,9 +68,9 @@ The TUI reloads everything after every write and after SSE notices. It never app
 - The reload that follows an own write starts after the write's response, and nudod answers only once the store has committed the write. That reload therefore shows the write, and the write's event brings nothing new, whenever it arrives.
 - nudod emits each event after the commit (the `state.emit` calls in the handlers of `nudod/src/lib.rs`). So a reload sent after a foreign event has arrived shows that change.
 - These two orderings, commit before respond and commit before emit, are what the protocol relies on. Today the handlers also emit before they respond. Nothing here depends on that order.
-- This also removes the duplicate reload that `covers()` exists to avoid, and the `last_reload` resets after commands.
-- If the reload after an own write fails, the worker asks for one more reload, once. Today the skipped own event does that job (`self.wanted |= !flight.skipped.is_empty()` in `Worker::loaded`). Without the retry, the screen would stay behind the write until the next notice.
-- **One case is accepted as a gap.** A write may get no answer within the client's 10 s timeout and still commit after the reload that follows it has read. Today the event of such a write still reloads, because `covers` counts only confirmed writes. From now on it is dropped like any own event, so the screen shows the write at the next notice, reconnection or `r`. The footer already says that the save got no answer and may or may not have reached the server (`tui-write-no-answer`).
+- This also removes the duplicate reload that `reload_includes()` exists to avoid, and the `last_reload` resets after commands.
+- If the reload after an own write fails, the worker asks for one more reload, once. Today the skipped own event does that job (`self.wanted |= !reload.skipped.is_empty()` in `Worker::loaded`). Without the retry, the screen would stay behind the write until the next notice.
+- **One case is accepted as a gap.** A write may get no answer within the client's 10 s timeout and still commit after the reload that follows it has read. Today the event of such a write still reloads, because `reload_includes` counts only confirmed writes. From now on it is dropped like any own event, so the screen shows the write at the next notice, reconnection or `r`. The footer already says that the save got no answer and may or may not have reached the server (`tui-write-no-answer`).
 
 ### 6. With a server that does not echo `session_id`, every event is foreign
 
@@ -86,17 +86,17 @@ An event without `session_id` is taken as another client's.
 
 | Place | Goes | Stays | Instead |
 |---|---|---|---|
-| `App` | `own_writes`, `confirmed_writes`, `OWN_WRITE_FOR`, `note_own_write`, `note_confirmed_write`, `wrote_before`, `has_pending_change`, `pending_changes()`, `apply_changes_before`, the own-write skip in `apply_changes` | `pending_changes`, each tagged with a generation; `highlights`; the footer counts (`Elsewhere`) | Session id (4, 5); generation tags (3) |
-| `tui/worker.rs` | `Flight.changes`, `Flight.outdated`, `Flight.started`, `Flight.skipped`, `Worker::covers` | `Flight.load` and the view check; coalescing (one reload on its way, one more wanted) | Generation counter (3); one retry after a failed post-write reload (5) |
-| `tui/job.rs` | `Sent.written`, `Outcome.written`, `written_by`, the `note_*` calls in `finish` | The rest of `Sent` (add input, undo entry, reorder to restore), `Outcome`, `AfterLoad` | Session id (4) |
-| `Turns` | Nothing | All of it: each key reads the state the previous one left ([0022](0022-tui-worker-thread-without-optimistic-updates.md)) | |
-| Event loop | `last_reload` and its resets after commands and on the day change; `Taken.commands`, whose only use is that reset; the leading-edge throttle | `RELOAD_DEBOUNCE`; "a notice is waiting" | First and last pending notice, with `RELOAD_CAP` (2) |
+| `App` | `own_writes`, `confirmed_writes`, `OWN_WRITE_FOR`, `note_own_write`, `note_confirmed_write`, `wrote_before`, `has_pending_change`, `pending_changes()`, `apply_changes_before`, the own-write skip in `apply_changes` | `pending_changes`, each tagged with a generation; `highlights`; the footer counts (`OffscreenChanges`) | Session id (4, 5); generation tags (3) |
+| `tui/worker.rs` | `ReloadInFlight.changes`, `ReloadInFlight.outdated`, `ReloadInFlight.started`, `ReloadInFlight.skipped`, `Worker::reload_includes` | `ReloadInFlight.load` and the view check; coalescing (one reload on its way, one more wanted) | Generation counter (3); one retry after a failed post-write reload (5) |
+| `tui/job.rs` | `PendingWrite.written`, `Outcome.written`, `written_by`, the `note_*` calls in `finish` | The rest of `PendingWrite` (add input, undo entry, reorder to restore), `Outcome`, `AfterLoad` | Session id (4) |
+| `InputQueue` | Nothing | All of it: each key reads the state the previous one left ([0022](0022-tui-worker-thread-without-optimistic-updates.md)) | |
+| Event loop | `last_reload` and its resets after commands and on the day change; `Drained.commands`, whose only use is that reset; the leading-edge throttle | `RELOAD_DEBOUNCE`; "a notice is waiting" | First and last pending notice, with `RELOAD_CAP` (2) |
 
 ### 8. `J`/`K` stay optimistic
 
 [0019](0019-manual-order-with-server-computed-positions.md) is unchanged: the task moves on screen at once, and the new place is saved as one write once the keys stop.
 
-- As a plain write, each press would wait in `Turns` for its write and its reload. That is one write plus four reload requests, five round trips in a row.
+- As a plain write, each press would wait in `InputQueue` for its write and its reload. That is one write plus four reload requests, five round trips in a row.
 - Measured below, that comes to about 25 ms a press with 5,000 tasks locally, and about 320 ms with 50 ms added to every request (`nudod --delay 0.05`).
 - A held key repeats every 30 ms on the machine measured (`defaults read -g KeyRepeat` gives 2). With any remote latency, a held `J` would keep moving the task long after the key is released.
 - The audit asked for a measurement against the real server over Tailscale before deciding. That run had no access to it, so [Measurements](#measurements) gives the way to take it.
@@ -104,7 +104,7 @@ An event without `session_id` is taken as another client's.
 
 ## Consequences
 
-- **It replaces the "Own writes" rule of [0022](0022-tui-worker-thread-without-optimistic-updates.md).** The rest of 0022 stands: one worker thread, `Turns`, and no optimistic updates.
+- **It replaces the "Own writes" rule of [0022](0022-tui-worker-thread-without-optimistic-updates.md).** The rest of 0022 stands: one worker thread, `InputQueue`, and no optimistic updates.
 - **The wire change is additive:** a request header, and an optional event field with `#[serde(default)]`. No migration.
   - An old client ignores the field, because `Event` has no `deny_unknown_fields`, and keeps its own heuristics.
   - An old server is covered by point 6.
@@ -112,8 +112,8 @@ An event without `session_id` is taken as another client's.
   - it removes the bookkeeping as in the table;
   - it adds the generations, the trailing debounce and the session id, with their tests.
   - Until then the code works as described in Context, and ARCHITECTURE.md says so.
-- **#419 (T17)** reshapes `Worker` into a state machine afterwards, with fewer fields to model: `Flight` keeps only its `Load` and its generation.
-- **#407 (T06)** renames `covers()` to `reload_includes()` and `Flight` to `ReloadInFlight`. That only matters if it lands before #418, which deletes `covers()` and most of `Flight`.
+- **#419 (T17)** reshapes `Worker` into a state machine afterwards, with fewer fields to model: `ReloadInFlight` keeps only its `Load` and its generation.
+- **#407 (T06)** renamed `Flight` to `ReloadInFlight`, `covers()` to `reload_includes()`, `Sent` to `PendingWrite`, `Turns`/`Taken` to `InputQueue`/`Drained` and `Elsewhere` to `OffscreenChanges` before #418 landed. This record uses the new names. #418 deletes `reload_includes()` and most of `ReloadInFlight`.
 - **The Flutter apps** ([0020](0020-flutter-for-desktop-and-mobile.md)) follow the same contract with their own client: one id per app run, sent on every request.
 - **A full reload is four requests, five with the Completed page, not one snapshot.** A write that lands between them can leave the screen briefly inconsistent. Its event brings another reload, so the screen converges.
 - **Not every write emits an event.** `POST /projects/resolve` can create a project and `GET /projects/inbox` creates the inbox, both without one. Other clients see them at their next reload. That is outside this decision.

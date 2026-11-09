@@ -12,7 +12,7 @@ fn completed_tasks_show_on_request() {
         f.app.handle_key(key(KeyCode::Char('c'))),
         Some(Command::Reload)
     );
-    assert_eq!(f.app.done, Done::All);
+    assert_eq!(f.app.done, CompletedFilter::All);
     assert_eq!(sections(&f.app).last(), Some(&(SectionKey::Completed, 1)));
 }
 
@@ -59,17 +59,17 @@ fn c_cycles_through_completed_tasks() {
     use SectionKey::{Completed, Today, Yesterday};
     assert_eq!(done_sections(&f.app), [Today, Yesterday]);
     f.app.cycle_done();
-    assert_eq!(f.app.done, Done::All);
+    assert_eq!(f.app.done, CompletedFilter::All);
     assert_eq!(done_sections(&f.app), [Today, Yesterday, Completed]);
     assert!(render(&f.app, 60, 30).contains("done: all"));
     f.app.cycle_done();
-    assert_eq!(f.app.done, Done::Hidden);
+    assert_eq!(f.app.done, CompletedFilter::Hidden);
     assert_eq!(done_sections(&f.app), []);
     f.app.cycle_done();
-    assert_eq!(f.app.done, Done::Today);
+    assert_eq!(f.app.done, CompletedFilter::Today);
     assert_eq!(done_sections(&f.app), [Today]);
     f.app.cycle_done();
-    assert_eq!(f.app.done, Done::Recent);
+    assert_eq!(f.app.done, CompletedFilter::Recent);
     assert_eq!(done_sections(&f.app), [Today, Yesterday]);
 }
 
@@ -78,11 +78,11 @@ fn c_skips_steps_that_change_nothing() {
     // Nothing done today or yesterday: only "all" and "none" differ.
     let mut f = fixture();
     assert!(f.app.cycle_done());
-    assert_eq!(f.app.done, Done::All);
+    assert_eq!(f.app.done, CompletedFilter::All);
     assert!(f.app.cycle_done());
-    assert_eq!(f.app.done, Done::Hidden);
+    assert_eq!(f.app.done, CompletedFilter::Hidden);
     assert!(f.app.cycle_done());
-    assert_eq!(f.app.done, Done::All);
+    assert_eq!(f.app.done, CompletedFilter::All);
 
     // No completed task at all: c does nothing.
     let mut f = fixture();
@@ -95,29 +95,29 @@ fn c_skips_steps_that_change_nothing() {
         .collect();
     set_tasks(&mut f.app, open);
     assert!(!f.app.cycle_done());
-    assert_eq!(f.app.done, Done::Recent);
+    assert_eq!(f.app.done, CompletedFilter::Recent);
 }
 
 #[test]
 fn c_reloads_only_to_show_all() {
     let mut f = fixture();
     f.app.cycle_done();
-    assert_eq!(f.app.done, Done::All);
+    assert_eq!(f.app.done, CompletedFilter::All);
     // Hiding completed tasks filters what is loaded.
     assert_eq!(f.app.handle_key(key(KeyCode::Char('c'))), None);
-    assert_eq!(f.app.done, Done::Hidden);
+    assert_eq!(f.app.done, CompletedFilter::Hidden);
     assert_eq!(
         f.app.handle_key(key(KeyCode::Char('c'))),
         Some(Command::Reload)
     );
-    assert_eq!(f.app.done, Done::All);
+    assert_eq!(f.app.done, CompletedFilter::All);
 }
 
 #[test]
 fn only_a_view_change_reloads_completed_tasks() {
     let mut f = fixture();
     f.app.cycle_done();
-    assert_eq!(f.app.done, Done::All);
+    assert_eq!(f.app.done, CompletedFilter::All);
     assert_eq!(
         f.app.handle_key(key(KeyCode::Char('3'))),
         Some(Command::Reload)
@@ -126,7 +126,7 @@ fn only_a_view_change_reloads_completed_tasks() {
     assert_eq!(f.app.handle_key(key(KeyCode::Tab)), Some(Command::Reload));
 
     // Recent work is always loaded.
-    f.app.done = Done::Recent;
+    f.app.done = CompletedFilter::Recent;
     assert_eq!(f.app.handle_key(key(KeyCode::Tab)), None);
 }
 
@@ -140,7 +140,7 @@ fn completed_loads_a_page_at_a_time() {
         f.app.handle_key(key(KeyCode::Char('c'))),
         Some(Command::Reload)
     );
-    assert_eq!(f.app.done, Done::All);
+    assert_eq!(f.app.done, CompletedFilter::All);
     assert_eq!(f.app.older_not_loaded(), 239);
     assert!(render(&f.app, 60, 30).contains("Completed  1 · 239 more"));
 
@@ -178,7 +178,11 @@ fn c_counts_older_tasks_that_are_not_loaded() {
         .collect();
     set_tasks(&mut f.app, open);
     assert_eq!(f.app.handle_key(key(KeyCode::Char('c'))), None);
-    assert_eq!(f.app.done, Done::Recent, "nothing completed at all");
+    assert_eq!(
+        f.app.done,
+        CompletedFilter::Recent,
+        "nothing completed at all"
+    );
 
     f.app.older.total = 3;
     f.app.older.by_project.insert(f.nudo, 3);
@@ -186,7 +190,7 @@ fn c_counts_older_tasks_that_are_not_loaded() {
         f.app.handle_key(key(KeyCode::Char('c'))),
         Some(Command::Reload)
     );
-    assert_eq!(f.app.done, Done::All);
+    assert_eq!(f.app.done, CompletedFilter::All);
 }
 
 #[test]

@@ -84,7 +84,7 @@ fn the_title_and_the_fields_copy_without_their_layout() {
     let s = render(&f.app, W, H);
     let (col, row) = spot(&s, "○ due today");
     // Past the end of the row.
-    let right = f.app.hits.borrow().detail.unwrap().right() - 3;
+    let right = f.app.frame_map.borrow().detail.unwrap().right() - 3;
     drag(&mut f.app, (col, row), &[(right, spot(&s, "project").1)]);
     let copied = f.app.take_clipboard().unwrap();
     let lines: Vec<&str> = copied.lines().collect();
@@ -135,7 +135,7 @@ fn dragging_past_the_bottom_scrolls_the_detail_and_keeps_selecting() {
     open_with_notes(&mut f, &notes.join("\n"));
     let s = render(&f.app, W, H);
     assert!(!s.contains("line 30"));
-    let detail = f.app.hits.borrow().detail.unwrap();
+    let detail = f.app.frame_map.borrow().detail.unwrap();
     let below = (spot(&s, "line 1").0, detail.bottom() + 1);
     press(
         &mut f.app,

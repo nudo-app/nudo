@@ -148,12 +148,12 @@ fn a_failed_write_puts_the_task_back_and_drops_the_moves_on_top_of_it() {
     select(&mut f.app, two);
     press(&mut f.app, 'J');
     let command = saved(&mut f.app).unwrap();
-    let sent = job::begin(&mut f.app, &command);
+    let pending = job::begin(&mut f.app, &command);
     // One more press while the write is on its way.
     press(&mut f.app, 'J');
     assert!(f.app.reorder_pending());
 
-    let after = job::finish(&mut f.app, sent, Err(Error::Invalid("no".into())), true);
+    let after = job::finish(&mut f.app, pending, Err(Error::Invalid("no".into())), true);
     assert!(after.is_none());
     assert_eq!(order(&f.app, &[one, two, three]), ["three", "two", "one"]);
     assert!(!f.app.reorder_pending());
@@ -169,9 +169,9 @@ fn a_write_without_an_answer_leaves_the_task_for_the_reload() {
     select(&mut f.app, two);
     press(&mut f.app, 'J');
     let command = saved(&mut f.app).unwrap();
-    let sent = job::begin(&mut f.app, &command);
+    let pending = job::begin(&mut f.app, &command);
     let late = Error::Transport("timeout".into());
-    assert!(job::finish(&mut f.app, sent, Err(late), true).is_none());
+    assert!(job::finish(&mut f.app, pending, Err(late), true).is_none());
     assert_eq!(order(&f.app, &[one, two, three]), ["three", "one", "two"]);
 }
 

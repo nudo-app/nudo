@@ -968,11 +968,11 @@ fn the_title_edit_counts_an_at_word() {
 fn a_failed_add_keeps_the_text_and_shows_the_error_over_the_input() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('a')));
-    let place = f.app.place();
+    let viewpoint = f.app.viewpoint();
     add_title(&mut f.app, "keep me");
     let taken = f.app.take_added().unwrap();
     assert_eq!(f.app.mode, Mode::Normal);
-    assert!(f.app.restore_added(&taken, &place));
+    assert!(f.app.restore_added(&taken, &viewpoint));
     f.app.set_status("boom", true);
     assert_eq!(input_text(&f.app), "keep me");
     let screen = render(&f.app, 100, 20);
@@ -984,15 +984,15 @@ fn a_failed_add_keeps_the_text_and_shows_the_error_over_the_input() {
 fn a_failed_add_does_not_reopen_the_prompt_elsewhere() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('a')));
-    let place = f.app.place();
+    let viewpoint = f.app.viewpoint();
     add_title(&mut f.app, "keep me");
     let taken = f.app.take_added().unwrap();
     // Another view, or another input opened since: the prompt stays closed.
     f.app.handle_key(key(KeyCode::Tab));
-    assert!(!f.app.restore_added(&taken, &place));
+    assert!(!f.app.restore_added(&taken, &viewpoint));
     assert_eq!(f.app.mode, Mode::Normal);
     f.app.handle_key(key(KeyCode::Char('/')));
-    let here = f.app.place();
+    let here = f.app.viewpoint();
     assert!(!f.app.restore_added(&taken, &here));
     assert!(matches!(&f.app.mode, Mode::Input(i) if i.kind == InputKind::Search));
 }

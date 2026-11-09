@@ -9,7 +9,7 @@ use nudo_core::model::{
 };
 use uuid::Uuid;
 
-use super::app::{App, Command, Done, Input, Mode, Place, View};
+use super::app::{App, Command, CompletedFilter, Input, Mode, View, Viewpoint};
 use super::undo::Undo;
 use crate::client::Client;
 use crate::error::{Error, Result};
@@ -83,12 +83,12 @@ enum Select {
 pub struct AfterLoad {
     select: Option<Select>,
     /// Where the user was; the selection is theirs if they have moved on.
-    place: Place,
+    viewpoint: Viewpoint,
 }
 
 impl AfterLoad {
     pub fn apply(self, app: &mut App) {
-        if !app.still_at(&self.place) {
+        if !app.still_at(&self.viewpoint) {
             return;
         }
         match self.select {
@@ -101,13 +101,13 @@ impl AfterLoad {
 
 /// What the app remembers of a command while it is on its way.
 #[derive(Debug)]
-pub struct Sent {
+pub struct PendingWrite {
     /// The task whose events are not news, when the command tells; see [`Outcome::written`].
     written: Option<Uuid>,
     /// The add input, closed or emptied as its task goes out, to bring back if adding
     /// fails.
     added: Option<Input>,
-    place: Place,
+    viewpoint: Viewpoint,
     /// The entry an undo took, to put back if it fails, and how many older entries lie
     /// under it.
     undo: Option<(Undo, usize)>,
@@ -115,7 +115,7 @@ pub struct Sent {
     reorder: Option<(Uuid, Option<Anchor>)>,
 }
 
-impl Sent {
+impl PendingWrite {
     /// Whether it moves a task with `J`/`K`.
     pub fn reorders(&self) -> bool {
         self.reorder.is_some()
@@ -124,10 +124,10 @@ impl Sent {
 
 /// Takes note of what `command` is about to do. The add input closes (or, for a subtask,
 /// empties) now, so that what is typed next is not mixed with a task on its way.
-pub fn begin(app: &mut App, command: &Command) -> Sent {
-    Sent {
+pub fn begin(app: &mut App, command: &Command) -> PendingWrite {
+    PendingWrite {
         written: written_by(command),
-        place: app.place(),
+        viewpoint: app.viewpoint(),
         added: matches!(command, Command::Add { .. })
             .then(|| app.take_added())
             .flatten(),
@@ -555,9 +555,9 @@ fn reason(why: &Error, writes: bool) -> String {
 
 /// Why a write failed, for someone who no longer has the input it came from: the text of
 /// a task that could not be added goes with it.
-pub fn failure(sent: &Sent, why: &Error, writes: bool) -> String {
+pub fn failure(pending: &PendingWrite, why: &Error, writes: bool) -> String {
     let reason = reason(why, writes);
-    match &sent.added {
+    match &pending.added {
         Some(added) => fl!(
             "tui-error-add-failed",
             title = added.text.as_str(),
@@ -568,16 +568,16 @@ pub fn failure(sent: &Sent, why: &Error, writes: bool) -> String {
 }
 
 /// Writes to the app what a job left. A job that failed may have gone through, so what
-/// [`Sent`] says it wrote counts anyway. Returns what follows the reload, or `None` when
+/// [`PendingWrite`] says it wrote counts anyway. Returns what follows the reload, or `None` when
 /// the job failed or changed nothing (`writes` is [`Job::writes`]) and no reload is due.
 pub fn finish(
     app: &mut App,
-    sent: Sent,
+    pending: PendingWrite,
     result: Result<Outcome>,
     writes: bool,
 ) -> Option<AfterLoad> {
     // Noted before the reload, and the events of this write are read after it.
-    let written = sent
+    let written = pending
         .written
         .or(result.as_ref().ok().and_then(|outcome| outcome.written));
     if let Some(id) = written {
@@ -592,30 +592,30 @@ pub fn finish(
         Err(e) => {
             // The task goes back on screen, unless the move may have gone through: the
             // reload that follows shows where it is.
-            if let Some((id, saved)) = sent.reorder
+            if let Some((id, saved)) = pending.reorder
                 && !outcome_unknown(&e, writes)
             {
                 app.revert_reorder(id, saved);
             }
             // The failed undo can be tried again.
-            if let Some((entry, depth)) = sent.undo.clone() {
+            if let Some((entry, depth)) = pending.undo.clone() {
                 app.restore_undo(entry, depth);
             }
-            let restored = sent
+            let restored = pending
                 .added
                 .as_ref()
-                .is_some_and(|added| app.restore_added(added, &sent.place));
+                .is_some_and(|added| app.restore_added(added, &pending.viewpoint));
             let why = if restored {
                 reason(&e, writes)
             } else {
-                failure(&sent, &e, writes)
+                failure(&pending, &e, writes)
             };
             app.set_status(why, true);
             return None;
         }
     };
     if let Some(ConfirmDelete { ask, dropped }) = outcome.confirm_delete {
-        if app.mode == Mode::Normal && app.still_at(&sent.place) {
+        if app.mode == Mode::Normal && app.still_at(&pending.viewpoint) {
             app.mode = ask;
         } else {
             // Help, search or another view took the place of the dialog: say so, or the
@@ -641,7 +641,7 @@ pub fn finish(
     }
     Some(AfterLoad {
         select: outcome.select,
-        place: sent.place,
+        viewpoint: pending.viewpoint,
     })
 }
 
@@ -726,7 +726,7 @@ pub struct Loaded {
 impl Load {
     /// The reload the app needs now.
     pub fn of(app: &App) -> Self {
-        let older_limit = (app.done == Done::All).then_some(app.older_limit);
+        let older_limit = (app.done == CompletedFilter::All).then_some(app.older_limit);
         Load {
             ensure_inbox: app.inbox().is_none(),
             today: app.today,

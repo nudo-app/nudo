@@ -174,8 +174,8 @@ fn moving_through_the_sidebar_keeps_the_view_in_sight() {
 
 /// A point inside the sidebar of the last frame.
 fn in_sidebar(app: &App) -> (u16, u16) {
-    let hits = app.hits.borrow();
-    let inner = hits.sidebar.as_ref().expect("a sidebar").inner;
+    let frame_map = app.frame_map.borrow();
+    let inner = frame_map.sidebar.as_ref().expect("a sidebar").inner;
     (inner.x + 1, inner.y + 1)
 }
 
@@ -1885,7 +1885,7 @@ fn a_task_that_does_not_fit_is_cut_at_the_bottom_of_the_list() {
     }
     for height in 14..22 {
         let s = render_text(&f.app, 30, height);
-        let inner = f.app.hits.borrow().list.as_ref().unwrap().inner;
+        let inner = f.app.frame_map.borrow().list.as_ref().unwrap().inner;
         let last = s.lines().nth(usize::from(inner.bottom() - 1)).unwrap();
         assert!(!last.trim().is_empty(), "height {height}:\n{s}");
     }
