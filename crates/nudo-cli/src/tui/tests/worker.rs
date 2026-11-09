@@ -1,4 +1,5 @@
-use std::sync::mpsc::{Receiver, Sender};
+use std::sync::Arc;
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
 use super::*;
@@ -23,35 +24,14 @@ fn answer_with(worker: &Worker, result: Result<Loaded, Error>) -> Response {
     }
 }
 
-/// The reload on its way brings the data of `app`.
-fn loaded(worker: &Worker, app: &App) -> Response {
-    let data = Loaded::of(app.projects.clone(), app.tasks.clone());
-    answer_with(worker, Ok(data))
+/// The write on its way worked.
+fn done() -> Response {
+    Response::Done(Box::new(job::tests_outcome()))
 }
 
-/// The reload on its way failed.
-fn load_failed(worker: &Worker) -> Response {
-    answer_with(worker, Err(Error::Invalid("no".into())))
-}
-
-fn sent(requests: &Receiver<Request>) -> Vec<Load> {
-    requests
-        .try_iter()
-        .map(|request| match request {
-            Request::Load { load, .. } => load,
-            _ => panic!("not a reload"),
-        })
-        .collect()
-}
-
-fn started(worker: &mut Worker, requests: &Receiver<Request>, app: &mut App) -> usize {
-    worker.poll(app);
-    sent(requests).len()
-}
-
-fn answer(worker: &mut Worker, responses: &Sender<Response>, app: &mut App) {
-    responses.send(loaded(worker, app)).unwrap();
-    assert!(worker.poll(app), "the answer counts as news");
+/// The write on its way was refused.
+fn failed() -> Response {
+    Response::Done(Box::new(Err(Error::Invalid("no".into()))))
 }
 
 fn change() -> TaskChange {
@@ -62,180 +42,427 @@ fn change() -> TaskChange {
     }
 }
 
+/// The standard fixture and a worker whose thread is the test: it reads the requests off
+/// the channel and sends the answers. Keys go through the input queue as the event loop
+/// lets them.
+struct Fake {
+    f: Fixture,
+    worker: Worker,
+    queue: InputQueue,
+    requests: Receiver<Request>,
+    responses: Sender<Response>,
+}
+
+impl Fake {
+    /// Nothing on its way.
+    fn new() -> Self {
+        let (worker, requests, responses) = Worker::channels();
+        Fake {
+            f: fixture(),
+            worker,
+            queue: InputQueue::default(),
+            requests,
+            responses,
+        }
+    }
+
+    /// Before the first data, with the home being found.
+    fn starting() -> Self {
+        let mut w = Self::new();
+        w.f.app.set_load_state(LoadState::Loading);
+        w.worker.start(Arc::new(|_| Ok(None)));
+        w.poll();
+        w
+    }
+
+    /// A write that has worked and whose reload is on its way, with `+` waiting behind it.
+    fn reload_on_its_way() -> Self {
+        let mut w = Self::new();
+        w.press_all([' ', '+'].map(KeyCode::Char));
+        w.answer(done());
+        assert!(!w.worker.writing() && w.worker.busy());
+        assert_eq!(w.queue.waiting(), 1);
+        w
+    }
+
+    /// Two more tasks in the No date section, the first of them selected.
+    fn reorderable() -> (Self, [Uuid; 2]) {
+        let mut w = Self::new();
+        let mut tasks = w.f.app.tasks.clone();
+        let one = task("one", w.f.nudo, None, None);
+        let two = task("two", w.f.nudo, None, None);
+        let ids = [one.id, two.id];
+        tasks.extend([one, two]);
+        w.f.app.set_data(w.f.app.projects.clone(), tasks);
+        w.f.app.select_task(ids[0]);
+        (w, ids)
+    }
+
+    fn poll(&mut self) -> bool {
+        self.worker.poll(&mut self.f.app)
+    }
+
+    /// Queues a key, letting nothing through.
+    fn push(&mut self, pressed: impl Into<KeyEvent>) {
+        let event = Event::Key(pressed.into());
+        self.queue.push(event, &self.worker, &self.f.app);
+    }
+
+    /// Lets through what can go. Returns whether anything did.
+    fn drain(&mut self) -> bool {
+        self.queue.drain(&mut self.worker, &mut self.f.app, |_, _| {
+            panic!("no editor")
+        })
+    }
+
+    /// Queues a key and lets through what can go.
+    fn press(&mut self, pressed: impl Into<KeyEvent>) {
+        self.push(pressed);
+        self.drain();
+    }
+
+    fn press_all<K: Into<KeyEvent>>(&mut self, keys: impl IntoIterator<Item = K>) {
+        for pressed in keys {
+            self.press(pressed);
+        }
+    }
+
+    /// Pastes `text` through the queue, and lets through what can go.
+    fn paste(&mut self, text: &str) {
+        let event = Event::Paste(text.into());
+        self.queue.push(event, &self.worker, &self.f.app);
+        self.drain();
+    }
+
+    /// Presses the keys of the characters of `text`.
+    fn type_in(&mut self, text: &str) {
+        self.press_all(text.chars().map(KeyCode::Char));
+    }
+
+    /// Opens the add input, types `title` and sends it.
+    fn add(&mut self, title: &str) {
+        self.press(KeyCode::Char('a'));
+        self.type_in(title);
+        self.press(KeyCode::Enter);
+    }
+
+    /// Sends an answer as the thread would, and takes it in. Returns what the poll does.
+    fn answer(&mut self, response: Response) -> bool {
+        self.responses.send(response).unwrap();
+        self.poll()
+    }
+
+    /// The answer to the reload on its way, with the data the app has.
+    fn loaded(&self) -> Response {
+        let data = Loaded::of(self.f.app.projects.clone(), self.f.app.tasks.clone());
+        answer_with(&self.worker, Ok(data))
+    }
+
+    /// The reload on its way brings the data the app has.
+    fn answer_load(&mut self) {
+        let response = self.loaded();
+        assert!(self.answer(response), "the answer counts as news");
+    }
+
+    /// Answers each request as a server that changes nothing would, until none is left.
+    fn settle(&mut self) {
+        self.poll();
+        // Each answer leads to one more request at most: the reload after a write.
+        for _ in 0..5 {
+            let Ok(request) = self.requests.try_recv() else {
+                return;
+            };
+            let response = match request {
+                Request::FindHome(_) => Response::Home(Ok(None)),
+                Request::Load { .. } => self.loaded(),
+                Request::Job(_) => done(),
+                _ => panic!("not asked for here"),
+            };
+            self.answer(response);
+        }
+        panic!("it keeps asking");
+    }
+
+    /// The reload on its way fails.
+    fn fail_load(&mut self) {
+        let response = answer_with(&self.worker, Err(Error::Invalid("no".into())));
+        self.answer(response);
+    }
+
+    /// What the event loop does when the worker tells of a failed write: drop the keys
+    /// behind it, then let through what is left.
+    fn take_failure(&mut self) {
+        assert!(self.worker.take_failed());
+        self.queue.write_failed(&mut self.f.app);
+        self.drain();
+    }
+
+    /// The write on its way is refused, and the event loop takes it in.
+    fn fail_write(&mut self) {
+        self.answer(failed());
+        self.take_failure();
+    }
+
+    /// Answers the write on its way and the reload after it, then lets the keys go.
+    fn write_and_reload_done(&mut self) {
+        self.answer(done());
+        self.answer_load();
+        self.drain();
+    }
+
+    /// Sends `job` as the write on its way, and takes it off the requests.
+    fn send_job(&mut self, job: Job) {
+        let pending = job::begin(&mut self.f.app, &Command::Reload);
+        self.worker.write(job, pending, &mut self.f.app);
+        assert!(matches!(self.requests.try_recv(), Ok(Request::Job(_))));
+    }
+
+    /// The reloads sent since the last look, which must be all that was sent.
+    fn loads(&self) -> Vec<Load> {
+        self.requests
+            .try_iter()
+            .map(|request| match request {
+                Request::Load { load, .. } => load,
+                _ => panic!("not a reload"),
+            })
+            .collect()
+    }
+
+    /// Polls, and returns how many reloads went out.
+    fn started(&mut self) -> usize {
+        self.poll();
+        self.loads().len()
+    }
+
+    /// The `first` flag of the next request, which must be a load.
+    fn first(&self) -> bool {
+        match self.requests.try_recv() {
+            Ok(Request::Load { first, .. }) => first,
+            _ => panic!("not a load"),
+        }
+    }
+
+    /// The jobs sent since the last look, leaving out everything else.
+    fn jobs(&self) -> Vec<Job> {
+        self.requests
+            .try_iter()
+            .filter_map(|request| match request {
+                Request::Job(job) => Some(*job),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The moves sent since the last look.
+    fn reorders(&self) -> Vec<(Uuid, Anchor)> {
+        self.jobs()
+            .into_iter()
+            .filter_map(|job| match job {
+                Job::Reorder(id, anchor) => Some((id, anchor)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Forgets what was sent so far.
+    fn clear_requests(&self) {
+        self.requests.try_iter().for_each(drop);
+    }
+
+    /// Nothing takes the requests any more.
+    fn drop_requests(&mut self) {
+        self.requests = mpsc::channel().1;
+    }
+
+    /// The worker thread dies: nothing takes the requests or sends answers.
+    fn kill(&mut self) {
+        self.drop_requests();
+        self.responses = mpsc::channel().0;
+    }
+
+    /// The worker thread dies, and the next poll finds out.
+    fn die(&mut self) {
+        self.kill();
+        self.poll();
+    }
+}
+
 #[test]
 fn reloads_asked_during_a_load_end_up_in_one_more() {
-    let mut f = fixture();
-    let (mut worker, requests, responses) = Worker::channels();
-
-    worker.reload();
-    worker.reload();
-    assert_eq!(started(&mut worker, &requests, &mut f.app), 1);
+    let mut w = Fake::new();
+    w.worker.reload();
+    w.worker.reload();
+    assert_eq!(w.started(), 1);
     for _ in 0..3 {
-        worker.reload();
-        assert_eq!(started(&mut worker, &requests, &mut f.app), 0);
+        w.worker.reload();
+        assert_eq!(w.started(), 0);
     }
-    answer(&mut worker, &responses, &mut f.app);
-    assert_eq!(started(&mut worker, &requests, &mut f.app), 1);
-    assert!(worker.pending());
-    answer(&mut worker, &responses, &mut f.app);
-    assert_eq!(started(&mut worker, &requests, &mut f.app), 0);
-    assert!(!worker.pending());
+    w.answer_load();
+    assert_eq!(w.started(), 1);
+    assert!(w.worker.pending());
+    w.answer_load();
+    assert_eq!(w.started(), 0);
+    assert!(!w.worker.pending());
+}
+
+#[test]
+fn pending_tells_each_thing_on_its_way_or_wanted() {
+    assert!(!Fake::new().worker.pending(), "nothing");
+    let mut wanted = Fake::new();
+    wanted.worker.reload();
+    let mut loading = Fake::new();
+    loading.worker.reload();
+    loading.poll();
+    let mut writing = Fake::new();
+    writing.press(KeyCode::Char(' '));
+    // Each has one thing pending; searches and subtasks are in `searching.rs`.
+    for (what, mut w) in [
+        ("a reload wanted", wanted),
+        ("the home being found", Fake::starting()),
+        ("a reload on its way", loading),
+        ("a write on its way", writing),
+    ] {
+        assert!(w.worker.pending(), "{what}");
+        w.settle();
+        assert!(!w.worker.pending(), "{what}, once answered");
+    }
 }
 
 #[test]
 fn a_load_for_another_page_is_dropped_and_asked_for_again() {
-    let mut f = fixture();
-    let (mut worker, requests, responses) = Worker::channels();
-    set_older(&mut f.app, older(250, &[(f.nudo, 240)]));
-    f.show_done(CompletedFilter::All);
-    let before = f.app.tasks.clone();
+    let mut w = Fake::new();
+    set_older(&mut w.f.app, older(250, &[(w.f.nudo, 240)]));
+    w.f.show_done(CompletedFilter::All);
+    let before = w.f.app.tasks.clone();
 
-    worker.reload();
-    worker.poll(&mut f.app);
-    assert_eq!(sent(&requests).len(), 1);
+    w.worker.reload();
+    assert_eq!(w.started(), 1);
 
     // The end of the list asks for the next page.
-    assert_eq!(f.press(KeyCode::End), Some(Command::Reload));
+    assert_eq!(w.f.press(KeyCode::End), Some(Command::Reload));
     let empty = Loaded::of(Vec::new(), Vec::new());
-    responses.send(answer_with(&worker, Ok(empty))).unwrap();
-    worker.poll(&mut f.app);
-    assert_eq!(f.app.tasks, before, "the answer was not applied");
-    assert_eq!(sent(&requests).len(), 1, "with the page of now");
+    w.answer(answer_with(&w.worker, Ok(empty)));
+    assert_eq!(w.f.app.tasks, before, "the answer was not applied");
+    assert_eq!(w.loads().len(), 1, "with the page of now");
 }
 
 #[test]
 fn another_view_does_not_invalidate_a_load_that_is_the_same_for_all_views() {
-    let mut f = fixture();
-    let (mut worker, requests, responses) = Worker::channels();
-    worker.reload();
-    worker.poll(&mut f.app);
-    assert_eq!(sent(&requests).len(), 1);
+    let mut w = Fake::new();
+    w.worker.reload();
+    assert_eq!(w.started(), 1);
 
-    f.press(KeyCode::Char('3'));
-    answer(&mut worker, &responses, &mut f.app);
-    assert_eq!(sent(&requests).len(), 0);
-    assert!(!worker.pending());
+    w.f.press(KeyCode::Char('3'));
+    w.answer_load();
+    assert_eq!(w.loads().len(), 0);
+    assert!(!w.worker.pending());
 }
 
 #[test]
 fn changes_announced_during_a_load_wait_for_the_next_one() {
-    let mut f = fixture();
-    let (mut worker, requests, responses) = Worker::channels();
-    let id = f.app.tasks[0].id;
-    f.app
-        .queue_change(TaskChange { id, ..change() }, worker.next_generation());
-    worker.reload();
-    worker.poll(&mut f.app);
+    let mut w = Fake::new();
+    let id = w.f.app.tasks[0].id;
+    w.f.app
+        .queue_change(TaskChange { id, ..change() }, w.worker.next_generation());
+    w.worker.reload();
+    w.poll();
 
-    let late = f.app.tasks[1].id;
+    let late = w.f.app.tasks[1].id;
     let late_change = TaskChange {
         id: late,
         ..change()
     };
-    f.app.queue_change(late_change, worker.next_generation());
-    answer(&mut worker, &responses, &mut f.app);
-    assert!(f.app.is_highlighted(id));
-    assert!(!f.app.is_highlighted(late));
+    w.f.app
+        .queue_change(late_change, w.worker.next_generation());
+    w.answer_load();
+    assert!(w.f.app.is_highlighted(id));
+    assert!(!w.f.app.is_highlighted(late));
 
-    worker.reload();
-    worker.poll(&mut f.app);
-    assert_eq!(sent(&requests).len(), 2);
-    answer(&mut worker, &responses, &mut f.app);
-    assert!(f.app.is_highlighted(late));
+    w.worker.reload();
+    w.poll();
+    assert_eq!(w.loads().len(), 2);
+    w.answer_load();
+    assert!(w.f.app.is_highlighted(late));
 }
 
 #[test]
 fn a_failed_load_keeps_the_data_and_the_changes_and_shows_the_error() {
-    let mut f = fixture();
-    let (mut worker, _requests, responses) = Worker::channels();
-    let id = f.app.tasks[0].id;
-    f.app
-        .queue_change(TaskChange { id, ..change() }, worker.next_generation());
-    let before = f.app.tasks.clone();
+    let mut w = Fake::new();
+    let id = w.f.app.tasks[0].id;
+    w.f.app
+        .queue_change(TaskChange { id, ..change() }, w.worker.next_generation());
+    let before = w.f.app.tasks.clone();
 
-    worker.reload();
-    worker.poll(&mut f.app);
-    responses.send(load_failed(&worker)).unwrap();
-    worker.poll(&mut f.app);
+    w.worker.reload();
+    w.poll();
+    w.fail_load();
 
-    assert_eq!(f.app.tasks, before);
-    assert!(f.app.status.as_ref().is_some_and(|s| s.error));
-    assert!(!f.app.is_highlighted(id));
+    assert_eq!(w.f.app.tasks, before);
+    assert!(w.f.app.status.as_ref().is_some_and(|s| s.error));
+    assert!(!w.f.app.is_highlighted(id));
 
     // The next reload that lands shows it.
-    worker.reload();
-    worker.poll(&mut f.app);
-    answer(&mut worker, &responses, &mut f.app);
-    assert!(f.app.is_highlighted(id));
+    w.worker.reload();
+    w.poll();
+    w.answer_load();
+    assert!(w.f.app.is_highlighted(id));
 }
 
 #[test]
 fn a_stale_reload_answer_is_discarded() {
-    let (mut f, mut worker, mut queue, responses, requests) = fake_worker();
-    worker.reload();
-    worker.poll(&mut f.app);
+    let mut w = Fake::new();
+    w.worker.reload();
+    w.poll();
     // A write goes out while the reload is on its way, which may have read before it.
-    queue.push(Event::Key(key(KeyCode::Char(' '))), &worker, &f.app);
-    queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    assert!(worker.writing());
-    requests.try_iter().for_each(drop);
+    w.press(KeyCode::Char(' '));
+    assert!(w.worker.writing());
+    w.clear_requests();
 
-    let before = f.app.tasks.clone();
+    let before = w.f.app.tasks.clone();
     let empty = Loaded::of(Vec::new(), Vec::new());
-    responses.send(answer_with(&worker, Ok(empty))).unwrap();
-    worker.poll(&mut f.app);
-    assert_eq!(f.app.tasks, before, "the answer was not applied");
+    w.answer(answer_with(&w.worker, Ok(empty)));
+    assert_eq!(w.f.app.tasks, before, "the answer was not applied");
     assert!(
-        requests.try_recv().is_err(),
+        w.requests.try_recv().is_err(),
         "not while the write is on its way"
     );
 
     // Once the write ends, the reload after it goes out, and that one counts.
-    responses
-        .send(Response::Done(Box::new(job::tests_outcome())))
-        .unwrap();
-    worker.poll(&mut f.app);
-    assert_eq!(sent(&requests).len(), 1);
-    answer(&mut worker, &responses, &mut f.app);
-    assert!(!worker.pending());
+    w.answer(done());
+    assert_eq!(w.loads().len(), 1);
+    w.answer_load();
+    assert!(!w.worker.pending());
 }
 
 #[test]
 fn an_answer_for_an_older_generation_is_dropped() {
-    let mut f = fixture();
-    let (mut worker, requests, responses) = Worker::channels();
-    worker.reload();
-    worker.poll(&mut f.app);
-    let generation = worker.reload_generation().unwrap();
+    let mut w = Fake::new();
+    w.worker.reload();
+    w.poll();
+    let generation = w.worker.reload_generation().unwrap();
     let empty = Loaded::of(Vec::new(), Vec::new());
-    let old = Response::Loaded {
+    w.answer(Response::Loaded {
         generation: generation - 1,
         result: Box::new(Ok(empty)),
-    };
-    responses.send(old).unwrap();
-    worker.poll(&mut f.app);
-    assert!(!f.app.tasks.is_empty(), "not applied");
+    });
+    assert!(!w.f.app.tasks.is_empty(), "not applied");
     assert_eq!(
-        worker.reload_generation(),
+        w.worker.reload_generation(),
         Some(generation),
         "still on its way"
     );
 
-    answer(&mut worker, &responses, &mut f.app);
-    assert_eq!(sent(&requests).len(), 1, "the one sent");
-    assert!(!worker.pending());
+    w.answer_load();
+    assert_eq!(w.loads().len(), 1, "the one sent");
+    assert!(!w.worker.pending());
 }
 
 #[test]
 fn the_version_of_a_connection_that_is_gone_is_ignored() {
-    let mut f = fixture();
-    let (mut worker, _requests, responses) = Worker::channels();
-    f.app.set_live(Live::Offline(Offline::Dropped));
-    responses
-        .send(Response::Health(Some("1.2.3".into())))
-        .unwrap();
-    worker.poll(&mut f.app);
-    assert_eq!(f.app.server_version, None);
+    let mut w = Fake::new();
+    w.f.app.set_live(Live::Offline(Offline::Dropped));
+    w.answer(Response::Health(Some("1.2.3".into())));
+    assert_eq!(w.f.app.server_version, None);
 }
 
 #[test]
@@ -257,17 +484,21 @@ fn a_page_is_asked_for_once_until_it_arrives() {
 
 #[test]
 fn a_page_that_failed_is_asked_for_on_the_next_move() {
-    let mut f = fixture();
-    let (mut worker, _requests, responses) = Worker::channels();
-    set_older(&mut f.app, older(450, &[(f.nudo, 440)]));
-    f.app.handle_key(key(KeyCode::Char('c')));
-    assert_eq!(f.app.handle_key(key(KeyCode::Down)), Some(Command::Reload));
+    let mut w = Fake::new();
+    set_older(&mut w.f.app, older(450, &[(w.f.nudo, 440)]));
+    w.f.app.handle_key(key(KeyCode::Char('c')));
+    assert_eq!(
+        w.f.app.handle_key(key(KeyCode::Down)),
+        Some(Command::Reload)
+    );
 
-    worker.reload();
-    worker.poll(&mut f.app);
-    responses.send(load_failed(&worker)).unwrap();
-    worker.poll(&mut f.app);
-    assert_eq!(f.app.handle_key(key(KeyCode::Down)), Some(Command::Reload));
+    w.worker.reload();
+    w.poll();
+    w.fail_load();
+    assert_eq!(
+        w.f.app.handle_key(key(KeyCode::Down)),
+        Some(Command::Reload)
+    );
 }
 
 #[test]
@@ -506,50 +737,40 @@ fn ctrl_c_keeps_the_keys_waiting_for_a_save() {
 
 #[test]
 fn a_second_ctrl_c_leaves_without_waiting_for_the_write() {
-    let (mut f, mut worker, mut queue, _responses, _requests) = fake_worker();
-    let press = |queue: &mut InputQueue, worker: &mut Worker, app: &mut App, event: KeyEvent| {
-        queue.push(Event::Key(event), worker, app);
-        queue.drain(worker, app, |_, _| panic!("no editor"));
-    };
-    press(&mut queue, &mut worker, &mut f.app, key(KeyCode::Char(' ')));
-    assert!(worker.writing());
-    press(&mut queue, &mut worker, &mut f.app, ctrl('c'));
-    assert!(!f.app.quit);
-    assert_eq!(queue.waiting(), 1);
-    assert_eq!(queue.parting_failure(&f.app), None);
+    let mut w = Fake::new();
+    w.press(KeyCode::Char(' '));
+    assert!(w.worker.writing());
+    w.press(ctrl('c'));
+    assert!(!w.f.app.quit);
+    assert_eq!(w.queue.waiting(), 1);
+    assert_eq!(w.queue.parting_failure(&w.f.app), None);
 
-    press(&mut queue, &mut worker, &mut f.app, ctrl('c'));
-    assert!(f.app.quit);
-    assert_eq!(queue.waiting(), 0);
+    w.press(ctrl('c'));
+    assert!(w.f.app.quit);
+    assert_eq!(w.queue.waiting(), 0);
     assert_eq!(
-        queue.parting_failure(&f.app),
+        w.queue.parting_failure(&w.f.app),
         Some(fl!("tui-write-unknown"))
     );
 }
 
 #[test]
 fn q_then_ctrl_c_during_a_write_keeps_waiting() {
-    let (mut f, mut worker, mut queue, _responses, _requests) = fake_worker();
-    let press = |queue: &mut InputQueue, worker: &mut Worker, app: &mut App, event: KeyEvent| {
-        queue.push(Event::Key(event), worker, app);
-        queue.drain(worker, app, |_, _| panic!("no editor"));
-    };
-    press(&mut queue, &mut worker, &mut f.app, key(KeyCode::Char(' ')));
-    press(&mut queue, &mut worker, &mut f.app, key(KeyCode::Char('q')));
-    press(&mut queue, &mut worker, &mut f.app, ctrl('c'));
-    assert!(!f.app.quit);
-    assert_eq!(queue.waiting(), 2);
-    assert_eq!(queue.parting_failure(&f.app), None);
+    let mut w = Fake::new();
+    w.press_all([key(KeyCode::Char(' ')), key(KeyCode::Char('q')), ctrl('c')]);
+    assert!(!w.f.app.quit);
+    assert_eq!(w.queue.waiting(), 2);
+    assert_eq!(w.queue.parting_failure(&w.f.app), None);
 }
 
 #[test]
 fn ctrl_c_twice_without_a_write_leaves_with_nothing_to_say() {
-    let (mut f, mut worker, mut queue, _responses, _requests) = fake_worker();
-    queue.push(Event::Key(ctrl('c')), &worker, &f.app);
-    queue.push(Event::Key(ctrl('c')), &worker, &f.app);
-    queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    assert!(f.app.quit);
-    assert_eq!(queue.parting_failure(&f.app), None);
+    let mut w = Fake::new();
+    w.push(ctrl('c'));
+    w.push(ctrl('c'));
+    w.drain();
+    assert!(w.f.app.quit);
+    assert_eq!(w.queue.parting_failure(&w.f.app), None);
 }
 
 #[test]
@@ -576,12 +797,12 @@ fn moving_and_typing_do_not_wait() {
 fn a_key_waits_for_a_write_exactly_when_its_row_says_it_may_write() {
     for binding in keymap::BINDINGS {
         for &code in binding.keys {
-            let (mut f, mut worker, mut queue, _responses, _requests) = fake_worker();
-            push(&mut queue, &mut worker, &mut f.app, key(KeyCode::Char(' ')));
-            assert!(worker.writing());
-            push(&mut queue, &mut worker, &mut f.app, key(code));
+            let mut w = Fake::new();
+            w.press(KeyCode::Char(' '));
+            assert!(w.worker.writing());
+            w.press(code);
             let waits = binding.writes == Writes::Maybe;
-            assert_eq!(queue.waiting(), usize::from(waits), "{code:?}");
+            assert_eq!(w.queue.waiting(), usize::from(waits), "{code:?}");
         }
     }
 }
@@ -649,241 +870,137 @@ fn quitting_waits_for_every_key_before_it() {
 
 #[test]
 fn quitting_after_a_write_does_not_wait_for_its_reload() {
-    let (mut worker, _requests, responses) = Worker::channels();
-    let mut f = fixture();
-    let mut queue = InputQueue::default();
-    let id = f.app.tasks[0].id;
-    let command = Command::Reorder(id, nudo_core::api::Anchor::After(id));
-    let pending = job::begin(&mut f.app, &command);
-    let prepared = job::prepare(&mut f.app, command, |_, _| Ok(None)).unwrap();
-    worker.write(prepared, pending, &mut f.app);
-    responses
-        .send(Response::Done(Box::new(job::tests_outcome())))
-        .unwrap();
-    worker.poll(&mut f.app);
-    assert!(worker.busy() && !worker.writing());
+    let mut w = Fake::new();
+    let id = w.f.app.tasks[0].id;
+    let command = Command::Reorder(id, Anchor::After(id));
+    let pending = job::begin(&mut w.f.app, &command);
+    let prepared = job::prepare(&mut w.f.app, command, |_, _| Ok(None)).unwrap();
+    w.worker.write(prepared, pending, &mut w.f.app);
+    w.answer(done());
+    assert!(w.worker.busy() && !w.worker.writing());
 
-    queue.push(Event::Key(key(KeyCode::Char('q'))), &worker, &f.app);
-    queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    assert!(f.app.quit);
-}
-
-/// A task, a fake worker with nothing in flight, and the channel ends the test drives it through.
-fn fake_worker() -> (
-    Fixture,
-    Worker,
-    InputQueue,
-    Sender<Response>,
-    Receiver<Request>,
-) {
-    let f = fixture();
-    let (worker, requests, responses) = Worker::channels();
-    (f, worker, InputQueue::default(), responses, requests)
-}
-
-fn failed() -> Response {
-    Response::Done(Box::new(Err(Error::Invalid("no".into()))))
+    w.press(KeyCode::Char('q'));
+    assert!(w.f.app.quit);
 }
 
 #[test]
-fn a_write_without_an_answer_says_it_may_have_gone_through_and_reloads() {
-    let (mut f, mut worker, mut queue, responses, requests) = fake_worker();
-    queue.push(Event::Key(key(KeyCode::Char(' '))), &worker, &f.app);
-    queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    requests.try_iter().for_each(drop);
-
-    let late = Error::Transport("timeout".into());
-    responses.send(Response::Done(Box::new(Err(late)))).unwrap();
-    worker.poll(&mut f.app);
-
-    let status = f.app.status.as_ref().expect("a message");
-    assert!(status.error);
-    assert_eq!(status.text, fl!("tui-write-no-answer"));
-    assert!(matches!(requests.try_recv(), Ok(Request::Load { .. })));
-}
-
-#[test]
-fn a_refused_write_does_not_reload() {
-    let (mut f, mut worker, mut queue, responses, requests) = fake_worker();
-    queue.push(Event::Key(key(KeyCode::Char(' '))), &worker, &f.app);
-    queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    requests.try_iter().for_each(drop);
-
-    responses.send(failed()).unwrap();
-    worker.poll(&mut f.app);
-
-    assert_eq!(f.app.status.as_ref().unwrap().text, "no");
-    assert!(requests.try_recv().is_err());
+fn a_failed_write_reloads_only_if_it_may_have_gone_through() {
+    // A write without an answer may have; a refused one did not.
+    for (why, says, reloads) in [
+        (
+            Error::Transport("timeout".into()),
+            fl!("tui-write-no-answer"),
+            1,
+        ),
+        (Error::Invalid("no".into()), "no".into(), 0),
+    ] {
+        let mut w = Fake::new();
+        w.press(KeyCode::Char(' '));
+        w.clear_requests();
+        w.answer(Response::Done(Box::new(Err(why))));
+        let status = w.f.app.status.as_ref().expect("a message");
+        assert!(status.error);
+        assert_eq!(status.text, says);
+        assert_eq!(w.loads().len(), reloads, "{says}");
+    }
 }
 
 #[test]
 fn a_write_that_fails_with_nobody_looking_is_told_on_the_way_out() {
-    let (mut f, mut worker, mut queue, responses, _requests) = fake_worker();
-    let press = |queue: &mut InputQueue, worker: &mut Worker, app: &mut App, code| {
-        queue.push(Event::Key(key(code)), worker, app);
-        queue.drain(worker, app, |_, _| panic!("no editor"));
-    };
-    press(&mut queue, &mut worker, &mut f.app, KeyCode::Char(' '));
-    assert!(worker.writing());
-    press(&mut queue, &mut worker, &mut f.app, KeyCode::Char('q'));
-    assert!(!f.app.quit);
+    let mut w = Fake::new();
+    w.press(KeyCode::Char(' '));
+    assert!(w.worker.writing());
+    w.press(KeyCode::Char('q'));
+    assert!(!w.f.app.quit);
 
-    responses.send(failed()).unwrap();
-    worker.poll(&mut f.app);
-    assert!(worker.take_failed());
-    queue.write_failed(&mut f.app);
-    queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    assert!(f.app.quit);
-    assert_eq!(queue.parting_failure(&f.app).as_deref(), Some("no"));
+    w.fail_write();
+    assert!(w.f.app.quit);
+    assert_eq!(w.queue.parting_failure(&w.f.app).as_deref(), Some("no"));
 }
 
 #[test]
 fn a_failed_write_drops_the_keys_behind_it_and_a_quit_that_may_be_text() {
-    let (mut f, mut worker, mut queue, responses, requests) = fake_worker();
-    for code in [
-        KeyCode::Char(' '),
-        KeyCode::Char('+'),
-        KeyCode::Char('a'),
-        KeyCode::Char('q'),
-    ] {
-        queue.push(Event::Key(key(code)), &worker, &f.app);
-        queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    }
-    assert_eq!(queue.waiting(), 3);
-    responses.send(failed()).unwrap();
-    worker.poll(&mut f.app);
-    assert!(worker.take_failed());
-    queue.write_failed(&mut f.app);
-    queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    assert_eq!(queue.waiting(), 0);
-    assert!(!f.app.quit, "behind `a` it was going to be text");
-    let writes = requests
-        .try_iter()
-        .filter(|r| matches!(r, Request::Job(_)))
-        .count();
-    assert_eq!(writes, 1, "the postponing never went");
+    let mut w = Fake::new();
+    w.press_all([' ', '+', 'a', 'q'].map(KeyCode::Char));
+    assert_eq!(w.queue.waiting(), 3);
+    w.fail_write();
+    assert_eq!(w.queue.waiting(), 0);
+    assert!(!w.f.app.quit, "behind `a` it was going to be text");
+    assert_eq!(w.jobs().len(), 1, "the postponing never went");
 }
 
 #[test]
 fn ctrl_c_survives_a_failed_write_wherever_it_is() {
-    let (mut f, mut worker, mut queue, responses, _requests) = fake_worker();
-    for event in [key(KeyCode::Char(' ')), key(KeyCode::Char('+')), ctrl('c')] {
-        queue.push(Event::Key(event), &worker, &f.app);
-        queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    }
-    responses.send(failed()).unwrap();
-    worker.poll(&mut f.app);
-    worker.take_failed();
-    queue.write_failed(&mut f.app);
-    queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    assert!(f.app.quit);
-    let why = queue.parting_failure(&f.app).unwrap();
+    let mut w = Fake::new();
+    w.press_all([key(KeyCode::Char(' ')), key(KeyCode::Char('+')), ctrl('c')]);
+    w.fail_write();
+    assert!(w.f.app.quit);
+    let why = w.queue.parting_failure(&w.f.app).unwrap();
     assert!(why.starts_with("no\n"), "{why}");
 }
 
-/// A write that has worked and whose reload is on its way, with `+` waiting behind it.
-fn reload_on_its_way() -> (
-    Fixture,
-    Worker,
-    InputQueue,
-    Sender<Response>,
-    Receiver<Request>,
-) {
-    let (mut f, mut worker, mut queue, responses, requests) = fake_worker();
-    for code in [KeyCode::Char(' '), KeyCode::Char('+')] {
-        queue.push(Event::Key(key(code)), &worker, &f.app);
-        queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    }
-    responses
-        .send(Response::Done(Box::new(job::tests_outcome())))
-        .unwrap();
-    worker.poll(&mut f.app);
-    assert!(!worker.writing() && worker.busy());
-    assert_eq!(queue.waiting(), 1);
-    (f, worker, queue, responses, requests)
-}
-
 #[test]
-fn a_failed_reload_after_a_write_drops_the_keys_behind_it() {
-    let (mut f, mut worker, mut queue, responses, requests) = reload_on_its_way();
-    responses.send(load_failed(&worker)).unwrap();
-    worker.poll(&mut f.app);
-    assert!(worker.take_failed());
-    queue.write_failed(&mut f.app);
-    queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    assert_eq!(queue.waiting(), 0);
-    let writes = requests
-        .try_iter()
-        .filter(|r| matches!(r, Request::Job(_)))
-        .count();
-    assert_eq!(writes, 1, "the postponing would count from the old date");
+fn a_reload_after_a_write_that_fails_or_dies_drops_the_keys_behind_it() {
+    for end in [Fake::fail_load as fn(&mut Fake), Fake::die] {
+        let mut w = Fake::reload_on_its_way();
+        w.clear_requests();
+        end(&mut w);
+        w.take_failure();
+        assert_eq!(w.queue.waiting(), 0);
+        let never = "the postponing would count from the old date";
+        assert!(w.jobs().is_empty(), "{never}");
+    }
 }
 
 #[test]
 fn a_failed_reload_after_a_write_is_asked_for_once_more() {
-    let (mut f, mut worker, _queue, responses, requests) = reload_on_its_way();
-    requests.try_iter().for_each(drop);
-    responses.send(load_failed(&worker)).unwrap();
-    worker.poll(&mut f.app);
-    assert!(worker.take_failed());
-    assert_eq!(sent(&requests).len(), 1, "the screen is behind the write");
+    let mut w = Fake::reload_on_its_way();
+    w.clear_requests();
+    w.fail_load();
+    assert!(w.worker.take_failed());
+    assert_eq!(w.loads().len(), 1, "the screen is behind the write");
 
     // The retry is a plain reload: failing again asks for nothing more.
-    responses.send(load_failed(&worker)).unwrap();
-    worker.poll(&mut f.app);
-    assert!(!worker.take_failed());
-    assert_eq!(sent(&requests).len(), 0);
-    assert!(!worker.pending());
+    w.fail_load();
+    assert!(!w.worker.take_failed());
+    assert_eq!(w.loads().len(), 0);
+    assert!(!w.worker.pending());
 }
 
 #[test]
 fn a_failed_plain_reload_holds_nothing_back() {
-    let (mut f, mut worker, _turns, responses, _requests) = fake_worker();
-    worker.reload();
-    worker.poll(&mut f.app);
-    responses.send(load_failed(&worker)).unwrap();
-    worker.poll(&mut f.app);
-    assert!(!worker.take_failed());
-    assert!(!worker.pending(), "and asks for no other");
-}
-
-#[test]
-fn the_worker_thread_dying_during_a_reload_after_a_write_drops_the_keys_behind_it() {
-    let (mut f, mut worker, mut queue, responses, requests) = reload_on_its_way();
-    drop((requests, responses));
-    worker.poll(&mut f.app);
-    assert!(worker.take_failed());
-    queue.write_failed(&mut f.app);
-    assert_eq!(queue.waiting(), 0);
+    let mut w = Fake::new();
+    w.worker.reload();
+    w.poll();
+    w.fail_load();
+    assert!(!w.worker.take_failed());
+    assert!(!w.worker.pending(), "and asks for no other");
 }
 
 #[test]
 fn the_worker_thread_dying_during_a_reload_says_so() {
-    let (mut f, mut worker, _turns, responses, requests) = fake_worker();
-    worker.reload();
-    worker.poll(&mut f.app);
-    drop((requests, responses));
-    worker.poll(&mut f.app);
-    assert!(f.app.status.as_ref().is_some_and(|s| s.error));
+    let mut w = Fake::new();
+    w.worker.reload();
+    w.poll();
+    w.die();
+    assert!(w.f.app.status.as_ref().is_some_and(|s| s.error));
+    assert!(!w.worker.take_failed(), "a plain reload holds no keys");
 }
 
 #[test]
 fn the_worker_thread_dying_before_the_first_load_stops_the_start() {
-    let (mut f, mut worker, requests, responses) = starting();
-    let mut queue = InputQueue::default();
-    drop((requests, responses));
-    worker.poll(&mut f.app);
-    assert!(matches!(f.app.load_state, LoadState::Stopped(_)));
+    let mut w = Fake::starting();
+    w.die();
+    assert!(matches!(w.f.app.load_state, LoadState::Stopped(_)));
     // `r` has nothing to ask: only the way out is taken.
-    queue.push(Event::Key(key(KeyCode::Char('r'))), &worker, &f.app);
-    assert_eq!(queue.waiting(), 0);
-    worker.reload();
-    worker.poll(&mut f.app);
-    assert!(matches!(f.app.load_state, LoadState::Stopped(_)));
-    assert!(!worker.pending());
-    queue.push(Event::Key(key(KeyCode::Char('q'))), &worker, &f.app);
-    queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    assert!(f.app.quit);
+    w.push(KeyCode::Char('r'));
+    assert_eq!(w.queue.waiting(), 0);
+    w.worker.reload();
+    w.poll();
+    assert!(matches!(w.f.app.load_state, LoadState::Stopped(_)));
+    assert!(!w.worker.pending());
+    w.press(KeyCode::Char('q'));
+    assert!(w.f.app.quit);
 }
 
 #[test]
@@ -899,39 +1016,26 @@ fn leaving_the_search_does_not_wait_for_a_write() {
 
 #[test]
 fn a_write_that_cannot_be_sent_drops_the_keys_behind_it() {
-    let (mut f, mut worker, mut queue, _responses, requests) = fake_worker();
-    drop(requests);
-    for code in [KeyCode::Char(' '), KeyCode::Char('+'), KeyCode::Char('a')] {
-        queue.push(Event::Key(key(code)), &worker, &f.app);
+    let mut w = Fake::new();
+    w.drop_requests();
+    for code in [' ', '+', 'a'] {
+        w.push(KeyCode::Char(code));
     }
-    queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    assert_eq!(queue.waiting(), 0);
-    assert_eq!(f.app.mode, Mode::Normal, "`a` never went through");
+    w.drain();
+    assert_eq!(w.queue.waiting(), 0);
+    assert_eq!(w.f.app.mode, Mode::Normal, "`a` never went through");
 }
 
 #[test]
 fn a_failure_already_on_screen_is_not_told_again_on_the_way_out() {
-    let (mut f, mut worker, mut queue, responses, _requests) = fake_worker();
-    queue.push(Event::Key(key(KeyCode::Char(' '))), &worker, &f.app);
-    queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    responses.send(failed()).unwrap();
-    worker.poll(&mut f.app);
-    assert!(worker.take_failed());
+    let mut w = Fake::new();
+    w.press(KeyCode::Char(' '));
+    w.answer(failed());
+    assert!(w.worker.take_failed());
 
-    queue.push(Event::Key(key(KeyCode::Char('q'))), &worker, &f.app);
-    queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    assert!(f.app.quit);
-    assert_eq!(queue.parting_failure(&f.app), None);
-}
-
-fn add_input(f: &mut Fixture, queue: &mut InputQueue, worker: &mut Worker, text: &str) {
-    for code in std::iter::once(KeyCode::Char('a'))
-        .chain(text.chars().map(KeyCode::Char))
-        .chain([KeyCode::Enter])
-    {
-        queue.push(Event::Key(key(code)), worker, &f.app);
-        queue.drain(worker, &mut f.app, |_, _| panic!("no editor"));
-    }
+    w.press(KeyCode::Char('q'));
+    assert!(w.f.app.quit);
+    assert_eq!(w.queue.parting_failure(&w.f.app), None);
 }
 
 fn input_text(app: &App) -> &str {
@@ -943,111 +1047,67 @@ fn input_text(app: &App) -> &str {
 
 #[test]
 fn a_failed_add_brings_the_text_back_and_sends_it_once() {
-    let (mut f, mut worker, mut queue, responses, requests) = fake_worker();
-    add_input(&mut f, &mut queue, &mut worker, "lost?");
-    assert_eq!(f.app.mode, Mode::Normal, "closed once sent");
-    responses.send(failed()).unwrap();
-    worker.poll(&mut f.app);
-    assert_eq!(input_text(&f.app), "lost?");
-    assert_eq!(requests.try_iter().count(), 1);
-    assert!(f.app.status.as_ref().is_some_and(|s| s.error));
+    let mut w = Fake::new();
+    w.add("lost?");
+    assert_eq!(w.f.app.mode, Mode::Normal, "closed once sent");
+    w.answer(failed());
+    assert_eq!(input_text(&w.f.app), "lost?");
+    assert_eq!(w.requests.try_iter().count(), 1);
+    assert!(w.f.app.status.as_ref().is_some_and(|s| s.error));
 }
 
 #[test]
 fn a_failed_add_respects_what_was_typed_since() {
-    let (mut f, mut worker, mut queue, responses, _requests) = fake_worker();
-    add_input(&mut f, &mut queue, &mut worker, "lost?");
+    let mut w = Fake::new();
+    w.add("lost?");
     // A search does not wait for the add, so its text is typed while the add is out.
-    for code in [KeyCode::Char('/'), KeyCode::Char('n')] {
-        queue.push(Event::Key(key(code)), &worker, &f.app);
-        queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    w.press_all(['/', 'n'].map(KeyCode::Char));
+    assert_eq!(w.queue.waiting(), 0);
+    w.answer(failed());
+    assert!(matches!(&w.f.app.mode, Mode::Input(i) if i.kind == InputKind::Search));
+    assert_eq!(input_text(&w.f.app), "n");
+    let status = w.f.app.status.as_ref().unwrap();
+    assert!(
+        status.error && status.text.contains("lost?"),
+        "{}",
+        status.text
+    );
+}
+
+#[test]
+fn an_add_that_fails_or_dies_names_the_task_if_the_text_cannot_come_back() {
+    let refused = |w: &mut Fake| {
+        w.answer(failed());
+    };
+    for end in [refused as fn(&mut Fake), Fake::die] {
+        let mut w = Fake::new();
+        w.add("lost?");
+        let viewpoint = w.f.app.viewpoint();
+        w.press(KeyCode::Down);
+        assert!(!w.f.app.still_at(&viewpoint), "moved on");
+        end(&mut w);
+        let status = w.f.app.status.as_ref().unwrap();
+        let named = status.text.contains("lost?");
+        assert!(status.error && named, "{}", status.text);
     }
-    assert_eq!(queue.waiting(), 0);
-    responses.send(failed()).unwrap();
-    worker.poll(&mut f.app);
-    assert!(matches!(&f.app.mode, Mode::Input(i) if i.kind == InputKind::Search));
-    assert_eq!(input_text(&f.app), "n");
-    let status = f.app.status.as_ref().unwrap();
-    assert!(
-        status.error && status.text.contains("lost?"),
-        "{}",
-        status.text
-    );
-}
-
-#[test]
-fn a_failed_add_names_the_task_if_the_text_cannot_come_back() {
-    let (mut f, mut worker, mut queue, responses, _requests) = fake_worker();
-    add_input(&mut f, &mut queue, &mut worker, "lost?");
-    let viewpoint = f.app.viewpoint();
-    queue.push(Event::Key(key(KeyCode::Down)), &worker, &f.app);
-    queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    assert!(!f.app.still_at(&viewpoint), "moved on");
-    responses.send(failed()).unwrap();
-    worker.poll(&mut f.app);
-    let status = f.app.status.as_ref().unwrap();
-    assert!(
-        status.error && status.text.contains("lost?"),
-        "{}",
-        status.text
-    );
-}
-
-#[test]
-fn the_worker_thread_dying_during_an_add_keeps_the_task_name() {
-    let (mut f, mut worker, mut queue, responses, requests) = fake_worker();
-    add_input(&mut f, &mut queue, &mut worker, "lost?");
-    queue.push(Event::Key(key(KeyCode::Down)), &worker, &f.app);
-    queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    drop((requests, responses));
-    worker.poll(&mut f.app);
-    let status = f.app.status.as_ref().unwrap();
-    assert!(
-        status.error && status.text.contains("lost?"),
-        "{}",
-        status.text
-    );
 }
 
 #[test]
 fn a_failed_add_names_the_task_on_the_way_out() {
-    let (mut f, mut worker, mut queue, responses, _requests) = fake_worker();
-    add_input(&mut f, &mut queue, &mut worker, "lost?");
-    for code in [KeyCode::Down, KeyCode::Char('q')] {
-        queue.push(Event::Key(key(code)), &worker, &f.app);
-        queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    // Out of the list, and out at once.
+    for keys in [
+        vec![key(KeyCode::Down), key(KeyCode::Char('q'))],
+        vec![ctrl('c')],
+    ] {
+        let mut w = Fake::new();
+        w.add("lost?");
+        w.press_all(keys);
+        assert!(!w.f.app.quit);
+        w.fail_write();
+        assert!(w.f.app.quit);
+        let why = w.queue.parting_failure(&w.f.app).unwrap();
+        assert!(why.contains("lost?"), "{why}");
     }
-    assert!(!f.app.quit);
-    responses.send(failed()).unwrap();
-    worker.poll(&mut f.app);
-    assert!(worker.take_failed());
-    queue.write_failed(&mut f.app);
-    queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    assert!(f.app.quit);
-    assert!(
-        queue
-            .parting_failure(&f.app)
-            .is_some_and(|why| why.contains("lost?"))
-    );
-}
-
-#[test]
-fn a_failed_add_names_the_task_on_the_way_out_of_the_input() {
-    let (mut f, mut worker, mut queue, responses, _requests) = fake_worker();
-    add_input(&mut f, &mut queue, &mut worker, "lost?");
-    queue.push(Event::Key(ctrl('c')), &worker, &f.app);
-    queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    responses.send(failed()).unwrap();
-    worker.poll(&mut f.app);
-    assert!(worker.take_failed());
-    queue.write_failed(&mut f.app);
-    queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    assert!(f.app.quit);
-    assert!(
-        queue
-            .parting_failure(&f.app)
-            .is_some_and(|why| why.contains("lost?"))
-    );
 }
 
 #[test]
@@ -1169,272 +1229,268 @@ fn a_dropped_delete_dialog_says_so_in_the_footer() {
 
 #[test]
 fn the_worker_thread_dying_leaves_nothing_pending() {
-    let mut f = fixture();
-    let (mut worker, requests, responses) = Worker::channels();
-    let mut queue = InputQueue::default();
-    queue.push(Event::Key(key(KeyCode::Char(' '))), &worker, &f.app);
-    queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    assert!(worker.pending());
-    drop((requests, responses));
-    worker.poll(&mut f.app);
-    assert!(!worker.pending());
-    assert!(f.app.status.as_ref().is_some_and(|s| s.error));
-}
-
-fn starting() -> (Fixture, Worker, Receiver<Request>, Sender<Response>) {
-    let mut f = fixture();
-    f.app.set_load_state(LoadState::Loading);
-    let (mut worker, requests, responses) = Worker::channels();
-    worker.start(std::sync::Arc::new(|_| Ok(None)));
-    worker.poll(&mut f.app);
-    (f, worker, requests, responses)
+    let mut w = Fake::new();
+    w.press(KeyCode::Char(' '));
+    assert!(w.worker.pending());
+    w.kill();
+    assert!(w.poll(), "its death is news, though nothing arrived");
+    assert!(!w.worker.pending());
+    assert!(w.f.app.status.as_ref().is_some_and(|s| s.error));
 }
 
 #[test]
 fn the_first_load_comes_after_the_home_is_found() {
-    let (mut f, mut worker, requests, responses) = starting();
-    assert!(matches!(requests.try_recv(), Ok(Request::FindHome(_))));
-    let other = f.other;
-    responses.send(Response::Home(Ok(Some(other)))).unwrap();
-    assert!(!worker.server_had_its_chance());
-    worker.poll(&mut f.app);
-    assert!(worker.server_had_its_chance());
-    assert_ne!(f.app.view, View::Project(other), "no data to name it yet");
-    assert_eq!(sent(&requests).len(), 1);
-    assert_eq!(f.app.load_state, LoadState::Loading);
-    answer(&mut worker, &responses, &mut f.app);
-    assert_eq!(f.app.load_state, LoadState::Ready);
-    assert_eq!(f.app.view, View::Project(other));
+    let mut w = Fake::starting();
+    assert!(matches!(w.requests.try_recv(), Ok(Request::FindHome(_))));
+    let other = w.f.other;
+    w.responses.send(Response::Home(Ok(Some(other)))).unwrap();
+    assert!(!w.worker.server_had_its_chance());
+    w.poll();
+    assert!(w.worker.server_had_its_chance());
+    assert_ne!(w.f.app.view, View::Project(other), "no data to name it yet");
+    assert_eq!(w.loads().len(), 1);
+    assert_eq!(w.f.app.load_state, LoadState::Loading);
+    w.answer_load();
+    assert_eq!(w.f.app.load_state, LoadState::Ready);
+    assert_eq!(w.f.app.view, View::Project(other));
 }
 
 #[test]
 fn the_all_view_is_kept_when_the_home_is_found() {
-    let (mut f, mut worker, _requests, responses) = starting();
+    let mut w = Fake::starting();
     // As `--all` asks.
-    f.app.open_view(View::All);
-    let other = f.other;
-    responses.send(Response::Home(Ok(Some(other)))).unwrap();
-    worker.poll(&mut f.app);
-    answer(&mut worker, &responses, &mut f.app);
-    assert_eq!(f.app.view, View::All);
-    assert_eq!(f.app.home_project, Some(other));
+    w.f.app.open_view(View::All);
+    let other = w.f.other;
+    w.answer(Response::Home(Ok(Some(other))));
+    w.answer_load();
+    assert_eq!(w.f.app.view, View::All);
+    assert_eq!(w.f.app.home_project, Some(other));
 }
 
 #[test]
 fn a_failed_start_says_why_and_a_retry_starts_over() {
-    let (mut f, mut worker, requests, responses) = starting();
-    responses
-        .send(Response::Home(Err("no server".into())))
-        .unwrap();
-    worker.poll(&mut f.app);
-    assert_eq!(f.app.load_state, LoadState::Failed("no server".into()));
-    assert!(!worker.pending());
-    assert_eq!(requests.try_iter().count(), 1);
+    let mut w = Fake::starting();
+    w.answer(Response::Home(Err("no server".into())));
+    assert_eq!(w.f.app.load_state, LoadState::Failed("no server".into()));
+    assert!(!w.worker.pending());
+    assert_eq!(w.requests.try_iter().count(), 1);
 
-    let mut queue = InputQueue::default();
-    queue.push(Event::Key(key(KeyCode::Char('r'))), &worker, &f.app);
-    queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    worker.poll(&mut f.app);
-    assert_eq!(f.app.load_state, LoadState::Loading);
-    assert!(matches!(requests.try_recv(), Ok(Request::FindHome(_))));
+    w.press(KeyCode::Char('r'));
+    w.poll();
+    assert_eq!(w.f.app.load_state, LoadState::Loading);
+    assert!(matches!(w.requests.try_recv(), Ok(Request::FindHome(_))));
+}
+
+/// Where the start fails: finding the project to start on, or the first load after it.
+#[derive(Clone, Copy, Debug)]
+enum Stage {
+    Home,
+    FirstLoad,
+}
+
+impl Fake {
+    /// Before the first data, with the request of `stage` on its way and the requests read.
+    fn starting_at(stage: Stage) -> Self {
+        let mut w = Self::starting();
+        if let Stage::FirstLoad = stage {
+            w.answer(Response::Home(Ok(None)));
+        }
+        w.clear_requests();
+        w
+    }
+
+    /// The request of the start on its way fails, saying `why`.
+    fn fail_start(&mut self, why: &str) {
+        let response = match self.worker.reload_generation() {
+            Some(_) => answer_with(&self.worker, Err(Error::Invalid(why.into()))),
+            None => Response::Home(Err(why.into())),
+        };
+        self.answer(response);
+    }
+
+    /// Whether the next request is the one the start sends at `stage`.
+    fn sent_start(&self, stage: Stage) -> bool {
+        match self.requests.try_recv() {
+            Ok(Request::FindHome(_)) => matches!(stage, Stage::Home),
+            Ok(Request::Load { .. }) => matches!(stage, Stage::FirstLoad),
+            _ => false,
+        }
+    }
 }
 
 #[test]
-fn an_automatic_reload_keeps_the_reason_on_a_failed_start() {
-    let (mut f, mut worker, requests, responses) = starting();
-    responses
-        .send(Response::Home(Err("no server".into())))
-        .unwrap();
-    worker.poll(&mut f.app);
-    assert_eq!(requests.try_iter().count(), 1);
+fn an_automatic_reload_keeps_the_reason_on_a_failed_start_or_first_load() {
+    for stage in [Stage::Home, Stage::FirstLoad] {
+        let mut w = Fake::starting_at(stage);
+        w.fail_start("no server");
+        assert!(w.requests.try_recv().is_err(), "{stage:?} asks for nothing");
 
-    worker.reload();
-    worker.poll(&mut f.app);
-    assert_eq!(f.app.load_state, LoadState::Failed("no server".into()));
-    assert!(matches!(requests.try_recv(), Ok(Request::FindHome(_))));
+        w.worker.reload();
+        w.poll();
+        let failed = |why: &str| LoadState::Failed(why.into());
+        assert_eq!(w.f.app.load_state, failed("no server"), "{stage:?}");
+        assert!(w.sent_start(stage), "{stage:?}");
 
-    responses
-        .send(Response::Home(Err("still no server".into())))
-        .unwrap();
-    worker.poll(&mut f.app);
-    assert_eq!(
-        f.app.load_state,
-        LoadState::Failed("still no server".into())
-    );
-}
-
-#[test]
-fn an_automatic_reload_keeps_the_reason_on_a_failed_first_load() {
-    let (mut f, mut worker, requests, responses) = starting();
-    responses.send(Response::Home(Ok(None))).unwrap();
-    worker.poll(&mut f.app);
-    responses.send(load_failed(&worker)).unwrap();
-    worker.poll(&mut f.app);
-    let LoadState::Failed(why) = f.app.load_state.clone() else {
-        panic!("not failed");
-    };
-    requests.try_iter().count();
-
-    worker.reload();
-    worker.poll(&mut f.app);
-    assert_eq!(f.app.load_state, LoadState::Failed(why));
-    assert!(matches!(requests.try_recv(), Ok(Request::Load { .. })));
+        w.fail_start("still no server");
+        assert_eq!(w.f.app.load_state, failed("still no server"), "{stage:?}");
+    }
 }
 
 #[test]
 fn a_retry_after_an_automatic_reload_shows_loading_and_does_not_leak() {
-    let (mut f, mut worker, requests, responses) = starting();
-    responses
-        .send(Response::Home(Err("no server".into())))
-        .unwrap();
-    worker.poll(&mut f.app);
-    worker.reload();
-    let mut queue = InputQueue::default();
-    queue.push(Event::Key(key(KeyCode::Char('r'))), &worker, &f.app);
-    queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    worker.poll(&mut f.app);
-    assert_eq!(f.app.load_state, LoadState::Loading);
+    let mut w = Fake::starting();
+    w.answer(Response::Home(Err("no server".into())));
+    w.worker.reload();
+    w.press(KeyCode::Char('r'));
+    w.poll();
+    assert_eq!(w.f.app.load_state, LoadState::Loading);
 
-    responses.send(Response::Home(Err("again".into()))).unwrap();
-    worker.poll(&mut f.app);
-    worker.reload();
-    worker.poll(&mut f.app);
-    assert_eq!(f.app.load_state, LoadState::Failed("again".into()));
-    assert!(requests.try_iter().count() >= 2);
+    w.answer(Response::Home(Err("again".into())));
+    w.worker.reload();
+    w.poll();
+    assert_eq!(w.f.app.load_state, LoadState::Failed("again".into()));
+    assert!(w.requests.try_iter().count() >= 2);
 }
 
 #[test]
-fn a_reload_asked_during_a_failed_start_does_not_try_again() {
-    let (mut f, mut worker, requests, responses) = starting();
-    worker.reload();
-    responses
-        .send(Response::Home(Err("no server".into())))
-        .unwrap();
-    worker.poll(&mut f.app);
-    assert_eq!(f.app.load_state, LoadState::Failed("no server".into()));
-    assert!(!worker.pending());
-    assert_eq!(requests.try_iter().count(), 1, "only the first search");
+fn a_retry_during_a_failing_start_does_not_leak_into_the_next_automatic_reload() {
+    for stage in [Stage::Home, Stage::FirstLoad] {
+        let mut w = Fake::starting_at(stage);
+        w.fail_start("no server");
+        w.worker.reload();
+        w.poll();
+        // `r` while the automatic retry is on its way, which fails too and takes the
+        // retry with it.
+        w.press(KeyCode::Char('r'));
+        w.fail_start("again");
+        w.clear_requests();
+
+        w.worker.reload();
+        w.poll();
+        let failed = LoadState::Failed("again".into());
+        assert_eq!(w.f.app.load_state, failed, "{stage:?}");
+        assert!(w.sent_start(stage), "{stage:?}");
+    }
 }
 
 #[test]
-fn a_reload_asked_during_a_failed_first_load_does_not_try_again() {
-    let (mut f, mut worker, _requests, responses) = starting();
-    responses.send(Response::Home(Ok(None))).unwrap();
-    worker.poll(&mut f.app);
-    worker.reload();
-    responses.send(load_failed(&worker)).unwrap();
-    worker.poll(&mut f.app);
-    assert_eq!(f.app.load_state, LoadState::Failed("no".into()));
-    assert!(!worker.pending());
+fn a_reload_asked_during_a_failed_start_or_first_load_does_not_try_again() {
+    for stage in [Stage::Home, Stage::FirstLoad] {
+        let mut w = Fake::starting_at(stage);
+        w.worker.reload();
+        w.fail_start("no server");
+        let failed = LoadState::Failed("no server".into());
+        assert_eq!(w.f.app.load_state, failed, "{stage:?}");
+        assert!(!w.worker.pending(), "{stage:?}");
+        assert!(
+            w.requests.try_recv().is_err(),
+            "{stage:?}: only the first request"
+        );
+    }
 }
 
 #[test]
 fn a_failed_first_load_says_why_inside_the_tui() {
-    let (mut f, mut worker, _requests, responses) = starting();
-    responses.send(Response::Home(Ok(None))).unwrap();
-    worker.poll(&mut f.app);
-    responses.send(load_failed(&worker)).unwrap();
-    worker.poll(&mut f.app);
-    assert_eq!(f.app.load_state, LoadState::Failed("no".into()));
-    assert!(f.app.status.is_none());
+    let mut w = Fake::starting();
+    w.answer(Response::Home(Ok(None)));
+    w.fail_load();
+    assert_eq!(w.f.app.load_state, LoadState::Failed("no".into()));
+    assert!(w.f.app.status.is_none());
 }
 
 #[test]
 fn keys_typed_before_the_first_data_wait_for_it() {
-    let (mut f, mut worker, requests, responses) = starting();
-    assert_eq!(requests.try_iter().count(), 1);
-    let mut queue = InputQueue::default();
-    for code in [KeyCode::Char('a'), KeyCode::Char('x'), KeyCode::Char('q')] {
-        queue.push(Event::Key(key(code)), &worker, &f.app);
+    let mut w = Fake::starting();
+    assert_eq!(w.requests.try_iter().count(), 1);
+    for code in ['a', 'x', 'q'] {
+        w.push(KeyCode::Char(code));
     }
-    queue.push(Event::Paste("text".into()), &worker, &f.app);
-    assert_eq!(queue.waiting(), 4);
-    let handled = queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    w.queue
+        .push(Event::Paste("text".into()), &w.worker, &w.f.app);
+    assert_eq!(w.queue.waiting(), 4);
+    let handled = w.drain();
     assert!(!handled);
-    assert_eq!(queue.waiting(), 4);
-    assert_eq!(f.app.mode, Mode::Normal);
+    assert_eq!(w.queue.waiting(), 4);
+    assert_eq!(w.f.app.mode, Mode::Normal);
 
-    responses.send(Response::Home(Ok(None))).unwrap();
-    worker.poll(&mut f.app);
-    answer(&mut worker, &responses, &mut f.app);
-    queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    assert_eq!(queue.waiting(), 0);
-    assert!(!f.app.quit, "the q was text for the input");
-    assert!(matches!(f.app.mode, Mode::Input(_)));
+    w.answer(Response::Home(Ok(None)));
+    w.answer_load();
+    w.drain();
+    assert_eq!(w.queue.waiting(), 0);
+    assert!(!w.f.app.quit, "the q was text for the input");
+    assert!(matches!(w.f.app.mode, Mode::Input(_)));
+}
+
+#[test]
+fn pasting_goes_through_the_queue_in_order() {
+    let mut w = Fake::new();
+    w.press(KeyCode::Char('a'));
+    w.paste("pasted");
+    assert_eq!(input_text(&w.f.app), "pasted");
+
+    // Behind a key held by a write, it lands after that key.
+    let mut w = Fake::new();
+    w.press_all([' ', 'a'].map(KeyCode::Char));
+    w.paste("later");
+    assert_eq!(w.queue.waiting(), 2);
+    assert_eq!(w.f.app.mode, Mode::Normal);
+    w.write_and_reload_done();
+    assert_eq!(w.queue.waiting(), 0);
+    assert_eq!(input_text(&w.f.app), "later");
 }
 
 #[test]
 fn quitting_acts_at_once_when_it_is_next_before_the_first_data() {
-    let (mut f, mut worker, _requests, _responses) = starting();
-    let mut queue = InputQueue::default();
-    queue.push(Event::Key(key(KeyCode::Char('q'))), &worker, &f.app);
-    queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    assert!(f.app.quit);
+    let mut w = Fake::starting();
+    w.press(KeyCode::Char('q'));
+    assert!(w.f.app.quit);
 }
 
 #[test]
 fn ctrl_c_quits_at_once_behind_held_keys() {
-    let (mut f, mut worker, _requests, _responses) = starting();
-    let mut queue = InputQueue::default();
-    for code in [KeyCode::Char('a'), KeyCode::Char('x')] {
-        queue.push(Event::Key(key(code)), &worker, &f.app);
-    }
-    let ctrl_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
-    queue.push(Event::Key(ctrl_c), &worker, &f.app);
-    assert_eq!(queue.waiting(), 1);
-    queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    assert!(f.app.quit);
+    let mut w = Fake::starting();
+    w.push(KeyCode::Char('a'));
+    w.push(KeyCode::Char('x'));
+    w.push(ctrl('c'));
+    assert_eq!(w.queue.waiting(), 1);
+    w.drain();
+    assert!(w.f.app.quit);
 }
 
 #[test]
 fn held_keys_are_dropped_when_the_first_load_fails() {
-    let (mut f, mut worker, requests, responses) = starting();
-    assert_eq!(requests.try_iter().count(), 1);
-    let mut queue = InputQueue::default();
-    for code in [KeyCode::Char('a'), KeyCode::Char('x')] {
-        queue.push(Event::Key(key(code)), &worker, &f.app);
-    }
-    assert_eq!(queue.waiting(), 2);
-    responses
-        .send(Response::Home(Err("no server".into())))
-        .unwrap();
-    worker.poll(&mut f.app);
-    assert!(matches!(f.app.load_state, LoadState::Failed(_)));
-    queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    assert_eq!(queue.waiting(), 0);
+    let mut w = Fake::starting();
+    assert_eq!(w.requests.try_iter().count(), 1);
+    w.push(KeyCode::Char('a'));
+    w.push(KeyCode::Char('x'));
+    assert_eq!(w.queue.waiting(), 2);
+    w.answer(Response::Home(Err("no server".into())));
+    assert!(matches!(w.f.app.load_state, LoadState::Failed(_)));
+    w.drain();
+    assert_eq!(w.queue.waiting(), 0);
     // Keys typed on the failure screen are ignored too.
-    queue.push(Event::Key(key(KeyCode::Char('a'))), &worker, &f.app);
-    assert_eq!(queue.waiting(), 0);
-}
-
-/// The `first` flag of the next request, which must be a load.
-fn first_of(requests: &Receiver<Request>) -> bool {
-    match requests.try_recv() {
-        Ok(Request::Load { first, .. }) => first,
-        _ => panic!("not a load"),
-    }
+    w.push(KeyCode::Char('a'));
+    assert_eq!(w.queue.waiting(), 0);
 }
 
 #[test]
 fn only_a_load_before_the_first_data_may_start_the_server() {
-    let (mut f, mut worker, requests, responses) = starting();
-    assert!(matches!(requests.try_recv(), Ok(Request::FindHome(_))));
-    responses.send(Response::Home(Ok(None))).unwrap();
-    worker.poll(&mut f.app);
-    assert!(first_of(&requests));
-    responses.send(load_failed(&worker)).unwrap();
-    worker.poll(&mut f.app);
+    let mut w = Fake::starting();
+    assert!(matches!(w.requests.try_recv(), Ok(Request::FindHome(_))));
+    w.answer(Response::Home(Ok(None)));
+    assert!(w.first());
+    w.fail_load();
 
     // The user's retry after the home was found.
-    worker.retry();
-    worker.poll(&mut f.app);
-    assert!(first_of(&requests));
-    answer(&mut worker, &responses, &mut f.app);
-    assert_eq!(f.app.load_state, LoadState::Ready);
+    w.worker.retry();
+    w.poll();
+    assert!(w.first());
+    w.answer_load();
+    assert_eq!(w.f.app.load_state, LoadState::Ready);
 
-    worker.reload();
-    worker.poll(&mut f.app);
-    assert!(!first_of(&requests));
+    w.worker.reload();
+    w.poll();
+    assert!(!w.first());
 }
 
 #[test]
@@ -1456,6 +1512,8 @@ fn a_first_load_lets_the_client_start_the_server_again() {
         // The thread ends when the sender is gone.
         drop(requests);
         crate::tui::worker::serve(&client, &jobs, &done);
+        // Nothing else can answer, so a missing answer fails instead of waiting forever.
+        drop(done);
         responses.recv().unwrap();
         assert_eq!(client.start_tried.get(), !first);
     }
@@ -1463,75 +1521,89 @@ fn a_first_load_lets_the_client_start_the_server_again() {
 
 #[test]
 fn a_second_add_dropped_by_a_failed_one_is_told_on_the_way_out() {
-    let (mut f, mut worker, mut queue, responses, requests) = fake_worker();
-    add_input(&mut f, &mut queue, &mut worker, "first");
+    let mut w = Fake::new();
+    w.add("first");
     // The New task prompt closed with the first add, and opening it again waits for it.
-    for event in [
+    w.press_all([
         key(KeyCode::Char('a')),
         key(KeyCode::Char('B')),
         key(KeyCode::Enter),
         ctrl('c'),
-    ] {
-        queue.push(Event::Key(event), &worker, &f.app);
-        queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    }
-    assert_eq!(queue.waiting(), 4);
-    responses.send(failed()).unwrap();
-    worker.poll(&mut f.app);
-    assert!(worker.take_failed());
-    queue.write_failed(&mut f.app);
-    queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    assert!(f.app.quit);
-    let why = queue.parting_failure(&f.app).unwrap();
-    assert!(why.contains("first") && why.contains("no"), "{why}");
-    assert_eq!(why.lines().count(), 2, "{why}");
+    ]);
+    assert_eq!(w.queue.waiting(), 4);
+    w.fail_write();
+    assert!(w.f.app.quit);
+    // The failure names the add, whose text came back to the input and stayed unsent.
+    let failure = fl!("tui-error-add-failed", title = "first", error = "no");
+    let unsent = fl!("tui-error-unsent-text", text = "first");
+    assert_eq!(
+        w.queue.parting_failure(&w.f.app),
+        Some(format!("{failure}\n{unsent}"))
+    );
     // Only the first add was ever sent.
-    assert_eq!(requests.try_iter().count(), 1);
+    assert_eq!(w.requests.try_iter().count(), 1);
 }
 
 #[test]
 fn a_dropped_toggle_gives_the_generic_line() {
-    let (mut f, mut worker, mut queue, responses, _requests) = fake_worker();
-    for event in [key(KeyCode::Char(' ')), key(KeyCode::Char(' ')), ctrl('c')] {
-        queue.push(Event::Key(event), &worker, &f.app);
-        queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    }
-    responses.send(failed()).unwrap();
-    worker.poll(&mut f.app);
-    assert!(worker.take_failed());
-    queue.write_failed(&mut f.app);
-    queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    assert!(f.app.quit);
-    let why = queue.parting_failure(&f.app).unwrap();
+    let mut w = Fake::new();
+    w.press_all([key(KeyCode::Char(' ')), key(KeyCode::Char(' ')), ctrl('c')]);
+    w.fail_write();
+    assert!(w.f.app.quit);
+    let why = w.queue.parting_failure(&w.f.app).unwrap();
     assert_eq!(why.lines().next(), Some("no"));
     assert_eq!(why.lines().count(), 2, "{why}");
 }
 
 #[test]
+fn the_parting_line_names_the_unsent_text_only_if_the_input_has_some() {
+    let unknown = fl!("tui-write-unknown");
+    // The subtask input stays open, emptied, as its task goes out, and the `enter` of
+    // the next one waits for it.
+    let mut w = Fake::new();
+    w.f.app.select_task(w.f.today);
+    w.press_all([KeyCode::Right, KeyCode::Char('a')]);
+    w.type_in("one");
+    w.press(KeyCode::Enter);
+    assert!(w.worker.writing());
+    assert_eq!(input_text(&w.f.app), "");
+    w.type_in("two");
+    w.press_all([key(KeyCode::Enter), ctrl('c'), ctrl('c')]);
+    assert!(w.f.app.quit);
+    let unsent = fl!("tui-error-unsent-text", text = "two");
+    assert_eq!(
+        w.queue.parting_failure(&w.f.app),
+        Some(format!("{unknown}\n{unsent}"))
+    );
+
+    // An empty input says nothing of it: a search opened behind a move never sent.
+    let (mut w, _) = Fake::reorderable();
+    w.press_all(['+', 'K', 's'].map(KeyCode::Char));
+    assert_eq!(input_text(&w.f.app), "");
+    w.press_all([ctrl('c'), ctrl('c')]);
+    assert!(w.f.app.quit);
+    let unsent = fl!("tui-error-unsent");
+    assert_eq!(
+        w.queue.parting_failure(&w.f.app),
+        Some(format!("{unknown}\n{unsent}"))
+    );
+}
+
+#[test]
 fn leaving_at_once_names_the_add_it_did_not_send() {
-    let (mut f, mut worker, mut queue, _responses, _requests) = fake_worker();
-    add_input(&mut f, &mut queue, &mut worker, "first");
-    for event in [
+    let mut w = Fake::new();
+    w.add("first");
+    w.press_all([
         key(KeyCode::Char('a')),
         key(KeyCode::Char('B')),
         key(KeyCode::Enter),
         ctrl('c'),
         ctrl('c'),
-    ] {
-        queue.push(Event::Key(event), &worker, &f.app);
-        queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    }
-    assert!(f.app.quit);
-    let why = queue.parting_failure(&f.app).unwrap();
+    ]);
+    assert!(w.f.app.quit);
+    let why = w.queue.parting_failure(&w.f.app).unwrap();
     assert!(why.contains("may or may not"), "{why}");
     assert!(why.contains("was not saved"), "{why}");
-}
-
-/// Sends `job` as the write on its way, and takes it off the requests.
-fn send_job(f: &mut Fixture, worker: &mut Worker, requests: &Receiver<Request>, job: Job) {
-    let pending = job::begin(&mut f.app, &Command::Reload);
-    worker.write(job, pending, &mut f.app);
-    assert!(matches!(requests.try_recv(), Ok(Request::Job(_))));
 }
 
 #[test]
@@ -1564,57 +1636,39 @@ fn only_jobs_that_change_something_write() {
 
 #[test]
 fn a_job_that_writes_nothing_holds_the_keys_but_is_not_saving_and_does_not_reload() {
-    let (mut f, mut worker, _turns, responses, requests) = fake_worker();
-    send_job(&mut f, &mut worker, &requests, Job::Nothing(None));
-    assert!(worker.busy() && !worker.saving());
+    let mut w = Fake::new();
+    w.send_job(Job::Nothing(None));
+    assert!(w.worker.busy() && !w.worker.saving());
 
-    responses
-        .send(Response::Done(Box::new(job::tests_outcome())))
-        .unwrap();
-    worker.poll(&mut f.app);
-    assert!(!worker.busy() && !worker.pending());
-    assert_eq!(
-        sent(&requests).len(),
-        0,
-        "nothing changed, nothing to reload"
-    );
+    w.answer(done());
+    assert!(!w.worker.busy() && !w.worker.pending());
+    assert_eq!(w.loads().len(), 0, "nothing changed, nothing to reload");
 }
 
 #[test]
 fn nothing_to_undo_says_so_without_reloading() {
-    let (mut f, mut worker, _turns, responses, requests) = fake_worker();
-    send_job(
-        &mut f,
-        &mut worker,
-        &requests,
-        Job::Nothing(Some("none".into())),
-    );
+    let mut w = Fake::new();
+    w.send_job(Job::Nothing(Some("none".into())));
     let outcome = Job::Nothing(Some("none".into())).run(&nudod());
-    responses.send(Response::Done(Box::new(outcome))).unwrap();
-    worker.poll(&mut f.app);
-    assert_eq!(f.app.status.as_ref().map(|s| s.text.as_str()), Some("none"));
-    assert!(!worker.pending());
-    assert_eq!(sent(&requests).len(), 0);
+    w.answer(Response::Done(Box::new(outcome)));
+    assert_eq!(
+        w.f.app.status.as_ref().map(|s| s.text.as_str()),
+        Some("none")
+    );
+    assert!(!w.worker.pending());
+    assert_eq!(w.loads().len(), 0);
 }
 
 #[test]
 fn a_job_that_writes_is_saving_and_reloads() {
-    let (mut f, mut worker, _turns, responses, requests) = fake_worker();
-    let id = f.app.tasks[0].id;
-    send_job(
-        &mut f,
-        &mut worker,
-        &requests,
-        Job::SetTitle(id, "x".into()),
-    );
-    assert!(worker.busy() && worker.saving());
+    let mut w = Fake::new();
+    let id = w.f.app.tasks[0].id;
+    w.send_job(Job::SetTitle(id, "x".into()));
+    assert!(w.worker.busy() && w.worker.saving());
 
-    responses
-        .send(Response::Done(Box::new(job::tests_outcome())))
-        .unwrap();
-    worker.poll(&mut f.app);
-    assert!(worker.saving(), "its reload is part of it");
-    assert_eq!(sent(&requests).len(), 1);
+    w.answer(done());
+    assert!(w.worker.saving(), "its reload is part of it");
+    assert_eq!(w.loads().len(), 1);
 }
 
 /// Polls until the write on its way has been answered, and returns whether a reload was
@@ -1660,169 +1714,119 @@ fn asking_to_delete_an_empty_project_deletes_it_and_reloads() {
     assert!(!s.app.projects.iter().any(|p| p.project.id == project));
 }
 
-/// The fake worker with two more tasks in the No date section, the first of them selected.
-fn reorderable() -> (
-    Fixture,
-    Worker,
-    InputQueue,
-    Sender<Response>,
-    Receiver<Request>,
-    [Uuid; 2],
-) {
-    let (mut f, worker, queue, responses, requests) = fake_worker();
-    let mut tasks = f.app.tasks.clone();
-    let one = task("one", f.nudo, None, None);
-    let two = task("two", f.nudo, None, None);
-    let ids = [one.id, two.id];
-    tasks.extend([one, two]);
-    f.app.set_data(f.app.projects.clone(), tasks);
-    f.app.select_task(ids[0]);
-    (f, worker, queue, responses, requests, ids)
-}
-
-fn push(queue: &mut InputQueue, worker: &mut Worker, app: &mut App, event: KeyEvent) {
-    queue.push(Event::Key(event), worker, app);
-    queue.drain(worker, app, |_, _| panic!("no editor"));
-}
-
-/// The reorders sent so far.
-fn reorders(requests: &Receiver<Request>) -> Vec<(Uuid, Anchor)> {
-    requests
-        .try_iter()
-        .filter_map(|request| match request {
-            Request::Job(job) => match *job {
-                Job::Reorder(id, anchor) => Some((id, anchor)),
-                _ => None,
-            },
-            _ => None,
-        })
-        .collect()
-}
-
 #[test]
 fn j_and_k_write_nothing_until_the_keys_stop() {
-    let (mut f, mut worker, mut queue, _responses, requests, [one, two]) = reorderable();
+    let (mut w, [one, two]) = Fake::reorderable();
     for _ in 0..3 {
-        push(&mut queue, &mut worker, &mut f.app, key(KeyCode::Char('K')));
-        push(&mut queue, &mut worker, &mut f.app, key(KeyCode::Char('J')));
+        w.press_all(['K', 'J'].map(KeyCode::Char));
     }
-    push(&mut queue, &mut worker, &mut f.app, key(KeyCode::Char('K')));
-    assert!(reorders(&requests).is_empty());
-    assert!(!worker.busy());
+    w.press(KeyCode::Char('K'));
+    assert!(w.reorders().is_empty());
+    assert!(!w.worker.busy());
 
-    f.app.flush_reorders(Instant::now());
-    queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    w.f.app.flush_reorders(Instant::now());
+    w.drain();
     // No date lists them against their position, so up is after.
-    assert_eq!(reorders(&requests), [(one, Anchor::After(two))]);
-    assert!(worker.writing());
+    assert_eq!(w.reorders(), [(one, Anchor::After(two))]);
+    assert!(w.worker.writing());
 }
 
 #[test]
 fn a_key_that_writes_goes_after_the_move() {
-    let (mut f, mut worker, mut queue, _responses, requests, [one, two]) = reorderable();
-    push(&mut queue, &mut worker, &mut f.app, key(KeyCode::Char('K')));
-    push(&mut queue, &mut worker, &mut f.app, key(KeyCode::Char('+')));
-    assert_eq!(reorders(&requests), [(one, Anchor::After(two))]);
-    assert_eq!(queue.waiting(), 1, "the postponing waits for it");
+    let (mut w, [one, two]) = Fake::reorderable();
+    w.press_all(['K', '+'].map(KeyCode::Char));
+    assert_eq!(w.reorders(), [(one, Anchor::After(two))]);
+    assert_eq!(w.queue.waiting(), 1, "the postponing waits for it");
 }
 
 #[test]
 fn quitting_sends_the_move_and_waits_for_it() {
-    let (mut f, mut worker, mut queue, responses, requests, _) = reorderable();
-    push(&mut queue, &mut worker, &mut f.app, key(KeyCode::Char('K')));
-    push(&mut queue, &mut worker, &mut f.app, key(KeyCode::Char('q')));
-    assert_eq!(reorders(&requests).len(), 1);
-    assert!(!f.app.quit);
-    responses
-        .send(Response::Done(Box::new(job::tests_outcome())))
-        .unwrap();
-    worker.poll(&mut f.app);
-    queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    assert!(f.app.quit);
-    assert_eq!(queue.parting_failure(&f.app), None);
+    let (mut w, _) = Fake::reorderable();
+    w.press_all(['K', 'q'].map(KeyCode::Char));
+    assert_eq!(w.reorders().len(), 1);
+    assert!(!w.f.app.quit);
+    w.answer(done());
+    w.drain();
+    assert!(w.f.app.quit);
+    assert_eq!(w.queue.parting_failure(&w.f.app), None);
 }
 
 #[test]
 fn a_move_waits_for_the_reload_of_the_write_before_it() {
-    let (mut f, mut worker, mut queue, responses, requests) = reload_on_its_way();
-    let mut tasks = f.app.tasks.clone();
-    let one = task("one", f.nudo, None, None);
+    let mut w = Fake::reload_on_its_way();
+    let mut tasks = w.f.app.tasks.clone();
+    let one = task("one", w.f.nudo, None, None);
     let one_id = one.id;
     tasks.push(one);
-    f.app.set_data(f.app.projects.clone(), tasks);
-    let someday = f
-        .app
-        .tasks
-        .iter()
-        .find(|t| t.title == "someday")
-        .unwrap()
-        .id;
-    f.app.select_task(someday);
-    f.app.handle_key(key(KeyCode::Char('K')));
-    assert!(f.app.reorder_pending());
-    f.app.flush_reorders(Instant::now());
-    queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
+    w.f.app.set_data(w.f.app.projects.clone(), tasks);
+    let someday =
+        w.f.app
+            .tasks
+            .iter()
+            .find(|t| t.title == "someday")
+            .unwrap()
+            .id;
+    w.f.app.select_task(someday);
+    w.f.app.handle_key(key(KeyCode::Char('K')));
+    assert!(w.f.app.reorder_pending());
+    w.f.app.flush_reorders(Instant::now());
+    w.drain();
     assert!(
-        reorders(&requests).is_empty(),
+        w.reorders().is_empty(),
         "not while the reload is on its way"
     );
 
-    responses.send(loaded(&worker, &f.app)).unwrap();
-    worker.poll(&mut f.app);
-    queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    assert_eq!(reorders(&requests), [(someday, Anchor::After(one_id))]);
-    assert_eq!(queue.waiting(), 1, "`+` goes after it");
+    w.answer_load();
+    w.drain();
+    assert_eq!(w.reorders(), [(someday, Anchor::After(one_id))]);
+    assert_eq!(w.queue.waiting(), 1, "`+` goes after it");
 }
 
 #[test]
 fn j_and_k_go_ahead_of_a_write() {
-    let (mut f, mut worker, mut queue, _responses, requests, _) = reorderable();
-    push(&mut queue, &mut worker, &mut f.app, key(KeyCode::Char('+')));
-    assert!(worker.writing());
-    push(&mut queue, &mut worker, &mut f.app, key(KeyCode::Char('K')));
-    assert_eq!(queue.waiting(), 0);
-    assert!(f.app.reorder_pending());
-    f.app.flush_reorders(Instant::now());
-    queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    assert!(reorders(&requests).is_empty(), "one write at a time");
+    let (mut w, _) = Fake::reorderable();
+    w.press(KeyCode::Char('+'));
+    assert!(w.worker.writing());
+    w.press(KeyCode::Char('K'));
+    assert_eq!(w.queue.waiting(), 0);
+    assert!(w.f.app.reorder_pending());
+    w.f.app.flush_reorders(Instant::now());
+    w.drain();
+    assert!(w.reorders().is_empty(), "one write at a time");
 }
 
 #[test]
 fn switching_view_sends_the_move() {
-    let (mut f, mut worker, mut queue, _responses, requests, [one, two]) = reorderable();
-    push(&mut queue, &mut worker, &mut f.app, key(KeyCode::Char('K')));
-    push(&mut queue, &mut worker, &mut f.app, key(KeyCode::Char('1')));
-    assert_eq!(f.app.view, View::Today);
-    assert_eq!(reorders(&requests), [(one, Anchor::After(two))]);
+    let (mut w, [one, two]) = Fake::reorderable();
+    w.press_all(['K', '1'].map(KeyCode::Char));
+    assert_eq!(w.f.app.view, View::Today);
+    assert_eq!(w.reorders(), [(one, Anchor::After(two))]);
 }
 
 #[test]
 fn a_failed_move_puts_the_task_back_and_reloads() {
-    let (mut f, mut worker, mut queue, responses, requests, [one, two]) = reorderable();
-    let before = titles(&f.app);
-    push(&mut queue, &mut worker, &mut f.app, key(KeyCode::Char('K')));
-    assert_ne!(titles(&f.app), before);
-    f.app.flush_reorders(Instant::now());
-    queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    assert_eq!(reorders(&requests), [(one, Anchor::After(two))]);
+    let (mut w, [one, two]) = Fake::reorderable();
+    let before = titles(&w.f.app);
+    w.press(KeyCode::Char('K'));
+    assert_ne!(titles(&w.f.app), before);
+    w.f.app.flush_reorders(Instant::now());
+    w.drain();
+    assert_eq!(w.reorders(), [(one, Anchor::After(two))]);
 
-    responses.send(failed()).unwrap();
-    worker.poll(&mut f.app);
-    assert_eq!(titles(&f.app), before);
-    assert_eq!(f.app.status.as_ref().unwrap().text, "no");
-    assert!(matches!(requests.try_recv(), Ok(Request::Load { .. })));
+    w.answer(failed());
+    assert_eq!(titles(&w.f.app), before);
+    assert_eq!(w.f.app.status.as_ref().unwrap().text, "no");
+    assert!(matches!(w.requests.try_recv(), Ok(Request::Load { .. })));
 }
 
 #[test]
 fn a_second_ctrl_c_tells_of_a_move_never_sent() {
-    let (mut f, mut worker, mut queue, _responses, _requests, _) = reorderable();
-    push(&mut queue, &mut worker, &mut f.app, key(KeyCode::Char('+')));
-    push(&mut queue, &mut worker, &mut f.app, key(KeyCode::Char('K')));
-    push(&mut queue, &mut worker, &mut f.app, ctrl('c'));
-    assert!(!f.app.quit);
-    push(&mut queue, &mut worker, &mut f.app, ctrl('c'));
-    assert!(f.app.quit);
-    let why = queue.parting_failure(&f.app).unwrap();
+    let (mut w, _) = Fake::reorderable();
+    w.press_all([key(KeyCode::Char('+')), key(KeyCode::Char('K')), ctrl('c')]);
+    assert!(!w.f.app.quit);
+    w.press(ctrl('c'));
+    assert!(w.f.app.quit);
+    let why = w.queue.parting_failure(&w.f.app).unwrap();
     assert!(why.ends_with(&fl!("tui-error-unsent")), "{why}");
 }
 
@@ -1842,73 +1846,43 @@ fn moves_reach_the_server_before_quitting() {
 
 #[test]
 fn a_due_move_behind_a_write_does_not_wake_the_loop_at_once() {
-    let (mut f, mut worker, mut queue, _responses, _requests, _) = reorderable();
-    push(&mut queue, &mut worker, &mut f.app, key(KeyCode::Char('K')));
-    let wait = worker.reorder_wait(&f.app, Instant::now()).unwrap();
+    let (mut w, _) = Fake::reorderable();
+    w.press(KeyCode::Char('K'));
+    let wait = w.worker.reorder_wait(&w.f.app, Instant::now()).unwrap();
     assert!(wait > Duration::ZERO && wait <= REORDER_DEBOUNCE);
-    push(&mut queue, &mut worker, &mut f.app, key(KeyCode::Char('+')));
-    assert!(worker.busy());
-    push(&mut queue, &mut worker, &mut f.app, key(KeyCode::Char('K')));
-    f.app.flush_reorders(Instant::now());
+    w.press(KeyCode::Char('+'));
+    assert!(w.worker.busy());
+    w.press(KeyCode::Char('K'));
+    w.f.app.flush_reorders(Instant::now());
     // The busy poll wakes it up once the worker is free.
-    assert_eq!(worker.reorder_wait(&f.app, Instant::now()), None);
+    assert_eq!(w.worker.reorder_wait(&w.f.app, Instant::now()), None);
 }
 
 #[test]
 fn a_failed_write_drops_the_moves_not_sent_and_puts_the_tasks_back() {
-    let (mut f, mut worker, mut queue, responses, requests, _) = reorderable();
-    push(&mut queue, &mut worker, &mut f.app, key(KeyCode::Char('+')));
-    let before = titles(&f.app);
-    push(&mut queue, &mut worker, &mut f.app, key(KeyCode::Char('K')));
-    assert_ne!(titles(&f.app), before);
+    let (mut w, _) = Fake::reorderable();
+    w.press(KeyCode::Char('+'));
+    let before = titles(&w.f.app);
+    w.press(KeyCode::Char('K'));
+    assert_ne!(titles(&w.f.app), before);
 
-    responses.send(failed()).unwrap();
-    worker.poll(&mut f.app);
-    assert!(worker.take_failed());
-    queue.write_failed(&mut f.app);
-    assert!(!f.app.reorder_pending());
-    assert_eq!(titles(&f.app), before);
-    queue.drain(&mut worker, &mut f.app, |_, _| panic!("no editor"));
-    assert!(reorders(&requests).is_empty());
-}
-
-/// The jobs sent so far, leaving out the reloads.
-fn jobs(requests: &Receiver<Request>) -> Vec<Job> {
-    requests
-        .try_iter()
-        .filter_map(|request| match request {
-            Request::Job(job) => Some(*job),
-            _ => None,
-        })
-        .collect()
-}
-
-/// Answers the write on its way and the reload after it, then lets the keys go.
-fn write_and_reload_done(
-    f: &mut Fixture,
-    worker: &mut Worker,
-    queue: &mut InputQueue,
-    responses: &Sender<Response>,
-) {
-    responses
-        .send(Response::Done(Box::new(job::tests_outcome())))
-        .unwrap();
-    worker.poll(&mut f.app);
-    responses.send(loaded(worker, &f.app)).unwrap();
-    worker.poll(&mut f.app);
-    queue.drain(worker, &mut f.app, |_, _| panic!("no editor"));
+    w.fail_write();
+    assert!(!w.f.app.reorder_pending());
+    assert_eq!(titles(&w.f.app), before);
+    assert!(w.reorders().is_empty());
 }
 
 #[test]
 fn asking_to_delete_a_task_goes_after_its_move() {
-    let (mut f, mut worker, mut queue, responses, requests, [one, two]) = reorderable();
-    push(&mut queue, &mut worker, &mut f.app, key(KeyCode::Char('K')));
-    push(&mut queue, &mut worker, &mut f.app, key(KeyCode::Delete));
-    assert_eq!(reorders(&requests), [(one, Anchor::After(two))]);
-    assert_eq!(queue.waiting(), 1, "the question waits for the move");
+    let (mut w, [one, two]) = Fake::reorderable();
+    w.press(KeyCode::Char('K'));
+    w.press(KeyCode::Delete);
+    assert_eq!(w.reorders(), [(one, Anchor::After(two))]);
+    assert_eq!(w.queue.waiting(), 1, "the question waits for the move");
 
-    write_and_reload_done(&mut f, &mut worker, &mut queue, &responses);
-    let asked: Vec<Uuid> = jobs(&requests)
+    w.write_and_reload_done();
+    let asked: Vec<Uuid> = w
+        .jobs()
         .into_iter()
         .filter_map(|job| match job {
             Job::AskDeleteTask { id, .. } => Some(id),
@@ -1920,35 +1894,38 @@ fn asking_to_delete_a_task_goes_after_its_move() {
 
 #[test]
 fn deleting_a_subtask_goes_after_its_move() {
-    let (mut f, mut worker, mut queue, responses, requests) = fake_worker();
-    let second = task("second subtask", f.nudo, None, Some(f.today));
+    let mut w = Fake::new();
+    let second = task("second subtask", w.f.nudo, None, Some(w.f.today));
     let second_id = second.id;
-    let mut tasks = f.app.tasks.clone();
+    let mut tasks = w.f.app.tasks.clone();
     tasks.push(second);
-    f.app.set_data(f.app.projects.clone(), tasks);
-    f.app.select_task(f.today);
-    push(&mut queue, &mut worker, &mut f.app, key(KeyCode::Right));
-    push(&mut queue, &mut worker, &mut f.app, key(KeyCode::Char('j')));
-    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
-    push(&mut queue, &mut worker, &mut f.app, key(KeyCode::Char('J')));
-    push(&mut queue, &mut worker, &mut f.app, key(KeyCode::Delete));
-    assert_eq!(reorders(&requests), [(f.child, Anchor::After(second_id))]);
-    assert_eq!(f.app.mode, Mode::Normal, "the question waits for the move");
+    w.f.app.set_data(w.f.app.projects.clone(), tasks);
+    w.f.app.select_task(w.f.today);
+    w.press_all([KeyCode::Right, KeyCode::Char('j')]);
+    assert_eq!(w.f.app.detail_subtask().map(|t| t.id), Some(w.f.child));
+    w.press_all([KeyCode::Char('J'), KeyCode::Delete]);
+    assert_eq!(w.reorders(), [(w.f.child, Anchor::After(second_id))]);
+    assert_eq!(
+        w.f.app.mode,
+        Mode::Normal,
+        "the question waits for the move"
+    );
 
-    write_and_reload_done(&mut f, &mut worker, &mut queue, &responses);
+    w.write_and_reload_done();
     assert!(matches!(
-        f.app.mode,
-        Mode::ConfirmDeleteTask { id, open: 0, completed: 0, .. } if id == f.child
+        w.f.app.mode,
+        Mode::ConfirmDeleteTask { id, open: 0, completed: 0, .. } if id == w.f.child
     ));
-    push(&mut queue, &mut worker, &mut f.app, key(KeyCode::Char('y')));
-    let deleted: Vec<Uuid> = jobs(&requests)
+    w.press(KeyCode::Char('y'));
+    let deleted: Vec<Uuid> = w
+        .jobs()
         .into_iter()
         .filter_map(|job| match job {
             Job::Delete(id) => Some(id),
             _ => None,
         })
         .collect();
-    assert_eq!(deleted, [f.child]);
+    assert_eq!(deleted, [w.f.child]);
 }
 
 /// A session with a task that has an open and a completed subtask, the task selected.

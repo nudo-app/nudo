@@ -191,6 +191,73 @@ fn subtasks_of_a_result_are_asked_for_once_per_reload() {
     assert_eq!(f.app.subtasks(id).len(), 1, "and stay until the answer");
 }
 
+/// A result open in the detail, whose subtask the app wants. Returns its id and the
+/// subtask.
+fn result_with_a_subtask_open(f: &mut Fixture) -> (Uuid, Task) {
+    let old = old_done("old report", f.nudo);
+    let id = old.id;
+    let mut sub = old_done("old step", f.nudo);
+    sub.parent_id = Some(id);
+    search(f, "report");
+    found_tasks(&mut f.app, vec![old]);
+    f.app.handle_key(key(KeyCode::Enter));
+    f.app.handle_key(key(KeyCode::Right));
+    assert_eq!(f.app.subtasks_wanted(), Some(id));
+    (id, sub)
+}
+
+#[test]
+fn subtasks_of_a_result_go_through_the_worker_one_at_a_time() {
+    let mut f = fixture();
+    let (id, sub) = result_with_a_subtask_open(&mut f);
+    let (mut worker, requests, responses) = Worker::channels();
+    worker.poll(&mut f.app);
+    let asked: Vec<Uuid> = requests
+        .try_iter()
+        .map(|request| match request {
+            Request::Subtasks(id) => id,
+            _ => panic!("not the subtasks"),
+        })
+        .collect();
+    assert_eq!(asked, [id]);
+    assert!(f.app.status.is_none(), "it went");
+
+    worker.poll(&mut f.app);
+    assert!(requests.try_recv().is_err(), "one at a time");
+    assert!(worker.pending(), "the spinner covers them");
+
+    responses
+        .send(Response::Subtasks(id, Box::new(Ok(vec![sub]))))
+        .unwrap();
+    assert!(worker.poll(&mut f.app));
+    let names: Vec<&str> = f
+        .app
+        .subtasks(id)
+        .iter()
+        .map(|t| t.title.as_str())
+        .collect();
+    assert_eq!(names, ["old step"]);
+    assert!(!worker.pending());
+}
+
+#[test]
+fn subtasks_that_cannot_be_asked_for_say_why() {
+    let mut f = fixture();
+    result_with_a_subtask_open(&mut f);
+    let (mut worker, requests, _responses) = Worker::channels();
+    drop(requests);
+    worker.poll(&mut f.app);
+    let status = f.app.status.as_ref().expect("a message");
+    assert!(status.error);
+    assert_eq!(status.text, fl!("tui-error-worker"));
+    assert_eq!(
+        f.app.subtasks_wanted(),
+        None,
+        "asked once, whatever the answer"
+    );
+    assert!(!worker.pending());
+}
+
 #[test]
 fn clearing_a_search_leaves_a_result_that_is_not_loaded() {
     let mut f = fixture();

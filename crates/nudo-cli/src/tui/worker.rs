@@ -1,6 +1,14 @@
 //! Server work that does not hold up the screen: one thread takes requests in order and
 //! answers through a channel, as [`super::live`] does with the event stream.
 //!
+//! The worker keeps two sides, each in an explicit state. On the reload side
+//! ([`ReloadState`]) the home is found first, and then one reload is on its way at most;
+//! the next one waits in [`ReloadWanted`], which also tells whether the user asked for it.
+//! On the write side ([`WriteState`]) one write is on its way at most, and then the reload
+//! that shows it, which counts as part of the write. The two overlap: a plain reload may
+//! be on its way when a write goes out, which makes it stale (see below). Searches and the
+//! subtasks of a result are two more kinds of request, one of each on its way.
+//!
 //! Reloads coalesce: at most one is on its way and one more is wanted, which reads the
 //! state of the app at the moment it starts.
 //!
@@ -80,20 +88,95 @@ struct ReloadInFlight {
     generation: u64,
 }
 
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "the request flags are states of one machine; WorkerState enum in #419"
-)]
+/// The reload side. Until the home has been found once, a reload finds it first:
+/// `Idle → FindingHome → Idle → Loading → Idle`; after that, `Idle → Loading → Idle`.
+#[derive(Default)]
+enum ReloadState {
+    #[default]
+    Idle,
+    /// The project to start on is being found.
+    FindingHome,
+    Loading(ReloadInFlight),
+}
+
+impl ReloadState {
+    /// Takes the reload on its way if its answer carries `generation`; it stays on its
+    /// way otherwise.
+    fn take_answered(&mut self, generation: u64) -> Option<ReloadInFlight> {
+        match std::mem::take(self) {
+            Self::Loading(reload) if reload.generation == generation => Some(reload),
+            other => {
+                *self = other;
+                None
+            }
+        }
+    }
+}
+
+/// Whether a reload is due, and who asked for it. It only goes up, `No → Auto → ByUser`,
+/// until the reload starts or a failure drops it, so an automatic reload never takes the
+/// place of a retry the user asked for.
+#[derive(Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum ReloadWanted {
+    #[default]
+    No,
+    Auto,
+    /// `r` on the failure screen, which shows `Loading` while it runs.
+    ByUser,
+}
+
+/// The write side: one write at a time, and the reload that shows it counts as part of
+/// it. `Idle → Sending → Reloading → Idle`, or `Idle → Sending → Idle` when the write
+/// fails or changes nothing.
+#[derive(Default)]
+enum WriteState {
+    #[default]
+    Idle,
+    Sending {
+        pending: PendingWrite,
+        /// It changes something, as [`Job::writes`] tells.
+        writes: bool,
+    },
+    /// It ended and changed something; the reload that shows it is wanted or on its way,
+    /// and this follows it.
+    Reloading(AfterLoad),
+}
+
+impl WriteState {
+    /// Takes the write on its way, if any; the reload after one stays.
+    fn take_sending(&mut self) -> Option<(PendingWrite, bool)> {
+        match std::mem::take(self) {
+            Self::Sending { pending, writes } => Some((pending, writes)),
+            other => {
+                *self = other;
+                None
+            }
+        }
+    }
+
+    /// Ends the write whose reload has come, and returns what follows it; a write on its
+    /// way stays.
+    fn take_reloading(&mut self) -> Option<AfterLoad> {
+        match std::mem::take(self) {
+            Self::Reloading(after) => Some(after),
+            other => {
+                *self = other;
+                None
+            }
+        }
+    }
+}
+
 pub struct Worker {
     requests: Sender<Request>,
     responses: Receiver<Response>,
     /// What comes before the first load, until it has worked.
     find_home: Option<FindHome>,
-    /// It is on its way.
-    finding: bool,
-    /// It has answered once, so a local server has had its chance to start.
-    found: bool,
-    reload_in_flight: Option<ReloadInFlight>,
+    /// The first request has ended, or the thread is gone, so a local server has had its
+    /// chance to start.
+    server_had_its_chance: bool,
+    reload: ReloadState,
+    wanted: ReloadWanted,
     /// The number the last reload or write took. A reload's answer is current only while
     /// it is still its own.
     generation: u64,
@@ -101,21 +184,13 @@ pub struct Worker {
     searching: bool,
     /// The subtasks of a result are on their way.
     fetching: bool,
-    wanted: bool,
-    /// The pending reload was asked by the user.
-    asked: bool,
-    /// The write on its way.
-    writing: Option<PendingWrite>,
-    /// The write on its way changes something, as [`Job::writes`] tells.
-    writes: bool,
-    /// What follows the reload after a write; it counts as part of the write.
-    after: Option<AfterLoad>,
+    write: WriteState,
     /// Why the last write, or the reload that is part of it, failed.
     failure: Option<String>,
     /// How many of them have failed.
     failures: u64,
-    /// One failed since the last time anyone asked.
-    failed: bool,
+    /// How many of them [`Self::take_failed`] has told.
+    failures_told: u64,
 }
 
 impl Worker {
@@ -133,20 +208,16 @@ impl Worker {
             requests,
             responses,
             find_home: None,
-            finding: false,
-            found: false,
-            reload_in_flight: None,
+            server_had_its_chance: false,
+            reload: ReloadState::Idle,
+            wanted: ReloadWanted::No,
             generation: 0,
             searching: false,
             fetching: false,
-            wanted: false,
-            asked: false,
-            writing: None,
-            writes: false,
-            after: None,
+            write: WriteState::Idle,
             failure: None,
             failures: 0,
-            failed: false,
+            failures_told: 0,
         };
         (worker, jobs, done)
     }
@@ -154,18 +225,22 @@ impl Worker {
     /// Starts the session: finds the project to start on, then loads.
     pub fn start(&mut self, find_home: FindHome) {
         self.find_home = Some(find_home);
-        self.wanted = true;
+        self.want(ReloadWanted::Auto);
     }
 
     /// Asks for a reload.
     pub fn reload(&mut self) {
-        self.wanted = true;
+        self.want(ReloadWanted::Auto);
     }
 
     /// A reload the user asked for, which shows `Loading` on the failure screen.
     pub fn retry(&mut self) {
-        self.wanted = true;
-        self.asked = true;
+        self.want(ReloadWanted::ByUser);
+    }
+
+    /// Asks for a reload, keeping a retry the user asked for.
+    fn want(&mut self, wanted: ReloadWanted) {
+        self.wanted = self.wanted.max(wanted);
     }
 
     /// Asks for the version of the server.
@@ -176,13 +251,12 @@ impl Worker {
     /// Sends a write. Only with [`Self::busy`] false, which [`InputQueue`] sees to.
     pub fn write(&mut self, job: Job, pending: PendingWrite, app: &mut App) {
         self.failure = None;
-        self.writes = job.writes();
+        let writes = job.writes();
+        self.write = WriteState::Sending { pending, writes };
         if self.requests.send(Request::Job(Box::new(job))).is_err() {
-            self.writing = Some(pending);
             self.done(Err(gone()), app);
             return;
         }
-        self.writing = Some(pending);
         // A reload on its way may have read before the write: it is stale. Any job counts,
         // even one that only reads, as asking to delete an empty project deletes it.
         self.generation += 1;
@@ -196,38 +270,42 @@ impl Worker {
 
     /// Whether the first request has ended, which may have started a local server.
     pub fn server_had_its_chance(&self) -> bool {
-        self.found
+        self.server_had_its_chance
     }
 
     /// Whether anything is on its way or about to be.
     pub fn pending(&self) -> bool {
-        self.wanted
-            || self.finding
+        self.wanted != ReloadWanted::No
+            || !matches!(self.reload, ReloadState::Idle)
             || self.searching
             || self.fetching
-            || self.reload_in_flight.is_some()
             || self.busy()
     }
 
     /// Whether a write or the reload that follows it has not ended.
     pub fn busy(&self) -> bool {
-        self.writing.is_some() || self.after.is_some()
+        !matches!(self.write, WriteState::Idle)
     }
 
     /// Whether something is being saved, for the notice: a job that only reads does not
     /// count, though it holds the keys like any other.
     pub fn saving(&self) -> bool {
-        (self.writing.is_some() && self.writes) || self.after.is_some()
+        matches!(
+            self.write,
+            WriteState::Sending { writes: true, .. } | WriteState::Reloading(_)
+        )
     }
 
     /// Whether a write has not ended; only its reload is left otherwise.
     pub fn writing(&self) -> bool {
-        self.writing.is_some()
+        matches!(self.write, WriteState::Sending { .. })
     }
 
     /// Whether a write or its reload failed since the last time this was asked.
     pub fn take_failed(&mut self) -> bool {
-        std::mem::take(&mut self.failed)
+        let unseen = self.failures != self.failures_told;
+        self.failures_told = self.failures;
+        unseen
     }
 
     /// Takes in what has arrived and starts the reload that is due. Returns whether
@@ -247,32 +325,45 @@ impl Worker {
                 }
             }
         }
-        // After a write, whose reload must see it.
-        if self.wanted && !self.finding && self.reload_in_flight.is_none() && self.writing.is_none()
-        {
-            self.wanted = false;
-            let asked = std::mem::take(&mut self.asked);
-            // A retry the user asked for after a first load that failed. An automatic
-            // one keeps the reason on screen until it works.
-            if asked && matches!(app.load_state, LoadState::Failed(_)) {
-                app.load_state = LoadState::Loading;
-                arrived = true;
-            }
-            if let Some(find_home) = &self.find_home {
-                self.finding = self
-                    .requests
-                    .send(Request::FindHome(Arc::clone(find_home)))
-                    .is_ok();
-            } else {
-                self.send_load(app);
-            }
-        }
+        arrived |= self.start_reload(app);
         self.send_reads(app);
         arrived
     }
 
-    /// Sends the reload the app needs now, with the next generation.
-    fn send_load(&mut self, app: &App) {
+    /// Starts the reload that is wanted, unless one is on its way, or a write, whose
+    /// reload must see it. Returns whether the screen changed.
+    fn start_reload(&mut self, app: &mut App) -> bool {
+        if self.wanted == ReloadWanted::No
+            || !matches!(self.reload, ReloadState::Idle)
+            || self.writing()
+        {
+            return false;
+        }
+        let wanted = std::mem::take(&mut self.wanted);
+        // A retry the user asked for after a first load that failed. An automatic one
+        // keeps the reason on screen until it works.
+        let shown =
+            wanted == ReloadWanted::ByUser && matches!(app.load_state, LoadState::Failed(_));
+        if shown {
+            app.load_state = LoadState::Loading;
+        }
+        self.reload = match &self.find_home {
+            Some(find_home) => {
+                let request = Request::FindHome(Arc::clone(find_home));
+                if self.requests.send(request).is_ok() {
+                    ReloadState::FindingHome
+                } else {
+                    ReloadState::Idle
+                }
+            }
+            None => self.send_load(app),
+        };
+        shown
+    }
+
+    /// Sends the reload the app needs now, with the next generation, and returns the
+    /// state that leaves.
+    fn send_load(&mut self, app: &App) -> ReloadState {
         self.generation += 1;
         let load = Load::of(app);
         let request = Request::Load {
@@ -280,20 +371,22 @@ impl Worker {
             first: app.load_state != LoadState::Ready,
             generation: self.generation,
         };
-        if self.requests.send(request).is_ok() {
-            self.reload_in_flight = Some(ReloadInFlight {
-                load,
-                generation: self.generation,
-            });
+        if self.requests.send(request).is_err() {
+            return ReloadState::Idle;
         }
+        ReloadState::Loading(ReloadInFlight {
+            load,
+            generation: self.generation,
+        })
     }
 
     /// The generation of the reload on its way, which its answer carries.
     #[cfg(test)]
     pub fn reload_generation(&self) -> Option<u64> {
-        self.reload_in_flight
-            .as_ref()
-            .map(|reload| reload.generation)
+        match &self.reload {
+            ReloadState::Loading(reload) => Some(reload.generation),
+            _ => None,
+        }
     }
 
     /// How long until the search that is due can go out. Nothing while one is on its way:
@@ -353,58 +446,56 @@ impl Worker {
     }
 
     fn found_home(&mut self, result: std::result::Result<Option<Uuid>, String>, app: &mut App) {
-        self.finding = false;
-        self.found = true;
+        self.reload = ReloadState::Idle;
+        self.server_had_its_chance = true;
         match result {
             Ok(home) => {
                 self.find_home = None;
                 if let Some(id) = home {
                     app.set_home(id);
                 }
-                self.wanted = true;
+                self.want(ReloadWanted::Auto);
             }
             // A reload asked meanwhile is part of what failed; only `r` tries again.
             Err(why) => {
-                self.wanted = false;
+                self.wanted = ReloadWanted::No;
                 app.load_state = LoadState::Failed(why);
             }
         }
     }
 
     fn done(&mut self, result: Result<Outcome>, app: &mut App) {
-        let Some(pending) = self.writing.take() else {
+        let Some((pending, writes)) = self.write.take_sending() else {
             return;
         };
         if let Err(e) = &result {
-            self.write_failed(job::failure(&pending, e, self.writes));
+            self.write_failed(job::failure(&pending, e, writes));
             // The screen may be behind a write that went through, or show a task moved
             // where the server did not put it.
-            self.wanted |= job::outcome_unknown(e, self.writes) || pending.reorders();
+            if job::outcome_unknown(e, writes) || pending.reorders() {
+                self.want(ReloadWanted::Auto);
+            }
         }
-        self.after = job::finish(app, pending, result, self.writes);
-        if self.after.is_some() {
-            self.wanted = true;
+        if let Some(after) = job::finish(app, pending, result, writes) {
+            self.write = WriteState::Reloading(after);
+            self.want(ReloadWanted::Auto);
         }
     }
 
     fn write_failed(&mut self, why: String) {
         self.failure = Some(why);
         self.failures += 1;
-        self.failed = true;
     }
 
     fn loaded(&mut self, generation: u64, result: Result<Loaded>, app: &mut App) {
         // Only the answer to the reload on its way counts.
-        let Some(reload) = self
-            .reload_in_flight
-            .take_if(|reload| reload.generation == generation)
-        else {
+        let Some(reload) = self.reload.take_answered(generation) else {
             return;
         };
         // A write or another reload took a number after it, or the view or the page
         // changed meanwhile: this is not what the app needs now.
         if generation != self.generation || reload.load != Load::of(app) {
-            self.wanted = true;
+            self.want(ReloadWanted::Auto);
             return;
         }
         match result {
@@ -415,27 +506,29 @@ impl Worker {
                 loaded.apply(app);
                 app.load_state = LoadState::Ready;
                 app.apply_changes(generation, Instant::now());
-                if let Some(after) = self.after.take() {
+                if let Some(after) = self.write.take_reloading() {
                     after.apply(app);
                 }
             }
-            Err(e) => {
-                // The keys behind the write would read what it left, which never came. Its
-                // own event will not reload either, so one more reload is asked for, once:
-                // it has no `after`.
-                if self.after.take().is_some() {
-                    self.write_failed(e.localized());
-                    self.wanted = true;
-                }
-                app.older_page_ended();
-                if app.load_state == LoadState::Ready {
-                    app.set_status(e.localized(), true);
-                } else {
-                    // A reload asked meanwhile is part of what failed; only `r` tries again.
-                    self.wanted = false;
-                    app.load_state = LoadState::Failed(e.localized());
-                }
-            }
+            Err(e) => self.load_failed(&e, app),
+        }
+    }
+
+    fn load_failed(&mut self, e: &Error, app: &mut App) {
+        // The keys behind the write would read what it left, which never came. Its own
+        // event will not reload either, so one more reload is asked for, once: a plain
+        // one, which nothing follows.
+        if self.write.take_reloading().is_some() {
+            self.write_failed(e.localized());
+            self.want(ReloadWanted::Auto);
+        }
+        app.older_page_ended();
+        if app.load_state == LoadState::Ready {
+            app.set_status(e.localized(), true);
+        } else {
+            // A reload asked meanwhile is part of what failed; only `r` tries again.
+            self.wanted = ReloadWanted::No;
+            app.load_state = LoadState::Failed(e.localized());
         }
     }
 
@@ -443,18 +536,17 @@ impl Worker {
     /// Returns whether anything was pending.
     fn thread_gone(&mut self, app: &mut App) -> bool {
         let pending = self.pending();
-        let writing = self.writing.is_some();
-        if self.writing.is_none() && self.after.is_some() {
+        let writing = self.writing();
+        if matches!(self.write, WriteState::Reloading(_)) {
             self.write_failed(gone().localized());
         }
         self.done(Err(gone()), app);
-        self.finding = false;
-        self.found = true;
-        self.reload_in_flight = None;
+        self.server_had_its_chance = true;
+        self.reload = ReloadState::Idle;
+        self.wanted = ReloadWanted::No;
+        self.write = WriteState::Idle;
         self.searching = false;
         self.fetching = false;
-        self.wanted = false;
-        self.after = None;
         if app.load_state != LoadState::Ready {
             app.load_state = LoadState::Stopped(gone().localized());
         } else if pending && !writing {

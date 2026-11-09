@@ -252,7 +252,7 @@ The milestone issues that move the code there:
 | #414 (T12) | `App` into `state/` slices. |
 | #415 (T13) | Input through `Msg` and the `update/` handlers. |
 | #416 (T14), #418 (T16) | The sync decision ([0026](docs/adr/0026-full-reloads-with-sse-notices.md)) and its implementation: events as reload notices, stale reloads discarded by generation, own writes recognised by a session id. |
-| #419 (T17) | The worker's flags into a `WorkerState` enum. |
+| #419 (T17) | The worker's flags that exclude each other into `ReloadState`, `ReloadWanted` and `WriteState`. |
 | #420 (T18) | `Command` and `Job` merged into one `Effect`. |
 
 ## Rules and budgets
@@ -294,14 +294,18 @@ The budgets apply to new code. Existing offenders are ratcheted down by the clip
 
 ### TUI and CLI
 
-Names of the client's own concepts. Before T06 (#407) they were metaphors or misleading names: `Done`, `Start`, `Turns`/`Taken`, `Flight`, `Sent`, `Elsewhere`, `Place`, `Hits`/`PanelHits`, `covers()`, and the modules `config.rs` and `settings.rs`. Some older records, such as [0022](docs/adr/0022-tui-worker-thread-without-optimistic-updates.md), still use the old names.
+Names of the client's own concepts. Before T06 (#407) they were metaphors or misleading names: `Done`, `Start`, `Turns`/`Taken`, `Flight`, `Sent`, `Elsewhere`, `Place`, `Hits`/`PanelHits`, `covers()`, and the modules `config.rs` and `settings.rs`. Some older records, such as [0022](docs/adr/0022-tui-worker-thread-without-optimistic-updates.md), still use the old names. Before T17 (#419) the worker's states were loose flags: `finding`, `found`, `wanted`, `asked`, `writing`, `writes`, `after` and `failed`.
 
 | Term | Meaning | In the code |
 |---|---|---|
 | Completed filter | Which completed tasks the list shows; `c` steps through them. | `tui::app::CompletedFilter` |
 | Load state | State of the first load. Nothing else on screen means anything until it is ready. | `tui::app::LoadState` |
 | Input queue | Keys, pastes and clicks waiting for the write before them; draining it handles what can go through. | `tui::worker::InputQueue` |
+| Reload state | The worker's reload side: idle, finding the home before the first load, or one reload on its way. | `tui::worker::ReloadState` |
 | Reload in flight | The reload on its way: what it asked for and its generation. | `tui::worker::ReloadInFlight` |
+| Reload wanted | Whether a reload is due, and whether the user asked for it with `r` on the failure screen; an automatic one never replaces the user's. | `tui::worker::ReloadWanted` |
+| Write state | The worker's write side: idle, one write on its way, or the reload that shows it, which counts as part of the write. | `tui::worker::WriteState` |
+| Server had its chance | The first request has ended, so a local server has had its chance to start; the live stream waits for it. | `Worker::server_had_its_chance` |
 | Session id | One UUID per `nudo` process, sent in `Nudo-Session-Id` and echoed in the events of its writes, so that the TUI tells its own writes from others'. Unrelated to the per-device login sessions of [0012](docs/adr/0012-multi-user-within-an-instance.md). | `SESSION` in `client.rs`, `api::SESSION_HEADER`, `EventEnvelope::session_id` |
 | Notice | A live event taken only as "the data is stale": it asks for a debounced reload, and a task event says which task to highlight. | `tui::live::LiveEvent`, `tui::event_loop::Reloads` |
 | Generation | The number each reload and each write takes from the worker's counter. A reload's answer is applied only while its number is the latest. | `Worker::next_generation`, `ReloadInFlight` |
@@ -311,14 +315,6 @@ Names of the client's own concepts. Before T06 (#407) they were metaphors or mis
 | Frame map | The last frame's geometry for the mouse: where each panel is and what each of its lines stands for. | `tui::app::FrameMap`, `PanelMap` |
 | Client settings | Server, token, auto-start, language and icons, with their precedence. | `nudo-cli/src/client_settings.rs` |
 | Config file | Reading and editing the config file (`nudo config`). | `nudo-cli/src/config_file.rs` |
-
-### Names in transition
-
-These names are metaphors for what they hold. T17 (#419) replaces them; new code uses the new name for new things.
-
-| Today | What it really is | New name |
-|---|---|---|
-| `wanted`, `asked`, `found`, `finding` | worker flags | `enum WorkerState` |
 
 ## Golden paths
 
