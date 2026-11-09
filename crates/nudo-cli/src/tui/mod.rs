@@ -2,6 +2,7 @@
 
 mod app;
 mod dates;
+mod event_loop;
 mod follow;
 mod icons;
 mod job;
@@ -23,19 +24,16 @@ use std::path::PathBuf;
 use std::process::Command as Process;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::Receiver;
 use std::thread::ThreadId;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use chrono::Local;
+use chrono::{Local, NaiveDate};
 use crossterm::clipboard::CopyToClipboard;
-use nudo_core::project::ProjectIdentity;
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::cursor::MoveTo;
 use ratatui::crossterm::event::{
     self, DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture,
-    Event, KeyEventKind, KeyboardEnhancementFlags, MouseButton, MouseEventKind,
-    PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
+    Event, KeyboardEnhancementFlags, PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
 };
 use ratatui::crossterm::execute;
 use ratatui::crossterm::terminal::{
@@ -48,20 +46,12 @@ use uuid::Uuid;
 use crate::client::Client;
 use crate::client_settings::Config;
 use crate::error::{Error, Result};
-use app::{App, Live, LoadState, Mode, View};
+use app::{App, LoadState, View};
+use event_loop::{Io, event_loop};
 #[cfg(test)]
 use job::Load;
-use live::LiveEvent;
 pub use worker::FindHome;
-use worker::{InputQueue, Worker};
-
-/// Pause between reloads triggered by live events, so bursts reload once.
-const RELOAD_DEBOUNCE: Duration = Duration::from_millis(300);
-/// Longest stretch of key handling between two frames.
-const FRAME_BUDGET: Duration = Duration::from_millis(50);
-/// Longest wait for keys while work is on its way, so that it shows when it arrives.
-/// Keys are not read on a thread of their own, which would take them from `$EDITOR`.
-const BUSY_POLL: Duration = Duration::from_millis(30);
+use worker::Worker;
 
 /// `follow`: a file where another program writes the directory the user is at; see
 /// [`follow`].
@@ -96,7 +86,20 @@ pub fn run(
     let mut worker = Worker::spawn(client.clone());
     worker.start(find_home);
     let followed = follow.map(follow::spawn);
-    let result = event_loop(&mut terminal, &mut app, config, &mut worker, followed);
+    let live = || {
+        live::spawn(
+            config.server().to_string(),
+            config.token().map(String::from),
+        )
+    };
+    let result = {
+        // Mouse capture goes off as it is dropped, before the keyboard flags and the screen.
+        let mut tty = Tty {
+            terminal: &mut terminal,
+            mouse: MouseCapture::default(),
+        };
+        event_loop(&mut tty, &mut app, &mut worker, live, followed)
+    };
     // Still on the alternate screen, where the flags were pushed: the stack of the main
     // screen is another one.
     drop(keyboard);
@@ -222,195 +225,56 @@ impl Drop for MouseCapture {
     }
 }
 
-#[expect(
-    clippy::cognitive_complexity,
-    reason = "every timer, wake-up and event source is decided inline in the loop; pure decision functions in #405"
-)]
-#[expect(
-    clippy::too_many_lines,
-    reason = "polls input, live events and the worker in one body; input goes through Msg and update handlers in #415"
-)]
-fn event_loop(
-    terminal: &mut DefaultTerminal,
-    app: &mut App,
-    config: &Config,
-    worker: &mut Worker,
-    followed: Option<Receiver<ProjectIdentity>>,
-) -> Result<()> {
-    // Sooner than the first wait for keys.
-    worker.poll(app);
-    // Followed once the first request has had its chance to start a local server, or the
-    // stream would find nobody there and wait for its next retry.
-    let mut events = None;
-    let mut dirty = false;
-    let mut last_reload = Instant::now();
-    // Drawing builds every row, so it only happens when something changed.
-    let mut redraw = true;
-    // Saved as soon as it changes, so it survives the UI being killed.
-    let mut sidebar = app.sidebar;
-    let mut mouse = MouseCapture::default();
-    let mut queue = InputQueue::default();
-    while !app.quit {
-        if app.sidebar != sidebar {
-            sidebar = app.sidebar;
-            state::save(&state::State { sidebar });
-        }
-        let width = terminal
+/// The real terminal, clipboard, editor, state file and clock, for [`event_loop`].
+struct Tty<'a> {
+    terminal: &'a mut DefaultTerminal,
+    mouse: MouseCapture,
+}
+
+impl Io for Tty<'_> {
+    fn width(&mut self) -> Result<u16> {
+        let size = self
+            .terminal
             .size()
-            .map_err(|e| Error::Terminal(e.to_string()))?
-            .width;
-        app.sidebar_fits = width >= ui::SIDEBAR_MIN_WIDTH;
-        app.set_work(worker.pending(), worker.saving(), Instant::now());
-        let day = app.today;
-        redraw |= app.tick(
-            Instant::now(),
-            Local::now().date_naive(),
-            // Its column, or the whole width while it has the focus.
-            match app.sidebar_fits {
-                true => app.sidebar,
-                false => app.focus == app::Focus::Sidebar,
-            },
-        );
-        if app.today != day {
-            // The overdue counts of the sidebar come from the server for the new day.
-            worker.reload();
-            last_reload = Instant::now();
-            redraw = true;
-        }
-        // Captured, clicks reach the panels and the wheel arrives as mouse events, which
-        // scroll the panel under the pointer. Inputs, popups and the screens before the
-        // data leave it off: there the terminal turns the wheel into arrow keys, and text
-        // can be selected without the terminal's bypass modifier.
-        mouse.set(app.mode == Mode::Normal && app.load_state == LoadState::Ready);
-        if redraw {
-            redraw = false;
-            terminal
-                .draw(|frame| ui::draw(frame, app))
-                .map_err(|e| Error::Terminal(e.to_string()))?;
-        }
-
-        // Every pending event before the next frame: a mouse wheel with inertia sends
-        // arrow keys faster than a frame per key could keep up with.
-        // Batches still end every 50 ms, so the list keeps moving while the keys come.
-        let mut wait = if app.animating() {
-            ui::LOGO_STEP
-        } else {
-            Duration::from_millis(200)
-        };
-        // Wake up for the moment a highlight fades.
-        if let Some(expiry) = app.next_expiry(Instant::now()) {
-            wait = wait.min(expiry);
-        }
-        if worker.pending() {
-            wait = wait.min(BUSY_POLL);
-        }
-        // Wake up for the moment typing has stopped for long enough to search.
-        if let Some(search) = worker.search_wait(app, Instant::now()) {
-            wait = wait.min(search);
-        }
-        // And for the moment `J`/`K` have stopped for long enough to save the new order.
-        if let Some(reorder) = worker.reorder_wait(app, Instant::now()) {
-            wait = wait.min(reorder);
-        }
-        let mut batch = None;
-        while !app.quit
-            && batch.is_none_or(|start: Instant| start.elapsed() < FRAME_BUDGET)
-            && event::poll(wait).map_err(|e| Error::Terminal(e.to_string()))?
-        {
-            wait = Duration::ZERO;
-            batch.get_or_insert_with(Instant::now);
-            let event = event::read().map_err(|e| Error::Terminal(e.to_string()))?;
-            // Pointer moves come by the hundred and mean nothing: no redraw for them. Any
-            // other event, a resize included, may change the screen. Dragging selects
-            // text in the detail.
-            let clicks = matches!(
-                &event,
-                Event::Mouse(mouse) if matches!(
-                    mouse.kind,
-                    MouseEventKind::Down(MouseButton::Left)
-                        | MouseEventKind::Drag(MouseButton::Left)
-                        | MouseEventKind::Up(MouseButton::Left)
-                        | MouseEventKind::ScrollUp
-                        | MouseEventKind::ScrollDown
-                )
-            );
-            if matches!(event, Event::Mouse(_)) && !clicks {
-                continue;
-            }
-            redraw = true;
-            match &event {
-                Event::Paste(_) | Event::Mouse(_) => queue.push(event, worker, app),
-                Event::Key(key) if key.kind == KeyEventKind::Press => {
-                    queue.push(event, worker, app);
-                }
-                _ => continue,
-            }
-            let drained = queue.drain(worker, app, |app, id| edit_notes(terminal, app, id));
-            if drained.commands {
-                last_reload = Instant::now();
-            }
-        }
-
-        if events.is_none() && worker.server_had_its_chance() {
-            events = Some(live::spawn(
-                config.server().to_string(),
-                config.token().map(String::from),
-            ));
-        }
-        while let Some(event) = events.as_ref().and_then(|events| events.try_recv().ok()) {
-            redraw = true;
-            match event {
-                LiveEvent::Connected => {
-                    app.live = Live::Connected;
-                    // On every connection: it may be a new server after a deploy.
-                    worker.health();
-                }
-                LiveEvent::Disconnected(why) => {
-                    app.live = Live::Offline(why);
-                    app.server_version = None;
-                }
-                LiveEvent::Changed => dirty = true,
-                LiveEvent::Task(change) => {
-                    // The reload on its way shows this session's own write already.
-                    if !worker.reload_includes(app, change.id) {
-                        app.queue_change(change);
-                        dirty = true;
-                    }
-                }
-            }
-        }
-        if dirty && last_reload.elapsed() >= RELOAD_DEBOUNCE {
-            dirty = false;
-            last_reload = Instant::now();
-            worker.reload();
-        }
-        redraw |= worker.poll(app);
-        while let Some(identity) = followed.as_ref().and_then(|f| f.try_recv().ok()) {
-            app.follow(identity);
-        }
-        let (changed, reload) = app.open_followed();
-        redraw |= changed;
-        if reload.is_some() {
-            worker.reload();
-        }
-        if worker.take_failed() {
-            queue.write_failed(app);
-        }
-        let drained = queue.drain(worker, app, |app, id| edit_notes(terminal, app, id));
-        redraw |= drained.events;
-        if drained.commands {
-            last_reload = Instant::now();
-        }
-        if let Some(text) = app.take_clipboard() {
-            // OSC 52: the terminal puts it on the system clipboard, over ssh too. One
-            // that does not speak it ignores it.
-            let _ = execute!(std::io::stdout(), CopyToClipboard::to_clipboard_from(text));
-        }
+            .map_err(|e| Error::Terminal(e.to_string()))?;
+        Ok(size.width)
     }
-    // Keys wait for the writes before them, so none is on its way by now.
-    match queue.parting_failure(app) {
-        Some(failure) => Err(Error::Terminal(failure)),
-        None => Ok(()),
+
+    fn draw(&mut self, app: &App) -> Result<()> {
+        self.terminal
+            .draw(|frame| ui::draw(frame, app))
+            .map_err(|e| Error::Terminal(e.to_string()))?;
+        Ok(())
+    }
+
+    fn poll(&mut self, wait: Duration) -> Result<bool> {
+        event::poll(wait).map_err(|e| Error::Terminal(e.to_string()))
+    }
+
+    fn read(&mut self) -> Result<Event> {
+        event::read().map_err(|e| Error::Terminal(e.to_string()))
+    }
+
+    fn set_mouse(&mut self, on: bool) {
+        self.mouse.set(on);
+    }
+
+    fn copy(&mut self, text: String) {
+        // OSC 52: the terminal puts it on the system clipboard, over ssh too. One that does
+        // not speak it ignores it.
+        let _ = execute!(std::io::stdout(), CopyToClipboard::to_clipboard_from(text));
+    }
+
+    fn edit_notes(&mut self, app: &App, id: Uuid) -> Result<Option<String>> {
+        edit_notes(self.terminal, app, id)
+    }
+
+    fn save_sidebar(&mut self, sidebar: bool) {
+        state::save(&state::State { sidebar });
+    }
+
+    fn today(&self) -> NaiveDate {
+        Local::now().date_naive()
     }
 }
 

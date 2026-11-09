@@ -6,9 +6,11 @@ use chrono::NaiveDate;
 use nudo_core::model::{ProjectKind, Task};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
+use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{
     KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
+use ratatui::layout::Rect;
 use uuid::Uuid;
 
 use super::app::{
@@ -104,7 +106,12 @@ fn select(app: &mut App, id: Uuid) {
 fn render(app: &App, width: u16, height: u16) -> String {
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
     terminal.draw(|f| ui::draw(f, app)).unwrap();
-    let buffer = terminal.backend().buffer().clone();
+    buffer_text(terminal.backend().buffer())
+}
+
+/// The text of a drawn screen, a line per row without the spaces at its end.
+fn buffer_text(buffer: &Buffer) -> String {
+    let Rect { width, height, .. } = buffer.area;
     (0..height)
         .map(|y| {
             // A wide character fills two cells; the second one is blank, not text.
@@ -181,6 +188,8 @@ mod completed;
 mod control_chars;
 mod deleting;
 mod detail;
+mod event_loop;
+mod fake_io;
 mod focus;
 mod following;
 mod goto;
@@ -189,6 +198,7 @@ mod input;
 mod keys;
 mod languages;
 mod layout;
+mod loop_decisions;
 mod mouse;
 mod moving;
 mod ordering;

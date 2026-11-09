@@ -1,0 +1,358 @@
+//! A fake terminal that plays a script, over a real worker and server, to run the event
+//! loop in tests (see `event_loop.rs`).
+//!
+//! Time is real. Steps wait for what the loop draws or asks, never for a fixed time, so that
+//! no assertion depends on how threads are scheduled.
+
+use std::cell::Cell;
+use std::collections::VecDeque;
+use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Mutex};
+
+use nudo_core::model::NewTask;
+use nudo_core::project::ProjectIdentity;
+use ratatui::crossterm::event::Event;
+
+use super::super::event_loop::{Io, event_loop};
+use super::super::live::LiveEvent;
+use super::super::worker::{Request, Response, Worker, serve};
+use super::*;
+use crate::client::Client;
+use crate::client::tests::nudod;
+use crate::error::{Error, Result};
+use crate::tui::app::LoadState;
+
+/// How long a step may wait for the loop before the test fails.
+const PATIENCE: Duration = Duration::from_secs(10);
+/// How long a whole run may take, so that a loop that stops reading the script fails
+/// instead of hanging.
+const RUN_LIMIT: Duration = Duration::from_secs(30);
+pub(super) const WIDTH: u16 = 120;
+pub(super) const HEIGHT: u16 = 30;
+
+/// What the worker was asked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Sent {
+    FindHome,
+    Load,
+    Job,
+    Search,
+    Subtasks,
+    Health,
+}
+
+impl Sent {
+    fn of(request: &Request) -> Self {
+        match request {
+            Request::FindHome(_) => Sent::FindHome,
+            Request::Load { .. } => Sent::Load,
+            Request::Job(_) => Sent::Job,
+            Request::Search(_) => Sent::Search,
+            Request::Subtasks(_) => Sent::Subtasks,
+            Request::Health => Sent::Health,
+        }
+    }
+}
+
+/// Every request the worker was asked, in order.
+pub(super) type Log = Arc<Mutex<Vec<Sent>>>;
+
+pub(super) fn count(log: &Log, sent: Sent) -> usize {
+    log.lock().unwrap().iter().filter(|&&s| s == sent).count()
+}
+
+/// A worker over `client` that logs every request. While `fail` is set, it answers every
+/// write with a failure, once `answer` lets it.
+fn logged_worker(client: Client, log: Log, fail: Arc<AtomicBool>, answer: Receiver<()>) -> Worker {
+    let (worker, requests, responses) = Worker::channels();
+    std::thread::spawn(move || {
+        for request in requests {
+            let sent = Sent::of(&request);
+            log.lock().unwrap().push(sent);
+            if sent == Sent::Job && fail.load(Ordering::SeqCst) {
+                let _ = answer.recv();
+                let failed = Response::Done(Box::new(Err(Error::Invalid("no".into()))));
+                if responses.send(failed).is_err() {
+                    return;
+                }
+                continue;
+            }
+            // One at a time and in order, as the worker thread serves them.
+            let (one, only) = mpsc::channel();
+            one.send(request).unwrap();
+            drop(one);
+            serve(&client, &only, &responses);
+        }
+    });
+    worker
+}
+
+/// What the fake terminal does when the loop polls it.
+pub(super) enum Step {
+    /// An event for the loop to read.
+    Event(Event),
+    /// Something done in between, such as a change by another client.
+    Do(Box<dyn FnOnce(&mut FakeIo)>),
+    /// Waits for the loop to get somewhere, at most [`PATIENCE`].
+    Until(String, Box<dyn Fn(&FakeIo) -> bool>),
+}
+
+pub(super) fn press(c: char) -> Step {
+    press_key(KeyCode::Char(c))
+}
+
+pub(super) fn press_key(code: KeyCode) -> Step {
+    Step::Event(Event::Key(key(code)))
+}
+
+pub(super) fn interrupt() -> Step {
+    Step::Event(Event::Key(ctrl('c')))
+}
+
+pub(super) fn act(action: impl FnOnce(&mut FakeIo) + 'static) -> Step {
+    Step::Do(Box::new(action))
+}
+
+pub(super) fn until(what: &str, done: impl Fn(&FakeIo) -> bool + 'static) -> Step {
+    Step::Until(what.to_string(), Box::new(done))
+}
+
+pub(super) fn shows(text: impl Into<String>) -> Step {
+    let text = text.into();
+    until(&format!("{text:?} on screen"), move |io| {
+        io.screen.contains(&text)
+    })
+}
+
+/// Lets the loop run for `time`.
+pub(super) fn pause(time: Duration) -> Step {
+    until("the end of a pause", move |io| io.waited() >= time)
+}
+
+/// A terminal that plays a script and keeps what the loop did to it.
+pub(super) struct FakeIo {
+    terminal: Terminal<TestBackend>,
+    started: Instant,
+    /// The text of the last frame drawn.
+    pub(super) screen: String,
+    pub(super) draws: usize,
+    pub(super) last_draw: Instant,
+    script: VecDeque<Step>,
+    /// Since when the step at the front has been waited for.
+    since: Option<Instant>,
+    mouse: bool,
+    /// Every time mouse capture went on or off.
+    pub(super) mouse_changes: Vec<bool>,
+    pub(super) copied: Vec<String>,
+    pub(super) sidebars: Vec<bool>,
+    pub(super) today: NaiveDate,
+    /// What the editor leaves in the notes.
+    pub(super) notes: Option<String>,
+}
+
+impl FakeIo {
+    fn new(script: Vec<Step>) -> Self {
+        FakeIo {
+            terminal: Terminal::new(TestBackend::new(WIDTH, HEIGHT)).unwrap(),
+            started: Instant::now(),
+            screen: String::new(),
+            draws: 0,
+            last_draw: Instant::now(),
+            script: script.into(),
+            since: None,
+            mouse: false,
+            mouse_changes: Vec::new(),
+            copied: Vec::new(),
+            sidebars: Vec::new(),
+            today: day(TODAY),
+            notes: None,
+        }
+    }
+
+    /// How long the step at the front has been waited for.
+    fn waited(&self) -> Duration {
+        self.since.map_or(Duration::ZERO, |since| since.elapsed())
+    }
+
+    /// Puts events at the front of the script, for the loop to read next.
+    pub(super) fn then(&mut self, events: Vec<Event>) {
+        for event in events.into_iter().rev() {
+            self.script.push_front(Step::Event(event));
+        }
+    }
+}
+
+impl Io for FakeIo {
+    fn width(&mut self) -> Result<u16> {
+        // Asked once a turn, whether the loop reads the script or not.
+        assert!(
+            self.started.elapsed() < RUN_LIMIT,
+            "the loop ran for {RUN_LIMIT:?} without getting through its script:\n{}",
+            self.screen
+        );
+        Ok(self.terminal.backend().buffer().area.width)
+    }
+
+    fn draw(&mut self, app: &App) -> Result<()> {
+        self.terminal.draw(|frame| ui::draw(frame, app)).unwrap();
+        self.screen = buffer_text(self.terminal.backend().buffer());
+        self.draws += 1;
+        self.last_draw = Instant::now();
+        Ok(())
+    }
+
+    fn poll(&mut self, wait: Duration) -> Result<bool> {
+        loop {
+            match self.script.pop_front() {
+                None => panic!("the script is over and the loop goes on:\n{}", self.screen),
+                Some(event @ Step::Event(_)) => {
+                    self.script.push_front(event);
+                    return Ok(true);
+                }
+                Some(Step::Do(action)) => action(self),
+                Some(Step::Until(what, done)) => {
+                    if done(self) {
+                        self.since = None;
+                        continue;
+                    }
+                    let since = *self.since.get_or_insert_with(Instant::now);
+                    assert!(
+                        since.elapsed() < PATIENCE,
+                        "still waiting for {what}:\n{}",
+                        self.screen
+                    );
+                    self.script.push_front(Step::Until(what, done));
+                    std::thread::sleep(wait.min(Duration::from_millis(10)));
+                    return Ok(false);
+                }
+            }
+        }
+    }
+
+    fn read(&mut self) -> Result<Event> {
+        match self.script.pop_front() {
+            Some(Step::Event(event)) => Ok(event),
+            _ => panic!("read with no event at the front of the script"),
+        }
+    }
+
+    fn set_mouse(&mut self, on: bool) {
+        if on != self.mouse {
+            self.mouse = on;
+            self.mouse_changes.push(on);
+        }
+    }
+
+    fn copy(&mut self, text: String) {
+        self.copied.push(text);
+    }
+
+    fn edit_notes(&mut self, _: &App, _: Uuid) -> Result<Option<String>> {
+        Ok(self.notes.take())
+    }
+
+    fn save_sidebar(&mut self, sidebar: bool) {
+        self.sidebars.push(sidebar);
+    }
+
+    fn today(&self) -> NaiveDate {
+        self.today
+    }
+}
+
+/// A server with tasks in its inbox, and a TUI about to start there as `tui::run` starts
+/// it, without the sidebar so that no logo is drawn.
+pub(super) struct Session {
+    pub(super) client: Client,
+    pub(super) inbox: Uuid,
+    pub(super) app: App,
+    pub(super) worker: Worker,
+    pub(super) log: Log,
+    /// Makes the worker fail the writes, each once [`Self::answer_write`] lets it.
+    pub(super) fail: Arc<AtomicBool>,
+    pub(super) answer_write: Sender<()>,
+    /// What the live stream sends.
+    pub(super) live: Sender<LiveEvent>,
+    live_events: Receiver<LiveEvent>,
+    pub(super) live_started: Rc<Cell<bool>>,
+    pub(super) followed: Option<Receiver<ProjectIdentity>>,
+}
+
+pub(super) fn session(titles: &[&str]) -> Session {
+    let client = nudod();
+    let inbox = client.inbox().unwrap().id;
+    for title in titles {
+        add(&client, inbox, title, "");
+    }
+    let mut app = App::new(None, day(TODAY), "test".into());
+    app.set_load_state(LoadState::Loading);
+    app.set_sidebar(false);
+    let log = Log::default();
+    let fail = Arc::new(AtomicBool::new(false));
+    let (answer_write, answer) = mpsc::channel();
+    let mut worker = logged_worker(client.clone(), log.clone(), fail.clone(), answer);
+    worker.start(Arc::new(move |_| Ok(Some(inbox))));
+    let (live, live_events) = mpsc::channel();
+    Session {
+        client,
+        inbox,
+        app,
+        worker,
+        log,
+        fail,
+        answer_write,
+        live,
+        live_events,
+        live_started: Rc::default(),
+        followed: None,
+    }
+}
+
+pub(super) fn add(client: &Client, project: Uuid, title: &str, notes: &str) -> Task {
+    let task = NewTask {
+        project_id: project,
+        title: title.into(),
+        notes_md: notes.into(),
+        ..Default::default()
+    };
+    client.add_task(&task).unwrap()
+}
+
+/// What a run of the loop left.
+pub(super) struct Ran {
+    pub(super) result: Result<()>,
+    pub(super) io: FakeIo,
+    pub(super) log: Log,
+}
+
+impl Session {
+    /// Runs the loop through `script`, which must make it end.
+    pub(super) fn run(self, script: Vec<Step>) -> Ran {
+        let Session {
+            mut app,
+            mut worker,
+            log,
+            live_events,
+            live_started,
+            followed,
+            ..
+        } = self;
+        let mut io = FakeIo::new(script);
+        io.script.push_back(until("the loop to end", |_| false));
+        let live = move || {
+            live_started.set(true);
+            live_events
+        };
+        let result = event_loop(&mut io, &mut app, &mut worker, live, followed);
+        assert_eq!(io.script.len(), 1, "the loop ended before its script");
+        Ran { result, io, log }
+    }
+}
+
+/// Whether `below` is drawn on a line after `above`.
+pub(super) fn below(screen: &str, below: &str, above: &str) -> bool {
+    let line = |text| screen.lines().position(|line| line.contains(text));
+    matches!((line(below), line(above)), (Some(b), Some(a)) if b > a)
+}

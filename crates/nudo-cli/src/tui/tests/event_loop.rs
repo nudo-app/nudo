@@ -1,0 +1,360 @@
+//! The event loop over a real worker and server, with a fake terminal: what it draws, what
+//! it asks the server and when, and what it does to the terminal.
+
+use std::cell::Cell;
+use std::rc::Rc;
+use std::sync::atomic::Ordering;
+use std::sync::mpsc;
+use std::sync::{Arc, Mutex};
+
+use nudo_core::api::ResolveRequest;
+use nudo_core::model::Completion;
+use nudo_core::project::ProjectIdentity;
+use ratatui::crossterm::event::Event;
+
+use super::super::event_loop::RELOAD_DEBOUNCE;
+use super::super::live::{ChangeKind, LiveEvent, TaskChange};
+use super::fake_io::*;
+use super::*;
+use crate::error::Error;
+use crate::tui::app::{REORDER_DEBOUNCE, SEARCH_DEBOUNCE};
+
+#[test]
+fn the_loop_loads_draws_captures_the_mouse_and_quits() {
+    let s = session(&["buy milk", "walk the dog"]);
+    let started = s.live_started.clone();
+    let ran = s.run(vec![
+        shows("buy milk"),
+        shows("walk the dog"),
+        until("the live stream", move |_| started.get()),
+        press('q'),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+    assert_eq!(ran.io.mouse_changes, [true], "on once the data came");
+    assert_eq!(ran.log.lock().unwrap()[..2], [Sent::FindHome, Sent::Load]);
+    assert!(ran.io.copied.is_empty());
+    assert!(ran.io.sidebars.is_empty());
+}
+
+#[test]
+fn the_live_stream_waits_for_the_first_answer() {
+    let mut s = session(&["buy milk"]);
+    let (release, gate) = mpsc::channel::<()>();
+    let gate = Mutex::new(gate);
+    let inbox = s.inbox;
+    s.worker.start(Arc::new(move |_| {
+        let _ = gate.lock().unwrap().recv();
+        Ok(Some(inbox))
+    }));
+    let (early, started) = (s.live_started.clone(), s.live_started.clone());
+    let ran = s.run(vec![
+        pause(Duration::from_millis(100)),
+        act(move |_| {
+            assert!(!early.get(), "the stream opened before the first answer");
+            drop(release);
+        }),
+        until("the live stream", move |_| started.get()),
+        shows("buy milk"),
+        press('q'),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+}
+
+#[test]
+fn a_search_typed_in_one_go_goes_out_once() {
+    let s = session(&["buy eggs", "walk the dog"]);
+    let ran = s.run(vec![
+        shows("walk the dog"),
+        press('/'),
+        press('e'),
+        press('g'),
+        press('g'),
+        until("the results", |io| {
+            io.screen.contains("buy eggs") && !io.screen.contains("walk the dog")
+        }),
+        pause(SEARCH_DEBOUNCE * 2),
+        interrupt(),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+    assert_eq!(count(&ran.log, Sent::Search), 1);
+}
+
+#[test]
+fn moves_with_j_go_out_as_one_write_once_they_stop() {
+    let s = session(&["first task", "second task", "third task"]);
+    let (client, inbox, log) = (s.client.clone(), s.inbox, s.log.clone());
+    let ran = s.run(vec![
+        shows("first task"),
+        press('J'),
+        press('J'),
+        until("the task moved on screen", |io| {
+            below(&io.screen, "third task", "first task")
+        }),
+        until("the write", move |_| count(&log, Sent::Job) == 1),
+        pause(REORDER_DEBOUNCE),
+        interrupt(),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+    assert_eq!(count(&ran.log, Sent::Job), 1);
+    // `ctrl+c` waited for the write.
+    let mut app = App::new(Some(inbox), day(TODAY), "test".into());
+    crate::tui::load(&client, &mut app).unwrap();
+    assert_eq!(titles(&app), ["second task", "first task", "third task"]);
+}
+
+#[test]
+fn live_events_reload_once_per_burst_and_tell_the_connection() {
+    let s = session(&["buy milk"]);
+    let (client, inbox, started) = (s.client.clone(), s.inbox, s.live_started.clone());
+    let live = s.live.clone();
+    let send = move |event| live.send(event).unwrap();
+    let send_burst = send.clone();
+    let send_connected = send.clone();
+    let send_offline = send.clone();
+    let loads = Rc::new(Cell::new(0));
+    let (set_loads, one_more, still_one_more) = (loads.clone(), loads.clone(), loads.clone());
+    let (log, log_set, log_one, log_still) =
+        (s.log.clone(), s.log.clone(), s.log.clone(), s.log.clone());
+    let offline = Offline::Unreachable.label();
+    let ran = s.run(vec![
+        shows("buy milk"),
+        until("the live stream", move |_| started.get()),
+        act(move |_| {
+            let task = add(&client, inbox, "from another client", "");
+            send(LiveEvent::Task(TaskChange {
+                id: task.id,
+                project_id: inbox,
+                kind: ChangeKind::Created,
+            }));
+        }),
+        shows("from another client"),
+        act(move |_| {
+            set_loads.set(count(&log_set, Sent::Load));
+            for _ in 0..10 {
+                send_burst(LiveEvent::Changed);
+            }
+        }),
+        until("the reload", move |_| {
+            count(&log_one, Sent::Load) == one_more.get() + 1
+        }),
+        pause(RELOAD_DEBOUNCE * 2),
+        act(move |_| {
+            let reloads = count(&log_still, Sent::Load) - still_one_more.get();
+            assert_eq!(reloads, 1, "one reload for the burst");
+        }),
+        act(move |_| send_connected(LiveEvent::Connected)),
+        until("the version asked", move |_| count(&log, Sent::Health) == 1),
+        act(move |_| send_offline(LiveEvent::Disconnected(Offline::Unreachable))),
+        shows(offline),
+        interrupt(),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+}
+
+#[test]
+fn a_new_day_reloads() {
+    let s = session(&["buy milk"]);
+    let (log, log_after) = (s.log.clone(), s.log.clone());
+    let loads = Rc::new(Cell::new(0));
+    let (set, before) = (loads.clone(), loads.clone());
+    let ran = s.run(vec![
+        shows("buy milk"),
+        act(move |io| {
+            set.set(count(&log, Sent::Load));
+            io.today = day("2026-10-20");
+        }),
+        until("the reload", move |_| {
+            count(&log_after, Sent::Load) > before.get()
+        }),
+        press('q'),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+}
+
+#[test]
+fn a_place_followed_opens_its_project() {
+    let mut s = session(&["buy milk"]);
+    let old = add(&s.client, s.inbox, "done long ago", "");
+    let long_ago = Completion {
+        completed_at: Some(local_noon("2026-10-01")),
+    };
+    s.client.complete(old.id, Some(&long_ago)).unwrap();
+    let identity = ProjectIdentity {
+        aliases: Vec::new(),
+        key: "/tmp/elsewhere".into(),
+        name: "elsewhere".into(),
+        kind: ProjectKind::Dir,
+        root: "/tmp/elsewhere".into(),
+    };
+    let request = ResolveRequest {
+        identity: identity.clone(),
+        machine: "laptop".into(),
+        create: true,
+    };
+    let project = s.client.init(&request).unwrap().project;
+    add(&s.client, project.id, "over there", "");
+    let (places, followed) = mpsc::channel();
+    s.followed = Some(followed);
+    let (log, log_after) = (s.log.clone(), s.log.clone());
+    let loads = Rc::new(Cell::new(0));
+    let (set, before) = (loads.clone(), loads.clone());
+    let ran = s.run(vec![
+        shows("buy milk"),
+        // Every completed task shown, which another view has to load.
+        press('c'),
+        shows("done long ago"),
+        act(move |_| {
+            set.set(count(&log, Sent::Load));
+            places.send(identity).unwrap();
+        }),
+        shows("over there"),
+        until("the reload of the project", move |_| {
+            count(&log_after, Sent::Load) > before.get()
+        }),
+        press('q'),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+    assert!(!ran.io.screen.contains("buy milk"), "{}", ran.io.screen);
+}
+
+#[test]
+fn the_sidebar_shown_or_hidden_is_saved() {
+    let s = session(&["buy milk"]);
+    let ran = s.run(vec![
+        shows("buy milk"),
+        press('b'),
+        until("the sidebar saved", |io| io.sidebars == [true]),
+        press('b'),
+        until("the sidebar saved again", |io| io.sidebars == [true, false]),
+        press('q'),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+}
+
+#[test]
+fn dragging_over_the_notes_copies_them() {
+    let s = session(&[]);
+    add(
+        &s.client,
+        s.inbox,
+        "with notes",
+        "alpha bravo charlie delta",
+    );
+    let ran = s.run(vec![
+        shows("with notes"),
+        press_key(KeyCode::Right),
+        shows("alpha bravo charlie delta"),
+        act(|io| {
+            let from = spot(&io.screen, "alpha");
+            let (column, row) = spot(&io.screen, "delta");
+            let to = (column + 4, row);
+            io.then(vec![
+                Event::Mouse(mouse(MouseEventKind::Down(MouseButton::Left), from)),
+                Event::Mouse(mouse(MouseEventKind::Drag(MouseButton::Left), to)),
+                Event::Mouse(mouse(MouseEventKind::Up(MouseButton::Left), to)),
+            ]);
+        }),
+        until("the copy", |io| !io.copied.is_empty()),
+        interrupt(),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+    assert_eq!(ran.io.copied, ["alpha bravo charlie delta"]);
+}
+
+#[test]
+fn notes_from_the_editor_are_saved_and_shown() {
+    let s = session(&["buy milk"]);
+    let ran = s.run(vec![
+        shows("buy milk"),
+        press_key(KeyCode::Right),
+        act(|io| io.notes = Some("from the editor".into())),
+        press('N'),
+        shows("from the editor"),
+        interrupt(),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+    assert_eq!(ran.io.notes, None, "the editor was opened");
+    assert_eq!(count(&ran.log, Sent::Job), 1);
+}
+
+#[test]
+fn a_failed_write_drops_the_keys_behind_it_and_says_so_on_the_way_out() {
+    let s = session(&["buy milk"]);
+    let (fail, answer) = (s.fail.clone(), s.answer_write.clone());
+    let ran = s.run(vec![
+        shows("buy milk"),
+        act(move |_| fail.store(true, Ordering::SeqCst)),
+        press(' '),
+        press(' '),
+        interrupt(),
+        // All three were read: the second toggle and `ctrl+c` wait behind the first.
+        act(move |_| answer.send(()).unwrap()),
+    ]);
+    let Err(Error::Terminal(why)) = &ran.result else {
+        panic!("{:?}", ran.result);
+    };
+    assert_eq!(why.lines().next(), Some("no"));
+    assert_eq!(
+        why.lines().count(),
+        2,
+        "and that the second one never went: {why}"
+    );
+    assert_eq!(count(&ran.log, Sent::Job), 1);
+}
+
+#[test]
+fn pointer_moves_draw_nothing_and_a_resize_draws_once() {
+    let s = session(&["buy milk"]);
+    let draws = Rc::new(Cell::new(0));
+    let (set, unchanged, once) = (draws.clone(), draws.clone(), draws.clone());
+    let mut script = vec![
+        shows("buy milk"),
+        until("a quiet screen", |io| {
+            io.last_draw.elapsed() >= Duration::from_millis(300)
+        }),
+        act(move |io| set.set(io.draws)),
+    ];
+    script.extend(
+        (0..20).map(|column| Step::Event(Event::Mouse(mouse(MouseEventKind::Moved, (column, 5))))),
+    );
+    script.extend([
+        pause(Duration::from_millis(100)),
+        act(move |io| assert_eq!(io.draws, unchanged.get(), "a frame for pointer moves")),
+        Step::Event(Event::Resize(WIDTH, HEIGHT)),
+        until("a frame for the resize", move |io| {
+            io.draws == once.get() + 1
+        }),
+        interrupt(),
+    ]);
+    let ran = s.run(script);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+    assert_eq!(ran.io.draws, draws.get() + 1);
+}
+
+#[test]
+fn keys_that_come_together_are_handled_before_the_next_frame() {
+    let titles: Vec<String> = (1..=12).map(|n| format!("task {n:02}")).collect();
+    let titles: Vec<&str> = titles.iter().map(String::as_str).collect();
+    let s = session(&titles);
+    let draws = Rc::new(Cell::new(0));
+    let (set, before) = (draws.clone(), draws.clone());
+    let mut script = vec![
+        shows("task 12"),
+        until("a quiet screen", |io| {
+            io.last_draw.elapsed() >= Duration::from_millis(300)
+        }),
+        act(move |io| set.set(io.draws)),
+    ];
+    script.extend((0..10).map(|_| press_key(KeyCode::Down)));
+    script.extend([
+        until("a frame after the keys", move |io| io.draws > before.get()),
+        pause(Duration::from_millis(100)),
+        interrupt(),
+    ]);
+    let ran = s.run(script);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+    // One frame for all of them. A thread held up past the frame budget may cut the batch,
+    // but never into a frame per key.
+    let frames = ran.io.draws - draws.get();
+    assert!(frames <= 3, "{frames} frames for 10 keys");
+}

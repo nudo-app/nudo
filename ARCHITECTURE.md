@@ -116,7 +116,8 @@ Each line comes from the module's own `//!` comment where it has one.
 - `cloud.rs`: synced cloud folders on this machine, to suggest a backup folder.
 - `width.rs`: display width of text in the terminal.
 - `tui/`: the terminal UI, described in [TUI: today and target](#tui-today-and-target).
-  - `mod.rs`: terminal setup and restore, and the event loop.
+  - `mod.rs`: terminal setup and restore, and `Tty`, the real terminal of the event loop.
+  - `event_loop.rs`: the loop that runs the TUI: draws a frame, reads the keys that came, takes in the live events and the worker's answers, and waits for whatever comes next.
   - `app.rs`: all the state and the key handling. Keys turn into state changes and `Command`s.
   - `ui.rs`: drawing.
   - `keymap.rs`: the key table that key handling, the footer hints and the help popup all read.
@@ -152,7 +153,7 @@ From the migrations in `crates/nudo-core/migrations/`:
 ## Sync and refresh
 
 - Every change is an HTTP request to `nudod`. The handler writes through a `Writer` (`nudod/src/writes.rs`), which runs the store call and, once the lock is released, broadcasts an `Event` (`TaskCreated`, `TaskUpdated`, `TaskDeleted`, `ProjectUpdated`, `ProjectDeleted`) to every `/events` subscriber; a subscriber that fell behind gets `Resync`. Three writes send nothing: `POST /projects/resolve` and `GET /projects/inbox`, which may create a project, and the purge, because deleted tasks are already hidden. The CLI does not follow events.
-- The TUI follows `/events` in `tui/live.rs`. An event marks the data as stale, and the event loop asks the worker for a full reload, at most one every 300 ms (`RELOAD_DEBOUNCE` in `tui/mod.rs`). Reloads coalesce: at most one is on its way and one more is wanted. There is no client cache patched by events: a reload replaces the data.
+- The TUI follows `/events` in `tui/live.rs`. An event marks the data as stale, and the event loop asks the worker for a full reload, at most one every 300 ms (`RELOAD_DEBOUNCE` in `tui/event_loop.rs`). Reloads coalesce: at most one is on its way and one more is wanted. There is no client cache patched by events: a reload replaces the data.
 - The TUI's writes go through `tui/worker.rs`, one thread, in order. Keys that may write wait in `InputQueue` for the write before them and its reload; moving around and typing go ahead. The first live event of a write made in this session does not reload again while a reload that began after the write is on its way (`Worker::reload_includes`). Updates are not optimistic, except `J`/`K`, which move the task on screen at once and put it back if the write fails ([0019](docs/adr/0019-manual-order-with-server-computed-positions.md)).
 - Decisions: [0022](docs/adr/0022-tui-worker-thread-without-optimistic-updates.md) and [0026](docs/adr/0026-full-reloads-with-sse-notices.md).
 - **Where it is heading** ([0026](docs/adr/0026-full-reloads-with-sse-notices.md), implemented by #418): the full reload stays, and the bookkeeping around it goes.
@@ -197,7 +198,7 @@ Decided but not built yet: the offline outbox ([0001](docs/adr/0001-central-serv
 ### Today
 
 ```text
-terminal events ─► tui/mod.rs event_loop ─► App::handle_key (app.rs: Mode, keymap::Action)
+terminal events ─► tui/event_loop.rs ─────► App::handle_key (app.rs: Mode, keymap::Action)
                         │                         │ changes state     │ returns Option<Command>
                         │                         ▼                   ▼
                         │                   ui::draw(&App)      worker.rs: InputQueue, Worker
@@ -211,7 +212,8 @@ follow.rs ── projects ──┘
 - `App` (`app.rs`) holds all the state. Popups and prompts are variants of `Mode` (`Input`, `ConfirmDeleteProject`, `ConfirmDeleteTask`, `Help`, `Pick`), handled in `App::dispatch_key`.
 - `keymap.rs` maps keys to `Action`s. `Command` is the work for the server. `job.rs` turns a `Command` into a `Job` and its `Outcome` back into state. `worker.rs` runs it on the worker thread and holds back the keys whose `Action::may_write` is true while a write is on its way (`InputQueue`).
 - `ui.rs` draws from `&App`, but writes the scroll offsets and the mouse geometry of the last frame (`FrameMap`) back into `App` through `Cell`/`RefCell`.
-- Tests in `tui/tests/` build an `App` with the `Fixture` builder (`tui/tests/fixture.rs`), send keys with `handle_key` and render with ratatui's `TestBackend`. They never write a field of `App`: data goes in through the worker's load result (`Loaded::apply`), what `tui::run`, the event loop or the worker set (settings, terminal width, connection, load state) through the test-only stand-ins in `tui/app/testing.rs`, and the rest through keys. `tui_tests_do_not_write_app_fields` (`nudo-cli/tests/architecture/`) checks it.
+- The event loop (`event_loop.rs`) reaches the terminal, the clipboard, the editor, `tui.json` and the date only through the `Io` trait; `Tty` in `mod.rs` is the real one. What it decides (how long to wait for keys, when live events reload, what each event does) is in pure functions of the app and the time.
+- Tests in `tui/tests/` build an `App` with the `Fixture` builder (`tui/tests/fixture.rs`), send keys with `handle_key` and render with ratatui's `TestBackend`. They never write a field of `App`: data goes in through the worker's load result (`Loaded::apply`), what `tui::run`, the event loop or the worker set (settings, terminal width, connection, load state) through the test-only stand-ins in `tui/app/testing.rs`, and the rest through keys. `tui_tests_do_not_write_app_fields` (`nudo-cli/tests/architecture/`) checks it. The event loop itself runs in `tui/tests/event_loop.rs` on `FakeIo` (`tui/tests/fake_io.rs`), a scripted terminal over a real worker and an in-process `nudod`.
 
 ### Target (the destination, not the first step)
 

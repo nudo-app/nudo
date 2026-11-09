@@ -17,7 +17,7 @@ impl App {
     }
 
     /// What the event loop sets from the live connection (`LiveEvent::Connected` and
-    /// `LiveEvent::Disconnected`, `tui/mod.rs`).
+    /// `LiveEvent::Disconnected`, `on_live` in `tui/event_loop.rs`).
     pub(in crate::tui) fn set_live(&mut self, live: Live) {
         self.live = live;
     }
@@ -49,7 +49,7 @@ impl App {
     }
 
     /// What the event loop sets at every frame from the terminal's width
-    /// (`width >= ui::SIDEBAR_MIN_WIDTH`, `tui/mod.rs`).
+    /// (`width >= ui::SIDEBAR_MIN_WIDTH`, `tui/event_loop.rs`).
     pub(in crate::tui) fn set_sidebar_fits(&mut self, fits: bool) {
         self.sidebar_fits = fits;
     }
