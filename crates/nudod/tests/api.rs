@@ -1690,6 +1690,163 @@ async fn patch_moves_a_task_to_another_project() {
     assert_eq!(moved["project_id"], inbox["id"]);
 }
 
+/// Adds a subtask of `parent` through the API.
+async fn add_subtask(app: &Router, project_id: &str, parent: &Value, title: &str) -> Value {
+    let body = json!({ "project_id": project_id, "parent_id": parent["id"], "title": title });
+    let (status, task) = call(app, "POST", "/tasks", Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED);
+    task
+}
+
+/// Sends `PATCH /tasks/{task}` with this `parent_id`.
+async fn patch_parent(app: &Router, task: &Value, parent: Value) -> (StatusCode, Value) {
+    let uri = format!("/tasks/{}", task["id"].as_str().unwrap());
+    call(app, "PATCH", &uri, Some(json!({ "parent_id": parent }))).await
+}
+
+#[tokio::test]
+async fn patch_changes_a_tasks_parent_and_announces_it() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    let a = add(&app, &project_id, "a", None).await;
+    let b = add(&app, &project_id, "b", None).await;
+    add_subtask(&app, &project_id, &b, "b1").await;
+    let task = add(&app, &project_id, "task", None).await;
+
+    let res = app
+        .clone()
+        .oneshot(Request::get("/events").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let mut body = res.into_body();
+
+    let (status, moved) = patch_parent(&app, &task, a["id"].clone()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(moved["parent_id"], a["id"]);
+    assert_eq!(moved["id"], task["id"]);
+    assert_eq!(moved["created_at"], task["created_at"]);
+    let frame = tokio::time::timeout(Duration::from_secs(2), body.frame())
+        .await
+        .expect("an event within 2s")
+        .unwrap()
+        .unwrap();
+    let text = String::from_utf8(frame.into_data().unwrap().to_vec()).unwrap();
+    assert!(text.starts_with("event: task_updated\n"), "{text}");
+    assert!(text.contains(r#""title":"task""#), "{text}");
+
+    // From one parent to another: it goes after the subtasks already there.
+    let (status, moved) = patch_parent(&app, &task, b["id"].clone()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(moved["parent_id"], b["id"]);
+    let uri = format!("/tasks?parent_id={}", b["id"].as_str().unwrap());
+    let (_, under_b) = call(&app, "GET", &uri, None).await;
+    let titles: Vec<&str> = under_b
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(titles, ["b1", "task"]);
+
+    let (status, top) = patch_parent(&app, &task, Value::Null).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(top["parent_id"].is_null());
+    assert_eq!(top["id"], task["id"]);
+
+    // Without `parent_id`, a patch leaves the parent alone.
+    let (_, child) = patch_parent(&app, &task, a["id"].clone()).await;
+    let uri = format!("/tasks/{}", task["id"].as_str().unwrap());
+    let (status, renamed) = call(&app, "PATCH", &uri, Some(json!({ "title": "renamed" }))).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(renamed["parent_id"], child["parent_id"]);
+}
+
+#[tokio::test]
+async fn patch_refuses_a_parent_that_breaks_the_subtask_rules() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    let (_, inbox) = call(&app, "GET", "/projects/inbox", None).await;
+    let inbox_id = inbox["id"].as_str().unwrap();
+    let parent = add(&app, &project_id, "parent", None).await;
+    let child = add_subtask(&app, &project_id, &parent, "child").await;
+    let task = add(&app, &project_id, "task", None).await;
+    let elsewhere = add(&app, inbox_id, "elsewhere", None).await;
+    let gone = add(&app, &project_id, "gone", None).await;
+    let gone_uri = format!("/tasks/{}", gone["id"].as_str().unwrap());
+    call(&app, "DELETE", &gone_uri, None).await;
+
+    let invalid = |(status, err): (StatusCode, Value), what: &str| {
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{what}: {err}");
+        assert_eq!(err["code"], "invalid", "{what}: {err}");
+        let message = err["error"].as_str().unwrap();
+        assert!(message.contains(what), "{message}");
+    };
+    invalid(
+        patch_parent(&app, &task, elsewhere["id"].clone()).await,
+        "same project",
+    );
+    invalid(
+        patch_parent(&app, &task, child["id"].clone()).await,
+        "one level",
+    );
+    invalid(
+        patch_parent(&app, &parent, task["id"].clone()).await,
+        "with subtasks",
+    );
+    invalid(
+        patch_parent(&app, &task, task["id"].clone()).await,
+        "its own parent",
+    );
+    let uri = format!("/tasks/{}", task["id"].as_str().unwrap());
+    let both = json!({ "project_id": inbox_id, "parent_id": parent["id"] });
+    invalid(call(&app, "PATCH", &uri, Some(both)).await, "separately");
+
+    let not_found = |(status, err): (StatusCode, Value)| {
+        assert_eq!(status, StatusCode::NOT_FOUND, "{err}");
+        assert_eq!(err["code"], "not_found", "{err}");
+    };
+    not_found(patch_parent(&app, &task, gone["id"].clone()).await);
+    let unknown = json!("00000000-0000-4000-8000-000000000000");
+    not_found(patch_parent(&app, &task, unknown).await);
+
+    // A parent is a full id: a short one is not a task id.
+    assert_invalid(
+        &app,
+        "PATCH",
+        &uri,
+        Some("application/json"),
+        r#"{"parent_id": "abc123"}"#,
+    )
+    .await;
+
+    let (_, unchanged) = call(&app, "GET", &uri, None).await;
+    assert!(unchanged["parent_id"].is_null());
+}
+
+#[tokio::test]
+async fn restoring_a_subtask_whose_parent_became_a_subtask_is_refused() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    let parent = add(&app, &project_id, "parent", None).await;
+    let task = add(&app, &project_id, "task", None).await;
+    let child = add_subtask(&app, &project_id, &task, "child").await;
+    let child_uri = format!("/tasks/{}", child["id"].as_str().unwrap());
+    call(&app, "DELETE", &child_uri, None).await;
+
+    // Its only subtask is deleted, so the task can become a subtask.
+    let (status, moved) = patch_parent(&app, &task, parent["id"].clone()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(moved["parent_id"], parent["id"]);
+
+    let (status, err) = call(&app, "POST", &format!("{child_uri}/restore"), None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(err["code"], "invalid");
+    assert!(
+        err["error"].as_str().unwrap().contains("now a subtask"),
+        "{err}"
+    );
+}
+
 #[tokio::test]
 async fn reorder_moves_a_task_next_to_a_sibling_and_announces_it() {
     let app = app(None);

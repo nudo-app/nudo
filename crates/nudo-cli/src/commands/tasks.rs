@@ -173,16 +173,30 @@ impl Ctx<'_> {
             let due = args.due.as_deref();
             due.map(|d| self.parse_due(d).map(Some)).transpose()?
         };
-        if args.title.is_none() && args.notes.is_none() && due_date.is_none() {
+        let parent_id = if args.no_parent {
+            Some(None)
+        } else {
+            let parent = args.parent.as_deref();
+            parent
+                .map(|p| self.client.task(p).map(|t| Some(t.id)))
+                .transpose()?
+        };
+        if args.title.is_none() && args.notes.is_none() && due_date.is_none() && parent_id.is_none()
+        {
             return Err(Error::Invalid(fl!("cli-nothing-to-change")));
         }
         let patch = TaskPatch {
             title: args.title.clone(),
             notes_md: args.notes.clone(),
             due_date,
+            parent_id,
             ..Default::default()
         };
         let task = self.client.edit_task(&args.id, &patch)?;
+        // An older nudod ignores `parent_id` and still answers with success.
+        if parent_id.is_some_and(|parent| parent != task.parent_id) {
+            return Err(Error::Invalid(fl!("cli-parent-unsupported")));
+        }
         self.emit(&task, || {
             output::task_line(&task, self.today, 0, &self.style)
         });

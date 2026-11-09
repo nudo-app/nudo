@@ -292,8 +292,12 @@ pub struct NewTask {
 /// Partial update of a task. `None` leaves a field unchanged;
 /// for `due_date`, `Some(None)` clears the date. A new `project_id` moves the task to the
 /// end of that project, with its subtasks; a subtask cannot leave its parent's project.
+/// A new `parent_id` moves the task to the end of that parent's subtasks, and
+/// `Some(None)` moves it to the end of the top level; the parent must be a top-level
+/// task of the same project, and a task with subtasks cannot become a subtask.
 ///
-/// Unchanged fields are left out of the JSON: for `due_date`, `null` means "clear".
+/// Unchanged fields are left out of the JSON: for `due_date` and `parent_id`, `null`
+/// means "clear".
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct TaskPatch {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -308,6 +312,12 @@ pub struct TaskPatch {
     pub due_date: Option<Option<NaiveDate>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_id: Option<ProjectId>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "double_option"
+    )]
+    pub parent_id: Option<Option<TaskId>>,
 }
 
 /// Body of a completion. Without `completed_at`, the task is completed now.
@@ -377,7 +387,7 @@ pub struct TaskCount {
 /// Serde for `Option<Option<T>>`: missing field → `None`, `null` → `Some(None)`.
 #[expect(
     clippy::option_option,
-    reason = "TaskPatch::due_date tells an absent field from null with Option<Option<T>>"
+    reason = "TaskPatch::due_date and TaskPatch::parent_id tell an absent field from null with Option<Option<T>>"
 )]
 mod double_option {
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -644,5 +654,30 @@ mod tests {
         let json = serde_json::to_value(&set).unwrap();
         assert_eq!(json, serde_json::json!({ "due_date": "2026-10-21" }));
         assert_eq!(serde_json::from_value::<TaskPatch>(json).unwrap(), set);
+    }
+
+    #[test]
+    fn task_patch_tells_a_missing_parent_from_the_top_level() {
+        let top = TaskPatch {
+            parent_id: Some(None),
+            ..Default::default()
+        };
+        let json = serde_json::to_value(&top).unwrap();
+        assert_eq!(json, serde_json::json!({ "parent_id": null }));
+        assert_eq!(serde_json::from_value::<TaskPatch>(json).unwrap(), top);
+
+        let under = TaskPatch {
+            parent_id: Some(Some(TaskId::from_uuid(Uuid::from_u128(3)))),
+            ..Default::default()
+        };
+        let json = serde_json::to_value(&under).unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({ "parent_id": "00000000-0000-0000-0000-000000000003" })
+        );
+        assert_eq!(serde_json::from_value::<TaskPatch>(json).unwrap(), under);
+
+        let rename = serde_json::from_value::<TaskPatch>(serde_json::json!({ "title": "t" }));
+        assert_eq!(rename.unwrap().parent_id, None);
     }
 }

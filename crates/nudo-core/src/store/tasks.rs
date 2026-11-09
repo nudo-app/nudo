@@ -30,18 +30,8 @@ impl Store {
         let title = clean_title(&new.title)?;
         let notes = clean_notes(&new.notes_md)?;
         self.project(new.project_id)?;
-        if let Some(parent_id) = new.parent_id {
-            let parent = self.live_task(parent_id)?;
-            if parent.project_id != new.project_id {
-                return Err(Error::Invalid(
-                    "a subtask must be in the same project as its parent".into(),
-                ));
-            }
-            if parent.parent_id.is_some() {
-                return Err(Error::Invalid(
-                    "only one level of subtasks is supported".into(),
-                ));
-            }
+        if let Some(parent) = new.parent_id {
+            self.check_parent(new.project_id, parent)?;
         }
 
         let id = TaskId::now_v7();
@@ -151,6 +141,47 @@ impl Store {
         Ok(count)
     }
 
+    /// Checks that `parent` can take a subtask in `project`: it is a live, top-level task
+    /// of that project.
+    fn check_parent(&self, project: ProjectId, parent: TaskId) -> Result<()> {
+        let parent = self.live_task(parent)?;
+        if parent.project_id != project {
+            return Err(Error::Invalid(
+                "a subtask must be in the same project as its parent".into(),
+            ));
+        }
+        if parent.parent_id.is_some() {
+            return Err(Error::Invalid(
+                "only one level of subtasks is supported".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Checks that `task` can become a subtask of `parent`: not itself, a parent that can
+    /// take a subtask in the task's project, and no live subtasks of its own.
+    fn check_new_parent(&self, task: &Task, parent: TaskId) -> Result<()> {
+        if parent == task.id {
+            return Err(Error::Invalid("a task cannot be its own parent".into()));
+        }
+        self.check_parent(task.project_id, parent)?;
+        let has_subtasks: bool = self.conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM tasks WHERE parent_id = ?1 AND deleted_at IS NULL)",
+            params![task.id],
+            |r| r.get(0),
+        )?;
+        if has_subtasks {
+            return Err(Error::Invalid(
+                "a task with subtasks cannot become a subtask".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Changes the fields the patch carries (see [`TaskPatch`]). A new project moves the
+    /// task, with its subtasks, to the end of that project; a new parent moves it to the
+    /// end of that parent's subtasks, or of the top level. The project and the parent are
+    /// changed by separate patches. The id and `created_at` never change.
     pub fn update_task(&mut self, id: TaskId, patch: TaskPatch) -> Result<Task> {
         let mut task = self.live_task(id)?;
         // A title or notes may predate a rule (the title's length, control characters), so
@@ -171,6 +202,17 @@ impl Store {
                 return Err(Error::Invalid("a subtask moves with its parent".into()));
             }
         }
+        let new_parent = patch.parent_id.filter(|p| *p != task.parent_id);
+        if let Some(parent) = new_parent {
+            if target.is_some() {
+                return Err(Error::Invalid(
+                    "change a task's project and its parent separately".into(),
+                ));
+            }
+            if let Some(parent) = parent {
+                self.check_new_parent(&task, parent)?;
+            }
+        }
 
         let now = Utc::now();
         let tx = self.conn.transaction()?;
@@ -184,6 +226,12 @@ impl Store {
             tx.execute(
                 "UPDATE tasks SET project_id = ?2, position = ?3 WHERE id = ?1",
                 params![id, project, next_position(&tx, project, None)?],
+            )?;
+        }
+        if let Some(parent) = new_parent {
+            tx.execute(
+                "UPDATE tasks SET parent_id = ?2, position = ?3 WHERE id = ?1",
+                params![id, parent, next_position(&tx, task.project_id, parent)?],
             )?;
         }
         tx.execute(
@@ -311,15 +359,21 @@ impl Store {
 
     /// Undoes [`Self::delete_task`]: brings back the task and the subtasks that delete
     /// removed with it, which share its `deleted_at`. Subtasks deleted earlier stay deleted.
+    /// A subtask whose parent has since become a subtask itself cannot be restored: there
+    /// is only one level of subtasks.
     pub fn restore_task(&mut self, id: TaskId) -> Result<Task> {
         let task = self.task(id)?;
         let Some(deleted_at) = task.deleted_at else {
             return Err(Error::Invalid("task is not deleted".into()));
         };
-        if let Some(parent) = task.parent_id
-            && self.task(parent)?.deleted_at.is_some()
-        {
-            return Err(Error::Invalid("its parent task is deleted".into()));
+        if let Some(parent) = task.parent_id {
+            let parent = self.task(parent)?;
+            if parent.deleted_at.is_some() {
+                return Err(Error::Invalid("its parent task is deleted".into()));
+            }
+            if parent.parent_id.is_some() {
+                return Err(Error::Invalid("its parent task is now a subtask".into()));
+            }
         }
         self.project(task.project_id)?;
         self.conn.execute(

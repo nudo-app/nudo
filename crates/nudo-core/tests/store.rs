@@ -4,7 +4,7 @@ use chrono::{Days, NaiveDate, TimeDelta, Utc};
 use nudo_core::api::Anchor;
 use nudo_core::model::{
     DueFilter, MAX_PROJECT_NAME_CHARS, MAX_TITLE_CHARS, MIN_ID_FRAGMENT_LEN, NewTask, Project,
-    ProjectId, ProjectKind, StatusFilter, TaskFilter, TaskId, TaskPatch, short_id,
+    ProjectId, ProjectKind, StatusFilter, Task, TaskFilter, TaskId, TaskPatch, short_id,
 };
 use nudo_core::project::ProjectIdentity;
 use nudo_core::{Error, Store, TextField};
@@ -1241,6 +1241,163 @@ fn deleted_task_cannot_be_a_parent() {
     assert!(matches!(child, Err(Error::NotFound(_))));
     let after = store.list_tasks(&TaskFilter::default()).unwrap().len();
     assert_eq!(before, after);
+}
+
+fn reparent(store: &mut Store, id: TaskId, parent: Option<TaskId>) -> nudo_core::Result<Task> {
+    store.update_task(
+        id,
+        TaskPatch {
+            parent_id: Some(parent),
+            ..Default::default()
+        },
+    )
+}
+
+#[test]
+fn a_task_becomes_a_subtask_and_back() {
+    let (mut store, project) = store_with_project();
+    let parent = add(&mut store, &project, "parent", None);
+    let first = add_subtask(&mut store, &project, parent, "first");
+    let task = add(&mut store, &project, "task", None);
+    let task = store.task(task).unwrap();
+    add(&mut store, &project, "last", None);
+
+    let moved = reparent(&mut store, task.id, Some(parent)).unwrap();
+    assert_eq!(moved.parent_id, Some(parent));
+    assert_eq!((moved.id, moved.created_at), (task.id, task.created_at));
+    assert!(moved.position > store.task(first).unwrap().position);
+    let under = TaskFilter {
+        parent_id: Some(parent),
+        ..Default::default()
+    };
+    assert_eq!(
+        titles(&store.list_tasks(&under).unwrap()),
+        ["first", "task"]
+    );
+
+    let back = reparent(&mut store, task.id, None).unwrap();
+    assert_eq!(back.parent_id, None);
+    assert_eq!((back.id, back.created_at), (task.id, task.created_at));
+    let top: Vec<_> = store
+        .list_tasks(&TaskFilter::default())
+        .unwrap()
+        .into_iter()
+        .filter(|t| t.parent_id.is_none())
+        .collect();
+    assert_eq!(titles(&top), ["parent", "last", "task"]);
+}
+
+#[test]
+fn a_subtask_moves_between_parents() {
+    let (mut store, project) = store_with_project();
+    let a = add(&mut store, &project, "a", None);
+    let b = add(&mut store, &project, "b", None);
+    let child = add_subtask(&mut store, &project, a, "child");
+    add_subtask(&mut store, &project, b, "b1");
+
+    let moved = reparent(&mut store, child, Some(b)).unwrap();
+    assert_eq!(moved.parent_id, Some(b));
+    let of = |parent| TaskFilter {
+        parent_id: Some(parent),
+        ..Default::default()
+    };
+    assert_eq!(titles(&store.list_tasks(&of(b)).unwrap()), ["b1", "child"]);
+    assert_eq!(store.list_tasks(&of(a)).unwrap(), []);
+}
+
+#[test]
+fn reparenting_follows_the_subtask_rules() {
+    let (mut store, project) = store_with_project();
+    let parent = add(&mut store, &project, "parent", None);
+    let child = add_subtask(&mut store, &project, parent, "child");
+    let task = add(&mut store, &project, "task", None);
+    let inbox = store.inbox().unwrap();
+    let elsewhere = store
+        .add_task(&NewTask {
+            project_id: inbox.id,
+            title: "elsewhere".into(),
+            ..Default::default()
+        })
+        .unwrap()
+        .id;
+    let gone = add(&mut store, &project, "gone", None);
+    store.delete_task(gone).unwrap();
+    let invalid = |r: nudo_core::Result<Task>, what: &str| match r {
+        Err(Error::Invalid(msg)) => assert!(msg.contains(what), "{msg}"),
+        other => panic!("expected Invalid({what}), got {other:?}"),
+    };
+
+    invalid(reparent(&mut store, task, Some(elsewhere)), "same project");
+    invalid(reparent(&mut store, task, Some(child)), "one level");
+    invalid(reparent(&mut store, parent, Some(task)), "with subtasks");
+    invalid(reparent(&mut store, task, Some(task)), "its own parent");
+    let both = TaskPatch {
+        project_id: Some(inbox.id),
+        parent_id: Some(Some(parent)),
+        ..Default::default()
+    };
+    invalid(store.update_task(task, both), "separately");
+    assert!(matches!(
+        reparent(&mut store, task, Some(gone)),
+        Err(Error::NotFound(_))
+    ));
+    let unknown = TaskId::from_uuid(uuid::Uuid::from_u128(1));
+    assert!(matches!(
+        reparent(&mut store, task, Some(unknown)),
+        Err(Error::NotFound(_))
+    ));
+    assert_eq!(store.task(task).unwrap().parent_id, None);
+
+    // The same parent, or the top level for a top-level task, changes nothing.
+    let before = store.task(child).unwrap();
+    let same = reparent(&mut store, child, Some(parent)).unwrap();
+    assert_eq!(same.position, before.position);
+    let top = store.task(task).unwrap();
+    assert_eq!(
+        reparent(&mut store, task, None).unwrap().position,
+        top.position
+    );
+    // With the same project, a parent change is not a project change.
+    let same_project = TaskPatch {
+        project_id: Some(project.id),
+        parent_id: Some(Some(parent)),
+        ..Default::default()
+    };
+    assert_eq!(
+        store.update_task(task, same_project).unwrap().parent_id,
+        Some(parent)
+    );
+}
+
+#[test]
+fn a_task_whose_subtasks_are_deleted_can_become_a_subtask() {
+    let (mut store, project) = store_with_project();
+    let parent = add(&mut store, &project, "parent", None);
+    let task = add(&mut store, &project, "task", None);
+    let child = add_subtask(&mut store, &project, task, "child");
+    store.delete_task(child).unwrap();
+
+    assert_eq!(
+        reparent(&mut store, task, Some(parent)).unwrap().parent_id,
+        Some(parent)
+    );
+}
+
+#[test]
+fn restoring_a_subtask_whose_parent_became_a_subtask_is_refused() {
+    let (mut store, project) = store_with_project();
+    let parent = add(&mut store, &project, "parent", None);
+    let task = add(&mut store, &project, "task", None);
+    let child = add_subtask(&mut store, &project, task, "child");
+    store.delete_task(child).unwrap();
+    reparent(&mut store, task, Some(parent)).unwrap();
+
+    match store.restore_task(child) {
+        Err(Error::Invalid(msg)) => assert!(msg.contains("now a subtask"), "{msg}"),
+        other => panic!("expected Invalid, got {other:?}"),
+    }
+    reparent(&mut store, task, None).unwrap();
+    assert!(store.restore_task(child).unwrap().deleted_at.is_none());
 }
 
 #[test]

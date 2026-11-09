@@ -28,7 +28,7 @@ nudo ls --json [--all] [--today | --overdue | --upcoming | --no-date] [--done]
 nudo standup [<project>...] --json    # yesterday/today/tomorrow; every project if none (names or ids)
 nudo show <id> --json                 # task + subtasks
 nudo done <id>... --json [--at <when>] # undo <id>... reopens; --at: yesterday, 2026-10-18, "2026-10-18 21:30", RFC 3339
-nudo edit <id> --json [--title "…"] [--due <date> | --no-due] [--notes "…"]
+nudo edit <id> --json [--title "…"] [--due <date> | --no-due] [--notes "…"] [--parent <id> | --no-parent]
 nudo rm <id>... --json                # soft delete (subtasks too); returns the deleted tasks
 nudo search <words> --json [--here] [--open | --done]  # every project, open and completed, by default;
                                       # each task also has `snippet`: the matching notes excerpt, or null;
@@ -39,7 +39,7 @@ nudo link <project> --json            # point a moved project to this directory,
 nudo rename <name> --json [--project <name or id>]  # rename this project, or another one
 ```
 
-Subtasks are one level deep: `--parent` must be a top-level task.
+Subtasks are one level deep: `--parent` (in `add` and `edit`) must be a top-level task of the same project, and a task with subtasks cannot become one. `edit --no-parent` moves a subtask back to the top level.
 
 ## JSON
 

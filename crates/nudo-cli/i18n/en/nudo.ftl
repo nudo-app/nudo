@@ -26,7 +26,9 @@ cli-detail-due = due
 # Label in the task detail: when the task was completed.
 cli-detail-done = done
 cli-deleted = Deleted { $id } { $title }
-cli-nothing-to-change = nothing to change: use --title, --due, --no-due or --notes
+cli-nothing-to-change = nothing to change: use --title, --due, --no-due, --notes, --parent or --no-parent
+# Error from `nudo edit --parent` or `--no-parent` when nudod ignored the change.
+cli-parent-unsupported = the server is too old to change a task's parent; update nudod
 # Section titles of `nudo standup`, each followed by its date (`2026-11-07`).
 cli-standup-yesterday = Yesterday
 cli-standup-today = Today

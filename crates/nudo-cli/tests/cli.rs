@@ -682,6 +682,42 @@ fn edit_subtasks_and_show() {
 }
 
 #[test]
+fn edit_changes_the_parent() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let parent = env.json(&repo, &["add", "release"]);
+    let id = short(&parent);
+    env.ok(&repo, &["add", "tag the version", "--parent", &id]);
+    let task = env.json(&repo, &["add", "write the post"]);
+    let task_id = short(&task);
+
+    let moved = env.json(&repo, &["edit", &task_id, "--parent", &id]);
+    assert_eq!(moved["parent_id"], parent["id"]);
+    assert_eq!(moved["id"], task["id"]);
+    let shown = env.json(&repo, &["show", &id]);
+    assert_eq!(
+        titles(&shown["subtasks"]),
+        ["tag the version", "write the post"]
+    );
+
+    let back = env.json(&repo, &["edit", &task_id, "--no-parent"]);
+    assert!(back["parent_id"].is_null());
+    let shown = env.ok(&repo, &["show", &id]);
+    assert!(!shown.contains("write the post"), "{shown}");
+
+    // The server's rules come back as its errors: a subtask cannot take a subtask.
+    let child = short(&env.json(&repo, &["add", "child", "--parent", &task_id]));
+    let other = short(&env.json(&repo, &["add", "other"]));
+    let err = env.fails(&repo, &["edit", &other, "--parent", &child]);
+    assert!(err.contains("one level"), "{err}");
+
+    let err = env.fails(&repo, &["edit", &other, "--parent", &id, "--no-parent"]);
+    assert!(err.contains("--no-parent"), "{err}");
+    let err = env.fails(&repo, &["edit", &other]);
+    assert!(err.contains("--parent or --no-parent"), "{err}");
+}
+
+#[test]
 fn notes_and_titles_may_start_with_a_hyphen() {
     let env = Env::new();
     let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");

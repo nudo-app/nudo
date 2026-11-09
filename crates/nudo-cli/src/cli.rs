@@ -152,6 +152,12 @@ pub(crate) struct EditArgs {
     /// Replace the notes.
     #[arg(short, long, allow_hyphen_values = true)]
     pub(crate) notes: Option<String>,
+    /// Make it a subtask of this task.
+    #[arg(short, long, value_name = "ID")]
+    pub(crate) parent: Option<String>,
+    /// Move it to the top level.
+    #[arg(long, conflicts_with = "parent")]
+    pub(crate) no_parent: bool,
 }
 
 #[derive(Args)]
