@@ -3,22 +3,14 @@
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
-use nudo_core::Store;
 use nudo_core::api::{ReorderRequest, SearchQuery};
 use nudo_core::model::{Completion, NewTask, SearchHit, Task, TaskCount, TaskFilter, TaskPatch};
 use uuid::Uuid;
 
+use crate::AppState;
 use crate::error::ApiResult;
 use crate::extract::{ApiJson, ApiPath, ApiQuery};
-use crate::{AppState, Event};
-
-/// A task can be addressed by its full UUID or by a short fragment of it.
-fn task_id(store: &Store, reference: &str) -> nudo_core::Result<Uuid> {
-    match Uuid::parse_str(reference) {
-        Ok(id) => Ok(id),
-        Err(_) => Ok(store.find_task(reference)?.id),
-    }
-}
+use crate::writes::{Writer, task_id};
 
 pub(crate) async fn list_tasks(
     State(state): State<AppState>,
@@ -35,11 +27,10 @@ pub(crate) async fn count_tasks(
 }
 
 pub(crate) async fn add_task(
-    State(state): State<AppState>,
+    writer: Writer,
     ApiJson(new): ApiJson<NewTask>,
 ) -> ApiResult<(StatusCode, Json<Task>)> {
-    let task = state.store().add_task(new)?;
-    state.emit(Event::TaskCreated { task: task.clone() });
+    let task = writer.create_task(|store| store.add_task(new))?;
     Ok((StatusCode::CREATED, Json(task)))
 }
 
@@ -53,48 +44,33 @@ pub(crate) async fn get_task(
 }
 
 pub(crate) async fn update_task(
-    State(state): State<AppState>,
+    writer: Writer,
     ApiPath(reference): ApiPath<String>,
     ApiJson(patch): ApiJson<TaskPatch>,
 ) -> ApiResult<Json<Task>> {
-    let task = {
-        let mut store = state.store();
-        let id = task_id(&store, &reference)?;
-        store.update_task(id, patch)?
-    };
-    state.emit(Event::TaskUpdated { task: task.clone() });
+    let task = writer.write_task(&reference, |store, id| store.update_task(id, patch))?;
     Ok(Json(task))
 }
 
 /// The body is optional: without one, or without `completed_at`, the task is completed now.
 pub(crate) async fn complete_task(
-    State(state): State<AppState>,
+    writer: Writer,
     ApiPath(reference): ApiPath<String>,
     body: Option<ApiJson<Completion>>,
 ) -> ApiResult<Json<Task>> {
     let at = body.and_then(|ApiJson(c)| c.completed_at);
-    let task = {
-        let mut store = state.store();
-        let id = task_id(&store, &reference)?;
-        match at {
-            Some(at) => store.complete_task_at(id, at)?,
-            None => store.complete_task(id)?,
-        }
-    };
-    state.emit(Event::TaskUpdated { task: task.clone() });
+    let task = writer.write_task(&reference, |store, id| match at {
+        Some(at) => store.complete_task_at(id, at),
+        None => store.complete_task(id),
+    })?;
     Ok(Json(task))
 }
 
 pub(crate) async fn uncomplete_task(
-    State(state): State<AppState>,
+    writer: Writer,
     ApiPath(reference): ApiPath<String>,
 ) -> ApiResult<Json<Task>> {
-    let task = {
-        let mut store = state.store();
-        let id = task_id(&store, &reference)?;
-        store.uncomplete_task(id)?
-    };
-    state.emit(Event::TaskUpdated { task: task.clone() });
+    let task = writer.write_task(&reference, |store, id| store.uncomplete_task(id))?;
     Ok(Json(task))
 }
 
@@ -102,47 +78,31 @@ pub(crate) async fn uncomplete_task(
 /// two positions runs out, is not announced: the event carries only the moved task, so a
 /// consumer that tracks positions should reload the list.
 pub(crate) async fn reorder_task(
-    State(state): State<AppState>,
+    writer: Writer,
     ApiPath(reference): ApiPath<String>,
     ApiJson(request): ApiJson<ReorderRequest>,
 ) -> ApiResult<Json<Task>> {
     let anchor = request.anchor()?;
-    let task = {
-        let mut store = state.store();
-        let id = task_id(&store, &reference)?;
-        store.reorder_task(id, anchor)?
-    };
-    state.emit(Event::TaskUpdated { task: task.clone() });
+    let task = writer.write_task(&reference, |store, id| store.reorder_task(id, anchor))?;
     Ok(Json(task))
 }
 
 /// Undoes a delete. Short IDs don't reach deleted tasks, so this takes a full ID.
 pub(crate) async fn restore_task(
-    State(state): State<AppState>,
+    writer: Writer,
     ApiPath(reference): ApiPath<String>,
 ) -> ApiResult<Json<Task>> {
     let id = Uuid::parse_str(&reference)
         .map_err(|_| nudo_core::Error::Invalid(format!("invalid ID: '{reference}'")))?;
-    let task = state.store().restore_task(id)?;
-    state.emit(Event::TaskCreated { task: task.clone() });
+    let task = writer.create_task(|store| store.restore_task(id))?;
     Ok(Json(task))
 }
 
 pub(crate) async fn delete_task(
-    State(state): State<AppState>,
+    writer: Writer,
     ApiPath(reference): ApiPath<String>,
 ) -> ApiResult<StatusCode> {
-    let task = {
-        let mut store = state.store();
-        let id = task_id(&store, &reference)?;
-        let task = store.live_task(id)?;
-        store.delete_task(id)?;
-        task
-    };
-    state.emit(Event::TaskDeleted {
-        id: task.id,
-        project_id: task.project_id,
-    });
+    writer.delete_task(&reference)?;
     Ok(StatusCode::NO_CONTENT)
 }
 

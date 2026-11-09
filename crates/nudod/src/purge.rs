@@ -29,20 +29,21 @@ impl AppState {
             return Ok(0);
         };
         // Through the store guard, so a purge that removes rows wakes the backup loop.
-        let mut store = self.store();
-        let purged = store.purge_deleted_tasks(Utc::now() - retention)?;
-        tracing::info!(
-            "purged {purged} deleted tasks older than {} days",
-            retention.num_days()
-        );
-        if purged > 0 {
-            // Requests wait on the store lock meanwhile. On a single-user database this
-            // takes well under a second, and it runs at most once a day.
-            if let Err(err) = store.vacuum() {
-                tracing::warn!("purge: VACUUM failed, the next purge tries again: {err}");
+        self.write_unannounced(|store| {
+            let purged = store.purge_deleted_tasks(Utc::now() - retention)?;
+            tracing::info!(
+                "purged {purged} deleted tasks older than {} days",
+                retention.num_days()
+            );
+            if purged > 0 {
+                // Requests wait on the store lock meanwhile. On a single-user database this
+                // takes well under a second, and it runs at most once a day.
+                if let Err(err) = store.vacuum() {
+                    tracing::warn!("purge: VACUUM failed, the next purge tries again: {err}");
+                }
             }
-        }
-        Ok(purged)
+            Ok(purged)
+        })
     }
 
     /// Runs until shutdown: purges right away, then every 24 hours. Errors are logged and

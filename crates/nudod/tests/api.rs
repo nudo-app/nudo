@@ -1830,3 +1830,278 @@ async fn the_delay_covers_errors_but_not_health() {
         .expect("/health waited for the delay");
     assert_eq!(status, StatusCode::OK);
 }
+
+/// The `/events` stream, read one event at a time. Frames are buffered and split at the
+/// blank line that ends each event, so it does not matter how the body cuts them.
+struct EventReader {
+    body: Body,
+    buf: String,
+}
+
+impl EventReader {
+    async fn open(app: &Router) -> Self {
+        let res = app
+            .clone()
+            .oneshot(Request::get("/events").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        EventReader {
+            body: res.into_body(),
+            buf: String::new(),
+        }
+    }
+
+    /// The next event's name and data. Keep-alive comments are skipped.
+    async fn next(&mut self) -> (String, Value) {
+        loop {
+            while let Some(end) = self.buf.find("\n\n") {
+                let block: String = self.buf.drain(..end + 2).collect();
+                let field = |prefix| block.lines().find_map(|l| l.strip_prefix(prefix));
+                if let (Some(name), Some(data)) = (field("event: "), field("data: ")) {
+                    return (name.to_string(), serde_json::from_str(data).unwrap());
+                }
+            }
+            let frame = tokio::time::timeout(Duration::from_secs(2), self.body.frame())
+                .await
+                .expect("an event within 2s")
+                .expect("the stream is still open")
+                .unwrap();
+            if let Ok(data) = frame.into_data() {
+                self.buf.push_str(std::str::from_utf8(&data).unwrap());
+            }
+        }
+    }
+
+    /// Adds a task titled "sentinel" to `inbox` and returns the events that come before its
+    /// `task_created`. Events arrive in the order they were sent, so these are all the
+    /// events sent since the last call, without waiting for ones that may still come.
+    async fn until_sentinel(&mut self, app: &Router, inbox: &str) -> Vec<(String, Value)> {
+        add(app, inbox, "sentinel", None).await;
+        let mut before = Vec::new();
+        loop {
+            let (name, data) = self.next().await;
+            if name == "task_created" && data["task"]["title"] == "sentinel" {
+                return before;
+            }
+            before.push((name, data));
+        }
+    }
+}
+
+/// The ID of the task or project an event is about.
+fn event_subject(data: &Value) -> &Value {
+    if data["task"].is_object() {
+        &data["task"]["id"]
+    } else if data["project"].is_object() {
+        &data["project"]["id"]
+    } else {
+        &data["id"]
+    }
+}
+
+/// What the write routes work on, made before `/events` is opened.
+struct WriteSetup {
+    inbox: String,
+    project: String,
+    /// The full ID of a task in `project`; the routes address it by `short`.
+    task: String,
+    short: String,
+    sibling: String,
+    deleted: String,
+}
+
+impl WriteSetup {
+    async fn new(app: &Router) -> Self {
+        let (_, inbox) = call(app, "GET", "/projects/inbox", None).await;
+        let project = project(app).await;
+        let id = |task: Value| task["id"].as_str().unwrap().to_string();
+        let task = add(app, &project, "task", None).await;
+        let short = task["short_id"].as_str().unwrap().to_string();
+        let sibling = id(add(app, &project, "sibling", None).await);
+        let deleted = id(add(app, &project, "deleted", None).await);
+        let (status, _) = call(app, "DELETE", &format!("/tasks/{deleted}"), None).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        WriteSetup {
+            inbox: inbox["id"].as_str().unwrap().to_string(),
+            project,
+            task: id(task),
+            short,
+            sibling,
+            deleted,
+        }
+    }
+}
+
+/// Every route that writes and announces it. A new write route gets a variant here, so that
+/// `every_write_route_emits_exactly_one_event` covers it.
+#[derive(Clone, Copy, Debug)]
+enum WriteRoute {
+    InitProject,
+    LinkPath,
+    MoveProject,
+    RenameProject,
+    DeleteProject,
+    AddTask,
+    UpdateTask,
+    CompleteTask,
+    UncompleteTask,
+    ReorderTask,
+    RestoreTask,
+    DeleteTask,
+}
+
+impl WriteRoute {
+    const ALL: [WriteRoute; 12] = [
+        WriteRoute::InitProject,
+        WriteRoute::LinkPath,
+        WriteRoute::MoveProject,
+        WriteRoute::RenameProject,
+        WriteRoute::DeleteProject,
+        WriteRoute::AddTask,
+        WriteRoute::UpdateTask,
+        WriteRoute::CompleteTask,
+        WriteRoute::UncompleteTask,
+        WriteRoute::ReorderTask,
+        WriteRoute::RestoreTask,
+        WriteRoute::DeleteTask,
+    ];
+
+    /// Sends the write and checks that it succeeds. Returns the event that should announce
+    /// it and the ID that event should name.
+    async fn send(self, app: &Router, setup: &WriteSetup) -> (&'static str, Value) {
+        use WriteRoute::*;
+        let project = |rest: &str| format!("/projects/{}{rest}", setup.project);
+        let task = |rest: &str| format!("/tasks/{}{rest}", setup.short);
+        let (method, uri, body) = match self {
+            InitProject => (
+                "POST",
+                "/projects/init".into(),
+                Some(dir_identity("/notes")),
+            ),
+            LinkPath => (
+                "POST",
+                project("/paths"),
+                Some(json!({ "machine": "laptop", "path": "/moved/foo" })),
+            ),
+            MoveProject => (
+                "POST",
+                project("/move"),
+                Some(json!({ "machine": "laptop", "from": "/src/foo", "to": "/src/bar" })),
+            ),
+            RenameProject => ("PATCH", project(""), Some(json!({ "name": "renamed" }))),
+            DeleteProject => ("DELETE", project(""), None),
+            AddTask => (
+                "POST",
+                "/tasks".into(),
+                Some(json!({ "project_id": setup.project, "title": "new" })),
+            ),
+            UpdateTask => ("PATCH", task(""), Some(json!({ "title": "edited" }))),
+            CompleteTask => ("POST", task("/complete"), None),
+            UncompleteTask => ("POST", task("/uncomplete"), None),
+            ReorderTask => (
+                "POST",
+                task("/reorder"),
+                Some(json!({ "before": setup.sibling })),
+            ),
+            RestoreTask => ("POST", format!("/tasks/{}/restore", setup.deleted), None),
+            DeleteTask => ("DELETE", task(""), None),
+        };
+        let (status, response) = call(app, method, &uri, body).await;
+        assert!(status.is_success(), "{self:?}: {status} {response}");
+        match self {
+            InitProject => ("project_updated", response["project"]["id"].clone()),
+            LinkPath | MoveProject | RenameProject => ("project_updated", json!(setup.project)),
+            DeleteProject => ("project_deleted", json!(setup.project)),
+            AddTask => ("task_created", response["id"].clone()),
+            RestoreTask => ("task_created", json!(setup.deleted)),
+            UpdateTask | CompleteTask | UncompleteTask | ReorderTask => {
+                ("task_updated", json!(setup.task))
+            }
+            DeleteTask => ("task_deleted", json!(setup.task)),
+        }
+    }
+}
+
+#[tokio::test]
+async fn every_write_route_emits_exactly_one_event() {
+    for route in WriteRoute::ALL {
+        let app = app(None);
+        let setup = WriteSetup::new(&app).await;
+        let mut events = EventReader::open(&app).await;
+
+        let (expected, subject) = route.send(&app, &setup).await;
+
+        let seen = events.until_sentinel(&app, &setup.inbox).await;
+        let names: Vec<&str> = seen.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(names, [expected], "{route:?}");
+        assert_eq!(event_subject(&seen[0].1), &subject, "{route:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_failed_write_announces_nothing() {
+    let app = app(None);
+    let setup = WriteSetup::new(&app).await;
+    // UUIDv7 IDs made back to back share their first characters, so this one is ambiguous.
+    let prefix = &setup.sibling[..4];
+    assert!(setup.task.starts_with(prefix), "{prefix} is not ambiguous");
+    let unknown = uuid::Uuid::now_v7();
+    let mut events = EventReader::open(&app).await;
+
+    let failures = [
+        (
+            "PATCH",
+            format!("/tasks/{unknown}"),
+            Some(json!({ "title": "x" })),
+            404,
+        ),
+        ("POST", format!("/tasks/{prefix}/complete"), None, 409),
+        ("DELETE", format!("/tasks/{unknown}"), None, 404),
+        ("POST", format!("/tasks/{}/restore", setup.task), None, 400),
+        (
+            "POST",
+            "/tasks".into(),
+            Some(json!({ "project_id": setup.project, "title": " " })),
+            400,
+        ),
+        (
+            "PATCH",
+            format!("/projects/{}", setup.inbox),
+            Some(json!({ "name": "x" })),
+            400,
+        ),
+        ("DELETE", format!("/projects/{unknown}"), None, 404),
+    ];
+    for (method, uri, body, status) in failures {
+        let (got, _) = call(&app, method, &uri, body).await;
+        assert_eq!(got.as_u16(), status, "{method} {uri}");
+    }
+
+    assert_eq!(events.until_sentinel(&app, &setup.inbox).await, []);
+}
+
+#[tokio::test]
+async fn resolve_and_inbox_announce_nothing() {
+    let app = app(None);
+    let mut events = EventReader::open(&app).await;
+
+    // The first request for the inbox creates it. Resolving a new repo creates its project,
+    // and resolving it again from another path adds that path as an alias.
+    let (status, inbox) = call(&app, "GET", "/projects/inbox", None).await;
+    assert_eq!(status, StatusCode::OK);
+    let id = project(&app).await;
+    let mut elsewhere = json!({
+        "key": "forgejo/xleon/foo", "name": "foo", "kind": "git", "root": "/elsewhere/foo",
+        "machine": "laptop",
+    });
+    let (status, aliased) = call(&app, "POST", "/projects/resolve", Some(elsewhere.clone())).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(aliased["id"], id.as_str());
+    elsewhere["create"] = json!(false);
+    let (status, _) = call(&app, "POST", "/projects/resolve", Some(elsewhere)).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let inbox = inbox["id"].as_str().unwrap();
+    assert_eq!(events.until_sentinel(&app, inbox).await, []);
+}

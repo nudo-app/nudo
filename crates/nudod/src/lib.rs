@@ -18,6 +18,15 @@
 //! `{"error", "code"}` body, including unknown routes (404) and wrong methods (405).
 //! Without a token, requests a web page could make are refused with 403 `cross_site`
 //! (see [`cross_site`]).
+//!
+//! # Writes and events
+//!
+//! A route that changes data takes a `Writer` (`writes.rs`) and writes through its
+//! helpers, which announce every change on `GET /events` once the store has it. The store
+//! a route gets with `AppState::store` only reads. A few writes are deliberately not
+//! announced: creating a project or a path alias in `POST /projects/resolve`, creating the
+//! inbox in `GET /projects/inbox`, and the purge of deleted tasks. They go through
+//! `AppState::write_unannounced`.
 
 mod auth;
 mod backup;
@@ -28,6 +37,7 @@ mod extract;
 mod purge;
 mod routes;
 mod store_guard;
+mod writes;
 
 pub use backup::{BackupError, BackupSettings};
 pub use error::ApiError;
@@ -104,13 +114,6 @@ impl AppState {
         let saved_changes = self.store().change_counter();
         self.backups = Some(Arc::new(backup::Backups::new(settings, saved_changes)));
         self
-    }
-
-    /// Sends `event` to every `/events` subscriber. The handlers in `routes/` call it after
-    /// the store call that made the change; events leave the server only through here.
-    fn emit(&self, event: Event) {
-        // No subscribers is not an error.
-        let _ = self.events.send(event);
     }
 
     /// Asks the server to stop. Open `/events` streams end, so a graceful shutdown

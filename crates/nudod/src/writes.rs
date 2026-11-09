@@ -1,0 +1,137 @@
+//! Writes to the store, each announced on `/events` by the event that fits it.
+//!
+//! A route that changes data takes a [`Writer`] and calls the helper for what it changes.
+//! The helper locks the store, finds the task where the route names one, runs the route's
+//! store call, releases the lock, then sends the event and returns what the store call
+//! returned. The event follows from the helper, never from the route, so a route can
+//! neither forget it nor send the wrong kind.
+//!
+//! [`AppState::store`] only reads. The one other way to write is
+//! [`AppState::write_unannounced`], for the writes that clients are deliberately not told
+//! about.
+
+use std::convert::Infallible;
+
+use axum::extract::FromRequestParts;
+use axum::http::request::Parts;
+use nudo_core::Store;
+use nudo_core::model::{InitOutcome, Project, Task};
+use uuid::Uuid;
+
+use crate::{AppState, Event};
+
+/// What a write route writes through. Extracted from the request like `State`.
+///
+/// It is the one place that sees both the request and the event it causes: the session id
+/// of ADR 0026 (#418) is read from the request in [`Writer::from_request_parts`] and goes
+/// into every event in [`Writer::emit`].
+pub(crate) struct Writer {
+    state: AppState,
+}
+
+impl FromRequestParts<AppState> for Writer {
+    type Rejection = Infallible;
+
+    async fn from_request_parts(_: &mut Parts, state: &AppState) -> Result<Self, Infallible> {
+        Ok(Writer {
+            state: state.clone(),
+        })
+    }
+}
+
+impl Writer {
+    /// Changes an existing task, given by its full ID or a short fragment of it, and
+    /// announces the task that `write` returns as `task_updated`.
+    pub(crate) fn write_task(
+        &self,
+        reference: &str,
+        write: impl FnOnce(&mut Store, Uuid) -> nudo_core::Result<Task>,
+    ) -> nudo_core::Result<Task> {
+        let task = self.state.write_unannounced(|store| {
+            let id = task_id(store, reference)?;
+            write(store, id)
+        })?;
+        self.emit(Event::TaskUpdated { task: task.clone() });
+        Ok(task)
+    }
+
+    /// Writes a task that clients don't have yet, a new one or one back from the trash,
+    /// and announces it as `task_created`.
+    pub(crate) fn create_task(
+        &self,
+        write: impl FnOnce(&mut Store) -> nudo_core::Result<Task>,
+    ) -> nudo_core::Result<Task> {
+        let task = self.state.write_unannounced(write)?;
+        self.emit(Event::TaskCreated { task: task.clone() });
+        Ok(task)
+    }
+
+    /// Deletes a task, given as in [`Writer::write_task`], with its subtasks, and announces
+    /// it as `task_deleted`.
+    pub(crate) fn delete_task(&self, reference: &str) -> nudo_core::Result<()> {
+        let task = self.state.write_unannounced(|store| {
+            let id = task_id(store, reference)?;
+            let task = store.live_task(id)?;
+            store.delete_task(id)?;
+            Ok::<_, nudo_core::Error>(task)
+        })?;
+        self.emit(Event::TaskDeleted {
+            id: task.id,
+            project_id: task.project_id,
+        });
+        Ok(())
+    }
+
+    /// Changes a project and announces the project that `write` returns as
+    /// `project_updated`.
+    pub(crate) fn write_project<T: WrittenProject>(
+        &self,
+        write: impl FnOnce(&mut Store) -> nudo_core::Result<T>,
+    ) -> nudo_core::Result<T> {
+        let written = self.state.write_unannounced(write)?;
+        self.emit(Event::ProjectUpdated {
+            project: written.project().clone(),
+        });
+        Ok(written)
+    }
+
+    /// Deletes a project and all its tasks, and announces it as `project_deleted`.
+    pub(crate) fn delete_project(&self, id: Uuid) -> nudo_core::Result<()> {
+        self.state
+            .write_unannounced(|store| store.delete_project(id))?;
+        self.emit(Event::ProjectDeleted { id });
+        Ok(())
+    }
+
+    /// Sends `event` to every `/events` subscriber, after the lock is released. Events
+    /// leave the server only through here.
+    fn emit(&self, event: Event) {
+        // No subscribers is not an error.
+        let _ = self.state.events.send(event);
+    }
+}
+
+/// What a project write returns, holding the project to announce.
+pub(crate) trait WrittenProject {
+    fn project(&self) -> &Project;
+}
+
+impl WrittenProject for Project {
+    fn project(&self) -> &Project {
+        self
+    }
+}
+
+impl WrittenProject for InitOutcome {
+    fn project(&self) -> &Project {
+        &self.project
+    }
+}
+
+/// A task can be addressed by its full UUID or by a short fragment of it.
+pub(crate) fn task_id(store: &Store, reference: &str) -> nudo_core::Result<Uuid> {
+    match Uuid::parse_str(reference) {
+        Ok(id) => Ok(id),
+        Err(_) => Ok(store.find_task(reference)?.id),
+    }
+}
