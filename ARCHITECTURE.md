@@ -134,7 +134,8 @@ Each line comes from the module's own `//!` comment where it has one.
   - `undo.rs`: what `u` can take back.
   - `state.rs`: what the TUI remembers between runs, in `tui.json`.
   - `select.rs`: selecting text in the task detail with the mouse.
-  - Leaves: `markdown.rs` (notes), `text.rs` (wrapping and truncating), `theme.rs`, `pill.rs`, `icons.rs`, `dates.rs`.
+  - `components/`: pieces with their own state and keys, tested without `App`. `mod.rs` has `Outcome<T>`, what a component did with a key; `text_input.rs` is the text field of the footer's inputs (`TextInput`).
+  - Leaves: `markdown.rs` (notes), `text.rs` (wrapping and truncating), `theme.rs`, `pill.rs`, `icons.rs`, `dates.rs`, `at_date.rs` (the `@date` that can end a new task's title).
   - `tests/`: TUI logic and rendering without a terminal or a server.
 
 Tests live next to the code they test: `nudo-core/tests/` (store, backups, project resolution), `nudod/tests/api.rs` (every route, in the test process), `nudo-cli/tests/cli.rs` (the binary against a real `nudod`), `nudo-cli/tests/autostart.rs`, the round-trip tests inside `client.rs`, and `nudo-cli/src/tui/tests/`. `nudo-cli/tests/architecture/` holds the fitness tests for the rules in this document.
@@ -215,7 +216,7 @@ live.rs ── events ──────┤
 follow.rs ── projects ──┘
 ```
 
-- `App` (`app.rs`) holds all the state. Popups and prompts are variants of `Mode` (`Input`, `ConfirmDeleteProject`, `ConfirmDeleteTask`, `Help`, `Pick`), handled in `App::dispatch_key`.
+- `App` (`app.rs`) holds all the state. Popups and prompts are variants of `Mode` (`Input`, `ConfirmDeleteProject`, `ConfirmDeleteTask`, `Help`, `Pick`), handled in `App::dispatch_key`. `Mode::Input` is the first one on a component: its `Input` keeps what the input is for (`InputKind`) and hands the keys to a `TextInput`, then acts on the `Outcome`.
 - `keymap.rs` maps keys to `Action`s. `Command` is the work for the server. `job.rs` turns a `Command` into a `Job` and its `Outcome` back into state. `worker.rs` runs it on the worker thread and holds back the keys whose `Action::may_write` is true while a write is on its way (`InputQueue`).
 - `ui.rs` draws from `&App`, but writes the scroll offsets and the mouse geometry of the last frame (`FrameMap`) back into `App` through `Cell`/`RefCell`.
 - The event loop (`event_loop.rs`) reaches the terminal, the clipboard, the editor, `tui.json` and the date only through the `Io` trait; `Tty` in `mod.rs` is the real one. What it decides (how long to wait for keys, when live events reload, what each event does) is in pure functions of the app and the time.
@@ -337,14 +338,14 @@ Until the target exists: whether an action writes is the `match` in `Action::may
 
 ### UC2: add a popup or mode
 
-1. `components/<name>.rs`: a state struct, `handle_key(&mut self, KeyEvent) -> Outcome`, and a widget.
+1. `components/<name>.rs`: a state struct, `handle_key(&mut self, KeyEvent) -> Outcome<T>` (`components/mod.rs`), and one way to draw it: a widget, or the lines to draw when the caller lays them out, as `TextInput::lines` does for the footer.
 2. One variant in `Modal`.
 3. Render it in `view/` through the component's widget.
 4. Component tests without `App`.
 
 Not: another 4-field variant in `Mode` with its `match` in `dispatch_key`.
 
-Until the target exists (#408–#410 create `components/`): the popup is a variant of `Mode`, but its state goes in a struct of its own (as `Picker` does) and its key handling in its own method, so that it can move to a component later. It is drawn in `ui.rs`.
+Until the target exists (#409 and #410 move the picker, the confirmations and the help to `components/`): the popup is a variant of `Mode`, but its state goes in a struct of its own (as `Picker` does) and its key handling in its own method, so that it can move to a component later. It is drawn in `ui.rs`.
 
 ### UC3: add a task field
 

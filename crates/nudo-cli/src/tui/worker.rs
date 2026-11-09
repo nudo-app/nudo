@@ -700,8 +700,8 @@ impl InputQueue {
             message.push('\n');
             message.push_str(&match &app.mode {
                 // What the user pressed `enter` on and is still in the input.
-                Mode::Input(input) if !input.text.is_empty() => {
-                    fl!("tui-error-unsent-text", text = input.text.clone())
+                Mode::Input(input) if !input.field.text().is_empty() => {
+                    fl!("tui-error-unsent-text", text = input.field.text())
                 }
                 _ => fl!("tui-error-unsent"),
             });

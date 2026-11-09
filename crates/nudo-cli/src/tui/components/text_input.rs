@@ -1,0 +1,830 @@
+//! A text field: the text, its cursor, the readline keys, pastes, an optional character
+//! limit, and the rows it takes in the footer, scrolled to keep the cursor in view. It
+//! knows nothing of what the text is for; `App` decides that.
+
+use std::cell::Cell;
+
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::text::{Line, Span};
+
+use super::Outcome;
+use crate::tui::at_date;
+use crate::tui::text::input_rows;
+use crate::tui::theme::DIM;
+
+/// What counts towards a [`TextInput`]'s character limit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Count {
+    /// All of the text.
+    All,
+    /// The text before a trailing `@date` word (see [`at_date`]) and the spaces before it,
+    /// so that a date can still follow a title at the limit. A lone trailing `@` is left
+    /// out too, as it is how such a date starts being typed.
+    BeforeAtDate,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TextInput {
+    text: String,
+    /// The text it opened with.
+    initial: String,
+    /// Cursor position in characters.
+    cursor: usize,
+    /// Whether the text may hold line breaks.
+    multiline: bool,
+    /// The most characters the text may have, and which of them count.
+    limit: Option<(usize, Count)>,
+    /// First row shown, kept between frames so that the text only scrolls when the
+    /// cursor reaches an edge.
+    scroll: Cell<usize>,
+}
+
+/// A [`TextInput`] laid out for the screen.
+pub struct InputLines {
+    pub lines: Vec<Line<'static>>,
+    /// Text cursor as (column, row) within `lines`.
+    pub cursor: (u16, u16),
+}
+
+impl TextInput {
+    /// A single-line field holding `text`, with the cursor at its end and no limit.
+    pub fn new(text: &str) -> Self {
+        TextInput {
+            text: text.to_string(),
+            initial: text.to_string(),
+            cursor: text.chars().count(),
+            multiline: false,
+            limit: None,
+            scroll: Cell::new(0),
+        }
+    }
+
+    /// The same field, taking line breaks.
+    pub fn multiline(mut self) -> Self {
+        self.multiline = true;
+        self
+    }
+
+    /// The same field, holding at most `max` characters, counted as `count` says.
+    pub fn limited(mut self, max: usize, count: Count) -> Self {
+        self.limit = Some((max, count));
+        self
+    }
+
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    /// Cursor position in characters.
+    #[cfg(test)]
+    pub fn cursor(&self) -> usize {
+        self.cursor
+    }
+
+    /// Puts `text` in the field, with the cursor at its end. The text it opened with stays.
+    pub fn set_text(&mut self, text: &str) {
+        self.text = text.to_string();
+        self.cursor = self.text.chars().count();
+        self.scroll.set(0);
+    }
+
+    /// Empties the field as if it had opened empty.
+    pub fn clear(&mut self) {
+        self.text.clear();
+        self.initial.clear();
+        self.cursor = 0;
+        self.scroll.set(0);
+    }
+
+    /// Whether `key` adds a line. Shift only arrives on terminals that report it.
+    pub fn is_new_line(&self, key: KeyEvent) -> bool {
+        key.code == KeyCode::Enter
+            && self.multiline
+            && key
+                .modifiers
+                .intersects(KeyModifiers::SHIFT | KeyModifiers::ALT)
+    }
+
+    /// Esc cancels and Enter submits the text, trimmed: only its end when it is
+    /// multiline, as indentation and inner blank lines are Markdown. An Enter that adds
+    /// a line types it, and one on a text over the limit does nothing, so that the text
+    /// is not lost. Other keys edit the text (see `edit`).
+    pub fn handle_key(&mut self, key: KeyEvent) -> Outcome<String> {
+        match key.code {
+            KeyCode::Esc => Outcome::Cancel,
+            KeyCode::Enter if self.is_new_line(key) => {
+                self.insert("\n");
+                Outcome::Consumed
+            }
+            KeyCode::Enter if self.over_limit() => Outcome::Consumed,
+            KeyCode::Enter if self.multiline => Outcome::Submit(self.text.trim_end().to_string()),
+            KeyCode::Enter => Outcome::Submit(self.text.trim().to_string()),
+            _ if self.edit(key) => Outcome::Consumed,
+            _ => Outcome::Ignored,
+        }
+    }
+
+    /// The most characters the text may have, if it has a limit.
+    pub fn limit(&self) -> Option<usize> {
+        self.limit.map(|(max, _)| max)
+    }
+
+    /// Characters typed so far that count towards the limit, if there is one.
+    pub fn counted_chars(&self) -> Option<usize> {
+        self.limit
+            .map(|(_, count)| self.counted(count).chars().count())
+    }
+
+    /// Whether the text is over its limit, which typing cannot reach: only an older text
+    /// edited down can still be over. The text it opened with may predate the limit, so
+    /// that one passes. A trailing `@date` is not part of a [`Count::BeforeAtDate`] text.
+    pub fn over_limit(&self) -> bool {
+        self.limit.is_some_and(|(max, count)| {
+            let text = self.sent(count).trim();
+            text.chars().count() > max && text != self.initial
+        })
+    }
+
+    /// Inserts pasted text at the cursor. A multiline field keeps it as it is, line
+    /// breaks included. Otherwise it goes on one line, cut to the room left: runs of
+    /// whitespace become one space, which keeps a word pasted between two others apart
+    /// from them, and only line breaks at the ends go, as copying a line adds them.
+    pub fn paste(&mut self, text: &str) {
+        if self.multiline {
+            let text = text.replace("\r\n", "\n").replace('\r', "\n");
+            self.insert(&text);
+            return;
+        }
+        let mut line = String::new();
+        for c in text.trim_matches(['\r', '\n']).chars() {
+            if !c.is_whitespace() {
+                line.push(c);
+            } else if !line.ends_with(' ') {
+                line.push(' ');
+            }
+        }
+        self.insert_within_limit(&line);
+    }
+
+    /// The text after `prompt` (`prompt_width` columns wide), wrapped at `width` columns.
+    /// Every row starts with a one-column margin. Past `max_rows` it shows the rows
+    /// around the cursor, with `…` in the margin next to hidden ones.
+    pub fn lines(
+        &self,
+        prompt: Vec<Span<'static>>,
+        prompt_width: usize,
+        width: usize,
+        max_rows: usize,
+    ) -> InputLines {
+        let chars: Vec<char> = self.text.chars().collect();
+        let layout = input_rows(&chars, prompt_width, self.cursor, width);
+        let total = layout.rows.len();
+        let visible = total.min(max_rows);
+        let first = scroll_to_cursor(self.scroll.get(), layout.cursor_row, total, visible);
+        self.scroll.set(first);
+
+        let mut prompt = Some(prompt);
+        let lines = layout
+            .rows
+            .into_iter()
+            .enumerate()
+            .skip(first)
+            .take(visible)
+            .map(|(row, text)| {
+                let hidden = (row == first && first > 0)
+                    || (row + 1 == first + visible && first + visible < total);
+                let margin = if hidden { "…" } else { " " };
+                let mut spans = vec![Span::styled(margin, DIM)];
+                if row == 0
+                    && let Some(prompt) = prompt.take()
+                {
+                    spans.extend(prompt);
+                }
+                spans.push(Span::raw(text));
+                Line::from(spans)
+            })
+            .collect();
+        InputLines {
+            lines,
+            cursor: (
+                (1 + layout.cursor_column) as u16,
+                (layout.cursor_row - first) as u16,
+            ),
+        }
+    }
+
+    /// The part of the text that counts towards the limit, as `count` says.
+    fn counted(&self, count: Count) -> &str {
+        match count {
+            Count::All => &self.text,
+            Count::BeforeAtDate => {
+                let end = at_date::at_word_start(&self.text).unwrap_or(self.text.len());
+                self.text[..end].trim_end()
+            }
+        }
+    }
+
+    /// The text Enter sends, untrimmed, as far as the limit goes: as `counted`, but a
+    /// lone trailing `@` stays in it, as `at_date::split_due` keeps it.
+    fn sent(&self, count: Count) -> &str {
+        match (count, at_date::due_suffix_start(&self.text)) {
+            (Count::BeforeAtDate, Some(start)) => &self.text[..start],
+            _ => &self.text,
+        }
+    }
+
+    /// Inserts `text` at the cursor.
+    fn insert(&mut self, text: &str) {
+        let at = self.byte_at(self.cursor);
+        self.text.insert_str(at, text);
+        self.cursor += text.chars().count();
+    }
+
+    /// Cursor positions (in characters) where the cursor's line starts and ends.
+    fn line_bounds(&self) -> (usize, usize) {
+        let chars: Vec<char> = self.text.chars().collect();
+        let start = chars[..self.cursor]
+            .iter()
+            .rposition(|&c| c == '\n')
+            .map_or(0, |i| i + 1);
+        let end = chars[self.cursor..]
+            .iter()
+            .position(|&c| c == '\n')
+            .map_or(chars.len(), |i| self.cursor + i);
+        (start, end)
+    }
+
+    /// Moves the cursor to the previous or next line, keeping its column when the line
+    /// is long enough and going to the end of it otherwise.
+    fn move_line(&mut self, down: bool) {
+        let (start, end) = self.line_bounds();
+        let column = self.cursor - start;
+        let chars: Vec<char> = self.text.chars().collect();
+        let (target_start, target_end) = if down {
+            if end >= chars.len() {
+                return;
+            }
+            let next = end + 1;
+            let next_end = chars[next..]
+                .iter()
+                .position(|&c| c == '\n')
+                .map_or(chars.len(), |i| next + i);
+            (next, next_end)
+        } else {
+            if start == 0 {
+                return;
+            }
+            let prev_start = chars[..start - 1]
+                .iter()
+                .rposition(|&c| c == '\n')
+                .map_or(0, |i| i + 1);
+            (prev_start, start - 1)
+        };
+        self.cursor = (target_start + column).min(target_end);
+    }
+
+    /// Inserts at the cursor as much of `text` as the limit allows: the longest start of
+    /// it that keeps the text within the limit, or at least no longer than it was, so an
+    /// older text over the limit can still be edited down. Where it goes matters, since
+    /// chars typed into a trailing `@date` do not count. Without a limit it takes
+    /// everything.
+    fn insert_within_limit(&mut self, text: &str) {
+        let (Some(limit), Some(before)) = (self.limit(), self.counted_chars()) else {
+            self.insert(text);
+            return;
+        };
+        let at = self.byte_at(self.cursor);
+        // Nothing typed into a title gets near this, and it keeps the scan short.
+        let chars: Vec<char> = text.chars().take(2 * limit).collect();
+        let original = std::mem::take(&mut self.text);
+        let mut fits = 0;
+        for n in (1..=chars.len()).rev() {
+            let inserted: String = chars[..n].iter().collect();
+            self.text = format!("{}{inserted}{}", &original[..at], &original[at..]);
+            let after = self.counted_chars().unwrap_or(0);
+            if after <= limit || after <= before {
+                fits = n;
+                break;
+            }
+        }
+        self.text = original;
+        let inserted: String = chars[..fits].iter().collect();
+        self.insert(&inserted);
+    }
+
+    /// Byte offset of the cursor.
+    fn byte_at(&self, chars: usize) -> usize {
+        self.text
+            .char_indices()
+            .nth(chars)
+            .map_or(self.text.len(), |(i, _)| i)
+    }
+
+    /// Basic line editing, with the usual readline bindings: Ctrl-A start,
+    /// Ctrl-E end, Ctrl-U clear, Ctrl-K delete to the end and Ctrl-W delete
+    /// the word before the cursor. Other Ctrl or Alt chars are ignored.
+    /// Returns false for keys it does not handle.
+    fn edit(&mut self, key: KeyEvent) -> bool {
+        let len = self.text.chars().count();
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        let alt = key.modifiers.contains(KeyModifiers::ALT);
+        match key.code {
+            // AltGr arrives as Ctrl+Alt on Windows and types a char, so only
+            // Ctrl or Alt alone makes a command.
+            KeyCode::Char(c) if ctrl && !alt => match c {
+                'a' => self.cursor = self.line_bounds().0,
+                'e' => self.cursor = self.line_bounds().1,
+                'u' => {
+                    let (start, end) = self.line_bounds();
+                    let range = self.byte_at(start)..self.byte_at(end);
+                    self.text.replace_range(range, "");
+                    self.cursor = start;
+                }
+                'k' => {
+                    let range = self.byte_at(self.cursor)..self.byte_at(self.line_bounds().1);
+                    self.text.replace_range(range, "");
+                }
+                'j' if self.multiline => self.insert("\n"),
+                'w' => self.delete_word_before_cursor(),
+                _ => {}
+            },
+            KeyCode::Char(_) if alt && !ctrl => {}
+            KeyCode::Char(c) => self.insert_within_limit(c.encode_utf8(&mut [0; 4])),
+            KeyCode::Backspace if self.cursor > 0 => {
+                let at = self.byte_at(self.cursor - 1);
+                self.text.remove(at);
+                self.cursor -= 1;
+            }
+            KeyCode::Delete if self.cursor < len => {
+                let at = self.byte_at(self.cursor);
+                self.text.remove(at);
+            }
+            KeyCode::Left => self.cursor = self.cursor.saturating_sub(1),
+            KeyCode::Right => self.cursor = (self.cursor + 1).min(len),
+            KeyCode::Home => self.cursor = self.line_bounds().0,
+            KeyCode::End => self.cursor = self.line_bounds().1,
+            KeyCode::Up | KeyCode::Down if self.multiline => {
+                self.move_line(key.code == KeyCode::Down)
+            }
+            KeyCode::Backspace | KeyCode::Delete => {}
+            _ => return false,
+        }
+        true
+    }
+
+    /// Deletes the whitespace before the cursor, then the word before that.
+    fn delete_word_before_cursor(&mut self) {
+        let before: Vec<char> = self.text.chars().take(self.cursor).collect();
+        let mut start = self.cursor;
+        while start > 0 && before[start - 1].is_whitespace() {
+            start -= 1;
+        }
+        while start > 0 && !before[start - 1].is_whitespace() {
+            start -= 1;
+        }
+        let range = self.byte_at(start)..self.byte_at(self.cursor);
+        self.text.replace_range(range, "");
+        self.cursor = start;
+    }
+}
+
+/// First row to show of an input with `visible` rows on screen. Starts from the
+/// previous frame's and moves only as far as needed to keep the cursor in view.
+fn scroll_to_cursor(previous: usize, cursor_row: usize, total: usize, visible: usize) -> usize {
+    previous
+        .min(total - visible)
+        .min(cursor_row)
+        .max((cursor_row + 1).saturating_sub(visible))
+}
+
+#[cfg(test)]
+mod tests {
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+    use super::*;
+
+    fn key(code: KeyCode) -> KeyEvent {
+        KeyEvent::new(code, KeyModifiers::NONE)
+    }
+
+    fn ctrl(c: char) -> KeyEvent {
+        KeyEvent::new(KeyCode::Char(c), KeyModifiers::CONTROL)
+    }
+
+    fn press(field: &mut TextInput, code: KeyCode) -> Outcome<String> {
+        field.handle_key(key(code))
+    }
+
+    fn type_text(field: &mut TextInput, text: &str) {
+        for c in text.chars() {
+            assert_eq!(press(field, KeyCode::Char(c)), Outcome::Consumed, "{c}");
+        }
+    }
+
+    fn shown(field: &TextInput) -> (&str, usize) {
+        (field.text(), field.cursor())
+    }
+
+    /// The text of each line, margin included.
+    fn texts(lines: &InputLines) -> Vec<String> {
+        lines
+            .lines
+            .iter()
+            .map(|line| line.spans.iter().map(|s| s.content.as_ref()).collect())
+            .collect()
+    }
+
+    #[test]
+    fn opens_with_the_cursor_at_the_end_and_no_limit() {
+        let field = TextInput::new("añ😀");
+        assert_eq!(shown(&field), ("añ😀", 3));
+        assert_eq!((field.limit(), field.counted_chars()), (None, None));
+        assert!(!field.over_limit());
+    }
+
+    #[test]
+    fn typing_inserts_at_the_cursor_multibyte_chars_included() {
+        let mut field = TextInput::new("");
+        type_text(&mut field, "añ😀b");
+        assert_eq!(shown(&field), ("añ😀b", 4));
+        press(&mut field, KeyCode::Left);
+        press(&mut field, KeyCode::Left);
+        type_text(&mut field, "x");
+        assert_eq!(shown(&field), ("añx😀b", 3));
+    }
+
+    #[test]
+    fn the_arrows_home_and_end_stop_at_the_ends() {
+        let mut field = TextInput::new("abc");
+        assert_eq!(press(&mut field, KeyCode::Right), Outcome::Consumed);
+        assert_eq!(field.cursor(), 3);
+        assert_eq!(press(&mut field, KeyCode::Home), Outcome::Consumed);
+        assert_eq!(field.cursor(), 0);
+        assert_eq!(press(&mut field, KeyCode::Left), Outcome::Consumed);
+        assert_eq!(field.cursor(), 0);
+        press(&mut field, KeyCode::Right);
+        assert_eq!(field.cursor(), 1);
+        assert_eq!(press(&mut field, KeyCode::End), Outcome::Consumed);
+        assert_eq!(field.cursor(), 3);
+    }
+
+    #[test]
+    fn backspace_and_delete_do_nothing_past_the_ends() {
+        let mut field = TextInput::new("añ");
+        assert_eq!(press(&mut field, KeyCode::Delete), Outcome::Consumed);
+        assert_eq!(shown(&field), ("añ", 2));
+        assert_eq!(press(&mut field, KeyCode::Backspace), Outcome::Consumed);
+        assert_eq!(shown(&field), ("a", 1));
+        press(&mut field, KeyCode::Home);
+        assert_eq!(press(&mut field, KeyCode::Backspace), Outcome::Consumed);
+        assert_eq!(shown(&field), ("a", 0));
+        assert_eq!(press(&mut field, KeyCode::Delete), Outcome::Consumed);
+        assert_eq!(shown(&field), ("", 0));
+    }
+
+    #[test]
+    fn readline_bindings_edit_the_line() {
+        let mut field = TextInput::new("one two three");
+        assert_eq!(field.handle_key(ctrl('w')), Outcome::Consumed);
+        assert_eq!(shown(&field), ("one two ", 8));
+        // The spaces before the cursor go with the word before them.
+        field.handle_key(ctrl('w'));
+        assert_eq!(shown(&field), ("one ", 4));
+        type_text(&mut field, "xyz");
+        field.handle_key(ctrl('a'));
+        assert_eq!(field.cursor(), 0);
+        field.handle_key(ctrl('e'));
+        assert_eq!(field.cursor(), 7);
+        press(&mut field, KeyCode::Home);
+        press(&mut field, KeyCode::Right);
+        field.handle_key(ctrl('k'));
+        assert_eq!(shown(&field), ("o", 1));
+        field.handle_key(ctrl('u'));
+        assert_eq!(shown(&field), ("", 0));
+        // At the start there is no word to delete.
+        assert_eq!(field.handle_key(ctrl('w')), Outcome::Consumed);
+        assert_eq!(shown(&field), ("", 0));
+    }
+
+    #[test]
+    fn readline_bindings_act_on_the_cursors_line_when_multiline() {
+        let mut field = TextInput::new("ab\ncde\nf").multiline();
+        press(&mut field, KeyCode::Up);
+        assert_eq!(field.cursor(), 4);
+        field.handle_key(ctrl('e'));
+        assert_eq!(field.cursor(), 6);
+        field.handle_key(ctrl('a'));
+        assert_eq!(field.cursor(), 3);
+        press(&mut field, KeyCode::End);
+        assert_eq!(field.cursor(), 6);
+        press(&mut field, KeyCode::Home);
+        assert_eq!(field.cursor(), 3);
+        press(&mut field, KeyCode::Right);
+        field.handle_key(ctrl('k'));
+        assert_eq!(shown(&field), ("ab\nc\nf", 4));
+        field.handle_key(ctrl('u'));
+        assert_eq!(shown(&field), ("ab\n\nf", 3));
+        field.handle_key(ctrl('w'));
+        assert_eq!(shown(&field), ("\nf", 0));
+    }
+
+    #[test]
+    fn ctrl_or_alt_alone_ignore_a_char_but_altgr_types_it() {
+        let mut field = TextInput::new("");
+        assert_eq!(field.handle_key(ctrl('x')), Outcome::Consumed);
+        let alt = KeyEvent::new(KeyCode::Char('x'), KeyModifiers::ALT);
+        assert_eq!(field.handle_key(alt), Outcome::Consumed);
+        assert_eq!(shown(&field), ("", 0));
+        let altgr = KeyEvent::new(
+            KeyCode::Char('@'),
+            KeyModifiers::CONTROL | KeyModifiers::ALT,
+        );
+        assert_eq!(field.handle_key(altgr), Outcome::Consumed);
+        assert_eq!(shown(&field), ("@", 1));
+        // Shift arrives with the capital it types.
+        let shift = KeyEvent::new(KeyCode::Char('A'), KeyModifiers::SHIFT);
+        field.handle_key(shift);
+        assert_eq!(field.text(), "@A");
+    }
+
+    #[test]
+    fn esc_cancels_and_enter_submits_the_text_trimmed() {
+        let mut field = TextInput::new("  call Ana  ");
+        assert_eq!(press(&mut field, KeyCode::Esc), Outcome::Cancel);
+        assert_eq!(field.text(), "  call Ana  ");
+        assert_eq!(
+            press(&mut field, KeyCode::Enter),
+            Outcome::Submit("call Ana".into())
+        );
+        let mut empty = TextInput::new(" ");
+        assert_eq!(
+            press(&mut empty, KeyCode::Enter),
+            Outcome::Submit(String::new())
+        );
+    }
+
+    #[test]
+    fn enter_trims_only_the_end_of_a_multiline_text() {
+        let mut field = TextInput::new("  - one\n\n  - two \n\n").multiline();
+        assert_eq!(
+            press(&mut field, KeyCode::Enter),
+            Outcome::Submit("  - one\n\n  - two".into())
+        );
+    }
+
+    #[test]
+    fn shift_alt_enter_and_ctrl_j_add_a_line_only_when_multiline() {
+        let shift = KeyEvent::new(KeyCode::Enter, KeyModifiers::SHIFT);
+        let alt = KeyEvent::new(KeyCode::Enter, KeyModifiers::ALT);
+        let mut notes = TextInput::new("a").multiline();
+        assert!(notes.is_new_line(shift) && notes.is_new_line(alt));
+        assert!(!notes.is_new_line(key(KeyCode::Enter)));
+        assert!(!notes.is_new_line(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::SHIFT)));
+        assert_eq!(notes.handle_key(shift), Outcome::Consumed);
+        assert_eq!(notes.handle_key(alt), Outcome::Consumed);
+        assert_eq!(notes.handle_key(ctrl('j')), Outcome::Consumed);
+        assert_eq!(shown(&notes), ("a\n\n\n", 4));
+
+        let mut title = TextInput::new("a");
+        assert!(!title.is_new_line(shift));
+        assert_eq!(title.handle_key(ctrl('j')), Outcome::Consumed);
+        assert_eq!(title.text(), "a");
+        assert_eq!(title.handle_key(shift), Outcome::Submit("a".into()));
+    }
+
+    #[test]
+    fn up_and_down_move_between_lines_keeping_the_column() {
+        let mut field = TextInput::new("long line\nab\nlonger line").multiline();
+        assert_eq!(field.cursor(), 24);
+        // A shorter line takes the cursor to its end.
+        assert_eq!(press(&mut field, KeyCode::Up), Outcome::Consumed);
+        assert_eq!(field.cursor(), 12);
+        press(&mut field, KeyCode::Up);
+        assert_eq!(field.cursor(), 2);
+        // The first line stays.
+        assert_eq!(press(&mut field, KeyCode::Up), Outcome::Consumed);
+        assert_eq!(field.cursor(), 2);
+        press(&mut field, KeyCode::Down);
+        assert_eq!(field.cursor(), 12);
+        press(&mut field, KeyCode::Down);
+        assert_eq!(field.cursor(), 15);
+        // The last line stays.
+        assert_eq!(press(&mut field, KeyCode::Down), Outcome::Consumed);
+        assert_eq!(field.cursor(), 15);
+    }
+
+    #[test]
+    fn keys_it_does_not_handle_are_ignored() {
+        let mut field = TextInput::new("ab");
+        for code in [
+            KeyCode::Up,
+            KeyCode::Down,
+            KeyCode::PageUp,
+            KeyCode::PageDown,
+            KeyCode::Tab,
+            KeyCode::F(1),
+        ] {
+            assert_eq!(press(&mut field, code), Outcome::Ignored, "{code:?}");
+        }
+        assert_eq!(shown(&field), ("ab", 2));
+        let mut notes = TextInput::new("ab").multiline();
+        assert_eq!(press(&mut notes, KeyCode::Tab), Outcome::Ignored);
+    }
+
+    #[test]
+    fn typing_stops_at_the_limit() {
+        let mut field = TextInput::new("").limited(5, Count::All);
+        type_text(&mut field, "abcdefg");
+        assert_eq!(shown(&field), ("abcde", 5));
+        assert_eq!((field.counted_chars(), field.limit()), (Some(5), Some(5)));
+        press(&mut field, KeyCode::Home);
+        type_text(&mut field, "x");
+        assert_eq!(shown(&field), ("abcde", 0));
+        assert!(!field.over_limit());
+    }
+
+    #[test]
+    fn a_paste_is_cut_to_the_room_left() {
+        let mut field = TextInput::new("ab").limited(5, Count::All);
+        field.paste("cdefgh");
+        assert_eq!(shown(&field), ("abcde", 5));
+        let mut unlimited = TextInput::new("ab");
+        unlimited.paste(&"x".repeat(1000));
+        assert_eq!(unlimited.text().len(), 1002);
+    }
+
+    #[test]
+    fn a_text_that_opened_over_the_limit_can_shrink_but_not_grow() {
+        let mut field = TextInput::new("abcdefgh").limited(5, Count::All);
+        // As it opened, it passes: it may predate the limit.
+        assert!(!field.over_limit());
+        type_text(&mut field, "x");
+        assert_eq!(field.text(), "abcdefgh");
+        press(&mut field, KeyCode::Backspace);
+        type_text(&mut field, "x");
+        assert_eq!(field.text(), "abcdefg");
+        assert!(field.over_limit());
+        // Kept open, so that the text is not lost.
+        assert_eq!(press(&mut field, KeyCode::Enter), Outcome::Consumed);
+        press(&mut field, KeyCode::Backspace);
+        press(&mut field, KeyCode::Backspace);
+        assert!(!field.over_limit());
+        assert_eq!(
+            press(&mut field, KeyCode::Enter),
+            Outcome::Submit("abcde".into())
+        );
+        // Unchanged, it goes as it is.
+        let mut older = TextInput::new("abcdefgh").limited(5, Count::All);
+        assert_eq!(
+            press(&mut older, KeyCode::Enter),
+            Outcome::Submit("abcdefgh".into())
+        );
+    }
+
+    #[test]
+    fn the_limit_counts_the_trimmed_text_enter_sends() {
+        let field = TextInput::new("").limited(5, Count::All);
+        let mut spaced = field.clone();
+        spaced.set_text("  abcde  ");
+        assert!(!spaced.over_limit());
+        let mut over = field;
+        over.set_text("  abcdef  ");
+        assert!(over.over_limit());
+    }
+
+    #[test]
+    fn a_trailing_at_date_does_not_count() {
+        let mut field = TextInput::new("").limited(5, Count::BeforeAtDate);
+        type_text(&mut field, "abcde @tomorrow");
+        assert_eq!(field.text(), "abcde @tomorrow");
+        assert_eq!(field.counted_chars(), Some(5));
+        assert!(!field.over_limit());
+        assert_eq!(
+            press(&mut field, KeyCode::Enter),
+            Outcome::Submit("abcde @tomorrow".into())
+        );
+        // Typed into the title, the chars count again.
+        let mut field = TextInput::new("abcde @fri").limited(5, Count::BeforeAtDate);
+        for _ in 0..5 {
+            press(&mut field, KeyCode::Left);
+        }
+        type_text(&mut field, "x");
+        assert_eq!(field.text(), "abcde @fri");
+    }
+
+    #[test]
+    fn a_lone_trailing_at_is_not_counted_but_is_sent() {
+        let mut field = TextInput::new("").limited(5, Count::BeforeAtDate);
+        type_text(&mut field, "abcde @");
+        assert_eq!(field.counted_chars(), Some(5));
+        // Enter would send it as part of the title, which is then too long.
+        assert!(field.over_limit());
+        assert_eq!(press(&mut field, KeyCode::Enter), Outcome::Consumed);
+    }
+
+    #[test]
+    fn an_at_inside_a_word_counts() {
+        let field = TextInput::new("mail a@b.com").limited(100, Count::BeforeAtDate);
+        assert_eq!(field.counted_chars(), Some(12));
+        let mut all = TextInput::new("").limited(5, Count::All);
+        type_text(&mut all, "abc @x");
+        assert_eq!(all.text(), "abc @");
+        assert_eq!(all.counted_chars(), Some(5));
+    }
+
+    #[test]
+    fn a_date_can_be_pasted_after_a_title_at_the_limit() {
+        let mut field = TextInput::new("abcde").limited(5, Count::BeforeAtDate);
+        // As long as the scan of a paste goes: twice the limit.
+        field.paste(" @tomorrow");
+        assert_eq!(field.text(), "abcde @tomorrow");
+        assert_eq!(field.counted_chars(), Some(5));
+    }
+
+    #[test]
+    fn a_paste_on_one_line_joins_lines_and_runs_of_whitespace() {
+        let mut field = TextInput::new("ab");
+        field.paste("\r\n one\n\ttwo  three \n");
+        assert_eq!(shown(&field), ("ab one two three ", 17));
+        press(&mut field, KeyCode::Home);
+        field.paste("x");
+        assert_eq!(shown(&field), ("xab one two three ", 1));
+    }
+
+    #[test]
+    fn a_multiline_paste_keeps_its_line_breaks() {
+        let mut field = TextInput::new("").multiline();
+        field.paste("a\r\nb\rc\n  d");
+        assert_eq!(shown(&field), ("a\nb\nc\n  d", 9));
+    }
+
+    #[test]
+    fn set_text_keeps_what_it_opened_with_and_clear_does_not() {
+        let mut field = TextInput::new("abcdefgh").limited(5, Count::All);
+        field.scroll.set(3);
+        field.set_text("abcdefg");
+        assert_eq!(shown(&field), ("abcdefg", 7));
+        assert_eq!(field.scroll.get(), 0);
+        assert!(field.over_limit());
+        field.set_text("abcdefgh");
+        assert!(!field.over_limit());
+
+        field.scroll.set(3);
+        field.clear();
+        assert_eq!(shown(&field), ("", 0));
+        assert_eq!(field.scroll.get(), 0);
+        field.paste("abcdefgh");
+        assert_eq!(field.text(), "abcde");
+    }
+
+    #[test]
+    fn lines_wrap_the_text_after_the_prompt() {
+        let field = TextInput::new("hello world");
+        let shown = field.lines(vec![Span::raw("P: ")], 3, 10, 5);
+        assert_eq!(texts(&shown), [" P: hello ", " world"]);
+        assert_eq!(shown.cursor, (6, 1));
+        assert_eq!(shown.lines[0].spans[0].style, DIM);
+
+        let mut field = field;
+        press(&mut field, KeyCode::Home);
+        assert_eq!(field.lines(vec![Span::raw("P: ")], 3, 10, 5).cursor, (4, 0));
+    }
+
+    #[test]
+    fn lines_past_max_rows_show_the_rows_around_the_cursor() {
+        let mut field = TextInput::new("a\nb\nc\nd\ne").multiline();
+        let lines = |field: &TextInput| {
+            let shown = field.lines(Vec::new(), 0, 10, 2);
+            (texts(&shown), shown.cursor)
+        };
+        assert_eq!(lines(&field), (vec!["…d".into(), " e".into()], (2, 1)));
+        // The rows only scroll once the cursor reaches an edge.
+        press(&mut field, KeyCode::Up);
+        assert_eq!(lines(&field), (vec!["…d".into(), " e".into()], (2, 0)));
+        press(&mut field, KeyCode::Up);
+        assert_eq!(lines(&field), (vec!["…c".into(), "…d".into()], (2, 0)));
+        press(&mut field, KeyCode::Down);
+        assert_eq!(lines(&field), (vec!["…c".into(), "…d".into()], (2, 1)));
+        for _ in 0..3 {
+            press(&mut field, KeyCode::Up);
+        }
+        assert_eq!(lines(&field), (vec![" a".into(), "…b".into()], (2, 0)));
+        // A taller footer shows it all.
+        let all = field.lines(Vec::new(), 0, 10, 9);
+        assert_eq!(texts(&all), [" a", " b", " c", " d", " e"]);
+    }
+
+    #[test]
+    fn scroll_to_cursor_moves_only_as_far_as_the_cursor_needs() {
+        assert_eq!(scroll_to_cursor(0, 0, 1, 1), 0);
+        // The cursor below the rows shown pulls them down…
+        assert_eq!(scroll_to_cursor(5, 9, 10, 3), 7);
+        // …above them, up…
+        assert_eq!(scroll_to_cursor(5, 2, 10, 3), 2);
+        // …and within them, nothing moves.
+        assert_eq!(scroll_to_cursor(5, 6, 10, 3), 5);
+        // A text that got shorter does not leave rows empty.
+        assert_eq!(scroll_to_cursor(8, 3, 4, 4), 0);
+        assert_eq!(scroll_to_cursor(8, 5, 6, 3), 3);
+    }
+}

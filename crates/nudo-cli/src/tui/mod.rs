@@ -1,6 +1,8 @@
 //! Terminal UI: `nudo` with no arguments in a terminal, or `nudo tui`.
 
 mod app;
+mod at_date;
+mod components;
 mod dates;
 mod event_loop;
 mod follow;

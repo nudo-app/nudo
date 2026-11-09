@@ -21,6 +21,9 @@ use ratatui::crossterm::event::{
 use ratatui::layout::{Position, Rect};
 use uuid::Uuid;
 
+use super::at_date::split_due;
+use super::components::Outcome;
+use super::components::text_input::{Count, TextInput};
 use super::dates;
 use super::job::Search;
 use super::keymap::{self, Action};
@@ -181,31 +184,27 @@ pub enum InputKind {
     Search,
 }
 
+/// An input open in the footer: what it is for, and its text.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Input {
     pub kind: InputKind,
-    pub text: String,
-    /// The text it opened with.
-    initial: String,
-    /// Cursor position in characters.
-    pub cursor: usize,
+    pub field: TextInput,
 }
 
 impl Input {
+    /// A task title (add or title edit) has `MAX_TITLE_CHARS`, a project name
+    /// `MAX_PROJECT_NAME_CHARS`; the add input leaves a trailing `@date` out of its count.
+    /// Only the notes span several lines.
     fn new(kind: InputKind, text: &str) -> Self {
-        Input {
-            kind,
-            text: text.to_string(),
-            initial: text.to_string(),
-            cursor: text.chars().count(),
-        }
-    }
-
-    /// Empties the text for the next subtask, once the one typed is saved.
-    fn clear(&mut self) {
-        self.text.clear();
-        self.initial.clear();
-        self.cursor = 0;
+        let field = TextInput::new(text);
+        let field = match kind {
+            InputKind::Add { .. } => field.limited(MAX_TITLE_CHARS, Count::BeforeAtDate),
+            InputKind::Title(_) => field.limited(MAX_TITLE_CHARS, Count::All),
+            InputKind::ProjectName(_) => field.limited(MAX_PROJECT_NAME_CHARS, Count::All),
+            InputKind::Notes(_) => field.multiline(),
+            InputKind::Due(_) | InputKind::Search => field,
+        };
+        Input { kind, field }
     }
 
     /// The prompt and, for some inputs, an explanation that goes in parentheses after it.
@@ -226,253 +225,21 @@ impl Input {
         }
     }
 
-    /// Whether the text may hold line breaks.
-    fn multiline(&self) -> bool {
-        matches!(self.kind, InputKind::Notes(_))
-    }
-
-    /// Whether `key` adds a line. Shift only arrives on terminals that report it.
-    fn is_new_line(&self, key: KeyEvent) -> bool {
-        key.code == KeyCode::Enter
-            && self.multiline()
-            && key
-                .modifiers
-                .intersects(KeyModifiers::SHIFT | KeyModifiers::ALT)
-    }
-
     /// Whether Enter only closes the input: an empty add, title or project name sends nothing.
     fn enter_is_noop(&self) -> bool {
         matches!(
             self.kind,
             InputKind::Add { .. } | InputKind::Title(_) | InputKind::ProjectName(_)
-        ) && self.text.trim().is_empty()
+        ) && self.field.text().trim().is_empty()
     }
 
-    /// Inserts `text` at the cursor.
-    fn insert(&mut self, text: &str) {
-        let at = self.byte_at(self.cursor);
-        self.text.insert_str(at, text);
-        self.cursor += text.chars().count();
-    }
-
-    /// Cursor positions (in characters) where the cursor's line starts and ends.
-    fn line_bounds(&self) -> (usize, usize) {
-        let chars: Vec<char> = self.text.chars().collect();
-        let start = chars[..self.cursor]
-            .iter()
-            .rposition(|&c| c == '\n')
-            .map_or(0, |i| i + 1);
-        let end = chars[self.cursor..]
-            .iter()
-            .position(|&c| c == '\n')
-            .map_or(chars.len(), |i| self.cursor + i);
-        (start, end)
-    }
-
-    /// Moves the cursor to the previous or next line, keeping its column when the line
-    /// is long enough and going to the end of it otherwise.
-    fn move_line(&mut self, down: bool) {
-        let (start, end) = self.line_bounds();
-        let column = self.cursor - start;
-        let chars: Vec<char> = self.text.chars().collect();
-        let (target_start, target_end) = if down {
-            if end >= chars.len() {
-                return;
-            }
-            let next = end + 1;
-            let next_end = chars[next..]
-                .iter()
-                .position(|&c| c == '\n')
-                .map_or(chars.len(), |i| next + i);
-            (next, next_end)
-        } else {
-            if start == 0 {
-                return;
-            }
-            let prev_start = chars[..start - 1]
-                .iter()
-                .rposition(|&c| c == '\n')
-                .map_or(0, |i| i + 1);
-            (prev_start, start - 1)
-        };
-        self.cursor = (target_start + column).min(target_end);
-    }
-
-    /// The part of the text that counts towards the title limit. The add input leaves
-    /// out a trailing `@date` word, which `split_due` turns into the due date, and the
-    /// spaces before it, so that a date can still follow a title at the limit. A lone
-    /// trailing `@` is left out too, as it is how such a date starts being typed. Every
-    /// other input counts all of it.
-    fn counted_title(&self) -> &str {
-        match self.kind {
-            InputKind::Add { .. } => {
-                let end = at_word_start(&self.text).unwrap_or(self.text.len());
-                self.text[..end].trim_end()
-            }
-            _ => &self.text,
-        }
-    }
-
-    /// The title Enter sends, untrimmed: as `counted_title`, but a lone trailing `@`
-    /// stays in it, as `split_due` keeps it.
-    fn sent_title(&self) -> &str {
-        match (&self.kind, due_suffix_start(&self.text)) {
-            (InputKind::Add { .. }, Some(start)) => &self.text[..start],
-            _ => &self.text,
-        }
-    }
-
-    /// The most characters this input's text may have, if it has a limit: a task title
-    /// (add or title edit) has `MAX_TITLE_CHARS`, a project name `MAX_PROJECT_NAME_CHARS`.
-    pub fn char_limit(&self) -> Option<usize> {
-        match self.kind {
-            InputKind::Add { .. } | InputKind::Title(_) => Some(MAX_TITLE_CHARS),
-            InputKind::ProjectName(_) => Some(MAX_PROJECT_NAME_CHARS),
-            _ => None,
-        }
-    }
-
-    /// Title characters typed so far, if this input has a limit (`char_limit`). In the
-    /// add input a trailing `@date` does not count.
-    pub fn title_chars(&self) -> Option<usize> {
-        self.char_limit()
-            .map(|_| self.counted_title().chars().count())
-    }
-
-    /// Inserts at the cursor as much of `text` as the title limit allows: the longest
-    /// start of it that keeps the title within the limit, or at least no longer than it
-    /// was, so an older title over the limit can still be edited down. Where it goes
-    /// matters, since chars typed into a trailing `@date` do not count. Only titles and
-    /// project names have a limit (`char_limit`); other inputs take everything.
-    fn insert_within_limit(&mut self, text: &str) {
-        let (Some(limit), Some(before)) = (self.char_limit(), self.title_chars()) else {
-            self.insert(text);
-            return;
-        };
-        let at = self.byte_at(self.cursor);
-        // Nothing typed into a title gets near this, and it keeps the scan short.
-        let chars: Vec<char> = text.chars().take(2 * limit).collect();
-        let original = std::mem::take(&mut self.text);
-        let mut fits = 0;
-        for n in (1..=chars.len()).rev() {
-            let inserted: String = chars[..n].iter().collect();
-            self.text = format!("{}{inserted}{}", &original[..at], &original[at..]);
-            let after = self.title_chars().unwrap_or(0);
-            if after <= limit || after <= before {
-                fits = n;
-                break;
-            }
-        }
-        self.text = original;
-        let inserted: String = chars[..fits].iter().collect();
-        self.insert(&inserted);
-    }
-
-    /// Inserts pasted text at the cursor, on one line and cut to the room left. Runs
-    /// of whitespace become one space, which keeps a word pasted between two others
-    /// apart from them; only line breaks at the ends go, as copying a line adds them.
-    fn paste(&mut self, text: &str) {
-        if self.multiline() {
-            // Notes keep what was pasted, line breaks included.
-            let text = text.replace("\r\n", "\n").replace('\r', "\n");
-            self.insert(&text);
-            return;
-        }
-        let mut line = String::new();
-        for c in text.trim_matches(['\r', '\n']).chars() {
-            if !c.is_whitespace() {
-                line.push(c);
-            } else if !line.ends_with(' ') {
-                line.push(' ');
-            }
-        }
-        self.insert_within_limit(&line);
-    }
-
-    /// Whether the server would reject this title for its length, which typing cannot
-    /// reach: only an older title edited down can still be over. The title it opened
-    /// with may predate the limit, so that one passes. In the add input a trailing
-    /// `@date` is not part of the title.
-    pub fn title_over_limit(&self) -> bool {
-        let text = self.sent_title().trim();
-        self.char_limit()
-            .is_some_and(|limit| text.chars().count() > limit)
-            && text != self.initial
-    }
-
-    /// Byte offset of the cursor.
-    fn byte_at(&self, chars: usize) -> usize {
-        self.text
-            .char_indices()
-            .nth(chars)
-            .map_or(self.text.len(), |(i, _)| i)
-    }
-
-    /// Basic line editing, with the usual readline bindings: Ctrl-A start,
-    /// Ctrl-E end, Ctrl-U clear, Ctrl-K delete to the end and Ctrl-W delete
-    /// the word before the cursor. Other Ctrl or Alt chars are ignored.
-    /// Returns false for keys it does not handle.
-    fn edit(&mut self, key: KeyEvent) -> bool {
-        let len = self.text.chars().count();
-        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
-        let alt = key.modifiers.contains(KeyModifiers::ALT);
-        match key.code {
-            // AltGr arrives as Ctrl+Alt on Windows and types a char, so only
-            // Ctrl or Alt alone makes a command.
-            KeyCode::Char(c) if ctrl && !alt => match c {
-                'a' => self.cursor = self.line_bounds().0,
-                'e' => self.cursor = self.line_bounds().1,
-                'u' => {
-                    let (start, end) = self.line_bounds();
-                    let range = self.byte_at(start)..self.byte_at(end);
-                    self.text.replace_range(range, "");
-                    self.cursor = start;
-                }
-                'k' => {
-                    let range = self.byte_at(self.cursor)..self.byte_at(self.line_bounds().1);
-                    self.text.replace_range(range, "");
-                }
-                'j' if self.multiline() => self.insert("\n"),
-                'w' => self.delete_word_before_cursor(),
-                _ => {}
-            },
-            KeyCode::Char(_) if alt && !ctrl => {}
-            KeyCode::Char(c) => self.insert_within_limit(c.encode_utf8(&mut [0; 4])),
-            KeyCode::Backspace if self.cursor > 0 => {
-                let at = self.byte_at(self.cursor - 1);
-                self.text.remove(at);
-                self.cursor -= 1;
-            }
-            KeyCode::Delete if self.cursor < len => {
-                let at = self.byte_at(self.cursor);
-                self.text.remove(at);
-            }
-            KeyCode::Left => self.cursor = self.cursor.saturating_sub(1),
-            KeyCode::Right => self.cursor = (self.cursor + 1).min(len),
-            KeyCode::Home => self.cursor = self.line_bounds().0,
-            KeyCode::End => self.cursor = self.line_bounds().1,
-            KeyCode::Up | KeyCode::Down if self.multiline() => {
-                self.move_line(key.code == KeyCode::Down)
-            }
-            KeyCode::Backspace | KeyCode::Delete => {}
-            _ => return false,
-        }
-        true
-    }
-
-    /// Deletes the whitespace before the cursor, then the word before that.
-    fn delete_word_before_cursor(&mut self) {
-        let before: Vec<char> = self.text.chars().take(self.cursor).collect();
-        let mut start = self.cursor;
-        while start > 0 && before[start - 1].is_whitespace() {
-            start -= 1;
-        }
-        while start > 0 && !before[start - 1].is_whitespace() {
-            start -= 1;
-        }
-        let range = self.byte_at(start)..self.byte_at(self.cursor);
-        self.text.replace_range(range, "");
-        self.cursor = start;
+    /// Whether `key` may write: an Enter that sends something. A search is only read, and
+    /// a new line in the notes is typing.
+    fn may_write(&self, key: KeyEvent) -> bool {
+        key.code == KeyCode::Enter
+            && self.kind != InputKind::Search
+            && !self.field.is_new_line(key)
+            && !self.enter_is_noop()
     }
 }
 
@@ -834,9 +601,6 @@ pub struct App {
     /// First visible row of the list, kept between frames so moving the selection
     /// does not scroll until it reaches an edge.
     pub list_offset: Cell<usize>,
-    /// First visible row of the footer input, kept between frames so the text only
-    /// scrolls when the cursor reaches an edge.
-    pub input_offset: Cell<usize>,
     /// First visible row of the help popup.
     pub help_offset: Cell<usize>,
     /// Largest `help_offset` for the current window, 0 when the help fits; set when
@@ -928,7 +692,6 @@ impl App {
             selected: 0,
             unselected: false,
             list_offset: Cell::new(0),
-            input_offset: Cell::new(0),
             help_offset: Cell::new(0),
             help_last: Cell::new(0),
             move_offset: Cell::new(0),
@@ -1603,8 +1366,7 @@ impl App {
         if let Mode::Input(input) = &mut self.mode
             && matches!(input.kind, InputKind::Add { .. })
         {
-            input.clear();
-            self.input_offset.set(0);
+            input.field.clear();
         }
     }
 
@@ -1617,7 +1379,6 @@ impl App {
         };
         if matches!(input.kind, InputKind::Add { parent: None, .. }) {
             self.mode = Mode::Normal;
-            self.input_offset.set(0);
         } else {
             self.added();
         }
@@ -1631,17 +1392,15 @@ impl App {
         let still = self.still_at(viewpoint);
         match &mut self.mode {
             Mode::Input(input)
-                if matches!(input.kind, InputKind::Add { .. }) && input.text.is_empty() =>
+                if matches!(input.kind, InputKind::Add { .. }) && input.field.text().is_empty() =>
             {
-                input.cursor = added.text.chars().count();
-                input.text = added.text.clone();
+                input.field.set_text(added.field.text());
                 true
             }
             Mode::Normal if still => {
                 let mut input = added.clone();
-                input.cursor = input.text.chars().count();
+                input.field.set_text(added.field.text());
                 self.mode = Mode::Input(input);
-                self.input_offset.set(0);
                 true
             }
             _ => false,
@@ -2251,10 +2010,7 @@ impl App {
         match &self.mode {
             Mode::Normal => keymap::action(key).is_some_and(Action::may_write),
             Mode::Help => false,
-            Mode::Input(input) if input.kind == InputKind::Search || input.is_new_line(key) => {
-                false
-            }
-            Mode::Input(input) => key.code == KeyCode::Enter && !input.enter_is_noop(),
+            Mode::Input(input) => input.may_write(key),
             Mode::Pick(_) => key.code == KeyCode::Enter,
             Mode::ConfirmDeleteProject { .. } | Mode::ConfirmDeleteTask { .. } => {
                 matches!(key.code, KeyCode::Char('y' | 'Y'))
@@ -2651,104 +2407,85 @@ impl App {
         let Mode::Input(input) = &mut self.mode else {
             return;
         };
-        let before = input.text.clone();
-        input.paste(text);
-        if input.kind == InputKind::Search && input.text != before {
-            let filter = input.text.clone();
+        let before = input.field.text().to_string();
+        input.field.paste(text);
+        if input.kind == InputKind::Search && input.field.text() != before {
+            let filter = input.field.text().to_string();
             self.search_typed(filter);
         }
     }
 
     fn input_key(&mut self, mut input: Input, key: KeyEvent) -> Option<Command> {
-        match key.code {
-            KeyCode::Esc => {
+        // While searching, the arrows (and a mouse wheel) move through the results.
+        if input.kind == InputKind::Search
+            && let Some(delta) = search_step(key.code)
+        {
+            let len = self.rows.len();
+            self.move_selection(delta, len);
+            self.mode = Mode::Input(input);
+            return None;
+        }
+        let before = input.field.text().to_string();
+        match input.field.handle_key(key) {
+            Outcome::Cancel => {
                 if input.kind == InputKind::Search {
                     self.set_filter(String::new());
                 }
                 None
             }
-            KeyCode::Enter if input.is_new_line(key) => {
-                input.insert("\n");
+            Outcome::Submit(text) => self.submit_input(input, text),
+            Outcome::Consumed | Outcome::Ignored => {
+                if input.kind == InputKind::Search && input.field.text() != before {
+                    self.search_typed(input.field.text().to_string());
+                }
                 self.mode = Mode::Input(input);
                 None
             }
-            // Kept open, so that the text is not lost.
-            KeyCode::Enter if input.title_over_limit() => {
-                self.mode = Mode::Input(input);
+        }
+    }
+
+    /// What Enter does with the text of `input`, trimmed. The add input stays open, and
+    /// the others close.
+    fn submit_input(&mut self, input: Input, text: String) -> Option<Command> {
+        match input.kind {
+            InputKind::Search => None,
+            InputKind::Add { .. } | InputKind::Title(_) | InputKind::ProjectName(_)
+                if text.is_empty() =>
+            {
                 None
             }
-            KeyCode::Enter => {
-                // Only the end of the notes is trimmed: indentation and inner blank lines
-                // are Markdown.
-                let text = match input.kind {
-                    InputKind::Notes(_) => input.text.trim_end().to_string(),
-                    _ => input.text.trim().to_string(),
-                };
-                match input.kind {
-                    InputKind::Search => None,
-                    InputKind::Add { .. } | InputKind::Title(_) | InputKind::ProjectName(_)
-                        if text.is_empty() =>
-                    {
+            InputKind::Add {
+                project,
+                parent,
+                due_today,
+            } => {
+                // Kept open here: it closes (or, for a subtask, empties) once the
+                // command goes out (`take_added`), and a failure brings the text
+                // back (`restore_added`).
+                let command = match split_due(&text, self.today) {
+                    Ok((title, _)) if title.is_empty() => {
+                        self.set_status(fl!("tui-error-title-empty"), true);
                         None
                     }
-                    InputKind::Add {
+                    Ok((title, due)) => Some(Command::Add {
                         project,
                         parent,
+                        title,
                         due_today,
-                    } => {
-                        // Kept open here: it closes (or, for a subtask, empties) once the
-                        // command goes out (`take_added`), and a failure brings the text
-                        // back (`restore_added`).
-                        let command = match split_due(&text, self.today) {
-                            Ok((title, _)) if title.is_empty() => {
-                                self.set_status(fl!("tui-error-title-empty"), true);
-                                None
-                            }
-                            Ok((title, due)) => Some(Command::Add {
-                                project,
-                                parent,
-                                title,
-                                due_today,
-                                due,
-                            }),
-                            Err(e) => {
-                                self.set_status(crate::error::Error::from(e).localized(), true);
-                                None
-                            }
-                        };
-                        self.mode = Mode::Input(input);
-                        command
+                        due,
+                    }),
+                    Err(e) => {
+                        self.set_status(crate::error::Error::from(e).localized(), true);
+                        None
                     }
-                    InputKind::Title(id) => Some(Command::SetTitle(id, text)),
-                    InputKind::Due(id) => Some(Command::SetDue(id, text)),
-                    InputKind::Notes(id) => Some(Command::SetNotes(id, text)),
-                    InputKind::ProjectName(id) => Some(Command::RenameProject(id, text)),
-                }
-            }
-            // While searching, the arrows (and a mouse wheel) move through the results.
-            KeyCode::Up | KeyCode::Down | KeyCode::PageUp | KeyCode::PageDown
-                if input.kind == InputKind::Search =>
-            {
-                let delta = match key.code {
-                    KeyCode::Up => -1,
-                    KeyCode::Down => 1,
-                    KeyCode::PageUp => -10,
-                    _ => 10,
                 };
-                let len = self.rows.len();
-                self.move_selection(delta, len);
                 self.mode = Mode::Input(input);
-                None
+                command
             }
-            _ => {
-                let before = input.text.clone();
-                input.edit(key);
-                if input.kind == InputKind::Search && input.text != before {
-                    self.search_typed(input.text.clone());
-                }
-                self.mode = Mode::Input(input);
-                None
-            }
+            InputKind::Title(id) => Some(Command::SetTitle(id, text)),
+            InputKind::Due(id) => Some(Command::SetDue(id, text)),
+            InputKind::Notes(id) => Some(Command::SetNotes(id, text)),
+            InputKind::ProjectName(id) => Some(Command::RenameProject(id, text)),
         }
     }
 
@@ -3370,32 +3107,14 @@ fn fold(text: &str) -> String {
         .collect()
 }
 
-/// Byte offset of the trailing `@date` word in the text typed to add a task. Only a
-/// last word that starts with `@` and has something after it counts; anything else,
-/// including a lone `@` or an `@` inside a word like `a@b.com`, belongs to the title.
-fn due_suffix_start(text: &str) -> Option<usize> {
-    at_word_start(text).filter(|&start| text.trim_end().len() > start + 1)
-}
-
-/// Byte offset of the last word if it starts with `@`, a lone `@` included.
-fn at_word_start(text: &str) -> Option<usize> {
-    let text = text.trim_end();
-    let start = text
-        .char_indices()
-        .rfind(|(_, c)| c.is_whitespace())
-        .map_or(0, |(i, c)| i + c.len_utf8());
-    text[start..].starts_with('@').then_some(start)
-}
-
-/// Splits a trailing `@date` word (see `due_suffix_start`) off the text typed to add a
-/// task.
-fn split_due(text: &str, today: NaiveDate) -> nudo_core::Result<(String, Option<NaiveDate>)> {
-    let text = text.trim();
-    match due_suffix_start(text) {
-        Some(start) => {
-            let due = nudo_core::due::parse_due(&text[start + 1..], today)?;
-            Ok((text[..start].trim().to_string(), Some(due)))
-        }
-        None => Ok((text.to_string(), None)),
+/// How far a key moves the selection through the results of a search, if it is one of
+/// the keys that do.
+fn search_step(code: KeyCode) -> Option<isize> {
+    match code {
+        KeyCode::Up => Some(-1),
+        KeyCode::Down => Some(1),
+        KeyCode::PageUp => Some(-10),
+        KeyCode::PageDown => Some(10),
+        _ => None,
     }
 }

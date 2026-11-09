@@ -27,7 +27,7 @@ use super::keymap::{self, Action};
 use super::markdown;
 use super::pill;
 use super::select::{DetailText, TextRow};
-use super::text::{Join, input_rows, truncate, wrap, wrap_spaced, wrap_spans, wrap_spans_spaced};
+use super::text::{Join, truncate, wrap, wrap_spaced, wrap_spans, wrap_spans_spaced};
 use super::theme::{self, ACCENT, DIM, Theme};
 use crate::width::pad_to_width;
 
@@ -1598,8 +1598,9 @@ fn input_footer(app: &App, input: &Input, width: usize, max_rows: usize) -> Foot
     let (name, hint) = input.prompt();
     // What follows the name: the counter of a title and the explanation, in parentheses.
     let counter = input
-        .title_chars()
-        .zip(input.char_limit())
+        .field
+        .counted_chars()
+        .zip(input.field.limit())
         .map(|(chars, limit)| format!("{chars}/{limit}"));
     let full = match (&counter, &hint) {
         (Some(counter), Some(hint)) => format!(" ({counter}, {hint}): "),
@@ -1630,7 +1631,7 @@ fn input_footer(app: &App, input: &Input, width: usize, max_rows: usize) -> Foot
         .clone();
     let target = target.filter(|_| with_pill);
     let prompt_width = name.width() + rest.width() + target.as_deref().map_or(0, |_| pill_width);
-    let prompt_color = if input.title_over_limit() {
+    let prompt_color = if input.field.over_limit() {
         Color::Red
     } else {
         ACCENT
@@ -1643,50 +1644,11 @@ fn input_footer(app: &App, input: &Input, width: usize, max_rows: usize) -> Foot
         prompt.extend(pill::pill(target, bg, fg, app.icons));
     }
     prompt.push(Span::styled(rest, prompt_style));
-    let chars: Vec<char> = input.text.chars().collect();
-    let layout = input_rows(&chars, prompt_width, input.cursor, width);
-    let total = layout.rows.len();
-    let visible = total.min(max_rows);
-    let first = input_scroll(app.input_offset.get(), layout.cursor_row, total, visible);
-    app.input_offset.set(first);
-
-    let mut prompt = Some(prompt);
-    let lines = layout
-        .rows
-        .into_iter()
-        .enumerate()
-        .skip(first)
-        .take(visible)
-        .map(|(row, text)| {
-            let hidden = (row == first && first > 0)
-                || (row + 1 == first + visible && first + visible < total);
-            let margin = if hidden { "…" } else { " " };
-            let mut spans = vec![Span::styled(margin, DIM)];
-            if row == 0
-                && let Some(prompt) = prompt.take()
-            {
-                spans.extend(prompt);
-            }
-            spans.push(Span::raw(text));
-            Line::from(spans)
-        })
-        .collect();
+    let shown = input.field.lines(prompt, prompt_width, width, max_rows);
     Footer {
-        lines,
-        cursor: Some((
-            (1 + layout.cursor_column) as u16,
-            (layout.cursor_row - first) as u16,
-        )),
+        lines: shown.lines,
+        cursor: Some(shown.cursor),
     }
-}
-
-/// First row to show of an input with `visible` rows on screen. Starts from the
-/// previous frame's and moves only as far as needed to keep the cursor in view.
-fn input_scroll(previous: usize, cursor_row: usize, total: usize, visible: usize) -> usize {
-    previous
-        .min(total - visible)
-        .min(cursor_row)
-        .max((cursor_row + 1).saturating_sub(visible))
 }
 
 /// Keys and labels of the footer, left to right: a key is offered only if pressing it

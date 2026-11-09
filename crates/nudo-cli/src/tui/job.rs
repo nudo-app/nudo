@@ -580,7 +580,7 @@ pub fn failure(pending: &PendingWrite, why: &Error, writes: bool) -> String {
     match &pending.added {
         Some(added) => fl!(
             "tui-error-add-failed",
-            title = added.text.as_str(),
+            title = added.field.text(),
             error = reason
         ),
         None => reason,

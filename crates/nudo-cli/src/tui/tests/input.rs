@@ -18,7 +18,7 @@ fn adding_a_task_and_a_subtask() {
         })
     );
     // The input stays open until the task is saved.
-    assert!(matches!(&f.app.mode, Mode::Input(input) if input.text == "Write tests"));
+    assert!(matches!(&f.app.mode, Mode::Input(input) if input.field.text() == "Write tests"));
     f.app.handle_key(key(KeyCode::Esc));
     assert_eq!(f.app.mode, Mode::Normal);
 
@@ -285,7 +285,7 @@ fn long_status_wraps_and_is_cut_only_past_the_tallest_footer() {
 
 fn input_text(app: &App) -> &str {
     match &app.mode {
-        Mode::Input(input) => &input.text,
+        Mode::Input(input) => input.field.text(),
         mode => panic!("not in an input: {mode:?}"),
     }
 }
@@ -366,7 +366,7 @@ fn a_paste_is_cut_to_the_title_limit() {
     assert_eq!(input_text(&f.app), expected);
     // The cursor stays after what went in, before the `b`.
     match &f.app.mode {
-        Mode::Input(input) => assert_eq!(input.cursor, MAX_TITLE_CHARS - 1),
+        Mode::Input(input) => assert_eq!(input.field.cursor(), MAX_TITLE_CHARS - 1),
         mode => panic!("not in an input: {mode:?}"),
     }
 }
@@ -490,7 +490,7 @@ fn n_opens_the_notes_in_an_input_and_enter_saves_them() {
     // Empty notes.
     assert_eq!(f.app.handle_key(key(KeyCode::Char('n'))), None);
     let (input, id) = notes_input(&f.app);
-    assert_eq!((id, input.text.as_str()), (f.later, ""));
+    assert_eq!((id, input.field.text()), (f.later, ""));
     type_text(&mut f.app, "call Ana");
     assert_eq!(
         f.app.handle_key(key(KeyCode::Enter)),
@@ -503,7 +503,7 @@ fn n_opens_the_notes_in_an_input_and_enter_saves_them() {
     with_notes(&mut f, later, "call Ana");
     f.app.handle_key(key(KeyCode::Char('n')));
     let (input, _) = notes_input(&f.app);
-    assert_eq!((input.text.as_str(), input.cursor), ("call Ana", 8));
+    assert_eq!((input.field.text(), input.field.cursor()), ("call Ana", 8));
     type_text(&mut f.app, " today");
     assert_eq!(
         f.app.handle_key(key(KeyCode::Enter)),
@@ -622,8 +622,8 @@ fn a_paste_into_the_notes_keeps_its_line_breaks() {
     f.app.handle_key(key(KeyCode::Char('n')));
     f.app.handle_paste("one\r\ntwo\rthree  four");
     let (input, _) = notes_input(&f.app);
-    assert_eq!(input.text, "one\ntwo\nthree  four");
-    assert_eq!(input.cursor, input.text.chars().count());
+    assert_eq!(input.field.text(), "one\ntwo\nthree  four");
+    assert_eq!(input.field.cursor(), input.field.text().chars().count());
 }
 
 #[test]
@@ -634,29 +634,37 @@ fn up_and_down_move_between_the_lines_of_the_notes() {
     f.app.handle_paste("abcd\nx\nefgh");
     // From the end of "efgh" (column 4) up to the short line, then the long one.
     f.app.handle_key(key(KeyCode::Up));
-    assert_eq!(notes_input(&f.app).0.cursor, 6);
+    assert_eq!(notes_input(&f.app).0.field.cursor(), 6);
     f.app.handle_key(key(KeyCode::Up));
-    assert_eq!(notes_input(&f.app).0.cursor, 1);
+    assert_eq!(notes_input(&f.app).0.field.cursor(), 1);
     f.app.handle_key(key(KeyCode::Up));
-    assert_eq!(notes_input(&f.app).0.cursor, 1, "the first line stays");
+    assert_eq!(
+        notes_input(&f.app).0.field.cursor(),
+        1,
+        "the first line stays"
+    );
     f.app.handle_key(key(KeyCode::Down));
     f.app.handle_key(key(KeyCode::Down));
-    assert_eq!(notes_input(&f.app).0.cursor, 8);
+    assert_eq!(notes_input(&f.app).0.field.cursor(), 8);
     f.app.handle_key(key(KeyCode::Down));
-    assert_eq!(notes_input(&f.app).0.cursor, 8, "the last line stays");
+    assert_eq!(
+        notes_input(&f.app).0.field.cursor(),
+        8,
+        "the last line stays"
+    );
     // Home, End and ctrl-a/e/k/u act on the line.
     f.app.handle_key(key(KeyCode::Home));
-    assert_eq!(notes_input(&f.app).0.cursor, 7);
+    assert_eq!(notes_input(&f.app).0.field.cursor(), 7);
     f.app.handle_key(key(KeyCode::Right));
     f.app.handle_key(ctrl('k'));
-    assert_eq!(notes_input(&f.app).0.text, "abcd\nx\ne");
+    assert_eq!(notes_input(&f.app).0.field.text(), "abcd\nx\ne");
     f.app.handle_key(ctrl('u'));
-    assert_eq!(notes_input(&f.app).0.text, "abcd\nx\n");
+    assert_eq!(notes_input(&f.app).0.field.text(), "abcd\nx\n");
     f.app.handle_key(key(KeyCode::Up));
     f.app.handle_key(ctrl('e'));
-    assert_eq!(notes_input(&f.app).0.cursor, 6);
+    assert_eq!(notes_input(&f.app).0.field.cursor(), 6);
     f.app.handle_key(ctrl('a'));
-    assert_eq!(notes_input(&f.app).0.cursor, 5);
+    assert_eq!(notes_input(&f.app).0.field.cursor(), 5);
 }
 
 #[test]
@@ -707,7 +715,7 @@ fn enter_closes_the_new_task_input() {
     // Until the command goes out the text stays, so that it can be taken with it.
     assert_eq!(input_text(&f.app), "one");
     let taken = f.app.take_added().unwrap();
-    assert_eq!(taken.text, "one");
+    assert_eq!(taken.field.text(), "one");
     assert_eq!(f.app.mode, Mode::Normal);
 }
 
@@ -750,7 +758,7 @@ fn the_subtask_input_stays_open_and_empties_once_sent() {
     for title in ["s1", "s2"] {
         assert!(add_title(&mut f.app, title).is_some());
         let taken = f.app.take_added().unwrap();
-        assert_eq!(taken.text, title);
+        assert_eq!(taken.field.text(), title);
         assert_eq!(input_text(&f.app), "");
     }
     // The cursor is back at the start: typing goes to the empty input.
@@ -831,7 +839,7 @@ fn a_good_at_date_closes_the_input_once_sent() {
     let mut f = fixture();
     assert!(add_with(&mut f, "Review @fri").is_some());
     assert_eq!(input_text(&f.app), "Review @fri");
-    assert_eq!(f.app.take_added().unwrap().text, "Review @fri");
+    assert_eq!(f.app.take_added().unwrap().field.text(), "Review @fri");
     assert_eq!(f.app.mode, Mode::Normal);
 }
 

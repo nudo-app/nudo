@@ -250,7 +250,7 @@ fn new_task_input() {
     let mut f = standard(100, 16);
     f.press(KeyCode::Char('a'));
     type_text(&mut f.app, "Call the bank");
-    assert!(matches!(&f.app.mode, Mode::Input(input) if input.text == "Call the bank"));
+    assert!(matches!(&f.app.mode, Mode::Input(input) if input.field.text() == "Call the bank"));
     assert_screen(
         "new_task_input",
         "the input of a new task, with its title typed",
@@ -264,7 +264,7 @@ fn new_task_input_narrow() {
     let title = "Read https://example.com/releases/2026/notes-for-the-next-one";
     f.press(KeyCode::Char('a'));
     type_text(&mut f.app, title);
-    assert!(matches!(&f.app.mode, Mode::Input(input) if input.text == title));
+    assert!(matches!(&f.app.mode, Mode::Input(input) if input.field.text() == title));
     assert_screen(
         "new_task_input_narrow",
         "a new task's title that wraps over the footer, cut inside a long word",

@@ -328,7 +328,7 @@ fn e_in_the_sidebar_renames_the_project_of_the_view() {
     f.app.handle_key(key(KeyCode::Char('e')));
     assert!(matches!(
         &f.app.mode,
-        Mode::Input(i) if i.kind == InputKind::ProjectName(f.nudo) && i.text == "nudo"
+        Mode::Input(i) if i.kind == InputKind::ProjectName(f.nudo) && i.field.text() == "nudo"
     ));
     type_text(&mut f.app, "2");
     assert_eq!(
@@ -352,7 +352,7 @@ fn a_project_name_has_its_own_limit() {
     f.app.handle_paste(&"a".repeat(MAX_TITLE_CHARS));
     type_text(&mut f.app, "b");
     let longest = "a".repeat(MAX_PROJECT_NAME_CHARS);
-    assert!(matches!(&f.app.mode, Mode::Input(i) if i.text == longest));
+    assert!(matches!(&f.app.mode, Mode::Input(i) if i.field.text() == longest));
     assert_eq!(
         f.app.handle_key(key(KeyCode::Enter)),
         Some(Command::RenameProject(f.nudo, longest))

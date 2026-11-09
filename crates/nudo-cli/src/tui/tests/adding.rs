@@ -48,8 +48,8 @@ fn a_failed_add_over_a_server_reopens_the_prompt_with_the_text() {
     match &app.mode {
         Mode::Input(input) => {
             assert!(matches!(input.kind, InputKind::Add { parent: None, .. }));
-            assert_eq!(input.text, "lost?");
-            assert_eq!(input.cursor, 5);
+            assert_eq!(input.field.text(), "lost?");
+            assert_eq!(input.field.cursor(), 5);
         }
         other => panic!("unexpected {other:?}"),
     }

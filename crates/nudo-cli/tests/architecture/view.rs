@@ -18,6 +18,9 @@ const STATE_MODULES: &[&str] = &[
     "dates.rs",
     "keymap.rs",
     "select.rs",
+    "at_date.rs",
+    "components/mod.rs",
+    "components/text_input.rs",
 ];
 
 /// The view modules of the TUI. T11 (#413) moves the view to `view/`: add it here then.

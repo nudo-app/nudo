@@ -832,7 +832,7 @@ fn add_input(f: &mut Fixture, queue: &mut InputQueue, worker: &mut Worker, text:
 
 fn input_text(app: &App) -> &str {
     match &app.mode {
-        Mode::Input(input) => &input.text,
+        Mode::Input(input) => input.field.text(),
         other => panic!("unexpected {other:?}"),
     }
 }
