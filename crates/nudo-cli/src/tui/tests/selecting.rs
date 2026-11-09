@@ -10,7 +10,7 @@ const H: u16 = 30;
 
 /// Opens `due today` with `notes`, beside the list.
 fn open_with_notes(f: &mut Fixture, notes: &str) {
-    let mut tasks = f.app.tasks.clone();
+    let mut tasks = f.app.data().tasks().to_vec();
     tasks.iter_mut().find(|t| t.id == f.today).unwrap().notes_md = notes.into();
     set_tasks(&mut f.app, tasks);
     select(&mut f.app, f.today);
@@ -59,7 +59,7 @@ fn dragging_over_wrapped_notes_copies_them_as_one_line() {
         Some(format!("{PARAGRAPH}\n\nlast line").as_str())
     );
     assert_eq!(
-        f.app.status.as_ref().map(|s| s.text.as_str()),
+        f.app.chrome().status().map(|s| s.text.as_str()),
         Some("Copied")
     );
     // Once.
@@ -101,7 +101,7 @@ fn a_click_alone_selects_and_copies_nothing() {
     let s = render(&mut f.app, W, H);
     drag(&mut f.app, spot(&s, "bravo"), &[]);
     assert_eq!(f.app.take_clipboard(), None);
-    assert_eq!(f.app.focus, Focus::Detail);
+    assert_eq!(f.app.focus(), Focus::Detail);
     assert!(!reversed(&mut f.app, spot(&s, "bravo")));
 }
 

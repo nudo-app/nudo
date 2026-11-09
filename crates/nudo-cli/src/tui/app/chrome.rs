@@ -1,0 +1,351 @@
+//! Everything on screen around the tasks: the colors and icons, the server in the header
+//! and its connection, whether the sidebar shows, the footer message, and the clocks of
+//! what moves (the spinner, the slow-write notice and the sidebar logo).
+
+use std::time::{Duration, Instant};
+
+use crate::tui::anim;
+use crate::tui::live::Offline;
+use crate::tui::theme::Theme;
+
+/// How long a footer message stays before the key hints come back; errors stay longer.
+const MESSAGE_TIME: Duration = Duration::from_secs(3);
+const ERROR_TIME: Duration = Duration::from_secs(6);
+/// How long a write can take before the footer explains why keys wait.
+const SLOW_WRITE: Duration = Duration::from_secs(1);
+
+/// Message for the footer, until it expires.
+pub struct Status {
+    pub text: String,
+    pub error: bool,
+    pub since: Instant,
+}
+
+impl Status {
+    pub fn expired(&self, now: Instant) -> bool {
+        let time = if self.error { ERROR_TIME } else { MESSAGE_TIME };
+        now.saturating_duration_since(self.since) >= time
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Live {
+    Connecting,
+    Connected,
+    Offline(Offline),
+}
+
+/// The server, as the header shows it.
+struct Server {
+    label: String,
+    /// Whether it runs on this machine, for its icon.
+    is_local: bool,
+    /// Its version, while the live connection is up.
+    version: Option<String>,
+    live: Live,
+}
+
+/// Whether the sidebar shows.
+struct Sidebar {
+    /// Show it when the terminal is wide enough for it.
+    wanted: bool,
+    /// Whether the terminal is wide enough for it.
+    fits: bool,
+    /// Whether it was on screen at the last tick: the logo draws itself whenever it comes
+    /// into view, on start included.
+    on_screen: bool,
+}
+
+/// What moves on its own, and since when.
+#[derive(Default)]
+struct Clocks {
+    /// Since when something is on its way to the server.
+    pending_since: Option<Instant>,
+    /// Since when a write has not ended.
+    writing_since: Option<Instant>,
+    /// The spinner frame to draw, if any.
+    spinner: Option<usize>,
+    /// A write is taking long enough to say so.
+    slow_write: bool,
+    /// Since when the sidebar logo is being drawn, stroke by stroke.
+    logo_since: Option<Instant>,
+    /// Whether the logo was still being drawn at the last tick.
+    animating: bool,
+}
+
+pub struct Chrome {
+    /// Colors for the terminal's background and what it can show.
+    theme: Theme,
+    /// Show Nerd Font icons (the `tui.icons` setting).
+    icons: bool,
+    status: Option<Status>,
+    server: Server,
+    sidebar: Sidebar,
+    clocks: Clocks,
+}
+
+impl Chrome {
+    pub(super) fn new(server_label: String) -> Self {
+        Chrome {
+            theme: Theme::default(),
+            icons: false,
+            status: None,
+            server: Server {
+                label: server_label,
+                is_local: false,
+                version: None,
+                live: Live::Connecting,
+            },
+            sidebar: Sidebar {
+                wanted: true,
+                fits: true,
+                on_screen: false,
+            },
+            clocks: Clocks::default(),
+        }
+    }
+
+    pub fn theme(&self) -> Theme {
+        self.theme
+    }
+
+    pub fn icons(&self) -> bool {
+        self.icons
+    }
+
+    /// The footer message, until it expires.
+    pub fn status(&self) -> Option<&Status> {
+        self.status.as_ref()
+    }
+
+    pub fn server_label(&self) -> &str {
+        &self.server.label
+    }
+
+    pub fn server_is_local(&self) -> bool {
+        self.server.is_local
+    }
+
+    /// The server's version, while the live connection is up.
+    pub fn server_version(&self) -> Option<&str> {
+        self.server.version.as_deref()
+    }
+
+    pub fn live(&self) -> Live {
+        self.server.live
+    }
+
+    /// Whether the sidebar is wanted, when the terminal is wide enough for it.
+    pub fn sidebar(&self) -> bool {
+        self.sidebar.wanted
+    }
+
+    /// Whether the terminal is wide enough for the sidebar's column.
+    pub fn sidebar_fits(&self) -> bool {
+        self.sidebar.fits
+    }
+
+    /// The spinner frame to draw, if any.
+    pub fn spinner(&self) -> Option<usize> {
+        self.clocks.spinner
+    }
+
+    /// Whether a write is taking long enough to say so.
+    pub fn slow_write(&self) -> bool {
+        self.clocks.slow_write
+    }
+
+    /// Since when the sidebar logo is being drawn.
+    pub fn logo_since(&self) -> Option<Instant> {
+        self.clocks.logo_since
+    }
+
+    /// Whether the logo was still being drawn at the last tick.
+    pub(super) fn animating(&self) -> bool {
+        self.clocks.animating
+    }
+
+    pub(super) fn set_theme(&mut self, theme: Theme) {
+        self.theme = theme;
+    }
+
+    pub(super) fn set_icons(&mut self, icons: bool) {
+        self.icons = icons;
+    }
+
+    pub(super) fn set_server_is_local(&mut self, local: bool) {
+        self.server.is_local = local;
+    }
+
+    pub(super) fn set_sidebar(&mut self, wanted: bool) {
+        self.sidebar.wanted = wanted;
+    }
+
+    pub(super) fn set_sidebar_fits(&mut self, fits: bool) {
+        self.sidebar.fits = fits;
+    }
+
+    /// The live connection changed. Going offline forgets the server's version: it may
+    /// be another server when it comes back.
+    pub(super) fn connection_changed(&mut self, live: Live) {
+        self.server.live = live;
+        if matches!(live, Live::Offline(_)) {
+            self.server.version = None;
+        }
+    }
+
+    /// The server told its version. Too late for a connection that is gone.
+    pub(super) fn server_answered(&mut self, version: Option<String>) {
+        if self.server.live == Live::Connected {
+            self.server.version = version;
+        }
+    }
+
+    /// Shows a message in the footer, its time starting now even if it is already shown.
+    pub(super) fn set_status(&mut self, text: String, error: bool) {
+        self.status = Some(Status {
+            text,
+            error,
+            since: Instant::now(),
+        });
+    }
+
+    pub(super) fn clear_status(&mut self) {
+        self.status = None;
+    }
+
+    /// What the worker is doing, from `now`.
+    pub(super) fn set_work(&mut self, pending: bool, writing: bool, now: Instant) {
+        let clocks = &mut self.clocks;
+        clocks.pending_since = pending.then(|| clocks.pending_since.unwrap_or(now));
+        clocks.writing_since = writing.then(|| clocks.writing_since.unwrap_or(now));
+    }
+
+    /// Moves the clocks to `now`: starts the logo when the sidebar comes into view, lets
+    /// the footer message expire, and turns the spinner and the slow-write notice on or
+    /// off. Returns whether the screen changed.
+    pub(super) fn tick(&mut self, now: Instant, sidebar_visible: bool) -> bool {
+        let clocks = &mut self.clocks;
+        if sidebar_visible && !self.sidebar.on_screen {
+            clocks.logo_since = Some(now);
+        }
+        self.sidebar.on_screen = sidebar_visible;
+        // One more frame after the last one leaves the logo at rest.
+        let was_animating = clocks.animating;
+        clocks.animating = anim::logo_animating(clocks.logo_since, now);
+        let mut redraw = clocks.animating || was_animating;
+        if self.status.as_ref().is_some_and(|s| s.expired(now)) {
+            self.status = None;
+            redraw = true;
+        }
+        let waited = |since: Option<Instant>| since.map(|at| now.saturating_duration_since(at));
+        let spinner = waited(clocks.pending_since).and_then(anim::spinner_frame);
+        let slow_write = waited(clocks.writing_since).is_some_and(|time| time >= SLOW_WRITE);
+        redraw |= spinner != clocks.spinner || slow_write != clocks.slow_write;
+        clocks.spinner = spinner;
+        clocks.slow_write = slow_write;
+        redraw
+    }
+
+    /// The connection, unguarded: for the tests to draw any state.
+    #[cfg(test)]
+    pub(super) fn set_live(&mut self, live: Live) {
+        self.server.live = live;
+    }
+
+    /// The server's version, unguarded: for the tests to draw any state.
+    #[cfg(test)]
+    pub(super) fn set_server_version(&mut self, version: Option<String>) {
+        self.server.version = version;
+    }
+
+    /// The slow-write notice, without the clocks that lead to it.
+    #[cfg(test)]
+    pub(super) fn set_slow_write(&mut self, slow: bool) {
+        self.clocks.slow_write = slow;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tui::live::Offline;
+
+    fn chrome() -> Chrome {
+        Chrome::new("host:7878".into())
+    }
+
+    #[test]
+    fn the_logo_starts_whenever_the_sidebar_comes_into_view() {
+        let mut chrome = chrome();
+        let now = Instant::now();
+        assert!(chrome.tick(now, true), "the logo moves");
+        assert_eq!(chrome.logo_since(), Some(now));
+        assert!(chrome.animating());
+        let later = now + Duration::from_secs(1);
+        chrome.tick(later, true);
+        assert_eq!(chrome.logo_since(), Some(now), "still in view");
+        chrome.tick(later, false);
+        chrome.tick(later, true);
+        assert_eq!(chrome.logo_since(), Some(later), "back in view");
+    }
+
+    #[test]
+    fn the_spinner_and_the_slow_write_notice_wait_their_time() {
+        let mut chrome = chrome();
+        let now = Instant::now();
+        chrome.set_work(true, true, now);
+        chrome.tick(now, false);
+        assert!(!chrome.slow_write());
+        chrome.set_work(true, true, now + SLOW_WRITE);
+        assert!(chrome.tick(now + SLOW_WRITE, false));
+        assert!(chrome.slow_write(), "counted from the start of the write");
+        assert!(chrome.spinner().is_some());
+        chrome.set_work(false, false, now + SLOW_WRITE);
+        assert!(chrome.tick(now + SLOW_WRITE, false));
+        assert_eq!((chrome.spinner(), chrome.slow_write()), (None, false));
+    }
+
+    #[test]
+    fn an_error_stays_longer_than_a_message() {
+        let mut chrome = chrome();
+        chrome.set_status("saved".into(), false);
+        let since = chrome.status().unwrap().since;
+        assert!(!chrome.tick(since, false));
+        assert!(chrome.tick(since + MESSAGE_TIME, false));
+        assert!(chrome.status().is_none());
+
+        chrome.set_status("failed".into(), true);
+        let since = chrome.status().unwrap().since;
+        assert!(!chrome.tick(since + MESSAGE_TIME, false));
+        assert!(chrome.tick(since + ERROR_TIME, false));
+        assert!(chrome.status().is_none());
+    }
+
+    #[test]
+    fn setting_the_same_status_again_restarts_its_timer() {
+        let mut chrome = chrome();
+        chrome.set_status("x".into(), false);
+        // Shown two seconds ago, then set again.
+        let status = chrome.status.as_mut().unwrap();
+        status.since = status.since.checked_sub(Duration::from_secs(2)).unwrap();
+        let first = status.since;
+        chrome.set_status("x".into(), false);
+        // Past the first one's time, not the second one's.
+        chrome.tick(first + Duration::from_secs(4), false);
+        assert_eq!(chrome.status().map(|s| s.text.as_str()), Some("x"));
+    }
+
+    #[test]
+    fn the_version_is_kept_only_while_connected() {
+        let mut chrome = chrome();
+        chrome.server_answered(Some("1.0".into()));
+        assert_eq!(chrome.server_version(), None, "not connected yet");
+        chrome.connection_changed(Live::Connected);
+        chrome.server_answered(Some("1.0".into()));
+        assert_eq!(chrome.server_version(), Some("1.0"));
+        chrome.connection_changed(Live::Offline(Offline::Unreachable));
+        assert_eq!(chrome.server_version(), None);
+        assert_eq!(chrome.live(), Live::Offline(Offline::Unreachable));
+    }
+}

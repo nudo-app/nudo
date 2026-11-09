@@ -12,7 +12,7 @@ fn completed_tasks_show_on_request() {
         f.app.handle_key(key(KeyCode::Char('c'))),
         Some(Effect::Reload)
     );
-    assert_eq!(f.app.done, CompletedFilter::All);
+    assert_eq!(f.app.list().done(), CompletedFilter::All);
     assert_eq!(sections(&f.app).last(), Some(&(SectionKey::Completed, 1)));
 }
 
@@ -59,17 +59,17 @@ fn c_cycles_through_completed_tasks() {
     use SectionKey::{Completed, Today, Yesterday};
     assert_eq!(done_sections(&f.app), [Today, Yesterday]);
     f.app.cycle_done();
-    assert_eq!(f.app.done, CompletedFilter::All);
+    assert_eq!(f.app.list().done(), CompletedFilter::All);
     assert_eq!(done_sections(&f.app), [Today, Yesterday, Completed]);
     assert!(render(&mut f.app, 60, 30).contains("done: all"));
     f.app.cycle_done();
-    assert_eq!(f.app.done, CompletedFilter::Hidden);
+    assert_eq!(f.app.list().done(), CompletedFilter::Hidden);
     assert_eq!(done_sections(&f.app), []);
     f.app.cycle_done();
-    assert_eq!(f.app.done, CompletedFilter::Today);
+    assert_eq!(f.app.list().done(), CompletedFilter::Today);
     assert_eq!(done_sections(&f.app), [Today]);
     f.app.cycle_done();
-    assert_eq!(f.app.done, CompletedFilter::Recent);
+    assert_eq!(f.app.list().done(), CompletedFilter::Recent);
     assert_eq!(done_sections(&f.app), [Today, Yesterday]);
 }
 
@@ -78,46 +78,47 @@ fn c_skips_steps_that_change_nothing() {
     // Nothing done today or yesterday: only "all" and "none" differ.
     let mut f = fixture();
     assert!(f.app.cycle_done());
-    assert_eq!(f.app.done, CompletedFilter::All);
+    assert_eq!(f.app.list().done(), CompletedFilter::All);
     assert!(f.app.cycle_done());
-    assert_eq!(f.app.done, CompletedFilter::Hidden);
+    assert_eq!(f.app.list().done(), CompletedFilter::Hidden);
     assert!(f.app.cycle_done());
-    assert_eq!(f.app.done, CompletedFilter::All);
+    assert_eq!(f.app.list().done(), CompletedFilter::All);
 
     // No completed task at all: c does nothing.
     let mut f = fixture();
     let open: Vec<Task> = f
         .app
-        .tasks
+        .data()
+        .tasks()
         .iter()
         .filter(|t| !t.is_completed())
         .cloned()
         .collect();
     set_tasks(&mut f.app, open);
     assert!(!f.app.cycle_done());
-    assert_eq!(f.app.done, CompletedFilter::Recent);
+    assert_eq!(f.app.list().done(), CompletedFilter::Recent);
 }
 
 #[test]
 fn c_reloads_only_to_show_all() {
     let mut f = fixture();
     f.app.cycle_done();
-    assert_eq!(f.app.done, CompletedFilter::All);
+    assert_eq!(f.app.list().done(), CompletedFilter::All);
     // Hiding completed tasks filters what is loaded.
     assert_eq!(f.app.handle_key(key(KeyCode::Char('c'))), None);
-    assert_eq!(f.app.done, CompletedFilter::Hidden);
+    assert_eq!(f.app.list().done(), CompletedFilter::Hidden);
     assert_eq!(
         f.app.handle_key(key(KeyCode::Char('c'))),
         Some(Effect::Reload)
     );
-    assert_eq!(f.app.done, CompletedFilter::All);
+    assert_eq!(f.app.list().done(), CompletedFilter::All);
 }
 
 #[test]
 fn only_a_view_change_reloads_completed_tasks() {
     let mut f = fixture();
     f.app.cycle_done();
-    assert_eq!(f.app.done, CompletedFilter::All);
+    assert_eq!(f.app.list().done(), CompletedFilter::All);
     assert_eq!(
         f.app.handle_key(key(KeyCode::Char('3'))),
         Some(Effect::Reload)
@@ -127,7 +128,7 @@ fn only_a_view_change_reloads_completed_tasks() {
 
     // Recent work is always loaded.
     let mut f = fixture();
-    assert_eq!(f.app.done, CompletedFilter::Recent);
+    assert_eq!(f.app.list().done(), CompletedFilter::Recent);
     assert_eq!(f.app.handle_key(key(KeyCode::Char('3'))), None);
     assert_eq!(f.app.handle_key(key(KeyCode::Tab)), None);
 }
@@ -141,7 +142,7 @@ fn completed_loads_a_page_at_a_time() {
         f.app.handle_key(key(KeyCode::Char('c'))),
         Some(Effect::Reload)
     );
-    assert_eq!(f.app.done, CompletedFilter::All);
+    assert_eq!(f.app.list().done(), CompletedFilter::All);
     assert_eq!(f.app.older_not_loaded(), 239);
     assert!(render(&mut f.app, 60, 30).contains("Completed  1 · 239 more"));
 
@@ -154,6 +155,25 @@ fn completed_loads_a_page_at_a_time() {
 }
 
 #[test]
+fn a_reload_updates_how_many_older_tasks_are_still_on_the_server() {
+    let mut f = Fixture::standard().with_done(CompletedFilter::All).build();
+    let more = |app: &App| {
+        app.rows().iter().find_map(|row| match row {
+            Row::Section {
+                key: SectionKey::Completed,
+                more,
+                ..
+            } => Some(*more),
+            _ => None,
+        })
+    };
+    assert_eq!(more(&f.app), Some(0), "the one there is, loaded");
+    set_older(&mut f.app, older(250, &[(f.nudo, 240)]));
+    assert_eq!(more(&f.app), Some(239));
+    assert!(render(&mut f.app, 60, 30).contains("Completed  1 · 239 more"));
+}
+
+#[test]
 fn scrolling_search_results_loads_no_older_pages() {
     let mut f = fixture();
     set_older(&mut f.app, older(250, &[(f.nudo, 240)]));
@@ -163,7 +183,11 @@ fn scrolling_search_results_loads_no_older_pages() {
     assert_eq!(f.app.handle_key(key(KeyCode::Down)), None);
     f.app.handle_key(key(KeyCode::Enter));
     assert_eq!(f.app.handle_key(key(KeyCode::Down)), None);
-    assert_eq!(f.app.older_limit, 100, "the search covers them all");
+    assert_eq!(
+        f.app.data().older_limit(),
+        100,
+        "the search covers them all"
+    );
 }
 
 #[test]
@@ -171,7 +195,8 @@ fn c_counts_older_tasks_that_are_not_loaded() {
     let mut f = fixture();
     let open: Vec<Task> = f
         .app
-        .tasks
+        .data()
+        .tasks()
         .iter()
         .filter(|t| !t.is_completed())
         .cloned()
@@ -179,7 +204,7 @@ fn c_counts_older_tasks_that_are_not_loaded() {
     set_tasks(&mut f.app, open);
     assert_eq!(f.app.handle_key(key(KeyCode::Char('c'))), None);
     assert_eq!(
-        f.app.done,
+        f.app.list().done(),
         CompletedFilter::Recent,
         "nothing completed at all"
     );
@@ -189,7 +214,7 @@ fn c_counts_older_tasks_that_are_not_loaded() {
         f.app.handle_key(key(KeyCode::Char('c'))),
         Some(Effect::Reload)
     );
-    assert_eq!(f.app.done, CompletedFilter::All);
+    assert_eq!(f.app.list().done(), CompletedFilter::All);
 }
 
 #[test]
@@ -197,13 +222,13 @@ fn reaching_the_end_loads_the_next_page() {
     let mut f = fixture();
     set_older(&mut f.app, older(250, &[(f.nudo, 240)]));
     f.app.handle_key(key(KeyCode::Char('c')));
-    assert_eq!(f.app.older_limit, 100);
+    assert_eq!(f.app.data().older_limit(), 100);
     // The fixture's list is short: any move is within ten rows of the end.
     assert_eq!(f.app.handle_key(key(KeyCode::Down)), Some(Effect::Reload));
-    assert_eq!(f.app.older_limit, 200);
+    assert_eq!(f.app.data().older_limit(), 200);
 
     // Everything loaded: moving is just moving.
     set_older(&mut f.app, older(250, &[(f.nudo, 1)]));
     assert_eq!(f.app.handle_key(key(KeyCode::Down)), None);
-    assert_eq!(f.app.older_limit, 200);
+    assert_eq!(f.app.data().older_limit(), 200);
 }

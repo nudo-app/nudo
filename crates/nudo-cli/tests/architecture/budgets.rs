@@ -1,5 +1,5 @@
-//! Code-line ratchet for the files that grew too large, and the cap on the files of the
-//! TUI's view (ARCHITECTURE.md, "Rules and budgets").
+//! Code-line ratchet for the files that grew too large, and the caps on the files of the
+//! TUI's view and of the slices of its state (ARCHITECTURE.md, "Rules and budgets").
 
 use std::fs;
 
@@ -12,7 +12,7 @@ use crate::{assert_no_violations, read, workspace_root};
 /// that shrinks one of these files lowers its budget to the new count (the test asks for
 /// it once the file is more than [`SLACK`] lines under). A file that is split or moved is
 /// replaced here by its parts, with their counts.
-const BUDGETS: &[(&str, usize)] = &[("crates/nudo-cli/src/tui/app.rs", 2266)];
+const BUDGETS: &[(&str, usize)] = &[("crates/nudo-cli/src/tui/app.rs", 1589)];
 
 /// The TUI's view: one module per panel, none of them over [`VIEW_FILE_CAP`].
 const VIEW_DIR: &str = "crates/nudo-cli/src/tui/view";
@@ -20,6 +20,14 @@ const VIEW_DIR: &str = "crates/nudo-cli/src/tui/view";
 /// Code lines a file of the view may have, counted by [`code_lines`]. A panel that needs
 /// more is two widgets, or a part that deserves a module of its own.
 const VIEW_FILE_CAP: usize = 400;
+
+/// The slices of the TUI's state that `App` is made of (T12, #414), none of them over
+/// [`SLICE_FILE_CAP`].
+const SLICE_DIR: &str = "crates/nudo-cli/src/tui/app";
+
+/// Code lines a slice may have, counted by [`code_lines`]: the budget of a file in
+/// ARCHITECTURE.md. A slice that needs more owns two things, each worth a slice.
+const SLICE_FILE_CAP: usize = 600;
 
 /// How far under its budget a file may go before the budget has to come down. Without it,
 /// every PR that touches one of the files would have to edit this test.
@@ -103,31 +111,37 @@ fn rust_files(dir: &str) -> Vec<(String, String)> {
     found
 }
 
-/// The files over `cap` code lines, and an empty view: a check that finds no file at all
-/// checks nothing.
-fn cap_violations(files: &[(String, String)], cap: usize) -> Vec<String> {
+/// The files of `dir` over `cap` code lines, saying how to split one, and an empty `dir`:
+/// a check that finds no file at all checks nothing.
+fn cap_violations(dir: &str, files: &[(String, String)], cap: usize, split: &str) -> Vec<String> {
     if files.is_empty() {
-        return vec![format!("no .rs file under {VIEW_DIR}: update VIEW_DIR")];
+        return vec![format!("no .rs file under {dir}: update the test")];
     }
     files
         .iter()
         .filter_map(|(path, src)| {
             let count = code_lines(src).len();
-            (count > cap).then(|| {
-                format!(
-                    "{path} has {count} code lines, over the cap of {cap} for a view file: \
-                     split it by what each part draws"
-                )
-            })
+            (count > cap)
+                .then(|| format!("{path} has {count} code lines, over the cap of {cap}: {split}"))
         })
         .collect()
 }
 
 #[test]
 fn view_files_stay_within_the_cap() {
+    let split = "split it by what each part draws";
     assert_no_violations(
         "view files over the cap",
-        &cap_violations(&rust_files(VIEW_DIR), VIEW_FILE_CAP),
+        &cap_violations(VIEW_DIR, &rust_files(VIEW_DIR), VIEW_FILE_CAP, split),
+    );
+}
+
+#[test]
+fn state_slices_stay_within_the_cap() {
+    let split = "split it by what each part owns";
+    assert_no_violations(
+        "state slices over the cap",
+        &cap_violations(SLICE_DIR, &rust_files(SLICE_DIR), SLICE_FILE_CAP, split),
     );
 }
 
@@ -139,10 +153,13 @@ fn the_cap_catches_a_file_over_it_and_an_empty_view() {
         ("b.rs".to_string(), file(4)),
         ("c.rs".to_string(), format!("{}// A comment.\n\n", file(3))),
     ];
-    let violations = cap_violations(&files, 3);
+    let violations = cap_violations("d", &files, 3, "split it");
     assert_eq!(violations.len(), 1, "{violations:#?}");
-    assert!(violations[0].starts_with("b.rs has 4 code lines, over the cap of 3"));
-    assert!(cap_violations(&[], 3)[0].contains("no .rs file"));
+    assert_eq!(
+        violations[0],
+        "b.rs has 4 code lines, over the cap of 3: split it"
+    );
+    assert!(cap_violations("d", &[], 3, "split it")[0].contains("no .rs file under d"));
 }
 
 #[test]

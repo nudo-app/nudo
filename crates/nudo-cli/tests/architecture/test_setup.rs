@@ -1,8 +1,10 @@
 //! TUI tests set up the app the way real use does: data through the worker's load result,
-//! the settings and the terminal through the stand-ins of `tui/app/testing.rs`, the rest
-//! through keys (`tui/tests/fixture.rs`). None writes a field of `App` (ARCHITECTURE.md,
-//! "Rules and budgets": tests never go through private fields), so that its fields can be
-//! hidden and split (T12, #414) without touching the tests.
+//! the settings and the terminal through the setters `tui::run` and the event loop call, a
+//! few other states through the stand-ins of `tui/app/testing.rs`, the rest through keys
+//! (`tui/tests/fixture.rs`). None writes a field of `App` (ARCHITECTURE.md, "Rules and
+//! budgets": tests never go through private fields). Since T12 (#414) its fields are
+//! private slices, so the compiler refuses most such writes; this scan still catches one
+//! through a value named `app` of any other type.
 
 use std::fs;
 
@@ -104,7 +106,7 @@ fn field_write_violations(files: &[(String, String)]) -> Vec<String> {
             field_writes(src).into_iter().map(move |(number, code)| {
                 format!(
                     "{name}:{number} writes a field of App: `{code}`; set it up through the \
-                     Fixture, a key, or a stand-in in tui/app/testing.rs"
+                     Fixture, a key, an App setter, or a stand-in in tui/app/testing.rs"
                 )
             })
         })

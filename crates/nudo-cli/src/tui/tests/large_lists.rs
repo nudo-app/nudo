@@ -1,4 +1,5 @@
-//! Lists of thousands of tasks: what they show and how long a frame of them takes.
+//! Lists of thousands of tasks: what they show, and how long a frame of them and a rebuild
+//! of their rows take.
 //!
 //! [`frame_time`] is a benchmark, ignored by default. Run it in a release build only (a
 //! debug build is about 11 times slower, and its numbers mean nothing):
@@ -150,12 +151,12 @@ fn seeded(n: usize) -> App {
     load(&mut app, seeded_projects(), seeded_tasks(n));
     app.open_view(View::All);
     for _ in 0..3 {
-        if app.done == CompletedFilter::All {
+        if app.list().done() == CompletedFilter::All {
             break;
         }
         app.handle_key(key(KeyCode::Char('c')));
     }
-    assert_eq!(app.done, CompletedFilter::All);
+    assert_eq!(app.list().done(), CompletedFilter::All);
     dismiss_status(&mut app);
     app
 }
@@ -168,9 +169,9 @@ fn task_rows(app: &App) -> usize {
         .count()
 }
 
-/// The task an id leads to is the one in `app.tasks` with that id, for each of them.
+/// The task an id leads to is the one in `app.data().tasks()` with that id, for each of them.
 fn assert_every_task_found(app: &App) {
-    for task in &app.tasks {
+    for task in app.data().tasks() {
         let found = app.task(task.id).expect("a loaded task is found");
         assert!(
             std::ptr::eq(found, task),
@@ -198,7 +199,13 @@ fn every_loaded_task_is_found_by_id_after_reloads_and_moves() {
         app.handle_key(key(KeyCode::Down));
     }
     let moved = app.selected_task().unwrap().id;
-    let at = |app: &App| app.tasks.iter().position(|t| t.id == moved).unwrap();
+    let at = |app: &App| {
+        app.data()
+            .tasks()
+            .iter()
+            .position(|t| t.id == moved)
+            .unwrap()
+    };
     let mut places = vec![at(&app)];
     for reorder in ['J', 'J', 'K'] {
         app.handle_key(key(KeyCode::Char(reorder)));
@@ -211,7 +218,7 @@ fn every_loaded_task_is_found_by_id_after_reloads_and_moves() {
     );
 
     // A reload without every third task: they are gone, the rest are found.
-    let tasks = app.tasks.clone();
+    let tasks = app.data().tasks().to_vec();
     let (gone, kept): (Vec<_>, Vec<_>) =
         tasks.into_iter().enumerate().partition(|(i, _)| i % 3 == 0);
     set_tasks(&mut app, kept.into_iter().map(|(_, t)| t).collect());
@@ -229,7 +236,8 @@ fn search_hits_that_are_not_loaded_are_found_by_id() {
     app.handle_key(key(KeyCode::Enter));
     // Every other hit is one no reload brought: a task of a later page, say.
     let hits: Vec<Task> = app
-        .tasks
+        .data()
+        .tasks()
         .iter()
         .enumerate()
         .map(|(i, task)| match i % 2 {
@@ -290,7 +298,7 @@ fn row_heights_match_the_rows_drawn() {
             let mut app = seeded(300);
             app.set_icons(icons);
             app.open_view(view);
-            assert_eq!(app.done, CompletedFilter::All);
+            assert_eq!(app.list().done(), CompletedFilter::All);
             assert!(app.rows().len() > 10, "{view:?}");
             assert_rows_measured(&app, &format!("{view:?}, icons: {icons}"));
         }
@@ -300,7 +308,7 @@ fn row_heights_match_the_rows_drawn() {
         app.handle_key(key(KeyCode::Char('s')));
         type_text(&mut app, "task");
         app.handle_key(key(KeyCode::Enter));
-        let hits = app.tasks.clone();
+        let hits = app.data().tasks().to_vec();
         found_tasks(&mut app, hits);
         assert!(app.searched());
         assert_rows_measured(&app, &format!("search, icons: {icons}"));
@@ -374,12 +382,14 @@ fn stats(mut times: Vec<Duration>) -> (f64, f64) {
 }
 
 /// What one size takes, as the median and the maximum in milliseconds: a frame at the
-/// top, a frame after `End`, a `j` and the frame after it, and a reload's `set_data`.
+/// top, a frame after `End`, a `j` and the frame after it, a reload's `set_data`, and a
+/// rebuild of the rows with the same data (another day, then back).
 struct Timings {
     top: (f64, f64),
     end: (f64, f64),
     key_and_frame: (f64, f64),
     set_data: (f64, f64),
+    rebuild: (f64, f64),
 }
 
 fn time_size(n: usize) -> Timings {
@@ -409,18 +419,29 @@ fn time_size(n: usize) -> Timings {
 
     let mut reloads = Vec::with_capacity(FRAMES);
     for _ in 0..FRAMES {
-        let loaded =
-            Loaded::of(app.projects.clone(), app.tasks.clone()).with_older(app.older.clone());
+        let loaded = Loaded::of(app.data().projects().to_vec(), app.data().tasks().to_vec())
+            .with_older(app.data().older().clone());
         let start = Instant::now();
         loaded.apply(&mut app);
         reloads.push(start.elapsed());
     }
     let set_data = stats(reloads);
+
+    let mut rebuilds = Vec::with_capacity(FRAMES);
+    let tomorrow = days_from_today(1);
+    for i in 0..FRAMES {
+        let date = if i % 2 == 0 { tomorrow } else { day(TODAY) };
+        let start = Instant::now();
+        app.set_today(date);
+        rebuilds.push(start.elapsed());
+    }
+    let rebuild = stats(rebuilds);
     Timings {
         top,
         end,
         key_and_frame,
         set_data,
+        rebuild,
     }
 }
 
@@ -436,17 +457,18 @@ fn frame_time() {
     println!(
         "frame_time: {WIDTH}x{HEIGHT}, View All, completed All; median / max of {FRAMES}, in ms"
     );
-    println!("| tasks | frame at the top | frame at the end | j + frame | set_data |");
-    println!("|------:|-----------------:|-----------------:|----------:|---------:|");
+    println!("| tasks | frame at the top | frame at the end | j + frame | set_data | rebuild |");
+    println!("|------:|-----------------:|-----------------:|----------:|---------:|--------:|");
     let cell = |(median, max): (f64, f64)| format!("{median:.3} / {max:.3}");
     for n in [100, 1_000, 5_000] {
         let t = time_size(n);
         println!(
-            "| {n} | {} | {} | {} | {} |",
+            "| {n} | {} | {} | {} | {} | {} |",
             cell(t.top),
             cell(t.end),
             cell(t.key_and_frame),
-            cell(t.set_data)
+            cell(t.set_data),
+            cell(t.rebuild)
         );
         if n == 5_000 && !cfg!(debug_assertions) {
             for (place, (median, _)) in [("top", t.top), ("end", t.end)] {

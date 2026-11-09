@@ -11,7 +11,7 @@ fn type_text(app: &mut App, text: &str) {
 }
 
 fn names(app: &App) -> Vec<String> {
-    match &app.modal {
+    match app.modal() {
         Modal::Pick(picker) => picker
             .matches()
             .into_iter()
@@ -27,8 +27,8 @@ fn g_lists_every_project_in_sidebar_order_and_esc_keeps_the_view() {
     open_goto(&mut f.app);
     assert_eq!(names(&f.app), ["Inbox", "nudo", "other"]);
     assert_eq!(f.app.handle_key(key(KeyCode::Esc)), None);
-    assert_eq!(f.app.modal, Modal::None);
-    assert_eq!(f.app.view, View::Project(f.nudo));
+    assert_eq!(*f.app.modal(), Modal::None);
+    assert_eq!(f.app.list().view(), View::Project(f.nudo));
 }
 
 #[test]
@@ -77,7 +77,7 @@ fn no_match_leaves_the_list_empty_and_enter_does_nothing() {
     type_text(&mut f.app, "zzz");
     assert!(names(&f.app).is_empty());
     assert_eq!(f.app.handle_key(key(KeyCode::Enter)), None);
-    assert!(matches!(f.app.modal, Modal::Pick(_)));
+    assert!(matches!(f.app.modal(), Modal::Pick(_)));
     let screen = render(&mut f.app, 80, 20);
     assert!(screen.contains("No match"), "{screen}");
 }
@@ -88,8 +88,8 @@ fn enter_opens_the_chosen_project() {
     open_goto(&mut f.app);
     type_text(&mut f.app, "oth");
     assert_eq!(f.app.handle_key(key(KeyCode::Enter)), None);
-    assert_eq!(f.app.modal, Modal::None);
-    assert_eq!(f.app.view, View::Project(f.other));
+    assert_eq!(*f.app.modal(), Modal::None);
+    assert_eq!(f.app.list().view(), View::Project(f.other));
 }
 
 #[test]
@@ -100,10 +100,10 @@ fn the_arrows_choose_and_q_is_text() {
     f.app.handle_key(key(KeyCode::Down));
     f.app.handle_key(key(KeyCode::Down));
     f.app.handle_key(key(KeyCode::Enter));
-    assert_eq!(f.app.view, View::Project(f.other));
+    assert_eq!(f.app.list().view(), View::Project(f.other));
     open_goto(&mut f.app);
     type_text(&mut f.app, "q");
-    assert!(!f.app.quit);
+    assert!(!f.app.session().quitting());
     assert!(names(&f.app).is_empty());
 }
 
@@ -112,26 +112,26 @@ fn it_works_from_the_sidebar_the_open_task_and_without_a_sidebar() {
     let mut f = fixture();
     select(&mut f.app, f.late);
     f.app.handle_key(key(KeyCode::Left));
-    assert_eq!(f.app.focus, Focus::Sidebar);
+    assert_eq!(f.app.focus(), Focus::Sidebar);
     open_goto(&mut f.app);
     type_text(&mut f.app, "oth");
     f.app.handle_key(key(KeyCode::Enter));
-    assert_eq!(f.app.view, View::Project(f.other));
+    assert_eq!(f.app.list().view(), View::Project(f.other));
 
     let mut f = fixture();
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
-    assert_eq!(f.app.focus, Focus::Detail);
+    assert_eq!(f.app.focus(), Focus::Detail);
     open_goto(&mut f.app);
     type_text(&mut f.app, "oth");
     f.app.handle_key(key(KeyCode::Enter));
-    assert_eq!(f.app.view, View::Project(f.other));
+    assert_eq!(f.app.list().view(), View::Project(f.other));
 
     let mut f = Fixture::standard().with_size(40, 20).build();
     open_goto(&mut f.app);
     type_text(&mut f.app, "oth");
     f.app.handle_key(key(KeyCode::Enter));
-    assert_eq!(f.app.view, View::Project(f.other));
+    assert_eq!(f.app.list().view(), View::Project(f.other));
 }
 
 #[test]
@@ -160,7 +160,7 @@ fn a_reload_while_it_is_open_shows_projects_renamed_or_deleted_meanwhile() {
     let screen = render(&mut f.app, 80, 20);
     assert!(screen.contains("renamed"), "{screen}");
     f.app.handle_key(key(KeyCode::Enter));
-    assert_eq!(f.app.view, View::Project(f.other));
+    assert_eq!(f.app.list().view(), View::Project(f.other));
 
     open_goto(&mut f.app);
     let nudo = f.nudo;

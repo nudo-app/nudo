@@ -124,7 +124,13 @@ Each line comes from the module's own `//!` comment where it has one.
 - `tui/`: the terminal UI, described in [TUI: today and target](#tui-today-and-target).
   - `mod.rs`: terminal setup and restore, and `Tty`, the real terminal of the event loop.
   - `event_loop.rs`: the loop that runs the TUI: draws a frame, reads the keys that came, takes in the live events and the worker's answers, and waits for whatever comes next.
-  - `app.rs`: all the state and the key handling. Keys turn into state changes and `Effect`s.
+  - `app.rs`: `App`, a composition of the state slices below, and the key handling. Keys turn into state changes and `Effect`s.
+  - `app/`: the slices of `App`'s state, one per module, each owning its fields and the invariants between them. Their setters are `pub(super)`: outside `app`, state changes only through `App`'s methods.
+    - `data.rs`: what the server sent: projects, tasks (with their `TaskIndex`), the older completed ones counted, the paths on this machine, and the latest search results (`Data`).
+    - `list.rs`: what the list shows (view, completed filter, folded sections, today), the rows built from that and the data, and the selection (`ListView`, `Row`, `SectionKey`).
+    - `search.rs`: what is searched for and when it goes out (`SearchState`); `reorders.rs`: the `J`/`K` moves not saved yet (`Reorders`); `detail.rs`: the open task, its text selection and the clipboard (`Detail`); `changes.rs`: what other clients changed, highlighted or counted for the footer (`Changes`).
+    - `chrome.rs`: theme, icons, the server and its connection, the sidebar, the footer message and the animation clocks (`Chrome`); `session.rs`: the first load, leaving, undo and the home project (`Session`, `LoadState`).
+    - `testing.rs`: test-only stand-ins for state no test can reach the way production does.
   - `view/`: drawing, one widget per panel, each built from props that hold only what it shows. `mod.rs` has `draw`, the one part of the view that reads `&App`: it lays the panels out, builds their props from the state, and puts what they drew together into the `FrameMap` it returns.
     - `header.rs`: the top line, the view on the left and the connection on the right (`Header`).
     - `sidebar.rs`: the views with their counts, the current one marked (`SidebarView`); `logo.rs`: the logo at its top, drawn a stroke at a time.
@@ -224,11 +230,11 @@ live.rs ── events ──────┤
 follow.rs ── projects ──┘
 ```
 
-- `App` (`app.rs`) holds all the state. What is open over the panels is one `Modal` (`None`, `Input`, `Confirm`, `Help`, `Pick`), and `App::dispatch_key` hands the key to it first. Each variant holds a component: an `Input` keeps what the input is for (`InputKind`) and hands the keys to a `TextInput`; `Modal::Confirm` holds a `Confirm<Effect>`, built by `delete_question` and opened with `App::ask`; `Modal::Help` holds a `Help`; `Modal::Pick` holds a `Picker`, which keeps what choosing a project does (`Purpose`) and the names it shows, renamed by `App::set_data` on every reload. `App` acts on the `Outcome`, and the view draws them through the component.
+- `App` (`app.rs`) holds all the state, as a composition of slices (`app/`), every field private. The view, the worker and the tests read a slice through its getter (`app.list().view()`, `app.chrome().theme()`); they change state only through `App`'s methods. The rows of the list are kept rather than built at every key, and `ListView` owns everything they are built from: every change to one of its fields rebuilds them before it returns, a change to the `Data` they are built from returns a `#[must_use]` `RowsStale` that only `App::data_changed` takes (rebuilding them), and every rebuild returns a `#[must_use]` `RowsChanged` that only `App::rows_changed` takes (keeping the open task on the selection). Dropping either token is a warning, which fails CI. A debug build checks the rows against a fresh build whenever the view or a test reads them (`App::rows`). What is open over the panels is one `Modal` (`None`, `Input`, `Confirm`, `Help`, `Pick`), and `App::dispatch_key` hands the key to it first. Each variant holds a component: an `Input` keeps what the input is for (`InputKind`) and hands the keys to a `TextInput`; `Modal::Confirm` holds a `Confirm<Effect>`, built by `delete_question` and opened with `App::ask`; `Modal::Help` holds a `Help`; `Modal::Pick` holds a `Picker`, which keeps what choosing a project does (`Purpose`) and the names it shows, renamed by `App::set_data` on every reload. `App` acts on the `Outcome`, and the view draws them through the component.
 - `keymap.rs` maps keys to `Action`s. The key handler turns an action into an `Effect` with everything it needs read from the app (the task before a change, a project's name, the parsed date). `worker.rs` runs it on the worker thread with `Effect::run` (`effect.rs`) and holds back the keys whose `Action::may_write` is true while a write is on its way (`InputQueue`). The typed `EffectResult` comes back to `write::finish` (`write.rs`), which applies it and builds the footer text; `Undo` entries are computed from the task before and after (`Undo::between`).
 - The view (`view/`) only reads `&App`, and only in `view/mod.rs`: each panel is a widget drawn from its own props (`HeaderProps`, `SidebarView`, `TaskList`, `DetailPane`, `FooterProps`), so it can be tested with a plain `Buffer` and no `App`. `view::draw` returns a `FrameMap` (`frame_map.rs`): where it drew each panel, for the mouse, and the scroll offsets it settled for what it drew (the selection in sight, the end not passed). The event loop gets it from `Io::draw` and hands it straight to `App::drawn`, which keeps the offsets (the list's and the sidebar's in `App`, the open task's in its `Detail`, an input's, the picker's and the help's in their component) and the map for the clicks. Nothing in `App` or its components is a `Cell` or a `RefCell`.
 - The event loop (`event_loop.rs`) reaches the terminal, the clipboard, the editor, `tui.json` and the date only through the `Io` trait; `Tty` in `mod.rs` is the real one. What it decides (how long to wait for keys, when live events reload, what each event does) is in pure functions of the app and the time.
-- Tests in `tui/tests/` build an `App` with the `Fixture` builder (`tui/tests/fixture.rs`), send keys with `handle_key` and render with ratatui's `TestBackend` through one `draw` helper (`tui/tests/mod.rs`) that hands each frame to `App::drawn`, as the event loop does. They never write a field of `App`: data goes in through the worker's load result (`Loaded::apply`), what `tui::run`, the event loop or the worker set (settings, terminal width, connection, load state) through the test-only stand-ins in `tui/app/testing.rs`, and the rest through keys. `tui_tests_do_not_write_app_fields` (`nudo-cli/tests/architecture/`) checks it. The event loop itself runs in `tui/tests/event_loop.rs` on `FakeIo` (`tui/tests/fake_io.rs`), a scripted terminal over a real worker and an in-process `nudod`.
+- Tests in `tui/tests/` build an `App` with the `Fixture` builder (`tui/tests/fixture.rs`), send keys with `handle_key` and render with ratatui's `TestBackend` through one `draw` helper (`tui/tests/mod.rs`) that hands each frame to `App::drawn`, as the event loop does. They never write a field of `App`, whose fields are private: data goes in through the worker's load result (`Loaded::apply`), the settings, the terminal width and the load state through the setters `tui::run`, the event loop and the worker call, the few states no test reaches that way (such as the connection) through the test-only stand-ins in `tui/app/testing.rs`, and the rest through keys. `tui_tests_do_not_write_app_fields` (`nudo-cli/tests/architecture/`) checks it. The event loop itself runs in `tui/tests/event_loop.rs` on `FakeIo` (`tui/tests/fake_io.rs`), a scripted terminal over a real worker and an in-process `nudod`.
 
 ### Target (the destination, not the first step)
 
@@ -246,7 +252,7 @@ crates/nudo-cli/src/tui/
   keymap.rs theme.rs text.rs markdown.rs select.rs pill.rs dates.rs anim.rs   (leaves)
 ```
 
-Today's `tui/state.rs` (what is remembered between runs) becomes `state/persisted.rs` when T12 (#414) creates `state/`.
+T12 (#414) put the slices under `tui/app/` rather than `state/`: `tui/state.rs` already holds what is remembered between runs, and as children of `app` the slices can keep their setters `pub(super)`.
 
 The milestone issues that move the code there:
 
@@ -260,7 +266,7 @@ The milestone issues that move the code there:
 | #411 (T10) | Drawing returns a `FrameMap` instead of writing `Cell`/`RefCell`; animation timing to `anim.rs`. |
 | #412 (T22) | Snapshots of the key screens, before the render moves. |
 | #413 (T11) | `ui.rs` into `view/`, one widget per panel. |
-| #414 (T12) | `App` into `state/` slices. |
+| #414 (T12) | `App` into slices under `app/`, with `ListView` owning the rows. |
 | #415 (T13) | Input through `Msg` and the `update/` handlers. |
 | #416 (T14), #418 (T16) | The sync decision ([0026](docs/adr/0026-full-reloads-with-sse-notices.md)) and its implementation: events as reload notices, stale reloads discarded by generation, own writes recognised by a session id. |
 | #419 (T17) | The worker's flags that exclude each other into `ReloadState`, `ReloadWanted` and `WriteState`. |
@@ -276,7 +282,7 @@ The milestone issues that move the code there:
 - **Tests** drive logic through a `Fixture` and views through snapshots, never through private fields.
 - **Every rule that can be mechanised becomes a lint or a test.**
 
-The budgets apply to new code. Existing offenders are ratcheted down by the clippy lints in the root `Cargo.toml` (thresholds in `clippy.toml`), which fail CI on a function over 100 lines, a struct with more than 3 `bool`s or more than 3 `bool` parameters, and clippy's own cognitive complexity over 25 (not the measure of the budget of 15, which SonarQube and `rust-code-analysis` report). Each item that already crosses a limit carries an `#[expect(clippy::…, reason)]` naming the issue that fixes it, and that fix deletes it. They are also ratcheted down by `crates/nudo-cli/tests/architecture/`, which caps the code lines of `tui/app.rs` and of every file of `tui/view/` (400 each), keeps the TUI state modules from importing `view` or holding a `Cell`/`RefCell`, and keeps the TUI tests from writing `App` fields. Until the target TUI exists, the first rules describe where changes should head, not what `app.rs` does today.
+The budgets apply to new code. Existing offenders are ratcheted down by the clippy lints in the root `Cargo.toml` (thresholds in `clippy.toml`), which fail CI on a function over 100 lines, a struct with more than 3 `bool`s or more than 3 `bool` parameters, and clippy's own cognitive complexity over 25 (not the measure of the budget of 15, which SonarQube and `rust-code-analysis` report). Each item that already crosses a limit carries an `#[expect(clippy::…, reason)]` naming the issue that fixes it, and that fix deletes it. They are also ratcheted down by `crates/nudo-cli/tests/architecture/`, which ratchets the code lines of `tui/app.rs` down, caps every file of `tui/view/` at 400 and every slice in `tui/app/` at 600, keeps the TUI state modules from importing `view` or holding a `Cell`/`RefCell`, and keeps the TUI tests from writing `App` fields. Until the target TUI exists, the first rules describe where changes should head, not what `app.rs` does today.
 
 ## Glossary
 
@@ -324,7 +330,7 @@ Names of the client's own concepts. Before T06 (#407) they were metaphors or mis
 | Effect result | What an effect that worked brings back from the worker, typed and without text: the feedback, the undo entry, the task to select, the question to ask before deleting. | `tui::effect::EffectResult` |
 | Feedback | What an effect that worked tells the user in the footer, put into words on the main thread. Not a live notice. | `tui::effect::Feedback`, `tui::write::feedback_text` |
 | Pending write | What is remembered of a write on its way, to put things back on screen if it fails. | `tui::write::PendingWrite` |
-| Offscreen changes | Changes outside the visible list, counted per project for the footer. | `OffscreenChanges` in `tui/app.rs` |
+| Offscreen changes | Changes outside the visible list, counted per project for the footer. | `OffscreenChanges` in `tui/app/changes.rs` |
 | Viewpoint | Where the user is, to tell afterwards whether they moved on. | `tui::app::Viewpoint` |
 | Frame map | What the last frame drew: where each panel is and what each of its lines stands for, for the mouse, and the scroll offsets it settled. Returned by `view::draw`, kept by `App::drawn`. | `tui::frame_map::FrameMap`, `PanelMap` |
 | Client settings | Server, token, auto-start, language and icons, with their precedence. | `nudo-cli/src/client_settings.rs` |
@@ -344,7 +350,7 @@ One recipe per kind of change, written for the target state. Each one says what 
 
 Not: new fields in a central struct, loose `bool`s, logic in the view.
 
-Until the target exists: whether an action writes is the `Writes` column of its row. The arm goes in `App::dispatch_key` (`app.rs`) and returns an `Effect`, built with its data already read from the app. A new kind of write is one `Effect` variant with its arms in `Effect::run` and `Effect::writes` (`effect.rs`), which the compiler points at, and a `Feedback` variant with its text in `write::feedback_text` only if it says something new; `write::begin`, `write::finish`, the worker and `Undo` stay as they are. The test goes in `tui/tests/`, with `fixture()` (or `Fixture::standard()` and its builder), `handle_key` and `render`.
+Until the target exists: whether an action writes is the `Writes` column of its row. The arm goes in `App::dispatch_key` (`app.rs`) and returns an `Effect`, built with its data already read from the app. A new kind of write is one `Effect` variant with its arms in `Effect::run` and `Effect::writes` (`effect.rs`), which the compiler points at, and a `Feedback` variant with its text in `write::feedback_text` only if it says something new; `write::begin`, `write::finish`, the worker and `Undo` stay as they are. State the action needs goes in the slice of `app/` that owns it, behind a `pub(super)` setter, never in a new field of `App`; a field the rows are built from goes in `ListView`, whose setters rebuild them, or in `Data`, whose setters return a `RowsStale`. The test goes in `tui/tests/`, with `fixture()` (or `Fixture::standard()` and its builder), `handle_key` and `render`, and the slice gets a unit test of its own.
 
 ### UC2: add a popup or mode
 

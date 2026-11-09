@@ -155,7 +155,7 @@ fn typing_a_search_wakes_the_loop_when_it_is_due() {
 fn moving_a_task_wakes_the_loop_when_its_place_is_due() {
     let mut f = fixture();
     let (worker, _requests, _responses) = Worker::channels();
-    let mut tasks = f.app.tasks.clone();
+    let mut tasks = f.app.data().tasks().to_vec();
     let (one, two) = (
         task("one", f.nudo, None, None),
         task("two", f.nudo, None, None),
@@ -173,7 +173,7 @@ fn moving_a_task_wakes_the_loop_when_its_place_is_due() {
 fn the_logo_coming_into_view_animates() {
     let mut f = fixture();
     let (worker, _requests, _responses) = Worker::channels();
-    let today = f.app.today;
+    let today = f.app.today();
     f.app.tick(Instant::now(), today, true);
     let timers = Timers::of(&f.app, &worker, &Reloads::default(), Instant::now());
     assert!(timers.animating);
@@ -285,7 +285,7 @@ fn a_connection_asks_for_the_version_of_the_server() {
     f.app.set_live(Live::Connecting);
     let action = on_live(&mut f.app, LiveEvent::Connected, 1);
     assert_eq!(action, LiveAction::Health);
-    assert_eq!(f.app.live, Live::Connected);
+    assert_eq!(f.app.chrome().live(), Live::Connected);
 }
 
 #[test]
@@ -295,8 +295,8 @@ fn a_disconnection_says_why_and_forgets_the_version() {
     f.app.set_server_version(Some("1.2.3"));
     let event = LiveEvent::Disconnected(Offline::Unauthorized);
     assert_eq!(on_live(&mut f.app, event, 1), LiveAction::Nothing);
-    assert_eq!(f.app.live, Live::Offline(Offline::Unauthorized));
-    assert_eq!(f.app.server_version, None);
+    assert_eq!(f.app.chrome().live(), Live::Offline(Offline::Unauthorized));
+    assert_eq!(f.app.chrome().server_version(), None);
 }
 
 #[test]
@@ -305,7 +305,7 @@ fn a_change_reloads_and_highlights_nothing() {
     let action = on_live(&mut f.app, LiveEvent::Changed, 1);
     assert_eq!(action, LiveAction::Reload);
     f.app.apply_changes(u64::MAX, Instant::now());
-    assert!(f.app.status.is_none());
+    assert!(f.app.chrome().status().is_none());
     assert_eq!(f.app.next_expiry(Instant::now()), None);
 }
 
@@ -380,12 +380,12 @@ fn the_mouse_is_captured_only_on_the_panels_with_data() {
     f.app.set_load_state(LoadState::Ready);
 
     f.app.handle_key(key(KeyCode::Char('?')));
-    assert!(matches!(f.app.modal, Modal::Help(_)));
+    assert!(matches!(f.app.modal(), Modal::Help(_)));
     assert!(!wants_mouse(&f.app));
     f.app.handle_key(key(KeyCode::Esc));
 
     f.app.handle_key(key(KeyCode::Char('a')));
-    assert!(matches!(f.app.modal, Modal::Input(_)));
+    assert!(matches!(f.app.modal(), Modal::Input(_)));
     assert!(!wants_mouse(&f.app));
 }
 
@@ -405,7 +405,7 @@ fn the_sidebar_shows_in_its_column_or_over_everything_while_focused() {
             .with_sidebar(shown)
             .focused(focus)
             .build();
-        assert_eq!(f.app.sidebar_fits, width == wide);
+        assert_eq!(f.app.chrome().sidebar_fits(), width == wide);
         assert_eq!(
             sidebar_visible(&f.app),
             visible,

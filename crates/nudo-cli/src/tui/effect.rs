@@ -66,7 +66,7 @@ pub enum Effect {
     Delete(Uuid),
     /// Places the task right next to a sibling.
     Reorder(Uuid, Anchor),
-    /// Reverts `entry`, already taken off [`App::undo`].
+    /// Reverts `entry`, already taken off what `u` can revert ([`super::app::Session::undo`]).
     Undo {
         entry: Undo,
         /// Whether no more changes are left to revert after this one.
@@ -437,11 +437,20 @@ pub struct Search {
 impl Search {
     /// The search the app needs now, if any.
     pub fn of(app: &App) -> Option<Self> {
-        let query = app.filter.trim();
+        let query = app.search().filter().trim();
         (!query.is_empty()).then(|| Search {
             query: query.to_string(),
-            project: Self::project_of(app.view),
+            project: Self::project_of(app.list().view()),
         })
+    }
+
+    /// A search for `query` in `view`, as [`Self::of`] makes it.
+    #[cfg(test)]
+    pub fn new(query: &str, view: View) -> Self {
+        Search {
+            query: query.into(),
+            project: Self::project_of(view),
+        }
     }
 
     fn project_of(view: View) -> Option<Uuid> {
@@ -489,17 +498,18 @@ pub struct Loaded {
 impl Load {
     /// The reload the app needs now.
     pub fn of(app: &App) -> Self {
-        let older_limit = (app.done == CompletedFilter::All).then_some(app.older_limit);
+        let older_limit =
+            (app.list().done() == CompletedFilter::All).then_some(app.data().older_limit());
         Load {
             ensure_inbox: app.inbox().is_none(),
-            today: app.today,
+            today: app.today(),
             since: app
                 .yesterday()
                 .and_hms_opt(0, 0, 0)
                 .and_then(|t| t.and_local_timezone(Local).earliest())
                 .map(|t| t.to_utc()),
             older_limit,
-            project: match app.view {
+            project: match app.list().view() {
                 View::Project(id) if older_limit.is_some() => Some(id),
                 _ => None,
             },
@@ -557,11 +567,10 @@ impl Loaded {
     }
 
     pub fn apply(self, app: &mut App) {
-        app.older = self.older;
         app.older_page_ended();
         if let Some(paths) = self.paths {
             app.set_paths(paths);
         }
-        app.set_data(self.projects, self.tasks);
+        app.set_data(self.projects, self.tasks, self.older);
     }
 }

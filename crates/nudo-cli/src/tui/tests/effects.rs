@@ -124,14 +124,14 @@ fn effects_that_say_nothing_and_the_ones_that_always_offer_undo() {
         run(&s, &mut app, |_| effect.clone());
         assert_eq!(status(&app), ("before", false), "{effect:?}");
     }
-    assert!(app.undo.is_empty());
+    assert!(app.session().undo().is_empty());
 
     // To the project it is in: nothing to undo, but it says so all the same.
     run(&s, &mut app, |app| {
         Effect::move_to(app, task.id, s.project.id)
     });
     assert_eq!(status(&app), ("Moved to /tmp/one, u to undo", false));
-    assert!(app.undo.is_empty());
+    assert!(app.session().undo().is_empty());
     // A task the app has not loaded: nothing recorded, the same words.
     let unseen = s.add("unseen");
     run(&s, &mut app, |app| {
@@ -139,7 +139,7 @@ fn effects_that_say_nothing_and_the_ones_that_always_offer_undo() {
         Effect::set_done(app, unseen.id, true)
     });
     assert_eq!(status(&app), ("Done: unseen, u to undo", false));
-    assert!(app.undo.is_empty());
+    assert!(app.session().undo().is_empty());
 }
 
 #[test]

@@ -46,7 +46,7 @@ use nudo_core::model::Task;
 use ratatui::crossterm::event::Event;
 use uuid::Uuid;
 
-use super::app::{self, App, Live, LoadState};
+use super::app::{self, App, LoadState};
 use super::effect::{self, Effect, EffectResult, Load, Loaded, Search};
 use super::write::{self, AfterLoad, PendingWrite, Unseen, worker_gone};
 use crate::client::Client;
@@ -347,10 +347,10 @@ impl Worker {
         let wanted = std::mem::take(&mut self.wanted);
         // A retry the user asked for after a first load that failed. An automatic one
         // keeps the reason on screen until it works.
-        let shown =
-            wanted == ReloadWanted::ByUser && matches!(app.load_state, LoadState::Failed(_));
+        let shown = wanted == ReloadWanted::ByUser
+            && matches!(app.session().load_state(), LoadState::Failed(_));
         if shown {
-            app.load_state = LoadState::Loading;
+            app.set_load_state(LoadState::Loading);
         }
         self.reload = match &self.find_home {
             Some(find_home) => {
@@ -373,7 +373,7 @@ impl Worker {
         let load = Load::of(app);
         let request = Request::Load {
             load: load.clone(),
-            first: app.load_state != LoadState::Ready,
+            first: !app.session().is_ready(),
             generation: self.generation,
         };
         if self.requests.send(request).is_err() {
@@ -397,7 +397,7 @@ impl Worker {
     /// How long until the search that is due can go out. Nothing while one is on its way:
     /// the next one waits for that answer, which the busy poll picks up.
     pub fn search_wait(&self, app: &App, now: Instant) -> Option<Duration> {
-        let at = app.search_at.filter(|_| !self.searching)?;
+        let at = app.search().at().filter(|_| !self.searching)?;
         Some(at.saturating_duration_since(now))
     }
 
@@ -441,12 +441,7 @@ impl Worker {
                 self.fetching = false;
                 app.subtasks_ended(id, *result);
             }
-            Response::Health(version) => {
-                // Late for a connection that is gone.
-                if app.live == Live::Connected {
-                    app.server_version = version;
-                }
-            }
+            Response::Health(version) => app.server_answered(version),
         }
     }
 
@@ -464,7 +459,7 @@ impl Worker {
             // A reload asked meanwhile is part of what failed; only `r` tries again.
             Err(why) => {
                 self.wanted = ReloadWanted::No;
-                app.load_state = LoadState::Failed(why);
+                app.set_load_state(LoadState::Failed(why));
             }
         }
     }
@@ -505,11 +500,11 @@ impl Worker {
         }
         match result {
             Ok(loaded) => {
-                if app.load_state != LoadState::Ready {
+                if !app.session().is_ready() {
                     app.go_home();
                 }
                 loaded.apply(app);
-                app.load_state = LoadState::Ready;
+                app.set_load_state(LoadState::Ready);
                 app.apply_changes(generation, Instant::now());
                 if let Some(after) = self.write.take_reloading() {
                     after.apply(app);
@@ -528,12 +523,12 @@ impl Worker {
             self.want(ReloadWanted::Auto);
         }
         app.older_page_ended();
-        if app.load_state == LoadState::Ready {
+        if app.session().is_ready() {
             app.set_status(e.localized(), true);
         } else {
             // A reload asked meanwhile is part of what failed; only `r` tries again.
             self.wanted = ReloadWanted::No;
-            app.load_state = LoadState::Failed(e.localized());
+            app.set_load_state(LoadState::Failed(e.localized()));
         }
     }
 
@@ -552,8 +547,8 @@ impl Worker {
         self.write = WriteState::Idle;
         self.searching = false;
         self.fetching = false;
-        if app.load_state != LoadState::Ready {
-            app.load_state = LoadState::Stopped(worker_gone().localized());
+        if !app.session().is_ready() {
+            app.set_load_state(LoadState::Stopped(worker_gone().localized()));
         } else if pending && !writing {
             // A write in flight was told by `done`, naming the task if it was an add.
             app.set_status(worker_gone().localized(), true);
@@ -624,12 +619,12 @@ struct Waiting {
 impl InputQueue {
     pub fn push(&mut self, event: Event, worker: &Worker, app: &App) {
         // A click acts on the frame the user sees, so none is held for later.
-        if matches!(event, Event::Mouse(_)) && app.load_state != LoadState::Ready {
+        if matches!(event, Event::Mouse(_)) && !app.session().is_ready() {
             return;
         }
         // While the first data loads, keys are held and run once it arrives. If the
         // load failed there is nothing to act on, so only the way out and `r` stay.
-        if app.load_state.is_failed()
+        if app.session().load_state().is_failed()
             && !matches!(&event, Event::Key(key) if app.key_works_at_start(*key))
         {
             return;
@@ -637,7 +632,7 @@ impl InputQueue {
         // `ctrl+c` always acts, so it must not wait behind keys held for the first data.
         // Once ready, keys queued behind a save stay: quitting waits for the save and
         // they are part of it.
-        if app.load_state == LoadState::Loading
+        if *app.session().load_state() == LoadState::Loading
             && matches!(&event, Event::Key(key) if app::is_interrupt(*key))
         {
             self.events.clear();
@@ -677,17 +672,17 @@ impl InputQueue {
         mut edit_notes: impl FnMut(&App, Uuid) -> Result<Option<String>>,
     ) -> bool {
         if self.abandon {
-            app.quit = true;
+            app.quit();
             return true;
         }
         let mut handled = false;
         // The first load failed: what was held while it ran has nothing to act on.
-        if app.load_state.is_failed() {
+        if app.session().load_state().is_failed() {
             self.events.retain(
                 |waiting| matches!(&waiting.event, Event::Key(key) if app.key_works_at_start(*key)),
             );
         }
-        while !app.quit {
+        while !app.session().quitting() {
             if !worker.busy() {
                 // A key that writes or quits goes after the moves made with `J`/`K`.
                 if self
@@ -723,13 +718,13 @@ impl InputQueue {
                 Event::Mouse(mouse) => app.handle_mouse(mouse, at),
                 _ => None,
             };
-            if app.quit && worker.failures > failures {
+            if app.session().quitting() && worker.failures > failures {
                 self.unseen = worker.failure.clone().map(Unseen::Failed);
             }
             match effect {
                 // Reloads coalesce: a held key going through the views asks for many.
                 Some(Effect::Reload) => {
-                    if matches!(app.load_state, LoadState::Failed(_)) {
+                    if matches!(app.session().load_state(), LoadState::Failed(_)) {
                         worker.retry();
                     } else {
                         worker.reload();
@@ -792,7 +787,7 @@ impl InputQueue {
     /// looking, or that the outcome of one is unknown, and what was never sent.
     pub fn parting_failure(&self, app: &App) -> Option<String> {
         let unseen = self.unseen.as_ref()?;
-        Some(write::parting_message(unseen, self.dropped, &app.modal))
+        Some(write::parting_message(unseen, self.dropped, app.modal()))
     }
 
     #[cfg(test)]
@@ -815,7 +810,7 @@ fn needs_reorders(event: &Event, app: &App) -> bool {
 fn must_wait(event: &Event, worker: &Worker, app: &App) -> bool {
     // Before the first data, only a quit or `r` at the front acts; behind a held key it
     // may be text for an input that key opens.
-    if app.load_state != LoadState::Ready {
+    if !app.session().is_ready() {
         return !matches!(event, Event::Key(key) if app.key_works_at_start(*key));
     }
     let Event::Key(key) = event else {

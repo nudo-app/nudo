@@ -1,13 +1,24 @@
 //! TUI state and key handling. No terminal or network here: keys turn into state
 //! changes and [`Effect`]s, which the worker carries out against the server.
+//!
+//! [`App`] is a composition of slices, one per child module, each owning its fields and
+//! the invariants between them: [`Data`] (what the server sent), [`ListView`] (what the
+//! list shows, and its rows), [`SearchState`], `Reorders` (the `J`/`K` moves not saved
+//! yet), `Detail` (the open task), `Changes` (what other clients changed), [`Chrome`]
+//! (theme, server, sidebar, footer message, clocks) and [`Session`]. Every field is private;
+//! the view, the worker and the tests read a slice through its getter (`app.list().view()`)
+//! and change state only through `App`'s methods, as the slices' setters are `pub(super)`.
+//!
+//! The rows of the list are kept, not built at every key. A change to what they are built
+//! from returns a `#[must_use]` token: a `RowsStale` from [`Data`], which only
+//! `App::data_changed` takes, rebuilding them; a `RowsChanged` from [`ListView`], which only
+//! `App::rows_changed` takes, keeping the open task on the selection. A debug build checks
+//! the rows against a fresh build whenever the view or a test reads them ([`App::rows`]).
 
 use std::borrow::Cow;
-use std::cmp::Reverse;
-use std::collections::{HashMap, HashSet};
-use std::path::Path;
 use std::time::{Duration, Instant};
 
-use chrono::{Days, Local, NaiveDate};
+use chrono::NaiveDate;
 use nudo_core::api::Anchor;
 use nudo_core::model::{
     MAX_PROJECT_NAME_CHARS, MAX_TITLE_CHARS, ProjectKind, ProjectPath, ProjectSummary, Task,
@@ -20,27 +31,47 @@ use ratatui::crossterm::event::{
 use ratatui::layout::Position;
 use uuid::Uuid;
 
-use super::anim;
 use super::at_date::split_due;
 use super::components::Outcome;
 use super::components::confirm::{self, Confirm};
 use super::components::help::Help;
 use super::components::picker::{Picker, Purpose};
 use super::components::text_input::{Count, TextInput};
-use super::dates;
 use super::delete_question;
 use super::effect::{Effect, Search};
 use super::frame_map::{FrameMap, Nav, Scroll};
 use super::keymap::{self, Action};
-use super::live::{ChangeKind, Offline, TaskChange};
+use super::live::{ChangeKind, TaskChange};
 use super::select::{DetailText, Point, Selection};
-use super::task_index::{TaskIndex, move_in, place_in};
 use super::theme::Theme;
-use super::undo::{self, Undo};
+use super::undo::Undo;
 
+mod changes;
+mod chrome;
+mod data;
+mod detail;
+mod list;
+mod reorders;
+mod search;
+mod session;
 /// Stand-ins for the state set outside key handling, for the tests to reach it.
 #[cfg(test)]
 mod testing;
+
+use changes::Changes;
+pub use chrome::{Chrome, Live, Status};
+pub use data::Data;
+use data::RowsStale;
+use detail::Detail;
+pub use list::{ListView, Row, SectionKey};
+use list::{RowId, RowsChanged};
+#[cfg(test)]
+pub use reorders::REORDER_DEBOUNCE;
+use reorders::Reorders;
+#[cfg(test)]
+pub use search::SEARCH_DEBOUNCE;
+pub use search::SearchState;
+pub use session::{LoadState, Session};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum View {
@@ -51,22 +82,6 @@ pub enum View {
     /// Every project.
     All,
     Project(Uuid),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum SectionKey {
-    Overdue,
-    Today,
-    Upcoming,
-    Date(NaiveDate),
-    NoDate,
-    /// Completed yesterday.
-    Yesterday,
-    /// Completed before yesterday.
-    Completed,
-    /// The completed results of a search. Folded on its own, so that folding Completed
-    /// cannot hide what a search found.
-    CompletedResults,
 }
 
 /// `c` steps through them in declaration order.
@@ -82,7 +97,7 @@ pub enum CompletedFilter {
 }
 
 impl CompletedFilter {
-    fn next(self) -> Self {
+    pub(super) fn next(self) -> Self {
         match self {
             CompletedFilter::Recent => CompletedFilter::All,
             CompletedFilter::All => CompletedFilter::Hidden,
@@ -99,76 +114,6 @@ impl CompletedFilter {
             CompletedFilter::Today => fl!("tui-done-today"),
         }
     }
-}
-
-/// Older completed tasks loaded per page of the Completed section.
-pub const DONE_PAGE: u64 = 100;
-/// The next page loads when the selection gets this close to the end of the list.
-const LOAD_AHEAD: usize = 10;
-/// How long typing has to stop before a search goes to the server.
-pub const SEARCH_DEBOUNCE: Duration = Duration::from_millis(200);
-/// How long `J`/`K` wait for the next press before the new place of the task is saved.
-pub const REORDER_DEBOUNCE: Duration = Duration::from_millis(500);
-/// How long a footer message stays before the key hints come back; errors stay longer.
-const MESSAGE_TIME: Duration = Duration::from_secs(3);
-const ERROR_TIME: Duration = Duration::from_secs(6);
-/// How long a task changed elsewhere stands out.
-const HIGHLIGHT_FOR: Duration = Duration::from_secs(5);
-/// How long a write can take before the footer explains why keys wait.
-const SLOW_WRITE: Duration = Duration::from_secs(1);
-/// Two clicks on the same row this close together are a double click; terminals do
-/// not report the system's setting.
-const DOUBLE_CLICK: Duration = Duration::from_millis(400);
-
-/// Changes outside the list, counted per project in the order they came, for one line
-/// in the footer. It starts over once the footer shows something else.
-#[derive(Default)]
-struct OffscreenChanges {
-    /// Project, tasks created there, tasks changed or deleted there.
-    counts: Vec<(Uuid, usize, usize)>,
-    /// The footer message these counts were last written as.
-    shown: Option<Instant>,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub enum Row {
-    Section {
-        key: SectionKey,
-        title: String,
-        count: usize,
-        /// Tasks of the section still on the server (older completed ones).
-        more: u64,
-        collapsed: bool,
-    },
-    Task {
-        id: Uuid,
-        depth: u8,
-    },
-}
-
-impl Row {
-    /// Whether two rows stand for the same task or section, whatever their counts.
-    fn same(&self, other: &Row) -> bool {
-        match (self, other) {
-            (Row::Task { id: a, .. }, Row::Task { id: b, .. }) => a == b,
-            (Row::Section { key: a, .. }, Row::Section { key: b, .. }) => a == b,
-            _ => false,
-        }
-    }
-
-    fn id(&self) -> RowId {
-        match self {
-            Row::Task { id, .. } => RowId::Task(*id),
-            Row::Section { key, .. } => RowId::Section(*key),
-        }
-    }
-}
-
-/// What identifies a row across rebuilds of the list.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum RowId {
-    Task(Uuid),
-    Section(SectionKey),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -261,38 +206,6 @@ pub enum Modal {
     Pick(Picker),
 }
 
-/// Message for the footer, until it expires.
-pub struct Status {
-    pub text: String,
-    pub error: bool,
-    pub since: Instant,
-}
-
-impl Status {
-    pub fn expired(&self, now: Instant) -> bool {
-        let time = if self.error { ERROR_TIME } else { MESSAGE_TIME };
-        now.saturating_duration_since(self.since) >= time
-    }
-}
-
-/// Of the first load. Nothing else on screen means anything until it is `Ready`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum LoadState {
-    Loading,
-    /// Why not, ready to show.
-    Failed(String),
-    /// The worker thread is gone: nothing can load again, only leaving is left.
-    Stopped(String),
-    Ready,
-}
-
-impl LoadState {
-    /// Whether the first load is over without data.
-    pub fn is_failed(&self) -> bool {
-        matches!(self, LoadState::Failed(_) | LoadState::Stopped(_))
-    }
-}
-
 /// `ctrl+c`, which ends the session whatever is open.
 pub fn is_interrupt(key: KeyEvent) -> bool {
     key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL)
@@ -343,277 +256,135 @@ pub struct HintContext {
     pub to_parent: bool,
 }
 
-/// What the server answered to a search.
-struct Results {
-    search: Search,
-    /// Best matches first, before the rule of the view.
-    hits: Vec<Task>,
-    /// Where each hit is in `hits`, which never change.
-    index: TaskIndex,
-    /// Those of them that were loaded when it came. If a reload that always brings one
-    /// no longer does, it is gone; any other may just be newer than the last reload, or
-    /// too old for every reload to bring.
-    loaded: HashSet<Uuid>,
-}
-
-/// The open task. It outlives the focus: moving to the list leaves it on screen.
-pub struct Detail {
-    task: Uuid,
-    /// First visible line, capped by drawing at the last screenful.
-    scroll: usize,
-    /// The highlighted subtask, which keys act on instead of the task.
-    subtask: Option<Uuid>,
-}
-
-impl Detail {
-    fn new(task: Uuid) -> Self {
-        Detail {
-            task,
-            scroll: 0,
-            subtask: None,
-        }
-    }
-}
-
-/// A task moved with `J`/`K` whose new place is yet to be saved.
-#[derive(Debug, Clone, Copy)]
-struct PendingReorder {
-    id: Uuid,
-    /// Where it goes, as the server will be told.
-    anchor: Anchor,
-    /// Where it was before the presses, to go back to if the write fails.
-    saved: Option<Anchor>,
-    /// When it is saved, unless another press comes first.
-    at: Instant,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Live {
-    Connecting,
-    Connected,
-    Offline(Offline),
-}
-
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "every piece of TUI state lives in one struct; split into state slices in #414"
-)]
 pub struct App {
-    pub load_state: LoadState,
-    /// Since when something is on its way to the server.
-    pending_since: Option<Instant>,
-    /// Since when a write has not ended.
-    writing_since: Option<Instant>,
-    /// The spinner frame to draw, if any.
-    pub spinner: Option<usize>,
-    /// A write is taking long enough to say so.
-    pub slow_write: bool,
-    pub projects: Vec<ProjectSummary>,
-    /// Changed only by `set_data` and the `J`/`K` moves, which keep `task_index`.
-    pub tasks: Vec<Task>,
-    /// Where each task is in `tasks`.
-    task_index: TaskIndex,
-    pub today: NaiveDate,
-    pub view: View,
-    /// The home project: the starting directory's, or under `--follow` the one followed
-    /// last. It gets the ▸ in the sidebar, `0` goes to it, and new tasks go to it from the
-    /// global views.
-    pub home_project: Option<Uuid>,
-    /// The place `--follow` moved to last, waiting for data and for nothing being typed.
-    followed: Option<ProjectIdentity>,
-    pub done: CompletedFilter,
-    /// Completed tasks older than yesterday on the server, counted rather than loaded.
-    pub older: TaskCount,
-    /// Where each project is on this machine, as shown; one made elsewhere has no entry.
-    pub paths: HashMap<Uuid, String>,
-    /// How many of them to load while they are shown; reaching the end raises it a page.
-    pub older_limit: u64,
-    /// A larger [`Self::older_limit`] is on its way; keys near the end ask for no more.
-    older_page_asked: bool,
-    pub filter: String,
-    /// The latest answer to a search. It stays while the next one is on its way.
-    results: Option<Results>,
-    /// When the search that is due goes to the server.
-    pub search_at: Option<Instant>,
-    /// A task just written that the search has yet to find, to select when it does.
-    select_when_found: Option<Uuid>,
-    /// Subtasks fetched for tasks opened from the results, which may not be loaded.
-    found_subtasks: Vec<Task>,
-    /// Moves made with `J`/`K` that the server has yet to be told, in the order they were
-    /// made. Only the last one gathers the presses that follow on the same task.
-    reorders: Vec<PendingReorder>,
-    /// The task of the move on its way, and where it was before.
-    reorder_sent: Option<(Uuid, Option<Anchor>)>,
-    /// The tasks whose subtasks came since the last reload.
-    fresh_subtasks: HashSet<Uuid>,
-    pub collapsed: HashSet<(View, SectionKey)>,
-    /// Rows as shown; rebuilt by `refresh_rows` whenever `tasks`, `projects`, `view`,
-    /// `filter`, `results`, `done`, `collapsed`, `today` or `older` change.
-    rows: Vec<Row>,
-    pub selected: usize,
-    /// The list shows no selection: the open task was deleted, and nothing took its place
-    /// on purpose. `selected` still tracks the row, so the next move starts from there.
-    unselected: bool,
-    pub focus: Focus,
-    detail: Option<Detail>,
-    /// Show the sidebar when the terminal is wide enough for it.
-    pub sidebar: bool,
-    /// Whether the terminal is wide enough for the sidebar.
-    pub sidebar_fits: bool,
+    /// What the server sent.
+    data: Data,
+    /// What the list shows, and its rows.
+    list: ListView,
+    /// What is searched for, and when it goes to the server.
+    search: SearchState,
+    /// Moves made with `J`/`K` that the server has yet to be told.
+    reorders: Reorders,
+    /// The panel the keys act on.
+    focus: Focus,
+    /// The open task, the text selected in it, and the text copied from it.
+    detail: Detail,
     /// How far the list and the sidebar are scrolled, as the last frame left them.
     scroll: Scroll,
     /// Where the last frame drew each panel, for the mouse. Only [`App::drawn`] writes it.
     frame_map: FrameMap,
-    /// Text selected with the mouse in the detail.
-    selection: Option<Selection>,
-    /// Text to put on the terminal's clipboard, once the event loop gets to it.
-    clipboard: Option<String>,
-    /// Since when the sidebar logo is being drawn, stroke by stroke.
-    pub logo_since: Option<Instant>,
-    /// Whether the sidebar was on screen at the last tick: the logo draws itself
-    /// whenever it comes into view, on start included.
-    sidebar_shown: bool,
-    /// Whether the logo was still being drawn at the last tick.
-    animating: bool,
-    pub modal: Modal,
-    pub status: Option<Status>,
-    /// The changes made in this session that `u` can revert, newest last.
-    pub undo: Vec<Undo>,
-    pub live: Live,
-    /// Tasks changed elsewhere that stand out in the list, and since when.
-    highlights: HashMap<Uuid, Instant>,
-    /// The last click on a row of the list, and when, to tell a double click.
-    last_click: Option<(Instant, RowId)>,
-    /// Changes announced by the server, each waiting for the reload that shows what it did:
-    /// the one of that generation or a later one.
-    pending_changes: Vec<(u64, TaskChange)>,
-    /// What the footer says about changes outside the list, and the status it was set as.
-    offscreen_changes: OffscreenChanges,
-    /// The server's version, while the live connection is up.
-    pub server_version: Option<String>,
-    /// Colors for the terminal's background and what it can show.
-    pub theme: Theme,
-    /// Show Nerd Font icons (the `tui.icons` setting).
-    pub icons: bool,
-    pub server_label: String,
-    /// Whether the server runs on this machine, for its icon.
-    pub server_is_local: bool,
-    pub quit: bool,
+    /// What is open over the panels, and takes the keys first.
+    modal: Modal,
+    /// What other clients changed, until it has shown.
+    changes: Changes,
+    /// Everything on screen around the tasks: theme, server, sidebar, footer message and
+    /// animation clocks.
+    chrome: Chrome,
+    /// The first load, leaving, undo and the home project.
+    session: Session,
 }
 
 impl App {
     pub fn new(home_project: Option<Uuid>, today: NaiveDate, server_label: String) -> Self {
         App {
-            load_state: LoadState::Ready,
-            pending_since: None,
-            writing_since: None,
-            spinner: None,
-            slow_write: false,
-            projects: Vec::new(),
-            tasks: Vec::new(),
-            task_index: TaskIndex::default(),
-            today,
-            view: home_project.map_or(View::Today, View::Project),
-            home_project,
-            followed: None,
-            done: CompletedFilter::Recent,
-            older: TaskCount::default(),
-            paths: HashMap::new(),
-            older_limit: DONE_PAGE,
-            older_page_asked: false,
-            filter: String::new(),
-            results: None,
-            search_at: None,
-            select_when_found: None,
-            found_subtasks: Vec::new(),
-            reorders: Vec::new(),
-            reorder_sent: None,
-            fresh_subtasks: HashSet::new(),
-            collapsed: HashSet::new(),
-            rows: Vec::new(),
-            selected: 0,
-            unselected: false,
+            data: Data::default(),
+            list: ListView::new(home_project.map_or(View::Today, View::Project), today),
+            search: SearchState::default(),
+            reorders: Reorders::default(),
             focus: Focus::List,
-            detail: None,
-            sidebar: true,
-            sidebar_fits: true,
+            detail: Detail::default(),
             scroll: Scroll::default(),
             frame_map: FrameMap::default(),
-            selection: None,
-            clipboard: None,
-            logo_since: None,
-            sidebar_shown: false,
-            animating: false,
             modal: Modal::None,
-            status: None,
-            undo: Vec::new(),
-            live: Live::Connecting,
-            highlights: HashMap::new(),
-            last_click: None,
-            pending_changes: Vec::new(),
-            offscreen_changes: OffscreenChanges::default(),
-            server_version: None,
-            theme: Theme::default(),
-            icons: false,
-            server_label,
-            server_is_local: false,
-            quit: false,
+            changes: Changes::default(),
+            chrome: Chrome::new(server_label),
+            session: Session::new(home_project),
         }
     }
 
-    /// Replaces the data, keeping the selection on the same row when it still exists.
-    /// When the open task was deleted, here or elsewhere, the detail closes and the list
-    /// shows nothing selected, rather than opening whatever takes its place; a deleted
-    /// subtask goes back to its parent, if the view lists it.
-    pub fn set_data(&mut self, projects: Vec<ProjectSummary>, tasks: Vec<Task>) {
+    /// What the server sent.
+    pub fn data(&self) -> &Data {
+        &self.data
+    }
+
+    /// What the list shows, and its rows (read them through [`Self::rows`]).
+    pub fn list(&self) -> &ListView {
+        &self.list
+    }
+
+    /// What is searched for, and when it goes to the server.
+    pub fn search(&self) -> &SearchState {
+        &self.search
+    }
+
+    /// Everything on screen around the tasks.
+    pub fn chrome(&self) -> &Chrome {
+        &self.chrome
+    }
+
+    /// The session as a whole: the first load, leaving, undo and the home project.
+    pub fn session(&self) -> &Session {
+        &self.session
+    }
+
+    /// The panel the keys act on.
+    pub fn focus(&self) -> Focus {
+        self.focus
+    }
+
+    /// What is open over the panels.
+    pub fn modal(&self) -> &Modal {
+        &self.modal
+    }
+
+    /// The client's date.
+    pub fn today(&self) -> NaiveDate {
+        self.list.today()
+    }
+
+    /// Replaces the data, with `older` completed tasks counted on the server, keeping the
+    /// selection on the same row when it still exists. When the open task was deleted,
+    /// here or elsewhere, the detail closes and the list shows nothing selected, rather
+    /// than opening whatever takes its place; a deleted subtask goes back to its parent, if
+    /// the view lists it.
+    pub fn set_data(&mut self, projects: Vec<ProjectSummary>, tasks: Vec<Task>, older: TaskCount) {
         let open = self.open_task().map(|t| (t.id, t.parent_id));
         let open_selected =
             open.is_some_and(|(id, _)| self.selected_task().is_some_and(|t| t.id == id));
-        self.projects = projects;
-        self.tasks = tasks;
-        self.task_index = TaskIndex::of(&self.tasks);
+        let stale = self.data.replace(projects, tasks, older);
         if let Modal::Pick(picker) = &mut self.modal {
-            picker.rename(|id| name_in(&self.projects, id).into_owned());
+            picker.rename(|id| self.data.project_name(id).into_owned());
         }
-        if let View::Project(id) = self.view
-            && !self.projects.iter().any(|p| p.project.id == id)
+        if let Some(home) = self.session.home_project()
+            && !self.data.has_project(home)
         {
-            self.view = View::Today;
+            self.session.set_home(None);
         }
-        if let Some(home) = self.home_project
-            && !self.projects.iter().any(|p| p.project.id == home)
-        {
-            self.home_project = None;
-        }
-        self.fresh_subtasks.clear();
-        self.reapply_reorders();
+        self.reorders.reapply(&mut self.data, &stale);
         self.search_soon();
         match open.filter(|(id, _)| self.is_gone(*id)) {
-            Some((_, parent)) => self.open_task_deleted(parent, open_selected),
-            None => self.refresh_rows(),
+            Some((_, parent)) => self.open_task_deleted(stale, parent, open_selected),
+            None => self.data_changed(stale),
         }
-        if let Some(detail) = &self.detail
-            && detail.subtask.is_some_and(|id| self.is_gone(id))
-        {
+        if self.detail.subtask().is_some_and(|id| self.is_gone(id)) {
             self.highlight_subtask(None);
         }
     }
 
     /// The open task is gone: closes it, then opens its parent if the view lists it, or
     /// else leaves nothing selected if the list was on it.
-    fn open_task_deleted(&mut self, parent: Option<Uuid>, was_selected: bool) {
+    fn open_task_deleted(&mut self, stale: RowsStale, parent: Option<Uuid>, was_selected: bool) {
         let focus = self.focus;
         // Closed first, so that the rows have no detail to move to the next task.
         self.close_detail();
-        self.refresh_rows();
-        let listed = |id: Uuid| move |r: &Row| matches!(r, Row::Task { id: t, .. } if *t == id);
-        match parent.filter(|p| self.rows.iter().any(listed(*p))) {
+        self.data_changed(stale);
+        match parent.filter(|p| self.list.shows(*p)) {
             Some(parent) => {
                 self.select_task(parent);
                 self.open_detail();
                 self.focus = focus;
             }
-            None if was_selected => self.unselected = true,
+            None if was_selected => self.list.unselect(),
             None => {}
         }
     }
@@ -621,16 +392,14 @@ impl App {
     /// Whether a task is known to be gone: no reload brings it, and no search shows it
     /// but as one a reload has shown to be gone.
     fn is_gone(&self, id: Uuid) -> bool {
-        if self.task_index.get(&self.tasks, id).is_some() {
+        if self.data.loaded(id).is_some() {
             return false;
         }
-        match self.found_task(id) {
+        match self.data.found_task(id) {
             None => true,
             Some(hit) => {
-                self.results
-                    .as_ref()
-                    .is_some_and(|r| r.loaded.contains(&id))
-                    && self.reloads_bring(hit)
+                self.data.results().is_some_and(|r| r.loaded.contains(&id))
+                    && self.list.reloads_bring(hit)
             }
         }
     }
@@ -638,23 +407,32 @@ impl App {
     /// What the worker is doing, for what the screen says about it. `writing` is whether
     /// something is being saved.
     pub fn set_work(&mut self, pending: bool, writing: bool, now: Instant) {
-        self.pending_since = pending.then(|| self.pending_since.unwrap_or(now));
-        self.writing_since = writing.then(|| self.writing_since.unwrap_or(now));
+        self.chrome.set_work(pending, writing, now);
     }
 
     /// The project of the starting directory, for [`Self::go_home`]. Under `--follow`,
     /// [`Self::open_followed`] replaces it with the project followed.
     pub fn set_home(&mut self, id: Uuid) {
-        self.home_project = Some(id);
+        self.session.set_home(Some(id));
+    }
+
+    /// Of the first load, which the worker follows.
+    pub fn set_load_state(&mut self, state: LoadState) {
+        self.session.set_load_state(state);
+    }
+
+    /// Ends the session.
+    pub fn quit(&mut self) {
+        self.session.quit();
     }
 
     /// Opens the project to start on, once there is data to name it; an explicit `--all`
     /// stays.
     pub fn go_home(&mut self) {
-        if let Some(id) = self.home_project
-            && self.view != View::All
+        if let Some(id) = self.session.home_project()
+            && self.list.view() != View::All
         {
-            self.view = View::Project(id);
+            self.set_view(View::Project(id));
         }
     }
 
@@ -662,47 +440,73 @@ impl App {
     pub fn key_works_at_start(&self, key: KeyEvent) -> bool {
         self.key_quits(key)
             || (keymap::action(key) == Some(Action::Reload)
-                && !matches!(self.load_state, LoadState::Stopped(_)))
+                && !matches!(self.session.load_state(), LoadState::Stopped(_)))
     }
 
     /// Moves to another day, which moves tasks between sections.
     pub fn set_today(&mut self, today: NaiveDate) {
-        self.today = today;
-        self.refresh_rows();
+        let rows = self.list.set_today(today, &self.data);
+        self.rows_changed(rows);
     }
 
-    /// Remembers a change for `u`, forgetting the oldest beyond [`undo::LIMIT`].
+    /// Remembers a change for `u`, forgetting the oldest beyond [`super::undo::LIMIT`].
     pub fn push_undo(&mut self, entry: Undo) {
-        self.undo.push(entry);
-        self.trim_undo();
+        self.session.push_undo(entry);
     }
 
     /// Puts back an entry that failed to revert, under the newer ones, `depth` entries
     /// from the bottom (less if older ones were forgotten meanwhile).
     pub fn restore_undo(&mut self, entry: Undo, depth: usize) {
-        self.undo.insert(depth.min(self.undo.len()), entry);
-        self.trim_undo();
-    }
-
-    fn trim_undo(&mut self) {
-        if self.undo.len() > undo::LIMIT {
-            self.undo.remove(0);
-        }
+        self.session.restore_undo(entry, depth);
     }
 
     /// Shows a message in the footer, its time starting now even if it is already shown.
     pub fn set_status(&mut self, text: impl Into<String>, error: bool) {
-        self.status = Some(Status {
-            text: text.into(),
-            error,
-            since: Instant::now(),
-        });
+        self.chrome.set_status(text.into(), error);
+    }
+
+    /// Colors for the terminal's background, which `tui::run` detects before the first
+    /// frame.
+    pub fn set_theme(&mut self, theme: Theme) {
+        self.chrome.set_theme(theme);
+    }
+
+    /// The `tui.icons` setting.
+    pub fn set_icons(&mut self, icons: bool) {
+        self.chrome.set_icons(icons);
+    }
+
+    /// Whether the server runs on this machine, for its icon.
+    pub fn set_server_is_local(&mut self, local: bool) {
+        self.chrome.set_server_is_local(local);
+    }
+
+    /// Whether the sidebar shows when the terminal is wide enough, as the last session
+    /// left it.
+    pub fn set_sidebar(&mut self, shown: bool) {
+        self.chrome.set_sidebar(shown);
+    }
+
+    /// Whether the terminal is wide enough for the sidebar's column, which the event loop
+    /// checks at every frame.
+    pub fn set_sidebar_fits(&mut self, fits: bool) {
+        self.chrome.set_sidebar_fits(fits);
+    }
+
+    /// The live connection changed. Going offline forgets the server's version.
+    pub fn connection_changed(&mut self, live: Live) {
+        self.chrome.connection_changed(live);
+    }
+
+    /// The server told its version, which is kept while the live connection is up.
+    pub fn server_answered(&mut self, version: Option<String>) {
+        self.chrome.server_answered(version);
     }
 
     /// Keeps a change announced by the server until the reload of generation `shown_by`,
     /// the first sure to show its effect, or a later one has landed.
     pub fn queue_change(&mut self, change: TaskChange, shown_by: u64) {
-        self.pending_changes.push((shown_by, change));
+        self.changes.queue(change, shown_by);
     }
 
     /// Once the reload of `generation` has landed: makes the rows of tasks changed
@@ -710,170 +514,97 @@ impl App {
     /// show. Only the changes that reload shows; the others wait for a later one. The live
     /// stream leaves out what this TUI wrote itself.
     pub fn apply_changes(&mut self, generation: u64, now: Instant) {
-        let (shown, later): (Vec<_>, Vec<_>) = std::mem::take(&mut self.pending_changes)
-            .into_iter()
-            .partition(|(shown_by, _)| *shown_by <= generation);
-        self.pending_changes = later;
+        let shown = self.changes.take_shown(generation);
         // A footer message with an error in it is not worth replacing.
-        let footer = !self.status.as_ref().is_some_and(|s| s.error);
+        let footer = !self.chrome.status().is_some_and(|s| s.error);
         // The counts go on only while the footer still shows them.
-        if self.status.as_ref().map(|s| s.since) != self.offscreen_changes.shown {
-            self.offscreen_changes.counts.clear();
-        }
+        self.changes
+            .count_on_if_shown(self.chrome.status().map(|s| s.since));
         let mut counted = false;
-        for (_, change) in shown {
-            let in_list = change.kind != ChangeKind::Deleted
-                && self
-                    .rows
-                    .iter()
-                    .any(|row| matches!(row, Row::Task { id, .. } if *id == change.id));
-            if in_list {
-                self.highlights.insert(change.id, now);
+        for change in shown {
+            if change.kind != ChangeKind::Deleted && self.list.shows(change.id) {
+                self.changes.highlight(change.id, now);
             } else if footer {
-                let counts = &mut self.offscreen_changes.counts;
-                let at = counts
-                    .iter()
-                    .position(|(project, ..)| *project == change.project_id)
-                    .unwrap_or_else(|| {
-                        counts.push((change.project_id, 0, 0));
-                        counts.len() - 1
-                    });
-                match change.kind {
-                    ChangeKind::Created => counts[at].1 += 1,
-                    ChangeKind::Updated | ChangeKind::Deleted => counts[at].2 += 1,
-                }
+                self.changes.count(&change);
                 counted = true;
             }
         }
         if counted {
-            let mut parts = Vec::new();
-            for &(project, created, changed) in &self.offscreen_changes.counts {
-                let name = self.project_name(project).into_owned();
-                if created > 0 {
-                    parts.push(fl!(
-                        "tui-elsewhere-created",
-                        count = created,
-                        name = name.as_str()
-                    ));
-                }
-                if changed > 0 {
-                    parts.push(fl!(
-                        "tui-elsewhere-changed",
-                        count = changed,
-                        name = name.as_str()
-                    ));
-                }
-            }
-            self.set_status(parts.join(", "), false);
-            self.offscreen_changes.shown = self.status.as_ref().map(|s| s.since);
+            let text = self
+                .changes
+                .counts_text(|id| self.data.project_name(id).into_owned());
+            self.set_status(text, false);
+            self.changes
+                .counts_shown(self.chrome.status().map(|s| s.since));
         }
     }
 
     pub fn is_highlighted(&self, id: Uuid) -> bool {
-        self.highlights.contains_key(&id)
+        self.changes.is_highlighted(id)
     }
 
     /// Time left until the next highlight fades, so that the screen is repainted then.
     pub fn next_expiry(&self, now: Instant) -> Option<Duration> {
-        self.highlights
-            .values()
-            .map(|since| (*since + HIGHLIGHT_FOR).saturating_duration_since(now))
-            .min()
+        self.changes.next_expiry(now)
     }
 
     /// Per-frame bookkeeping: starts the logo when the sidebar comes into view, moves
     /// to a new day and lets the footer message expire. Returns whether to redraw.
     pub fn tick(&mut self, now: Instant, today: NaiveDate, sidebar_visible: bool) -> bool {
-        let mut redraw = false;
-        if sidebar_visible && !self.sidebar_shown {
-            self.logo_since = Some(now);
-        }
-        self.sidebar_shown = sidebar_visible;
+        let mut redraw = self.chrome.tick(now, sidebar_visible);
         // The sidebar under the focus is gone: a window wide enough for its column while
         // that is hidden.
         if !sidebar_visible && self.focus == Focus::Sidebar {
             self.focus = Focus::List;
             redraw = true;
         }
-        // One more frame after the last one leaves the logo at rest.
-        let was_animating = self.animating;
-        self.animating = anim::logo_animating(self.logo_since, now);
-        if self.animating || was_animating {
-            redraw = true;
-        }
-        if today != self.today {
+        if today != self.list.today() {
             self.set_today(today);
             redraw = true;
         }
-        let highlighted = self.highlights.len();
-        self.highlights
-            .retain(|_, since| now.saturating_duration_since(*since) < HIGHLIGHT_FOR);
-        redraw |= self.highlights.len() != highlighted;
-        if self.status.as_ref().is_some_and(|s| s.expired(now)) {
-            self.status = None;
-            redraw = true;
-        }
-        let waited = |since: Option<Instant>| since.map(|at| now.saturating_duration_since(at));
-        let spinner = waited(self.pending_since).and_then(anim::spinner_frame);
-        let slow_write = waited(self.writing_since).is_some_and(|time| time >= SLOW_WRITE);
-        redraw |= spinner != self.spinner || slow_write != self.slow_write;
-        self.spinner = spinner;
-        self.slow_write = slow_write;
-        redraw
+        redraw | self.changes.fade(now)
     }
 
     /// Whether the logo was still being drawn at the last tick.
     pub fn animating(&self) -> bool {
-        self.animating
+        self.chrome.animating()
     }
 
     /// Whether something is being searched for. Spaces search for nothing.
     pub fn search_active(&self) -> bool {
-        Search::of(self).is_some()
+        self.search.active()
     }
 
     /// Sets what is searched for. An empty search clears at once, with no request; any
     /// other goes to the server when typing stops, and the list stays until it answers.
     fn set_filter(&mut self, filter: String) {
-        self.filter = filter;
-        if self.search_active() {
-            self.search_at = Some(Instant::now() + SEARCH_DEBOUNCE);
-            return;
+        if !self.search.set_filter(filter, Instant::now()) {
+            let stale = self.data.clear_search();
+            self.data_changed(stale);
         }
-        self.search_at = None;
-        self.select_when_found = None;
-        self.results = None;
-        self.found_subtasks.clear();
-        self.fresh_subtasks.clear();
-        self.refresh_rows();
     }
 
     /// The search box changed.
     fn search_typed(&mut self, filter: String) {
         self.set_filter(filter);
         if !self.search_active() {
-            self.select_first_task();
+            self.list.select_first_task();
         }
     }
 
     /// Runs the active search again, as soon as the wait for typing to stop allows.
     fn search_soon(&mut self) {
-        if self.search_active() {
-            self.search_at.get_or_insert_with(Instant::now);
-        }
+        self.search.soon(Instant::now());
     }
 
     /// The search to send at `now`, if one is due.
     pub fn search_due(&self, now: Instant) -> Option<Search> {
-        self.search_at
-            .is_some_and(|at| at <= now)
-            .then(|| Search::of(self))
-            .flatten()
+        self.search.due(now).then(|| Search::of(self)).flatten()
     }
 
     /// The search that was due is on its way.
     pub fn search_sent(&mut self) {
-        self.search_at = None;
+        self.search.sent();
     }
 
     /// Takes in the answer to a search. An answer to anything but the search of the
@@ -885,189 +616,94 @@ impl App {
         }
         match result {
             Ok(hits) => {
-                let same = self.results.as_ref().is_some_and(|r| r.search == search);
-                let loaded = hits.iter().map(|t| t.id);
-                let loaded = loaded.filter(|id| self.task_index.contains(*id)).collect();
-                self.results = Some(Results {
-                    search,
-                    index: TaskIndex::of(&hits),
-                    hits,
-                    loaded,
-                });
-                self.refresh_rows();
-                let shown = self.select_when_found.filter(|id| {
-                    let is = |r: &Row| matches!(r, Row::Task { id: t, .. } if t == id);
-                    self.rows.iter().any(is)
-                });
+                let same = self.data.results().is_some_and(|r| r.search == search);
+                let stale = self.data.set_results(search, hits);
+                self.data_changed(stale);
+                let shown = self
+                    .search
+                    .select_when_found()
+                    .filter(|id| self.list.shows(*id));
                 if let Some(id) = shown {
                     self.select_written(id);
                 } else if !same {
-                    self.select_first_task();
+                    self.list.select_first_task();
                     self.sync_detail();
                 }
                 // With a search still due, this answer may predate the write.
-                if self.search_at.is_none() {
-                    self.select_when_found = None;
+                if self.search.at().is_none() {
+                    self.search.select_once_found(None);
                 }
             }
             Err(e) => self.set_status(e.localized(), true),
         }
     }
 
-    /// The results for the current view, once the server has answered.
-    fn shown_results(&self) -> Option<&Results> {
-        self.results
-            .as_ref()
-            .filter(|r| r.search.covers_view(self.view))
-    }
-
     /// Whether the list shows what the server found.
     pub fn searched(&self) -> bool {
-        self.shown_results().is_some()
+        self.list.shown_results(&self.data).is_some()
     }
 
     /// The open task, when a search shows and its subtasks have not come: a result need
     /// not be loaded, and neither need its subtasks.
     pub fn subtasks_wanted(&self) -> Option<Uuid> {
-        self.results.as_ref()?;
+        self.data.results()?;
         let id = self.open_task()?.id;
-        (!self.fresh_subtasks.contains(&id)).then_some(id)
+        (!self.data.subtasks_fresh(id)).then_some(id)
     }
 
     /// Takes in the subtasks of a task opened from the results.
     pub fn subtasks_ended(&mut self, id: Uuid, result: crate::error::Result<Vec<Task>>) {
-        if self.results.is_none() {
+        if self.data.results().is_none() {
             return;
         }
-        // Asked once per reload, whatever the answer.
-        self.fresh_subtasks.insert(id);
         match result {
             Ok(subtasks) => {
-                self.found_subtasks.retain(|t| t.parent_id != Some(id));
-                self.found_subtasks.extend(subtasks);
-                self.reapply_reorders();
+                self.data.subtasks_came(id, Some(subtasks));
+                self.reorders.reapply_to_found(&mut self.data);
             }
-            Err(e) => self.set_status(e.localized(), true),
-        }
-    }
-
-    /// Tasks known only through a search.
-    fn found_tasks(&self) -> impl Iterator<Item = &Task> {
-        self.results
-            .iter()
-            .flat_map(|r| &r.hits)
-            .chain(&self.found_subtasks)
-    }
-
-    /// The first of [`Self::found_tasks`] with this id. The subtasks fetched for the
-    /// results are few, so they are not indexed.
-    fn found_task(&self, id: Uuid) -> Option<&Task> {
-        self.results
-            .as_ref()
-            .and_then(|r| r.index.get(&r.hits, id))
-            .or_else(|| self.found_subtasks.iter().find(|t| t.id == id))
-    }
-
-    /// Rebuilds the rows and puts the selection back on the same task or section
-    /// header. When that row is gone the selection stays where it was, within the
-    /// list; when the list was empty, it goes to the first task.
-    fn refresh_rows(&mut self) {
-        let selected = self.rows.get(self.selected).cloned();
-        self.rows = self.build_rows();
-        let found = selected
-            .as_ref()
-            .and_then(|old| self.rows.iter().position(|r| r.same(old)));
-        match (found, selected) {
-            (Some(i), _) => self.selected = i,
-            (None, None) => self.select_first_task(),
-            (None, Some(_)) => {
-                self.selected = self.selected.min(self.rows.len().saturating_sub(1));
-                self.skip_section_header();
+            Err(e) => {
+                // Asked once per reload, whatever the answer.
+                self.data.subtasks_came(id, None);
+                self.set_status(e.localized(), true);
             }
         }
+    }
+
+    /// The data the rows are built from changed: rebuilds them.
+    fn data_changed(&mut self, stale: RowsStale) {
+        let rows = self.list.rebuild(stale, &self.data);
+        self.rows_changed(rows);
+    }
+
+    /// The rows were rebuilt: keeps the open task on the selection.
+    fn rows_changed(&mut self, _rows: RowsChanged) {
         self.sync_detail();
-    }
-
-    /// When the selection rests on a section header (the task it was on left and took
-    /// its section along), moves it to the next task, or the previous one if none follows.
-    fn skip_section_header(&mut self) {
-        if !matches!(self.rows.get(self.selected), Some(Row::Section { .. })) {
-            return;
-        }
-        let is_task = |r: &Row| matches!(r, Row::Task { .. });
-        if let Some(i) = self.rows[self.selected..].iter().position(is_task) {
-            self.selected += i;
-        } else if let Some(i) = self.rows[..self.selected].iter().rposition(is_task) {
-            self.selected = i;
-        }
-    }
-
-    /// Puts the selection on the first task rather than on a section header, so the
-    /// first key acts on a task.
-    fn select_first_task(&mut self) {
-        self.unselected = false;
-        self.selected = self
-            .rows
-            .iter()
-            .position(|r| matches!(r, Row::Task { .. }))
-            .unwrap_or(0);
     }
 
     /// Moves the selection to a task, if the current view shows it.
     pub fn select_task(&mut self, id: Uuid) {
-        if let Some(i) = self
-            .rows
-            .iter()
-            .position(|r| matches!(r, Row::Task { id: t, .. } if *t == id))
-        {
-            self.select_row(i);
-        }
-    }
-
-    /// Puts the selection on a row, showing it again if the list had none.
-    fn select_row(&mut self, i: usize) {
-        self.selected = i;
-        self.unselected = false;
-    }
-
-    /// The row the keys act on: none while the list shows no selection.
-    fn selected_row(&self) -> Option<&Row> {
-        if self.unselected {
-            None
-        } else {
-            self.rows.get(self.selected)
-        }
+        self.list.select_task(id);
     }
 
     /// Whether the list shows a selected row.
     pub fn has_selection(&self) -> bool {
-        self.selected_row().is_some()
+        self.list.has_selection()
     }
 
     /// A loaded task, or else one a search found.
     pub fn task(&self, id: Uuid) -> Option<&Task> {
-        self.task_index
-            .get(&self.tasks, id)
-            .or_else(|| self.found_task(id))
+        self.data.task(id)
     }
 
     /// Subtasks of a task, done or not, in the order the detail lists them: the open
     /// ones first, then the completed ones, the most recent first.
     pub fn subtasks(&self, id: Uuid) -> Vec<&Task> {
-        let mut seen = HashSet::new();
-        let mut subtasks: Vec<&Task> = self
-            .tasks
-            .iter()
-            .chain(self.found_tasks())
-            .filter(|t| t.parent_id == Some(id) && seen.insert(t.id))
-            .collect();
-        subtasks.sort_by_key(|t| (t.is_completed(), Reverse(t.completed_at)));
-        subtasks
+        self.data.subtasks(id)
     }
 
     /// The task shown in the detail panel.
     pub fn open_task(&self) -> Option<&Task> {
-        self.task(self.detail.as_ref()?.task)
+        self.task(self.detail.task()?)
     }
 
     pub fn detail_open(&self) -> bool {
@@ -1076,14 +712,12 @@ impl App {
 
     /// First visible line of the open task.
     pub fn detail_scroll(&self) -> Option<usize> {
-        self.detail.as_ref().map(|d| d.scroll)
+        self.detail.scroll()
     }
 
     /// Scrolls the open task to `line`; the next frame caps it at the last screenful.
     fn set_detail_scroll(&mut self, line: usize) {
-        if let Some(detail) = &mut self.detail {
-            detail.scroll = line;
-        }
+        self.detail.set_scroll(line);
     }
 
     /// How far the list and the sidebar are scrolled, as the last frame left them.
@@ -1118,21 +752,18 @@ impl App {
 
     /// The highlighted subtask, if it still belongs to the open task.
     pub fn detail_subtask(&self) -> Option<&Task> {
-        let detail = self.detail.as_ref()?;
-        detail
-            .subtask
+        let open = self.detail.task()?;
+        self.detail
+            .subtask()
             .and_then(|id| self.task(id))
-            .filter(|t| t.parent_id == Some(detail.task))
+            .filter(|t| t.parent_id == Some(open))
     }
 
     /// The parent of the open task, when it is a subtask and the view lists the parent:
     /// where ← goes from the open task, instead of the list.
     pub fn parent_in_view(&self) -> Option<Uuid> {
         let parent = self.open_task()?.parent_id?;
-        self.rows
-            .iter()
-            .any(|r| matches!(r, Row::Task { id, .. } if *id == parent))
-            .then_some(parent)
+        self.list.shows(parent).then_some(parent)
     }
 
     /// The state of the keys, for the footer to offer only those that do something.
@@ -1145,7 +776,7 @@ impl App {
                 .or(self.open_task())
                 .map_or(Target::Nothing, task)
         } else {
-            match self.selected_row() {
+            match self.list.selected_row() {
                 Some(Row::Section { collapsed, .. }) => Target::Section {
                     collapsed: *collapsed,
                 },
@@ -1164,15 +795,16 @@ impl App {
 
     /// Opens the selected task from its top, with no subtask highlighted.
     fn open_detail(&mut self) {
-        self.detail = self.selected_task().map(|t| Detail::new(t.id));
+        let selected = self.selected_task().map(|t| t.id);
+        self.detail.open(selected);
     }
 
     /// Moves to the open task, opening the selected one if there is none.
     fn focus_detail(&mut self) {
-        if self.detail.is_none() {
+        if self.detail.task().is_none() {
             self.open_detail();
         }
-        if self.detail.is_some() {
+        if self.detail.task().is_some() {
             self.focus = Focus::Detail;
         }
     }
@@ -1180,27 +812,25 @@ impl App {
     fn close_detail(&mut self) {
         // The subtask moved in it goes out of sight.
         self.flush_reorders(Instant::now());
-        self.detail = None;
+        self.detail.open(None);
         if self.focus == Focus::Detail {
             self.focus = Focus::List;
         }
     }
 
     fn highlight_subtask(&mut self, id: Option<Uuid>) {
-        if let Some(detail) = &mut self.detail {
-            detail.subtask = id;
-        }
+        self.detail.highlight(id);
     }
 
     /// Keeps the detail on the selected task. On a section header there is no selected
     /// task, so it stays on the last one rather than reflowing the list at every header;
     /// it closes when that task is gone too.
     fn sync_detail(&mut self) {
-        let Some(open) = self.detail.as_ref().map(|d| d.task) else {
+        let Some(open) = self.detail.task() else {
             return;
         };
         match self.selected_task().map(|t| t.id) {
-            Some(id) if id != open => self.detail = Some(Detail::new(id)),
+            Some(id) if id != open => self.detail.open(Some(id)),
             None if self.task(open).is_none() => self.close_detail(),
             _ => {}
         }
@@ -1256,10 +886,10 @@ impl App {
     /// Where the user is now.
     pub fn viewpoint(&self) -> Viewpoint {
         Viewpoint {
-            view: self.view,
+            view: self.list.view(),
             focus: self.focus,
-            selected: self.rows.get(self.selected).map(Row::id),
-            detail: self.detail.as_ref().map(|d| (d.task, d.subtask)),
+            selected: self.list.selected_id(),
+            detail: self.detail.task().map(|task| (task, self.detail.subtask())),
         }
     }
 
@@ -1276,7 +906,8 @@ impl App {
         self.select_task(id);
         self.sync_detail();
         let selected = self.selected_task().is_some_and(|t| t.id == id);
-        self.select_when_found = (self.search_active() && !selected).then_some(id);
+        let unseen = self.search_active() && !selected;
+        self.search.select_once_found(unseen.then_some(id));
     }
 
     /// Shows a task just added: under the open task when the keys are there, otherwise
@@ -1291,7 +922,7 @@ impl App {
 
     /// The name to show for a project (the inbox is translated).
     pub fn project_name(&self, id: Uuid) -> Cow<'_, str> {
-        name_in(&self.projects, id)
+        self.data.project_name(id)
     }
 
     /// The name of the project a new task of `input` goes to, shown in the add input; the
@@ -1304,68 +935,34 @@ impl App {
     }
 
     pub fn inbox(&self) -> Option<Uuid> {
-        self.projects
-            .iter()
-            .find(|p| p.project.kind == ProjectKind::Inbox)
-            .map(|p| p.project.id)
+        self.data.inbox()
     }
 
     /// Views in sidebar order: the three smart views, the inbox, then projects in the
-    /// server's order (most used first). The stable sort only makes sure the inbox is first.
+    /// server's order (most used first).
     pub fn views(&self) -> Vec<View> {
-        let mut views = vec![View::Today, View::Upcoming, View::All];
-        let mut projects: Vec<_> = self.projects.iter().map(|p| &p.project).collect();
-        projects.sort_by_key(|p| p.kind != ProjectKind::Inbox);
-        views.extend(projects.into_iter().map(|p| View::Project(p.id)));
-        views
+        self.data.views()
     }
 
     /// Keeps one path per project: the first by name, so the header doesn't jump between
     /// the paths of a project that has several on this machine.
     pub fn set_paths(&mut self, paths: Vec<ProjectPath>) {
-        self.paths.clear();
-        for ProjectPath { project_id, path } in paths {
-            self.paths
-                .entry(project_id)
-                .and_modify(|kept| {
-                    if path < *kept {
-                        kept.clone_from(&path);
-                    }
-                })
-                .or_insert(path);
-        }
-        // Here and not when drawing: it looks at the file system.
-        for path in self.paths.values_mut() {
-            *path = nudo_core::config::tilde(Path::new(path.as_str()));
-        }
+        self.data.set_paths(paths);
     }
 
     /// Where the project of a view is on this machine, for the header.
     pub fn view_path(&self, view: View) -> Option<&str> {
-        match view {
-            View::Project(id) => self.paths.get(&id).map(String::as_str),
-            _ => None,
-        }
+        self.data.view_path(view)
     }
 
     /// Whether a view is a project that is a git repo, for the header.
     pub fn view_is_git(&self, view: View) -> bool {
-        self.view_kind(view) == Some(ProjectKind::Git)
+        self.data.view_kind(view) == Some(ProjectKind::Git)
     }
 
     /// Whether a view is the inbox, for its icon.
     pub fn view_is_inbox(&self, view: View) -> bool {
-        self.view_kind(view) == Some(ProjectKind::Inbox)
-    }
-
-    fn view_kind(&self, view: View) -> Option<ProjectKind> {
-        let View::Project(id) = view else {
-            return None;
-        };
-        self.projects
-            .iter()
-            .find(|p| p.project.id == id)
-            .map(|p| p.project.kind)
+        self.data.view_kind(view) == Some(ProjectKind::Inbox)
     }
 
     pub fn view_title(&self, view: View) -> String {
@@ -1379,329 +976,57 @@ impl App {
 
     /// Open tasks a view shows, for the sidebar counts.
     pub fn view_count(&self, view: View) -> usize {
-        self.tasks
-            .iter()
-            .filter(|t| !t.is_completed() && self.in_view(t, view))
-            .count()
+        self.list.view_count(view, &self.data)
     }
 
     /// Overdue tasks of a project view, as the server counted them for the sidebar.
     pub fn overdue_count(&self, view: View) -> u64 {
-        match view {
-            View::Project(id) => self
-                .projects
-                .iter()
-                .find(|p| p.project.id == id)
-                .map_or(0, |p| p.overdue_tasks),
-            _ => 0,
-        }
+        self.data.overdue_count(view)
     }
 
     pub fn yesterday(&self) -> NaiveDate {
-        self.today.pred_opt().unwrap_or(self.today)
-    }
-
-    /// Section of a completed task under `done`, or `None` when it is hidden. The day
-    /// it was completed on is the client's, like "today".
-    fn done_section(&self, task: &Task, done: CompletedFilter) -> Option<SectionKey> {
-        let day = task.completed_at?.with_timezone(&Local).date_naive();
-        if day >= self.today {
-            (done != CompletedFilter::Hidden).then_some(SectionKey::Today)
-        } else if day == self.yesterday() {
-            matches!(done, CompletedFilter::Recent | CompletedFilter::All)
-                .then_some(SectionKey::Yesterday)
-        } else {
-            (done == CompletedFilter::All).then_some(SectionKey::Completed)
-        }
-    }
-
-    /// Whether the current view lists a task under `done`. Completed tasks show in
-    /// every view but Upcoming, whatever their due date.
-    fn shown(&self, task: &Task, done: CompletedFilter) -> bool {
-        if !task.is_completed() {
-            return self.in_view(task, self.view);
-        }
-        self.done_section(task, done).is_some() && self.done_in_view(task.project_id)
-    }
-
-    /// Whether the current view lists completed tasks of a project.
-    fn done_in_view(&self, project: Uuid) -> bool {
-        match self.view {
-            View::Upcoming => false,
-            View::Project(id) => project == id,
-            View::Today | View::All => true,
-        }
-    }
-
-    /// Older completed tasks the current view would list, loaded or not.
-    pub fn older_in_view(&self) -> u64 {
-        match self.view {
-            View::Upcoming => 0,
-            View::Project(id) => self.older.by_project.get(&id).copied().unwrap_or(0),
-            View::Today | View::All => self.older.total,
-        }
-    }
-
-    /// Older completed tasks of the current view still on the server.
-    pub fn older_not_loaded(&self) -> u64 {
-        let loaded = self
-            .tasks
-            .iter()
-            .filter(|t| {
-                self.done_section(t, CompletedFilter::All) == Some(SectionKey::Completed)
-                    && self.done_in_view(t.project_id)
-            })
-            .count();
-        self.older_in_view().saturating_sub(loaded as u64)
-    }
-
-    /// What the list would show of completed tasks under `done`: the loaded ones, and
-    /// whether older ones (maybe not loaded yet) would appear.
-    fn done_shown(&self, done: CompletedFilter) -> (HashSet<Uuid>, bool) {
-        let loaded = self
-            .tasks
-            .iter()
-            .filter(|t| t.is_completed() && self.shown(t, done))
-            .map(|t| t.id)
-            .collect();
-        (
-            loaded,
-            done == CompletedFilter::All && self.older_in_view() > 0,
-        )
+        self.list.yesterday()
     }
 
     /// Moves to the next way of showing completed tasks, skipping those that would not
     /// change the list. Returns whether it moved to another one.
     pub fn cycle_done(&mut self) -> bool {
-        let current = self.done_shown(self.done);
-        let mut next = self.done.next();
-        while next != self.done {
-            if self.done_shown(next) != current {
-                self.done = next;
-                if next == CompletedFilter::All {
-                    self.older_limit = DONE_PAGE;
-                }
-                self.refresh_rows();
-                self.set_status(fl!("tui-done-shown", what = next.label()), false);
-                return true;
-            }
-            next = next.next();
+        let Some((next, rows)) = self.list.cycle_done(&self.data) else {
+            return false;
+        };
+        if next == CompletedFilter::All {
+            self.data.first_older_page();
         }
-        false
-    }
-
-    fn in_view(&self, task: &Task, view: View) -> bool {
-        match view {
-            View::Today => task.due_date.is_some_and(|d| d <= self.today),
-            View::Upcoming => task.due_date.is_some_and(|d| d > self.today),
-            View::All => true,
-            View::Project(id) => task.project_id == id,
-        }
+        self.rows_changed(rows);
+        self.set_status(fl!("tui-done-shown", what = next.label()), false);
+        true
     }
 
     /// Whether a view mixes projects (so each task shows its project).
     pub fn is_global(&self) -> bool {
-        !matches!(self.view, View::Project(_))
-    }
-
-    /// Whether a search shows the task in the current view: an open one must belong to
-    /// the view, and a completed one only to its project, whatever its due date.
-    fn in_results(&self, task: &Task) -> bool {
-        match self.view {
-            View::Project(id) if task.is_completed() => task.project_id == id,
-            _ if task.is_completed() => true,
-            view => self.in_view(task, view),
-        }
-    }
-
-    fn section_of(&self, task: &Task) -> SectionKey {
-        if task.is_completed() {
-            return self
-                .done_section(task, self.done)
-                .unwrap_or(SectionKey::Completed);
-        }
-        match task.due_date {
-            None => SectionKey::NoDate,
-            Some(d) if d < self.today => SectionKey::Overdue,
-            Some(d) if d == self.today => SectionKey::Today,
-            Some(d) if self.view == View::Upcoming => SectionKey::Date(d),
-            Some(_) => SectionKey::Upcoming,
-        }
-    }
-
-    pub fn section_title(&self, key: SectionKey) -> String {
-        match key {
-            SectionKey::Overdue => fl!("tui-section-overdue"),
-            SectionKey::Today => fl!("tui-section-today"),
-            SectionKey::Upcoming => fl!("tui-section-upcoming"),
-            SectionKey::NoDate => fl!("tui-section-no-date"),
-            SectionKey::Completed | SectionKey::CompletedResults => {
-                fl!("tui-section-completed")
-            }
-            SectionKey::Yesterday => fl!("tui-section-yesterday"),
-            SectionKey::Date(d) if Some(d) == self.today.checked_add_days(Days::new(1)) => {
-                fl!("tui-section-tomorrow")
-            }
-            SectionKey::Date(d) => dates::weekday_short(d),
-        }
+        self.list.is_global()
     }
 
     /// The list as shown: section headers, then their tasks with subtasks indented
-    /// under the parent.
+    /// under the parent. A debug build checks that they match the data.
     pub fn rows(&self) -> &[Row] {
-        &self.rows
-    }
-
-    /// Whether every reload brings the task, whatever `c` shows.
-    fn reloads_bring(&self, task: &Task) -> bool {
-        !task.is_completed() || self.done_section(task, CompletedFilter::Recent).is_some()
-    }
-
-    /// The results of a search, not nested, as that would break their order: the open
-    /// tasks as the server ranked them, then the completed ones, the most recent first.
-    /// Each with what the reloads know of it, so that a change shows without waiting for
-    /// the search to run again, and without those a reload has shown to be gone.
-    fn result_rows(&self, results: &Results) -> Vec<Row> {
-        let (open, mut completed): (Vec<&Task>, Vec<&Task>) = results
-            .hits
-            .iter()
-            .filter_map(|hit| match self.task_index.get(&self.tasks, hit.id) {
-                Some(task) => Some(task),
-                None => {
-                    let gone = results.loaded.contains(&hit.id) && self.reloads_bring(hit);
-                    (!gone).then_some(hit)
-                }
-            })
-            .filter(|t| self.in_results(t))
-            .partition(|t| !t.is_completed());
-        completed.sort_by_key(|t| Reverse(t.completed_at));
-
-        let row = |t: &&Task| Row::Task { id: t.id, depth: 0 };
-        let mut rows: Vec<Row> = open.iter().map(row).collect();
-        if !completed.is_empty() {
-            let key = SectionKey::CompletedResults;
-            let collapsed = self.collapsed.contains(&(self.view, key));
-            rows.push(Row::Section {
-                key,
-                title: self.section_title(key),
-                count: completed.len(),
-                more: 0,
-                collapsed,
-            });
-            if !collapsed {
-                rows.extend(completed.iter().map(row));
-            }
-        }
-        rows
-    }
-
-    fn build_rows(&self) -> Vec<Row> {
-        if let Some(results) = self.shown_results() {
-            return self.result_rows(results);
-        }
-        let shown: Vec<&Task> = self
-            .tasks
-            .iter()
-            .filter(|t| self.shown(t, self.done))
-            .collect();
-        let ids: HashSet<Uuid> = shown.iter().map(|t| t.id).collect();
-        let mut children: HashMap<Uuid, Vec<&Task>> = HashMap::new();
-        let mut sections: HashMap<SectionKey, Vec<&Task>> = HashMap::new();
-        for task in &shown {
-            match task.parent_id.filter(|p| ids.contains(p)) {
-                Some(parent) => children.entry(parent).or_default().push(task),
-                None => sections
-                    .entry(self.section_of(task))
-                    .or_default()
-                    .push(task),
-            }
-        }
-
-        // Completed tasks after the open ones of their section (today's, under Today),
-        // the most recent first; subtasks the same under their task. Open tasks keep
-        // the server order (the sort is stable), except that Overdue and Upcoming go
-        // by due date, the earliest first, and No date reverses it: the newest task,
-        // which the server puts last, comes first.
-        for tasks in children.values_mut() {
-            tasks.sort_by_key(|t| (t.is_completed(), Reverse(t.completed_at)));
-        }
-        for (key, tasks) in &mut sections {
-            match key {
-                SectionKey::Overdue | SectionKey::Upcoming => {
-                    tasks.sort_by_key(|t| (t.is_completed(), Reverse(t.completed_at), t.due_date));
-                }
-                SectionKey::NoDate => {
-                    tasks.reverse();
-                    tasks.sort_by_key(|t| (t.is_completed(), Reverse(t.completed_at)));
-                }
-                _ => tasks.sort_by_key(|t| (t.is_completed(), Reverse(t.completed_at))),
-            }
-        }
-        // The sections in their declared order; the days of the Upcoming view, the
-        // soonest first.
-        let mut keys: Vec<_> = sections.keys().copied().collect();
-        keys.sort();
-        let mut rows = Vec::new();
-        for key in keys {
-            let tasks = &sections[&key];
-            let count = tasks
-                .iter()
-                .map(|t| 1 + children.get(&t.id).map_or(0, Vec::len))
-                .sum();
-            let collapsed = self.collapsed.contains(&(self.view, key));
-            rows.push(Row::Section {
-                key,
-                title: self.section_title(key),
-                count,
-                more: match key {
-                    SectionKey::Completed => self.older_not_loaded(),
-                    _ => 0,
-                },
-                collapsed,
-            });
-            if collapsed {
-                continue;
-            }
-            for task in tasks {
-                rows.push(Row::Task {
-                    id: task.id,
-                    depth: 0,
-                });
-                for child in children.get(&task.id).into_iter().flatten() {
-                    rows.push(Row::Task {
-                        id: child.id,
-                        depth: 1,
-                    });
-                }
-            }
-        }
-        rows
+        self.list.check_rows(&self.data);
+        self.list.rows()
     }
 
     pub fn selected_task(&self) -> Option<&Task> {
-        match self.selected_row() {
+        match self.list.selected_row() {
             Some(Row::Task { id, .. }) => self.task(*id),
             _ => None,
         }
     }
 
-    /// Moves the selection by `delta` rows. With none shown, the row that took the place of
-    /// the deleted task counts as one step down.
-    fn move_selection(&mut self, mut delta: isize, len: usize) {
-        if std::mem::take(&mut self.unselected) && delta > 0 {
-            delta -= 1;
-        }
-        if len == 0 {
-            self.selected = 0;
-            return;
-        }
-        let next = self.selected as isize + delta;
-        self.selected = next.clamp(0, len as isize - 1) as usize;
-    }
-
     fn switch_view(&mut self, step: isize) -> bool {
         let views = self.views();
-        let current = views.iter().position(|v| *v == self.view).unwrap_or(0) as isize;
+        let current = views
+            .iter()
+            .position(|v| *v == self.list.view())
+            .unwrap_or(0) as isize;
         let next = (current + step).rem_euclid(views.len() as isize) as usize;
         self.set_view(views[next])
     }
@@ -1709,7 +1034,10 @@ impl App {
     /// Moves through the views like a list, stopping at both ends.
     fn step_view(&mut self, step: isize) -> bool {
         let views = self.views();
-        let current = views.iter().position(|v| *v == self.view).unwrap_or(0) as isize;
+        let current = views
+            .iter()
+            .position(|v| *v == self.list.view())
+            .unwrap_or(0) as isize;
         let last = views.len() as isize - 1;
         let next = (current + step).clamp(0, last.max(0)) as usize;
         views.get(next).is_some_and(|view| self.set_view(*view))
@@ -1717,7 +1045,7 @@ impl App {
 
     /// The project of the view, if it is one that can be deleted.
     fn deletable_project(&self) -> Option<Uuid> {
-        match self.view {
+        match self.list.view() {
             View::Project(id) if Some(id) != self.inbox() => Some(id),
             _ => None,
         }
@@ -1730,7 +1058,7 @@ impl App {
                 let name = self.project_name(id).into_owned();
                 self.modal = Modal::Input(Input::new(InputKind::ProjectName(id), &name));
             }
-            None if matches!(self.view, View::Project(_)) => {
+            None if matches!(self.list.view(), View::Project(_)) => {
                 self.set_status(fl!("tui-error-inbox-rename"), true);
             }
             None => {}
@@ -1740,7 +1068,7 @@ impl App {
     /// Asks to delete the project of the view, or says why it can't be.
     fn delete_project_key(&mut self) -> Option<Effect> {
         let project = self.deletable_project();
-        if project.is_none() && matches!(self.view, View::Project(_)) {
+        if project.is_none() && matches!(self.list.view(), View::Project(_)) {
             self.set_status(fl!("tui-error-inbox-delete"), true);
         }
         project.map(|id| Effect::AskDeleteProject {
@@ -1752,34 +1080,41 @@ impl App {
     /// Forgets a project just deleted, going to the next view, or the previous one if it
     /// was the last. Before the reload, as older completed tasks are loaded for the view.
     pub fn leave_project(&mut self, id: Uuid) {
-        if self.home_project == Some(id) {
-            self.home_project = None;
+        if self.session.home_project() == Some(id) {
+            self.session.set_home(None);
         }
-        if self.view != View::Project(id) {
+        if self.list.view() != View::Project(id) {
             return;
         }
         let views = self.views();
-        let at = views.iter().position(|v| *v == self.view).unwrap_or(0);
+        let at = views
+            .iter()
+            .position(|v| *v == self.list.view())
+            .unwrap_or(0);
         let neighbour = views.get(at + 1).or(views.get(at.saturating_sub(1)));
         self.set_view(neighbour.copied().unwrap_or(View::Today));
     }
 
+    /// Opens a view as every key and click for one does, for `--all` and the views no
+    /// single key opens.
+    pub fn open_view(&mut self, view: View) {
+        self.set_view(view);
+    }
+
     /// Shows a view from its first task. Returns whether it is another view.
     fn set_view(&mut self, view: View) -> bool {
-        let changed = self.view != view;
-        self.view = view;
         // The task moved in it goes out of sight; `close_detail` saves it now.
         self.close_detail();
         self.search_soon();
-        self.refresh_rows();
-        self.select_first_task();
+        let (changed, rows) = self.list.set_view(view, &self.data);
+        self.rows_changed(rows);
         changed
     }
 
     /// The user moved to another place (see `tui::follow`): its project is opened by
     /// [`Self::open_followed`].
     pub fn follow(&mut self, identity: ProjectIdentity) {
-        self.followed = Some(identity);
+        self.session.follow(identity);
     }
 
     /// Opens the project of the place followed, if it is one of the projects loaded. It
@@ -1789,60 +1124,39 @@ impl App {
     /// Returns whether there is something to redraw (the view or the home changed), and
     /// what the view change needs.
     pub fn open_followed(&mut self) -> (bool, Option<Effect>) {
-        if self.load_state != LoadState::Ready || self.modal != Modal::None {
+        if !self.session.is_ready() || self.modal != Modal::None {
             return (false, None);
         }
-        let Some(identity) = self.followed.take() else {
+        let Some(identity) = self.session.take_followed() else {
             return (false, None);
         };
-        let Some(id) = self.project_of(&identity) else {
+        let Some(id) = self.data.project_of(&identity) else {
             return (false, None);
         };
-        let home_moved = self.home_project != Some(id);
-        self.home_project = Some(id);
+        let home_moved = self.session.home_project() != Some(id);
+        self.session.set_home(Some(id));
         let changed = self.set_view(View::Project(id));
         (changed || home_moved, self.view_changed(changed))
-    }
-
-    /// The project loaded with this identity: by its key or one of its aliases, else by
-    /// its path on this machine (a project keyed by a path made elsewhere).
-    fn project_of(&self, identity: &ProjectIdentity) -> Option<Uuid> {
-        let keys = || std::iter::once(&identity.key).chain(&identity.aliases);
-        self.projects
-            .iter()
-            .filter(|p| p.project.kind != ProjectKind::Inbox)
-            .find(|p| keys().any(|key| *key == p.project.key))
-            .map(|p| p.project.id)
-            .or_else(|| {
-                let root = nudo_core::config::tilde(&identity.root);
-                self.projects
-                    .iter()
-                    .map(|p| p.project.id)
-                    .find(|id| self.paths.get(id) == Some(&root))
-            })
     }
 
     /// What a view change needs: older completed tasks are loaded for the view (one
     /// project, or all of them).
     fn view_changed(&self, changed: bool) -> Option<Effect> {
-        (changed && self.done == CompletedFilter::All).then_some(Effect::Reload)
+        (changed && self.list.done() == CompletedFilter::All).then_some(Effect::Reload)
     }
 
     fn toggle_section(&mut self, key: SectionKey) {
-        let entry = (self.view, key);
-        if !self.collapsed.remove(&entry) {
-            self.collapsed.insert(entry);
-        }
-        self.refresh_rows();
+        let rows = self.list.toggle_section(key, &self.data);
+        self.rows_changed(rows);
     }
 
     /// Project for a new task: the current project in a project view, else the home
     /// project (the starting directory's, or under `--follow` the one followed last)
     /// whatever row is selected; `None` means the inbox.
     fn target_project(&self) -> Option<Uuid> {
-        match self.view {
+        match self.list.view() {
             View::Project(id) => Some(id),
-            _ => self.home_project,
+            _ => self.session.home_project(),
         }
     }
 
@@ -1866,7 +1180,7 @@ impl App {
     }
 
     pub fn handle_key(&mut self, key: KeyEvent) -> Option<Effect> {
-        self.selection = None;
+        self.detail.set_selection(None);
         let effect = self.dispatch_key(key);
         self.sync_detail();
         effect
@@ -1874,7 +1188,7 @@ impl App {
 
     fn dispatch_key(&mut self, key: KeyEvent) -> Option<Effect> {
         if is_interrupt(key) {
-            self.quit = true;
+            self.session.quit();
             return None;
         }
         match &mut self.modal {
@@ -2020,11 +1334,11 @@ impl App {
                 effect
             }
             MouseEventKind::Down(MouseButton::Left) => {
-                self.selection = None;
+                self.detail.set_selection(None);
                 // Only a click on a row of the list keeps it, below.
-                let last_click = self.last_click.take();
-                self.status = None;
-                self.select_when_found = None;
+                let last_click = self.list.take_click();
+                self.chrome.clear_status();
+                self.search.select_once_found(None);
                 if let Some((_, nav)) = map.nav.filter(|(area, _)| area.contains(at)) {
                     match nav {
                         Nav::Sidebar => self.toggle_sidebar(),
@@ -2037,10 +1351,10 @@ impl App {
                     let view = sidebar.line_at(at)?;
                     // Over the whole width, choosing a view goes back to its tasks; the
                     // current one too, so that a click always leads out.
-                    if !self.sidebar_fits {
+                    if !self.chrome.sidebar_fits() {
                         self.focus = Focus::List;
                     }
-                    if view == self.view {
+                    if view == self.list.view() {
                         return None;
                     }
                     let changed = self.set_view(view);
@@ -2048,13 +1362,10 @@ impl App {
                 }
                 if let Some(list) = map.list.filter(|_| in_list) {
                     self.focus = Focus::List;
-                    let i = list.line_at(at).filter(|i| *i < self.rows.len())?;
-                    self.select_row(i);
-                    let row = self.rows[i].id();
-                    let double = last_click.is_some_and(|(at, last)| {
-                        last == row && now.saturating_duration_since(at) < DOUBLE_CLICK
-                    });
-                    match self.rows[i] {
+                    let i = list.line_at(at).filter(|i| *i < self.list.rows().len())?;
+                    self.list.select_row(i);
+                    let double = self.list.is_double(i, now, last_click);
+                    match self.list.rows()[i] {
                         // A double click on a header folds or unfolds its section, as
                         // `space` does; a third click starts over.
                         Row::Section { key, .. } => {
@@ -2075,10 +1386,10 @@ impl App {
                             }
                         }
                     }
-                    self.last_click = Some((now, row));
+                    self.list.clicked(i, now);
                     return None;
                 }
-                if in_detail && self.detail.is_some() {
+                if in_detail && self.detail.task().is_some() {
                     self.focus = Focus::Detail;
                     // Where a drag would start selecting text.
                     if let Some((text, point)) = map
@@ -2087,31 +1398,36 @@ impl App {
                         .filter(|text| text.inner.contains(at))
                         .and_then(|text| Some((text, self.detail_point(text, at)?)))
                     {
-                        self.selection = Some(Selection {
+                        self.detail.set_selection(Some(Selection {
                             task: text.task,
                             width: text.inner.width,
                             anchor: point,
                             head: point,
                             dragged: false,
                             held: true,
-                        });
+                        }));
                     }
                 }
                 None
             }
             MouseEventKind::Drag(MouseButton::Left) => {
                 let text = map.detail_text.as_ref()?;
-                let selection = self.selection.filter(|s| s.held && s.task == text.task)?;
+                let selection = self
+                    .detail
+                    .selection()
+                    .filter(|s| s.held && s.task == text.task)?;
                 let head = self.detail_point(text, at)?;
-                self.selection = Some(Selection {
+                self.detail.set_selection(Some(Selection {
                     head,
                     dragged: true,
                     ..selection
-                });
+                }));
                 None
             }
             MouseEventKind::Up(MouseButton::Left) => {
-                let selection = self.selection.take().filter(|s| s.held)?;
+                let selection = self.detail.selection().filter(|s| s.held);
+                self.detail.set_selection(None);
+                let selection = selection?;
                 let text = map
                     .detail_text
                     .as_ref()
@@ -2124,11 +1440,11 @@ impl App {
                 if copied.is_empty() {
                     return None;
                 }
-                self.selection = Some(Selection {
+                self.detail.set_selection(Some(Selection {
                     held: false,
                     ..selection
-                });
-                self.clipboard = Some(copied);
+                }));
+                self.detail.copy(copied);
                 self.set_status(fl!("tui-copied"), false);
                 None
             }
@@ -2164,14 +1480,12 @@ impl App {
     /// The text dragged over in the detail, while it shows `task`. It means nothing at
     /// another width than its own, which only drawing knows.
     pub fn detail_selection(&self, task: Uuid) -> Option<&Selection> {
-        self.selection
-            .as_ref()
-            .filter(|s| s.task == task && s.dragged)
+        self.detail.selection_of(task)
     }
 
     /// Text waiting to be put on the clipboard.
     pub fn take_clipboard(&mut self) -> Option<String> {
-        self.clipboard.take()
+        self.detail.take_clipboard()
     }
 
     /// Pasted text only means something in an input.
@@ -2197,8 +1511,7 @@ impl App {
         if input.kind == InputKind::Search
             && let Some(delta) = search_step(key.code)
         {
-            let len = self.rows.len();
-            self.move_selection(delta, len);
+            self.list.move_selection(delta);
             self.modal = Modal::Input(input);
             return None;
         }
@@ -2239,7 +1552,7 @@ impl App {
                 // Kept open here: it closes (or, for a subtask, empties) once the
                 // effect goes out (`take_added`), and a failure brings the text
                 // back (`restore_added`).
-                let effect = match split_due(&text, self.today) {
+                let effect = match split_due(&text, self.list.today()) {
                     Ok((title, _)) if title.is_empty() => {
                         self.set_status(fl!("tui-error-title-empty"), true);
                         None
@@ -2249,7 +1562,7 @@ impl App {
                         project: project.or(self.inbox()),
                         parent,
                         title,
-                        due: due.or(due_today.then_some(self.today)),
+                        due: due.or(due_today.then_some(self.list.today())),
                     }),
                     Err(e) => {
                         self.set_status(crate::error::Error::from(e).localized(), true);
@@ -2262,7 +1575,7 @@ impl App {
             InputKind::Title(id) => Some(Effect::SetTitle(id, text)),
             // Empty clears the date.
             InputKind::Due(id) if text.is_empty() => Some(Effect::set_due(self, id, None)),
-            InputKind::Due(id) => match nudo_core::due::parse_due(&text, self.today) {
+            InputKind::Due(id) => match nudo_core::due::parse_due(&text, self.list.today()) {
                 Ok(due) => Some(Effect::set_due(self, id, Some(due))),
                 Err(e) => {
                     self.set_status(crate::error::Error::from(e).localized(), true);
@@ -2292,47 +1605,38 @@ impl App {
     /// Asks for the next page of completed tasks when the selection gets close to the
     /// end of the list and the server has more.
     fn load_more_near_the_end(&mut self) -> Option<Effect> {
-        if self.older_page_asked || !self.near_the_end() {
-            return None;
-        }
-        self.older_limit += DONE_PAGE;
-        self.older_page_asked = true;
-        Some(Effect::Reload)
+        (self.near_the_end() && self.data.ask_older_page()).then_some(Effect::Reload)
     }
 
     /// A reload ended, well or not: the next key near the end may ask for a page.
     pub fn older_page_ended(&mut self) {
-        self.older_page_asked = false;
+        self.data.older_page_ended();
     }
 
     /// Whether the selection is close enough to the end of the list to load the next
     /// page of completed tasks, if there is one.
     fn near_the_end(&self) -> bool {
-        self.done == CompletedFilter::All
-            && !self.search_active()
-            && self.older_not_loaded() > 0
-            && self.selected + LOAD_AHEAD >= self.rows.len()
+        !self.search_active() && self.list.near_the_end(&self.data)
     }
 
     fn normal_key_effect(&mut self, action: Option<Action>) -> Option<Effect> {
-        self.status = None;
-        self.select_when_found = None;
+        self.chrome.clear_status();
+        self.search.select_once_found(None);
         let action = action?;
         // Rows are cached: a mouse wheel sends keys by the hundred.
-        let row = self.selected_row().cloned();
+        let row = self.list.selected_row().cloned();
         let task = match &row {
             Some(Row::Task { id, .. }) => self.task(*id).cloned(),
             _ => None,
         };
-        let len = self.rows.len();
 
         match self.focus {
-            Focus::Sidebar => self.sidebar_key(action, row, task, len),
+            Focus::Sidebar => self.sidebar_key(action, row, task),
             Focus::Detail => match self.open_task().cloned() {
-                Some(open) => self.open_task_key(action, open, len),
-                None => self.list_key(action, row, task, len),
+                Some(open) => self.open_task_key(action, open),
+                None => self.list_key(action, row, task),
             },
-            Focus::List => self.list_key(action, row, task, len),
+            Focus::List => self.list_key(action, row, task),
         }
     }
 
@@ -2344,7 +1648,6 @@ impl App {
         action: Action,
         row: Option<Row>,
         task: Option<Task>,
-        len: usize,
     ) -> Option<Effect> {
         match action {
             Action::MoveDown | Action::MoveUp => {
@@ -2367,15 +1670,15 @@ impl App {
                 None
             }
             _ if action.on_subtask() => None,
-            _ => self.list_key(action, row, task, len),
+            _ => self.list_key(action, row, task),
         }
     }
 
     /// A key in the open task: the arrows go through its subtasks, then scroll it (a
     /// mouse wheel arrives as arrow keys).
-    fn open_task_key(&mut self, action: Action, open: Task, len: usize) -> Option<Effect> {
-        let detail = self.detail.as_ref()?;
-        let (line, cursor) = (detail.scroll, detail.subtask);
+    fn open_task_key(&mut self, action: Action, open: Task) -> Option<Effect> {
+        let line = self.detail.scroll()?;
+        let cursor = self.detail.subtask();
         let subtasks: Vec<Uuid> = self.subtasks(open.id).iter().map(|t| t.id).collect();
         let at = cursor.and_then(|c| subtasks.iter().position(|s| *s == c));
         match action {
@@ -2406,18 +1709,18 @@ impl App {
                 None => self.focus = Focus::List,
             },
             Action::FocusRight => self.open_highlighted_subtask(),
-            _ => return self.detail_key(action, open, len),
+            _ => return self.detail_key(action, open),
         }
         None
     }
 
     /// A key in the open task: with a subtask highlighted, it acts on the subtask.
-    fn detail_key(&mut self, action: Action, open: Task, len: usize) -> Option<Effect> {
+    fn detail_key(&mut self, action: Action, open: Task) -> Option<Effect> {
         let Some(sub) = self.detail_subtask().cloned() else {
-            return self.list_key(action, None, Some(open), len);
+            return self.list_key(action, None, Some(open));
         };
         let target = if action.on_subtask() { sub } else { open };
-        self.list_key(action, None, Some(target), len)
+        self.list_key(action, None, Some(target))
     }
 
     fn open_highlighted_subtask(&mut self) {
@@ -2462,40 +1765,18 @@ impl App {
                 neighbour_in(&open, at, down)
             }
             None => {
-                if !matches!(self.view, View::Project(_)) {
+                if !matches!(self.list.view(), View::Project(_)) {
                     self.set_status(fl!("tui-error-order-in-project"), true);
                     return None;
                 }
-                let at = self
-                    .rows
-                    .iter()
-                    .position(|r| matches!(r, Row::Task { id, .. } if *id == task.id))?;
-                let section = self.rows[..at].iter().rev().find_map(|r| match r {
-                    Row::Section { key, .. } => Some(*key),
-                    _ => None,
-                });
+                let siblings = self.list.siblings(task.id)?;
+                let section = siblings.section;
                 if matches!(section, Some(SectionKey::Overdue | SectionKey::Upcoming)) {
                     self.set_status(fl!("tui-error-order-by-due"), true);
                     return None;
                 }
                 reversed = section == Some(SectionKey::NoDate);
-                // The top-level tasks of the section, in order.
-                let mut siblings = Vec::new();
-                let mut mine = 0;
-                for (i, row) in self.rows.iter().enumerate() {
-                    match row {
-                        Row::Section { .. } if i < at => siblings.clear(),
-                        Row::Section { .. } => break,
-                        Row::Task { id, depth: 0 } => {
-                            if i == at {
-                                mine = siblings.len();
-                            }
-                            siblings.push(*id);
-                        }
-                        Row::Task { .. } => {}
-                    }
-                }
-                neighbour_in(&siblings, mine, down)
+                neighbour_in(&siblings.ids, siblings.at, down)
             }
         };
         let neighbour = neighbour?;
@@ -2513,113 +1794,58 @@ impl App {
     fn reorder_locally(&mut self, id: Uuid, anchor: Anchor, now: Instant) {
         // A press on another task ends the burst of the one before.
         self.flush_reorders(now);
-        let saved = self.saved_place(id);
-        if !self.move_in_data(id, anchor) {
+        let saved = self.data.place_of(id);
+        let Some(stale) = self.data.move_task(id, anchor) else {
             return;
-        }
-        let at = now + REORDER_DEBOUNCE;
-        match self.reorders.last_mut() {
-            Some(last) if last.id == id => {
-                last.anchor = anchor;
-                last.at = at;
-            }
-            _ => self.reorders.push(PendingReorder {
-                id,
-                anchor,
-                saved,
-                at,
-            }),
-        }
-        self.refresh_rows();
+        };
+        self.reorders.record(id, anchor, saved, now);
+        self.data_changed(stale);
         self.select_moved(id);
-    }
-
-    /// Where the task is now, as an anchor: after the sibling before it, or before the
-    /// one after it. `None` when it has no sibling loaded.
-    fn saved_place(&self, id: Uuid) -> Option<Anchor> {
-        [&self.tasks, &self.found_subtasks]
-            .into_iter()
-            .find_map(|tasks| place_in(tasks, id))
-    }
-
-    /// Puts the task right next to the anchor wherever both are loaded, as the server
-    /// will. Returns whether it could; the rows are left for the caller to rebuild.
-    fn move_in_data(&mut self, id: Uuid, anchor: Anchor) -> bool {
-        let loaded = move_in(&mut self.tasks, id, anchor);
-        if loaded {
-            self.task_index = TaskIndex::of(&self.tasks);
-        }
-        move_in(&mut self.found_subtasks, id, anchor) || loaded
-    }
-
-    /// Moves made with `J`/`K` that are not saved yet stay on screen over fresh data.
-    /// One whose task or anchor is gone, or no longer a sibling, is dropped: the server
-    /// has changed under it.
-    fn reapply_reorders(&mut self) {
-        let mut reorders = std::mem::take(&mut self.reorders);
-        reorders.retain(|r| self.move_in_data(r.id, r.anchor));
-        self.reorders = reorders;
     }
 
     /// Makes the moves not saved yet due now, before something that needs them on the
     /// server or takes them out of sight.
     pub fn flush_reorders(&mut self, now: Instant) {
-        for reorder in &mut self.reorders {
-            reorder.at = reorder.at.min(now);
-        }
+        self.reorders.flush(now);
     }
 
     /// Whether a move made with `J`/`K` has yet to go to the server.
     pub fn reorder_pending(&self) -> bool {
-        !self.reorders.is_empty()
+        self.reorders.is_pending()
     }
 
     /// The write of the move made with `J`/`K` that is due at `now`, the oldest first.
     /// It is on its way from here on; see [`Self::take_reorder_sent`].
     pub fn reorder_due(&mut self, now: Instant) -> Option<Effect> {
-        let first = self.reorders.first().filter(|r| r.at <= now)?;
-        let PendingReorder {
-            id, anchor, saved, ..
-        } = *first;
-        self.reorders.remove(0);
-        self.reorder_sent = Some((id, saved));
+        let (id, anchor) = self.reorders.due(now)?;
         Some(Effect::Reorder(id, anchor))
     }
 
     /// How long until a move made with `J`/`K` is due; see [`super::worker::Worker::reorder_wait`].
     pub fn reorder_wait(&self, now: Instant) -> Option<Duration> {
-        let first = self.reorders.first()?;
-        Some(first.at.saturating_duration_since(now))
+        self.reorders.wait(now)
     }
 
     /// The task of the move just taken by [`Self::reorder_due`], and where it was before.
     pub fn take_reorder_sent(&mut self) -> Option<(Uuid, Option<Anchor>)> {
-        self.reorder_sent.take()
+        self.reorders.take_sent()
     }
 
     /// Drops the moves not saved yet, newest first, putting each task back where it was.
     /// Returns whether there were any.
     pub fn drop_reorders(&mut self) -> bool {
-        let reorders = std::mem::take(&mut self.reorders);
-        for reorder in reorders.iter().rev() {
-            if let Some(anchor) = reorder.saved {
-                self.move_in_data(reorder.id, anchor);
-            }
+        let (any, moved) = self.reorders.drop_all(&mut self.data);
+        if let Some(stale) = moved {
+            self.data_changed(stale);
         }
-        if !reorders.is_empty() {
-            self.refresh_rows();
-        }
-        !reorders.is_empty()
+        any
     }
 
     /// A move failed: the task goes back to where it was, and the moves of it made since,
     /// which counted on that one, are dropped.
     pub fn revert_reorder(&mut self, id: Uuid, saved: Option<Anchor>) {
-        self.reorders.retain(|r| r.id != id);
-        if let Some(anchor) = saved
-            && self.move_in_data(id, anchor)
-        {
-            self.refresh_rows();
+        if let Some(stale) = self.reorders.revert(id, saved, &mut self.data) {
+            self.data_changed(stale);
         }
     }
 
@@ -2627,10 +1853,7 @@ impl App {
     /// otherwise its row.
     pub fn select_moved(&mut self, id: Uuid) {
         let parent = self.task(id).and_then(|t| t.parent_id);
-        if self.focus == Focus::Detail
-            && parent.is_some()
-            && parent == self.detail.as_ref().map(|d| d.task)
-        {
+        if self.focus == Focus::Detail && parent.is_some() && parent == self.detail.task() {
             self.highlight_subtask(Some(id));
         } else {
             self.select_written(id);
@@ -2641,28 +1864,22 @@ impl App {
         clippy::too_many_lines,
         reason = "one match over every list key; per-focus update handlers in #415"
     )]
-    fn list_key(
-        &mut self,
-        action: Action,
-        row: Option<Row>,
-        task: Option<Task>,
-        len: usize,
-    ) -> Option<Effect> {
+    fn list_key(&mut self, action: Action, row: Option<Row>, task: Option<Task>) -> Option<Effect> {
         match action {
-            Action::Quit => self.quit = true,
+            Action::Quit => self.session.quit(),
             Action::Back => {
-                if self.detail.is_some() {
+                if self.detail.task().is_some() {
                     self.close_detail();
                 } else {
                     self.set_filter(String::new());
                 }
             }
-            Action::MoveDown => self.move_selection(1, len),
-            Action::MoveUp => self.move_selection(-1, len),
-            Action::PageDown => self.move_selection(10, len),
-            Action::PageUp => self.move_selection(-10, len),
-            Action::Top => self.select_row(0),
-            Action::Bottom => self.move_selection(isize::MAX / 2, len),
+            Action::MoveDown => self.list.move_selection(1),
+            Action::MoveUp => self.list.move_selection(-1),
+            Action::PageDown => self.list.move_selection(10),
+            Action::PageUp => self.list.move_selection(-10),
+            Action::Top => self.list.select_row(0),
+            Action::Bottom => self.list.move_selection(isize::MAX / 2),
             Action::NextView
             | Action::PrevView
             | Action::ViewToday
@@ -2680,7 +1897,8 @@ impl App {
                         .inbox()
                         .is_some_and(|inbox| self.set_view(View::Project(inbox))),
                     _ => self
-                        .home_project
+                        .session
+                        .home_project()
                         .is_some_and(|home| self.set_view(View::Project(home))),
                 };
                 return self.view_changed(changed);
@@ -2703,7 +1921,7 @@ impl App {
                     None => InputKind::Add {
                         project: self.target_project(),
                         parent: None,
-                        due_today: self.view == View::Today,
+                        due_today: self.list.view() == View::Today,
                     },
                 };
                 self.modal = Modal::Input(Input::new(kind, ""));
@@ -2722,15 +1940,17 @@ impl App {
             // Notes that already span lines were written in an editor, and an inline
             // input would be a poor place to change them.
             Action::DueToday => {
-                if let Some(task) = task.filter(|t| t.due_date != Some(self.today)) {
-                    return Some(Effect::set_due(self, task.id, Some(self.today)));
+                if let Some(task) = task.filter(|t| t.due_date != Some(self.list.today())) {
+                    return Some(Effect::set_due(self, task.id, Some(self.list.today())));
                 }
             }
             Action::PostponeDue => {
                 if let Some(task) = task {
                     // From the later of the due date and today, so an overdue task
                     // goes to tomorrow rather than to another past date.
-                    let base = task.due_date.map_or(self.today, |d| d.max(self.today));
+                    let base = task
+                        .due_date
+                        .map_or(self.list.today(), |d| d.max(self.list.today()));
                     if let Some(date) = base.succ_opt() {
                         return Some(Effect::set_due(self, task.id, Some(date)));
                     }
@@ -2775,23 +1995,24 @@ impl App {
                     return self.reorder_key(&task, action == Action::ReorderDown);
                 }
             }
-            Action::Undo => match self.undo.pop() {
+            Action::Undo => match self.session.pop_undo() {
                 None => self.set_status(fl!("tui-nothing-to-undo"), false),
                 Some(entry) => {
                     return Some(Effect::Undo {
                         entry,
-                        last: self.undo.is_empty(),
+                        last: self.session.undo().is_empty(),
                     });
                 }
             },
             // Only "all" needs the server: the other ways filter the loaded tasks.
             Action::CycleDone => {
-                if self.cycle_done() && self.done == CompletedFilter::All {
+                if self.cycle_done() && self.list.done() == CompletedFilter::All {
                     return Some(Effect::Reload);
                 }
             }
             Action::Search => {
-                self.modal = Modal::Input(Input::new(InputKind::Search, &self.filter));
+                let filter = self.search.filter();
+                self.modal = Modal::Input(Input::new(InputKind::Search, filter));
             }
             Action::Reload => return Some(Effect::Reload),
             Action::ToggleSidebar => self.toggle_sidebar(),
@@ -2799,8 +2020,8 @@ impl App {
             Action::FocusLeft => {
                 // Too narrow for its column, it takes the whole width, which leaves the
                 // saved choice as it is.
-                if self.sidebar_fits {
-                    self.sidebar = true;
+                if self.chrome.sidebar_fits() {
+                    self.chrome.set_sidebar(true);
                 }
                 self.focus = Focus::Sidebar;
             }
@@ -2812,15 +2033,16 @@ impl App {
     /// What `b` does: shows or hides the sidebar's column, or, too narrow for it, shows
     /// the sidebar over the whole width or goes back from it to the list.
     fn toggle_sidebar(&mut self) {
-        if !self.sidebar_fits {
+        if !self.chrome.sidebar_fits() {
             self.focus = match self.focus {
                 Focus::Sidebar => Focus::List,
                 _ => Focus::Sidebar,
             };
             return;
         }
-        self.sidebar = !self.sidebar;
-        if !self.sidebar && self.focus == Focus::Sidebar {
+        let shown = !self.chrome.sidebar();
+        self.chrome.set_sidebar(shown);
+        if !shown && self.focus == Focus::Sidebar {
             self.focus = Focus::List;
         }
     }
@@ -2834,17 +2056,6 @@ fn neighbour_in(items: &[Uuid], at: usize, down: bool) -> Option<Uuid> {
         at.checked_sub(1)?
     };
     items.get(next).copied()
-}
-
-/// The name to show for project `id` of `projects` (the inbox is translated), `?` when it
-/// is not there.
-fn name_in(projects: &[ProjectSummary], id: Uuid) -> Cow<'_, str> {
-    projects
-        .iter()
-        .find(|p| p.project.id == id)
-        .map_or(Cow::Borrowed("?"), |p| {
-            crate::i18n::project_name(&p.project)
-        })
 }
 
 /// How far a key moves the selection through the results of a search, if it is one of

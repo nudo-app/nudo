@@ -1,0 +1,170 @@
+//! The session as a whole: whether the first load is over, whether the user is leaving,
+//! what `u` can revert, and the home project, with the place `--follow` moved to last.
+
+use nudo_core::project::ProjectIdentity;
+use uuid::Uuid;
+
+use crate::tui::undo::{self, Undo};
+
+/// Of the first load. Nothing else on screen means anything until it is `Ready`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LoadState {
+    Loading,
+    /// Why not, ready to show.
+    Failed(String),
+    /// The worker thread is gone: nothing can load again, only leaving is left.
+    Stopped(String),
+    Ready,
+}
+
+impl LoadState {
+    /// Whether the first load is over without data.
+    pub fn is_failed(&self) -> bool {
+        matches!(self, LoadState::Failed(_) | LoadState::Stopped(_))
+    }
+}
+
+pub struct Session {
+    load_state: LoadState,
+    quit: bool,
+    /// The changes made in this session that `u` can revert, newest last.
+    undo: Vec<Undo>,
+    /// The home project: the starting directory's, or under `--follow` the one followed
+    /// last. It gets the ▸ in the sidebar, `0` goes to it, and new tasks go to it from the
+    /// global views.
+    home_project: Option<Uuid>,
+    /// The place `--follow` moved to last, waiting for data and for nothing being typed.
+    followed: Option<ProjectIdentity>,
+}
+
+impl Session {
+    pub(super) fn new(home_project: Option<Uuid>) -> Self {
+        Session {
+            load_state: LoadState::Ready,
+            quit: false,
+            undo: Vec::new(),
+            home_project,
+            followed: None,
+        }
+    }
+
+    pub fn load_state(&self) -> &LoadState {
+        &self.load_state
+    }
+
+    /// Whether the first load is over, with data.
+    pub fn is_ready(&self) -> bool {
+        self.load_state == LoadState::Ready
+    }
+
+    /// Whether the session is ending.
+    pub fn quitting(&self) -> bool {
+        self.quit
+    }
+
+    /// The changes that `u` can revert, newest last.
+    pub fn undo(&self) -> &[Undo] {
+        &self.undo
+    }
+
+    pub fn home_project(&self) -> Option<Uuid> {
+        self.home_project
+    }
+
+    pub(super) fn set_load_state(&mut self, state: LoadState) {
+        self.load_state = state;
+    }
+
+    pub(super) fn quit(&mut self) {
+        self.quit = true;
+    }
+
+    /// Remembers a change for `u`, forgetting the oldest beyond [`undo::LIMIT`].
+    pub(super) fn push_undo(&mut self, entry: Undo) {
+        self.undo.push(entry);
+        self.trim_undo();
+    }
+
+    /// Puts back an entry that failed to revert, under the newer ones, `depth` entries
+    /// from the bottom (less if older ones were forgotten meanwhile).
+    pub(super) fn restore_undo(&mut self, entry: Undo, depth: usize) {
+        self.undo.insert(depth.min(self.undo.len()), entry);
+        self.trim_undo();
+    }
+
+    fn trim_undo(&mut self) {
+        if self.undo.len() > undo::LIMIT {
+            self.undo.remove(0);
+        }
+    }
+
+    /// The newest change that `u` can revert, which it no longer can.
+    pub(super) fn pop_undo(&mut self) -> Option<Undo> {
+        self.undo.pop()
+    }
+
+    pub(super) fn set_home(&mut self, home: Option<Uuid>) {
+        self.home_project = home;
+    }
+
+    /// The user moved to another place.
+    pub(super) fn follow(&mut self, identity: ProjectIdentity) {
+        self.followed = Some(identity);
+    }
+
+    /// The place followed last, which is opened once.
+    pub(super) fn take_followed(&mut self) -> Option<ProjectIdentity> {
+        self.followed.take()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn deleted(n: u128) -> Undo {
+        Undo::Deleted {
+            id: Uuid::from_u128(n),
+        }
+    }
+
+    #[test]
+    fn undo_keeps_the_newest_changes_up_to_its_limit() {
+        let mut session = Session::new(None);
+        for n in 0..=undo::LIMIT as u128 {
+            session.push_undo(deleted(n));
+        }
+        assert_eq!(session.undo().len(), undo::LIMIT);
+        assert_eq!(session.undo()[0], deleted(1), "the oldest went");
+        assert_eq!(session.pop_undo(), Some(deleted(undo::LIMIT as u128)));
+    }
+
+    #[test]
+    fn a_change_that_failed_to_revert_goes_back_under_the_newer_ones() {
+        let mut session = Session::new(None);
+        session.push_undo(deleted(1));
+        session.push_undo(deleted(2));
+        let failed = session.pop_undo().unwrap();
+        session.push_undo(deleted(3));
+        session.restore_undo(failed, 1);
+        assert_eq!(session.undo(), [deleted(1), deleted(2), deleted(3)]);
+        session.restore_undo(deleted(4), 99);
+        assert_eq!(session.undo().last(), Some(&deleted(4)));
+    }
+
+    #[test]
+    fn the_place_followed_is_opened_once() {
+        let mut session = Session::new(Some(Uuid::from_u128(1)));
+        assert_eq!(session.home_project(), Some(Uuid::from_u128(1)));
+        assert!(session.take_followed().is_none());
+        session.follow(ProjectIdentity {
+            key: "/srv/nudo".into(),
+            aliases: Vec::new(),
+            name: "nudo".into(),
+            kind: nudo_core::model::ProjectKind::Dir,
+            root: "/srv/nudo".into(),
+        });
+        assert!(session.take_followed().is_some());
+        assert!(session.take_followed().is_none());
+    }
+}

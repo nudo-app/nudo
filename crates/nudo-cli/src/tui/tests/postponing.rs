@@ -1,7 +1,7 @@
 use super::*;
 
 fn set_due(app: &mut App, id: Uuid, due: Option<&str>) {
-    let mut tasks = app.tasks.clone();
+    let mut tasks = app.data().tasks().to_vec();
     tasks.iter_mut().find(|t| t.id == id).unwrap().due_date = due.map(day);
     set_tasks(app, tasks);
 }
@@ -12,7 +12,8 @@ fn press(f: &mut Fixture, c: char) -> Option<Effect> {
 
 fn someday(f: &Fixture) -> Uuid {
     f.app
-        .tasks
+        .data()
+        .tasks()
         .iter()
         .find(|t| t.title == "someday")
         .unwrap()
@@ -81,7 +82,7 @@ fn both_keys_do_nothing_on_a_section_header() {
 fn the_selection_moves_on_when_the_task_leaves_the_view() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('1')));
-    assert_eq!(f.app.view, View::Today);
+    assert_eq!(f.app.list().view(), View::Today);
     // The only overdue task goes to tomorrow: its section goes with it, and the
     // selection lands on the next task.
     select(&mut f.app, f.late);
@@ -94,7 +95,7 @@ fn the_selection_never_rests_on_a_header() {
     let mut f = fixture();
     // The last task of the Upcoming section leaves; the header of the next section
     // takes its place in the list, and the selection moves past it.
-    let mut tasks = f.app.tasks.clone();
+    let mut tasks = f.app.data().tasks().to_vec();
     let mut second = task("next month", f.nudo, Some("2026-11-20"), None);
     second.position = 2.0;
     let second_id = second.id;
@@ -104,7 +105,10 @@ fn the_selection_never_rests_on_a_header() {
     tasks.retain(|t| t.id != second_id);
     set_tasks(&mut f.app, tasks);
     assert!(f.app.selected_task().is_some());
-    assert!(!matches!(f.app.rows()[f.app.selected], Row::Section { .. }));
+    assert!(!matches!(
+        f.app.rows()[f.app.list().selected()],
+        Row::Section { .. }
+    ));
 }
 
 #[test]
@@ -142,7 +146,7 @@ fn the_due_prompt_takes_past_days() {
         assert_eq!(effect, Effect::set_due(&app, id, Some(day(due))), "{typed}");
         crate::tui::apply(&client, &mut app, effect, |_, _| Ok(None));
 
-        let task = app.tasks.iter().find(|t| t.id == id).unwrap();
+        let task = app.data().tasks().iter().find(|t| t.id == id).unwrap();
         assert_eq!(task.due_date, Some(day(due)), "{typed}");
         select(&mut app, id);
         assert_eq!(selected_section(&app), Some(SectionKey::Overdue), "{typed}");

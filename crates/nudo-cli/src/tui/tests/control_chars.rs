@@ -19,7 +19,7 @@ fn hostile_fixture() -> Fixture {
         let other = projects.iter_mut().find(|p| p.project.id == id);
         other.unwrap().project.name = "ot\u{1b}[8mher".into();
     });
-    let mut tasks = f.app.tasks.clone();
+    let mut tasks = f.app.data().tasks().to_vec();
     let task = tasks.iter_mut().find(|t| t.id == f.today).unwrap();
     task.title = TITLE.into();
     task.notes_md = "notes \u{1b}[2J here\n\u{9b}31mred\u{7}".into();

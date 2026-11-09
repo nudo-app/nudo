@@ -182,16 +182,16 @@ fn in_detail() -> Fixture {
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
     f.app.handle_key(key(KeyCode::Right));
-    assert_eq!(f.app.focus, Focus::Detail);
+    assert_eq!(f.app.focus(), Focus::Detail);
     f
 }
 
 pub(super) fn sidebar_fits() {
     let mut f = fixture();
-    let inbox = crate::i18n::project_name(&f.app.projects[2].project).into_owned();
+    let inbox = crate::i18n::project_name(&f.app.data().projects()[2].project).into_owned();
     assert_ne!(inbox, "Inbox");
     // The stored name is untouched.
-    assert_eq!(f.app.projects[2].project.name, "Inbox");
+    assert_eq!(f.app.data().projects()[2].project.name, "Inbox");
     let screen = render(&mut f.app, 100, 30);
     let sidebar: Vec<String> = screen
         .lines()
@@ -294,7 +294,7 @@ pub(super) fn detail_labels_fit() {
 pub(super) fn help_rows_fit() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('?')));
-    assert!(matches!(f.app.modal, Modal::Help(_)));
+    assert!(matches!(f.app.modal(), Modal::Help(_)));
     let screen = render(&mut f.app, 60, 40);
     assert!(screen.contains(&fl!("tui-help-title")), "{screen}");
     // Narrower than the popup, descriptions wrap instead of being cut.
@@ -347,7 +347,7 @@ pub(super) fn input_footers_keep_room(typed: &str) {
         for code in keys {
             f.app.handle_key(key(*code));
         }
-        assert!(matches!(f.app.modal, Modal::Input(_)), "{keys:?}");
+        assert!(matches!(f.app.modal(), Modal::Input(_)), "{keys:?}");
         f
     };
     let cases = [
@@ -360,14 +360,14 @@ pub(super) fn input_footers_keep_room(typed: &str) {
             let mut f = fixture();
             f.app.handle_key(key(KeyCode::Left));
             f.app.handle_key(key(KeyCode::Char('e')));
-            assert!(matches!(f.app.modal, Modal::Input(_)));
+            assert!(matches!(f.app.modal(), Modal::Input(_)));
             f
         }),
         ("subtask", {
             let mut f = in_detail();
             f.app.handle_key(key(KeyCode::Char('a')));
             assert!(matches!(
-                &f.app.modal,
+                f.app.modal(),
                 Modal::Input(input) if input.prompt().0 == fl!("tui-prompt-add-subtask")
             ));
             f

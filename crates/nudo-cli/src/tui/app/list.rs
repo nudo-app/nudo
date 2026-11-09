@@ -1,0 +1,997 @@
+//! What the list shows: the view, which completed tasks, the folded sections and the day
+//! that sorts tasks into them; the rows built from those and the [`Data`]; and the
+//! selection among the rows.
+//!
+//! The rows are kept rather than built at every key, as a mouse wheel sends keys by the
+//! hundred, and the selection needs the rows before a change to stay on the same one.
+//! Every field they are built from is private here, and every method that changes one
+//! rebuilds them before it returns. A change to the data comes with a [`RowsStale`], which
+//! only [`ListView::rebuild`] takes. Each of them returns a [`RowsChanged`], which only
+//! `App::rows_changed` takes, to keep the open task on the selection. A debug build checks,
+//! whenever the view or a test reads the rows (`App::rows`), that they match a fresh build.
+
+use std::cmp::Reverse;
+use std::collections::{HashMap, HashSet};
+use std::time::{Duration, Instant};
+
+use chrono::{Days, Local, NaiveDate};
+use nudo_core::model::Task;
+use uuid::Uuid;
+
+use super::data::{Data, Results, RowsStale};
+use super::{CompletedFilter, View};
+use crate::tui::dates;
+
+/// The next page loads when the selection gets this close to the end of the list.
+const LOAD_AHEAD: usize = 10;
+/// Two clicks on the same row this close together are a double click; terminals do
+/// not report the system's setting.
+const DOUBLE_CLICK: Duration = Duration::from_millis(400);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum SectionKey {
+    Overdue,
+    Today,
+    Upcoming,
+    Date(NaiveDate),
+    NoDate,
+    /// Completed yesterday.
+    Yesterday,
+    /// Completed before yesterday.
+    Completed,
+    /// The completed results of a search. Folded on its own, so that folding Completed
+    /// cannot hide what a search found.
+    CompletedResults,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Row {
+    Section {
+        key: SectionKey,
+        title: String,
+        count: usize,
+        /// Tasks of the section still on the server (older completed ones).
+        more: u64,
+        collapsed: bool,
+    },
+    Task {
+        id: Uuid,
+        depth: u8,
+    },
+}
+
+impl Row {
+    /// Whether two rows stand for the same task or section, whatever their counts.
+    fn same(&self, other: &Row) -> bool {
+        match (self, other) {
+            (Row::Task { id: a, .. }, Row::Task { id: b, .. }) => a == b,
+            (Row::Section { key: a, .. }, Row::Section { key: b, .. }) => a == b,
+            _ => false,
+        }
+    }
+
+    pub(super) fn id(&self) -> RowId {
+        match self {
+            Row::Task { id, .. } => RowId::Task(*id),
+            Row::Section { key, .. } => RowId::Section(*key),
+        }
+    }
+}
+
+/// What identifies a row across rebuilds of the list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum RowId {
+    Task(Uuid),
+    Section(SectionKey),
+}
+
+/// The rows were rebuilt: the selection may be on another task. Only this module makes
+/// one, and only `App::rows_changed` takes it, moving the open task to the selection.
+#[must_use = "the open task follows the selection: hand it to `App::rows_changed`"]
+pub struct RowsChanged(());
+
+/// Where a top-level task is among the tasks of its section, for `J`/`K`.
+pub(super) struct Siblings {
+    /// The section it is in, if any.
+    pub(super) section: Option<SectionKey>,
+    /// The top-level tasks of the section, in the order of the list.
+    pub(super) ids: Vec<Uuid>,
+    /// Where the task is in `ids`.
+    pub(super) at: usize,
+}
+
+pub struct ListView {
+    view: View,
+    done: CompletedFilter,
+    collapsed: HashSet<(View, SectionKey)>,
+    /// The client's date, which sorts the tasks into sections.
+    today: NaiveDate,
+    /// Rows as shown, built from the fields above and the data.
+    rows: Vec<Row>,
+    selected: usize,
+    /// The list shows no selection: the open task was deleted, and nothing took its place
+    /// on purpose. `selected` still tracks the row, so the next move starts from there.
+    unselected: bool,
+    /// The last click on a row of the list, and when, to tell a double click.
+    last_click: Option<(Instant, RowId)>,
+}
+
+impl ListView {
+    pub(super) fn new(view: View, today: NaiveDate) -> Self {
+        ListView {
+            view,
+            done: CompletedFilter::Recent,
+            collapsed: HashSet::new(),
+            today,
+            rows: Vec::new(),
+            selected: 0,
+            unselected: false,
+            last_click: None,
+        }
+    }
+
+    pub fn view(&self) -> View {
+        self.view
+    }
+
+    /// Which completed tasks the list shows.
+    pub fn done(&self) -> CompletedFilter {
+        self.done
+    }
+
+    pub(super) fn today(&self) -> NaiveDate {
+        self.today
+    }
+
+    pub(super) fn yesterday(&self) -> NaiveDate {
+        self.today.pred_opt().unwrap_or(self.today)
+    }
+
+    /// The selected row, also while the list shows no selection (see
+    /// [`Self::has_selection`]).
+    pub fn selected(&self) -> usize {
+        self.selected
+    }
+
+    /// The list as shown: section headers, then their tasks with subtasks indented
+    /// under the parent. Unchecked: `App::rows` checks them in a debug build.
+    pub(super) fn rows(&self) -> &[Row] {
+        &self.rows
+    }
+
+    /// The sections folded, each in its view.
+    #[cfg(test)]
+    pub fn collapsed(&self) -> &HashSet<(View, SectionKey)> {
+        &self.collapsed
+    }
+
+    /// In a debug build, panics if the rows are not what a fresh build gives: something
+    /// changed what they are built from without rebuilding them.
+    pub(super) fn check_rows(&self, data: &Data) {
+        debug_assert!(
+            self.rows == self.build_rows(data),
+            "the rows of the list are stale: whatever changed what they are built from must \
+             rebuild them (see the docs of app/list.rs)"
+        );
+    }
+
+    /// Rebuilds the rows after a change to the data. A view whose project is gone moves
+    /// to Today: only a reload can take a project away.
+    pub(super) fn rebuild(&mut self, _stale: RowsStale, data: &Data) -> RowsChanged {
+        if let View::Project(id) = self.view
+            && !data.has_project(id)
+        {
+            self.view = View::Today;
+        }
+        self.refresh(data)
+    }
+
+    /// Shows a view from its first task. Returns whether it is another view.
+    pub(super) fn set_view(&mut self, view: View, data: &Data) -> (bool, RowsChanged) {
+        let changed = self.view != view;
+        self.view = view;
+        let rows = self.refresh(data);
+        self.select_first_task();
+        (changed, rows)
+    }
+
+    /// Folds or unfolds a section of the view.
+    pub(super) fn toggle_section(&mut self, key: SectionKey, data: &Data) -> RowsChanged {
+        let entry = (self.view, key);
+        if !self.collapsed.remove(&entry) {
+            self.collapsed.insert(entry);
+        }
+        self.refresh(data)
+    }
+
+    /// Moves to another day, which moves tasks between sections.
+    pub(super) fn set_today(&mut self, today: NaiveDate, data: &Data) -> RowsChanged {
+        self.today = today;
+        self.refresh(data)
+    }
+
+    /// Moves to the next way of showing completed tasks, skipping those that would not
+    /// change the list. Returns the one it moved to, if any.
+    pub(super) fn cycle_done(&mut self, data: &Data) -> Option<(CompletedFilter, RowsChanged)> {
+        let current = self.done_shown(self.done, data);
+        let mut next = self.done.next();
+        while next != self.done {
+            if self.done_shown(next, data) != current {
+                self.done = next;
+                return Some((next, self.refresh(data)));
+            }
+            next = next.next();
+        }
+        None
+    }
+
+    /// Rebuilds the rows and puts the selection back on the same task or section
+    /// header. When that row is gone the selection stays where it was, within the
+    /// list; when the list was empty, it goes to the first task.
+    fn refresh(&mut self, data: &Data) -> RowsChanged {
+        let selected = self.rows.get(self.selected).cloned();
+        self.rows = self.build_rows(data);
+        let found = selected
+            .as_ref()
+            .and_then(|old| self.rows.iter().position(|r| r.same(old)));
+        match (found, selected) {
+            (Some(i), _) => self.selected = i,
+            (None, None) => self.select_first_task(),
+            (None, Some(_)) => {
+                self.selected = self.selected.min(self.rows.len().saturating_sub(1));
+                self.skip_section_header();
+            }
+        }
+        RowsChanged(())
+    }
+
+    /// When the selection rests on a section header (the task it was on left and took
+    /// its section along), moves it to the next task, or the previous one if none follows.
+    fn skip_section_header(&mut self) {
+        if !matches!(self.rows.get(self.selected), Some(Row::Section { .. })) {
+            return;
+        }
+        let is_task = |r: &Row| matches!(r, Row::Task { .. });
+        if let Some(i) = self.rows[self.selected..].iter().position(is_task) {
+            self.selected += i;
+        } else if let Some(i) = self.rows[..self.selected].iter().rposition(is_task) {
+            self.selected = i;
+        }
+    }
+
+    /// Puts the selection on the first task rather than on a section header, so the
+    /// first key acts on a task.
+    pub(super) fn select_first_task(&mut self) {
+        self.unselected = false;
+        self.selected = self
+            .rows
+            .iter()
+            .position(|r| matches!(r, Row::Task { .. }))
+            .unwrap_or(0);
+    }
+
+    /// Moves the selection to a task, if the view shows it.
+    pub(super) fn select_task(&mut self, id: Uuid) {
+        if let Some(i) = self.position_of(id) {
+            self.select_row(i);
+        }
+    }
+
+    /// Puts the selection on a row, showing it again if the list had none.
+    pub(super) fn select_row(&mut self, i: usize) {
+        self.selected = i;
+        self.unselected = false;
+    }
+
+    /// Shows no selection, until the next move, which starts from the row selected.
+    pub(super) fn unselect(&mut self) {
+        self.unselected = true;
+    }
+
+    /// Moves the selection by `delta` rows. With none shown, the row that took the place of
+    /// the deleted task counts as one step down.
+    pub(super) fn move_selection(&mut self, mut delta: isize) {
+        if std::mem::take(&mut self.unselected) && delta > 0 {
+            delta -= 1;
+        }
+        let len = self.rows.len();
+        if len == 0 {
+            self.selected = 0;
+            return;
+        }
+        let next = self.selected as isize + delta;
+        self.selected = next.clamp(0, len as isize - 1) as usize;
+    }
+
+    /// The row the keys act on: none while the list shows no selection.
+    pub(super) fn selected_row(&self) -> Option<&Row> {
+        if self.unselected {
+            None
+        } else {
+            self.rows.get(self.selected)
+        }
+    }
+
+    /// Whether the list shows a selected row.
+    pub(super) fn has_selection(&self) -> bool {
+        self.selected_row().is_some()
+    }
+
+    /// The selected row, whether the list shows it or not; `None` only when there are
+    /// no rows.
+    pub(super) fn selected_id(&self) -> Option<RowId> {
+        self.rows.get(self.selected).map(Row::id)
+    }
+
+    /// Where the row of a task is, if the view lists it.
+    fn position_of(&self, id: Uuid) -> Option<usize> {
+        self.rows
+            .iter()
+            .position(|r| matches!(r, Row::Task { id: t, .. } if *t == id))
+    }
+
+    /// Whether the view lists a task.
+    pub(super) fn shows(&self, id: Uuid) -> bool {
+        self.position_of(id).is_some()
+    }
+
+    /// The last click on a row, which any click takes: only another one on a row of the
+    /// list puts one back ([`Self::clicked`]).
+    pub(super) fn take_click(&mut self) -> Option<(Instant, RowId)> {
+        self.last_click.take()
+    }
+
+    /// Whether a click at `now` on row `i` makes a double click with `last`.
+    pub(super) fn is_double(&self, i: usize, now: Instant, last: Option<(Instant, RowId)>) -> bool {
+        let row = self.rows[i].id();
+        last.is_some_and(|(at, last)| {
+            last == row && now.saturating_duration_since(at) < DOUBLE_CLICK
+        })
+    }
+
+    /// Remembers a click at `now` on row `i`, to tell a double click.
+    pub(super) fn clicked(&mut self, i: usize, now: Instant) {
+        self.last_click = Some((now, self.rows[i].id()));
+    }
+
+    /// Whether the selection is close enough to the end of the list to load the next
+    /// page of completed tasks, if they show and there is one.
+    pub(super) fn near_the_end(&self, data: &Data) -> bool {
+        self.done == CompletedFilter::All
+            && self.older_not_loaded(data) > 0
+            && self.selected + LOAD_AHEAD >= self.rows.len()
+    }
+
+    /// The section of a top-level task and the other top-level tasks of it, in the order
+    /// of the list, if the view lists the task.
+    pub(super) fn siblings(&self, id: Uuid) -> Option<Siblings> {
+        let at = self.position_of(id)?;
+        let section = self.rows[..at].iter().rev().find_map(|r| match r {
+            Row::Section { key, .. } => Some(*key),
+            Row::Task { .. } => None,
+        });
+        let mut ids = Vec::new();
+        let mut mine = 0;
+        for (i, row) in self.rows.iter().enumerate() {
+            match row {
+                Row::Section { .. } if i < at => ids.clear(),
+                Row::Section { .. } => break,
+                Row::Task { id, depth: 0 } => {
+                    if i == at {
+                        mine = ids.len();
+                    }
+                    ids.push(*id);
+                }
+                Row::Task { .. } => {}
+            }
+        }
+        Some(Siblings {
+            section,
+            ids,
+            at: mine,
+        })
+    }
+
+    /// Whether a view mixes projects (so each task shows its project).
+    pub(super) fn is_global(&self) -> bool {
+        !matches!(self.view, View::Project(_))
+    }
+
+    /// Open tasks a view shows, for the sidebar counts.
+    pub(super) fn view_count(&self, view: View, data: &Data) -> usize {
+        data.tasks()
+            .iter()
+            .filter(|t| !t.is_completed() && self.in_view(t, view))
+            .count()
+    }
+
+    /// Section of a completed task under `done`, or `None` when it is hidden. The day
+    /// it was completed on is the client's, like "today".
+    fn done_section(&self, task: &Task, done: CompletedFilter) -> Option<SectionKey> {
+        let day = task.completed_at?.with_timezone(&Local).date_naive();
+        if day >= self.today {
+            (done != CompletedFilter::Hidden).then_some(SectionKey::Today)
+        } else if day == self.yesterday() {
+            matches!(done, CompletedFilter::Recent | CompletedFilter::All)
+                .then_some(SectionKey::Yesterday)
+        } else {
+            (done == CompletedFilter::All).then_some(SectionKey::Completed)
+        }
+    }
+
+    /// Whether every reload brings the task, whatever `c` shows.
+    pub(super) fn reloads_bring(&self, task: &Task) -> bool {
+        !task.is_completed() || self.done_section(task, CompletedFilter::Recent).is_some()
+    }
+
+    /// Whether the view lists a task under `done`. Completed tasks show in every view but
+    /// Upcoming, whatever their due date.
+    fn shown(&self, task: &Task, done: CompletedFilter) -> bool {
+        if !task.is_completed() {
+            return self.in_view(task, self.view);
+        }
+        self.done_section(task, done).is_some() && self.done_in_view(task.project_id)
+    }
+
+    /// Whether the view lists completed tasks of a project.
+    fn done_in_view(&self, project: Uuid) -> bool {
+        match self.view {
+            View::Upcoming => false,
+            View::Project(id) => project == id,
+            View::Today | View::All => true,
+        }
+    }
+
+    /// Older completed tasks the view would list, loaded or not.
+    pub(super) fn older_in_view(&self, data: &Data) -> u64 {
+        let older = data.older();
+        match self.view {
+            View::Upcoming => 0,
+            View::Project(id) => older.by_project.get(&id).copied().unwrap_or(0),
+            View::Today | View::All => older.total,
+        }
+    }
+
+    /// Older completed tasks of the view still on the server.
+    pub(super) fn older_not_loaded(&self, data: &Data) -> u64 {
+        let loaded = data
+            .tasks()
+            .iter()
+            .filter(|t| {
+                self.done_section(t, CompletedFilter::All) == Some(SectionKey::Completed)
+                    && self.done_in_view(t.project_id)
+            })
+            .count();
+        self.older_in_view(data).saturating_sub(loaded as u64)
+    }
+
+    /// What the list would show of completed tasks under `done`: the loaded ones, and
+    /// whether older ones (maybe not loaded yet) would appear.
+    fn done_shown(&self, done: CompletedFilter, data: &Data) -> (HashSet<Uuid>, bool) {
+        let loaded = data
+            .tasks()
+            .iter()
+            .filter(|t| t.is_completed() && self.shown(t, done))
+            .map(|t| t.id)
+            .collect();
+        (
+            loaded,
+            done == CompletedFilter::All && self.older_in_view(data) > 0,
+        )
+    }
+
+    fn in_view(&self, task: &Task, view: View) -> bool {
+        match view {
+            View::Today => task.due_date.is_some_and(|d| d <= self.today),
+            View::Upcoming => task.due_date.is_some_and(|d| d > self.today),
+            View::All => true,
+            View::Project(id) => task.project_id == id,
+        }
+    }
+
+    /// Whether a search shows the task in the view: an open one must belong to the view,
+    /// and a completed one only to its project, whatever its due date.
+    fn in_results(&self, task: &Task) -> bool {
+        match self.view {
+            View::Project(id) if task.is_completed() => task.project_id == id,
+            _ if task.is_completed() => true,
+            view => self.in_view(task, view),
+        }
+    }
+
+    fn section_of(&self, task: &Task) -> SectionKey {
+        if task.is_completed() {
+            return self
+                .done_section(task, self.done)
+                .unwrap_or(SectionKey::Completed);
+        }
+        match task.due_date {
+            None => SectionKey::NoDate,
+            Some(d) if d < self.today => SectionKey::Overdue,
+            Some(d) if d == self.today => SectionKey::Today,
+            Some(d) if self.view == View::Upcoming => SectionKey::Date(d),
+            Some(_) => SectionKey::Upcoming,
+        }
+    }
+
+    fn section_title(&self, key: SectionKey) -> String {
+        match key {
+            SectionKey::Overdue => fl!("tui-section-overdue"),
+            SectionKey::Today => fl!("tui-section-today"),
+            SectionKey::Upcoming => fl!("tui-section-upcoming"),
+            SectionKey::NoDate => fl!("tui-section-no-date"),
+            SectionKey::Completed | SectionKey::CompletedResults => {
+                fl!("tui-section-completed")
+            }
+            SectionKey::Yesterday => fl!("tui-section-yesterday"),
+            SectionKey::Date(d) if Some(d) == self.today.checked_add_days(Days::new(1)) => {
+                fl!("tui-section-tomorrow")
+            }
+            SectionKey::Date(d) => dates::weekday_short(d),
+        }
+    }
+
+    /// The results of the search for the view, once the server has answered.
+    pub(super) fn shown_results<'a>(&self, data: &'a Data) -> Option<&'a Results> {
+        data.results().filter(|r| r.search.covers_view(self.view))
+    }
+
+    /// The results of a search, not nested, as that would break their order: the open
+    /// tasks as the server ranked them, then the completed ones, the most recent first.
+    /// Each with what the reloads know of it, so that a change shows without waiting for
+    /// the search to run again, and without those a reload has shown to be gone.
+    fn result_rows(&self, results: &Results, data: &Data) -> Vec<Row> {
+        let (open, mut completed): (Vec<&Task>, Vec<&Task>) = results
+            .hits
+            .iter()
+            .filter_map(|hit| match data.loaded(hit.id) {
+                Some(task) => Some(task),
+                None => {
+                    let gone = results.loaded.contains(&hit.id) && self.reloads_bring(hit);
+                    (!gone).then_some(hit)
+                }
+            })
+            .filter(|t| self.in_results(t))
+            .partition(|t| !t.is_completed());
+        completed.sort_by_key(|t| Reverse(t.completed_at));
+
+        let row = |t: &&Task| Row::Task { id: t.id, depth: 0 };
+        let mut rows: Vec<Row> = open.iter().map(row).collect();
+        if !completed.is_empty() {
+            let key = SectionKey::CompletedResults;
+            let collapsed = self.collapsed.contains(&(self.view, key));
+            rows.push(Row::Section {
+                key,
+                title: self.section_title(key),
+                count: completed.len(),
+                more: 0,
+                collapsed,
+            });
+            if !collapsed {
+                rows.extend(completed.iter().map(row));
+            }
+        }
+        rows
+    }
+
+    fn build_rows(&self, data: &Data) -> Vec<Row> {
+        if let Some(results) = self.shown_results(data) {
+            return self.result_rows(results, data);
+        }
+        let shown: Vec<&Task> = data
+            .tasks()
+            .iter()
+            .filter(|t| self.shown(t, self.done))
+            .collect();
+        let ids: HashSet<Uuid> = shown.iter().map(|t| t.id).collect();
+        let mut children: HashMap<Uuid, Vec<&Task>> = HashMap::new();
+        let mut sections: HashMap<SectionKey, Vec<&Task>> = HashMap::new();
+        for task in &shown {
+            match task.parent_id.filter(|p| ids.contains(p)) {
+                Some(parent) => children.entry(parent).or_default().push(task),
+                None => sections
+                    .entry(self.section_of(task))
+                    .or_default()
+                    .push(task),
+            }
+        }
+
+        // Completed tasks after the open ones of their section (today's, under Today),
+        // the most recent first; subtasks the same under their task. Open tasks keep
+        // the server order (the sort is stable), except that Overdue and Upcoming go
+        // by due date, the earliest first, and No date reverses it: the newest task,
+        // which the server puts last, comes first.
+        for tasks in children.values_mut() {
+            tasks.sort_by_key(|t| (t.is_completed(), Reverse(t.completed_at)));
+        }
+        for (key, tasks) in &mut sections {
+            match key {
+                SectionKey::Overdue | SectionKey::Upcoming => {
+                    tasks.sort_by_key(|t| (t.is_completed(), Reverse(t.completed_at), t.due_date));
+                }
+                SectionKey::NoDate => {
+                    tasks.reverse();
+                    tasks.sort_by_key(|t| (t.is_completed(), Reverse(t.completed_at)));
+                }
+                _ => tasks.sort_by_key(|t| (t.is_completed(), Reverse(t.completed_at))),
+            }
+        }
+        // The sections in their declared order; the days of the Upcoming view, the
+        // soonest first.
+        let mut keys: Vec<_> = sections.keys().copied().collect();
+        keys.sort();
+        let mut rows = Vec::new();
+        for key in keys {
+            let tasks = &sections[&key];
+            let count = tasks
+                .iter()
+                .map(|t| 1 + children.get(&t.id).map_or(0, Vec::len))
+                .sum();
+            let collapsed = self.collapsed.contains(&(self.view, key));
+            rows.push(Row::Section {
+                key,
+                title: self.section_title(key),
+                count,
+                more: match key {
+                    SectionKey::Completed => self.older_not_loaded(data),
+                    _ => 0,
+                },
+                collapsed,
+            });
+            if collapsed {
+                continue;
+            }
+            for task in tasks {
+                rows.push(Row::Task {
+                    id: task.id,
+                    depth: 0,
+                });
+                for child in children.get(&task.id).into_iter().flatten() {
+                    rows.push(Row::Task {
+                        id: child.id,
+                        depth: 1,
+                    });
+                }
+            }
+        }
+        rows
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use nudo_core::model::{ProjectKind, ProjectSummary, TaskCount};
+
+    use super::*;
+    use crate::tui::tests::fixture::{local_noon, project, task};
+
+    const TODAY: &str = "2026-10-19";
+
+    fn day(s: &str) -> NaiveDate {
+        s.parse().unwrap()
+    }
+
+    /// These tests have no open task to keep on the selection.
+    fn no_detail(_: RowsChanged) {}
+
+    /// Project `p` with a task overdue, one due today with a subtask, one next week and
+    /// one with no date; project `q` with one due today.
+    struct Setup {
+        projects: Vec<ProjectSummary>,
+        tasks: Vec<Task>,
+        p: Uuid,
+        q: Uuid,
+    }
+
+    fn setup() -> Setup {
+        let (p, q) = (
+            project("p", ProjectKind::Git),
+            project("q", ProjectKind::Git),
+        );
+        let (pid, qid) = (p.project.id, q.project.id);
+        let today = task("today", pid, Some(TODAY), None);
+        let tasks = vec![
+            task("late", pid, Some("2026-10-15"), None),
+            task("sub", pid, None, Some(today.id)),
+            today,
+            task("next", pid, Some("2026-10-24"), None),
+            task("someday", pid, None, None),
+            task("there", qid, Some(TODAY), None),
+        ];
+        Setup {
+            projects: vec![p, q],
+            tasks,
+            p: pid,
+            q: qid,
+        }
+    }
+
+    impl Setup {
+        fn id(&self, title: &str) -> Uuid {
+            self.tasks.iter().find(|t| t.title == title).unwrap().id
+        }
+
+        /// The data with these tasks, and the list of `view` built from it.
+        fn list(&self, view: View) -> (ListView, Data) {
+            let mut list = ListView::new(view, day(TODAY));
+            let data = self.reload(&mut list, self.tasks.clone());
+            (list, data)
+        }
+
+        /// Data with `tasks` instead, and `list` rebuilt from it.
+        fn reload(&self, list: &mut ListView, tasks: Vec<Task>) -> Data {
+            let mut data = Data::default();
+            let stale = data.replace(self.projects.clone(), tasks, TaskCount::default());
+            no_detail(list.rebuild(stale, &data));
+            data
+        }
+
+        /// The tasks but `titles`.
+        fn without(&self, titles: &[&str]) -> Vec<Task> {
+            let mut tasks = self.tasks.clone();
+            tasks.retain(|t| !titles.contains(&t.title.as_str()));
+            tasks
+        }
+    }
+
+    /// The rows as text: `[Key]` for a header, the title indented by depth for a task.
+    fn shown(list: &ListView, data: &Data) -> Vec<String> {
+        list.rows()
+            .iter()
+            .map(|row| match row {
+                Row::Section {
+                    key,
+                    collapsed: false,
+                    ..
+                } => format!("[{key:?}]"),
+                Row::Section { key, .. } => format!("[{key:?} folded]"),
+                Row::Task { id, depth } => format!(
+                    "{}{}",
+                    "  ".repeat((*depth).into()),
+                    data.task(*id).unwrap().title
+                ),
+            })
+            .collect()
+    }
+
+    fn selected(list: &ListView, data: &Data) -> String {
+        shown(list, data)[list.selected()].clone()
+    }
+
+    #[test]
+    fn a_view_is_shown_from_its_first_task() {
+        let s = setup();
+        let (mut list, data) = s.list(View::Project(s.p));
+        let project = [
+            "[Overdue]",
+            "late",
+            "[Today]",
+            "today",
+            "  sub",
+            "[Upcoming]",
+            "next",
+            "[NoDate]",
+            "someday",
+        ];
+        assert_eq!(shown(&list, &data), project);
+        assert_eq!(selected(&list, &data), "late");
+        list.select_task(s.id("someday"));
+
+        let (changed, rows) = list.set_view(View::Today, &data);
+        no_detail(rows);
+        assert!(changed);
+        let today = ["[Overdue]", "late", "[Today]", "today", "there"];
+        assert_eq!(shown(&list, &data), today);
+        assert_eq!(selected(&list, &data), "late");
+        assert!(list.is_global());
+
+        list.move_selection(2);
+        let (changed, rows) = list.set_view(View::Today, &data);
+        no_detail(rows);
+        assert!(!changed, "the same view");
+        assert_eq!(selected(&list, &data), "late", "from its first task again");
+        list.check_rows(&data);
+    }
+
+    #[test]
+    fn a_section_folds_in_its_view_only() {
+        let s = setup();
+        let (mut list, data) = s.list(View::Project(s.p));
+        no_detail(list.toggle_section(SectionKey::Overdue, &data));
+        assert_eq!(
+            shown(&list, &data)[..3],
+            ["[Overdue folded]", "[Today]", "today"]
+        );
+        assert!(
+            list.collapsed()
+                .contains(&(View::Project(s.p), SectionKey::Overdue))
+        );
+
+        let (_, rows) = list.set_view(View::Today, &data);
+        no_detail(rows);
+        assert_eq!(shown(&list, &data)[..2], ["[Overdue]", "late"]);
+
+        let (_, rows) = list.set_view(View::Project(s.p), &data);
+        no_detail(rows);
+        assert_eq!(shown(&list, &data)[0], "[Overdue folded]");
+        no_detail(list.toggle_section(SectionKey::Overdue, &data));
+        assert_eq!(shown(&list, &data)[..2], ["[Overdue]", "late"]);
+        assert!(list.collapsed().is_empty());
+    }
+
+    #[test]
+    fn a_new_day_moves_tasks_between_sections() {
+        let s = setup();
+        let (mut list, data) = s.list(View::Project(s.p));
+        list.select_task(s.id("next"));
+        no_detail(list.set_today(day("2026-10-24"), &data));
+        let rows = shown(&list, &data);
+        assert_eq!(rows[..4], ["[Overdue]", "late", "today", "  sub"]);
+        assert_eq!(rows[4..6], ["[Today]", "next"]);
+        assert_eq!(selected(&list, &data), "next", "the selection goes along");
+
+        no_detail(list.set_today(day("2026-10-25"), &data));
+        let rows = shown(&list, &data);
+        assert_eq!(rows[..5], ["[Overdue]", "late", "today", "  sub", "next"]);
+        assert_eq!(list.yesterday(), day("2026-10-24"));
+    }
+
+    #[test]
+    fn a_reload_keeps_the_selection_on_the_same_task_or_header() {
+        let s = setup();
+        let (mut list, _) = s.list(View::Project(s.p));
+        let mut tasks = s.tasks.clone();
+        tasks.insert(0, task("new and late", s.p, Some("2026-10-01"), None));
+
+        list.select_task(s.id("next"));
+        let data = s.reload(&mut list, tasks.clone());
+        assert_eq!(selected(&list, &data), "next");
+
+        let header = shown(&list, &data).iter().position(|r| r == "[NoDate]");
+        list.select_row(header.unwrap());
+        let data = s.reload(&mut list, s.tasks.clone());
+        assert_eq!(selected(&list, &data), "[NoDate]");
+    }
+
+    #[test]
+    fn a_reload_without_the_selected_task_selects_a_task_where_it_was() {
+        let s = setup();
+        let (mut list, _) = s.list(View::Project(s.p));
+        // Where `sub` was, the No date header comes once `today` leaves with it.
+        list.select_task(s.id("sub"));
+        let data = s.reload(&mut list, s.without(&["today", "sub"]));
+        assert_eq!(shown(&list, &data)[4], "[NoDate]");
+        assert_eq!(selected(&list, &data), "someday");
+
+        // Past the end, the last row.
+        let data = s.reload(&mut list, s.without(&["today", "sub", "someday"]));
+        assert_eq!(selected(&list, &data), "next");
+    }
+
+    #[test]
+    fn a_list_that_was_empty_selects_its_first_task() {
+        let s = setup();
+        let mut list = ListView::new(View::Project(s.p), day(TODAY));
+        let empty = s.reload(&mut list, Vec::new());
+        assert!(list.rows().is_empty());
+        assert!(!list.has_selection());
+        list.check_rows(&empty);
+        let data = s.reload(&mut list, s.tasks.clone());
+        assert_eq!(selected(&list, &data), "late");
+        assert!(list.has_selection());
+    }
+
+    #[test]
+    fn a_reload_of_the_same_data_changes_nothing() {
+        let s = setup();
+        let (mut list, data) = s.list(View::Project(s.p));
+        list.move_selection(3);
+        list.unselect();
+        let (rows, at) = (list.rows().to_vec(), list.selected());
+        let again = s.reload(&mut list, s.tasks.clone());
+        assert_eq!(list.rows(), rows);
+        assert_eq!(list.selected(), at);
+        assert!(!list.has_selection(), "still none shown");
+        assert_eq!(shown(&list, &again), shown(&list, &data));
+    }
+
+    #[test]
+    fn a_view_whose_project_is_gone_moves_to_today_on_a_reload_only() {
+        let s = setup();
+        let gone = Uuid::now_v7();
+        let (mut list, data) = s.list(View::Project(s.q));
+        // Before the data names it, a project view stays.
+        let (_, rows) = list.set_view(View::Project(gone), &data);
+        no_detail(rows);
+        assert_eq!(list.view(), View::Project(gone));
+        let data = s.reload(&mut list, s.tasks.clone());
+        assert_eq!(list.view(), View::Today);
+        assert_eq!(shown(&list, &data)[1], "late");
+    }
+
+    #[test]
+    fn cycling_the_completed_filter_skips_the_ones_that_show_the_same() {
+        let s = setup();
+        let (mut list, data) = s.list(View::Project(s.p));
+        assert!(list.cycle_done(&data).is_none(), "nothing completed");
+
+        let mut done = task("done today", s.p, None, None);
+        done.completed_at = Some(local_noon(TODAY));
+        let mut tasks = s.tasks.clone();
+        tasks.push(done);
+        let data = s.reload(&mut list, tasks);
+        assert_eq!(list.done(), CompletedFilter::Recent);
+        assert!(shown(&list, &data).contains(&"done today".to_string()));
+        // All shows the same as Recent: only today's are loaded, and none is older.
+        let mut seen = Vec::new();
+        for _ in 0..3 {
+            let (next, rows) = list.cycle_done(&data).expect("another filter");
+            no_detail(rows);
+            seen.push(next);
+        }
+        use CompletedFilter::{Hidden, Today};
+        assert_eq!(seen, [Hidden, Today, Hidden]);
+        assert!(!shown(&list, &data).contains(&"done today".to_string()));
+    }
+
+    #[test]
+    fn siblings_are_the_top_level_tasks_of_the_section() {
+        let s = setup();
+        let mut tasks = s.tasks.clone();
+        tasks.push(task("whenever", s.p, None, None));
+        let (mut list, _) = s.list(View::Project(s.p));
+        let data = s.reload(&mut list, tasks);
+        let whenever = data.tasks().iter().find(|t| t.title == "whenever").unwrap();
+        let siblings = list.siblings(whenever.id).unwrap();
+        assert_eq!(siblings.section, Some(SectionKey::NoDate));
+        // No date shows the newest first.
+        assert_eq!(siblings.ids, [whenever.id, s.id("someday")]);
+        assert_eq!(siblings.at, 0);
+
+        let today = list.siblings(s.id("today")).unwrap();
+        assert_eq!(today.ids, [s.id("today")], "not its subtask");
+        assert!(list.siblings(s.id("there")).is_none(), "not in the view");
+    }
+
+    #[test]
+    fn the_next_page_is_near_only_within_ten_rows_of_the_end() {
+        let s = setup();
+        let tasks: Vec<Task> = (0..30)
+            .map(|n| task(&format!("task {n}"), s.p, None, None))
+            .collect();
+        let mut data = Data::default();
+        let older = TaskCount {
+            total: 5,
+            by_project: [(s.p, 5)].into(),
+        };
+        let mut list = ListView::new(View::Project(s.p), day(TODAY));
+        no_detail(list.rebuild(data.replace(s.projects.clone(), tasks, older), &data));
+        let (done, rows) = list.cycle_done(&data).expect("older tasks to show");
+        no_detail(rows);
+        assert_eq!(done, CompletedFilter::All);
+        assert_eq!(list.rows().len(), 31, "a header and the tasks");
+
+        for (row, near) in [(5, false), (20, false), (21, true), (30, true)] {
+            list.select_row(row);
+            assert_eq!(list.near_the_end(&data), near, "row {row}");
+        }
+        // Nothing left on the server: nothing to load.
+        let stale = data.replace(s.projects.clone(), Vec::new(), TaskCount::default());
+        no_detail(list.rebuild(stale, &data));
+        assert!(!list.near_the_end(&data));
+    }
+
+    #[test]
+    fn two_clicks_on_a_row_close_together_are_a_double_click() {
+        let s = setup();
+        let (mut list, _) = s.list(View::Project(s.p));
+        let now = Instant::now();
+        assert!(!list.is_double(1, now, list.last_click));
+        list.clicked(1, now);
+        let last = list.take_click();
+        assert!(list.is_double(1, now + Duration::from_millis(100), last));
+        assert!(!list.is_double(2, now + Duration::from_millis(100), last));
+        assert!(!list.is_double(1, now + DOUBLE_CLICK, last));
+        assert_eq!(list.take_click(), None, "taken");
+    }
+}

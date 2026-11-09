@@ -15,7 +15,7 @@ use ratatui::crossterm::event::{Event, KeyEventKind, MouseButton, MouseEventKind
 use uuid::Uuid;
 
 use super::anim;
-use super::app::{App, Focus, Live, LoadState, Modal};
+use super::app::{App, Focus, Live, Modal};
 use super::frame_map::FrameMap;
 use super::live::LiveEvent;
 use super::view;
@@ -164,13 +164,12 @@ pub(super) enum LiveAction {
 pub(super) fn on_live(app: &mut App, event: LiveEvent, shown_by: u64) -> LiveAction {
     match event {
         LiveEvent::Connected => {
-            app.live = Live::Connected;
+            app.connection_changed(Live::Connected);
             // On every connection: it may be a new server after a deploy.
             LiveAction::Health
         }
         LiveEvent::Disconnected(why) => {
-            app.live = Live::Offline(why);
-            app.server_version = None;
+            app.connection_changed(Live::Offline(why));
             LiveAction::Nothing
         }
         LiveEvent::Changed => LiveAction::Reload,
@@ -215,16 +214,16 @@ pub(super) fn handling(event: &Event) -> Handling {
 /// screens before the data leave it off: there the terminal turns the wheel into arrow
 /// keys, and text can be selected without the terminal's bypass modifier.
 pub(super) fn wants_mouse(app: &App) -> bool {
-    app.modal == Modal::None && app.load_state == LoadState::Ready
+    *app.modal() == Modal::None && app.session().is_ready()
 }
 
 /// Whether the sidebar is on screen: in its column, or over the whole width while it has
 /// the focus.
 pub(super) fn sidebar_visible(app: &App) -> bool {
-    if app.sidebar_fits {
-        app.sidebar
+    if app.chrome().sidebar_fits() {
+        app.chrome().sidebar()
     } else {
-        app.focus == Focus::Sidebar
+        app.focus() == Focus::Sidebar
     }
 }
 
@@ -245,10 +244,10 @@ pub(super) fn event_loop(
         followed,
         reloads: Reloads::default(),
         redraw: true,
-        sidebar: app.sidebar,
+        sidebar: app.chrome().sidebar(),
         queue: InputQueue::default(),
     };
-    while !app.quit {
+    while !app.session().quitting() {
         state.save_sidebar(io, app);
         state.start_frame(io, app, worker)?;
         state.read_input(io, app, worker)?;
@@ -280,8 +279,8 @@ struct LoopState<F> {
 impl<F: FnOnce() -> Receiver<LiveEvent>> LoopState<F> {
     /// Saved as soon as it changes, so that it survives the UI being killed.
     fn save_sidebar(&mut self, io: &mut impl Io, app: &App) {
-        if app.sidebar != self.sidebar {
-            self.sidebar = app.sidebar;
+        if app.chrome().sidebar() != self.sidebar {
+            self.sidebar = app.chrome().sidebar();
             io.save_sidebar(self.sidebar);
         }
     }
@@ -289,12 +288,12 @@ impl<F: FnOnce() -> Receiver<LiveEvent>> LoopState<F> {
     /// Brings the app up to date with the terminal, the worker and the clock, and draws it
     /// if anything changed.
     fn start_frame(&mut self, io: &mut impl Io, app: &mut App, worker: &mut Worker) -> Result<()> {
-        app.sidebar_fits = io.width()? >= view::SIDEBAR_MIN_WIDTH;
+        app.set_sidebar_fits(io.width()? >= view::SIDEBAR_MIN_WIDTH);
         app.set_work(worker.pending(), worker.saving(), Instant::now());
-        let day = app.today;
+        let day = app.today();
         let sidebar_visible = sidebar_visible(app);
         self.redraw |= app.tick(Instant::now(), io.today(), sidebar_visible);
-        if app.today != day {
+        if app.today() != day {
             // The overdue counts of the sidebar come from the server for the new day.
             worker.reload();
             self.redraw = true;
@@ -315,7 +314,7 @@ impl<F: FnOnce() -> Receiver<LiveEvent>> LoopState<F> {
     fn read_input(&mut self, io: &mut impl Io, app: &mut App, worker: &mut Worker) -> Result<()> {
         let mut wait = Timers::of(app, worker, &self.reloads, Instant::now()).wait();
         let mut batch = None;
-        while !app.quit
+        while !app.session().quitting()
             && batch.is_none_or(|start: Instant| start.elapsed() < FRAME_BUDGET)
             && io.poll(wait)?
         {

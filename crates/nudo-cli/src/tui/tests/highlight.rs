@@ -19,7 +19,7 @@ fn change(id: Uuid, project_id: Uuid, kind: ChangeKind) -> TaskChange {
 }
 
 fn footer(app: &App) -> Option<&str> {
-    app.status.as_ref().map(|s| s.text.as_str())
+    app.chrome().status().map(|s| s.text.as_str())
 }
 
 #[test]
@@ -35,7 +35,7 @@ fn a_task_changed_elsewhere_stands_out_and_then_fades() {
     assert_eq!(footer(&f.app), None);
     assert_eq!(f.app.next_expiry(now), Some(secs(5)));
 
-    let today = f.app.today;
+    let today = f.app.today();
     assert!(!f.app.tick(now + secs(4), today, false));
     assert!(f.app.is_highlighted(f.later));
     assert!(f.app.tick(now + secs(5), today, false));
@@ -153,7 +153,7 @@ fn the_selected_row_keeps_the_selection_background_with(theme: Theme) {
             })
             .unwrap()
     };
-    let theme = f.app.theme;
+    let theme = f.app.chrome().theme();
     assert_eq!(background("late one"), theme.selection_bg());
     assert_eq!(background("next week"), theme.highlight().bg.unwrap());
     assert_eq!(background("someday"), Color::Reset);

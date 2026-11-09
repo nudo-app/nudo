@@ -18,13 +18,13 @@ fn clicking_a_view_switches_to_it_and_focuses_the_sidebar() {
         click(&mut f.app, spot(&s, "Upcoming")),
         Some(Effect::Reload)
     );
-    assert_eq!(f.app.view, View::Upcoming);
-    assert_eq!(f.app.focus, Focus::Sidebar);
+    assert_eq!(f.app.list().view(), View::Upcoming);
+    assert_eq!(f.app.focus(), Focus::Sidebar);
 
     // The view it is on already asks for nothing.
     let s = screen(&mut f.app, WIDE);
     assert_eq!(click(&mut f.app, spot(&s, "Upcoming")), None);
-    assert_eq!(f.app.view, View::Upcoming);
+    assert_eq!(f.app.list().view(), View::Upcoming);
 }
 
 #[test]
@@ -32,21 +32,21 @@ fn clicking_a_view_without_every_completed_task_loads_nothing() {
     let mut f = fixture();
     let s = screen(&mut f.app, WIDE);
     assert_eq!(click(&mut f.app, spot(&s, "other")), None);
-    assert_eq!(f.app.view, View::Project(f.other));
+    assert_eq!(f.app.list().view(), View::Project(f.other));
 }
 
 #[test]
 fn clicking_the_logo_or_a_separator_only_moves_the_focus() {
     let mut f = fixture();
-    let view = f.app.view;
+    let view = f.app.list().view();
     let s = screen(&mut f.app, WIDE);
     assert_eq!(click(&mut f.app, spot(&s, "╵╵")), None);
-    assert_eq!((f.app.view, f.app.focus), (view, Focus::Sidebar));
+    assert_eq!((f.app.list().view(), f.app.focus()), (view, Focus::Sidebar));
 
     f.focus(Focus::List);
     let (_, row) = spot(&s, "Inbox");
     assert_eq!(click(&mut f.app, (3, row - 1)), None);
-    assert_eq!((f.app.view, f.app.focus), (view, Focus::Sidebar));
+    assert_eq!((f.app.list().view(), f.app.focus()), (view, Focus::Sidebar));
 }
 
 #[test]
@@ -60,7 +60,7 @@ fn a_click_in_a_scrolled_sidebar_finds_the_view_under_it() {
     let s = render(&mut f.app, 100, 8);
     assert!(f.app.scroll().sidebar > 0, "{s}");
     click(&mut f.app, spot(&s, "p10"));
-    assert_eq!(f.app.view, View::Project(ids[10]));
+    assert_eq!(f.app.list().view(), View::Project(ids[10]));
 }
 
 #[test]
@@ -71,7 +71,7 @@ fn clicking_a_task_selects_it_and_opens_it_beside_the_list() {
     assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.later));
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.later));
     // With room for both, j/k keep going through the tasks.
-    assert_eq!(f.app.focus, Focus::List);
+    assert_eq!(f.app.focus(), Focus::List);
 
     // Another task opens in its place.
     let s = screen(&mut f.app, WIDE);
@@ -121,7 +121,7 @@ fn clicking_a_task_without_room_beside_only_selects_it() {
     let s = screen(&mut f.app, NARROW);
     click(&mut f.app, spot(&s, "next week"));
     assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.later));
-    assert_eq!(f.app.focus, Focus::List);
+    assert_eq!(f.app.focus(), Focus::List);
     assert_eq!(f.app.open_task().map(|t| t.id), None);
     let s = screen(&mut f.app, NARROW);
     assert!(s.contains("late one"), "{s}");
@@ -133,7 +133,7 @@ fn double_clicking_a_task_without_room_beside_opens_it() {
     let s = screen(&mut f.app, NARROW);
     double_click(&mut f.app, spot(&s, "next week"));
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.later));
-    assert_eq!(f.app.focus, Focus::Detail);
+    assert_eq!(f.app.focus(), Focus::Detail);
     let s = screen(&mut f.app, NARROW);
     assert!(s.contains('←'), "{s}");
     assert!(!s.contains("late one"), "{s}");
@@ -151,7 +151,7 @@ fn double_clicking_the_project_pill_below_a_task_opens_that_task() {
     );
     double_click(&mut f.app, (7, row + 1));
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
-    assert_eq!(f.app.focus, Focus::Detail);
+    assert_eq!(f.app.focus(), Focus::Detail);
 }
 
 #[test]
@@ -164,7 +164,7 @@ fn two_slow_clicks_without_room_beside_do_not_open_the_task() {
     click_at(&mut f.app, at, now + Duration::from_millis(500));
     assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.later));
     assert_eq!(f.app.open_task().map(|t| t.id), None);
-    assert_eq!(f.app.focus, Focus::List);
+    assert_eq!(f.app.focus(), Focus::List);
 }
 
 #[test]
@@ -180,7 +180,7 @@ fn clicks_on_two_tasks_are_not_a_double_click() {
     );
     assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.late));
     assert_eq!(f.app.open_task().map(|t| t.id), None);
-    assert_eq!(f.app.focus, Focus::List);
+    assert_eq!(f.app.focus(), Focus::List);
 }
 
 #[test]
@@ -189,7 +189,7 @@ fn a_double_click_with_room_beside_keeps_the_focus_in_the_list() {
     let s = screen(&mut f.app, WIDE);
     double_click(&mut f.app, spot(&s, "next week"));
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.later));
-    assert_eq!(f.app.focus, Focus::List);
+    assert_eq!(f.app.focus(), Focus::List);
 }
 
 #[test]
@@ -198,7 +198,7 @@ fn clicking_a_section_selects_it_and_a_gap_selects_nothing() {
     let s = screen(&mut f.app, WIDE);
     click(&mut f.app, spot(&s, "▾ Upcoming"));
     assert!(matches!(
-        f.app.rows()[f.app.selected],
+        f.app.rows()[f.app.list().selected()],
         Row::Section {
             key: SectionKey::Upcoming,
             ..
@@ -206,21 +206,23 @@ fn clicking_a_section_selects_it_and_a_gap_selects_nothing() {
     ));
     assert!(!f.app.detail_open());
 
-    let selected = f.app.selected;
+    let selected = f.app.list().selected();
     f.focus(Focus::Sidebar);
     let (column, row) = spot(&s, "▾ Today");
     assert_eq!(click(&mut f.app, (column, row - 1)), None);
-    assert_eq!(f.app.selected, selected);
-    assert_eq!(f.app.focus, Focus::List);
+    assert_eq!(f.app.list().selected(), selected);
+    assert_eq!(f.app.focus(), Focus::List);
 }
 
 fn upcoming_folded(app: &App) -> bool {
-    app.collapsed.contains(&(app.view, SectionKey::Upcoming))
+    app.list()
+        .collapsed()
+        .contains(&(app.list().view(), SectionKey::Upcoming))
 }
 
 fn selected_is_upcoming(app: &App) -> bool {
     matches!(
-        app.rows()[app.selected],
+        app.rows()[app.list().selected()],
         Row::Section {
             key: SectionKey::Upcoming,
             ..
@@ -238,7 +240,7 @@ fn double_clicking_a_section_folds_it_and_again_unfolds_it() {
     assert!(upcoming_folded(&f.app));
     assert!(selected_is_upcoming(&f.app));
     assert!(matches!(
-        f.app.rows()[f.app.selected],
+        f.app.rows()[f.app.list().selected()],
         Row::Section {
             collapsed: true,
             ..
@@ -262,7 +264,7 @@ fn double_clicking_a_section_without_room_beside_folds_it() {
     let s = screen(&mut f.app, NARROW);
     double_click(&mut f.app, spot(&s, "▾ Upcoming"));
     assert!(upcoming_folded(&f.app));
-    assert_eq!(f.app.focus, Focus::List);
+    assert_eq!(f.app.focus(), Focus::List);
 }
 
 #[test]
@@ -271,7 +273,7 @@ fn a_single_click_on_a_section_does_not_fold_it() {
     let s = screen(&mut f.app, WIDE);
     click(&mut f.app, spot(&s, "▾ Upcoming"));
     assert!(selected_is_upcoming(&f.app));
-    assert!(f.app.collapsed.is_empty());
+    assert!(f.app.list().collapsed().is_empty());
 }
 
 #[test]
@@ -283,7 +285,7 @@ fn two_slow_clicks_on_a_section_do_not_fold_it() {
     click_at(&mut f.app, at, now);
     click_at(&mut f.app, at, now + Duration::from_millis(500));
     assert!(selected_is_upcoming(&f.app));
-    assert!(f.app.collapsed.is_empty());
+    assert!(f.app.list().collapsed().is_empty());
 }
 
 #[test]
@@ -298,7 +300,7 @@ fn a_click_on_a_task_then_on_a_section_is_not_a_double_click() {
         now + Duration::from_millis(100),
     );
     assert!(selected_is_upcoming(&f.app));
-    assert!(f.app.collapsed.is_empty());
+    assert!(f.app.list().collapsed().is_empty());
 }
 
 #[test]
@@ -334,19 +336,22 @@ fn clicking_the_detail_moves_the_focus_to_it() {
     screen(&mut f.app, WIDE);
     let detail = f.app.frame_map().detail.expect("the detail is drawn");
     click(&mut f.app, (detail.x + 2, detail.y + 2));
-    assert_eq!(f.app.focus, Focus::Detail);
+    assert_eq!(f.app.focus(), Focus::Detail);
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
 }
 
 #[test]
 fn clicks_outside_the_panels_do_nothing() {
     let mut f = fixture();
-    let (view, selected) = (f.app.view, f.app.selected);
+    let (view, selected) = (f.app.list().view(), f.app.list().selected());
     screen(&mut f.app, WIDE);
     assert_eq!(click(&mut f.app, (40, 0)), None);
     assert_eq!(click(&mut f.app, (40, WIDE.1 - 1)), None);
-    assert_eq!((f.app.view, f.app.selected), (view, selected));
-    assert_eq!(f.app.focus, Focus::List);
+    assert_eq!(
+        (f.app.list().view(), f.app.list().selected()),
+        (view, selected)
+    );
+    assert_eq!(f.app.focus(), Focus::List);
 }
 
 #[test]
@@ -365,47 +370,47 @@ fn the_wheel_over_the_list_moves_like_the_arrows() {
     for code in [KeyCode::Down, KeyCode::Down, KeyCode::Up] {
         g.app.handle_key(key(code));
     }
-    assert_eq!(f.app.selected, g.app.selected);
+    assert_eq!(f.app.list().selected(), g.app.list().selected());
     assert_eq!(selected_title(&f.app), selected_title(&g.app));
 }
 
 #[test]
 fn the_wheel_over_the_list_leaves_the_focus_in_the_sidebar() {
     let mut f = Fixture::standard().focused(Focus::Sidebar).build();
-    let (view, selected) = (f.app.view, f.app.selected);
+    let (view, selected) = (f.app.list().view(), f.app.list().selected());
     let s = screen(&mut f.app, WIDE);
     f.app.handle_mouse(
         mouse(MouseEventKind::ScrollDown, spot(&s, "someday")),
         Instant::now(),
     );
-    assert_eq!(f.app.view, view);
-    assert_ne!(f.app.selected, selected);
-    assert_eq!(f.app.focus, Focus::Sidebar);
+    assert_eq!(f.app.list().view(), view);
+    assert_ne!(f.app.list().selected(), selected);
+    assert_eq!(f.app.focus(), Focus::Sidebar);
 }
 
 #[test]
 fn the_mouse_does_nothing_over_a_popup_or_an_input() {
     let mut f = fixture();
-    let view = f.app.view;
+    let view = f.app.list().view();
     let s = screen(&mut f.app, WIDE);
     f.app.handle_key(key(KeyCode::Char('?')));
-    assert!(matches!(f.app.modal, Modal::Help(_)));
+    assert!(matches!(f.app.modal(), Modal::Help(_)));
     assert_eq!(click(&mut f.app, spot(&s, "other")), None);
-    assert_eq!(f.app.view, view);
-    assert!(matches!(f.app.modal, Modal::Help(_)));
+    assert_eq!(f.app.list().view(), view);
+    assert!(matches!(f.app.modal(), Modal::Help(_)));
 
     f.app.handle_key(key(KeyCode::Esc));
-    assert_eq!(f.app.modal, Modal::None);
+    assert_eq!(*f.app.modal(), Modal::None);
     f.app.handle_key(key(KeyCode::Char('a')));
-    assert!(matches!(f.app.modal, Modal::Input(_)));
-    let selected = f.app.selected;
+    assert!(matches!(f.app.modal(), Modal::Input(_)));
+    let selected = f.app.list().selected();
     click(&mut f.app, spot(&s, "someday"));
     f.app.handle_mouse(
         mouse(MouseEventKind::ScrollDown, spot(&s, "someday")),
         Instant::now(),
     );
-    assert_eq!(f.app.selected, selected);
-    assert!(matches!(f.app.modal, Modal::Input(_)));
+    assert_eq!(f.app.list().selected(), selected);
+    assert!(matches!(f.app.modal(), Modal::Input(_)));
 }
 
 /// The fixture in a window too narrow for the sidebar's column.
@@ -418,7 +423,7 @@ fn clicking_the_burger_shows_the_sidebar_over_the_whole_width() {
     let mut f = narrow();
     let s = screen(&mut f.app, NARROW);
     assert_eq!(click(&mut f.app, spot(&s, "☰")), None);
-    assert_eq!(f.app.focus, Focus::Sidebar);
+    assert_eq!(f.app.focus(), Focus::Sidebar);
     let s = screen(&mut f.app, NARROW);
     assert!(s.contains("Inbox"), "{s}");
     assert!(!s.contains("late one"), "{s}");
@@ -431,7 +436,7 @@ fn clicking_the_burger_of_a_wide_window_shows_the_sidebar_column() {
     f.app.handle_key(key(KeyCode::Char('b')));
     let s = screen(&mut f.app, WIDE);
     assert_eq!(click(&mut f.app, spot(&s, "☰")), None);
-    assert!(f.app.sidebar);
+    assert!(f.app.chrome().sidebar());
     assert!(screen(&mut f.app, WIDE).contains("Inbox"));
 }
 
@@ -441,8 +446,8 @@ fn clicking_a_view_in_the_whole_width_sidebar_shows_its_tasks() {
     f.app.handle_key(key(KeyCode::Char('b')));
     let s = screen(&mut f.app, NARROW);
     click(&mut f.app, spot(&s, "  other"));
-    assert_eq!(f.app.view, View::Project(f.other));
-    assert_eq!(f.app.focus, Focus::List);
+    assert_eq!(f.app.list().view(), View::Project(f.other));
+    assert_eq!(f.app.focus(), Focus::List);
     let s = screen(&mut f.app, NARROW);
     assert!(s.contains("other today"), "{s}");
 
@@ -450,8 +455,8 @@ fn clicking_a_view_in_the_whole_width_sidebar_shows_its_tasks() {
     f.app.handle_key(key(KeyCode::Char('b')));
     let s = screen(&mut f.app, NARROW);
     assert_eq!(click(&mut f.app, spot(&s, "▌ other")), None);
-    assert_eq!(f.app.view, View::Project(f.other));
-    assert_eq!(f.app.focus, Focus::List);
+    assert_eq!(f.app.list().view(), View::Project(f.other));
+    assert_eq!(f.app.focus(), Focus::List);
 }
 
 #[test]
@@ -459,11 +464,11 @@ fn clicking_the_list_icon_over_a_lone_detail_goes_back_to_the_list() {
     let mut f = narrow();
     let s = screen(&mut f.app, NARROW);
     double_click(&mut f.app, spot(&s, "due today"));
-    assert_eq!(f.app.focus, Focus::Detail);
+    assert_eq!(f.app.focus(), Focus::Detail);
     let s = screen(&mut f.app, NARROW);
     assert!(!s.contains('☰'), "{s}");
     click(&mut f.app, spot(&s, "←"));
-    assert_eq!(f.app.focus, Focus::List);
+    assert_eq!(f.app.focus(), Focus::List);
     assert!(screen(&mut f.app, NARROW).contains("late one"));
 }
 
@@ -474,10 +479,10 @@ fn clicking_the_list_icon_over_a_lone_detail_beside_the_sidebar_goes_back_to_the
     let mut f = fixture();
     let s = screen(&mut f.app, SIZE);
     double_click(&mut f.app, spot(&s, "due today"));
-    assert_eq!(f.app.focus, Focus::Detail);
+    assert_eq!(f.app.focus(), Focus::Detail);
     let s = screen(&mut f.app, SIZE);
     assert!(!s.contains("late one"), "{s}");
     click(&mut f.app, spot(&s, "←"));
-    assert_eq!(f.app.focus, Focus::List);
+    assert_eq!(f.app.focus(), Focus::List);
     assert!(screen(&mut f.app, SIZE).contains("late one"));
 }

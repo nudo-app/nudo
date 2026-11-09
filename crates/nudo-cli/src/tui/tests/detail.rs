@@ -3,19 +3,19 @@ use super::*;
 #[test]
 fn moving_in_an_open_task_scrolls_it_and_keeps_the_selection() {
     let mut f = fixture();
-    let mut tasks = f.app.tasks.clone();
+    let mut tasks = f.app.data().tasks().to_vec();
     let notes: Vec<String> = (1..=30).map(|i| format!("line {i}")).collect();
     tasks.iter_mut().find(|t| t.id == f.today).unwrap().notes_md = notes.join("\n");
     set_tasks(&mut f.app, tasks);
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
-    let selected = f.app.selected;
+    let selected = f.app.list().selected();
 
     assert!(!render(&mut f.app, 120, 20).contains("line 30"));
     for _ in 0..5 {
         f.app.handle_key(key(KeyCode::Down));
     }
-    assert_eq!(f.app.selected, selected);
+    assert_eq!(f.app.list().selected(), selected);
     let screen = render(&mut f.app, 120, 20);
     assert!(
         !screen.contains("│ ○ due today"),
@@ -28,12 +28,12 @@ fn moving_in_an_open_task_scrolls_it_and_keeps_the_selection() {
     // Scrolling past the end is capped, so one step up moves at once.
     f.app.handle_key(key(KeyCode::Up));
     assert!(!render(&mut f.app, 120, 20).contains("line 30"));
-    assert_eq!(f.app.selected, selected);
+    assert_eq!(f.app.list().selected(), selected);
 
     // Closed, the arrows move through the list again.
     f.app.handle_key(key(KeyCode::Esc));
     f.app.handle_key(key(KeyCode::Down));
-    assert_ne!(f.app.selected, selected);
+    assert_ne!(f.app.list().selected(), selected);
 }
 
 #[test]
@@ -41,12 +41,12 @@ fn arrows_in_an_open_task_go_through_its_subtasks() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
-    let selected = f.app.selected;
+    let selected = f.app.list().selected();
     let screen = render(&mut f.app, 120, 20);
     assert!(screen.contains("Subtasks  0/1"), "{screen}");
 
     f.app.handle_key(key(KeyCode::Down));
-    assert_eq!(f.app.selected, selected);
+    assert_eq!(f.app.list().selected(), selected);
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
     // Keys act on the highlighted subtask.
     assert_eq!(
@@ -54,12 +54,12 @@ fn arrows_in_an_open_task_go_through_its_subtasks() {
         Some(Effect::set_done(&f.app, f.child, true))
     );
     f.app.handle_key(key(KeyCode::Char('e')));
-    assert!(matches!(&f.app.modal, Modal::Input(i) if i.kind == InputKind::Title(f.child)));
+    assert!(matches!(f.app.modal(), Modal::Input(i) if i.kind == InputKind::Title(f.child)));
     f.app.handle_key(key(KeyCode::Esc));
     // A subtask of a subtask is not allowed: a adds a sibling under the open task.
     f.app.handle_key(key(KeyCode::Char('a')));
     assert!(matches!(
-        &f.app.modal,
+        f.app.modal(),
         Modal::Input(i) if matches!(i.kind, InputKind::Add { parent, .. } if parent == Some(f.today))
     ));
     f.app.handle_key(key(KeyCode::Esc));
@@ -87,24 +87,24 @@ fn left_in_an_open_subtask_goes_back_to_its_parent() {
     f.app.handle_key(key(KeyCode::Down));
     f.app.handle_key(key(KeyCode::Right));
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
-    assert_eq!(f.app.focus, Focus::Detail);
+    assert_eq!(f.app.focus(), Focus::Detail);
     assert!(render(&mut f.app, 140, 10).contains("← parent"));
 
     f.app.handle_key(key(KeyCode::Left));
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
     assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.today));
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
-    assert_eq!(f.app.focus, Focus::Detail);
+    assert_eq!(f.app.focus(), Focus::Detail);
     assert!(render(&mut f.app, 140, 10).contains("← tasks"));
 
     f.app.handle_key(key(KeyCode::Left));
-    assert_eq!(f.app.focus, Focus::List);
+    assert_eq!(f.app.focus(), Focus::List);
 }
 
 #[test]
 fn left_in_an_open_subtask_without_its_parent_in_the_view_goes_to_the_list() {
     let mut f = fixture();
-    let mut tasks = f.app.tasks.clone();
+    let mut tasks = f.app.data().tasks().to_vec();
     let child = tasks.iter_mut().find(|t| t.id == f.child).unwrap();
     child.due_date = Some(day(TODAY));
     let today = tasks.iter_mut().find(|t| t.id == f.today).unwrap();
@@ -119,14 +119,14 @@ fn left_in_an_open_subtask_without_its_parent_in_the_view_goes_to_the_list() {
 
     f.app.handle_key(key(KeyCode::Left));
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
-    assert_eq!(f.app.focus, Focus::List);
+    assert_eq!(f.app.focus(), Focus::List);
 }
 
 #[test]
 fn right_on_a_subtask_outside_the_view_keeps_the_open_task() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('1')));
-    let mut tasks = f.app.tasks.clone();
+    let mut tasks = f.app.data().tasks().to_vec();
     tasks.iter_mut().find(|t| t.id == f.child).unwrap().due_date = Some(day("2026-10-24"));
     set_tasks(&mut f.app, tasks);
     select(&mut f.app, f.today);
@@ -137,7 +137,7 @@ fn right_on_a_subtask_outside_the_view_keeps_the_open_task() {
     f.app.handle_key(key(KeyCode::Right));
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
     assert_eq!(
-        f.app.status.as_ref().map(|s| s.text.as_str()),
+        f.app.chrome().status().map(|s| s.text.as_str()),
         Some("That subtask is not in this view")
     );
 }
@@ -145,7 +145,7 @@ fn right_on_a_subtask_outside_the_view_keeps_the_open_task() {
 #[test]
 fn completed_subtasks_go_last_the_most_recent_first() {
     let mut f = fixture();
-    let mut tasks = f.app.tasks.clone();
+    let mut tasks = f.app.data().tasks().to_vec();
     let mut first = task("done first", f.nudo, None, Some(f.today));
     first.completed_at = Some(local_noon("2026-10-17"));
     let mut second = task("done second", f.nudo, None, Some(f.today));
@@ -176,7 +176,7 @@ fn switching_view_closes_the_task_and_forgets_its_place() {
     assert_eq!(f.app.detail_scroll(), Some(1));
 
     f.app.handle_key(key(KeyCode::Char('2')));
-    assert!(matches!(f.app.focus, Focus::List));
+    assert!(matches!(f.app.focus(), Focus::List));
     f.app.handle_key(key(KeyCode::Char('1')));
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
@@ -234,21 +234,21 @@ fn help_scrolls_when_it_does_not_fit() {
     assert!(!screen.contains("quit"), "{screen}");
 
     f.app.handle_key(key(KeyCode::Down));
-    assert!(matches!(f.app.modal, Modal::Help(_)), "the arrows scroll");
+    assert!(matches!(f.app.modal(), Modal::Help(_)), "the arrows scroll");
     let screen = render(&mut f.app, 60, 12);
     assert!(!screen.contains("move (open task"), "{screen}");
 
     f.app.handle_key(key(KeyCode::Char('k')));
-    assert!(matches!(f.app.modal, Modal::Help(_)), "k scrolls back up");
+    assert!(matches!(f.app.modal(), Modal::Help(_)), "k scrolls back up");
     let screen = render(&mut f.app, 60, 12);
     assert!(screen.contains("move (open task"), "{screen}");
     f.app.handle_key(key(KeyCode::Char('j')));
-    assert!(matches!(f.app.modal, Modal::Help(_)), "j scrolls down");
+    assert!(matches!(f.app.modal(), Modal::Help(_)), "j scrolls down");
 
     f.app.handle_key(key(KeyCode::End));
     f.app.handle_key(key(KeyCode::Down));
     assert!(
-        matches!(f.app.modal, Modal::Help(_)),
+        matches!(f.app.modal(), Modal::Help(_)),
         "the last row does not close it"
     );
     let screen = render(&mut f.app, 60, 12);
@@ -259,14 +259,14 @@ fn help_scrolls_when_it_does_not_fit() {
     assert!(screen.contains("any key closes"), "{screen}");
     assert!(screen.contains("move (open task"), "{screen}");
     f.app.handle_key(key(KeyCode::Down));
-    assert_eq!(f.app.modal, Modal::None);
+    assert_eq!(*f.app.modal(), Modal::None);
 
     // It opens at the top, and a key that does not move closes it.
     f.app.handle_key(key(KeyCode::Char('?')));
     let screen = render(&mut f.app, 60, 12);
     assert!(screen.contains("move (open task"), "{screen}");
     f.app.handle_key(key(KeyCode::Char('x')));
-    assert_eq!(f.app.modal, Modal::None);
+    assert_eq!(*f.app.modal(), Modal::None);
 }
 
 #[test]
@@ -275,7 +275,7 @@ fn help_and_detail_render() {
     f.app.handle_key(key(KeyCode::Char('?')));
     assert!(render(&mut f.app, 100, 30).contains("keys · any key closes"));
     f.app.handle_key(key(KeyCode::Down));
-    assert_eq!(f.app.modal, Modal::None, "any key closes help");
+    assert_eq!(*f.app.modal(), Modal::None, "any key closes help");
 
     f.app.handle_key(key(KeyCode::Char('?')));
     let screen = render(&mut f.app, 120, 30);
@@ -306,7 +306,7 @@ fn help_and_detail_render() {
 #[test]
 fn long_subtask_title_wraps_under_itself() {
     let mut f = fixture();
-    let mut tasks = f.app.tasks.clone();
+    let mut tasks = f.app.data().tasks().to_vec();
     let sub = tasks.iter_mut().find(|t| t.id == f.child).unwrap();
     sub.title = "wrapped ".repeat(10);
     set_tasks(&mut f.app, tasks);

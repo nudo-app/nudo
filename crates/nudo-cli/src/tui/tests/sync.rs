@@ -125,7 +125,7 @@ fn every_write_of_the_tui_counts_as_its_own() {
     let events = follow(&client);
     let run = |app: &mut App, effect| {
         crate::tui::apply(&client, app, effect, |_, _| panic!("no editor"));
-        let status = app.status.as_ref();
+        let status = app.chrome().status();
         assert!(
             !status.is_some_and(|s| s.error),
             "{:?}",

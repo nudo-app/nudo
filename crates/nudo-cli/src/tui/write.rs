@@ -70,7 +70,7 @@ pub fn begin(app: &mut App, effect: &Effect) -> PendingWrite {
             .flatten(),
         // The key took this very entry off the stack, and nothing ran between the two.
         undo: match effect {
-            Effect::Undo { entry, .. } => Some((entry.clone(), app.undo.len())),
+            Effect::Undo { entry, .. } => Some((entry.clone(), app.session().undo().len())),
             _ => None,
         },
         // `App::reorder_due` made this very effect.
@@ -162,7 +162,7 @@ pub fn finish(
         }
     };
     if let Some(confirm) = result.confirm_delete {
-        if app.modal == Modal::None && app.still_at(&pending.viewpoint) {
+        if *app.modal() == Modal::None && app.still_at(&pending.viewpoint) {
             app.ask(question(confirm));
         } else {
             // Help, search or another view took the place of the dialog: say so, or the

@@ -95,7 +95,7 @@ fn upcoming_view_lists_days_soonest_first() {
     ];
     let mut app = app_with(tasks, p);
     app.handle_key(key(KeyCode::Char('2')));
-    assert_eq!(app.view, View::Upcoming);
+    assert_eq!(app.list().view(), View::Upcoming);
     assert_eq!(
         sections(&app),
         [

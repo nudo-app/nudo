@@ -7,7 +7,7 @@ fn press(f: &mut Fixture, code: KeyCode) {
 }
 
 fn add_parent(app: &App) -> Option<Uuid> {
-    match &app.modal {
+    match app.modal() {
         Modal::Input(input) => match input.kind {
             InputKind::Add { parent, .. } => parent,
             _ => panic!("not adding"),
@@ -20,52 +20,52 @@ fn add_parent(app: &App) -> Option<Uuid> {
 fn the_arrows_walk_the_panels_and_up_and_down_follow_the_focus() {
     let mut f = fixture();
     select(&mut f.app, f.today);
-    let selected = f.app.selected;
+    let selected = f.app.list().selected();
 
     press(&mut f, KeyCode::Left);
-    assert_eq!(f.app.focus, Focus::Sidebar);
+    assert_eq!(f.app.focus(), Focus::Sidebar);
     press(&mut f, KeyCode::Left);
-    assert_eq!(f.app.focus, Focus::Sidebar, "nothing further left");
-    assert_eq!(f.app.selected, selected);
+    assert_eq!(f.app.focus(), Focus::Sidebar, "nothing further left");
+    assert_eq!(f.app.list().selected(), selected);
 
     press(&mut f, KeyCode::Right);
-    assert_eq!(f.app.focus, Focus::List);
+    assert_eq!(f.app.focus(), Focus::List);
     assert!(!f.app.detail_open());
 
     press(&mut f, KeyCode::Right);
-    assert_eq!(f.app.focus, Focus::Detail);
+    assert_eq!(f.app.focus(), Focus::Detail);
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
     press(&mut f, KeyCode::Right);
-    assert_eq!(f.app.focus, Focus::Detail, "nothing further right");
+    assert_eq!(f.app.focus(), Focus::Detail, "nothing further right");
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
     press(&mut f, KeyCode::Down);
-    assert_eq!(f.app.selected, selected);
+    assert_eq!(f.app.list().selected(), selected);
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
 
     press(&mut f, KeyCode::Left);
-    assert_eq!(f.app.focus, Focus::List);
+    assert_eq!(f.app.focus(), Focus::List);
     press(&mut f, KeyCode::Up);
-    assert_ne!(f.app.selected, selected);
+    assert_ne!(f.app.list().selected(), selected);
 }
 
 #[test]
 fn left_shows_a_hidden_sidebar_and_hiding_it_gives_the_focus_back() {
     let mut f = fixture();
     press(&mut f, KeyCode::Char('b'));
-    assert!(!f.app.sidebar);
+    assert!(!f.app.chrome().sidebar());
 
     press(&mut f, KeyCode::Left);
-    assert!(f.app.sidebar);
-    assert_eq!(f.app.focus, Focus::Sidebar);
+    assert!(f.app.chrome().sidebar());
+    assert_eq!(f.app.focus(), Focus::Sidebar);
 
     press(&mut f, KeyCode::Char('b'));
-    assert!(!f.app.sidebar);
-    assert_eq!(f.app.focus, Focus::List);
+    assert!(!f.app.chrome().sidebar());
+    assert_eq!(f.app.focus(), Focus::List);
 
     // Leaving it keeps it open.
     press(&mut f, KeyCode::Left);
     press(&mut f, KeyCode::Right);
-    assert!(f.app.sidebar);
+    assert!(f.app.chrome().sidebar());
 }
 
 #[test]
@@ -76,14 +76,14 @@ fn left_focuses_the_sidebar_when_it_does_not_fit_and_right_or_esc_go_back() {
             .with_size(40, 20)
             .build();
         press(&mut f, KeyCode::Left);
-        assert_eq!(f.app.focus, Focus::Sidebar);
-        assert!(!f.app.sidebar, "the saved choice stays");
+        assert_eq!(f.app.focus(), Focus::Sidebar);
+        assert!(!f.app.chrome().sidebar(), "the saved choice stays");
         // Its arrows still go through the views.
         press(&mut f, KeyCode::Down);
-        assert_eq!(f.app.focus, Focus::Sidebar);
+        assert_eq!(f.app.focus(), Focus::Sidebar);
         press(&mut f, back);
-        assert_eq!(f.app.focus, Focus::List);
-        assert!(!f.app.sidebar);
+        assert_eq!(f.app.focus(), Focus::List);
+        assert!(!f.app.chrome().sidebar());
     }
 }
 
@@ -98,37 +98,37 @@ fn b_shows_and_hides_the_sidebar_that_does_not_fit_without_saving_it() {
     for sidebar in [true, false] {
         let mut f = narrow(sidebar);
         press(&mut f, KeyCode::Char('b'));
-        assert_eq!(f.app.focus, Focus::Sidebar);
+        assert_eq!(f.app.focus(), Focus::Sidebar);
         press(&mut f, KeyCode::Char('b'));
-        assert_eq!(f.app.focus, Focus::List);
-        assert_eq!(f.app.sidebar, sidebar);
+        assert_eq!(f.app.focus(), Focus::List);
+        assert_eq!(f.app.chrome().sidebar(), sidebar);
     }
     // From the open task too.
     let mut f = narrow(false);
     select(&mut f.app, f.today);
     press(&mut f, KeyCode::Right);
-    assert_eq!(f.app.focus, Focus::Detail);
+    assert_eq!(f.app.focus(), Focus::Detail);
     press(&mut f, KeyCode::Char('b'));
-    assert_eq!(f.app.focus, Focus::Sidebar);
+    assert_eq!(f.app.focus(), Focus::Sidebar);
 }
 
 #[test]
 fn a_narrow_window_keeps_the_focus_in_the_sidebar() {
     let mut f = Fixture::standard().with_size(40, 20).build();
     press(&mut f, KeyCode::Left);
-    let today = f.app.today;
+    let today = f.app.today();
     // The sidebar that takes the whole width is on screen.
     f.app.tick(Instant::now(), today, true);
-    assert_eq!(f.app.focus, Focus::Sidebar);
+    assert_eq!(f.app.focus(), Focus::Sidebar);
 }
 
 #[test]
 fn a_sidebar_gone_from_the_screen_takes_the_focus_out_of_it() {
     let mut f = fixture();
     press(&mut f, KeyCode::Left);
-    let today = f.app.today;
+    let today = f.app.today();
     assert!(f.app.tick(Instant::now(), today, false));
-    assert_eq!(f.app.focus, Focus::List);
+    assert_eq!(f.app.focus(), Focus::List);
 }
 
 #[test]
@@ -138,22 +138,22 @@ fn up_and_down_in_the_sidebar_change_the_view_and_stop_at_the_ends() {
     press(&mut f, KeyCode::Left);
 
     press(&mut f, KeyCode::Up);
-    assert_eq!(f.app.view, View::Today, "stays on the first view");
+    assert_eq!(f.app.list().view(), View::Today, "stays on the first view");
     press(&mut f, KeyCode::Down);
-    assert_eq!(f.app.view, View::Upcoming);
-    assert_eq!(f.app.focus, Focus::Sidebar);
+    assert_eq!(f.app.list().view(), View::Upcoming);
+    assert_eq!(f.app.focus(), Focus::Sidebar);
     press(&mut f, KeyCode::Down);
-    assert_eq!(f.app.view, View::All);
+    assert_eq!(f.app.list().view(), View::All);
 
     let views = f.app.views();
     for _ in 0..views.len() {
         press(&mut f, KeyCode::Down);
     }
-    assert_eq!(Some(&f.app.view), views.last());
+    assert_eq!(Some(&f.app.list().view()), views.last());
 
     // Tab still wraps around.
     press(&mut f, KeyCode::Tab);
-    assert_eq!(f.app.view, View::Today);
+    assert_eq!(f.app.list().view(), View::Today);
 }
 
 #[test]
@@ -164,11 +164,11 @@ fn changing_view_closes_the_task_and_keeps_the_focus_in_the_sidebar() {
     press(&mut f, KeyCode::Left);
     press(&mut f, KeyCode::Left);
     assert!(f.app.detail_open());
-    assert_eq!(f.app.focus, Focus::Sidebar);
+    assert_eq!(f.app.focus(), Focus::Sidebar);
 
     press(&mut f, KeyCode::Down);
     assert!(!f.app.detail_open());
-    assert_eq!(f.app.focus, Focus::Sidebar);
+    assert_eq!(f.app.focus(), Focus::Sidebar);
 }
 
 #[test]
@@ -178,9 +178,13 @@ fn right_and_esc_leave_the_sidebar_for_the_list() {
         searched_for(&mut f, "due");
         press(&mut f, KeyCode::Left);
         press(&mut f, code);
-        assert_eq!(f.app.focus, Focus::List);
+        assert_eq!(f.app.focus(), Focus::List);
         assert!(!f.app.detail_open());
-        assert_eq!(f.app.filter, "due", "esc only leaves the sidebar");
+        assert_eq!(
+            f.app.search().filter(),
+            "due",
+            "esc only leaves the sidebar"
+        );
     }
 }
 
@@ -197,7 +201,7 @@ fn keys_for_a_task_do_nothing_in_the_sidebar() {
         KeyCode::Char('N'),
     ] {
         assert_eq!(f.app.handle_key(key(code)), None);
-        assert_eq!(f.app.modal, Modal::None, "{code:?}");
+        assert_eq!(*f.app.modal(), Modal::None, "{code:?}");
     }
 }
 
@@ -241,10 +245,10 @@ fn capital_a_adds_nothing() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     press(&mut f, KeyCode::Char('A'));
-    assert_eq!(f.app.modal, Modal::None);
+    assert_eq!(*f.app.modal(), Modal::None);
     press(&mut f, KeyCode::Right);
     press(&mut f, KeyCode::Char('A'));
-    assert_eq!(f.app.modal, Modal::None);
+    assert_eq!(*f.app.modal(), Modal::None);
 }
 
 #[test]
@@ -255,7 +259,7 @@ fn a_subtask_added_in_the_open_task_stays_there_highlighted() {
 
     let added = task("new one", f.nudo, None, Some(f.today));
     let id = added.id;
-    let mut tasks = f.app.tasks.clone();
+    let mut tasks = f.app.data().tasks().to_vec();
     tasks.push(added);
     set_tasks(&mut f.app, tasks);
     f.app.select_added(id);
@@ -284,9 +288,9 @@ fn the_open_task_follows_the_list_and_forgets_its_place() {
 
     // Back to the panel, where esc then closes it.
     press(&mut f, KeyCode::Right);
-    assert_eq!(f.app.focus, Focus::Detail);
+    assert_eq!(f.app.focus(), Focus::Detail);
     press(&mut f, KeyCode::Esc);
-    assert_eq!(f.app.focus, Focus::List);
+    assert_eq!(f.app.focus(), Focus::List);
     assert!(!f.app.detail_open());
 }
 
@@ -303,7 +307,7 @@ fn a_section_header_keeps_the_last_task_open() {
 
     // The keys of the panel reach that task even with a header selected.
     press(&mut f, KeyCode::Right);
-    assert_eq!(f.app.focus, Focus::Detail);
+    assert_eq!(f.app.focus(), Focus::Detail);
     assert_eq!(
         f.app.handle_key(key(KeyCode::Char(' '))),
         Some(Effect::set_done(&f.app, f.today, true))
@@ -312,7 +316,7 @@ fn a_section_header_keeps_the_last_task_open() {
     // Without the panel open, a header has nothing to open.
     press(&mut f, KeyCode::Esc);
     press(&mut f, KeyCode::Right);
-    assert_eq!(f.app.focus, Focus::List);
+    assert_eq!(f.app.focus(), Focus::List);
     assert!(!f.app.detail_open());
 }
 
@@ -325,9 +329,9 @@ fn esc_in_the_list_closes_the_open_task_before_clearing_the_search() {
     press(&mut f, KeyCode::Left);
     press(&mut f, KeyCode::Esc);
     assert!(!f.app.detail_open());
-    assert_eq!(f.app.filter, "due");
+    assert_eq!(f.app.search().filter(), "due");
     press(&mut f, KeyCode::Esc);
-    assert_eq!(f.app.filter, "");
+    assert_eq!(f.app.search().filter(), "");
 }
 
 #[test]
@@ -335,10 +339,10 @@ fn the_open_task_closes_when_it_disappears_with_nothing_else_selected() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     press(&mut f, KeyCode::Right);
-    assert_eq!(f.app.focus, Focus::Detail);
+    assert_eq!(f.app.focus(), Focus::Detail);
     set_tasks(&mut f.app, Vec::new());
     assert!(!f.app.detail_open());
-    assert_eq!(f.app.focus, Focus::List);
+    assert_eq!(f.app.focus(), Focus::List);
 }
 
 #[test]
@@ -363,7 +367,7 @@ fn without_room_for_both_only_the_focused_panel_shows() {
     assert!(screen.contains("Subtasks") && screen.contains("▾ Overdue"));
     press(&mut f, KeyCode::Left);
     press(&mut f, KeyCode::Left);
-    assert_eq!(f.app.focus, Focus::Sidebar);
+    assert_eq!(f.app.focus(), Focus::Sidebar);
     let screen = render(&mut f.app, 100, 20);
     assert!(!screen.contains("Subtasks"), "{screen}");
     assert!(screen.contains("▾ Overdue"), "{screen}");
@@ -459,7 +463,8 @@ fn a_completed_task_offers_undone() {
     let mut f = fixture_with_recent_work();
     let done = f
         .app
-        .tasks
+        .data()
+        .tasks()
         .iter()
         .find(|t| t.title == "done here yesterday")
         .unwrap()
@@ -557,7 +562,7 @@ fn a_task_open_beside_the_list_offers_closing_it() {
     select(&mut f.app, f.today);
     press(&mut f, KeyCode::Right);
     press(&mut f, KeyCode::Left);
-    assert_eq!(f.app.focus, Focus::List);
+    assert_eq!(f.app.focus(), Focus::List);
     assert_eq!(hints(&f.app), after(&["esc close"], &TASK_HINTS));
 
     // Esc closes the task first, so a search underneath does not change the label.
@@ -578,7 +583,7 @@ fn a_section_header_with_a_task_open_still_goes_to_it() {
     assert!(!hints.contains(&"d due".to_string()), "{hints:?}");
 
     assert_eq!(f.app.handle_key(key(KeyCode::Right)), None);
-    assert_eq!(f.app.focus, Focus::Detail);
+    assert_eq!(f.app.focus(), Focus::Detail);
 }
 
 #[test]
@@ -599,7 +604,7 @@ fn the_open_task_offers_its_keys_and_the_way_back() {
 #[test]
 fn the_open_task_offers_undone_for_the_completed_subtask_highlighted() {
     let mut f = fixture();
-    let mut tasks = f.app.tasks.clone();
+    let mut tasks = f.app.data().tasks().to_vec();
     let child = tasks.iter_mut().find(|t| t.id == f.child).unwrap();
     child.completed_at = Some(local_noon(TODAY));
     set_tasks(&mut f.app, tasks);
@@ -706,14 +711,14 @@ fn a_lone_panel_has_no_frame() {
     // The sidebar over the whole width, too.
     press(&mut f, KeyCode::Esc);
     press(&mut f, KeyCode::Left);
-    assert_eq!(f.app.focus, Focus::Sidebar);
+    assert_eq!(f.app.focus(), Focus::Sidebar);
     let screen = render(&mut f.app, 40, 12);
     assert!(screen.contains("Today"), "{screen}");
     // The logo has corners of its own, but no sides.
     assert!(!screen.contains('│'), "{screen}");
 
     // With another panel beside it, it gets one.
-    assert!(f.app.sidebar);
+    assert!(f.app.chrome().sidebar());
     assert!(render(&mut f.app, 70, 12).contains('╭'));
 }
 
@@ -744,7 +749,7 @@ fn the_selection_bar_sits_on_the_frame_of_the_focused_panel() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     let title = f.app.selected_task().unwrap().title.clone();
-    let selection = f.app.theme.selection_bg();
+    let selection = f.app.chrome().theme().selection_bg();
     let mut row = |focus: Focus| {
         f.focus(focus);
         let mut terminal = Terminal::new(TestBackend::new(120, 20)).unwrap();

@@ -1,7 +1,8 @@
 //! The app the TUI tests start from, and the ways to change it that real use takes. Data
 //! goes in as the worker's load result does ([`Loaded::apply`]), the settings and the
-//! terminal through the stand-ins of `app/testing.rs`, and everything else through keys.
-//! No test writes a field of [`App`].
+//! terminal through the setters `tui::run` and the event loop call, the connection through
+//! the stand-ins of `app/testing.rs`, and everything else through keys. [`App`]'s fields are
+//! private.
 
 use chrono::{NaiveDate, Utc};
 use nudo_core::model::{Project, ProjectKind, ProjectSummary, Task, TaskCount};
@@ -19,7 +20,7 @@ use crate::tui::view;
 /// The terminal's size when a test does not say: room for the sidebar.
 const SIZE: (u16, u16) = (100, 30);
 
-pub(super) fn project(name: &str, kind: ProjectKind) -> ProjectSummary {
+pub(in crate::tui) fn project(name: &str, kind: ProjectKind) -> ProjectSummary {
     ProjectSummary {
         project: Project {
             id: Uuid::now_v7(),
@@ -35,7 +36,12 @@ pub(super) fn project(name: &str, kind: ProjectKind) -> ProjectSummary {
     }
 }
 
-pub(super) fn task(title: &str, project: Uuid, due: Option<&str>, parent: Option<Uuid>) -> Task {
+pub(in crate::tui) fn task(
+    title: &str,
+    project: Uuid,
+    due: Option<&str>,
+    parent: Option<Uuid>,
+) -> Task {
     Task {
         id: Uuid::now_v7(),
         project_id: project,
@@ -52,7 +58,7 @@ pub(super) fn task(title: &str, project: Uuid, due: Option<&str>, parent: Option
 }
 
 /// Noon of a day, in the local time zone.
-pub(super) fn local_noon(date: &str) -> chrono::DateTime<Utc> {
+pub(in crate::tui) fn local_noon(date: &str) -> chrono::DateTime<Utc> {
     day(date)
         .and_hms_opt(12, 0, 0)
         .unwrap()
@@ -86,7 +92,7 @@ pub(super) fn fixture_with_recent_work() -> Fixture {
 
 /// `f` plus work done today and yesterday, in both projects.
 pub(super) fn with_recent_work(mut f: Fixture) -> Fixture {
-    let mut tasks = f.app.tasks.clone();
+    let mut tasks = f.app.data().tasks().to_vec();
     let mut today = task("done here today", f.nudo, None, None);
     today.completed_at = Some(local_noon(TODAY));
     let mut here = task("done here yesterday", f.nudo, None, None);
@@ -180,28 +186,28 @@ impl Fixture {
     /// Moves the focus with the arrows, as the user does.
     pub(super) fn focus(&mut self, target: Focus) {
         for _ in 0..2 {
-            if self.app.focus == target {
+            if self.app.focus() == target {
                 return;
             }
-            let toward = match (self.app.focus, target) {
+            let toward = match (self.app.focus(), target) {
                 (Focus::Sidebar, _) | (Focus::List, Focus::Detail) => KeyCode::Right,
                 _ => KeyCode::Left,
             };
             self.press(toward);
         }
-        assert_eq!(self.app.focus, target, "the arrows do not get there");
+        assert_eq!(self.app.focus(), target, "the arrows do not get there");
     }
 
     /// Presses `c` until completed tasks show as `done`, then clears the footer message
     /// that leaves.
     pub(super) fn show_done(&mut self, done: CompletedFilter) {
         for _ in 0..3 {
-            if self.app.done == done {
+            if self.app.list().done() == done {
                 break;
             }
             self.press(KeyCode::Char('c'));
         }
-        assert_eq!(self.app.done, done, "`c` skips it here");
+        assert_eq!(self.app.list().done(), done, "`c` skips it here");
         dismiss_status(&mut self.app);
     }
 
@@ -209,9 +215,9 @@ impl Fixture {
     pub(super) fn select_header(&mut self, section: SectionKey) {
         self.press(KeyCode::Home);
         let header = |row: &Row| matches!(row, Row::Section { key, .. } if *key == section);
-        while !header(&self.app.rows()[self.app.selected]) {
+        while !header(&self.app.rows()[self.app.list().selected()]) {
             assert!(
-                self.app.selected + 1 < self.app.rows().len(),
+                self.app.list().selected() + 1 < self.app.rows().len(),
                 "no {section:?} header"
             );
             self.press(KeyCode::Down);
@@ -331,21 +337,22 @@ pub(super) fn load(app: &mut App, projects: Vec<ProjectSummary>, tasks: Vec<Task
 
 /// Replaces the tasks and counts the older completed ones, as the server would.
 pub(super) fn set_tasks(app: &mut App, tasks: Vec<Task>) {
-    load(app, app.projects.clone(), tasks);
+    load(app, app.data().projects().to_vec(), tasks);
 }
 
 /// Reloads with the projects as `edit` leaves them, and the rest as it is.
 pub(super) fn edit_projects(app: &mut App, edit: impl FnOnce(&mut Vec<ProjectSummary>)) {
-    let mut projects = app.projects.clone();
+    let mut projects = app.data().projects().to_vec();
     edit(&mut projects);
-    let loaded = Loaded::of(projects, app.tasks.clone()).with_older(app.older.clone());
+    let loaded =
+        Loaded::of(projects, app.data().tasks().to_vec()).with_older(app.data().older().clone());
     loaded.apply(app);
 }
 
 /// Reloads with the server counting `older` completed tasks older than yesterday, more
 /// than are loaded.
 pub(super) fn set_older(app: &mut App, older: TaskCount) {
-    Loaded::of(app.projects.clone(), app.tasks.clone())
+    Loaded::of(app.data().projects().to_vec(), app.data().tasks().to_vec())
         .with_older(older)
         .apply(app);
 }
@@ -376,7 +383,7 @@ fn count_older(yesterday: NaiveDate, tasks: &[Task]) -> TaskCount {
 pub(super) fn dismiss_status(app: &mut App) {
     let idle = key(KeyCode::F(12));
     assert_eq!(keymap::action(idle), None, "a key bound to nothing");
-    assert_eq!(app.modal, Modal::None);
+    assert_eq!(*app.modal(), Modal::None);
     assert_eq!(app.handle_key(idle), None);
 }
 
@@ -395,13 +402,13 @@ pub(super) fn search(f: &mut Fixture, text: &str) {
 pub(super) fn searched_for(f: &mut Fixture, text: &str) {
     search(f, text);
     f.press(KeyCode::Enter);
-    assert_eq!(f.app.modal, Modal::None);
+    assert_eq!(*f.app.modal(), Modal::None);
 }
 
 #[test]
 fn the_standard_fixture_starts_on_its_home_project_at_the_first_task() {
     let f = fixture();
-    assert_eq!(f.app.view, View::Project(f.nudo));
+    assert_eq!(f.app.list().view(), View::Project(f.nudo));
     assert_eq!(
         titles(&f.app),
         [
@@ -413,8 +420,8 @@ fn the_standard_fixture_starts_on_its_home_project_at_the_first_task() {
         ]
     );
     assert_eq!(selected_title(&f.app).as_deref(), Some("late one"));
-    assert_eq!(f.app.older.total, 1, "the one finished long ago");
-    assert!(f.app.sidebar_fits);
+    assert_eq!(f.app.data().older().total, 1, "the one finished long ago");
+    assert!(f.app.chrome().sidebar_fits());
 }
 
 #[test]
@@ -425,18 +432,21 @@ fn the_builder_gets_where_it_says_through_the_keys() {
         .with_done(CompletedFilter::All)
         .focused(Focus::Sidebar)
         .build();
-    assert!(!f.app.sidebar_fits);
-    assert_eq!(f.app.view, View::All);
-    assert_eq!(f.app.done, CompletedFilter::All);
-    assert_eq!(f.app.focus, Focus::Sidebar);
+    assert!(!f.app.chrome().sidebar_fits());
+    assert_eq!(f.app.list().view(), View::All);
+    assert_eq!(f.app.list().done(), CompletedFilter::All);
+    assert_eq!(f.app.focus(), Focus::Sidebar);
     assert!(
-        f.app.sidebar,
+        f.app.chrome().sidebar(),
         "too narrow for its column, the saved choice stays"
     );
-    assert!(f.app.status.is_none());
+    assert!(f.app.chrome().status().is_none());
 
     let f = Fixture::standard().without_home().build();
-    assert_eq!((f.app.view, f.app.home_project), (View::Today, None));
+    assert_eq!(
+        (f.app.list().view(), f.app.session().home_project()),
+        (View::Today, None)
+    );
 }
 
 #[test]
@@ -447,7 +457,7 @@ fn editing_the_projects_keeps_the_view_and_the_selection() {
     edit_projects(&mut f.app, |projects| {
         projects.insert(0, project("first", ProjectKind::Dir));
     });
-    assert_eq!(f.app.projects[0].project.name, "first");
-    assert_eq!(f.app.view, View::Project(f.nudo));
+    assert_eq!(f.app.data().projects()[0].project.name, "first");
+    assert_eq!(f.app.list().view(), View::Project(f.nudo));
     assert_eq!(selected_title(&f.app), selected);
 }

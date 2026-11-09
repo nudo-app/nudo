@@ -21,7 +21,7 @@ fn moving_to_the_place_of_a_project_opens_it() {
     let mut f = fixture();
     f.app.follow(place("other", &[], "/somewhere/other"));
     assert_eq!(f.app.open_followed(), (true, None));
-    assert_eq!(f.app.view, View::Project(f.other));
+    assert_eq!(f.app.list().view(), View::Project(f.other));
     // Once: the user may move elsewhere afterwards.
     assert_eq!(f.app.open_followed(), (false, None));
 }
@@ -32,7 +32,7 @@ fn an_alias_of_the_repo_finds_its_project_too() {
     f.app
         .follow(place("example.com/fork/other", &["other"], "/x"));
     f.app.open_followed();
-    assert_eq!(f.app.view, View::Project(f.other));
+    assert_eq!(f.app.list().view(), View::Project(f.other));
 }
 
 #[test]
@@ -45,7 +45,7 @@ fn a_project_keyed_by_a_path_made_elsewhere_is_found_by_its_path_here() {
     f.app
         .follow(place("/Users/someone/other", &[], "/Users/me/elsewhere"));
     f.app.open_followed();
-    assert_eq!(f.app.view, View::Project(f.other));
+    assert_eq!(f.app.list().view(), View::Project(f.other));
 }
 
 #[test]
@@ -53,23 +53,23 @@ fn a_place_that_is_no_project_leaves_the_view_alone() {
     let mut f = fixture();
     f.app.follow(place("/Users/me", &[], "/Users/me"));
     assert_eq!(f.app.open_followed(), (false, None));
-    assert_eq!(f.app.view, View::Project(f.nudo));
-    assert_eq!(f.app.home_project, Some(f.nudo));
+    assert_eq!(f.app.list().view(), View::Project(f.nudo));
+    assert_eq!(f.app.session().home_project(), Some(f.nudo));
     // Not even the inbox, whose key is no place.
     f.app.follow(place("Inbox", &[], "/Users/me"));
     f.app.open_followed();
-    assert_eq!(f.app.view, View::Project(f.nudo));
-    assert_eq!(f.app.home_project, Some(f.nudo));
+    assert_eq!(f.app.list().view(), View::Project(f.nudo));
+    assert_eq!(f.app.session().home_project(), Some(f.nudo));
 }
 
 #[test]
 fn the_project_followed_becomes_the_home_project() {
     let mut f = fixture();
-    assert_eq!(f.app.home_project, Some(f.nudo));
+    assert_eq!(f.app.session().home_project(), Some(f.nudo));
     f.app.follow(place("other", &[], "/x"));
     f.app.open_followed();
-    assert_eq!(f.app.view, View::Project(f.other));
-    assert_eq!(f.app.home_project, Some(f.other));
+    assert_eq!(f.app.list().view(), View::Project(f.other));
+    assert_eq!(f.app.session().home_project(), Some(f.other));
 }
 
 #[test]
@@ -78,27 +78,27 @@ fn home_follows_even_after_moving_to_another_view_by_hand() {
     f.app.follow(place("other", &[], "/x"));
     f.app.open_followed();
     f.app.handle_key(key(KeyCode::Char('1')));
-    assert_eq!(f.app.view, View::Today);
+    assert_eq!(f.app.list().view(), View::Today);
 
     f.app.follow(place("nudo", &[], "/y"));
     f.app.open_followed();
-    assert_eq!(f.app.view, View::Project(f.nudo));
-    assert_eq!(f.app.home_project, Some(f.nudo));
+    assert_eq!(f.app.list().view(), View::Project(f.nudo));
+    assert_eq!(f.app.session().home_project(), Some(f.nudo));
 
     f.app.handle_key(key(KeyCode::Char('1')));
     f.app.handle_key(key(KeyCode::Char('0')));
-    assert_eq!(f.app.view, View::Project(f.nudo));
+    assert_eq!(f.app.list().view(), View::Project(f.nudo));
 }
 
 #[test]
 fn a_followed_project_already_in_view_still_moves_the_home() {
     let mut f = fixture();
     f.app.open_view(View::Project(f.other));
-    assert_eq!(f.app.home_project, Some(f.nudo));
+    assert_eq!(f.app.session().home_project(), Some(f.nudo));
     f.app.follow(place("other", &[], "/x"));
     // Nothing to reload, but the sidebar's marker moves.
     assert_eq!(f.app.open_followed(), (true, None));
-    assert_eq!(f.app.home_project, Some(f.other));
+    assert_eq!(f.app.session().home_project(), Some(f.other));
 }
 
 #[test]
@@ -130,13 +130,13 @@ fn it_waits_for_the_data_and_for_what_is_being_typed() {
     f.app.set_load_state(LoadState::Ready);
 
     f.app.handle_key(key(KeyCode::Char('a')));
-    assert!(matches!(f.app.modal, Modal::Input(_)));
+    assert!(matches!(f.app.modal(), Modal::Input(_)));
     assert_eq!(f.app.open_followed(), (false, None));
-    assert_eq!(f.app.view, View::Project(f.nudo));
+    assert_eq!(f.app.list().view(), View::Project(f.nudo));
 
     f.app.handle_key(key(KeyCode::Esc));
     assert_eq!(f.app.open_followed(), (true, None));
-    assert_eq!(f.app.view, View::Project(f.other));
+    assert_eq!(f.app.list().view(), View::Project(f.other));
 }
 
 #[test]

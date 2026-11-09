@@ -89,12 +89,16 @@ impl Fake {
     /// Two more tasks in the No date section, the first of them selected.
     fn reorderable() -> (Self, [Uuid; 2]) {
         let mut w = Self::new();
-        let mut tasks = w.f.app.tasks.clone();
+        let mut tasks = w.f.app.data().tasks().to_vec();
         let one = task("one", w.f.nudo, None, None);
         let two = task("two", w.f.nudo, None, None);
         let ids = [one.id, two.id];
         tasks.extend([one, two]);
-        w.f.app.set_data(w.f.app.projects.clone(), tasks);
+        w.f.app.set_data(
+            w.f.app.data().projects().to_vec(),
+            tasks,
+            w.f.app.data().older().clone(),
+        );
         w.f.app.select_task(ids[0]);
         (w, ids)
     }
@@ -155,7 +159,10 @@ impl Fake {
 
     /// The answer to the reload on its way, with the data the app has.
     fn loaded(&self) -> Response {
-        let data = Loaded::of(self.f.app.projects.clone(), self.f.app.tasks.clone());
+        let data = Loaded::of(
+            self.f.app.data().projects().to_vec(),
+            self.f.app.data().tasks().to_vec(),
+        );
         answer_with(&self.worker, Ok(data))
     }
 
@@ -334,7 +341,7 @@ fn a_load_for_another_page_is_dropped_and_asked_for_again() {
     let mut w = Fake::new();
     set_older(&mut w.f.app, older(250, &[(w.f.nudo, 240)]));
     w.f.show_done(CompletedFilter::All);
-    let before = w.f.app.tasks.clone();
+    let before = w.f.app.data().tasks().to_vec();
 
     w.worker.reload();
     assert_eq!(w.started(), 1);
@@ -343,7 +350,7 @@ fn a_load_for_another_page_is_dropped_and_asked_for_again() {
     assert_eq!(w.f.press(KeyCode::End), Some(Effect::Reload));
     let empty = Loaded::of(Vec::new(), Vec::new());
     w.answer(answer_with(&w.worker, Ok(empty)));
-    assert_eq!(w.f.app.tasks, before, "the answer was not applied");
+    assert_eq!(w.f.app.data().tasks(), before, "the answer was not applied");
     assert_eq!(w.loads().len(), 1, "with the page of now");
 }
 
@@ -362,13 +369,13 @@ fn another_view_does_not_invalidate_a_load_that_is_the_same_for_all_views() {
 #[test]
 fn changes_announced_during_a_load_wait_for_the_next_one() {
     let mut w = Fake::new();
-    let id = w.f.app.tasks[0].id;
+    let id = w.f.app.data().tasks()[0].id;
     w.f.app
         .queue_change(TaskChange { id, ..change() }, w.worker.next_generation());
     w.worker.reload();
     w.poll();
 
-    let late = w.f.app.tasks[1].id;
+    let late = w.f.app.data().tasks()[1].id;
     let late_change = TaskChange {
         id: late,
         ..change()
@@ -389,17 +396,17 @@ fn changes_announced_during_a_load_wait_for_the_next_one() {
 #[test]
 fn a_failed_load_keeps_the_data_and_the_changes_and_shows_the_error() {
     let mut w = Fake::new();
-    let id = w.f.app.tasks[0].id;
+    let id = w.f.app.data().tasks()[0].id;
     w.f.app
         .queue_change(TaskChange { id, ..change() }, w.worker.next_generation());
-    let before = w.f.app.tasks.clone();
+    let before = w.f.app.data().tasks().to_vec();
 
     w.worker.reload();
     w.poll();
     w.fail_load();
 
-    assert_eq!(w.f.app.tasks, before);
-    assert!(w.f.app.status.as_ref().is_some_and(|s| s.error));
+    assert_eq!(w.f.app.data().tasks(), before);
+    assert!(w.f.app.chrome().status().is_some_and(|s| s.error));
     assert!(!w.f.app.is_highlighted(id));
 
     // The next reload that lands shows it.
@@ -419,10 +426,10 @@ fn a_stale_reload_answer_is_discarded() {
     assert!(w.worker.writing());
     w.clear_requests();
 
-    let before = w.f.app.tasks.clone();
+    let before = w.f.app.data().tasks().to_vec();
     let empty = Loaded::of(Vec::new(), Vec::new());
     w.answer(answer_with(&w.worker, Ok(empty)));
-    assert_eq!(w.f.app.tasks, before, "the answer was not applied");
+    assert_eq!(w.f.app.data().tasks(), before, "the answer was not applied");
     assert!(
         w.requests.try_recv().is_err(),
         "not while the write is on its way"
@@ -446,7 +453,7 @@ fn an_answer_for_an_older_generation_is_dropped() {
         generation: generation - 1,
         result: Box::new(Ok(empty)),
     });
-    assert!(!w.f.app.tasks.is_empty(), "not applied");
+    assert!(!w.f.app.data().tasks().is_empty(), "not applied");
     assert_eq!(
         w.worker.reload_generation(),
         Some(generation),
@@ -463,7 +470,7 @@ fn the_version_of_a_connection_that_is_gone_is_ignored() {
     let mut w = Fake::new();
     w.f.app.set_live(Live::Offline(Offline::Dropped));
     w.answer(Response::Health(Some("1.2.3".into())));
-    assert_eq!(w.f.app.server_version, None);
+    assert_eq!(w.f.app.chrome().server_version(), None);
 }
 
 #[test]
@@ -472,15 +479,15 @@ fn a_page_is_asked_for_once_until_it_arrives() {
     set_older(&mut f.app, older(450, &[(f.nudo, 440)]));
     f.app.handle_key(key(KeyCode::Char('c')));
     assert_eq!(f.app.handle_key(key(KeyCode::Down)), Some(Effect::Reload));
-    assert_eq!(f.app.older_limit, 200);
+    assert_eq!(f.app.data().older_limit(), 200);
     assert_eq!(f.app.handle_key(key(KeyCode::Up)), None);
     assert_eq!(f.app.handle_key(key(KeyCode::Down)), None);
-    assert_eq!(f.app.older_limit, 200, "the page is on its way");
+    assert_eq!(f.app.data().older_limit(), 200, "the page is on its way");
 
     // The page arrives, with the count of the server.
     set_older(&mut f.app, older(450, &[(f.nudo, 440)]));
     assert_eq!(f.app.handle_key(key(KeyCode::Down)), Some(Effect::Reload));
-    assert_eq!(f.app.older_limit, 300);
+    assert_eq!(f.app.data().older_limit(), 300);
 }
 
 #[test]
@@ -516,12 +523,18 @@ fn a_real_worker_loads_and_reads_the_version() {
     worker.health();
     worker.reload();
     let deadline = Instant::now() + Duration::from_secs(5);
-    while (worker.pending() || app.server_version.is_none()) && Instant::now() < deadline {
+    while (worker.pending() || app.chrome().server_version().is_none()) && Instant::now() < deadline
+    {
         worker.poll(&mut app);
         std::thread::sleep(Duration::from_millis(5));
     }
-    assert!(app.tasks.iter().any(|t| t.title == "from the worker"));
-    assert!(app.server_version.is_some());
+    assert!(
+        app.data()
+            .tasks()
+            .iter()
+            .any(|t| t.title == "from the worker")
+    );
+    assert!(app.chrome().server_version().is_some());
 }
 
 /// A TUI over a real server and worker, without a terminal. Keys are only let through as
@@ -591,7 +604,7 @@ impl Session {
                 self.queue.write_failed(&mut self.app);
             }
             self.drain();
-            if self.app.quit {
+            if self.app.session().quitting() {
                 return;
             }
             std::thread::sleep(Duration::from_millis(1));
@@ -673,7 +686,7 @@ fn undo_reverts_the_write_on_its_way() {
     s.press(KeyCode::Char('u'));
     s.pump();
     assert_eq!(s.server_tasks()[0].due_date, Some(day("2026-10-20")));
-    assert_eq!(s.app.undo.len(), 1);
+    assert_eq!(s.app.session().undo().len(), 1);
 }
 
 #[test]
@@ -732,7 +745,7 @@ fn ctrl_c_keeps_the_keys_waiting_for_a_save() {
     s.queue.push(Event::Key(ctrl_c), &s.worker, &s.app);
     assert_eq!(s.queue.waiting(), 2);
     s.pump();
-    assert!(s.app.quit);
+    assert!(s.app.session().quitting());
 }
 
 #[test]
@@ -741,12 +754,12 @@ fn a_second_ctrl_c_leaves_without_waiting_for_the_write() {
     w.press(KeyCode::Char(' '));
     assert!(w.worker.writing());
     w.press(ctrl('c'));
-    assert!(!w.f.app.quit);
+    assert!(!w.f.app.session().quitting());
     assert_eq!(w.queue.waiting(), 1);
     assert_eq!(w.queue.parting_failure(&w.f.app), None);
 
     w.press(ctrl('c'));
-    assert!(w.f.app.quit);
+    assert!(w.f.app.session().quitting());
     assert_eq!(w.queue.waiting(), 0);
     assert_eq!(
         w.queue.parting_failure(&w.f.app),
@@ -758,7 +771,7 @@ fn a_second_ctrl_c_leaves_without_waiting_for_the_write() {
 fn q_then_ctrl_c_during_a_write_keeps_waiting() {
     let mut w = Fake::new();
     w.press_all([key(KeyCode::Char(' ')), key(KeyCode::Char('q')), ctrl('c')]);
-    assert!(!w.f.app.quit);
+    assert!(!w.f.app.session().quitting());
     assert_eq!(w.queue.waiting(), 2);
     assert_eq!(w.queue.parting_failure(&w.f.app), None);
 }
@@ -769,7 +782,7 @@ fn ctrl_c_twice_without_a_write_leaves_with_nothing_to_say() {
     w.push(ctrl('c'));
     w.push(ctrl('c'));
     w.drain();
-    assert!(w.f.app.quit);
+    assert!(w.f.app.session().quitting());
     assert_eq!(w.queue.parting_failure(&w.f.app), None);
 }
 
@@ -785,7 +798,7 @@ fn moving_and_typing_do_not_wait() {
     s.press(KeyCode::Char('a'));
     s.press(KeyCode::Char('x'));
     s.press(KeyCode::Enter);
-    assert_eq!(s.app.modal, Modal::None, "closed once sent");
+    assert_eq!(*s.app.modal(), Modal::None, "closed once sent");
     let selected = s.app.selected_task().map(|t| t.id);
     s.press(KeyCode::Down);
     assert_eq!(s.queue.waiting(), 0);
@@ -822,7 +835,7 @@ fn adding_waits_for_a_move_that_changes_its_project() {
     s.pump();
     assert_eq!(s.app.task(id).map(|t| t.project_id), Some(other));
     assert_ne!(other, inbox);
-    assert!(matches!(s.app.modal, Modal::Input(_)));
+    assert!(matches!(s.app.modal(), Modal::Input(_)));
 }
 
 #[test]
@@ -834,11 +847,11 @@ fn moving_a_task_through_the_picker_moves_it_on_the_server() {
 
     s.press(KeyCode::Char('m'));
     s.press(KeyCode::Char('p'));
-    assert!(matches!(&s.app.modal, Modal::Pick(picker) if picker.selected() == Some(other)));
+    assert!(matches!(s.app.modal(), Modal::Pick(picker) if picker.selected() == Some(other)));
     s.press(KeyCode::Enter);
     s.pump();
 
-    assert_eq!(s.app.modal, Modal::None);
+    assert_eq!(*s.app.modal(), Modal::None);
     let task = s.server_tasks().into_iter().find(|t| t.id == id).unwrap();
     assert_eq!(task.project_id, other);
     assert_eq!(s.app.task(id).map(|t| t.project_id), Some(other));
@@ -849,9 +862,9 @@ fn quitting_waits_for_the_write() {
     let mut s = session(&["task"]);
     s.press(KeyCode::Char(' '));
     s.press(KeyCode::Char('q'));
-    assert!(!s.app.quit, "the write is on its way");
+    assert!(!s.app.session().quitting(), "the write is on its way");
     s.pump();
-    assert!(s.app.quit);
+    assert!(s.app.session().quitting());
     assert!(s.server_tasks()[0].completed_at.is_some());
     assert_eq!(s.queue.parting_failure(&s.app), None);
 }
@@ -864,14 +877,14 @@ fn quitting_waits_for_every_key_before_it() {
     s.press(KeyCode::Char('+'));
     s.press(KeyCode::Char('q'));
     s.pump();
-    assert!(s.app.quit);
+    assert!(s.app.session().quitting());
     assert_eq!(s.server_tasks()[0].due_date, Some(day("2026-10-22")));
 }
 
 #[test]
 fn quitting_after_a_write_does_not_wait_for_its_reload() {
     let mut w = Fake::new();
-    let id = w.f.app.tasks[0].id;
+    let id = w.f.app.data().tasks()[0].id;
     let effect = Effect::Reorder(id, Anchor::After(id));
     let pending = write::begin(&mut w.f.app, &effect);
     w.worker.write(effect, pending, &mut w.f.app);
@@ -879,7 +892,7 @@ fn quitting_after_a_write_does_not_wait_for_its_reload() {
     assert!(w.worker.busy() && !w.worker.writing());
 
     w.press(KeyCode::Char('q'));
-    assert!(w.f.app.quit);
+    assert!(w.f.app.session().quitting());
 }
 
 #[test]
@@ -897,7 +910,7 @@ fn a_failed_write_reloads_only_if_it_may_have_gone_through() {
         w.press(KeyCode::Char(' '));
         w.clear_requests();
         w.answer(Response::Done(Box::new(Err(why))));
-        let status = w.f.app.status.as_ref().expect("a message");
+        let status = w.f.app.chrome().status().expect("a message");
         assert!(status.error);
         assert_eq!(status.text, says);
         assert_eq!(w.loads().len(), reloads, "{says}");
@@ -910,10 +923,10 @@ fn a_write_that_fails_with_nobody_looking_is_told_on_the_way_out() {
     w.press(KeyCode::Char(' '));
     assert!(w.worker.writing());
     w.press(KeyCode::Char('q'));
-    assert!(!w.f.app.quit);
+    assert!(!w.f.app.session().quitting());
 
     w.fail_write();
-    assert!(w.f.app.quit);
+    assert!(w.f.app.session().quitting());
     assert_eq!(w.queue.parting_failure(&w.f.app).as_deref(), Some("no"));
 }
 
@@ -924,7 +937,10 @@ fn a_failed_write_drops_the_keys_behind_it_and_a_quit_that_may_be_text() {
     assert_eq!(w.queue.waiting(), 3);
     w.fail_write();
     assert_eq!(w.queue.waiting(), 0);
-    assert!(!w.f.app.quit, "behind `a` it was going to be text");
+    assert!(
+        !w.f.app.session().quitting(),
+        "behind `a` it was going to be text"
+    );
     assert_eq!(w.effects().len(), 1, "the postponing never went");
 }
 
@@ -933,7 +949,7 @@ fn ctrl_c_survives_a_failed_write_wherever_it_is() {
     let mut w = Fake::new();
     w.press_all([key(KeyCode::Char(' ')), key(KeyCode::Char('+')), ctrl('c')]);
     w.fail_write();
-    assert!(w.f.app.quit);
+    assert!(w.f.app.session().quitting());
     let why = w.queue.parting_failure(&w.f.app).unwrap();
     assert!(why.starts_with("no\n"), "{why}");
 }
@@ -982,7 +998,7 @@ fn the_worker_thread_dying_during_a_reload_says_so() {
     w.worker.reload();
     w.poll();
     w.die();
-    assert!(w.f.app.status.as_ref().is_some_and(|s| s.error));
+    assert!(w.f.app.chrome().status().is_some_and(|s| s.error));
     assert!(!w.worker.take_failed(), "a plain reload holds no keys");
 }
 
@@ -990,16 +1006,22 @@ fn the_worker_thread_dying_during_a_reload_says_so() {
 fn the_worker_thread_dying_before_the_first_load_stops_the_start() {
     let mut w = Fake::starting();
     w.die();
-    assert!(matches!(w.f.app.load_state, LoadState::Stopped(_)));
+    assert!(matches!(
+        w.f.app.session().load_state(),
+        LoadState::Stopped(_)
+    ));
     // `r` has nothing to ask: only the way out is taken.
     w.push(KeyCode::Char('r'));
     assert_eq!(w.queue.waiting(), 0);
     w.worker.reload();
     w.poll();
-    assert!(matches!(w.f.app.load_state, LoadState::Stopped(_)));
+    assert!(matches!(
+        w.f.app.session().load_state(),
+        LoadState::Stopped(_)
+    ));
     assert!(!w.worker.pending());
     w.press(KeyCode::Char('q'));
-    assert!(w.f.app.quit);
+    assert!(w.f.app.session().quitting());
 }
 
 #[test]
@@ -1022,7 +1044,7 @@ fn a_write_that_cannot_be_sent_drops_the_keys_behind_it() {
     }
     w.drain();
     assert_eq!(w.queue.waiting(), 0);
-    assert_eq!(w.f.app.modal, Modal::None, "`a` never went through");
+    assert_eq!(*w.f.app.modal(), Modal::None, "`a` never went through");
 }
 
 #[test]
@@ -1033,12 +1055,12 @@ fn a_failure_already_on_screen_is_not_told_again_on_the_way_out() {
     assert!(w.worker.take_failed());
 
     w.press(KeyCode::Char('q'));
-    assert!(w.f.app.quit);
+    assert!(w.f.app.session().quitting());
     assert_eq!(w.queue.parting_failure(&w.f.app), None);
 }
 
 fn input_text(app: &App) -> &str {
-    match &app.modal {
+    match app.modal() {
         Modal::Input(input) => input.field.text(),
         other => panic!("unexpected {other:?}"),
     }
@@ -1048,11 +1070,11 @@ fn input_text(app: &App) -> &str {
 fn a_failed_add_brings_the_text_back_and_sends_it_once() {
     let mut w = Fake::new();
     w.add("lost?");
-    assert_eq!(w.f.app.modal, Modal::None, "closed once sent");
+    assert_eq!(*w.f.app.modal(), Modal::None, "closed once sent");
     w.answer(failed());
     assert_eq!(input_text(&w.f.app), "lost?");
     assert_eq!(w.requests.try_iter().count(), 1);
-    assert!(w.f.app.status.as_ref().is_some_and(|s| s.error));
+    assert!(w.f.app.chrome().status().is_some_and(|s| s.error));
 }
 
 #[test]
@@ -1063,9 +1085,9 @@ fn a_failed_add_respects_what_was_typed_since() {
     w.press_all(['/', 'n'].map(KeyCode::Char));
     assert_eq!(w.queue.waiting(), 0);
     w.answer(failed());
-    assert!(matches!(&w.f.app.modal, Modal::Input(i) if i.kind == InputKind::Search));
+    assert!(matches!(w.f.app.modal(), Modal::Input(i) if i.kind == InputKind::Search));
     assert_eq!(input_text(&w.f.app), "n");
-    let status = w.f.app.status.as_ref().unwrap();
+    let status = w.f.app.chrome().status().unwrap();
     assert!(
         status.error && status.text.contains("lost?"),
         "{}",
@@ -1085,7 +1107,7 @@ fn an_add_that_fails_or_dies_names_the_task_if_the_text_cannot_come_back() {
         w.press(KeyCode::Down);
         assert!(!w.f.app.still_at(&viewpoint), "moved on");
         end(&mut w);
-        let status = w.f.app.status.as_ref().unwrap();
+        let status = w.f.app.chrome().status().unwrap();
         let named = status.text.contains("lost?");
         assert!(status.error && named, "{}", status.text);
     }
@@ -1101,9 +1123,9 @@ fn a_failed_add_names_the_task_on_the_way_out() {
         let mut w = Fake::new();
         w.add("lost?");
         w.press_all(keys);
-        assert!(!w.f.app.quit);
+        assert!(!w.f.app.session().quitting());
         w.fail_write();
-        assert!(w.f.app.quit);
+        assert!(w.f.app.session().quitting());
         let why = w.queue.parting_failure(&w.f.app).unwrap();
         assert!(why.contains("lost?"), "{why}");
     }
@@ -1129,7 +1151,7 @@ fn a_task_just_added_is_selected_unless_the_user_moved_on() {
     assert!(s.worker.writing(), "the task is on its way");
     let selected = s.app.selected_task().map(|t| t.id);
     s.pump();
-    assert!(s.app.tasks.iter().any(|t| t.title == "m"));
+    assert!(s.app.data().tasks().iter().any(|t| t.title == "m"));
     assert_eq!(s.app.selected_task().map(|t| t.id), selected);
 }
 
@@ -1155,7 +1177,7 @@ fn a_task_just_added_is_selected_unless_the_user_moved_on_from_a_header() {
     }
     assert_eq!(s.app.selected_task().map(|t| t.title.as_str()), Some("b"));
     s.pump();
-    assert!(s.app.tasks.iter().any(|t| t.title == "n"));
+    assert!(s.app.data().tasks().iter().any(|t| t.title == "n"));
     assert_eq!(s.app.selected_task().map(|t| t.title.as_str()), Some("b"));
 }
 
@@ -1195,7 +1217,7 @@ fn the_delete_dialog_opens_only_if_the_user_stayed() {
     s.ask_delete_project(project);
     s.pump();
     assert_eq!(
-        s.app.modal,
+        *s.app.modal(),
         Modal::Confirm(asking_project(project, "p", 1, 0))
     );
 
@@ -1203,7 +1225,7 @@ fn the_delete_dialog_opens_only_if_the_user_stayed() {
     s.ask_delete_project(project);
     s.press(KeyCode::Char('3'));
     s.pump();
-    assert_eq!(s.app.modal, Modal::None);
+    assert_eq!(*s.app.modal(), Modal::None);
 }
 
 #[test]
@@ -1216,8 +1238,8 @@ fn a_dropped_delete_dialog_says_so_in_the_footer() {
     s.ask_delete_project(project);
     s.press(KeyCode::Char('?'));
     s.pump();
-    assert!(matches!(s.app.modal, Modal::Help(_)));
-    let status = s.app.status.as_ref().expect("a notice");
+    assert!(matches!(s.app.modal(), Modal::Help(_)));
+    let status = s.app.chrome().status().expect("a notice");
     assert!(!status.error);
     assert!(status.text.contains("not started"), "{}", status.text);
 
@@ -1226,10 +1248,10 @@ fn a_dropped_delete_dialog_says_so_in_the_footer() {
     s.ask_delete_project(project);
     s.pump();
     assert_eq!(
-        s.app.modal,
+        *s.app.modal(),
         Modal::Confirm(asking_project(project, "p", 1, 0))
     );
-    assert!(s.app.status.is_none());
+    assert!(s.app.chrome().status().is_none());
 }
 
 #[test]
@@ -1240,7 +1262,7 @@ fn the_worker_thread_dying_leaves_nothing_pending() {
     w.kill();
     assert!(w.poll(), "its death is news, though nothing arrived");
     assert!(!w.worker.pending());
-    assert!(w.f.app.status.as_ref().is_some_and(|s| s.error));
+    assert!(w.f.app.chrome().status().is_some_and(|s| s.error));
 }
 
 #[test]
@@ -1252,12 +1274,16 @@ fn the_first_load_comes_after_the_home_is_found() {
     assert!(!w.worker.server_had_its_chance());
     w.poll();
     assert!(w.worker.server_had_its_chance());
-    assert_ne!(w.f.app.view, View::Project(other), "no data to name it yet");
+    assert_ne!(
+        w.f.app.list().view(),
+        View::Project(other),
+        "no data to name it yet"
+    );
     assert_eq!(w.loads().len(), 1);
-    assert_eq!(w.f.app.load_state, LoadState::Loading);
+    assert_eq!(*w.f.app.session().load_state(), LoadState::Loading);
     w.answer_load();
-    assert_eq!(w.f.app.load_state, LoadState::Ready);
-    assert_eq!(w.f.app.view, View::Project(other));
+    assert_eq!(*w.f.app.session().load_state(), LoadState::Ready);
+    assert_eq!(w.f.app.list().view(), View::Project(other));
 }
 
 #[test]
@@ -1268,21 +1294,24 @@ fn the_all_view_is_kept_when_the_home_is_found() {
     let other = w.f.other;
     w.answer(Response::Home(Ok(Some(other))));
     w.answer_load();
-    assert_eq!(w.f.app.view, View::All);
-    assert_eq!(w.f.app.home_project, Some(other));
+    assert_eq!(w.f.app.list().view(), View::All);
+    assert_eq!(w.f.app.session().home_project(), Some(other));
 }
 
 #[test]
 fn a_failed_start_says_why_and_a_retry_starts_over() {
     let mut w = Fake::starting();
     w.answer(Response::Home(Err("no server".into())));
-    assert_eq!(w.f.app.load_state, LoadState::Failed("no server".into()));
+    assert_eq!(
+        *w.f.app.session().load_state(),
+        LoadState::Failed("no server".into())
+    );
     assert!(!w.worker.pending());
     assert_eq!(w.requests.try_iter().count(), 1);
 
     w.press(KeyCode::Char('r'));
     w.poll();
-    assert_eq!(w.f.app.load_state, LoadState::Loading);
+    assert_eq!(*w.f.app.session().load_state(), LoadState::Loading);
     assert!(matches!(w.requests.try_recv(), Ok(Request::FindHome(_))));
 }
 
@@ -1333,11 +1362,19 @@ fn an_automatic_reload_keeps_the_reason_on_a_failed_start_or_first_load() {
         w.worker.reload();
         w.poll();
         let failed = |why: &str| LoadState::Failed(why.into());
-        assert_eq!(w.f.app.load_state, failed("no server"), "{stage:?}");
+        assert_eq!(
+            *w.f.app.session().load_state(),
+            failed("no server"),
+            "{stage:?}"
+        );
         assert!(w.sent_start(stage), "{stage:?}");
 
         w.fail_start("still no server");
-        assert_eq!(w.f.app.load_state, failed("still no server"), "{stage:?}");
+        assert_eq!(
+            *w.f.app.session().load_state(),
+            failed("still no server"),
+            "{stage:?}"
+        );
     }
 }
 
@@ -1348,12 +1385,15 @@ fn a_retry_after_an_automatic_reload_shows_loading_and_does_not_leak() {
     w.worker.reload();
     w.press(KeyCode::Char('r'));
     w.poll();
-    assert_eq!(w.f.app.load_state, LoadState::Loading);
+    assert_eq!(*w.f.app.session().load_state(), LoadState::Loading);
 
     w.answer(Response::Home(Err("again".into())));
     w.worker.reload();
     w.poll();
-    assert_eq!(w.f.app.load_state, LoadState::Failed("again".into()));
+    assert_eq!(
+        *w.f.app.session().load_state(),
+        LoadState::Failed("again".into())
+    );
     assert!(w.requests.try_iter().count() >= 2);
 }
 
@@ -1373,7 +1413,7 @@ fn a_retry_during_a_failing_start_does_not_leak_into_the_next_automatic_reload()
         w.worker.reload();
         w.poll();
         let failed = LoadState::Failed("again".into());
-        assert_eq!(w.f.app.load_state, failed, "{stage:?}");
+        assert_eq!(*w.f.app.session().load_state(), failed, "{stage:?}");
         assert!(w.sent_start(stage), "{stage:?}");
     }
 }
@@ -1385,7 +1425,7 @@ fn a_reload_asked_during_a_failed_start_or_first_load_does_not_try_again() {
         w.worker.reload();
         w.fail_start("no server");
         let failed = LoadState::Failed("no server".into());
-        assert_eq!(w.f.app.load_state, failed, "{stage:?}");
+        assert_eq!(*w.f.app.session().load_state(), failed, "{stage:?}");
         assert!(!w.worker.pending(), "{stage:?}");
         assert!(
             w.requests.try_recv().is_err(),
@@ -1399,8 +1439,11 @@ fn a_failed_first_load_says_why_inside_the_tui() {
     let mut w = Fake::starting();
     w.answer(Response::Home(Ok(None)));
     w.fail_load();
-    assert_eq!(w.f.app.load_state, LoadState::Failed("no".into()));
-    assert!(w.f.app.status.is_none());
+    assert_eq!(
+        *w.f.app.session().load_state(),
+        LoadState::Failed("no".into())
+    );
+    assert!(w.f.app.chrome().status().is_none());
 }
 
 #[test]
@@ -1416,14 +1459,17 @@ fn keys_typed_before_the_first_data_wait_for_it() {
     let handled = w.drain();
     assert!(!handled);
     assert_eq!(w.queue.waiting(), 4);
-    assert_eq!(w.f.app.modal, Modal::None);
+    assert_eq!(*w.f.app.modal(), Modal::None);
 
     w.answer(Response::Home(Ok(None)));
     w.answer_load();
     w.drain();
     assert_eq!(w.queue.waiting(), 0);
-    assert!(!w.f.app.quit, "the q was text for the input");
-    assert!(matches!(w.f.app.modal, Modal::Input(_)));
+    assert!(
+        !w.f.app.session().quitting(),
+        "the q was text for the input"
+    );
+    assert!(matches!(w.f.app.modal(), Modal::Input(_)));
 }
 
 #[test]
@@ -1438,7 +1484,7 @@ fn pasting_goes_through_the_queue_in_order() {
     w.press_all([' ', 'a'].map(KeyCode::Char));
     w.paste("later");
     assert_eq!(w.queue.waiting(), 2);
-    assert_eq!(w.f.app.modal, Modal::None);
+    assert_eq!(*w.f.app.modal(), Modal::None);
     w.write_and_reload_done();
     assert_eq!(w.queue.waiting(), 0);
     assert_eq!(input_text(&w.f.app), "later");
@@ -1448,7 +1494,7 @@ fn pasting_goes_through_the_queue_in_order() {
 fn quitting_acts_at_once_when_it_is_next_before_the_first_data() {
     let mut w = Fake::starting();
     w.press(KeyCode::Char('q'));
-    assert!(w.f.app.quit);
+    assert!(w.f.app.session().quitting());
 }
 
 #[test]
@@ -1459,7 +1505,7 @@ fn ctrl_c_quits_at_once_behind_held_keys() {
     w.push(ctrl('c'));
     assert_eq!(w.queue.waiting(), 1);
     w.drain();
-    assert!(w.f.app.quit);
+    assert!(w.f.app.session().quitting());
 }
 
 #[test]
@@ -1470,7 +1516,10 @@ fn held_keys_are_dropped_when_the_first_load_fails() {
     w.push(KeyCode::Char('x'));
     assert_eq!(w.queue.waiting(), 2);
     w.answer(Response::Home(Err("no server".into())));
-    assert!(matches!(w.f.app.load_state, LoadState::Failed(_)));
+    assert!(matches!(
+        w.f.app.session().load_state(),
+        LoadState::Failed(_)
+    ));
     w.drain();
     assert_eq!(w.queue.waiting(), 0);
     // Keys typed on the failure screen are ignored too.
@@ -1491,7 +1540,7 @@ fn only_a_load_before_the_first_data_may_start_the_server() {
     w.poll();
     assert!(w.first());
     w.answer_load();
-    assert_eq!(w.f.app.load_state, LoadState::Ready);
+    assert_eq!(*w.f.app.session().load_state(), LoadState::Ready);
 
     w.worker.reload();
     w.poll();
@@ -1537,7 +1586,7 @@ fn a_second_add_dropped_by_a_failed_one_is_told_on_the_way_out() {
     ]);
     assert_eq!(w.queue.waiting(), 4);
     w.fail_write();
-    assert!(w.f.app.quit);
+    assert!(w.f.app.session().quitting());
     // The failure names the add, whose text came back to the input and stayed unsent.
     let failure = fl!("tui-error-add-failed", title = "first", error = "no");
     let unsent = fl!("tui-error-unsent-text", text = "first");
@@ -1554,7 +1603,7 @@ fn a_dropped_toggle_gives_the_generic_line() {
     let mut w = Fake::new();
     w.press_all([key(KeyCode::Char(' ')), key(KeyCode::Char(' ')), ctrl('c')]);
     w.fail_write();
-    assert!(w.f.app.quit);
+    assert!(w.f.app.session().quitting());
     let why = w.queue.parting_failure(&w.f.app).unwrap();
     assert_eq!(why.lines().next(), Some("no"));
     assert_eq!(why.lines().count(), 2, "{why}");
@@ -1574,7 +1623,7 @@ fn the_parting_line_names_the_unsent_text_only_if_the_input_has_some() {
     assert_eq!(input_text(&w.f.app), "");
     w.type_in("two");
     w.press_all([key(KeyCode::Enter), ctrl('c'), ctrl('c')]);
-    assert!(w.f.app.quit);
+    assert!(w.f.app.session().quitting());
     let unsent = fl!("tui-error-unsent-text", text = "two");
     assert_eq!(
         w.queue.parting_failure(&w.f.app),
@@ -1586,7 +1635,7 @@ fn the_parting_line_names_the_unsent_text_only_if_the_input_has_some() {
     w.press_all(['+', 'K', 's'].map(KeyCode::Char));
     assert_eq!(input_text(&w.f.app), "");
     w.press_all([ctrl('c'), ctrl('c')]);
-    assert!(w.f.app.quit);
+    assert!(w.f.app.session().quitting());
     let unsent = fl!("tui-error-unsent");
     assert_eq!(
         w.queue.parting_failure(&w.f.app),
@@ -1605,7 +1654,7 @@ fn leaving_at_once_names_the_add_it_did_not_send() {
         ctrl('c'),
         ctrl('c'),
     ]);
-    assert!(w.f.app.quit);
+    assert!(w.f.app.session().quitting());
     let why = w.queue.parting_failure(&w.f.app).unwrap();
     assert!(why.contains("may or may not"), "{why}");
     assert!(why.contains("was not saved"), "{why}");
@@ -1702,7 +1751,7 @@ fn only_effects_that_change_something_write() {
 #[test]
 fn an_effect_that_writes_nothing_holds_the_keys_but_is_not_saving_and_does_not_reload() {
     let mut w = Fake::new();
-    let id = w.f.app.tasks[0].id;
+    let id = w.f.app.data().tasks()[0].id;
     w.send_effect(Effect::AskDeleteTask {
         id,
         title: "x".into(),
@@ -1719,7 +1768,7 @@ fn nothing_to_undo_says_so_without_asking_the_worker() {
     let mut w = Fake::new();
     w.press(KeyCode::Char('u'));
     assert_eq!(
-        w.f.app.status.as_ref().map(|s| s.text.as_str()),
+        w.f.app.chrome().status().map(|s| s.text.as_str()),
         Some("Nothing to undo")
     );
     assert!(!w.worker.pending());
@@ -1729,7 +1778,7 @@ fn nothing_to_undo_says_so_without_asking_the_worker() {
 #[test]
 fn an_effect_that_writes_is_saving_and_reloads() {
     let mut w = Fake::new();
-    let id = w.f.app.tasks[0].id;
+    let id = w.f.app.data().tasks()[0].id;
     w.send_effect(Effect::SetTitle(id, "x".into()));
     assert!(w.worker.busy() && w.worker.saving());
 
@@ -1775,7 +1824,7 @@ fn the_editor_runs_on_the_main_thread() {
     // The editor failed: the footer says why, and nothing goes.
     let (w, _) = notes_in_the_editor(Err(Error::Io("vi: not found".into())));
     assert!(w.requests.try_recv().is_err(), "nothing was sent");
-    let status = w.f.app.status.as_ref().expect("a message");
+    let status = w.f.app.chrome().status().expect("a message");
     assert_eq!(
         (status.text.as_str(), status.error),
         ("vi: not found", true)
@@ -1813,7 +1862,7 @@ fn counting_the_tasks_of_a_project_opens_the_dialog_without_a_reload() {
     assert!(s.worker.busy() && !s.worker.saving());
     assert!(!reload_after_write(&mut s));
     assert_eq!(
-        s.app.modal,
+        *s.app.modal(),
         Modal::Confirm(asking_project(project, "p", 1, 0))
     );
 }
@@ -1833,7 +1882,13 @@ fn asking_to_delete_an_empty_project_deletes_it_and_reloads() {
     s.ask_delete_project(project);
     assert!(reload_after_write(&mut s));
     s.pump();
-    assert!(!s.app.projects.iter().any(|p| p.project.id == project));
+    assert!(
+        !s.app
+            .data()
+            .projects()
+            .iter()
+            .any(|p| p.project.id == project)
+    );
 }
 
 #[test]
@@ -1866,24 +1921,29 @@ fn quitting_sends_the_move_and_waits_for_it() {
     let (mut w, _) = Fake::reorderable();
     w.press_all(['K', 'q'].map(KeyCode::Char));
     assert_eq!(w.reorders().len(), 1);
-    assert!(!w.f.app.quit);
+    assert!(!w.f.app.session().quitting());
     w.answer(done());
     w.drain();
-    assert!(w.f.app.quit);
+    assert!(w.f.app.session().quitting());
     assert_eq!(w.queue.parting_failure(&w.f.app), None);
 }
 
 #[test]
 fn a_move_waits_for_the_reload_of_the_write_before_it() {
     let mut w = Fake::reload_on_its_way();
-    let mut tasks = w.f.app.tasks.clone();
+    let mut tasks = w.f.app.data().tasks().to_vec();
     let one = task("one", w.f.nudo, None, None);
     let one_id = one.id;
     tasks.push(one);
-    w.f.app.set_data(w.f.app.projects.clone(), tasks);
+    w.f.app.set_data(
+        w.f.app.data().projects().to_vec(),
+        tasks,
+        w.f.app.data().older().clone(),
+    );
     let someday =
         w.f.app
-            .tasks
+            .data()
+            .tasks()
             .iter()
             .find(|t| t.title == "someday")
             .unwrap()
@@ -1921,7 +1981,7 @@ fn j_and_k_go_ahead_of_a_write() {
 fn switching_view_sends_the_move() {
     let (mut w, [one, two]) = Fake::reorderable();
     w.press_all(['K', '1'].map(KeyCode::Char));
-    assert_eq!(w.f.app.view, View::Today);
+    assert_eq!(w.f.app.list().view(), View::Today);
     assert_eq!(w.reorders(), [(one, Anchor::After(two))]);
 }
 
@@ -1937,7 +1997,7 @@ fn a_failed_move_puts_the_task_back_and_reloads() {
 
     w.answer(failed());
     assert_eq!(titles(&w.f.app), before);
-    assert_eq!(w.f.app.status.as_ref().unwrap().text, "no");
+    assert_eq!(w.f.app.chrome().status().unwrap().text, "no");
     assert!(matches!(w.requests.try_recv(), Ok(Request::Load { .. })));
 }
 
@@ -1945,9 +2005,9 @@ fn a_failed_move_puts_the_task_back_and_reloads() {
 fn a_second_ctrl_c_tells_of_a_move_never_sent() {
     let (mut w, _) = Fake::reorderable();
     w.press_all([key(KeyCode::Char('+')), key(KeyCode::Char('K')), ctrl('c')]);
-    assert!(!w.f.app.quit);
+    assert!(!w.f.app.session().quitting());
     w.press(ctrl('c'));
-    assert!(w.f.app.quit);
+    assert!(w.f.app.session().quitting());
     let why = w.queue.parting_failure(&w.f.app).unwrap();
     assert!(why.ends_with(&fl!("tui-error-unsent")), "{why}");
 }
@@ -1959,7 +2019,7 @@ fn moves_reach_the_server_before_quitting() {
     s.press(KeyCode::Char('J'));
     s.press(KeyCode::Char('q'));
     s.pump();
-    assert!(s.app.quit);
+    assert!(s.app.session().quitting());
     let mut tasks = s.server_tasks();
     tasks.sort_by(|a, b| a.position.total_cmp(&b.position));
     let order: Vec<&str> = tasks.iter().map(|t| t.title.as_str()).collect();
@@ -2019,23 +2079,27 @@ fn deleting_a_subtask_goes_after_its_move() {
     let mut w = Fake::new();
     let second = task("second subtask", w.f.nudo, None, Some(w.f.today));
     let second_id = second.id;
-    let mut tasks = w.f.app.tasks.clone();
+    let mut tasks = w.f.app.data().tasks().to_vec();
     tasks.push(second);
-    w.f.app.set_data(w.f.app.projects.clone(), tasks);
+    w.f.app.set_data(
+        w.f.app.data().projects().to_vec(),
+        tasks,
+        w.f.app.data().older().clone(),
+    );
     w.f.app.select_task(w.f.today);
     w.press_all([KeyCode::Right, KeyCode::Char('j')]);
     assert_eq!(w.f.app.detail_subtask().map(|t| t.id), Some(w.f.child));
     w.press_all([KeyCode::Char('J'), KeyCode::Delete]);
     assert_eq!(w.reorders(), [(w.f.child, Anchor::After(second_id))]);
     assert_eq!(
-        w.f.app.modal,
+        *w.f.app.modal(),
         Modal::None,
         "the question waits for the move"
     );
 
     w.write_and_reload_done();
     assert_eq!(
-        w.f.app.modal,
+        *w.f.app.modal(),
         Modal::Confirm(asking_task(w.f.child, "a subtask", 0, 0))
     );
     w.press(KeyCode::Char('y'));
@@ -2053,7 +2117,7 @@ fn deleting_a_subtask_goes_after_its_move() {
 /// A session with a task that has an open and a completed subtask, the task selected.
 fn with_subtasks() -> (Session, Uuid) {
     let mut s = session(&["parent"]);
-    let parent = s.app.tasks[0].clone();
+    let parent = s.app.data().tasks()[0].clone();
     for title in ["open one", "done one"] {
         let subtask = s
             .client
@@ -2080,14 +2144,14 @@ fn deleting_a_task_asks_with_its_subtasks_counted_on_the_server() {
     s.press(KeyCode::Delete);
     s.pump();
     assert_eq!(
-        s.app.modal,
+        *s.app.modal(),
         Modal::Confirm(asking_task(parent, "parent", 1, 1))
     );
     assert_eq!(s.server_tasks().len(), 3, "only counted");
 
     s.press(KeyCode::Char('n'));
     s.pump();
-    assert_eq!(s.app.modal, Modal::None);
+    assert_eq!(*s.app.modal(), Modal::None);
     assert_eq!(s.server_tasks().len(), 3);
     assert!(s.app.task(parent).is_some());
 
@@ -2110,8 +2174,8 @@ fn a_dropped_task_question_says_so_in_the_footer() {
     s.send(Effect::AskDeleteTask { id: parent, title });
     s.press(KeyCode::Char('?'));
     s.pump();
-    assert!(matches!(s.app.modal, Modal::Help(_)));
-    let status = s.app.status.as_ref().expect("a notice");
+    assert!(matches!(s.app.modal(), Modal::Help(_)));
+    let status = s.app.chrome().status().expect("a notice");
     assert!(!status.error);
     assert!(status.text.contains("not started"), "{}", status.text);
     assert_eq!(s.server_tasks().len(), 3);
@@ -2120,11 +2184,18 @@ fn a_dropped_task_question_says_so_in_the_footer() {
 #[test]
 fn a_move_reaches_the_server_before_the_task_is_deleted() {
     let mut s = session(&["a", "b", "c"]);
-    let a = s.app.tasks.iter().find(|t| t.title == "a").unwrap().id;
+    let a = s
+        .app
+        .data()
+        .tasks()
+        .iter()
+        .find(|t| t.title == "a")
+        .unwrap()
+        .id;
     s.press(KeyCode::Char('J'));
     s.press(KeyCode::Delete);
     s.pump();
-    assert_eq!(s.app.modal, Modal::Confirm(asking_task(a, "a", 0, 0)));
+    assert_eq!(*s.app.modal(), Modal::Confirm(asking_task(a, "a", 0, 0)));
     let order = |s: &Session| {
         let mut tasks = s.server_tasks();
         tasks.sort_by(|a, b| a.position.total_cmp(&b.position));

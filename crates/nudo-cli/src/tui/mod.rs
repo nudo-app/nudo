@@ -77,13 +77,13 @@ pub fn run(
         server_label(config.server()),
     );
     if all {
-        app.view = View::All;
+        app.open_view(View::All);
     }
-    app.load_state = LoadState::Loading;
-    app.theme = theme::Theme::detect();
-    app.icons = config.tui_icons();
-    app.server_is_local = crate::autostart::is_local(config.server());
-    app.sidebar = state::load().sidebar;
+    app.set_load_state(LoadState::Loading);
+    app.set_theme(theme::Theme::detect());
+    app.set_icons(config.tui_icons());
+    app.set_server_is_local(crate::autostart::is_local(config.server()));
+    app.set_sidebar(state::load().sidebar);
 
     // Before `try_init`, which chains its own restoring hook onto this one.
     let original = forward_panic_hook();

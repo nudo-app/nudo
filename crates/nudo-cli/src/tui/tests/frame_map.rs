@@ -45,7 +45,7 @@ fn drawing_changes_nothing_until_the_frame_is_kept() {
     unkept.press(KeyCode::Char('?'));
     draw_only(&unkept.app, 100, 10);
     unkept.press(KeyCode::Down);
-    assert_eq!(unkept.app.modal, Modal::None);
+    assert_eq!(*unkept.app.modal(), Modal::None);
 
     f.app.drawn(map);
     assert_eq!(f.app.scroll().list, f.app.frame_map().scroll.list);
@@ -53,18 +53,18 @@ fn drawing_changes_nothing_until_the_frame_is_kept() {
     assert!(f.app.frame_map().list.is_some());
     // Kept, the help knows it does not fit: the arrows scroll it.
     f.press(KeyCode::Down);
-    assert!(matches!(f.app.modal, Modal::Help(_)));
+    assert!(matches!(f.app.modal(), Modal::Help(_)));
 }
 
 #[test]
 fn a_click_before_any_frame_does_nothing() {
     let mut f = fixture();
-    let (view, focus, selected) = (f.app.view, f.app.focus, f.app.selected);
+    let (view, focus, selected) = (f.app.list().view(), f.app.focus(), f.app.list().selected());
     for at in [(1, 1), (5, 4), (40, 6), (90, 10)] {
         assert_eq!(click(&mut f.app, at), None);
     }
     assert_eq!(
-        (f.app.view, f.app.focus, f.app.selected),
+        (f.app.list().view(), f.app.focus(), f.app.list().selected()),
         (view, focus, selected)
     );
     assert!(!f.app.detail_open());
@@ -164,5 +164,5 @@ fn the_help_scroll_is_capped_by_a_taller_frame() {
     );
     // Everything fits, so there is nothing to scroll and the next key closes it.
     f.press(KeyCode::Up);
-    assert_eq!(f.app.modal, Modal::None);
+    assert_eq!(*f.app.modal(), Modal::None);
 }

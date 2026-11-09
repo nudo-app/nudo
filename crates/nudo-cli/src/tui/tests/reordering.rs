@@ -29,13 +29,13 @@ fn order(app: &App, ids: &[Uuid]) -> Vec<String> {
 }
 
 fn message(app: &App) -> Option<(&str, bool)> {
-    app.status.as_ref().map(|s| (s.text.as_str(), s.error))
+    app.chrome().status().map(|s| (s.text.as_str(), s.error))
 }
 
 /// Three tasks without a date in the starting project, and the rest of the fixture.
 fn three() -> (Fixture, [Uuid; 3]) {
     let mut f = fixture();
-    let mut tasks = f.app.tasks.clone();
+    let mut tasks = f.app.data().tasks().to_vec();
     let extra: Vec<Task> = ["one", "two", "three"]
         .into_iter()
         .map(|t| task(t, f.nudo, None, None))
@@ -70,7 +70,8 @@ fn presses_close_together_end_in_one_write_with_the_last_place() {
     let (mut f, [one, two, three]) = three();
     let someday = f
         .app
-        .tasks
+        .data()
+        .tasks()
         .iter()
         .find(|t| t.title == "someday")
         .unwrap()
@@ -104,7 +105,8 @@ fn a_press_after_the_write_starts_from_the_place_it_saved() {
     // A completed sibling counts on the server too.
     let done = f
         .app
-        .tasks
+        .data()
+        .tasks()
         .iter()
         .find(|t| t.title == "finished")
         .unwrap()
@@ -157,7 +159,7 @@ fn a_failed_write_puts_the_task_back_and_drops_the_moves_on_top_of_it() {
     assert!(after.is_none());
     assert_eq!(order(&f.app, &[one, two, three]), ["three", "two", "one"]);
     assert!(!f.app.reorder_pending());
-    let status = f.app.status.as_ref().unwrap();
+    let status = f.app.chrome().status().unwrap();
     assert!(status.error);
     assert_eq!(status.text, "no");
     assert_eq!(f.app.selected_task().map(|t| t.id), Some(two));
@@ -178,7 +180,7 @@ fn a_write_without_an_answer_leaves_the_task_for_the_reload() {
 #[test]
 fn a_reload_keeps_a_move_that_is_not_saved_yet() {
     let (mut f, [one, two, three]) = three();
-    let server = f.app.tasks.clone();
+    let server = f.app.data().tasks().to_vec();
     select(&mut f.app, two);
     press(&mut f.app, 'J');
     set_tasks(&mut f.app, server.clone());
@@ -234,7 +236,7 @@ fn the_neighbour_is_a_task_not_a_subtask() {
     let mut f = fixture();
     let other = task("today two", f.nudo, Some(TODAY), None);
     let other_id = other.id;
-    let mut tasks = f.app.tasks.clone();
+    let mut tasks = f.app.data().tasks().to_vec();
     tasks.push(other);
     set_tasks(&mut f.app, tasks);
     select(&mut f.app, f.today);
@@ -260,12 +262,12 @@ fn a_highlighted_subtask_moves_among_its_siblings() {
     let mut f = fixture();
     let second = task("second subtask", f.nudo, None, Some(f.today));
     let second_id = second.id;
-    let mut tasks = f.app.tasks.clone();
+    let mut tasks = f.app.data().tasks().to_vec();
     tasks.push(second);
     set_tasks(&mut f.app, tasks);
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
-    assert_eq!(f.app.focus, Focus::Detail);
+    assert_eq!(f.app.focus(), Focus::Detail);
     press(&mut f.app, 'j');
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
 
@@ -287,7 +289,7 @@ fn closing_the_task_saves_the_move_of_its_subtask_at_once() {
     let mut f = fixture();
     let second = task("second subtask", f.nudo, None, Some(f.today));
     let second_id = second.id;
-    let mut tasks = f.app.tasks.clone();
+    let mut tasks = f.app.data().tasks().to_vec();
     tasks.push(second);
     set_tasks(&mut f.app, tasks);
     select(&mut f.app, f.today);
@@ -307,11 +309,11 @@ fn subtasks_move_in_views_that_mix_projects() {
     let mut f = fixture();
     let second = task("second subtask", f.nudo, None, Some(f.today));
     let second_id = second.id;
-    let mut tasks = f.app.tasks.clone();
+    let mut tasks = f.app.data().tasks().to_vec();
     tasks.push(second);
     set_tasks(&mut f.app, tasks);
     press(&mut f.app, '3');
-    assert_eq!(f.app.view, View::All);
+    assert_eq!(f.app.list().view(), View::All);
     select(&mut f.app, f.child);
     press(&mut f.app, 'J');
     assert_eq!(
@@ -323,7 +325,7 @@ fn subtasks_move_in_views_that_mix_projects() {
 #[test]
 fn overdue_and_upcoming_do_not_move_and_say_why() {
     let mut f = fixture();
-    let mut tasks = f.app.tasks.clone();
+    let mut tasks = f.app.data().tasks().to_vec();
     tasks.push(task("late two", f.nudo, Some("2026-10-14"), None));
     tasks.push(task("next month", f.nudo, Some("2026-11-24"), None));
     set_tasks(&mut f.app, tasks);
@@ -363,7 +365,8 @@ fn completed_tasks_do_not_move() {
     let mut f = fixture_with_recent_work();
     let done = f
         .app
-        .tasks
+        .data()
+        .tasks()
         .iter()
         .find(|t| t.title == "done here today")
         .unwrap()

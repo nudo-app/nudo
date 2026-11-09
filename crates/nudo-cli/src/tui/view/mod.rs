@@ -18,7 +18,7 @@ use ratatui::widgets::Widget;
 use uuid::Uuid;
 
 use super::anim;
-use super::app::{App, CompletedFilter, Focus, LoadState, Modal, View};
+use super::app::{App, CompletedFilter, Focus, Modal, View};
 use super::frame_map::{FrameMap, Nav};
 use super::icons;
 use detail::DetailPane;
@@ -67,7 +67,7 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
     .areas(screen);
     header.render(header_area, frame.buffer_mut());
 
-    if body.width < SIDEBAR_MIN_WIDTH && app.focus == Focus::Sidebar {
+    if body.width < SIDEBAR_MIN_WIDTH && app.focus() == Focus::Sidebar {
         // Without room for a column, the sidebar takes the whole width while it has the
         // focus, as the detail does.
         let sidebar = sidebar(app, false);
@@ -81,10 +81,10 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
         frame.set_cursor_position((x, footer_area.y + row));
     }
     footer.render(footer_area, frame.buffer_mut());
-    match &app.modal {
+    match app.modal() {
         Modal::Help(help) => map.help_scroll = Some(help.render(screen, frame.buffer_mut())),
         Modal::Pick(picker) => {
-            map.picker_scroll = Some(picker.render(frame, screen, &app.theme));
+            map.picker_scroll = Some(picker.render(frame, screen, &app.chrome().theme()));
         }
         _ => {}
     }
@@ -93,7 +93,7 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
 
 /// The sidebar's column when it shows, and the list and the detail.
 fn draw_main(app: &App, map: &mut FrameMap, body: Rect, buf: &mut Buffer) {
-    let with_sidebar = app.sidebar && body.width >= SIDEBAR_MIN_WIDTH;
+    let with_sidebar = app.chrome().sidebar() && body.width >= SIDEBAR_MIN_WIDTH;
     let main = if with_sidebar {
         let [side, main] =
             Layout::horizontal([Constraint::Length(SIDEBAR_WIDTH), Constraint::Min(1)]).areas(body);
@@ -106,7 +106,7 @@ fn draw_main(app: &App, map: &mut FrameMap, body: Rect, buf: &mut Buffer) {
     map.beside = room_beside;
     let beside = app.detail_open() && room_beside;
     // Without room for both, the detail takes the whole width while it has the focus.
-    let detail_alone = !beside && app.detail_open() && app.focus == Focus::Detail;
+    let detail_alone = !beside && app.detail_open() && app.focus() == Focus::Detail;
     // Frames tell panels apart, and a lone panel keeps their two columns.
     let framed = with_sidebar || beside;
     // The top row has a button back to the list over a lone detail, or one that shows the
@@ -123,13 +123,13 @@ fn draw_main(app: &App, map: &mut FrameMap, body: Rect, buf: &mut Buffer) {
         // holds the button.
         let [top, main] = Layout::vertical([Constraint::Length(1), Constraint::Min(1)]).areas(main);
         if let Some(nav) = nav {
-            map.nav = Some((nav_button(nav, app.icons, top, buf), nav));
+            map.nav = Some((nav_button(nav, app.chrome().icons(), top, buf), nav));
         }
         main
     };
     // Framed, the panel with the button gives its first row to it.
     let panel = |focus, nav: Option<Nav>| PanelProps {
-        focused: app.focus == focus,
+        focused: app.focus() == focus,
         framed,
         nav: nav.filter(|_| framed),
     };
@@ -149,10 +149,10 @@ fn draw_main(app: &App, map: &mut FrameMap, body: Rect, buf: &mut Buffer) {
 /// The list in `area`, and where it drew its rows and its button.
 fn draw_list(app: &App, map: &mut FrameMap, area: Rect, panel: PanelProps, buf: &mut Buffer) {
     let list = TaskList {
-        load: &app.load_state,
+        load: app.session().load_state(),
         rows: app.rows(),
         context: row_context(app),
-        selected: app.selected,
+        selected: app.list().selected(),
         show_selection: app.has_selection(),
         searching: app.search_active(),
         panel,
@@ -177,9 +177,9 @@ fn draw_detail(app: &App, map: &mut FrameMap, area: Rect, panel: PanelProps, buf
         highlighted: app.detail_subtask().map(|t| t.id),
         selection: app.detail_selection(task.id),
         scroll: app.detail_scroll().unwrap_or(0),
-        today: app.today,
-        theme: app.theme,
-        icons: app.icons,
+        today: app.today(),
+        theme: app.chrome().theme(),
+        icons: app.chrome().icons(),
         panel,
     };
     let drawn = detail.render(area, buf);
@@ -194,17 +194,18 @@ fn draw_detail(app: &App, map: &mut FrameMap, area: Rect, panel: PanelProps, buf
 /// What the header shows of the view, the search and the connection.
 fn header_props(app: &App) -> HeaderProps<'_> {
     HeaderProps {
-        title: app.view_title(app.view),
-        git: app.view_is_git(app.view),
-        path: app.view_path(app.view),
-        search: app.search_active().then_some(app.filter.as_str()),
-        completed: (app.done != CompletedFilter::Recent).then(|| app.done.label()),
-        live: app.live,
-        server_is_local: app.server_is_local,
-        server_label: &app.server_label,
-        server_version: app.server_version.as_deref(),
-        spinner: app.spinner,
-        icons: app.icons,
+        title: app.view_title(app.list().view()),
+        git: app.view_is_git(app.list().view()),
+        path: app.view_path(app.list().view()),
+        search: app.search_active().then_some(app.search().filter()),
+        completed: (app.list().done() != CompletedFilter::Recent)
+            .then(|| app.list().done().label()),
+        live: app.chrome().live(),
+        server_is_local: app.chrome().server_is_local(),
+        server_label: app.chrome().server_label(),
+        server_version: app.chrome().server_version(),
+        spinner: app.chrome().spinner(),
+        icons: app.chrome().icons(),
     }
 }
 
@@ -216,14 +217,14 @@ fn sidebar(app: &App, framed: bool) -> SidebarView {
         name: app.view_title(view),
         count: app.view_count(view),
         overdue: app.overdue_count(view),
-        home: matches!(view, View::Project(id) if Some(id) == app.home_project),
+        home: matches!(view, View::Project(id) if Some(id) == app.session().home_project()),
     };
     SidebarView {
         entries: app.views().into_iter().map(entry).collect(),
-        current: app.view,
-        logo_step: anim::logo_step_at(app.logo_since, Instant::now()),
-        theme: app.theme,
-        focused: app.focus == Focus::Sidebar,
+        current: app.list().view(),
+        logo_step: anim::logo_step_at(app.chrome().logo_since(), Instant::now()),
+        theme: app.chrome().theme(),
+        focused: app.focus() == Focus::Sidebar,
         framed,
     }
 }
@@ -232,7 +233,7 @@ fn sidebar(app: &App, framed: bool) -> SidebarView {
 /// project, which has none.
 fn view_icon(app: &App, view: View) -> String {
     let icon = match view {
-        _ if !app.icons => return String::new(),
+        _ if !app.chrome().icons() => return String::new(),
         View::Today => icons::TODAY,
         View::Upcoming => icons::UPCOMING,
         View::All => icons::ALL,
@@ -246,9 +247,9 @@ fn view_icon(app: &App, view: View) -> String {
 pub(in crate::tui) fn row_context(app: &App) -> RowContext<'_> {
     RowContext {
         source: app,
-        today: app.today,
-        theme: app.theme,
-        icons: app.icons,
+        today: app.today(),
+        theme: app.chrome().theme(),
+        icons: app.chrome().icons(),
         global: app.is_global(),
     }
 }
@@ -269,18 +270,18 @@ impl TaskSource for App {
 
 /// What the footer shows: the input or question that is open, a message, or the keys.
 fn footer_props(app: &App) -> FooterProps<'_> {
-    let add_target = match &app.modal {
+    let add_target = match app.modal() {
         Modal::Input(input) => app.add_target_name(input),
         _ => None,
     };
     FooterProps {
-        modal: &app.modal,
-        status: app.status.as_ref(),
-        slow_write: app.slow_write,
-        ready: app.load_state == LoadState::Ready,
+        modal: app.modal(),
+        status: app.chrome().status(),
+        slow_write: app.chrome().slow_write(),
+        ready: app.session().is_ready(),
         hints: app.hint_context(),
         add_target,
-        theme: app.theme,
-        icons: app.icons,
+        theme: app.chrome().theme(),
+        icons: app.chrome().icons(),
     }
 }

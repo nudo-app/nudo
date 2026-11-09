@@ -12,7 +12,7 @@ fn adding_over_a_server_closes_the_input_and_selects_the_task() {
         type_text(&mut app, title);
         let effect = app.handle_key(key(KeyCode::Enter)).unwrap();
         crate::tui::apply(&client, &mut app, effect, |_, _| Ok(None));
-        assert_eq!(app.modal, Modal::None);
+        assert_eq!(*app.modal(), Modal::None);
         assert_eq!(app.selected_task().map(|t| t.title.as_str()), Some(title));
     }
     assert!(titles(&app).contains(&"first".to_string()));
@@ -38,7 +38,7 @@ fn a_failed_add_over_a_server_reopens_the_prompt_with_the_text() {
         due,
     };
     crate::tui::apply(&client, &mut app, effect, |_, _| Ok(None));
-    match &app.modal {
+    match app.modal() {
         Modal::Input(input) => {
             assert!(matches!(input.kind, InputKind::Add { parent: None, .. }));
             assert_eq!(input.field.text(), "lost?");
@@ -46,5 +46,5 @@ fn a_failed_add_over_a_server_reopens_the_prompt_with_the_text() {
         }
         other => panic!("unexpected {other:?}"),
     }
-    assert!(app.status.as_ref().is_some_and(|s| s.error));
+    assert!(app.chrome().status().is_some_and(|s| s.error));
 }

@@ -33,7 +33,7 @@ fn asks_to_undo(f: &mut Fixture) {
             last: true
         })
     );
-    assert!(f.app.undo.is_empty());
+    assert!(f.app.session().undo().is_empty());
 }
 
 #[test]
@@ -44,11 +44,11 @@ fn u_asks_to_undo_when_there_is_something_to_undo() {
 
     // From the open task and from the sidebar too.
     f.app.handle_key(key(KeyCode::Right));
-    assert_eq!(f.app.focus, Focus::Detail);
+    assert_eq!(f.app.focus(), Focus::Detail);
     asks_to_undo(&mut f);
     f.app.handle_key(key(KeyCode::Left));
     f.app.handle_key(key(KeyCode::Left));
-    assert_eq!(f.app.focus, Focus::Sidebar);
+    assert_eq!(f.app.focus(), Focus::Sidebar);
     asks_to_undo(&mut f);
 }
 
@@ -56,7 +56,7 @@ fn u_asks_to_undo_when_there_is_something_to_undo() {
 fn u_with_nothing_to_undo_says_so() {
     let mut f = fixture();
     assert_eq!(f.app.handle_key(key(KeyCode::Char('u'))), None);
-    let status = f.app.status.as_ref().unwrap();
+    let status = f.app.chrome().status().unwrap();
     assert_eq!(status.text, "Nothing to undo");
     assert!(!status.error);
 }
@@ -69,8 +69,8 @@ fn only_the_latest_changes_are_remembered() {
     for _ in 0..undo::LIMIT {
         f.app.push_undo(entry(f.late));
     }
-    assert_eq!(f.app.undo.len(), undo::LIMIT);
-    assert!(!f.app.undo.contains(&entry(first)));
+    assert_eq!(f.app.session().undo().len(), undo::LIMIT);
+    assert!(!f.app.session().undo().contains(&entry(first)));
 }
 
 #[test]
@@ -223,7 +223,7 @@ pub(super) fn press_u(s: &Server, app: &mut App) {
 }
 
 pub(super) fn status(app: &App) -> (&str, bool) {
-    let status = app.status.as_ref().expect("a message in the footer");
+    let status = app.chrome().status().expect("a message in the footer");
     (&status.text, status.error)
 }
 
@@ -235,7 +235,7 @@ fn changes_record_what_reverts_them() {
 
     run(&s, &mut app, |app| Effect::set_done(app, task.id, true));
     assert_eq!(
-        app.undo,
+        app.session().undo(),
         [Undo::Done {
             id: task.id,
             completed_at: None
@@ -247,19 +247,19 @@ fn changes_record_what_reverts_them() {
     let Some(Undo::Done {
         completed_at: Some(_),
         ..
-    }) = app.undo.last()
+    }) = app.session().undo().last()
     else {
-        panic!("{:?}", app.undo);
+        panic!("{:?}", app.session().undo());
     };
     assert_eq!(status(&app), ("Reopened: recorded, u to undo", false));
 
     // From here on, what each change adds after the entries before it.
-    let before = app.undo.len();
+    let before = app.session().undo().len();
     run(&s, &mut app, |app| {
         Effect::set_due(app, task.id, Some(day("2026-10-30")))
     });
     assert_eq!(
-        app.undo[before..],
+        app.session().undo()[before..],
         [Undo::Due {
             id: task.id,
             due: None
@@ -270,10 +270,10 @@ fn changes_record_what_reverts_them() {
     run(&s, &mut app, |app| {
         Effect::set_due(app, task.id, Some(day("2026-10-30")))
     });
-    assert_eq!(app.undo.len(), before + 1);
+    assert_eq!(app.session().undo().len(), before + 1);
     run(&s, &mut app, |app| Effect::set_due(app, task.id, None));
     assert_eq!(
-        app.undo.last(),
+        app.session().undo().last(),
         Some(&Undo::Due {
             id: task.id,
             due: Some(day("2026-10-30"))
@@ -282,12 +282,12 @@ fn changes_record_what_reverts_them() {
     assert_eq!(status(&app), ("Due date cleared, u to undo", false));
 
     // The keys `t` and `+` record the same entry, and none when the date stays.
-    let before = app.undo.len();
+    let before = app.session().undo().len();
     run(&s, &mut app, |app| {
         Effect::set_due(app, task.id, Some(day("2026-10-20")))
     });
     assert_eq!(
-        app.undo[before..],
+        app.session().undo()[before..],
         [Undo::Due {
             id: task.id,
             due: None
@@ -297,14 +297,14 @@ fn changes_record_what_reverts_them() {
     run(&s, &mut app, |app| {
         Effect::set_due(app, task.id, Some(day("2026-10-20")))
     });
-    assert_eq!(app.undo.len(), before + 1);
+    assert_eq!(app.session().undo().len(), before + 1);
 
-    let before = app.undo.len();
+    let before = app.session().undo().len();
     run(&s, &mut app, |app| {
         Effect::move_to(app, task.id, s.project.id)
     });
     assert_eq!(
-        app.undo.len(),
+        app.session().undo().len(),
         before,
         "moving to its own project is no change"
     );
@@ -312,16 +312,19 @@ fn changes_record_what_reverts_them() {
         Effect::move_to(app, task.id, s.other.id)
     });
     assert_eq!(
-        app.undo[before..],
+        app.session().undo()[before..],
         [Undo::Moved {
             id: task.id,
             project: s.project.id
         }]
     );
 
-    let before = app.undo.len();
+    let before = app.session().undo().len();
     run(&s, &mut app, |_| Effect::Delete(task.id));
-    assert_eq!(app.undo[before..], [Undo::Deleted { id: task.id }]);
+    assert_eq!(
+        app.session().undo()[before..],
+        [Undo::Deleted { id: task.id }]
+    );
     assert_eq!(status(&app), ("Deleted, u to undo", false));
 }
 
@@ -333,7 +336,7 @@ fn a_failed_change_records_nothing() {
     s.client.delete_task(task.id).unwrap();
 
     run(&s, &mut app, |app| Effect::set_done(app, task.id, true));
-    assert!(app.undo.is_empty());
+    assert!(app.session().undo().is_empty());
     assert!(status(&app).1);
 }
 
@@ -349,11 +352,11 @@ fn several_undos_walk_back_through_the_changes() {
     run(&s, &mut app, |app| {
         Effect::move_to(app, task.id, s.other.id)
     });
-    assert_eq!(app.undo.len(), 3);
+    assert_eq!(app.session().undo().len(), 3);
 
     press_u(&s, &mut app);
     assert_eq!(status(&app), ("Undone: move, u to undo more", false));
-    assert_eq!(app.undo.len(), 2);
+    assert_eq!(app.session().undo().len(), 2);
     assert_eq!(s.task(task.id).project_id, s.project.id);
 
     press_u(&s, &mut app);
@@ -362,7 +365,7 @@ fn several_undos_walk_back_through_the_changes() {
 
     press_u(&s, &mut app);
     assert_eq!(status(&app), ("Undone: done", false));
-    assert!(app.undo.is_empty());
+    assert!(app.session().undo().is_empty());
     assert!(!s.task(task.id).is_completed());
 
     press_u(&s, &mut app);
@@ -396,8 +399,12 @@ fn a_failed_undo_is_reported_and_keeps_the_entry() {
 
     press_u(&s, &mut app);
     assert!(status(&app).1);
-    assert_eq!(app.undo.len(), 2, "the failed entry stays for another try");
-    let entry = app.undo.last().cloned().unwrap();
+    assert_eq!(
+        app.session().undo().len(),
+        2,
+        "the failed entry stays for another try"
+    );
+    let entry = app.session().undo().last().cloned().unwrap();
     assert_eq!(
         app.handle_key(key(KeyCode::Char('u'))),
         Some(Effect::Undo { entry, last: false })
@@ -420,12 +427,12 @@ fn a_failed_undo_goes_back_under_the_entries_pushed_meanwhile() {
         }
     );
     let pending = write::begin(&mut f.app, &effect);
-    assert_eq!(f.app.undo, std::slice::from_ref(&a));
+    assert_eq!(f.app.session().undo(), std::slice::from_ref(&a));
     f.app.push_undo(c.clone());
 
     let failed = Err(crate::error::Error::Invalid("gone".into()));
     assert!(write::finish(&mut f.app, pending, failed, true).is_none());
-    assert_eq!(f.app.undo, [a, b, c]);
+    assert_eq!(f.app.session().undo(), [a, b, c]);
 }
 
 #[test]
@@ -437,9 +444,9 @@ fn restoring_an_undo_at_the_limit_forgets_the_oldest() {
         f.app.push_undo(entry(f.late));
     }
     f.app.restore_undo(entry(f.today), 1);
-    assert_eq!(f.app.undo.len(), undo::LIMIT);
-    assert!(!f.app.undo.contains(&first));
-    assert_eq!(f.app.undo[0], entry(f.today));
+    assert_eq!(f.app.session().undo().len(), undo::LIMIT);
+    assert!(!f.app.session().undo().contains(&first));
+    assert_eq!(f.app.session().undo()[0], entry(f.today));
 }
 
 #[test]
@@ -543,14 +550,17 @@ fn undoing_every_change_puts_the_task_back() {
         let before = restorable(&s.task(id));
         let effect = change(id, &mut app);
         run(&s, &mut app, |_| effect);
-        assert_eq!(app.undo.len(), 1, "{what} records one entry");
+        assert_eq!(app.session().undo().len(), 1, "{what} records one entry");
 
         press_u(&s, &mut app);
         assert_eq!(
             status(&app),
             (format!("Undone: {}", undone(what)).as_str(), false)
         );
-        assert!(app.undo.is_empty(), "{what}: undoing records nothing");
+        assert!(
+            app.session().undo().is_empty(),
+            "{what}: undoing records nothing"
+        );
         assert_eq!(restorable(&s.task(id)), before, "{what}");
     }
 }
@@ -585,7 +595,7 @@ fn a_stale_copy_does_not_turn_another_change_into_an_undo() {
     run(&s, &mut app, |_| {
         Effect::SetTitle(task.id, "renamed".into())
     });
-    assert!(app.undo.is_empty(), "a title is not taken back");
+    assert!(app.session().undo().is_empty(), "a title is not taken back");
 
     // Stale again, and moved: only the move is taken back.
     let patch = TaskPatch {
@@ -597,7 +607,7 @@ fn a_stale_copy_does_not_turn_another_change_into_an_undo() {
         Effect::move_to(app, task.id, s.other.id)
     });
     assert_eq!(
-        app.undo,
+        app.session().undo(),
         [Undo::Moved {
             id: task.id,
             project: s.project.id

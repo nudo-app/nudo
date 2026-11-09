@@ -50,7 +50,7 @@ fn found(app: &mut App, titles: &[&str]) {
     let hits = titles
         .iter()
         .map(|title| {
-            let task = app.tasks.iter().find(|t| t.title == *title);
+            let task = app.data().tasks().iter().find(|t| t.title == *title);
             task.expect("a task of the fixture").clone()
         })
         .collect();
@@ -89,7 +89,7 @@ fn titles(app: &App) -> Vec<String> {
 
 /// The section header of the selected row, or the selected header itself.
 fn selected_section(app: &App) -> Option<SectionKey> {
-    app.rows()[..=app.selected]
+    app.rows()[..=app.list().selected()]
         .iter()
         .rev()
         .find_map(|r| match *r {
@@ -203,7 +203,7 @@ fn render_text(app: &mut App, width: u16, height: u16) -> String {
         .join("\n")
 }
 
-mod fixture;
+pub(in crate::tui) mod fixture;
 #[macro_use]
 mod language;
 

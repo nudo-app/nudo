@@ -60,12 +60,13 @@ const FIRST_ID: u128 = 0x019a_0000_0000_7000_8000_0000_00ab_c100;
 /// the worker does. The ids of `f` follow.
 fn pin_tasks(f: &mut Fixture) {
     let selected = selected_title(&f.app);
-    let ids: HashMap<Uuid, Uuid> = (f.app.tasks.iter().zip(FIRST_ID..))
+    let ids: HashMap<Uuid, Uuid> = (f.app.data().tasks().iter().zip(FIRST_ID..))
         .map(|(t, id)| (t.id, Uuid::from_u128(id)))
         .collect();
     let tasks = f
         .app
-        .tasks
+        .data()
+        .tasks()
         .iter()
         .cloned()
         .map(|mut t| {
@@ -140,8 +141,8 @@ fn mask_version(screen: &str) -> String {
 #[test]
 fn list_wide() {
     let mut f = standard(100, 16);
-    assert!(f.app.sidebar_fits && f.app.sidebar);
-    assert_eq!(f.app.view, View::Project(f.nudo));
+    assert!(f.app.chrome().sidebar_fits() && f.app.chrome().sidebar());
+    assert_eq!(f.app.list().view(), View::Project(f.nudo));
     assert_screen(
         "list_wide",
         "the home project's list beside the sidebar, with the logo and the version",
@@ -153,7 +154,7 @@ fn list_wide() {
 fn list_wide_sidebar_hidden() {
     let mut f = standard(100, 16);
     f.press(KeyCode::Char('b'));
-    assert!(!f.app.sidebar);
+    assert!(!f.app.chrome().sidebar());
     assert_screen(
         "list_wide_sidebar_hidden",
         "the list alone after `b`, with the button that shows the sidebar",
@@ -164,7 +165,7 @@ fn list_wide_sidebar_hidden() {
 #[test]
 fn list_narrow() {
     let mut f = standard(40, 16);
-    assert!(!f.app.sidebar_fits);
+    assert!(!f.app.chrome().sidebar_fits());
     assert_screen(
         "list_narrow",
         "the list alone, too narrow for the sidebar, and the header on two rows",
@@ -176,7 +177,7 @@ fn list_narrow() {
 fn sidebar_narrow() {
     let mut f = standard(40, 10);
     f.press(KeyCode::Left);
-    assert_eq!(f.app.focus, Focus::Sidebar);
+    assert_eq!(f.app.focus(), Focus::Sidebar);
     assert_screen(
         "sidebar_narrow",
         "the sidebar over the whole width, scrolled to the current view",
@@ -187,7 +188,7 @@ fn sidebar_narrow() {
 #[test]
 fn detail_beside_list() {
     let mut f = standard(120, 24);
-    let mut tasks = f.app.tasks.clone();
+    let mut tasks = f.app.data().tasks().to_vec();
     let notes = [
         "Notes with **bold** and `code` in them.",
         "",
@@ -200,7 +201,7 @@ fn detail_beside_list() {
     select(&mut f.app, f.today);
     f.press(KeyCode::Right);
     assert!(f.app.detail_open());
-    assert_eq!(f.app.focus, Focus::Detail);
+    assert_eq!(f.app.focus(), Focus::Detail);
     assert_screen(
         "detail_beside_list",
         "`due today` open beside the list, with its subtask and notes",
@@ -212,7 +213,7 @@ fn detail_beside_list() {
 fn help_popup() {
     let mut f = standard(100, 30);
     f.press(KeyCode::Char('?'));
-    assert!(matches!(f.app.modal, Modal::Help(_)));
+    assert!(matches!(f.app.modal(), Modal::Help(_)));
     assert_screen("help_popup", "the help popup over the list", &mut f);
 }
 
@@ -221,7 +222,7 @@ fn goto_picker() {
     let mut f = standard(100, 20);
     f.press(KeyCode::Char('g'));
     type_text(&mut f.app, "o");
-    assert!(matches!(&f.app.modal, Modal::Pick(picker) if picker.query() == "o"));
+    assert!(matches!(f.app.modal(), Modal::Pick(picker) if picker.query() == "o"));
     assert_screen(
         "goto_picker",
         "the project picker of `g`, narrowed by typing `o`",
@@ -238,7 +239,7 @@ fn confirm_delete_subtask() {
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
     f.press(KeyCode::Delete);
     assert_eq!(
-        f.app.modal,
+        *f.app.modal(),
         Modal::Confirm(asking_task(f.child, "a subtask", 0, 0))
     );
     assert_screen(
@@ -253,7 +254,7 @@ fn new_task_input() {
     let mut f = standard(100, 16);
     f.press(KeyCode::Char('a'));
     type_text(&mut f.app, "Call the bank");
-    assert!(matches!(&f.app.modal, Modal::Input(input) if input.field.text() == "Call the bank"));
+    assert!(matches!(f.app.modal(), Modal::Input(input) if input.field.text() == "Call the bank"));
     assert_screen(
         "new_task_input",
         "the input of a new task, with its title typed",
@@ -267,7 +268,7 @@ fn new_task_input_narrow() {
     let title = "Read https://example.com/releases/2026/notes-for-the-next-one";
     f.press(KeyCode::Char('a'));
     type_text(&mut f.app, title);
-    assert!(matches!(&f.app.modal, Modal::Input(input) if input.field.text() == title));
+    assert!(matches!(f.app.modal(), Modal::Input(input) if input.field.text() == title));
     assert_screen(
         "new_task_input_narrow",
         "a new task's title that wraps over the footer, cut inside a long word",
@@ -297,10 +298,10 @@ fn completed_all() {
 fn search_results() {
     let mut f = standard(100, 16);
     f.press(KeyCode::Char('3'));
-    assert_eq!(f.app.view, View::All);
+    assert_eq!(f.app.list().view(), View::All);
     search(&mut f, "to");
     found(&mut f.app, &["due today", "other today", "tomorrow thing"]);
-    assert!(matches!(&f.app.modal, Modal::Input(input) if input.kind == InputKind::Search));
+    assert!(matches!(f.app.modal(), Modal::Input(input) if input.kind == InputKind::Search));
     assert_eq!(
         titles(&f.app),
         ["due today", "other today", "tomorrow thing"]

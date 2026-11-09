@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn starts_on_the_home_project_with_dated_sections() {
     let f = fixture();
-    assert_eq!(f.app.view, View::Project(f.nudo));
+    assert_eq!(f.app.list().view(), View::Project(f.nudo));
     assert_eq!(
         sections(&f.app),
         [
@@ -30,7 +30,7 @@ fn starts_on_the_home_project_with_dated_sections() {
 fn today_mixes_projects_and_includes_overdue() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('1')));
-    assert_eq!(f.app.view, View::Today);
+    assert_eq!(f.app.list().view(), View::Today);
     assert_eq!(titles(&f.app), ["late one", "due today", "other today"]);
     assert_eq!(f.app.view_count(View::Today), 3);
 }
@@ -62,13 +62,13 @@ fn tab_cycles_through_views() {
     assert_eq!(views[5], View::Project(f.other));
 
     f.app.handle_key(key(KeyCode::Tab));
-    assert_eq!(f.app.view, View::Project(f.other));
+    assert_eq!(f.app.list().view(), View::Project(f.other));
     f.app.handle_key(key(KeyCode::Tab));
-    assert_eq!(f.app.view, View::Today);
+    assert_eq!(f.app.list().view(), View::Today);
     f.app.handle_key(key(KeyCode::BackTab));
-    assert_eq!(f.app.view, View::Project(f.other));
+    assert_eq!(f.app.list().view(), View::Project(f.other));
     f.app.handle_key(key(KeyCode::Char('0')));
-    assert_eq!(f.app.view, View::Project(f.nudo));
+    assert_eq!(f.app.list().view(), View::Project(f.nudo));
 }
 
 #[test]
@@ -81,7 +81,7 @@ fn views_keep_the_server_order_with_the_inbox_first() {
             project("Inbox", ProjectKind::Inbox),
         ];
     });
-    let id = |i: usize| f.app.projects[i].project.id;
+    let id = |i: usize| f.app.data().projects()[i].project.id;
     let (b_id, a_id, inbox) = (id(0), id(1), id(2));
     assert_eq!(
         f.app.views()[3..],
@@ -123,12 +123,12 @@ fn space_toggles_done_and_right_opens_detail() {
 fn removed_keys_do_nothing() {
     let mut f = fixture();
     select(&mut f.app, f.today);
-    let selected = f.app.selected;
+    let selected = f.app.list().selected();
     for c in ['h', 'l', 'G', 'x', 'D'] {
         assert_eq!(f.app.handle_key(key(KeyCode::Char(c))), None, "{c}");
-        assert_eq!(f.app.modal, Modal::None, "{c}");
-        assert_eq!(f.app.selected, selected, "{c}");
-        assert_eq!(f.app.focus, Focus::List, "{c}");
+        assert_eq!(*f.app.modal(), Modal::None, "{c}");
+        assert_eq!(f.app.list().selected(), selected, "{c}");
+        assert_eq!(f.app.focus(), Focus::List, "{c}");
     }
 
     f.app.handle_key(key(KeyCode::Enter));
@@ -160,16 +160,16 @@ fn j_and_k_are_bound_like_the_down_and_up_arrows() {
 fn j_and_k_move_in_the_list_the_open_task_and_the_sidebar() {
     let mut f = fixture();
     select(&mut f.app, f.today);
-    let selected = f.app.selected;
+    let selected = f.app.list().selected();
     f.app.handle_key(key(KeyCode::Char('j')));
-    assert_eq!(f.app.selected, selected + 1);
+    assert_eq!(f.app.list().selected(), selected + 1);
     f.app.handle_key(key(KeyCode::Char('k')));
-    assert_eq!(f.app.selected, selected);
+    assert_eq!(f.app.list().selected(), selected);
 
     // The open task: they go through its subtasks.
     f.app.handle_key(key(KeyCode::Right));
     f.app.handle_key(key(KeyCode::Char('j')));
-    assert_eq!(f.app.selected, selected);
+    assert_eq!(f.app.list().selected(), selected);
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
     f.app.handle_key(key(KeyCode::Char('k')));
     assert_eq!(f.app.detail_subtask(), None);
@@ -179,18 +179,18 @@ fn j_and_k_move_in_the_list_the_open_task_and_the_sidebar() {
 fn j_and_k_change_the_view_in_the_sidebar_like_the_arrows() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Left));
-    assert_eq!(f.app.focus, Focus::Sidebar);
-    let start = f.app.view;
+    assert_eq!(f.app.focus(), Focus::Sidebar);
+    let start = f.app.list().view();
     f.app.handle_key(key(KeyCode::Up));
-    let above = f.app.view;
+    let above = f.app.list().view();
     assert_ne!(above, start);
     f.app.handle_key(key(KeyCode::Down));
-    assert_eq!(f.app.view, start);
+    assert_eq!(f.app.list().view(), start);
 
     f.app.handle_key(key(KeyCode::Char('k')));
-    assert_eq!(f.app.view, above);
+    assert_eq!(f.app.list().view(), above);
     f.app.handle_key(key(KeyCode::Char('j')));
-    assert_eq!(f.app.view, start);
+    assert_eq!(f.app.list().view(), start);
 }
 
 #[test]
@@ -198,9 +198,9 @@ fn home_and_end_go_to_the_top_and_the_bottom() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::End));
-    assert_eq!(f.app.selected, f.app.rows().len() - 1);
+    assert_eq!(f.app.list().selected(), f.app.rows().len() - 1);
     f.app.handle_key(key(KeyCode::Home));
-    assert_eq!(f.app.selected, 0);
+    assert_eq!(f.app.list().selected(), 0);
 }
 
 #[test]
@@ -212,9 +212,9 @@ fn search_shows_what_the_server_found_until_esc() {
     found(&mut f.app, &["due today", "other today"]);
     assert_eq!(titles(&f.app), ["due today", "other today"]);
     f.app.handle_key(key(KeyCode::Enter));
-    assert_eq!(f.app.filter, "TODÁY", "enter keeps the filter");
+    assert_eq!(f.app.search().filter(), "TODÁY", "enter keeps the filter");
     f.app.handle_key(key(KeyCode::Esc));
-    assert!(f.app.filter.is_empty(), "esc clears it");
+    assert!(f.app.search().filter().is_empty(), "esc clears it");
 }
 
 #[test]
@@ -223,20 +223,24 @@ fn arrows_move_through_search_results_while_typing() {
     f.app.handle_key(key(KeyCode::Char('3')));
     f.app.handle_key(key(KeyCode::Char('s')));
     type_text(&mut f.app, "today");
-    let first = f.app.selected;
+    let first = f.app.list().selected();
     f.app.handle_key(key(KeyCode::Down));
-    assert_eq!(f.app.selected, first + 1);
-    assert!(matches!(f.app.modal, Modal::Input(_)), "still typing");
+    assert_eq!(f.app.list().selected(), first + 1);
+    assert!(matches!(f.app.modal(), Modal::Input(_)), "still typing");
     f.app.handle_key(key(KeyCode::Left));
     assert_eq!(
-        f.app.selected,
+        f.app.list().selected(),
         first + 1,
         "moving the cursor keeps the selection"
     );
     f.app.handle_key(key(KeyCode::Up));
-    assert_eq!(f.app.selected, first);
+    assert_eq!(f.app.list().selected(), first);
     type_text(&mut f.app, " ");
-    assert_eq!(f.app.filter, "toda y", "typing still edits the search");
+    assert_eq!(
+        f.app.search().filter(),
+        "toda y",
+        "typing still edits the search"
+    );
 }
 
 #[test]
@@ -245,9 +249,9 @@ fn typing_a_search_selects_the_first_matching_task() {
     f.app.handle_key(key(KeyCode::Char('3')));
     f.app.handle_key(key(KeyCode::Char('s')));
     type_text(&mut f.app, "today");
-    let before = f.app.selected;
+    let before = f.app.list().selected();
     found(&mut f.app, &["due today", "other today"]);
-    assert_ne!(f.app.selected, before, "once the results are in");
+    assert_ne!(f.app.list().selected(), before, "once the results are in");
     assert_eq!(titles(&f.app), ["due today", "other today"]);
     assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.today));
 }
@@ -256,11 +260,12 @@ fn typing_a_search_selects_the_first_matching_task() {
 fn reload_keeps_the_selection() {
     let mut f = fixture();
     select(&mut f.app, f.later);
-    let projects = f.app.projects.clone();
-    let mut tasks = f.app.tasks.clone();
+    let projects = f.app.data().projects().to_vec();
+    let mut tasks = f.app.data().tasks().to_vec();
     // A new overdue task shifts rows above the selection.
     tasks.push(task("new and late", f.nudo, Some("2026-10-01"), None));
-    f.app.set_data(projects, tasks);
+    f.app
+        .set_data(projects, tasks, f.app.data().older().clone());
     assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.later));
 }
 
@@ -268,13 +273,14 @@ fn reload_keeps_the_selection() {
 fn reload_keeps_a_selected_section_header() {
     let mut f = fixture();
     f.select_header(SectionKey::NoDate);
-    let projects = f.app.projects.clone();
-    let mut tasks = f.app.tasks.clone();
+    let projects = f.app.data().projects().to_vec();
+    let mut tasks = f.app.data().tasks().to_vec();
     // A new overdue task shifts rows above the selection.
     tasks.push(task("new and late", f.nudo, Some("2026-10-01"), None));
-    f.app.set_data(projects, tasks);
+    f.app
+        .set_data(projects, tasks, f.app.data().older().clone());
     assert!(matches!(
-        f.app.rows()[f.app.selected],
+        f.app.rows()[f.app.list().selected()],
         Row::Section {
             key: SectionKey::NoDate,
             ..
@@ -288,7 +294,7 @@ fn folding_a_section_keeps_its_header_selected() {
     f.select_header(SectionKey::Today);
     f.app.handle_key(key(KeyCode::Char(' ')));
     assert!(matches!(
-        f.app.rows()[f.app.selected],
+        f.app.rows()[f.app.list().selected()],
         Row::Section {
             key: SectionKey::Today,
             collapsed: true,
@@ -316,19 +322,19 @@ fn n_on_multi_line_notes_goes_to_the_editor_and_capital_n_always_does() {
         f.app.handle_key(key(KeyCode::Char('N'))),
         Some(Effect::EditNotesInEditor(f.later))
     );
-    assert_eq!(f.app.modal, Modal::None);
+    assert_eq!(*f.app.modal(), Modal::None);
     assert_eq!(f.app.handle_key(key(KeyCode::Char('n'))), None);
-    assert!(matches!(f.app.modal, Modal::Input(_)));
+    assert!(matches!(f.app.modal(), Modal::Input(_)));
     f.app.handle_key(key(KeyCode::Esc));
 
-    let mut tasks = f.app.tasks.clone();
+    let mut tasks = f.app.data().tasks().to_vec();
     tasks.iter_mut().find(|t| t.id == f.later).unwrap().notes_md = "one\ntwo".into();
     set_tasks(&mut f.app, tasks);
     assert_eq!(
         f.app.handle_key(key(KeyCode::Char('n'))),
         Some(Effect::EditNotesInEditor(f.later))
     );
-    assert_eq!(f.app.modal, Modal::None);
+    assert_eq!(*f.app.modal(), Modal::None);
     assert_eq!(
         f.app.handle_key(key(KeyCode::Char('N'))),
         Some(Effect::EditNotesInEditor(f.later))
@@ -346,7 +352,7 @@ fn both_notes_keys_act_on_the_highlighted_subtask() {
         Some(Effect::EditNotesInEditor(f.child))
     );
     assert_eq!(f.app.handle_key(key(KeyCode::Char('n'))), None);
-    match &f.app.modal {
+    match f.app.modal() {
         Modal::Input(input) => assert_eq!(input.kind, InputKind::Notes(f.child)),
         other => panic!("unexpected {other:?}"),
     }

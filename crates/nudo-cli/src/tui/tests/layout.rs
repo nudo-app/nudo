@@ -51,7 +51,7 @@ fn the_sidebar_shows_no_project_kind_and_sets_the_inbox_apart() {
 fn b_hides_and_shows_the_sidebar() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('b')));
-    assert!(!f.app.sidebar);
+    assert!(!f.app.chrome().sidebar());
     let screen = render(&mut f.app, 100, 16);
     assert!(!screen.contains("└╯"), "{screen}");
     assert!(screen.contains("○ due today"), "{screen}");
@@ -148,7 +148,11 @@ fn a_project_view_comes_into_sight_once_the_projects_load() {
     // Started from the directory of p11, which is drawn before the first data.
     let mut app = App::new(Some(ids[11]), day(TODAY), "host:7878".into());
     render(&mut app, 100, 8);
-    load(&mut app, data.projects.clone(), data.tasks.clone());
+    load(
+        &mut app,
+        data.data().projects().to_vec(),
+        data.data().tasks().to_vec(),
+    );
     assert!(render(&mut app, 100, 8).contains("▌ p11"));
 }
 
@@ -189,9 +193,9 @@ fn the_wheel_scrolls_the_sidebar_without_changing_the_view() {
         assert_eq!(wheel(&mut f.app, MouseEventKind::ScrollDown), None);
     }
     // Wherever the focus is.
-    assert_eq!(f.app.focus, Focus::List);
+    assert_eq!(f.app.focus(), Focus::List);
     let screen = sidebar_of(&render(&mut f.app, 100, 8));
-    assert_eq!(f.app.view, View::Today);
+    assert_eq!(f.app.list().view(), View::Today);
     assert!(
         !screen.contains("Today"),
         "the view stays out of sight: {screen}"
@@ -220,14 +224,21 @@ fn moving_the_pointer_does_nothing() {
     let mut f = many.focused(Focus::Sidebar).build();
     render(&mut f.app, 100, 8);
     let at = in_sidebar(&f.app);
-    let (view, selected, offset) = (f.app.view, f.app.selected, f.app.scroll().sidebar);
+    let (view, selected, offset) = (
+        f.app.list().view(),
+        f.app.list().selected(),
+        f.app.scroll().sidebar,
+    );
     assert_eq!(
         f.app
             .handle_mouse(mouse(MouseEventKind::Moved, at), std::time::Instant::now()),
         None
     );
     assert_eq!(f.app.scroll().sidebar, offset);
-    assert_eq!((f.app.view, f.app.selected), (view, selected));
+    assert_eq!(
+        (f.app.list().view(), f.app.list().selected()),
+        (view, selected)
+    );
 }
 
 #[test]
@@ -429,7 +440,7 @@ fn the_title_starts_after_the_check_on_every_line() {
 #[test]
 fn long_titles_wrap_instead_of_being_cut() {
     let mut f = fixture();
-    let mut tasks = f.app.tasks.clone();
+    let mut tasks = f.app.data().tasks().to_vec();
     tasks.push(task(
         "a very long title that does not fit on one line",
         f.nudo,
@@ -452,7 +463,7 @@ fn long_titles_wrap_instead_of_being_cut() {
 #[test]
 fn the_date_goes_as_a_pill_below_the_title() {
     let mut f = fixture();
-    let mut tasks = f.app.tasks.clone();
+    let mut tasks = f.app.data().tasks().to_vec();
     tasks.push(task(
         "buy biscuits and doughnuts",
         f.nudo,
@@ -518,7 +529,7 @@ fn the_date_pill_keeps_its_color_on_the_selected_row_too() {
     // The rest of the row still has the selection's background.
     assert_eq!(
         label_bg(&mut f.app, "late one", "late one"),
-        Some(f.app.theme.selection_bg())
+        Some(f.app.chrome().theme().selection_bg())
     );
 }
 
@@ -539,7 +550,7 @@ fn with_icons_the_date_pill_has_round_caps() {
 #[test]
 fn completed_tasks_show_no_date_pill() {
     let mut f = fixture();
-    let mut tasks = f.app.tasks.clone();
+    let mut tasks = f.app.data().tasks().to_vec();
     let late = tasks.iter_mut().find(|t| t.id == f.late).unwrap();
     late.completed_at = Some(local_noon(TODAY));
     set_tasks(&mut f.app, tasks);
@@ -601,7 +612,7 @@ fn the_icons_setting_tells_where_the_server_is_and_its_state() {
 #[test]
 fn the_icons_setting_changes_the_notes_mark() {
     let mut f = fixture();
-    let mut tasks = f.app.tasks.clone();
+    let mut tasks = f.app.data().tasks().to_vec();
     tasks[0].notes_md = "some notes".into();
     set_tasks(&mut f.app, tasks);
     assert!(render(&mut f.app, 100, 30).contains('≡'));
@@ -681,7 +692,7 @@ fn the_footer_always_shows_how_to_get_help() {
 #[test]
 fn logo_draws_itself_stroke_by_stroke() {
     let mut f = fixture();
-    let today = f.app.today;
+    let today = f.app.today();
     // The first tick with the sidebar on screen starts the logo.
     f.app.tick(std::time::Instant::now(), today, true);
     let screen = render(&mut f.app, 100, 16);
@@ -733,7 +744,7 @@ fn the_header_never_shows_the_version() {
 #[test]
 fn a_narrow_header_drops_the_version_before_moving_the_connection() {
     let mut f = Fixture::standard().with_live(Live::Connected).build();
-    let title = format!("{} [git]", f.app.view_title(f.app.view));
+    let title = format!("{} [git]", f.app.view_title(f.app.list().view()));
     let width = " ".len() + title.chars().count() + " ".len() + "● host:7878 ".chars().count();
     let screen = render(&mut f.app, width as u16, 6);
     let header = screen.lines().next().unwrap();
@@ -828,14 +839,14 @@ fn style_below(app: &mut App, title: &str, text: &str) -> Style {
 fn a_global_view_shows_the_project_as_a_pill_below_the_title() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('3')));
-    assert_eq!(f.app.view, View::All);
+    assert_eq!(f.app.list().view(), View::All);
 
     assert!(!row_of(&mut f.app, "due today").contains("nudo"));
     assert_eq!(
         line_below(&mut f.app, "due today", 50).trim_end(),
         "      nudo"
     );
-    let (bg, fg) = f.app.theme.quiet_pill(true);
+    let (bg, fg) = f.app.chrome().theme().quiet_pill(true);
     let style = style_below(&mut f.app, "due today", "nudo");
     assert_eq!((style.bg, style.fg), (Some(bg), Some(fg)));
     // The pill box starts right after the check's column.
@@ -848,7 +859,7 @@ fn the_project_pill_keeps_its_color_on_the_selected_row() {
     f.app.handle_key(key(KeyCode::Char('3')));
     select(&mut f.app, f.today);
     assert!(line_below(&mut f.app, "due today", 50).starts_with("▌"));
-    let (bg, _) = f.app.theme.quiet_pill(true);
+    let (bg, _) = f.app.chrome().theme().quiet_pill(true);
     assert_eq!(style_below(&mut f.app, "due today", "nudo").bg, Some(bg));
 }
 
@@ -856,10 +867,10 @@ fn the_project_pill_keeps_its_color_on_the_selected_row() {
 fn a_completed_task_fades_its_project_pill() {
     let mut f = fixture_with_recent_work();
     f.app.handle_key(key(KeyCode::Char('1')));
-    let (bg, fg) = f.app.theme.done_pill();
+    let (bg, fg) = f.app.chrome().theme().done_pill();
     let style = style_below(&mut f.app, "done here today", "nudo");
     assert_eq!((style.bg, style.fg), (Some(bg), Some(fg)));
-    let (bg, fg) = f.app.theme.quiet_pill(true);
+    let (bg, fg) = f.app.chrome().theme().quiet_pill(true);
     let style = style_below(&mut f.app, "due today", "nudo");
     assert_eq!((style.bg, style.fg), (Some(bg), Some(fg)));
 }
@@ -877,7 +888,7 @@ fn with_icons_the_project_pill_has_round_caps() {
 #[test]
 fn a_long_title_wraps_and_the_project_pill_goes_after_its_last_line() {
     let mut f = fixture();
-    let mut tasks = f.app.tasks.clone();
+    let mut tasks = f.app.data().tasks().to_vec();
     tasks.push(task(
         "a very long title that does not fit on one line",
         f.nudo,
@@ -976,7 +987,7 @@ fn a_project_pill_that_does_not_fit_after_the_date_goes_whole_to_the_next_line()
 fn a_subtask_under_its_parent_does_not_repeat_the_project() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('3')));
-    assert_eq!(f.app.view, View::All);
+    assert_eq!(f.app.list().view(), View::All);
 
     assert!(line_below(&mut f.app, "due today", 50).contains("nudo"));
     assert!(!row_of(&mut f.app, "a subtask").contains("nudo"));
@@ -986,7 +997,7 @@ fn a_subtask_under_its_parent_does_not_repeat_the_project() {
 #[test]
 fn a_subtask_without_its_parent_in_the_view_shows_the_project() {
     let mut f = fixture();
-    let mut tasks = f.app.tasks.clone();
+    let mut tasks = f.app.data().tasks().to_vec();
     let child = tasks.iter_mut().find(|t| t.id == f.child).unwrap();
     child.due_date = Some(day(TODAY));
     let parent = tasks.iter_mut().find(|t| t.id == f.today).unwrap();
@@ -1021,7 +1032,7 @@ fn a_wrapped_marked_title_keeps_its_style_on_every_row() {
 #[test]
 fn marked_titles_show_without_their_markers_everywhere() {
     let mut f = fixture();
-    let mut tasks = f.app.tasks.clone();
+    let mut tasks = f.app.data().tasks().to_vec();
     let parent = tasks.iter_mut().find(|t| t.id == f.today).unwrap();
     parent.title = "due **today**".into();
     let child = tasks.iter_mut().find(|t| t.id == f.child).unwrap();
@@ -1204,7 +1215,7 @@ fn a_project_with_several_paths_shows_always_the_same() {
         path: path.into(),
     };
     f.app.set_paths(vec![path("/b"), path("/a"), path("/c")]);
-    assert_eq!(f.app.view_path(f.app.view), Some("/a"));
+    assert_eq!(f.app.view_path(f.app.list().view()), Some("/a"));
 }
 
 #[test]
@@ -1330,7 +1341,7 @@ fn the_version_goes_below_the_logo_whenever_the_logo_shows() {
 
     // Without the sidebar, neither.
     f.app.handle_key(key(KeyCode::Char('b')));
-    assert!(!f.app.sidebar);
+    assert!(!f.app.chrome().sidebar());
     let screen = render(&mut f.app, 100, height);
     assert!(!screen.contains(&version), "{screen}");
 }
@@ -1457,7 +1468,7 @@ fn the_open_task_has_a_scrollbar_only_when_it_does_not_fit() {
     let screen = render(&mut f.app, 120, 40);
     assert!(thumb_rows(&mut f.app, 120, 40, 119).is_empty(), "{screen}");
 
-    let mut tasks = f.app.tasks.clone();
+    let mut tasks = f.app.data().tasks().to_vec();
     let notes: Vec<String> = (1..=30).map(|i| format!("line {i}")).collect();
     tasks.iter_mut().find(|t| t.id == f.today).unwrap().notes_md = notes.join("\n");
     set_tasks(&mut f.app, tasks);
@@ -1491,7 +1502,7 @@ fn only_the_focused_panel_has_the_thick_scrollbar() {
         let row = thumb_rows(app, 100, 12, x)[0];
         terminal.backend().buffer()[(x, row)].symbol().to_string()
     };
-    assert_eq!(f.app.focus, Focus::List);
+    assert_eq!(f.app.focus(), Focus::List);
     assert_eq!(thumb(&mut f.app, 99), view::panel::SCROLL_THUMB);
     assert_eq!(
         thumb(&mut f.app, view::SIDEBAR_WIDTH - 1),
@@ -1508,7 +1519,7 @@ fn only_the_focused_panel_has_the_thick_scrollbar() {
     assert!(column.iter().all(|cell| *cell == " "), "{column:?}");
 
     f.app.handle_key(key(KeyCode::Left));
-    assert_eq!(f.app.focus, Focus::Sidebar);
+    assert_eq!(f.app.focus(), Focus::Sidebar);
     assert_eq!(thumb(&mut f.app, 99), view::panel::SCROLL_THUMB_THIN);
     assert_eq!(
         thumb(&mut f.app, view::SIDEBAR_WIDTH - 1),
@@ -1725,7 +1736,7 @@ fn the_footer_wraps_onto_a_second_row_and_never_a_third() {
     let mut f = with_tasks(1);
     // Without frames, a blank row sets the footer apart.
     f.app.handle_key(key(KeyCode::Char('b')));
-    assert!(!f.app.sidebar);
+    assert!(!f.app.chrome().sidebar());
     for width in [20, 30, 40, 60, 80, 100] {
         let screen = render_text(&mut f.app, width, 30);
         let footer = footer_rows(&screen);
@@ -1788,7 +1799,7 @@ fn completed_tasks_are_gray_and_not_crossed_out() {
     use ratatui::style::Modifier;
 
     let mut f = fixture_with_recent_work();
-    let mut tasks = f.app.tasks.clone();
+    let mut tasks = f.app.data().tasks().to_vec();
     let child = tasks.iter_mut().find(|t| t.id == f.child).unwrap();
     child.completed_at = Some(local_noon(TODAY));
     set_tasks(&mut f.app, tasks);
@@ -1826,7 +1837,7 @@ fn sidebar_marks_the_current_view_like_a_selected_task() {
     let mut terminal = Terminal::new(TestBackend::new(100, 16)).unwrap();
     draw(&mut terminal, &mut f.app);
     let buffer = terminal.backend().buffer();
-    let bg = f.app.theme.selection_bg();
+    let bg = f.app.chrome().theme().selection_bg();
     let (first, last) = (1, view::SIDEBAR_WIDTH - 2);
     let y = bar_row(buffer, first, 16);
     assert_eq!(buffer[(first, y)].fg, ACCENT);
@@ -1864,7 +1875,7 @@ fn sidebar_current_counts_keep_their_colours() {
         .find(|&x| buffer[(x, y)].symbol() == "9")
         .expect("the overdue count");
     assert_eq!(buffer[(x, y)].fg, Color::Red);
-    assert_eq!(buffer[(x, y)].bg, f.app.theme.selection_bg());
+    assert_eq!(buffer[(x, y)].bg, f.app.chrome().theme().selection_bg());
 }
 
 #[test]
@@ -1874,7 +1885,7 @@ fn unframed_sidebar_marks_the_current_view_like_a_selected_task() {
     let mut terminal = Terminal::new(TestBackend::new(40, 20)).unwrap();
     draw(&mut terminal, &mut f.app);
     let buffer = terminal.backend().buffer();
-    let bg = f.app.theme.selection_bg();
+    let bg = f.app.chrome().theme().selection_bg();
     let y = bar_row(buffer, 0, 20);
     // Every column but the scrollbar's.
     for x in 0..39 {
@@ -1885,7 +1896,7 @@ fn unframed_sidebar_marks_the_current_view_like_a_selected_task() {
 #[test]
 fn a_task_that_does_not_fit_is_cut_at_the_bottom_of_the_list() {
     let mut f = fixture();
-    let mut tasks = f.app.tasks.clone();
+    let mut tasks = f.app.data().tasks().to_vec();
     for i in 0..8 {
         let title = format!("long task {i} with a title that wraps over a few lines");
         tasks.push(task(&title, f.nudo, None, None));
