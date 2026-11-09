@@ -108,6 +108,7 @@ fn dispatch(cli: &Cli, config: &Config, client: &Client, ctx: &Ctx) -> Result<()
         Some(Command::Rm(args)) => ctx.rm(args),
         Some(Command::Standup(args)) => ctx.standup(args),
         Some(Command::Projects(args)) => ctx.projects(args),
+        Some(Command::Labels(args)) => ctx.labels(args),
         Some(Command::Search(args)) => ctx.search(args),
         Some(Command::Export) => ctx.export(),
         Some(Command::Backup(args)) => ctx.backup(args),

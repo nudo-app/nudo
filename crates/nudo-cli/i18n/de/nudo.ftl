@@ -19,8 +19,9 @@ cli-detail-project = Projekt
 cli-detail-due = fällig
 cli-detail-done = erledigt
 cli-deleted = Gelöscht { $id } { $title }
-cli-nothing-to-change = nichts zu ändern: verwende --title, --due, --no-due, --notes, --parent oder --no-parent
+cli-nothing-to-change = nichts zu ändern: verwende --title, --due, --no-due, --notes, --parent, --no-parent, --label oder --unlabel
 cli-parent-unsupported = der Server ist zu alt, um die übergeordnete Aufgabe zu ändern; aktualisiere nudod
+cli-labels-unsupported = der Server ist zu alt für Labels; aktualisiere nudod
 cli-standup-yesterday = Gestern
 cli-standup-today = Heute
 cli-standup-tomorrow = Morgen
@@ -28,10 +29,12 @@ cli-standup-overdue-marker = [überfällig]
 cli-hint-no-project-add = führe `nudo init` aus, um dieses Verzeichnis zu einem Projekt zu machen, oder verwende `--inbox`
 cli-hint-no-project-ls = führe `nudo init` aus, um dieses Verzeichnis zu einem Projekt zu machen, oder verwende `nudo ls --all`
 cli-hint-no-project-search = führe `nudo init` aus, um dieses Verzeichnis zu einem Projekt zu machen, oder suche ohne `--here`
+cli-hint-no-project-labels = führe `nudo init` aus, um dieses Verzeichnis zu einem Projekt zu machen, oder verwende `--project`
 
 ## CLI: projects
 
 cli-no-projects = Keine Projekte.
+cli-no-labels = Keine Labels.
 cli-project-path-missing = (Pfad fehlt, siehe `nudo link`)
 cli-project-git = { $name } ist ein Git-Repository: es ist bereits ein Projekt.
 cli-project-at = Projekt { $name } in { $path }

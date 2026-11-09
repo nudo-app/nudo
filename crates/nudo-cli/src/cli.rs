@@ -55,6 +55,8 @@ pub(crate) enum Command {
     Standup(StandupArgs),
     /// List projects with their open task count.
     Projects(ProjectsArgs),
+    /// List the current project's labels with their open task count.
+    Labels(LabelsArgs),
     /// Search titles and notes; every project, open and completed, by default.
     Search(SearchArgs),
     /// Dump every project and task as JSON.
@@ -115,6 +117,9 @@ pub(crate) struct AddArgs {
     /// Add to the inbox instead of the current project.
     #[arg(long, conflicts_with = "parent")]
     pub(crate) inbox: bool,
+    /// Add a label, created in the task's project if it has none by that name (repeatable).
+    #[arg(short, long = "label", value_name = "NAME")]
+    pub(crate) labels: Vec<String>,
 }
 
 #[derive(Args)]
@@ -158,6 +163,12 @@ pub(crate) struct EditArgs {
     /// Move it to the top level.
     #[arg(long, conflicts_with = "parent")]
     pub(crate) no_parent: bool,
+    /// Add a label, created in the task's project if it has none by that name (repeatable).
+    #[arg(short, long = "label", value_name = "NAME")]
+    pub(crate) labels: Vec<String>,
+    /// Remove a label (repeatable).
+    #[arg(long = "unlabel", value_name = "NAME")]
+    pub(crate) unlabels: Vec<String>,
 }
 
 #[derive(Args)]
@@ -171,6 +182,13 @@ pub(crate) struct ProjectsArgs {
     /// Also show each project's paths on this machine.
     #[arg(long)]
     pub(crate) paths: bool,
+}
+
+#[derive(Args)]
+pub(crate) struct LabelsArgs {
+    /// Project whose labels to list: its name or id, instead of the current one.
+    #[arg(short, long)]
+    pub(crate) project: Option<String>,
 }
 
 #[derive(Args)]

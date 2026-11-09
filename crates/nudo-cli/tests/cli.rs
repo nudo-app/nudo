@@ -7,7 +7,7 @@ use std::path::Path;
 use chrono::NaiveDate;
 use common::Env;
 use nudo_core::api::CLIENT_HEADER;
-use nudo_core::model::{InitOutcome, Project, ProjectSummary, SearchHit, Task};
+use nudo_core::model::{InitOutcome, LabelSummary, Project, ProjectSummary, SearchHit, Task};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -714,7 +714,93 @@ fn edit_changes_the_parent() {
     let err = env.fails(&repo, &["edit", &other, "--parent", &id, "--no-parent"]);
     assert!(err.contains("--no-parent"), "{err}");
     let err = env.fails(&repo, &["edit", &other]);
-    assert!(err.contains("--parent or --no-parent"), "{err}");
+    assert!(err.contains("--parent, --no-parent"), "{err}");
+}
+
+fn label_names(task: &Value) -> Vec<&str> {
+    task["labels"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l["name"].as_str().unwrap())
+        .collect()
+}
+
+#[test]
+fn labels_are_added_removed_and_listed() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let task = env.json(
+        &repo,
+        &["add", "fix the crash", "-l", "type/bug", "--label", "ui"],
+    );
+    assert_eq!(label_names(&task), ["type/bug", "ui"]);
+    assert_eq!(task["labels"][0]["color"].as_str().unwrap().len(), 6);
+    let id = short(&task);
+    let plain = env.json(&repo, &["add", "no labels"]);
+    assert_eq!(plain["labels"], serde_json::json!([]));
+
+    // Names match ignoring case and keep their first spelling; adding twice is a no-op.
+    let edited = env.json(
+        &repo,
+        &[
+            "edit",
+            &id,
+            "-l",
+            "later",
+            "-l",
+            "UI",
+            "--unlabel",
+            "TYPE/BUG",
+        ],
+    );
+    assert_eq!(label_names(&edited), ["later", "ui"]);
+    let line = env.ok(&repo, &["edit", &id, "--unlabel", "later"]);
+    assert!(line.contains("fix the crash [ui]"), "{line}");
+    assert!(env.ok(&repo, &["ls"]).contains("fix the crash [ui]"));
+    assert!(env.ok(&repo, &["show", &id]).contains("fix the crash [ui]"));
+
+    // A label the project doesn't have is a typo, refused with nothing applied.
+    let out = env.run(&repo, &["edit", &id, "--unlabel", "uii", "--json"]);
+    assert!(!out.status.success());
+    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(err["code"], "not_found");
+    let out = env.run(&repo, &["edit", &id, "-l", "x", "--unlabel", "x", "--json"]);
+    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(err["code"], "invalid");
+    assert_eq!(
+        label_names(&env.json(&repo, &["show", &id])["task"]),
+        ["ui"]
+    );
+
+    // Labels with no open task left stay listed, so their color stays theirs.
+    let labels = env.json(&repo, &["labels"]);
+    let listed: Vec<(&str, u64)> = labels
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| {
+            (
+                l["name"].as_str().unwrap(),
+                l["open_tasks"].as_u64().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(listed, [("later", 0), ("type/bug", 0), ("ui", 1)]);
+    let text = env.ok(&repo, &["labels"]);
+    assert_eq!(
+        text,
+        "foo\n[later]       0\n[type/bug]    0\n[ui]          1\n"
+    );
+
+    // Another project's labels by name, and a directory that is no project.
+    let docs = env.path("docs");
+    env.ok(&docs, &["init"]);
+    assert_eq!(env.ok(&docs, &["labels"]), "docs\nNo labels.\n");
+    assert_eq!(env.json(&docs, &["labels", "-p", "foo"]), labels);
+    let elsewhere = env.path("elsewhere");
+    let err = env.fails(&elsewhere, &["labels"]);
+    assert!(err.contains("--project"), "{err}");
 }
 
 #[test]
@@ -1215,6 +1301,8 @@ fn json_output_keeps_its_layout() {
     in_declaration_order::<Vec<Task>>(&json(&repo, &["undo", &child]));
     in_declaration_order::<Standup>(&json(&repo, &["standup"]));
     in_declaration_order::<Vec<ProjectRow>>(&json(&repo, &["projects", "--paths"]));
+    json(&repo, &["edit", &child, "-l", "ui"]);
+    in_declaration_order::<Vec<LabelSummary>>(&json(&repo, &["labels"]));
     let old = env.path("docs/notes");
     in_declaration_order::<InitOutcome>(&json(&old, &["init"]));
     in_declaration_order::<Project>(&json(&old, &["rename", "journal"]));

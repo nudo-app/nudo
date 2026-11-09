@@ -18,8 +18,9 @@ cli-detail-project = プロジェクト
 cli-detail-due = 期限
 cli-detail-done = 完了日時
 cli-deleted = 削除しました：{ $id } { $title }
-cli-nothing-to-change = 変更する内容がありません。--title、--due、--no-due、--notes、--parent、--no-parent のいずれかを指定してください
+cli-nothing-to-change = 変更する内容がありません。--title、--due、--no-due、--notes、--parent、--no-parent、--label、--unlabel のいずれかを指定してください
 cli-parent-unsupported = サーバーが古いため、親タスクを変更できません。nudod を更新してください
+cli-labels-unsupported = サーバーが古いため、ラベルを使えません。nudod を更新してください
 cli-standup-yesterday = 昨日
 cli-standup-today = 今日
 cli-standup-tomorrow = 明日
@@ -27,10 +28,12 @@ cli-standup-overdue-marker = [期限切れ]
 cli-hint-no-project-add = `nudo init` でこのディレクトリをプロジェクトにするか、`--inbox` を使ってください
 cli-hint-no-project-ls = `nudo init` でこのディレクトリをプロジェクトにするか、`nudo ls --all` を使ってください
 cli-hint-no-project-search = `nudo init` でこのディレクトリをプロジェクトにするか、`--here` を付けずに検索してください
+cli-hint-no-project-labels = `nudo init` でこのディレクトリをプロジェクトにするか、`--project` を使ってください
 
 ## CLI: projects
 
 cli-no-projects = プロジェクトはありません。
+cli-no-labels = ラベルはありません。
 cli-project-path-missing = （パスが存在しません。`nudo link` を参照）
 cli-project-git = { $name } は git リポジトリです。すでにプロジェクトになっています。
 cli-project-at = プロジェクト { $name }（{ $path }）

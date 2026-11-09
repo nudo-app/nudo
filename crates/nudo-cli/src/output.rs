@@ -12,7 +12,9 @@ use std::path::Path;
 
 use chrono::{DateTime, Days, Local, NaiveDate, TimeZone, Utc};
 use nudo_core::config::{Source, tilde};
-use nudo_core::model::{InitOutcome, Project, ProjectId, ProjectKind, SearchHit, Task, TaskId};
+use nudo_core::model::{
+    InitOutcome, Label, LabelSummary, Project, ProjectId, ProjectKind, SearchHit, Task, TaskId,
+};
 use nudo_core::project::ProjectIdentity;
 use nudo_core::text::{escape_line, escape_notes};
 use serde::Serialize;
@@ -114,6 +116,21 @@ impl Style {
 
     fn yellow(&self, text: &str) -> String {
         self.paint("33", text)
+    }
+
+    /// A label's name as a pill in its color, with the text color that contrasts with it;
+    /// in brackets without colors. Both take the name's width plus two.
+    fn label(&self, label: &Label) -> String {
+        let name = escape_line(&label.name);
+        if !self.color {
+            return format!("[{name}]");
+        }
+        let [r, g, b] = label.color.channels();
+        let [fr, fg, fb] = nudo_core::color::text_color(label.color).channels();
+        self.paint(
+            &format!("38;2;{fr};{fg};{fb};48;2;{r};{g};{b}"),
+            &format!(" {name} "),
+        )
     }
 }
 
@@ -248,6 +265,9 @@ fn task_line_under(
     if let Some(parent) = parent {
         let parent = escape_line(parent);
         title = format!("{}{title}", style.dim(&format!("{parent} › ")));
+    }
+    for label in &task.labels {
+        title = format!("{title} {}", style.label(label));
     }
     let notes = if task.notes_md.trim().is_empty() {
         String::new()
@@ -550,6 +570,37 @@ pub fn project_table(rows: &[ProjectRow], show_paths: bool, style: &Style) -> St
         .join("\n")
 }
 
+/// The lines of `nudo labels`: each label with its open tasks and its description, the
+/// counts lined up after the widest name.
+pub fn label_table(labels: &[LabelSummary], style: &Style) -> String {
+    if labels.is_empty() {
+        return style.dim(&fl!("cli-no-labels"));
+    }
+    let width = labels
+        .iter()
+        .map(|l| display_width(&escape_line(&l.label.name)))
+        .max()
+        .unwrap_or(0);
+    labels
+        .iter()
+        .map(|l| {
+            let pad = width - display_width(&escape_line(&l.label.name));
+            let line = format!(
+                "{}{}  {:>3}",
+                style.label(&l.label),
+                " ".repeat(pad),
+                l.open_tasks
+            );
+            if l.label.description.is_empty() {
+                line
+            } else {
+                format!("{line}  {}", style.dim(&escape_line(&l.label.description)))
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// A path under its project in `nudo projects --paths`.
 fn path_line(path: &str, style: &Style) -> String {
     let line = format!("  {}", style.dim(&escape_line(&tilde(Path::new(path)))));
@@ -678,7 +729,7 @@ mod tests {
 
     use chrono::FixedOffset;
     use nudo_core::backup::{BackupStatus, Snapshot};
-    use nudo_core::model::ProjectSummary;
+    use nudo_core::model::{LabelId, ProjectSummary, Rgb};
 
     use uuid::Uuid;
 
@@ -812,6 +863,57 @@ mod tests {
         assert!(
             detail.contains("\nproject  foo\ndue      2026-10-07"),
             "{detail}"
+        );
+    }
+
+    fn label(name: &str, color: Rgb, description: &str) -> Label {
+        Label {
+            id: LabelId::now_v7(),
+            project_id: ProjectId::from_uuid(Uuid::nil()),
+            name: name.into(),
+            color,
+            description: description.into(),
+        }
+    }
+
+    #[test]
+    fn task_lines_show_labels_after_the_title() {
+        let mut task = standup_task("fix it", ProjectId::from_uuid(Uuid::nil()));
+        task.notes_md = "why".into();
+        task.labels = vec![
+            label("type/bug", Rgb::new(0x53, 0x19, 0xe7), ""),
+            label("ui", Rgb::new(0xfb, 0xca, 0x04), ""),
+        ];
+        let today = NaiveDate::from_ymd_opt(2026, 10, 1).unwrap();
+        let line = task_line(&task, today, 0, &plain());
+        assert!(line.ends_with(" fix it [type/bug] [ui] ≡"), "{line}");
+
+        // A pill in the label's color, with the text color that contrasts with it.
+        let colored = task_line(&task, today, 0, &Style { color: true });
+        assert!(
+            colored.contains("\x1b[38;2;255;255;255;48;2;83;25;231m type/bug \x1b[0m"),
+            "{colored:?}"
+        );
+        assert!(
+            colored.contains("\x1b[38;2;0;0;0;48;2;251;202;4m ui \x1b[0m"),
+            "{colored:?}"
+        );
+    }
+
+    #[test]
+    fn label_table_lines_up_counts_and_shows_descriptions() {
+        assert_eq!(label_table(&[], &plain()), "No labels.");
+        let summary = |name: &str, open_tasks, description: &str| LabelSummary {
+            label: label(name, Rgb::new(0, 0x75, 0xca), description),
+            open_tasks,
+        };
+        let labels = [
+            summary("bug", 3, "Something is broken"),
+            summary("优先级", 12, ""),
+        ];
+        assert_eq!(
+            label_table(&labels, &plain()),
+            "[bug]       3  Something is broken\n[优先级]   12"
         );
     }
 

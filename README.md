@@ -210,6 +210,8 @@ nudo done ca7389                                 # also: undo, rm, show
 nudo done ca7389 --at yesterday                  # done at a past time
 nudo edit ca7389 --due friday --notes "…"        # --title, --due, --no-due, --notes
 nudo edit ca7389 --parent 4f2e1b                 # make it a subtask; --no-parent moves it back to the top level
+nudo edit ca7389 -l "type/bug" --unlabel ui      # labels of this project, created on first use; also add -l
+nudo labels                                      # this project's labels with their open tasks
 nudo search docker                               # every project, open and completed
 nudo search docker --here --open                 # this project's open tasks; also --done
 nudo search ca73                                 # a task id or short-id prefix finds that task first

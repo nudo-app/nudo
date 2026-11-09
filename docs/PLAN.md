@@ -53,3 +53,4 @@ Each dated decision has its own record in [docs/adr/](adr/README.md):
 - 2026-11-02: [0020](adr/0020-flutter-for-desktop-and-mobile.md) Flutter · [0021](adr/0021-languages-fluent-slang-none-in-nudod.md) languages · [0022](adr/0022-tui-worker-thread-without-optimistic-updates.md) TUI worker thread · [0023](adr/0023-identify-a-repo-by-all-its-remotes.md) all the remotes of a repo
 - 2026-11-03: [0024](adr/0024-projects-ordered-most-used-first.md) project order
 - 2026-11-08: [0025](adr/0025-purge-soft-deleted-tasks-after-90-days.md) purge of deleted tasks
+- 2026-11-10: [0029](adr/0029-per-project-labels-with-rgb-colors.md) labels per project, with RGB colors. In the CLI, `-l/--label` (on `add` and `edit`) and `--unlabel` (on `edit`) take one name each and repeat, since names may hold commas; `nudo labels` lists a project's labels with their open tasks, the unused ones too

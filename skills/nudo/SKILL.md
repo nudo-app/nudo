@@ -23,23 +23,27 @@ nudo keeps the user's tasks anchored to a project: a git repo (any subdirectory 
 ## Commands
 
 ```sh
-nudo add "Title" --json [--due <date>] [--notes "…"] [--parent <id>] [--inbox]
+nudo add "Title" --json [--due <date>] [--notes "…"] [--parent <id>] [--inbox] [-l <label>]...
 nudo ls --json [--all] [--today | --overdue | --upcoming | --no-date] [--done]
 nudo standup [<project>...] --json    # yesterday/today/tomorrow; every project if none (names or ids)
 nudo show <id> --json                 # task + subtasks
 nudo done <id>... --json [--at <when>] # undo <id>... reopens; --at: yesterday, 2026-10-18, "2026-10-18 21:30", RFC 3339
 nudo edit <id> --json [--title "…"] [--due <date> | --no-due] [--notes "…"] [--parent <id> | --no-parent]
+                                      # [-l <label>]... [--unlabel <label>]...
 nudo rm <id>... --json                # soft delete (subtasks too); returns the deleted tasks
 nudo search <words> --json [--here] [--open | --done]  # every project, open and completed, by default;
                                       # each task also has `snippet`: the matching notes excerpt, or null;
                                       # a task id or short-id prefix finds that task first
 nudo projects --json                  # projects with open task counts and their paths here
+nudo labels --json [--project <name or id>]  # this project's labels with open task counts
 nudo init --json                      # make a plain directory a project
 nudo link <project> --json            # point a moved project to this directory, or attach one with no path on this machine
 nudo rename <name> --json [--project <name or id>]  # rename this project, or another one
 ```
 
 Subtasks are one level deep: `--parent` (in `add` and `edit`) must be a top-level task of the same project, and a task with subtasks cannot become one. `edit --no-parent` moves a subtask back to the top level.
+
+Labels belong to a project. `-l` (repeatable) adds a label, creating it in the task's project if none has that name; names match ignoring case and keep their first spelling, and may hold spaces, `/`, `:` or commas (`-l "type/bug" -l "priority: high"`). `--unlabel` (repeatable) removes one, and a name the project has no label for fails with `not_found`, so check `nudo labels` for the spelling. Adding a label the task has, or removing one it lacks, changes nothing. Use labels the project already has before inventing new ones, and add labels only when the user asks for them.
 
 ## JSON
 
@@ -48,10 +52,11 @@ A task:
 ```json
 {"id": "01a15147-9835-7251-b56c-18344f81213f", "short_id": "81213f", "project_id": "…",
  "parent_id": null, "title": "…", "notes_md": "", "due_date": "2026-10-19",
- "completed_at": null, "created_at": "…", …}
+ "completed_at": null, "created_at": "…",
+ "labels": [{"id": "…", "project_id": "…", "name": "type/bug", "color": "d93f0b", "description": ""}], …}
 ```
 
-On failure the exit code is non-zero and stderr has `{"error": "…", "code": "…", "hint": "…"}`. Codes: `no_project`, `nested_project`, `project_moved`, `project_exists`, `path_taken`, `not_found`, `ambiguous` (short ID matches several tasks: use more characters), `invalid`, `control_character` (a title, notes or project name has a control character, such as an escape sequence or, in a title, a line break or tab: strip them from copied text and retry; notes keep line breaks and tabs), `transport` (server unreachable; relay the message).
+On failure the exit code is non-zero and stderr has `{"error": "…", "code": "…", "hint": "…"}`. Codes: `no_project`, `nested_project`, `project_moved`, `project_exists`, `path_taken`, `not_found`, `ambiguous` (short ID matches several tasks: use more characters), `invalid` (also adding and removing the same label at once), `control_character` (a title, notes, label or project name has a control character, such as an escape sequence or, in a title, a line break or tab: strip them from copied text and retry; notes keep line breaks and tabs), `transport` (server unreachable; relay the message).
 
 `done`, `undo` and `rm` check every ID before changing anything, so a bad ID changes nothing. If they still fail midway, the error carries `applied`: the tasks already changed. Report those and do not retry them.
 

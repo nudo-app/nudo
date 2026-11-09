@@ -63,8 +63,12 @@ impl Ctx<'_> {
             title: args.title.join(" "),
             notes_md: args.notes.clone().unwrap_or_default(),
             due_date,
-            labels: Vec::new(),
+            labels: args.labels.clone(),
         })?;
+        if lost_labels(&args.labels, &task) {
+            let err = Error::Invalid(fl!("cli-labels-unsupported"));
+            return Err(err.with_applied(&[task]));
+        }
         self.emit(&task, || {
             output::task_line(&task, self.today, 0, &self.style)
         });
@@ -182,7 +186,12 @@ impl Ctx<'_> {
                 .map(|p| self.client.task(p).map(|t| Some(t.id)))
                 .transpose()?
         };
-        if args.title.is_none() && args.notes.is_none() && due_date.is_none() && parent_id.is_none()
+        if args.title.is_none()
+            && args.notes.is_none()
+            && due_date.is_none()
+            && parent_id.is_none()
+            && args.labels.is_empty()
+            && args.unlabels.is_empty()
         {
             return Err(Error::Invalid(fl!("cli-nothing-to-change")));
         }
@@ -191,12 +200,17 @@ impl Ctx<'_> {
             notes_md: args.notes.clone(),
             due_date,
             parent_id,
+            add_labels: args.labels.clone(),
+            remove_labels: args.unlabels.clone(),
             ..Default::default()
         };
         let task = self.client.edit_task(&args.id, &patch)?;
         // An older nudod ignores `parent_id` and still answers with success.
         if parent_id.is_some_and(|parent| parent != task.parent_id) {
             return Err(Error::Invalid(fl!("cli-parent-unsupported")));
+        }
+        if lost_labels(&args.labels, &task) {
+            return Err(Error::Invalid(fl!("cli-labels-unsupported")));
         }
         self.emit(&task, || {
             output::task_line(&task, self.today, 0, &self.style)
@@ -293,6 +307,12 @@ impl Ctx<'_> {
         });
         Ok(())
     }
+}
+
+/// Whether `task` came back without labels it was given: an older nudod ignores them and
+/// still answers with success.
+fn lost_labels(added: &[String], task: &Task) -> bool {
+    !added.is_empty() && task.labels.is_empty()
 }
 
 #[cfg(test)]

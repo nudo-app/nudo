@@ -26,9 +26,10 @@ cli-detail-due = due
 # Label in the task detail: when the task was completed.
 cli-detail-done = done
 cli-deleted = Deleted { $id } { $title }
-cli-nothing-to-change = nothing to change: use --title, --due, --no-due, --notes, --parent or --no-parent
+cli-nothing-to-change = nothing to change: use --title, --due, --no-due, --notes, --parent, --no-parent, --label or --unlabel
 # Error from `nudo edit --parent` or `--no-parent` when nudod ignored the change.
 cli-parent-unsupported = the server is too old to change a task's parent; update nudod
+cli-labels-unsupported = the server is too old for labels; update nudod
 # Section titles of `nudo standup`, each followed by its date (`2026-11-07`).
 cli-standup-yesterday = Yesterday
 cli-standup-today = Today
@@ -39,10 +40,12 @@ cli-standup-overdue-marker = [overdue]
 cli-hint-no-project-add = run `nudo init` to make this directory a project, or use `--inbox`
 cli-hint-no-project-ls = run `nudo init` to make this directory a project, or use `nudo ls --all`
 cli-hint-no-project-search = run `nudo init` to make this directory a project, or search without `--here`
+cli-hint-no-project-labels = run `nudo init` to make this directory a project, or use `--project`
 
 ## CLI: projects
 
 cli-no-projects = No projects.
+cli-no-labels = No labels.
 # Line of a project in `nudo projects`: its path no longer exists on this machine.
 cli-project-path-missing = (path missing, see `nudo link`)
 # `$name` is a project name.

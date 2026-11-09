@@ -209,10 +209,6 @@ impl Client {
     }
 
     /// The labels of a project, by name, with their open tasks.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "`nudo labels` calls it, in the next part of #349")
-    )]
     pub fn labels(&self, project: ProjectId) -> Result<Vec<LabelSummary>> {
         let query = query_string(&LabelsQuery { project });
         self.get(&format!("/labels?{query}"))

@@ -10,7 +10,7 @@ use nudo_core::project::ProjectIdentity;
 use serde::Serialize;
 
 use super::{Ctx, keyed_by_path};
-use crate::cli::{InitArgs, LinkArgs, ProjectsArgs, RenameArgs};
+use crate::cli::{InitArgs, LabelsArgs, LinkArgs, ProjectsArgs, RenameArgs};
 use crate::error::{Error, Result};
 use crate::output::{self, JsonLayout, JsonOutput, shown_path};
 
@@ -262,6 +262,23 @@ impl Ctx<'_> {
             .collect();
         self.emit(&rows, || {
             output::project_table(&rows, args.paths, &self.style)
+        });
+        Ok(())
+    }
+
+    /// Lists the labels of the project given by name or id, or of the current one.
+    pub(crate) fn labels(&self, args: &LabelsArgs) -> Result<()> {
+        let project = match &args.project {
+            Some(wanted) => self.find_project(wanted)?,
+            None => self
+                .current_project()
+                .map_err(|f| f.hint_if("no_project", &fl!("cli-hint-no-project-labels")))?,
+        };
+        let labels = self.client.labels(project.id)?;
+        self.emit(&labels, || {
+            let header = crate::i18n::project_name(&project);
+            let table = output::label_table(&labels, &self.style);
+            output::under_header(Some(&header), table, &self.style)
         });
         Ok(())
     }

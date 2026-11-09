@@ -18,8 +18,9 @@ cli-detail-project = 项目
 cli-detail-due = 截止
 cli-detail-done = 完成于
 cli-deleted = 已删除 { $id } { $title }
-cli-nothing-to-change = 没有可修改的内容：请使用 --title、--due、--no-due、--notes、--parent 或 --no-parent
+cli-nothing-to-change = 没有可修改的内容：请使用 --title、--due、--no-due、--notes、--parent、--no-parent、--label 或 --unlabel
 cli-parent-unsupported = 服务器版本过旧，无法更改父任务；请更新 nudod
+cli-labels-unsupported = 服务器版本过旧，不支持标签；请更新 nudod
 cli-standup-yesterday = 昨天
 cli-standup-today = 今天
 cli-standup-tomorrow = 明天
@@ -27,10 +28,12 @@ cli-standup-overdue-marker = [已逾期]
 cli-hint-no-project-add = 运行 `nudo init` 将此目录设为项目，或使用 `--inbox`
 cli-hint-no-project-ls = 运行 `nudo init` 将此目录设为项目，或使用 `nudo ls --all`
 cli-hint-no-project-search = 运行 `nudo init` 将此目录设为项目，或在搜索时不加 `--here`
+cli-hint-no-project-labels = 运行 `nudo init` 将此目录设为项目，或使用 `--project`
 
 ## CLI: projects
 
 cli-no-projects = 没有项目。
+cli-no-labels = 没有标签。
 cli-project-path-missing = （路径不存在，参见 `nudo link`）
 cli-project-git = { $name } 是一个 git 仓库：它已经是项目。
 cli-project-at = 项目 { $name }，位于 { $path }

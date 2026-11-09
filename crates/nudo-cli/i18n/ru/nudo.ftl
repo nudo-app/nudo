@@ -20,8 +20,9 @@ cli-detail-project = проект
 cli-detail-due = срок
 cli-detail-done = готово
 cli-deleted = Удалена { $id } { $title }
-cli-nothing-to-change = нечего менять: используйте --title, --due, --no-due, --notes, --parent или --no-parent
+cli-nothing-to-change = нечего менять: используйте --title, --due, --no-due, --notes, --parent, --no-parent, --label или --unlabel
 cli-parent-unsupported = сервер слишком старый, чтобы менять родительскую задачу; обновите nudod
+cli-labels-unsupported = сервер слишком старый для меток; обновите nudod
 cli-standup-yesterday = Вчера
 cli-standup-today = Сегодня
 cli-standup-tomorrow = Завтра
@@ -29,10 +30,12 @@ cli-standup-overdue-marker = [просрочена]
 cli-hint-no-project-add = выполните `nudo init`, чтобы сделать этот каталог проектом, или используйте `--inbox`
 cli-hint-no-project-ls = выполните `nudo init`, чтобы сделать этот каталог проектом, или используйте `nudo ls --all`
 cli-hint-no-project-search = выполните `nudo init`, чтобы сделать этот каталог проектом, или ищите без `--here`
+cli-hint-no-project-labels = выполните `nudo init`, чтобы сделать этот каталог проектом, или используйте `--project`
 
 ## CLI: projects
 
 cli-no-projects = Нет проектов.
+cli-no-labels = Нет меток.
 cli-project-path-missing = (путь не найден, см. `nudo link`)
 cli-project-git = { $name } — это git-репозиторий: он уже является проектом.
 cli-project-at = Проект { $name } в { $path }
