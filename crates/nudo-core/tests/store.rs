@@ -7,7 +7,7 @@ use nudo_core::model::{
     ProjectKind, StatusFilter, TaskFilter, TaskPatch, short_id,
 };
 use nudo_core::project::ProjectIdentity;
-use nudo_core::{Error, Store};
+use nudo_core::{Error, Store, TextField};
 
 mod common;
 use common::{MACHINE, dir_identity, git_identity};
@@ -1836,24 +1836,6 @@ fn search_uses_the_weights_among_title_matches() {
 }
 
 #[test]
-fn search_snippet_ignores_control_characters_in_the_notes() {
-    let (mut store, project) = store_with_project();
-    let id = add(&mut store, &project, "Deploy", None);
-    store
-        .update_task(
-            id,
-            TaskPatch {
-                notes_md: Some("unrelated \u{2} text \u{3}".into()),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-
-    let hits = store.search("deploy", &TaskFilter::default()).unwrap();
-    assert_eq!(hits[0].snippet, None);
-}
-
-#[test]
 fn limit_beyond_sqlite_range_returns_everything() {
     let (mut store, project) = store_with_project();
     add(&mut store, &project, "a", None);
@@ -2411,8 +2393,6 @@ fn renaming_refuses_the_inbox_and_bad_names() {
     for name in [
         "",
         "   ",
-        "two\nlines",
-        "a\tb",
         &"a".repeat(MAX_PROJECT_NAME_CHARS + 1),
         // Project names do not share the longer limit of task titles.
         &"a".repeat(MAX_TITLE_CHARS),
@@ -2425,12 +2405,201 @@ fn renaming_refuses_the_inbox_and_bad_names() {
             "{name:?}"
         );
     }
+    for name in ["two\nlines", "a\tb", "a\u{1b}[2Jb", "evil\u{202e}txt.exe"] {
+        assert!(
+            matches!(
+                store.rename_project(project.id, name),
+                Err(Error::ControlCharacter {
+                    field: TextField::ProjectName,
+                    ..
+                })
+            ),
+            "{name:?}"
+        );
+    }
     assert_eq!(store.project(project.id).unwrap().name, longest);
 
     assert!(matches!(
         store.rename_project(uuid::Uuid::now_v7(), "x"),
         Err(Error::NotFound(_))
     ));
+}
+
+// ---- Control characters ----
+
+/// The character a `ControlCharacter` error is about, if it is one for `field`.
+fn refused(result: Result<impl std::fmt::Debug, Error>, field: TextField) -> Option<char> {
+    match result {
+        Err(Error::ControlCharacter { field: f, found }) if f == field => Some(found),
+        other => panic!("expected a control character in the {field:?}, got {other:?}"),
+    }
+}
+
+#[test]
+fn titles_refuse_control_characters_and_bidi_controls() {
+    let (mut store, project) = store_with_project();
+    let new = |title: &str| NewTask {
+        project_id: project.id,
+        title: title.into(),
+        ..Default::default()
+    };
+    for (title, found) in [
+        ("x\u{1b}]0;pwned\u{7}y", '\u{1b}'),
+        ("ring\u{7}", '\u{7}'),
+        ("del\u{7f}ete", '\u{7f}'),
+        ("next\u{85}line", '\u{85}'),
+        ("two\nlines", '\n'),
+        ("a\tb", '\t'),
+        ("a\rb", '\r'),
+        ("evil\u{202e}txt.exe", '\u{202e}'),
+        ("isolated \u{2066}text", '\u{2066}'),
+    ] {
+        assert_eq!(
+            refused(store.add_task(new(title)), TextField::Title),
+            Some(found),
+            "{title:?}"
+        );
+    }
+    assert!(store.list_tasks(&TaskFilter::default()).unwrap().is_empty());
+
+    // Wide, emoji and right-to-left text, the bidi marks, and line breaks around the
+    // title, which are trimmed, all go in.
+    for title in [
+        "项目 計画",
+        "ship it 🚀",
+        "עברית \u{200f}mark\u{200e}",
+        "\ttrimmed\n",
+    ] {
+        store.add_task(new(title)).unwrap();
+    }
+    let tasks = store.list_tasks(&TaskFilter::default()).unwrap();
+    assert_eq!(
+        titles(&tasks),
+        [
+            "项目 計画",
+            "ship it 🚀",
+            "עברית \u{200f}mark\u{200e}",
+            "trimmed"
+        ]
+    );
+
+    let id = tasks[0].id;
+    let patch = TaskPatch {
+        title: Some("renamed \u{1b}[31m".into()),
+        ..Default::default()
+    };
+    assert_eq!(
+        refused(store.update_task(id, patch), TextField::Title),
+        Some('\u{1b}')
+    );
+    assert_eq!(store.task(id).unwrap().title, "项目 計画");
+}
+
+#[test]
+fn notes_keep_line_breaks_and_tabs_and_refuse_other_control_characters() {
+    let (mut store, project) = store_with_project();
+    let new = |notes: &str| NewTask {
+        project_id: project.id,
+        title: "t".into(),
+        notes_md: notes.into(),
+        ..Default::default()
+    };
+    let task = store.add_task(new("- one\n\t- two\n")).unwrap();
+    assert_eq!(task.notes_md, "- one\n\t- two\n");
+    // Bidi controls stay allowed in notes, for right-to-left writing.
+    let rtl = store.add_task(new("\u{2067}עברית\u{2069}")).unwrap();
+    assert_eq!(rtl.notes_md, "\u{2067}עברית\u{2069}");
+
+    for (notes, found) in [
+        ("a \u{1b}[2J b", '\u{1b}'),
+        ("bell\u{7}", '\u{7}'),
+        ("\u{0}", '\0'),
+        ("c1 \u{9b}", '\u{9b}'),
+    ] {
+        assert_eq!(
+            refused(store.add_task(new(notes)), TextField::Notes),
+            Some(found),
+            "{notes:?}"
+        );
+        let patch = TaskPatch {
+            notes_md: Some(notes.into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            refused(store.update_task(task.id, patch), TextField::Notes),
+            Some(found),
+            "{notes:?}"
+        );
+    }
+    assert_eq!(store.task(task.id).unwrap().notes_md, "- one\n\t- two\n");
+}
+
+#[test]
+fn notes_store_crlf_and_a_lone_cr_as_line_breaks() {
+    let (mut store, project) = store_with_project();
+    let task = store
+        .add_task(NewTask {
+            project_id: project.id,
+            title: "copied".into(),
+            notes_md: "from an issue\r\nwith CRLF\rand a lone CR\r\n".into(),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(task.notes_md, "from an issue\nwith CRLF\nand a lone CR\n");
+
+    let patch = TaskPatch {
+        notes_md: Some("one\r\ntwo".into()),
+        ..Default::default()
+    };
+    assert_eq!(
+        store.update_task(task.id, patch).unwrap().notes_md,
+        "one\ntwo"
+    );
+}
+
+#[test]
+fn a_project_whose_name_has_control_characters_is_not_created() {
+    let mut store = Store::open_in_memory().unwrap();
+    let repo = git_identity("forgejo/xleon/evil", "/src/ev\u{1b}]0;x\u{7}il");
+    assert_eq!(
+        refused(
+            store.resolve_project(&repo, MACHINE),
+            TextField::ProjectName
+        ),
+        Some('\u{1b}')
+    );
+    let dir = dir_identity("/docs/no\u{202e}tes");
+    assert_eq!(
+        refused(store.init_project(&dir, MACHINE), TextField::ProjectName),
+        Some('\u{202e}')
+    );
+    assert!(store.list_projects(None).unwrap().is_empty());
+    assert!(store.project_paths(MACHINE).unwrap().is_empty());
+}
+
+#[test]
+fn a_project_does_not_take_a_name_with_control_characters_from_its_new_directory() {
+    let mut store = Store::open_in_memory().unwrap();
+    let project = store
+        .init_project(&dir_identity("/docs/notes"), MACHINE)
+        .unwrap()
+        .project;
+
+    let result = store.move_project(project.id, MACHINE, "/docs/notes", "/docs/no\u{1b}tes");
+    assert_eq!(refused(result, TextField::ProjectName), Some('\u{1b}'));
+    let unchanged = store.project(project.id).unwrap();
+    assert_eq!(
+        (unchanged.key.as_str(), unchanged.name.as_str()),
+        ("/docs/notes", "notes")
+    );
+    assert_eq!(store.project_paths(MACHINE).unwrap()[0].path, "/docs/notes");
+
+    // A renamed project keeps its name, so the directory's does not matter.
+    store.rename_project(project.id, "Journal").unwrap();
+    let moved = store
+        .move_project(project.id, MACHINE, "/docs/notes", "/docs/no\u{1b}tes")
+        .unwrap();
+    assert_eq!(moved.name, "Journal");
 }
 
 // ---- Purge of deleted tasks ----

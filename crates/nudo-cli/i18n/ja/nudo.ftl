@@ -68,6 +68,9 @@ cli-no-project-at = '{ $path }' にプロジェクトはありません
 error-not-found = 見つかりません：{ $what }
 error-ambiguous = 接頭辞 '{ $prefix }' に複数のタスクが一致します
 error-no-project = '{ $path }' は git リポジトリの中でも、初期化済みのプロジェクトの中でもありません
+error-control-character-title = タスクのタイトルに制御文字は使えません（{ $char } が含まれています）
+error-control-character-notes = タスクのメモには改行とタブ以外の制御文字は使えません（{ $char } が含まれています）
+error-control-character-project-name = プロジェクト名に制御文字は使えません（{ $char } が含まれています）
 
 cli-err-no-log-dir = nudod のログ用ディレクトリが見つかりません。HOME を設定してください
 cli-err-create = { $path } を作成できません：{ $reason }

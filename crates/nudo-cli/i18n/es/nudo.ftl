@@ -67,6 +67,9 @@ cli-no-project-at = no hay ningún proyecto en '{ $path }'
 error-not-found = no encontrado: { $what }
 error-ambiguous = el prefijo '{ $prefix }' coincide con más de una tarea
 error-no-project = '{ $path }' no está dentro de un repositorio git ni de un proyecto inicializado
+error-control-character-title = el título de una tarea no puede contener caracteres de control (se encontró { $char })
+error-control-character-notes = las notas de una tarea no pueden contener caracteres de control, salvo saltos de línea y tabuladores (se encontró { $char })
+error-control-character-project-name = el nombre de un proyecto no puede contener caracteres de control (se encontró { $char })
 
 cli-err-no-log-dir = no se encuentra un directorio para el registro de nudod; define HOME
 cli-err-create = no se puede crear { $path }: { $reason }

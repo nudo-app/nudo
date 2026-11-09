@@ -11,8 +11,9 @@ pub mod model;
 pub mod project;
 #[cfg(feature = "store")]
 pub mod store;
+pub mod text;
 
-pub use error::{Error, Result};
+pub use error::{Error, Result, TextField};
 #[cfg(feature = "store")]
 pub use store::Store;
 

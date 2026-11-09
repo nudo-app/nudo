@@ -321,7 +321,7 @@ impl IntoResponse for ApiError {
                     | Error::NestedProject { .. }
                     | Error::PathTaken { .. }
                     | Error::ProjectExists { .. } => StatusCode::CONFLICT,
-                    Error::Invalid(_) => StatusCode::BAD_REQUEST,
+                    Error::Invalid(_) | Error::ControlCharacter { .. } => StatusCode::BAD_REQUEST,
                     Error::Db(_)
                     | Error::Migration(_)
                     | Error::Config(_)

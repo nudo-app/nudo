@@ -42,14 +42,15 @@ macro_rules! fl {
     };
 }
 
-/// The name to show for a project. The inbox is stored as `Inbox` whatever the language,
-/// so it is the only one translated. For display only: lookups, sorting and `--json`
-/// keep the stored name.
+/// The name to show for a project, in the CLI and in the TUI. The inbox is stored as
+/// `Inbox` whatever the language, so it is the only one translated. Control characters
+/// that an old name may still have are escaped ([`nudo_core::text::escape_line`]). For
+/// display only: lookups, sorting and `--json` keep the stored name.
 pub fn project_name(project: &Project) -> Cow<'_, str> {
     if project.kind == ProjectKind::Inbox {
         Cow::Owned(fl!("inbox-name"))
     } else {
-        Cow::Borrowed(&project.name)
+        nudo_core::text::escape_line(&project.name)
     }
 }
 

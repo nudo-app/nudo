@@ -1454,3 +1454,115 @@ fn standup_translates_its_text_but_not_its_json() {
             .is_empty()
     );
 }
+
+// ---- Control characters ----
+
+#[test]
+fn control_characters_are_refused_with_their_own_code() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let id = short(&env.json(&repo, &["add", "fine"]));
+
+    let hostile = "a\u{1b}[2Jb";
+    let cases: [(&[&str], &str); 4] = [
+        (&["add", hostile], "a task title"),
+        (&["edit", &id, "--title", hostile], "a task title"),
+        (
+            &["add", "ok", "--notes", "x\u{1b}]0;pwned\u{7}"],
+            "task notes",
+        ),
+        (&["rename", hostile], "a project name"),
+    ];
+    for (args, field) in cases {
+        let out = env.run(&repo, &[args, &["--json"]].concat());
+        assert!(!out.status.success(), "{args:?}");
+        let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+        assert_eq!(err["code"], "control_character", "{args:?}");
+
+        let shown = format!("{field} can't contain control characters");
+        let stderr = env.fails(&repo, args);
+        assert!(stderr.contains(&shown), "{args:?}: {stderr}");
+        assert!(stderr.contains("(found U+001B)"), "{args:?}: {stderr}");
+        assert!(!stderr.contains('\u{1b}'), "{args:?}: {stderr:?}");
+    }
+    assert_eq!(titles(&env.json(&repo, &["ls"])), ["fine"]);
+
+    // A directory with control characters in its name cannot become a project.
+    let dir = env.path("no\u{1b}[2Jtes");
+    let out = env.run(&dir, &["init", "--json"]);
+    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(err["code"], "control_character");
+    let stderr = env.fails(&dir, &["init"]);
+    assert!(stderr.contains("a project name can't"), "{stderr}");
+    assert!(!stderr.contains('\u{1b}'), "{stderr:?}");
+
+    let spanish = run_in(&env, "es", &repo, &["add", hostile]);
+    let stderr = String::from_utf8(spanish.stderr).unwrap();
+    assert!(
+        stderr.contains("no puede contener caracteres de control (se encontró U+001B)"),
+        "{stderr}"
+    );
+}
+
+/// No byte of `text` starts an escape sequence or rings the bell.
+#[track_caller]
+fn assert_no_control_bytes(text: &str, what: &str) {
+    assert!(
+        !text.contains(['\u{1b}', '\u{7}', '\u{9b}']),
+        "{what}: {text:?}"
+    );
+}
+
+#[test]
+fn text_stored_before_the_rule_prints_escaped_and_can_still_be_edited() {
+    let env = Env::with_db();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let id = short(&env.json(&repo, &["add", "placeholder"]));
+    // As an older nudod could have stored them.
+    let title = "x\u{1b}]0;pwned\u{7}y\u{1b}[2Jz\u{1b}[31mfake";
+    let notes = "notes \u{1b}[2J here\n\tindented";
+    env.sql("UPDATE tasks SET title = ?1, notes_md = ?2", [title, notes]);
+    env.sql(
+        "UPDATE projects SET name = ?1 WHERE key <> 'inbox'",
+        ["fo\u{1b}[31mo"],
+    );
+
+    let escaped = "x\\u{1b}]0;pwned\\u{7}y\\u{1b}[2Jz\\u{1b}[31mfake";
+    let name = "fo\\u{1b}[31mo";
+    let cases: [&[&str]; 5] = [
+        &["ls"],
+        &["ls", "--all"],
+        &["search", "pwned"],
+        &["search", "--here", "pwned"],
+        &["show", &id],
+    ];
+    for args in cases {
+        let out = env.ok(&repo, args);
+        assert!(out.contains(escaped), "{args:?}: {out}");
+        assert!(out.contains(name), "{args:?}: {out}");
+        assert_no_control_bytes(&out, &format!("{args:?}"));
+    }
+    let show = env.ok(&repo, &["show", &id]);
+    assert!(
+        show.ends_with("\nnotes \\u{1b}[2J here\n\tindented\n"),
+        "{show}"
+    );
+    let snippet = env.ok(&repo, &["search", "here"]);
+    assert!(snippet.contains("notes \\u{1b}[2J here"), "{snippet}");
+    assert_no_control_bytes(&snippet, "search here");
+    let projects = env.ok(&repo, &["projects"]);
+    assert!(projects.contains(name), "{projects}");
+    assert_no_control_bytes(&projects, "projects");
+
+    // Editing another field does not trip over the old text, and --json keeps it as stored.
+    let edited = env.ok(&repo, &["edit", &id, "--due", "tomorrow"]);
+    assert!(edited.contains(escaped), "{edited}");
+    assert_no_control_bytes(&edited, "edit");
+    let tasks = env.json(&repo, &["ls"]);
+    assert_eq!(titles(&tasks), [title]);
+    assert_eq!(tasks[0]["notes_md"], notes);
+
+    let deleted = env.ok(&repo, &["rm", &id]);
+    assert!(deleted.contains(escaped), "{deleted}");
+    assert_no_control_bytes(&deleted, "rm");
+}

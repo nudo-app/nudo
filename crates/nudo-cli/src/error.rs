@@ -2,6 +2,8 @@
 
 use std::fmt;
 
+use nudo_core::TextField;
+
 #[derive(Debug)]
 pub enum Error {
     /// nudod answered with an error.
@@ -71,6 +73,19 @@ fn localize(code: &str, text: &str) -> Option<String> {
             let path = quoted(text)?;
             Some(fl!("error-no-project", path = path))
         }
+        "control_character" => {
+            let (field, rest) = TextField::ALL
+                .into_iter()
+                .find_map(|field| Some((field, text.strip_prefix(field.rule())?)))?;
+            let found = rest.strip_prefix(" (found ")?.strip_suffix(')')?;
+            Some(match field {
+                TextField::Title => fl!("error-control-character-title", char = found),
+                TextField::Notes => fl!("error-control-character-notes", char = found),
+                TextField::ProjectName => {
+                    fl!("error-control-character-project-name", char = found)
+                }
+            })
+        }
         _ => None,
     }
 }
@@ -111,6 +126,8 @@ pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 #[cfg(test)]
 mod tests {
+    use nudo_core::TextField;
+
     use super::Error;
 
     #[test]
@@ -170,6 +187,23 @@ mod tests {
                 "'/tmp/x' is not inside a git repo or an initialized project",
                 "'/tmp/x' is not inside a git repo or an initialized project",
             ),
+            (
+                "control_character",
+                "a task title can't contain control characters (found U+001B)",
+                "a task title can't contain control characters (found U+001B)",
+            ),
+            (
+                "control_character",
+                "task notes can't contain control characters other than line breaks and tabs \
+                 (found U+0007)",
+                "task notes can't contain control characters other than line breaks and tabs \
+                 (found U+0007)",
+            ),
+            (
+                "control_character",
+                "a project name can't contain control characters (found U+202E)",
+                "a project name can't contain control characters (found U+202E)",
+            ),
         ];
         for (code, text, shown) in cases {
             assert_eq!(api(code, text).localized(), shown, "{code}");
@@ -183,15 +217,27 @@ mod tests {
             Core::NotFound("task 1a2b".into()),
             Core::Ambiguous("1a".into()),
             Core::NoProject("/tmp/x".into()),
+            Core::ControlCharacter {
+                field: TextField::Title,
+                found: '\u{1b}',
+            },
+            Core::ControlCharacter {
+                field: TextField::Notes,
+                found: '\u{85}',
+            },
+            Core::ControlCharacter {
+                field: TextField::ProjectName,
+                found: '\u{2066}',
+            },
         ];
         for core in cases {
             let argument = match &core {
-                Core::NotFound(what) => what,
-                Core::Ambiguous(prefix) => prefix,
-                Core::NoProject(path) => path,
+                Core::NotFound(what) => what.clone(),
+                Core::Ambiguous(prefix) => prefix.clone(),
+                Core::NoProject(path) => path.clone(),
+                Core::ControlCharacter { found, .. } => format!("U+{:04X}", u32::from(*found)),
                 _ => unreachable!(),
-            }
-            .clone();
+            };
             // The lookup found the argument: the catalog text carries it.
             assert!(Error::Core(core).localized().contains(&argument));
         }
@@ -204,5 +250,12 @@ mod tests {
         assert_eq!(api("not_found", "gone").localized(), "gone");
         assert_eq!(api("ambiguous", "no quotes").localized(), "no quotes");
         assert_eq!(api("no_project", "nothing").localized(), "nothing");
+        for text in [
+            "something else (found U+001B)",
+            "a task title can't contain control characters",
+            "a task title can't contain control characters [found U+001B]",
+        ] {
+            assert_eq!(api("control_character", text).localized(), text);
+        }
     }
 }

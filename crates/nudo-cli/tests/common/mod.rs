@@ -15,17 +15,35 @@ pub struct Env {
     pub server: String,
     pub token: Option<String>,
     pub tmp: TempDir,
+    /// The server's database file, if it has one; otherwise it is in memory.
+    pub db: Option<PathBuf>,
 }
 
 impl Env {
     pub fn new() -> Self {
-        Self::with_token(None)
+        Self::start(None, false)
     }
 
     /// A server that requires `token` as bearer token; the CLI sends it.
     pub fn with_token(token: Option<&str>) -> Self {
+        Self::start(token, false)
+    }
+
+    /// A server on a database file, [`Env::db`], that the test can change directly, as
+    /// to seed rows that the server would no longer accept.
+    pub fn with_db() -> Self {
+        Self::start(None, true)
+    }
+
+    fn start(token: Option<&str>, on_disk: bool) -> Self {
         let token = token.map(str::to_string);
         let server_token = token.clone();
+        let tmp = TempDir::new().unwrap();
+        let db = on_disk.then(|| tmp.path().join("nudo.db"));
+        let store = match &db {
+            Some(path) => Store::open(path).unwrap(),
+            None => Store::open_in_memory().unwrap(),
+        };
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let server = format!("http://{}", listener.local_addr().unwrap());
         listener.set_nonblocking(true).unwrap();
@@ -36,15 +54,25 @@ impl Env {
                 .unwrap();
             runtime.block_on(async {
                 let listener = tokio::net::TcpListener::from_std(listener).unwrap();
-                let state = nudod::AppState::new(Store::open_in_memory().unwrap(), server_token);
+                let state = nudod::AppState::new(store, server_token);
                 axum::serve(listener, nudod::router(state)).await.unwrap();
             });
         });
         Env {
             server,
             token,
-            tmp: TempDir::new().unwrap(),
+            tmp,
+            db,
         }
+    }
+
+    /// Runs `sql` with `params` straight on the server's database ([`Env::with_db`]).
+    pub fn sql(&self, sql: &str, params: impl rusqlite::Params) {
+        let db = self.db.as_ref().expect("an Env made with Env::with_db");
+        rusqlite::Connection::open(db)
+            .unwrap()
+            .execute(sql, params)
+            .unwrap();
     }
 
     pub fn path(&self, rel: &str) -> PathBuf {

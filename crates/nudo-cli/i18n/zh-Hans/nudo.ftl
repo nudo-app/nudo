@@ -68,6 +68,9 @@ cli-no-project-at = '{ $path }' 中没有项目
 error-not-found = 未找到：{ $what }
 error-ambiguous = 前缀 '{ $prefix }' 匹配多个任务
 error-no-project = '{ $path }' 不在 git 仓库内，也不在已初始化的项目内
+error-control-character-title = 任务标题不能包含控制字符（发现 { $char }）
+error-control-character-notes = 任务备注不能包含换行符和制表符以外的控制字符（发现 { $char }）
+error-control-character-project-name = 项目名称不能包含控制字符（发现 { $char }）
 
 cli-err-no-log-dir = 找不到存放 nudod 日志的目录；请设置 HOME
 cli-err-create = 无法创建 { $path }：{ $reason }

@@ -1,4 +1,8 @@
 //! Human-readable rendering of tasks and backups. `--json` bypasses all of this.
+//!
+//! User text (titles, notes, snippets, project names) is escaped with
+//! [`nudo_core::text`] before it is printed, field by field: rows stored before the store
+//! refused control characters must not reach the terminal as escape sequences.
 
 use std::collections::HashMap;
 use std::io::IsTerminal;
@@ -7,6 +11,7 @@ use std::path::Path;
 use chrono::{DateTime, Days, Local, NaiveDate, TimeZone, Utc};
 use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::model::{SearchHit, Task};
+use nudo_core::text::{escape_line, escape_notes};
 use uuid::Uuid;
 
 use crate::cloud::CloudFolder;
@@ -146,7 +151,8 @@ fn task_list_with(
 
 /// A notes excerpt, dimmed, with its `**bold**` matches in bold.
 fn snippet(text: &str, style: &Style) -> String {
-    text.split("**")
+    escape_line(text)
+        .split("**")
         .enumerate()
         .filter(|(_, part)| !part.is_empty())
         .map(|(i, part)| {
@@ -172,12 +178,14 @@ fn task_line_under(
     style: &Style,
 ) -> String {
     let indent = "    ".repeat(depth);
+    let title = escape_line(&task.title);
     let (check, mut title) = if task.is_completed() {
-        (style.green("✓"), style.dim(&task.title))
+        (style.green("✓"), style.dim(&title))
     } else {
-        ("○".to_string(), task.title.clone())
+        ("○".to_string(), title.into_owned())
     };
     if let Some(parent) = parent {
+        let parent = escape_line(parent);
         title = format!("{}{title}", style.dim(&format!("{parent} › ")));
     }
     let notes = if task.notes_md.trim().is_empty() {
@@ -278,7 +286,7 @@ pub fn task_detail(
         style.dim(&column(label, &labels, 2, &value.to_string()))
     };
     out.push(field(&labels[0], &task.id));
-    out.push(field(&labels[1], &project));
+    out.push(field(&labels[1], &escape_line(project)));
     if let Some(due) = task.due_date {
         out.push(field(&labels[2], &due));
     }
@@ -287,7 +295,7 @@ pub fn task_detail(
     }
     if !task.notes_md.trim().is_empty() {
         out.push(String::new());
-        out.push(task.notes_md.trim_end().to_string());
+        out.push(escape_notes(task.notes_md.trim_end()).into_owned());
     }
     if !subtasks.is_empty() {
         out.push(String::new());
@@ -616,6 +624,51 @@ mod tests {
             untagged.contains(&format!("\n[overdue] ○ {} late", late.short_id())),
             "{untagged}"
         );
+    }
+
+    /// A title that sets the window title, clears the screen and paints fake red text.
+    const HOSTILE_TITLE: &str = "x\u{1b}]0;pwned\u{7}y\u{1b}[2Jz\u{1b}[31mfake";
+    const ESCAPED_TITLE: &str = "x\\u{1b}]0;pwned\\u{7}y\\u{1b}[2Jz\\u{1b}[31mfake";
+
+    #[test]
+    fn titles_parents_and_projects_print_with_their_control_characters_escaped() {
+        let today = NaiveDate::from_ymd_opt(2026, 11, 8).unwrap();
+        let task = Task {
+            notes_md: "first\n\tindented \u{1b}[2J\u{9b}31m".into(),
+            ..standup_task(HOSTILE_TITLE, Uuid::nil())
+        };
+
+        let line = task_line_under(&task, Some("par\u{1b}[8ment"), today, 0, &plain());
+        assert!(
+            line.ends_with(&format!("par\\u{{1b}}[8ment › {ESCAPED_TITLE} ≡")),
+            "{line}"
+        );
+        // With colors, the only escape sequences are the ones the style adds.
+        let colored = task_line(&task, today, 0, &Style { color: true });
+        assert!(colored.contains(ESCAPED_TITLE), "{colored:?}");
+        assert!(!colored.contains("\u{1b}]") && !colored.contains('\u{7}'));
+
+        let detail = task_detail(&task, "pro\u{1b}[2Jject", &[], today, &plain());
+        assert!(detail.contains("\nproject  pro\\u{1b}[2Jject"), "{detail}");
+        // Line breaks and tabs stay in the notes; the rest is escaped.
+        assert!(
+            detail.ends_with("\n\nfirst\n\tindented \\u{1b}[2J\\u{9b}31m"),
+            "{detail}"
+        );
+
+        for text in [&line, &detail] {
+            assert!(!text.contains(['\u{1b}', '\u{7}', '\u{9b}']), "{text:?}");
+        }
+    }
+
+    #[test]
+    fn snippets_print_with_their_control_characters_escaped() {
+        assert_eq!(
+            snippet("before **ma\u{1b}[2Jtch** after\u{7}", &plain()),
+            "before ma\\u{1b}[2Jtch after\\u{7}"
+        );
+        let bold = snippet("**ma\u{1b}tch**", &Style { color: true });
+        assert_eq!(bold, "\u{1b}[1mma\\u{1b}tch\u{1b}[0m");
     }
 
     #[test]

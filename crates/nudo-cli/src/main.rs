@@ -19,6 +19,7 @@ use std::process::ExitCode;
 
 use chrono::Local;
 use clap::Parser;
+use nudo_core::text::escape_notes;
 
 use cli::{Cli, Command, LsArgs};
 use client::Client;
@@ -37,9 +38,13 @@ fn main() -> ExitCode {
             if json {
                 eprintln!("{}", failure.to_json());
             } else {
-                eprintln!("{}", fl!("cli-error-line", message = failure.text()));
-                if let Some(hint) = failure.hint {
-                    eprintln!("{}", fl!("cli-hint-line", hint = hint));
+                // Errors and hints may quote user text (a title, a name, a path). Hints may
+                // span lines, so line breaks stay.
+                let message = escape_notes(failure.text());
+                eprintln!("{}", fl!("cli-error-line", message = message.as_ref()));
+                if let Some(hint) = &failure.hint {
+                    let hint = escape_notes(hint);
+                    eprintln!("{}", fl!("cli-hint-line", hint = hint.as_ref()));
                 }
             }
             ExitCode::FAILURE

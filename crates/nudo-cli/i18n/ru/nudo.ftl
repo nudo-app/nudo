@@ -70,6 +70,9 @@ cli-no-project-at = нет проекта в '{ $path }'
 error-not-found = не найдено: { $what }
 error-ambiguous = префикс '{ $prefix }' подходит более чем одной задаче
 error-no-project = '{ $path }' не находится ни в git-репозитории, ни в инициализированном проекте
+error-control-character-title = название задачи не может содержать управляющие символы (найден { $char })
+error-control-character-notes = заметки задачи не могут содержать управляющие символы, кроме переводов строки и табуляций (найден { $char })
+error-control-character-project-name = название проекта не может содержать управляющие символы (найден { $char })
 
 cli-err-no-log-dir = не найден каталог для журнала nudod; задайте HOME
 cli-err-create = не удаётся создать { $path }: { $reason }

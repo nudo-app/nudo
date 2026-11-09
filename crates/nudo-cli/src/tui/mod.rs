@@ -470,12 +470,13 @@ fn edit_notes(terminal: &mut DefaultTerminal, app: &App, id: Uuid) -> Result<Opt
         MoveTo(0, 0)
     );
     // A terminal editor covers this; a graphical one (e.g. `code --wait`) leaves the
-    // terminal waiting, so say why and how to get back.
+    // terminal waiting, so say why and how to get back. This goes to the plain terminal,
+    // not through ratatui, so the title's control characters are escaped here.
     println!(
         "{}",
         fl!(
             "tui-editing-notes",
-            title = task.title.as_str(),
+            title = nudo_core::text::escape_line(&task.title).into_owned(),
             editor = editor.as_str()
         )
     );

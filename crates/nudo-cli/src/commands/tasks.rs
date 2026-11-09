@@ -1,5 +1,6 @@
 use chrono::Local;
 use nudo_core::model::{Completion, DueFilter, NewTask, StatusFilter, Task, TaskFilter, TaskPatch};
+use nudo_core::text::escape_line;
 use serde_json::json;
 use uuid::Uuid;
 
@@ -194,7 +195,7 @@ impl Ctx<'_> {
                     fl!(
                         "cli-deleted",
                         id = self.style.dim(&task.short_id()),
-                        title = task.title.as_str()
+                        title = escape_line(&task.title).into_owned()
                     )
                 );
             }

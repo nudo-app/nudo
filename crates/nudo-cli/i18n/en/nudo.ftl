@@ -89,6 +89,10 @@ error-not-found = not found: { $what }
 error-ambiguous = prefix '{ $prefix }' matches more than one task
 # `$path` is the directory that is in no project.
 error-no-project = '{ $path }' is not inside a git repo or an initialized project
+# `$char` is the character found, as its code point, such as `U+001B`.
+error-control-character-title = a task title can't contain control characters (found { $char })
+error-control-character-notes = task notes can't contain control characters other than line breaks and tabs (found { $char })
+error-control-character-project-name = a project name can't contain control characters (found { $char })
 
 cli-err-no-log-dir = cannot find a directory for the nudod log; set HOME
 cli-err-create = cannot create { $path }: { $reason }

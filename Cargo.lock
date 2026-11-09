@@ -1563,6 +1563,7 @@ dependencies = [
  "percent-encoding",
  "pulldown-cmark",
  "ratatui",
+ "rusqlite",
  "rust-embed",
  "serde",
  "serde_json",

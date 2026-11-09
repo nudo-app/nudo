@@ -607,6 +607,67 @@ async fn patch_rejects_a_title_over_the_limit() {
     assert!(err["error"].as_str().unwrap().contains("notes"), "{err}");
 }
 
+#[track_caller]
+fn assert_control_character((status, err): (StatusCode, Value), found: &str, what: &str) {
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{what}");
+    assert_eq!(err["code"], "control_character", "{what}");
+    let message = err["error"].as_str().unwrap();
+    assert!(
+        message.contains(&format!("(found {found})")),
+        "{what}: {message}"
+    );
+}
+
+#[tokio::test]
+async fn control_characters_in_titles_notes_and_project_names_are_refused() {
+    let app = app(None);
+    let project_id = project(&app).await;
+
+    let new = |body: Value| call(&app, "POST", "/tasks", Some(body));
+    let refused = new(json!({ "project_id": project_id, "title": "a\u{1b}[2Jb" })).await;
+    assert_control_character(refused, "U+001B", "POST /tasks title");
+    let refused = new(json!({ "project_id": project_id, "title": "evil\u{202e}exe" })).await;
+    assert_control_character(refused, "U+202E", "POST /tasks bidi override");
+    let refused = new(json!({ "project_id": project_id, "title": "t", "notes_md": "\u{7}" })).await;
+    assert_control_character(refused, "U+0007", "POST /tasks notes");
+    let (status, task) =
+        new(json!({ "project_id": project_id, "title": "t", "notes_md": "a\n\tb\r\nc" })).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(task["notes_md"], "a\n\tb\nc");
+
+    let uri = format!("/tasks/{}", task["id"].as_str().unwrap());
+    let patch = |body: Value| call(&app, "PATCH", &uri, Some(body));
+    let refused = patch(json!({ "title": "x\u{1b}]0;pwned\u{7}" })).await;
+    assert_control_character(refused, "U+001B", "PATCH /tasks title");
+    let refused = patch(json!({ "notes_md": "x\u{1b}[31m" })).await;
+    assert_control_character(refused, "U+001B", "PATCH /tasks notes");
+    let (_, unchanged) = call(&app, "GET", &uri, None).await;
+    assert_eq!(unchanged["title"], "t");
+    assert_eq!(unchanged["notes_md"], "a\n\tb\nc");
+
+    let uri = format!("/projects/{project_id}");
+    let refused = call(&app, "PATCH", &uri, Some(json!({ "name": "a\u{1b}b" }))).await;
+    assert_control_character(refused, "U+001B", "PATCH /projects name");
+
+    let identity = json!({
+        "key": "forgejo/xleon/evil",
+        "name": "ev\u{1b}il",
+        "kind": "git",
+        "root": "/src/ev\u{1b}il",
+        "machine": "laptop",
+    });
+    let refused = call(&app, "POST", "/projects/resolve", Some(identity)).await;
+    assert_control_character(refused, "U+001B", "POST /projects/resolve");
+    let (_, projects) = call(&app, "GET", "/projects", None).await;
+    let names: Vec<&str> = projects
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["foo"]);
+}
+
 /// Sends `body` as is and expects a JSON `invalid` error back.
 async fn assert_invalid(
     app: &Router,

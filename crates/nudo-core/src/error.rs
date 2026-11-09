@@ -21,6 +21,10 @@ pub enum Error {
     #[error("{0}")]
     Invalid(String),
 
+    /// A title, notes or a project name with a character that [`crate::text`] refuses there.
+    #[error("{} (found {})", .field.rule(), code_point(*.found))]
+    ControlCharacter { field: TextField, found: char },
+
     #[error("'{0}' is not inside a git repo or an initialized project")]
     NoProject(String),
 
@@ -65,12 +69,42 @@ impl Error {
             Error::NotFound(_) => "not_found",
             Error::Ambiguous(_) => "ambiguous",
             Error::Invalid(_) => "invalid",
+            Error::ControlCharacter { .. } => "control_character",
             Error::NoProject(_) => "no_project",
             Error::NestedProject { .. } => "nested_project",
             Error::PathTaken { .. } => "path_taken",
             Error::ProjectExists { .. } => "project_exists",
         }
     }
+}
+
+/// The text that [`Error::ControlCharacter`] is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextField {
+    Title,
+    Notes,
+    ProjectName,
+}
+
+impl TextField {
+    pub const ALL: [TextField; 3] = [TextField::Title, TextField::Notes, TextField::ProjectName];
+
+    /// The rule this text breaks, which starts the error's English message. Clients find
+    /// the field of a `control_character` error by it.
+    pub fn rule(self) -> &'static str {
+        match self {
+            TextField::Title => "a task title can't contain control characters",
+            TextField::Notes => {
+                "task notes can't contain control characters other than line breaks and tabs"
+            }
+            TextField::ProjectName => "a project name can't contain control characters",
+        }
+    }
+}
+
+/// A character as `U+001B`.
+fn code_point(c: char) -> String {
+    format!("U+{:04X}", u32::from(c))
 }
 
 #[cfg(test)]
@@ -82,5 +116,24 @@ mod tests {
         assert_eq!(Error::Config("x".into()).code(), "internal");
         assert_eq!(Error::Corrupt("x".into()).code(), "internal");
         assert_eq!(Error::SearchIndex("x".into()).code(), "internal");
+    }
+
+    #[test]
+    fn control_characters_have_their_own_code_and_name_the_field_and_the_character() {
+        let err = |field, found| Error::ControlCharacter { field, found };
+        assert_eq!(err(TextField::Title, '\u{1b}').code(), "control_character");
+        assert_eq!(
+            err(TextField::Title, '\u{1b}').to_string(),
+            "a task title can't contain control characters (found U+001B)"
+        );
+        assert_eq!(
+            err(TextField::Notes, '\u{7}').to_string(),
+            "task notes can't contain control characters other than line breaks and tabs \
+             (found U+0007)"
+        );
+        assert_eq!(
+            err(TextField::ProjectName, '\u{202e}').to_string(),
+            "a project name can't contain control characters (found U+202E)"
+        );
     }
 }

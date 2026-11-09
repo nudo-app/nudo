@@ -1,5 +1,6 @@
 //! Database access: projects and tasks. Used by the server (`nudod`).
 
+use std::borrow::Cow;
 use std::path::Path;
 
 use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
@@ -13,7 +14,8 @@ use crate::model::{
     TaskCount, TaskFilter, TaskPatch,
 };
 use crate::project::ProjectIdentity;
-use crate::{Error, Result};
+use crate::text::{forbidden_in_line, forbidden_in_notes};
+use crate::{Error, Result, TextField};
 
 mod embedded {
     refinery::embed_migrations!("migrations");
@@ -345,7 +347,10 @@ impl Store {
                 .map(|n| n.to_string_lossy().into_owned())
         };
         let name = match (basename(from), basename(to)) {
-            (Some(old), Some(new)) if old == project.name => new,
+            (Some(old), Some(new)) if old == project.name => {
+                check_text(&new, TextField::ProjectName, forbidden_in_line)?;
+                new
+            }
             _ => project.name,
         };
         tx.execute(
@@ -477,6 +482,7 @@ impl Store {
 
     pub fn add_task(&mut self, new: NewTask) -> Result<Task> {
         let title = clean_title(&new.title)?;
+        let notes = clean_notes(&new.notes_md)?;
         self.project(new.project_id)?;
         if let Some(parent_id) = new.parent_id {
             let parent = self.live_task(parent_id)?;
@@ -505,7 +511,7 @@ impl Store {
                 new.project_id.to_string(),
                 new.parent_id.map(|p| p.to_string()),
                 title,
-                new.notes_md,
+                notes,
                 new.due_date,
                 position,
                 now
@@ -603,12 +609,13 @@ impl Store {
 
     pub fn update_task(&mut self, id: Uuid, patch: TaskPatch) -> Result<Task> {
         let mut task = self.live_task(id)?;
-        // A title longer than the limit may predate it, so only a new one is checked.
+        // A title or notes may predate a rule (the title's length, control characters), so
+        // only new ones are checked: sending back what is stored never fails.
         if let Some(title) = patch.title.filter(|title| title.trim() != task.title) {
             task.title = clean_title(&title)?.to_string();
         }
-        if let Some(notes) = patch.notes_md {
-            task.notes_md = notes;
+        if let Some(notes) = patch.notes_md.filter(|notes| *notes != task.notes_md) {
+            task.notes_md = clean_notes(&notes)?.into_owned();
         }
         if let Some(due) = patch.due_date {
             task.due_date = due;
@@ -1068,6 +1075,8 @@ fn insert_project(
     kind: ProjectKind,
     now: DateTime<Utc>,
 ) -> Result<Project> {
+    // Names come from directory names too: one with control characters can't be a project.
+    check_text(name, TextField::ProjectName, forbidden_in_line)?;
     let id = Uuid::now_v7();
     conn.execute(
         "INSERT INTO projects (id, key, name, kind, created_at, updated_at)
@@ -1129,7 +1138,8 @@ fn task_from_row(r: &Row) -> rusqlite::Result<Task> {
     })
 }
 
-/// Trims a task title and rejects it if nothing is left or it is too long.
+/// Trims a task title and rejects it if nothing is left, it is too long or it has a
+/// control character ([`forbidden_in_line`]).
 fn clean_title(title: &str) -> Result<&str> {
     let title = title.trim();
     if title.is_empty() {
@@ -1142,11 +1152,35 @@ fn clean_title(title: &str) -> Result<&str> {
              put the details in the notes"
         )));
     }
+    check_text(title, TextField::Title, forbidden_in_line)?;
     Ok(title)
 }
 
-/// Trims a project name and rejects it if nothing is left, it is too long or it can't
-/// sit on one line.
+/// Notes with their line ends as `\n`, rejected if they have a control character other
+/// than a line break or a tab ([`forbidden_in_notes`]). `\r\n` and a lone `\r` become `\n`:
+/// text copied from elsewhere often has them, and a raw `\r` would let text overwrite its
+/// own line in a terminal.
+fn clean_notes(notes: &str) -> Result<Cow<'_, str>> {
+    let notes = if notes.contains('\r') {
+        Cow::Owned(notes.replace("\r\n", "\n").replace('\r', "\n"))
+    } else {
+        Cow::Borrowed(notes)
+    };
+    check_text(&notes, TextField::Notes, forbidden_in_notes)?;
+    Ok(notes)
+}
+
+/// Fails with [`Error::ControlCharacter`] on the first character of `text` that
+/// `forbidden` refuses.
+fn check_text(text: &str, field: TextField, forbidden: fn(char) -> bool) -> Result<()> {
+    match text.chars().find(|&c| forbidden(c)) {
+        Some(found) => Err(Error::ControlCharacter { field, found }),
+        None => Ok(()),
+    }
+}
+
+/// Trims a project name and rejects it if nothing is left, it is too long or it has a
+/// control character ([`forbidden_in_line`]).
 fn clean_project_name(name: &str) -> Result<&str> {
     let name = name.trim();
     if name.is_empty() {
@@ -1158,11 +1192,7 @@ fn clean_project_name(name: &str) -> Result<&str> {
             "a project name can have at most {MAX_PROJECT_NAME_CHARS} characters (this one has {chars})"
         )));
     }
-    if name.chars().any(char::is_control) {
-        return Err(Error::Invalid(
-            "a project name can't have line breaks or control characters".into(),
-        ));
-    }
+    check_text(name, TextField::ProjectName, forbidden_in_line)?;
     Ok(name)
 }
 
@@ -1237,8 +1267,8 @@ mod tests {
 
     use super::*;
 
-    #[test]
-    fn a_title_from_before_the_limit_can_stay() {
+    /// A store with one project and a task in it, titled `title`.
+    fn store_with_task(title: &str) -> (Store, Uuid) {
         let mut store = Store::open_in_memory().unwrap();
         let identity = ProjectIdentity {
             aliases: Vec::new(),
@@ -1250,10 +1280,16 @@ mod tests {
         let project = store.resolve_project(&identity, "laptop").unwrap();
         let task = NewTask {
             project_id: project.id,
-            title: "short".into(),
+            title: title.into(),
             ..Default::default()
         };
         let id = store.add_task(task).unwrap().id;
+        (store, id)
+    }
+
+    #[test]
+    fn a_title_from_before_the_limit_can_stay() {
+        let (mut store, id) = store_with_task("short");
         let old = "a".repeat(MAX_TITLE_CHARS + 1);
         store
             .conn
@@ -1277,5 +1313,72 @@ mod tests {
             store.update_task(id, longer),
             Err(Error::Invalid(_))
         ));
+    }
+
+    #[test]
+    fn text_from_before_the_control_character_rule_can_stay() {
+        let (mut store, id) = store_with_task("placeholder");
+        let (title, notes) = ("x\u{1b}]0;pwned\u{7}y", "old \u{1b}[2J notes\r\n");
+        store
+            .conn
+            .execute("UPDATE tasks SET title = ?1, notes_md = ?2", [title, notes])
+            .unwrap();
+
+        // Changing something else does not check the text.
+        let due = TaskPatch {
+            due_date: Some(NaiveDate::from_ymd_opt(2026, 11, 10)),
+            ..Default::default()
+        };
+        assert_eq!(store.update_task(id, due).unwrap().title, title);
+        // Nor does sending back what is stored, as a client that edits one field may.
+        let same = TaskPatch {
+            title: Some(title.into()),
+            notes_md: Some(notes.into()),
+            ..Default::default()
+        };
+        let task = store.update_task(id, same).unwrap();
+        assert_eq!(
+            (task.title.as_str(), task.notes_md.as_str()),
+            (title, notes)
+        );
+
+        let changed = TaskPatch {
+            title: Some(format!("{title} edited")),
+            ..Default::default()
+        };
+        assert!(matches!(
+            store.update_task(id, changed),
+            Err(Error::ControlCharacter {
+                field: TextField::Title,
+                found: '\u{1b}'
+            })
+        ));
+        let changed = TaskPatch {
+            notes_md: Some(format!("{notes} edited")),
+            ..Default::default()
+        };
+        assert!(matches!(
+            store.update_task(id, changed),
+            Err(Error::ControlCharacter {
+                field: TextField::Notes,
+                found: '\u{1b}'
+            })
+        ));
+    }
+
+    #[test]
+    fn search_snippet_ignores_control_characters_in_the_notes() {
+        let (store, _) = store_with_task("Deploy");
+        // The store no longer takes them, but older rows may have them.
+        store
+            .conn
+            .execute(
+                "UPDATE tasks SET notes_md = ?1",
+                ["unrelated \u{2} text \u{3}"],
+            )
+            .unwrap();
+
+        let hits = store.search("deploy", &TaskFilter::default()).unwrap();
+        assert_eq!(hits[0].snippet, None);
     }
 }

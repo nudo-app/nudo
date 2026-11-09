@@ -296,6 +296,7 @@ mod language;
 
 mod adding;
 mod completed;
+mod control_chars;
 mod deleting;
 mod detail;
 mod focus;
