@@ -30,6 +30,7 @@ use super::job::Search;
 use super::keymap::{self, Action};
 use super::live::{ChangeKind, Offline, TaskChange};
 use super::select::{DetailText, Point, Selection};
+use super::task_index::{TaskIndex, move_in, place_in};
 use super::theme::Theme;
 use super::ui;
 use super::undo::{self, Undo};
@@ -402,6 +403,8 @@ struct Results {
     search: Search,
     /// Best matches first, before the rule of the view.
     hits: Vec<Task>,
+    /// Where each hit is in `hits`, which never change.
+    index: TaskIndex,
     /// Those of them that were loaded when it came. If a reload that always brings one
     /// no longer does, it is gone; any other may just be newer than the last reload, or
     /// too old for every reload to bring.
@@ -497,7 +500,10 @@ pub struct App {
     /// A write is taking long enough to say so.
     pub slow_write: bool,
     pub projects: Vec<ProjectSummary>,
+    /// Changed only by `set_data` and the `J`/`K` moves, which keep `task_index`.
     pub tasks: Vec<Task>,
+    /// Where each task is in `tasks`.
+    task_index: TaskIndex,
     pub today: NaiveDate,
     pub view: View,
     /// The home project: the starting directory's, or under `--follow` the one followed
@@ -606,6 +612,7 @@ impl App {
             slow_write: false,
             projects: Vec::new(),
             tasks: Vec::new(),
+            task_index: TaskIndex::default(),
             today,
             view: home_project.map_or(View::Today, View::Project),
             home_project,
@@ -669,6 +676,7 @@ impl App {
             open.is_some_and(|(id, _)| self.selected_task().is_some_and(|t| t.id == id));
         self.projects = projects;
         self.tasks = tasks;
+        self.task_index = TaskIndex::of(&self.tasks);
         if let Mode::Pick(picker) = &mut self.mode {
             picker.rename(|id| name_in(&self.projects, id).into_owned());
         }
@@ -718,10 +726,10 @@ impl App {
     /// Whether a task is known to be gone: no reload brings it, and no search shows it
     /// but as one a reload has shown to be gone.
     fn is_gone(&self, id: Uuid) -> bool {
-        if self.tasks.iter().any(|t| t.id == id) {
+        if self.task_index.get(&self.tasks, id).is_some() {
             return false;
         }
-        match self.found_tasks().find(|t| t.id == id) {
+        match self.found_task(id) {
             None => true,
             Some(hit) => {
                 self.results
@@ -983,11 +991,11 @@ impl App {
         match result {
             Ok(hits) => {
                 let same = self.results.as_ref().is_some_and(|r| r.search == search);
-                let known: HashSet<Uuid> = self.tasks.iter().map(|t| t.id).collect();
-                let loaded = hits.iter().map(|t| t.id).filter(|id| known.contains(id));
-                let loaded = loaded.collect();
+                let loaded = hits.iter().map(|t| t.id);
+                let loaded = loaded.filter(|id| self.task_index.contains(*id)).collect();
                 self.results = Some(Results {
                     search,
+                    index: TaskIndex::of(&hits),
                     hits,
                     loaded,
                 });
@@ -1054,6 +1062,15 @@ impl App {
             .iter()
             .flat_map(|r| &r.hits)
             .chain(&self.found_subtasks)
+    }
+
+    /// The first of [`Self::found_tasks`] with this id. The subtasks fetched for the
+    /// results are few, so they are not indexed.
+    fn found_task(&self, id: Uuid) -> Option<&Task> {
+        self.results
+            .as_ref()
+            .and_then(|r| r.index.get(&r.hits, id))
+            .or_else(|| self.found_subtasks.iter().find(|t| t.id == id))
     }
 
     /// Rebuilds the rows and puts the selection back on the same task or section
@@ -1134,11 +1151,9 @@ impl App {
 
     /// A loaded task, or else one a search found.
     pub fn task(&self, id: Uuid) -> Option<&Task> {
-        let is = |t: &&Task| t.id == id;
-        self.tasks
-            .iter()
-            .find(is)
-            .or_else(|| self.found_tasks().find(is))
+        self.task_index
+            .get(&self.tasks, id)
+            .or_else(|| self.found_task(id))
     }
 
     /// Subtasks of a task, done or not, in the order the detail lists them: the open
@@ -1615,12 +1630,11 @@ impl App {
     /// Each with what the reloads know of it, so that a change shows without waiting for
     /// the search to run again, and without those a reload has shown to be gone.
     fn result_rows(&self, results: &Results) -> Vec<Row> {
-        let loaded: HashMap<Uuid, &Task> = self.tasks.iter().map(|t| (t.id, t)).collect();
         let (open, mut completed): (Vec<&Task>, Vec<&Task>) = results
             .hits
             .iter()
-            .filter_map(|hit| match loaded.get(&hit.id) {
-                Some(task) => Some(*task),
+            .filter_map(|hit| match self.task_index.get(&self.tasks, hit.id) {
+                Some(task) => Some(task),
                 None => {
                     let gone = results.loaded.contains(&hit.id) && self.reloads_bring(hit);
                     (!gone).then_some(hit)
@@ -2610,6 +2624,9 @@ impl App {
     /// will. Returns whether it could; the rows are left for the caller to rebuild.
     fn move_in_data(&mut self, id: Uuid, anchor: Anchor) -> bool {
         let loaded = move_in(&mut self.tasks, id, anchor);
+        if loaded {
+            self.task_index = TaskIndex::of(&self.tasks);
+        }
         move_in(&mut self.found_subtasks, id, anchor) || loaded
     }
 
@@ -2885,55 +2902,6 @@ impl App {
             self.focus = Focus::List;
         }
     }
-}
-
-/// Where the task is among its siblings in `tasks`: after the one before it, or before
-/// the one after it.
-fn place_in(tasks: &[Task], id: Uuid) -> Option<Anchor> {
-    let at = tasks.iter().position(|t| t.id == id)?;
-    let sibling = |t: &&Task| same_siblings(t, &tasks[at]);
-    tasks[..at]
-        .iter()
-        .rev()
-        .find(sibling)
-        .map(|t| Anchor::After(t.id))
-        .or_else(|| {
-            tasks[at + 1..]
-                .iter()
-                .find(sibling)
-                .map(|t| Anchor::Before(t.id))
-        })
-}
-
-/// Whether the server orders the two tasks among the same siblings.
-fn same_siblings(a: &Task, b: &Task) -> bool {
-    a.project_id == b.project_id && a.parent_id == b.parent_id
-}
-
-/// Puts the task right next to its sibling in `tasks`, as the server does with the same
-/// anchor. Returns whether both are there.
-fn move_in(tasks: &mut Vec<Task>, id: Uuid, anchor: Anchor) -> bool {
-    let (Anchor::After(neighbour) | Anchor::Before(neighbour)) = anchor;
-    let Some(from) = tasks.iter().position(|t| t.id == id) else {
-        return false;
-    };
-    let Some(to) = tasks.iter().position(|t| t.id == neighbour) else {
-        return false;
-    };
-    if id == neighbour || !same_siblings(&tasks[from], &tasks[to]) {
-        return false;
-    }
-    let task = tasks.remove(from);
-    let to = tasks
-        .iter()
-        .position(|t| t.id == neighbour)
-        .expect("still there");
-    let at = match anchor {
-        Anchor::After(_) => to + 1,
-        Anchor::Before(_) => to,
-    };
-    tasks.insert(at, task);
-    true
 }
 
 /// The item next to `at` in the direction, or none at the edge.

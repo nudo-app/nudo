@@ -17,6 +17,51 @@ pub(super) fn wrap(text: &str, width: usize) -> Vec<String> {
         .collect()
 }
 
+/// How many rows [`wrap`] splits `text` into, counted without building them: the list
+/// measures every title at every frame. It takes the same breaks as [`wrap_rows`] with one
+/// style and words a space apart (each step is marked with the one it stands for), and a
+/// test checks the two against each other.
+pub(super) fn wrap_count(text: &str, width: usize) -> usize {
+    let mut rows = 0;
+    let mut row_width = 0;
+    let mut row_empty = true;
+    for word in text.split_whitespace() {
+        // The space before a word counts only after another word on its row.
+        let gap = usize::from(!row_empty);
+        let word_width = word.width();
+        // The word fits, after the gap.
+        if row_width + gap + word_width <= width {
+            row_width += gap + word_width;
+            row_empty = false;
+            continue;
+        }
+        // Else it starts a row,
+        if !row_empty {
+            rows += 1;
+            row_width = 0;
+        }
+        row_empty = false;
+        // whole if it fits one,
+        if word_width <= width {
+            row_width = word_width;
+            continue;
+        }
+        // or cut where it overflows.
+        for c in word.chars() {
+            let w = char_width(c);
+            if row_width + w > width && row_width > 0 {
+                rows += 1;
+                row_width = 0;
+            }
+            row_width += w;
+        }
+    }
+    if !row_empty || rows == 0 {
+        rows += 1;
+    }
+    rows
+}
+
 /// [`wrap`], with whether each row starts after a break between words; see
 /// [`wrap_spans_spaced`].
 pub(super) fn wrap_spaced(text: &str, width: usize) -> Vec<(String, bool)> {
@@ -258,6 +303,48 @@ mod tests {
     use ratatui::style::{Modifier, Style};
 
     use super::*;
+
+    #[test]
+    fn wrap_count_counts_the_rows_of_wrap() {
+        // Words of every kind: wide, zero-width, combining, an emoji that a variation
+        // selector widens, and long enough to be cut.
+        const PIECES: &[&str] = &[
+            "a",
+            "bb",
+            "ccc",
+            "dddddddd",
+            "日本",
+            "語",
+            "\u{200b}",
+            "e\u{301}",
+            "☺\u{fe0f}",
+            "🎉",
+            "x☺",
+            "\u{fe0f}",
+            " ",
+            " ",
+            "  ",
+            "\t",
+            "\u{3000}",
+        ];
+        // A fixed sequence, so that every run tries the same texts.
+        let mut seed: u64 = 0x5eed;
+        let mut next = |n: usize| {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            (seed >> 33) as usize % n
+        };
+        for _ in 0..3_000 {
+            let text: String = (0..next(14)).map(|_| PIECES[next(PIECES.len())]).collect();
+            for width in 0..=14 {
+                assert_eq!(
+                    wrap_count(&text, width),
+                    wrap(&text, width).len(),
+                    "{text:?} in {width} columns: {:?}",
+                    wrap(&text, width)
+                );
+            }
+        }
+    }
 
     #[test]
     fn wrap_collapses_whitespace() {

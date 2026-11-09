@@ -4,7 +4,7 @@
 
 use std::time::{Duration, Instant};
 
-use chrono::{Days, Local, NaiveDate};
+use chrono::{Local, NaiveDate};
 use nudo_core::model::Task;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Margin, Rect};
@@ -27,9 +27,13 @@ use super::icons;
 use super::keymap::{self, Action};
 use super::markdown;
 use super::pill;
+use super::row_layout::{
+    Labels, ListItem, left_width, list_items, notes_marker, pill_lines, pill_room, task_pills,
+    title_space,
+};
 use super::select::{DetailText, TextRow};
 use super::text::{Join, truncate, wrap, wrap_spaced, wrap_spans, wrap_spans_spaced};
-use super::theme::{self, ACCENT, DIM, Theme};
+use super::theme::{self, ACCENT, DIM};
 use crate::width::pad_to_width;
 
 /// Below this width the sidebar is hidden.
@@ -624,10 +628,6 @@ fn logo_lines(app: &App) -> Vec<Line<'static>> {
 }
 
 /// The list, in `outer`. With `nav`, its first row inside the frame is for that button.
-#[expect(
-    clippy::too_many_lines,
-    reason = "frame, rows, scrolling and hit areas drawn in one function; one widget per panel in #413"
-)]
 fn draw_list(frame: &mut Frame, app: &App, outer: Rect, framed: bool, nav: Option<Nav>) {
     let focused = app.focus == Focus::List;
     let mut area = if framed {
@@ -677,38 +677,12 @@ fn draw_list(frame: &mut Frame, app: &App, outer: Rect, framed: bool, nav: Optio
         return;
     }
     let width = area.width as usize;
-    // A blank line before every section but the first. Drawing only: the selection
-    // indexes rows, so it is shifted by the gaps above it.
-    let mut items: Vec<(Text, Style)> = Vec::new();
-    // The row of each item, for the mouse; the gaps stand for none.
-    let mut item_rows = Vec::new();
-    let mut selected = app.selected;
     // With no selection shown, the list still scrolls as if it were there.
     let shown = app.has_selection().then_some(app.selected);
-    let mut section = None;
-    for (i, row) in rows.iter().enumerate() {
-        if let Row::Section { key, .. } = row {
-            section = Some(*key);
-            if i > 0 {
-                items.push((Text::raw(""), Style::new()));
-                item_rows.push(None);
-                if i <= app.selected {
-                    selected += 1;
-                }
-            }
-        }
-        let text = row_text(app, row, section, width, shown == Some(i));
-        item_rows.push(Some(i));
-        // The selection has its own background, which wins. Both are the item's style,
-        // under the spans, so a pill keeps its own.
-        let style = match row {
-            _ if shown == Some(i) => app.theme.selection(),
-            Row::Task { id, .. } if app.is_highlighted(*id) => app.theme.highlight(),
-            _ => Style::new(),
-        };
-        items.push((text, style));
-    }
-    let heights: Vec<usize> = items.iter().map(|(text, _)| text.height()).collect();
+    // Every row is measured, to scroll; only the ones on screen are built.
+    let mut labels = Labels::default();
+    let (items, selected) = list_items(app, rows, width, &mut labels);
+    let heights: Vec<usize> = items.iter().map(|item| item.height).collect();
     let content_rows: usize = heights.iter().sum();
     // Scrolled by lines, not by items, so a task that doesn't fit is cut at the bottom
     // instead of leaving the rows below the last whole one blank.
@@ -717,8 +691,8 @@ fn draw_list(frame: &mut Frame, app: &App, outer: Rect, framed: bool, nav: Optio
     app.list_offset.set(top);
     let mut lines = Vec::with_capacity(height);
     let mut y = 0;
-    for ((text, style), (row, rows_high)) in items.iter().zip(item_rows.iter().zip(&heights)) {
-        let (start, end) = (y, y + rows_high);
+    for item in &items {
+        let (start, end) = (y, y + item.height);
         y = end;
         if end <= top {
             continue;
@@ -726,6 +700,7 @@ fn draw_list(frame: &mut Frame, app: &App, outer: Rect, framed: bool, nav: Optio
         if start >= top + height {
             break;
         }
+        let (text, style) = item_text(app, rows, item, width, shown, &mut labels);
         let skip = top.saturating_sub(start);
         let shown_rows = (end.min(top + height) - start - skip) as u16;
         let rect = Rect {
@@ -734,12 +709,10 @@ fn draw_list(frame: &mut Frame, app: &App, outer: Rect, framed: bool, nav: Optio
             ..area
         };
         frame.render_widget(
-            Paragraph::new(text.clone())
-                .style(*style)
-                .scroll((skip as u16, 0)),
+            Paragraph::new(text).style(style).scroll((skip as u16, 0)),
             rect,
         );
-        lines.extend(std::iter::repeat_n(*row, shown_rows as usize));
+        lines.extend(std::iter::repeat_n(item.row, shown_rows as usize));
     }
     if framed && focused {
         bar_against_frame(frame, area);
@@ -791,15 +764,41 @@ fn list_scroll(previous: usize, heights: &[usize], selected: usize, height: usiz
     top.min(total.saturating_sub(height))
 }
 
+/// The text of an item of the list and its style, for an item on screen.
+fn item_text<'a>(
+    app: &'a App,
+    rows: &[Row],
+    item: &ListItem,
+    width: usize,
+    shown: Option<usize>,
+    labels: &mut Labels,
+) -> (Text<'a>, Style) {
+    let Some(i) = item.row else {
+        return (Text::raw(""), Style::new());
+    };
+    let row = &rows[i];
+    let text = row_text(app, row, item.section, width, shown == Some(i), labels);
+    debug_assert_eq!(text.height(), item.height, "row {i} was measured wrong");
+    // The selection has its own background, which wins. Both are the item's style,
+    // under the spans, so a pill keeps its own.
+    let style = match row {
+        _ if shown == Some(i) => app.theme.selection(),
+        Row::Task { id, .. } if app.is_highlighted(*id) => app.theme.highlight(),
+        _ => Style::new(),
+    };
+    (text, style)
+}
+
 /// A list row, with the selection bar when it is the selected one.
-fn row_text<'a>(
+pub(super) fn row_text<'a>(
     app: &'a App,
     row: &Row,
     section: Option<SectionKey>,
     width: usize,
     selected: bool,
+    labels: &mut Labels,
 ) -> Text<'a> {
-    let text = unmarked_row_text(app, row, section, width, selected);
+    let text = unmarked_row_text(app, row, section, width, selected, labels);
     if selected {
         with_selection_bar(text)
     } else {
@@ -807,129 +806,98 @@ fn row_text<'a>(
     }
 }
 
-/// A list row without the selection bar. A task's due date is left out when the section
-/// header already says it; see [`task_row_layout`] for where the rest goes.
-#[expect(
-    clippy::too_many_lines,
-    reason = "section headers and task rows laid out in one function; one widget per panel in #413"
-)]
+/// A list row without the selection bar: a section header, or a task (see [`task_text`]).
 fn unmarked_row_text<'a>(
     app: &'a App,
     row: &Row,
     section: Option<SectionKey>,
     width: usize,
     selected: bool,
+    labels: &mut Labels,
 ) -> Text<'a> {
-    let faded = Color::DarkGray;
-    let dim = Style::new().fg(faded);
-    match row {
+    let (key, title, count, more, collapsed) = match row {
         Row::Section {
             key,
             title,
             count,
             more,
             collapsed,
-        } => {
-            let arrow = if *collapsed { "▸" } else { "▾" };
-            let color = match key {
-                SectionKey::Overdue => Color::Red,
-                SectionKey::Today => Color::Yellow,
-                SectionKey::Completed | SectionKey::CompletedResults | SectionKey::Yesterday => {
-                    faded
-                }
-                _ => ACCENT,
-            };
-            let icon = match key {
-                SectionKey::Overdue if app.icons => format!("{} ", icons::OVERDUE),
-                SectionKey::Today if app.icons => format!("{} ", icons::TODAY),
-                SectionKey::Upcoming if app.icons => format!("{} ", icons::UPCOMING),
-                _ => String::new(),
-            };
-            let mut spans = vec![
-                Span::styled(
-                    format!(" {arrow} {icon}{title}"),
-                    Style::new().bold().fg(color),
-                ),
-                Span::styled(format!("  {count}"), dim),
-            ];
-            if *more > 0 {
-                let more = *more;
-                spans.push(Span::styled(
-                    format!(" · {}", fl!("tui-section-more", count = more)),
-                    dim,
-                ));
-            }
-            Line::from(spans).into()
-        }
+        } => (*key, title, *count, *more, *collapsed),
         Row::Task { id, depth } => {
-            let Some(task) = app.task(*id) else {
-                return Text::raw("");
+            return match app.task(*id) {
+                Some(task) => task_text(app, task, *depth, section, width, selected, labels),
+                None => Text::raw(""),
             };
-            let indent = "   ".repeat(1 + *depth as usize);
-            let (check, title_style) = check_and_title(task);
-            let notes = match (task.notes_md.trim().is_empty(), app.icons) {
-                (true, _) => "",
-                (false, true) => icons::NOTES,
-                (false, false) => " ≡",
-            };
-            // Easy to spot on open tasks; faded with the rest of a completed one.
-            let notes_style = if task.is_completed() {
-                dim
-            } else {
-                Style::new().fg(ACCENT)
-            };
-
-            let left_width = indent.width() + 2;
-
-            // Below the title: the pills, in this order. The due date, unless the
-            // section header already says it; then the project, in mixed views, unless
-            // the parent just above shows it, faded on a completed task.
-            let section_date = match section {
-                Some(SectionKey::Today) => Some(app.today),
-                Some(SectionKey::Date(d)) => Some(d),
-                _ => None,
-            };
-            let mut pills: Vec<(String, Color, Color)> = Vec::new();
-            if let (Some(due), false) = (task.due_date, task.is_completed())
-                && Some(due) != section_date
-            {
-                pills.push(due_label(due, app.today, &app.theme));
-            }
-            if app.is_global() && *depth == 0 {
-                let (bg, fg) = if task.is_completed() {
-                    app.theme.done_pill()
-                } else {
-                    app.theme.quiet_pill(true)
-                };
-                pills.push((app.project_name(task.project_id).into_owned(), bg, fg));
-            }
-            // A pill always shows whole, except one wider than the whole row, which is
-            // cut to fit it; a row without room for even an empty pill shows none.
-            let room = width.saturating_sub(left_width + 1);
-            if room > pill::width("…") {
-                for (label, _, _) in &mut pills {
-                    *label = truncate(label, room - 2);
-                }
-            } else {
-                pills.clear();
-            }
-            let pill_widths: Vec<usize> = pills.iter().map(|(l, _, _)| pill::width(l)).collect();
-
-            let title = markdown::inline(&task.title, &app.theme);
-            let mut layout = task_row_layout(title, left_width, &pill_widths, notes.width(), width);
-            let plain = selected || task.is_completed();
-            layout.title = layout
-                .title
-                .into_iter()
-                .map(|row| title_spans(row, title_style, plain))
-                .collect();
-            let pills = pills
-                .iter()
-                .map(|(label, bg, fg)| pill::pill(label, *bg, *fg, app.icons))
-                .collect();
-            task_row_text(layout, indent, check, notes, notes_style, pills)
         }
+    };
+    let faded = Color::DarkGray;
+    let dim = Style::new().fg(faded);
+    let arrow = if collapsed { "▸" } else { "▾" };
+    let color = match key {
+        SectionKey::Overdue => Color::Red,
+        SectionKey::Today => Color::Yellow,
+        SectionKey::Completed | SectionKey::CompletedResults | SectionKey::Yesterday => faded,
+        _ => ACCENT,
+    };
+    let icon = match key {
+        SectionKey::Overdue if app.icons => format!("{} ", icons::OVERDUE),
+        SectionKey::Today if app.icons => format!("{} ", icons::TODAY),
+        SectionKey::Upcoming if app.icons => format!("{} ", icons::UPCOMING),
+        _ => String::new(),
+    };
+    let mut spans = vec![
+        Span::styled(
+            format!(" {arrow} {icon}{title}"),
+            Style::new().bold().fg(color),
+        ),
+        Span::styled(format!("  {count}"), dim),
+    ];
+    if more > 0 {
+        spans.push(Span::styled(
+            format!(" · {}", fl!("tui-section-more", count = more)),
+            dim,
+        ));
     }
+    Line::from(spans).into()
+}
+
+/// The row of a task at `depth`, in `section`. Its due date is left out when the section
+/// header already says it; see [`task_pills`] for the pills, and [`task_row_layout`] for
+/// where everything goes.
+fn task_text(
+    app: &App,
+    task: &Task,
+    depth: u8,
+    section: Option<SectionKey>,
+    width: usize,
+    selected: bool,
+    labels: &mut Labels,
+) -> Text<'static> {
+    let indent = "   ".repeat(1 + depth as usize);
+    let (check, title_style) = check_and_title(task);
+    let notes = notes_marker(task, app.icons);
+    // Easy to spot on open tasks; faded with the rest of a completed one.
+    let notes_style = if task.is_completed() {
+        Style::new().fg(Color::DarkGray)
+    } else {
+        Style::new().fg(ACCENT)
+    };
+    let pills = task_pills(app, task, depth, section, width, labels);
+    let pill_widths: Vec<usize> = pills.iter().map(|(l, _, _)| pill::width(l)).collect();
+
+    let title = markdown::inline(&task.title, &app.theme);
+    let mut layout = task_row_layout(title, left_width(depth), &pill_widths, notes.width(), width);
+    let plain = selected || task.is_completed();
+    layout.title = layout
+        .title
+        .into_iter()
+        .map(|row| title_spans(row, title_style, plain))
+        .collect();
+    let pills = pills
+        .iter()
+        .map(|(label, bg, fg)| pill::pill(label, *bg, *fg, app.icons))
+        .collect();
+    task_row_text(layout, indent, check, notes, notes_style, pills)
 }
 
 /// Where the parts of a task row go, in columns.
@@ -956,29 +924,12 @@ pub(super) fn task_row_layout(
     notes_width: usize,
     width: usize,
 ) -> TaskRowLayout {
-    let space = width.saturating_sub(left_width + 1 + notes_width).max(1);
-    let title = wrap_spans(title, space);
+    let title = wrap_spans(title, title_space(width, left_width, notes_width));
     let notes_on_first = title.len() <= 1;
-
-    let room = width.saturating_sub(left_width + 1);
-    let mut pills: Vec<Vec<usize>> = Vec::new();
-    let mut used = 0;
-    for (i, &w) in pill_widths.iter().enumerate() {
-        match pills.last_mut() {
-            Some(line) if used + 1 + w <= room => {
-                line.push(i);
-                used += 1 + w;
-            }
-            _ => {
-                pills.push(vec![i]);
-                used = w;
-            }
-        }
-    }
     TaskRowLayout {
         title,
         notes_on_first,
-        pills,
+        pills: pill_lines(pill_widths, pill_room(width, left_width)),
     }
 }
 
@@ -1052,23 +1003,6 @@ fn check_and_title(task: &Task) -> (Span<'static>, Style) {
     } else {
         (Span::styled("○ ", Style::new()), Style::new())
     }
-}
-
-/// The label of a due date and its pill's background and text colors: red when overdue,
-/// yellow today, a quiet one this week and a fainter one later on.
-fn due_label(due: NaiveDate, today: NaiveDate, theme: &Theme) -> (String, Color, Color) {
-    let (label, (bg, fg)) = if due < today {
-        (dates::short(due), (Color::Red, Color::Black))
-    } else if due == today {
-        (fl!("tui-today"), (Color::Yellow, Color::Black))
-    } else if Some(due) == today.checked_add_days(Days::new(1)) {
-        (fl!("tui-tomorrow"), theme.quiet_pill(false))
-    } else if due < today.checked_add_days(Days::new(7)).unwrap_or(due) {
-        (dates::weekday(due), theme.quiet_pill(false))
-    } else {
-        (dates::short(due), theme.quiet_pill(true))
-    };
-    (label, bg, fg)
 }
 
 /// The open task. Beside another panel it has a frame; alone, it needs none. With `nav`, its
@@ -1866,27 +1800,5 @@ mod tests {
         assert_eq!(list_scroll(100, &heights, 4, 7), 9);
         // A list that fits starts at the top.
         assert_eq!(list_scroll(5, &heights, 4, 40), 0);
-    }
-
-    #[test]
-    fn due_labels_keep_their_format() {
-        let today = day("2026-10-19");
-        assert_eq!(
-            due_label(day("2026-10-09"), today, &Theme::default()).0,
-            "9 Oct"
-        );
-        assert_eq!(due_label(today, today, &Theme::default()).0, "today");
-        assert_eq!(
-            due_label(day("2026-10-20"), today, &Theme::default()).0,
-            "tomorrow"
-        );
-        assert_eq!(
-            due_label(day("2026-10-23"), today, &Theme::default()).0,
-            "Fri"
-        );
-        assert_eq!(
-            due_label(day("2026-11-03"), today, &Theme::default()).0,
-            "3 Nov"
-        );
     }
 }

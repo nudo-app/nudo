@@ -99,6 +99,21 @@ pub fn inline(title: &str, theme: &Theme) -> Vec<Span<'static>> {
     spans
 }
 
+/// Whether [`inline`] gives `title` back as its words a space apart, in one style, so
+/// that it needs no parse: it has none of the characters that start inline syntax
+/// (escapes, code, emphasis, strikethrough, links, images, autolinks, HTML and entities)
+/// and no control character. Block syntax cannot start after the guard of [`inline`].
+/// Whoever teaches [`inline`] new syntax adds its characters here; a test tries every
+/// character against it.
+pub fn is_plain(title: &str) -> bool {
+    !title.chars().any(|c| {
+        matches!(
+            c,
+            '\\' | '`' | '*' | '_' | '~' | '[' | ']' | '!' | '<' | '&'
+        ) || c.is_control()
+    })
+}
+
 /// What the terminal can open is underlined: bare URLs, and the address beside a link.
 const URL: Style = Style::new().fg(ACCENT).add_modifier(Modifier::UNDERLINED);
 const LINK_TEXT: Style = Style::new().fg(ACCENT);
@@ -644,6 +659,48 @@ mod tests {
         assert_eq!(joined("see [a](http://b) now"), "see [a](http://b) now");
         assert_eq!(joined("![a](b) x"), "![a](b) x");
         assert_eq!(joined("a <b>c</b>"), "a <b>c</b>");
+    }
+
+    #[test]
+    fn plain_titles_come_back_as_their_words_in_one_style() {
+        let mut chars: Vec<char> = (' '..='~').collect();
+        chars.extend([
+            '\0', '\t', '\n', '\r', '\u{1}', '\u{7f}', '\u{85}', '\u{a0}',
+        ]);
+        chars.extend([
+            'é', 'ß', '日', '🎉', '\u{301}', '\u{200b}', '\u{2028}', '\u{3000}',
+        ]);
+        chars.extend(['\u{feff}', '\u{fffd}', '＊', '＿', '｀']);
+        let mut plain = 0;
+        for c in chars {
+            for title in [
+                format!("{c}"),
+                format!("a{c}b"),
+                format!("{c}a"),
+                format!("a {c}{c} b"),
+                format!("a{c}"),
+                format!("{c}{c}{c}"),
+                format!("1{c} a"),
+            ] {
+                if !is_plain(&title) {
+                    continue;
+                }
+                plain += 1;
+                let spans = inline_text(&title);
+                let words = title.split_whitespace().collect::<Vec<_>>().join(" ");
+                assert!(
+                    spans.iter().all(|(_, style)| *style == Style::new()),
+                    "{title:?}: {spans:?}"
+                );
+                assert_eq!(joined(&title), words, "{title:?}");
+            }
+        }
+        assert!(plain > 400, "most characters are plain: {plain}");
+        for title in [
+            "**b**", "`c`", "[a](b)", "<b>", "&amp;", "\\*", "~~x~~", "a_b_",
+        ] {
+            assert!(!is_plain(title), "{title:?}");
+        }
     }
 
     #[test]

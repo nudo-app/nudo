@@ -197,6 +197,7 @@ mod highlight;
 mod input;
 mod keys;
 mod languages;
+mod large_lists;
 mod layout;
 mod loop_decisions;
 mod mouse;

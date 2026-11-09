@@ -19,13 +19,15 @@ const STATE_MODULES: &[&str] = &[
     "keymap.rs",
     "select.rs",
     "at_date.rs",
+    "task_index.rs",
     "components/mod.rs",
     "components/picker.rs",
     "components/text_input.rs",
 ];
 
-/// The view modules of the TUI. T11 (#413) moves the view to `view/`: add it here then.
-const VIEW_MODULES: &[&str] = &["ui"];
+/// The view modules of the TUI: `ui`, and `row_layout`, which measures the list rows that
+/// `ui` builds. T11 (#413) moves the view to `view/`: add it here then.
+const VIEW_MODULES: &[&str] = &["ui", "row_layout"];
 
 /// Known reaches from state into the view, as (module, text of the offending line or `use`
 /// statement). T10 (#411) removes them. This list only shrinks: an entry that matches
