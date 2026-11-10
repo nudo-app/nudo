@@ -261,9 +261,12 @@ impl ListView {
             return;
         }
         let is_task = |r: &Row| matches!(r, Row::Task { .. });
-        if let Some(i) = self.rows[self.selected..].iter().position(is_task) {
-            self.selected += i;
-        } else if let Some(i) = self.rows[..self.selected].iter().rposition(is_task) {
+        let target = self.rows[self.selected..]
+            .iter()
+            .position(is_task)
+            .map(|i| self.selected + i)
+            .or_else(|| self.rows[..self.selected].iter().rposition(is_task));
+        if let Some(i) = target {
             self.selected = i;
         }
     }
@@ -589,33 +592,96 @@ impl ListView {
         if let Some(results) = self.shown_results(data) {
             return self.result_rows(results, data);
         }
+        let mut grouped = self.group(data);
+        grouped.sort();
+        self.flatten(&grouped, data)
+    }
+
+    /// The tasks the view shows, under their parent if it is shown too and otherwise in
+    /// their section.
+    fn group<'a>(&self, data: &'a Data) -> Grouped<'a> {
         let shown: Vec<&Task> = data
             .tasks()
             .iter()
             .filter(|t| self.shown(t, self.done))
             .collect();
         let ids: HashSet<TaskId> = shown.iter().map(|t| t.id).collect();
-        let mut children: HashMap<TaskId, Vec<&Task>> = HashMap::new();
-        let mut sections: HashMap<SectionKey, Vec<&Task>> = HashMap::new();
-        for task in &shown {
+        let mut grouped = Grouped::default();
+        for task in shown {
             match task.parent_id.filter(|p| ids.contains(p)) {
-                Some(parent) => children.entry(parent).or_default().push(task),
-                None => sections
+                Some(parent) => grouped.children.entry(parent).or_default().push(task),
+                None => grouped
+                    .sections
                     .entry(self.section_of(task))
                     .or_default()
                     .push(task),
             }
         }
+        grouped
+    }
 
-        // Completed tasks after the open ones of their section (today's, under Today),
-        // the most recent first; subtasks the same under their task. Open tasks keep
-        // the server order (the sort is stable), except that Overdue and Upcoming go
-        // by due date, the earliest first, and No date reverses it: the newest task,
-        // which the server puts last, comes first.
-        for tasks in children.values_mut() {
+    /// The rows of the sections in their declared order (the days of the Upcoming view,
+    /// the soonest first), each header followed by its tasks unless it is folded, and each
+    /// task by its subtasks.
+    fn flatten(&self, grouped: &Grouped, data: &Data) -> Vec<Row> {
+        let mut keys: Vec<_> = grouped.sections.keys().copied().collect();
+        keys.sort();
+        let mut rows = Vec::new();
+        for key in keys {
+            let tasks = &grouped.sections[&key];
+            let collapsed = self.collapsed.contains(&(self.view, key));
+            rows.push(self.section_row(key, grouped.count(tasks), collapsed, data));
+            if collapsed {
+                continue;
+            }
+            for task in tasks {
+                rows.push(Row::Task {
+                    id: task.id,
+                    depth: 0,
+                });
+                rows.extend(grouped.subtasks(task.id).map(|child| Row::Task {
+                    id: child.id,
+                    depth: 1,
+                }));
+            }
+        }
+        rows
+    }
+
+    fn section_row(&self, key: SectionKey, count: usize, collapsed: bool, data: &Data) -> Row {
+        Row::Section {
+            key,
+            title: self.section_title(key),
+            count,
+            more: match key {
+                SectionKey::Completed => self.older_not_loaded(data),
+                _ => 0,
+            },
+            collapsed,
+        }
+    }
+}
+
+/// The tasks a view shows, as [`ListView::group`] sorts them out.
+#[derive(Default)]
+struct Grouped<'a> {
+    /// The subtasks of each shown task.
+    children: HashMap<TaskId, Vec<&'a Task>>,
+    /// The other tasks, by section.
+    sections: HashMap<SectionKey, Vec<&'a Task>>,
+}
+
+impl Grouped<'_> {
+    /// Completed tasks after the open ones of their section (today's, under Today), the
+    /// most recent first; subtasks the same under their task. Open tasks keep the server
+    /// order (the sort is stable), except that Overdue and Upcoming go by due date, the
+    /// earliest first, and No date reverses it: the newest task, which the server puts
+    /// last, comes first.
+    fn sort(&mut self) {
+        for tasks in self.children.values_mut() {
             tasks.sort_by_key(|t| (t.is_completed(), Reverse(t.completed_at)));
         }
-        for (key, tasks) in &mut sections {
+        for (key, tasks) in &mut self.sections {
             match key {
                 SectionKey::Overdue | SectionKey::Upcoming => {
                     tasks.sort_by_key(|t| (t.is_completed(), Reverse(t.completed_at), t.due_date));
@@ -627,45 +693,18 @@ impl ListView {
                 _ => tasks.sort_by_key(|t| (t.is_completed(), Reverse(t.completed_at))),
             }
         }
-        // The sections in their declared order; the days of the Upcoming view, the
-        // soonest first.
-        let mut keys: Vec<_> = sections.keys().copied().collect();
-        keys.sort();
-        let mut rows = Vec::new();
-        for key in keys {
-            let tasks = &sections[&key];
-            let count = tasks
-                .iter()
-                .map(|t| 1 + children.get(&t.id).map_or(0, Vec::len))
-                .sum();
-            let collapsed = self.collapsed.contains(&(self.view, key));
-            rows.push(Row::Section {
-                key,
-                title: self.section_title(key),
-                count,
-                more: match key {
-                    SectionKey::Completed => self.older_not_loaded(data),
-                    _ => 0,
-                },
-                collapsed,
-            });
-            if collapsed {
-                continue;
-            }
-            for task in tasks {
-                rows.push(Row::Task {
-                    id: task.id,
-                    depth: 0,
-                });
-                for child in children.get(&task.id).into_iter().flatten() {
-                    rows.push(Row::Task {
-                        id: child.id,
-                        depth: 1,
-                    });
-                }
-            }
-        }
-        rows
+    }
+
+    fn subtasks(&self, id: TaskId) -> impl Iterator<Item = &Task> {
+        self.children.get(&id).into_iter().flatten().copied()
+    }
+
+    /// How many rows `tasks` of a section take with their subtasks.
+    fn count(&self, tasks: &[&Task]) -> usize {
+        tasks
+            .iter()
+            .map(|t| 1 + self.children.get(&t.id).map_or(0, Vec::len))
+            .sum()
     }
 }
 

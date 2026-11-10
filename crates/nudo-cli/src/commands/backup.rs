@@ -59,7 +59,6 @@ impl Ctx<'_> {
             cloud_folders: folders,
             local_paths,
         };
-        self.emit(&report, || output::backup_report(&report, &self.style));
-        Ok(())
+        self.emit(&report, || output::backup_report(&report, &self.style))
     }
 }

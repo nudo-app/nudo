@@ -71,8 +71,7 @@ impl Ctx<'_> {
         }
         self.emit(&task, || {
             output::task_line(&task, self.today, 0, &self.style)
-        });
-        Ok(())
+        })
     }
 
     pub(crate) fn ls(&self, args: &LsArgs) -> Result<()> {
@@ -114,8 +113,7 @@ impl Ctx<'_> {
         self.emit(&tasks, || {
             let list = output::task_list(&tasks, self.today, names.as_ref(), &self.style);
             output::under_header(header.as_deref(), list, &self.style)
-        });
-        Ok(())
+        })
     }
 
     pub(crate) fn show(&self, args: &ShowArgs) -> Result<()> {
@@ -143,8 +141,7 @@ impl Ctx<'_> {
             let project = names.as_ref().and_then(|names| names.get(&task.project_id));
             let project = project.map_or("?", String::as_str);
             output::task_detail(task, project, subtasks, self.today, &self.style)
-        });
-        Ok(())
+        })
     }
 
     pub(crate) fn complete(&self, args: &DoneArgs) -> Result<()> {
@@ -214,8 +211,7 @@ impl Ctx<'_> {
         }
         self.emit(&task, || {
             output::task_line(&task, self.today, 0, &self.style)
-        });
-        Ok(())
+        })
     }
 
     pub(crate) fn rm(&self, args: &IdsArgs) -> Result<()> {
@@ -252,15 +248,14 @@ impl Ctx<'_> {
                 Ok(task) => changed.push(task),
                 Err(err) => {
                     if !self.json && !changed.is_empty() {
-                        self.emit(&changed, || lines(&changed));
+                        self.emit(&changed, || lines(&changed))?;
                     }
                     return Err(err.with_applied(&changed));
                 }
             }
         }
         let changed = T::from(changed);
-        self.emit(&changed, || lines(changed.as_ref()));
-        Ok(())
+        self.emit(&changed, || lines(changed.as_ref()))
     }
 
     /// Looks up every ID before anything changes, so a typo fails with no task touched.
@@ -304,8 +299,7 @@ impl Ctx<'_> {
         self.emit(&hits, || {
             let list = output::search_results(&hits, self.today, names.as_ref(), &self.style);
             output::under_header(header.as_deref(), list, &self.style)
-        });
-        Ok(())
+        })
     }
 }
 

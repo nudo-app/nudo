@@ -66,8 +66,7 @@ pub(crate) fn run(args: &ConfigArgs, config: &Config, client: &Client, json: boo
 fn show_file(json: bool) -> Result<()> {
     let (path, content) = config_file::show()?;
     let file = ConfigFile { content, path };
-    output::emit(json, &file, || output::config_contents(&file));
-    Ok(())
+    output::emit(json, &file, || output::config_contents(&file))
 }
 
 /// `nudo config get`: the value of `key` in use, and where it comes from.
@@ -80,8 +79,7 @@ fn get(key: &str, config: &Config, json: bool) -> Result<()> {
     };
     output::emit(json, &shown, || {
         output::config_value(key, shown.value.as_deref(), source)
-    });
-    Ok(())
+    })
 }
 
 /// Tells that `key` was saved in the file, once the server that reads it, if any, has it.
@@ -92,8 +90,7 @@ fn saved(key: &str, config: &Config, client: &Client, json: bool) -> Result<()> 
     };
     output::emit(json, &changed, || {
         output::config_changed(key, changed.note.as_deref())
-    });
-    Ok(())
+    })
 }
 
 /// What a new value of `key` takes on the server, said in a note: none for a key only

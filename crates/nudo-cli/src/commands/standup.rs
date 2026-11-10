@@ -86,8 +86,7 @@ impl Ctx<'_> {
         let tagged = (wanted.len() != 1).then_some(&names);
         self.emit(&standup, || {
             output::standup(&standup, self.today, tagged, &self.style)
-        });
-        Ok(())
+        })
     }
 }
 
@@ -106,14 +105,11 @@ pub(crate) fn sections<Tz: TimeZone>(
     let (mut overdue, mut due_today, mut due_tomorrow) = (Vec::new(), Vec::new(), Vec::new());
     for task in tasks {
         match (task.completed_at, task.due_date) {
-            (Some(at), _) => {
-                let day = at.with_timezone(tz).date_naive();
-                if day == yesterday {
-                    done_yesterday.push(task);
-                } else if day == today {
-                    done_today.push(task);
-                }
-            }
+            (Some(at), _) => match at.with_timezone(tz).date_naive() {
+                day if day == yesterday => done_yesterday.push(task),
+                day if day == today => done_today.push(task),
+                _ => {}
+            },
             (None, Some(due)) if due < today => overdue.push(task),
             (None, Some(due)) if due == today => due_today.push(task),
             (None, Some(due)) if due == tomorrow => due_tomorrow.push(task),

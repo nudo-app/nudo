@@ -136,11 +136,13 @@ impl App {
                     .search
                     .select_when_found()
                     .filter(|id| self.list.shows(*id));
-                if let Some(id) = shown {
-                    self.select_written(id);
-                } else if !same {
-                    self.list.select_first_task();
-                    self.sync_detail();
+                match shown {
+                    Some(id) => self.select_written(id),
+                    None if !same => {
+                        self.list.select_first_task();
+                        self.sync_detail();
+                    }
+                    None => {}
                 }
                 // With a search still due, this answer may predate the write.
                 if self.search.at().is_none() {

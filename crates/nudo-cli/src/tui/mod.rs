@@ -342,7 +342,9 @@ fn edit_notes(terminal: &mut DefaultTerminal, app: &App, id: TaskId) -> Result<O
     // A terminal editor covers this; a graphical one (e.g. `code --wait`) leaves the
     // terminal waiting, so say why and how to get back. This goes to the plain terminal,
     // not through ratatui, so the title's control characters are escaped here.
-    println!(
+    // Only a notice: one that cannot be printed must not keep the editor from opening.
+    let _ = writeln!(
+        std::io::stdout().lock(),
         "{}",
         fl!(
             "tui-editing-notes",

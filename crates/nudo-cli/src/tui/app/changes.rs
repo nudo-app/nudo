@@ -149,7 +149,9 @@ impl App {
         for change in shown {
             if change.kind != ChangeKind::Deleted && self.list.shows(change.id) {
                 self.changes.highlight(change.id, now);
-            } else if footer {
+                continue;
+            }
+            if footer {
                 self.changes.count(&change);
                 counted = true;
             }

@@ -588,8 +588,10 @@ impl Worker {
         self.fetching = false;
         if !app.session().is_ready() {
             app.set_load_state(LoadState::Stopped(worker_gone().localized()));
-        } else if pending && !writing {
-            // A write in flight was told by `done`, naming the task if it was an add.
+            return pending;
+        }
+        // A write in flight was told by `done`, naming the task if it was an add.
+        if pending && !writing {
             app.set_status(worker_gone().localized(), true);
         }
         pending
@@ -716,53 +718,88 @@ impl InputQueue {
             return true;
         }
         let mut handled = false;
-        // The first load failed: what was held while it ran has nothing to act on.
-        if app.session().load_state().is_failed() {
-            self.events.retain(
-                |waiting| matches!(&waiting.msg, Msg::Key(key) if app.key_works_at_start(*key)),
-            );
-        }
+        self.drop_unstartable(app);
         while !app.session().quitting() {
-            if !worker.busy() {
-                // A key that writes or quits goes after the moves made with `J`/`K`.
-                if self
-                    .events
-                    .front()
-                    .is_some_and(|waiting| needs_reorders(&waiting.msg, app))
-                {
-                    app.flush_reorders(Instant::now());
-                }
-                if let Some(effect) = app.reorder_due(Instant::now()) {
-                    self.send(effect, worker, app, &mut edit_notes);
-                    continue;
-                }
+            if self.send_due_reorder(worker, app, &mut edit_notes) {
+                continue;
             }
-            let Some(waiting) = self.events.front() else {
+            let Some(Waiting { msg, failures }) = self.next_ready(worker, app) else {
                 break;
             };
-            if must_wait(&waiting.msg, worker, app) {
-                break;
-            }
-            let Waiting { msg, failures } = self.events.pop_front().expect("just seen");
             handled = true;
             let effect = update(app, msg);
             if app.session().quitting() && worker.failures > failures {
                 self.unseen = worker.failure.clone().map(Unseen::Failed);
             }
-            match effect {
-                // Reloads coalesce: a held key going through the views asks for many.
-                Some(Effect::Reload) => {
-                    if matches!(app.session().load_state(), LoadState::Failed(_)) {
-                        worker.retry();
-                    } else {
-                        worker.reload();
-                    }
-                }
-                Some(effect) => self.send(effect, worker, app, &mut edit_notes),
-                None => {}
-            }
+            self.dispatch(effect, worker, app, &mut edit_notes);
         }
         handled
+    }
+
+    /// The first load failed: what was held while it ran has nothing to act on.
+    fn drop_unstartable(&mut self, app: &App) {
+        if app.session().load_state().is_failed() {
+            self.events.retain(
+                |waiting| matches!(&waiting.msg, Msg::Key(key) if app.key_works_at_start(*key)),
+            );
+        }
+    }
+
+    /// Sends the moves made with `J`/`K` that are due, if the worker is free. A key that
+    /// writes or quits goes after them, so they are due at once when one is next.
+    /// Returns whether it sent one.
+    fn send_due_reorder(
+        &mut self,
+        worker: &mut Worker,
+        app: &mut App,
+        edit_notes: &mut impl FnMut(&App, TaskId) -> Result<Option<String>>,
+    ) -> bool {
+        if worker.busy() {
+            return false;
+        }
+        if self
+            .events
+            .front()
+            .is_some_and(|waiting| needs_reorders(&waiting.msg, app))
+        {
+            app.flush_reorders(Instant::now());
+        }
+        let Some(effect) = app.reorder_due(Instant::now()) else {
+            return false;
+        };
+        self.send(effect, worker, app, edit_notes);
+        true
+    }
+
+    /// The next message, taken off the queue, unless it has to wait.
+    fn next_ready(&mut self, worker: &Worker, app: &App) -> Option<Waiting> {
+        let waiting = self.events.front()?;
+        if must_wait(&waiting.msg, worker, app) {
+            return None;
+        }
+        self.events.pop_front()
+    }
+
+    /// Carries out what handling a message asked for.
+    fn dispatch(
+        &mut self,
+        effect: Option<Effect>,
+        worker: &mut Worker,
+        app: &mut App,
+        edit_notes: &mut impl FnMut(&App, TaskId) -> Result<Option<String>>,
+    ) {
+        match effect {
+            // Reloads coalesce: a held key going through the views asks for many.
+            Some(Effect::Reload) => {
+                if matches!(app.session().load_state(), LoadState::Failed(_)) {
+                    worker.retry();
+                } else {
+                    worker.reload();
+                }
+            }
+            Some(effect) => self.send(effect, worker, app, edit_notes),
+            None => {}
+        }
     }
 
     /// Sends an effect that may write. Only with [`Worker::busy`] false. The editor runs

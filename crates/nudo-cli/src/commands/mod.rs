@@ -46,8 +46,12 @@ pub(crate) struct Ctx<'a> {
 impl Ctx<'_> {
     /// Prints `value` as JSON with `--json`, or the human rendering otherwise.
     /// Tasks serialize with their `short_id`, so agents never have to cut IDs by hand.
-    fn emit<T: JsonOutput + ?Sized>(&self, value: &T, human: impl FnOnce() -> String) {
-        output::emit(self.json, value, human);
+    fn emit<T: JsonOutput + ?Sized>(
+        &self,
+        value: &T,
+        human: impl FnOnce() -> String,
+    ) -> Result<()> {
+        output::emit(self.json, value, human)
     }
 
     fn identity_request(&self) -> Result<ResolveRequest> {
@@ -146,6 +150,5 @@ pub(crate) fn stop(config: &Config, client: &Client, json: bool) -> Result<()> {
     let stopped = autostart::stop_server(config, client)?;
     output::emit(json, &Stopped { stopped }, || {
         output::stopped(stopped, config.server())
-    });
-    Ok(())
+    })
 }

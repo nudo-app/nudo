@@ -7,7 +7,7 @@
 //! refused control characters must not reach the terminal as escape sequences.
 
 use std::collections::HashMap;
-use std::io::IsTerminal;
+use std::io::{self, IsTerminal, Write};
 use std::path::Path;
 
 use chrono::{DateTime, Days, Local, NaiveDate, TimeZone, Utc};
@@ -24,6 +24,7 @@ use crate::commands::config::ConfigFile;
 use crate::commands::projects::{ProjectRow, is_gone};
 use crate::commands::standup::Standup;
 use crate::config_file;
+use crate::error::{Error, Result};
 use crate::i18n::project_name;
 use crate::width::{display_width, pad_to_width};
 
@@ -68,9 +69,27 @@ pub(crate) fn render_json<T: JsonOutput + ?Sized>(value: &T) -> String {
 
 /// Prints a command's result on stdout: `value` as JSON with `json`, otherwise the text
 /// `human` renders for a person. The one place that does, so both always agree.
-pub(crate) fn emit<T: JsonOutput + ?Sized>(json: bool, value: &T, human: impl FnOnce() -> String) {
+pub(crate) fn emit<T: JsonOutput + ?Sized>(
+    json: bool,
+    value: &T,
+    human: impl FnOnce() -> String,
+) -> Result<()> {
+    emit_to(&mut io::stdout().lock(), json, value, human)
+}
+
+/// [`emit`] into `w`. A reader that is gone (`nudo ls | head -0`) is not an error: there
+/// is no one left to tell, so the command ends as it would have.
+fn emit_to<T: JsonOutput + ?Sized>(
+    w: &mut impl Write,
+    json: bool,
+    value: &T,
+    human: impl FnOnce() -> String,
+) -> Result<()> {
     let out = if json { render_json(value) } else { human() };
-    println!("{out}");
+    match writeln!(w, "{out}").and_then(|()| w.flush()) {
+        Err(e) if e.kind() != io::ErrorKind::BrokenPipe => Err(Error::Io(e.to_string())),
+        _ => Ok(()),
+    }
 }
 
 pub struct Style {
@@ -174,7 +193,25 @@ fn task_list_with(
     if tasks.is_empty() {
         return style.dim(&fl!("cli-no-tasks"));
     }
+    let mut out = Vec::new();
+    for (project_id, group) in &group_by_project(tasks) {
+        if let Some(names) = projects {
+            if !out.is_empty() {
+                out.push(String::new());
+            }
+            let name = names.get(project_id).map_or("?", String::as_str);
+            out.push(project_header(name, group.len(), style));
+        }
+        group_lines(group, &mut |task, depth| {
+            out.push(task_line(task, today, depth, style));
+            out.extend(below(task).map(|line| aligned_below(task, depth, &line)));
+        });
+    }
+    out.join("\n")
+}
 
+/// `tasks` in groups of the same project, in the order each project first comes.
+fn group_by_project(tasks: &[Task]) -> Vec<(ProjectId, Vec<&Task>)> {
     let mut groups: Vec<(ProjectId, Vec<&Task>)> = Vec::new();
     for task in tasks {
         match groups.iter_mut().find(|(id, _)| *id == task.project_id) {
@@ -182,41 +219,34 @@ fn task_list_with(
             None => groups.push((task.project_id, vec![task])),
         }
     }
+    groups
+}
 
-    let mut out = Vec::new();
-    for (project_id, group) in &groups {
-        if let Some(names) = projects {
-            if !out.is_empty() {
-                out.push(String::new());
-            }
-            let name = names.get(project_id).map_or("?", String::as_str);
-            out.push(format!(
-                "{} {}",
-                style.bold(name),
-                style.dim(&group.len().to_string())
-            ));
-        }
-        let shown: Vec<TaskId> = group.iter().map(|t| t.id).collect();
-        // A subtask whose parent is filtered out is shown at the top level.
-        let top = group
-            .iter()
-            .filter(|t| t.parent_id.is_none_or(|p| !shown.contains(&p)));
-        let mut push = |task: &Task, depth: usize| {
-            out.push(task_line(task, today, depth, style));
-            if let Some(line) = below(task) {
-                // Past the indent, the check mark and the short id.
-                let width = 4 * depth + 2 + display_width(&task.short_id()) + 1;
-                out.push(format!("{}{line}", " ".repeat(width)));
-            }
-        };
-        for task in top {
-            push(task, 0);
-            for child in group.iter().filter(|t| t.parent_id == Some(task.id)) {
-                push(child, 1);
-            }
+/// The name of a project in bold, with how many tasks it has in a listing.
+fn project_header(name: &str, len: usize, style: &Style) -> String {
+    format!("{} {}", style.bold(name), style.dim(&len.to_string()))
+}
+
+/// Walks the tasks of a group in the order they are listed, each with its depth: a task,
+/// then its subtasks. A subtask whose parent is filtered out is shown at the top level.
+fn group_lines(group: &[&Task], each: &mut impl FnMut(&Task, usize)) {
+    let shown: Vec<TaskId> = group.iter().map(|t| t.id).collect();
+    let top = group
+        .iter()
+        .filter(|t| t.parent_id.is_none_or(|p| !shown.contains(&p)));
+    for task in top {
+        each(task, 0);
+        for child in group.iter().filter(|t| t.parent_id == Some(task.id)) {
+            each(child, 1);
         }
     }
-    out.join("\n")
+}
+
+/// `line` under the line of `task`, aligned with its title: past the indent, the check
+/// mark and the short id.
+fn aligned_below(task: &Task, depth: usize, line: &str) -> String {
+    let width = 4 * depth + 2 + display_width(&task.short_id()) + 1;
+    format!("{}{line}", " ".repeat(width))
 }
 
 /// `list` under `header` in bold, if there is one: the project a listing is limited to.
@@ -735,6 +765,38 @@ mod tests {
 
     use super::*;
     use crate::cloud::CloudFolder;
+
+    /// A writer that fails every write with `kind`.
+    struct Failing(io::ErrorKind);
+
+    impl Write for Failing {
+        fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+            Err(self.0.into())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn emit_writes_the_json_or_the_text_on_a_line() {
+        let value = vec![1, 2];
+        let mut out = Vec::new();
+        emit_to(&mut out, true, &value, || unreachable!()).unwrap();
+        emit_to(&mut out, false, &value, || "text".to_string()).unwrap();
+        let expected = format!("{}\ntext\n", render_json(&value));
+        assert_eq!(String::from_utf8(out).unwrap(), expected);
+    }
+
+    #[test]
+    fn emit_to_a_closed_pipe_is_not_an_error() {
+        let mut gone = Failing(io::ErrorKind::BrokenPipe);
+        assert!(emit_to(&mut gone, false, &vec![1], || "x".into()).is_ok());
+        let mut full = Failing(io::ErrorKind::StorageFull);
+        let err = emit_to(&mut full, false, &vec![1], || "x".into()).unwrap_err();
+        assert_eq!(err.code(), "io");
+    }
 
     #[test]
     fn done_label_uses_the_given_time_zone() {

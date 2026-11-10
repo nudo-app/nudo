@@ -117,24 +117,36 @@ impl DetailText {
             .take(end.row + 1)
             .skip(start.row)
         {
-            let mut from = if row == start.row { start.col } else { 0 };
+            let from = if row == start.row { start.col } else { 0 };
             let to = if row == end.row { end.col } else { usize::MAX };
             if row > start.row {
-                match text.join {
-                    Join::Break => out.push('\n'),
-                    Join::Wrap { space, indent } => {
-                        from = from.max(indent);
-                        if space && !out.is_empty() && !out.ends_with('\n') {
-                            out.push(' ');
-                        }
-                    }
-                }
-            } else if let Join::Wrap { indent, .. } = text.join {
-                from = from.max(indent);
+                join_to(&mut out, text.join);
             }
-            out.push_str(&text.slice(from, to));
+            out.push_str(&text.slice(start_of(text.join, from), to));
         }
         out
+    }
+}
+
+/// The first column of a row to copy from `col` on: a row that wraps the one above starts
+/// past its indent.
+fn start_of(join: Join, col: usize) -> usize {
+    match join {
+        Join::Break => col,
+        Join::Wrap { indent, .. } => col.max(indent),
+    }
+}
+
+/// Writes what goes between the text copied so far and a row that follows it with `join`:
+/// a line break, or for a wrapped row the space it was cut at, if any.
+fn join_to(out: &mut String, join: Join) {
+    match join {
+        Join::Break => out.push('\n'),
+        Join::Wrap { space, .. } => {
+            if space && !out.is_empty() && !out.ends_with('\n') {
+                out.push(' ');
+            }
+        }
     }
 }
 

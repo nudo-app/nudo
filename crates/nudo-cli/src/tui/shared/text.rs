@@ -1,5 +1,6 @@
 //! Laying out text in terminal columns: wrapping and truncating.
 
+use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
@@ -144,81 +145,145 @@ fn wrap_rows(
     first_width: usize,
     width: usize,
 ) -> Vec<(Vec<Span<'static>>, bool)> {
-    // Words and the spaces between them, each a run of spans.
+    let mut wrap = RowWrap::new(first_width, width);
+    for (space, run) in tokens(spans) {
+        if space {
+            wrap.space(run);
+        } else {
+            wrap.word(run);
+        }
+    }
+    wrap.finish()
+}
+
+/// The words of `spans` and the spaces between them, each a run of spans with whether it
+/// is a space. Any whitespace counts as a space.
+fn tokens(spans: Vec<Span<'static>>) -> Vec<(bool, Vec<Span<'static>>)> {
     let mut tokens: Vec<(bool, Vec<Span<'static>>)> = Vec::new();
     for span in spans {
         for c in span.content.chars() {
             let space = c.is_whitespace();
             let c = if space { ' ' } else { c };
             match tokens.last_mut() {
-                Some((kind, run)) if *kind == space => match run.last_mut() {
-                    Some(last) if last.style == span.style => last.content.to_mut().push(c),
-                    _ => run.push(Span::styled(c.to_string(), span.style)),
-                },
+                Some((kind, run)) if *kind == space => push_styled(run, c, span.style),
                 _ => tokens.push((space, vec![Span::styled(c.to_string(), span.style)])),
             }
         }
     }
+    tokens
+}
 
-    let run_width = |run: &[Span]| run.iter().map(Span::width).sum::<usize>();
-    let mut rows = Vec::new();
-    let mut row: Vec<Span<'static>> = Vec::new();
-    let mut row_width = 0;
-    // Whether `row` starts after a break between words.
-    let mut spaced = false;
-    let mut gap: Vec<Span<'static>> = Vec::new();
-    for (space, run) in tokens {
-        if space {
-            if !row.is_empty() {
-                gap = run;
-            }
-            continue;
+/// Adds `c` to `run`, in its last span if that has the same style.
+fn push_styled(run: &mut Vec<Span<'static>>, c: char, style: Style) {
+    match run.last_mut() {
+        Some(last) if last.style == style => last.content.to_mut().push(c),
+        _ => run.push(Span::styled(c.to_string(), style)),
+    }
+}
+
+fn run_width(run: &[Span]) -> usize {
+    run.iter().map(Span::width).sum()
+}
+
+/// The rows [`wrap_rows`] has laid out so far, and the one it is filling.
+struct RowWrap {
+    rows: Vec<(Vec<Span<'static>>, bool)>,
+    row: Vec<Span<'static>>,
+    row_width: usize,
+    /// Whether `row` starts after a break between words.
+    spaced: bool,
+    /// The space after the last word of `row`, kept until the next word shows whether
+    /// it fits on the row.
+    gap: Vec<Span<'static>>,
+    first_width: usize,
+    width: usize,
+}
+
+impl RowWrap {
+    fn new(first_width: usize, width: usize) -> Self {
+        Self {
+            rows: Vec::new(),
+            row: Vec::new(),
+            row_width: 0,
+            spaced: false,
+            gap: Vec::new(),
+            first_width,
+            width,
         }
+    }
+
+    /// The width of the row being filled.
+    fn limit(&self) -> usize {
+        if self.rows.is_empty() {
+            self.first_width
+        } else {
+            self.width
+        }
+    }
+
+    /// A space at the start of a row is dropped.
+    fn space(&mut self, run: Vec<Span<'static>>) {
+        if !self.row.is_empty() {
+            self.gap = run;
+        }
+    }
+
+    fn word(&mut self, run: Vec<Span<'static>>) {
         let word_width = run_width(&run);
-        let gap_width = run_width(&gap);
-        let limit = |rows: &[(Vec<Span>, bool)]| if rows.is_empty() { first_width } else { width };
-        if row_width + gap_width + word_width <= limit(&rows) {
-            row_width += gap_width + word_width;
-            row.append(&mut gap);
-            row.extend(run);
-            continue;
+        let gap_width = run_width(&self.gap);
+        if self.row_width + gap_width + word_width <= self.limit() {
+            self.row_width += gap_width + word_width;
+            self.row.append(&mut self.gap);
+            self.row.extend(run);
+            return;
         }
-        let after_gap = !gap.is_empty();
-        gap.clear();
+        self.break_row(word_width);
+        if word_width <= self.limit() {
+            self.row_width = word_width;
+            self.row = run;
+        } else {
+            self.cut_word(run);
+        }
+    }
+
+    /// Ends the row before a word that does not fit on it, dropping the gap.
+    fn break_row(&mut self, word_width: usize) {
+        let after_gap = !self.gap.is_empty();
+        self.gap.clear();
         // A first word too wide for a narrower first row moves to the next one whole,
         // unless no row fits it and it is cut anyway.
-        let skip_first =
-            rows.is_empty() && first_width < width && (word_width <= width || first_width == 0);
-        if !row.is_empty() || skip_first {
-            rows.push((std::mem::take(&mut row), spaced));
-            spaced = after_gap;
-            row_width = 0;
+        let skip_first = self.rows.is_empty()
+            && self.first_width < self.width
+            && (word_width <= self.width || self.first_width == 0);
+        if !self.row.is_empty() || skip_first {
+            self.rows.push((std::mem::take(&mut self.row), self.spaced));
+            self.spaced = after_gap;
+            self.row_width = 0;
         }
-        if word_width <= limit(&rows) {
-            row_width = word_width;
-            row = run;
-            continue;
-        }
+    }
+
+    /// Lays out a word wider than a row, cut wherever the row is full.
+    fn cut_word(&mut self, run: Vec<Span<'static>>) {
         for span in run {
             for c in span.content.chars() {
                 let w = char_width(c);
-                if row_width + w > limit(&rows) && row_width > 0 {
-                    rows.push((std::mem::take(&mut row), spaced));
-                    spaced = false;
-                    row_width = 0;
+                if self.row_width + w > self.limit() && self.row_width > 0 {
+                    self.rows.push((std::mem::take(&mut self.row), self.spaced));
+                    self.spaced = false;
+                    self.row_width = 0;
                 }
-                match row.last_mut() {
-                    Some(last) if last.style == span.style => last.content.to_mut().push(c),
-                    _ => row.push(Span::styled(c.to_string(), span.style)),
-                }
-                row_width += w;
+                push_styled(&mut self.row, c, span.style);
+                self.row_width += w;
             }
         }
     }
-    if !row.is_empty() || rows.is_empty() {
-        rows.push((row, spaced));
+
+    fn finish(mut self) -> Vec<(Vec<Span<'static>>, bool)> {
+        if !self.row.is_empty() || self.rows.is_empty() {
+            self.rows.push((self.row, self.spaced));
+        }
+        self.rows
     }
-    rows
 }
 
 /// Cuts `text` into pieces of at most `width` columns.
@@ -277,49 +342,91 @@ pub(in crate::tui) fn input_rows(
     cursor: usize,
     width: usize,
 ) -> InputRows {
-    let mut rows = vec![String::new()];
-    let mut column = start;
-    let mut cursor_at = (0, start);
+    let mut layout = InputLayout {
+        rows: vec![String::new()],
+        column: start,
+        cursor_at: (0, start),
+        width,
+    };
     for (i, &c) in chars.iter().enumerate() {
         if c == '\n' {
-            // A hard break: the line break itself is never part of a row.
-            if i == cursor {
-                cursor_at = (rows.len() - 1, column.min(width.saturating_sub(1)));
-            }
-            rows.push(String::new());
-            column = 0;
-            continue;
+            layout.hard_break(i == cursor);
+        } else {
+            layout.put(c, word_width_at(chars, i), i == cursor);
         }
+    }
+    layout.finish(cursor >= chars.len())
+}
+
+/// The width of the word that starts at `chars[i]`, or 0 if none starts there.
+fn word_width_at(chars: &[char], i: usize) -> usize {
+    let starts_word = !chars[i].is_whitespace() && (i == 0 || chars[i - 1].is_whitespace());
+    if !starts_word {
+        return 0;
+    }
+    chars[i..]
+        .iter()
+        .take_while(|c| !c.is_whitespace())
+        .copied()
+        .map(char_width)
+        .sum()
+}
+
+/// The rows [`input_rows`] has laid out so far, and where the cursor fell.
+struct InputLayout {
+    rows: Vec<String>,
+    /// Where the next character goes on the last row.
+    column: usize,
+    cursor_at: (usize, usize),
+    width: usize,
+}
+
+impl InputLayout {
+    /// A line break, which is never part of a row itself.
+    fn hard_break(&mut self, at_cursor: bool) {
+        if at_cursor {
+            let column = self.column.min(self.width.saturating_sub(1));
+            self.cursor_at = (self.rows.len() - 1, column);
+        }
+        self.new_row();
+    }
+
+    /// Puts `c` on the rows, on a new one if a word that starts with it (`word` columns
+    /// wide, 0 if none does) fits a whole row but not the rest of this one, or if `c`
+    /// itself does not fit. A space never breaks: it hangs off its row.
+    fn put(&mut self, c: char, word: usize, at_cursor: bool) {
         let w = char_width(c);
-        let starts_word = !c.is_whitespace() && (i == 0 || chars[i - 1].is_whitespace());
-        let word: usize = chars[i..]
-            .iter()
-            .take_while(|c| starts_word && !c.is_whitespace())
-            .copied()
-            .map(char_width)
-            .sum();
-        let word_moves = starts_word && word <= width && column + word > width;
-        if column > 0 && (word_moves || (column + w > width && !c.is_whitespace())) {
-            rows.push(String::new());
-            column = 0;
+        let word_moves = word > 0 && word <= self.width && self.column + word > self.width;
+        let char_overflows = self.column + w > self.width && !c.is_whitespace();
+        if self.column > 0 && (word_moves || char_overflows) {
+            self.new_row();
         }
-        if i == cursor {
-            cursor_at = (rows.len() - 1, column);
+        if at_cursor {
+            self.cursor_at = (self.rows.len() - 1, self.column);
         }
-        rows.last_mut().unwrap().push(c);
-        column += w;
+        self.rows.last_mut().expect("a row").push(c);
+        self.column += w;
     }
-    if cursor >= chars.len() {
-        if column >= width {
-            rows.push(String::new());
-            column = 0;
-        }
-        cursor_at = (rows.len() - 1, column);
+
+    fn new_row(&mut self) {
+        self.rows.push(String::new());
+        self.column = 0;
     }
-    InputRows {
-        rows,
-        cursor_row: cursor_at.0,
-        cursor_column: cursor_at.1,
+
+    /// The layout, with the cursor past the end of the text if `cursor_at_end`: after a
+    /// full row it starts a new one.
+    fn finish(mut self, cursor_at_end: bool) -> InputRows {
+        if cursor_at_end {
+            if self.column >= self.width {
+                self.new_row();
+            }
+            self.cursor_at = (self.rows.len() - 1, self.column);
+        }
+        InputRows {
+            rows: self.rows,
+            cursor_row: self.cursor_at.0,
+            cursor_column: self.cursor_at.1,
+        }
     }
 }
 

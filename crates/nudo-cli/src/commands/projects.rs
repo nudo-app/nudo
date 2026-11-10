@@ -86,8 +86,7 @@ impl Ctx<'_> {
         };
         self.emit(&outcome, || {
             output::project_initialized(&outcome, identity, &self.style)
-        });
-        Ok(())
+        })
     }
 
     /// Moves a project to the current directory, from a path of its that no longer exists.
@@ -120,7 +119,7 @@ impl Ctx<'_> {
             self.emit(&linked, || {
                 let parent = parent.as_deref();
                 output::project_linked(&linked, &identity.root, parent, true, &self.style)
-            });
+            })?;
             return Ok(());
         }
         let from = pick_old_path(&project, &own, args.from.as_deref())?;
@@ -137,8 +136,7 @@ impl Ctx<'_> {
         self.emit(&moved, || {
             let parent = parent.as_deref();
             output::project_linked(&moved, &identity.root, parent, false, &self.style)
-        });
-        Ok(())
+        })
     }
 
     /// Renames the project given by name or id, or the current one.
@@ -155,8 +153,7 @@ impl Ctx<'_> {
         )?;
         self.emit(&renamed, || {
             output::project_renamed(&project, &renamed, &self.style)
-        });
-        Ok(())
+        })
     }
 
     /// Name of the nearest other project around `root`. Only a notice, so a server that
@@ -262,8 +259,7 @@ impl Ctx<'_> {
             .collect();
         self.emit(&rows, || {
             output::project_table(&rows, args.paths, &self.style)
-        });
-        Ok(())
+        })
     }
 
     /// Lists the labels of the project given by name or id, or of the current one.
@@ -279,8 +275,7 @@ impl Ctx<'_> {
             let header = crate::i18n::project_name(&project);
             let table = output::label_table(&labels, &self.style);
             output::under_header(Some(&header), table, &self.style)
-        });
-        Ok(())
+        })
     }
 
     pub(crate) fn export(&self) -> Result<()> {
@@ -295,8 +290,7 @@ impl Ctx<'_> {
             tasks,
         };
         // A dump for programs: JSON for a person too.
-        self.emit(&export, || output::render_json(&export));
-        Ok(())
+        self.emit(&export, || output::render_json(&export))
     }
 }
 

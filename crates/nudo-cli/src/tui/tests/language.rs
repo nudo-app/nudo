@@ -342,6 +342,14 @@ pub(super) fn pickers_fit() {
 }
 
 pub(super) fn input_footers_keep_room(typed: &str) {
+    for (name, mut f) in input_cases() {
+        type_text(&mut f.app, typed);
+        assert_input_footer_fits(name, &mut f.app, typed);
+    }
+}
+
+/// Every input, open, with its name.
+fn input_cases() -> Vec<(&'static str, Fixture)> {
     let open = |keys: &[KeyCode]| {
         let mut f = fixture();
         for code in keys {
@@ -350,19 +358,13 @@ pub(super) fn input_footers_keep_room(typed: &str) {
         assert!(matches!(f.app.modal(), Modal::Input(_)), "{keys:?}");
         f
     };
-    let cases = [
+    vec![
         ("add", open(&[KeyCode::Char('a')])),
         ("title", open(&[KeyCode::Char('e')])),
         ("due", open(&[KeyCode::Char('d')])),
         ("notes", open(&[KeyCode::Char('n')])),
         ("search", open(&[KeyCode::Char('s')])),
-        ("rename", {
-            let mut f = fixture();
-            f.app.handle_key(key(KeyCode::Left));
-            f.app.handle_key(key(KeyCode::Char('e')));
-            assert!(matches!(f.app.modal(), Modal::Input(_)));
-            f
-        }),
+        ("rename", open(&[KeyCode::Left, KeyCode::Char('e')])),
         ("subtask", {
             let mut f = in_detail();
             f.app.handle_key(key(KeyCode::Char('a')));
@@ -372,25 +374,24 @@ pub(super) fn input_footers_keep_room(typed: &str) {
             ));
             f
         }),
-    ];
-    for (name, mut f) in cases {
-        type_text(&mut f.app, typed);
-        for slow in [false, true] {
-            f.app.set_slow_write(slow);
-            for width in WIDTHS {
-                for height in HEIGHTS {
-                    let screen = render(&mut f.app, width, height);
-                    assert_fits(&screen, width, name);
-                    // Past the narrowest sizes the typed text is on the screen, which
-                    // means the prompt left room for it.
-                    if width >= 40 {
-                        let footer = last_rows(&screen, footer_rows(height)).join("\n");
-                        assert!(
-                            footer.contains(typed),
-                            "{name} at {width}x{height} (slow write: {slow}):\n{screen}"
-                        );
-                    }
-                }
+    ]
+}
+
+/// The input `name` with `typed` in it fits every size, with or without a slow write
+/// shown, and past the narrowest sizes the typed text is on the screen, which means the
+/// prompt left room for it.
+fn assert_input_footer_fits(name: &str, app: &mut App, typed: &str) {
+    for slow in [false, true] {
+        app.set_slow_write(slow);
+        for width in WIDTHS {
+            for height in HEIGHTS {
+                let screen = render(app, width, height);
+                assert_fits(&screen, width, name);
+                let footer = last_rows(&screen, footer_rows(height)).join("\n");
+                assert!(
+                    width < 40 || footer.contains(typed),
+                    "{name} at {width}x{height} (slow write: {slow}):\n{screen}"
+                );
             }
         }
     }

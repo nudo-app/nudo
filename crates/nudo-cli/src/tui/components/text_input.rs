@@ -157,10 +157,12 @@ impl TextInput {
         }
         let mut line = String::new();
         for c in text.trim_matches(['\r', '\n']).chars() {
-            if !c.is_whitespace() {
+            if c.is_whitespace() {
+                if !line.ends_with(' ') {
+                    line.push(' ');
+                }
+            } else {
                 line.push(c);
-            } else if !line.ends_with(' ') {
-                line.push(' ');
             }
         }
         self.insert_within_limit(&line);

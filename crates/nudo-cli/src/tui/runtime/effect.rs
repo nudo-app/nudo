@@ -220,108 +220,141 @@ impl Effect {
     /// What `u` reverts is the field the effect asked to change, from the task before to
     /// the task the server answers with ([`Undo::between`]).
     pub fn run(self, client: &Client) -> Result<EffectResult> {
-        Ok(match self {
+        match self {
             // Never sent: the input queue carries them out on the main thread.
-            Self::Reload | Self::EditNotesInEditor(_) => EffectResult::default(),
-            Self::SetDone { id, done, before } => {
-                let (said, task): (fn(String) -> Feedback, _) = if done {
-                    (Feedback::Done, client.complete(id, None)?)
-                } else {
-                    (Feedback::Reopened, client.uncomplete(id)?)
-                };
-                // Told with "u to undo" even when there is nothing to undo, as it always was.
-                EffectResult {
-                    undo: undo(Field::Completion, before, &task),
-                    ..feedback(said(task.title))
-                }
-            }
+            Self::Reload | Self::EditNotesInEditor(_) => Ok(EffectResult::default()),
+            Self::SetDone { id, done, before } => set_done(client, id, done, before),
             Self::Add {
                 project,
                 parent,
                 title,
                 due,
-            } => {
-                // The inbox, if the app did not know it yet.
-                let project_id = project.map_or_else(|| client.inbox().map(|p| p.id), Ok)?;
-                let task = client.add_task(&NewTask {
-                    project_id,
-                    parent_id: parent,
-                    title,
-                    notes_md: String::new(),
-                    due_date: due,
-                    labels: Vec::new(),
-                })?;
-                EffectResult {
-                    select: Some(Select::Added(task.id)),
-                    ..feedback(Feedback::Added(task.short_id()))
-                }
-            }
+            } => add(client, project, parent, title, due),
             Self::SetTitle(id, title) => {
                 edit(client, id, |patch| patch.title = Some(title))?;
-                EffectResult::default()
+                Ok(EffectResult::default())
             }
-            Self::SetDue { id, due, before } => {
-                let task = edit(client, id, |patch| patch.due_date = Some(due))?;
-                let said = due.map_or(Feedback::DueCleared, Feedback::DueSet);
-                let undo = undo(Field::Due, before, &task);
-                // Only a date that changed is told.
-                EffectResult {
-                    feedback: undo.is_some().then_some(said),
-                    undo,
-                    ..Default::default()
-                }
-            }
+            Self::SetDue { id, due, before } => set_due(client, id, due, before),
             Self::SetNotes(id, notes) => {
                 edit(client, id, |patch| patch.notes_md = Some(notes))?;
-                feedback(Feedback::NotesSaved)
+                Ok(feedback(Feedback::NotesSaved))
             }
             Self::Move {
                 id,
                 project,
                 name,
                 before,
-            } => {
-                let task = edit(client, id, |patch| patch.project_id = Some(project))?;
-                // As for `SetDone`, "u to undo" is told even when there is nothing to undo.
-                EffectResult {
-                    undo: undo(Field::Project, before, &task),
-                    ..feedback(Feedback::Moved(name))
-                }
-            }
-            Self::AskDeleteTask { id, title } => ask_delete(client, Deleting::Task(id), title)?,
-            Self::Delete(id) => {
-                client.delete_task(id)?;
-                EffectResult {
-                    undo: Some(Undo::Deleted { id }),
-                    ..feedback(Feedback::Deleted)
-                }
-            }
-            Self::Reorder(id, anchor) => {
-                client.reorder(id, &placed(anchor))?;
-                EffectResult {
-                    select: Some(Select::Moved(id)),
-                    ..Default::default()
-                }
-            }
-            // Reverting is not itself a change that `u` takes back.
-            Self::Undo { entry, last } => {
-                let task = entry.revert(client)?;
-                EffectResult {
-                    select: matches!(entry, Undo::Deleted { .. }).then_some(Select::Added(task.id)),
-                    ..feedback(Feedback::Undone {
-                        what: entry,
-                        more: !last,
-                    })
-                }
-            }
-            Self::RenameProject(id, name) => {
-                let project = client.rename_project(id, &RenameProjectRequest { name })?;
-                feedback(Feedback::ProjectRenamed(project.name))
-            }
-            Self::AskDeleteProject { id, name } => ask_delete(client, Deleting::Project(id), name)?,
-            Self::DeleteProject { id, name } => delete_project(client, id, name)?,
-        })
+            } => move_to(client, id, project, name, before),
+            Self::AskDeleteTask { id, title } => ask_delete(client, Deleting::Task(id), title),
+            Self::Delete(id) => delete(client, id),
+            Self::Reorder(id, anchor) => reorder(client, id, anchor),
+            Self::Undo { entry, last } => revert(client, entry, last),
+            Self::RenameProject(id, name) => rename_project(client, id, name),
+            Self::AskDeleteProject { id, name } => ask_delete(client, Deleting::Project(id), name),
+            Self::DeleteProject { id, name } => delete_project(client, id, name),
+        }
     }
+}
+
+fn set_done(client: &Client, id: TaskId, done: bool, before: Option<Task>) -> Result<EffectResult> {
+    let (said, task): (fn(String) -> Feedback, _) = if done {
+        (Feedback::Done, client.complete(id, None)?)
+    } else {
+        (Feedback::Reopened, client.uncomplete(id)?)
+    };
+    // Told with "u to undo" even when there is nothing to undo, as it always was.
+    Ok(EffectResult {
+        undo: undo(Field::Completion, before, &task),
+        ..feedback(said(task.title))
+    })
+}
+
+fn add(
+    client: &Client,
+    project: Option<ProjectId>,
+    parent: Option<TaskId>,
+    title: String,
+    due: Option<NaiveDate>,
+) -> Result<EffectResult> {
+    // The inbox, if the app did not know it yet.
+    let project_id = project.map_or_else(|| client.inbox().map(|p| p.id), Ok)?;
+    let task = client.add_task(&NewTask {
+        project_id,
+        parent_id: parent,
+        title,
+        notes_md: String::new(),
+        due_date: due,
+        labels: Vec::new(),
+    })?;
+    Ok(EffectResult {
+        select: Some(Select::Added(task.id)),
+        ..feedback(Feedback::Added(task.short_id()))
+    })
+}
+
+fn set_due(
+    client: &Client,
+    id: TaskId,
+    due: Option<NaiveDate>,
+    before: Option<Task>,
+) -> Result<EffectResult> {
+    let task = edit(client, id, |patch| patch.due_date = Some(due))?;
+    let said = due.map_or(Feedback::DueCleared, Feedback::DueSet);
+    let undo = undo(Field::Due, before, &task);
+    // Only a date that changed is told.
+    Ok(EffectResult {
+        feedback: undo.is_some().then_some(said),
+        undo,
+        ..Default::default()
+    })
+}
+
+fn move_to(
+    client: &Client,
+    id: TaskId,
+    project: ProjectId,
+    name: String,
+    before: Option<Task>,
+) -> Result<EffectResult> {
+    let task = edit(client, id, |patch| patch.project_id = Some(project))?;
+    // As for `SetDone`, "u to undo" is told even when there is nothing to undo.
+    Ok(EffectResult {
+        undo: undo(Field::Project, before, &task),
+        ..feedback(Feedback::Moved(name))
+    })
+}
+
+fn delete(client: &Client, id: TaskId) -> Result<EffectResult> {
+    client.delete_task(id)?;
+    Ok(EffectResult {
+        undo: Some(Undo::Deleted { id }),
+        ..feedback(Feedback::Deleted)
+    })
+}
+
+fn reorder(client: &Client, id: TaskId, anchor: Anchor) -> Result<EffectResult> {
+    client.reorder(id, &placed(anchor))?;
+    Ok(EffectResult {
+        select: Some(Select::Moved(id)),
+        ..Default::default()
+    })
+}
+
+/// Reverting is not itself a change that `u` takes back.
+fn revert(client: &Client, entry: Undo, last: bool) -> Result<EffectResult> {
+    let task = entry.revert(client)?;
+    Ok(EffectResult {
+        select: matches!(entry, Undo::Deleted { .. }).then_some(Select::Added(task.id)),
+        ..feedback(Feedback::Undone {
+            what: entry,
+            more: !last,
+        })
+    })
+}
+
+fn rename_project(client: &Client, id: ProjectId, name: String) -> Result<EffectResult> {
+    let project = client.rename_project(id, &RenameProjectRequest { name })?;
+    Ok(feedback(Feedback::ProjectRenamed(project.name)))
 }
 
 /// What asks the server to put a task at `anchor`.

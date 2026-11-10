@@ -218,11 +218,11 @@ fn sidebar_scroll(
     {
         scroll.sidebar_shown_view = shown;
         let rows = height as usize;
-        if line < offset {
-            offset = line;
-        } else if line >= offset + rows {
-            offset = line + 1 - rows;
-        }
+        offset = match line {
+            line if line < offset => line,
+            line if line >= offset + rows => line + 1 - rows,
+            _ => offset,
+        };
     }
     let offset = offset.min(total.saturating_sub(height as usize));
     scroll.sidebar = offset;

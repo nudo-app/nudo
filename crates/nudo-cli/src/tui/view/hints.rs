@@ -20,37 +20,70 @@ pub(in crate::tui) fn footer_hints(context: HintContext) -> Vec<(&'static str, S
         filtered,
         task_open,
         project_deletable,
-        to_parent,
+        ..
     } = context;
+    let actions = match focus {
+        Focus::List => list_actions(target, task_open, filtered),
+        Focus::Detail => detail_actions(),
+        Focus::Sidebar => sidebar_actions(project_deletable),
+    };
+    actions
+        .into_iter()
+        .filter_map(|action| {
+            let (key, what) = action.hint()?;
+            Some((key, hint_label(action, what, context)))
+        })
+        .collect()
+}
+
+/// The keys of the list. The way back goes first, so a narrow footer still says how to
+/// get back to the list.
+fn list_actions(target: Target, task_open: bool, filtered: bool) -> Vec<Action> {
+    let on_task = matches!(target, Target::Task { .. });
+    let on_section = matches!(target, Target::Section { .. });
     let mut actions = keymap::HINTS.to_vec();
-    // First, so a narrow footer still says how to get back to the list.
-    match focus {
-        Focus::List => {
-            let on_task = matches!(target, Target::Task { .. });
-            let on_section = matches!(target, Target::Section { .. });
-            actions.retain(|a| match a {
-                Action::ToggleDone => on_task || on_section,
-                Action::FocusRight => on_task || task_open,
-                _ => on_task || !a.on_subtask(),
-            });
-            if task_open || filtered {
-                actions.insert(0, Action::Back);
-            }
-        }
-        Focus::Detail => {
-            actions.retain(|a| *a != Action::FocusRight);
-            actions.splice(0..0, [Action::Back, Action::FocusLeft]);
-        }
-        Focus::Sidebar => {
-            actions.retain(|a| match a {
-                Action::Delete | Action::EditTitle => project_deletable,
-                Action::FocusRight => false,
-                _ => !a.on_subtask(),
-            });
-            actions.insert(0, Action::FocusRight);
-        }
+    actions.retain(|a| match a {
+        Action::ToggleDone => on_task || on_section,
+        Action::FocusRight => on_task || task_open,
+        _ => on_task || !a.on_subtask(),
+    });
+    if task_open || filtered {
+        actions.insert(0, Action::Back);
     }
-    let label = |action: Action, what| match (action, target) {
+    actions
+}
+
+/// The keys of the detail, with the ways back first.
+fn detail_actions() -> Vec<Action> {
+    let mut actions = keymap::HINTS.to_vec();
+    actions.retain(|a| *a != Action::FocusRight);
+    actions.splice(0..0, [Action::Back, Action::FocusLeft]);
+    actions
+}
+
+/// The keys of the sidebar, with the way to the tasks first.
+fn sidebar_actions(project_deletable: bool) -> Vec<Action> {
+    let mut actions = keymap::HINTS.to_vec();
+    actions.retain(|a| match a {
+        Action::Delete | Action::EditTitle => project_deletable,
+        Action::FocusRight => false,
+        _ => !a.on_subtask(),
+    });
+    actions.insert(0, Action::FocusRight);
+    actions
+}
+
+/// The label of `action` in the footer: `what` it does in general, unless where the
+/// focus is or what is selected makes it do something more precise.
+fn hint_label(action: Action, what: String, context: HintContext) -> String {
+    let HintContext {
+        focus,
+        target,
+        task_open,
+        to_parent,
+        ..
+    } = context;
+    match (action, target) {
         (Action::FocusRight, _) if focus == Focus::Sidebar => fl!("tui-hint-tasks"),
         (Action::EditTitle, _) if focus == Focus::Sidebar => fl!("tui-hint-rename"),
         (Action::FocusLeft, _) if to_parent => fl!("tui-hint-parent"),
@@ -59,14 +92,12 @@ pub(in crate::tui) fn footer_hints(context: HintContext) -> Vec<(&'static str, S
         (Action::ToggleDone, Target::Section { collapsed: false }) => fl!("tui-hint-fold"),
         (Action::ToggleDone, Target::Section { collapsed: true }) => fl!("tui-hint-unfold"),
         _ => what,
-    };
-    actions
-        .into_iter()
-        .filter_map(|action| {
-            let (key, what) = action.hint()?;
-            Some((key, label(action, what)))
-        })
-        .collect()
+    }
+}
+
+/// The columns a hint takes, with the space before it.
+fn cells(key: &str, what: &str) -> usize {
+    key.width() + what.width() + 2
 }
 
 /// Key hints that fit the footer, in order on up to two rows, with `? help` always on the
@@ -74,47 +105,11 @@ pub(in crate::tui) fn footer_hints(context: HintContext) -> Vec<(&'static str, S
 /// dropped. A space goes before each hint, and one more after the help.
 pub(super) fn hints(width: u16, max_rows: usize, context: HintContext) -> Vec<Line<'static>> {
     let width = width as usize;
-    let cells = |key: &str, what: &str| key.width() + what.width() + 2;
-    let used = |row: &[(&str, String)]| row.iter().map(|(k, w)| cells(k, w)).sum::<usize>();
     let (help_key, help_what) = Action::Help.hint().expect("help has a footer hint");
     let help_width = cells(help_key, &help_what) + 1;
-    let max_rows = max_rows.clamp(1, HINT_ROWS);
-    // Only the last row there can be keeps room for the help; the others end in a blank
-    // column, as the help's does.
-    let room = |row: usize| {
-        if row + 1 == max_rows {
-            width.saturating_sub(help_width)
-        } else {
-            width.saturating_sub(1)
-        }
-    };
-
-    let mut rows: Vec<Vec<(&'static str, String)>> = vec![Vec::new()];
-    for (key, what) in footer_hints(context) {
-        let len = cells(key, &what);
-        let last = rows.len() - 1;
-        if used(&rows[last]) + len > room(last) {
-            if rows.len() == max_rows || len > room(rows.len()) {
-                break;
-            }
-            rows.push(Vec::new());
-        }
-        rows.last_mut().expect("a row").push((key, what));
-    }
-    // A row too full for the help leaves it one of its own, with its last hint if that
-    // fits beside it.
-    let last = rows.len() - 1;
-    if help_width <= width && rows.len() < max_rows && used(&rows[last]) + help_width > width {
-        let mut next = Vec::new();
-        if let Some((key, what)) = rows[last].pop() {
-            if cells(key, &what) + help_width <= width {
-                next.push((key, what));
-            } else {
-                rows[last].push((key, what));
-            }
-        }
-        rows.push(next);
-    }
+    let all = footer_hints(context);
+    let widths: Vec<usize> = all.iter().map(|(key, what)| cells(key, what)).collect();
+    let counts = layout_hint_rows(&widths, width, max_rows.clamp(1, HINT_ROWS), help_width);
 
     let hint = |key: &'static str, what: &str| {
         [
@@ -122,16 +117,19 @@ pub(super) fn hints(width: u16, max_rows: usize, context: HintContext) -> Vec<Li
             Span::styled(format!(" {what}"), DIM),
         ]
     };
-    let count = rows.len();
-    rows.into_iter()
+    let mut all = all.into_iter();
+    let last = counts.len() - 1;
+    counts
+        .into_iter()
         .enumerate()
-        .map(|(i, row)| {
-            let taken = used(&row);
+        .map(|(i, count)| {
+            let row: Vec<_> = all.by_ref().take(count).collect();
+            let taken: usize = row.iter().map(|(key, what)| cells(key, what)).sum();
             let mut spans: Vec<Span<'static>> = row
                 .into_iter()
                 .flat_map(|(key, what)| hint(key, &what))
                 .collect();
-            if i + 1 == count && help_width <= width {
+            if i == last && help_width <= width {
                 spans.push(Span::raw(" ".repeat(width - help_width - taken)));
                 spans.extend(hint(help_key, &help_what));
                 spans.push(Span::raw(" "));
@@ -139,4 +137,102 @@ pub(super) fn hints(width: u16, max_rows: usize, context: HintContext) -> Vec<Li
             Line::from(spans)
         })
         .collect()
+}
+
+/// How many of the hints `widths` columns wide go on each row of a footer `width` columns
+/// wide, with at most `max_rows` rows, in order: the hints that do not fit are dropped.
+/// The last row there can be keeps `help_width` columns for the help, and the others a
+/// blank column, as the help's does. A last row too full for the help leaves it a row of
+/// its own, with its last hint if that fits beside it.
+fn layout_hint_rows(
+    widths: &[usize],
+    width: usize,
+    max_rows: usize,
+    help_width: usize,
+) -> Vec<usize> {
+    let room = |row: usize| {
+        if row + 1 == max_rows {
+            width.saturating_sub(help_width)
+        } else {
+            width.saturating_sub(1)
+        }
+    };
+    let mut rows = fill_hint_rows(widths, max_rows, room);
+    let placed: usize = rows.iter().map(|(count, _)| count).sum();
+    let (count, used) = rows[rows.len() - 1];
+    if help_width <= width && rows.len() < max_rows && used + help_width > width {
+        let moves = count > 0 && widths[placed - 1] + help_width <= width;
+        let last = rows.len() - 1;
+        rows[last].0 -= usize::from(moves);
+        rows.push((usize::from(moves), 0));
+    }
+    rows.into_iter().map(|(count, _)| count).collect()
+}
+
+/// The hints `widths` columns wide on up to `max_rows` rows, each of `room(row)` columns,
+/// in order until one does not fit: how many each row has and the columns they take.
+fn fill_hint_rows(
+    widths: &[usize],
+    max_rows: usize,
+    room: impl Fn(usize) -> usize,
+) -> Vec<(usize, usize)> {
+    let mut rows = vec![(0, 0)];
+    for &len in widths {
+        let last = rows.len() - 1;
+        if rows[last].1 + len > room(last) {
+            if rows.len() == max_rows || len > room(rows.len()) {
+                break;
+            }
+            rows.push((0, 0));
+        }
+        let row = rows.last_mut().expect("a row");
+        *row = (row.0 + 1, row.1 + len);
+    }
+    rows
+}
+
+#[cfg(test)]
+mod tests {
+    use super::layout_hint_rows;
+
+    /// The help as these tests have it: 8 columns, with the space after it.
+    const HELP: usize = 8;
+
+    #[test]
+    fn hints_that_fit_stay_on_one_row() {
+        assert_eq!(layout_hint_rows(&[5, 5], 30, 2, HELP), [2]);
+        assert_eq!(layout_hint_rows(&[], 30, 2, HELP), [0]);
+    }
+
+    #[test]
+    fn hints_overflow_to_a_second_row_and_then_are_dropped() {
+        // The first row ends in a blank column: 24 of 25 for hints.
+        assert_eq!(layout_hint_rows(&[10, 10, 10], 25, 2, HELP), [2, 1]);
+        assert_eq!(layout_hint_rows(&[10, 10, 10, 10, 10], 25, 2, HELP), [2, 1]);
+        // A hint wider than the next row ends the hints there.
+        assert_eq!(layout_hint_rows(&[10, 18, 1], 25, 2, HELP), [1]);
+    }
+
+    #[test]
+    fn the_last_row_keeps_room_for_the_help() {
+        // 17 of 25 columns are left beside the help.
+        assert_eq!(layout_hint_rows(&[10, 10], 25, 1, HELP), [1]);
+        assert_eq!(layout_hint_rows(&[10, 7], 25, 1, HELP), [2]);
+    }
+
+    #[test]
+    fn a_full_row_leaves_the_help_a_row_with_its_last_hint() {
+        assert_eq!(layout_hint_rows(&[10, 10], 22, 2, HELP), [1, 1]);
+    }
+
+    #[test]
+    fn a_last_hint_too_wide_to_go_beside_the_help_stays() {
+        assert_eq!(layout_hint_rows(&[5, 16], 22, 2, HELP), [2, 0]);
+    }
+
+    #[test]
+    fn a_help_wider_than_the_footer_takes_no_room() {
+        assert_eq!(layout_hint_rows(&[5], 22, 2, 30), [1]);
+        assert_eq!(layout_hint_rows(&[5], 22, 1, 30), [0]);
+    }
 }

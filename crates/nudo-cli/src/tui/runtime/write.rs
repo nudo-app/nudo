@@ -137,39 +137,12 @@ pub fn finish(
     let result = match result {
         Ok(result) => result,
         Err(e) => {
-            // The task goes back on screen, unless the move may have gone through: the
-            // reload that follows shows where it is.
-            if let Some((id, saved)) = pending.reorder
-                && !outcome_unknown(&e, writes)
-            {
-                app.revert_reorder(id, saved);
-            }
-            // The failed undo can be tried again.
-            if let Some((entry, depth)) = pending.undo.clone() {
-                app.restore_undo(entry, depth);
-            }
-            let restored = pending
-                .added
-                .as_ref()
-                .is_some_and(|added| app.restore_added(added, &pending.viewpoint));
-            let why = if restored {
-                reason(&e, writes)
-            } else {
-                failure(pending, &e, writes)
-            };
-            app.set_status(why, true);
+            failed(app, pending, &e, writes);
             return None;
         }
     };
     if let Some(confirm) = result.confirm_delete {
-        if *app.modal() == Modal::None && app.still_at(&pending.viewpoint) {
-            app.ask(question(confirm));
-        } else {
-            // Help, search or another view took the place of the dialog: say so, or the
-            // deletion that was asked for vanishes without a word.
-            let dropped = fl!("tui-delete-dropped", name = confirm.name.as_str());
-            app.set_status(dropped, false);
-        }
+        ask_or_tell_dropped(app, pending, confirm);
     }
     let left_project = result.left_project;
     if let Some(id) = left_project {
@@ -191,6 +164,45 @@ pub fn finish(
         select: result.select,
         viewpoint: pending.viewpoint,
     })
+}
+
+/// Undoes on screen what `pending` showed before the write that failed with `e`, and
+/// says why it failed.
+fn failed(app: &mut App, pending: &PendingWrite, e: &Error, writes: bool) {
+    // The task goes back on screen, unless the move may have gone through: the
+    // reload that follows shows where it is.
+    if let Some((id, saved)) = pending.reorder
+        && !outcome_unknown(e, writes)
+    {
+        app.revert_reorder(id, saved);
+    }
+    // The failed undo can be tried again.
+    if let Some((entry, depth)) = pending.undo.clone() {
+        app.restore_undo(entry, depth);
+    }
+    let restored = pending
+        .added
+        .as_ref()
+        .is_some_and(|added| app.restore_added(added, &pending.viewpoint));
+    let why = if restored {
+        reason(e, writes)
+    } else {
+        failure(pending, e, writes)
+    };
+    app.set_status(why, true);
+}
+
+/// Asks the question before deleting, if the dialog can still take the place it was asked
+/// from.
+fn ask_or_tell_dropped(app: &mut App, pending: &PendingWrite, confirm: ConfirmDelete) {
+    if *app.modal() == Modal::None && app.still_at(&pending.viewpoint) {
+        app.ask(question(confirm));
+    } else {
+        // Help, search or another view took the place of the dialog: say so, or the
+        // deletion that was asked for vanishes without a word.
+        let dropped = fl!("tui-delete-dropped", name = confirm.name.as_str());
+        app.set_status(dropped, false);
+    }
 }
 
 /// The question to ask before deleting, from [`delete_question`].

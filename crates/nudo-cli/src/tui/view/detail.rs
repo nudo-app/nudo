@@ -343,46 +343,93 @@ fn field_lines(label: &str, value: Vec<Span<'static>>, width: usize) -> Vec<Deta
         spans.extend(value);
         return vec![(Line::from(spans), Join::Break)];
     }
-    let (mut lines, indent) = if width >= LABEL_WIDTH + 12 {
-        (Vec::new(), LABEL_WIDTH)
-    } else {
-        (vec![(Line::from(label.clone()), Join::Break)], 2)
-    };
-    let room = width.saturating_sub(indent).max(1);
-    let mut line: Vec<Span<'static>> = Vec::new();
-    // How `line` follows the one above.
-    let mut join = Join::Break;
-    let mut used = 0;
+    let mut wrap = FieldWrap::new(label, width);
     for span in value {
-        for (i, (piece, spaced)) in wrap_spaced(&span.content, room).into_iter().enumerate() {
-            let sep = usize::from(used > 0);
-            if used > 0 && used + sep + piece.width() > room {
-                lines.push((Line::from(std::mem::take(&mut line)), join));
-                used = 0;
-            }
-            if line.is_empty() {
-                // Parts of a value are apart, and so are the words of one, unless a
-                // word too long for a row was cut.
-                join = Join::Wrap {
-                    space: i == 0 || spaced,
-                    indent,
-                };
-                line.push(if lines.is_empty() {
-                    join = Join::Break;
-                    label.clone()
-                } else {
-                    Span::raw(" ".repeat(indent))
-                });
-            }
-            let text = if used > 0 { format!(" {piece}") } else { piece };
-            used += text.width();
-            line.push(Span::styled(text, span.style));
+        let pieces = wrap_spaced(&span.content, wrap.room);
+        for (i, (piece, spaced)) in pieces.into_iter().enumerate() {
+            // Parts of a value are apart, and so are the words of one, unless a word too
+            // long for a row was cut.
+            wrap.push_piece(piece, i == 0 || spaced, span.style);
         }
     }
-    if !line.is_empty() {
-        lines.push((Line::from(line), join));
+    wrap.finish()
+}
+
+/// The lines of a field whose value wraps, as [`field_lines`] lays them out.
+struct FieldWrap {
+    lines: Vec<DetailLine>,
+    line: Vec<Span<'static>>,
+    /// How `line` follows the one above.
+    join: Join,
+    /// The columns of `line` taken by the value.
+    used: usize,
+    /// The columns before the value on every line but the first.
+    indent: usize,
+    /// The columns the value has on a line.
+    room: usize,
+    label: Span<'static>,
+}
+
+impl FieldWrap {
+    /// The value goes beside the label when it leaves it some room, or else below it.
+    fn new(label: Span<'static>, width: usize) -> Self {
+        let (lines, indent) = if width >= LABEL_WIDTH + 12 {
+            (Vec::new(), LABEL_WIDTH)
+        } else {
+            (vec![(Line::from(label.clone()), Join::Break)], 2)
+        };
+        Self {
+            lines,
+            line: Vec::new(),
+            join: Join::Break,
+            used: 0,
+            indent,
+            room: width.saturating_sub(indent).max(1),
+            label,
+        }
     }
-    lines
+
+    /// Adds `piece` to the line, or to a new one if it does not fit, after a space if the
+    /// line has some value already. `space` says whether a line it starts follows the one
+    /// above with a space.
+    fn push_piece(&mut self, piece: String, space: bool, style: Style) {
+        if self.used > 0 && self.used + 1 + piece.width() > self.room {
+            self.lines
+                .push((Line::from(std::mem::take(&mut self.line)), self.join));
+            self.used = 0;
+        }
+        if self.line.is_empty() {
+            self.start_line(space);
+        }
+        let text = if self.used > 0 {
+            format!(" {piece}")
+        } else {
+            piece
+        };
+        self.used += text.width();
+        self.line.push(Span::styled(text, style));
+    }
+
+    /// Starts a line with the label, if it is the first one, or else with the indent.
+    fn start_line(&mut self, space: bool) {
+        if self.lines.is_empty() {
+            self.join = Join::Break;
+            self.line.push(self.label.clone());
+        } else {
+            self.join = Join::Wrap {
+                space,
+                indent: self.indent,
+            };
+            self.line.push(Span::raw(" ".repeat(self.indent)));
+        }
+    }
+
+    fn finish(mut self) -> Vec<DetailLine> {
+        if !self.line.is_empty() {
+            self.lines.push((Line::from(self.line), self.join));
+        }
+        self.lines
+    }
 }
 
 /// A date in full, followed by how far it is from today.

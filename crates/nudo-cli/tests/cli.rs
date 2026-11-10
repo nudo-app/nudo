@@ -174,6 +174,29 @@ fn ls_due_filters() {
 }
 
 #[test]
+fn a_closed_pipe_ends_the_listing_without_an_error() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    for title in ["one", "two", "three"] {
+        env.ok(&repo, &["add", title]);
+    }
+    for args in [&["ls", "--all"][..], &["ls", "--all", "--json"]] {
+        // The reader is gone before the command starts, so its first write fails.
+        let (reader, writer) = std::io::pipe().unwrap();
+        drop(reader);
+        let out = env.cmd(&repo, args).stdout(writer).output().unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            out.status.success(),
+            "nudo {args:?}: {:?}\n{stderr}",
+            out.status
+        );
+        assert!(!stderr.contains("panicked"), "{stderr}");
+        assert!(!stderr.contains("Broken pipe"), "{stderr}");
+    }
+}
+
+#[test]
 fn due_dates_may_be_in_the_past() {
     let env = Env::new();
     let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
