@@ -283,11 +283,13 @@ impl LabelPicker {
                 .enumerate()
                 .map(|(i, row)| {
                     let line = self.row_line(*row, room, theme, rounded);
-                    ListItem::new(if i == selected {
-                        with_selection_bar(line.into())
+                    // The selection is the item's style, under the spans, so the pill
+                    // keeps its own background; a highlight style would paint over it.
+                    if i == selected {
+                        ListItem::new(with_selection_bar(line.into())).style(theme.selection())
                     } else {
-                        line.into()
-                    })
+                        ListItem::new(line)
+                    }
                 })
                 .collect()
         };
@@ -300,7 +302,7 @@ impl LabelPicker {
             .title(format!(" {title} "))
             .title_bottom(format!(" {} ", fl!("tui-labels-hint")));
         let inner = block.inner(popup);
-        let list = List::new(items).highlight_style(theme.selection());
+        let list = List::new(items);
         let mut state = ListState::default()
             .with_offset(self.scroll)
             .with_selected((!rows.is_empty()).then_some(selected));
@@ -550,6 +552,32 @@ mod tests {
         let text = draw(&mut p, 60, 12, true).join("\n");
         assert!(text.contains("Create “new one”"), "{text}");
         assert!(text.contains("> new one"), "{text}");
+    }
+
+    #[test]
+    fn the_selected_row_keeps_its_pill_s_color() {
+        let p = picker(&["bug", "wip"], &[]);
+        let theme = Theme::default();
+        let (pill_bg, _) = theme.label_pill(Rgb::new(0xd9, 0x3f, 0x0b));
+        let mut terminal = Terminal::new(TestBackend::new(60, 12)).unwrap();
+        terminal
+            .draw(|frame| {
+                p.render(frame, frame.area(), theme, true);
+            })
+            .unwrap();
+        let buffer = terminal.backend().buffer();
+        let (y, x) = (0..12)
+            .find_map(|y| {
+                let row: String = (0..60).map(|x| buffer[(x, y)].symbol()).collect();
+                row.find("bug").map(|at| (y, row[..at].chars().count()))
+            })
+            .unwrap();
+        assert_eq!(buffer[(to_u16(x), y)].bg, pill_bg, "the pill's body");
+        assert_eq!(
+            buffer[(to_u16(x) - 3, y)].bg,
+            theme.selection_bg(),
+            "the row"
+        );
     }
 
     #[test]
