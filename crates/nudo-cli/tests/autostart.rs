@@ -48,13 +48,11 @@ impl Args {
                 | "--report-time" | "--shuffle-seed" => {
                     args.next();
                 }
-                _ => {
-                    if let Some(pattern) = arg.strip_prefix("--skip=") {
-                        parsed.skip.push(pattern.to_string());
-                    } else if !arg.starts_with('-') {
-                        parsed.filters.push(arg);
-                    }
-                }
+                _ => match arg.strip_prefix("--skip=") {
+                    Some(pattern) => parsed.skip.push(pattern.to_string()),
+                    None if !arg.starts_with('-') => parsed.filters.push(arg),
+                    None => {}
+                },
             }
         }
         parsed
@@ -76,6 +74,11 @@ impl Args {
     }
 }
 
+#[expect(
+    clippy::print_stdout,
+    clippy::print_stderr,
+    reason = "a harness = false test runner: cargo reads the libtest protocol from stdout"
+)]
 fn main() {
     if std::env::var_os(AS_NUDOD).is_some() {
         if let Err(e) = nudod::cli::main() {

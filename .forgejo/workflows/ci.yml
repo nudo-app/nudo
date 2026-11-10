@@ -22,6 +22,8 @@ jobs:
       CARGO_PROFILE_TEST_DEBUG: line-tables-only
       CARGO_LLVM_COV_VERSION: 0.9.1
       CARGO_LLVM_COV_SHA256: b3f68e625481fed9b16444174f3fa5ebcdbde4a1878803a35eabe2dcefcdc41a
+      RUST_CODE_ANALYSIS_VERSION: 0.0.25
+      RUST_CODE_ANALYSIS_SHA256: 9ec2a217b8ff191e02dab5d5f2eee6158b63fd975c532b2c5d67c2e6c7249894
     steps:
       - uses: actions/checkout@v4
       # Only the downloaded crates are cached; target/ is several GB that change
@@ -58,6 +60,17 @@ jobs:
           echo "${CARGO_LLVM_COV_SHA256}  $archive" | sha256sum -c -
           tar -xzf "$archive" -C "$HOME/.cargo/bin"
           cargo llvm-cov --version
+      # The architecture test tests/architecture/complexity.rs runs it to hold
+      # the cognitive complexity budget of 15. Prebuilt and checksum-verified,
+      # like cargo-llvm-cov.
+      - name: Install rust-code-analysis-cli
+        run: |
+          set -eu
+          archive=/tmp/rust-code-analysis.tar.gz
+          curl -fsSLo "$archive" "https://github.com/mozilla/rust-code-analysis/releases/download/v${RUST_CODE_ANALYSIS_VERSION}/rust-code-analysis-linux-cli-x86_64.tar.gz"
+          echo "${RUST_CODE_ANALYSIS_SHA256}  $archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$HOME/.cargo/bin"
+          rust-code-analysis-cli --version
       # Cheapest first: a formatting slip fails in seconds.
       - name: Format
         run: cargo fmt --all --check

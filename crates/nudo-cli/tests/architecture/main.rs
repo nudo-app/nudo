@@ -8,6 +8,7 @@
 //! `cargo fmt --check`.
 
 mod budgets;
+mod complexity;
 mod dependencies;
 mod migrations;
 mod scan;

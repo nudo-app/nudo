@@ -16,7 +16,7 @@ mod report;
 mod tui;
 mod width;
 
-use std::io::IsTerminal;
+use std::io::{self, IsTerminal, Write};
 use std::process::ExitCode;
 
 use chrono::Local;
@@ -36,7 +36,8 @@ fn main() -> ExitCode {
     match run(&cli) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
-            eprintln!("{}", Report::from(err).render(json));
+            // A report that cannot be written must not change the exit code.
+            let _ = writeln!(io::stderr().lock(), "{}", Report::from(err).render(json));
             ExitCode::FAILURE
         }
     }

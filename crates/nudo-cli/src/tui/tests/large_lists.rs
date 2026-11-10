@@ -454,6 +454,11 @@ fn time_size(n: usize) -> Timings {
 
 #[test]
 #[ignore = "a benchmark: run it in release, see the module docs"]
+#[expect(
+    clippy::print_stdout,
+    clippy::print_stderr,
+    reason = "a benchmark whose output is its table of timings"
+)]
 fn frame_time() {
     if cfg!(debug_assertions) {
         eprintln!(

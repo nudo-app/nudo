@@ -94,6 +94,12 @@ must_use_candidate = "allow" # would tag nearly every getter; return_self_not_mu
 similar_names = "allow" # flags pairs such as changes/changed or paused/pauses that read fine
 single_match_else = "allow" # a two-arm match on an Option or Result reads as clearly as if let/else
 
+# Restriction lints, one at a time, each mirroring a strict SonarQube rule
+# (#492). A one-off exception is `#[expect(clippy::<lint>, reason = "...")]`.
+else_if_without_else = "warn" # rust:S126: an `if … else if` chain ends in `else`
+print_stdout = "warn" # rust:S106: write to a locked handle, never `println!`
+print_stderr = "warn" # rust:S106: same for `eprintln!`
+
 # Nursery lints are opted into one at a time: the group is unstable and has
 # known false positives. Not adopted (#425): missing_const_for_fn,
 # redundant_pub_crate, option_if_let_else, derive_partial_eq_without_eq,

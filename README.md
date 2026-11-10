@@ -48,7 +48,7 @@ cargo llvm-cov --workspace --all-features --fail-under-lines 90   # the tests, w
 cargo deny --locked check advisories licenses bans sources        # dependencies, against deny.toml
 ```
 
-`cargo llvm-cov` needs `cargo install cargo-llvm-cov` and `rustup component add llvm-tools-preview` once; `cargo test` runs the same tests without measuring coverage. `cargo deny` needs `cargo install --locked cargo-deny` once.
+`cargo llvm-cov` needs `cargo install cargo-llvm-cov` and `rustup component add llvm-tools-preview` once; `cargo test` runs the same tests without measuring coverage. `cargo deny` needs `cargo install --locked cargo-deny` once. `cargo test` (and `cargo llvm-cov`) needs `rust-code-analysis-cli` on the `PATH`, which the cognitive complexity test runs: `cargo install rust-code-analysis-cli --locked` once. On macOS it only builds with `CXXFLAGS="-isystem $(xcrun --show-sdk-path)/usr/include/c++/v1" cargo install rust-code-analysis-cli --locked`.
 
 The installed `nudo` in `~/.cargo/bin` is a fixed copy: it does not pick up changes in the repo until you run `cargo install --path crates/nudo-cli` again. A TUI that is already open keeps running the old code; quit and reopen it. Changes to `nudod` only take effect where the server runs: reinstall it for local mode, or redeploy it (e.g. rebuild the Docker image) when `nudo` talks to a remote server.
 

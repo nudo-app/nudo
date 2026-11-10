@@ -2,7 +2,9 @@
 # Each value is clippy's own default, written out so that it is visible and
 # only changes on purpose.
 
-# Clippy's cognitive complexity of a function (not SonarQube's S3776).
+# Clippy's cognitive complexity of a function (not SonarQube's S3776), a second
+# net. The budget of 15 is SonarQube's measure, held by the architecture test
+# crates/nudo-cli/tests/architecture/complexity.rs with rust-code-analysis.
 cognitive-complexity-threshold = 25
 # Lines of a function, not counting blank lines and comments.
 too-many-lines-threshold = 100

@@ -298,11 +298,24 @@ The milestone issues that move the code there:
 - **One type per concept**: a key is an `Action`, an event is a `Msg`, an effect is an `Effect`. No parallel enums.
 - **At most 3 `bool`s per struct.** More states mean an explicit state machine.
 - **Domain names** from the [glossary](#glossary), not metaphors.
-- **Budgets**: a file ≤ 600 lines of code; a function ≤ 60 lines (warning) and ≤ 100 (error); cognitive complexity ≤ 15 for new code; ≤ 5 parameters.
+- **Budgets**: a file ≤ 600 lines of code; a function ≤ 60 lines (warning) and ≤ 100 (error); cognitive complexity ≤ 15; ≤ 5 parameters.
+- **SonarQube's strict rules**: an `if … else if` chain ends in `else` (rust:S126), and output goes through a locked handle with `write!`, never `println!`/`eprintln!` (rust:S106).
 - **Tests** drive logic through a `Fixture` and views through snapshots, never through private fields.
 - **Every rule that can be mechanised becomes a lint or a test.**
 
-The budgets apply to new code. Existing offenders are ratcheted down by the clippy lints in the root `Cargo.toml` (thresholds in `clippy.toml`), which fail CI on a function over 100 lines, a struct with more than 3 `bool`s or more than 3 `bool` parameters, and clippy's own cognitive complexity over 25 (not the measure of the budget of 15, which SonarQube and `rust-code-analysis` report). Each item that already crosses a limit carries an `#[expect(clippy::…, reason)]` naming the issue that fixes it, and that fix deletes it. They are also ratcheted down by `crates/nudo-cli/tests/architecture/`, which ratchets the code lines of `tui/app.rs` down, caps every file of `tui/view/` at 400, every slice in `tui/app/` at 600 and every module of `tui/update/` at 600, keeps the TUI state modules from importing `view` or holding a `Cell`/`RefCell`, keeps the TUI tests from writing `App` fields, and keeps the top of `tui/` to `mod.rs` and `app.rs`, every other module in the folder of its role. Until the target TUI exists, the first rules describe where changes should head, not what `app.rs` does today.
+What enforces each rule (lints in the root `Cargo.toml`, thresholds in `clippy.toml`, architecture tests in `crates/nudo-cli/tests/architecture/`):
+
+- **File lines**: the architecture tests (`budgets.rs`) ratchet the code lines of `tui/app.rs` down and cap every file of `tui/view/` at 400, every slice in `tui/app/` at 600 and every module of `tui/update/` at 600. Files elsewhere: review.
+- **Function lines**: clippy's `too_many_lines` over 100. The warning at 60 is review only.
+- **Cognitive complexity ≤ 15**: the architecture test `complexity.rs`, which runs `rust-code-analysis-cli` over every function of every crate, tests and build scripts included. It is the same measure as SonarQube's except in rare cases: its 2023 Rust grammar predates let chains, so a function that uses one may be under-counted, and SonarQube stays the cross-check. Clippy's own `cognitive_complexity` over 25 is a second net that counts differently.
+- **`bool`s**: clippy's `struct_excessive_bools` and `fn_params_excessive_bools`, over 3.
+- **≤ 5 parameters**: review only. Clippy's `too_many_arguments` stays at its default of 7.
+- **SonarQube's strict rules**: clippy's restriction lints `else_if_without_else`, `print_stdout` and `print_stderr`.
+- **One direction**: the architecture tests keep the TUI state modules from importing `view` or holding a `Cell`/`RefCell`, and keep the top of `tui/` to `mod.rs` and `app.rs`, every other module in the folder of its role.
+- **Tests**: an architecture test keeps the TUI tests from writing `App` fields.
+- **One type per concept** and **domain names**: review.
+
+A one-off exception to a lint is an `#[expect(clippy::…, reason)]` at the site; when the item breaks a budget, the reason names the issue that fixes it, and that fix deletes it. Until the target TUI exists, the first rules describe where changes should head, not what `app.rs` does today.
 
 ## Glossary
 

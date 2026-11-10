@@ -70,7 +70,9 @@ fn view_imports(src: &str, views: &[&str]) -> Vec<(usize, String)> {
             if identifiers(&statement).any(|id| views.contains(&id)) {
                 found.push((number, statement));
             }
-        } else if views.iter().any(|view| has_path_through(line, view)) {
+            continue;
+        }
+        if views.iter().any(|view| has_path_through(line, view)) {
             found.push((number, line.to_string()));
         }
     }
