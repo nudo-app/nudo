@@ -165,7 +165,8 @@ enum WriteState {
     #[default]
     Idle,
     Sending {
-        pending: PendingWrite,
+        // Boxed: it is far larger than the other states.
+        pending: Box<PendingWrite>,
         /// It changes something, as [`Effect::writes`] tells.
         writes: bool,
     },
@@ -178,7 +179,7 @@ impl WriteState {
     /// Takes the write on its way, if any; the reload after one stays.
     fn take_sending(&mut self) -> Option<(PendingWrite, bool)> {
         match std::mem::take(self) {
-            Self::Sending { pending, writes } => Some((pending, writes)),
+            Self::Sending { pending, writes } => Some((*pending, writes)),
             other => {
                 *self = other;
                 None
@@ -295,7 +296,10 @@ impl Worker {
     pub fn write(&mut self, effect: Effect, pending: PendingWrite, app: &mut App) {
         self.failure = None;
         let writes = effect.writes();
-        self.write = WriteState::Sending { pending, writes };
+        self.write = WriteState::Sending {
+            pending: Box::new(pending),
+            writes,
+        };
         if self
             .requests
             .send(Request::Effect(Box::new(effect)))
@@ -861,15 +865,20 @@ impl InputQueue {
     }
 }
 
-/// Whether the message is a key that would write as things are now.
+/// Whether the message would write as things are now: a key that may write, or a click
+/// that takes a label off the open task.
 fn may_write(msg: &Msg, app: &App) -> bool {
-    matches!(msg, Msg::Key(key) if app.key_may_write(*key))
+    match msg {
+        Msg::Key(key) => app.key_may_write(*key),
+        Msg::Mouse(event, _) => app.mouse_may_write(*event),
+        Msg::Paste(_) => false,
+    }
 }
 
-/// Whether the message is a key that must find the moves made with `J`/`K` on the server:
-/// one that writes, or one that leaves.
+/// Whether the message must find the moves made with `J`/`K` on the server: one that
+/// writes, or a key that leaves.
 fn needs_reorders(msg: &Msg, app: &App) -> bool {
-    matches!(msg, Msg::Key(key) if app.key_may_write(*key) || app.key_quits(*key))
+    may_write(msg, app) || matches!(msg, Msg::Key(key) if app.key_quits(*key))
 }
 
 fn must_wait(msg: &Msg, worker: &Worker, app: &App) -> bool {
@@ -878,16 +887,13 @@ fn must_wait(msg: &Msg, worker: &Worker, app: &App) -> bool {
     if !app.session().is_ready() {
         return !matches!(msg, Msg::Key(key) if app.key_works_at_start(*key));
     }
-    let Msg::Key(key) = msg else {
-        return false;
-    };
     if !worker.busy() {
         return false;
     }
     // Leaving needs no reload, only that the write is safe, and that the moves made with
     // `J`/`K` have gone, which waits for the worker to be free.
-    if app.key_quits(*key) {
-        return worker.writing() || app.reorder_pending();
+    match msg {
+        Msg::Key(key) if app.key_quits(*key) => worker.writing() || app.reorder_pending(),
+        _ => may_write(msg, app),
     }
-    app.key_may_write(*key)
 }

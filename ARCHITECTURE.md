@@ -147,7 +147,7 @@ Each line comes from the module's own `//!` comment where it has one.
     - `frame_map.rs`: what a frame drew, for the state to take in with `App::drawn`: where each panel is, for the mouse (`FrameMap`, `PanelMap`, `Nav`; the rows of the list and the subtasks of the open task line by line), and how far each panel and popup is scrolled (`Scroll` and the offsets of the open task and of what is open over the panels).
     - `select.rs`: selecting text in the task detail with the mouse.
     - `task_index.rs`: tasks found by id without walking the list, and the place of a task among its siblings (`TaskIndex`).
-    - `undo.rs`: what `u` can take back, computed from the task before a change and the task the server answers with (`Undo::between`).
+    - `undo.rs`: what `u` can take back, computed from the task before a change and the task the server answers with (`Undo::between`, and `Undo::labels` for the labels a change asked for).
     - `testing.rs`: test-only stand-ins for state no test can reach the way production does.
   - `view/`: drawing, one widget per panel, each built from props that hold only what it shows. `mod.rs` has `draw`, the one part of the view that reads `&App`: it lays the panels out, builds their props from the state, and puts what they drew together into the `FrameMap` it returns.
     - `header.rs`: the top line, the view on the left and the connection on the right (`Header`).
@@ -155,14 +155,14 @@ Each line comes from the module's own `//!` comment where it has one.
     - `list.rs`: the list, scrolled by lines to keep the selection in sight (`TaskList`).
     - `row_layout.rs`: how tall each row of the list is, without building it (`ListRows`, which reads tasks and project names through a `TaskSource`; `App` is the TUI's).
     - `task_row.rs`: a row of the list as drawn, built only for the rows on screen.
-    - `detail.rs`: the open task (`DetailPane`).
+    - `detail.rs`: the open task (`DetailPane`); `detail_labels.rs`: its labels' pills under the title, and where each one is on screen, for a click to take it off.
     - `footer.rs`: the open input or question, a message, or the key hints (`Footer`); `hints.rs`: which hints show and how many fit.
     - `panel.rs`: what the sidebar, the list and the detail share: the frame, the selection bar against it, the scrollbar and the button on the first row.
-    - `markdown.rs`: the notes of the task detail, Markdown rendered as styled lines; `pill.rs`: a short label in a colored box, such as a task's due date; `icons.rs`: the Nerd Font icons of the `tui.icons` setting.
-  - `components/`: pieces with their own state and keys, tested without `App`. `mod.rs` has `Outcome<T>`, what a component did with a key, and the popup helpers the view shares with them (`popup_area`, `with_selection_bar`); `text_input.rs` is the text field of the footer's inputs (`TextInput`); `picker.rs` is the popup that chooses a project by typing part of its name (`Picker`), for `m` and `g`; `confirm.rs` is a yes/no question in the footer with the action a yes returns (`Confirm`); `help.rs` is the help popup, scrolled while it does not fit (`Help`).
+    - `markdown.rs`: the notes of the task detail, Markdown rendered as styled lines; `icons.rs`: the Nerd Font icons of the `tui.icons` setting.
+  - `components/`: pieces with their own state and keys, tested without `App`. `mod.rs` has `Outcome<T>`, what a component did with a key, and the popup helpers the view shares with them (`popup_area`, `with_selection_bar`); `text_input.rs` is the text field of the footer's inputs (`TextInput`); `picker.rs` is the popup that chooses a project by typing part of its name (`Picker`), for `m` and `g`; `label_picker.rs` is the popup that checks and unchecks a task's labels, or creates one (`LabelPicker`), for `l`; `confirm.rs` is a yes/no question in the footer with the action a yes returns (`Confirm`); `help.rs` is the help popup, scrolled while it does not fit (`Help`).
   - `shared/`: the leaves, read by more than one of the state, the update handlers, the components and the view, and importing nothing from the TUI but each other.
     - `keymap.rs`: the key table that key handling, the footer hints and the help popup all read.
-    - `text.rs` (wrapping and truncating), `theme.rs`, `dates.rs`, `at_date.rs` (the `@date` that can end a new task's title), `anim.rs` (when the spinner and the sidebar logo move, read by both `App::tick` and the view).
+    - `text.rs` (wrapping and truncating), `theme.rs`, `dates.rs`, `at_date.rs` (the `@date` that can end a new task's title), `anim.rs` (when the spinner and the sidebar logo move, read by both `App::tick` and the view), `pill.rs` (a short label in a colored box, such as a task's due date, drawn by the view and by the label picker).
   - `tests/`: TUI logic and rendering without a terminal or a server.
 
 Tests live next to the code they test: `nudo-core/tests/` (store, backups, project resolution), `nudod/tests/api.rs` (every route, in the test process), `nudo-cli/tests/cli.rs` (the binary against a real `nudod`), `nudo-cli/tests/autostart.rs`, the round-trip tests inside `client.rs`, and `nudo-cli/src/tui/tests/`. `nudo-cli/tests/architecture/` holds the fitness tests for the rules in this document.

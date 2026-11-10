@@ -29,6 +29,7 @@ use sidebar::{SidebarEntry, SidebarView};
 
 // The modules the TUI's tests reach into are visible to them; the others are the view's.
 pub(in crate::tui) mod detail;
+mod detail_labels;
 mod footer;
 mod header;
 pub(in crate::tui) mod hints;
@@ -37,7 +38,6 @@ mod list;
 mod logo;
 pub(in crate::tui) mod markdown;
 pub(in crate::tui) mod panel;
-mod pill;
 pub(in crate::tui) mod row_layout;
 mod sidebar;
 pub(in crate::tui) mod task_row;
@@ -86,6 +86,10 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
         Modal::Help(help) => map.help_scroll = Some(help.render(screen, frame.buffer_mut())),
         Modal::Pick(picker) => {
             map.picker_scroll = Some(picker.render(frame, screen, app.chrome().theme()));
+        }
+        Modal::Labels(picker) => {
+            let (theme, icons) = (app.chrome().theme(), app.chrome().icons());
+            map.picker_scroll = Some(picker.render(frame, screen, theme, icons));
         }
         _ => {}
     }
@@ -188,6 +192,7 @@ fn draw_detail(app: &App, map: &mut FrameMap, area: Rect, panel: PanelProps, buf
     map.detail_scroll = Some(drawn.scroll);
     map.detail_text = drawn.text;
     map.detail_subtasks = drawn.subtasks;
+    map.detail_labels = drawn.labels;
     if drawn.nav.is_some() {
         map.nav = drawn.nav;
     }

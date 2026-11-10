@@ -215,7 +215,7 @@ impl Picker {
 /// How well `query` matches `name`, ignoring case and accents: `None` unless the query
 /// is a subsequence of the name, 0 when the match starts at the start of a word, and
 /// otherwise one more than where it starts.
-fn rank(name: &str, query: &str) -> Option<usize> {
+pub(super) fn rank(name: &str, query: &str) -> Option<usize> {
     let name: Vec<char> = fold(name).chars().collect();
     let query: Vec<char> = fold(query).chars().collect();
     let Some(first) = query.first() else {

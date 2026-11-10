@@ -9,11 +9,11 @@ use unicode_width::UnicodeWidthStr;
 use super::row_layout::{ListRows, left_width, notes_marker, pill_lines, pill_room, title_space};
 use crate::tui::app::{Row, SectionKey};
 use crate::tui::components::with_selection_bar;
+use crate::tui::shared::pill;
 use crate::tui::shared::text::wrap_spans;
 use crate::tui::shared::theme::{ACCENT, DIM};
 use crate::tui::view::icons;
 use crate::tui::view::markdown;
-use crate::tui::view::pill;
 
 /// A list row, with the selection bar when it is the selected one.
 pub(in crate::tui) fn row_text(

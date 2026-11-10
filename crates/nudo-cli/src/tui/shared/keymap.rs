@@ -43,6 +43,8 @@ pub enum Action {
     EditNotesExternal,
     /// Asks which project to move the task to.
     Move,
+    /// Opens the picker of the task's labels.
+    EditLabels,
     Goto,
     Delete,
     /// Moves the task one place down or up among its siblings.
@@ -177,6 +179,9 @@ pub const BINDINGS: &[Binding] = &[
     bind(&[Char('m')], Move, Writes::Maybe)
         .help("m", || fl!("tui-help-move-project"))
         .on_subtask(),
+    bind(&[Char('l')], EditLabels, Writes::Maybe)
+        .help("l", || fl!("tui-help-labels"))
+        .on_subtask(),
     bind(&[Char('g')], Goto, Writes::Maybe).help("g", || fl!("tui-help-goto")),
     // The key labelled "delete" on a Mac keyboard sends Backspace.
     bind(&[KeyCode::Delete, Backspace], Delete, Writes::Maybe)
@@ -290,6 +295,7 @@ mod tests {
             EditNotes,
             EditNotesExternal,
             Move,
+            EditLabels,
             Goto,
             Delete,
             ReorderDown,
@@ -306,9 +312,9 @@ mod tests {
                 Quit | Back | MoveDown | MoveUp | PageDown | PageUp | Top | Bottom | FocusLeft
                 | FocusRight | NextView | PrevView | ViewToday | ViewUpcoming | ViewAll
                 | ViewInbox | ViewHome | ToggleDone | Add | EditTitle | EditDue | DueToday
-                | PostponeDue | EditNotes | EditNotesExternal | Move | Goto | Delete
-                | ReorderDown | ReorderUp | Undo | CycleDone | Search | Reload | ToggleSidebar
-                | Help => {}
+                | PostponeDue | EditNotes | EditNotesExternal | Move | EditLabels | Goto
+                | Delete | ReorderDown | ReorderUp | Undo | CycleDone | Search | Reload
+                | ToggleSidebar | Help => {}
             }
         }
         all
@@ -351,6 +357,7 @@ mod tests {
                 EditNotes,
                 EditNotesExternal,
                 Move,
+                EditLabels,
                 Goto,
                 Delete,
                 Undo,
@@ -377,6 +384,7 @@ mod tests {
                 Char('n'),
                 Char('N'),
                 Char('m'),
+                Char('l'),
                 Char('J'),
                 Char('K'),
                 KeyCode::Delete,

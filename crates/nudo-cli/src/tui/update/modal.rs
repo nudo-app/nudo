@@ -1,7 +1,7 @@
 //! Keys and pasted text while something is open over the panels: an input, a question, the
-//! help or the project picker. What is open is taken out of the app while it handles the
-//! key, and put back while it stays open; what the component returns (its `Outcome`) says
-//! which.
+//! help, the project picker or the label picker. What is open is taken out of the app while
+//! it handles the key, and put back while it stays open; what the component returns (its
+//! `Outcome`) says which.
 
 use nudo_core::model::{ProjectId, TaskId};
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
@@ -11,6 +11,7 @@ use crate::tui::app::{App, Input, InputKind, Modal, View};
 use crate::tui::components::Outcome;
 use crate::tui::components::confirm::Confirm;
 use crate::tui::components::help::Help;
+use crate::tui::components::label_picker::{LabelChange, LabelPicker};
 use crate::tui::components::picker::{Picker, Purpose};
 use crate::tui::runtime::effect::Effect;
 use crate::tui::shared::at_date::split_due;
@@ -26,6 +27,22 @@ pub(super) fn key(app: &mut App, key: KeyEvent) -> Option<Effect> {
         Modal::Confirm(confirm) => confirm_key(app, confirm, key),
         Modal::Input(input) => input_key(app, input, key),
         Modal::Pick(picker) => pick_key(app, picker, key),
+        Modal::Labels(picker) => labels_key(app, picker, key),
+    }
+}
+
+/// Hands the key to the label picker, then saves the labels chosen, if they changed.
+fn labels_key(app: &mut App, mut picker: LabelPicker, key: KeyEvent) -> Option<Effect> {
+    match picker.handle_key(key) {
+        Outcome::Submit(change) if change.is_empty() => None,
+        Outcome::Submit(LabelChange { add, remove }) => {
+            Some(Effect::set_labels(app, picker.task(), add, remove))
+        }
+        Outcome::Cancel => None,
+        Outcome::Consumed | Outcome::Ignored => {
+            app.open(Modal::Labels(picker));
+            None
+        }
     }
 }
 

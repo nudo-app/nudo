@@ -254,6 +254,7 @@ mod highlight;
 mod input;
 mod keys;
 mod labels;
+mod labels_editing;
 mod languages;
 mod large_lists;
 mod layout;

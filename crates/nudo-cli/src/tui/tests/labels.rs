@@ -14,7 +14,7 @@ fn truecolor() -> Theme {
 }
 
 /// Gives the task `id` these labels, reloading as the worker does.
-fn give_labels(app: &mut App, id: TaskId, labels: &[(&str, &str)]) {
+pub(super) fn give_labels(app: &mut App, id: TaskId, labels: &[(&str, &str)]) {
     let mut tasks = app.data().tasks().to_vec();
     let task = tasks.iter_mut().find(|t| t.id == id).unwrap();
     let project = task.project_id;

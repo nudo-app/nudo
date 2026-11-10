@@ -2,8 +2,8 @@
 //! ([`App::frame_map`]). [`mouse`] sends each kind of event to a function of its own: the
 //! wheel scrolls the sidebar or moves like the arrow keys, a press of the left button acts
 //! on the panel under it (a row of the list or a subtask of the open task: one click
-//! selects it, a double click opens it), and dragging over the open task selects its
-//! text, which letting go copies.
+//! selects it, a double click opens it; a label's pill in the open task: it takes the
+//! label off), and dragging over the open task selects its text, which letting go copies.
 
 use std::time::Instant;
 
@@ -97,10 +97,25 @@ fn press(app: &mut App, map: &FrameMap, at: Position, now: Instant) -> Option<Ef
             None
         }
         Under::Detail => {
-            press_detail(app, map, at, now, last_click);
-            None
+            let removed = remove_label(app, map, at);
+            if removed.is_none() {
+                press_detail(app, map, at, now, last_click);
+            }
+            removed
         }
     }
+}
+
+/// A click on a label's pill in the open task takes that label off it, which `u` puts
+/// back. As any click on the open task, it moves the focus there.
+fn remove_label(app: &mut App, map: &FrameMap, at: Position) -> Option<Effect> {
+    let (_, name) = map
+        .detail_labels
+        .iter()
+        .find(|(area, _)| area.contains(at))?;
+    let id = app.detail().task()?;
+    app.set_focus(Focus::Detail);
+    Some(Effect::set_labels(app, id, Vec::new(), vec![name.clone()]))
 }
 
 /// The button at the top shows the sidebar, as `b` does, or goes back to the list.

@@ -14,11 +14,11 @@ use unicode_width::UnicodeWidthStr;
 
 use crate::tui::app::{Row, SectionKey};
 use crate::tui::shared::dates;
+use crate::tui::shared::pill;
 use crate::tui::shared::text::{truncate, wrap_count, wrap_spans};
 use crate::tui::shared::theme::Theme;
 use crate::tui::view::icons;
 use crate::tui::view::markdown;
-use crate::tui::view::pill;
 
 /// A pill's label and its background and text colors.
 pub(super) type Pill = (String, Color, Color);
@@ -261,9 +261,17 @@ pub(super) fn pill_lines(widths: &[usize], room: usize) -> Vec<Vec<usize>> {
     lines
 }
 
+/// A line of pills, with where each one sits on it.
+pub(super) type PillLine = (Line<'static>, Vec<PillSpot>);
+
+/// Where a pill sits on its line: its first column, the columns it takes and its index
+/// among the pills laid out.
+pub(super) type PillSpot = (usize, usize, usize);
+
 /// `pills` on lines `room` columns wide, left to right and a space apart, as
-/// [`pill_lines`] lays them out. A label too wide for a line is cut to fit it.
-pub(super) fn wrapped_pills(pills: &[Pill], room: usize, rounded: bool) -> Vec<Line<'static>> {
+/// [`pill_lines`] lays them out, with where each one sits. A label too wide for a line is
+/// cut to fit it.
+pub(super) fn wrapped_pills(pills: &[Pill], room: usize, rounded: bool) -> Vec<PillLine> {
     let label_room = room.saturating_sub(2).max(1);
     let spans: Vec<Vec<Span<'static>>> = pills
         .iter()
@@ -277,13 +285,18 @@ pub(super) fn wrapped_pills(pills: &[Pill], room: usize, rounded: bool) -> Vec<L
         .into_iter()
         .map(|line| {
             let mut out = Vec::new();
+            let mut spots = Vec::new();
+            let mut column = 0;
             for (n, i) in line.into_iter().enumerate() {
                 if n > 0 {
                     out.push(Span::raw(" "));
+                    column += 1;
                 }
+                spots.push((column, widths[i], i));
+                column += widths[i];
                 out.extend(spans[i].iter().cloned());
             }
-            Line::from(out)
+            (Line::from(out), spots)
         })
         .collect()
 }

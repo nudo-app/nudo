@@ -40,6 +40,7 @@ const STATE_MODULES: &[&str] = &[
     "components/mod.rs",
     "components/confirm.rs",
     "components/help.rs",
+    "components/label_picker.rs",
     "components/picker.rs",
     "components/text_input.rs",
     "update/mod.rs",

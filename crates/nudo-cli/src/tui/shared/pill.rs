@@ -14,7 +14,7 @@ const RIGHT_CAP: &str = "\u{e0b4}";
 /// `text` on a `bg` box, written in `fg`. With `rounded` (a Nerd Font) the box has round
 /// caps, drawn in `bg` on no background of their own, so they take the row's (plain,
 /// highlighted or selected); otherwise it is a plain box padded by a space on each side.
-pub(super) fn pill(text: &str, bg: Color, fg: Color, rounded: bool) -> Vec<Span<'static>> {
+pub(in crate::tui) fn pill(text: &str, bg: Color, fg: Color, rounded: bool) -> Vec<Span<'static>> {
     let body = Style::new().bg(bg).fg(fg);
     if rounded {
         let cap = Style::new().fg(bg);
@@ -29,7 +29,7 @@ pub(super) fn pill(text: &str, bg: Color, fg: Color, rounded: bool) -> Vec<Span<
 }
 
 /// Columns a pill of `text` takes: the label and one on each side, in either style.
-pub(super) fn width(text: &str) -> usize {
+pub(in crate::tui) fn width(text: &str) -> usize {
     text.width() + 2
 }
 

@@ -6,6 +6,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use crate::tui::components::confirm::Confirm;
 use crate::tui::components::help::Help;
+use crate::tui::components::label_picker::LabelPicker;
 use crate::tui::components::picker::Picker;
 use crate::tui::components::text_input::{Count, TextInput};
 use crate::tui::runtime::effect::Effect;
@@ -99,6 +100,8 @@ pub enum Modal {
     Help(Help),
     /// Choosing a project by typing part of its name.
     Pick(Picker),
+    /// Choosing the labels of a task.
+    Labels(LabelPicker),
 }
 
 /// `ctrl+c`, which ends the session whatever is open.

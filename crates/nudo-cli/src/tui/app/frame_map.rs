@@ -4,6 +4,7 @@
 //! and nothing else writes it.
 
 use nudo_core::model::TaskId;
+use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
 
 use super::select::DetailText;
@@ -26,6 +27,8 @@ pub struct FrameMap {
     pub detail_text: Option<DetailText>,
     /// The subtask each visible line of the detail shows, to click it.
     pub detail_subtasks: Option<PanelMap<TaskId>>,
+    /// Where each label's pill is in the detail, with its name, to click it off the task.
+    pub detail_labels: Vec<(Rect, String)>,
     /// The button at the top that shows the sidebar or goes back to the list.
     pub nav: Option<(Rect, Nav)>,
     /// There is room for the detail beside the list, so opening a task leaves the
@@ -38,7 +41,7 @@ pub struct FrameMap {
     pub detail_scroll: Option<usize>,
     /// First visible row of the input in the footer, when one was drawn.
     pub input_scroll: Option<usize>,
-    /// First visible row of the project picker, when it was drawn.
+    /// First visible row of the project or the label picker, when it was drawn.
     pub picker_scroll: Option<usize>,
     /// How far the help popup is scrolled and can be, when it was drawn.
     pub help_scroll: Option<HelpScroll>,
@@ -58,6 +61,7 @@ impl App {
         match (&mut self.modal, input, picker, help) {
             (Modal::Input(input), Some(first), _, _) => input.field.drawn(first),
             (Modal::Pick(picker), _, Some(first), _) => picker.drawn(first),
+            (Modal::Labels(picker), _, Some(first), _) => picker.drawn(first),
             (Modal::Help(help), _, _, Some(scroll)) => help.drawn(scroll),
             _ => {}
         }
@@ -67,6 +71,20 @@ impl App {
     /// Where the last frame drew each panel, for the mouse.
     pub fn frame_map(&self) -> &FrameMap {
         &self.frame_map
+    }
+
+    /// Whether a mouse event would write as things are now: a press on a label's pill in
+    /// the open task, which takes that label off it. With something open over the panels
+    /// the mouse does nothing.
+    pub fn mouse_may_write(&self, event: MouseEvent) -> bool {
+        let at = Position::new(event.column, event.row);
+        event.kind == MouseEventKind::Down(MouseButton::Left)
+            && self.modal == Modal::None
+            && self
+                .frame_map
+                .detail_labels
+                .iter()
+                .any(|(area, _)| area.contains(at))
     }
 }
 

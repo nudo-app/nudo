@@ -262,6 +262,32 @@ fn help_popup() {
 }
 
 #[test]
+fn label_picker() {
+    use crate::tui::components::label_picker::LabelPicker;
+
+    let mut f = standard(100, 20);
+    let labels = [
+        ("bug", "d93f0b"),
+        ("priority: high", "b60205"),
+        ("type/ui", "fbca04"),
+    ];
+    let labels = labels
+        .iter()
+        .map(|(name, color)| ((*name).to_string(), color.parse().unwrap()))
+        .collect();
+    let picker = LabelPicker::new(f.today, "due today".into(), labels, &["bug".into()]);
+    f.app.open(Modal::Labels(picker));
+    f.press(KeyCode::Down);
+    f.press(KeyCode::Char(' '));
+    type_text(&mut f.app, "ty");
+    assert_screen(
+        "label_picker",
+        "the label picker filtered by what is typed, with a label checked",
+        &mut f,
+    );
+}
+
+#[test]
 fn goto_picker() {
     let mut f = standard(100, 20);
     f.press(KeyCode::Char('g'));

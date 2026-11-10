@@ -1,0 +1,575 @@
+//! The popup that chooses a task's labels: the labels of its project, each checked when the
+//! task has it, narrowed down by what is typed, and a row that creates a label of the name
+//! typed when no label has it. It knows nothing of `App`: it is handed the labels and the
+//! task's names when it opens, and says which labels to put on and take off.
+
+use nudo_core::model::{MAX_LABEL_CHARS, Rgb, TaskId};
+use ratatui::Frame;
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::style::{Color, Style};
+use ratatui::text::{Line, Span};
+use ratatui::widgets::{Block, Clear, List, ListItem, ListState, Paragraph};
+use unicode_width::UnicodeWidthStr;
+
+use super::picker::rank;
+use super::{Outcome, popup_area, with_selection_bar};
+use crate::tui::shared::pill;
+use crate::tui::shared::text::{to_u16, truncate};
+use crate::tui::shared::theme::{ACCENT, Theme};
+
+/// What the picker asks for: the labels to put on the task and to take off it, by name.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LabelChange {
+    pub add: Vec<String>,
+    pub remove: Vec<String>,
+}
+
+impl LabelChange {
+    /// Whether it changes nothing.
+    pub fn is_empty(&self) -> bool {
+        self.add.is_empty() && self.remove.is_empty()
+    }
+}
+
+/// A label the picker lists.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Choice {
+    name: String,
+    /// `None` for a label created here, whose color the server picks once it is saved.
+    color: Option<Rgb>,
+    /// Whether the task had it when the picker opened.
+    had: bool,
+    checked: bool,
+}
+
+/// A row of the popup: a label, or the one that creates a label of the name typed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Row {
+    Label(usize),
+    Create,
+}
+
+/// The popup that chooses the labels of the task `task`, titled with its `title`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LabelPicker {
+    task: TaskId,
+    title: String,
+    choices: Vec<Choice>,
+    query: String,
+    /// Position of the selection among the rows; every use clamps it.
+    selected: usize,
+    /// First visible row, kept between frames as the project picker keeps it.
+    scroll: usize,
+}
+
+impl LabelPicker {
+    /// A picker over `labels` (names and colors, in the order to list them), with those the
+    /// task has (`has`, matched ignoring ASCII case, as the server does) checked, nothing
+    /// typed and the first one selected.
+    pub fn new(task: TaskId, title: String, labels: Vec<(String, Rgb)>, has: &[String]) -> Self {
+        let choices = labels
+            .into_iter()
+            .map(|(name, color)| {
+                let had = has.iter().any(|h| h.eq_ignore_ascii_case(&name));
+                Choice {
+                    name,
+                    color: Some(color),
+                    had,
+                    checked: had,
+                }
+            })
+            .collect();
+        Self {
+            task,
+            title,
+            choices,
+            query: String::new(),
+            selected: 0,
+            scroll: 0,
+        }
+    }
+
+    /// The task whose labels it chooses.
+    pub fn task(&self) -> TaskId {
+        self.task
+    }
+
+    #[cfg(test)]
+    pub fn query(&self) -> &str {
+        &self.query
+    }
+
+    /// The names of the rows, as shown: the labels checked with `[x]`, and the row that
+    /// creates one as `+ name`.
+    #[cfg(test)]
+    pub fn shown(&self) -> Vec<String> {
+        self.rows()
+            .into_iter()
+            .map(|row| match row {
+                Row::Label(i) => {
+                    let choice = &self.choices[i];
+                    format!(
+                        "[{}] {}",
+                        if choice.checked { 'x' } else { ' ' },
+                        choice.name
+                    )
+                }
+                Row::Create => format!("+ {}", self.query.trim()),
+            })
+            .collect()
+    }
+
+    /// The labels to put on and to take off, from what is checked now and what the task
+    /// had.
+    pub fn change(&self) -> LabelChange {
+        let names = |keep: fn(&Choice) -> bool| {
+            self.choices
+                .iter()
+                .filter(|c| keep(c))
+                .map(|c| c.name.clone())
+                .collect()
+        };
+        LabelChange {
+            add: names(|c| c.checked && !c.had),
+            remove: names(|c| c.had && !c.checked),
+        }
+    }
+
+    /// The name typed, trimmed, when no label has it yet (ignoring ASCII case), so that it
+    /// can be created.
+    fn new_name(&self) -> Option<&str> {
+        let name = self.query.trim();
+        let taken = self
+            .choices
+            .iter()
+            .any(|c| c.name.eq_ignore_ascii_case(name));
+        (!name.is_empty() && !taken).then_some(name)
+    }
+
+    /// The rows: the labels that match what is typed, best first and otherwise in their
+    /// order, then the one that creates a label, if the name is new.
+    fn rows(&self) -> Vec<Row> {
+        let query = self.query.trim();
+        // A label of exactly the name typed (ignoring ASCII case) comes first, so that
+        // `enter` acts on it.
+        let mut ranked: Vec<((bool, usize), usize)> = self
+            .choices
+            .iter()
+            .enumerate()
+            .filter_map(|(i, c)| {
+                let score = rank(&c.name, query)?;
+                Some(((!c.name.eq_ignore_ascii_case(query), score), i))
+            })
+            .collect();
+        ranked.sort_by_key(|(key, _)| *key);
+        let mut rows: Vec<Row> = ranked.into_iter().map(|(_, i)| Row::Label(i)).collect();
+        if self.new_name().is_some() {
+            rows.push(Row::Create);
+        }
+        rows
+    }
+
+    /// `tab`, and `space` while nothing is typed, check or uncheck the selected label, or
+    /// create the one typed. `enter` saves the labels checked: with something typed, it
+    /// first does what `tab` does, so that typing a name and `enter` puts that label on
+    /// (or takes it off). `esc` cancels. Any other character without Ctrl or Alt is typed,
+    /// spaces included, as a name can have them; the arrows and the page keys go through
+    /// the rows.
+    pub fn handle_key(&mut self, key: KeyEvent) -> Outcome<LabelChange> {
+        let rows = self.rows();
+        let last = rows.len().saturating_sub(1);
+        self.selected = self.selected.min(last);
+        let selected = rows.get(self.selected).copied();
+        match key.code {
+            KeyCode::Esc => Outcome::Cancel,
+            KeyCode::Enter => {
+                if let Some(row) = selected.filter(|_| !self.query.trim().is_empty()) {
+                    self.toggle(row);
+                }
+                Outcome::Submit(self.change())
+            }
+            KeyCode::Tab => self.toggle_selected(selected),
+            KeyCode::Char(' ') if self.query.is_empty() => self.toggle_selected(selected),
+            KeyCode::Backspace => {
+                self.query.pop();
+                self.restart();
+                Outcome::Consumed
+            }
+            KeyCode::Char(c)
+                if !key
+                    .modifiers
+                    .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) =>
+            {
+                if self.query.chars().count() < MAX_LABEL_CHARS {
+                    self.query.push(c);
+                }
+                self.restart();
+                Outcome::Consumed
+            }
+            code => self.navigate(code, last),
+        }
+    }
+
+    /// The arrows, the page keys, `home` and `end` move the selection over rows up to
+    /// `last`.
+    fn navigate(&mut self, code: KeyCode, last: usize) -> Outcome<LabelChange> {
+        let at = self.selected;
+        self.selected = match code {
+            KeyCode::Down => (at + 1).min(last),
+            KeyCode::Up => at.saturating_sub(1),
+            KeyCode::PageDown => (at + 10).min(last),
+            KeyCode::PageUp => at.saturating_sub(10),
+            KeyCode::Home => 0,
+            KeyCode::End => last,
+            _ => return Outcome::Ignored,
+        };
+        Outcome::Consumed
+    }
+
+    /// Toggles the `selected` row, if there is one, and stays open.
+    fn toggle_selected(&mut self, selected: Option<Row>) -> Outcome<LabelChange> {
+        if let Some(row) = selected {
+            self.toggle(row);
+        }
+        Outcome::Consumed
+    }
+
+    /// Checks or unchecks a label; the row that creates one adds it checked, and the list
+    /// shows every label again, with the new one selected.
+    fn toggle(&mut self, row: Row) {
+        match row {
+            Row::Label(i) => self.choices[i].checked = !self.choices[i].checked,
+            Row::Create => {
+                let name = self.query.trim().to_string();
+                self.choices.push(Choice {
+                    name,
+                    color: None,
+                    had: false,
+                    checked: true,
+                });
+                self.query.clear();
+                self.selected = self.choices.len() - 1;
+            }
+        }
+    }
+
+    /// Takes in the first row that the frame that drew it showed (see [`Self::render`]).
+    pub fn drawn(&mut self, scroll: usize) {
+        self.scroll = scroll;
+    }
+
+    /// Draws the popup in the middle of `area`: what is typed on its first row, with the
+    /// terminal cursor after it, and the rows under it, each label a check and a pill
+    /// (with round caps when `rounded`), scrolled to keep the selection in view. Returns
+    /// the first row it showed.
+    pub fn render(&self, frame: &mut Frame, area: Rect, theme: Theme, rounded: bool) -> usize {
+        let rows = self.rows();
+        let selected = self.selected.min(rows.len().saturating_sub(1));
+        let popup = popup_area(area, rows.len().max(1) + 1);
+        let room = (popup.width as usize).saturating_sub(4);
+        let items: Vec<ListItem> = if rows.is_empty() {
+            let empty = if self.query.is_empty() {
+                fl!("tui-labels-none")
+            } else {
+                fl!("tui-picker-no-match")
+            };
+            vec![ListItem::new(Line::styled(
+                format!(" {}", truncate(&empty, room)),
+                Style::new().dim(),
+            ))]
+        } else {
+            rows.iter()
+                .enumerate()
+                .map(|(i, row)| {
+                    let line = self.row_line(*row, room, theme, rounded);
+                    ListItem::new(if i == selected {
+                        with_selection_bar(line.into())
+                    } else {
+                        line.into()
+                    })
+                })
+                .collect()
+        };
+        let title = fl!(
+            "tui-labels-title",
+            title = truncate(&self.title, room.saturating_sub(12))
+        );
+        let block = Block::bordered()
+            .border_style(Style::new().fg(ACCENT))
+            .title(format!(" {title} "))
+            .title_bottom(format!(" {} ", fl!("tui-labels-hint")));
+        let inner = block.inner(popup);
+        let list = List::new(items).highlight_style(theme.selection());
+        let mut state = ListState::default()
+            .with_offset(self.scroll)
+            .with_selected((!rows.is_empty()).then_some(selected));
+        frame.render_widget(Clear, popup);
+        frame.render_widget(block, popup);
+        let [input, list_area] =
+            Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(inner);
+        let typed = format!("> {}", self.query);
+        let cursor = input.x.saturating_add(to_u16(typed.width()));
+        frame.render_widget(Paragraph::new(typed), input);
+        frame.set_cursor_position((cursor.min(input.right().saturating_sub(1)), input.y));
+        frame.render_stateful_widget(list, list_area, &mut state);
+        state.offset()
+    }
+
+    /// A row as drawn in `room` columns: a label's check and pill, or what creating one
+    /// says.
+    fn row_line(&self, row: Row, room: usize, theme: Theme, rounded: bool) -> Line<'static> {
+        match row {
+            Row::Label(i) => {
+                let choice = &self.choices[i];
+                let check = if choice.checked { "[✓]" } else { "[ ]" };
+                let (bg, fg) = choice
+                    .color
+                    .map_or((Color::DarkGray, Color::White), |c| theme.label_pill(c));
+                let name = truncate(&choice.name, room.saturating_sub(7));
+                let mut spans = vec![Span::raw(format!(" {check} "))];
+                spans.extend(pill::pill(&name, bg, fg, rounded));
+                Line::from(spans)
+            }
+            Row::Create => {
+                let create = fl!("tui-labels-create", name = self.query.trim());
+                Line::styled(
+                    format!(" {}", truncate(&create, room)),
+                    Style::new().fg(ACCENT),
+                )
+            }
+        }
+    }
+
+    /// What is typed changed: back to the first row, at the top.
+    fn restart(&mut self) {
+        self.selected = 0;
+        self.scroll = 0;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ratatui::Terminal;
+    use ratatui::backend::TestBackend;
+
+    use super::*;
+
+    fn key(code: KeyCode) -> KeyEvent {
+        KeyEvent::new(code, KeyModifiers::NONE)
+    }
+
+    fn press(picker: &mut LabelPicker, code: KeyCode) -> Outcome<LabelChange> {
+        picker.handle_key(key(code))
+    }
+
+    fn type_text(picker: &mut LabelPicker, text: &str) {
+        for c in text.chars() {
+            assert_eq!(press(picker, KeyCode::Char(c)), Outcome::Consumed, "{c}");
+        }
+    }
+
+    /// A picker over labels of these names, for a task that has those in `has`.
+    fn picker(names: &[&str], has: &[&str]) -> LabelPicker {
+        let labels = names
+            .iter()
+            .map(|n| ((*n).to_string(), Rgb::new(0xd9, 0x3f, 0x0b)))
+            .collect();
+        let has: Vec<String> = has.iter().map(|h| (*h).to_string()).collect();
+        LabelPicker::new(TaskId::now_v7(), "write docs".into(), labels, &has)
+    }
+
+    fn change(add: &[&str], remove: &[&str]) -> LabelChange {
+        let names = |n: &[&str]| n.iter().map(|s| (*s).to_string()).collect();
+        LabelChange {
+            add: names(add),
+            remove: names(remove),
+        }
+    }
+
+    /// The picker drawn alone on a `width` × `height` screen, as text rows; it keeps the
+    /// scroll of that frame.
+    fn draw(picker: &mut LabelPicker, width: u16, height: u16, rounded: bool) -> Vec<String> {
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        let mut scroll = 0;
+        terminal
+            .draw(|frame| scroll = picker.render(frame, frame.area(), Theme::default(), rounded))
+            .unwrap();
+        picker.drawn(scroll);
+        let buffer = terminal.backend().buffer();
+        (0..height)
+            .map(|y| {
+                let line: String = (0..width).map(|x| buffer[(x, y)].symbol()).collect();
+                line.trim_end().to_string()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn it_opens_with_the_task_s_labels_checked_ignoring_case() {
+        let p = picker(&["bug", "type/ui", "wip"], &["BUG", "wip"]);
+        assert_eq!(p.shown(), ["[x] bug", "[ ] type/ui", "[x] wip"]);
+        assert!(p.change().is_empty());
+    }
+
+    #[test]
+    fn space_and_tab_toggle_the_selected_label_and_enter_saves() {
+        let mut p = picker(&["bug", "type/ui", "wip"], &["bug"]);
+        assert_eq!(press(&mut p, KeyCode::Char(' ')), Outcome::Consumed);
+        press(&mut p, KeyCode::Down);
+        assert_eq!(press(&mut p, KeyCode::Tab), Outcome::Consumed);
+        assert_eq!(p.shown(), ["[ ] bug", "[x] type/ui", "[ ] wip"]);
+        assert_eq!(
+            press(&mut p, KeyCode::Enter),
+            Outcome::Submit(change(&["type/ui"], &["bug"]))
+        );
+    }
+
+    #[test]
+    fn toggling_twice_changes_nothing() {
+        let mut p = picker(&["bug"], &[]);
+        press(&mut p, KeyCode::Char(' '));
+        press(&mut p, KeyCode::Char(' '));
+        assert_eq!(
+            press(&mut p, KeyCode::Enter),
+            Outcome::Submit(change(&[], &[]))
+        );
+    }
+
+    #[test]
+    fn typing_narrows_the_labels_down_and_enter_toggles_the_best_match() {
+        let mut p = picker(&["bug", "priority: high", "type/ui"], &[]);
+        type_text(&mut p, "prio h");
+        assert_eq!(p.query(), "prio h", "a space is typed once something is");
+        assert_eq!(p.shown(), ["[ ] priority: high", "+ prio h"]);
+        assert_eq!(
+            press(&mut p, KeyCode::Enter),
+            Outcome::Submit(change(&["priority: high"], &[]))
+        );
+    }
+
+    #[test]
+    fn the_label_named_exactly_as_typed_comes_first_and_enter_toggles_it() {
+        let mut p = picker(&["a-bug", "bug", "bugfix"], &[]);
+        type_text(&mut p, "BUG");
+        assert_eq!(p.shown(), ["[ ] bug", "[ ] a-bug", "[ ] bugfix"]);
+        assert_eq!(
+            press(&mut p, KeyCode::Enter),
+            Outcome::Submit(change(&["bug"], &[]))
+        );
+    }
+
+    #[test]
+    fn enter_on_a_label_the_task_has_takes_it_off() {
+        let mut p = picker(&["bug", "type/ui"], &["type/ui"]);
+        type_text(&mut p, "ui");
+        assert_eq!(
+            press(&mut p, KeyCode::Enter),
+            Outcome::Submit(change(&[], &["type/ui"]))
+        );
+    }
+
+    #[test]
+    fn a_new_name_can_be_created_with_enter() {
+        let mut p = picker(&["bug"], &[]);
+        type_text(&mut p, "Needs review ");
+        assert_eq!(p.shown(), ["+ Needs review"]);
+        assert_eq!(
+            press(&mut p, KeyCode::Enter),
+            Outcome::Submit(change(&["Needs review"], &[]))
+        );
+    }
+
+    #[test]
+    fn tab_creates_a_label_checked_and_shows_every_label_again() {
+        let mut p = picker(&["bug"], &["bug"]);
+        type_text(&mut p, "wip");
+        press(&mut p, KeyCode::Tab);
+        assert_eq!(p.query(), "");
+        assert_eq!(p.shown(), ["[x] bug", "[x] wip"]);
+        // The new one is selected: space takes it back.
+        press(&mut p, KeyCode::Char(' '));
+        assert_eq!(p.shown(), ["[x] bug", "[ ] wip"]);
+        press(&mut p, KeyCode::Char(' '));
+        assert_eq!(
+            press(&mut p, KeyCode::Enter),
+            Outcome::Submit(change(&["wip"], &[]))
+        );
+    }
+
+    #[test]
+    fn a_name_a_label_has_in_another_case_is_not_offered_again() {
+        let mut p = picker(&["Bug"], &[]);
+        type_text(&mut p, "bug");
+        assert_eq!(p.shown(), ["[ ] Bug"]);
+    }
+
+    #[test]
+    fn esc_cancels_and_ctrl_keys_are_not_typed() {
+        let mut p = picker(&["bug"], &[]);
+        press(&mut p, KeyCode::Char(' '));
+        let ctrl = KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL);
+        assert_eq!(p.handle_key(ctrl), Outcome::Ignored);
+        assert_eq!(press(&mut p, KeyCode::F(2)), Outcome::Ignored);
+        assert_eq!(press(&mut p, KeyCode::Esc), Outcome::Cancel);
+    }
+
+    #[test]
+    fn backspace_and_the_arrows_move_around() {
+        let mut p = picker(&["a1", "a2", "b1"], &[]);
+        type_text(&mut p, "bx");
+        assert_eq!(p.shown(), ["+ bx"]);
+        press(&mut p, KeyCode::Backspace);
+        press(&mut p, KeyCode::Backspace);
+        press(&mut p, KeyCode::End);
+        press(&mut p, KeyCode::Up);
+        press(&mut p, KeyCode::Tab);
+        press(&mut p, KeyCode::Home);
+        press(&mut p, KeyCode::PageDown);
+        press(&mut p, KeyCode::PageUp);
+        press(&mut p, KeyCode::Tab);
+        assert_eq!(p.shown(), ["[x] a1", "[x] a2", "[ ] b1"]);
+    }
+
+    #[test]
+    fn a_name_stops_at_the_longest_a_label_can_have() {
+        let mut p = picker(&[], &[]);
+        type_text(&mut p, &"x".repeat(MAX_LABEL_CHARS + 3));
+        assert_eq!(p.query().chars().count(), MAX_LABEL_CHARS);
+    }
+
+    #[test]
+    fn it_draws_checks_pills_and_the_row_that_creates() {
+        let mut p = picker(&["bug", "type/ui"], &["bug"]);
+        let screen = draw(&mut p, 60, 12, false);
+        let text = screen.join("\n");
+        assert!(text.contains("Labels of “write docs”"), "{text}");
+        assert!(text.contains("▌[✓]  bug"), "{text}");
+        assert!(text.contains(" [ ]  type/ui"), "{text}");
+        type_text(&mut p, "new one");
+        let text = draw(&mut p, 60, 12, true).join("\n");
+        assert!(text.contains("Create “new one”"), "{text}");
+        assert!(text.contains("> new one"), "{text}");
+    }
+
+    #[test]
+    fn with_no_labels_it_says_to_type_one() {
+        let mut p = picker(&[], &[]);
+        let text = draw(&mut p, 60, 12, false).join("\n");
+        assert!(text.contains("No labels in this project yet"), "{text}");
+    }
+
+    #[test]
+    fn a_long_list_scrolls_to_keep_the_selection_in_view() {
+        let names: Vec<String> = (0..30).map(|i| format!("label {i:02}")).collect();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        let mut p = picker(&names, &[]);
+        press(&mut p, KeyCode::End);
+        let text = draw(&mut p, 60, 10, false).join("\n");
+        assert!(text.contains("label 29"), "{text}");
+        assert!(!text.contains("label 00"), "{text}");
+        press(&mut p, KeyCode::Home);
+        let text = draw(&mut p, 60, 10, false).join("\n");
+        assert!(text.contains("label 00"), "{text}");
+    }
+}

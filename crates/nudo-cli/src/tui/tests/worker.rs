@@ -6,6 +6,7 @@ use super::*;
 use crate::client::Client;
 use crate::client::tests::nudod;
 use crate::error::Error;
+use crate::tui::app::undo::Undo;
 use crate::tui::app::{LoadState, REORDER_DEBOUNCE};
 use crate::tui::runtime::effect::{Effect, EffectResult, Load, Loaded};
 use crate::tui::runtime::live::{ChangeKind, TaskChange};
@@ -1748,6 +1749,13 @@ fn all_effects() -> Vec<Effect> {
             name: "x".into(),
             before: None,
         },
+        Effect::AskLabels { id, project },
+        Effect::SetLabels {
+            id,
+            add: vec!["x".into()],
+            remove: Vec::new(),
+            before: None,
+        },
         Effect::AskDeleteTask {
             id,
             title: "x".into(),
@@ -1778,6 +1786,8 @@ fn all_effects() -> Vec<Effect> {
             | Effect::SetDue { .. }
             | Effect::SetNotes(..)
             | Effect::Move { .. }
+            | Effect::AskLabels { .. }
+            | Effect::SetLabels { .. }
             | Effect::AskDeleteTask { .. }
             | Effect::Delete(_)
             | Effect::Reorder(..)
@@ -1799,6 +1809,7 @@ fn only_effects_that_change_something_write() {
             Effect::Reload
                 | Effect::EditNotesInEditor(_)
                 | Effect::AskDeleteTask { .. }
+                | Effect::AskLabels { .. }
                 | Effect::AskDeleteProject { .. }
         );
         assert_eq!(effect.writes(), !reads, "{effect:?}");
@@ -2264,4 +2275,90 @@ fn a_move_reaches_the_server_before_the_task_is_deleted() {
     s.press(KeyCode::Char('y'));
     s.pump();
     assert_eq!(order(&s), ["b", "c"]);
+}
+
+/// A session with one task, labelled `bug` and `ui`, open in the detail of a frame drawn
+/// at 120×24: the task, and where its pills are, in order.
+fn labelled_session() -> (Session, TaskId, Vec<(u16, u16)>) {
+    let mut s = session(&["tagged"]);
+    let id = s.server_tasks()[0].id;
+    let patch = nudo_core::model::TaskPatch {
+        add_labels: vec!["bug".into(), "ui".into()],
+        ..Default::default()
+    };
+    s.client.edit_task(&id.to_string(), &patch).unwrap();
+    crate::tui::load(&s.client, &mut s.app).unwrap();
+    select(&mut s.app, id);
+    s.press(KeyCode::Right);
+    render(&mut s.app, 120, 24);
+    let pills = s.app.frame_map().detail_labels.iter();
+    let pills = pills.map(|(area, _)| (area.x, area.y)).collect();
+    (s, id, pills)
+}
+
+impl Session {
+    /// A click at `at`, through the input queue, with no pump after it.
+    fn click(&mut self, at: (u16, u16)) {
+        let event = mouse(MouseEventKind::Down(MouseButton::Left), at);
+        assert!(self.app.mouse_may_write(event));
+        let msg = Msg::Mouse(event, Instant::now());
+        self.queue.push(msg, &self.worker, &self.app);
+        self.drain();
+    }
+
+    fn labels_of(&self, id: TaskId) -> Vec<String> {
+        let task = self.client.task(&id.to_string()).unwrap();
+        task.labels.into_iter().map(|l| l.name).collect()
+    }
+}
+
+/// Two clicks on two pills, the second while the first write is on its way: it waits for
+/// it, as a key that writes does, so both reach the server and both can be undone.
+#[test]
+fn a_click_that_takes_a_label_off_waits_for_the_write_before_it() {
+    let (mut s, id, pills) = labelled_session();
+    s.click(pills[0]);
+    assert!(s.worker.busy());
+    s.click(pills[1]);
+    assert_eq!(s.queue.waiting(), 1, "the second click waits");
+    s.pump();
+    assert_eq!(s.labels_of(id), Vec::<String>::new());
+    let undo = s.app.session().undo();
+    assert!(
+        matches!(undo, [Undo::Labels { .. }, Undo::Labels { .. }]),
+        "{undo:?}"
+    );
+}
+
+#[test]
+fn a_click_on_a_pill_waits_for_a_key_s_write() {
+    let (mut s, id, pills) = labelled_session();
+    s.press(KeyCode::Char('+'));
+    assert!(s.worker.busy());
+    s.click(pills[0]);
+    assert_eq!(s.queue.waiting(), 1, "the click waits");
+    s.pump();
+    assert_eq!(s.labels_of(id), ["ui"]);
+    let task = s.client.task(&id.to_string()).unwrap();
+    assert_eq!(task.due_date, day(TODAY).succ_opt());
+    let undo = s.app.session().undo();
+    assert!(
+        matches!(undo, [Undo::Due { .. }, Undo::Labels { .. }]),
+        "{undo:?}"
+    );
+}
+
+/// Only a press on a pill may write: not one elsewhere, not a drag, and not while
+/// something is open over the panels.
+#[test]
+fn only_a_press_on_a_pill_may_write() {
+    let (mut s, _, pills) = labelled_session();
+    let at = |kind, (x, y)| mouse(kind, (x, y));
+    let press = MouseEventKind::Down(MouseButton::Left);
+    assert!(s.app.mouse_may_write(at(press, pills[0])));
+    assert!(!s.app.mouse_may_write(at(press, (0, 0))));
+    let drag = MouseEventKind::Drag(MouseButton::Left);
+    assert!(!s.app.mouse_may_write(at(drag, pills[0])));
+    s.press(KeyCode::Char('?'));
+    assert!(!s.app.mouse_may_write(at(press, pills[0])));
 }

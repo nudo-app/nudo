@@ -1,7 +1,7 @@
 //! What `u` can take back: the changes made in this session, newest last.
 
 use chrono::{DateTime, NaiveDate, Utc};
-use nudo_core::model::{Completion, ProjectId, Task, TaskId, TaskPatch};
+use nudo_core::model::{Completion, Label, ProjectId, Task, TaskId, TaskPatch};
 
 use crate::client::Client;
 use crate::error::Result;
@@ -38,6 +38,13 @@ pub enum Undo {
         id: TaskId,
         due: Option<NaiveDate>,
     },
+    /// The labels a change took off the task, to put back, and those it put on, to take
+    /// off, by name.
+    Labels {
+        id: TaskId,
+        add: Vec<String>,
+        remove: Vec<String>,
+    },
 }
 
 impl Undo {
@@ -64,6 +71,31 @@ impl Undo {
         }
     }
 
+    /// The entry that puts back the labels a change `asked` for (by name, either way), from
+    /// `after` to `before`, if the change moved any. As in [`Self::between`], only those
+    /// count: a label changed elsewhere is not the change's to revert.
+    pub fn labels(before: &Task, after: &Task, asked: &[String]) -> Option<Self> {
+        let asked = |label: &Label| {
+            asked
+                .iter()
+                .any(|n| n.trim().eq_ignore_ascii_case(&label.name))
+        };
+        // The labels of `from` that `to` lacks, among those asked for.
+        let gone = |from: &Task, to: &Task| -> Vec<String> {
+            from.labels
+                .iter()
+                .filter(|l| asked(l) && !to.labels.iter().any(|t| t.id == l.id))
+                .map(|l| l.name.clone())
+                .collect()
+        };
+        let (add, remove) = (gone(before, after), gone(after, before));
+        (!add.is_empty() || !remove.is_empty()).then_some(Self::Labels {
+            id: before.id,
+            add,
+            remove,
+        })
+    }
+
     /// What reverting does, for the footer.
     pub fn label(&self) -> String {
         match self {
@@ -71,6 +103,7 @@ impl Undo {
             Self::Deleted { .. } => fl!("tui-undo-delete"),
             Self::Moved { .. } => fl!("tui-undo-move"),
             Self::Due { .. } => fl!("tui-undo-due"),
+            Self::Labels { .. } => fl!("tui-undo-labels"),
         }
     }
 
@@ -104,6 +137,19 @@ impl Undo {
                 id,
                 &TaskPatch {
                     due_date: Some(due),
+                    ..Default::default()
+                },
+            ),
+            Self::Labels {
+                id,
+                ref add,
+                ref remove,
+            } => patch(
+                client,
+                id,
+                &TaskPatch {
+                    add_labels: add.clone(),
+                    remove_labels: remove.clone(),
                     ..Default::default()
                 },
             ),
@@ -195,6 +241,47 @@ mod tests {
                 id: before.id,
                 project: before.project_id
             })
+        );
+    }
+
+    /// Labels put back by name: those taken off go back on, those put on come off, and
+    /// only those the change asked for, in any case.
+    #[test]
+    fn labels_put_back_only_what_the_change_asked_for() {
+        let label =
+            |name: &str| crate::tui::tests::fixture::label(name, "d93f0b", task().project_id);
+        let (bug, ui, elsewhere) = (label("bug"), label("ui"), label("elsewhere"));
+        let before = Task {
+            labels: vec![bug.clone()],
+            ..task()
+        };
+        let after = Task {
+            labels: vec![ui.clone(), elsewhere],
+            ..task()
+        };
+        let asked = [
+            "BUG".to_string(),
+            "ui".to_string(),
+            "never there".to_string(),
+        ];
+        assert_eq!(
+            Undo::labels(&before, &after, &asked),
+            Some(Undo::Labels {
+                id: before.id,
+                add: vec!["bug".into()],
+                remove: vec!["ui".into()],
+            })
+        );
+        assert_eq!(Undo::labels(&before, &before, &asked), None);
+        assert_eq!(Undo::labels(&before, &after, &[]), None);
+        assert_eq!(
+            Undo::Labels {
+                id: before.id,
+                add: Vec::new(),
+                remove: Vec::new()
+            }
+            .label(),
+            "labels"
         );
     }
 

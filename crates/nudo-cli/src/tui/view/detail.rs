@@ -12,8 +12,8 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Widget, Wrap};
 use unicode_width::UnicodeWidthStr;
 
+use super::detail_labels::{self, LabelSpot};
 use super::panel::{PanelProps, PanelScrollbar, button_on_top, panel};
-use super::row_layout::{label_pills, wrapped_pills};
 use super::task_row::{check_and_title, title_spans};
 use crate::tui::app::frame_map::{Nav, PanelMap};
 use crate::tui::app::select::{DetailText, Selection, TextRow};
@@ -61,6 +61,8 @@ pub(in crate::tui) struct DetailMap {
     /// The subtask each visible line shows, to click it; `None` when the text could not
     /// be laid out row for row.
     pub subtasks: Option<PanelMap<TaskId>>,
+    /// Where each label's pill is, with its name, to click it off the task.
+    pub labels: Vec<(Rect, String)>,
     pub nav: Option<(Rect, Nav)>,
 }
 
@@ -81,7 +83,7 @@ impl DetailPane<'_> {
         } else {
             (None, area.inner(Margin::new(1, 1)))
         };
-        let (lines, ids) = self.lines(inner.width as usize);
+        let (lines, ids, labels) = self.lines(inner.width as usize);
         let rows: Vec<TextRow> = lines
             .iter()
             .map(|(line, join)| TextRow::new(line, *join))
@@ -105,6 +107,11 @@ impl DetailPane<'_> {
                 .take(usize::from(inner.height))
                 .collect(),
         });
+        let labels = if in_step {
+            detail_labels::on_screen(labels, inner, scroll)
+        } else {
+            Vec::new()
+        };
         let text = in_step.then(|| {
             self.highlight_selection(inner, scroll, &rows, buf);
             DetailText {
@@ -126,16 +133,19 @@ impl DetailPane<'_> {
             scroll,
             text,
             subtasks,
+            labels,
             nav,
         }
     }
 
     /// Every line of the detail, `width` columns wide: the title, its labels and a rule, the fields,
     /// the subtasks if it has any, and the notes. Next to them, the subtask each line
-    /// shows, if any.
-    fn lines(&self, width: usize) -> (Vec<DetailLine>, Vec<Option<TaskId>>) {
+    /// shows, if any, and where the labels' pills are.
+    fn lines(&self, width: usize) -> (Vec<DetailLine>, Vec<Option<TaskId>>, Vec<LabelSpot>) {
         let mut lines = self.title_lines(width);
-        lines.extend(self.label_lines(width));
+        let (label_lines, labels) =
+            detail_labels::label_lines(self.task, self.theme, self.icons, width, lines.len());
+        lines.extend(label_lines);
         lines.push((rule(width), Join::Break));
         lines.extend(self.fields(width));
         let mut ids = vec![None; lines.len()];
@@ -147,7 +157,7 @@ impl DetailPane<'_> {
         }
         lines.extend(self.notes_lines(width));
         ids.resize(lines.len(), None);
-        (lines, ids)
+        (lines, ids, labels)
     }
 
     /// The title with its check, wrapped under itself.
@@ -174,19 +184,6 @@ impl DetailPane<'_> {
                 let mut spans = vec![lead];
                 spans.extend(title_spans(row, title_style, task.is_completed()));
                 (Line::from(spans), join)
-            })
-            .collect()
-    }
-
-    /// The task's labels as pills under its title, wrapped like the list's: none when it
-    /// has no labels. A label wider than the line is cut to fit it.
-    fn label_lines(&self, width: usize) -> Vec<DetailLine> {
-        let pills: Vec<_> = label_pills(self.task, self.theme).collect();
-        wrapped_pills(&pills, width.saturating_sub(2), self.icons)
-            .into_iter()
-            .map(|mut line| {
-                line.spans.insert(0, Span::raw("  "));
-                (line, Join::Break)
             })
             .collect()
     }

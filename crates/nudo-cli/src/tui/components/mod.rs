@@ -15,6 +15,7 @@ use crate::tui::shared::theme::ACCENT;
 
 pub mod confirm;
 pub mod help;
+pub mod label_picker;
 pub mod picker;
 pub mod text_input;
 

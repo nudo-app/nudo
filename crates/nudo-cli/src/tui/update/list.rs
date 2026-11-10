@@ -41,6 +41,10 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
             start_move(app, task?);
             None
         }
+        EditLabels => task.map(|task| Effect::AskLabels {
+            id: task.id,
+            project: task.project_id,
+        }),
         Goto => {
             start_goto(app);
             None

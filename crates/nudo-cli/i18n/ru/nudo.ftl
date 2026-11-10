@@ -303,6 +303,7 @@ tui-undo-done = выполнение
 tui-undo-delete = удаление
 tui-undo-move = перемещение
 tui-undo-due = срок
+tui-undo-labels = метки
 tui-nothing-to-undo = Нечего отменять
 
 tui-task-done = Выполнено: { $title }
@@ -316,6 +317,8 @@ tui-delete-dropped = Удаление { $name } не начато: нажмит�
 tui-due-set = Срок { $date }
 tui-due-cleared = Срок сброшен
 tui-notes-saved = Заметки сохранены
+tui-labels-saved = Метки сохранены
+tui-label-removed = Метка { $name } снята
 
 tui-error-inbox-rename = «Входящие» нельзя переименовать
 tui-error-inbox-delete = «Входящие» нельзя удалить
@@ -350,6 +353,10 @@ tui-picker-move-title = Переместить «{ $title }»
 tui-picker-move-hint = enter переместить · esc отмена
 tui-picker-goto-title = Перейти к проекту
 tui-picker-goto-hint = enter открыть · esc отмена
+tui-labels-title = Метки «{ $title }»
+tui-labels-hint = пробел отметить · enter сохранить · esc отмена
+tui-labels-create = Создать «{ $name }»
+tui-labels-none = В этом проекте ещё нет меток: введите название
 
 tui-help-title = клавиши · любая закрывает
 tui-help-title-scroll = клавиши · ↑↓ прокрутка · другая закрывает
@@ -395,6 +402,7 @@ tui-help-postpone = отложить на день
 tui-help-notes = заметки (много строк: $EDITOR)
 tui-help-notes-editor = заметки в $EDITOR
 tui-help-move-project = переместить в другой проект
+tui-help-labels = добавить или убрать метки
 tui-help-goto = перейти к проекту
 tui-help-delete = удалить (панель: проект)
 tui-help-reorder = задачу вниз / вверх

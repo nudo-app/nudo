@@ -20,6 +20,7 @@ description: "100x30: the help popup over the list"
 |                         │ n         quick notes (several lines: $EDITOR) │                        │|
 |                         │ N         notes in $EDITOR                     │                        │|
 |                         │ m         move to another project              │                        │|
+|                         │ l         add or remove labels                 │                        │|
 |                         │ g         go to a project                      │                        │|
 |                         │ del bksp  delete (sidebar: project)            │                        │|
 |                         │ J K       move task down / up                  │                        │|
@@ -28,7 +29,6 @@ description: "100x30: the help popup over the list"
 |                         │ s /       search (esc clears)                  │                        │|
 |                         │ r         reload                               │                        │|
 |                         │ b         show / hide sidebar                  │                        │|
-|                         │ q         quit                                 │                        │|
-|                         └────────────────────────────────────────────────┘────────────────────────╯|
-| a add space done d due e edit n notes del delete → open tab view s search c completed              |
+|                         │ q         quit                                 │────────────────────────╯|
+| a add space done d due e└────────────────────────────────────────────────┘c completed              |
 | q quit                                                                                      ? help |

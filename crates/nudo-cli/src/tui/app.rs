@@ -841,7 +841,7 @@ impl App {
             Modal::None => keymap::action(key).is_some_and(Action::may_write),
             Modal::Help(_) => false,
             Modal::Input(input) => input.may_write(key),
-            Modal::Pick(_) => key.code == KeyCode::Enter,
+            Modal::Pick(_) | Modal::Labels(_) => key.code == KeyCode::Enter,
             Modal::Confirm(_) => confirm::is_yes(key),
         }
     }

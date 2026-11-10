@@ -288,6 +288,7 @@ tui-undo-done = erledigt
 tui-undo-delete = löschen
 tui-undo-move = verschieben
 tui-undo-due = Fälligkeit
+tui-undo-labels = Labels
 tui-nothing-to-undo = Nichts rückgängig zu machen
 
 tui-task-done = Erledigt: { $title }
@@ -301,6 +302,8 @@ tui-delete-dropped = Löschen von { $name } nicht gestartet: Löschen erneut dr�
 tui-due-set = Fällig { $date }
 tui-due-cleared = Fälligkeit gelöscht
 tui-notes-saved = Notizen gespeichert
+tui-labels-saved = Labels gespeichert
+tui-label-removed = Label { $name } entfernt
 
 tui-error-inbox-rename = Der Eingang kann nicht umbenannt werden
 tui-error-inbox-delete = Der Eingang kann nicht gelöscht werden
@@ -335,6 +338,10 @@ tui-picker-move-title = „{ $title }“ verschieben
 tui-picker-move-hint = enter verschieben · esc abbrechen
 tui-picker-goto-title = Gehe zu Projekt
 tui-picker-goto-hint = enter öffnen · esc abbrechen
+tui-labels-title = Labels von „{ $title }“
+tui-labels-hint = Leertaste markieren · enter speichern · esc abbrechen
+tui-labels-create = „{ $name }“ anlegen
+tui-labels-none = Noch keine Labels in diesem Projekt: tippe eines
 
 tui-help-title = Tasten · beliebige Taste schließt
 tui-help-title-scroll = Tasten · ↑↓ scrollen · andere schließt
@@ -380,6 +387,7 @@ tui-help-postpone = um einen Tag verschieben
 tui-help-notes = Kurznotiz (mehrzeilig: $EDITOR)
 tui-help-notes-editor = Notizen in $EDITOR
 tui-help-move-project = in anderes Projekt verschieben
+tui-help-labels = Labels hinzufügen oder entfernen
 tui-help-goto = zu einem Projekt gehen
 tui-help-delete = löschen (Seitenleiste: Projekt)
 tui-help-reorder = Aufgabe nach unten / oben

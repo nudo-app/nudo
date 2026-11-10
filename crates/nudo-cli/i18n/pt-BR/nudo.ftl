@@ -296,6 +296,7 @@ tui-undo-done = conclusão
 tui-undo-delete = exclusão
 tui-undo-move = movimento
 tui-undo-due = vencimento
+tui-undo-labels = etiquetas
 tui-nothing-to-undo = Nada para desfazer
 
 tui-task-done = Concluída: { $title }
@@ -309,6 +310,8 @@ tui-delete-dropped = Exclusão de { $name } não iniciada: pressione Excluir de 
 tui-due-set = Vence { $date }
 tui-due-cleared = Vencimento removido
 tui-notes-saved = Notas salvas
+tui-labels-saved = Etiquetas salvas
+tui-label-removed = Etiqueta { $name } removida
 
 tui-error-inbox-rename = A caixa de entrada não pode ser renomeada
 tui-error-inbox-delete = A caixa de entrada não pode ser excluída
@@ -343,6 +346,10 @@ tui-picker-move-title = Mover “{ $title }”
 tui-picker-move-hint = enter mover · esc cancelar
 tui-picker-goto-title = Ir para um projeto
 tui-picker-goto-hint = enter abrir · esc cancelar
+tui-labels-title = Etiquetas de “{ $title }”
+tui-labels-hint = espaço marcar · enter salvar · esc cancelar
+tui-labels-create = Criar “{ $name }”
+tui-labels-none = Ainda não há etiquetas neste projeto: digite uma
 
 tui-help-title = teclas · qualquer tecla fecha
 tui-help-title-scroll = teclas · ↑↓ rolar · outra tecla fecha
@@ -388,6 +395,7 @@ tui-help-postpone = adiar um dia
 tui-help-notes = notas rápidas (multilinha: $EDITOR)
 tui-help-notes-editor = notas no $EDITOR
 tui-help-move-project = mover para outro projeto
+tui-help-labels = adicionar ou remover etiquetas
 tui-help-goto = ir para um projeto
 tui-help-delete = excluir (lateral: projeto)
 tui-help-reorder = baixar / subir tarefa

@@ -259,6 +259,7 @@ tui-undo-done = 完成
 tui-undo-delete = 删除
 tui-undo-move = 移动
 tui-undo-due = 截止日期
+tui-undo-labels = 标签
 tui-nothing-to-undo = 没有可撤销的操作
 
 tui-task-done = 已完成：{ $title }
@@ -272,6 +273,8 @@ tui-delete-dropped = 未开始删除 { $name }：请再按一次删除
 tui-due-set = 截止 { $date }
 tui-due-cleared = 已清除截止日期
 tui-notes-saved = 备注已保存
+tui-labels-saved = 标签已保存
+tui-label-removed = 已移除标签 { $name }
 
 tui-error-inbox-rename = 收件箱不能重命名
 tui-error-inbox-delete = 收件箱不能删除
@@ -306,6 +309,10 @@ tui-picker-move-title = 移动“{ $title }”
 tui-picker-move-hint = enter 移动 · esc 取消
 tui-picker-goto-title = 转到项目
 tui-picker-goto-hint = enter 打开 · esc 取消
+tui-labels-title = “{ $title }”的标签
+tui-labels-hint = 空格 勾选 · enter 保存 · esc 取消
+tui-labels-create = 创建“{ $name }”
+tui-labels-none = 此项目还没有标签：输入一个
 
 tui-help-title = 按键 · 任意键关闭
 tui-help-title-scroll = 按键 · ↑↓ 滚动 · 其他键关闭
@@ -351,6 +358,7 @@ tui-help-postpone = 推迟一天
 tui-help-notes = 快速备注（多行：$EDITOR）
 tui-help-notes-editor = 在 $EDITOR 中写备注
 tui-help-move-project = 移到其他项目
+tui-help-labels = 添加或移除标签
 tui-help-goto = 转到项目
 tui-help-delete = 删除（侧栏：项目）
 tui-help-reorder = 任务下移 / 上移

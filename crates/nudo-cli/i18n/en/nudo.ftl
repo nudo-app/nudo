@@ -386,6 +386,7 @@ tui-undo-done = done
 tui-undo-delete = delete
 tui-undo-move = move
 tui-undo-due = due date
+tui-undo-labels = labels
 tui-nothing-to-undo = Nothing to undo
 
 # Footer notice after marking a task done; `$title` is the task's title.
@@ -402,6 +403,11 @@ tui-delete-dropped = Delete of { $name } not started: press Delete again
 tui-due-set = Due { $date }
 tui-due-cleared = Due date cleared
 tui-notes-saved = Notes saved
+# Footer notice after saving a task's labels in the label picker.
+tui-labels-saved = Labels saved
+# Footer notice after clicking a label's pill in the task detail, which takes
+# the label off the task; `$name` is the label's name.
+tui-label-removed = Removed label { $name }
 
 tui-error-inbox-rename = The inbox can't be renamed
 tui-error-inbox-delete = The inbox can't be deleted
@@ -442,6 +448,14 @@ tui-picker-move-title = Move “{ $title }”
 tui-picker-move-hint = enter move · esc cancel
 tui-picker-goto-title = Go to project
 tui-picker-goto-hint = enter open · esc cancel
+# Title of the picker that chooses a task's labels; `$title` is the task's title.
+tui-labels-title = Labels of “{ $title }”
+# Label picker: `space` (or `tab`) checks a label, `enter` saves.
+tui-labels-hint = space check · enter save · esc cancel
+# Label picker: the row that creates a label of the name typed, `$name`.
+tui-labels-create = Create “{ $name }”
+# Label picker: the task's project has no labels and nothing is typed.
+tui-labels-none = No labels in this project yet: type one
 
 # Title of the help popup when everything fits.
 tui-help-title = keys · any key closes
@@ -512,6 +526,7 @@ tui-help-postpone = postpone one day
 tui-help-notes = quick notes (several lines: $EDITOR)
 tui-help-notes-editor = notes in $EDITOR
 tui-help-move-project = move to another project
+tui-help-labels = add or remove labels
 tui-help-goto = go to a project
 tui-help-delete = delete (sidebar: project)
 tui-help-reorder = move task down / up

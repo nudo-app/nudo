@@ -11,11 +11,14 @@ use nudo_core::api::Anchor;
 use nudo_core::model::TaskId;
 
 use super::delete_question;
-use super::effect::{ConfirmDelete, Deleting, Effect, EffectResult, Feedback, Select};
+use super::effect::{
+    ConfirmDelete, Deleting, Effect, EffectResult, Feedback, LabelChoices, Select,
+};
 use crate::error::{Error, Result};
 use crate::tui::app::undo::Undo;
 use crate::tui::app::{App, Input, Modal, Viewpoint};
 use crate::tui::components::confirm::Confirm;
+use crate::tui::components::label_picker::LabelPicker;
 
 /// What is left to do once the data is reloaded.
 #[derive(Debug)]
@@ -144,6 +147,9 @@ pub fn finish(
     if let Some(confirm) = result.confirm_delete {
         ask_or_tell_dropped(app, pending, confirm);
     }
+    if let Some(choices) = result.pick_labels {
+        pick_labels(app, pending, choices);
+    }
     let left_project = result.left_project;
     if let Some(id) = left_project {
         app.leave_project(id);
@@ -205,6 +211,19 @@ fn ask_or_tell_dropped(app: &mut App, pending: &PendingWrite, confirm: ConfirmDe
     }
 }
 
+/// Opens the picker of the task's labels, with those it has now checked, if the task is
+/// still there and the picker can take the place it was asked from. Otherwise the user
+/// moved on, and `l` opens it again.
+fn pick_labels(app: &mut App, pending: &PendingWrite, choices: LabelChoices) {
+    let free = *app.modal() == Modal::None && app.still_at(&pending.viewpoint);
+    let Some(task) = app.task(choices.task).filter(|_| free) else {
+        return;
+    };
+    let has: Vec<String> = task.labels.iter().map(|l| l.name.clone()).collect();
+    let picker = LabelPicker::new(task.id, task.title.clone(), choices.labels, &has);
+    app.open(Modal::Labels(picker));
+}
+
 /// The question to ask before deleting, from [`delete_question`].
 fn question(confirm: ConfirmDelete) -> Confirm<Effect> {
     let ConfirmDelete {
@@ -228,6 +247,8 @@ pub fn feedback_text(feedback: &Feedback) -> String {
         Feedback::DueSet(date) => undoable(fl!("tui-due-set", date = date.to_string())),
         Feedback::DueCleared => undoable(fl!("tui-due-cleared")),
         Feedback::NotesSaved => fl!("tui-notes-saved"),
+        Feedback::LabelsSaved => undoable(fl!("tui-labels-saved")),
+        Feedback::LabelRemoved(name) => undoable(fl!("tui-label-removed", name = name.as_str())),
         Feedback::Moved(project) => undoable(fl!("tui-task-moved", project = project.as_str())),
         Feedback::Deleted => undoable(fl!("tui-task-deleted")),
         Feedback::Undone { what, more: false } => fl!("tui-undone", what = what.label()),

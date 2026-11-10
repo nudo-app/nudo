@@ -8,8 +8,8 @@
 use chrono::{DateTime, Local, NaiveDate, Utc};
 use nudo_core::api::{Anchor, RenameProjectRequest, ReorderRequest};
 use nudo_core::model::{
-    NewTask, ProjectId, ProjectPath, ProjectSummary, StatusFilter, Task, TaskCount, TaskFilter,
-    TaskId, TaskPatch,
+    NewTask, ProjectId, ProjectPath, ProjectSummary, Rgb, StatusFilter, Task, TaskCount,
+    TaskFilter, TaskId, TaskPatch,
 };
 
 use crate::client::Client;
@@ -58,6 +58,20 @@ pub enum Effect {
         /// The task as the app had it, as for `SetDone`.
         before: Option<Task>,
     },
+    /// Lists the labels of the task's project, to choose the task's.
+    AskLabels {
+        id: TaskId,
+        project: ProjectId,
+    },
+    /// Puts the labels `add` on the task and takes `remove` off it, by name. A name that
+    /// has no label in its project yet gets one.
+    SetLabels {
+        id: TaskId,
+        add: Vec<String>,
+        remove: Vec<String>,
+        /// The task as the app had it, as for `SetDone`.
+        before: Option<Task>,
+    },
     /// Counts the subtasks of a task, to ask before deleting it.
     AskDeleteTask {
         id: TaskId,
@@ -102,6 +116,8 @@ pub struct EffectResult {
     pub select: Option<Select>,
     /// Ask before deleting a project with tasks, or a task.
     pub confirm_delete: Option<ConfirmDelete>,
+    /// Choose the labels of a task among these.
+    pub pick_labels: Option<LabelChoices>,
     /// The project is gone.
     pub left_project: Option<ProjectId>,
 }
@@ -118,6 +134,9 @@ pub enum Feedback {
     DueSet(NaiveDate),
     DueCleared,
     NotesSaved,
+    LabelsSaved,
+    /// The label of this name was taken off the task, and nothing else changed.
+    LabelRemoved(String),
     /// Moved to the project of this name.
     Moved(String),
     Deleted,
@@ -143,6 +162,14 @@ pub struct ConfirmDelete {
     pub open: u64,
     /// The same, completed.
     pub completed: u64,
+}
+
+/// The labels of a task's project, to choose the task's among them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LabelChoices {
+    pub task: TaskId,
+    /// Every label of the project, in the server's order (by name), with its color.
+    pub labels: Vec<(String, Rgb)>,
 }
 
 /// What a [`ConfirmDelete`] is about.
@@ -180,6 +207,16 @@ impl Effect {
         }
     }
 
+    /// Puts the labels `add` on the task `id` and takes `remove` off it.
+    pub fn set_labels(app: &App, id: TaskId, add: Vec<String>, remove: Vec<String>) -> Self {
+        Self::SetLabels {
+            id,
+            add,
+            remove,
+            before: app.task(id).cloned(),
+        }
+    }
+
     /// Moves the task `id` to `project`.
     pub fn move_to(app: &App, id: TaskId, project: ProjectId) -> Self {
         Self::Move {
@@ -201,8 +238,10 @@ impl Effect {
             Self::Reload
             | Self::EditNotesInEditor(_)
             | Self::AskDeleteProject { .. }
-            | Self::AskDeleteTask { .. } => false,
+            | Self::AskDeleteTask { .. }
+            | Self::AskLabels { .. } => false,
             Self::SetDone { .. }
+            | Self::SetLabels { .. }
             | Self::Add { .. }
             | Self::SetTitle(..)
             | Self::SetDue { .. }
@@ -245,6 +284,13 @@ impl Effect {
                 name,
                 before,
             } => move_to(client, id, project, name, before),
+            Self::AskLabels { id, project } => ask_labels(client, id, project),
+            Self::SetLabels {
+                id,
+                add,
+                remove,
+                before,
+            } => set_labels(client, id, add, remove, before),
             Self::AskDeleteTask { id, title } => ask_delete(client, Deleting::Task(id), title),
             Self::Delete(id) => delete(client, id),
             Self::Reorder(id, anchor) => reorder(client, id, anchor),
@@ -321,6 +367,46 @@ fn move_to(
     Ok(EffectResult {
         undo: undo(Field::Project, before, &task),
         ..feedback(Feedback::Moved(name))
+    })
+}
+
+fn ask_labels(client: &Client, task: TaskId, project: ProjectId) -> Result<EffectResult> {
+    let labels = client.labels(project)?;
+    Ok(EffectResult {
+        pick_labels: Some(LabelChoices {
+            task,
+            labels: labels
+                .into_iter()
+                .map(|summary| (summary.label.name, summary.label.color))
+                .collect(),
+        }),
+        ..Default::default()
+    })
+}
+
+fn set_labels(
+    client: &Client,
+    id: TaskId,
+    add: Vec<String>,
+    remove: Vec<String>,
+    before: Option<Task>,
+) -> Result<EffectResult> {
+    let asked: Vec<String> = add.iter().chain(&remove).cloned().collect();
+    let removed_one = match (add.as_slice(), remove.as_slice()) {
+        ([], [name]) => Some(name.clone()),
+        _ => None,
+    };
+    let task = edit(client, id, |patch| {
+        patch.add_labels = add;
+        patch.remove_labels = remove;
+    })?;
+    let undo = before.and_then(|before| Undo::labels(&before, &task, &asked));
+    // Only labels that changed are told, as for `SetDue`.
+    let said = removed_one.map_or(Feedback::LabelsSaved, Feedback::LabelRemoved);
+    Ok(EffectResult {
+        feedback: undo.is_some().then_some(said),
+        undo,
+        ..Default::default()
     })
 }
 

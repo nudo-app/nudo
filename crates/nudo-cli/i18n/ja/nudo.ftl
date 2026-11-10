@@ -259,6 +259,7 @@ tui-undo-done = 完了
 tui-undo-delete = 削除
 tui-undo-move = 移動
 tui-undo-due = 期限
+tui-undo-labels = ラベル
 tui-nothing-to-undo = 取り消す操作はありません
 
 tui-task-done = 完了しました：{ $title }
@@ -272,6 +273,8 @@ tui-delete-dropped = { $name } の削除は開始されませんでした。も�
 tui-due-set = 期限 { $date }
 tui-due-cleared = 期限を解除しました
 tui-notes-saved = メモを保存しました
+tui-labels-saved = ラベルを保存しました
+tui-label-removed = ラベル { $name } を外しました
 
 tui-error-inbox-rename = 受信箱の名前は変更できません
 tui-error-inbox-delete = 受信箱は削除できません
@@ -306,6 +309,10 @@ tui-picker-move-title = 「{ $title }」を移動
 tui-picker-move-hint = enter で移動 · esc で取消
 tui-picker-goto-title = プロジェクトへ移動
 tui-picker-goto-hint = enter で開く · esc で取消
+tui-labels-title = 「{ $title }」のラベル
+tui-labels-hint = space で選択 · enter で保存 · esc で取消
+tui-labels-create = 「{ $name }」を作成
+tui-labels-none = このプロジェクトにはまだラベルがありません: 入力して作成
 
 tui-help-title = キー · 任意のキーで閉じる
 tui-help-title-scroll = キー · ↑↓ でスクロール · 他のキーで閉じる
@@ -351,6 +358,7 @@ tui-help-postpone = 1 日延期
 tui-help-notes = クイックメモ（複数行：$EDITOR）
 tui-help-notes-editor = $EDITOR でメモを書く
 tui-help-move-project = 別のプロジェクトへ移動
+tui-help-labels = ラベルを追加・削除
 tui-help-goto = プロジェクトへ移動
 tui-help-delete = 削除（サイドバー：プロジェクト）
 tui-help-reorder = タスクを下へ / 上へ

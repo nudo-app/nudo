@@ -296,6 +296,7 @@ tui-undo-done = terminée
 tui-undo-delete = suppression
 tui-undo-move = déplacement
 tui-undo-due = échéance
+tui-undo-labels = étiquettes
 tui-nothing-to-undo = Rien à annuler
 
 tui-task-done = Terminée : { $title }
@@ -309,6 +310,8 @@ tui-delete-dropped = Suppression de { $name } non lancée : appuyez de nouveau s
 tui-due-set = Échéance { $date }
 tui-due-cleared = Échéance effacée
 tui-notes-saved = Notes enregistrées
+tui-labels-saved = Étiquettes enregistrées
+tui-label-removed = Étiquette { $name } retirée
 
 tui-error-inbox-rename = La boîte de réception ne peut pas être renommée
 tui-error-inbox-delete = La boîte de réception ne peut pas être supprimée
@@ -343,6 +346,10 @@ tui-picker-move-title = Déplacer « { $title } »
 tui-picker-move-hint = enter déplacer · esc annuler
 tui-picker-goto-title = Aller à un projet
 tui-picker-goto-hint = enter ouvrir · esc annuler
+tui-labels-title = Étiquettes de « { $title } »
+tui-labels-hint = espace cocher · enter enregistrer · esc annuler
+tui-labels-create = Créer « { $name } »
+tui-labels-none = Aucune étiquette dans ce projet : tapez-en une
 
 tui-help-title = touches · toute touche ferme
 tui-help-title-scroll = touches · ↑↓ défiler · autre touche ferme
@@ -388,6 +395,7 @@ tui-help-postpone = reporter d'un jour
 tui-help-notes = notes rapides (multiligne : $EDITOR)
 tui-help-notes-editor = notes dans $EDITOR
 tui-help-move-project = déplacer vers un autre projet
+tui-help-labels = ajouter ou retirer des étiquettes
 tui-help-goto = aller à un projet
 tui-help-delete = supprimer (latérale : projet)
 tui-help-reorder = descendre / monter la tâche
