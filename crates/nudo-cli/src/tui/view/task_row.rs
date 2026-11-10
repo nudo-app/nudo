@@ -11,7 +11,7 @@ use crate::tui::app::{Row, SectionKey};
 use crate::tui::components::with_selection_bar;
 use crate::tui::shared::pill;
 use crate::tui::shared::text::wrap_spans;
-use crate::tui::shared::theme::{ACCENT, DIM};
+use crate::tui::shared::theme::{ACCENT, DIM, TEXT};
 use crate::tui::view::icons;
 use crate::tui::view::markdown;
 
@@ -45,7 +45,7 @@ fn unmarked_row_text(
             done,
             more,
             collapsed,
-        } => (*key, title, section_count(*count, *done), *more, *collapsed),
+        } => (*key, title, (*count, *done), *more, *collapsed),
         Row::Task { id, depth } => {
             return match rows.task(*id) {
                 Some(task) => task_text(rows, task, *depth, section, selected),
@@ -69,13 +69,11 @@ fn unmarked_row_text(
         SectionKey::Upcoming if icons => format!("{} ", icons::UPCOMING),
         _ => String::new(),
     };
-    let mut spans = vec![
-        Span::styled(
-            format!(" {arrow} {icon}{title}"),
-            Style::new().bold().fg(color),
-        ),
-        Span::styled(format!("  {count}"), dim),
-    ];
+    let mut spans = vec![Span::styled(
+        format!(" {arrow} {icon}{title}"),
+        Style::new().bold().fg(color),
+    )];
+    spans.extend(section_count(count, dim));
     if more > 0 {
         spans.push(Span::styled(
             format!(" · {}", fl!("tui-section-more", count = more)),
@@ -85,14 +83,21 @@ fn unmarked_row_text(
     Line::from(spans).into()
 }
 
-/// The count of a section header: `done / count` when some of its tasks are done (only
-/// Today counts them), and just `count` otherwise.
-fn section_count(count: usize, done: usize) -> String {
-    if done > 0 {
-        fl!("tui-section-progress", done = done, total = count)
-    } else {
-        count.to_string()
+/// The count of a section header, `(count, done)`, after two spaces: `open / done` when
+/// some of its tasks are done (only Today counts them), the open ones in the text color so
+/// they stand out and the rest in `dim`; just `count`, in `dim`, otherwise.
+fn section_count((count, done): (usize, usize), dim: Style) -> Vec<Span<'static>> {
+    if done == 0 {
+        return vec![Span::styled(format!("  {count}"), dim)];
     }
+    vec![
+        Span::styled("  ", dim),
+        Span::styled(count.saturating_sub(done).to_string(), TEXT),
+        Span::styled(
+            format!("{}{done}", fl!("tui-section-progress-separator")),
+            dim,
+        ),
+    ]
 }
 
 /// The row of a task at `depth`, in `section`. Its due date is left out when the section
@@ -299,7 +304,7 @@ mod tests {
     }
 
     #[test]
-    fn the_today_header_shows_how_many_of_its_tasks_are_done() {
+    fn the_today_header_shows_its_open_tasks_brighter_than_its_done_ones() {
         let tasks = Tasks::default();
         let header = Row::Section {
             key: SectionKey::Today,
@@ -311,7 +316,16 @@ mod tests {
         };
         let mut rows = ListRows::new(tasks.context(false), 30);
         let text = row_text(&mut rows, &header, Some(SectionKey::Today), false);
-        assert_eq!(lines(&text), [" ▾ Today  1 / 3"]);
+        assert_eq!(lines(&text), [" ▾ Today  2 / 1"]);
+        let spans = &text.lines[0].spans;
+        let open = spans.iter().find(|s| s.content == "2").expect("open count");
+        let done = spans
+            .iter()
+            .find(|s| s.content.ends_with('1'))
+            .expect("done");
+        assert_eq!(open.style, TEXT);
+        assert_eq!(done.style, DIM);
+        assert_ne!(open.style, done.style);
     }
 
     #[test]

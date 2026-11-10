@@ -251,7 +251,7 @@ fn today_header(app: &App) -> Option<(usize, usize)> {
 fn the_today_header_shows_how_many_of_its_tasks_are_done() {
     let mut f = fixture_with_recent_work();
     assert_eq!(today_header(&f.app), Some((3, 1)));
-    assert!(f.screen().contains("Today  1 / 3"));
+    assert!(f.screen().contains("Today  2 / 1"));
 }
 
 #[test]

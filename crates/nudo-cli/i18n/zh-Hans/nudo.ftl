@@ -152,7 +152,7 @@ tui-section-completed = 已完成
 tui-section-yesterday = 昨天
 tui-section-tomorrow = 明天
 tui-section-more = 另有 { $count } 项
-tui-section-progress = { $done } / { $total }
+tui-section-progress-separator = { " / " }
 
 ## TUI: list
 

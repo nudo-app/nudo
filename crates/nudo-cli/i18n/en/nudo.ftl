@@ -208,8 +208,9 @@ tui-section-yesterday = Yesterday
 tui-section-tomorrow = Tomorrow
 # Section header: how many more tasks of the section exist than are shown.
 tui-section-more = { $count } more
-# Section header count of Today when some of its tasks are done: done / total.
-tui-section-progress = { $done } / { $total }
+# Section header count of Today when some of its tasks are done: between the open count
+# and the done count (open / done). Quoted to keep its spaces.
+tui-section-progress-separator = { " / " }
 
 ## TUI: list
 

@@ -8,6 +8,9 @@ use ratatui::style::{Color, Modifier, Style};
 
 pub const ACCENT: Color = Color::Cyan;
 pub const DIM: Style = Style::new().fg(Color::DarkGray);
+/// The terminal's own foreground, the one open task titles use: the text that stands out
+/// most on a dark background and on a light one.
+pub const TEXT: Style = Style::new().fg(Color::Reset);
 
 /// Steps the logo's glow lasts.
 pub const GLOW_LEN: usize = 5;
