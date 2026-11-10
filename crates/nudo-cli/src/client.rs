@@ -61,7 +61,7 @@ impl Client {
         )
     }
 
-    fn with_timeout(server: String, auth: Option<String>, timeout: Duration) -> Self {
+    pub(crate) fn with_timeout(server: String, auth: Option<String>, timeout: Duration) -> Self {
         let agent = Agent::config_builder()
             .http_status_as_error(false)
             .timeout_global(Some(timeout))
@@ -550,7 +550,7 @@ pub(crate) mod tests {
         assert!(!client.start_tried.get());
     }
 
-    fn resolve_request(path: &str) -> ResolveRequest {
+    pub(crate) fn resolve_request(path: &str) -> ResolveRequest {
         ResolveRequest {
             identity: ProjectIdentity {
                 aliases: Vec::new(),

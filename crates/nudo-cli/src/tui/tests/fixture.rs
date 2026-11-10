@@ -5,7 +5,9 @@
 //! private.
 
 use chrono::{NaiveDate, Utc};
-use nudo_core::model::{Project, ProjectId, ProjectKind, ProjectSummary, Task, TaskCount, TaskId};
+use nudo_core::model::{
+    Label, LabelId, Project, ProjectId, ProjectKind, ProjectSummary, Rgb, Task, TaskCount, TaskId,
+};
 use ratatui::crossterm::event::KeyCode;
 
 use super::{Drive, TODAY, day, key, render, titles};
@@ -56,6 +58,17 @@ pub(in crate::tui) fn task(
         updated_at: Utc::now(),
         deleted_at: None,
         labels: Vec::new(),
+    }
+}
+
+/// A label of `project` named `name`, of color `rrggbb`.
+pub(in crate::tui) fn label(name: &str, color: &str, project: ProjectId) -> Label {
+    Label {
+        id: LabelId::now_v7(),
+        project_id: project,
+        name: name.into(),
+        color: color.parse::<Rgb>().unwrap(),
+        description: String::new(),
     }
 }
 

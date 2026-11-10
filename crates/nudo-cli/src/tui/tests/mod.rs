@@ -253,6 +253,7 @@ mod goto;
 mod highlight;
 mod input;
 mod keys;
+mod labels;
 mod languages;
 mod large_lists;
 mod layout;

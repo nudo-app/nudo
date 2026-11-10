@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use chrono::{Days, NaiveDate};
 use nudo_core::model::{ProjectId, Task, TaskId};
 use ratatui::style::Color;
+use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use crate::tui::app::{Row, SectionKey};
@@ -152,9 +153,9 @@ impl<'a> ListRows<'a> {
 
     /// The pills below a task's title, in this order. The due date, unless the section
     /// header already says it; then the project, in mixed views, unless the parent just
-    /// above shows it, faded on a completed task. A pill always shows whole, except one
-    /// wider than the whole row, which is cut to fit it; a row without room for even an
-    /// empty pill shows none.
+    /// above shows it; then its [labels](label_pills). The project is faded on a completed
+    /// task. A pill always shows whole, except one wider than the whole row, which is cut
+    /// to fit it; a row without room for even an empty pill shows none.
     pub(super) fn pills(
         &mut self,
         task: &Task,
@@ -186,6 +187,7 @@ impl<'a> ListRows<'a> {
             };
             pills.push((self.project(task.project_id), bg, fg));
         }
+        pills.extend(label_pills(task, theme));
         let room = pill_room(self.width, left_width(depth));
         if room > pill::width("…") {
             for (label, _, _) in &mut pills {
@@ -198,6 +200,19 @@ impl<'a> ListRows<'a> {
         }
         pills
     }
+}
+
+/// The pills of a task's labels, in the order the server sends them (by name), each in
+/// its label's color, or faded like the project's on a completed task.
+pub(super) fn label_pills(task: &Task, theme: Theme) -> impl Iterator<Item = Pill> + '_ {
+    task.labels.iter().map(move |label| {
+        let (bg, fg) = if task.is_completed() {
+            theme.done_pill()
+        } else {
+            theme.label_pill(label.color)
+        };
+        (label.name.clone(), bg, fg)
+    })
 }
 
 /// Columns of a task row before its title: the indent of its depth and the check.
@@ -244,6 +259,33 @@ pub(super) fn pill_lines(widths: &[usize], room: usize) -> Vec<Vec<usize>> {
         }
     }
     lines
+}
+
+/// `pills` on lines `room` columns wide, left to right and a space apart, as
+/// [`pill_lines`] lays them out. A label too wide for a line is cut to fit it.
+pub(super) fn wrapped_pills(pills: &[Pill], room: usize, rounded: bool) -> Vec<Line<'static>> {
+    let label_room = room.saturating_sub(2).max(1);
+    let spans: Vec<Vec<Span<'static>>> = pills
+        .iter()
+        .map(|(label, bg, fg)| pill::pill(&truncate(label, label_room), *bg, *fg, rounded))
+        .collect();
+    let widths: Vec<usize> = spans
+        .iter()
+        .map(|pill| pill.iter().map(Span::width).sum())
+        .collect();
+    pill_lines(&widths, room)
+        .into_iter()
+        .map(|line| {
+            let mut out = Vec::new();
+            for (n, i) in line.into_iter().enumerate() {
+                if n > 0 {
+                    out.push(Span::raw(" "));
+                }
+                out.extend(spans[i].iter().cloned());
+            }
+            Line::from(out)
+        })
+        .collect()
 }
 
 /// Lines a task title takes in `space` columns, as [`markdown::inline`] and

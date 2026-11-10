@@ -209,6 +209,50 @@ fn detail_beside_list() {
     );
 }
 
+/// The standard fixture with labels on `late one`, `due today` and its subtask.
+fn with_labels(width: u16, height: u16) -> Fixture {
+    let mut f = standard(width, height);
+    let mut tasks = f.app.data().tasks().to_vec();
+    let labels: [(TaskId, &[(&str, &str)]); 3] = [
+        (f.late, &[("bug", "d93f0b"), ("priority: high", "b60205")]),
+        (f.today, &[("type/feature", "0e8a16"), ("ui", "c5def5")]),
+        (f.child, &[("waiting", "fbca04")]),
+    ];
+    for (id, names) in labels {
+        let task = tasks.iter_mut().find(|t| t.id == id).unwrap();
+        task.labels = (names.iter())
+            .map(|(name, color)| label(name, color, task.project_id))
+            .collect();
+    }
+    set_tasks(&mut f.app, tasks);
+    f
+}
+
+#[test]
+fn list_with_labels() {
+    let mut f = with_labels(100, 20);
+    f.press(KeyCode::Char('3'));
+    assert_eq!(f.app.list().view(), View::All);
+    assert_screen(
+        "list_with_labels",
+        "the All view with label pills after the due date and the project, a subtask's too",
+        &mut f,
+    );
+}
+
+#[test]
+fn detail_with_labels() {
+    let mut f = with_labels(120, 24);
+    select(&mut f.app, f.today);
+    f.press(KeyCode::Right);
+    assert!(f.app.detail_open());
+    assert_screen(
+        "detail_with_labels",
+        "`due today` open beside the list, with its labels under the title",
+        &mut f,
+    );
+}
+
 #[test]
 fn help_popup() {
     let mut f = standard(100, 30);

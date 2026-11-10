@@ -2,6 +2,8 @@
 
 use std::time::Duration;
 
+use nudo_core::color::text_color;
+use nudo_core::model::Rgb;
 use ratatui::style::{Color, Modifier, Style};
 
 pub const ACCENT: Color = Color::Cyan;
@@ -149,6 +151,22 @@ impl Theme {
         }
     }
 
+    /// Background and text of the pill of a label of color `color`, as a `(bg, fg)` pair:
+    /// the label's own color under black or white, whichever reads better on it
+    /// ([`text_color`]). Terminals without 24-bit color get the nearest colors of the
+    /// 256-color palette.
+    pub fn label_pill(self, color: Rgb) -> (Color, Color) {
+        let to_color = |rgb: Rgb| {
+            if self.truecolor {
+                let [r, g, b] = rgb.channels();
+                Color::Rgb(r, g, b)
+            } else {
+                Color::Indexed(nearest_256(rgb))
+            }
+        };
+        (to_color(color), to_color(text_color(color)))
+    }
+
     pub fn glow(self) -> [u8; GLOW_LEN] {
         if self.light { GLOW_LIGHT } else { GLOW_DARK }
     }
@@ -163,9 +181,75 @@ impl Theme {
     }
 }
 
+/// The levels of each channel in the 6×6×6 color cube of the 256-color palette (16–231).
+const CUBE_LEVELS: [u8; 6] = [0, 95, 135, 175, 215, 255];
+
+/// The color of the 256-color palette closest to `rgb`: the nearest of the color cube
+/// (16–231) or of the gray ramp (232–255), by squared distance. The first 16 are left
+/// out, since every terminal shows them its own way.
+fn nearest_256(rgb: Rgb) -> u8 {
+    let [r, g, b] = rgb.channels();
+    let distance = |c: [u8; 3]| -> u32 {
+        [(r, c[0]), (g, c[1]), (b, c[2])]
+            .into_iter()
+            .map(|(a, b)| u32::from(a.abs_diff(b)).pow(2))
+            .sum()
+    };
+    let level = |channel: u8| {
+        (0u8..6)
+            .min_by_key(|&i| channel.abs_diff(CUBE_LEVELS[usize::from(i)]))
+            .unwrap_or(0)
+    };
+    let (ri, gi, bi) = (level(r), level(g), level(b));
+    let cube = [ri, gi, bi].map(|i| CUBE_LEVELS[usize::from(i)]);
+    let cube_index = 16 + 36 * ri + 6 * gi + bi;
+    let gray = (0u8..24)
+        .min_by_key(|&i| {
+            let level = 8 + 10 * i;
+            distance([level; 3])
+        })
+        .unwrap_or(0);
+    if distance([8 + 10 * gray; 3]) < distance(cube) {
+        232 + gray
+    } else {
+        cube_index
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_label_pill_keeps_its_color_with_truecolor() {
+        let theme = Theme::new(false, true);
+        let (bg, fg) = theme.label_pill(Rgb::new(0xb6, 0x02, 0x05));
+        assert_eq!(bg, Color::Rgb(0xb6, 0x02, 0x05));
+        assert_eq!(fg, Color::Rgb(0xff, 0xff, 0xff));
+        let (bg, fg) = theme.label_pill(Rgb::new(0xfb, 0xca, 0x04));
+        assert_eq!(bg, Color::Rgb(0xfb, 0xca, 0x04));
+        assert_eq!(fg, Color::Rgb(0, 0, 0));
+    }
+
+    #[test]
+    fn without_truecolor_a_label_pill_takes_the_nearest_of_256_colors() {
+        let theme = Theme::new(true, false);
+        assert_eq!(
+            theme.label_pill(Rgb::new(0xb6, 0x02, 0x05)),
+            (Color::Indexed(124), Color::Indexed(231))
+        );
+        assert_eq!(
+            theme.label_pill(Rgb::new(0xfb, 0xca, 0x04)),
+            (Color::Indexed(220), Color::Indexed(16))
+        );
+        // Exact cube and ramp colors map to themselves.
+        assert_eq!(nearest_256(Rgb::new(0, 0x5f, 0x87)), 16 + 6 + 2);
+        assert_eq!(nearest_256(Rgb::new(0x80, 0x80, 0x80)), 244);
+        assert_eq!(nearest_256(Rgb::BLACK), 16);
+        assert_eq!(nearest_256(Rgb::WHITE), 231);
+        // A gray between the cube's levels goes to the ramp.
+        assert_eq!(nearest_256(Rgb::new(0x30, 0x30, 0x30)), 236);
+    }
 
     const DARK: (u8, u8, u8) = (30, 30, 46);
     const LIGHT: (u8, u8, u8) = (250, 248, 240);

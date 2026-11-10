@@ -206,12 +206,32 @@ impl Ctx<'_> {
         if parent_id.is_some_and(|parent| parent != task.parent_id) {
             return Err(Error::Invalid(fl!("cli-parent-unsupported")));
         }
-        if lost_labels(&args.labels, &task) {
-            return Err(Error::Invalid(fl!("cli-labels-unsupported")));
-        }
+        self.check_labels_applied(args, &task)?;
         self.emit(&task, || {
             output::task_line(&task, self.today, 0, &self.style)
         })
+    }
+
+    /// Fails with `cli-labels-unsupported` when the server that answered `edit` with
+    /// `task` is an older nudod, which ignores labels and still answers with success. Labels
+    /// added are missing from `task`. Labels only removed leave nothing to tell by, so
+    /// when `task` has none left the server is asked for the labels of its project. An older
+    /// nudod has no such route and answers `not_found` (its fallback for unknown routes); a
+    /// current one answers, since the project of a task it just changed exists. A bare
+    /// HTTP 404 (a proxy in between) counts as a missing route too.
+    fn check_labels_applied(&self, args: &EditArgs, task: &Task) -> Result<()> {
+        let unsupported = || Err(Error::Invalid(fl!("cli-labels-unsupported")));
+        if lost_labels(&args.labels, task) {
+            return unsupported();
+        }
+        if args.unlabels.is_empty() || !task.labels.is_empty() {
+            return Ok(());
+        }
+        match self.client.labels(task.project_id) {
+            Err(Error::Api { code, .. }) if code == "not_found" || code == "404" => unsupported(),
+            // The edit went through; a failure to ask is not the edit's.
+            _ => Ok(()),
+        }
     }
 
     pub(crate) fn rm(&self, args: &IdsArgs) -> Result<()> {
@@ -311,7 +331,12 @@ fn lost_labels(added: &[String], task: &Task) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::net::{TcpListener, TcpStream};
     use std::path::PathBuf;
+    use std::sync::mpsc;
+    use std::thread;
+    use std::time::Duration;
 
     use chrono::{NaiveDate, Utc};
 
@@ -368,6 +393,128 @@ mod tests {
             |task| task.title.clone(),
         );
         (result, seen)
+    }
+
+    /// `nudo edit <id>` with only these labels removed.
+    fn unlabel(id: &str, names: &[&str]) -> EditArgs {
+        EditArgs {
+            id: id.into(),
+            title: None,
+            due: None,
+            no_due: false,
+            notes: None,
+            parent: None,
+            no_parent: false,
+            labels: Vec::new(),
+            unlabels: names.iter().map(|&n| n.into()).collect(),
+        }
+    }
+
+    /// Reads one HTTP request from `stream`, its body included, and returns its head.
+    fn read_request(stream: &mut TcpStream) -> String {
+        let mut reader = BufReader::new(stream);
+        let mut head = String::new();
+        let mut length = 0;
+        loop {
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            if let Some((name, value)) = line.split_once(':')
+                && name.eq_ignore_ascii_case("content-length")
+            {
+                length = value.trim().parse().unwrap();
+            }
+            head.push_str(&line);
+            if line == "\r\n" || line.is_empty() {
+                break;
+            }
+        }
+        let mut body = vec![0; length];
+        reader.read_exact(&mut body).unwrap();
+        head
+    }
+
+    /// A server that answers as a nudod from before labels: a `PATCH` with `task` as it
+    /// was, without labels, and for `GET /labels`, a route it lacks, the `not_found` its
+    /// fallback for unknown routes answers.
+    /// Each request it gets is sent to the channel.
+    fn old_nudod(task: &Task) -> (Client, mpsc::Receiver<String>) {
+        let mut json = serde_json::to_value(task).unwrap();
+        json.as_object_mut().unwrap().remove("labels");
+        let body = json.to_string();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let server = format!("http://{}", listener.local_addr().unwrap());
+        let (sent, requests) = mpsc::channel();
+        thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let head = read_request(&mut stream);
+                let response = if head.starts_with("PATCH /tasks/") {
+                    format!(
+                        "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\n\
+                         content-length: {}\r\nconnection: close\r\n\r\n{body}",
+                        body.len()
+                    )
+                } else {
+                    let body = r#"{"error":"no such route","code":"not_found"}"#;
+                    format!(
+                        "HTTP/1.1 404 Not Found\r\ncontent-type: application/json\r\n\
+                         content-length: {}\r\nconnection: close\r\n\r\n{body}",
+                        body.len()
+                    )
+                };
+                stream.write_all(response.as_bytes()).unwrap();
+                let _ = sent.send(head.lines().next().unwrap_or_default().to_string());
+            }
+        });
+        (
+            Client::with_timeout(server, None, Duration::from_secs(5)),
+            requests,
+        )
+    }
+
+    #[test]
+    fn a_lone_unlabel_on_a_server_without_labels_fails() {
+        let task = task("old");
+        let (client, requests) = old_nudod(&task);
+        let result = ctx(&client, true).edit(&unlabel(&task.id.to_string(), &["bug"]));
+        match result {
+            Err(Error::Invalid(message)) => {
+                assert_eq!(message, fl!("cli-labels-unsupported"));
+            }
+            other => panic!("{other:?}"),
+        }
+        let asked: Vec<String> = requests.try_iter().collect();
+        assert!(asked[0].starts_with("PATCH /tasks/"), "{asked:?}");
+        assert!(asked[1].starts_with("GET /labels?project="), "{asked:?}");
+    }
+
+    #[test]
+    fn a_lone_unlabel_on_a_server_with_labels_succeeds() {
+        let client = crate::client::tests::nudod();
+        let request = crate::client::tests::resolve_request("/tmp/unlabel");
+        let project = client.init(&request).unwrap().project;
+        let new = |title: &str, labels: &[&str]| NewTask {
+            project_id: project.id,
+            title: title.into(),
+            labels: labels.iter().map(|&l| l.into()).collect(),
+            ..Default::default()
+        };
+        let both = client.add_task(&new("both", &["bug", "ui"])).unwrap();
+        let none = client.add_task(&new("none", &[])).unwrap();
+        let ctx = ctx(&client, true);
+        // The last label goes, and one the task does not have is a no-op.
+        ctx.edit(&unlabel(&both.id.to_string(), &["bug", "ui"]))
+            .unwrap();
+        ctx.edit(&unlabel(&none.id.to_string(), &["bug"])).unwrap();
+        assert_eq!(client.task(&both.id.to_string()).unwrap().labels, []);
+        // One that keeps a label asks nothing more.
+        let one = client.add_task(&new("one", &["bug", "ui"])).unwrap();
+        ctx.edit(&unlabel(&one.id.to_string(), &["bug"])).unwrap();
+        let left = client.task(&one.id.to_string()).unwrap().labels;
+        assert_eq!(
+            left.iter().map(|l| l.name.as_str()).collect::<Vec<_>>(),
+            ["ui"]
+        );
     }
 
     #[test]
