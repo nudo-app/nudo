@@ -5,6 +5,7 @@ pub(crate) mod standup;
 pub(crate) mod tasks;
 
 use std::collections::HashMap;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -52,6 +53,16 @@ impl Ctx<'_> {
         human: impl FnOnce() -> String,
     ) -> Result<()> {
         output::emit(self.json, value, human)
+    }
+
+    /// [`Ctx::emit`] into `w` instead of stdout.
+    fn emit_to<T: JsonOutput + ?Sized>(
+        &self,
+        w: &mut impl Write,
+        value: &T,
+        human: impl FnOnce() -> String,
+    ) -> Result<()> {
+        output::emit_to(w, self.json, value, human)
     }
 
     fn identity_request(&self) -> Result<ResolveRequest> {

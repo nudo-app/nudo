@@ -79,7 +79,7 @@ pub(crate) fn emit<T: JsonOutput + ?Sized>(
 
 /// [`emit`] into `w`. A reader that is gone (`nudo ls | head -0`) is not an error: there
 /// is no one left to tell, so the command ends as it would have.
-fn emit_to<T: JsonOutput + ?Sized>(
+pub(crate) fn emit_to<T: JsonOutput + ?Sized>(
     w: &mut impl Write,
     json: bool,
     value: &T,
@@ -754,7 +754,7 @@ pub fn config_changed(key: &str, note: Option<&str>) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::path::PathBuf;
 
     use chrono::FixedOffset;
@@ -767,7 +767,7 @@ mod tests {
     use crate::cloud::CloudFolder;
 
     /// A writer that fails every write with `kind`.
-    struct Failing(io::ErrorKind);
+    pub(crate) struct Failing(pub(crate) io::ErrorKind);
 
     impl Write for Failing {
         fn write(&mut self, _: &[u8]) -> io::Result<usize> {

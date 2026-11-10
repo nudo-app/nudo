@@ -1,3 +1,5 @@
+use std::io::{self, Write};
+
 use chrono::Local;
 use nudo_core::model::{
     Completion, DueFilter, NewTask, StatusFilter, Task, TaskFilter, TaskId, TaskPatch,
@@ -251,12 +253,23 @@ impl Ctx<'_> {
         )
     }
 
-    /// Applies `change` to each task in turn, which also gets the tasks changed so far,
-    /// until one fails. Then shows the tasks it changed: as `T` with `--json`, one `line`
-    /// each otherwise. After a failure a person sees them all the same, and `--json`
-    /// finds them in the error.
+    /// [`Ctx::change_each_to`] into stdout.
     fn change_each<T: JsonOutput + From<Vec<Task>> + AsRef<[Task]>>(
         &self,
+        tasks: Vec<Task>,
+        change: impl FnMut(Task, &[Task]) -> Result<Task>,
+        line: impl Fn(&Task) -> String,
+    ) -> Result<()> {
+        self.change_each_to::<T>(&mut io::stdout().lock(), tasks, change, line)
+    }
+
+    /// Applies `change` to each task in turn, which also gets the tasks changed so far,
+    /// until one fails. Then shows the tasks it changed on `out`: as `T` with `--json`,
+    /// one `line` each otherwise. After a failure a person sees them all the same, and
+    /// `--json` finds them in the error, which a failed write never replaces.
+    fn change_each_to<T: JsonOutput + From<Vec<Task>> + AsRef<[Task]>>(
+        &self,
+        out: &mut impl Write,
         tasks: Vec<Task>,
         mut change: impl FnMut(Task, &[Task]) -> Result<Task>,
         line: impl Fn(&Task) -> String,
@@ -268,14 +281,16 @@ impl Ctx<'_> {
                 Ok(task) => changed.push(task),
                 Err(err) => {
                     if !self.json && !changed.is_empty() {
-                        self.emit(&changed, || lines(&changed))?;
+                        // The error with `applied` tells the caller what not to retry;
+                        // a failed write must not hide it.
+                        let _ = self.emit_to(out, &changed, || lines(&changed));
                     }
                     return Err(err.with_applied(&changed));
                 }
             }
         }
         let changed = T::from(changed);
-        self.emit(&changed, || lines(changed.as_ref()))
+        self.emit_to(out, &changed, || lines(changed.as_ref()))
     }
 
     /// Looks up every ID before anything changes, so a typo fails with no task touched.
@@ -343,6 +358,7 @@ mod tests {
     use super::*;
     use crate::client::Client;
     use crate::output::Style;
+    use crate::output::tests::Failing;
 
     fn ctx(client: &Client, json: bool) -> Ctx<'_> {
         Ctx {
@@ -378,9 +394,15 @@ mod tests {
 
     /// Changes each task but the one titled `fails`, recording how many tasks each call
     /// was told had changed before it.
-    fn change_all_but(ctx: &Ctx, fails: &str, tasks: &[&str]) -> (Result<()>, Vec<usize>) {
+    fn change_all_but(
+        ctx: &Ctx,
+        out: &mut impl Write,
+        fails: &str,
+        tasks: &[&str],
+    ) -> (Result<()>, Vec<usize>) {
         let mut seen = Vec::new();
-        let result = ctx.change_each::<Vec<Task>>(
+        let result = ctx.change_each_to::<Vec<Task>>(
+            out,
             tasks.iter().map(|title| task(title)).collect(),
             |task, changed| {
                 seen.push(changed.len());
@@ -522,7 +544,7 @@ mod tests {
         let client = crate::client::tests::nudod();
         for json in [true, false] {
             let ctx = ctx(&client, json);
-            let (result, seen) = change_all_but(&ctx, "b", &["a", "b", "c"]);
+            let (result, seen) = change_all_but(&ctx, &mut Vec::new(), "b", &["a", "b", "c"]);
             assert_eq!(seen, [0, 1], "json: {json}");
             match result {
                 Err(Error::Partial { error, applied }) => {
@@ -533,12 +555,33 @@ mod tests {
             }
 
             // A failure on the first task leaves nothing to report.
-            let (result, _) = change_all_but(&ctx, "a", &["a", "b"]);
+            let (result, _) = change_all_but(&ctx, &mut Vec::new(), "a", &["a", "b"]);
             assert!(matches!(result, Err(Error::Invalid(_))), "{result:?}");
 
-            let (result, seen) = change_all_but(&ctx, "none", &["a", "b", "c"]);
+            let (result, seen) = change_all_but(&ctx, &mut Vec::new(), "none", &["a", "b", "c"]);
             assert!(result.is_ok(), "{result:?}");
             assert_eq!(seen, [0, 1, 2]);
         }
+    }
+
+    /// `nudo rm`, `nudo done` and `nudo undone` all report a partial failure through
+    /// `change_each_to`; a stdout that fails (not a closed pipe) must not hide it.
+    #[test]
+    fn a_failed_write_keeps_the_partial_failure_error() {
+        let client = crate::client::tests::nudod();
+        let ctx = ctx(&client, false);
+        let mut full = Failing(io::ErrorKind::StorageFull);
+        let (result, _) = change_all_but(&ctx, &mut full, "b", &["a", "b", "c"]);
+        match result {
+            Err(Error::Partial { error, applied }) => {
+                assert_eq!(titles(&applied), ["a"]);
+                assert_eq!(error.code(), "invalid");
+            }
+            other => panic!("{other:?}"),
+        }
+
+        // With nothing failing, a failed write is still the command's error.
+        let (result, _) = change_all_but(&ctx, &mut full, "none", &["a", "b"]);
+        assert_eq!(result.unwrap_err().code(), "io");
     }
 }
