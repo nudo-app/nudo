@@ -42,9 +42,10 @@ fn unmarked_row_text(
             key,
             title,
             count,
+            done,
             more,
             collapsed,
-        } => (*key, title, *count, *more, *collapsed),
+        } => (*key, title, section_count(*count, *done), *more, *collapsed),
         Row::Task { id, depth } => {
             return match rows.task(*id) {
                 Some(task) => task_text(rows, task, *depth, section, selected),
@@ -82,6 +83,16 @@ fn unmarked_row_text(
         ));
     }
     Line::from(spans).into()
+}
+
+/// The count of a section header: `done / count` when some of its tasks are done (only
+/// Today counts them), and just `count` otherwise.
+fn section_count(count: usize, done: usize) -> String {
+    if done > 0 {
+        fl!("tui-section-progress", done = done, total = count)
+    } else {
+        count.to_string()
+    }
 }
 
 /// The row of a task at `depth`, in `section`. Its due date is left out when the section
@@ -269,6 +280,7 @@ mod tests {
             key: SectionKey::Overdue,
             title: "Overdue".into(),
             count: 3,
+            done: 0,
             more: 0,
             collapsed: true,
         };
@@ -284,6 +296,22 @@ mod tests {
         let mut rows = ListRows::new(context, 30);
         let text = row_text(&mut rows, &header, section, false);
         assert_eq!(lines(&text), [format!(" ▸ {} Overdue  3", icons::OVERDUE)]);
+    }
+
+    #[test]
+    fn the_today_header_shows_how_many_of_its_tasks_are_done() {
+        let tasks = Tasks::default();
+        let header = Row::Section {
+            key: SectionKey::Today,
+            title: "Today".into(),
+            count: 3,
+            done: 1,
+            more: 0,
+            collapsed: false,
+        };
+        let mut rows = ListRows::new(tasks.context(false), 30);
+        let text = row_text(&mut rows, &header, Some(SectionKey::Today), false);
+        assert_eq!(lines(&text), [" ▾ Today  1 / 3"]);
     }
 
     #[test]

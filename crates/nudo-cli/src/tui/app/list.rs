@@ -49,6 +49,9 @@ pub enum Row {
         key: SectionKey,
         title: String,
         count: usize,
+        /// Completed tasks among `count`; only Today counts them, and the header shows
+        /// `done / count` when there are any.
+        done: usize,
         /// Tasks of the section still on the server (older completed ones).
         more: u64,
         collapsed: bool,
@@ -578,6 +581,7 @@ impl ListView {
                 key,
                 title: self.section_title(key),
                 count: completed.len(),
+                done: 0,
                 more: 0,
                 collapsed,
             });
@@ -630,7 +634,8 @@ impl ListView {
         for key in keys {
             let tasks = &grouped.sections[&key];
             let collapsed = self.collapsed.contains(&(self.view, key));
-            rows.push(self.section_row(key, grouped.count(tasks), collapsed, data));
+            let counts = (grouped.count(tasks), grouped.done(tasks));
+            rows.push(self.section_row(key, counts, collapsed, data));
             if collapsed {
                 continue;
             }
@@ -648,11 +653,19 @@ impl ListView {
         rows
     }
 
-    fn section_row(&self, key: SectionKey, count: usize, collapsed: bool, data: &Data) -> Row {
+    /// The header of section `key`, with `(count, done)` of its rows.
+    fn section_row(
+        &self,
+        key: SectionKey,
+        (count, done): (usize, usize),
+        collapsed: bool,
+        data: &Data,
+    ) -> Row {
         Row::Section {
             key,
             title: self.section_title(key),
             count,
+            done: if key == SectionKey::Today { done } else { 0 },
             more: match key {
                 SectionKey::Completed => self.older_not_loaded(data),
                 _ => 0,
@@ -705,6 +718,15 @@ impl Grouped<'_> {
             .iter()
             .map(|t| 1 + self.children.get(&t.id).map_or(0, Vec::len))
             .sum()
+    }
+
+    /// How many of the rows [`Self::count`] counts are completed tasks.
+    fn done(&self, tasks: &[&Task]) -> usize {
+        tasks
+            .iter()
+            .flat_map(|t| std::iter::once(*t).chain(self.subtasks(t.id)))
+            .filter(|t| t.is_completed())
+            .count()
     }
 }
 
@@ -983,6 +1005,44 @@ mod tests {
         }
         assert_eq!(seen, [Hidden, Today, Hidden]);
         assert!(!shown(&list, &data).contains(&"done today".to_string()));
+    }
+
+    #[test]
+    fn the_today_header_counts_its_completed_tasks_and_subtasks() {
+        let s = setup();
+        let (mut list, _) = s.list(View::Project(s.p));
+        let mut tasks = s.tasks.clone();
+        for t in &mut tasks {
+            if t.title == "sub" {
+                t.completed_at = Some(local_noon(TODAY));
+            }
+        }
+        let mut done = task("done today", s.p, None, None);
+        done.completed_at = Some(local_noon(TODAY));
+        tasks.push(done);
+        let mut late = task("late sub", s.p, None, Some(s.id("late")));
+        late.completed_at = Some(local_noon(TODAY));
+        tasks.push(late);
+        s.reload(&mut list, tasks);
+        let headers: Vec<_> = list
+            .rows()
+            .iter()
+            .filter_map(|row| match row {
+                Row::Section {
+                    key, count, done, ..
+                } => Some((*key, *count, *done)),
+                Row::Task { .. } => None,
+            })
+            .collect();
+        assert_eq!(
+            headers,
+            [
+                (SectionKey::Overdue, 2, 0),
+                (SectionKey::Today, 3, 2),
+                (SectionKey::Upcoming, 1, 0),
+                (SectionKey::NoDate, 1, 0),
+            ]
+        );
     }
 
     #[test]

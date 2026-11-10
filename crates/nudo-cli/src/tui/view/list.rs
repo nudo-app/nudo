@@ -223,6 +223,7 @@ mod tests {
             key,
             title: title.into(),
             count: 1,
+            done: 0,
             more: 0,
             collapsed: false,
         }

@@ -233,3 +233,45 @@ fn reaching_the_end_loads_the_next_page() {
     assert_eq!(f.app.handle_key(key(KeyCode::Down)), None);
     assert_eq!(f.app.data().older_limit(), 200);
 }
+
+/// The `(count, done)` of the Today header.
+fn today_header(app: &App) -> Option<(usize, usize)> {
+    app.rows().iter().find_map(|row| match *row {
+        Row::Section {
+            key: SectionKey::Today,
+            count,
+            done,
+            ..
+        } => Some((count, done)),
+        _ => None,
+    })
+}
+
+#[test]
+fn the_today_header_shows_how_many_of_its_tasks_are_done() {
+    let mut f = fixture_with_recent_work();
+    assert_eq!(today_header(&f.app), Some((3, 1)));
+    assert!(f.screen().contains("Today  1 / 3"));
+}
+
+#[test]
+fn the_today_header_shows_one_count_when_none_of_its_tasks_is_done() {
+    let mut f = fixture();
+    assert_eq!(today_header(&f.app), Some((2, 0)));
+    let screen = f.screen();
+    assert!(screen.contains("Today  2"));
+    assert!(!screen.contains("Today  2 /"));
+}
+
+#[test]
+fn the_today_header_shows_one_count_when_completed_tasks_are_hidden() {
+    let mut f = with_recent_work(
+        Fixture::standard()
+            .with_done(CompletedFilter::Hidden)
+            .build(),
+    );
+    assert_eq!(today_header(&f.app), Some((2, 0)));
+    let screen = f.screen();
+    assert!(screen.contains("Today  2"));
+    assert!(!screen.contains(" / "));
+}

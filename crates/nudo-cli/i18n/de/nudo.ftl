@@ -157,6 +157,7 @@ tui-section-completed = Erledigt
 tui-section-yesterday = Gestern
 tui-section-tomorrow = Morgen
 tui-section-more = { $count } weitere
+tui-section-progress = { $done } / { $total }
 
 ## TUI: list
 
