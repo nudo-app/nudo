@@ -1,0 +1,24 @@
+---
+source: crates/nudo-cli/src/tui/tests/screens.rs
+description: "120x20: `due today` open beside the list, scrolled down to the last link in its notes, chosen with F (shown reversed)"
+---
+| nudo [git] (/srv/code/nudo)  [labels]                                                                      ● host:7878 |
+|                                                                               ╭───────────────────────────────────────╮|
+|   ╭╮ ╷╷ ┌╮ ╭╮                ▾ Overdue  1                                     │                                       │|
+|   ╵╵ ╰╯ └╯ ╰╯                  ○ late one                                     │ Line 2 of the notes.                  │|
+|   vx.y.z                          15 Oct                                      │                                       │|
+| ─────────────────────────                                                     │ Line 3 of the notes.                  │|
+|   Today                 3    ▾ Today  2                                       │                                       │|
+|   Upcoming              2   ▌▾ ○ due today ≡                                  │ Line 4 of the notes.                  │|
+|   All                   7         ○ a subtask                                 │                                       │|
+| ─────────────────────────                                                     │ Line 5 of the notes.                  ▐|
+|   Inbox                      ▾ Upcoming  1                                    │                                       ▐|
+| ─────────────────────────      ○ next week                                    │ Line 6 of the notes.                  ▐|
+| ▌ nudo                  5         Sat                                         │                                       ▐|
+|   other                 2                                                     │ Line 7 of the notes.                  ▐|
+|                              ▾ No date  1                                     │                                       ▐|
+|                                ○ someday                                      │ Line 8 of the notes.                  ▐|
+|                                                                               │                                       ▐|
+|                                                                               │ Blocked by abc100 and #abc106.        │|
+|                                                                               ╰───────────────────────────────────────╯|
+| esc close ← tasks a add space done d due e edit n notes del delete tab view s search c completed q quit         ? help |

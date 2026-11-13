@@ -1,6 +1,6 @@
 ---
 source: crates/nudo-cli/src/tui/tests/screens.rs
-description: "100x32: the help popup over the list"
+description: "100x33: the help popup over the list"
 ---
 | nudo [git] (/srv/code/nu┌ keys · any key closes ─────────────────────────┐             ● host:7878 |
 |                         │ ↑ ↓ j k   move (open task: subtasks, scroll)   │────────────────────────╮|
@@ -10,12 +10,13 @@ description: "100x32: the help popup over the list"
 | ────────────────────────│ 1 2 3 4   Today Upcoming All Inbox             │                        │|
 |   Today                 │ 0         starting project                     │                        │|
 |   Upcoming              │ esc       close task, clear search             │                        │|
-|   All                   │ -         back after following a link          │                        │|
-| ────────────────────────│ space     done / not done, fold section        │                        │|
-|   Inbox                 │ z         fold / unfold subtasks (click ▸ ▾)   │                        │|
-| ────────────────────────│ a         add task or subtask (title @fri: due)│                        │|
-| ▌ nudo                  │ e         edit title (sidebar: rename project) │                        │|
-|   other                 │ d         due: today, fri, +3d…                │                        │|
+|   All                   │ f F enter choose a task link, follow it        │                        │|
+| ────────────────────────│ -         back after following a link          │                        │|
+|   Inbox                 │ space     done / not done, fold section        │                        │|
+| ────────────────────────│ z         fold / unfold subtasks (click ▸ ▾)   │                        │|
+| ▌ nudo                  │ a         add task or subtask (title @fri: due)│                        │|
+|   other                 │ e         edit title (sidebar: rename project) │                        │|
+|                         │ d         due: today, fri, +3d…                │                        │|
 |                         │ t         due today                            │                        │|
 |                         │ +         postpone one day                     │                        │|
 |                         │ n         quick notes (several lines: $EDITOR) │                        │|

@@ -73,10 +73,25 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
         }
         Reload => Some(Effect::Reload),
         GoBack => app.go_back(),
+        NextLink | PrevLink => {
+            links_from_the_list(app, action == NextLink);
+            None
+        }
+        // Only a link chosen in the open task is followed.
+        FollowLink => None,
         Quit | Back | ToggleSidebar | Help | FocusLeft | FocusRight => {
             panel_key(app, action);
             None
         }
+    }
+}
+
+/// `f` or `F` out of the open task: with one open, the focus goes there and the link is
+/// chosen in it.
+fn links_from_the_list(app: &mut App, forward: bool) {
+    if app.detail().task().is_some() {
+        app.set_focus(Focus::Detail);
+        app.step_link(forward);
     }
 }
 

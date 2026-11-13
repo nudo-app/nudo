@@ -8,11 +8,15 @@ use super::App;
 use crate::tui::app::select::Selection;
 
 /// What the highlight in the open task is on: a subtask, which the keys for a task act on
-/// instead of the open task, or a comment, which `del` deletes.
+/// instead of the open task, a comment, which `del` deletes, or a link to another task,
+/// which `enter` follows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DetailItem {
     Subtask(TaskId),
     Comment(CommentId),
+    /// A link by its place among those the last frame drew in the open task, top to
+    /// bottom; the keys for a task act on the open task while it is chosen.
+    Link(usize),
 }
 
 /// The open task. It outlives the focus: moving to the list leaves it on screen.
@@ -22,7 +26,8 @@ struct OpenTask {
     scroll: usize,
     /// The highlighted subtask or comment.
     item: Option<DetailItem>,
-    /// The highlight has just moved to a comment: the next frame brings it into sight.
+    /// The highlight has just moved to a comment or a link: the next frame brings it into
+    /// sight.
     reveal: bool,
 }
 
@@ -50,7 +55,7 @@ impl Detail {
     pub fn subtask(&self) -> Option<TaskId> {
         match self.item()? {
             DetailItem::Subtask(id) => Some(id),
-            DetailItem::Comment(_) => None,
+            DetailItem::Comment(_) | DetailItem::Link(_) => None,
         }
     }
 
@@ -58,7 +63,7 @@ impl Detail {
     pub fn comment(&self) -> Option<CommentId> {
         match self.item()? {
             DetailItem::Comment(id) => Some(id),
-            DetailItem::Subtask(_) => None,
+            DetailItem::Subtask(_) | DetailItem::Link(_) => None,
         }
     }
 
@@ -67,7 +72,15 @@ impl Detail {
         self.open.as_ref()?.item
     }
 
-    /// Whether the next frame brings the highlighted comment into sight.
+    /// The chosen link to another task, by its place among those the last frame drew.
+    pub fn link(&self) -> Option<usize> {
+        match self.item()? {
+            DetailItem::Link(at) => Some(at),
+            DetailItem::Subtask(_) | DetailItem::Comment(_) => None,
+        }
+    }
+
+    /// Whether the next frame brings the highlighted comment or link into sight.
     pub fn reveal(&self) -> bool {
         self.open.as_ref().is_some_and(|open| open.reveal)
     }
@@ -91,12 +104,12 @@ impl Detail {
         }
     }
 
-    /// Highlights a subtask or a comment of the open task, or nothing. The next frame
-    /// brings a comment into sight.
+    /// Highlights a subtask, a comment or a link of the open task, or nothing. The next
+    /// frame brings a comment or a link into sight.
     pub(super) fn highlight(&mut self, item: Option<DetailItem>) {
         if let Some(open) = &mut self.open {
             open.item = item;
-            open.reveal = matches!(item, Some(DetailItem::Comment(_)));
+            open.reveal = matches!(item, Some(DetailItem::Comment(_) | DetailItem::Link(_)));
         }
     }
 
@@ -150,7 +163,8 @@ impl App {
         let gone = match self.detail.item() {
             Some(DetailItem::Subtask(id)) => self.is_gone(id),
             Some(DetailItem::Comment(_)) => self.detail_comment().is_none(),
-            None => false,
+            // Its place is checked against the links each frame draws.
+            Some(DetailItem::Link(_)) | None => false,
         };
         if gone {
             self.detail.highlight(None);
@@ -210,6 +224,19 @@ mod tests {
         detail.highlight(Some(DetailItem::Subtask(TaskId::now_v7())));
         assert!(!detail.reveal());
         assert_eq!(detail.comment(), None);
+    }
+
+    #[test]
+    fn a_chosen_link_is_revealed_and_is_no_subtask_or_comment() {
+        let mut detail = Detail::default();
+        detail.open(Some(TaskId::now_v7()));
+        assert_eq!(detail.link(), None);
+        detail.highlight(Some(DetailItem::Link(2)));
+        assert_eq!(detail.link(), Some(2));
+        assert!(detail.reveal());
+        assert_eq!((detail.subtask(), detail.comment()), (None, None));
+        detail.highlight(Some(DetailItem::Comment(CommentId::now_v7())));
+        assert_eq!(detail.link(), None);
     }
 
     #[test]

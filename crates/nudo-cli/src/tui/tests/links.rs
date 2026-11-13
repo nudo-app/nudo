@@ -1,6 +1,7 @@
 //! Links between tasks in the detail: the short ids written in a task's notes and comments
 //! that name another loaded task are underlined, and the frame keeps where each one is. A
-//! click on one opens that task wherever it is, and `-` goes back.
+//! click on one, or `enter` on the one `f`/`F` chose, opens that task wherever it is, and
+//! `-` goes back.
 
 use nudo_core::model::short_id;
 use ratatui::style::Modifier;
@@ -458,4 +459,136 @@ fn a_link_to_a_task_only_a_search_found_that_it_cannot_show_moves_nothing() {
     assert_eq!(f.app.list().done(), CompletedFilter::Recent);
     assert!(opened(&f.app, f.today));
     assert_eq!(status(&f.app), Some("That task is no longer here"));
+}
+
+/// Whether the link to `task` is drawn reversed, as the chosen one is.
+fn reversed(f: &mut Fixture, task: TaskId) -> bool {
+    let buffer = drawn(&mut f.app);
+    let (x, y) = link_cell(&f.app, task);
+    buffer[(x, y)].modifier.contains(Modifier::REVERSED)
+}
+
+#[test]
+fn f_and_shift_f_choose_the_links_in_turn_and_go_round() {
+    let mut f = fixture();
+    let (elsewhere, late) = (id_of(&f.app, "other today"), f.late);
+    open_naming(f.today, &[late, elsewhere], &mut f);
+    assert_eq!(f.app.detail().link(), None);
+    assert!(!reversed(&mut f, late));
+
+    f.press(KeyCode::Char('f'));
+    assert_eq!(f.app.detail().link(), Some(0));
+    assert!(reversed(&mut f, late));
+    assert!(!reversed(&mut f, elsewhere));
+    f.press(KeyCode::Char('f'));
+    assert_eq!(f.app.detail().link(), Some(1));
+    assert!(reversed(&mut f, elsewhere));
+    f.press(KeyCode::Char('f'));
+    assert_eq!(f.app.detail().link(), Some(0), "past the last, the first");
+    f.press(KeyCode::Char('F'));
+    assert_eq!(f.app.detail().link(), Some(1), "before the first, the last");
+
+    // From nothing chosen, `F` starts at the last one.
+    f.press(KeyCode::Esc);
+    assert_eq!(f.app.detail().link(), None);
+    f.press(KeyCode::Char('F'));
+    assert_eq!(f.app.detail().link(), Some(1));
+}
+
+#[test]
+fn enter_follows_the_chosen_link_and_minus_comes_back() {
+    let mut f = fixture();
+    let elsewhere = id_of(&f.app, "other today");
+    open_naming(f.today, &[f.late, elsewhere], &mut f);
+    f.press(KeyCode::Char('f'));
+    f.press(KeyCode::Char('f'));
+    assert_eq!(f.press(KeyCode::Enter), None);
+    assert_eq!(f.app.list().view(), View::Project(f.other));
+    assert!(opened(&f.app, elsewhere));
+    assert_eq!(
+        f.app.detail().link(),
+        None,
+        "the task opens with nothing chosen"
+    );
+
+    f.press(KeyCode::Char('-'));
+    assert!(opened(&f.app, f.today));
+}
+
+#[test]
+fn enter_with_no_link_chosen_does_nothing() {
+    let mut f = fixture();
+    open_naming(f.today, &[f.late], &mut f);
+    assert_eq!(f.press(KeyCode::Enter), None);
+    assert!(opened(&f.app, f.today));
+    f.press(KeyCode::Char('-'));
+    assert_eq!(status(&f.app), Some("No task link to go back from"));
+}
+
+#[test]
+fn esc_lets_go_of_the_chosen_link_before_it_closes_the_task() {
+    let mut f = fixture();
+    open_naming(f.today, &[f.late], &mut f);
+    f.press(KeyCode::Char('f'));
+    f.press(KeyCode::Esc);
+    assert_eq!(f.app.detail().link(), None);
+    assert!(f.app.detail_open());
+    f.press(KeyCode::Esc);
+    assert!(!f.app.detail_open());
+}
+
+#[test]
+fn the_arrows_let_go_of_the_chosen_link() {
+    let mut f = fixture();
+    open_naming(f.today, &[f.late], &mut f);
+    f.press(KeyCode::Char('f'));
+    f.press(KeyCode::Down);
+    assert_eq!(f.app.detail().link(), None);
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
+}
+
+#[test]
+fn a_chosen_link_takes_the_highlight_off_a_subtask() {
+    let mut f = fixture();
+    open_naming(f.today, &[f.late], &mut f);
+    f.press(KeyCode::Down);
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
+    f.press(KeyCode::Char('f'));
+    assert_eq!(
+        f.app.detail_subtask(),
+        None,
+        "the keys for a task act on the open one"
+    );
+}
+
+#[test]
+fn a_task_with_no_links_says_so() {
+    let mut f = fixture();
+    open_naming(f.today, &[], &mut f);
+    f.press(KeyCode::Char('f'));
+    assert_eq!(f.app.detail().link(), None);
+    assert_eq!(status(&f.app), Some("No links to other tasks here"));
+}
+
+#[test]
+fn f_in_the_list_chooses_a_link_in_the_open_task() {
+    let mut f = fixture();
+    open_naming(f.today, &[f.late], &mut f);
+    f.press(KeyCode::Left);
+    assert_eq!(f.app.focus(), Focus::List);
+    f.press(KeyCode::Char('f'));
+    assert_eq!(f.app.focus(), Focus::Detail);
+    assert_eq!(f.app.detail().link(), Some(0));
+    assert_eq!(f.press(KeyCode::Enter), None);
+    assert!(opened(&f.app, f.late));
+}
+
+#[test]
+fn f_and_enter_in_the_list_with_no_task_open_do_nothing() {
+    let mut f = fixture();
+    assert!(!f.app.detail_open());
+    f.press(KeyCode::Char('f'));
+    assert_eq!(f.press(KeyCode::Enter), None);
+    assert_eq!(f.app.focus(), Focus::List);
+    assert_eq!(status(&f.app), None);
 }

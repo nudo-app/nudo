@@ -8,10 +8,15 @@
 //! completed tasks, or drops the search or the label filter that hides it, as needed. A
 //! subtask opens in its parent, highlighted. [`History`] remembers where each link was
 //! followed from, for `-` to go back there.
+//!
+//! From the keyboard, `f` and `F` choose the next or the previous link the detail drew,
+//! and `enter` follows the chosen one. Only links to tasks: the web, mail and file links
+//! are the terminal's to open, with its modifier-click on their hyperlinks.
 
 use nudo_core::model::{Task, TaskId};
 
-use super::{App, CompletedFilter, Focus, View};
+use super::select::TaskLink;
+use super::{App, CompletedFilter, DetailItem, Focus, View};
 use crate::tui::runtime::effect::Effect;
 use crate::tui::shared::links::{self, TaskRefs};
 
@@ -95,6 +100,39 @@ impl App {
         };
         let reached = self.go_to(place.task, place.subtask, Some(place.view));
         self.reached(reached)
+    }
+
+    /// `f` (`forward`) or `F`: chooses the link to another task after or before the chosen
+    /// one in the open task, going round at the ends; with none chosen, the first or the
+    /// last. A task with no links says so.
+    pub(in crate::tui) fn step_link(&mut self, forward: bool) {
+        let count = self.drawn_links().len();
+        if count == 0 {
+            self.set_status(fl!("tui-no-links"), false);
+            return;
+        }
+        let next = match self.detail.link().filter(|at| *at < count) {
+            Some(at) if forward => (at + 1) % count,
+            Some(at) => (at + count - 1) % count,
+            None if forward => 0,
+            None => count - 1,
+        };
+        self.detail.highlight(Some(DetailItem::Link(next)));
+    }
+
+    /// `enter`: follows the chosen link, if any; see [`Self::follow_link`].
+    pub(in crate::tui) fn follow_chosen_link(&mut self) -> Option<Effect> {
+        let at = self.detail.link()?;
+        let task = self.drawn_links().get(at)?.task;
+        self.follow_link(task)
+    }
+
+    /// The links to other tasks the last frame drew in the open task, top to bottom.
+    fn drawn_links(&self) -> &[TaskLink] {
+        let open = self.detail.task();
+        (self.frame_map.detail_text.as_ref())
+            .filter(|text| Some(text.task) == open)
+            .map_or(&[], |text| &text.links)
     }
 
     /// Where the TUI is, if a task is open.

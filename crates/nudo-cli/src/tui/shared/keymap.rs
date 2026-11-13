@@ -2,7 +2,7 @@
 //! hints and the help popup all read it, so they cannot drift apart.
 
 use Action::*;
-use KeyCode::{BackTab, Backspace, Char, Down, End, Esc, Home, Left, Right, Tab, Up};
+use KeyCode::{BackTab, Backspace, Char, Down, End, Enter, Esc, Home, Left, Right, Tab, Up};
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -12,6 +12,12 @@ pub enum Action {
     Back,
     /// Goes back to where the last link to a task was followed from.
     GoBack,
+    /// Chooses the next link to another task in the open task.
+    NextLink,
+    /// Chooses the previous link to another task in the open task.
+    PrevLink,
+    /// Follows the chosen link to another task.
+    FollowLink,
     MoveDown,
     MoveUp,
     PageDown,
@@ -157,6 +163,9 @@ pub const BINDINGS: &[Binding] = &[
     bind(&[Esc], Back, Writes::No)
         .help("esc", || fl!("tui-help-close"))
         .hint("esc", || fl!("tui-hint-close")),
+    bind(&[Char('f')], NextLink, Writes::No).help("f F enter", || fl!("tui-help-links")),
+    bind(&[Char('F')], PrevLink, Writes::No),
+    bind(&[Enter], FollowLink, Writes::No),
     bind(&[Char('-')], GoBack, Writes::No).help("-", || fl!("tui-help-go-back")),
     bind(&[Char(' ')], ToggleDone, Writes::Maybe)
         .help("space", || fl!("tui-help-done"))
@@ -287,6 +296,9 @@ mod tests {
             Quit,
             Back,
             GoBack,
+            NextLink,
+            PrevLink,
+            FollowLink,
             MoveDown,
             MoveUp,
             PageDown,
@@ -328,12 +340,13 @@ mod tests {
         ];
         for action in &all {
             match action {
-                Quit | Back | GoBack | MoveDown | MoveUp | PageDown | PageUp | Top | Bottom
-                | FocusLeft | FocusRight | NextView | PrevView | ViewToday | ViewUpcoming
-                | ViewAll | ViewInbox | ViewHome | ToggleDone | Fold | Add | EditTitle
-                | EditDue | DueToday | PostponeDue | EditNotes | EditNotesExternal | Comment
-                | Move | EditLabels | FilterLabels | Goto | Delete | ReorderDown | ReorderUp
-                | Undo | CycleDone | Search | Reload | ToggleSidebar | Help => {}
+                Quit | Back | GoBack | NextLink | PrevLink | FollowLink | MoveDown | MoveUp
+                | PageDown | PageUp | Top | Bottom | FocusLeft | FocusRight | NextView
+                | PrevView | ViewToday | ViewUpcoming | ViewAll | ViewInbox | ViewHome
+                | ToggleDone | Fold | Add | EditTitle | EditDue | DueToday | PostponeDue
+                | EditNotes | EditNotesExternal | Comment | Move | EditLabels | FilterLabels
+                | Goto | Delete | ReorderDown | ReorderUp | Undo | CycleDone | Search | Reload
+                | ToggleSidebar | Help => {}
             }
         }
         all

@@ -238,6 +238,29 @@ fn detail_with_task_links() {
 }
 
 #[test]
+fn detail_with_a_chosen_link() {
+    let mut f = standard(120, 20);
+    let mut tasks = f.app.data().tasks().to_vec();
+    let mut notes: Vec<String> = (1..=8).map(|n| format!("Line {n} of the notes.")).collect();
+    notes.push("Blocked by abc100 and #abc106.".into());
+    tasks.iter_mut().find(|t| t.id == f.today).unwrap().notes_md = notes.join("\n\n");
+    set_tasks(&mut f.app, tasks);
+    select(&mut f.app, f.today);
+    f.press(KeyCode::Right);
+    f.screen();
+    f.press(KeyCode::Char('F'));
+    assert_eq!(f.app.detail().link(), Some(1));
+    f.screen();
+    assert!(f.app.detail_scroll().is_some_and(|line| line > 0));
+    assert_screen(
+        "detail_with_a_chosen_link",
+        "`due today` open beside the list, scrolled down to the last link in its notes, \
+         chosen with F (shown reversed)",
+        &mut f,
+    );
+}
+
+#[test]
 fn detail_with_hyperlinks() {
     let mut f = standard(120, 24);
     let mut tasks = f.app.data().tasks().to_vec();
@@ -366,7 +389,7 @@ fn detail_with_labels() {
 
 #[test]
 fn help_popup() {
-    let mut f = standard(100, 32);
+    let mut f = standard(100, 33);
     f.press(KeyCode::Char('?'));
     assert!(matches!(f.app.modal(), Modal::Help(_)));
     assert_screen("help_popup", "the help popup over the list", &mut f);

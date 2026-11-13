@@ -1,6 +1,8 @@
 //! Where the links to other tasks are among the lines of the detail, so that the mouse
-//! can tell when it is over one.
+//! can tell when it is over one and the keys can choose one, which shows reversed.
 
+use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 use ratatui::text::Line;
 use unicode_width::UnicodeWidthStr;
@@ -8,7 +10,7 @@ use unicode_width::UnicodeWidthStr;
 use super::hyperlink::Hyperlink;
 use crate::tui::app::select::TaskLink;
 use crate::tui::shared::links::TaskRefs;
-use crate::tui::shared::text::Join;
+use crate::tui::shared::text::{Join, to_u16};
 use crate::tui::shared::theme::ACCENT;
 
 /// Whether a span is drawn as a link: underlined in the accent color, as the Markdown
@@ -57,6 +59,33 @@ pub(super) fn links_in(
         }
     }
     links
+}
+
+/// The first visible line that brings `link` into sight from `scroll`, moving as little as
+/// it can, in a detail `height` lines high.
+pub(super) fn reveal(scroll: usize, link: &TaskLink, height: usize) -> usize {
+    if link.row < scroll {
+        link.row
+    } else if link.row >= scroll + height {
+        link.row + 1 - height.max(1)
+    } else {
+        scroll
+    }
+}
+
+/// Shows the chosen `link` reversed, if it is on screen: the detail's text is in `inner`,
+/// scrolled to `scroll`.
+pub(super) fn reverse(link: &TaskLink, inner: Rect, scroll: usize, buf: &mut Buffer) {
+    let Some(y) = link.row.checked_sub(scroll) else {
+        return;
+    };
+    if y >= usize::from(inner.height) {
+        return;
+    }
+    for col in link.from..link.to.min(usize::from(inner.width)) {
+        let cell = &mut buf[(inner.x + to_u16(col), inner.y + to_u16(y))];
+        cell.set_style(cell.style().add_modifier(Modifier::REVERSED));
+    }
 }
 
 #[cfg(test)]
@@ -125,6 +154,45 @@ mod tests {
                 to: 13,
                 task
             }]
+        );
+    }
+
+    #[test]
+    fn a_link_out_of_sight_scrolls_in_as_little_as_it_can() {
+        let link = |row| TaskLink {
+            row,
+            from: 0,
+            to: 6,
+            task: TaskId::from_uuid(Uuid::from_u128(1)),
+        };
+        assert_eq!(reveal(10, &link(4), 5), 4, "above");
+        assert_eq!(reveal(10, &link(12), 5), 10, "in sight");
+        assert_eq!(reveal(10, &link(20), 5), 16, "below");
+    }
+
+    #[test]
+    fn only_a_chosen_link_on_screen_shows_reversed() {
+        let link = TaskLink {
+            row: 3,
+            from: 2,
+            to: 8,
+            task: TaskId::from_uuid(Uuid::from_u128(1)),
+        };
+        let inner = Rect::new(1, 1, 6, 2);
+        let mut buf = Buffer::empty(Rect::new(0, 0, 8, 4));
+        reverse(&link, inner, 0, &mut buf);
+        reverse(&link, inner, 4, &mut buf);
+        let reversed = |buf: &Buffer, x, y| buf[(x, y)].modifier.contains(Modifier::REVERSED);
+        assert!(
+            !(0..8).any(|x| (0..4).any(|y| reversed(&buf, x, y))),
+            "off screen"
+        );
+        reverse(&link, inner, 2, &mut buf);
+        let row: Vec<bool> = (0..8).map(|x| reversed(&buf, x, 2)).collect();
+        assert_eq!(
+            row,
+            [false, false, false, true, true, true, true, false],
+            "from its column to the panel's edge"
         );
     }
 }

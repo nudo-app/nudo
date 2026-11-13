@@ -1,6 +1,7 @@
 //! Keys in the open task: the arrows go through its subtasks and its comments and scroll
-//! it, `del` deletes the highlighted comment, and the other keys for a task act on the
-//! highlighted subtask, or else on the open task.
+//! it, `f`/`F` choose a link to another task and `enter` follows it, `del` deletes the
+//! highlighted comment, and the other keys for a task act on the highlighted subtask, or
+//! else on the open task.
 
 use nudo_core::model::{CommentId, Task, TaskId};
 
@@ -14,7 +15,12 @@ use crate::tui::shared::keymap::Action;
 /// scroll it (a mouse wheel arrives as arrow keys).
 pub(super) fn key(app: &mut App, action: Action, open: Task) -> Option<Effect> {
     let line = app.detail_scroll()?;
+    if let_go_of_the_link(app, action) {
+        return None;
+    }
     match action {
+        Action::NextLink | Action::PrevLink => app.step_link(action == Action::NextLink),
+        Action::FollowLink => return app.follow_chosen_link(),
         Action::MoveDown => down(app, line, &Items::of(app, &open)),
         Action::MoveUp => up(app, line, &Items::of(app, &open)),
         Action::PageDown => app.set_detail_scroll(line.saturating_add(10)),
@@ -36,6 +42,25 @@ pub(super) fn key(app: &mut App, action: Action, open: Task) -> Option<Effect> {
         _ => return task_key(app, action, open),
     }
     None
+}
+
+/// Lets go of the chosen link before `esc` closes the open task, or before the arrows
+/// do what they do. Whether `esc` is done with.
+fn let_go_of_the_link(app: &mut App, action: Action) -> bool {
+    if app.detail().link().is_none() {
+        return false;
+    }
+    match action {
+        Action::Back => {
+            app.highlight_subtask(None);
+            true
+        }
+        Action::MoveDown | Action::MoveUp => {
+            app.highlight_subtask(None);
+            false
+        }
+        _ => false,
+    }
 }
 
 /// What the arrows go through in the open task, and what of it the last frame showed.

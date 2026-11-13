@@ -1,5 +1,5 @@
 //! The open task: its title, its fields, its subtasks, its notes and its comments, scrolled,
-//! with the text selected with the mouse shown reversed.
+//! with the text selected with the mouse and the chosen link shown reversed.
 
 use std::borrow::Cow;
 
@@ -14,7 +14,7 @@ use ratatui::widgets::{Paragraph, Widget, Wrap};
 use super::detail_comments::{self, ButtonSpot, CommentsProps, LaidComments};
 use super::detail_fields::{date_value, field_lines};
 use super::detail_labels::{self, LabelSpot};
-use super::detail_links::links_in;
+use super::detail_links::{self, links_in};
 use super::hyperlink::{self, Hyperlink};
 use super::panel::{PanelProps, PanelScrollbar, button_on_top, panel};
 use super::task_row::{check_and_title, title_spans};
@@ -39,9 +39,9 @@ pub(in crate::tui) struct DetailPane<'a> {
     pub parent: Option<&'a Task>,
     /// Its subtasks, in the order the detail lists them.
     pub subtasks: Vec<&'a Task>,
-    /// The subtask or the comment the keys act on.
+    /// The subtask, the comment or the link the keys act on.
     pub highlighted: Option<DetailItem>,
-    /// The highlight has just moved to a comment: scroll it into sight.
+    /// The highlight has just moved to a comment or a link: scroll it into sight.
     pub reveal: bool,
     /// The short ids in its notes and comments that name another task, drawn as links.
     pub refs: TaskRefs,
@@ -119,10 +119,16 @@ impl DetailPane<'_> {
             .wrap(Wrap { trim: false });
         let total = paragraph.line_count(inner.width);
         let last = total.saturating_sub(inner.height as usize);
-        let scroll = match self.highlighted {
-            Some(DetailItem::Comment(c)) if self.reveal => {
-                detail_comments::reveal(self.scroll, &ids, c, usize::from(inner.height))
+        let height = usize::from(inner.height);
+        let chosen = match self.highlighted {
+            Some(DetailItem::Link(at)) => links.get(at).copied(),
+            _ => None,
+        };
+        let scroll = match (self.highlighted, chosen) {
+            (Some(DetailItem::Comment(c)), _) if self.reveal => {
+                detail_comments::reveal(self.scroll, &ids, c, height)
             }
+            (_, Some(link)) if self.reveal => detail_links::reveal(self.scroll, &link, height),
             _ => self.scroll,
         }
         .min(last);
@@ -137,11 +143,7 @@ impl DetailPane<'_> {
         let items = in_step.then(|| PanelMap {
             area,
             inner,
-            lines: ids
-                .into_iter()
-                .skip(scroll)
-                .take(usize::from(inner.height))
-                .collect(),
+            lines: ids.into_iter().skip(scroll).take(height).collect(),
         });
         let labels = if in_step {
             detail_labels::on_screen(labels, inner, scroll)
@@ -151,6 +153,9 @@ impl DetailPane<'_> {
         let text = in_step.then(|| {
             self.highlight_selection(inner, scroll, &rows, buf);
             hyperlink::apply(buf, inner, scroll, &hyperlinks);
+            if let Some(link) = &chosen {
+                detail_links::reverse(link, inner, scroll, buf);
+            }
             DetailText {
                 task: self.task.id,
                 inner,
