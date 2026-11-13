@@ -18,6 +18,7 @@ use chrono::{Days, Local, NaiveDate};
 use nudo_core::model::{ProjectId, Task, TaskId};
 
 use super::data::{Data, Results, RowsStale};
+use super::select::Point;
 use super::{CompletedFilter, View};
 use crate::tui::shared::dates;
 
@@ -95,6 +96,9 @@ pub enum ClickTarget {
     Row(RowId),
     /// A subtask in the open task.
     Subtask(TaskId),
+    /// A cell of the open task's text, in the text's rows so that scrolling moves
+    /// nothing: two clicks on the same one select the word there.
+    Text { task: TaskId, at: Point },
 }
 
 /// The rows were rebuilt: the selection may be on another task. Only this module makes
@@ -124,7 +128,8 @@ pub struct ListView {
     /// The list shows no selection: the open task was deleted, and nothing took its place
     /// on purpose. `selected` still tracks the row, so the next move starts from there.
     unselected: bool,
-    /// The last click on a row of the list or a subtask, and when, to tell a double click.
+    /// The last click on a row of the list, a subtask or the open task's text, and when,
+    /// to tell a double click.
     last_click: Option<(Instant, ClickTarget)>,
 }
 
@@ -349,8 +354,8 @@ impl ListView {
         self.position_of(id).is_some()
     }
 
-    /// The last click, which any click takes: only another one on a row of the list or a
-    /// subtask puts one back ([`Self::clicked`]).
+    /// The last click, which any click takes: only another one on a row of the list, a
+    /// subtask or the open task's text puts one back ([`Self::clicked`]).
     pub(super) fn take_click(&mut self) -> Option<(Instant, ClickTarget)> {
         self.last_click.take()
     }

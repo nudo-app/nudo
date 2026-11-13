@@ -92,7 +92,56 @@ impl TextRow {
             .collect();
         text.trim_end().to_string()
     }
+
+    /// The grapheme that covers column `col`; a wide one covers all of its columns.
+    fn index_at(&self, col: usize) -> Option<usize> {
+        self.cells
+            .iter()
+            .position(|(start, s)| *start <= col && col < start + s.width().max(1))
+    }
+
+    /// The first grapheme of its text, past the indent of a row that wraps another.
+    fn first_index(&self) -> usize {
+        let indent = start_of(self.join, 0);
+        self.cells
+            .iter()
+            .position(|(col, _)| *col >= indent)
+            .unwrap_or(self.cells.len())
+    }
+
+    /// The last grapheme of its text, without the spaces that pad it.
+    fn last_index(&self) -> Option<usize> {
+        self.cells.iter().rposition(|(_, s)| !s.trim().is_empty())
+    }
+
+    /// Whether the grapheme at `i` is part of a word.
+    fn is_word(&self, i: usize) -> bool {
+        self.cells.get(i).is_some_and(|(_, s)| is_word(s))
+    }
+
+    /// Whether it is the rest of a word the row above it cut in two.
+    fn continues_word(&self) -> bool {
+        matches!(self.join, Join::Wrap { space: false, .. })
+    }
 }
+
+/// Whether a grapheme belongs to a word, for a double click. Besides letters, digits and
+/// `_`, the characters that ids, dates, paths, URLs and emails are made of, so that those
+/// select whole; spaces and `,;()[]{}"'!` end a word.
+fn is_word(grapheme: &str) -> bool {
+    grapheme
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_alphanumeric() || c == '_' || "-./:@~%+#=&?".contains(c))
+}
+
+/// Characters a word may end with that are rather the sentence's: `end.` selects `end`.
+fn is_trailing(grapheme: &str) -> bool {
+    matches!(grapheme, "." | ":" | "?")
+}
+
+/// A grapheme of the detail's text: its row and its index in that row.
+type Grapheme = (usize, usize);
 
 /// The detail as the last frame laid it out, for the mouse.
 #[derive(Debug, Clone, Default)]
@@ -125,6 +174,100 @@ impl DetailText {
             out.push_str(&text.slice(start_of(text.join, from), to));
         }
         out
+    }
+
+    /// The word under `at`, for a double click: its first and its last cell, as
+    /// [`Self::copy`] takes them. A word that wrapping cut in two goes on in the row
+    /// above or below. Nothing on a space, past the end of the text or on punctuation.
+    pub fn word_at(&self, at: Point) -> Option<(Point, Point)> {
+        let row = self.rows.get(at.row)?;
+        let i = row.index_at(at.col)?;
+        if i < row.first_index() || !row.is_word(i) {
+            return None;
+        }
+        let clicked = (at.row, i);
+        let start = self.word_start(clicked);
+        let end = self.trim_end(self.word_end(clicked), clicked);
+        Some((self.point(start), self.point(end)))
+    }
+
+    /// The first grapheme of the word that `cell` is in.
+    fn word_start(&self, (mut row, mut i): Grapheme) -> Grapheme {
+        loop {
+            let text = &self.rows[row];
+            let first = text.first_index();
+            while i > first && text.is_word(i - 1) {
+                i -= 1;
+            }
+            match self.cut_before((row, i)) {
+                Some(cell) => (row, i) = cell,
+                None => return (row, i),
+            }
+        }
+    }
+
+    /// The last grapheme of the word that `cell` is in.
+    fn word_end(&self, (mut row, mut i): Grapheme) -> Grapheme {
+        loop {
+            let text = &self.rows[row];
+            while text.is_word(i + 1) {
+                i += 1;
+            }
+            match self.cut_after((row, i)) {
+                Some(cell) => (row, i) = cell,
+                None => return (row, i),
+            }
+        }
+    }
+
+    /// The last grapheme of the row above, when `cell` starts the rest of a word that
+    /// wrapping cut there.
+    fn cut_before(&self, (row, i): Grapheme) -> Option<Grapheme> {
+        let text = &self.rows[row];
+        if i != text.first_index() || !text.continues_word() {
+            return None;
+        }
+        let above = row.checked_sub(1)?;
+        let last = self.rows[above].last_index()?;
+        self.rows[above].is_word(last).then_some((above, last))
+    }
+
+    /// The first grapheme of the row below, when `cell` ends a row whose word wrapping
+    /// cut there.
+    fn cut_after(&self, (row, i): Grapheme) -> Option<Grapheme> {
+        if self.rows[row].last_index() != Some(i) {
+            return None;
+        }
+        let below = self.rows.get(row + 1).filter(|r| r.continues_word())?;
+        let first = below.first_index();
+        below.is_word(first).then_some((row + 1, first))
+    }
+
+    /// `end` without the trailing `.`, `:` or `?` of a sentence, never before `clicked`.
+    fn trim_end(&self, mut end: Grapheme, clicked: Grapheme) -> Grapheme {
+        while end > clicked && is_trailing(&self.rows[end.0].cells[end.1].1) {
+            let Some(before) = self.before(end) else {
+                break;
+            };
+            end = before;
+        }
+        end
+    }
+
+    /// The grapheme before `cell` in the same word.
+    fn before(&self, (row, i): Grapheme) -> Option<Grapheme> {
+        if i > self.rows[row].first_index() {
+            Some((row, i - 1))
+        } else {
+            self.cut_before((row, i))
+        }
+    }
+
+    fn point(&self, (row, i): Grapheme) -> Point {
+        Point {
+            row,
+            col: self.rows[row].cells[i].0,
+        }
     }
 }
 
@@ -201,6 +344,110 @@ mod tests {
         };
         let text = rows(&[("abcdef", Join::Break), ("ghi", cut)]);
         assert_eq!(text.copy(at(0, 2), at(1, 1)), "cdefgh");
+    }
+
+    /// The word a double click at `at` selects, as it copies.
+    fn word(text: &DetailText, at: Point) -> Option<String> {
+        text.word_at(at).map(|(start, end)| text.copy(start, end))
+    }
+
+    #[test]
+    fn a_double_click_selects_the_word_under_it() {
+        let text = rows(&[("alpha bravo charlie", Join::Break)]);
+        assert_eq!(text.word_at(at(0, 8)), Some((at(0, 6), at(0, 10))));
+        assert_eq!(word(&text, at(0, 6)).as_deref(), Some("bravo"));
+        assert_eq!(word(&text, at(0, 0)).as_deref(), Some("alpha"));
+        assert_eq!(word(&text, at(0, 18)).as_deref(), Some("charlie"));
+    }
+
+    #[test]
+    fn a_double_click_on_a_space_or_past_the_text_selects_nothing() {
+        let text = rows(&[("alpha bravo   ", Join::Break), ("  x", WRAP)]);
+        assert_eq!(text.word_at(at(0, 5)), None);
+        assert_eq!(text.word_at(at(0, 12)), None);
+        assert_eq!(text.word_at(at(0, 40)), None);
+        assert_eq!(text.word_at(at(1, 0)), None);
+        assert_eq!(text.word_at(at(5, 0)), None);
+    }
+
+    #[test]
+    fn punctuation_ends_a_word_and_selects_nothing_itself() {
+        let text = rows(&[("(foo, bar!) \"baz\"", Join::Break)]);
+        assert_eq!(word(&text, at(0, 2)).as_deref(), Some("foo"));
+        assert_eq!(word(&text, at(0, 7)).as_deref(), Some("bar"));
+        assert_eq!(word(&text, at(0, 14)).as_deref(), Some("baz"));
+        assert_eq!(text.word_at(at(0, 4)), None);
+        assert_eq!(text.word_at(at(0, 0)), None);
+    }
+
+    #[test]
+    fn a_trailing_full_stop_is_the_sentence_s() {
+        let text = rows(&[("the end. Why? See: x", Join::Break)]);
+        assert_eq!(word(&text, at(0, 5)).as_deref(), Some("end"));
+        assert_eq!(word(&text, at(0, 10)).as_deref(), Some("Why"));
+        assert_eq!(word(&text, at(0, 15)).as_deref(), Some("See"));
+        // Never past the grapheme clicked.
+        assert_eq!(word(&text, at(0, 7)).as_deref(), Some("end."));
+    }
+
+    #[test]
+    fn urls_paths_dates_and_emails_select_whole() {
+        for whole in [
+            "https://example.com/a?b=c&d=e#f",
+            "~/src/nudo/README.md",
+            "2026-12-01",
+            "me@example.com",
+            "faf5e0",
+        ] {
+            let text = rows(&[(&format!("see {whole}, then"), Join::Break)]);
+            assert_eq!(word(&text, at(0, 6)).as_deref(), Some(whole));
+        }
+    }
+
+    #[test]
+    fn a_wide_character_is_part_of_a_word_on_any_of_its_columns() {
+        let text = rows(&[("日本語 x", Join::Break)]);
+        // The second column of 本.
+        assert_eq!(text.word_at(at(0, 3)), Some((at(0, 0), at(0, 4))));
+        assert_eq!(word(&text, at(0, 3)).as_deref(), Some("日本語"));
+        assert_eq!(word(&text, at(0, 7)).as_deref(), Some("x"));
+    }
+
+    #[test]
+    fn a_word_cut_by_wrapping_selects_across_its_rows() {
+        let cut = Join::Wrap {
+            space: false,
+            indent: 2,
+        };
+        let text = rows(&[("x abcdef", Join::Break), ("  ghi.", cut), ("  ", cut)]);
+        assert_eq!(text.word_at(at(0, 4)), Some((at(0, 2), at(1, 4))));
+        assert_eq!(word(&text, at(0, 4)).as_deref(), Some("abcdefghi"));
+        assert_eq!(word(&text, at(1, 3)).as_deref(), Some("abcdefghi"));
+        // The indent is layout.
+        assert_eq!(text.word_at(at(1, 1)), None);
+    }
+
+    #[test]
+    fn a_trailing_full_stop_after_a_cut_trims_back_into_the_row_above() {
+        let cut = Join::Wrap {
+            space: false,
+            indent: 0,
+        };
+        let text = rows(&[("abc", Join::Break), (".", cut)]);
+        assert_eq!(word(&text, at(0, 0)).as_deref(), Some("abc"));
+        assert_eq!(text.word_at(at(0, 1)), Some((at(0, 0), at(0, 2))));
+    }
+
+    #[test]
+    fn rows_wrapped_between_words_or_broken_select_one_word() {
+        let text = rows(&[
+            ("alpha", Join::Break),
+            ("  bravo", WRAP),
+            ("charlie", Join::Break),
+        ]);
+        assert_eq!(word(&text, at(0, 4)).as_deref(), Some("alpha"));
+        assert_eq!(word(&text, at(1, 2)).as_deref(), Some("bravo"));
+        assert_eq!(word(&text, at(2, 0)).as_deref(), Some("charlie"));
     }
 
     #[test]

@@ -279,6 +279,141 @@ fn dragging_over_the_blank_after_a_line_copies_nothing() {
     assert_eq!(f.app.detail_selection(f.today), None);
 }
 
+/// A press and a release at `at`, at `now`.
+fn tap(app: &mut App, at: (u16, u16), now: Instant) {
+    app.handle_mouse(mouse(MouseEventKind::Down(MouseButton::Left), at), now);
+    app.handle_mouse(mouse(MouseEventKind::Up(MouseButton::Left), at), now);
+}
+
+/// Two taps at `at`, `apart` from each other.
+fn taps(app: &mut App, at: (u16, u16), apart: Duration) -> Instant {
+    let now = Instant::now();
+    tap(app, at, now);
+    tap(app, at, now + apart);
+    now + apart
+}
+
+const QUICK: Duration = Duration::from_millis(100);
+
+#[test]
+fn a_double_click_on_a_word_of_the_notes_selects_and_copies_it() {
+    let mut f = fixture();
+    open_with_notes(&mut f, PARAGRAPH);
+    let s = render(&mut f.app, W, H);
+    let (col, row) = spot(&s, "charlie");
+    taps(&mut f.app, (col + 3, row), QUICK);
+    assert_eq!(f.app.take_clipboard().as_deref(), Some("charlie"));
+    assert_eq!(
+        f.app.chrome().status().map(|s| s.text.as_str()),
+        Some("Copied")
+    );
+    assert_eq!(f.app.focus(), Focus::Detail);
+    assert!(reversed(&mut f.app, spot(&s, "charlie")));
+    assert!(reversed(&mut f.app, end_of(&s, "charlie")));
+    assert!(!reversed(&mut f.app, end_of(&s, "bravo")));
+    assert!(!reversed(&mut f.app, spot(&s, "delta")));
+}
+
+#[test]
+fn a_double_click_on_a_word_of_the_title_copies_only_that_word() {
+    let mut f = fixture();
+    open_with_notes(&mut f, "");
+    let s = render(&mut f.app, W, H);
+    let (col, row) = spot(&s, "○ due today");
+    // On the `o` of `today`.
+    taps(&mut f.app, (col + 7, row), QUICK);
+    assert_eq!(f.app.take_clipboard().as_deref(), Some("today"));
+}
+
+#[test]
+fn a_double_click_on_the_blank_after_a_line_copies_nothing() {
+    let mut f = fixture();
+    open_with_notes(&mut f, "alpha");
+    let s = render(&mut f.app, W, H);
+    let (end, row) = end_of(&s, "alpha");
+    taps(&mut f.app, (end + 3, row), QUICK);
+    assert_eq!(f.app.take_clipboard(), None);
+    assert!(f.app.chrome().status().is_none());
+    assert_eq!(f.app.detail_selection(f.today), None);
+}
+
+#[test]
+fn a_double_click_below_the_last_row_copies_nothing() {
+    let mut f = fixture();
+    open_with_notes(&mut f, "alpha");
+    let s = render(&mut f.app, W, H);
+    let inner = f.app.frame_map().detail_text.as_ref().unwrap().inner;
+    let (col, row) = spot(&s, "alpha");
+    assert!(row + 2 < inner.bottom(), "{s}");
+    taps(&mut f.app, (col, inner.bottom() - 1), QUICK);
+    assert_eq!(f.app.take_clipboard(), None);
+}
+
+#[test]
+fn two_slow_clicks_copy_nothing() {
+    let mut f = fixture();
+    open_with_notes(&mut f, PARAGRAPH);
+    let s = render(&mut f.app, W, H);
+    taps(&mut f.app, spot(&s, "charlie"), Duration::from_millis(500));
+    assert_eq!(f.app.take_clipboard(), None);
+}
+
+#[test]
+fn quick_clicks_on_two_words_copy_nothing() {
+    let mut f = fixture();
+    open_with_notes(&mut f, PARAGRAPH);
+    let s = render(&mut f.app, W, H);
+    let now = Instant::now();
+    tap(&mut f.app, spot(&s, "bravo"), now);
+    tap(&mut f.app, spot(&s, "charlie"), now + QUICK);
+    assert_eq!(f.app.take_clipboard(), None);
+    // Nor on two cells of the same word.
+    let (col, row) = spot(&s, "delta");
+    tap(&mut f.app, (col, row), now + QUICK * 2);
+    tap(&mut f.app, (col + 1, row), now + QUICK * 3);
+    assert_eq!(f.app.take_clipboard(), None);
+}
+
+#[test]
+fn a_third_quick_click_starts_over() {
+    let mut f = fixture();
+    open_with_notes(&mut f, PARAGRAPH);
+    let s = render(&mut f.app, W, H);
+    let at = spot(&s, "charlie");
+    let then = taps(&mut f.app, at, QUICK);
+    assert_eq!(f.app.take_clipboard().as_deref(), Some("charlie"));
+    tap(&mut f.app, at, then + QUICK);
+    assert_eq!(f.app.take_clipboard(), None);
+    assert_eq!(f.app.detail_selection(f.today), None);
+    assert!(!reversed(&mut f.app, at));
+    // And a fourth one makes a double click again.
+    tap(&mut f.app, at, then + QUICK * 2);
+    assert_eq!(f.app.take_clipboard().as_deref(), Some("charlie"));
+}
+
+#[test]
+fn a_drag_from_a_double_click_extends_from_the_word() {
+    let mut f = fixture();
+    open_with_notes(&mut f, PARAGRAPH);
+    let s = render(&mut f.app, W, H);
+    let (col, row) = spot(&s, "charlie");
+    let now = Instant::now();
+    tap(&mut f.app, (col + 3, row), now);
+    let down = MouseEventKind::Down(MouseButton::Left);
+    f.app.handle_mouse(mouse(down, (col + 3, row)), now + QUICK);
+    press(
+        &mut f.app,
+        MouseEventKind::Drag(MouseButton::Left),
+        end_of(&s, "delta"),
+    );
+    press(
+        &mut f.app,
+        MouseEventKind::Up(MouseButton::Left),
+        end_of(&s, "delta"),
+    );
+    assert_eq!(f.app.take_clipboard().as_deref(), Some("charlie delta"));
+}
+
 /// Whether the cell at `at` is drawn reversed.
 fn reversed(app: &mut App, (x, y): (u16, u16)) -> bool {
     let mut terminal = Terminal::new(TestBackend::new(W, H)).unwrap();

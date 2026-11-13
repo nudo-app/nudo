@@ -3,7 +3,8 @@
 //! wheel scrolls the sidebar or moves like the arrow keys, a press of the left button acts
 //! on the panel under it (a row of the list or a subtask of the open task: one click
 //! selects it, a double click opens it; a label's pill in the open task: it takes the
-//! label off), and dragging over the open task selects its text, which letting go copies.
+//! label off), and dragging over the open task selects its text, or a double click a word
+//! of it, which letting go copies.
 
 use std::time::Instant;
 
@@ -82,8 +83,8 @@ fn wheel(app: &mut App, map: &FrameMap, at: Position, down: bool) -> Option<Effe
 /// message, and acts on the button or the panel under it.
 fn press(app: &mut App, map: &FrameMap, at: Position, now: Instant) -> Option<Effect> {
     app.clear_text_selection();
-    // Only a click on a row of the list or a subtask keeps it (`press_list`,
-    // `press_detail`).
+    // Only a click on a row of the list, a subtask or the open task's text keeps it
+    // (`press_list`, `press_detail`).
     let last_click = app.take_click();
     app.dismiss();
     if let Some((_, nav)) = map.nav.filter(|(area, _)| area.contains(at)) {
@@ -181,7 +182,7 @@ fn press_list(
 /// A click on the open task at `now`, `last` being the click before it, moves the focus
 /// there. On a subtask it highlights it, as `↑`/`↓` do, and a double click opens it, as
 /// `→` does; a third click starts over. On its text, a click that opens nothing marks
-/// where a drag would start selecting.
+/// where a drag would start selecting, and a double click selects the word under it.
 fn press_detail(
     app: &mut App,
     map: &FrameMap,
@@ -193,7 +194,8 @@ fn press_detail(
         return;
     }
     app.set_focus(Focus::Detail);
-    if let Some(id) = map.detail_subtasks.as_ref().and_then(|s| s.line_at(at)) {
+    let subtask = map.detail_subtasks.as_ref().and_then(|s| s.line_at(at));
+    if let Some(id) = subtask {
         app.highlight_subtask(Some(id));
         let target = ClickTarget::Subtask(id);
         if App::is_double_click(target, now, last) {
@@ -206,16 +208,60 @@ fn press_detail(
     let Some(text) = text.filter(|text| text.inner.contains(at)) else {
         return;
     };
-    if let Some(point) = detail_point(app, text, at) {
-        app.select_text(Selection {
-            task: text.task,
-            width: text.inner.width,
-            anchor: point,
-            head: point,
-            dragged: false,
-            held: true,
-        });
+    let Some(point) = detail_point(app, text, at) else {
+        return;
+    };
+    if subtask.is_some() {
+        // The subtask's click stays the one remembered.
+        select_from(app, text, (point, point), false);
+    } else {
+        press_text(app, text, at, point, now, last);
     }
+}
+
+/// A press at `point` of the open task's text (`at` on screen), at `now` with `last` the
+/// click before it, marks where a drag would start selecting. A double click selects the
+/// word there instead, as a drag over it would, so that letting go copies it; a third
+/// click starts over.
+fn press_text(
+    app: &mut App,
+    text: &DetailText,
+    at: Position,
+    point: Point,
+    now: Instant,
+    last: Option<(Instant, ClickTarget)>,
+) {
+    let target = ClickTarget::Text {
+        task: text.task,
+        at: point,
+    };
+    // Below the last row, `point` stands for it, but the click is on no text.
+    let on_text = app
+        .detail_scroll()
+        .is_some_and(|scroll| scroll + usize::from(at.y - text.inner.y) == point.row);
+    let word = (on_text && App::is_double_click(target, now, last))
+        .then(|| text.word_at(point))
+        .flatten();
+    match word {
+        Some(range) => select_from(app, text, range, true),
+        None => {
+            select_from(app, text, (point, point), false);
+            app.remember_click(target, now);
+        }
+    }
+}
+
+/// Starts a selection of the open task's text from `anchor` to `head` with the button
+/// down; `dragged` when it already covers them.
+fn select_from(app: &mut App, text: &DetailText, (anchor, head): (Point, Point), dragged: bool) {
+    app.select_text(Selection {
+        task: text.task,
+        width: text.inner.width,
+        anchor,
+        head,
+        dragged,
+        held: true,
+    });
 }
 
 /// Dragging with the button down after a press on the open task's text selects up to the

@@ -393,8 +393,8 @@ impl App {
         self.list.select_row(i);
     }
 
-    /// The last click, which any click takes: only another one on a row of the list or a
-    /// subtask puts one back ([`Self::remember_click`]).
+    /// The last click, which any click takes: only another one on a row of the list, a
+    /// subtask or the open task's text puts one back ([`Self::remember_click`]).
     pub(super) fn take_click(&mut self) -> Option<(Instant, ClickTarget)> {
         self.list.take_click()
     }
