@@ -72,3 +72,4 @@ What follows, good and bad, including what is not built yet.
 | [0027](0027-tokenless-nudod-refuses-cross-site-requests.md) | A nudod without a token refuses cross-site and DNS-rebinding requests | 2026-11-09 | Accepted |
 | [0028](0028-control-characters-refused-in-text-and-escaped-on-output.md) | Control characters are refused in stored text and escaped on output | 2026-11-09 | Accepted |
 | [0029](0029-per-project-labels-with-rgb-colors.md) | Labels belong to a project and have an RGB color | 2026-11-10 | Accepted |
+| [0030](0030-task-comments.md) | Comments travel inside their task and are deleted for good | 2026-11-13 | Accepted |

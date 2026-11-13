@@ -156,6 +156,45 @@ impl FromStr for LabelId {
     }
 }
 
+/// The id of a comment on a task: a `UUIDv7`, written like a [`TaskId`], and a type of its
+/// own. `Default` is the nil UUID, which names no comment.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
+)]
+#[serde(transparent)]
+pub struct CommentId(Uuid);
+
+impl CommentId {
+    /// A new id, ordered after the ones made before it.
+    pub fn now_v7() -> Self {
+        Self(Uuid::now_v7())
+    }
+
+    /// The id that is this UUID. Nothing checks that a comment has it.
+    pub const fn from_uuid(id: Uuid) -> Self {
+        Self(id)
+    }
+
+    pub const fn as_uuid(self) -> Uuid {
+        self.0
+    }
+}
+
+impl fmt::Display for CommentId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(&self.0, f)
+    }
+}
+
+/// Parses what [`Uuid::parse_str`] does: hyphenated or not, in either case.
+impl FromStr for CommentId {
+    type Err = uuid::Error;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        s.parse().map(CommentId)
+    }
+}
+
 /// A 24-bit color, `0xRRGGBB`. On the wire and in `--json` it is six lowercase hex digits
 /// such as `"d93f0b"`, the form Forgejo and GitHub use for label colors. Parsing also
 /// takes a leading `#` and uppercase digits. The palette and the text color that goes on
@@ -335,9 +374,9 @@ pub const MAX_PROJECT_NAME_CHARS: usize = 180;
 /// synced from a forge go in as they are.
 pub const MAX_LABEL_CHARS: usize = 255;
 
-/// Short form of a task ID: its last characters. A `UUIDv7` starts with a timestamp and
-/// ends with random bits, so the tail is what tells tasks apart.
-pub fn short_id(id: &TaskId) -> String {
+/// Short form of a task or comment ID: its last characters. A `UUIDv7` starts with a
+/// timestamp and ends with random bits, so the tail is what tells them apart.
+pub fn short_id(id: &impl fmt::Display) -> String {
     let id = id.to_string();
     id[id.len() - SHORT_ID_LEN..].to_string()
 }
@@ -361,6 +400,10 @@ pub struct Task {
     /// server's tasks.
     #[serde(default)]
     pub labels: Vec<Label>,
+    /// Its comments, oldest first. Always sent, as `[]` when it has none; missing from an
+    /// older server's tasks (ADR 0030).
+    #[serde(default)]
+    pub comments: Vec<Comment>,
 }
 
 impl Task {
@@ -391,6 +434,7 @@ impl Serialize for Task {
             updated_at: &'a DateTime<Utc>,
             deleted_at: &'a Option<DateTime<Utc>>,
             labels: &'a [Label],
+            comments: &'a [Comment],
         }
         TaskWire {
             id: &self.id,
@@ -406,6 +450,46 @@ impl Serialize for Task {
             updated_at: &self.updated_at,
             deleted_at: &self.deleted_at,
             labels: &self.labels,
+            comments: &self.comments,
+        }
+        .serialize(serializer)
+    }
+}
+
+/// A comment on a task: Markdown, like the notes, and kept apart from them (ADR 0030).
+/// Serializes with an extra `short_id` after `id`, as [`Task`] does; deserializing
+/// ignores it.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Comment {
+    pub id: CommentId,
+    pub task_id: TaskId,
+    pub body_md: String,
+    pub created_at: DateTime<Utc>,
+}
+
+impl Comment {
+    pub fn short_id(&self) -> String {
+        short_id(&self.id)
+    }
+}
+
+impl Serialize for Comment {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        /// Wire form of `Comment`: keep its fields in sync.
+        #[derive(Serialize)]
+        struct CommentWire<'a> {
+            id: &'a CommentId,
+            short_id: String,
+            task_id: &'a TaskId,
+            body_md: &'a str,
+            created_at: &'a DateTime<Utc>,
+        }
+        CommentWire {
+            id: &self.id,
+            short_id: self.short_id(),
+            task_id: &self.task_id,
+            body_md: &self.body_md,
+            created_at: &self.created_at,
         }
         .serialize(serializer)
     }
@@ -658,6 +742,12 @@ mod tests {
                 color: Rgb::new(0xd9, 0x3f, 0x0b),
                 description: String::new(),
             }],
+            comments: vec![Comment {
+                id: CommentId::from_uuid(Uuid::from_u128(5)),
+                task_id: TaskId::from_uuid(Uuid::from_u128(1)),
+                body_md: "a *thought*".into(),
+                created_at: at("2026-11-08T11:00:00Z"),
+            }],
         }
     }
 
@@ -687,18 +777,28 @@ mod tests {
                     "color": "d93f0b",
                     "description": "",
                 }],
+                "comments": [{
+                    "id": "00000000-0000-0000-0000-000000000005",
+                    "short_id": "000005",
+                    "task_id": "00000000-0000-0000-0000-000000000001",
+                    "body_md": "a *thought*",
+                    "created_at": "2026-11-08T11:00:00Z",
+                }],
             })
         );
         assert_eq!(serde_json::from_value::<Task>(json).unwrap(), task);
 
         let bare = Task {
             labels: Vec::new(),
+            comments: Vec::new(),
             ..fixed_task()
         };
         let mut json = serde_json::to_value(&bare).unwrap();
         assert_eq!(json["labels"], json!([]));
-        // An older server sends no labels.
+        assert_eq!(json["comments"], json!([]));
+        // An older server sends no labels and no comments.
         json.as_object_mut().unwrap().remove("labels");
+        json.as_object_mut().unwrap().remove("comments");
         assert_eq!(serde_json::from_value::<Task>(json).unwrap(), bare);
 
         let top = Task {
@@ -801,6 +901,7 @@ mod tests {
             updated_at: now,
             deleted_at: None,
             labels: Vec::new(),
+            comments: Vec::new(),
         };
         let json = serde_json::to_value(&task).unwrap();
         let short = json["short_id"].as_str().unwrap();
@@ -911,5 +1012,19 @@ mod tests {
         assert_eq!(id.to_string().parse::<LabelId>().unwrap(), id);
         assert_eq!(id.as_uuid(), Uuid::from_u128(4));
         assert_ne!(LabelId::now_v7(), LabelId::default());
+    }
+
+    #[test]
+    fn a_comment_keeps_its_wire_form_and_its_short_id() {
+        let comment = fixed_task().comments.remove(0);
+        assert_eq!(comment.short_id(), "000005");
+        let json = serde_json::to_value(&comment).unwrap();
+        assert_eq!(json["short_id"], "000005");
+        assert_eq!(serde_json::from_value::<Comment>(json).unwrap(), comment);
+
+        let id = CommentId::from_uuid(Uuid::from_u128(5));
+        assert_eq!(id.to_string().parse::<CommentId>().unwrap(), id);
+        assert_eq!(id.as_uuid(), Uuid::from_u128(5));
+        assert_ne!(CommentId::now_v7(), CommentId::default());
     }
 }

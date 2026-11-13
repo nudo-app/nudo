@@ -5,13 +5,13 @@
 //! New routes follow the same rule as the existing ones:
 //!
 //! - `201 Created`: a `POST` to a collection that always creates a new resource and
-//!   returns it (`POST /tasks`).
+//!   returns it (`POST /tasks`, `POST /tasks/{id}/comments`).
 //! - `200 OK`: any other success with a body: reads, `PATCH`, and action or idempotent
 //!   `POST`s (`/projects/resolve`, `/projects/init`, `/tasks/{id}/complete`,
 //!   `POST /backup`). `init` is 200 because running it again on the same directory
 //!   creates nothing.
 //! - `204 No Content`: a write with nothing to return (`POST /projects/{id}/paths`,
-//!   `DELETE /tasks/{id}`).
+//!   `DELETE /tasks/{id}`, `DELETE /comments/{id}`).
 //! - `202 Accepted`: accepted, but it finishes after the response (`POST /shutdown`).
 //!
 //! Errors go through [`ApiError`]: 400, 401, 403, 404, 405, 409 or 500 with a JSON
@@ -55,12 +55,12 @@ use axum::Router;
 use axum::extract::{Request, State};
 use axum::middleware::{self, Next};
 use axum::response::Response;
-use axum::routing::{get, patch, post};
+use axum::routing::{delete, get, patch, post};
 use nudo_core::Store;
 use tokio::sync::{broadcast, watch};
 use tower_http::compression::CompressionLayer;
 
-use crate::routes::{events, labels, projects, server, tasks};
+use crate::routes::{comments, events, labels, projects, server, tasks};
 
 #[derive(Clone)]
 pub struct AppState {
@@ -161,6 +161,8 @@ pub fn router(state: AppState) -> Router {
         .route("/tasks/{task}/uncomplete", post(tasks::uncomplete_task))
         .route("/tasks/{task}/reorder", post(tasks::reorder_task))
         .route("/tasks/{task}/restore", post(tasks::restore_task))
+        .route("/tasks/{task}/comments", post(comments::add_comment))
+        .route("/comments/{comment}", delete(comments::delete_comment))
         .route("/labels", get(labels::list_labels))
         .route("/search", get(tasks::search))
         .route("/events", get(events::events))

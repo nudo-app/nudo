@@ -4,14 +4,14 @@
 use std::collections::BTreeSet;
 
 use nudo_core::api::{
-    ErrorBody, Event, EventEnvelope, Health, LabelsQuery, LinkPathRequest, MoveProjectRequest,
-    ProjectPathsQuery, ProjectsQuery, RenameProjectRequest, ReorderRequest, ResolveRequest,
-    SearchQuery,
+    AddComment, ErrorBody, Event, EventEnvelope, Health, LabelsQuery, LinkPathRequest,
+    MoveProjectRequest, ProjectPathsQuery, ProjectsQuery, RenameProjectRequest, ReorderRequest,
+    ResolveRequest, SearchQuery,
 };
 use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::model::{
-    Completion, InitOutcome, Label, LabelSummary, NewTask, Project, ProjectPath, ProjectSummary,
-    SearchHit, Task, TaskCount, TaskFilter, TaskPatch,
+    Comment, Completion, InitOutcome, Label, LabelSummary, NewTask, Project, ProjectPath,
+    ProjectSummary, SearchHit, Task, TaskCount, TaskFilter, TaskPatch,
 };
 use nudo_core::project::ProjectIdentity;
 use serde::de::DeserializeOwned;
@@ -36,6 +36,7 @@ const FIELDLESS: &[&str] = &[
     "TaskId",
     "ProjectId",
     "LabelId",
+    "CommentId",
 ];
 
 /// A frozen payload of a wire type, and whether it still deserializes.
@@ -109,6 +110,7 @@ fn minimal_payloads() -> Vec<Payload> {
         from_query::<ProjectPathsQuery>("machine=m"),
         from_query::<SearchQuery>("q=x"),
         from_query::<LabelsQuery>(&format!("project={id}")),
+        from_json::<AddComment>(json!({})),
         from_json::<Event>(json!({ "type": "task_created", "task": task })),
         from_json::<Event>(json!({ "type": "task_updated", "task": task })),
         from_json::<Event>(json!({ "type": "task_deleted", "id": id, "project_id": id })),
@@ -135,6 +137,9 @@ fn minimal_payloads() -> Vec<Payload> {
         from_json::<TaskCount>(json!({ "total": 0, "by_project": {} })),
         from_json::<Label>(label.clone()),
         from_json::<LabelSummary>(merged(&label, &json!({ "open_tasks": 0 }))),
+        from_json::<Comment>(json!({
+            "id": id, "task_id": id, "body_md": "c", "created_at": time,
+        })),
         // backup
         from_json::<Snapshot>(json!({ "path": "/s", "taken_at": time, "size": 0 })),
         from_json::<BackupStatus>(json!({

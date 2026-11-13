@@ -152,6 +152,7 @@ fn localize(code: &str, text: &str) -> Option<String> {
                     fl!("error-control-character-project-name", char = found)
                 }
                 TextField::Label => fl!("error-control-character-label", char = found),
+                TextField::Comment => fl!("error-control-character-comment", char = found),
             })
         }
         _ => None,
@@ -280,6 +281,10 @@ mod tests {
                 field: TextField::Label,
                 found: '\u{7}',
             },
+            Core::ControlCharacter {
+                field: TextField::Comment,
+                found: '\u{1b}',
+            },
         ];
         for core in cases {
             let argument = match &core {
@@ -324,6 +329,7 @@ mod tests {
             updated_at: Utc::now(),
             deleted_at: None,
             labels: Vec::new(),
+            comments: Vec::new(),
         }
     }
 

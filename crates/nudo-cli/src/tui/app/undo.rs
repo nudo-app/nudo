@@ -183,6 +183,7 @@ mod tests {
             updated_at: created,
             deleted_at: None,
             labels: Vec::new(),
+            comments: Vec::new(),
         }
     }
 

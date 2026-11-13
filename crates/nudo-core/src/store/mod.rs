@@ -1,8 +1,8 @@
-//! Database access: projects, tasks and labels. Used by the server (`nudod`).
+//! Database access: projects, tasks, labels and comments. Used by the server (`nudod`).
 //!
 //! [`Store`] is one type with one `impl` block per aggregate: project resolution and
-//! paths in `resolve`, projects in `projects`, tasks in `tasks`, labels in `labels`, search
-//! in `search` and the purge in `purge`. `ids` writes and reads ids and colors in SQLite.
+//! paths in `resolve`, projects in `projects`, tasks in `tasks`, labels in `labels`,
+//! comments in `comments`, search in `search` and the purge in `purge`. `ids` writes and reads ids and colors in SQLite.
 //! This module opens the database and holds what they share.
 
 use std::path::Path;
@@ -13,6 +13,7 @@ use rusqlite::{Connection, Row};
 use crate::model::{DueFilter, MIN_ID_FRAGMENT_LEN, StatusFilter, Task, TaskFilter};
 use crate::{Error, Result, TextField};
 
+mod comments;
 mod ids;
 mod labels;
 mod projects;
@@ -72,10 +73,11 @@ fn task_from_row(r: &Row) -> rusqlite::Result<Task> {
         updated_at: r.get(9)?,
         deleted_at: r.get(10)?,
         labels: Vec::new(),
+        comments: Vec::new(),
     })
 }
 
-/// Whether `fragment`, already trimmed and lowercased, can be part of a task ID: at least
+/// Whether `fragment`, already trimmed and lowercased, can be part of a task or comment ID: at least
 /// [`MIN_ID_FRAGMENT_LEN`] characters, all hex digits or `-`.
 fn is_id_fragment(fragment: &str) -> bool {
     fragment.len() >= MIN_ID_FRAGMENT_LEN

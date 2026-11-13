@@ -97,6 +97,7 @@ fn task(n: u128, title: &str) -> Task {
         updated_at: at("2026-11-08T10:00:00.123456Z"),
         deleted_at: None,
         labels: Vec::new(),
+        comments: Vec::new(),
     }
 }
 
@@ -449,13 +450,15 @@ fn outputs_match_their_goldens() {
   "created_at": "2026-11-08T10:00:00Z",
   "updated_at": "2026-11-08T10:00:00.123456Z",
   "deleted_at": null,
-  "labels": []
+  "labels": [],
+  "comments": []
 }"#;
     assert_eq!(render_json(&task), pretty);
     // Sorted, the task inside too.
     let sorted = r#"{
   "deleted": [
     {
+      "comments": [],
       "completed_at": null,
       "created_at": "2026-11-08T10:00:00Z",
       "deleted_at": null,
@@ -478,7 +481,7 @@ fn outputs_match_their_goldens() {
     let err = Error::Invalid("bad".into()).with_applied(&[self::task(2, "t")]);
     let body = Report::from(err).render(true);
     assert!(
-        body.starts_with(r#"{"applied":[{"completed_at":null,"#),
+        body.starts_with(r#"{"applied":[{"comments":[],"completed_at":null,"#),
         "{body}"
     );
     assert!(

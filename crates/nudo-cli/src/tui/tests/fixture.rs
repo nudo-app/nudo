@@ -58,6 +58,7 @@ pub(in crate::tui) fn task(
         updated_at: Utc::now(),
         deleted_at: None,
         labels: Vec::new(),
+        comments: Vec::new(),
     }
 }
 

@@ -387,6 +387,7 @@ pub(super) mod testing {
             updated_at: made,
             deleted_at: None,
             labels: Vec::new(),
+            comments: Vec::new(),
         }
     }
 }

@@ -17,7 +17,7 @@ use axum::http::HeaderMap;
 use axum::http::request::Parts;
 use nudo_core::Store;
 use nudo_core::api::{EventEnvelope, SESSION_HEADER};
-use nudo_core::model::{InitOutcome, Project, ProjectId, Task, TaskId};
+use nudo_core::model::{CommentId, InitOutcome, Project, ProjectId, Task, TaskId};
 use uuid::Uuid;
 
 use crate::{AppState, Event};
@@ -70,6 +70,36 @@ impl Writer {
         })?;
         self.emit(Event::TaskUpdated { task: task.clone() });
         Ok(task)
+    }
+
+    /// Writes something that belongs to an existing task, given as in
+    /// [`Writer::write_task`], such as a comment, and returns what `write` returns. The task
+    /// is read again once `write` is done and announced as `task_updated`, so the event
+    /// carries the change.
+    pub(crate) fn write_in_task<T>(
+        &self,
+        reference: &str,
+        write: impl FnOnce(&mut Store, TaskId) -> nudo_core::Result<T>,
+    ) -> nudo_core::Result<T> {
+        let (task, written) = self.state.write_unannounced(|store| {
+            let id = task_id(store, reference)?;
+            let written = write(store, id)?;
+            Ok::<_, nudo_core::Error>((store.task(id)?, written))
+        })?;
+        self.emit(Event::TaskUpdated { task });
+        Ok(written)
+    }
+
+    /// Deletes a comment, given by its full ID or a short fragment of it, for good, and
+    /// announces its task as `task_updated`.
+    pub(crate) fn delete_comment(&self, reference: &str) -> nudo_core::Result<()> {
+        let task = self.state.write_unannounced(|store| {
+            let id = comment_id(store, reference)?;
+            let task = store.delete_comment(id)?;
+            store.task(task)
+        })?;
+        self.emit(Event::TaskUpdated { task });
+        Ok(())
     }
 
     /// Writes a task that clients don't have yet, a new one or one back from the trash,
@@ -146,6 +176,14 @@ impl WrittenProject for Project {
 impl WrittenProject for InitOutcome {
     fn project(&self) -> &Project {
         &self.project
+    }
+}
+
+/// A comment, like a task, can be addressed by its full UUID or by a short fragment of it.
+fn comment_id(store: &Store, reference: &str) -> nudo_core::Result<CommentId> {
+    match reference.parse::<CommentId>() {
+        Ok(id) => Ok(id),
+        Err(_) => Ok(store.find_comment(reference)?.id),
     }
 }
 

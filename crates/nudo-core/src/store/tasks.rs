@@ -6,6 +6,7 @@ use std::borrow::Cow;
 use chrono::{DateTime, TimeDelta, Utc};
 use rusqlite::{Connection, OptionalExtension, params};
 
+use super::comments::attach_comments;
 use super::labels::{attach_labels, carry_labels, clean_label_names, label_ids, set_task_labels};
 use super::{
     SqlArgs, Store, TASK_COLS, check_text, is_id_fragment, task_conditions, task_from_row,
@@ -73,6 +74,7 @@ impl Store {
             .optional()?
             .ok_or_else(|| Error::NotFound(format!("task {id}")))?;
         attach_labels(&self.conn, std::slice::from_mut(&mut task))?;
+        attach_comments(&self.conn, std::slice::from_mut(&mut task))?;
         Ok(task)
     }
 
@@ -104,6 +106,7 @@ impl Store {
             0 => Err(Error::NotFound(format!("task {fragment}"))),
             1 => {
                 attach_labels(&self.conn, &mut found)?;
+                attach_comments(&self.conn, &mut found)?;
                 Ok(found.remove(0))
             }
             _ => Err(Error::Ambiguous(fragment)),
@@ -130,6 +133,7 @@ impl Store {
         let rows = stmt.query_map(rusqlite::params_from_iter(args.iter()), task_from_row)?;
         let mut tasks = rows.collect::<rusqlite::Result<Vec<_>>>()?;
         attach_labels(&self.conn, &mut tasks)?;
+        attach_comments(&self.conn, &mut tasks)?;
         Ok(tasks)
     }
 

@@ -136,6 +136,13 @@ pub struct ProjectPathsQuery {
     pub machine: String,
 }
 
+/// Body of `POST /tasks/{task}/comments`: the comment, in Markdown (ADR 0030).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AddComment {
+    #[serde(default)]
+    pub body_md: String,
+}
+
 /// Query of `GET /labels`: the project whose labels to list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LabelsQuery {
@@ -234,6 +241,7 @@ mod tests {
             updated_at: Utc::now(),
             deleted_at: None,
             labels: Vec::new(),
+            comments: Vec::new(),
         }
     }
 

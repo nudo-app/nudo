@@ -77,6 +77,7 @@ error-control-character-title = o título de uma tarefa não pode conter caracte
 error-control-character-notes = as notas de uma tarefa não podem conter caracteres de controle além de quebras de linha e tabulações (encontrado: { $char })
 error-control-character-project-name = o nome de um projeto não pode conter caracteres de controle (encontrado: { $char })
 error-control-character-label = o nome de uma etiqueta não pode conter caracteres de controle (encontrado: { $char })
+error-control-character-comment = um comentário não pode conter caracteres de controle além de quebras de linha e tabulações (encontrado: { $char })
 
 cli-err-no-log-dir = não foi possível achar um diretório para o log do nudod; defina HOME
 cli-err-create = não foi possível criar { $path }: { $reason }

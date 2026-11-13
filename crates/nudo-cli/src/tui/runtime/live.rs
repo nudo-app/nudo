@@ -296,6 +296,7 @@ mod tests {
             updated_at: now,
             deleted_at: None,
             labels: Vec::new(),
+            comments: Vec::new(),
         }
     }
 

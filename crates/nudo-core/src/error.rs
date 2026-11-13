@@ -21,7 +21,8 @@ pub enum Error {
     #[error("{0}")]
     Invalid(String),
 
-    /// A title, notes, a project name or a label name with a character that [`crate::text`] refuses there.
+    /// A title, notes, a project name, a label name or a comment with a character that
+    /// [`crate::text`] refuses there.
     #[error("{} (found {})", .field.rule(), code_point(*.found))]
     ControlCharacter { field: TextField, found: char },
 
@@ -83,10 +84,17 @@ pub enum TextField {
     Notes,
     ProjectName,
     Label,
+    Comment,
 }
 
 impl TextField {
-    pub const ALL: [Self; 4] = [Self::Title, Self::Notes, Self::ProjectName, Self::Label];
+    pub const ALL: [Self; 5] = [
+        Self::Title,
+        Self::Notes,
+        Self::ProjectName,
+        Self::Label,
+        Self::Comment,
+    ];
 
     /// The rule this text breaks, which starts the error's English message. Clients find
     /// the field of a `control_character` error by it.
@@ -98,6 +106,9 @@ impl TextField {
             }
             Self::ProjectName => "a project name can't contain control characters",
             Self::Label => "a label name can't contain control characters",
+            Self::Comment => {
+                "a comment can't contain control characters other than line breaks and tabs"
+            }
         }
     }
 }
@@ -138,6 +149,11 @@ mod tests {
         assert_eq!(
             err(TextField::Label, '\n').to_string(),
             "a label name can't contain control characters (found U+000A)"
+        );
+        assert_eq!(
+            err(TextField::Comment, '\u{1b}').to_string(),
+            "a comment can't contain control characters other than line breaks and tabs \
+             (found U+001B)"
         );
     }
 }

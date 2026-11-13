@@ -8,13 +8,13 @@ use std::time::Duration;
 
 use chrono::NaiveDate;
 use nudo_core::api::{
-    CLIENT_HEADER, ErrorBody, Health, LabelsQuery, LinkPathRequest, MoveProjectRequest,
+    AddComment, CLIENT_HEADER, ErrorBody, Health, LabelsQuery, LinkPathRequest, MoveProjectRequest,
     ProjectPathsQuery, ProjectsQuery, RenameProjectRequest, ReorderRequest, ResolveRequest,
     SESSION_HEADER, SearchQuery,
 };
 use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::model::{
-    Completion, InitOutcome, LabelSummary, NewTask, Project, ProjectId, ProjectPath,
+    Comment, Completion, InitOutcome, LabelSummary, NewTask, Project, ProjectId, ProjectPath,
     ProjectSummary, SearchHit, Task, TaskCount, TaskFilter, TaskId, TaskPatch,
 };
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
@@ -206,6 +206,28 @@ impl Client {
     /// Brings back a deleted task and the subtasks deleted with it.
     pub fn restore_task(&self, id: TaskId) -> Result<Task> {
         self.post_empty(&format!("/tasks/{id}/restore"))
+    }
+
+    /// Adds a comment to a task, given as in [`Client::task`]. Comments are read with
+    /// their task.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "`nudo comment` (#513) will call it")
+    )]
+    pub fn add_comment(&self, task: &str, body: &str) -> Result<Comment> {
+        let body = AddComment {
+            body_md: body.to_string(),
+        };
+        self.post(&format!("/tasks/{}/comments", path_segment(task)), &body)
+    }
+
+    /// Deletes a comment for good. `comment` is a full ID or a fragment of one.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "`nudo comment` (#513) will call it")
+    )]
+    pub fn delete_comment(&self, comment: &str) -> Result<()> {
+        self.delete(&format!("/comments/{}", path_segment(comment)))
     }
 
     /// The labels of a project, by name, with their open tasks.
@@ -849,6 +871,43 @@ pub(crate) mod tests {
                 }
                 other => panic!("{reference}: {other:?}"),
             }
+        }
+    }
+
+    #[test]
+    fn comments_round_trip_through_the_server() {
+        let client = nudod();
+        let project = client
+            .init(&resolve_request("/tmp/comments"))
+            .unwrap()
+            .project;
+        let task = client
+            .add_task(&NewTask {
+                project_id: project.id,
+                title: "t".into(),
+                ..Default::default()
+            })
+            .unwrap();
+
+        let comment = client
+            .add_comment(&task.short_id(), "an *idea*\nover two lines")
+            .unwrap();
+        assert_eq!(comment.task_id, task.id);
+        assert_eq!(comment.body_md, "an *idea*\nover two lines");
+        assert_eq!(
+            client.task(&task.short_id()).unwrap().comments,
+            std::slice::from_ref(&comment)
+        );
+
+        client.delete_comment(&comment.short_id()).unwrap();
+        assert_eq!(client.task(&task.short_id()).unwrap().comments, []);
+        match client.delete_comment(&comment.id.to_string()).unwrap_err() {
+            ClientError::Api { code, .. } => assert_eq!(code, "not_found"),
+            other => panic!("{other:?}"),
+        }
+        match client.delete_comment("a/b").unwrap_err() {
+            ClientError::Api { code, .. } => assert_eq!(code, "invalid"),
+            other => panic!("{other:?}"),
         }
     }
 

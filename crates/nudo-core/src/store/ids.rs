@@ -1,11 +1,11 @@
-//! Task, project and label ids in SQLite: TEXT, the hyphenated lowercase UUID, as they
+//! Task, project, label and comment ids in SQLite: TEXT, the hyphenated lowercase UUID, as they
 //! were written before they had types of their own. rusqlite's `uuid` feature would store
 //! BLOBs instead, and no lookup on an existing database would find anything. Colors are an
 //! INTEGER, `0xRRGGBB`.
 
 use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ToSql, ToSqlOutput, ValueRef};
 
-use crate::model::{LabelId, ProjectId, Rgb, TaskId};
+use crate::model::{CommentId, LabelId, ProjectId, Rgb, TaskId};
 
 impl ToSql for TaskId {
     fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
@@ -44,6 +44,21 @@ impl ToSql for LabelId {
 }
 
 impl FromSql for LabelId {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        value
+            .as_str()?
+            .parse()
+            .map_err(|e| FromSqlError::Other(Box::new(e)))
+    }
+}
+
+impl ToSql for CommentId {
+    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
+        Ok(ToSqlOutput::from(self.to_string()))
+    }
+}
+
+impl FromSql for CommentId {
     fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
         value
             .as_str()?

@@ -1,0 +1,217 @@
+//! Comments on tasks (ADR 0030): Markdown, oldest first, deleted for good. They travel
+//! inside their task, read with one query per listing, never one per task, and go with
+//! it when it is purged or its project is deleted (`ON DELETE CASCADE`). Adding or
+//! deleting one leaves the task's `updated_at` alone: a comment is not an edit of it.
+
+use std::collections::HashMap;
+use std::fmt::Write;
+
+use chrono::Utc;
+use rusqlite::{Connection, OptionalExtension, Row, params};
+
+use super::{Store, check_text, is_id_fragment};
+use crate::model::{Comment, CommentId, SearchHit, Task, TaskId};
+use crate::text::forbidden_in_notes;
+use crate::{Error, Result, TextField};
+
+/// Qualified with `c.`, so queries select them `FROM comments c`.
+const COMMENT_COLS: &str = "c.id, c.task_id, c.body_md, c.created_at";
+
+impl Store {
+    /// Adds a comment to a task that is not deleted. The body follows the notes' rule:
+    /// line breaks and tabs, but no other control character; and it can't be blank.
+    pub fn add_comment(&mut self, task: TaskId, body: &str) -> Result<Comment> {
+        if body.trim().is_empty() {
+            return Err(Error::Invalid("a comment can't be empty".into()));
+        }
+        check_text(body, TextField::Comment, forbidden_in_notes)?;
+        self.live_task(task)?;
+        let comment = Comment {
+            id: CommentId::now_v7(),
+            task_id: task,
+            body_md: body.to_string(),
+            created_at: Utc::now(),
+        };
+        self.conn.execute(
+            "INSERT INTO comments (id, task_id, body_md, created_at) VALUES (?1, ?2, ?3, ?4)",
+            params![
+                comment.id,
+                comment.task_id,
+                comment.body_md,
+                comment.created_at
+            ],
+        )?;
+        Ok(comment)
+    }
+
+    /// The comment whose full ID is `reference`, or whose ID starts or ends with it, as
+    /// [`Self::find_task`] finds tasks. Comments of deleted tasks are not found.
+    pub fn find_comment(&self, reference: &str) -> Result<Comment> {
+        let fragment = reference.trim().to_lowercase();
+        if let Ok(id) = fragment.parse::<CommentId>() {
+            return self
+                .conn
+                .query_row(
+                    &format!(
+                        "SELECT {COMMENT_COLS} FROM comments c JOIN tasks t ON t.id = c.task_id
+                         WHERE c.id = ?1 AND t.deleted_at IS NULL"
+                    ),
+                    params![id],
+                    comment_from_row,
+                )
+                .optional()?
+                .ok_or_else(|| Error::NotFound(format!("comment {id}")));
+        }
+        if !is_id_fragment(&fragment) {
+            return Err(Error::Invalid(format!("invalid ID: '{fragment}'")));
+        }
+        // Only hex digits and `-` get here, so `LIKE` sees no `%` or `_` from the user.
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT {COMMENT_COLS} FROM comments c JOIN tasks t ON t.id = c.task_id
+             WHERE t.deleted_at IS NULL AND (c.id LIKE ?1 || '%' OR c.id LIKE '%' || ?1)
+             LIMIT 2"
+        ))?;
+        let mut found = stmt
+            .query_map(params![fragment], comment_from_row)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        match found.len() {
+            0 => Err(Error::NotFound(format!("comment {fragment}"))),
+            1 => Ok(found.remove(0)),
+            _ => Err(Error::Ambiguous(fragment)),
+        }
+    }
+
+    /// Deletes a comment for good, and returns the task it was on. Like
+    /// [`Self::find_comment`], it doesn't reach comments of deleted tasks.
+    pub fn delete_comment(&mut self, id: CommentId) -> Result<TaskId> {
+        let task = self.find_comment(&id.to_string())?.task_id;
+        self.conn
+            .execute("DELETE FROM comments WHERE id = ?1", params![id])?;
+        Ok(task)
+    }
+}
+
+/// Fills in the comments of `tasks`, with one query.
+pub(super) fn attach_comments(conn: &Connection, tasks: &mut [Task]) -> Result<()> {
+    let mut comments = comments_by_task(conn, tasks.iter().map(|t| t.id))?;
+    for task in tasks {
+        task.comments = comments.remove(&task.id).unwrap_or_default();
+    }
+    Ok(())
+}
+
+/// Fills in the comments of the tasks of `hits`, with one query.
+pub(super) fn attach_hit_comments(conn: &Connection, hits: &mut [SearchHit]) -> Result<()> {
+    let mut comments = comments_by_task(conn, hits.iter().map(|h| h.task.id))?;
+    for hit in hits {
+        hit.task.comments = comments.remove(&hit.task.id).unwrap_or_default();
+    }
+    Ok(())
+}
+
+/// The comments of each of `ids` that has any, oldest first. One query, whatever the
+/// number of tasks: the ids go in as one JSON array.
+fn comments_by_task(
+    conn: &Connection,
+    ids: impl ExactSizeIterator<Item = TaskId>,
+) -> Result<HashMap<TaskId, Vec<Comment>>> {
+    let mut found: HashMap<TaskId, Vec<Comment>> = HashMap::new();
+    if ids.len() == 0 {
+        return Ok(found);
+    }
+    // UUIDs need no JSON escaping.
+    let mut json = String::from("[");
+    for (i, id) in ids.enumerate() {
+        let comma = if i == 0 { "" } else { "," };
+        write!(json, "{comma}\"{id}\"").expect("writing to a String never fails");
+    }
+    json.push(']');
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {COMMENT_COLS} FROM comments c
+         WHERE c.task_id IN (SELECT value FROM json_each(?1))
+         ORDER BY c.created_at, c.id"
+    ))?;
+    for comment in stmt.query_map(params![json], comment_from_row)? {
+        let comment = comment?;
+        found.entry(comment.task_id).or_default().push(comment);
+    }
+    Ok(found)
+}
+
+/// A comment from the [`COMMENT_COLS`] of a row.
+fn comment_from_row(r: &Row) -> rusqlite::Result<Comment> {
+    Ok(Comment {
+        id: r.get(0)?,
+        task_id: r.get(1)?,
+        body_md: r.get(2)?,
+        created_at: r.get(3)?,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::{TimeDelta, Utc};
+
+    use super::super::testing::store_with_task;
+    use crate::model::{NewTask, ProjectKind};
+    use crate::project::ProjectIdentity;
+
+    /// How many rows `comments` has.
+    fn comments(store: &super::Store) -> u64 {
+        store
+            .conn
+            .query_row("SELECT count(*) FROM comments", [], |r| r.get(0))
+            .unwrap()
+    }
+
+    #[test]
+    fn purging_and_deleting_a_project_take_their_comments_along() {
+        let (mut store, first) = store_with_task("first");
+        let project = store.task(first).unwrap().project_id;
+        store
+            .add_comment(first, "kept until the project goes")
+            .unwrap();
+        let gone = store
+            .add_task(&NewTask {
+                project_id: project,
+                title: "gone".into(),
+                ..Default::default()
+            })
+            .unwrap()
+            .id;
+        store.add_comment(gone, "one").unwrap();
+        store.add_comment(gone, "two").unwrap();
+        assert_eq!(comments(&store), 3);
+
+        store.delete_task(gone).unwrap();
+        // A deleted task keeps its comments until the purge.
+        assert_eq!(comments(&store), 3);
+        store
+            .purge_deleted_tasks(Utc::now() + TimeDelta::seconds(1))
+            .unwrap();
+        assert_eq!(comments(&store), 1);
+
+        // A project to keep, so that the inbox isn't the one deleted.
+        let identity = ProjectIdentity {
+            aliases: Vec::new(),
+            key: "forgejo/xleon/bar".into(),
+            name: "bar".into(),
+            kind: ProjectKind::Git,
+            root: "/src/bar".into(),
+        };
+        store.resolve_project(&identity, "laptop").unwrap();
+        store.delete_project(project).unwrap();
+        assert_eq!(comments(&store), 0);
+    }
+
+    #[test]
+    fn a_malformed_comment_id_reads_back_as_an_error() {
+        let (mut store, id) = store_with_task("t");
+        store.add_comment(id, "c").unwrap();
+        store
+            .conn
+            .execute("UPDATE comments SET id = 'not-a-uuid'", [])
+            .unwrap();
+        assert!(store.task(id).is_err());
+    }
+}

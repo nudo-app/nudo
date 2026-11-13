@@ -363,8 +363,8 @@ mod tests {
         assert!(store.task(id).is_err());
     }
 
-    /// Listing tasks costs two statements, the tasks and their labels, however many tasks
-    /// there are.
+    /// Listing tasks costs three statements, the tasks, their labels and their comments,
+    /// however many tasks there are.
     #[test]
     fn listing_tasks_reads_labels_with_one_more_query() {
         let (mut store, first) = store_with_task("first");
@@ -399,7 +399,7 @@ mod tests {
             .unwrap();
         let tasks = store.list_tasks(&TaskFilter::default()).unwrap();
         assert_eq!(tasks.len(), 1001);
-        assert_eq!(statements.load(Ordering::Relaxed), 2);
+        assert_eq!(statements.load(Ordering::Relaxed), 3);
         let labelled = tasks.iter().filter(|t| !t.labels.is_empty()).count();
         assert_eq!(labelled, 334);
         assert!(tasks.iter().all(|t| t.labels.len() != 1));

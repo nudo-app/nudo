@@ -592,6 +592,129 @@ async fn ambiguous_short_id_is_a_conflict() {
 }
 
 #[tokio::test]
+async fn comments_are_added_read_with_their_task_and_deleted() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    let task = add(&app, &project_id, "discuss", None).await;
+    let short = task["short_id"].as_str().unwrap();
+    assert_eq!(task["comments"], json!([]));
+
+    let uri = format!("/tasks/{short}/comments");
+    let body = json!({ "body_md": "first\n\n- point" });
+    let (status, first) = call(&app, "POST", &uri, Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{first}");
+    assert_eq!(first["task_id"], task["id"]);
+    assert_eq!(first["body_md"], "first\n\n- point");
+    let first_id = first["id"].as_str().unwrap();
+    assert!(first_id.ends_with(first["short_id"].as_str().unwrap()));
+    let (_, second) = call(&app, "POST", &uri, Some(json!({ "body_md": "second" }))).await;
+
+    let (status, read) = call(&app, "GET", &format!("/tasks/{short}"), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(read["comments"], json!([first, second]));
+    // Commenting is not editing the task.
+    assert_eq!(read["updated_at"], task["updated_at"]);
+    let (_, listed) = call(&app, "GET", "/tasks", None).await;
+    assert_eq!(listed[0]["comments"], json!([first, second]));
+
+    // By its short ID, then by its full ID.
+    let second_short = second["short_id"].as_str().unwrap();
+    let (status, _) = call(&app, "DELETE", &format!("/comments/{second_short}"), None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) = call(&app, "DELETE", &format!("/comments/{first_id}"), None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, read) = call(&app, "GET", &format!("/tasks/{short}"), None).await;
+    assert_eq!(read["comments"], json!([]));
+
+    let (status, err) = call(&app, "DELETE", &format!("/comments/{first_id}"), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(err["code"], "not_found");
+}
+
+#[tokio::test]
+async fn comment_errors_map_to_http_statuses() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    let task = add(&app, &project_id, "t", None).await;
+    let uri = format!("/tasks/{}/comments", task["id"].as_str().unwrap());
+
+    for body in [
+        json!({}),
+        json!({ "body_md": "" }),
+        json!({ "body_md": " \n " }),
+    ] {
+        let (status, err) = call(&app, "POST", &uri, Some(body.clone())).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(err["code"], "invalid", "{body}");
+    }
+    let body = json!({ "body_md": "escape \u{1b}[31m" });
+    assert_control_character(
+        call(&app, "POST", &uri, Some(body)).await,
+        "U+001B",
+        "comment",
+    );
+
+    let unknown = uuid::Uuid::now_v7();
+    let body = json!({ "body_md": "x" });
+    let (status, err) = call(
+        &app,
+        "POST",
+        &format!("/tasks/{unknown}/comments"),
+        Some(body),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(err["code"], "not_found");
+
+    // Two comments made back to back share their leading characters.
+    let (_, one) = call(&app, "POST", &uri, Some(json!({ "body_md": "one" }))).await;
+    let (_, two) = call(&app, "POST", &uri, Some(json!({ "body_md": "two" }))).await;
+    let prefix = &one["id"].as_str().unwrap()[..4];
+    assert!(two["id"].as_str().unwrap().starts_with(prefix));
+    let (status, err) = call(&app, "DELETE", &format!("/comments/{prefix}"), None).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(err["code"], "ambiguous");
+    let (status, err) = call(&app, "DELETE", "/comments/xyz", None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(err["code"], "invalid");
+
+    // A deleted task takes no comments, and its own can't be deleted.
+    let gone = format!("/tasks/{}", task["id"].as_str().unwrap());
+    call(&app, "DELETE", &gone, None).await;
+    let (status, _) = call(&app, "POST", &uri, Some(json!({ "body_md": "x" }))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let one = one["id"].as_str().unwrap();
+    let (status, _) = call(&app, "DELETE", &format!("/comments/{one}"), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_comment_event_carries_the_task_with_its_comments() {
+    let app = app(None);
+    let setup = WriteSetup::new(&app).await;
+    let mut events = EventReader::open(&app).await;
+
+    let uri = format!("/tasks/{}/comments", setup.short);
+    let (status, _) = call(&app, "POST", &uri, Some(json!({ "body_md": "new" }))).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let uri = format!("/comments/{}", setup.comment);
+    let (status, _) = call(&app, "DELETE", &uri, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let seen = events.until_sentinel(&app, &setup.inbox).await;
+    let bodies = |data: &Value| -> Vec<String> {
+        let comments = data["task"]["comments"].as_array().unwrap();
+        comments
+            .iter()
+            .map(|c| c["body_md"].as_str().unwrap().to_string())
+            .collect()
+    };
+    assert_eq!(seen.len(), 2, "{seen:?}");
+    assert_eq!(bodies(&seen[0].1), ["a comment", "new"]);
+    assert_eq!(bodies(&seen[1].1), ["new"]);
+}
+
+#[tokio::test]
 async fn patch_rejects_an_empty_title() {
     let app = app(None);
     let project_id = project(&app).await;
@@ -2080,6 +2203,8 @@ struct WriteSetup {
     short: String,
     sibling: String,
     deleted: String,
+    /// The short ID of a comment on `task`.
+    comment: String,
 }
 
 impl WriteSetup {
@@ -2093,6 +2218,10 @@ impl WriteSetup {
         let deleted = id(add(app, &project, "deleted", None).await);
         let (status, _) = call(app, "DELETE", &format!("/tasks/{deleted}"), None).await;
         assert_eq!(status, StatusCode::NO_CONTENT);
+        let body = json!({ "body_md": "a comment" });
+        let comment_uri = format!("/tasks/{short}/comments");
+        let (status, comment) = call(app, "POST", &comment_uri, Some(body)).await;
+        assert_eq!(status, StatusCode::CREATED);
         Self {
             inbox: inbox["id"].as_str().unwrap().to_string(),
             project,
@@ -2100,6 +2229,7 @@ impl WriteSetup {
             short,
             sibling,
             deleted,
+            comment: comment["short_id"].as_str().unwrap().to_string(),
         }
     }
 }
@@ -2120,10 +2250,12 @@ enum WriteRoute {
     ReorderTask,
     RestoreTask,
     DeleteTask,
+    AddComment,
+    DeleteComment,
 }
 
 impl WriteRoute {
-    const ALL: [Self; 12] = [
+    const ALL: [Self; 14] = [
         Self::InitProject,
         Self::LinkPath,
         Self::MoveProject,
@@ -2136,6 +2268,8 @@ impl WriteRoute {
         Self::ReorderTask,
         Self::RestoreTask,
         Self::DeleteTask,
+        Self::AddComment,
+        Self::DeleteComment,
     ];
 
     /// Sends the write, with `headers` too, and checks that it succeeds. Returns the event
@@ -2182,6 +2316,12 @@ impl WriteRoute {
             ),
             RestoreTask => ("POST", format!("/tasks/{}/restore", setup.deleted), None),
             DeleteTask => ("DELETE", task(""), None),
+            AddComment => (
+                "POST",
+                task("/comments"),
+                Some(json!({ "body_md": "another" })),
+            ),
+            DeleteComment => ("DELETE", format!("/comments/{}", setup.comment), None),
         };
         let (status, response) = call_with(app, method, &uri, body, headers).await;
         assert!(status.is_success(), "{self:?}: {status} {response}");
@@ -2191,9 +2331,8 @@ impl WriteRoute {
             DeleteProject => ("project_deleted", json!(setup.project)),
             AddTask => ("task_created", response["id"].clone()),
             RestoreTask => ("task_created", json!(setup.deleted)),
-            UpdateTask | CompleteTask | UncompleteTask | ReorderTask => {
-                ("task_updated", json!(setup.task))
-            }
+            UpdateTask | CompleteTask | UncompleteTask | ReorderTask | AddComment
+            | DeleteComment => ("task_updated", json!(setup.task)),
             DeleteTask => ("task_deleted", json!(setup.task)),
         }
     }
@@ -2299,6 +2438,13 @@ async fn a_failed_write_announces_nothing() {
             400,
         ),
         ("DELETE", format!("/projects/{unknown}"), None, 404),
+        (
+            "POST",
+            format!("/tasks/{}/comments", setup.task),
+            Some(json!({ "body_md": " " })),
+            400,
+        ),
+        ("DELETE", format!("/comments/{unknown}"), None, 404),
     ];
     for (method, uri, body, status) in failures {
         let (got, _) = call(&app, method, &uri, body).await;
