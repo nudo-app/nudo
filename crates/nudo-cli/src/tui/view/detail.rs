@@ -14,12 +14,14 @@ use ratatui::widgets::{Paragraph, Widget, Wrap};
 use super::detail_comments::{self, ButtonSpot, CommentsProps};
 use super::detail_fields::{date_value, field_lines};
 use super::detail_labels::{self, LabelSpot};
+use super::detail_links::links_in;
 use super::panel::{PanelProps, PanelScrollbar, button_on_top, panel};
 use super::task_row::{check_and_title, title_spans};
 use crate::tui::app::DetailItem;
 use crate::tui::app::frame_map::{Nav, PanelMap};
 use crate::tui::app::select::{DetailText, Selection, TextRow};
 use crate::tui::components::with_selection_bar;
+use crate::tui::shared::links::TaskRefs;
 use crate::tui::shared::text::{Join, to_u16, wrap_spans_spaced};
 use crate::tui::shared::theme::{ACCENT, DIM, Theme};
 use crate::tui::view::markdown;
@@ -40,6 +42,8 @@ pub(in crate::tui) struct DetailPane<'a> {
     pub highlighted: Option<DetailItem>,
     /// The highlight has just moved to a comment: scroll it into sight.
     pub reveal: bool,
+    /// The short ids in its notes and comments that name another task, drawn as links.
+    pub refs: TaskRefs,
     /// Text dragged over with the mouse in it.
     pub selection: Option<&'a Selection>,
     /// First visible line, as the state has it.
@@ -102,6 +106,7 @@ impl DetailPane<'_> {
             labels,
             button,
         } = self.lines(inner.width as usize);
+        let links = links_in(&lines, &self.refs);
         let rows: Vec<TextRow> = lines
             .iter()
             .map(|(line, join)| TextRow::new(line, *join))
@@ -146,6 +151,7 @@ impl DetailPane<'_> {
                 inner,
                 last,
                 rows,
+                links,
             }
         });
         let thick = focused || !framed;
@@ -189,6 +195,7 @@ impl DetailPane<'_> {
             today: self.today,
             theme: self.theme,
             highlighted: self.highlighted,
+            refs: &self.refs,
         };
         let (comment_lines, button) =
             detail_comments::comment_lines(&comments, width, rule(width), lines.len());
@@ -344,7 +351,7 @@ impl DetailPane<'_> {
         if notes.trim().is_empty() {
             lines.push((Line::styled(fl!("tui-notes-empty"), DIM), Join::Break));
         } else {
-            lines.extend(markdown::render_rows(notes, width, self.theme));
+            lines.extend(markdown::render_rows(notes, width, self.theme, &self.refs));
         }
         lines
     }
@@ -405,6 +412,7 @@ mod tests {
             subtasks,
             highlighted: None,
             reveal: false,
+            refs: TaskRefs::default(),
             selection: None,
             scroll: 0,
             today: day("2026-10-19"),

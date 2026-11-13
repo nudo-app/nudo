@@ -1,0 +1,270 @@
+//! Links in the text of the detail: bare URLs, which the terminal opens, and the short ids
+//! of tasks, which name another task.
+
+use std::collections::HashMap;
+use std::ops::Range;
+
+use nudo_core::model::{SHORT_ID_LEN, TaskId};
+
+/// Byte range of the first http(s) URL in `text`, without trailing punctuation.
+pub(in crate::tui) fn find_url(text: &str) -> Option<(usize, usize)> {
+    let start = ["https://", "http://"]
+        .iter()
+        .filter_map(|scheme| text.find(scheme))
+        .min()?;
+    let len = text[start..]
+        .find(|c: char| c.is_whitespace() || matches!(c, '<' | '>' | '"'))
+        .unwrap_or(text.len() - start);
+    let mut url = &text[start..start + len];
+    loop {
+        let trimmed = url.trim_end_matches(['.', ',', ';', ':', '!', '?', '\'', '*', '_']);
+        // A closing parenthesis belongs to the URL only when it opened one.
+        let trimmed = match trimmed.strip_suffix(')') {
+            Some(t) if trimmed.matches('(').count() < trimmed.matches(')').count() => t,
+            _ => trimmed,
+        };
+        if trimmed == url {
+            break;
+        }
+        url = trimmed;
+    }
+    let end = start + url.len();
+    if url.len() <= "https://".len() {
+        // Just a scheme: look past it.
+        return find_url(&text[end..]).map(|(s, e)| (end + s, end + e));
+    }
+    Some((start, end))
+}
+
+/// Whether a byte can be part of a word around a short id: an ASCII letter or digit, or
+/// `_`. Anything else (spaces, punctuation, `#`, non-ASCII text) ends one.
+fn is_word_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_'
+}
+
+/// Whether `word` reads as a short id: exactly [`SHORT_ID_LEN`] lowercase hex digits.
+fn is_short_id(word: &str) -> bool {
+    word.len() == SHORT_ID_LEN && word.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// Byte ranges of the words in `text` that read as a short id: [`SHORT_ID_LEN`] lowercase
+/// hex digits with no ASCII letter, digit or `_` right before or after them, so that
+/// `#44862a` and `(44862a)` count but a full UUID or a longer git SHA do not.
+pub(in crate::tui) fn short_id_ranges(text: &str) -> impl Iterator<Item = Range<usize>> + '_ {
+    let bytes = text.as_bytes();
+    let mut at = 0;
+    std::iter::from_fn(move || {
+        while at < bytes.len() {
+            if !is_word_byte(bytes[at]) {
+                at += 1;
+                continue;
+            }
+            let start = at;
+            at = bytes[start..]
+                .iter()
+                .position(|&b| !is_word_byte(b))
+                .map_or(bytes.len(), |n| start + n);
+            // Word bytes are ASCII, so both ends are on a character boundary.
+            if is_short_id(&text[start..at]) {
+                return Some(start..at);
+            }
+        }
+        None
+    })
+}
+
+/// The first word of `text` that reads as a short id; see [`short_id_ranges`].
+#[cfg(test)]
+pub(in crate::tui) fn find_short_id(text: &str) -> Option<Range<usize>> {
+    short_id_ranges(text).next()
+}
+
+/// The words of `text` that read as a short id, in order; see [`short_id_ranges`].
+pub(in crate::tui) fn short_ids(text: &str) -> impl Iterator<Item = &str> {
+    short_id_ranges(text).map(move |range| &text[range])
+}
+
+/// Whether `short` is the short id of `id`, without formatting the id: the last
+/// [`SHORT_ID_LEN`] hex digits of a UUID are its last bytes.
+pub(in crate::tui) fn has_short_id(id: TaskId, short: &str) -> bool {
+    const BYTES: usize = SHORT_ID_LEN / 2;
+    if !is_short_id(short) {
+        return false;
+    }
+    let bytes = *id.as_uuid().as_bytes();
+    let tail = &bytes[16 - BYTES..];
+    (0..BYTES).all(|i| u8::from_str_radix(&short[2 * i..2 * i + 2], 16) == Ok(tail[i]))
+}
+
+/// What a piece of text links to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::tui) enum Link {
+    /// A bare URL, which the terminal opens.
+    Url,
+    /// The short id of a task `refs` knows.
+    Task,
+}
+
+/// The links in `text`, in order and apart: its bare URLs if `urls`, and the short ids
+/// `refs` knows outside them. Short ids are told in the whole text, so one glued to a URL
+/// (`abc123https://…`) is not one.
+pub(in crate::tui) fn link_ranges(
+    text: &str,
+    refs: &TaskRefs,
+    urls: bool,
+) -> Vec<(Range<usize>, Link)> {
+    let mut links = Vec::new();
+    let mut at = 0;
+    while let Some((start, end)) = find_url(&text[at..]).filter(|_| urls) {
+        links.push((at + start..at + end, Link::Url));
+        at += end;
+    }
+    if refs.is_empty() {
+        return links;
+    }
+    let ids: Vec<_> = short_id_ranges(text)
+        .filter(|r| refs.contains(&text[r.clone()]))
+        .filter(|r| {
+            !links
+                .iter()
+                .any(|(u, _)| u.start < r.end && r.start < u.end)
+        })
+        .map(|r| (r, Link::Task))
+        .collect();
+    links.extend(ids);
+    links.sort_by_key(|(r, _)| r.start);
+    links
+}
+
+/// The short ids written in a task's text that name another task the TUI knows, each with
+/// that task: the ones the detail draws as links.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(in crate::tui) struct TaskRefs(HashMap<String, TaskId>);
+
+impl TaskRefs {
+    /// The task `short` names, if it is one of them.
+    pub(in crate::tui) fn get(&self, short: &str) -> Option<TaskId> {
+        self.0.get(short).copied()
+    }
+
+    pub(in crate::tui) fn insert(&mut self, short: &str, id: TaskId) {
+        self.0.insert(short.to_string(), id);
+    }
+
+    pub(in crate::tui) fn contains(&self, short: &str) -> bool {
+        self.0.contains_key(short)
+    }
+
+    pub(in crate::tui) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use nudo_core::model::short_id;
+    use uuid::Uuid;
+
+    use super::*;
+
+    fn found(text: &str) -> Option<&str> {
+        find_short_id(text).map(|range| &text[range])
+    }
+
+    #[test]
+    fn a_short_id_is_six_lowercase_hex_digits_standing_alone() {
+        assert_eq!(found("Depends on 44862a"), Some("44862a"));
+        assert_eq!(found("44862a."), Some("44862a"));
+        assert_eq!(found("see #44862a, then"), Some("44862a"));
+        assert_eq!(found("(44862a)"), Some("44862a"));
+        assert_eq!(found("a/44862a-b"), Some("44862a"));
+        assert_eq!(found("é44862aé"), Some("44862a"));
+        assert_eq!(found("decade"), Some("decade"));
+    }
+
+    #[test]
+    fn longer_shorter_or_uppercase_words_are_not_short_ids() {
+        assert_eq!(found("44862"), None);
+        assert_eq!(found("44862ab"), None, "a 7-character git SHA");
+        assert_eq!(found("x44862a"), None);
+        assert_eq!(found("44862a_"), None);
+        assert_eq!(found("44862A"), None);
+        assert_eq!(found("44862g"), None);
+        assert_eq!(found("019a3c4d-0000-7000-8000-00000044862a"), None);
+        assert_eq!(found(""), None);
+    }
+
+    #[test]
+    fn every_short_id_of_a_text_is_found_in_order() {
+        let text = "abc123 then x00000 and (def456), not abc1234 nor ABC123; 0a0a0a";
+        assert_eq!(
+            short_ids(text).collect::<Vec<_>>(),
+            ["abc123", "def456", "0a0a0a"]
+        );
+        for range in short_id_ranges(text) {
+            assert_eq!(range.len(), SHORT_ID_LEN);
+        }
+    }
+
+    #[test]
+    fn a_task_has_the_short_id_its_id_ends_in() {
+        let id = TaskId::from_uuid(Uuid::from_u128(0x019a_0000_0000_7000_8000_0000_0044_862a));
+        assert_eq!(short_id(&id), "44862a");
+        assert!(has_short_id(id, "44862a"));
+        assert!(!has_short_id(id, "44862b"));
+        assert!(!has_short_id(id, "04862a"));
+        assert!(!has_short_id(id, "44862A"));
+        assert!(!has_short_id(id, "+4862a"));
+        assert!(!has_short_id(id, "862a"));
+    }
+
+    #[test]
+    fn refs_know_only_what_was_put_in() {
+        let id = TaskId::from_uuid(Uuid::from_u128(1));
+        let mut refs = TaskRefs::default();
+        assert!(refs.is_empty());
+        refs.insert("000001", id);
+        assert!(!refs.is_empty());
+        assert!(refs.contains("000001"));
+        assert_eq!(refs.get("000001"), Some(id));
+        assert_eq!(refs.get("000002"), None);
+    }
+
+    #[test]
+    fn links_are_urls_and_known_short_ids_outside_them() {
+        let mut refs = TaskRefs::default();
+        refs.insert("abc123", TaskId::from_uuid(Uuid::from_u128(1)));
+        let text = "abc123https://a.io abc123 https://a.io/abc123 def456";
+        let pieces = |urls| -> Vec<(&str, Link)> {
+            link_ranges(text, &refs, urls)
+                .into_iter()
+                .map(|(r, link)| (&text[r], link))
+                .collect()
+        };
+        assert_eq!(
+            pieces(true),
+            [
+                ("https://a.io", Link::Url),
+                ("abc123", Link::Task),
+                ("https://a.io/abc123", Link::Url),
+            ]
+        );
+        assert_eq!(
+            pieces(false),
+            [("abc123", Link::Task), ("abc123", Link::Task)]
+        );
+        assert_eq!(
+            link_ranges(text, &TaskRefs::default(), true).len(),
+            2,
+            "the URLs only"
+        );
+    }
+
+    #[test]
+    fn urls_are_found_without_trailing_punctuation() {
+        let text = "See https://example.com/a_b, or http:// alone";
+        let (start, end) = find_url(text).unwrap();
+        assert_eq!(&text[start..end], "https://example.com/a_b");
+        assert_eq!(find_url("just http:// here"), None);
+    }
+}

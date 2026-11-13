@@ -20,6 +20,7 @@ use nudo_core::project::ProjectIdentity;
 use super::View;
 use crate::tui::app::task_index::{TaskIndex, move_in, place_in};
 use crate::tui::runtime::effect::Search;
+use crate::tui::shared::links::has_short_id;
 
 /// Older completed tasks loaded per page of the Completed section.
 const DONE_PAGE: u64 = 100;
@@ -110,6 +111,16 @@ impl Data {
     /// A loaded task, or else one a search found.
     pub(super) fn task(&self, id: TaskId) -> Option<&Task> {
         self.loaded(id).or_else(|| self.found_task(id))
+    }
+
+    /// The one loaded or found task whose short id is `short`; `None` when there is none,
+    /// or more than one.
+    pub(super) fn with_short_id(&self, short: &str) -> Option<&Task> {
+        let mut matching = (self.tasks.iter())
+            .chain(self.found_tasks())
+            .filter(|t| has_short_id(t.id, short));
+        let first = matching.next()?;
+        matching.all(|t| t.id == first.id).then_some(first)
     }
 
     /// Tasks known only through a search.
@@ -365,6 +376,32 @@ mod tests {
 
     fn titles(tasks: &[&Task]) -> Vec<String> {
         tasks.iter().map(|t| t.title.clone()).collect()
+    }
+
+    #[test]
+    fn a_short_id_names_the_one_task_loaded_or_found_with_it() {
+        let p = ProjectId::now_v7();
+        let with_id = |title: &str, id: u128| Task {
+            id: TaskId::from_uuid(uuid::Uuid::from_u128(id)),
+            ..task(title, p, None, None)
+        };
+        let one = with_id("one", 0x1_00aa_a001);
+        let twin = with_id("twin", 0x1_00bb_b002);
+        let other_twin = with_id("other twin", 0x2_00bb_b002);
+        let found = with_id("found", 0x1_00cc_c003);
+        let mut data = loaded(vec![one.clone(), twin, other_twin]);
+        let hits = vec![one.clone(), found.clone()];
+        no_rows(data.set_results(Search::new("o", View::All), hits));
+
+        let title = |short| data.with_short_id(short).map(|t| t.title.as_str());
+        assert_eq!(
+            title("aaa001"),
+            Some("one"),
+            "a hit that is loaded is one task"
+        );
+        assert_eq!(title("ccc003"), Some("found"));
+        assert_eq!(title("bbb002"), None, "two tasks end in it");
+        assert_eq!(title("ddd004"), None);
     }
 
     #[test]

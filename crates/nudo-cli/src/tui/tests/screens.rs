@@ -210,6 +210,34 @@ fn detail_beside_list() {
 }
 
 #[test]
+fn detail_with_task_links() {
+    let mut f = standard(120, 24);
+    let mut tasks = f.app.data().tasks().to_vec();
+    let notes = [
+        "Depends on abc100 (`late one`) and #abc106, not on decade.",
+        "",
+        "```",
+        "abc100 in a code block",
+        "```",
+    ];
+    tasks.iter_mut().find(|t| t.id == f.today).unwrap().notes_md = notes.join("\n");
+    set_tasks(&mut f.app, tasks);
+    select(&mut f.app, f.today);
+    f.press(KeyCode::Right);
+    assert!(f.app.detail_open());
+    f.screen();
+    let links = &f.app.frame_map().detail_text.as_ref().unwrap().links;
+    assert_eq!(links.len(), 2, "{links:?}");
+    assert_eq!(links[0].task, f.late);
+    assert_screen(
+        "detail_with_task_links",
+        "`due today` open beside the list, its notes naming `late one` and `other today` by \
+         short id (underlined), a hex word that names no task and an id in a code block",
+        &mut f,
+    );
+}
+
+#[test]
 fn detail_with_comments() {
     let mut f = with_comments();
     assert_screen(

@@ -5,6 +5,7 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
+use crate::tui::shared::links::{Link, TaskRefs, link_ranges};
 use crate::tui::shared::text::{self, Join};
 use crate::tui::shared::theme::{ACCENT, DIM, Theme};
 
@@ -12,7 +13,7 @@ use crate::tui::shared::theme::{ACCENT, DIM, Theme};
 /// the width stays on one line and the terminal can still open it.
 #[cfg(test)]
 pub fn render(md: &str, width: usize, theme: Theme) -> Vec<Line<'static>> {
-    render_rows(md, width, theme)
+    render_rows(md, width, theme, &TaskRefs::default())
         .into_iter()
         .map(|(line, _)| line)
         .collect()
@@ -20,11 +21,18 @@ pub fn render(md: &str, width: usize, theme: Theme) -> Vec<Line<'static>> {
 
 /// Renders `md` as lines no wider than `width`, each with how it follows the one above
 /// it. Words wrap whole, so a URL that fits the width stays on one line and the terminal
-/// can still open it.
-pub fn render_rows(md: &str, width: usize, theme: Theme) -> Vec<(Line<'static>, Join)> {
+/// can still open it. The short ids that `refs` knows are underlined as links, in text
+/// and inline code; not in code blocks, URLs or links.
+pub fn render_rows(
+    md: &str,
+    width: usize,
+    theme: Theme,
+    refs: &TaskRefs,
+) -> Vec<(Line<'static>, Join)> {
     let mut writer = Writer {
         width: width.max(1),
         theme,
+        refs,
         lines: Vec::new(),
         spans: Vec::new(),
         styles: Vec::new(),
@@ -118,6 +126,8 @@ pub fn is_plain(title: &str) -> bool {
 const URL: Style = Style::new().fg(ACCENT).add_modifier(Modifier::UNDERLINED);
 const LINK_TEXT: Style = Style::new().fg(ACCENT);
 const LINK_URL: Style = DIM.add_modifier(Modifier::UNDERLINED);
+/// The short id of another task looks like a URL: it is a link too.
+const TASK_LINK: Style = URL;
 
 /// A block that indents what it holds.
 enum Container {
@@ -126,9 +136,11 @@ enum Container {
     Item(usize),
 }
 
-struct Writer {
+struct Writer<'a> {
     width: usize,
     theme: Theme,
+    /// The short ids to underline, with the tasks they name.
+    refs: &'a TaskRefs,
     lines: Vec<(Line<'static>, Join)>,
     /// The line being built, before wrapping.
     spans: Vec<Span<'static>>,
@@ -146,7 +158,7 @@ struct Writer {
     blank: bool,
 }
 
-impl Writer {
+impl Writer<'_> {
     fn event(&mut self, event: Event) {
         match event {
             Event::Start(tag) => self.start(tag),
@@ -155,7 +167,7 @@ impl Writer {
                 Some(code) => code.push_str(&text),
                 None => self.text(&text),
             },
-            Event::Code(code) => self.push(code.to_string(), self.theme.code_style()),
+            Event::Code(code) => self.linked(&code, self.theme.code_style(), false),
             Event::Html(html) | Event::InlineHtml(html) => {
                 for (i, part) in html.trim_end_matches('\n').split('\n').enumerate() {
                     if i > 0 {
@@ -296,18 +308,28 @@ impl Writer {
         }
     }
 
-    /// Text, with bare URLs underlined like links.
+    /// Text, with bare URLs and the short ids of known tasks underlined like links.
     fn text(&mut self, text: &str) {
+        self.linked(text, self.style(), true);
+    }
+
+    /// `text` in `style`, with the short ids of known tasks underlined, and bare URLs too
+    /// if `urls`; all of it as is inside a link.
+    fn linked(&mut self, text: &str, style: Style, urls: bool) {
         if self.link.is_some() {
-            return self.push(text.to_string(), self.style());
+            return self.push(text.to_string(), style);
         }
-        let mut rest = text;
-        while let Some((start, end)) = find_url(rest) {
-            self.push(rest[..start].to_string(), self.style());
-            self.push(rest[start..end].to_string(), self.style().patch(URL));
-            rest = &rest[end..];
+        let mut done = 0;
+        for (range, link) in link_ranges(text, self.refs, urls) {
+            self.push(text[done..range.start].to_string(), style);
+            let mark = match link {
+                Link::Url => URL,
+                Link::Task => TASK_LINK,
+            };
+            self.push(text[range.clone()].to_string(), style.patch(mark));
+            done = range.end;
         }
-        self.push(rest.to_string(), self.style());
+        self.push(text[done..].to_string(), style);
     }
 
     fn style(&self) -> Style {
@@ -424,36 +446,6 @@ impl Writer {
     }
 }
 
-/// Byte range of the first http(s) URL in `text`, without trailing punctuation.
-fn find_url(text: &str) -> Option<(usize, usize)> {
-    let start = ["https://", "http://"]
-        .iter()
-        .filter_map(|scheme| text.find(scheme))
-        .min()?;
-    let len = text[start..]
-        .find(|c: char| c.is_whitespace() || matches!(c, '<' | '>' | '"'))
-        .unwrap_or(text.len() - start);
-    let mut url = &text[start..start + len];
-    loop {
-        let trimmed = url.trim_end_matches(['.', ',', ';', ':', '!', '?', '\'', '*', '_']);
-        // A closing parenthesis belongs to the URL only when it opened one.
-        let trimmed = match trimmed.strip_suffix(')') {
-            Some(t) if trimmed.matches('(').count() < trimmed.matches(')').count() => t,
-            _ => trimmed,
-        };
-        if trimmed == url {
-            break;
-        }
-        url = trimmed;
-    }
-    let end = start + url.len();
-    if url.len() <= "https://".len() {
-        // Just a scheme: look past it.
-        return find_url(&text[end..]).map(|(s, e)| (end + s, end + e));
-    }
-    Some((start, end))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -493,6 +485,101 @@ mod tests {
         assert_eq!(
             span(&lines, "https://en.wikipedia.org/wiki/Knot_(unit)").style,
             URL
+        );
+    }
+
+    fn refs(shorts: &[&str]) -> TaskRefs {
+        let mut refs = TaskRefs::default();
+        for (n, short) in (1..).zip(shorts) {
+            refs.insert(
+                short,
+                nudo_core::model::TaskId::from_uuid(uuid::Uuid::from_u128(n)),
+            );
+        }
+        refs
+    }
+
+    #[test]
+    fn only_the_short_ids_of_known_tasks_are_underlined() {
+        let theme = Theme::new(false, false);
+        let md = "Depends on 44862a and (abc123), not decade; `abc123` too.";
+        let lines = render_rows(md, 80, theme, &refs(&["44862a", "abc123"]));
+        let lines: Vec<Line> = lines.into_iter().map(|(line, _)| line).collect();
+        assert_eq!(
+            text(&lines),
+            ["Depends on 44862a and (abc123), not decade; abc123 too."]
+        );
+        assert_eq!(span(&lines, "44862a").style, TASK_LINK);
+        let in_text: Vec<&Span> = (lines.iter().flat_map(|l| &l.spans))
+            .filter(|s| s.content == "abc123")
+            .collect();
+        assert_eq!(in_text.len(), 2, "{lines:?}");
+        assert_eq!(in_text[0].style, TASK_LINK);
+        assert_eq!(in_text[1].style, theme.code_style().patch(TASK_LINK));
+        assert!(
+            !(lines.iter().flat_map(|l| &l.spans))
+                .any(|s| s.content.contains("decade") && s.style != Style::new())
+        );
+    }
+
+    #[test]
+    fn short_ids_take_the_style_around_them() {
+        let lines = render_rows("**see 44862a**", 80, Theme::default(), &refs(&["44862a"]));
+        let lines: Vec<Line> = lines.into_iter().map(|(line, _)| line).collect();
+        assert_eq!(
+            span(&lines, "44862a").style,
+            Style::new().bold().patch(TASK_LINK)
+        );
+    }
+
+    #[test]
+    fn short_ids_in_code_blocks_urls_and_links_stay_as_they_are() {
+        let md = "```\nabc123\n```\n\nhttps://example.com/abc123 [abc123](https://example.com)";
+        let lines = render_rows(md, 80, Theme::default(), &refs(&["abc123"]));
+        let spans: Vec<Span> = (lines.into_iter())
+            .flat_map(|(line, _)| line.spans)
+            .collect();
+        assert!(
+            spans
+                .iter()
+                .all(|s| s.style != TASK_LINK || s.content != "abc123"),
+            "{spans:?}"
+        );
+        assert!(
+            spans
+                .iter()
+                .any(|s| s.content == "abc123" && s.style == LINK_TEXT)
+        );
+        assert!(
+            spans
+                .iter()
+                .any(|s| s.content == "https://example.com/abc123")
+        );
+        assert!(
+            spans.iter().any(|s| s.content.contains(" abc123 ")),
+            "{spans:?}"
+        );
+    }
+
+    #[test]
+    fn a_short_id_glued_to_a_url_is_not_a_link() {
+        let md = "abc123https://example.com and abc123 (https://example.com/abc123)";
+        let lines = render_rows(md, 80, Theme::default(), &refs(&["abc123"]));
+        let spans: Vec<(String, Style)> = (lines.into_iter())
+            .flat_map(|(line, _)| line.spans)
+            .map(|s| (s.content.to_string(), s.style))
+            .collect();
+        assert_eq!(
+            spans,
+            [
+                ("abc123".into(), Style::new()),
+                ("https://example.com".into(), URL),
+                (" and ".into(), Style::new()),
+                ("abc123".into(), TASK_LINK),
+                (" (".into(), Style::new()),
+                ("https://example.com/abc123".into(), URL),
+                (")".into(), Style::new()),
+            ]
         );
     }
 
@@ -711,10 +798,11 @@ mod tests {
     #[test]
     fn wrapped_rows_say_how_they_continue_the_line_above() {
         let md = "- an item that wraps\n\n> quoted words wrap\n\n```\nabcdefghijkl\n```";
-        let joins: Vec<(String, Join)> = render_rows(md, 12, Theme::default())
-            .into_iter()
-            .map(|(line, join)| (line.to_string(), join))
-            .collect();
+        let joins: Vec<(String, Join)> =
+            render_rows(md, 12, Theme::default(), &TaskRefs::default())
+                .into_iter()
+                .map(|(line, join)| (line.to_string(), join))
+                .collect();
         let wrap = |indent| Join::Wrap {
             space: true,
             indent,

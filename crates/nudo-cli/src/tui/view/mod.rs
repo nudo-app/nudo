@@ -33,6 +33,7 @@ pub(in crate::tui) mod detail;
 mod detail_comments;
 mod detail_fields;
 mod detail_labels;
+mod detail_links;
 mod footer;
 mod header;
 mod header_filter;
@@ -243,6 +244,7 @@ fn draw_detail(app: &App, map: &mut FrameMap, area: Rect, panel: PanelProps, buf
         parent: task.parent_id.and_then(|id| app.task(id)),
         subtasks: app.subtasks(task.id),
         highlighted: app.detail().item(),
+        refs: app.task_refs(task),
         reveal: app.detail().reveal(),
         selection: app.detail_selection(task.id),
         scroll: app.detail_scroll().unwrap_or(0),

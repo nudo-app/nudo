@@ -140,6 +140,17 @@ fn is_trailing(grapheme: &str) -> bool {
     matches!(grapheme, "." | ":" | "?")
 }
 
+/// The short id of another task in the detail's text, where it was laid out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TaskLink {
+    pub row: usize,
+    /// Its first column, and the column after its last.
+    pub from: usize,
+    pub to: usize,
+    /// The task it names.
+    pub task: TaskId,
+}
+
 /// A grapheme of the detail's text: its row and its index in that row.
 type Grapheme = (usize, usize);
 
@@ -152,9 +163,27 @@ pub struct DetailText {
     /// The largest scroll it can take.
     pub last: usize,
     pub rows: Vec<TextRow>,
+    /// The links to other tasks in it.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "a click follows them in the next part of #520")
+    )]
+    pub links: Vec<TaskLink>,
 }
 
 impl DetailText {
+    /// The task the link under `at` names, if there is one.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "a click follows it in the next part of #520")
+    )]
+    pub fn link_at(&self, at: Point) -> Option<TaskId> {
+        self.links
+            .iter()
+            .find(|link| link.row == at.row && (link.from..link.to).contains(&at.col))
+            .map(|link| link.task)
+    }
+
     /// The text from `start` to `end`, both included. A row that only wraps the one
     /// above it is joined to it, without its indent, as the text it was laid out from.
     pub fn copy(&self, start: Point, end: Point) -> String {
@@ -488,6 +517,25 @@ mod tests {
         assert_eq!(selection.columns(2), Some((0, usize::MAX)));
         assert_eq!(selection.columns(3), Some((0, 2)));
         assert_eq!(selection.columns(4), None);
+    }
+
+    #[test]
+    fn a_link_covers_its_columns_on_its_row() {
+        let task = TaskId::from_uuid(uuid::Uuid::from_u128(7));
+        let text = DetailText {
+            links: vec![TaskLink {
+                row: 2,
+                from: 4,
+                to: 10,
+                task,
+            }],
+            ..rows(&[])
+        };
+        assert_eq!(text.link_at(at(2, 4)), Some(task));
+        assert_eq!(text.link_at(at(2, 9)), Some(task));
+        assert_eq!(text.link_at(at(2, 3)), None);
+        assert_eq!(text.link_at(at(2, 10)), None);
+        assert_eq!(text.link_at(at(1, 5)), None);
     }
 
     impl DetailText {

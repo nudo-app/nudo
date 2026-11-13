@@ -13,6 +13,7 @@ use unicode_width::UnicodeWidthStr;
 use super::detail::selected_line;
 use crate::tui::app::DetailItem;
 use crate::tui::shared::dates;
+use crate::tui::shared::links::TaskRefs;
 use crate::tui::shared::text::{Join, to_u16};
 use crate::tui::shared::theme::{ACCENT, DIM, Theme};
 use crate::tui::view::markdown;
@@ -45,6 +46,8 @@ pub(super) struct CommentsProps<'a> {
     pub theme: Theme,
     /// The subtask or comment the keys act on.
     pub highlighted: Option<DetailItem>,
+    /// The short ids that name another task, drawn as links.
+    pub refs: &'a TaskRefs,
 }
 
 /// The task's comments, oldest first, on lines `width` columns wide, under a header and
@@ -118,7 +121,12 @@ fn one_comment(
     let margin = Span::raw(" ".repeat(MARGIN));
     let date = Line::from(vec![margin, Span::styled(at, DIM)]);
     let mut lines = vec![(date, Join::Indented { indent: MARGIN })];
-    let body = markdown::render_rows(&comment.body_md, width.saturating_sub(INDENT), props.theme);
+    let body = markdown::render_rows(
+        &comment.body_md,
+        width.saturating_sub(INDENT),
+        props.theme,
+        props.refs,
+    );
     lines.extend(body.into_iter().map(|(mut line, join)| {
         line.spans.insert(0, Span::raw(" ".repeat(INDENT)));
         // The indent is layout: copying several paragraphs leaves it out.

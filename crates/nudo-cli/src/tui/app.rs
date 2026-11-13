@@ -45,6 +45,7 @@ mod focus;
 mod folds;
 pub(in crate::tui) mod frame_map;
 mod label_filter;
+mod links;
 mod list;
 mod modal;
 mod reorders;
