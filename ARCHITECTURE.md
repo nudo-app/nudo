@@ -117,7 +117,7 @@ Each line comes from the module's own `//!` comment where it has one.
 - `autostart.rs`: local mode.
 - `client_settings.rs`: client settings (server, token, auto-start, language, icons) and their precedence.
 - `config_file.rs`: `nudo config`, which edits the config file and keeps its comments.
-- `commands/`: one file per area (`tasks.rs`, `projects.rs`, `standup.rs`, `backup.rs`, `config.rs`), each with the `Serialize` types of its outputs. `projects.rs` also holds `nudo labels`, which lists a project's labels. `mod.rs` holds `Ctx` (client, `--json`, directory, today, style) and `Ctx::emit`.
+- `commands/`: one file per area (`tasks.rs`, `comments.rs`, `projects.rs`, `standup.rs`, `backup.rs`, `config.rs`), each with the `Serialize` types of its outputs. `projects.rs` also holds `nudo labels`, which lists a project's labels. `mod.rs` holds `Ctx` (client, `--json`, directory, today, style) and `Ctx::emit`.
 - `output.rs`: `emit`, the one place that prints a command's result, as JSON in the output type's `JsonLayout` (the layout each output has always had) or as text for a person; and the human-readable rendering.
 - `json_compat.rs` (tests only): the `--json` bytes of every output type, against the `json!` builders they replaced and literal goldens.
 - `error.rs`: the CLI's error type and its `Result`, the only ones that commands, the client and the TUI return. Each variant carries the stable `code` that `--json` reports; a hint and the tasks changed before the error wrap it.

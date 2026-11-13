@@ -13,7 +13,8 @@ use std::path::Path;
 use chrono::{DateTime, Days, Local, NaiveDate, TimeZone, Utc};
 use nudo_core::config::{Source, tilde};
 use nudo_core::model::{
-    InitOutcome, Label, LabelSummary, Project, ProjectId, ProjectKind, SearchHit, Task, TaskId,
+    Comment, InitOutcome, Label, LabelSummary, Project, ProjectId, ProjectKind, SearchHit, Task,
+    TaskId,
 };
 use nudo_core::project::ProjectIdentity;
 use nudo_core::text::{escape_line, escape_notes};
@@ -412,7 +413,62 @@ pub fn task_detail(
         out.push(String::new());
         out.extend(subtasks.iter().map(|t| task_line(t, today, 0, style)));
     }
+    if !task.comments.is_empty() {
+        out.push(String::new());
+        out.push(style.bold(&fl!("cli-comments-heading")));
+        out.push(comment_list(&task.comments, style));
+    }
     out.join("\n")
+}
+
+/// `nudo comment ls`: each comment as [`comment_block`] shows it, a blank line between
+/// them.
+pub fn comment_list(comments: &[Comment], style: &Style) -> String {
+    if comments.is_empty() {
+        return style.dim(&fl!("cli-no-comments"));
+    }
+    let blocks: Vec<String> = comments
+        .iter()
+        .map(|c| comment_block(c, &Local, style))
+        .collect();
+    blocks.join("\n\n")
+}
+
+/// A comment: its short ID and when it was written, in `tz`, dimmed; then its body,
+/// indented two columns.
+fn comment_block<Tz: TimeZone>(comment: &Comment, tz: &Tz, style: &Style) -> String
+where
+    Tz::Offset: std::fmt::Display,
+{
+    let when = done_label(comment.created_at, tz);
+    let mut out = style.dim(&format!("{}  {when}", comment.short_id()));
+    for line in escape_notes(comment.body_md.trim_end()).lines() {
+        out.push('\n');
+        if !line.is_empty() {
+            out.push_str("  ");
+            out.push_str(line);
+        }
+    }
+    out
+}
+
+/// `nudo comment add`: the comment written on `task`.
+pub fn comment_added(comment: &Comment, task: &Task, style: &Style) -> String {
+    fl!(
+        "cli-commented",
+        id = style.dim(&comment.short_id()),
+        task = style.dim(&task.short_id()),
+        title = escape_line(&task.title).into_owned()
+    )
+}
+
+/// `nudo comment rm`: one line per comment deleted, named as the user named it.
+pub fn comments_deleted(deleted: &[String], style: &Style) -> String {
+    let lines: Vec<String> = deleted
+        .iter()
+        .map(|id| fl!("cli-comment-deleted", id = style.dim(&escape_line(id))))
+        .collect();
+    lines.join("\n")
 }
 
 /// `label` followed by `value`, aligned with the other `labels`: padded to the longest
@@ -759,7 +815,7 @@ pub(crate) mod tests {
 
     use chrono::FixedOffset;
     use nudo_core::backup::{BackupStatus, Snapshot};
-    use nudo_core::model::{LabelId, ProjectSummary, Rgb};
+    use nudo_core::model::{CommentId, LabelId, ProjectSummary, Rgb};
 
     use uuid::Uuid;
 
@@ -926,6 +982,56 @@ pub(crate) mod tests {
         assert!(
             detail.contains("\nproject  foo\ndue      2026-10-07"),
             "{detail}"
+        );
+    }
+
+    fn comment(n: u128, body: &str) -> Comment {
+        Comment {
+            id: CommentId::from_uuid(Uuid::from_u128(n)),
+            task_id: TaskId::from_uuid(Uuid::nil()),
+            body_md: body.into(),
+            created_at: Utc.with_ymd_and_hms(2026, 11, 12, 9, 10, 0).unwrap(),
+        }
+    }
+
+    #[test]
+    fn a_comment_shows_its_id_and_time_then_its_body_indented() {
+        let block = comment_block(
+            &comment(0x00ab_c123, "an *idea*\n\nover\u{1b}[2J lines\n"),
+            &Utc,
+            &plain(),
+        );
+        assert_eq!(
+            block,
+            "abc123  2026-11-12 09:10\n  an *idea*\n\n  over\\u{1b}[2J lines"
+        );
+        assert_eq!(comment_list(&[], &plain()), "No comments.");
+        let two = comment_list(&[comment(1, "a"), comment(2, "b")], &plain());
+        assert!(two.contains("\n  a\n\n000002  "), "{two}");
+    }
+
+    #[test]
+    fn task_detail_ends_with_its_comments() {
+        let mut task = standup_task("t", ProjectId::from_uuid(Uuid::nil()));
+        let today = NaiveDate::from_ymd_opt(2026, 10, 1).unwrap();
+        assert!(!task_detail(&task, "foo", &[], today, &plain()).contains("Comments"));
+        task.comments = vec![comment(1, "first"), comment(2, "second")];
+        let detail = task_detail(&task, "foo", &[], today, &plain());
+        let (_, comments) = detail.split_once("\n\nComments\n000001  ").unwrap();
+        assert!(comments.ends_with("\n  second"), "{detail}");
+    }
+
+    #[test]
+    fn comment_results_name_the_comment_and_its_task() {
+        let task = standup_task("x\u{1b}[2Jy", ProjectId::from_uuid(Uuid::nil()));
+        assert_eq!(
+            comment_added(&comment(0x00ab_c123, "hi"), &task, &plain()),
+            format!("Added comment abc123 to {} x\\u{{1b}}[2Jy", task.short_id())
+        );
+        let deleted = ["abc123".to_string(), "d\u{7}".to_string()];
+        assert_eq!(
+            comments_deleted(&deleted, &plain()),
+            "Deleted comment abc123\nDeleted comment d\\u{7}"
         );
     }
 

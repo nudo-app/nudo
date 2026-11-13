@@ -7,10 +7,12 @@ use std::path::Path;
 use chrono::NaiveDate;
 use common::Env;
 use nudo_core::api::CLIENT_HEADER;
-use nudo_core::model::{InitOutcome, LabelSummary, Project, ProjectSummary, SearchHit, Task};
+use nudo_core::model::{
+    Comment, InitOutcome, LabelSummary, Project, ProjectSummary, SearchHit, Task,
+};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 fn titles(tasks: &Value) -> Vec<&str> {
     tasks
@@ -705,6 +707,106 @@ fn edit_subtasks_and_show() {
 }
 
 #[test]
+fn comments_are_added_listed_and_shown() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let task = short(&env.json(&repo, &["add", "ship it"]));
+
+    assert_eq!(env.ok(&repo, &["comment", "ls", &task]), "No comments.\n");
+    assert_eq!(env.json(&repo, &["comment", "ls", &task]), json!([]));
+    let shown = env.ok(&repo, &["show", &task]);
+    assert!(!shown.contains("Comments"), "{shown}");
+
+    let first = env.json(
+        &repo,
+        &["comment", "add", &task, "is", "this", "the", "plan?"],
+    );
+    assert_eq!(first["body_md"], "is this the plan?");
+    assert_eq!(first["short_id"], short(&first));
+    let out = env.ok(&repo, &["comment", "add", &task, "a *second*\nthought"]);
+    assert!(out.starts_with("Added comment "), "{out}");
+    assert!(out.ends_with(&format!(" to {task} ship it\n")), "{out}");
+
+    let listed = env.json(&repo, &["comment", "ls", &task]);
+    let bodies: Vec<&str> = listed
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["body_md"].as_str().unwrap())
+        .collect();
+    assert_eq!(bodies, ["is this the plan?", "a *second*\nthought"]);
+    let second = short(&listed[1]);
+    let text = env.ok(&repo, &["comment", "ls", &task]);
+    assert!(text.starts_with(&format!("{}  ", short(&first))), "{text}");
+    assert!(
+        text.contains(&format!("  is this the plan?\n\n{second}  ")),
+        "{text}"
+    );
+    assert!(text.ends_with("\n  a *second*\n  thought\n"), "{text}");
+
+    let shown = env.ok(&repo, &["show", &task]);
+    assert!(shown.contains("\n\nComments\n"), "{shown}");
+    assert!(shown.ends_with("  thought\n"), "{shown}");
+    let shown = env.json(&repo, &["show", &task]);
+    assert_eq!(shown["task"]["comments"][1]["short_id"], second);
+}
+
+#[test]
+fn comments_are_deleted_by_id_until_one_fails() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let task = short(&env.json(&repo, &["add", "ship it"]));
+    let first = env.json(&repo, &["comment", "add", &task, "first"]);
+    let second = short(&env.json(&repo, &["comment", "add", &task, "second"]));
+
+    // Made moments apart, both IDs start with the same time stamp.
+    let prefix = &first["id"].as_str().unwrap()[..4];
+    let out = env.run(&repo, &["comment", "rm", prefix, "--json"]);
+    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(err["code"], "ambiguous");
+    assert_eq!(
+        err["error"],
+        format!("prefix '{prefix}' matches more than one comment")
+    );
+    assert!(err.get("deleted").is_none(), "{err}");
+    let stderr = env.fails(&repo, &["comment", "rm", prefix]);
+    assert!(stderr.contains("more than one comment"), "{stderr}");
+
+    // A comment named twice is deleted once; a missing one stops the rest.
+    let out = env.run(
+        &repo,
+        &["comment", "rm", &second, &second, "ffffff", "--json"],
+    );
+    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(err["code"], "not_found");
+    assert_eq!(err["deleted"], json!([second]));
+    // A person sees the comments deleted before the failure too.
+    let third = short(&env.json(&repo, &["comment", "add", &task, "third"]));
+    let out = env.run(&repo, &["comment", "rm", &third, "ffffff"]);
+    assert!(!out.status.success());
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(stdout, format!("Deleted comment {third}\n"));
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(stderr.contains("not found: comment ffffff"), "{stderr}");
+
+    // After `--`, a comment may start with a hyphen, as a Markdown list does.
+    let out = env.ok(
+        &repo,
+        &["comment", "add", "--json", &task, "--", "- a list"],
+    );
+    let list: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(list["body_md"], "- a list");
+
+    let first_id = first["id"].as_str().unwrap();
+    let list = short(&list);
+    let deleted = env.json(&repo, &["comment", "rm", first_id, &list]);
+    assert_eq!(deleted, json!({ "deleted": [first_id, list] }));
+    assert_eq!(env.json(&repo, &["comment", "ls", &task]), json!([]));
+    let stderr = env.fails(&repo, &["comment", "rm", &short(&first)]);
+    assert!(stderr.contains("not found: comment"), "{stderr}");
+}
+
+#[test]
 fn edit_changes_the_parent() {
     let env = Env::new();
     let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
@@ -1326,6 +1428,9 @@ fn json_output_keeps_its_layout() {
     in_declaration_order::<Vec<ProjectRow>>(&json(&repo, &["projects", "--paths"]));
     json(&repo, &["edit", &child, "-l", "ui"]);
     in_declaration_order::<Vec<LabelSummary>>(&json(&repo, &["labels"]));
+    let comment = json(&repo, &["comment", "add", &id, "why?"]);
+    let comment = in_declaration_order::<Comment>(&comment).short_id();
+    in_declaration_order::<Vec<Comment>>(&json(&repo, &["comment", "ls", &id]));
     let old = env.path("docs/notes");
     in_declaration_order::<InitOutcome>(&json(&old, &["init"]));
     in_declaration_order::<Project>(&json(&old, &["rename", "journal"]));
@@ -1337,6 +1442,7 @@ fn json_output_keeps_its_layout() {
     pretty_and_sorted(&json(&repo, &["show", &id]));
     pretty_and_sorted(&json(&repo, &["export"]));
     pretty_and_sorted(&json(&repo, &["backup", "--status"]));
+    pretty_and_sorted(&json(&repo, &["comment", "rm", &comment]));
     pretty_and_sorted(&json(&repo, &["rm", &id]));
 
     // One line with sorted keys: `stop`, `config` and errors, on stderr.
@@ -1770,8 +1876,9 @@ fn control_characters_are_refused_with_their_own_code() {
     let id = short(&env.json(&repo, &["add", "fine"]));
 
     let hostile = "a\u{1b}[2Jb";
-    let cases: [(&[&str], &str); 4] = [
+    let cases: [(&[&str], &str); 5] = [
         (&["add", hostile], "a task title"),
+        (&["comment", "add", &id, hostile], "a comment"),
         (&["edit", &id, "--title", hostile], "a task title"),
         (
             &["add", "ok", "--notes", "x\u{1b}]0;pwned\u{7}"],

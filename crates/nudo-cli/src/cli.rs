@@ -69,6 +69,8 @@ pub(crate) enum Command {
     Backup(BackupArgs),
     /// Show or change settings (`nudo config set backup.dir ~/Dropbox/nudo`).
     Config(ConfigArgs),
+    /// Add, list or delete the comments of a task.
+    Comment(CommentArgs),
 }
 
 // The arguments of each command, which it takes whole. Their help is the doc comment on
@@ -238,6 +240,35 @@ pub(crate) enum ConfigAction {
     Set { key: String, value: String },
     /// Remove a key, going back to its default.
     Unset { key: String },
+}
+
+#[derive(Args)]
+pub(crate) struct CommentArgs {
+    #[command(subcommand)]
+    pub(crate) action: CommentAction,
+}
+
+#[derive(Subcommand)]
+pub(crate) enum CommentAction {
+    /// Add a comment to a task.
+    Add {
+        /// The task: its ID or a fragment of it.
+        task: String,
+        /// The comment, in Markdown (several words are joined).
+        #[arg(required = true, num_args = 1..)]
+        text: Vec<String>,
+    },
+    /// List the comments of a task, oldest first.
+    Ls {
+        /// The task: its ID or a fragment of it.
+        task: String,
+    },
+    /// Delete comments for good.
+    Rm {
+        /// The comments: their IDs or fragments of them.
+        #[arg(required = true)]
+        comments: Vec<String>,
+    },
 }
 
 #[derive(Args, Default)]

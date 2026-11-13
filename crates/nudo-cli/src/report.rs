@@ -18,6 +18,8 @@ pub(crate) struct Report {
     hint: Option<String>,
     /// Tasks a command on several IDs had already changed when it failed.
     applied: Vec<Task>,
+    /// Comments `nudo comment rm` had already deleted when it failed.
+    deleted: Vec<String>,
 }
 
 /// The error object printed to stderr with `--json`.
@@ -26,6 +28,8 @@ struct ErrorBody<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     applied: Option<&'a [Task]>,
     code: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    deleted: Option<&'a [String]>,
     error: &'a str,
     hint: Option<&'a str>,
 }
@@ -42,6 +46,7 @@ impl From<Error> for Report {
             shown: err.localized(),
             hint: None,
             applied: Vec::new(),
+            deleted: Vec::new(),
         };
         // The outermost hint wins, as it is the one added last.
         let mut err = err;
@@ -57,6 +62,12 @@ impl From<Error> for Report {
                     }
                     *error
                 }
+                Error::PartialComments { error, deleted } => {
+                    if report.deleted.is_empty() {
+                        report.deleted = deleted;
+                    }
+                    *error
+                }
                 _ => break report,
             };
         }
@@ -68,6 +79,7 @@ impl Report {
         ErrorBody {
             applied: (!self.applied.is_empty()).then_some(self.applied.as_slice()),
             code: &self.code,
+            deleted: (!self.deleted.is_empty()).then_some(self.deleted.as_slice()),
             error: &self.message,
             hint: self.hint.as_deref(),
         }
@@ -160,6 +172,19 @@ mod tests {
         let body = json(refused("no such task").with_applied(std::slice::from_ref(&done)));
         assert_eq!(body["applied"][0]["title"], "first");
         assert_eq!(body["applied"][0]["short_id"], done.short_id());
+    }
+
+    #[test]
+    fn json_error_lists_the_comments_deleted_before_it() {
+        let body = json(refused("no such comment").with_deleted_comments(Vec::new()));
+        assert!(body.get("deleted").is_none());
+        let err = refused("no such comment")
+            .with_deleted_comments(vec!["1a2b3c".into()])
+            .with_hint("see `nudo comment ls`");
+        let body = json(err);
+        assert_eq!(body["deleted"], serde_json::json!(["1a2b3c"]));
+        assert_eq!(body["code"], "not_found");
+        assert_eq!(body["hint"], "see `nudo comment ls`");
     }
 
     #[test]

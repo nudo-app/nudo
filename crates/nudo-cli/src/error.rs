@@ -47,6 +47,13 @@ pub enum Error {
         error: Box<Self>,
         applied: Vec<Task>,
     },
+    /// `error`, met by `nudo comment rm` after it had deleted the comments `deleted`,
+    /// named as the user named them.
+    #[error("{error}")]
+    PartialComments {
+        error: Box<Self>,
+        deleted: Vec<String>,
+    },
 }
 
 impl Error {
@@ -62,7 +69,9 @@ impl Error {
             Self::Invalid(_) => "invalid",
             Self::Core(err) => err.code(),
             Self::Refused { code, .. } => code,
-            Self::Hinted { error, .. } | Self::Partial { error, .. } => error.code(),
+            Self::Hinted { error, .. }
+            | Self::Partial { error, .. }
+            | Self::PartialComments { error, .. } => error.code(),
         }
     }
 
@@ -74,7 +83,9 @@ impl Error {
         let (code, text) = match self {
             Self::Api { code, message } => (code.as_str(), message.clone()),
             Self::Core(err) => (err.code(), err.to_string()),
-            Self::Hinted { error, .. } | Self::Partial { error, .. } => {
+            Self::Hinted { error, .. }
+            | Self::Partial { error, .. }
+            | Self::PartialComments { error, .. } => {
                 return error.localized();
             }
             _ => return self.to_string(),
@@ -86,7 +97,7 @@ impl Error {
     pub fn hint(&self) -> Option<&str> {
         match self {
             Self::Hinted { hint, .. } => Some(hint),
-            Self::Partial { error, .. } => error.hint(),
+            Self::Partial { error, .. } | Self::PartialComments { error, .. } => error.hint(),
             _ => None,
         }
     }
@@ -120,6 +131,17 @@ impl Error {
         Self::Partial {
             error: Box::new(self),
             applied: tasks.to_vec(),
+        }
+    }
+
+    /// Records the comments deleted before the error; nothing when there are none.
+    pub fn with_deleted_comments(self, deleted: Vec<String>) -> Self {
+        if deleted.is_empty() {
+            return self;
+        }
+        Self::PartialComments {
+            error: Box::new(self),
+            deleted,
         }
     }
 }

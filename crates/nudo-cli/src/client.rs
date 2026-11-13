@@ -210,10 +210,6 @@ impl Client {
 
     /// Adds a comment to a task, given as in [`Client::task`]. Comments are read with
     /// their task.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "`nudo comment` (#513) will call it")
-    )]
     pub fn add_comment(&self, task: &str, body: &str) -> Result<Comment> {
         let body = AddComment {
             body_md: body.to_string(),
@@ -222,10 +218,6 @@ impl Client {
     }
 
     /// Deletes a comment for good. `comment` is a full ID or a fragment of one.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "`nudo comment` (#513) will call it")
-    )]
     pub fn delete_comment(&self, comment: &str) -> Result<()> {
         self.delete(&format!("/comments/{}", path_segment(comment)))
     }

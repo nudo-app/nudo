@@ -11,7 +11,7 @@ nudo keeps the user's tasks anchored to a project: a git repo (any subdirectory 
 
 - Use only the `nudo` CLI, always with `--json`. Never touch the database or the HTTP API directly.
 - The project comes from the working directory. To act on another one, pass `-C <dir>`; for the global view, `ls --all`.
-- Never run `nudo init`, `nudo link`, `nudo rename`, `nudo rm`, `nudo stop`, `nudo backup` or `nudo config set/unset` unless the user asked for that. If a command fails with code `no_project`, tell the user and offer `nudo init` there or `--inbox`. If its hint mentions `nudo link`, or `nudo init` fails with code `project_moved`, the project may have moved: tell the user and offer the hint's commands instead, and never run them unasked. The same goes for `nudo init` failing with `project_exists`: the project exists but has no path on this machine, so tell the user and offer the hint (`nudo link <project>`).
+- Never run `nudo init`, `nudo link`, `nudo rename`, `nudo rm`, `nudo comment rm`, `nudo stop`, `nudo backup` or `nudo config set/unset` unless the user asked for that. If a command fails with code `no_project`, tell the user and offer `nudo init` there or `--inbox`. If its hint mentions `nudo link`, or `nudo init` fails with code `project_moved`, the project may have moved: tell the user and offer the hint's commands instead, and never run them unasked. The same goes for `nudo init` failing with `project_exists`: the project exists but has no path on this machine, so tell the user and offer the hint (`nudo link <project>`).
 - Write titles as the user would: short and imperative, in the user's language. Put details in `--notes` (Markdown), not in the title: titles are limited to 230 characters on one line, with no tabs or other control characters.
 - Pass due dates as the user said them; the CLI understands `today`, `tomorrow`, weekdays, `+3d`, `+2w`, `2026-10-20`, and the same words in Spanish, French, German, Portuguese, Russian, Chinese and Japanese (`hoy`, `mañana`, `viernes`, `demain`, `morgen`, `завтра`, `明天`, `明日`); every language is accepted whatever the environment. A bare weekday means the next one, never today.
 - Refer to tasks by their `short_id`, both with the user and in CLI calls. Copy it verbatim from the latest CLI output; never cut it from `id` or retype it from memory.
@@ -26,11 +26,14 @@ nudo keeps the user's tasks anchored to a project: a git repo (any subdirectory 
 nudo add "Title" --json [--due <date>] [--notes "…"] [--parent <id>] [--inbox] [-l <label>]...
 nudo ls --json [--all] [--today | --overdue | --upcoming | --no-date] [--done]
 nudo standup [<project>...] --json    # yesterday/today/tomorrow; every project if none (names or ids)
-nudo show <id> --json                 # task + subtasks
+nudo show <id> --json                 # task (with its comments) + subtasks
 nudo done <id>... --json [--at <when>] # undo <id>... reopens; --at: yesterday, 2026-10-18, "2026-10-18 21:30", RFC 3339
 nudo edit <id> --json [--title "…"] [--due <date> | --no-due] [--notes "…"] [--parent <id> | --no-parent]
                                       # [-l <label>]... [--unlabel <label>]...
 nudo rm <id>... --json                # soft delete (subtasks too); returns the deleted tasks
+nudo comment add <id> --json -- "…"   # comment on a task (Markdown); returns the comment
+nudo comment ls <id> --json           # its comments, oldest first
+nudo comment rm <comment id>... --json  # delete for good; returns {"deleted": [the ids as given]}
 nudo search <words> --json [--here] [--open | --done]  # every project, open and completed, by default;
                                       # each task also has `snippet`: the matching notes excerpt, or null;
                                       # a task id or short-id prefix finds that task first
@@ -45,6 +48,8 @@ Subtasks are one level deep: `--parent` (in `add` and `edit`) must be a top-leve
 
 Labels belong to a project. `-l` (repeatable) adds a label, creating it in the task's project if none has that name; names match ignoring case and keep their first spelling, and may hold spaces, `/`, `:` or commas (`-l "type/bug" -l "priority: high"`). `--unlabel` (repeatable) removes one, and a name the project has no label for fails with `not_found`, so check `nudo labels` for the spelling. Adding a label the task has, or removing one it lacks, changes nothing. Use labels the project already has before inventing new ones, and add labels only when the user asks for them.
 
+Comments are a discussion on a task, kept apart from its notes: use them to leave a question, a proposal or a finding, for example to open a discussion with the user before starting work on a task, and keep `--notes` for what the task is. Pass the text after `--`, so a body that starts with a hyphen (a Markdown list) is not read as an option. Comments have no undo.
+
 ## JSON
 
 A task:
@@ -53,11 +58,14 @@ A task:
 {"id": "01a15147-9835-7251-b56c-18344f81213f", "short_id": "81213f", "project_id": "…",
  "parent_id": null, "title": "…", "notes_md": "", "due_date": "2026-10-19",
  "completed_at": null, "created_at": "…",
- "labels": [{"id": "…", "project_id": "…", "name": "type/bug", "color": "d93f0b", "description": ""}], …}
+ "labels": [{"id": "…", "project_id": "…", "name": "type/bug", "color": "d93f0b", "description": ""}],
+ "comments": [{"id": "…", "short_id": "4d5e6f", "task_id": "…", "body_md": "…", "created_at": "…"}], …}
 ```
 
-On failure the exit code is non-zero and stderr has `{"error": "…", "code": "…", "hint": "…"}`. Codes: `no_project`, `nested_project`, `project_moved`, `project_exists`, `path_taken`, `not_found`, `ambiguous` (short ID matches several tasks: use more characters), `invalid` (also adding and removing the same label at once), `control_character` (a title, notes, label or project name has a control character, such as an escape sequence or, in a title, a line break or tab: strip them from copied text and retry; notes keep line breaks and tabs), `transport` (server unreachable; relay the message).
+`comments` is always there, oldest first, `[]` when there are none. Like tasks, each comment has a `short_id`: use it to name the comment in `nudo comment rm`.
 
-`done`, `undo` and `rm` check every ID before changing anything, so a bad ID changes nothing. If they still fail midway, the error carries `applied`: the tasks already changed. Report those and do not retry them.
+On failure the exit code is non-zero and stderr has `{"error": "…", "code": "…", "hint": "…"}`. Codes: `no_project`, `nested_project`, `project_moved`, `project_exists`, `path_taken`, `not_found`, `ambiguous` (short ID matches several tasks, or several comments in `comment rm`: use more characters), `invalid` (also adding and removing the same label at once, or an empty comment), `control_character` (a title, notes, comment, label or project name has a control character, such as an escape sequence or, in a title, a line break or tab: strip them from copied text and retry; notes and comments keep line breaks and tabs), `transport` (server unreachable; relay the message).
+
+`done`, `undo` and `rm` check every ID before changing anything, so a bad ID changes nothing. If they still fail midway, the error carries `applied`: the tasks already changed. Report those and do not retry them. `comment rm` deletes in turn and can't check first: if it fails midway, the error carries `deleted`, the comments already gone.
 
 The server starts by itself on first use when it is local; there is nothing to set up.

@@ -26,6 +26,15 @@ cli-detail-due = due
 # Label in the task detail: when the task was completed.
 cli-detail-done = done
 cli-deleted = Deleted { $id } { $title }
+# Heading of the comments at the end of `nudo show`.
+cli-comments-heading = Comments
+# Shown by `nudo comment ls` when the task has no comments.
+cli-no-comments = No comments.
+# `nudo comment add`: `$id` is the new comment's short id; `$task` and `$title` are
+# the task's short id and title.
+cli-commented = Added comment { $id } to { $task } { $title }
+# `nudo comment rm`: `$id` is the comment as the user named it.
+cli-comment-deleted = Deleted comment { $id }
 cli-nothing-to-change = nothing to change: use --title, --due, --no-due, --notes, --parent, --no-parent, --label or --unlabel
 # Error from `nudo edit --parent` or `--no-parent` when nudod ignored the change.
 cli-parent-unsupported = the server is too old to change a task's parent; update nudod
@@ -96,6 +105,8 @@ cli-no-project-at = no project at '{ $path }'
 error-not-found = not found: { $what }
 # `$prefix` is the ID prefix the user typed.
 error-ambiguous = prefix '{ $prefix }' matches more than one task
+# Same, for a comment ID prefix (`nudo comment rm`).
+error-ambiguous-comment = prefix '{ $prefix }' matches more than one comment
 # `$path` is the directory that is in no project.
 error-no-project = '{ $path }' is not inside a git repo or an initialized project
 # `$char` is the character found, as its code point, such as `U+001B`.
