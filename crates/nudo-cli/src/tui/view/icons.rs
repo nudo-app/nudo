@@ -13,6 +13,8 @@ pub const MENU: &str = "\u{f0c9}";
 pub const ALL: &str = "\u{f03a}";
 /// Inbox tray (`nf-fa-inbox`).
 pub const INBOX: &str = "\u{f01c}";
+/// Tag (`nf-fa-tag`), the button that filters the list by labels.
+pub const TAG: &str = "\u{f02b}";
 /// Laptop (`nf-fa-laptop`), connected to a server on this machine.
 pub const LOCAL: &str = "\u{f109}";
 /// Server (`nf-fa-server`), connected to a remote server.

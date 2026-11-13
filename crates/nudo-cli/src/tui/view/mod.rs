@@ -22,6 +22,7 @@ use crate::tui::shared::anim;
 use detail::DetailPane;
 use footer::{Footer, FooterProps};
 use header::{Header, HeaderProps};
+use header_filter::FilterProps;
 use list::TaskList;
 use panel::{PanelProps, nav_button};
 use row_layout::{RowContext, TaskSource};
@@ -32,6 +33,7 @@ pub(in crate::tui) mod detail;
 mod detail_labels;
 mod footer;
 mod header;
+mod header_filter;
 pub(in crate::tui) mod hints;
 pub(in crate::tui) mod icons;
 mod list;
@@ -53,7 +55,8 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
     // Only what this frame draws can be clicked; the offsets start where the state has them.
     let mut map = FrameMap::new(app.scroll());
     let screen = frame.area();
-    let header = Header::new(&header_props(app), screen.width);
+    let panels = Panels::new(app, screen.width);
+    let header = Header::new(&header_props(app, panels.list()), screen.width);
     let footer = Footer::new(
         &footer_props(app),
         screen.width,
@@ -66,15 +69,16 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
         Constraint::Length(footer.height()),
     ])
     .areas(screen);
+    map.header = header.buttons(header_area);
     header.render(header_area, frame.buffer_mut());
 
-    if body.width < SIDEBAR_MIN_WIDTH && app.focus() == Focus::Sidebar {
+    if panels.sidebar == SidebarAt::Alone {
         // Without room for a column, the sidebar takes the whole width while it has the
         // focus, as the detail does.
         let sidebar = sidebar(app, false);
         map.sidebar = Some(sidebar.render(body, frame.buffer_mut(), &mut map.scroll));
     } else {
-        draw_main(app, &mut map, body, frame.buffer_mut());
+        draw_main(app, &panels, &mut map, body, frame.buffer_mut());
     }
 
     if let Some((column, row)) = footer.cursor() {
@@ -96,9 +100,70 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
     map
 }
 
+/// Where the sidebar goes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SidebarAt {
+    /// Too narrow for its column, it takes the whole width.
+    Alone,
+    Column,
+    Hidden,
+}
+
+/// Where the open task goes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DetailAt {
+    Beside,
+    /// Without room for both, it takes the whole width while it has the focus.
+    Alone,
+    /// None is open, or it leaves the room to the list.
+    Hidden,
+}
+
+/// Which panels a frame `width` columns wide draws.
+struct Panels {
+    sidebar: SidebarAt,
+    /// There is room for the detail beside the list.
+    room_beside: bool,
+    detail: DetailAt,
+}
+
+impl Panels {
+    fn new(app: &App, width: u16) -> Self {
+        let sidebar = match () {
+            () if width < SIDEBAR_MIN_WIDTH && app.focus() == Focus::Sidebar => SidebarAt::Alone,
+            () if app.chrome().sidebar() && width >= SIDEBAR_MIN_WIDTH => SidebarAt::Column,
+            () => SidebarAt::Hidden,
+        };
+        let main = match sidebar {
+            SidebarAt::Column => width.saturating_sub(SIDEBAR_WIDTH),
+            _ => width,
+        };
+        let room_beside = main >= DETAIL_SIDE_MIN_WIDTH;
+        let detail = match () {
+            () if !app.detail_open() => DetailAt::Hidden,
+            () if room_beside => DetailAt::Beside,
+            () if app.focus() == Focus::Detail => DetailAt::Alone,
+            () => DetailAt::Hidden,
+        };
+        Self {
+            sidebar,
+            room_beside,
+            detail,
+        }
+    }
+
+    /// Whether the list is on screen.
+    fn list(&self) -> bool {
+        self.sidebar != SidebarAt::Alone && self.detail != DetailAt::Alone
+    }
+}
+
 /// The sidebar's column when it shows, and the list and the detail.
-fn draw_main(app: &App, map: &mut FrameMap, body: Rect, buf: &mut Buffer) {
-    let with_sidebar = app.chrome().sidebar() && body.width >= SIDEBAR_MIN_WIDTH;
+fn draw_main(app: &App, panels: &Panels, map: &mut FrameMap, body: Rect, buf: &mut Buffer) {
+    let with_sidebar = panels.sidebar == SidebarAt::Column;
+    let room_beside = panels.room_beside;
+    let beside = panels.detail == DetailAt::Beside;
+    let detail_alone = panels.detail == DetailAt::Alone;
     let main = if with_sidebar {
         let [side, main] =
             Layout::horizontal([Constraint::Length(SIDEBAR_WIDTH), Constraint::Min(1)]).areas(body);
@@ -107,11 +172,7 @@ fn draw_main(app: &App, map: &mut FrameMap, body: Rect, buf: &mut Buffer) {
     } else {
         body
     };
-    let room_beside = main.width >= DETAIL_SIDE_MIN_WIDTH;
     map.beside = room_beside;
-    let beside = app.detail_open() && room_beside;
-    // Without room for both, the detail takes the whole width while it has the focus.
-    let detail_alone = !beside && app.detail_open() && app.focus() == Focus::Detail;
     // Frames tell panels apart, and a lone panel keeps their two columns.
     let framed = with_sidebar || beside;
     // The top row has a button back to the list over a lone detail, or one that shows the
@@ -198,8 +259,9 @@ fn draw_detail(app: &App, map: &mut FrameMap, area: Rect, panel: PanelProps, buf
     }
 }
 
-/// What the header shows of the view, the search and the connection.
-fn header_props(app: &App) -> HeaderProps<'_> {
+/// What the header shows of the view, the search, the label filter (its buttons only when
+/// the `list` is on screen) and the connection.
+fn header_props(app: &App, list: bool) -> HeaderProps<'_> {
     HeaderProps {
         title: app.view_title(app.list().view()),
         git: app.view_is_git(app.list().view()),
@@ -207,6 +269,11 @@ fn header_props(app: &App) -> HeaderProps<'_> {
         search: app.search_active().then_some(app.search().filter()),
         completed: (app.list().done() != CompletedFilter::Recent)
             .then(|| app.list().done().label()),
+        filter: FilterProps {
+            labels: app.label_filter().labels(),
+            buttons: list,
+            theme: app.chrome().theme(),
+        },
         live: app.chrome().live(),
         server_is_local: app.chrome().server_is_local(),
         server_label: app.chrome().server_label(),

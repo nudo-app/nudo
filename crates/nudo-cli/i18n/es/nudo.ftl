@@ -172,6 +172,12 @@ tui-start-retry = Pulsa r para reintentar o q para salir.
 tui-start-quit = Pulsa q para salir.
 tui-saving = Guardando… las teclas que cambian algo esperan a que termine.
 
+tui-header-labels-button = [etiquetas]
+tui-header-labels-count =
+    { $count } { $count ->
+        [one] etiqueta
+       *[other] etiquetas
+    }
 tui-header-done = completadas: { $what }
 tui-done-recent = de hoy y de ayer
 tui-done-all = todas
@@ -317,6 +323,8 @@ tui-due-cleared = Fecha borrada
 tui-notes-saved = Notas guardadas
 tui-labels-saved = Etiquetas guardadas
 tui-label-removed = Etiqueta { $name } quitada
+tui-label-filter-set = Tareas con las etiquetas { $labels }
+tui-label-filter-cleared = Filtro de etiquetas quitado
 
 tui-error-inbox-rename = La bandeja de entrada no se puede renombrar
 tui-error-inbox-delete = La bandeja de entrada no se puede borrar
@@ -355,6 +363,9 @@ tui-labels-title = Etiquetas de “{ $title }”
 tui-labels-hint = espacio marcar · enter guardar · esc cancelar
 tui-labels-create = Crear “{ $name }”
 tui-labels-none = Este proyecto aún no tiene etiquetas: escribe una
+tui-label-filter-title = Filtrar por etiquetas
+tui-label-filter-hint = espacio marcar · enter filtrar · esc cancelar
+tui-label-filter-none = No hay etiquetas por las que filtrar
 
 tui-help-title = teclas · cualquier tecla cierra
 tui-help-title-scroll = teclas · ↑↓ desplazar · otra tecla cierra
@@ -402,6 +413,7 @@ tui-help-notes = notas (varias líneas: $EDITOR)
 tui-help-notes-editor = notas en $EDITOR
 tui-help-move-project = mover a otro proyecto
 tui-help-labels = añadir o quitar etiquetas
+tui-help-label-filter = filtrar por etiquetas (esc lo quita)
 tui-help-goto = ir a un proyecto
 tui-help-delete = borrar (barra lateral: proyecto)
 tui-help-reorder = bajar / subir tarea

@@ -2,6 +2,10 @@
 //! task has it, narrowed down by what is typed, and a row that creates a label of the name
 //! typed when no label has it. It knows nothing of `App`: it is handed the labels and the
 //! task's names when it opens, and says which labels to put on and take off.
+//!
+//! The same popup chooses the labels the list is filtered by ([`LabelPurpose::Filter`]):
+//! there it lists the labels of the tasks the view can show, has no row that creates one,
+//! and `enter` gives the labels checked.
 
 use nudo_core::model::{MAX_LABEL_CHARS, Rgb, TaskId};
 use ratatui::Frame;
@@ -43,6 +47,15 @@ struct Choice {
     checked: bool,
 }
 
+/// What the picker chooses labels for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LabelPurpose {
+    /// The labels of a task, which `enter` saves.
+    Task(TaskId),
+    /// The labels the list is filtered by, which only change what the screen shows.
+    Filter,
+}
+
 /// A row of the popup: a label, or the one that creates a label of the name typed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Row {
@@ -50,10 +63,11 @@ enum Row {
     Create,
 }
 
-/// The popup that chooses the labels of the task `task`, titled with its `title`.
+/// The popup that chooses the labels of a task, titled with its `title`, or those the
+/// list is filtered by.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LabelPicker {
-    task: TaskId,
+    purpose: LabelPurpose,
     title: String,
     choices: Vec<Choice>,
     query: String,
@@ -68,6 +82,21 @@ impl LabelPicker {
     /// task has (`has`, matched ignoring ASCII case, as the server does) checked, nothing
     /// typed and the first one selected.
     pub fn new(task: TaskId, title: String, labels: Vec<(String, Rgb)>, has: &[String]) -> Self {
+        Self::with_purpose(LabelPurpose::Task(task), title, labels, has)
+    }
+
+    /// A picker of the labels to filter the list by, over `labels`, with those of the
+    /// `active` filter checked.
+    pub fn filter(labels: Vec<(String, Rgb)>, active: &[String]) -> Self {
+        Self::with_purpose(LabelPurpose::Filter, String::new(), labels, active)
+    }
+
+    fn with_purpose(
+        purpose: LabelPurpose,
+        title: String,
+        labels: Vec<(String, Rgb)>,
+        has: &[String],
+    ) -> Self {
         let choices = labels
             .into_iter()
             .map(|(name, color)| {
@@ -81,7 +110,7 @@ impl LabelPicker {
             })
             .collect();
         Self {
-            task,
+            purpose,
             title,
             choices,
             query: String::new(),
@@ -90,9 +119,24 @@ impl LabelPicker {
         }
     }
 
-    /// The task whose labels it chooses.
-    pub fn task(&self) -> TaskId {
-        self.task
+    /// What it chooses labels for.
+    pub fn purpose(&self) -> LabelPurpose {
+        self.purpose
+    }
+
+    /// The names of the labels checked, in the order they are listed.
+    pub fn checked(&self) -> Vec<String> {
+        self.choices
+            .iter()
+            .filter(|c| c.checked)
+            .map(|c| c.name.clone())
+            .collect()
+    }
+
+    /// Whether the key would write: `enter` saves a task's labels, while a filter only
+    /// changes what the screen shows.
+    pub fn may_write(&self, key: KeyEvent) -> bool {
+        key.code == KeyCode::Enter && matches!(self.purpose, LabelPurpose::Task(_))
     }
 
     #[cfg(test)]
@@ -137,8 +181,11 @@ impl LabelPicker {
     }
 
     /// The name typed, trimmed, when no label has it yet (ignoring ASCII case), so that it
-    /// can be created.
+    /// can be created; never for a filter, which only lists labels that exist.
     fn new_name(&self) -> Option<&str> {
+        if self.purpose == LabelPurpose::Filter {
+            return None;
+        }
         let name = self.query.trim();
         let taken = self
             .choices
@@ -269,10 +316,10 @@ impl LabelPicker {
         let popup = popup_area(area, rows.len().max(1) + 1);
         let room = (popup.width as usize).saturating_sub(4);
         let items: Vec<ListItem> = if rows.is_empty() {
-            let empty = if self.query.is_empty() {
-                fl!("tui-labels-none")
-            } else {
-                fl!("tui-picker-no-match")
+            let empty = match self.purpose {
+                _ if !self.query.is_empty() => fl!("tui-picker-no-match"),
+                LabelPurpose::Task(_) => fl!("tui-labels-none"),
+                LabelPurpose::Filter => fl!("tui-label-filter-none"),
             };
             vec![ListItem::new(Line::styled(
                 format!(" {}", truncate(&empty, room)),
@@ -293,14 +340,20 @@ impl LabelPicker {
                 })
                 .collect()
         };
-        let title = fl!(
-            "tui-labels-title",
-            title = truncate(&self.title, room.saturating_sub(12))
-        );
+        let (title, hint) = match self.purpose {
+            LabelPurpose::Task(_) => (
+                fl!(
+                    "tui-labels-title",
+                    title = truncate(&self.title, room.saturating_sub(12))
+                ),
+                fl!("tui-labels-hint"),
+            ),
+            LabelPurpose::Filter => (fl!("tui-label-filter-title"), fl!("tui-label-filter-hint")),
+        };
         let block = Block::bordered()
             .border_style(Style::new().fg(ACCENT))
             .title(format!(" {title} "))
-            .title_bottom(format!(" {} ", fl!("tui-labels-hint")));
+            .title_bottom(format!(" {hint} "));
         let inner = block.inner(popup);
         let list = List::new(items);
         let mut state = ListState::default()
@@ -578,6 +631,47 @@ mod tests {
             theme.selection_bg(),
             "the row"
         );
+    }
+
+    /// A picker of the labels to filter by, of these names, with those in `active` checked.
+    fn filter(names: &[&str], active: &[&str]) -> LabelPicker {
+        let labels = names
+            .iter()
+            .map(|n| ((*n).to_string(), Rgb::new(0xd9, 0x3f, 0x0b)))
+            .collect();
+        let active: Vec<String> = active.iter().map(|a| (*a).to_string()).collect();
+        LabelPicker::filter(labels, &active)
+    }
+
+    #[test]
+    fn a_filter_checks_its_labels_and_enter_gives_those_checked() {
+        let mut p = filter(&["bug", "type/ui", "wip"], &["wip"]);
+        assert_eq!(p.purpose(), LabelPurpose::Filter);
+        assert_eq!(p.shown(), ["[ ] bug", "[ ] type/ui", "[x] wip"]);
+        press(&mut p, KeyCode::Char(' '));
+        assert!(matches!(press(&mut p, KeyCode::Enter), Outcome::Submit(_)));
+        assert_eq!(p.checked(), ["bug", "wip"]);
+    }
+
+    #[test]
+    fn a_filter_creates_no_label() {
+        let mut p = filter(&["bug"], &[]);
+        type_text(&mut p, "new one");
+        assert_eq!(p.shown(), Vec::<String>::new());
+        let text = draw(&mut p, 60, 12, false).join("\n");
+        assert!(text.contains("Filter by labels"), "{text}");
+        assert!(text.contains("No match"), "{text}");
+        let mut p = filter(&[], &[]);
+        let text = draw(&mut p, 60, 12, false).join("\n");
+        assert!(text.contains("No labels to filter by"), "{text}");
+    }
+
+    #[test]
+    fn only_enter_on_a_task_s_labels_may_write() {
+        let enter = key(KeyCode::Enter);
+        assert!(picker(&["bug"], &[]).may_write(enter));
+        assert!(!picker(&["bug"], &[]).may_write(key(KeyCode::Tab)));
+        assert!(!filter(&["bug"], &[]).may_write(enter));
     }
 
     #[test]

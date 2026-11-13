@@ -32,6 +32,9 @@ pub struct FrameMap {
     pub detail_labels: Vec<(Rect, String)>,
     /// The button at the top that shows the sidebar or goes back to the list.
     pub nav: Option<(Rect, Nav)>,
+    /// The buttons of the header: the one that opens the label filter and the one that
+    /// clears it.
+    pub header: Vec<(Rect, HeaderButton)>,
     /// There is room for the detail beside the list, so opening a task leaves the
     /// focus in the list.
     pub beside: bool,
@@ -119,6 +122,15 @@ pub enum Nav {
     Sidebar,
     /// The list, from a detail that took its place.
     List,
+}
+
+/// What a button of the header does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HeaderButton {
+    /// Opens the picker of the labels to filter the list by, as `L` does.
+    FilterLabels,
+    /// Clears the label filter.
+    ClearLabels,
 }
 
 /// A panel on screen, and what each of its visible lines stands for.

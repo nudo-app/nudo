@@ -8,7 +8,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Action {
     Quit,
-    /// Closes the open task, clears the search or leaves the sidebar.
+    /// Closes the open task, clears the search or the label filter, or leaves the sidebar.
     Back,
     MoveDown,
     MoveUp,
@@ -48,6 +48,8 @@ pub enum Action {
     Move,
     /// Opens the picker of the task's labels.
     EditLabels,
+    /// Opens the picker of the labels to filter the list by.
+    FilterLabels,
     Goto,
     Delete,
     /// Moves the task one place down or up among its siblings.
@@ -186,6 +188,7 @@ pub const BINDINGS: &[Binding] = &[
     bind(&[Char('l')], EditLabels, Writes::Maybe)
         .help("l", || fl!("tui-help-labels"))
         .on_subtask(),
+    bind(&[Char('L')], FilterLabels, Writes::No).help("L", || fl!("tui-help-label-filter")),
     bind(&[Char('g')], Goto, Writes::Maybe).help("g", || fl!("tui-help-goto")),
     // The key labelled "delete" on a Mac keyboard sends Backspace.
     bind(&[KeyCode::Delete, Backspace], Delete, Writes::Maybe)
@@ -301,6 +304,7 @@ mod tests {
             EditNotesExternal,
             Move,
             EditLabels,
+            FilterLabels,
             Goto,
             Delete,
             ReorderDown,
@@ -318,8 +322,8 @@ mod tests {
                 | FocusRight | NextView | PrevView | ViewToday | ViewUpcoming | ViewAll
                 | ViewInbox | ViewHome | ToggleDone | Fold | Add | EditTitle | EditDue
                 | DueToday | PostponeDue | EditNotes | EditNotesExternal | Move | EditLabels
-                | Goto | Delete | ReorderDown | ReorderUp | Undo | CycleDone | Search | Reload
-                | ToggleSidebar | Help => {}
+                | FilterLabels | Goto | Delete | ReorderDown | ReorderUp | Undo | CycleDone
+                | Search | Reload | ToggleSidebar | Help => {}
             }
         }
         all

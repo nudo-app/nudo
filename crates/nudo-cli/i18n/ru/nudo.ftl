@@ -177,6 +177,14 @@ tui-start-retry = Нажмите r, чтобы повторить, или q, ч�
 tui-start-quit = Нажмите q, чтобы выйти.
 tui-saving = Сохранение… клавиши, которые что-то меняют, ждут завершения.
 
+tui-header-labels-button = [метки]
+tui-header-labels-count =
+    { $count } { $count ->
+        [one] метка
+        [few] метки
+        [many] меток
+       *[other] метки
+    }
 tui-header-done = выполнено: { $what }
 tui-done-recent = за сегодня и вчера
 tui-done-all = все
@@ -326,6 +334,8 @@ tui-due-cleared = Срок сброшен
 tui-notes-saved = Заметки сохранены
 tui-labels-saved = Метки сохранены
 tui-label-removed = Метка { $name } снята
+tui-label-filter-set = Задачи с метками { $labels }
+tui-label-filter-cleared = Фильтр по меткам снят
 
 tui-error-inbox-rename = «Входящие» нельзя переименовать
 tui-error-inbox-delete = «Входящие» нельзя удалить
@@ -364,6 +374,9 @@ tui-labels-title = Метки «{ $title }»
 tui-labels-hint = пробел отметить · enter сохранить · esc отмена
 tui-labels-create = Создать «{ $name }»
 tui-labels-none = В этом проекте ещё нет меток: введите название
+tui-label-filter-title = Фильтр по меткам
+tui-label-filter-hint = пробел отметить · enter фильтр · esc отмена
+tui-label-filter-none = Нет меток для фильтра
 
 tui-help-title = клавиши · любая закрывает
 tui-help-title-scroll = клавиши · ↑↓ прокрутка · другая закрывает
@@ -411,6 +424,7 @@ tui-help-notes = заметки (много строк: $EDITOR)
 tui-help-notes-editor = заметки в $EDITOR
 tui-help-move-project = переместить в другой проект
 tui-help-labels = добавить или убрать метки
+tui-help-label-filter = фильтр по меткам (esc снимает)
 tui-help-goto = перейти к проекту
 tui-help-delete = удалить (панель: проект)
 tui-help-reorder = задачу вниз / вверх

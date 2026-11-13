@@ -3,15 +3,16 @@
 //! wheel scrolls the sidebar or moves like the arrow keys, a press of the left button acts
 //! on the panel under it (a row of the list or a subtask of the open task: one click
 //! selects it, a double click opens it; the `▸`/`▾` marker of a task with subtasks: one
-//! click folds or unfolds them; a label's pill in the open task: it takes the label off), and dragging over the open task selects its text, or a double click a word
-//! of it, which letting go copies.
+//! click folds or unfolds them; a label's pill in the open task: it takes the label off; a
+//! button of the header: it opens the label filter or clears it), and dragging over the
+//! open task selects its text, or a double click a word of it, which letting go copies.
 
 use std::time::Instant;
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::Position;
 
-use crate::tui::app::frame_map::{FrameMap, Nav, PanelMap};
+use crate::tui::app::frame_map::{FrameMap, HeaderButton, Nav, PanelMap};
 use crate::tui::app::select::{DetailText, Point, Selection};
 use crate::tui::app::{App, ClickTarget, Focus, Row, Subtasks, View};
 use crate::tui::runtime::effect::Effect;
@@ -89,6 +90,15 @@ fn press(app: &mut App, map: &FrameMap, at: Position, now: Instant) -> Option<Ef
     app.dismiss();
     if let Some((_, nav)) = map.nav.filter(|(area, _)| area.contains(at)) {
         press_nav(app, nav);
+        return None;
+    }
+    if let Some((_, button)) = map.header.iter().find(|(area, _)| area.contains(at)) {
+        match button {
+            HeaderButton::FilterLabels => app.open_label_filter(),
+            HeaderButton::ClearLabels => {
+                app.clear_label_filter();
+            }
+        }
         return None;
     }
     match under(map, at)? {

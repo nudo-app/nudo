@@ -169,6 +169,8 @@ tui-start-retry = 按 r 重试，或按 q 退出。
 tui-start-quit = 按 q 退出。
 tui-saving = 正在保存…会更改内容的按键需等待完成。
 
+tui-header-labels-button = [标签]
+tui-header-labels-count = { $count } 个标签
 tui-header-done = 已完成：{ $what }
 tui-done-recent = 今天和昨天的
 tui-done-all = 全部
@@ -282,6 +284,8 @@ tui-due-cleared = 已清除截止日期
 tui-notes-saved = 备注已保存
 tui-labels-saved = 标签已保存
 tui-label-removed = 已移除标签 { $name }
+tui-label-filter-set = 显示带标签 { $labels } 的任务
+tui-label-filter-cleared = 已清除标签筛选
 
 tui-error-inbox-rename = 收件箱不能重命名
 tui-error-inbox-delete = 收件箱不能删除
@@ -320,6 +324,9 @@ tui-labels-title = “{ $title }”的标签
 tui-labels-hint = 空格 勾选 · enter 保存 · esc 取消
 tui-labels-create = 创建“{ $name }”
 tui-labels-none = 此项目还没有标签：输入一个
+tui-label-filter-title = 按标签筛选
+tui-label-filter-hint = 空格 选择 · enter 筛选 · esc 取消
+tui-label-filter-none = 没有可筛选的标签
 
 tui-help-title = 按键 · 任意键关闭
 tui-help-title-scroll = 按键 · ↑↓ 滚动 · 其他键关闭
@@ -367,6 +374,7 @@ tui-help-notes = 快速备注（多行：$EDITOR）
 tui-help-notes-editor = 在 $EDITOR 中写备注
 tui-help-move-project = 移到其他项目
 tui-help-labels = 添加或移除标签
+tui-help-label-filter = 按标签筛选（esc 清除）
 tui-help-goto = 转到项目
 tui-help-delete = 删除（侧栏：项目）
 tui-help-reorder = 任务下移 / 上移

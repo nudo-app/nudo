@@ -2,7 +2,7 @@
 source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "100x16: the results of searching all projects for `to`, with the search open"
 ---
-| All  /to                                                                               ● host:7878 |
+| All  /to  [labels]                                                                     ● host:7878 |
 |                            ╭──────────────────────────────────────────────────────────────────────╮|
 |   ╭╮ ╷╷ ┌╮ ╭╮              ▐   ○ due today                                                        │|
 |   ╵╵ ╰╯ └╯ ╰╯              ▐      today   nudo                                                    │|

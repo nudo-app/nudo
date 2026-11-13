@@ -174,6 +174,12 @@ tui-start-retry = Drücke r für einen neuen Versuch oder q zum Beenden.
 tui-start-quit = Drücke q zum Beenden.
 tui-saving = Wird gespeichert… Tasten, die etwas ändern, warten darauf.
 
+tui-header-labels-button = [Labels]
+tui-header-labels-count =
+    { $count } { $count ->
+        [one] Label
+       *[other] Labels
+    }
 tui-header-done = erledigt: { $what }
 tui-done-recent = heute und gestern
 tui-done-all = alle
@@ -311,6 +317,8 @@ tui-due-cleared = Fälligkeit gelöscht
 tui-notes-saved = Notizen gespeichert
 tui-labels-saved = Labels gespeichert
 tui-label-removed = Label { $name } entfernt
+tui-label-filter-set = Aufgaben mit den Labels { $labels }
+tui-label-filter-cleared = Label-Filter entfernt
 
 tui-error-inbox-rename = Der Eingang kann nicht umbenannt werden
 tui-error-inbox-delete = Der Eingang kann nicht gelöscht werden
@@ -349,6 +357,9 @@ tui-labels-title = Labels von „{ $title }“
 tui-labels-hint = Leertaste markieren · enter speichern · esc abbrechen
 tui-labels-create = „{ $name }“ anlegen
 tui-labels-none = Noch keine Labels in diesem Projekt: tippe eines
+tui-label-filter-title = Nach Labels filtern
+tui-label-filter-hint = Leertaste markieren · enter filtern · esc abbrechen
+tui-label-filter-none = Keine Labels zum Filtern
 
 tui-help-title = Tasten · beliebige Taste schließt
 tui-help-title-scroll = Tasten · ↑↓ scrollen · andere schließt
@@ -396,6 +407,7 @@ tui-help-notes = Kurznotiz (mehrzeilig: $EDITOR)
 tui-help-notes-editor = Notizen in $EDITOR
 tui-help-move-project = in anderes Projekt verschieben
 tui-help-labels = Labels hinzufügen oder entfernen
+tui-help-label-filter = nach Labels filtern (esc hebt auf)
 tui-help-goto = zu einem Projekt gehen
 tui-help-delete = löschen (Seitenleiste: Projekt)
 tui-help-reorder = Aufgabe nach unten / oben

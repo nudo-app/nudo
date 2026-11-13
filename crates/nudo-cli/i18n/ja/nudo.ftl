@@ -169,6 +169,8 @@ tui-start-retry = r で再試行、q で終了します。
 tui-start-quit = q で終了します。
 tui-saving = 保存中… 変更を行うキーは完了を待ちます。
 
+tui-header-labels-button = [ラベル]
+tui-header-labels-count = ラベル { $count } 件
 tui-header-done = 完了：{ $what }
 tui-done-recent = 今日と昨日
 tui-done-all = すべて
@@ -282,6 +284,8 @@ tui-due-cleared = 期限を解除しました
 tui-notes-saved = メモを保存しました
 tui-labels-saved = ラベルを保存しました
 tui-label-removed = ラベル { $name } を外しました
+tui-label-filter-set = ラベル { $labels } のタスクを表示中
+tui-label-filter-cleared = ラベルの絞り込みを解除しました
 
 tui-error-inbox-rename = 受信箱の名前は変更できません
 tui-error-inbox-delete = 受信箱は削除できません
@@ -320,6 +324,9 @@ tui-labels-title = 「{ $title }」のラベル
 tui-labels-hint = space で選択 · enter で保存 · esc で取消
 tui-labels-create = 「{ $name }」を作成
 tui-labels-none = このプロジェクトにはまだラベルがありません: 入力して作成
+tui-label-filter-title = ラベルで絞り込む
+tui-label-filter-hint = space で選択 · enter で絞り込み · esc でキャンセル
+tui-label-filter-none = 絞り込めるラベルがありません
 
 tui-help-title = キー · 任意のキーで閉じる
 tui-help-title-scroll = キー · ↑↓ でスクロール · 他のキーで閉じる
@@ -367,6 +374,7 @@ tui-help-notes = クイックメモ（複数行：$EDITOR）
 tui-help-notes-editor = $EDITOR でメモを書く
 tui-help-move-project = 別のプロジェクトへ移動
 tui-help-labels = ラベルを追加・削除
+tui-help-label-filter = ラベルで絞り込む（esc で解除）
 tui-help-goto = プロジェクトへ移動
 tui-help-delete = 削除（サイドバー：プロジェクト）
 tui-help-reorder = タスクを下へ / 上へ

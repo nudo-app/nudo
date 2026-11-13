@@ -2,7 +2,7 @@
 source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "100x20: the project picker of `g`, narrowed by typing `o`"
 ---
-| nudo [git] (/srv/code/nudo)                                                            ● host:7878 |
+| nudo [git] (/srv/code/nudo)  [labels]                                                  ● host:7878 |
 |                            ╭──────────────────────────────────────────────────────────────────────╮|
 |   ╭╮ ╷╷ ┌╮ ╭╮              │ ▾ Overdue  1                                                         │|
 |   ╵╵ ╰╯ └╯ ╰╯              ▐   ○ late one                                                         │|

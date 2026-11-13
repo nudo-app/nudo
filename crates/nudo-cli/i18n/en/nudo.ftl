@@ -233,6 +233,14 @@ tui-start-retry = Press r to try again, or q to quit.
 tui-start-quit = Press q to quit.
 tui-saving = Saving… keys that change something wait for it.
 
+# Header: the button that opens the label filter, without `tui.icons`.
+tui-header-labels-button = [labels]
+# Header: the labels the list is filtered by, counted when their pills do not fit.
+tui-header-labels-count =
+    { $count } { $count ->
+        [one] label
+       *[other] labels
+    }
 # Header, next to the view's name: which completed tasks the list shows (see the
 # `tui-done-*` messages).
 tui-header-done = done: { $what }
@@ -423,6 +431,10 @@ tui-labels-saved = Labels saved
 # Footer notice after clicking a label's pill in the task detail, which takes
 # the label off the task; `$name` is the label's name.
 tui-label-removed = Removed label { $name }
+# Footer notice after choosing the labels to filter the list by; `$labels` are
+# their names, separated by commas.
+tui-label-filter-set = Showing tasks labelled { $labels }
+tui-label-filter-cleared = Label filter cleared
 
 tui-error-inbox-rename = The inbox can't be renamed
 tui-error-inbox-delete = The inbox can't be deleted
@@ -471,6 +483,12 @@ tui-labels-hint = space check · enter save · esc cancel
 tui-labels-create = Create “{ $name }”
 # Label picker: the task's project has no labels and nothing is typed.
 tui-labels-none = No labels in this project yet: type one
+# Title of the picker that chooses the labels to filter the list by.
+tui-label-filter-title = Filter by labels
+# Label filter picker: a task must have every label checked.
+tui-label-filter-hint = space check · enter filter · esc cancel
+# Label filter picker: no task the view can show has labels.
+tui-label-filter-none = No labels to filter by
 
 # Title of the help popup when everything fits.
 tui-help-title = keys · any key closes
@@ -543,6 +561,7 @@ tui-help-notes = quick notes (several lines: $EDITOR)
 tui-help-notes-editor = notes in $EDITOR
 tui-help-move-project = move to another project
 tui-help-labels = add or remove labels
+tui-help-label-filter = filter by labels (esc clears)
 tui-help-goto = go to a project
 tui-help-delete = delete (sidebar: project)
 tui-help-reorder = move task down / up

@@ -255,6 +255,8 @@ fn a_shorter_window_keeps_the_view_in_sight_and_a_taller_one_shows_all() {
 #[test]
 fn narrow_layout_is_just_the_list() {
     let mut f = fixture();
+    // Connected, the header and the label filter's button take one line.
+    f.app.set_live(Live::Connected);
     f.app.handle_key(key(KeyCode::Char('1')));
     let screen = render(&mut f.app, 40, 16);
     let body: Vec<&str> = screen.lines().skip(1).collect();
@@ -268,6 +270,8 @@ fn narrow_layout_is_just_the_list() {
 #[test]
 fn moving_up_keeps_the_scroll_until_the_top_edge() {
     let mut f = fixture();
+    // Connected, the header and the label filter's button take one line.
+    f.app.set_live(Live::Connected);
     f.app.handle_key(key(KeyCode::End));
     // Three list rows: header and footer take the other two.
     let screen = render(&mut f.app, 40, 5);
@@ -281,6 +285,8 @@ fn moving_up_keeps_the_scroll_until_the_top_edge() {
 #[test]
 fn sections_are_separated_by_a_blank_line() {
     let mut f = fixture();
+    // Connected, the header and the label filter's button take one line.
+    f.app.set_live(Live::Connected);
     let screen = render_text(&mut f.app, 40, 14);
     let lines: Vec<&str> = screen.lines().collect();
     let today = lines.iter().position(|l| l.contains("▾ Today")).unwrap();
@@ -295,6 +301,8 @@ fn sections_are_separated_by_a_blank_line() {
 #[test]
 fn the_end_of_the_list_leaves_a_blank_line() {
     let mut f = fixture();
+    // Connected, the header and the label filter's button take one line.
+    f.app.set_live(Live::Connected);
     f.app.handle_key(key(KeyCode::End));
     // The footer takes two rows.
     let screen = render_text(&mut f.app, 40, 7);
@@ -306,6 +314,8 @@ fn the_end_of_the_list_leaves_a_blank_line() {
 #[test]
 fn a_taller_window_resets_the_scroll() {
     let mut f = fixture();
+    // Connected, the header and the label filter's button take one line.
+    f.app.set_live(Live::Connected);
     f.app.handle_key(key(KeyCode::End));
     let screen = render(&mut f.app, 40, 5);
     assert!(!screen.contains("Overdue"), "{screen}");
@@ -638,7 +648,8 @@ fn a_narrow_header_puts_the_connection_above_the_view() {
     let screen = render(&mut f.app, 28, 12);
     let lines: Vec<&str> = screen.lines().collect();
     assert_eq!(lines[0], " ○ connecting  host:7878", "{screen}");
-    assert_eq!(lines[1], " nudo [git]", "{screen}");
+    // The view's line has room for the label filter's button.
+    assert_eq!(lines[1], " nudo [git]  [labels]", "{screen}");
     assert_eq!(lines[2], " ☰", "{screen}");
     assert!(lines[3].contains("▾ Overdue"), "{screen}");
 }
@@ -747,7 +758,11 @@ fn the_header_never_shows_the_version() {
 fn a_narrow_header_drops_the_version_before_moving_the_connection() {
     let mut f = Fixture::standard().with_live(Live::Connected).build();
     let title = format!("{} [git]", f.app.view_title(f.app.list().view()));
-    let width = " ".len() + title.chars().count() + " ".len() + "● host:7878 ".chars().count();
+    let width = " ".len()
+        + title.chars().count()
+        + "  [labels]".len()
+        + " ".len()
+        + "● host:7878 ".chars().count();
     let screen = render(&mut f.app, u16::try_from(width).unwrap(), 6);
     let header = screen.lines().next().unwrap();
     assert!(header.starts_with(&format!(" {title}")), "{screen}");
@@ -761,7 +776,7 @@ fn a_narrow_header_keeps_the_server_version() {
         .with_live(Live::Connected)
         .with_server_version("999.0.0+0000000")
         .build();
-    let screen = render(&mut f.app, 45, 6);
+    let screen = render(&mut f.app, 55, 6);
     let header = screen.lines().next().unwrap();
     assert!(
         header.ends_with("srv v999.0.0+0000000 ● host:7878"),
@@ -1158,7 +1173,8 @@ fn a_path_that_does_not_fit_whole_moves_the_connection_above() {
     let lines: Vec<&str> = screen.lines().collect();
     assert_eq!(lines[0], " ● host:7878", "{screen}");
     assert!(lines[1].starts_with(" nudo [git] (/srv/long/"), "{screen}");
-    assert!(lines[1].ends_with("…)"), "cut: {screen:?}");
+    // Cut anyway, the path gives the label filter's button room from its end.
+    assert!(lines[1].ends_with("…)  [labels]"), "cut: {screen:?}");
     // A gap and the last column stay free.
     assert_eq!(
         lines[1].chars().count(),
@@ -1167,7 +1183,7 @@ fn a_path_that_does_not_fit_whole_moves_the_connection_above() {
     );
 
     // Just wide enough for all of it, it shares the line with the connection.
-    let width = " nudo [git] ()".len() + path.len() + 2 + "● host:7878 ".chars().count();
+    let width = " nudo [git] ()  [labels]".len() + path.len() + 2 + "● host:7878 ".chars().count();
     let screen = render(&mut f.app, u16::try_from(width).unwrap(), 6);
     let header = screen.lines().next().unwrap();
     assert!(header.contains(&format!("({path})")), "{screen}");
@@ -1181,7 +1197,7 @@ fn a_different_server_version_gives_way_to_the_whole_path() {
     let path = "/srv/code/nudo";
     let mut f = at_path(path);
     f.app.set_server_version(Some("999.0.0+0000000"));
-    let width = " nudo [git] ()".len() + path.len() + 2 + "● host:7878 ".chars().count();
+    let width = " nudo [git] ()  [labels]".len() + path.len() + 2 + "● host:7878 ".chars().count();
     let screen = render(&mut f.app, u16::try_from(width).unwrap(), 6);
     let header = screen.lines().next().unwrap();
     assert!(header.contains(&format!("({path})")), "{screen}");
@@ -1644,6 +1660,8 @@ fn a_wide_window_keeps_the_sidebar_column() {
 #[test]
 fn the_burger_shows_only_while_the_sidebar_is_hidden() {
     let mut f = fixture();
+    // Connected, the header and the label filter's button take one line.
+    f.app.set_live(Live::Connected);
     // Narrow, on the row above the first section.
     let screen = render(&mut f.app, 40, 14);
     let lines: Vec<&str> = screen.lines().collect();

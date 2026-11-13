@@ -2,7 +2,7 @@
 source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "100x16: the list beside the sidebar in German, the longest language"
 ---
-| nudo [git] (/srv/code/nudo)                                                            ● host:7878 |
+| nudo [git] (/srv/code/nudo)  [Labels]                                                  ● host:7878 |
 |                            ╭──────────────────────────────────────────────────────────────────────╮|
 |   ╭╮ ╷╷ ┌╮ ╭╮             ││ ▾ Überfällig  1                                                      ▐|
 |   ╵╵ ╰╯ └╯ ╰╯             │▐   ○ late one                                                         ▐|

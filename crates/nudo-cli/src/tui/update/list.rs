@@ -53,6 +53,10 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
             start_goto(app);
             None
         }
+        FilterLabels => {
+            app.open_label_filter();
+            None
+        }
         Delete => delete(app, task?),
         ReorderDown | ReorderUp => reorder(app, &task?, action == ReorderDown),
         Undo => undo(app),
@@ -213,7 +217,10 @@ fn panel_key(app: &mut App, action: Action) {
     match action {
         Action::Quit => app.quit(),
         Action::Back if app.detail().task().is_some() => app.close_detail(),
-        Action::Back => app.set_filter(String::new()),
+        Action::Back if !app.search().filter().is_empty() => app.set_filter(String::new()),
+        Action::Back => {
+            app.clear_label_filter();
+        }
         Action::ToggleSidebar => app.toggle_sidebar(),
         Action::Help => app.open(Modal::Help(Help::default())),
         Action::FocusLeft => {

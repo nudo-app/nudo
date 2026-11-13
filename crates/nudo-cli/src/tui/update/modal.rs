@@ -11,7 +11,7 @@ use crate::tui::app::{App, Input, InputKind, Modal, View};
 use crate::tui::components::Outcome;
 use crate::tui::components::confirm::Confirm;
 use crate::tui::components::help::Help;
-use crate::tui::components::label_picker::{LabelChange, LabelPicker};
+use crate::tui::components::label_picker::{LabelChange, LabelPicker, LabelPurpose};
 use crate::tui::components::picker::{Picker, Purpose};
 use crate::tui::runtime::effect::Effect;
 use crate::tui::shared::at_date::split_due;
@@ -31,15 +31,20 @@ pub(super) fn key(app: &mut App, key: KeyEvent) -> Option<Effect> {
     }
 }
 
-/// Hands the key to the label picker, then saves the labels chosen, if they changed.
+/// Hands the key to the label picker, then saves the labels chosen for a task, if they
+/// changed, or filters the list by those checked.
 fn labels_key(app: &mut App, mut picker: LabelPicker, key: KeyEvent) -> Option<Effect> {
-    match picker.handle_key(key) {
-        Outcome::Submit(change) if change.is_empty() => None,
-        Outcome::Submit(LabelChange { add, remove }) => {
-            Some(Effect::set_labels(app, picker.task(), add, remove))
+    match (picker.handle_key(key), picker.purpose()) {
+        (Outcome::Submit(_), LabelPurpose::Filter) => {
+            app.set_label_filter(&picker.checked());
+            None
         }
-        Outcome::Cancel => None,
-        Outcome::Consumed | Outcome::Ignored => {
+        (Outcome::Submit(change), LabelPurpose::Task(_)) if change.is_empty() => None,
+        (Outcome::Submit(LabelChange { add, remove }), LabelPurpose::Task(id)) => {
+            Some(Effect::set_labels(app, id, add, remove))
+        }
+        (Outcome::Cancel, _) => None,
+        (Outcome::Consumed | Outcome::Ignored, _) => {
             app.open(Modal::Labels(picker));
             None
         }

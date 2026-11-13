@@ -3,7 +3,7 @@ source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "40x16: the list alone, too narrow for the sidebar, and the header on two rows"
 ---
 | ● host:7878                            |
-| nudo [git] (/srv/code/nudo)            |
+| nudo [git] (/srv/code/nudo)  [labels]  |
 | ☰                                     |
 | ▾ Overdue  1                          ▐|
 |▌  ○ late one                          ▐|

@@ -174,6 +174,12 @@ tui-start-retry = Appuyez sur r pour réessayer ou sur q pour quitter.
 tui-start-quit = Appuyez sur q pour quitter.
 tui-saving = Enregistrement… les touches qui modifient quelque chose attendent la fin.
 
+tui-header-labels-button = [étiquettes]
+tui-header-labels-count =
+    { $count } { $count ->
+        [one] étiquette
+       *[other] étiquettes
+    }
 tui-header-done = terminées : { $what }
 tui-done-recent = d'aujourd'hui et d'hier
 tui-done-all = toutes
@@ -319,6 +325,8 @@ tui-due-cleared = Échéance effacée
 tui-notes-saved = Notes enregistrées
 tui-labels-saved = Étiquettes enregistrées
 tui-label-removed = Étiquette { $name } retirée
+tui-label-filter-set = Tâches avec les étiquettes { $labels }
+tui-label-filter-cleared = Filtre d'étiquettes retiré
 
 tui-error-inbox-rename = La boîte de réception ne peut pas être renommée
 tui-error-inbox-delete = La boîte de réception ne peut pas être supprimée
@@ -357,6 +365,9 @@ tui-labels-title = Étiquettes de « { $title } »
 tui-labels-hint = espace cocher · enter enregistrer · esc annuler
 tui-labels-create = Créer « { $name } »
 tui-labels-none = Aucune étiquette dans ce projet : tapez-en une
+tui-label-filter-title = Filtrer par étiquettes
+tui-label-filter-hint = espace cocher · enter filtrer · esc annuler
+tui-label-filter-none = Aucune étiquette pour filtrer
 
 tui-help-title = touches · toute touche ferme
 tui-help-title-scroll = touches · ↑↓ défiler · autre touche ferme
@@ -404,6 +415,7 @@ tui-help-notes = notes rapides (multiligne : $EDITOR)
 tui-help-notes-editor = notes dans $EDITOR
 tui-help-move-project = déplacer vers un autre projet
 tui-help-labels = ajouter ou retirer des étiquettes
+tui-help-label-filter = filtrer par étiquettes (esc le retire)
 tui-help-goto = aller à un projet
 tui-help-delete = supprimer (latérale : projet)
 tui-help-reorder = descendre / monter la tâche

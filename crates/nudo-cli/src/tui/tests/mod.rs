@@ -254,6 +254,7 @@ mod goto;
 mod highlight;
 mod input;
 mod keys;
+mod label_filter;
 mod labels;
 mod labels_editing;
 mod languages;

@@ -1,5 +1,5 @@
-//! What the list shows: the view, which completed tasks, the folded sections and parent
-//! tasks, and the day that sorts tasks into them; the rows built from those and the [`Data`]; and the
+//! What the list shows: the view, which completed tasks, the labels it is filtered by, the
+//! folded sections and parent tasks, and the day that sorts tasks into them; the rows built from those and the [`Data`]; and the
 //! selection among the rows.
 //!
 //! The rows are kept rather than built at every key, as a mouse wheel sends keys by the
@@ -11,16 +11,20 @@
 //! whenever the view or a test reads the rows (`App::rows`), that they match a fresh build.
 
 use std::cmp::Reverse;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 use chrono::{Days, Local, NaiveDate};
 use nudo_core::model::{ProjectId, Task, TaskId};
 
 use super::data::{Data, Results, RowsStale};
+use super::label_filter::LabelFilter;
 use super::select::Point;
 use super::{CompletedFilter, View};
 use crate::tui::shared::dates;
+use grouped::Grouped;
+
+mod grouped;
 
 /// The next page loads when the selection gets this close to the end of the list.
 const LOAD_AHEAD: usize = 10;
@@ -132,6 +136,8 @@ pub struct Siblings {
 pub struct ListView {
     view: View,
     done: CompletedFilter,
+    /// The labels a task must have to show, in every view.
+    labels: LabelFilter,
     collapsed: HashSet<(View, SectionKey)>,
     /// The tasks whose subtasks are folded, in every view.
     folded: HashSet<TaskId>,
@@ -153,6 +159,7 @@ impl ListView {
         Self {
             view,
             done: CompletedFilter::Recent,
+            labels: LabelFilter::default(),
             collapsed: HashSet::new(),
             folded: HashSet::new(),
             today,
@@ -174,6 +181,17 @@ impl ListView {
 
     pub(super) fn today(&self) -> NaiveDate {
         self.today
+    }
+
+    /// The labels the list is filtered by.
+    pub(super) fn labels(&self) -> &LabelFilter {
+        &self.labels
+    }
+
+    /// Filters the list by other labels.
+    pub(super) fn set_labels(&mut self, labels: LabelFilter, data: &Data) -> RowsChanged {
+        self.labels = labels;
+        self.refresh(data)
     }
 
     pub(super) fn yesterday(&self) -> NaiveDate {
@@ -622,7 +640,7 @@ impl ListView {
                     (!gone).then_some(hit)
                 }
             })
-            .filter(|t| self.in_results(t))
+            .filter(|t| self.in_results(t) && self.labels.passes(t, data))
             .partition(|t| !t.is_completed());
         completed.sort_by_key(|t| Reverse(t.completed_at));
 
@@ -665,7 +683,7 @@ impl ListView {
         let shown: Vec<&Task> = data
             .tasks()
             .iter()
-            .filter(|t| self.shown(t, self.done))
+            .filter(|t| self.shown(t, self.done) && self.labels.passes(t, data))
             .collect();
         let ids: HashSet<TaskId> = shown.iter().map(|t| t.id).collect();
         let mut grouped = Grouped::default();
@@ -740,61 +758,6 @@ impl ListView {
             },
             collapsed,
         }
-    }
-}
-
-/// The tasks a view shows, as [`ListView::group`] sorts them out.
-#[derive(Default)]
-struct Grouped<'a> {
-    /// The subtasks of each shown task.
-    children: HashMap<TaskId, Vec<&'a Task>>,
-    /// The other tasks, by section.
-    sections: HashMap<SectionKey, Vec<&'a Task>>,
-}
-
-impl Grouped<'_> {
-    /// Completed tasks after the open ones of their section (today's, under Today), the
-    /// most recent first; subtasks the same under their task. Open tasks keep the server
-    /// order (the sort is stable), except that Overdue and Upcoming go by due date, the
-    /// earliest first, and No date reverses it: the newest task, which the server puts
-    /// last, comes first.
-    fn sort(&mut self) {
-        for tasks in self.children.values_mut() {
-            tasks.sort_by_key(|t| (t.is_completed(), Reverse(t.completed_at)));
-        }
-        for (key, tasks) in &mut self.sections {
-            match key {
-                SectionKey::Overdue | SectionKey::Upcoming => {
-                    tasks.sort_by_key(|t| (t.is_completed(), Reverse(t.completed_at), t.due_date));
-                }
-                SectionKey::NoDate => {
-                    tasks.reverse();
-                    tasks.sort_by_key(|t| (t.is_completed(), Reverse(t.completed_at)));
-                }
-                _ => tasks.sort_by_key(|t| (t.is_completed(), Reverse(t.completed_at))),
-            }
-        }
-    }
-
-    fn subtasks(&self, id: TaskId) -> impl Iterator<Item = &Task> {
-        self.children.get(&id).into_iter().flatten().copied()
-    }
-
-    /// How many rows `tasks` of a section take with their subtasks.
-    fn count(&self, tasks: &[&Task]) -> usize {
-        tasks
-            .iter()
-            .map(|t| 1 + self.children.get(&t.id).map_or(0, Vec::len))
-            .sum()
-    }
-
-    /// How many of the rows [`Self::count`] counts are completed tasks.
-    fn done(&self, tasks: &[&Task]) -> usize {
-        tasks
-            .iter()
-            .flat_map(|t| std::iter::once(*t).chain(self.subtasks(t.id)))
-            .filter(|t| t.is_completed())
-            .count()
     }
 }
 

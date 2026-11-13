@@ -44,6 +44,7 @@ mod detail;
 mod focus;
 mod folds;
 pub(in crate::tui) mod frame_map;
+mod label_filter;
 mod list;
 mod modal;
 mod reorders;
@@ -839,7 +840,8 @@ impl App {
             Modal::None => keymap::action(key).is_some_and(Action::may_write),
             Modal::Help(_) => false,
             Modal::Input(input) => input.may_write(key),
-            Modal::Pick(_) | Modal::Labels(_) => key.code == KeyCode::Enter,
+            Modal::Pick(_) => key.code == KeyCode::Enter,
+            Modal::Labels(picker) => picker.may_write(key),
             Modal::Confirm(_) => confirm::is_yes(key),
         }
     }
