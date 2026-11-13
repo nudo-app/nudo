@@ -294,6 +294,20 @@ impl Fake {
         self.kill();
         self.poll();
     }
+
+    /// Moves the selection down to the next task row, past any section header.
+    fn down_to_another_task(&mut self) -> TaskId {
+        let from = self.f.app.selected_task().map(|t| t.id);
+        for _ in 0..5 {
+            self.press(KeyCode::Down);
+            if let Some(id) = self.f.app.selected_task().map(|t| t.id)
+                && Some(id) != from
+            {
+                return id;
+            }
+        }
+        panic!("no task below");
+    }
 }
 
 #[test]
@@ -676,6 +690,10 @@ fn reordering_twice_moves_two_places() {
 fn the_done_key_twice_comes_back() {
     let mut s = session(&["task"]);
     s.press(KeyCode::Char(' '));
+    // While the first is on its way, a second one is a held key repeating.
+    s.press(KeyCode::Char(' '));
+    s.pump();
+    assert!(s.server_tasks()[0].completed_at.is_some());
     s.press(KeyCode::Char(' '));
     s.pump();
     assert_eq!(s.server_tasks()[0].completed_at, None);
@@ -816,7 +834,8 @@ fn a_key_waits_for_a_write_exactly_when_its_row_says_it_may_write() {
     for binding in keymap::BINDINGS {
         for &code in binding.keys {
             let mut w = Fake::new();
-            w.press(KeyCode::Char(' '));
+            // Not `space`: a second one on the same task is dropped as a held key.
+            w.press(KeyCode::Char('+'));
             assert!(w.worker.writing());
             w.press(code);
             let waits = binding.writes == Writes::Maybe;
@@ -1659,7 +1678,10 @@ fn a_second_add_dropped_by_a_failed_one_is_told_on_the_way_out() {
 #[test]
 fn a_dropped_toggle_gives_the_generic_line() {
     let mut w = Fake::new();
-    w.press_all([key(KeyCode::Char(' ')), key(KeyCode::Char(' ')), ctrl('c')]);
+    w.press(KeyCode::Char(' '));
+    // A second `space` on the same task would be dropped as a held key.
+    w.down_to_another_task();
+    w.press_all([key(KeyCode::Char(' ')), ctrl('c')]);
     w.fail_write();
     assert!(w.f.app.session().quitting());
     let why = w.queue.parting_failure(&w.f.app).unwrap();
@@ -2361,4 +2383,99 @@ fn only_a_press_on_a_pill_may_write() {
     assert!(!s.app.mouse_may_write(at(drag, pills[0])));
     s.press(KeyCode::Char('?'));
     assert!(!s.app.mouse_may_write(at(press, pills[0])));
+}
+
+/// The ids of the tasks marked done or not done since the last look.
+fn toggled(w: &Fake) -> Vec<TaskId> {
+    w.effects()
+        .into_iter()
+        .filter_map(|effect| match effect {
+            Effect::SetDone { id, .. } => Some(id),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn holding_space_sends_one_toggle_while_it_is_on_its_way() {
+    let mut w = Fake::new();
+    w.f.app.select_task(w.f.late);
+    w.press_all([KeyCode::Char(' '); 5]);
+    assert_eq!(toggled(&w), [w.f.late]);
+    assert_eq!(w.queue.waiting(), 0, "the repeats are dropped, not queued");
+
+    // Its reload is part of it.
+    w.answer(done());
+    assert!(!w.worker.writing() && w.worker.busy());
+    w.press(KeyCode::Char(' '));
+    assert_eq!(w.queue.waiting(), 0);
+    w.answer_load();
+    w.drain();
+    assert_eq!(toggled(&w), []);
+    assert_eq!(w.worker.toggling(), None);
+
+    // Once it has ended, the key toggles again.
+    w.press(KeyCode::Char(' '));
+    assert_eq!(toggled(&w), [w.f.late]);
+}
+
+#[test]
+fn space_on_another_task_still_waits_behind_a_toggle() {
+    let mut w = Fake::new();
+    w.f.app.select_task(w.f.late);
+    w.press(KeyCode::Char(' '));
+    let next = w.down_to_another_task();
+    w.press(KeyCode::Char(' '));
+    assert_eq!(w.queue.waiting(), 1);
+    assert_eq!(toggled(&w), [w.f.late]);
+    w.write_and_reload_done();
+    assert_eq!(toggled(&w), [next]);
+    assert_eq!(w.queue.waiting(), 0);
+}
+
+#[test]
+fn space_behind_other_waiting_keys_is_kept() {
+    let mut w = Fake::new();
+    w.f.app.select_task(w.f.late);
+    w.press_all([' ', '+', ' '].map(KeyCode::Char));
+    assert_eq!(toggled(&w), [w.f.late]);
+    assert_eq!(
+        w.queue.waiting(),
+        2,
+        "behind `+` it may be text for an input"
+    );
+}
+
+#[test]
+fn holding_space_on_a_subtask_in_the_open_task_toggles_it_once() {
+    let mut w = Fake::new();
+    w.f.app.select_task(w.f.today);
+    w.press_all([KeyCode::Right, KeyCode::Char('j')]);
+    assert_eq!(w.f.app.detail_subtask().map(|t| t.id), Some(w.f.child));
+    w.press_all([KeyCode::Char(' '); 3]);
+    assert_eq!(toggled(&w), [w.f.child]);
+    assert_eq!(w.queue.waiting(), 0);
+}
+
+#[test]
+fn the_toggle_target_is_a_task_with_nothing_open_over_the_panels() {
+    let mut f = fixture();
+    let space = key(KeyCode::Char(' '));
+    f.app.select_task(f.late);
+    assert_eq!(f.app.toggle_target(space), Some(f.late));
+    assert_eq!(f.app.toggle_target(key(KeyCode::Char('+'))), None);
+    f.app.select_row(0);
+    assert!(matches!(
+        f.app.list().selected_row(),
+        Some(Row::Section { .. })
+    ));
+    assert_eq!(f.app.toggle_target(space), None, "a section header folds");
+    f.app.select_task(f.late);
+    f.press(KeyCode::Char('/'));
+    assert_ne!(*f.app.modal(), Modal::None);
+    assert_eq!(f.app.toggle_target(space), None, "it is text there");
+    f.press(KeyCode::Esc);
+    assert_eq!(*f.app.modal(), Modal::None);
+    f.app.set_focus(Focus::Sidebar);
+    assert_eq!(f.app.toggle_target(space), None);
 }

@@ -293,9 +293,9 @@ fn a_failed_write_drops_the_keys_behind_it_and_says_so_on_the_way_out() {
         shows("buy milk"),
         act(move |_| fail.store(true, Ordering::SeqCst)),
         press(' '),
-        press(' '),
+        press('+'),
         interrupt(),
-        // All three were read: the second toggle and `ctrl+c` wait behind the first.
+        // All three were read: the postpone and `ctrl+c` wait behind the toggle.
         act(move |_| answer.send(()).unwrap()),
     ]);
     let Err(Error::Terminal(why)) = &ran.result else {

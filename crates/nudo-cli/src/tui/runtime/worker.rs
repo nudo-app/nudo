@@ -29,7 +29,9 @@
 //! Writes go one at a time. A key reads the state the previous one left: postponing twice
 //! counts from the new date, undoing reverts the last change. So keys that may write wait
 //! in [`InputQueue`] until the write before them and its reload have ended; moving around and
-//! typing go ahead.
+//! typing go ahead. A `space` on the task whose toggle is still on its way, with nothing
+//! waiting, is dropped instead: a held key repeats as presses, and each would flip the
+//! task back once its turn came, long after the key was let go.
 //!
 //! `J`/`K` move the task on screen at once and write nothing; the new place goes to the
 //! server as one write once the presses stop (see [`App::reorder_due`]), or before a key
@@ -215,6 +217,9 @@ pub struct Worker {
     /// The subtasks of a result are on their way.
     fetching: bool,
     write: WriteState,
+    /// The task the last write marked done or not done, if it did; it counts only while
+    /// [`Self::busy`].
+    toggled: Option<TaskId>,
     /// Why the last write, or the reload that is part of it, failed.
     failure: Option<String>,
     /// How many of them have failed.
@@ -259,6 +264,7 @@ impl Worker {
             searching: false,
             fetching: false,
             write: WriteState::Idle,
+            toggled: None,
             failure: None,
             failures: 0,
             failures_told: 0,
@@ -296,6 +302,10 @@ impl Worker {
     pub fn write(&mut self, effect: Effect, pending: PendingWrite, app: &mut App) {
         self.failure = None;
         let writes = effect.writes();
+        self.toggled = match &effect {
+            Effect::SetDone { id, .. } => Some(*id),
+            _ => None,
+        };
         self.write = WriteState::Sending {
             pending: Box::new(pending),
             writes,
@@ -336,6 +346,12 @@ impl Worker {
     /// Whether a write or the reload that follows it has not ended.
     pub fn busy(&self) -> bool {
         !matches!(self.write, WriteState::Idle)
+    }
+
+    /// The task being marked done or not done, while that write or its reload is on its
+    /// way.
+    pub fn toggling(&self) -> Option<TaskId> {
+        self.toggled.filter(|_| self.busy())
     }
 
     /// Whether something is being saved, for the notice: an effect that only reads does not
@@ -643,7 +659,8 @@ pub(in crate::tui) fn serve<T: From<Response>>(
 }
 
 /// Keys, pastes and clicks in the order they came. They go through as soon as they can, and once
-/// one has to wait the ones behind it wait too, or they would act on another task.
+/// one has to wait the ones behind it wait too, or they would act on another task. A `space`
+/// on the task being toggled, with nothing waiting, is dropped rather than queued.
 #[derive(Default)]
 pub struct InputQueue {
     events: VecDeque<Waiting>,
@@ -700,6 +717,9 @@ impl InputQueue {
                     .iter()
                     .any(|waiting| may_write(&waiting.msg, app));
             self.events.clear();
+            return;
+        }
+        if repeats_toggle(&msg, self.events.is_empty(), worker, app) {
             return;
         }
         self.events.push_back(Waiting {
@@ -879,6 +899,20 @@ fn may_write(msg: &Msg, app: &App) -> bool {
 /// writes, or a key that leaves.
 fn needs_reorders(msg: &Msg, app: &App) -> bool {
     may_write(msg, app) || matches!(msg, Msg::Key(key) if app.key_quits(*key))
+}
+
+/// Whether the message is a `space` on the task whose toggle is still on its way, with
+/// nothing `waiting` before it: a key held down repeats, and each press would flip the
+/// task back. Behind other messages it is kept, as one of them may open an input it is
+/// text for.
+fn repeats_toggle(msg: &Msg, nothing_waiting: bool, worker: &Worker, app: &App) -> bool {
+    let Msg::Key(key) = msg else {
+        return false;
+    };
+    nothing_waiting
+        && worker
+            .toggling()
+            .is_some_and(|id| app.toggle_target(*key) == Some(id))
 }
 
 fn must_wait(msg: &Msg, worker: &Worker, app: &App) -> bool {

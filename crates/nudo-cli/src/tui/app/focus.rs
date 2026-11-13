@@ -2,8 +2,10 @@
 //! footer hints depend on.
 
 use nudo_core::model::{Task, TaskId};
+use ratatui::crossterm::event::KeyEvent;
 
-use super::{App, Row, RowId, View};
+use super::{App, Modal, Row, RowId, View};
+use crate::tui::shared::keymap::{self, Action};
 
 /// Where the user is, to tell afterwards whether they moved on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,20 +55,17 @@ pub struct HintContext {
 impl App {
     /// The state of the keys, for the footer to offer only those that do something.
     pub fn hint_context(&self) -> HintContext {
-        let task = |t: &Task| Target::Task {
-            completed: t.is_completed(),
-        };
-        let target = if self.focus == Focus::Detail {
-            self.detail_subtask()
-                .or(self.open_task())
-                .map_or(Target::Nothing, task)
-        } else {
-            match self.list.selected_row() {
-                Some(Row::Section { collapsed, .. }) => Target::Section {
+        let target = match self.list.selected_row() {
+            Some(Row::Section { collapsed, .. }) if self.focus != Focus::Detail => {
+                Target::Section {
                     collapsed: *collapsed,
-                },
-                _ => self.selected_task().map_or(Target::Nothing, task),
+                }
             }
+            _ => self
+                .task_target()
+                .map_or(Target::Nothing, |t| Target::Task {
+                    completed: t.is_completed(),
+                }),
         };
         HintContext {
             focus: self.focus,
@@ -75,6 +74,26 @@ impl App {
             task_open: self.detail_open(),
             project_deletable: self.deletable_project().is_some(),
             to_parent: self.parent_in_view().is_some(),
+        }
+    }
+
+    /// The task `key` would mark done or not done as things are now, if it is `space` on
+    /// a task; a section header, the sidebar or anything open over the panels take it
+    /// otherwise.
+    pub fn toggle_target(&self, key: KeyEvent) -> Option<TaskId> {
+        let toggles = self.modal == Modal::None
+            && self.focus != Focus::Sidebar
+            && keymap::action(key) == Some(Action::ToggleDone);
+        toggles.then(|| self.task_target()).flatten().map(|t| t.id)
+    }
+
+    /// The task the keys for a task act on: in the open task its highlighted subtask or
+    /// itself, in the list the selected row's task (none on a section header).
+    fn task_target(&self) -> Option<&Task> {
+        if self.focus == Focus::Detail {
+            self.detail_subtask().or(self.open_task())
+        } else {
+            self.selected_task()
         }
     }
 }
