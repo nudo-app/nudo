@@ -5,30 +5,24 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
+use super::hyperlink::{self, Hyperlink, Marks};
 use crate::tui::shared::links::{Link, TaskRefs, link_ranges};
 use crate::tui::shared::text::{self, Join};
 use crate::tui::shared::theme::{ACCENT, DIM, Theme};
 
-/// Renders `md` as lines no wider than `width`. Words wrap whole, so a URL that fits
-/// the width stays on one line and the terminal can still open it.
-#[cfg(test)]
-pub fn render(md: &str, width: usize, theme: Theme) -> Vec<Line<'static>> {
-    render_rows(md, width, theme, &TaskRefs::default())
-        .into_iter()
-        .map(|(line, _)| line)
-        .collect()
+/// Markdown laid out: its lines, each with how it follows the one above it, and the
+/// pieces of the links on them that the terminal can open.
+pub struct Rendered {
+    pub rows: Vec<(Line<'static>, Join)>,
+    pub links: Vec<Hyperlink>,
 }
 
 /// Renders `md` as lines no wider than `width`, each with how it follows the one above
-/// it. Words wrap whole, so a URL that fits the width stays on one line and the terminal
-/// can still open it. The short ids that `refs` knows are underlined as links, in text
-/// and inline code; not in code blocks, URLs or links.
-pub fn render_rows(
-    md: &str,
-    width: usize,
-    theme: Theme,
-    refs: &TaskRefs,
-) -> Vec<(Line<'static>, Join)> {
+/// it. Words wrap whole, so a URL that fits the width stays on one line. Links the
+/// terminal can open (see [`hyperlink::target`]) show their text only and come back as
+/// [`Hyperlink`]s. The short ids that `refs` knows are underlined as links, in text and
+/// inline code; not in code blocks, URLs or links.
+pub fn render_rows(md: &str, width: usize, theme: Theme, refs: &TaskRefs) -> Rendered {
     let mut writer = Writer {
         width: width.max(1),
         theme,
@@ -40,6 +34,7 @@ pub fn render_rows(
         marker: None,
         lists: Vec::new(),
         link: None,
+        marks: Marks::default(),
         code: None,
         blank: false,
     };
@@ -48,7 +43,10 @@ pub fn render_rows(
         writer.event(event);
     }
     writer.flush();
-    writer.lines
+    Rendered {
+        rows: writer.lines,
+        links: writer.marks.links,
+    }
 }
 
 /// Renders a task title as inline Markdown: bold, italic, strikethrough and code.
@@ -122,7 +120,8 @@ pub fn is_plain(title: &str) -> bool {
     })
 }
 
-/// What the terminal can open is underlined: bare URLs, and the address beside a link.
+/// What the terminal can open is underlined: links and bare URLs, or else the address
+/// beside a link.
 const URL: Style = Style::new().fg(ACCENT).add_modifier(Modifier::UNDERLINED);
 const LINK_TEXT: Style = Style::new().fg(ACCENT);
 const LINK_URL: Style = DIM.add_modifier(Modifier::UNDERLINED);
@@ -152,6 +151,8 @@ struct Writer<'a> {
     lists: Vec<Option<u64>>,
     /// Open link: its destination and where its text starts in `spans`.
     link: Option<(String, usize)>,
+    /// The links the terminal can open.
+    marks: Marks,
     /// Text of the open code block.
     code: Option<String>,
     /// A blank line is due before the next block.
@@ -239,9 +240,9 @@ impl Writer<'_> {
             Tag::Emphasis => self.styles.push(Style::new().italic()),
             Tag::Strong => self.styles.push(Style::new().bold()),
             Tag::Strikethrough => self.styles.push(Style::new().crossed_out()),
-            Tag::Link { dest_url, .. } | Tag::Image { dest_url, .. } => {
+            Tag::Link { .. } | Tag::Image { .. } => {
                 self.styles.push(LINK_TEXT);
-                self.link = Some((dest_url.to_string(), self.spans.len()));
+                self.link = Some((hyperlink::destination(tag), self.spans.len()));
             }
             _ => {}
         }
@@ -290,18 +291,8 @@ impl Writer<'_> {
             }
             TagEnd::Link | TagEnd::Image => {
                 self.styles.pop();
-                // Links whose text is not the address show it beside them, in gray;
-                // the others are the address itself.
                 if let Some((url, from)) = self.link.take() {
-                    let text: String = self.spans[from..].iter().map(|s| &*s.content).collect();
-                    if text == url.strip_prefix("mailto:").unwrap_or(&url) {
-                        for span in &mut self.spans[from..] {
-                            span.style = span.style.patch(URL);
-                        }
-                    } else {
-                        self.push(" ".to_string(), Style::new());
-                        self.push(url, LINK_URL);
-                    }
+                    self.end_link(url, from);
                 }
             }
             _ => {}
@@ -326,10 +317,36 @@ impl Writer<'_> {
                 Link::Url => URL,
                 Link::Task => TASK_LINK,
             };
+            let from = self.spans.len();
             self.push(text[range.clone()].to_string(), style.patch(mark));
+            if link == Link::Url {
+                self.marks
+                    .mark(&mut self.spans, from, &text[range.clone()], URL);
+            }
             done = range.end;
         }
         self.push(text[done..].to_string(), style);
+    }
+
+    /// Ends a link: a link the terminal can open shows its text, or its address if it
+    /// has none; another one its text with its address beside it, in gray, unless the
+    /// text is the address.
+    fn end_link(&mut self, url: String, from: usize) {
+        if from == self.spans.len() && hyperlink::target(&url).is_some() {
+            self.push(url.clone(), Style::new());
+        }
+        if self.marks.mark(&mut self.spans, from, &url, URL) {
+            return;
+        }
+        let text: String = self.spans[from..].iter().map(|s| &*s.content).collect();
+        if text == url.strip_prefix("mailto:").unwrap_or(&url) {
+            for span in &mut self.spans[from..] {
+                span.style = span.style.patch(URL);
+            }
+        } else {
+            self.push(" ".to_string(), Style::new());
+            self.push(url, LINK_URL);
+        }
     }
 
     fn style(&self) -> Style {
@@ -391,22 +408,28 @@ impl Writer<'_> {
 
     /// Wraps the line being built into the output.
     fn flush(&mut self) {
+        // A link cut by a line break is a link on each line.
+        if let Some((url, from)) = self.link.take() {
+            self.marks.mark(&mut self.spans, from, &url, URL);
+            self.link = Some((url, 0));
+        }
         // An item's marker waits for its text, which may come in a paragraph.
         if self.spans.is_empty() {
             return;
         }
         let spans = std::mem::take(&mut self.spans);
-        for (i, (row, space)) in text::wrap_spans_spaced(spans, self.available())
-            .into_iter()
-            .enumerate()
-        {
+        let source: String = spans.iter().map(|s| &*s.content).collect();
+        let rows = text::wrap_spans_spaced(spans, self.available());
+        let (first, mut indents) = (self.lines.len(), Vec::new());
+        for (i, &(ref row, space)) in rows.iter().enumerate() {
             let mut line = self.prefix(i == 0);
             let indent = line.iter().map(Span::width).sum();
+            indents.push(indent);
             let join = match i {
                 0 => Join::Break,
                 _ => Join::Wrap { space, indent },
             };
-            for span in row {
+            for span in row.iter().cloned() {
                 match line.last_mut() {
                     Some(last) if last.style == span.style => {
                         last.content.to_mut().push_str(&span.content);
@@ -416,6 +439,7 @@ impl Writer<'_> {
             }
             self.lines.push((Line::from(line), join));
         }
+        self.marks.place(&source, &rows, first, &indents);
     }
 
     /// Code as is, on a shaded band the width of the text; long lines are cut into rows.
@@ -449,6 +473,15 @@ impl Writer<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Renders `md` as lines no wider than `width`.
+    fn render(md: &str, width: usize, theme: Theme) -> Vec<Line<'static>> {
+        render_rows(md, width, theme, &TaskRefs::default())
+            .rows
+            .into_iter()
+            .map(|(line, _)| line)
+            .collect()
+    }
 
     fn text(lines: &[Line]) -> Vec<String> {
         lines
@@ -504,7 +537,7 @@ mod tests {
         let theme = Theme::new(false, false);
         let md = "Depends on 44862a and (abc123), not decade; `abc123` too.";
         let lines = render_rows(md, 80, theme, &refs(&["44862a", "abc123"]));
-        let lines: Vec<Line> = lines.into_iter().map(|(line, _)| line).collect();
+        let lines: Vec<Line> = lines.rows.into_iter().map(|(line, _)| line).collect();
         assert_eq!(
             text(&lines),
             ["Depends on 44862a and (abc123), not decade; abc123 too."]
@@ -525,7 +558,7 @@ mod tests {
     #[test]
     fn short_ids_take_the_style_around_them() {
         let lines = render_rows("**see 44862a**", 80, Theme::default(), &refs(&["44862a"]));
-        let lines: Vec<Line> = lines.into_iter().map(|(line, _)| line).collect();
+        let lines: Vec<Line> = lines.rows.into_iter().map(|(line, _)| line).collect();
         assert_eq!(
             span(&lines, "44862a").style,
             Style::new().bold().patch(TASK_LINK)
@@ -535,29 +568,27 @@ mod tests {
     #[test]
     fn short_ids_in_code_blocks_urls_and_links_stay_as_they_are() {
         let md = "```\nabc123\n```\n\nhttps://example.com/abc123 [abc123](https://example.com)";
-        let lines = render_rows(md, 80, Theme::default(), &refs(&["abc123"]));
-        let spans: Vec<Span> = (lines.into_iter())
-            .flat_map(|(line, _)| line.spans)
+        let rendered = render_rows(md, 80, Theme::default(), &refs(&["abc123"]));
+        let spans: Vec<Span> = (rendered.rows.iter())
+            .flat_map(|(line, _)| line.spans.clone())
             .collect();
         assert!(
-            spans
-                .iter()
-                .all(|s| s.style != TASK_LINK || s.content != "abc123"),
+            spans.iter().any(|s| s.content.contains(" abc123 ")),
             "{spans:?}"
-        );
-        assert!(
-            spans
-                .iter()
-                .any(|s| s.content == "abc123" && s.style == LINK_TEXT)
         );
         assert!(
             spans
                 .iter()
                 .any(|s| s.content == "https://example.com/abc123")
         );
-        assert!(
-            spans.iter().any(|s| s.content.contains(" abc123 ")),
-            "{spans:?}"
+        // The link's text is drawn as a link, and a hyperlink covers it: the detail does
+        // not take it for a link to the task.
+        assert_eq!(
+            hyperlinks(&rendered),
+            [
+                (2, 0..26, 0, "https://example.com/abc123"),
+                (2, 27..33, 1, "https://example.com"),
+            ]
         );
     }
 
@@ -565,7 +596,7 @@ mod tests {
     fn a_short_id_glued_to_a_url_is_not_a_link() {
         let md = "abc123https://example.com and abc123 (https://example.com/abc123)";
         let lines = render_rows(md, 80, Theme::default(), &refs(&["abc123"]));
-        let spans: Vec<(String, Style)> = (lines.into_iter())
+        let spans: Vec<(String, Style)> = (lines.rows.into_iter())
             .flat_map(|(line, _)| line.spans)
             .map(|s| (s.content.to_string(), s.style))
             .collect();
@@ -583,20 +614,98 @@ mod tests {
         );
     }
 
+    /// The pieces of the hyperlinks of `rendered`: row, columns, id and address.
+    fn hyperlinks(rendered: &Rendered) -> Vec<(usize, std::ops::Range<usize>, usize, &str)> {
+        (rendered.links.iter())
+            .map(|l| (l.row, l.cols.clone(), l.id, l.url.as_str()))
+            .collect()
+    }
+
+    fn laid(md: &str, width: usize) -> (Vec<Line<'static>>, Rendered) {
+        let rendered = render_rows(md, width, Theme::default(), &TaskRefs::default());
+        let lines = rendered.rows.iter().map(|(line, _)| line.clone()).collect();
+        (lines, rendered)
+    }
+
     #[test]
-    fn links_show_their_address_beside_the_text() {
-        let lines = render(
-            "Read [the plan](https://example.com/plan) and <https://example.com>.",
+    fn links_the_terminal_can_open_show_their_text_only() {
+        let (lines, rendered) = laid(
+            "Read [the **plan**](https://example.com/plan) and <https://example.com>.",
             80,
-            Theme::default(),
         );
-        assert_eq!(
-            text(&lines),
-            ["Read the plan https://example.com/plan and https://example.com."]
-        );
-        assert_eq!(span(&lines, "the plan").style, LINK_TEXT);
-        assert_eq!(span(&lines, "https://example.com/plan").style, LINK_URL);
+        assert_eq!(text(&lines), ["Read the plan and https://example.com."]);
+        assert_eq!(span(&lines, "the ").style, URL);
+        assert_eq!(span(&lines, "plan").style, URL.bold());
         assert_eq!(span(&lines, "https://example.com").style, URL);
+        assert_eq!(
+            hyperlinks(&rendered),
+            [
+                (0, 5..13, 0, "https://example.com/plan"),
+                (0, 18..37, 1, "https://example.com"),
+            ]
+        );
+    }
+
+    #[test]
+    fn other_links_show_their_address_beside_the_text() {
+        let (lines, rendered) = laid("[t](./rel.md) and [x](javascript:alert(1))", 80);
+        assert_eq!(text(&lines), ["t ./rel.md and x javascript:alert(1)"]);
+        assert_eq!(span(&lines, "t").style, LINK_TEXT);
+        assert_eq!(span(&lines, "./rel.md").style, LINK_URL);
+        assert_eq!(hyperlinks(&rendered), []);
+    }
+
+    #[test]
+    fn mail_bare_urls_images_and_empty_links_are_hyperlinks_too() {
+        let md = "<me@a.b> https://a.b/c ![alt](file:///tmp/a.png) [](https://x.y) ñ";
+        let (lines, rendered) = laid(md, 80);
+        assert_eq!(text(&lines), ["me@a.b https://a.b/c alt https://x.y ñ"]);
+        assert_eq!(span(&lines, "https://x.y").style, URL);
+        assert_eq!(
+            hyperlinks(&rendered),
+            [
+                (0, 0..6, 0, "mailto:me@a.b"),
+                (0, 7..20, 1, "https://a.b/c"),
+                (0, 21..24, 2, "file:///tmp/a.png"),
+                (0, 25..36, 3, "https://x.y"),
+            ]
+        );
+    }
+
+    #[test]
+    fn links_in_quotes_and_items_are_after_the_indent() {
+        let (lines, rendered) = laid("> see [docs](https://x.y)\n\n- [docs](https://x.y)", 80);
+        assert_eq!(text(&lines), ["│ see docs", "", "• docs"]);
+        assert_eq!(
+            hyperlinks(&rendered),
+            [(0, 6..10, 0, "https://x.y"), (2, 2..6, 1, "https://x.y")]
+        );
+    }
+
+    #[test]
+    fn a_wrapped_link_is_one_link_on_each_row() {
+        let (lines, rendered) = laid("[a long link text](https://x.y)", 8);
+        assert_eq!(text(&lines), ["a long", "link", "text"]);
+        assert_eq!(
+            hyperlinks(&rendered),
+            [
+                (0, 0..6, 0, "https://x.y"),
+                (1, 0..4, 0, "https://x.y"),
+                (2, 0..4, 0, "https://x.y"),
+            ]
+        );
+        let (lines, rendered) = laid("[one\ntwo](https://x.y) [a\nb](./c)", 80);
+        assert_eq!(text(&lines), ["one", "two a", "b ./c"]);
+        assert_eq!(
+            hyperlinks(&rendered),
+            [(0, 0..3, 0, "https://x.y"), (1, 0..3, 1, "https://x.y")]
+        );
+    }
+
+    #[test]
+    fn code_is_never_a_hyperlink() {
+        let (_, rendered) = laid("```\nhttps://x.y\n```\n\n`https://x.y`", 80);
+        assert_eq!(hyperlinks(&rendered), []);
     }
 
     #[test]
@@ -800,6 +909,7 @@ mod tests {
         let md = "- an item that wraps\n\n> quoted words wrap\n\n```\nabcdefghijkl\n```";
         let joins: Vec<(String, Join)> =
             render_rows(md, 12, Theme::default(), &TaskRefs::default())
+                .rows
                 .into_iter()
                 .map(|(line, join)| (line.to_string(), join))
                 .collect();

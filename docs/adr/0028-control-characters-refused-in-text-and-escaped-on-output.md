@@ -1,6 +1,6 @@
 # 0028. Control characters are refused in stored text and escaped on output
 
-- Status: Accepted
+- Status: Accepted, amended by [0032](0032-tui-links-as-osc-8-hyperlinks.md)
 - Date: 2026-11-09
 
 ## Context

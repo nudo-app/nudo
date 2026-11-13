@@ -238,6 +238,31 @@ fn detail_with_task_links() {
 }
 
 #[test]
+fn detail_with_hyperlinks() {
+    let mut f = standard(120, 24);
+    let mut tasks = f.app.data().tasks().to_vec();
+    let notes = [
+        "See [the docs](https://example.com/docs), https://example.com/bare and",
+        "[the plan](./plan.md).",
+        "",
+        "![a picture](file:///tmp/a.png) and [a link text long enough to wrap onto the \
+         next row of the detail](https://example.com/long).",
+    ];
+    tasks.iter_mut().find(|t| t.id == f.today).unwrap().notes_md = notes.join("\n");
+    set_tasks(&mut f.app, tasks);
+    select(&mut f.app, f.today);
+    f.press(KeyCode::Right);
+    assert!(f.app.detail_open());
+    assert_screen(
+        "detail_with_hyperlinks",
+        "`due today` open beside the list, its notes with links the terminal opens (their \
+         text only), a bare URL, a relative link with its address beside it, an image and a \
+         link text that wraps",
+        &mut f,
+    );
+}
+
+#[test]
 fn detail_with_comments() {
     let mut f = with_comments();
     assert_screen(

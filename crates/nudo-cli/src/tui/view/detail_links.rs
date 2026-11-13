@@ -5,6 +5,7 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::Line;
 use unicode_width::UnicodeWidthStr;
 
+use super::hyperlink::Hyperlink;
 use crate::tui::app::select::TaskLink;
 use crate::tui::shared::links::TaskRefs;
 use crate::tui::shared::text::Join;
@@ -18,12 +19,17 @@ fn is_task_link(style: Style) -> bool {
 }
 
 /// The links in `lines`, laid out as the detail draws them: every span drawn as a link
-/// (see [`is_task_link`]) whose text is a short id `refs` knows. Columns are counted as [`TextRow`] counts them, so a
-/// link's columns are the cells the text selection sees. A short id is never cut by
-/// wrapping, as words wrap whole.
+/// (see [`is_task_link`]) whose text is a short id `refs` knows, unless it is the text of
+/// one of the `hyperlinks`, which lead where they were written to. Columns are counted as
+/// [`TextRow`] counts them, so a link's columns are the cells the text selection sees. A
+/// short id is never cut by wrapping, as words wrap whole.
 ///
 /// [`TextRow`]: crate::tui::app::select::TextRow
-pub(super) fn links_in(lines: &[(Line<'static>, Join)], refs: &TaskRefs) -> Vec<TaskLink> {
+pub(super) fn links_in(
+    lines: &[(Line<'static>, Join)],
+    refs: &TaskRefs,
+    hyperlinks: &[Hyperlink],
+) -> Vec<TaskLink> {
     if refs.is_empty() {
         return Vec::new();
     }
@@ -36,6 +42,9 @@ pub(super) fn links_in(lines: &[(Line<'static>, Join)], refs: &TaskRefs) -> Vec<
                 .map(|g| g.symbol.width())
                 .sum();
             let task = refs.get(&span.content);
+            let hyper =
+                |h: &Hyperlink| h.row == row && h.cols.start < col + width && col < h.cols.end;
+            let task = task.filter(|_| !hyperlinks.iter().any(hyper));
             if let Some(task) = task.filter(|_| is_task_link(span.style)) {
                 links.push(TaskLink {
                     row,
@@ -80,7 +89,7 @@ mod tests {
             ),
         ];
         assert_eq!(
-            links_in(&lines, &refs),
+            links_in(&lines, &refs, &[]),
             [TaskLink {
                 row: 1,
                 from: 8,
@@ -88,6 +97,34 @@ mod tests {
                 task
             }]
         );
-        assert_eq!(links_in(&lines, &TaskRefs::default()), []);
+        assert_eq!(links_in(&lines, &TaskRefs::default(), &[]), []);
+    }
+
+    #[test]
+    fn a_short_id_that_is_the_text_of_a_hyperlink_is_not_a_task_link() {
+        let task = TaskId::from_uuid(Uuid::from_u128(1));
+        let mut refs = TaskRefs::default();
+        refs.insert("abc123", task);
+        let link = Style::new().fg(ACCENT).underlined();
+        let line = Line::from(vec![
+            Span::styled("abc123", link),
+            Span::raw(" "),
+            Span::styled("abc123", link),
+        ]);
+        let hyperlink = Hyperlink {
+            row: 0,
+            cols: 0..6,
+            id: 0,
+            url: "https://example.com".into(),
+        };
+        assert_eq!(
+            links_in(&[(line, Join::Break)], &refs, &[hyperlink]),
+            [TaskLink {
+                row: 0,
+                from: 7,
+                to: 13,
+                task
+            }]
+        );
     }
 }

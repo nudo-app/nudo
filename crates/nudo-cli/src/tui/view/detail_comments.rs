@@ -11,6 +11,7 @@ use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::detail::selected_line;
+use super::hyperlink::{self, Hyperlink};
 use crate::tui::app::DetailItem;
 use crate::tui::shared::dates;
 use crate::tui::shared::links::TaskRefs;
@@ -39,6 +40,14 @@ pub(super) struct ButtonSpot {
 /// A line of the comments, with how it follows the one above and the comment it shows.
 type CommentLine = ((Line<'static>, Join), Option<DetailItem>);
 
+/// The comments laid out: their lines, where the button that adds one is, and the links
+/// in them the terminal can open, numbered from 0.
+pub(super) struct LaidComments {
+    pub lines: Vec<CommentLine>,
+    pub button: Option<ButtonSpot>,
+    pub links: Vec<Hyperlink>,
+}
+
 /// The comments of the open task, as [`comment_lines`] lays them out.
 pub(super) struct CommentsProps<'a> {
     pub task: &'a Task,
@@ -59,7 +68,7 @@ pub(super) fn comment_lines(
     width: usize,
     rule: Line<'static>,
     first: usize,
-) -> (Vec<CommentLine>, Option<ButtonSpot>) {
+) -> LaidComments {
     let comments = &props.task.comments;
     let (header, button) = header_line(comments.len(), width);
     let mut lines = vec![
@@ -67,30 +76,35 @@ pub(super) fn comment_lines(
         ((header, Join::Break), None),
         ((rule, Join::Break), None),
     ];
+    let mut links = Vec::new();
     for (i, comment) in comments.iter().enumerate() {
         if i > 0 {
             lines.push(((Line::raw(""), Join::Break), None));
         }
         let item = Some(DetailItem::Comment(comment.id));
         let selected = props.highlighted == item;
-        lines.extend(
-            one_comment(props, comment, width)
-                .into_iter()
-                .map(|(line, join)| {
-                    let line = if selected {
-                        selected_line(line, width, props.theme)
-                    } else {
-                        line
-                    };
-                    ((line, join), item)
-                }),
-        );
+        let (rows, comment_links) = one_comment(props, comment, width);
+        let ids = hyperlink::count(&links);
+        let row = first + lines.len();
+        links.extend(comment_links.into_iter().map(|l| l.shifted(row, 0, ids)));
+        lines.extend(rows.into_iter().map(|(line, join)| {
+            let line = if selected {
+                selected_line(line, width, props.theme)
+            } else {
+                line
+            };
+            ((line, join), item)
+        }));
     }
     let button = button.map(|width| ButtonSpot {
         line: first + HEADER,
         width,
     });
-    (lines, button)
+    LaidComments {
+        lines,
+        button,
+        links,
+    }
 }
 
 /// The header: the count of comments, then the button that adds one at the right end, if
@@ -111,12 +125,13 @@ fn header_line(count: usize, width: usize) -> (Line<'static>, Option<usize>) {
     (Line::from(spans), fits.then(|| button.width()))
 }
 
-/// A comment: its date and time, dim, then its body indented under it.
+/// A comment: its date and time, dim, then its body indented under it; and the links in
+/// it the terminal can open.
 fn one_comment(
     props: &CommentsProps,
     comment: &Comment,
     width: usize,
-) -> Vec<(Line<'static>, Join)> {
+) -> (Vec<(Line<'static>, Join)>, Vec<Hyperlink>) {
     let at = dates::moment(comment.created_at.with_timezone(&Local), props.today);
     let margin = Span::raw(" ".repeat(MARGIN));
     let date = Line::from(vec![margin, Span::styled(at, DIM)]);
@@ -127,7 +142,10 @@ fn one_comment(
         props.theme,
         props.refs,
     );
-    lines.extend(body.into_iter().map(|(mut line, join)| {
+    let links = (body.links.into_iter())
+        .map(|link| link.shifted(lines.len(), INDENT, 0))
+        .collect();
+    lines.extend(body.rows.into_iter().map(|(mut line, join)| {
         line.spans.insert(0, Span::raw(" ".repeat(INDENT)));
         // The indent is layout: copying several paragraphs leaves it out.
         let join = match join {
@@ -142,7 +160,7 @@ fn one_comment(
         };
         (line, join)
     }));
-    lines
+    (lines, links)
 }
 
 impl ButtonSpot {

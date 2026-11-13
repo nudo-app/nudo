@@ -6,7 +6,7 @@ use chrono::NaiveDate;
 use nudo_core::model::{ProjectId, ProjectKind, Task, TaskId};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
-use ratatui::buffer::Buffer;
+use ratatui::buffer::{Buffer, CellWidth};
 use ratatui::crossterm::event::{
     KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
@@ -161,7 +161,8 @@ fn buffer_text(buffer: &Buffer) -> String {
     let Rect { width, height, .. } = buffer.area;
     (0..height)
         .map(|y| {
-            // A wide character fills two cells; the second one is blank, not text.
+            // A wide character fills two cells; the second one is blank, not text. A
+            // hyperlink's cell shows its text, without the sequence around it.
             let mut covered = 0;
             let mut line = String::new();
             for x in 0..width {
@@ -169,9 +170,9 @@ fn buffer_text(buffer: &Buffer) -> String {
                     covered -= 1;
                     continue;
                 }
-                let symbol = buffer[(x, y)].symbol();
-                covered = unicode_width::UnicodeWidthStr::width(symbol).saturating_sub(1);
-                line.push_str(symbol);
+                let cell = &buffer[(x, y)];
+                covered = usize::from(cell.cell_width()).saturating_sub(1);
+                line.push_str(view::hyperlink::visible(cell.symbol()));
             }
             line.trim_end().to_string()
         })
@@ -253,6 +254,7 @@ mod following;
 mod frame_map;
 mod goto;
 mod highlight;
+mod hyperlinks;
 mod input;
 mod keys;
 mod label_filter;

@@ -11,10 +11,11 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Widget, Wrap};
 
-use super::detail_comments::{self, ButtonSpot, CommentsProps};
+use super::detail_comments::{self, ButtonSpot, CommentsProps, LaidComments};
 use super::detail_fields::{date_value, field_lines};
 use super::detail_labels::{self, LabelSpot};
 use super::detail_links::links_in;
+use super::hyperlink::{self, Hyperlink};
 use super::panel::{PanelProps, PanelScrollbar, button_on_top, panel};
 use super::task_row::{check_and_title, title_spans};
 use crate::tui::app::DetailItem;
@@ -78,12 +79,14 @@ pub(in crate::tui) struct DetailMap {
 type DetailLine = (Line<'static>, Join);
 
 /// The detail laid out: its lines, the subtask or comment each one shows, if any, where the
-/// labels' pills are and where the button that adds a comment is.
+/// labels' pills are, where the button that adds a comment is and where the links the
+/// terminal can open are.
 struct Laid {
     lines: Vec<DetailLine>,
     items: Vec<Option<DetailItem>>,
     labels: Vec<LabelSpot>,
     button: Option<ButtonSpot>,
+    hyperlinks: Vec<Hyperlink>,
 }
 
 impl DetailPane<'_> {
@@ -105,8 +108,9 @@ impl DetailPane<'_> {
             items: ids,
             labels,
             button,
+            hyperlinks,
         } = self.lines(inner.width as usize);
-        let links = links_in(&lines, &self.refs);
+        let links = links_in(&lines, &self.refs, &hyperlinks);
         let rows: Vec<TextRow> = lines
             .iter()
             .map(|(line, join)| TextRow::new(line, *join))
@@ -146,6 +150,7 @@ impl DetailPane<'_> {
         };
         let text = in_step.then(|| {
             self.highlight_selection(inner, scroll, &rows, buf);
+            hyperlink::apply(buf, inner, scroll, &hyperlinks);
             DetailText {
                 task: self.task.id,
                 inner,
@@ -188,7 +193,8 @@ impl DetailPane<'_> {
             lines.extend(sub_lines);
             ids.extend(sub_ids);
         }
-        lines.extend(self.notes_lines(width));
+        let (notes, mut hyperlinks) = self.notes_lines(width, lines.len());
+        lines.extend(notes);
         ids.resize(lines.len(), None);
         let comments = CommentsProps {
             task: self.task,
@@ -197,16 +203,22 @@ impl DetailPane<'_> {
             highlighted: self.highlighted,
             refs: &self.refs,
         };
-        let (comment_lines, button) =
-            detail_comments::comment_lines(&comments, width, rule(width), lines.len());
+        let LaidComments {
+            lines: comment_lines,
+            button,
+            links,
+        } = detail_comments::comment_lines(&comments, width, rule(width), lines.len());
         let (comment_lines, comment_ids): (Vec<_>, Vec<_>) = comment_lines.into_iter().unzip();
         lines.extend(comment_lines);
         ids.extend(comment_ids);
+        let notes_links = hyperlink::count(&hyperlinks);
+        hyperlinks.extend(links.into_iter().map(|l| l.shifted(0, 0, notes_links)));
         Laid {
             lines,
             items: ids,
             labels,
             button,
+            hyperlinks,
         }
     }
 
@@ -337,8 +349,9 @@ impl DetailPane<'_> {
     }
 
     /// The notes under their header, rendered from Markdown, or a line that says there are
-    /// none.
-    fn notes_lines(&self, width: usize) -> Vec<DetailLine> {
+    /// none; with the links in them the terminal can open, the notes going from the
+    /// detail's line `first` on.
+    fn notes_lines(&self, width: usize, first: usize) -> (Vec<DetailLine>, Vec<Hyperlink>) {
         let mut lines = vec![
             (Line::raw(""), Join::Break),
             (
@@ -350,10 +363,15 @@ impl DetailPane<'_> {
         let notes = &self.task.notes_md;
         if notes.trim().is_empty() {
             lines.push((Line::styled(fl!("tui-notes-empty"), DIM), Join::Break));
-        } else {
-            lines.extend(markdown::render_rows(notes, width, self.theme, &self.refs));
+            return (lines, Vec::new());
         }
-        lines
+        let rendered = markdown::render_rows(notes, width, self.theme, &self.refs);
+        let row = first + lines.len();
+        let links = (rendered.links.into_iter())
+            .map(|link| link.shifted(row, 0, 0))
+            .collect();
+        lines.extend(rendered.rows);
+        (lines, links)
     }
 
     /// Shows the text selected in the detail reversed, up to the end of each row's text. A

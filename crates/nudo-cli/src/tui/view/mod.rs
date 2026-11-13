@@ -38,6 +38,7 @@ mod footer;
 mod header;
 mod header_filter;
 pub(in crate::tui) mod hints;
+pub(in crate::tui) mod hyperlink;
 pub(in crate::tui) mod icons;
 mod list;
 mod logo;
