@@ -104,7 +104,7 @@ fn titles(app: &App) -> Vec<String> {
     app.rows()
         .iter()
         .filter_map(|r| match *r {
-            Row::Task { id, depth } => Some(format!(
+            Row::Task { id, depth, .. } => Some(format!(
                 "{}{}",
                 "  ".repeat(depth.into()),
                 app.task(id).unwrap().title
@@ -247,6 +247,7 @@ mod effects;
 mod event_loop;
 mod fake_io;
 mod focus;
+mod folding;
 mod following;
 mod frame_map;
 mod goto;

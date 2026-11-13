@@ -9,7 +9,7 @@ description: "100x16: the home project's list beside the sidebar, with the logo 
 |   vx.y.z                  │▐      15 Oct                                                          ▐|
 | ───────────────────────── ││                                                                      ▐|
 |   Today                 3 ││ ▾ Today  2                                                           ▐|
-|   Upcoming              2 ││   ○ due today                                                        ▐|
+|   Upcoming              2 ││ ▾ ○ due today                                                        ▐|
 |   All                   7 ││      ○ a subtask                                                     ▐|
 | ───────────────────────── ││                                                                      ▐|
 |   Inbox                   ││ ▾ Upcoming  1                                                        │|

@@ -20,9 +20,12 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
             app.set_focus(Focus::List);
             None
         }
-        Action::FocusLeft | Action::PageDown | Action::PageUp | Action::Top | Action::Bottom => {
-            None
-        }
+        Action::FocusLeft
+        | Action::PageDown
+        | Action::PageUp
+        | Action::Top
+        | Action::Bottom
+        | Action::Fold => None,
         Action::Delete => delete_project(app),
         Action::EditTitle => {
             rename_project(app);

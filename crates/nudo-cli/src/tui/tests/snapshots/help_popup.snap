@@ -2,16 +2,16 @@
 source: crates/nudo-cli/src/tui/tests/screens.rs
 description: "100x30: the help popup over the list"
 ---
-| nudo [git] (/srv/code/nudo)                                                            ● host:7878 |
-|                         ┌ keys · any key closes ─────────────────────────┐────────────────────────╮|
-|   ╭╮ ╷╷ ┌╮ ╭╮           │ ↑ ↓ j k   move (open task: subtasks, scroll)   │                        │|
-|   ╵╵ ╰╯ └╯ ╰╯           │ ← →       move focus, open task or subtask     │                        │|
-|   vx.y.z                │ home end  top / bottom                         │                        │|
-| ────────────────────────│ tab ⇧tab  next / prev view                     │                        │|
-|   Today                 │ 1 2 3 4   Today Upcoming All Inbox             │                        │|
-|   Upcoming              │ 0         starting project                     │                        │|
-|   All                   │ esc       close task, clear search             │                        │|
-| ────────────────────────│ space     done / not done, fold section        │                        │|
+| nudo [git] (/srv/code/nu┌ keys · any key closes ─────────────────────────┐             ● host:7878 |
+|                         │ ↑ ↓ j k   move (open task: subtasks, scroll)   │────────────────────────╮|
+|   ╭╮ ╷╷ ┌╮ ╭╮           │ ← →       move focus, open task or subtask     │                        │|
+|   ╵╵ ╰╯ └╯ ╰╯           │ home end  top / bottom                         │                        │|
+|   vx.y.z                │ tab ⇧tab  next / prev view                     │                        │|
+| ────────────────────────│ 1 2 3 4   Today Upcoming All Inbox             │                        │|
+|   Today                 │ 0         starting project                     │                        │|
+|   Upcoming              │ esc       close task, clear search             │                        │|
+|   All                   │ space     done / not done, fold section        │                        │|
+| ────────────────────────│ z         fold / unfold subtasks (click ▸ ▾)   │                        │|
 |   Inbox                 │ a         add task or subtask (title @fri: due)│                        │|
 | ────────────────────────│ e         edit title (sidebar: rename project) │                        │|
 | ▌ nudo                  │ d         due: today, fri, +3d…                │                        │|

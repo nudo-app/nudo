@@ -388,6 +388,7 @@ tui-help-views = { tui-view-today } { tui-view-upcoming } { tui-view-all } { tui
 tui-help-home = projeto inicial
 tui-help-close = fechar tarefa, limpar busca
 tui-help-done = concluir / reabrir, recolher seção
+tui-help-fold = recolher / expandir subtarefas (clique em ▸ ▾)
 tui-help-add = nova tarefa/subtarefa (@sex: prazo)
 tui-help-edit = editar título (lateral: renomear)
 tui-help-due = prazo: hoje, sex, +3d…

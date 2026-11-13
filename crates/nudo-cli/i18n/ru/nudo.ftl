@@ -395,6 +395,7 @@ tui-help-views = { tui-view-today } { tui-view-upcoming } { tui-view-all } { tui
 tui-help-home = начальный проект
 tui-help-close = закрыть задачу, сбросить поиск
 tui-help-done = выполнить / вернуть, свернуть раздел
+tui-help-fold = свернуть / развернуть подзадачи (щелчок по ▸ ▾)
 tui-help-add = добавить задачу/подзадачу (@пт: срок)
 tui-help-edit = править название (панель: имя)
 tui-help-due = срок: сегодня, пт, +3d…

@@ -31,6 +31,10 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
             open_view(app, action)
         }
         ToggleDone => toggle_done(app, row, task),
+        Fold => {
+            fold(app, row, task);
+            None
+        }
         Add => {
             add(app, task);
             None
@@ -109,6 +113,16 @@ fn toggle_done(app: &mut App, row: Option<Row>, task: Option<Task>) -> Option<Ef
         }
         (_, Some(task)) => Some(Effect::set_done(app, task.id, !task.is_completed())),
         _ => None,
+    }
+}
+
+/// `z`: folds or unfolds the section of a header, or the subtasks of the task; on a
+/// subtask, of its parent. A task with no subtasks in the list stays as it is.
+fn fold(app: &mut App, row: Option<Row>, task: Option<Task>) {
+    match (row, task) {
+        (Some(Row::Section { key: section, .. }), _) => app.toggle_section(section),
+        (_, Some(task)) => app.toggle_subtasks(task.id),
+        _ => {}
     }
 }
 

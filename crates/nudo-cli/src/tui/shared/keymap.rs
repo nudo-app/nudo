@@ -31,6 +31,9 @@ pub enum Action {
     ViewHome,
     /// Marks the task done or not done, or folds the section.
     ToggleDone,
+    /// Folds or unfolds the subtasks of the task (of its parent, on a subtask), or the
+    /// section.
+    Fold,
     /// Adds a task, or a subtask when the open task has the focus.
     Add,
     EditTitle,
@@ -152,6 +155,7 @@ pub const BINDINGS: &[Binding] = &[
         .help("space", || fl!("tui-help-done"))
         .hint("space", || fl!("tui-hint-done"))
         .on_subtask(),
+    bind(&[Char('z')], Fold, Writes::No).help("z", || fl!("tui-help-fold")),
     bind(&[Char('a')], Add, Writes::Maybe)
         .help("a", || fl!("tui-help-add"))
         .hint("a", || fl!("tui-hint-add")),
@@ -287,6 +291,7 @@ mod tests {
             ViewInbox,
             ViewHome,
             ToggleDone,
+            Fold,
             Add,
             EditTitle,
             EditDue,
@@ -311,9 +316,9 @@ mod tests {
             match action {
                 Quit | Back | MoveDown | MoveUp | PageDown | PageUp | Top | Bottom | FocusLeft
                 | FocusRight | NextView | PrevView | ViewToday | ViewUpcoming | ViewAll
-                | ViewInbox | ViewHome | ToggleDone | Add | EditTitle | EditDue | DueToday
-                | PostponeDue | EditNotes | EditNotesExternal | Move | EditLabels | Goto
-                | Delete | ReorderDown | ReorderUp | Undo | CycleDone | Search | Reload
+                | ViewInbox | ViewHome | ToggleDone | Fold | Add | EditTitle | EditDue
+                | DueToday | PostponeDue | EditNotes | EditNotesExternal | Move | EditLabels
+                | Goto | Delete | ReorderDown | ReorderUp | Undo | CycleDone | Search | Reload
                 | ToggleSidebar | Help => {}
             }
         }

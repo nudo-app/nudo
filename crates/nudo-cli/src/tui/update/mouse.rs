@@ -2,8 +2,8 @@
 //! ([`App::frame_map`]). [`mouse`] sends each kind of event to a function of its own: the
 //! wheel scrolls the sidebar or moves like the arrow keys, a press of the left button acts
 //! on the panel under it (a row of the list or a subtask of the open task: one click
-//! selects it, a double click opens it; a label's pill in the open task: it takes the
-//! label off), and dragging over the open task selects its text, or a double click a word
+//! selects it, a double click opens it; the `▸`/`▾` marker of a task with subtasks: one
+//! click folds or unfolds them; a label's pill in the open task: it takes the label off), and dragging over the open task selects its text, or a double click a word
 //! of it, which letting go copies.
 
 use std::time::Instant;
@@ -13,7 +13,7 @@ use ratatui::layout::Position;
 
 use crate::tui::app::frame_map::{FrameMap, Nav, PanelMap};
 use crate::tui::app::select::{DetailText, Point, Selection};
-use crate::tui::app::{App, ClickTarget, Focus, Row, View};
+use crate::tui::app::{App, ClickTarget, Focus, Row, Subtasks, View};
 use crate::tui::runtime::effect::Effect;
 
 /// A click, a drag or the wheel. `now` is when it came, to tell a double click.
@@ -144,7 +144,9 @@ fn press_sidebar(app: &mut App, sidebar: &PanelMap<View>, at: Position) -> Optio
 }
 
 /// A click on a row of the list at `now`, `last` being the click before it, selects the
-/// row. A task also opens beside the list, when there is room for both.
+/// row. A task also opens beside the list, when there is room for both. A click on the
+/// marker of a task with subtasks selects it and folds or unfolds them instead, and is
+/// not remembered, so that a second one folds them back rather than opening the task.
 fn press_list(
     app: &mut App,
     list: &PanelMap<usize>,
@@ -158,6 +160,10 @@ fn press_list(
         return;
     };
     app.select_row(i);
+    if let Some(id) = marker_at(app, list, at, i) {
+        app.toggle_subtasks(id);
+        return;
+    }
     let target = ClickTarget::Row(app.rows()[i].id());
     let double = App::is_double_click(target, now, last);
     match app.rows()[i] {
@@ -177,6 +183,26 @@ fn press_list(
         _ => {}
     }
     app.remember_click(target, now);
+}
+
+/// Columns of the list, from its left edge, that a click on a task's fold marker may land
+/// on: the indent before the check.
+const MARKER_COLUMNS: u16 = 3;
+
+/// The task whose fold marker is at `at`, on row `i` of the list: one with subtasks in the
+/// list, clicked within [`MARKER_COLUMNS`] of the first line of its row.
+fn marker_at(
+    app: &App,
+    list: &PanelMap<usize>,
+    at: Position,
+    i: usize,
+) -> Option<nudo_core::model::TaskId> {
+    let Row::Task { id, subtasks, .. } = app.rows()[i] else {
+        return None;
+    };
+    let line = usize::from(at.y - list.inner.y);
+    let first = line == 0 || list.lines.get(line - 1) != Some(&Some(i));
+    (subtasks != Subtasks::None && at.x - list.inner.x < MARKER_COLUMNS && first).then_some(id)
 }
 
 /// A click on the open task at `now`, `last` being the click before it, moves the focus

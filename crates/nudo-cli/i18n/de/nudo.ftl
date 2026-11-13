@@ -380,6 +380,7 @@ tui-help-views = { tui-view-today } { tui-view-upcoming } { tui-view-all } { tui
 tui-help-home = Startprojekt
 tui-help-close = Aufgabe schließen, Suche leeren
 tui-help-done = erledigt / offen, Abschnitt falten
+tui-help-fold = Unteraufgaben zu- / aufklappen (Klick auf ▸ ▾)
 tui-help-add = neue Aufgabe (Titel @fr: fällig)
 tui-help-edit = Titel ändern (Leiste: umbenennen)
 tui-help-due = fällig: heute, fr, +3d…

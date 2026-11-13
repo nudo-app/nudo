@@ -1,5 +1,5 @@
-//! The rows of the list as drawn: a section header, or a task with its check, title, notes
-//! marker and pills. How tall each one is comes from `row_layout`, which this follows.
+//! The rows of the list as drawn: a section header, or a task with its fold marker, check,
+//! title, notes marker and pills. How tall each one is comes from `row_layout`, which this follows.
 
 use nudo_core::model::Task;
 use ratatui::style::{Color, Style};
@@ -7,7 +7,7 @@ use ratatui::text::{Line, Span, Text};
 use unicode_width::UnicodeWidthStr;
 
 use super::row_layout::{ListRows, left_width, notes_marker, pill_lines, pill_room, title_space};
-use crate::tui::app::{Row, SectionKey};
+use crate::tui::app::{Row, SectionKey, Subtasks};
 use crate::tui::components::with_selection_bar;
 use crate::tui::shared::pill;
 use crate::tui::shared::text::wrap_spans;
@@ -46,9 +46,13 @@ fn unmarked_row_text(
             more,
             collapsed,
         } => (*key, title, (*count, *done), *more, *collapsed),
-        Row::Task { id, depth } => {
+        Row::Task {
+            id,
+            depth,
+            subtasks,
+        } => {
             return match rows.task(*id) {
-                Some(task) => task_text(rows, task, *depth, section, selected),
+                Some(task) => task_text(rows, task, (*depth, *subtasks), section, selected),
                 None => Text::raw(""),
             };
         }
@@ -100,13 +104,13 @@ fn section_count((count, done): (usize, usize), dim: Style) -> Vec<Span<'static>
     ]
 }
 
-/// The row of a task at `depth`, in `section`. Its due date is left out when the section
-/// header already says it; see [`ListRows::pills`] for the pills, and [`task_row_layout`]
-/// for where everything goes.
+/// The row of a task at `depth` with its `subtasks`, in `section`. Its due date is left out
+/// when the section header already says it; see [`ListRows::pills`] for the pills, and
+/// [`task_row_layout`] for where everything goes.
 fn task_text(
     rows: &mut ListRows,
     task: &Task,
-    depth: u8,
+    (depth, subtasks): (u8, Subtasks),
     section: Option<SectionKey>,
     selected: bool,
 ) -> Text<'static> {
@@ -132,6 +136,14 @@ fn task_text(
         .collect();
     let parts = TaskRowParts {
         indent: "   ".repeat(1 + depth as usize),
+        marker: Span::styled(
+            match subtasks {
+                Subtasks::None => " ",
+                Subtasks::Shown => "▾",
+                Subtasks::Folded => "▸",
+            },
+            Style::new().fg(Color::DarkGray),
+        ),
         check,
         notes,
         // Easy to spot on open tasks; faded with the rest of a completed one.
@@ -185,6 +197,9 @@ pub(in crate::tui) fn task_row_layout(
 struct TaskRowParts {
     /// The indent of its depth, before the check.
     indent: String,
+    /// Whether its subtasks show (`▾`) or are folded (`▸`), in the second column of the
+    /// indent; a space when it has none in the list.
+    marker: Span<'static>,
     check: Span<'static>,
     /// The marker of a task with notes, and its style.
     notes: &'static str,
@@ -198,6 +213,7 @@ struct TaskRowParts {
 fn task_row_text(layout: TaskRowLayout, parts: TaskRowParts) -> Text<'static> {
     let TaskRowParts {
         indent,
+        marker,
         check,
         notes,
         notes_style,
@@ -209,7 +225,9 @@ fn task_row_text(layout: TaskRowLayout, parts: TaskRowParts) -> Text<'static> {
     let rest: Vec<Vec<Span<'static>>> = title.collect();
     let first_notes = if layout.notes_on_first { notes } else { "" };
 
-    let mut spans = vec![Span::raw(indent), check];
+    // A space first, which the selection bar takes.
+    let after_marker = indent.get(2..).unwrap_or_default().to_string();
+    let mut spans = vec![Span::raw(" "), marker, Span::raw(after_marker), check];
     spans.extend(first);
     spans.push(Span::styled(first_notes, notes_style));
     let mut lines = vec![Line::from(spans)];
@@ -337,6 +355,7 @@ mod tests {
         let row = Row::Task {
             id: TaskId::from_uuid(Uuid::from_u128(1)),
             depth: 0,
+            subtasks: Subtasks::None,
         };
         let mut here = ListRows::new(tasks.context(false), 30);
         assert_eq!(
@@ -349,5 +368,24 @@ mod tests {
         let text = row_text(&mut mixed, &row, None, true);
         assert_eq!(lines(&text), ["▌  ○ milk", "▌     nudo "]);
         assert_eq!(mixed.height(&row, None), 2);
+    }
+
+    #[test]
+    fn a_parent_task_shows_whether_its_subtasks_are_folded() {
+        let tasks = Tasks {
+            tasks: vec![task(1, "milk", None)],
+            ..Tasks::default()
+        };
+        let row = |subtasks| Row::Task {
+            id: TaskId::from_uuid(Uuid::from_u128(1)),
+            depth: 0,
+            subtasks,
+        };
+        let mut rows = ListRows::new(tasks.context(false), 30);
+        let shown = row_text(&mut rows, &row(Subtasks::Shown), None, false);
+        assert_eq!(lines(&shown), [" ▾ ○ milk"]);
+        assert_eq!(shown.lines[0].spans[1].style.fg, Some(Color::DarkGray));
+        let folded = row_text(&mut rows, &row(Subtasks::Folded), None, true);
+        assert_eq!(lines(&folded), ["▌▸ ○ milk"]);
     }
 }

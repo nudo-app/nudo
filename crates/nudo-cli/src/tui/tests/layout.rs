@@ -654,7 +654,7 @@ fn due_dates_are_left_out_when_the_section_says_them() {
             .unwrap_or_else(|| panic!("{text} in {screen}"))
             .to_string()
     };
-    assert_eq!(line("○ due today").trim_end(), "   ○ due today", "{screen}");
+    assert_eq!(line("○ due today").trim_end(), " ▾ ○ due today", "{screen}");
     let below = |text: &str| {
         let mut lines = screen.lines().skip_while(|l| !l.contains(text));
         lines.next();

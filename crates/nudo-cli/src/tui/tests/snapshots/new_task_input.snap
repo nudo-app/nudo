@@ -9,7 +9,7 @@ description: "100x16: the input of a new task, with its title typed"
 |   vx.y.z                   ▐      15 Oct                                                          ▐|
 | ─────────────────────────  │                                                                      ▐|
 |   Today                 3  │ ▾ Today  2                                                           ▐|
-|   Upcoming              2  │   ○ due today                                                        ▐|
+|   Upcoming              2  │ ▾ ○ due today                                                        ▐|
 |   All                   7  │      ○ a subtask                                                     ▐|
 | ─────────────────────────  │                                                                      ▐|
 |   Inbox                    │ ▾ Upcoming  1                                                        ▐|

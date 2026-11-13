@@ -351,6 +351,7 @@ tui-help-views = { tui-view-today } { tui-view-upcoming } { tui-view-all } { tui
 tui-help-home = 起始项目
 tui-help-close = 关闭任务，清除搜索
 tui-help-done = 完成 / 重开，折叠分区
+tui-help-fold = 折叠 / 展开子任务（点击 ▸ ▾）
 tui-help-add = 添加任务/子任务（标题 @周五：截止）
 tui-help-edit = 编辑标题（侧栏：重命名项目）
 tui-help-due = 截止：今天、周五、+3d…

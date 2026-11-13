@@ -521,6 +521,7 @@ tui-help-views = { tui-view-today } { tui-view-upcoming } { tui-view-all } { tui
 tui-help-home = starting project
 tui-help-close = close task, clear search
 tui-help-done = done / not done, fold section
+tui-help-fold = fold / unfold subtasks (click ▸ ▾)
 tui-help-add = add task or subtask (title @fri: due)
 tui-help-edit = edit title (sidebar: rename project)
 tui-help-due = due: today, fri, +3d…

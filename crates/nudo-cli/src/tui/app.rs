@@ -42,6 +42,7 @@ mod chrome;
 mod data;
 mod detail;
 mod focus;
+mod folds;
 pub(in crate::tui) mod frame_map;
 mod list;
 mod modal;
@@ -64,7 +65,7 @@ pub use detail::Detail;
 pub use focus::{Focus, HintContext, Target, Viewpoint};
 use frame_map::{FrameMap, Scroll};
 use list::RowsChanged;
-pub use list::{ClickTarget, ListView, Row, RowId, SectionKey};
+pub use list::{ClickTarget, ListView, Row, RowId, SectionKey, Subtasks};
 pub use modal::{Input, InputKind, Modal, is_interrupt};
 #[cfg(test)]
 pub use reorders::REORDER_DEBOUNCE;
@@ -375,7 +376,9 @@ impl App {
 
     /// Moves the selection to a task, if the current view shows it.
     pub fn select_task(&mut self, id: TaskId) {
-        self.list.select_task(id);
+        if let Some(rows) = self.list.select_task(id, &self.data) {
+            self.rows_changed(rows);
+        }
     }
 
     /// Whether the list shows a selected row.
@@ -816,11 +819,6 @@ impl App {
     /// project, or all of them).
     pub(super) fn view_changed(&self, changed: bool) -> Option<Effect> {
         (changed && self.list.done() == CompletedFilter::All).then_some(Effect::Reload)
-    }
-
-    pub(super) fn toggle_section(&mut self, key: SectionKey) {
-        let rows = self.list.toggle_section(key, &self.data);
-        self.rows_changed(rows);
     }
 
     /// Project for a new task: the current project in a project view, else the home

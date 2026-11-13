@@ -351,6 +351,7 @@ tui-help-views = { tui-view-today } { tui-view-upcoming } { tui-view-all } { tui
 tui-help-home = 開始プロジェクト
 tui-help-close = タスクを閉じる、検索を解除
 tui-help-done = 完了 / 未完了、セクションを折りたたむ
+tui-help-fold = サブタスクを折りたたむ / 展開（▸ ▾ をクリック）
 tui-help-add = タスク追加（タイトル @金曜：期限）
 tui-help-edit = タイトル編集（サイドバー：名前変更）
 tui-help-due = 期限：今日、金曜、+3d…

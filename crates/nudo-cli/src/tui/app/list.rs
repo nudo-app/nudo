@@ -1,5 +1,5 @@
-//! What the list shows: the view, which completed tasks, the folded sections and the day
-//! that sorts tasks into them; the rows built from those and the [`Data`]; and the
+//! What the list shows: the view, which completed tasks, the folded sections and parent
+//! tasks, and the day that sorts tasks into them; the rows built from those and the [`Data`]; and the
 //! selection among the rows.
 //!
 //! The rows are kept rather than built at every key, as a mouse wheel sends keys by the
@@ -60,7 +60,20 @@ pub enum Row {
     Task {
         id: TaskId,
         depth: u8,
+        /// Whether the task has subtasks in the list, and whether they show.
+        subtasks: Subtasks,
     },
+}
+
+/// The subtasks a task row has in the list, for the marker left of its check.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Subtasks {
+    /// None in the list: a subtask, a task without any, or a search result.
+    None,
+    /// Shown under the task (`▾`).
+    Shown,
+    /// Folded away (`▸`).
+    Folded,
 }
 
 impl Row {
@@ -120,6 +133,8 @@ pub struct ListView {
     view: View,
     done: CompletedFilter,
     collapsed: HashSet<(View, SectionKey)>,
+    /// The tasks whose subtasks are folded, in every view.
+    folded: HashSet<TaskId>,
     /// The client's date, which sorts the tasks into sections.
     today: NaiveDate,
     /// Rows as shown, built from the fields above and the data.
@@ -139,6 +154,7 @@ impl ListView {
             view,
             done: CompletedFilter::Recent,
             collapsed: HashSet::new(),
+            folded: HashSet::new(),
             today,
             rows: Vec::new(),
             selected: 0,
@@ -182,6 +198,12 @@ impl ListView {
         &self.collapsed
     }
 
+    /// The tasks whose subtasks are folded.
+    #[cfg(test)]
+    pub fn folded(&self) -> &HashSet<TaskId> {
+        &self.folded
+    }
+
     /// In a debug build, panics if the rows are not what a fresh build gives: something
     /// changed what they are built from without rebuilding them.
     pub(super) fn check_rows(&self, data: &Data) {
@@ -217,6 +239,22 @@ impl ListView {
         let entry = (self.view, key);
         if !self.collapsed.remove(&entry) {
             self.collapsed.insert(entry);
+        }
+        self.refresh(data)
+    }
+
+    /// Folds or unfolds the subtasks of a task. A subtask selected under it hands the
+    /// selection to the task first, so that it does not move to whatever row follows.
+    pub(super) fn toggle_subtasks(&mut self, id: TaskId, data: &Data) -> RowsChanged {
+        let child = |t: &TaskId| data.task(*t).is_some_and(|t| t.parent_id == Some(id));
+        let under = |r: &Row| matches!(r, Row::Task { id: t, depth: 1.., .. } if child(t));
+        if self.rows.get(self.selected).is_some_and(under)
+            && let Some(i) = self.position_of(id)
+        {
+            self.select_row(i);
+        }
+        if !self.folded.remove(&id) {
+            self.folded.insert(id);
         }
         self.refresh(data)
     }
@@ -290,11 +328,22 @@ impl ListView {
             .unwrap_or(0);
     }
 
-    /// Moves the selection to a task, if the view shows it.
-    pub(super) fn select_task(&mut self, id: TaskId) {
+    /// Moves the selection to a task, if the view shows it, unfolding its parent if the
+    /// task is folded away under it. Returns the rebuilt rows when it unfolded one.
+    pub(super) fn select_task(&mut self, id: TaskId, data: &Data) -> Option<RowsChanged> {
+        let mut rows = None;
+        if self.position_of(id).is_none()
+            && let Some(parent) = data.task(id).and_then(|t| t.parent_id)
+            && self.folded.contains(&parent)
+            && self.shows(parent)
+        {
+            self.folded.remove(&parent);
+            rows = Some(self.refresh(data));
+        }
         if let Some(i) = self.position_of(id) {
             self.select_row(i);
         }
+        rows
     }
 
     /// Puts the selection on a row, showing it again if the list had none.
@@ -398,7 +447,7 @@ impl ListView {
             match row {
                 Row::Section { .. } if i < at => ids.clear(),
                 Row::Section { .. } => break,
-                Row::Task { id, depth: 0 } => {
+                Row::Task { id, depth: 0, .. } => {
                     if i == at {
                         mine = ids.len();
                     }
@@ -577,7 +626,11 @@ impl ListView {
             .partition(|t| !t.is_completed());
         completed.sort_by_key(|t| Reverse(t.completed_at));
 
-        let row = |t: &&Task| Row::Task { id: t.id, depth: 0 };
+        let row = |t: &&Task| Row::Task {
+            id: t.id,
+            depth: 0,
+            subtasks: Subtasks::None,
+        };
         let mut rows: Vec<Row> = open.iter().map(row).collect();
         if !completed.is_empty() {
             let key = SectionKey::CompletedResults;
@@ -645,14 +698,24 @@ impl ListView {
                 continue;
             }
             for task in tasks {
+                let folded = self.folded.contains(&task.id);
+                let subtasks = match grouped.children.contains_key(&task.id) {
+                    false => Subtasks::None,
+                    true if folded => Subtasks::Folded,
+                    true => Subtasks::Shown,
+                };
                 rows.push(Row::Task {
                     id: task.id,
                     depth: 0,
+                    subtasks,
                 });
-                rows.extend(grouped.subtasks(task.id).map(|child| Row::Task {
-                    id: child.id,
-                    depth: 1,
-                }));
+                if subtasks == Subtasks::Shown {
+                    rows.extend(grouped.subtasks(task.id).map(|child| Row::Task {
+                        id: child.id,
+                        depth: 1,
+                        subtasks: Subtasks::None,
+                    }));
+                }
             }
         }
         rows
@@ -822,10 +885,19 @@ mod tests {
                     ..
                 } => format!("[{key:?}]"),
                 Row::Section { key, .. } => format!("[{key:?} folded]"),
-                Row::Task { id, depth } => format!(
-                    "{}{}",
+                Row::Task {
+                    id,
+                    depth,
+                    subtasks,
+                } => format!(
+                    "{}{}{}",
                     "  ".repeat((*depth).into()),
-                    data.task(*id).unwrap().title
+                    data.task(*id).unwrap().title,
+                    match subtasks {
+                        Subtasks::None => "",
+                        Subtasks::Shown => " ▾",
+                        Subtasks::Folded => " ▸",
+                    }
                 ),
             })
             .collect()
@@ -843,7 +915,7 @@ mod tests {
             "[Overdue]",
             "late",
             "[Today]",
-            "today",
+            "today ▾",
             "  sub",
             "[Upcoming]",
             "next",
@@ -852,7 +924,7 @@ mod tests {
         ];
         assert_eq!(shown(&list, &data), project);
         assert_eq!(selected(&list, &data), "late");
-        list.select_task(s.id("someday"));
+        list.select_task(s.id("someday"), &data);
 
         let (changed, rows) = list.set_view(View::Today, &data);
         no_detail(rows);
@@ -877,7 +949,7 @@ mod tests {
         no_detail(list.toggle_section(SectionKey::Overdue, &data));
         assert_eq!(
             shown(&list, &data)[..3],
-            ["[Overdue folded]", "[Today]", "today"]
+            ["[Overdue folded]", "[Today]", "today ▾"]
         );
         assert!(
             list.collapsed()
@@ -900,27 +972,27 @@ mod tests {
     fn a_new_day_moves_tasks_between_sections() {
         let s = setup();
         let (mut list, data) = s.list(View::Project(s.p));
-        list.select_task(s.id("next"));
+        list.select_task(s.id("next"), &data);
         no_detail(list.set_today(day("2026-10-24"), &data));
         let rows = shown(&list, &data);
-        assert_eq!(rows[..4], ["[Overdue]", "late", "today", "  sub"]);
+        assert_eq!(rows[..4], ["[Overdue]", "late", "today ▾", "  sub"]);
         assert_eq!(rows[4..6], ["[Today]", "next"]);
         assert_eq!(selected(&list, &data), "next", "the selection goes along");
 
         no_detail(list.set_today(day("2026-10-25"), &data));
         let rows = shown(&list, &data);
-        assert_eq!(rows[..5], ["[Overdue]", "late", "today", "  sub", "next"]);
+        assert_eq!(rows[..5], ["[Overdue]", "late", "today ▾", "  sub", "next"]);
         assert_eq!(list.yesterday(), day("2026-10-24"));
     }
 
     #[test]
     fn a_reload_keeps_the_selection_on_the_same_task_or_header() {
         let s = setup();
-        let (mut list, _) = s.list(View::Project(s.p));
+        let (mut list, data) = s.list(View::Project(s.p));
         let mut tasks = s.tasks.clone();
         tasks.insert(0, task("new and late", s.p, Some("2026-10-01"), None));
 
-        list.select_task(s.id("next"));
+        list.select_task(s.id("next"), &data);
         let data = s.reload(&mut list, tasks.clone());
         assert_eq!(selected(&list, &data), "next");
 
@@ -933,9 +1005,9 @@ mod tests {
     #[test]
     fn a_reload_without_the_selected_task_selects_a_task_where_it_was() {
         let s = setup();
-        let (mut list, _) = s.list(View::Project(s.p));
+        let (mut list, data) = s.list(View::Project(s.p));
         // Where `sub` was, the No date header comes once `today` leaves with it.
-        list.select_task(s.id("sub"));
+        list.select_task(s.id("sub"), &data);
         let data = s.reload(&mut list, s.without(&["today", "sub"]));
         assert_eq!(shown(&list, &data)[4], "[NoDate]");
         assert_eq!(selected(&list, &data), "someday");
@@ -1128,5 +1200,63 @@ mod tests {
         assert!(!ListView::is_double(ClickTarget::Subtask(id), soon, last));
         let last = Some((now, ClickTarget::Subtask(id)));
         assert!(ListView::is_double(ClickTarget::Subtask(id), soon, last));
+    }
+
+    #[test]
+    fn folding_a_task_hides_its_subtasks_until_it_unfolds() {
+        let s = setup();
+        let (mut list, data) = s.list(View::Project(s.p));
+        list.select_task(s.id("sub"), &data);
+        no_detail(list.toggle_subtasks(s.id("today"), &data));
+        assert_eq!(
+            shown(&list, &data)[2..5],
+            ["[Today]", "today ▸", "[Upcoming]"]
+        );
+        assert_eq!(
+            selected(&list, &data),
+            "today ▸",
+            "the subtask hands it over"
+        );
+        assert!(list.folded().contains(&s.id("today")));
+        list.check_rows(&data);
+
+        no_detail(list.toggle_subtasks(s.id("today"), &data));
+        assert_eq!(shown(&list, &data)[3..5], ["today ▾", "  sub"]);
+        assert_eq!(selected(&list, &data), "today ▾");
+        assert!(list.folded().is_empty());
+    }
+
+    #[test]
+    fn a_fold_stays_across_views_and_reloads() {
+        let s = setup();
+        let (mut list, data) = s.list(View::Project(s.p));
+        no_detail(list.toggle_subtasks(s.id("today"), &data));
+        let (_, rows) = list.set_view(View::All, &data);
+        no_detail(rows);
+        assert!(shown(&list, &data).contains(&"today ▸".to_string()));
+        let data = s.reload(&mut list, s.tasks.clone());
+        assert!(shown(&list, &data).contains(&"today ▸".to_string()));
+        assert!(!shown(&list, &data).contains(&"  sub".to_string()));
+        let today = shown(&list, &data);
+        let header = today.iter().find(|r| r.starts_with("[Today"));
+        assert_eq!(header.map(String::as_str), Some("[Today]"));
+    }
+
+    #[test]
+    fn selecting_a_folded_subtask_unfolds_its_parent() {
+        let s = setup();
+        let (mut list, data) = s.list(View::Project(s.p));
+        no_detail(list.toggle_subtasks(s.id("today"), &data));
+        no_detail(list.select_task(s.id("sub"), &data).expect("unfolded"));
+        assert_eq!(selected(&list, &data), "  sub");
+        assert!(list.folded().is_empty());
+        assert!(
+            list.select_task(s.id("late"), &data).is_none(),
+            "nothing to unfold"
+        );
+        assert!(
+            list.select_task(s.id("there"), &data).is_none(),
+            "not in the view"
+        );
     }
 }

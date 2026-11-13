@@ -233,6 +233,7 @@ mod tests {
         Row::Task {
             id: TaskId::from_uuid(Uuid::from_u128(n)),
             depth: 0,
+            subtasks: crate::tui::app::Subtasks::None,
         }
     }
 

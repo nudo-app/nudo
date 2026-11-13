@@ -131,7 +131,7 @@ impl<'a> ListRows<'a> {
     ///
     /// [`row_text`]: super::task_row::row_text
     pub(in crate::tui) fn height(&mut self, row: &Row, section: Option<SectionKey>) -> usize {
-        let Row::Task { id, depth } = row else {
+        let Row::Task { id, depth, .. } = row else {
             return 1;
         };
         let Some(task) = self.task(*id) else {

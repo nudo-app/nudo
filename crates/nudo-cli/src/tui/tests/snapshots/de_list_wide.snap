@@ -9,7 +9,7 @@ description: "100x16: the list beside the sidebar in German, the longest languag
 |   vx.y.z                  │▐      15. Okt                                                         ▐|
 | ───────────────────────── ││                                                                      ▐|
 |   Heute                 3 ││ ▾ Heute  2                                                           ▐|
-|   Bald                  2 ││   ○ due today                                                        ▐|
+|   Bald                  2 ││ ▾ ○ due today                                                        ▐|
 |   Alle                  7 ││      ○ a subtask                                                     ▐|
 | ───────────────────────── ││                                                                      ▐|
 |   Eingang                 ││ ▾ Bald  1                                                            │|

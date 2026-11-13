@@ -9,7 +9,7 @@ description: "100x20: the All view with label pills after the due date and the p
 |   vx.y.z                   ▐      15 Oct   nudo   bug   priority: high                            ▐|
 | ─────────────────────────  │                                                                      ▐|
 |   Today                 3  │ ▾ Today  3                                                           ▐|
-|   Upcoming              2  │   ○ due today                                                        ▐|
+|   Upcoming              2  │ ▾ ○ due today                                                        ▐|
 | ▌ All                   7  │      nudo   type/feature   ui                                        ▐|
 | ─────────────────────────  │      ○ a subtask                                                     ▐|
 |   Inbox                    │         waiting                                                      ▐|

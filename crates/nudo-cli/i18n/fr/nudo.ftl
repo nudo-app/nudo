@@ -388,6 +388,7 @@ tui-help-views = { tui-view-today } { tui-view-upcoming } { tui-view-all } Boît
 tui-help-home = projet de départ
 tui-help-close = fermer la tâche, effacer la recherche
 tui-help-done = terminer / rouvrir, replier section
+tui-help-fold = replier / déplier les sous-tâches (clic sur ▸ ▾)
 tui-help-add = ajouter tâche (@ven : échéance)
 tui-help-edit = modifier titre (latérale : renommer)
 tui-help-due = échéance : aujourd'hui, ven, +3d…

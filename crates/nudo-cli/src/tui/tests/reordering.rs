@@ -349,7 +349,7 @@ fn global_views_do_not_reorder_tasks_and_say_why() {
     for view in ['1', '2', '3'] {
         press(&mut f.app, view);
         let id = f.app.rows().iter().find_map(|r| match r {
-            Row::Task { id, depth: 0 } => Some(*id),
+            Row::Task { id, depth: 0, .. } => Some(*id),
             _ => None,
         });
         select(&mut f.app, id.unwrap());
