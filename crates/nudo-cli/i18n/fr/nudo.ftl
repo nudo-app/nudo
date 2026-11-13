@@ -253,6 +253,7 @@ tui-subtasks = Sous-tâches
 tui-notes = Notes
 tui-notes-empty = Aucune pour l'instant. Appuyez sur n pour écrire.
 tui-comments = Commentaires
+tui-comment-button = + commentaire
 
 ## TUI: footer, prompts and notices
 
@@ -263,6 +264,7 @@ tui-project-tasks =
        *[other] ses { $total } tâches
     } ({ $parts })
 tui-confirm-delete-task = Supprimer la tâche { $name } ? y/n
+tui-confirm-delete-comment = Supprimer le commentaire { $name } ? y/n
 tui-confirm-delete-task-subtasks = Supprimer la tâche { $name } et { $subtasks } ? y/n
 tui-task-subtasks =
     { $total ->
@@ -288,6 +290,7 @@ tui-prompt-title = Titre
 tui-prompt-due = Échéance
 tui-prompt-due-hint = aujourd'hui, vendredi, +3d, 2026-10-20 ; vide efface
 tui-prompt-notes = Notes
+tui-prompt-comment = Commentaire
 tui-prompt-notes-hint = enter enregistre, alt+enter ou ctrl+j pour une nouvelle ligne
 tui-prompt-project-name = Nom du projet
 tui-prompt-search = Recherche
@@ -325,6 +328,8 @@ tui-delete-dropped = Suppression de { $name } non lancée : appuyez de nouveau s
 tui-due-set = Échéance { $date }
 tui-due-cleared = Échéance effacée
 tui-notes-saved = Notes enregistrées
+tui-comment-added = Commentaire ajouté
+tui-comment-deleted = Commentaire supprimé
 tui-labels-saved = Étiquettes enregistrées
 tui-label-removed = Étiquette { $name } retirée
 tui-label-filter-set = Tâches avec les étiquettes { $labels }
@@ -415,6 +420,7 @@ tui-help-due-today = échéance aujourd'hui
 tui-help-postpone = reporter d'un jour
 tui-help-notes = notes rapides (multiligne : $EDITOR)
 tui-help-notes-editor = notes dans $EDITOR
+tui-help-comment = ajouter un commentaire
 tui-help-move-project = déplacer vers un autre projet
 tui-help-labels = ajouter ou retirer des étiquettes
 tui-help-label-filter = filtrer par étiquettes (esc le retire)

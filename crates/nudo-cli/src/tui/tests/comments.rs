@@ -1,0 +1,254 @@
+//! Adding and deleting comments in the TUI: `C` and the button of the comments open the
+//! input of a new one, the arrows and a click highlight one, and `del` deletes it after
+//! asking.
+
+use nudo_core::model::{CommentId, TaskPatch};
+
+use super::undo::{press_u, run, server, session, status};
+use super::*;
+
+/// Room for the detail beside the list.
+const W: u16 = 120;
+const H: u16 = 30;
+
+/// Gives `due today` comments with these bodies, oldest first, and opens it beside the
+/// list. Returns their ids.
+fn open_with_comments(f: &mut Fixture, bodies: &[&str]) -> Vec<CommentId> {
+    let mut tasks = f.app.data().tasks().to_vec();
+    let task = tasks.iter_mut().find(|t| t.id == f.today).unwrap();
+    task.comments = bodies
+        .iter()
+        .map(|body| comment(f.today, body, local_noon(TODAY)))
+        .collect();
+    let ids = task.comments.iter().map(|c| c.id).collect();
+    set_tasks(&mut f.app, tasks);
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    ids
+}
+
+/// The input open in the footer is the one of a new comment on `task`.
+fn commenting_on(app: &App, task: TaskId) -> bool {
+    matches!(app.modal(), Modal::Input(i) if i.kind == InputKind::Comment(task))
+}
+
+/// Presses `code` in a detail drawn as the user sees it, and draws it again.
+fn press_drawn(app: &mut App, code: KeyCode) -> Option<Effect> {
+    render(app, W, H);
+    let effect = app.handle_key(key(code));
+    render(app, W, H);
+    effect
+}
+
+#[test]
+fn c_in_the_list_opens_the_input_of_a_comment_on_the_selected_task() {
+    let mut f = fixture();
+    select(&mut f.app, f.late);
+    f.app.handle_key(key(KeyCode::Char('C')));
+    assert!(commenting_on(&f.app, f.late), "{:?}", f.app.modal());
+    type_text(&mut f.app, "an idea");
+    f.app.handle_key(ctrl('j'));
+    type_text(&mut f.app, "over two lines");
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Enter)),
+        Some(Effect::AddComment {
+            id: f.late,
+            body: "an idea\nover two lines".into(),
+        })
+    );
+    assert_eq!(*f.app.modal(), Modal::None);
+
+    // Nothing typed, or only spaces: it closes and writes nothing.
+    f.app.handle_key(key(KeyCode::Char('C')));
+    type_text(&mut f.app, "  ");
+    assert_eq!(f.app.handle_key(key(KeyCode::Enter)), None);
+    assert_eq!(*f.app.modal(), Modal::None);
+}
+
+#[test]
+fn c_in_the_open_task_comments_on_it_or_on_the_highlighted_subtask() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    f.app.handle_key(key(KeyCode::Char('C')));
+    assert!(commenting_on(&f.app, f.today));
+    f.app.handle_key(key(KeyCode::Esc));
+
+    f.app.handle_key(key(KeyCode::Down));
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
+    f.app.handle_key(key(KeyCode::Char('C')));
+    assert!(commenting_on(&f.app, f.child));
+}
+
+#[test]
+fn the_button_of_the_comments_opens_the_same_input() {
+    let mut f = fixture();
+    open_with_comments(&mut f, &[]);
+    f.app.handle_key(key(KeyCode::Left));
+    let screen = render(&mut f.app, W, H);
+    assert!(screen.contains("Comments  0"), "{screen}");
+    let (col, row) = spot(&screen, "+ comment");
+    assert_eq!(click(&mut f.app, (col + 2, row)), None);
+    assert!(commenting_on(&f.app, f.today));
+    assert_eq!(f.app.focus(), Focus::Detail);
+}
+
+#[test]
+fn the_arrows_go_through_the_subtasks_then_the_comments() {
+    let mut f = fixture();
+    let ids = open_with_comments(&mut f, &["first comment", "second comment"]);
+    press_drawn(&mut f.app, KeyCode::Down);
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
+    press_drawn(&mut f.app, KeyCode::Down);
+    assert_eq!(f.app.detail_comment().map(|c| c.id), Some(ids[0]));
+    assert_eq!(f.app.detail_subtask(), None);
+    press_drawn(&mut f.app, KeyCode::Down);
+    assert_eq!(f.app.detail_comment().map(|c| c.id), Some(ids[1]));
+    // Past the last one, it scrolls, and the highlight stays.
+    press_drawn(&mut f.app, KeyCode::Down);
+    assert_eq!(f.app.detail_comment().map(|c| c.id), Some(ids[1]));
+
+    // And back up: the comments, the subtask, then nothing.
+    press_drawn(&mut f.app, KeyCode::Up);
+    assert_eq!(f.app.detail_comment().map(|c| c.id), Some(ids[0]));
+    press_drawn(&mut f.app, KeyCode::Up);
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
+    press_drawn(&mut f.app, KeyCode::Up);
+    assert_eq!(f.app.detail().item(), None);
+
+    // Home takes the highlight off a comment too.
+    press_drawn(&mut f.app, KeyCode::Down);
+    press_drawn(&mut f.app, KeyCode::Down);
+    assert!(f.app.detail_comment().is_some());
+    press_drawn(&mut f.app, KeyCode::Home);
+    assert_eq!(f.app.detail().item(), None);
+}
+
+#[test]
+fn long_notes_scroll_by_before_a_comment_is_highlighted() {
+    let mut f = fixture();
+    let mut tasks = f.app.data().tasks().to_vec();
+    let notes: Vec<String> = (1..=40).map(|i| format!("line {i}")).collect();
+    tasks.iter_mut().find(|t| t.id == f.today).unwrap().notes_md = notes.join("\n");
+    set_tasks(&mut f.app, tasks);
+    let ids = open_with_comments(&mut f, &["at the end"]);
+    press_drawn(&mut f.app, KeyCode::Down);
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
+
+    let mut downs = 0;
+    while f.app.detail_comment().is_none() && downs < 60 {
+        press_drawn(&mut f.app, KeyCode::Down);
+        downs += 1;
+    }
+    assert_eq!(f.app.detail_comment().map(|c| c.id), Some(ids[0]));
+    assert!(downs > 10, "the notes scrolled by first: {downs}");
+    let screen = render(&mut f.app, W, H);
+    assert!(screen.contains("at the end"), "in sight: {screen}");
+
+    // Up from the only comment, with the subtask scrolled away, takes the highlight off.
+    press_drawn(&mut f.app, KeyCode::Up);
+    assert_eq!(f.app.detail().item(), None);
+}
+
+#[test]
+fn a_comment_highlighted_below_the_screen_comes_into_sight() {
+    let mut f = fixture();
+    let long: Vec<String> = (1..=20).map(|i| format!("row {i}")).collect();
+    let long = long.join("\n\n");
+    let ids = open_with_comments(&mut f, &[&long, "the last one"]);
+    render(&mut f.app, W, 20);
+    // Through the first comment, which is taller than the screen, one line at a time.
+    f.app.handle_key(key(KeyCode::Down));
+    let mut downs = 0;
+    while f.app.detail_comment().map(|c| c.id) != Some(ids[1]) && downs < 80 {
+        render(&mut f.app, W, 20);
+        f.app.handle_key(key(KeyCode::Down));
+        downs += 1;
+    }
+    assert_eq!(f.app.detail_comment().map(|c| c.id), Some(ids[1]));
+    let screen = render(&mut f.app, W, 20);
+    assert!(screen.contains("the last one"), "{screen}");
+}
+
+#[test]
+fn a_click_on_a_comment_highlights_it_and_del_deletes_it_after_asking() {
+    let mut f = fixture();
+    let ids = open_with_comments(&mut f, &["first comment", "second comment"]);
+    f.app.handle_key(key(KeyCode::Left));
+    let screen = render(&mut f.app, W, H);
+    click(&mut f.app, spot(&screen, "second comment"));
+    assert_eq!(f.app.focus(), Focus::Detail);
+    assert_eq!(f.app.detail_comment().map(|c| c.id), Some(ids[1]));
+
+    // Other keys for a task act on the open task.
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Char(' '))),
+        Some(Effect::set_done(&f.app, f.today, true))
+    );
+    assert_eq!(f.app.handle_key(key(KeyCode::Delete)), None);
+    let Modal::Confirm(question) = f.app.modal() else {
+        panic!("{:?}", f.app.modal());
+    };
+    assert_eq!(*question.on_yes(), Effect::DeleteComment(ids[1]));
+    let screen = render(&mut f.app, W, H);
+    assert!(
+        screen.contains("Delete comment “second comment”? y/n"),
+        "{screen}"
+    );
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Char('y'))),
+        Some(Effect::DeleteComment(ids[1]))
+    );
+
+    // Once the comment is gone, nothing is highlighted, and `del` asks about the task.
+    let mut tasks = f.app.data().tasks().to_vec();
+    tasks
+        .iter_mut()
+        .find(|t| t.id == f.today)
+        .unwrap()
+        .comments
+        .pop();
+    set_tasks(&mut f.app, tasks);
+    assert_eq!(f.app.detail().item(), None);
+    assert!(matches!(
+        f.app.handle_key(key(KeyCode::Delete)),
+        Some(Effect::AskDeleteTask { id, .. }) if id == f.today
+    ));
+}
+
+#[test]
+fn comments_go_to_the_server_and_u_does_not_take_them_back() {
+    let s = server();
+    let task = s.add("discuss");
+    let notes: Vec<String> = (1..=40).map(|i| format!("line {i}")).collect();
+    let patch = TaskPatch {
+        notes_md: Some(notes.join("\n")),
+        ..Default::default()
+    };
+    s.client.edit_task(&task.id.to_string(), &patch).unwrap();
+    let mut app = session(&s);
+    app.handle_key(key(KeyCode::Char('3')));
+    select(&mut app, task.id);
+    app.handle_key(key(KeyCode::Right));
+    assert!(!render(&mut app, W, 20).contains("+ comment"));
+
+    run(&s, &mut app, |_| Effect::AddComment {
+        id: task.id,
+        body: "a *thought*".into(),
+    });
+    assert_eq!(status(&app), ("Comment added", false));
+    let comments = &app.task(task.id).unwrap().comments;
+    assert_eq!(comments.len(), 1);
+    let id = comments[0].id;
+    // The detail scrolls to its end, where the new comment is.
+    let screen = render(&mut app, W, 20);
+    assert!(screen.contains("a thought"), "{screen}");
+
+    press_u(&s, &mut app);
+    assert_eq!(status(&app), ("Nothing to undo", false));
+    assert_eq!(app.task(task.id).unwrap().comments.len(), 1);
+
+    run(&s, &mut app, |_| Effect::DeleteComment(id));
+    assert_eq!(status(&app), ("Comment deleted", false));
+    assert_eq!(app.task(task.id).unwrap().comments, []);
+}

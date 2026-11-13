@@ -142,8 +142,11 @@ fn input_key(app: &mut App, mut input: Input, key: KeyEvent) -> Option<Effect> {
 fn submit(app: &mut App, input: Input, text: String) -> Option<Effect> {
     match input.kind {
         InputKind::Search => None,
-        InputKind::Add { .. } | InputKind::Title(_) | InputKind::ProjectName(_)
-            if text.is_empty() =>
+        InputKind::Add { .. }
+        | InputKind::Title(_)
+        | InputKind::ProjectName(_)
+        | InputKind::Comment(_)
+            if text.trim().is_empty() =>
         {
             None
         }
@@ -162,6 +165,7 @@ fn submit(app: &mut App, input: Input, text: String) -> Option<Effect> {
         InputKind::Title(id) => Some(Effect::SetTitle(id, text)),
         InputKind::Due(id) => set_due(app, id, &text),
         InputKind::Notes(id) => set_notes(app, id, text),
+        InputKind::Comment(id) => Some(Effect::AddComment { id, body: text }),
         InputKind::ProjectName(id) => Some(Effect::RenameProject(id, text)),
     }
 }

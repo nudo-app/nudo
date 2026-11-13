@@ -1,6 +1,6 @@
 # 0030. Comments travel inside their task and are deleted for good
 
-- Status: Accepted
+- Status: Accepted, amended by [0031](0031-look-up-one-comment.md)
 - Date: 2026-11-13
 
 ## Context

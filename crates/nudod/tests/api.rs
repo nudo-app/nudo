@@ -617,8 +617,14 @@ async fn comments_are_added_read_with_their_task_and_deleted() {
     let (_, listed) = call(&app, "GET", "/tasks", None).await;
     assert_eq!(listed[0]["comments"], json!([first, second]));
 
-    // By its short ID, then by its full ID.
+    // Looked up by its short ID, in either case.
     let second_short = second["short_id"].as_str().unwrap();
+    let uri = format!("/comments/{}", second_short.to_uppercase());
+    let (status, found) = call(&app, "GET", &uri, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(found, second);
+
+    // By its short ID, then by its full ID.
     let (status, _) = call(&app, "DELETE", &format!("/comments/{second_short}"), None).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     let (status, _) = call(&app, "DELETE", &format!("/comments/{first_id}"), None).await;
@@ -627,6 +633,9 @@ async fn comments_are_added_read_with_their_task_and_deleted() {
     assert_eq!(read["comments"], json!([]));
 
     let (status, err) = call(&app, "DELETE", &format!("/comments/{first_id}"), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(err["code"], "not_found");
+    let (status, err) = call(&app, "GET", &format!("/comments/{first_id}"), None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(err["code"], "not_found");
 }

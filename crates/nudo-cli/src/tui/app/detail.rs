@@ -1,18 +1,29 @@
-//! The detail panel: the open task, how far it is scrolled and which of its subtasks is
-//! highlighted; the text selected in it with the mouse; and the text copied from it, until
-//! the event loop puts it on the terminal's clipboard.
+//! The detail panel: the open task, how far it is scrolled and which of its subtasks or
+//! comments is highlighted; the text selected in it with the mouse; and the text copied
+//! from it, until the event loop puts it on the terminal's clipboard.
 
-use nudo_core::model::TaskId;
+use nudo_core::model::{Comment, CommentId, TaskId};
 
+use super::App;
 use crate::tui::app::select::Selection;
+
+/// What the highlight in the open task is on: a subtask, which the keys for a task act on
+/// instead of the open task, or a comment, which `del` deletes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DetailItem {
+    Subtask(TaskId),
+    Comment(CommentId),
+}
 
 /// The open task. It outlives the focus: moving to the list leaves it on screen.
 struct OpenTask {
     task: TaskId,
     /// First visible line, capped by drawing at the last screenful.
     scroll: usize,
-    /// The highlighted subtask, which keys act on instead of the task.
-    subtask: Option<TaskId>,
+    /// The highlighted subtask or comment.
+    item: Option<DetailItem>,
+    /// The highlight has just moved to a comment: the next frame brings it into sight.
+    reveal: bool,
 }
 
 #[derive(Default)]
@@ -37,29 +48,55 @@ impl Detail {
 
     /// The highlighted subtask, if any; it may no longer be a subtask of the open task.
     pub fn subtask(&self) -> Option<TaskId> {
-        self.open.as_ref()?.subtask
+        match self.item()? {
+            DetailItem::Subtask(id) => Some(id),
+            DetailItem::Comment(_) => None,
+        }
     }
 
-    /// Opens a task from its top, with no subtask highlighted; `None` closes it.
+    /// The highlighted comment, if any; it may be gone from the open task.
+    pub fn comment(&self) -> Option<CommentId> {
+        match self.item()? {
+            DetailItem::Comment(id) => Some(id),
+            DetailItem::Subtask(_) => None,
+        }
+    }
+
+    /// The highlighted subtask or comment, if any.
+    pub fn item(&self) -> Option<DetailItem> {
+        self.open.as_ref()?.item
+    }
+
+    /// Whether the next frame brings the highlighted comment into sight.
+    pub fn reveal(&self) -> bool {
+        self.open.as_ref().is_some_and(|open| open.reveal)
+    }
+
+    /// Opens a task from its top, with nothing highlighted; `None` closes it.
     pub(super) fn open(&mut self, task: Option<TaskId>) {
         self.open = task.map(|task| OpenTask {
             task,
             scroll: 0,
-            subtask: None,
+            item: None,
+            reveal: false,
         });
     }
 
-    /// Scrolls the open task to `line`; the next frame caps it at the last screenful.
+    /// Scrolls the open task to `line`; the next frame caps it at the last screenful. A
+    /// scroll, the one each frame settles included, ends a pending reveal.
     pub(super) fn set_scroll(&mut self, line: usize) {
         if let Some(open) = &mut self.open {
             open.scroll = line;
+            open.reveal = false;
         }
     }
 
-    /// Highlights a subtask of the open task, or none.
-    pub(super) fn highlight(&mut self, subtask: Option<TaskId>) {
+    /// Highlights a subtask or a comment of the open task, or nothing. The next frame
+    /// brings a comment into sight.
+    pub(super) fn highlight(&mut self, item: Option<DetailItem>) {
         if let Some(open) = &mut self.open {
-            open.subtask = subtask;
+            open.item = item;
+            open.reveal = matches!(item, Some(DetailItem::Comment(_)));
         }
     }
 
@@ -91,6 +128,44 @@ impl Detail {
     }
 }
 
+impl App {
+    /// Highlights a subtask of the open task, or nothing.
+    pub(in crate::tui) fn highlight_subtask(&mut self, id: Option<TaskId>) {
+        self.detail.highlight(id.map(DetailItem::Subtask));
+    }
+
+    /// Highlights a comment of the open task, or nothing.
+    pub(in crate::tui) fn highlight_comment(&mut self, id: Option<CommentId>) {
+        self.detail.highlight(id.map(DetailItem::Comment));
+    }
+
+    /// The highlighted comment, if it is still one of the open task's.
+    pub fn detail_comment(&self) -> Option<&Comment> {
+        let id = self.detail.comment()?;
+        self.open_task()?.comments.iter().find(|c| c.id == id)
+    }
+
+    /// Takes the highlight off a subtask or a comment that a reload took away.
+    pub(super) fn drop_gone_highlight(&mut self) {
+        let gone = match self.detail.item() {
+            Some(DetailItem::Subtask(id)) => self.is_gone(id),
+            Some(DetailItem::Comment(_)) => self.detail_comment().is_none(),
+            None => false,
+        };
+        if gone {
+            self.detail.highlight(None);
+        }
+    }
+
+    /// The open task's end comes in sight once the next frame caps the scroll, if `task`
+    /// is still the open one: where a comment just added to it is.
+    pub fn scroll_to_end_of(&mut self, task: TaskId) {
+        if self.detail.task() == Some(task) {
+            self.detail.set_scroll(usize::MAX / 2);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -101,7 +176,7 @@ mod tests {
         let mut detail = Detail::default();
         let (task, subtask) = (TaskId::now_v7(), TaskId::now_v7());
         detail.set_scroll(3);
-        detail.highlight(Some(subtask));
+        detail.highlight(Some(DetailItem::Subtask(subtask)));
         assert_eq!(
             (detail.task(), detail.scroll(), detail.subtask()),
             (None, None, None)
@@ -109,7 +184,7 @@ mod tests {
 
         detail.open(Some(task));
         detail.set_scroll(3);
-        detail.highlight(Some(subtask));
+        detail.highlight(Some(DetailItem::Subtask(subtask)));
         assert_eq!(detail.task(), Some(task));
         assert_eq!(
             (detail.scroll(), detail.subtask()),
@@ -119,6 +194,22 @@ mod tests {
         assert_eq!((detail.scroll(), detail.subtask()), (Some(0), None));
         detail.open(None);
         assert_eq!(detail.task(), None);
+    }
+
+    #[test]
+    fn a_highlighted_comment_is_revealed_until_the_next_scroll() {
+        let mut detail = Detail::default();
+        let comment = CommentId::now_v7();
+        detail.open(Some(TaskId::now_v7()));
+        detail.highlight(Some(DetailItem::Comment(comment)));
+        assert_eq!((detail.comment(), detail.subtask()), (Some(comment), None));
+        assert!(detail.reveal());
+        detail.set_scroll(4);
+        assert!(!detail.reveal());
+        assert_eq!(detail.item(), Some(DetailItem::Comment(comment)));
+        detail.highlight(Some(DetailItem::Subtask(TaskId::now_v7())));
+        assert!(!detail.reveal());
+        assert_eq!(detail.comment(), None);
     }
 
     #[test]

@@ -239,6 +239,7 @@ mod language;
 mod polled_worker;
 
 mod adding;
+mod comments;
 mod completed;
 mod control_chars;
 mod deleting;

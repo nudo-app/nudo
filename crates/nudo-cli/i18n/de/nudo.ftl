@@ -253,6 +253,7 @@ tui-subtasks = Teilaufgaben
 tui-notes = Notizen
 tui-notes-empty = Noch keine. Drücke n zum Schreiben.
 tui-comments = Kommentare
+tui-comment-button = + Kommentar
 
 ## TUI: footer, prompts and notices
 
@@ -263,6 +264,7 @@ tui-project-tasks =
        *[other] seine { $total } Aufgaben
     } ({ $parts })
 tui-confirm-delete-task = Aufgabe { $name } löschen? y/n
+tui-confirm-delete-comment = Kommentar { $name } löschen? y/n
 tui-confirm-delete-task-subtasks = Aufgabe { $name } und { $subtasks } löschen? y/n
 tui-task-subtasks =
     { $total ->
@@ -280,6 +282,7 @@ tui-prompt-title = Titel
 tui-prompt-due = Fällig
 tui-prompt-due-hint = heute, freitag, +3d, 2026-10-20; leer löscht
 tui-prompt-notes = Notizen
+tui-prompt-comment = Kommentar
 tui-prompt-notes-hint = enter speichert, alt+enter oder ctrl+j für neue Zeile
 tui-prompt-project-name = Projektname
 tui-prompt-search = Suche
@@ -317,6 +320,8 @@ tui-delete-dropped = Löschen von { $name } nicht gestartet: Löschen erneut dr�
 tui-due-set = Fällig { $date }
 tui-due-cleared = Fälligkeit gelöscht
 tui-notes-saved = Notizen gespeichert
+tui-comment-added = Kommentar hinzugefügt
+tui-comment-deleted = Kommentar gelöscht
 tui-labels-saved = Labels gespeichert
 tui-label-removed = Label { $name } entfernt
 tui-label-filter-set = Aufgaben mit den Labels { $labels }
@@ -407,6 +412,7 @@ tui-help-due-today = heute fällig
 tui-help-postpone = um einen Tag verschieben
 tui-help-notes = Kurznotiz (mehrzeilig: $EDITOR)
 tui-help-notes-editor = Notizen in $EDITOR
+tui-help-comment = Kommentar hinzufügen
 tui-help-move-project = in anderes Projekt verschieben
 tui-help-labels = Labels hinzufügen oder entfernen
 tui-help-label-filter = nach Labels filtern (esc hebt auf)

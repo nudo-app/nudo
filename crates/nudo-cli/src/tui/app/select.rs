@@ -271,12 +271,12 @@ impl DetailText {
     }
 }
 
-/// The first column of a row to copy from `col` on: a row that wraps the one above starts
-/// past its indent.
+/// The first column of a row to copy from `col` on: a row with an indent (one that wraps
+/// the one above, or an indented line of its own) starts past it.
 fn start_of(join: Join, col: usize) -> usize {
     match join {
         Join::Break => col,
-        Join::Wrap { indent, .. } => col.max(indent),
+        Join::Indented { indent } | Join::Wrap { indent, .. } => col.max(indent),
     }
 }
 
@@ -284,7 +284,7 @@ fn start_of(join: Join, col: usize) -> usize {
 /// a line break, or for a wrapped row the space it was cut at, if any.
 fn join_to(out: &mut String, join: Join) {
     match join {
-        Join::Break => out.push('\n'),
+        Join::Break | Join::Indented { .. } => out.push('\n'),
         Join::Wrap { space, .. } => {
             if space && !out.is_empty() && !out.ends_with('\n') {
                 out.push(' ');
@@ -334,6 +334,22 @@ mod tests {
         assert_eq!(text.copy(at(0, 4), at(1, 6)), "title that wraps");
         // Starting on a wrapped row leaves its indent out.
         assert_eq!(text.copy(at(1, 0), at(1, usize::MAX)), "wraps twice");
+    }
+
+    #[test]
+    fn an_indented_line_copies_without_its_indent() {
+        let indented = Join::Indented { indent: 2 };
+        let text = rows(&[
+            ("date", Join::Break),
+            ("  first paragraph", indented),
+            ("  ", indented),
+            ("  second", indented),
+        ]);
+        assert_eq!(
+            text.copy(at(0, 0), at(3, usize::MAX)),
+            "date\nfirst paragraph\n\nsecond"
+        );
+        assert_eq!(text.copy(at(3, 0), at(3, 4)), "sec");
     }
 
     #[test]

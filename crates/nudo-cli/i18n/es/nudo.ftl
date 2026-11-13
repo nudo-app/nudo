@@ -251,6 +251,7 @@ tui-subtasks = Subtareas
 tui-notes = Notas
 tui-notes-empty = Aún no hay. Pulsa n para escribir.
 tui-comments = Comentarios
+tui-comment-button = + comentario
 
 ## TUI: footer, prompts and notices
 
@@ -261,6 +262,7 @@ tui-project-tasks =
        *[other] sus { $total } tareas
     } ({ $parts })
 tui-confirm-delete-task = ¿Borrar la tarea { $name }? y/n
+tui-confirm-delete-comment = ¿Borrar el comentario { $name }? y/n
 tui-confirm-delete-task-subtasks = ¿Borrar la tarea { $name } y { $subtasks }? y/n
 tui-task-subtasks =
     { $total ->
@@ -286,6 +288,7 @@ tui-prompt-title = Título
 tui-prompt-due = Fecha
 tui-prompt-due-hint = hoy, viernes, +3d, 2026-10-20; vacío la borra
 tui-prompt-notes = Notas
+tui-prompt-comment = Comentario
 tui-prompt-notes-hint = enter guarda, alt+enter o ctrl+j para nueva línea
 tui-prompt-project-name = Nombre del proyecto
 tui-prompt-search = Buscar
@@ -323,6 +326,8 @@ tui-delete-dropped = Borrado de { $name } no iniciado: pulsa Borrar otra vez
 tui-due-set = Vence { $date }
 tui-due-cleared = Fecha borrada
 tui-notes-saved = Notas guardadas
+tui-comment-added = Comentario añadido
+tui-comment-deleted = Comentario borrado
 tui-labels-saved = Etiquetas guardadas
 tui-label-removed = Etiqueta { $name } quitada
 tui-label-filter-set = Tareas con las etiquetas { $labels }
@@ -413,6 +418,7 @@ tui-help-due-today = vence hoy
 tui-help-postpone = aplazar un día
 tui-help-notes = notas (varias líneas: $EDITOR)
 tui-help-notes-editor = notas en $EDITOR
+tui-help-comment = añadir un comentario
 tui-help-move-project = mover a otro proyecto
 tui-help-labels = añadir o quitar etiquetas
 tui-help-label-filter = filtrar por etiquetas (esc lo quita)

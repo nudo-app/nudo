@@ -40,6 +40,11 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
             None
         }
         EditTitle | EditDue | EditNotes | EditNotesExternal => edit(app, action, &task?),
+        Comment => {
+            let input = Input::new(InputKind::Comment(task?.id), "");
+            app.open(Modal::Input(input));
+            None
+        }
         DueToday | PostponeDue => reschedule(app, action, &task?),
         Move => {
             start_move(app, task?);

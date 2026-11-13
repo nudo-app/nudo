@@ -62,7 +62,7 @@ use changes::Changes;
 pub use chrome::{Chrome, Live, Status};
 pub use data::Data;
 use data::RowsStale;
-pub use detail::Detail;
+pub use detail::{Detail, DetailItem};
 pub use focus::{Focus, HintContext, Target, Viewpoint};
 use frame_map::{FrameMap, Scroll};
 use list::RowsChanged;
@@ -216,9 +216,7 @@ impl App {
             Some((_, parent)) => self.open_task_deleted(stale, parent, open_selected),
             None => self.data_changed(stale),
         }
-        if self.detail.subtask().is_some_and(|id| self.is_gone(id)) {
-            self.highlight_subtask(None);
-        }
+        self.drop_gone_highlight();
     }
 
     /// The open task is gone: closes it, then opens its parent if the view lists it, or
@@ -519,10 +517,6 @@ impl App {
         }
     }
 
-    pub(super) fn highlight_subtask(&mut self, id: Option<TaskId>) {
-        self.detail.highlight(id);
-    }
-
     /// Keeps the detail on the selected task. On a section header there is no selected
     /// task, so it stays on the last one rather than reflowing the list at every header;
     /// it closes when that task is gone too.
@@ -590,7 +584,7 @@ impl App {
             view: self.list.view(),
             focus: self.focus,
             selected: self.list.selected_id(),
-            detail: self.detail.task().map(|task| (task, self.detail.subtask())),
+            detail: self.detail.task().map(|task| (task, self.detail.item())),
         }
     }
 

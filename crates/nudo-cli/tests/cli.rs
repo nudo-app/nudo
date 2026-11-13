@@ -797,9 +797,14 @@ fn comments_are_deleted_by_id_until_one_fails() {
     let list: Value = serde_json::from_str(&out).unwrap();
     assert_eq!(list["body_md"], "- a list");
 
+    // Named by its full ID and its short one, or in another case, a comment goes once.
     let first_id = first["id"].as_str().unwrap();
     let list = short(&list);
-    let deleted = env.json(&repo, &["comment", "rm", first_id, &list]);
+    let upper = list.to_uppercase();
+    let deleted = env.json(
+        &repo,
+        &["comment", "rm", first_id, &short(&first), &list, &upper],
+    );
     assert_eq!(deleted, json!({ "deleted": [first_id, list] }));
     assert_eq!(env.json(&repo, &["comment", "ls", &task]), json!([]));
     let stderr = env.fails(&repo, &["comment", "rm", &short(&first)]);

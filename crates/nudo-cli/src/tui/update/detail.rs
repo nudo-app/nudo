@@ -1,32 +1,22 @@
-//! Keys in the open task: the arrows go through its subtasks and scroll it, and the keys
-//! for a task act on the highlighted subtask, or else on the open task.
+//! Keys in the open task: the arrows go through its subtasks and its comments and scroll
+//! it, `del` deletes the highlighted comment, and the other keys for a task act on the
+//! highlighted subtask, or else on the open task.
 
-use nudo_core::model::{Task, TaskId};
+use nudo_core::model::{CommentId, Task, TaskId};
 
 use super::Selected;
-use crate::tui::app::{App, Focus};
+use crate::tui::app::{App, DetailItem, Focus};
+use crate::tui::runtime::delete_question;
 use crate::tui::runtime::effect::Effect;
 use crate::tui::shared::keymap::Action;
 
-/// A key in the open task: the arrows go through its subtasks, then scroll it (a
-/// mouse wheel arrives as arrow keys).
+/// A key in the open task: the arrows go through its subtasks and its comments, then
+/// scroll it (a mouse wheel arrives as arrow keys).
 pub(super) fn key(app: &mut App, action: Action, open: Task) -> Option<Effect> {
     let line = app.detail_scroll()?;
-    let cursor = app.detail().subtask();
-    let subtasks: Vec<TaskId> = app.subtasks(open.id).iter().map(|t| t.id).collect();
-    let at = cursor.and_then(|c| subtasks.iter().position(|s| *s == c));
     match action {
-        Action::MoveDown => match at {
-            None if !subtasks.is_empty() => app.highlight_subtask(Some(subtasks[0])),
-            Some(i) if i + 1 < subtasks.len() => app.highlight_subtask(Some(subtasks[i + 1])),
-            _ => app.set_detail_scroll(line.saturating_add(1)),
-        },
-        Action::MoveUp => match at {
-            _ if line > 0 => app.set_detail_scroll(line - 1),
-            Some(0) => app.highlight_subtask(None),
-            Some(i) => app.highlight_subtask(Some(subtasks[i - 1])),
-            None => {}
-        },
+        Action::MoveDown => down(app, line, &Items::of(app, &open)),
+        Action::MoveUp => up(app, line, &Items::of(app, &open)),
         Action::PageDown => app.set_detail_scroll(line.saturating_add(10)),
         Action::PageUp => app.set_detail_scroll(line.saturating_sub(10)),
         Action::Top => {
@@ -48,9 +38,134 @@ pub(super) fn key(app: &mut App, action: Action, open: Task) -> Option<Effect> {
     None
 }
 
+/// What the arrows go through in the open task, and what of it the last frame showed.
+struct Items {
+    subtasks: Vec<TaskId>,
+    comments: Vec<CommentId>,
+    /// What the last frame drew a line of, top to bottom.
+    on_screen: Vec<DetailItem>,
+    /// What the top line of the last frame showed.
+    top: Option<DetailItem>,
+    /// What is highlighted now.
+    cursor: Option<DetailItem>,
+}
+
+impl Items {
+    fn of(app: &App, open: &Task) -> Self {
+        let lines = app
+            .frame_map()
+            .detail_items
+            .as_ref()
+            .map_or(&[][..], |map| &map.lines);
+        Self {
+            subtasks: app.subtasks(open.id).iter().map(|t| t.id).collect(),
+            comments: open.comments.iter().map(|c| c.id).collect(),
+            on_screen: lines.iter().flatten().copied().collect(),
+            top: lines.first().copied().flatten(),
+            cursor: app.detail().item(),
+        }
+    }
+
+    fn shows(&self, item: DetailItem) -> bool {
+        self.on_screen.contains(&item)
+    }
+
+    /// The comment `step` places from `comment`, if the task has it.
+    fn comment_from(&self, comment: CommentId, step: isize) -> Option<CommentId> {
+        let at = self.comments.iter().position(|c| *c == comment)?;
+        self.comments.get(at.checked_add_signed(step)?).copied()
+    }
+
+    /// The first comment on screen, if the task has one there.
+    fn first_comment_on_screen(&self) -> Option<CommentId> {
+        self.on_screen.iter().find_map(|item| match item {
+            DetailItem::Comment(id) if self.comments.contains(id) => Some(*id),
+            _ => None,
+        })
+    }
+}
+
+/// `↓`: the next subtask; past the last one, the first comment, if it is on screen; from a
+/// comment, the next one, if it is on screen. Otherwise it scrolls a line, so that long
+/// notes or a long comment are read before the highlight moves past them.
+fn down(app: &mut App, line: usize, items: &Items) {
+    let subtask_at = match items.cursor {
+        Some(DetailItem::Subtask(id)) => items.subtasks.iter().position(|s| *s == id),
+        _ => None,
+    };
+    let next = match (items.cursor, subtask_at) {
+        (Some(DetailItem::Comment(id)), _) => items.comment_from(id, 1).map(DetailItem::Comment),
+        (_, Some(i)) if i + 1 < items.subtasks.len() => {
+            Some(DetailItem::Subtask(items.subtasks[i + 1]))
+        }
+        (_, Some(_)) => items.comments.first().copied().map(DetailItem::Comment),
+        (_, None) => first_from_the_top(items),
+    };
+    match next {
+        Some(DetailItem::Subtask(id)) => app.highlight_subtask(Some(id)),
+        Some(DetailItem::Comment(id)) if items.shows(DetailItem::Comment(id)) => {
+            app.highlight_comment(Some(id));
+        }
+        _ => app.set_detail_scroll(line.saturating_add(1)),
+    }
+}
+
+/// What `↓` highlights with nothing highlighted: the first subtask, unless the task is
+/// scrolled down to its comments and shows none of its subtasks; then the first comment
+/// on screen.
+fn first_from_the_top(items: &Items) -> Option<DetailItem> {
+    let comment = items.first_comment_on_screen();
+    let subtask_shown = items
+        .subtasks
+        .iter()
+        .any(|s| items.shows(DetailItem::Subtask(*s)));
+    match items.subtasks.first() {
+        Some(first) if subtask_shown || comment.is_none() => Some(DetailItem::Subtask(*first)),
+        _ => comment.map(DetailItem::Comment),
+    }
+}
+
+/// `↑`: from a comment, the comment before it, or else the last subtask if it is on
+/// screen, or else nothing; it scrolls first while the comment's top may be above the
+/// screen. From a subtask or nothing, it scrolls up to the top, then goes back through
+/// the subtasks.
+fn up(app: &mut App, line: usize, items: &Items) {
+    match items.cursor {
+        Some(DetailItem::Comment(id)) => {
+            if items.top == Some(DetailItem::Comment(id)) && line > 0 {
+                app.set_detail_scroll(line - 1);
+            } else if let Some(previous) = items.comment_from(id, -1) {
+                app.highlight_comment(Some(previous));
+            } else {
+                let last = items.subtasks.last().copied();
+                app.highlight_subtask(last.filter(|s| items.shows(DetailItem::Subtask(*s))));
+            }
+        }
+        cursor => {
+            let at = match cursor {
+                Some(DetailItem::Subtask(id)) => items.subtasks.iter().position(|s| *s == id),
+                _ => None,
+            };
+            match at {
+                _ if line > 0 => app.set_detail_scroll(line - 1),
+                Some(0) => app.highlight_subtask(None),
+                Some(i) => app.highlight_subtask(Some(items.subtasks[i - 1])),
+                None => {}
+            }
+        }
+    }
+}
+
 /// A key for a task in the open task, which acts as in the list: on the highlighted
-/// subtask if there is one and the key acts on subtasks, or else on the open task.
+/// subtask if there is one and the key acts on subtasks, or else on the open task. With a
+/// comment highlighted, `del` asks before deleting it instead.
 fn task_key(app: &mut App, action: Action, open: Task) -> Option<Effect> {
+    if action == Action::Delete
+        && let Some(comment) = app.detail_comment()
+    {
+        app.ask(delete_question::comment(comment));
+        return None;
+    }
     let target = match app.detail_subtask() {
         Some(sub) if action.on_subtask() => sub.clone(),
         _ => open,

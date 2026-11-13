@@ -3,12 +3,11 @@
 //! reads `&App` and returns a [`FrameMap`]; `App::drawn` keeps it, right after the frame,
 //! and nothing else writes it.
 
-use nudo_core::model::TaskId;
 use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
 
 use super::select::DetailText;
-use super::{App, Modal, View};
+use super::{App, DetailItem, Modal, View};
 use crate::tui::components::help::HelpScroll;
 use crate::tui::components::text_input::InputDrawn;
 
@@ -26,10 +25,12 @@ pub struct FrameMap {
     pub detail: Option<Rect>,
     /// The detail's text as laid out, to select it.
     pub detail_text: Option<DetailText>,
-    /// The subtask each visible line of the detail shows, to click it.
-    pub detail_subtasks: Option<PanelMap<TaskId>>,
+    /// The subtask or the comment each visible line of the detail shows, to click it.
+    pub detail_items: Option<PanelMap<DetailItem>>,
     /// Where each label's pill is in the detail, with its name, to click it off the task.
     pub detail_labels: Vec<(Rect, String)>,
+    /// Where the button that adds a comment is in the detail, when it is on screen.
+    pub comment_button: Option<Rect>,
     /// The button at the top that shows the sidebar or goes back to the list.
     pub nav: Option<(Rect, Nav)>,
     /// The buttons of the header: the one that opens the label filter and the one that

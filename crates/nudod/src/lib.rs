@@ -55,7 +55,7 @@ use axum::Router;
 use axum::extract::{Request, State};
 use axum::middleware::{self, Next};
 use axum::response::Response;
-use axum::routing::{delete, get, patch, post};
+use axum::routing::{get, patch, post};
 use nudo_core::Store;
 use tokio::sync::{broadcast, watch};
 use tower_http::compression::CompressionLayer;
@@ -162,7 +162,10 @@ pub fn router(state: AppState) -> Router {
         .route("/tasks/{task}/reorder", post(tasks::reorder_task))
         .route("/tasks/{task}/restore", post(tasks::restore_task))
         .route("/tasks/{task}/comments", post(comments::add_comment))
-        .route("/comments/{comment}", delete(comments::delete_comment))
+        .route(
+            "/comments/{comment}",
+            get(comments::get_comment).delete(comments::delete_comment),
+        )
         .route("/labels", get(labels::list_labels))
         .route("/search", get(tasks::search))
         .route("/events", get(events::events))

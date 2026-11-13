@@ -217,6 +217,11 @@ impl Client {
         self.post(&format!("/tasks/{}/comments", path_segment(task)), &body)
     }
 
+    /// The comment that `comment`, a full ID or a fragment of one, names.
+    pub fn comment(&self, comment: &str) -> Result<Comment> {
+        self.get(&format!("/comments/{}", path_segment(comment)))
+    }
+
     /// Deletes a comment for good. `comment` is a full ID or a fragment of one.
     pub fn delete_comment(&self, comment: &str) -> Result<()> {
         self.delete(&format!("/comments/{}", path_segment(comment)))
@@ -890,6 +895,7 @@ pub(crate) mod tests {
             client.task(&task.short_id()).unwrap().comments,
             std::slice::from_ref(&comment)
         );
+        assert_eq!(client.comment(&comment.short_id()).unwrap(), comment);
 
         client.delete_comment(&comment.short_id()).unwrap();
         assert_eq!(client.task(&task.short_id()).unwrap().comments, []);

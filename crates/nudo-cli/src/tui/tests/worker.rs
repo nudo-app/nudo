@@ -15,7 +15,7 @@ use crate::tui::runtime::worker::{InputQueue, Request, Response, Worker};
 use crate::tui::runtime::write;
 use crate::tui::shared::keymap::{self, Writes};
 use nudo_core::api::Anchor;
-use nudo_core::model::NewTask;
+use nudo_core::model::{CommentId, NewTask};
 
 /// The answer to the reload on its way.
 fn answer_with(worker: &Worker, result: Result<Loaded, Error>) -> Response {
@@ -1783,6 +1783,11 @@ fn all_effects() -> Vec<Effect> {
             title: "x".into(),
         },
         Effect::Delete(id),
+        Effect::AddComment {
+            id,
+            body: "x".into(),
+        },
+        Effect::DeleteComment(CommentId::now_v7()),
         Effect::Reorder(id, Anchor::After(id)),
         Effect::Undo {
             entry: crate::tui::app::undo::Undo::Deleted { id },
@@ -1812,6 +1817,8 @@ fn all_effects() -> Vec<Effect> {
             | Effect::SetLabels { .. }
             | Effect::AskDeleteTask { .. }
             | Effect::Delete(_)
+            | Effect::AddComment { .. }
+            | Effect::DeleteComment(_)
             | Effect::Reorder(..)
             | Effect::Undo { .. }
             | Effect::RenameProject(..)

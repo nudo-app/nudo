@@ -31,6 +31,7 @@ use sidebar::{SidebarEntry, SidebarView};
 // The modules the TUI's tests reach into are visible to them; the others are the view's.
 pub(in crate::tui) mod detail;
 mod detail_comments;
+mod detail_fields;
 mod detail_labels;
 mod footer;
 mod header;
@@ -241,7 +242,8 @@ fn draw_detail(app: &App, map: &mut FrameMap, area: Rect, panel: PanelProps, buf
         project: app.project_name(task.project_id),
         parent: task.parent_id.and_then(|id| app.task(id)),
         subtasks: app.subtasks(task.id),
-        highlighted: app.detail_subtask().map(|t| t.id),
+        highlighted: app.detail().item(),
+        reveal: app.detail().reveal(),
         selection: app.detail_selection(task.id),
         scroll: app.detail_scroll().unwrap_or(0),
         today: app.today(),
@@ -253,8 +255,9 @@ fn draw_detail(app: &App, map: &mut FrameMap, area: Rect, panel: PanelProps, buf
     map.detail = Some(drawn.area);
     map.detail_scroll = Some(drawn.scroll);
     map.detail_text = drawn.text;
-    map.detail_subtasks = drawn.subtasks;
+    map.detail_items = drawn.items;
     map.detail_labels = drawn.labels;
+    map.comment_button = drawn.comment_button;
     if drawn.nav.is_some() {
         map.nav = drawn.nav;
     }

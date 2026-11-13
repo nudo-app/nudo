@@ -4,7 +4,7 @@
 use nudo_core::model::{Task, TaskId};
 use ratatui::crossterm::event::KeyEvent;
 
-use super::{App, Modal, Row, RowId, View};
+use super::{App, DetailItem, Modal, Row, RowId, View};
 use crate::tui::shared::keymap::{self, Action};
 
 /// Where the user is, to tell afterwards whether they moved on.
@@ -14,8 +14,8 @@ pub struct Viewpoint {
     pub(super) focus: Focus,
     /// `None` only when the list has no rows.
     pub(super) selected: Option<RowId>,
-    /// The open task and its highlighted subtask.
-    pub(super) detail: Option<(TaskId, Option<TaskId>)>,
+    /// The open task and its highlighted subtask or comment.
+    pub(super) detail: Option<(TaskId, Option<DetailItem>)>,
 }
 
 /// The panel the keys act on.

@@ -4,26 +4,25 @@
 use std::borrow::Cow;
 
 use chrono::{Local, NaiveDate};
-use nudo_core::model::{Task, TaskId};
+use nudo_core::model::Task;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Margin, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Widget, Wrap};
-use unicode_width::UnicodeWidthStr;
 
-use super::detail_comments;
+use super::detail_comments::{self, ButtonSpot, CommentsProps};
+use super::detail_fields::{date_value, field_lines};
 use super::detail_labels::{self, LabelSpot};
 use super::panel::{PanelProps, PanelScrollbar, button_on_top, panel};
 use super::task_row::{check_and_title, title_spans};
+use crate::tui::app::DetailItem;
 use crate::tui::app::frame_map::{Nav, PanelMap};
 use crate::tui::app::select::{DetailText, Selection, TextRow};
 use crate::tui::components::with_selection_bar;
-use crate::tui::shared::dates;
-use crate::tui::shared::text::{Join, to_u16, wrap_spaced, wrap_spans_spaced};
+use crate::tui::shared::text::{Join, to_u16, wrap_spans_spaced};
 use crate::tui::shared::theme::{ACCENT, DIM, Theme};
 use crate::tui::view::markdown;
-use crate::width::pad_to_width;
 
 /// Width of a field's label column in the task detail.
 pub(in crate::tui) const LABEL_WIDTH: usize = 9;
@@ -37,8 +36,10 @@ pub(in crate::tui) struct DetailPane<'a> {
     pub parent: Option<&'a Task>,
     /// Its subtasks, in the order the detail lists them.
     pub subtasks: Vec<&'a Task>,
-    /// The subtask the keys act on.
-    pub highlighted: Option<TaskId>,
+    /// The subtask or the comment the keys act on.
+    pub highlighted: Option<DetailItem>,
+    /// The highlight has just moved to a comment: scroll it into sight.
+    pub reveal: bool,
     /// Text dragged over with the mouse in it.
     pub selection: Option<&'a Selection>,
     /// First visible line, as the state has it.
@@ -59,16 +60,27 @@ pub(in crate::tui) struct DetailMap {
     /// The text as laid out, to select it; `None` when it could not be laid out row for
     /// row.
     pub text: Option<DetailText>,
-    /// The subtask each visible line shows, to click it; `None` when the text could not
-    /// be laid out row for row.
-    pub subtasks: Option<PanelMap<TaskId>>,
+    /// The subtask or the comment each visible line shows, to click it; `None` when the
+    /// text could not be laid out row for row.
+    pub items: Option<PanelMap<DetailItem>>,
     /// Where each label's pill is, with its name, to click it off the task.
     pub labels: Vec<(Rect, String)>,
+    /// Where the button that adds a comment is.
+    pub comment_button: Option<Rect>,
     pub nav: Option<(Rect, Nav)>,
 }
 
 /// A line of the detail, with how it follows the one above, for copying a selection.
 type DetailLine = (Line<'static>, Join);
+
+/// The detail laid out: its lines, the subtask or comment each one shows, if any, where the
+/// labels' pills are and where the button that adds a comment is.
+struct Laid {
+    lines: Vec<DetailLine>,
+    items: Vec<Option<DetailItem>>,
+    labels: Vec<LabelSpot>,
+    button: Option<ButtonSpot>,
+}
 
 impl DetailPane<'_> {
     /// Draws the task in `area`. Beside another panel it has a frame; alone, it needs none.
@@ -84,7 +96,12 @@ impl DetailPane<'_> {
         } else {
             (None, area.inner(Margin::new(1, 1)))
         };
-        let (lines, ids, labels) = self.lines(inner.width as usize);
+        let Laid {
+            lines,
+            items: ids,
+            labels,
+            button,
+        } = self.lines(inner.width as usize);
         let rows: Vec<TextRow> = lines
             .iter()
             .map(|(line, join)| TextRow::new(line, *join))
@@ -93,13 +110,22 @@ impl DetailPane<'_> {
             .wrap(Wrap { trim: false });
         let total = paragraph.line_count(inner.width);
         let last = total.saturating_sub(inner.height as usize);
-        let scroll = self.scroll.min(last);
+        let scroll = match self.highlighted {
+            Some(DetailItem::Comment(c)) if self.reveal => {
+                detail_comments::reveal(self.scroll, &ids, c, usize::from(inner.height))
+            }
+            _ => self.scroll,
+        }
+        .min(last);
         paragraph.scroll((to_u16(scroll), 0)).render(inner, buf);
         // Every line is laid out to fit already; one the paragraph wraps again (only in a
         // detail too narrow for a field's label) would put the rows out of step with the
         // screen, so then nothing can be selected or clicked.
         let in_step = total == rows.len();
-        let subtasks = in_step.then(|| PanelMap {
+        let comment_button = button
+            .filter(|_| in_step)
+            .and_then(|button| button.on_screen(inner, scroll));
+        let items = in_step.then(|| PanelMap {
             area,
             inner,
             lines: ids
@@ -133,16 +159,16 @@ impl DetailPane<'_> {
             area,
             scroll,
             text,
-            subtasks,
+            items,
             labels,
+            comment_button,
             nav,
         }
     }
 
-    /// Every line of the detail, `width` columns wide: the title, its labels and a rule, the fields,
-    /// the subtasks if it has any, the notes, and the comments if it has any. Next to them, the subtask each line
-    /// shows, if any, and where the labels' pills are.
-    fn lines(&self, width: usize) -> (Vec<DetailLine>, Vec<Option<TaskId>>, Vec<LabelSpot>) {
+    /// Every line of the detail, `width` columns wide: the title, its labels and a rule, the
+    /// fields, the subtasks if it has any, the notes and the comments.
+    fn lines(&self, width: usize) -> Laid {
         let mut lines = self.title_lines(width);
         let (label_lines, labels) =
             detail_labels::label_lines(self.task, self.theme, self.icons, width, lines.len());
@@ -157,15 +183,24 @@ impl DetailPane<'_> {
             ids.extend(sub_ids);
         }
         lines.extend(self.notes_lines(width));
-        lines.extend(detail_comments::comment_lines(
-            self.task,
-            self.today,
-            self.theme,
-            width,
-            rule(width),
-        ));
         ids.resize(lines.len(), None);
-        (lines, ids, labels)
+        let comments = CommentsProps {
+            task: self.task,
+            today: self.today,
+            theme: self.theme,
+            highlighted: self.highlighted,
+        };
+        let (comment_lines, button) =
+            detail_comments::comment_lines(&comments, width, rule(width), lines.len());
+        let (comment_lines, comment_ids): (Vec<_>, Vec<_>) = comment_lines.into_iter().unzip();
+        lines.extend(comment_lines);
+        ids.extend(comment_ids);
+        Laid {
+            lines,
+            items: ids,
+            labels,
+            button,
+        }
     }
 
     /// The title with its check, wrapped under itself.
@@ -245,7 +280,7 @@ impl DetailPane<'_> {
     /// The subtasks under a header that counts the done ones, the highlighted one marked
     /// like a selected row of the list. Each line comes with the subtask it shows, if any:
     /// every row of a wrapped title has it.
-    fn subtask_lines(&self, width: usize) -> Vec<(DetailLine, Option<TaskId>)> {
+    fn subtask_lines(&self, width: usize) -> Vec<(DetailLine, Option<DetailItem>)> {
         let done = self.subtasks.iter().filter(|t| t.is_completed()).count();
         let mut lines = vec![
             ((Line::raw(""), Join::Break), None),
@@ -262,7 +297,8 @@ impl DetailPane<'_> {
             ((rule(width), Join::Break), None),
         ];
         for sub in &self.subtasks {
-            let selected = self.highlighted == Some(sub.id);
+            let item = Some(DetailItem::Subtask(sub.id));
+            let selected = self.highlighted == item;
             let (check, title_style) = check_and_title(sub);
             let title = markdown::inline(&sub.title, self.theme);
             for (i, (row, space)) in wrap_spans_spaced(title, width.saturating_sub(3).max(1))
@@ -283,24 +319,14 @@ impl DetailPane<'_> {
                 ));
                 let line = Line::from(spans);
                 let line = if selected {
-                    self.selected_line(line, width)
+                    selected_line(line, width, self.theme)
                 } else {
                     line
                 };
-                lines.push(((line, join), Some(sub.id)));
+                lines.push(((line, join), item));
             }
         }
         lines
-    }
-
-    /// A line of the highlighted subtask: with the selection bar and background, padded
-    /// to the full width, so the highlight reads as a row like the list's.
-    fn selected_line(&self, line: Line<'static>, width: usize) -> Line<'static> {
-        let pad = width.saturating_sub(line.width());
-        let mut text = with_selection_bar(line.into());
-        let mut line = text.lines.remove(0).style(self.theme.selection());
-        line.push_span(Span::raw(" ".repeat(pad)));
-        line
     }
 
     /// The notes under their header, rendered from Markdown, or a line that says there are
@@ -346,135 +372,26 @@ impl DetailPane<'_> {
     }
 }
 
+/// A line of the highlighted subtask or comment: with the selection bar and background,
+/// padded to the full width, so the highlight reads as a row like the list's.
+pub(super) fn selected_line(line: Line<'static>, width: usize, theme: Theme) -> Line<'static> {
+    let pad = width.saturating_sub(line.width());
+    let mut text = with_selection_bar(line.into());
+    let mut line = text.lines.remove(0).style(theme.selection());
+    line.push_span(Span::raw(" ".repeat(pad)));
+    line
+}
+
 /// A rule across the detail, under a header.
 fn rule(width: usize) -> Line<'static> {
     Line::styled("─".repeat(width), DIM)
-}
-
-/// A field of the task detail: its label, then the value beside it. A value too long for
-/// the line wraps under itself, keeping its parts (a date, how far it is) whole where it
-/// can; when even that leaves too little room, the value goes below the label.
-/// Each line comes with how it follows the one above.
-fn field_lines(label: &str, value: Vec<Span<'static>>, width: usize) -> Vec<DetailLine> {
-    let label = Span::styled(pad_to_width(label, LABEL_WIDTH), DIM);
-    let value_width: usize = value.iter().map(|s| s.content.width()).sum();
-    if LABEL_WIDTH + value_width <= width {
-        let mut spans = vec![label];
-        spans.extend(value);
-        return vec![(Line::from(spans), Join::Break)];
-    }
-    let mut wrap = FieldWrap::new(label, width);
-    for span in value {
-        let pieces = wrap_spaced(&span.content, wrap.room);
-        for (i, (piece, spaced)) in pieces.into_iter().enumerate() {
-            // Parts of a value are apart, and so are the words of one, unless a word too
-            // long for a row was cut.
-            wrap.push_piece(piece, i == 0 || spaced, span.style);
-        }
-    }
-    wrap.finish()
-}
-
-/// The lines of a field whose value wraps, as [`field_lines`] lays them out.
-struct FieldWrap {
-    lines: Vec<DetailLine>,
-    line: Vec<Span<'static>>,
-    /// How `line` follows the one above.
-    join: Join,
-    /// The columns of `line` taken by the value.
-    used: usize,
-    /// The columns before the value on every line but the first.
-    indent: usize,
-    /// The columns the value has on a line.
-    room: usize,
-    label: Span<'static>,
-}
-
-impl FieldWrap {
-    /// The value goes beside the label when it leaves it some room, or else below it.
-    fn new(label: Span<'static>, width: usize) -> Self {
-        let (lines, indent) = if width >= LABEL_WIDTH + 12 {
-            (Vec::new(), LABEL_WIDTH)
-        } else {
-            (vec![(Line::from(label.clone()), Join::Break)], 2)
-        };
-        Self {
-            lines,
-            line: Vec::new(),
-            join: Join::Break,
-            used: 0,
-            indent,
-            room: width.saturating_sub(indent).max(1),
-            label,
-        }
-    }
-
-    /// Adds `piece` to the line, or to a new one if it does not fit, after a space if the
-    /// line has some value already. `space` says whether a line it starts follows the one
-    /// above with a space.
-    fn push_piece(&mut self, piece: String, space: bool, style: Style) {
-        if self.used > 0 && self.used + 1 + piece.width() > self.room {
-            self.lines
-                .push((Line::from(std::mem::take(&mut self.line)), self.join));
-            self.used = 0;
-        }
-        if self.line.is_empty() {
-            self.start_line(space);
-        }
-        let text = if self.used > 0 {
-            format!(" {piece}")
-        } else {
-            piece
-        };
-        self.used += text.width();
-        self.line.push(Span::styled(text, style));
-    }
-
-    /// Starts a line with the label, if it is the first one, or else with the indent.
-    fn start_line(&mut self, space: bool) {
-        if self.lines.is_empty() {
-            self.join = Join::Break;
-            self.line.push(self.label.clone());
-        } else {
-            self.join = Join::Wrap {
-                space,
-                indent: self.indent,
-            };
-            self.line.push(Span::raw(" ".repeat(self.indent)));
-        }
-    }
-
-    fn finish(mut self) -> Vec<DetailLine> {
-        if !self.line.is_empty() {
-            self.lines.push((Line::from(self.line), self.join));
-        }
-        self.lines
-    }
-}
-
-/// A date in full, followed by how far it is from today.
-fn date_value(date: NaiveDate, today: NaiveDate, style: Style) -> Vec<Span<'static>> {
-    let days = (date - today).num_days();
-    let relative = match days {
-        0 => fl!("tui-today"),
-        1 => fl!("tui-tomorrow"),
-        -1 => fl!("tui-yesterday"),
-        d if d > 0 => fl!("tui-in-days", count = d),
-        d => {
-            let ago = -d;
-            fl!("tui-days-ago", count = ago)
-        }
-    };
-    vec![
-        Span::styled(dates::full(date), style),
-        Span::styled(format!(" · {relative}"), DIM),
-    ]
 }
 
 #[cfg(test)]
 mod tests {
     use super::super::row_layout::testing::task;
     use super::*;
+    use crate::width::pad_to_width;
 
     fn day(s: &str) -> NaiveDate {
         s.parse().unwrap()
@@ -487,6 +404,7 @@ mod tests {
             parent: None,
             subtasks,
             highlighted: None,
+            reveal: false,
             selection: None,
             scroll: 0,
             today: day("2026-10-19"),
@@ -535,19 +453,21 @@ mod tests {
         // Every line of the text, laid out row for row, can be selected.
         let text = map.text.expect("the text as laid out");
         assert_eq!(text.inner, Rect::new(1, 1, 38, 18));
-        assert_eq!(text.rows.len(), 15, "{rows:#?}");
+        assert_eq!(text.rows.len(), 18, "{rows:#?}");
         assert_eq!(text.last, 0);
     }
 
     /// The subtask the map gives each screen row of `buf`, by its title's first word.
     fn subtask_rows(map: &DetailMap, buf: &Buffer, subtasks: &[&Task]) -> Vec<(String, String)> {
-        let lines = &map.subtasks.as_ref().expect("the subtasks' lines").lines;
+        let lines = &map.items.as_ref().expect("the items' lines").lines;
         let rows = screen(buf);
         lines
             .iter()
             .enumerate()
             .filter_map(|(i, id)| {
-                let sub = subtasks.iter().find(|t| Some(t.id) == *id)?;
+                let sub = subtasks
+                    .iter()
+                    .find(|t| Some(DetailItem::Subtask(t.id)) == *id)?;
                 Some((rows[i + 1].trim().to_string(), sub.title.clone()))
             })
             .collect()
@@ -567,7 +487,7 @@ mod tests {
         let mut buf = Buffer::empty(area);
         let map = pane(&parent, subtasks.to_vec()).render(area, &mut buf);
         let inner = Rect::new(1, 1, 38, 12);
-        let sub_map = map.subtasks.as_ref().unwrap();
+        let sub_map = map.items.as_ref().unwrap();
         assert_eq!((sub_map.area, sub_map.inner), (area, inner));
         assert_eq!(sub_map.lines.len(), 12);
         let rows = subtask_rows(&map, &buf, &subtasks);
@@ -591,7 +511,7 @@ mod tests {
         let rows = subtask_rows(&map, &buf, &subtasks);
         assert_eq!(rows.len(), 3);
         assert!(rows[0].0.starts_with("○ short"), "{rows:#?}");
-        let first_scrolled = map.subtasks.unwrap().lines.iter().position(Option::is_some);
+        let first_scrolled = map.items.unwrap().lines.iter().position(Option::is_some);
         assert_eq!(first_scrolled, Some(first - 3));
     }
 
@@ -603,21 +523,6 @@ mod tests {
         let mut buf = Buffer::empty(area);
         let map = pane(&parent, vec![&sub]).render(area, &mut buf);
         assert!(map.text.is_none());
-        assert!(map.subtasks.is_none());
-    }
-
-    fn relative(date: &str) -> String {
-        let spans = date_value(day(date), day("2026-10-19"), Style::new());
-        spans[1].content.to_string()
-    }
-
-    #[test]
-    fn relative_dates_use_the_right_plural() {
-        assert_eq!(relative("2026-10-19"), " · today");
-        assert_eq!(relative("2026-10-20"), " · tomorrow");
-        assert_eq!(relative("2026-10-18"), " · yesterday");
-        assert_eq!(relative("2026-10-21"), " · in 2 days");
-        assert_eq!(relative("2026-10-17"), " · 2 days ago");
-        assert_eq!(relative("2029-07-16"), " · in 1001 days");
+        assert!(map.items.is_none());
     }
 }

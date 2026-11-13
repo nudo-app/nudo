@@ -19,16 +19,16 @@ description: "120x30: `due today` open beside the list, with two comments after 
 |                              ▾ No date  1                                     │ ───────────────────────────────────── ▐|
 |                                ○ someday                                      │ Short notes.                          ▐|
 |                                                                               │                                       ▐|
-|                                                                               │ Comments  2                           ▐|
+|                                                                               │ Comments  2                 + comment ▐|
 |                                                                               │ ───────────────────────────────────── ▐|
-|                                                                               │ 17 Oct 12:00                          ▐|
-|                                                                               │   Should this wait for the release?   ▐|
+|                                                                               │  17 Oct 12:00                         ▐|
+|                                                                               │    Should this wait for the release?  ▐|
 |                                                                               │                                       ▐|
-|                                                                               │ today 09:05                           ▐|
-|                                                                               │   Not really:                         ▐|
+|                                                                               │  today 09:05                          ▐|
+|                                                                               │    Not really:                        ▐|
 |                                                                               │                                       ▐|
-|                                                                               │   • the fix is small                  ▐|
-|                                                                               │   • and nudo ships it with a long     ▐|
-|                                                                               │     line that has to wrap under the   │|
+|                                                                               │    • the fix is small                 ▐|
+|                                                                               │    • and nudo ships it with a long    ▐|
+|                                                                               │      line that has to wrap under the  │|
 |                                                                               ╰───────────────────────────────────────╯|
 | esc close ← tasks a add space done d due e edit n notes del delete tab view s search c completed q quit         ? help |

@@ -4,23 +4,23 @@ description: "120x24: `due today` open beside the list, with its subtask and not
 ---
 | nudo [git] (/srv/code/nudo)  [labels]                                                                      ● host:7878 |
 |                                                                               ╭───────────────────────────────────────╮|
-|   ╭╮ ╷╷ ┌╮ ╭╮                ▾ Overdue  1                                     │ ○ due today                           │|
-|   ╵╵ ╰╯ └╯ ╰╯                  ○ late one                                     │ ───────────────────────────────────── │|
-|   vx.y.z                          15 Oct                                      │ id       abc101                       │|
-| ─────────────────────────                                                     │ project  nudo                         │|
-|   Today                 3    ▾ Today  2                                       │ due      Mon 19 Oct 2026 · today      │|
-|   Upcoming              2   ▌▾ ○ due today ≡                                  │ created  Mon 12 Oct 2026 · 7 days ago │|
-|   All                   7         ○ a subtask                                 │                                       │|
-| ─────────────────────────                                                     │ Subtasks  0/1                         │|
-|   Inbox                      ▾ Upcoming  1                                    │ ───────────────────────────────────── │|
-| ─────────────────────────      ○ next week                                    │  ○ a subtask                          │|
-| ▌ nudo                  5         Sat                                         │                                       │|
-|   other                 2                                                     │ Notes                                 │|
-|                              ▾ No date  1                                     │ ───────────────────────────────────── │|
-|                                ○ someday                                      │ Notes with bold and code in them.     │|
-|                                                                               │                                       │|
-|                                                                               │ • the first point                     │|
-|                                                                               │ • the second point                    │|
+|   ╭╮ ╷╷ ┌╮ ╭╮                ▾ Overdue  1                                     │ ○ due today                           ▐|
+|   ╵╵ ╰╯ └╯ ╰╯                  ○ late one                                     │ ───────────────────────────────────── ▐|
+|   vx.y.z                          15 Oct                                      │ id       abc101                       ▐|
+| ─────────────────────────                                                     │ project  nudo                         ▐|
+|   Today                 3    ▾ Today  2                                       │ due      Mon 19 Oct 2026 · today      ▐|
+|   Upcoming              2   ▌▾ ○ due today ≡                                  │ created  Mon 12 Oct 2026 · 7 days ago ▐|
+|   All                   7         ○ a subtask                                 │                                       ▐|
+| ─────────────────────────                                                     │ Subtasks  0/1                         ▐|
+|   Inbox                      ▾ Upcoming  1                                    │ ───────────────────────────────────── ▐|
+| ─────────────────────────      ○ next week                                    │  ○ a subtask                          ▐|
+| ▌ nudo                  5         Sat                                         │                                       ▐|
+|   other                 2                                                     │ Notes                                 ▐|
+|                              ▾ No date  1                                     │ ───────────────────────────────────── ▐|
+|                                ○ someday                                      │ Notes with bold and code in them.     ▐|
+|                                                                               │                                       ▐|
+|                                                                               │ • the first point                     ▐|
+|                                                                               │ • the second point                    ▐|
 |                                                                               │ • a third point, long enough to wrap  │|
 |                                                                               │   onto the next row of the detail     │|
 |                                                                               │   panel                               │|

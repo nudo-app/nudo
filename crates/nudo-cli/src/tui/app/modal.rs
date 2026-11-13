@@ -20,8 +20,10 @@ pub enum InputKind {
     },
     Title(TaskId),
     Due(TaskId),
-    /// The notes of a task: the only input that spans several lines.
+    /// The notes of a task, which span several lines.
     Notes(TaskId),
+    /// A new comment on a task, which spans several lines as the notes do.
+    Comment(TaskId),
     /// The name of a project.
     ProjectName(ProjectId),
     Search,
@@ -37,14 +39,14 @@ pub struct Input {
 impl Input {
     /// A task title (add or title edit) has `MAX_TITLE_CHARS`, a project name
     /// `MAX_PROJECT_NAME_CHARS`; the add input leaves a trailing `@date` out of its count.
-    /// Only the notes span several lines.
+    /// Only the notes and a comment span several lines.
     pub(in crate::tui) fn new(kind: InputKind, text: &str) -> Self {
         let field = TextInput::new(text);
         let field = match kind {
             InputKind::Add { .. } => field.limited(MAX_TITLE_CHARS, Count::BeforeAtDate),
             InputKind::Title(_) => field.limited(MAX_TITLE_CHARS, Count::All),
             InputKind::ProjectName(_) => field.limited(MAX_PROJECT_NAME_CHARS, Count::All),
-            InputKind::Notes(_) => field.multiline(),
+            InputKind::Notes(_) | InputKind::Comment(_) => field.multiline(),
             InputKind::Due(_) | InputKind::Search => field,
         };
         Self { kind, field }
@@ -63,16 +65,24 @@ impl Input {
             InputKind::Title(_) => (fl!("tui-prompt-title"), None),
             InputKind::Due(_) => (fl!("tui-prompt-due"), Some(fl!("tui-prompt-due-hint"))),
             InputKind::Notes(_) => (fl!("tui-prompt-notes"), Some(fl!("tui-prompt-notes-hint"))),
+            InputKind::Comment(_) => (
+                fl!("tui-prompt-comment"),
+                Some(fl!("tui-prompt-notes-hint")),
+            ),
             InputKind::ProjectName(_) => (fl!("tui-prompt-project-name"), None),
             InputKind::Search => (fl!("tui-prompt-search"), None),
         }
     }
 
-    /// Whether Enter only closes the input: an empty add, title or project name sends nothing.
+    /// Whether Enter only closes the input: an empty add, title, project name or comment
+    /// sends nothing.
     fn enter_is_noop(&self) -> bool {
         matches!(
             self.kind,
-            InputKind::Add { .. } | InputKind::Title(_) | InputKind::ProjectName(_)
+            InputKind::Add { .. }
+                | InputKind::Title(_)
+                | InputKind::ProjectName(_)
+                | InputKind::Comment(_)
         ) && self.field.text().trim().is_empty()
     }
 

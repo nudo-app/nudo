@@ -3,7 +3,7 @@
 //! counts are back (`write.rs`); `App` asks about a subtask at once, as a subtask has none
 //! of its own.
 
-use nudo_core::model::{ProjectId, TaskId};
+use nudo_core::model::{Comment, ProjectId, TaskId};
 
 use super::effect::Effect;
 use crate::tui::components::confirm::Confirm;
@@ -42,6 +42,16 @@ pub fn task(id: TaskId, title: String, open: u64, completed: u64) -> Confirm<Eff
             None => fl!("tui-confirm-delete-task", name = name),
         },
         Effect::Delete(id),
+    )
+}
+
+/// Whether to delete `comment` for good, named by the start of its first line.
+pub fn comment(comment: &Comment) -> Confirm<Effect> {
+    let first = comment.body_md.lines().find(|l| !l.trim().is_empty());
+    Confirm::new(
+        first.unwrap_or_default().trim().to_string(),
+        |name| fl!("tui-confirm-delete-comment", name = name),
+        Effect::DeleteComment(comment.id),
     )
 }
 

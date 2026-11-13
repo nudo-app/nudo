@@ -1,65 +1,132 @@
-//! The comments of the open task, after its notes: a header that counts them, then each
-//! comment's local date and time, with its body rendered from Markdown under it.
+//! The comments of the open task, after its notes: a header that counts them, with the
+//! button that adds one at its right end, then each comment's local date and time, with
+//! its body rendered from Markdown under it. The highlighted comment is marked like a
+//! highlighted subtask, and comes into sight when the highlight has just moved to it.
 
 use chrono::{Local, NaiveDate};
-use nudo_core::model::{Comment, Task};
+use nudo_core::model::{Comment, CommentId, Task};
+use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
+use unicode_width::UnicodeWidthStr;
 
+use super::detail::selected_line;
+use crate::tui::app::DetailItem;
 use crate::tui::shared::dates;
-use crate::tui::shared::text::Join;
-use crate::tui::shared::theme::{DIM, Theme};
+use crate::tui::shared::text::{Join, to_u16};
+use crate::tui::shared::theme::{ACCENT, DIM, Theme};
 use crate::tui::view::markdown;
 
+/// Columns before a comment's date: the first is left for the selection bar.
+const MARGIN: usize = 1;
+
 /// Columns before a comment's body, which set it under its date.
-const INDENT: usize = 2;
+const INDENT: usize = MARGIN + 2;
+
+/// Lines of the section before its header.
+const HEADER: usize = 1;
+
+/// Where the button that adds a comment is among the lines of the detail.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct ButtonSpot {
+    /// The line of the header it is on.
+    line: usize,
+    /// The columns it takes, at the right end of the line.
+    width: usize,
+}
+
+/// A line of the comments, with how it follows the one above and the comment it shows.
+type CommentLine = ((Line<'static>, Join), Option<DetailItem>);
+
+/// The comments of the open task, as [`comment_lines`] lays them out.
+pub(super) struct CommentsProps<'a> {
+    pub task: &'a Task,
+    pub today: NaiveDate,
+    pub theme: Theme,
+    /// The subtask or comment the keys act on.
+    pub highlighted: Option<DetailItem>,
+}
 
 /// The task's comments, oldest first, on lines `width` columns wide, under a header and
-/// `rule`, with an empty line between two of them: none when it has no comments.
+/// `rule`, with an empty line between two of them, to go from the detail's line `first`
+/// on. Each line comes with the comment it shows, if any. The header always shows, with
+/// the button that adds a comment when it fits; where it is comes back with them.
 pub(super) fn comment_lines(
-    task: &Task,
-    today: NaiveDate,
-    theme: Theme,
+    props: &CommentsProps,
     width: usize,
     rule: Line<'static>,
-) -> Vec<(Line<'static>, Join)> {
-    if task.comments.is_empty() {
-        return Vec::new();
-    }
+    first: usize,
+) -> (Vec<CommentLine>, Option<ButtonSpot>) {
+    let comments = &props.task.comments;
+    let (header, button) = header_line(comments.len(), width);
     let mut lines = vec![
-        (Line::raw(""), Join::Break),
-        (
-            Line::from(vec![
-                Span::styled(fl!("tui-comments"), Style::new().bold()),
-                Span::styled(format!("  {}", task.comments.len()), DIM),
-            ]),
-            Join::Break,
-        ),
-        (rule, Join::Break),
+        ((Line::raw(""), Join::Break), None),
+        ((header, Join::Break), None),
+        ((rule, Join::Break), None),
     ];
-    for (i, comment) in task.comments.iter().enumerate() {
+    for (i, comment) in comments.iter().enumerate() {
         if i > 0 {
-            lines.push((Line::raw(""), Join::Break));
+            lines.push(((Line::raw(""), Join::Break), None));
         }
-        lines.extend(one_comment(comment, today, theme, width));
+        let item = Some(DetailItem::Comment(comment.id));
+        let selected = props.highlighted == item;
+        lines.extend(
+            one_comment(props, comment, width)
+                .into_iter()
+                .map(|(line, join)| {
+                    let line = if selected {
+                        selected_line(line, width, props.theme)
+                    } else {
+                        line
+                    };
+                    ((line, join), item)
+                }),
+        );
     }
-    lines
+    let button = button.map(|width| ButtonSpot {
+        line: first + HEADER,
+        width,
+    });
+    (lines, button)
+}
+
+/// The header: the count of comments, then the button that adds one at the right end, if
+/// both fit; and the columns the button takes.
+fn header_line(count: usize, width: usize) -> (Line<'static>, Option<usize>) {
+    let mut spans = vec![
+        Span::styled(fl!("tui-comments"), Style::new().bold()),
+        Span::styled(format!("  {count}"), DIM),
+    ];
+    let used: usize = spans.iter().map(|s| s.content.width()).sum();
+    let button = fl!("tui-comment-button");
+    let room = width.saturating_sub(used);
+    let fits = room > button.width();
+    if fits {
+        spans.push(Span::raw(" ".repeat(room - button.width())));
+        spans.push(Span::styled(button.clone(), Style::new().fg(ACCENT)));
+    }
+    (Line::from(spans), fits.then(|| button.width()))
 }
 
 /// A comment: its date and time, dim, then its body indented under it.
 fn one_comment(
+    props: &CommentsProps,
     comment: &Comment,
-    today: NaiveDate,
-    theme: Theme,
     width: usize,
 ) -> Vec<(Line<'static>, Join)> {
-    let at = dates::moment(comment.created_at.with_timezone(&Local), today);
-    let mut lines = vec![(Line::styled(at, DIM), Join::Break)];
-    let body = markdown::render_rows(&comment.body_md, width.saturating_sub(INDENT), theme);
+    let at = dates::moment(comment.created_at.with_timezone(&Local), props.today);
+    let margin = Span::raw(" ".repeat(MARGIN));
+    let date = Line::from(vec![margin, Span::styled(at, DIM)]);
+    let mut lines = vec![(date, Join::Indented { indent: MARGIN })];
+    let body = markdown::render_rows(&comment.body_md, width.saturating_sub(INDENT), props.theme);
     lines.extend(body.into_iter().map(|(mut line, join)| {
         line.spans.insert(0, Span::raw(" ".repeat(INDENT)));
+        // The indent is layout: copying several paragraphs leaves it out.
         let join = match join {
-            Join::Break => Join::Break,
+            Join::Break => Join::Indented { indent: INDENT },
+            Join::Indented { indent } => Join::Indented {
+                indent: indent + INDENT,
+            },
             Join::Wrap { space, indent } => Join::Wrap {
                 space,
                 indent: indent + INDENT,
@@ -68,4 +135,73 @@ fn one_comment(
         (line, join)
     }));
     lines
+}
+
+impl ButtonSpot {
+    /// Where it is on screen, with the detail's lines in `inner` from `scroll` on; `None`
+    /// when it is scrolled out of it.
+    pub(super) fn on_screen(self, inner: Rect, scroll: usize) -> Option<Rect> {
+        let width = to_u16(self.width);
+        let row = (self.line)
+            .checked_sub(scroll)
+            .filter(|row| *row < usize::from(inner.height))?;
+        let x = inner.right().checked_sub(width)?;
+        Some(Rect::new(x, inner.y + to_u16(row), width, 1))
+    }
+}
+
+/// The first visible line once `comment`, whose lines `items` marks, is in sight: all of
+/// it when it fits in `height` lines, or else from its first line. From `scroll`, as
+/// little as that takes.
+pub(super) fn reveal(
+    scroll: usize,
+    items: &[Option<DetailItem>],
+    comment: CommentId,
+    height: usize,
+) -> usize {
+    let mine = |item: &Option<DetailItem>| *item == Some(DetailItem::Comment(comment));
+    let (Some(top), Some(last)) = (items.iter().position(mine), items.iter().rposition(mine))
+    else {
+        return scroll;
+    };
+    let bottom = last + 1;
+    if bottom - top >= height {
+        top
+    } else {
+        scroll.clamp(bottom.saturating_sub(height), top)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn revealing_a_comment_scrolls_as_little_as_it_takes() {
+        let c = CommentId::now_v7();
+        let other = Some(DetailItem::Comment(CommentId::now_v7()));
+        let mut items = vec![None; 20];
+        items[10..14].fill(Some(DetailItem::Comment(c)));
+        items[15] = other;
+        // Below the screen: its last line comes to the bottom.
+        assert_eq!(reveal(0, &items, c, 6), 8);
+        // Above it: its first line comes to the top.
+        assert_eq!(reveal(12, &items, c, 6), 10);
+        // In sight already: nothing moves.
+        assert_eq!(reveal(9, &items, c, 6), 9);
+        // Taller than the screen: from its first line.
+        assert_eq!(reveal(0, &items, c, 3), 10);
+        // Gone: nothing moves.
+        assert_eq!(reveal(5, &items, CommentId::now_v7(), 6), 5);
+    }
+
+    #[test]
+    fn the_button_is_where_the_header_is_on_screen() {
+        let inner = Rect::new(2, 1, 30, 10);
+        let button = ButtonSpot { line: 21, width: 9 };
+        let at = button.on_screen(inner, 15);
+        assert_eq!(at, Some(Rect::new(23, 7, 9, 1)));
+        assert_eq!(button.on_screen(inner, 22), None, "scrolled past");
+        assert_eq!(button.on_screen(inner, 5), None, "below");
+    }
 }

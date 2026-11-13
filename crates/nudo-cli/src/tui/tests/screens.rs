@@ -211,6 +211,32 @@ fn detail_beside_list() {
 
 #[test]
 fn detail_with_comments() {
+    let mut f = with_comments();
+    assert_screen(
+        "detail_with_comments",
+        "`due today` open beside the list, with two comments after its notes, one in Markdown",
+        &mut f,
+    );
+}
+
+#[test]
+fn detail_with_a_highlighted_comment() {
+    let mut f = with_comments();
+    // Past the subtask, to the first comment, as the user sees each step.
+    for _ in 0..2 {
+        f.screen();
+        f.press(KeyCode::Down);
+    }
+    assert!(f.app.detail_comment().is_some());
+    assert_screen(
+        "detail_with_a_highlighted_comment",
+        "`due today` open beside the list, its first comment highlighted with ↓",
+        &mut f,
+    );
+}
+
+/// `due today` with short notes and two comments, one in Markdown, open beside the list.
+fn with_comments() -> Fixture {
     let mut f = standard(120, 30);
     let mut tasks = f.app.data().tasks().to_vec();
     let task = tasks.iter_mut().find(|t| t.id == f.today).unwrap();
@@ -238,11 +264,7 @@ fn detail_with_comments() {
     select(&mut f.app, f.today);
     f.press(KeyCode::Right);
     assert!(f.app.detail_open());
-    assert_screen(
-        "detail_with_comments",
-        "`due today` open beside the list, with two comments after its notes, one in Markdown",
-        &mut f,
-    );
+    f
 }
 
 /// The standard fixture with labels on `late one`, `due today` and its subtask.
@@ -291,7 +313,7 @@ fn detail_with_labels() {
 
 #[test]
 fn help_popup() {
-    let mut f = standard(100, 30);
+    let mut f = standard(100, 32);
     f.press(KeyCode::Char('?'));
     assert!(matches!(f.app.modal(), Modal::Help(_)));
     assert_screen("help_popup", "the help popup over the list", &mut f);

@@ -44,6 +44,8 @@ pub enum Action {
     EditNotes,
     /// Edits the notes in `$VISUAL`/`$EDITOR`.
     EditNotesExternal,
+    /// Adds a comment to the task.
+    Comment,
     /// Asks which project to move the task to.
     Move,
     /// Opens the picker of the task's labels.
@@ -182,6 +184,9 @@ pub const BINDINGS: &[Binding] = &[
     bind(&[Char('N')], EditNotesExternal, Writes::Maybe)
         .help("N", || fl!("tui-help-notes-editor"))
         .on_subtask(),
+    bind(&[Char('C')], Comment, Writes::Maybe)
+        .help("C", || fl!("tui-help-comment"))
+        .on_subtask(),
     bind(&[Char('m')], Move, Writes::Maybe)
         .help("m", || fl!("tui-help-move-project"))
         .on_subtask(),
@@ -302,6 +307,7 @@ mod tests {
             PostponeDue,
             EditNotes,
             EditNotesExternal,
+            Comment,
             Move,
             EditLabels,
             FilterLabels,
@@ -321,9 +327,9 @@ mod tests {
                 Quit | Back | MoveDown | MoveUp | PageDown | PageUp | Top | Bottom | FocusLeft
                 | FocusRight | NextView | PrevView | ViewToday | ViewUpcoming | ViewAll
                 | ViewInbox | ViewHome | ToggleDone | Fold | Add | EditTitle | EditDue
-                | DueToday | PostponeDue | EditNotes | EditNotesExternal | Move | EditLabels
-                | FilterLabels | Goto | Delete | ReorderDown | ReorderUp | Undo | CycleDone
-                | Search | Reload | ToggleSidebar | Help => {}
+                | DueToday | PostponeDue | EditNotes | EditNotesExternal | Comment | Move
+                | EditLabels | FilterLabels | Goto | Delete | ReorderDown | ReorderUp | Undo
+                | CycleDone | Search | Reload | ToggleSidebar | Help => {}
             }
         }
         all
@@ -365,6 +371,7 @@ mod tests {
                 PostponeDue,
                 EditNotes,
                 EditNotesExternal,
+                Comment,
                 Move,
                 EditLabels,
                 Goto,
@@ -392,6 +399,7 @@ mod tests {
                 Char('+'),
                 Char('n'),
                 Char('N'),
+                Char('C'),
                 Char('m'),
                 Char('l'),
                 Char('J'),

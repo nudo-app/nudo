@@ -37,6 +37,7 @@ impl AfterLoad {
         match self.select {
             Some(Select::Added(id)) => app.select_added(id),
             Some(Select::Moved(id)) => app.select_moved(id),
+            Some(Select::Commented(id)) => app.scroll_to_end_of(id),
             None => {}
         }
     }
@@ -247,6 +248,8 @@ pub fn feedback_text(feedback: &Feedback) -> String {
         Feedback::DueSet(date) => undoable(fl!("tui-due-set", date = date.to_string())),
         Feedback::DueCleared => undoable(fl!("tui-due-cleared")),
         Feedback::NotesSaved => fl!("tui-notes-saved"),
+        Feedback::Commented => fl!("tui-comment-added"),
+        Feedback::CommentDeleted => fl!("tui-comment-deleted"),
         Feedback::LabelsSaved => undoable(fl!("tui-labels-saved")),
         Feedback::LabelRemoved(name) => undoable(fl!("tui-label-removed", name = name.as_str())),
         Feedback::Moved(project) => undoable(fl!("tui-task-moved", project = project.as_str())),

@@ -8,7 +8,7 @@
 use chrono::{DateTime, Local, NaiveDate, Utc};
 use nudo_core::api::{Anchor, RenameProjectRequest, ReorderRequest};
 use nudo_core::model::{
-    NewTask, ProjectId, ProjectPath, ProjectSummary, Rgb, StatusFilter, Task, TaskCount,
+    CommentId, NewTask, ProjectId, ProjectPath, ProjectSummary, Rgb, StatusFilter, Task, TaskCount,
     TaskFilter, TaskId, TaskPatch,
 };
 
@@ -78,6 +78,13 @@ pub enum Effect {
         title: String,
     },
     Delete(TaskId),
+    /// Adds a comment to the task. `u` does not take it back.
+    AddComment {
+        id: TaskId,
+        body: String,
+    },
+    /// Deletes a comment for good, after asking.
+    DeleteComment(CommentId),
     /// Places the task right next to a sibling.
     Reorder(TaskId, Anchor),
     /// Reverts `entry`, already taken off what `u` can revert ([`crate::tui::app::Session::undo`]).
@@ -103,6 +110,9 @@ pub enum Effect {
 pub enum Select {
     Added(TaskId),
     Moved(TaskId),
+    /// Not a task to select: the end of this one, where its new comment is, comes in sight
+    /// if it is still open.
+    Commented(TaskId),
 }
 
 /// What an [`Effect`] that worked leaves for the app. It holds no text: the main thread
@@ -134,6 +144,8 @@ pub enum Feedback {
     DueSet(NaiveDate),
     DueCleared,
     NotesSaved,
+    Commented,
+    CommentDeleted,
     LabelsSaved,
     /// The label of this name was taken off the task, and nothing else changed.
     LabelRemoved(String),
@@ -248,6 +260,8 @@ impl Effect {
             | Self::SetNotes(..)
             | Self::Move { .. }
             | Self::Delete(_)
+            | Self::AddComment { .. }
+            | Self::DeleteComment(_)
             | Self::Reorder(..)
             | Self::Undo { .. }
             | Self::RenameProject(..)
@@ -293,6 +307,17 @@ impl Effect {
             } => set_labels(client, id, add, remove, before),
             Self::AskDeleteTask { id, title } => ask_delete(client, Deleting::Task(id), title),
             Self::Delete(id) => delete(client, id),
+            Self::AddComment { id, body } => {
+                client.add_comment(&id.to_string(), &body)?;
+                Ok(EffectResult {
+                    select: Some(Select::Commented(id)),
+                    ..feedback(Feedback::Commented)
+                })
+            }
+            Self::DeleteComment(id) => {
+                client.delete_comment(&id.to_string())?;
+                Ok(feedback(Feedback::CommentDeleted))
+            }
             Self::Reorder(id, anchor) => reorder(client, id, anchor),
             Self::Undo { entry, last } => revert(client, entry, last),
             Self::RenameProject(id, name) => rename_project(client, id, name),

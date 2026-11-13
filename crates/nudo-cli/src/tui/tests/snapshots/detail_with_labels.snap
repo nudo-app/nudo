@@ -20,8 +20,8 @@ description: "120x24: `due today` open beside the list, with its labels under th
 |                                                                               │ ───────────────────────────────────── │|
 |                              ▾ No date  1                                     │ None yet. Press n to write some.      │|
 |                                ○ someday                                      │                                       │|
-|                                                                               │                                       │|
-|                                                                               │                                       │|
+|                                                                               │ Comments  0                 + comment │|
+|                                                                               │ ───────────────────────────────────── │|
 |                                                                               │                                       │|
 |                                                                               │                                       │|
 |                                                                               ╰───────────────────────────────────────╯|

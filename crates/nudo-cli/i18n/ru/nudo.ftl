@@ -262,6 +262,7 @@ tui-subtasks = Подзадачи
 tui-notes = Заметки
 tui-notes-empty = Пока нет. Нажмите n, чтобы написать.
 tui-comments = Комментарии
+tui-comment-button = + комментарий
 
 ## TUI: footer, prompts and notices
 
@@ -274,6 +275,7 @@ tui-project-tasks =
        *[other] его { $total } задачи
     } ({ $parts })
 tui-confirm-delete-task = Удалить задачу { $name }? y/n
+tui-confirm-delete-comment = Удалить комментарий { $name }? y/n
 tui-confirm-delete-task-subtasks = Удалить задачу { $name } и { $subtasks }? y/n
 tui-task-subtasks =
     { $total ->
@@ -293,6 +295,7 @@ tui-prompt-title = Название
 tui-prompt-due = Срок
 tui-prompt-due-hint = сегодня, пятница, +3d, 2026-10-20; пусто сбрасывает
 tui-prompt-notes = Заметки
+tui-prompt-comment = Комментарий
 tui-prompt-notes-hint = enter сохраняет, alt+enter или ctrl+j — новая строка
 tui-prompt-project-name = Название проекта
 tui-prompt-search = Поиск
@@ -334,6 +337,8 @@ tui-delete-dropped = Удаление { $name } не начато: нажмит�
 tui-due-set = Срок { $date }
 tui-due-cleared = Срок сброшен
 tui-notes-saved = Заметки сохранены
+tui-comment-added = Комментарий добавлен
+tui-comment-deleted = Комментарий удалён
 tui-labels-saved = Метки сохранены
 tui-label-removed = Метка { $name } снята
 tui-label-filter-set = Задачи с метками { $labels }
@@ -424,6 +429,7 @@ tui-help-due-today = срок сегодня
 tui-help-postpone = отложить на день
 tui-help-notes = заметки (много строк: $EDITOR)
 tui-help-notes-editor = заметки в $EDITOR
+tui-help-comment = добавить комментарий
 tui-help-move-project = переместить в другой проект
 tui-help-labels = добавить или убрать метки
 tui-help-label-filter = фильтр по меткам (esc снимает)

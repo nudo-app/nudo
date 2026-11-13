@@ -2,7 +2,8 @@
 //! ([`App::frame_map`]). [`mouse`] sends each kind of event to a function of its own: the
 //! wheel scrolls the sidebar or moves like the arrow keys, a press of the left button acts
 //! on the panel under it (a row of the list or a subtask of the open task: one click
-//! selects it, a double click opens it; the `▸`/`▾` marker of a task with subtasks: one
+//! selects it, a double click opens it; a comment of the open task: it highlights it; the
+//! button of its comments: it opens the input of a new one; the `▸`/`▾` marker of a task with subtasks: one
 //! click folds or unfolds them; a label's pill in the open task: it takes the label off; a
 //! button of the header: it opens the label filter or clears it), and dragging over the
 //! open task selects its text, or a double click a word of it, which letting go copies.
@@ -14,7 +15,9 @@ use ratatui::layout::Position;
 
 use crate::tui::app::frame_map::{FrameMap, HeaderButton, Nav, PanelMap};
 use crate::tui::app::select::{DetailText, Point, Selection};
-use crate::tui::app::{App, ClickTarget, Focus, Row, Subtasks, View};
+use crate::tui::app::{
+    App, ClickTarget, DetailItem, Focus, Input, InputKind, Modal, Row, Subtasks, View,
+};
 use crate::tui::runtime::effect::Effect;
 
 /// A click, a drag or the wheel. `now` is when it came, to tell a double click.
@@ -217,8 +220,10 @@ fn marker_at(
 
 /// A click on the open task at `now`, `last` being the click before it, moves the focus
 /// there. On a subtask it highlights it, as `↑`/`↓` do, and a double click opens it, as
-/// `→` does; a third click starts over. On its text, a click that opens nothing marks
-/// where a drag would start selecting, and a double click selects the word under it.
+/// `→` does; a third click starts over. On a comment it highlights it, and on the button
+/// of the comments it opens the input of a new one, as `C` does. On its text, a click
+/// that opens nothing marks where a drag would start selecting, and a double click
+/// selects the word under it.
 fn press_detail(
     app: &mut App,
     map: &FrameMap,
@@ -226,11 +231,22 @@ fn press_detail(
     now: Instant,
     last: Option<(Instant, ClickTarget)>,
 ) {
-    if app.detail().task().is_none() {
+    let Some(task) = app.detail().task() else {
+        return;
+    };
+    app.set_focus(Focus::Detail);
+    if map.comment_button.is_some_and(|button| button.contains(at)) {
+        app.open(Modal::Input(Input::new(InputKind::Comment(task), "")));
         return;
     }
-    app.set_focus(Focus::Detail);
-    let subtask = map.detail_subtasks.as_ref().and_then(|s| s.line_at(at));
+    let item = map.detail_items.as_ref().and_then(|s| s.line_at(at));
+    if let Some(DetailItem::Comment(id)) = item {
+        app.highlight_comment(Some(id));
+    }
+    let subtask = match item {
+        Some(DetailItem::Subtask(id)) => Some(id),
+        _ => None,
+    };
     if let Some(id) = subtask {
         app.highlight_subtask(Some(id));
         let target = ClickTarget::Subtask(id);

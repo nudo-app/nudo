@@ -1,0 +1,34 @@
+---
+source: crates/nudo-cli/src/tui/tests/screens.rs
+description: "120x30: `due today` open beside the list, its first comment highlighted with ↓"
+---
+| nudo [git] (/srv/code/nudo)  [labels]                                                                      ● host:7878 |
+|                                                                               ╭───────────────────────────────────────╮|
+|   ╭╮ ╷╷ ┌╮ ╭╮                ▾ Overdue  1                                     │ ○ due today                           ▐|
+|   ╵╵ ╰╯ └╯ ╰╯                  ○ late one                                     │ ───────────────────────────────────── ▐|
+|   vx.y.z                          15 Oct                                      │ id       abc101                       ▐|
+| ─────────────────────────                                                     │ project  nudo                         ▐|
+|   Today                 3    ▾ Today  2                                       │ due      Mon 19 Oct 2026 · today      ▐|
+|   Upcoming              2   ▌▾ ○ due today ≡                                  │ created  Mon 12 Oct 2026 · 7 days ago ▐|
+|   All                   7         ○ a subtask                                 │                                       ▐|
+| ─────────────────────────                                                     │ Subtasks  0/1                         ▐|
+|   Inbox                      ▾ Upcoming  1                                    │ ───────────────────────────────────── ▐|
+| ─────────────────────────      ○ next week                                    │  ○ a subtask                          ▐|
+| ▌ nudo                  5         Sat                                         │                                       ▐|
+|   other                 2                                                     │ Notes                                 ▐|
+|                              ▾ No date  1                                     │ ───────────────────────────────────── ▐|
+|                                ○ someday                                      │ Short notes.                          ▐|
+|                                                                               │                                       ▐|
+|                                                                               │ Comments  2                 + comment ▐|
+|                                                                               │ ───────────────────────────────────── ▐|
+|                                                                               │ ▌17 Oct 12:00                         ▐|
+|                                                                               │ ▌  Should this wait for the release?  ▐|
+|                                                                               │                                       ▐|
+|                                                                               │  today 09:05                          ▐|
+|                                                                               │    Not really:                        ▐|
+|                                                                               │                                       ▐|
+|                                                                               │    • the fix is small                 ▐|
+|                                                                               │    • and nudo ships it with a long    ▐|
+|                                                                               │      line that has to wrap under the  │|
+|                                                                               ╰───────────────────────────────────────╯|
+| esc close ← tasks a add space done d due e edit n notes del delete tab view s search c completed q quit         ? help |

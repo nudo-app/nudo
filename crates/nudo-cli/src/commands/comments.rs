@@ -3,7 +3,7 @@
 
 use std::io::{self, Write};
 
-use nudo_core::model::Comment;
+use nudo_core::model::{Comment, CommentId};
 use serde::Serialize;
 
 use super::Ctx;
@@ -49,29 +49,48 @@ impl Ctx<'_> {
         self.emit(&comments, || output::comment_list(&comments, &self.style))
     }
 
-    /// Deletes each comment in turn, until one fails. There is no route to look one up
-    /// first, so a typo stops the command after the comments named before it are gone:
-    /// a person sees them, and `--json` finds them in the error's `deleted`.
+    /// Deletes the comments named, up to one that fails. A typo stops the command after
+    /// the comments named before it are gone: a person sees them, and `--json` finds them
+    /// in the error's `deleted`.
     fn comment_rm_to(&self, out: &mut impl Write, references: &[String]) -> Result<()> {
+        let (targets, mut failure) = self.resolve_comments(references);
         let mut deleted: Vec<String> = Vec::new();
-        for reference in references {
-            // A comment named twice is deleted once.
-            if deleted.contains(reference) {
-                continue;
-            }
-            if let Err(err) = self.client.delete_comment(reference) {
-                if !self.json && !deleted.is_empty() {
-                    let lines = || output::comments_deleted(&deleted, &self.style);
-                    let _ = self.emit_to(out, &deleted, lines);
-                }
-                return Err(comment_error(err, reference).with_deleted_comments(deleted));
+        for (reference, id) in targets {
+            if let Err(err) = self.client.delete_comment(&id.to_string()) {
+                failure = Some(comment_error(err, reference));
+                break;
             }
             deleted.push(reference.clone());
+        }
+        if let Some(err) = failure {
+            if !self.json && !deleted.is_empty() {
+                let lines = || output::comments_deleted(&deleted, &self.style);
+                let _ = self.emit_to(out, &deleted, lines);
+            }
+            return Err(err.with_deleted_comments(deleted));
         }
         let deleted = CommentsDeleted { deleted };
         self.emit_to(out, &deleted, || {
             output::comments_deleted(&deleted.deleted, &self.style)
         })
+    }
+
+    /// The comment each reference names, looked up in turn, up to the first that can't
+    /// be, and why it can't. A comment named twice, in another case or once by its full ID
+    /// and once by its short one, comes once, with the first of its names.
+    fn resolve_comments<'r>(
+        &self,
+        references: &'r [String],
+    ) -> (Vec<(&'r String, CommentId)>, Option<Error>) {
+        let mut targets: Vec<(&String, CommentId)> = Vec::new();
+        for reference in references {
+            match self.client.comment(reference) {
+                Ok(comment) if targets.iter().any(|(_, id)| *id == comment.id) => {}
+                Ok(comment) => targets.push((reference, comment.id)),
+                Err(err) => return (targets, Some(comment_error(err, reference))),
+            }
+        }
+        (targets, None)
     }
 }
 

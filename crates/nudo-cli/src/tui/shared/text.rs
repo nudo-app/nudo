@@ -91,6 +91,9 @@ pub enum Join {
     /// A line of its own.
     #[default]
     Break,
+    /// A line of its own whose first `indent` columns are layout, as the margin that sets
+    /// a comment's body under its date.
+    Indented { indent: usize },
     /// The same line, wrapped. `indent` columns at the start of the row are layout (a
     /// hanging indent, a quote bar), not text; `space` tells a break between words from
     /// a word cut in two.

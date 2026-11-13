@@ -341,6 +341,9 @@ tui-notes = Notes
 tui-notes-empty = None yet. Press n to write some.
 # Heading in the task detail, above the comments, after the notes.
 tui-comments = Comments
+# Button at the right end of the comments' heading in the task detail; a click opens
+# the input of a new comment, as `C` does.
+tui-comment-button = + comment
 
 ## TUI: footer, prompts and notices
 
@@ -357,6 +360,8 @@ tui-project-tasks =
 # Footer question before deleting a task with no subtasks. `$name` is the task's
 # title, which stands out in the question.
 tui-confirm-delete-task = Delete task { $name }? y/n
+# Asked before deleting the highlighted comment; `$name` is the start of its first line.
+tui-confirm-delete-comment = Delete comment { $name }? y/n
 # The same question for a task with subtasks; `$subtasks` is the `tui-task-subtasks`
 # message.
 tui-confirm-delete-task-subtasks = Delete task { $name } and { $subtasks }? y/n
@@ -383,6 +388,8 @@ tui-prompt-title = Title
 tui-prompt-due = Due
 tui-prompt-due-hint = today, friday, +3d, 2026-10-20; empty clears
 tui-prompt-notes = Notes
+# Prompt of the input of a new comment (`C`).
+tui-prompt-comment = Comment
 tui-prompt-notes-hint = enter saves, alt+enter or ctrl+j for a new line
 tui-prompt-project-name = Project name
 tui-prompt-search = Search
@@ -431,6 +438,8 @@ tui-delete-dropped = Delete of { $name } not started: press Delete again
 tui-due-set = Due { $date }
 tui-due-cleared = Due date cleared
 tui-notes-saved = Notes saved
+tui-comment-added = Comment added
+tui-comment-deleted = Comment deleted
 # Footer notice after saving a task's labels in the label picker.
 tui-labels-saved = Labels saved
 # Footer notice after clicking a label's pill in the task detail, which takes
@@ -564,6 +573,7 @@ tui-help-due-today = due today
 tui-help-postpone = postpone one day
 tui-help-notes = quick notes (several lines: $EDITOR)
 tui-help-notes-editor = notes in $EDITOR
+tui-help-comment = add a comment
 tui-help-move-project = move to another project
 tui-help-labels = add or remove labels
 tui-help-label-filter = filter by labels (esc clears)
