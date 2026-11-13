@@ -10,6 +10,7 @@ use ratatui::layout::{Position, Rect};
 use super::select::DetailText;
 use super::{App, Modal, View};
 use crate::tui::components::help::HelpScroll;
+use crate::tui::components::text_input::InputDrawn;
 
 /// Where a frame drew each panel, for the mouse, and how far it scrolled each one. Each
 /// frame starts a new one: a panel that was not drawn has none, so it cannot be clicked.
@@ -39,8 +40,9 @@ pub struct FrameMap {
     pub scroll: Scroll,
     /// First visible line of the open task, when the detail was drawn.
     pub detail_scroll: Option<usize>,
-    /// First visible row of the input in the footer, when one was drawn.
-    pub input_scroll: Option<usize>,
+    /// How the input in the footer was laid out (its first visible row and its wrap),
+    /// when one was drawn.
+    pub input: Option<InputDrawn>,
     /// First visible row of the project or the label picker, when it was drawn.
     pub picker_scroll: Option<usize>,
     /// How far the help popup is scrolled and can be, when it was drawn.
@@ -57,9 +59,9 @@ impl App {
             self.set_detail_scroll(line);
         }
         // What is open scrolls on its own: it keeps what the frame settled for it.
-        let (input, picker, help) = (map.input_scroll, map.picker_scroll, map.help_scroll);
+        let (input, picker, help) = (map.input, map.picker_scroll, map.help_scroll);
         match (&mut self.modal, input, picker, help) {
-            (Modal::Input(input), Some(first), _, _) => input.field.drawn(first),
+            (Modal::Input(input), Some(drawn), _, _) => input.field.drawn(drawn),
             (Modal::Pick(picker), _, Some(first), _) => picker.drawn(first),
             (Modal::Labels(picker), _, Some(first), _) => picker.drawn(first),
             (Modal::Help(help), _, _, Some(scroll)) => help.drawn(scroll),

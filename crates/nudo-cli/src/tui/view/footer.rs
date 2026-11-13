@@ -11,6 +11,7 @@ use unicode_width::UnicodeWidthStr;
 
 use super::hints::hints;
 use crate::tui::app::{HintContext, Input, Modal, Status};
+use crate::tui::components::text_input::InputDrawn;
 use crate::tui::shared::pill;
 use crate::tui::shared::text::{margined, to_u16, truncate, wrap};
 use crate::tui::shared::theme::{ACCENT, Theme};
@@ -44,8 +45,8 @@ pub(in crate::tui) struct Footer {
     lines: Vec<Line<'static>>,
     /// Text cursor as (column, row) within the footer.
     cursor: Option<(u16, u16)>,
-    /// The first row of the input it shows, if it shows one.
-    input_scroll: Option<usize>,
+    /// How it laid out the input it shows, if it shows one.
+    input: Option<InputDrawn>,
 }
 
 /// Rows the footer may take on a screen `height` rows tall.
@@ -60,7 +61,7 @@ impl Footer {
         let plain = |lines| Self {
             lines,
             cursor: None,
-            input_scroll: None,
+            input: None,
         };
         match props.modal {
             Modal::Input(input) => match props.status {
@@ -105,9 +106,9 @@ impl Footer {
         self.cursor
     }
 
-    /// The first row of the input it shows, if it shows one.
-    pub(in crate::tui) fn input_scroll(&self) -> Option<usize> {
-        self.input_scroll
+    /// How it laid out the input it shows, if it shows one.
+    pub(in crate::tui) fn input(&self) -> Option<InputDrawn> {
+        self.input
     }
 }
 
@@ -123,7 +124,7 @@ fn below(mut lines: Vec<Line<'static>>, mut footer: Footer) -> Footer {
     Footer {
         lines,
         cursor: footer.cursor.map(|(column, row)| (column, row + 1)),
-        input_scroll: footer.input_scroll,
+        input: footer.input,
     }
 }
 
@@ -200,7 +201,7 @@ fn input_footer(props: &FooterProps, input: &Input, width: usize, max_rows: usiz
     Footer {
         lines: shown.lines,
         cursor: Some(shown.cursor),
-        input_scroll: Some(shown.first),
+        input: Some(shown.drawn),
     }
 }
 

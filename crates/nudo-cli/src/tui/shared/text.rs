@@ -342,20 +342,51 @@ pub(in crate::tui) fn input_rows(
     cursor: usize,
     width: usize,
 ) -> InputRows {
+    let InputLayout {
+        mut rows,
+        positions,
+        ..
+    } = lay_out(chars, start, width);
+    let (cursor_row, cursor_column) = positions[cursor.min(chars.len())];
+    // A cursor past a full last row starts a row of its own.
+    if cursor_row == rows.len() {
+        rows.push(String::new());
+    }
+    InputRows {
+        rows,
+        cursor_row,
+        cursor_column,
+    }
+}
+
+/// Where [`input_rows`] draws the cursor at each position `0..=chars.len()` of the text,
+/// as (row, column). Columns count display width, the first row's from `start`.
+pub(in crate::tui) fn input_positions(
+    chars: &[char],
+    start: usize,
+    width: usize,
+) -> Vec<(usize, usize)> {
+    lay_out(chars, start, width).positions
+}
+
+/// The rows of `chars` and where each cursor position falls on them. The position past
+/// the end may fall on a row of its own, after a full last row, which `rows` leaves out.
+fn lay_out(chars: &[char], start: usize, width: usize) -> InputLayout {
     let mut layout = InputLayout {
         rows: vec![String::new()],
         column: start,
-        cursor_at: (0, start),
+        positions: Vec::with_capacity(chars.len() + 1),
         width,
     };
     for (i, &c) in chars.iter().enumerate() {
         if c == '\n' {
-            layout.hard_break(i == cursor);
+            layout.hard_break();
         } else {
-            layout.put(c, word_width_at(chars, i), i == cursor);
+            layout.put(c, word_width_at(chars, i));
         }
     }
-    layout.finish(cursor >= chars.len())
+    layout.finish();
+    layout
 }
 
 /// The width of the word that starts at `chars[i]`, or 0 if none starts there.
@@ -372,38 +403,36 @@ fn word_width_at(chars: &[char], i: usize) -> usize {
         .sum()
 }
 
-/// The rows [`input_rows`] has laid out so far, and where the cursor fell.
+/// The rows [`lay_out`] has laid out so far, and where each cursor position fell.
 struct InputLayout {
     rows: Vec<String>,
     /// Where the next character goes on the last row.
     column: usize,
-    cursor_at: (usize, usize),
+    /// (row, column) of the cursor at each position laid out so far.
+    positions: Vec<(usize, usize)>,
     width: usize,
 }
 
 impl InputLayout {
-    /// A line break, which is never part of a row itself.
-    fn hard_break(&mut self, at_cursor: bool) {
-        if at_cursor {
-            let column = self.column.min(self.width.saturating_sub(1));
-            self.cursor_at = (self.rows.len() - 1, column);
-        }
+    /// A line break, which is never part of a row itself. A cursor on it stays within
+    /// the row.
+    fn hard_break(&mut self) {
+        let column = self.column.min(self.width.saturating_sub(1));
+        self.positions.push((self.rows.len() - 1, column));
         self.new_row();
     }
 
     /// Puts `c` on the rows, on a new one if a word that starts with it (`word` columns
     /// wide, 0 if none does) fits a whole row but not the rest of this one, or if `c`
     /// itself does not fit. A space never breaks: it hangs off its row.
-    fn put(&mut self, c: char, word: usize, at_cursor: bool) {
+    fn put(&mut self, c: char, word: usize) {
         let w = char_width(c);
         let word_moves = word > 0 && word <= self.width && self.column + word > self.width;
         let char_overflows = self.column + w > self.width && !c.is_whitespace();
         if self.column > 0 && (word_moves || char_overflows) {
             self.new_row();
         }
-        if at_cursor {
-            self.cursor_at = (self.rows.len() - 1, self.column);
-        }
+        self.positions.push((self.rows.len() - 1, self.column));
         self.rows.last_mut().expect("a row").push(c);
         self.column += w;
     }
@@ -413,20 +442,15 @@ impl InputLayout {
         self.column = 0;
     }
 
-    /// The layout, with the cursor past the end of the text if `cursor_at_end`: after a
-    /// full row it starts a new one.
-    fn finish(mut self, cursor_at_end: bool) -> InputRows {
-        if cursor_at_end {
-            if self.column >= self.width {
-                self.new_row();
-            }
-            self.cursor_at = (self.rows.len() - 1, self.column);
-        }
-        InputRows {
-            rows: self.rows,
-            cursor_row: self.cursor_at.0,
-            cursor_column: self.cursor_at.1,
-        }
+    /// Adds the position past the end of the text: after a full row, at the start of the
+    /// next one, which is left out of `rows`.
+    fn finish(&mut self) {
+        let end = if self.column >= self.width {
+            (self.rows.len(), 0)
+        } else {
+            (self.rows.len() - 1, self.column)
+        };
+        self.positions.push(end);
     }
 }
 
@@ -615,6 +639,69 @@ mod tests {
         assert_eq!((at.cursor_row, at.cursor_column), (2, 2));
         // The first row's start only counts before the first break.
         assert_eq!(layout("a\nbcdef", 6, 7, 8).rows, ["a", "bcdef"]);
+    }
+
+    fn positions(text: &str, start: usize, width: usize) -> Vec<(usize, usize)> {
+        let chars: Vec<char> = text.chars().collect();
+        input_positions(&chars, start, width)
+    }
+
+    #[test]
+    fn input_positions_are_where_input_rows_draws_the_cursor() {
+        const PIECES: &[&str] = &["a", "bb", "dddddddd", "日本", "🎉", " ", "  ", "\n"];
+        let mut seed: u64 = 0x5eed;
+        let mut next = |n: usize| {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            (seed >> 33) as usize % n
+        };
+        for _ in 0..300 {
+            let text: String = (0..next(10)).map(|_| PIECES[next(PIECES.len())]).collect();
+            let chars: Vec<char> = text.chars().collect();
+            for start in [0, 3] {
+                for width in 1..=14 {
+                    let all = input_positions(&chars, start, width);
+                    assert_eq!(all.len(), chars.len() + 1, "{text:?}");
+                    for (cursor, &at) in all.iter().enumerate() {
+                        let rows = input_rows(&chars, start, cursor, width);
+                        assert_eq!(
+                            at,
+                            (rows.cursor_row, rows.cursor_column),
+                            "{text:?} at {cursor}, start {start}, {width} columns"
+                        );
+                        assert!(rows.cursor_row < rows.rows.len());
+                    }
+                    // Each position is on the row of the one before it or below.
+                    assert!(
+                        all.windows(2).all(|w| w[0].0 <= w[1].0),
+                        "{text:?}: {all:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn input_positions_follow_the_rows() {
+        // A word that does not fit moves to the next row; the space hangs.
+        assert_eq!(
+            positions("ab cd", 0, 4),
+            [(0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2)]
+        );
+        // A word longer than a row is split.
+        assert_eq!(
+            positions("abcde", 0, 3),
+            [(0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2)]
+        );
+        // A hard break ends its row within it; one at the end opens a row.
+        assert_eq!(
+            positions("abc\n", 0, 3),
+            [(0, 0), (0, 1), (0, 2), (0, 2), (1, 0)]
+        );
+        // After a full last row, the end is on the next row.
+        assert_eq!(positions("ab", 0, 2), [(0, 0), (0, 1), (1, 0)]);
+        // The prompt pushes the first row, and wide chars take two columns.
+        assert_eq!(positions("日本", 3, 6), [(1, 0), (1, 2), (1, 4)]);
+        assert_eq!(positions("a日", 3, 10), [(0, 3), (0, 4), (0, 6)]);
     }
 
     #[test]

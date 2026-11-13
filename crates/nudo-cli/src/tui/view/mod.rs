@@ -59,7 +59,7 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
         screen.width,
         footer::max_rows(screen.height),
     );
-    map.input_scroll = footer.input_scroll();
+    map.input = footer.input();
     let [header_area, body, footer_area] = Layout::vertical([
         Constraint::Length(header.height()),
         Constraint::Min(1),

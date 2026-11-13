@@ -849,3 +849,23 @@ fn subtasks_that_arrive_after_clearing_leave_no_trace() {
     f.app.handle_key(key(KeyCode::Right));
     assert_eq!(f.app.subtasks_wanted(), Some(f.today));
 }
+
+#[test]
+fn up_and_down_in_the_open_search_move_through_the_results() {
+    let mut f = fixture();
+    search(&mut f, "e");
+    found(&mut f.app, &["someday", "next week"]);
+    assert_eq!(selected_title(&f.app).as_deref(), Some("someday"));
+    // The search box stays open with its text, and its cursor where it was.
+    f.app.handle_key(key(KeyCode::Down));
+    assert_eq!(selected_title(&f.app).as_deref(), Some("next week"));
+    f.app.handle_key(key(KeyCode::Up));
+    assert_eq!(selected_title(&f.app).as_deref(), Some("someday"));
+    match f.app.modal() {
+        Modal::Input(input) => {
+            assert_eq!(input.kind, InputKind::Search);
+            assert_eq!((input.field.text(), input.field.cursor()), ("e", 1));
+        }
+        other => panic!("unexpected {other:?}"),
+    }
+}

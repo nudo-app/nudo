@@ -1,13 +1,14 @@
 //! A text field: the text, its cursor, the readline keys, pastes, an optional character
-//! limit, and the rows it takes in the footer, scrolled to keep the cursor in view. It
-//! knows nothing of what the text is for; `App` decides that.
+//! limit, and the rows it takes in the footer, scrolled to keep the cursor in view. `Up`
+//! and `Down` move by the rows the last frame drew, so they follow the wrap. It knows
+//! nothing of what the text is for; `App` decides that.
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::text::{Line, Span};
 
 use super::Outcome;
 use crate::tui::shared::at_date;
-use crate::tui::shared::text::{input_rows, to_u16};
+use crate::tui::shared::text::{input_positions, input_rows, to_u16};
 use crate::tui::shared::theme::DIM;
 
 /// What counts towards a [`TextInput`]'s character limit.
@@ -35,6 +36,23 @@ pub struct TextInput {
     /// First row shown, kept between frames so that the text only scrolls when the
     /// cursor reaches an edge. Each frame settles it, and [`TextInput::drawn`] keeps that.
     scroll: usize,
+    /// The prompt width and the wrap width of the last frame, which `Up` and `Down` move
+    /// by. Before any frame, the rows are the lines of the text.
+    wrap: Option<(usize, usize)>,
+    /// The column `Up` and `Down` aim for, kept while they repeat so that a short row on
+    /// the way does not lose it.
+    goal_column: Option<usize>,
+}
+
+/// How a frame drew a [`TextInput`], for [`TextInput::drawn`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InputDrawn {
+    /// The first row of the text shown.
+    pub first: usize,
+    /// Columns the prompt takes on the first row.
+    pub prompt_width: usize,
+    /// Columns the text wraps at.
+    pub width: usize,
 }
 
 /// A [`TextInput`] laid out for the screen.
@@ -42,8 +60,8 @@ pub struct InputLines {
     pub lines: Vec<Line<'static>>,
     /// Text cursor as (column, row) within `lines`.
     pub cursor: (u16, u16),
-    /// The first row of the text in `lines`, for [`TextInput::drawn`].
-    pub first: usize,
+    /// How the text was laid out, for [`TextInput::drawn`].
+    pub drawn: InputDrawn,
 }
 
 impl TextInput {
@@ -56,6 +74,8 @@ impl TextInput {
             multiline: false,
             limit: None,
             scroll: 0,
+            wrap: None,
+            goal_column: None,
         }
     }
 
@@ -86,6 +106,7 @@ impl TextInput {
         self.text = text.to_string();
         self.cursor = self.text.chars().count();
         self.scroll = 0;
+        self.goal_column = None;
     }
 
     /// Empties the field as if it had opened empty.
@@ -94,6 +115,7 @@ impl TextInput {
         self.initial.clear();
         self.cursor = 0;
         self.scroll = 0;
+        self.goal_column = None;
     }
 
     /// Whether `key` adds a line. Shift only arrives on terminals that report it.
@@ -110,6 +132,9 @@ impl TextInput {
     /// a line types it, and one on a text over the limit does nothing, so that the text
     /// is not lost. Other keys edit the text (see `edit`).
     pub fn handle_key(&mut self, key: KeyEvent) -> Outcome<String> {
+        if !matches!(key.code, KeyCode::Up | KeyCode::Down) {
+            self.goal_column = None;
+        }
         match key.code {
             KeyCode::Esc => Outcome::Cancel,
             KeyCode::Enter if self.is_new_line(key) => {
@@ -150,6 +175,7 @@ impl TextInput {
     /// whitespace become one space, which keeps a word pasted between two others apart
     /// from them, and only line breaks at the ends go, as copying a line adds them.
     pub fn paste(&mut self, text: &str) {
+        self.goal_column = None;
         if self.multiline {
             let text = text.replace("\r\n", "\n").replace('\r', "\n");
             self.insert(&text);
@@ -168,10 +194,11 @@ impl TextInput {
         self.insert_within_limit(&line);
     }
 
-    /// Takes in the first row that the frame that drew it showed (see
-    /// [`TextInput::lines`]).
-    pub fn drawn(&mut self, first: usize) {
-        self.scroll = first;
+    /// Takes in how the frame that drew it laid it out (see [`TextInput::lines`]): the
+    /// first row it showed, and the wrap that `Up` and `Down` then move by.
+    pub fn drawn(&mut self, drawn: InputDrawn) {
+        self.scroll = drawn.first;
+        self.wrap = Some((drawn.prompt_width, drawn.width));
     }
 
     /// The text after `prompt` (`prompt_width` columns wide), wrapped at `width` columns.
@@ -218,7 +245,11 @@ impl TextInput {
                 to_u16(1 + layout.cursor_column),
                 to_u16(layout.cursor_row - first),
             ),
-            first,
+            drawn: InputDrawn {
+                first,
+                prompt_width,
+                width,
+            },
         }
     }
 
@@ -263,33 +294,29 @@ impl TextInput {
         (start, end)
     }
 
-    /// Moves the cursor to the previous or next line, keeping its column when the line
-    /// is long enough and going to the end of it otherwise.
-    fn move_line(&mut self, down: bool) {
-        let (start, end) = self.line_bounds();
-        let column = self.cursor - start;
+    /// Moves the cursor to the previous or next row, as the last frame wrapped the text,
+    /// to the last position on it at or before the goal column (the cursor's when the
+    /// moves started), or to its first if none is. From the first row `Up` goes to the
+    /// start of the text, and from the last `Down` to its end.
+    fn move_row(&mut self, down: bool) {
         let chars: Vec<char> = self.text.chars().collect();
-        let (target_start, target_end) = if down {
-            if end >= chars.len() {
-                return;
-            }
-            let next = end + 1;
-            let next_end = chars[next..]
-                .iter()
-                .position(|&c| c == '\n')
-                .map_or(chars.len(), |i| next + i);
-            (next, next_end)
+        let (start, width) = self.wrap.unwrap_or((0, usize::MAX));
+        let positions = input_positions(&chars, start, width);
+        let (row, column) = positions[self.cursor];
+        let goal = *self.goal_column.get_or_insert(column);
+        let (first_row, last_row) = (positions[0].0, positions[chars.len()].0);
+        self.cursor = if !down && row == first_row {
+            0
+        } else if down && row == last_row {
+            chars.len()
         } else {
-            if start == 0 {
-                return;
-            }
-            let prev_start = chars[..start - 1]
-                .iter()
-                .rposition(|&c| c == '\n')
-                .map_or(0, |i| i + 1);
-            (prev_start, start - 1)
+            let target = if down { row + 1 } else { row - 1 };
+            let on_row = || (0..positions.len()).filter(|&i| positions[i].0 == target);
+            on_row()
+                .rfind(|&i| positions[i].1 <= goal)
+                .or_else(|| on_row().next())
+                .unwrap_or(self.cursor)
         };
-        self.cursor = (target_start + column).min(target_end);
     }
 
     /// Inserts at the cursor as much of `text` as the limit allows: the longest start of
@@ -329,11 +356,37 @@ impl TextInput {
             .map_or(self.text.len(), |(i, _)| i)
     }
 
-    /// Basic line editing, with the usual readline bindings: Ctrl-A start,
-    /// Ctrl-E end, Ctrl-U clear, Ctrl-K delete to the end and Ctrl-W delete
-    /// the word before the cursor. Other Ctrl or Alt chars are ignored.
+    /// Moves the cursor: `Left` and `Right` by a character, `Home` and `End` (and
+    /// Ctrl-A, Ctrl-E) to the start and end of its line, `Ctrl+Home` and `Ctrl+End` to
+    /// the start and end of the text, and `Up` and `Down` by a row (see `move_row`).
+    /// Returns false for keys that do not move it.
+    fn navigate(&mut self, key: KeyEvent) -> bool {
+        let len = self.text.chars().count();
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        let alt = key.modifiers.contains(KeyModifiers::ALT);
+        match key.code {
+            KeyCode::Char('a') if ctrl && !alt => self.cursor = self.line_bounds().0,
+            KeyCode::Char('e') if ctrl && !alt => self.cursor = self.line_bounds().1,
+            KeyCode::Left => self.cursor = self.cursor.saturating_sub(1),
+            KeyCode::Right => self.cursor = (self.cursor + 1).min(len),
+            KeyCode::Home if ctrl => self.cursor = 0,
+            KeyCode::End if ctrl => self.cursor = len,
+            KeyCode::Home => self.cursor = self.line_bounds().0,
+            KeyCode::End => self.cursor = self.line_bounds().1,
+            KeyCode::Up | KeyCode::Down => self.move_row(key.code == KeyCode::Down),
+            _ => return false,
+        }
+        true
+    }
+
+    /// Basic line editing, with the usual readline bindings: Ctrl-U clear, Ctrl-K
+    /// delete to the end and Ctrl-W delete the word before the cursor, and the keys
+    /// that move the cursor (see `navigate`). Other Ctrl or Alt chars are ignored.
     /// Returns false for keys it does not handle.
     fn edit(&mut self, key: KeyEvent) -> bool {
+        if self.navigate(key) {
+            return true;
+        }
         let len = self.text.chars().count();
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         let alt = key.modifiers.contains(KeyModifiers::ALT);
@@ -341,8 +394,6 @@ impl TextInput {
             // AltGr arrives as Ctrl+Alt on Windows and types a char, so only
             // Ctrl or Alt alone makes a command.
             KeyCode::Char(c) if ctrl && !alt => match c {
-                'a' => self.cursor = self.line_bounds().0,
-                'e' => self.cursor = self.line_bounds().1,
                 'u' => {
                     let (start, end) = self.line_bounds();
                     let range = self.byte_at(start)..self.byte_at(end);
@@ -367,13 +418,6 @@ impl TextInput {
             KeyCode::Delete if self.cursor < len => {
                 let at = self.byte_at(self.cursor);
                 self.text.remove(at);
-            }
-            KeyCode::Left => self.cursor = self.cursor.saturating_sub(1),
-            KeyCode::Right => self.cursor = (self.cursor + 1).min(len),
-            KeyCode::Home => self.cursor = self.line_bounds().0,
-            KeyCode::End => self.cursor = self.line_bounds().1,
-            KeyCode::Up | KeyCode::Down if self.multiline => {
-                self.move_line(key.code == KeyCode::Down);
             }
             KeyCode::Backspace | KeyCode::Delete => {}
             _ => return false,
@@ -608,26 +652,141 @@ mod tests {
         // A shorter line takes the cursor to its end.
         assert_eq!(press(&mut field, KeyCode::Up), Outcome::Consumed);
         assert_eq!(field.cursor(), 12);
+        // Past it, the column it started from is kept, as far as the line goes.
         press(&mut field, KeyCode::Up);
-        assert_eq!(field.cursor(), 2);
-        // The first line stays.
+        assert_eq!(field.cursor(), 9);
+        // The first line goes to the start of the text.
         assert_eq!(press(&mut field, KeyCode::Up), Outcome::Consumed);
-        assert_eq!(field.cursor(), 2);
+        assert_eq!(field.cursor(), 0);
         press(&mut field, KeyCode::Down);
         assert_eq!(field.cursor(), 12);
         press(&mut field, KeyCode::Down);
-        assert_eq!(field.cursor(), 15);
-        // The last line stays.
+        assert_eq!(field.cursor(), 24);
+        // The last line goes to the end of the text.
+        press(&mut field, KeyCode::Home);
+        press(&mut field, KeyCode::Right);
         assert_eq!(press(&mut field, KeyCode::Down), Outcome::Consumed);
-        assert_eq!(field.cursor(), 15);
+        assert_eq!(field.cursor(), 24);
+    }
+
+    /// `field` as drawn after a three-column prompt, wrapped at ten columns.
+    fn drawn(mut field: TextInput) -> TextInput {
+        field.drawn(InputDrawn {
+            first: 0,
+            prompt_width: 3,
+            width: 10,
+        });
+        field
+    }
+
+    #[test]
+    fn up_and_down_move_by_the_rows_the_last_frame_drew() {
+        // Rows: "P: hello " / "world " / "日本語x", where "x" is at column 6.
+        let text = "hello world 日本語x";
+        for field in [TextInput::new(text), TextInput::new(text).multiline()] {
+            let mut field = drawn(field);
+            press(&mut field, KeyCode::Left);
+            assert_eq!(field.cursor(), 15);
+            // Column 6 is past the end of "world ": the last position before it.
+            press(&mut field, KeyCode::Up);
+            assert_eq!(field.cursor(), 11);
+            // On the first row, the prompt counts: column 6 is the second "l".
+            press(&mut field, KeyCode::Up);
+            assert_eq!(field.cursor(), 3);
+            press(&mut field, KeyCode::Down);
+            assert_eq!(field.cursor(), 11);
+            press(&mut field, KeyCode::Down);
+            assert_eq!(field.cursor(), 15);
+
+            // From "日" (column 0): nothing on the first row is that far left, as the
+            // prompt takes it, so it goes to the first position.
+            for _ in 0..3 {
+                press(&mut field, KeyCode::Left);
+            }
+            press(&mut field, KeyCode::Up);
+            assert_eq!(field.cursor(), 6);
+            press(&mut field, KeyCode::Up);
+            assert_eq!(field.cursor(), 0);
+            press(&mut field, KeyCode::Down);
+            press(&mut field, KeyCode::Down);
+            assert_eq!(field.cursor(), 12);
+        }
+    }
+
+    #[test]
+    fn up_on_the_first_row_and_down_on_the_last_go_to_the_ends() {
+        for field in [
+            TextInput::new("hello world"),
+            TextInput::new("hello world").multiline(),
+        ] {
+            let mut field = drawn(field);
+            press(&mut field, KeyCode::Left);
+            press(&mut field, KeyCode::Down);
+            assert_eq!(field.cursor(), 11);
+            press(&mut field, KeyCode::Up);
+            press(&mut field, KeyCode::Up);
+            assert_eq!(field.cursor(), 0);
+        }
+        // Before any frame, a line is a row.
+        let mut title = TextInput::new("hello world");
+        assert_eq!(press(&mut title, KeyCode::Up), Outcome::Consumed);
+        assert_eq!(title.cursor(), 0);
+        assert_eq!(press(&mut title, KeyCode::Down), Outcome::Consumed);
+        assert_eq!(title.cursor(), 11);
+    }
+
+    #[test]
+    fn other_keys_and_pastes_forget_the_column_up_and_down_keep() {
+        let start = || {
+            let mut field = TextInput::new("abcdef\nab\nabcdef").multiline();
+            press(&mut field, KeyCode::Left);
+            press(&mut field, KeyCode::Up);
+            assert_eq!(field.cursor(), 9);
+            field
+        };
+        // Kept: the long line gets the column back.
+        let mut field = start();
+        press(&mut field, KeyCode::Up);
+        assert_eq!(field.cursor(), 5);
+        // Typing, Left or Home make the cursor's column the one to keep.
+        let mut typed = start();
+        type_text(&mut typed, "x");
+        press(&mut typed, KeyCode::Up);
+        assert_eq!(typed.cursor(), 3);
+        let mut left = start();
+        press(&mut left, KeyCode::Left);
+        press(&mut left, KeyCode::Up);
+        assert_eq!(left.cursor(), 1);
+        let mut home = start();
+        press(&mut home, KeyCode::Home);
+        press(&mut home, KeyCode::Up);
+        assert_eq!(home.cursor(), 0);
+        let mut pasted = start();
+        pasted.paste("y");
+        press(&mut pasted, KeyCode::Up);
+        assert_eq!(pasted.cursor(), 3);
+    }
+
+    #[test]
+    fn ctrl_home_and_ctrl_end_go_to_the_ends_of_the_text() {
+        let mut field = TextInput::new("ab\ncd\nef").multiline();
+        press(&mut field, KeyCode::Up);
+        assert_eq!(field.cursor(), 5);
+        let ctrl_key = |code| KeyEvent::new(code, KeyModifiers::CONTROL);
+        assert_eq!(field.handle_key(ctrl_key(KeyCode::Home)), Outcome::Consumed);
+        assert_eq!(field.cursor(), 0);
+        assert_eq!(field.handle_key(ctrl_key(KeyCode::End)), Outcome::Consumed);
+        assert_eq!(field.cursor(), 8);
+        // Without Ctrl, they keep to the line.
+        press(&mut field, KeyCode::Up);
+        press(&mut field, KeyCode::Home);
+        assert_eq!(field.cursor(), 3);
     }
 
     #[test]
     fn keys_it_does_not_handle_are_ignored() {
         let mut field = TextInput::new("ab");
         for code in [
-            KeyCode::Up,
-            KeyCode::Down,
             KeyCode::PageUp,
             KeyCode::PageDown,
             KeyCode::Tab,
@@ -805,7 +964,7 @@ mod tests {
         // Each frame keeps the scroll it settled, as `App::drawn` does.
         let lines = |field: &mut TextInput| {
             let shown = field.lines(Vec::new(), 0, 10, 2);
-            field.drawn(shown.first);
+            field.drawn(shown.drawn);
             (texts(&shown), shown.cursor)
         };
         assert_eq!(lines(&mut field), (vec!["…d".into(), " e".into()], (2, 1)));

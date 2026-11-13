@@ -183,6 +183,34 @@ fn long_input_wraps_and_the_cursor_follows() {
 }
 
 #[test]
+fn up_and_down_move_by_the_rows_of_a_wrapped_title() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('a')));
+    type_text(&mut f.app, "configure access to the api");
+    assert_eq!(cursor(&mut f.app, 30, 10), (18, 9));
+    // No position on the first row is as far left as the cursor: it goes to the first.
+    f.app.handle_key(key(KeyCode::Up));
+    assert_eq!(cursor(&mut f.app, 30, 10), (20, 8));
+    // From the first row, it goes to the start of the text, which is there already.
+    f.app.handle_key(key(KeyCode::Up));
+    assert_eq!(cursor(&mut f.app, 30, 10), (20, 8));
+    // The column it started from is kept.
+    f.app.handle_key(key(KeyCode::Down));
+    assert_eq!(cursor(&mut f.app, 30, 10), (18, 9));
+    f.app.handle_key(key(KeyCode::Left));
+    f.app.handle_key(key(KeyCode::Down));
+    assert_eq!(
+        cursor(&mut f.app, 30, 10),
+        (18, 9),
+        "the last row goes to the end"
+    );
+    match f.app.handle_key(key(KeyCode::Enter)) {
+        Some(Effect::Add { title, .. }) => assert_eq!(title, "configure access to the api"),
+        other => panic!("unexpected {other:?}"),
+    }
+}
+
+#[test]
 fn the_list_gives_up_rows_to_a_long_input() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('a')));
@@ -643,22 +671,24 @@ fn up_and_down_move_between_the_lines_of_the_notes() {
     // From the end of "efgh" (column 4) up to the short line, then the long one.
     f.app.handle_key(key(KeyCode::Up));
     assert_eq!(notes_input(&f.app).0.field.cursor(), 6);
+    // The short line on the way does not lose the column.
     f.app.handle_key(key(KeyCode::Up));
-    assert_eq!(notes_input(&f.app).0.field.cursor(), 1);
+    assert_eq!(notes_input(&f.app).0.field.cursor(), 4);
     f.app.handle_key(key(KeyCode::Up));
     assert_eq!(
         notes_input(&f.app).0.field.cursor(),
-        1,
-        "the first line stays"
+        0,
+        "the first line goes to the start"
     );
     f.app.handle_key(key(KeyCode::Down));
     f.app.handle_key(key(KeyCode::Down));
-    assert_eq!(notes_input(&f.app).0.field.cursor(), 8);
+    assert_eq!(notes_input(&f.app).0.field.cursor(), 11);
+    f.app.handle_key(key(KeyCode::Left));
     f.app.handle_key(key(KeyCode::Down));
     assert_eq!(
         notes_input(&f.app).0.field.cursor(),
-        8,
-        "the last line stays"
+        11,
+        "the last line goes to the end"
     );
     // Home, End and ctrl-a/e/k/u act on the line.
     f.app.handle_key(key(KeyCode::Home));
@@ -676,7 +706,40 @@ fn up_and_down_move_between_the_lines_of_the_notes() {
 }
 
 #[test]
-fn a_title_ignores_new_line_keys_and_up_down() {
+fn up_and_down_move_by_the_rows_of_a_wrapped_note() {
+    let mut f = fixture();
+    select(&mut f.app, f.later);
+    f.app.handle_key(key(KeyCode::Char('n')));
+    let note = "one two three four five six seven eight nine ten eleven";
+    f.app.handle_paste(note);
+    let screen = render(&mut f.app, 30, 12);
+    let rows = tail(&screen, 3);
+    assert!(rows[2].ends_with("eleven"), "{screen}");
+    let (x, y) = cursor(&mut f.app, 30, 12);
+    // A row up on the screen, in the same line of text and as near the column as the
+    // row allows.
+    f.app.handle_key(key(KeyCode::Up));
+    let (up_x, up_y) = cursor(&mut f.app, 30, 12);
+    assert_eq!(up_y, y - 1, "{screen}");
+    assert!(up_x <= x, "{screen}");
+    let at = notes_input(&f.app).0.field.cursor();
+    assert!(0 < at && at < note.len(), "{at}");
+    f.app.handle_key(key(KeyCode::Up));
+    assert_eq!(cursor(&mut f.app, 30, 12).1, y - 2);
+    f.app.handle_key(key(KeyCode::Down));
+    f.app.handle_key(key(KeyCode::Down));
+    assert_eq!(cursor(&mut f.app, 30, 12), (x, y));
+    // Ctrl+Home and Ctrl+End go to the ends of the text.
+    f.app
+        .handle_key(KeyEvent::new(KeyCode::Home, KeyModifiers::CONTROL));
+    assert_eq!(notes_input(&f.app).0.field.cursor(), 0);
+    f.app
+        .handle_key(KeyEvent::new(KeyCode::End, KeyModifiers::CONTROL));
+    assert_eq!(notes_input(&f.app).0.field.cursor(), note.len());
+}
+
+#[test]
+fn a_title_ignores_new_line_keys_and_up_does_not_change_it() {
     let mut f = fixture();
     select(&mut f.app, f.later);
     f.app.handle_key(key(KeyCode::Char('e')));
