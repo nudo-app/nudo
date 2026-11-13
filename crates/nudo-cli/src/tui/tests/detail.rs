@@ -358,3 +358,48 @@ fn narrow_detail_wraps_values_under_themselves() {
     assert_eq!(lines[due + 1], "   Thu 15 Oct 2026", "{screen}");
     assert_eq!(lines[due + 2], "   · 4 days ago", "{screen}");
 }
+
+/// `time` of `date`, in the local time zone.
+fn local(date: &str, time: &str) -> chrono::DateTime<chrono::Utc> {
+    day(date)
+        .and_time(time.parse().unwrap())
+        .and_local_timezone(chrono::Local)
+        .unwrap()
+        .to_utc()
+}
+
+#[test]
+fn comments_follow_the_notes_oldest_first() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    let screen = render(&mut f.app, 120, 30);
+    assert!(
+        !screen.contains("Comments"),
+        "no comments, no section: {screen}"
+    );
+
+    let mut tasks = f.app.data().tasks().to_vec();
+    let task = tasks.iter_mut().find(|t| t.id == f.today).unwrap();
+    task.notes_md = "the notes".into();
+    task.comments = vec![
+        comment(f.today, "the first comment", local("2026-10-15", "12:00")),
+        comment(f.today, "a **second** one", local(TODAY, "09:05")),
+    ];
+    set_tasks(&mut f.app, tasks);
+    let screen = render(&mut f.app, 120, 30);
+    let order = [
+        "the notes",
+        "Comments  2",
+        "15 Oct 12:00",
+        "the first comment",
+        "today 09:05",
+        "a second one",
+    ]
+    .map(|text| spot(&screen, text).1);
+    assert!(order.is_sorted(), "{order:?}: {screen}");
+    // The body sits under its date, indented.
+    let (date_col, _) = spot(&screen, "15 Oct 12:00");
+    let (body_col, _) = spot(&screen, "the first comment");
+    assert_eq!(body_col, date_col + 2, "{screen}");
+}

@@ -67,6 +67,24 @@ fn dragging_over_wrapped_notes_copies_them_as_one_line() {
 }
 
 #[test]
+fn dragging_over_a_wrapped_comment_copies_its_text() {
+    let mut f = fixture();
+    let mut tasks = f.app.data().tasks().to_vec();
+    let task = tasks.iter_mut().find(|t| t.id == f.today).unwrap();
+    task.comments = vec![comment(f.today, PARAGRAPH, local_noon(TODAY))];
+    set_tasks(&mut f.app, tasks);
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    let s = render(&mut f.app, W, H);
+    let (_, first) = spot(&s, "alpha");
+    let (_, last) = spot(&s, "tango");
+    assert!(last > first, "the comment wraps: {s}");
+
+    drag(&mut f.app, spot(&s, "alpha"), &[end_of(&s, "tango")]);
+    assert_eq!(f.app.take_clipboard().as_deref(), Some(PARAGRAPH));
+}
+
+#[test]
 fn a_selection_can_start_and_end_inside_words() {
     let mut f = fixture();
     open_with_notes(&mut f, PARAGRAPH);

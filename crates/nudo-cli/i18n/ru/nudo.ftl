@@ -230,6 +230,7 @@ tui-month-dec = дек
 tui-date-short = { $day } { $month }
 tui-date-weekday-short = { $weekday } { $day } { $month }
 tui-date-full = { $weekday } { $day } { $month } { $year }
+tui-date-time = { $date } { $time }
 
 tui-today = сегодня
 tui-tomorrow = завтра
@@ -260,6 +261,7 @@ tui-field-done = готово
 tui-subtasks = Подзадачи
 tui-notes = Заметки
 tui-notes-empty = Пока нет. Нажмите n, чтобы написать.
+tui-comments = Комментарии
 
 ## TUI: footer, prompts and notices
 

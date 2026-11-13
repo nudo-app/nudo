@@ -225,6 +225,7 @@ tui-month-dec = dez
 tui-date-short = { $day } { $month }
 tui-date-weekday-short = { $weekday } { $day } { $month }
 tui-date-full = { $weekday } { $day } { $month } { $year }
+tui-date-time = { $date } { $time }
 
 tui-today = hoje
 tui-tomorrow = amanhã
@@ -251,6 +252,7 @@ tui-field-done = feita
 tui-subtasks = Subtarefas
 tui-notes = Notas
 tui-notes-empty = Ainda não há. Pressione n para escrever.
+tui-comments = Comentários
 
 ## TUI: footer, prompts and notices
 

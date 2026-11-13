@@ -209,6 +209,42 @@ fn detail_beside_list() {
     );
 }
 
+#[test]
+fn detail_with_comments() {
+    let mut f = standard(120, 30);
+    let mut tasks = f.app.data().tasks().to_vec();
+    let task = tasks.iter_mut().find(|t| t.id == f.today).unwrap();
+    task.notes_md = "Short notes.".into();
+    let this_morning = day(TODAY)
+        .and_hms_opt(9, 5, 0)
+        .unwrap()
+        .and_local_timezone(chrono::Local)
+        .unwrap()
+        .to_utc();
+    task.comments = vec![
+        comment(
+            f.today,
+            "Should this wait for the release?",
+            local_noon("2026-10-17"),
+        ),
+        comment(
+            f.today,
+            "Not really:\n\n- the **fix** is small\n- and `nudo` ships it with a long line that has to wrap \
+             under the bullet of its item",
+            this_morning,
+        ),
+    ];
+    set_tasks(&mut f.app, tasks);
+    select(&mut f.app, f.today);
+    f.press(KeyCode::Right);
+    assert!(f.app.detail_open());
+    assert_screen(
+        "detail_with_comments",
+        "`due today` open beside the list, with two comments after its notes, one in Markdown",
+        &mut f,
+    );
+}
+
 /// The standard fixture with labels on `late one`, `due today` and its subtask.
 fn with_labels(width: u16, height: u16) -> Fixture {
     let mut f = standard(width, height);

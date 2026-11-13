@@ -1,7 +1,7 @@
 //! Dates as the TUI shows them, with weekday and month names from the catalog: chrono's
 //! `%a` and `%b` always print English. Formats meant for parsing stay in chrono.
 
-use chrono::{Datelike, NaiveDate, Weekday};
+use chrono::{DateTime, Datelike, Local, NaiveDate, Weekday};
 
 /// The abbreviated weekday, like chrono's `%a`.
 pub fn weekday(date: NaiveDate) -> String {
@@ -64,6 +64,23 @@ pub fn full(date: NaiveDate) -> String {
     )
 }
 
+/// A moment in local time with its date relative to `today`: `today 14:32`,
+/// `yesterday 09:10`, `12 Nov 09:10` within this year, or the date in full before it.
+pub fn moment(at: DateTime<Local>, today: NaiveDate) -> String {
+    let date = at.date_naive();
+    let day = match (today - date).num_days() {
+        0 => fl!("tui-today"),
+        1 => fl!("tui-yesterday"),
+        _ if date.year() == today.year() => short(date),
+        _ => full(date),
+    };
+    fl!(
+        "tui-date-time",
+        date = day,
+        time = at.format("%H:%M").to_string()
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -98,5 +115,23 @@ mod tests {
             assert_eq!(weekday_short(d), d.format("%a %-d %b").to_string());
             assert_eq!(full(d), d.format("%a %-d %b %Y").to_string());
         }
+    }
+
+    #[test]
+    fn a_moment_says_its_day_relative_to_today() {
+        let today = date(2026, 11, 13);
+        let at = |d: NaiveDate| {
+            d.and_hms_opt(14, 32, 0)
+                .unwrap()
+                .and_local_timezone(Local)
+                .unwrap()
+        };
+        assert_eq!(moment(at(today), today), "today 14:32");
+        assert_eq!(moment(at(date(2026, 11, 12)), today), "yesterday 14:32");
+        assert_eq!(moment(at(date(2026, 3, 15)), today), "15 Mar 14:32");
+        assert_eq!(
+            moment(at(date(2025, 12, 25)), today),
+            "Thu 25 Dec 2025 14:32"
+        );
     }
 }

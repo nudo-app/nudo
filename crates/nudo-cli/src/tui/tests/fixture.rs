@@ -6,7 +6,8 @@
 
 use chrono::{NaiveDate, Utc};
 use nudo_core::model::{
-    Label, LabelId, Project, ProjectId, ProjectKind, ProjectSummary, Rgb, Task, TaskCount, TaskId,
+    Comment, CommentId, Label, LabelId, Project, ProjectId, ProjectKind, ProjectSummary, Rgb, Task,
+    TaskCount, TaskId,
 };
 use ratatui::crossterm::event::KeyCode;
 
@@ -70,6 +71,16 @@ pub(in crate::tui) fn label(name: &str, color: &str, project: ProjectId) -> Labe
         name: name.into(),
         color: color.parse::<Rgb>().unwrap(),
         description: String::new(),
+    }
+}
+
+/// A comment on `task`, made at `at`.
+pub(in crate::tui) fn comment(task: TaskId, body: &str, at: chrono::DateTime<Utc>) -> Comment {
+    Comment {
+        id: CommentId::now_v7(),
+        task_id: task,
+        body_md: body.into(),
+        created_at: at,
     }
 }
 

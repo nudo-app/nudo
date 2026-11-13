@@ -30,6 +30,7 @@ use sidebar::{SidebarEntry, SidebarView};
 
 // The modules the TUI's tests reach into are visible to them; the others are the view's.
 pub(in crate::tui) mod detail;
+mod detail_comments;
 mod detail_labels;
 mod footer;
 mod header;

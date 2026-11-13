@@ -299,6 +299,9 @@ tui-date-short = { $day } { $month }
 tui-date-weekday-short = { $weekday } { $day } { $month }
 # A date in full, e.g. `Wed 7 Oct 2026`.
 tui-date-full = { $weekday } { $day } { $month } { $year }
+# A date and a time of day, e.g. `today 14:32` or `7 Oct 09:10`; `$date` is a
+# relative day (`tui-today`, `tui-yesterday`) or a date, `$time` is `HH:MM`.
+tui-date-time = { $date } { $time }
 
 # Due date in a task row, and relative date in the task detail.
 tui-today = today
@@ -336,6 +339,8 @@ tui-subtasks = Subtasks
 # Heading in the task detail, above the notes.
 tui-notes = Notes
 tui-notes-empty = None yet. Press n to write some.
+# Heading in the task detail, above the comments, after the notes.
+tui-comments = Comments
 
 ## TUI: footer, prompts and notices
 

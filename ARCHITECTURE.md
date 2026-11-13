@@ -156,7 +156,7 @@ Each line comes from the module's own `//!` comment where it has one.
     - `list.rs`: the list, scrolled by lines to keep the selection in sight (`TaskList`).
     - `row_layout.rs`: how tall each row of the list is, without building it (`ListRows`, which reads tasks and project names through a `TaskSource`; `App` is the TUI's).
     - `task_row.rs`: a row of the list as drawn, built only for the rows on screen.
-    - `detail.rs`: the open task (`DetailPane`); `detail_labels.rs`: its labels' pills under the title, and where each one is on screen, for a click to take it off.
+    - `detail.rs`: the open task (`DetailPane`); `detail_labels.rs`: its labels' pills under the title, and where each one is on screen, for a click to take it off; `detail_comments.rs`: its comments after the notes, each with its local date and time and its Markdown body.
     - `footer.rs`: the open input or question, a message, or the key hints (`Footer`); `hints.rs`: which hints show and how many fit.
     - `panel.rs`: what the sidebar, the list and the detail share: the frame, the selection bar against it, the scrollbar and the button on the first row.
     - `markdown.rs`: the notes of the task detail, Markdown rendered as styled lines; `icons.rs`: the Nerd Font icons of the `tui.icons` setting.

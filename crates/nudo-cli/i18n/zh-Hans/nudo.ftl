@@ -216,6 +216,7 @@ tui-month-dec = 12月
 tui-date-short = { $month }{ $day }日
 tui-date-weekday-short = { $month }{ $day }日 { $weekday }
 tui-date-full = { $year }年{ $month }{ $day }日 { $weekday }
+tui-date-time = { $date } { $time }
 
 tui-today = 今天
 tui-tomorrow = 明天
@@ -234,6 +235,7 @@ tui-field-done = 完成
 tui-subtasks = 子任务
 tui-notes = 备注
 tui-notes-empty = 还没有。按 n 来写。
+tui-comments = 评论
 
 ## TUI: footer, prompts and notices
 

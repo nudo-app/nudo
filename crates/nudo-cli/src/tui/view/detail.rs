@@ -1,5 +1,5 @@
-//! The open task: its title, its fields, its subtasks and its notes, scrolled, with the
-//! text selected with the mouse shown reversed.
+//! The open task: its title, its fields, its subtasks, its notes and its comments, scrolled,
+//! with the text selected with the mouse shown reversed.
 
 use std::borrow::Cow;
 
@@ -12,6 +12,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Widget, Wrap};
 use unicode_width::UnicodeWidthStr;
 
+use super::detail_comments;
 use super::detail_labels::{self, LabelSpot};
 use super::panel::{PanelProps, PanelScrollbar, button_on_top, panel};
 use super::task_row::{check_and_title, title_spans};
@@ -139,7 +140,7 @@ impl DetailPane<'_> {
     }
 
     /// Every line of the detail, `width` columns wide: the title, its labels and a rule, the fields,
-    /// the subtasks if it has any, and the notes. Next to them, the subtask each line
+    /// the subtasks if it has any, the notes, and the comments if it has any. Next to them, the subtask each line
     /// shows, if any, and where the labels' pills are.
     fn lines(&self, width: usize) -> (Vec<DetailLine>, Vec<Option<TaskId>>, Vec<LabelSpot>) {
         let mut lines = self.title_lines(width);
@@ -156,6 +157,13 @@ impl DetailPane<'_> {
             ids.extend(sub_ids);
         }
         lines.extend(self.notes_lines(width));
+        lines.extend(detail_comments::comment_lines(
+            self.task,
+            self.today,
+            self.theme,
+            width,
+            rule(width),
+        ));
         ids.resize(lines.len(), None);
         (lines, ids, labels)
     }
