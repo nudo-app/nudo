@@ -140,15 +140,43 @@ fn is_trailing(grapheme: &str) -> bool {
     matches!(grapheme, "." | ":" | "?")
 }
 
-/// The short id of another task in the detail's text, where it was laid out.
+/// Where a link leads: another task, or a web, mail or file address as
+/// [`target`](crate::tui::view::hyperlink::target) gave it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LinkTo {
+    Task(TaskId),
+    Url(String),
+}
+
+/// A piece of a link on one row of the detail's text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TaskLink {
+pub struct LinkPiece {
     pub row: usize,
     /// Its first column, and the column after its last.
     pub from: usize,
     pub to: usize,
-    /// The task it names.
-    pub task: TaskId,
+}
+
+impl LinkPiece {
+    fn contains(&self, at: Point) -> bool {
+        self.row == at.row && (self.from..self.to).contains(&at.col)
+    }
+}
+
+/// A link in the detail's text, where it was laid out: the short id of another task, or
+/// the text of a web, mail or file link, which may wrap over several rows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Link {
+    /// Never empty, top to bottom.
+    pub pieces: Vec<LinkPiece>,
+    pub to: LinkTo,
+}
+
+impl Link {
+    /// Its first piece, where it starts.
+    pub fn first(&self) -> LinkPiece {
+        self.pieces[0]
+    }
 }
 
 /// A grapheme of the detail's text: its row and its index in that row.
@@ -163,17 +191,17 @@ pub struct DetailText {
     /// The largest scroll it can take.
     pub last: usize,
     pub rows: Vec<TextRow>,
-    /// The links to other tasks in it.
-    pub links: Vec<TaskLink>,
+    /// The links in it, in reading order.
+    pub links: Vec<Link>,
 }
 
 impl DetailText {
-    /// The task the link under `at` names, if there is one.
-    pub fn link_at(&self, at: Point) -> Option<TaskId> {
+    /// Where the link under `at` leads, if there is one.
+    pub fn link_at(&self, at: Point) -> Option<&LinkTo> {
         self.links
             .iter()
-            .find(|link| link.row == at.row && (link.from..link.to).contains(&at.col))
-            .map(|link| link.task)
+            .find(|link| link.pieces.iter().any(|piece| piece.contains(at)))
+            .map(|link| &link.to)
     }
 
     /// The text from `start` to `end`, both included. A row that only wraps the one
@@ -512,22 +540,31 @@ mod tests {
     }
 
     #[test]
-    fn a_link_covers_its_columns_on_its_row() {
-        let task = TaskId::from_uuid(uuid::Uuid::from_u128(7));
+    fn a_link_covers_its_columns_on_each_of_its_rows() {
+        let task = LinkTo::Task(TaskId::from_uuid(uuid::Uuid::from_u128(7)));
+        let web = LinkTo::Url("https://example.com".into());
+        let piece = |row, from, to| LinkPiece { row, from, to };
         let text = DetailText {
-            links: vec![TaskLink {
-                row: 2,
-                from: 4,
-                to: 10,
-                task,
-            }],
+            links: vec![
+                Link {
+                    pieces: vec![piece(2, 4, 10)],
+                    to: task.clone(),
+                },
+                Link {
+                    pieces: vec![piece(3, 6, 12), piece(4, 0, 3)],
+                    to: web.clone(),
+                },
+            ],
             ..rows(&[])
         };
-        assert_eq!(text.link_at(at(2, 4)), Some(task));
-        assert_eq!(text.link_at(at(2, 9)), Some(task));
+        assert_eq!(text.link_at(at(2, 4)), Some(&task));
+        assert_eq!(text.link_at(at(2, 9)), Some(&task));
         assert_eq!(text.link_at(at(2, 3)), None);
         assert_eq!(text.link_at(at(2, 10)), None);
         assert_eq!(text.link_at(at(1, 5)), None);
+        assert_eq!(text.link_at(at(3, 11)), Some(&web), "its first row");
+        assert_eq!(text.link_at(at(4, 0)), Some(&web), "the row it wraps onto");
+        assert_eq!(text.link_at(at(4, 3)), None);
     }
 
     impl DetailText {

@@ -269,6 +269,61 @@ fn dragging_over_the_notes_copies_them() {
     assert_eq!(ran.io.copied, ["alpha bravo charlie delta"]);
 }
 
+/// Clicks the start of the text `text` on the screen the loop drew last.
+fn click_on(text: &'static str) -> Step {
+    act(move |io| {
+        let at = spot(&io.screen, text);
+        io.then(vec![
+            Event::Mouse(mouse(MouseEventKind::Down(MouseButton::Left), at)),
+            Event::Mouse(mouse(MouseEventKind::Up(MouseButton::Left), at)),
+        ]);
+    })
+}
+
+#[test]
+fn a_click_on_a_web_link_opens_it_with_the_system_opener() {
+    let s = session(&[]);
+    add(
+        &s.client,
+        s.inbox,
+        "with a link",
+        "Read [the docs](https://example.com/docs).",
+    );
+    let ran = s.run(vec![
+        shows("with a link"),
+        press_key(KeyCode::Right),
+        shows("Read the docs."),
+        click_on("the docs"),
+        until("the opener", |io| !io.opened.is_empty()),
+        interrupt(),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+    assert_eq!(ran.io.opened, ["https://example.com/docs"]);
+    assert_eq!(ran.io.copied, Vec::<String>::new());
+}
+
+#[test]
+fn an_opener_that_cannot_start_says_so_in_the_footer() {
+    let s = session(&[]);
+    add(
+        &s.client,
+        s.inbox,
+        "with a link",
+        "Read [the docs](https://example.com/docs).",
+    );
+    let ran = s.run(vec![
+        shows("with a link"),
+        press_key(KeyCode::Right),
+        shows("Read the docs."),
+        act(|io| io.opener_fails = true),
+        click_on("the docs"),
+        shows("Could not open the link"),
+        interrupt(),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+    assert_eq!(ran.io.opened, Vec::<String>::new());
+}
+
 #[test]
 fn notes_from_the_editor_are_saved_and_shown() {
     let s = session(&["buy milk"]);

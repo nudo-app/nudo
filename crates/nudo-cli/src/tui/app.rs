@@ -321,7 +321,6 @@ impl App {
     pub fn set_server_is_local(&mut self, local: bool) {
         self.chrome.set_server_is_local(local);
     }
-
     /// Whether the sidebar shows when the terminal is wide enough, as the last session
     /// left it.
     pub fn set_sidebar(&mut self, shown: bool) {
@@ -865,7 +864,6 @@ impl App {
     pub fn take_clipboard(&mut self) -> Option<String> {
         self.detail.take_clipboard()
     }
-
     /// Asks for the next page of older completed tasks, unless one is on its way. Returns
     /// whether it did.
     pub(super) fn ask_older_page(&mut self) -> bool {

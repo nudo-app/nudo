@@ -38,6 +38,8 @@ pub struct Detail {
     selection: Option<Selection>,
     /// Text to put on the terminal's clipboard, once the event loop gets to it.
     clipboard: Option<String>,
+    /// A web or mail address for the system to open, once the event loop gets to it.
+    to_open: Option<String>,
 }
 
 impl Detail {
@@ -138,6 +140,16 @@ impl Detail {
     /// Text waiting to be put on the clipboard.
     pub(super) fn take_clipboard(&mut self) -> Option<String> {
         self.clipboard.take()
+    }
+
+    /// Leaves `url` for the event loop to open with the system's opener.
+    pub(super) fn open_url(&mut self, url: String) {
+        self.to_open = Some(url);
+    }
+
+    /// The address waiting to be opened.
+    pub(super) fn take_to_open(&mut self) -> Option<String> {
+        self.to_open.take()
     }
 }
 
@@ -270,5 +282,16 @@ mod tests {
         detail.copy("milk".into());
         assert_eq!(detail.take_clipboard().as_deref(), Some("milk"));
         assert_eq!(detail.take_clipboard(), None);
+    }
+
+    #[test]
+    fn an_address_waits_to_be_opened_once() {
+        let mut detail = Detail::default();
+        detail.open_url("https://example.com".into());
+        assert_eq!(
+            detail.take_to_open().as_deref(),
+            Some("https://example.com")
+        );
+        assert_eq!(detail.take_to_open(), None);
     }
 }

@@ -6,7 +6,7 @@
 use nudo_core::model::short_id;
 use ratatui::style::Modifier;
 
-use crate::tui::app::select::Point;
+use crate::tui::app::select::{LinkTo, Point};
 
 use super::*;
 
@@ -90,15 +90,22 @@ fn short_ids_of_loaded_tasks_are_underlined_in_notes_and_comments() {
         .detail_text
         .as_ref()
         .expect("the detail's text");
-    let named: Vec<TaskId> = text.links.iter().map(|link| link.task).collect();
-    assert_eq!(named, [f.late, elsewhere_id]);
+    let named: Vec<&LinkTo> = text.links.iter().map(|link| &link.to).collect();
+    assert_eq!(named, [&LinkTo::Task(f.late), &LinkTo::Task(elsewhere_id)]);
     for link in &text.links {
-        let at = |col| Point { row: link.row, col };
-        assert_eq!(text.link_at(at(link.from)), Some(link.task));
-        assert_eq!(text.link_at(at(link.to - 1)), Some(link.task));
-        assert_eq!(text.link_at(at(link.to)), None);
-        let word = text.copy(at(link.from), at(link.to - 1));
-        assert_eq!(word, short_id(&link.task));
+        let LinkTo::Task(task) = link.to else {
+            panic!("a web link: {link:?}");
+        };
+        let piece = link.first();
+        let at = |col| Point {
+            row: piece.row,
+            col,
+        };
+        assert_eq!(text.link_at(at(piece.from)), Some(&link.to));
+        assert_eq!(text.link_at(at(piece.to - 1)), Some(&link.to));
+        assert_eq!(text.link_at(at(piece.to)), None);
+        let word = text.copy(at(piece.from), at(piece.to - 1));
+        assert_eq!(word, short_id(&task));
     }
 }
 
@@ -140,16 +147,22 @@ fn open_naming(from: TaskId, targets: &[TaskId], f: &mut Fixture) {
 
 /// Where the last frame drew the link to `task`, on screen.
 fn link_cell(app: &App, task: TaskId) -> (u16, u16) {
+    link_cell_to(app, &LinkTo::Task(task))
+}
+
+/// Where the last frame drew the start of the link to `to`, on screen.
+pub(super) fn link_cell_to(app: &App, to: &LinkTo) -> (u16, u16) {
     let text = app
         .frame_map()
         .detail_text
         .as_ref()
         .expect("the detail's text");
-    let link = text.links.iter().find(|l| l.task == task);
-    let link = link.unwrap_or_else(|| panic!("no link to {task:?} in {:?}", text.links));
+    let link = text.links.iter().find(|l| &l.to == to);
+    let link = link.unwrap_or_else(|| panic!("no link to {to:?} in {:?}", text.links));
+    let piece = link.first();
     let scroll = app.detail_scroll().unwrap();
-    let x = text.inner.x + u16::try_from(link.from).unwrap();
-    let y = text.inner.y + u16::try_from(link.row - scroll).unwrap();
+    let x = text.inner.x + u16::try_from(piece.from).unwrap();
+    let y = text.inner.y + u16::try_from(piece.row - scroll).unwrap();
     (x, y)
 }
 
@@ -416,9 +429,21 @@ fn a_short_id_that_is_the_text_of_a_web_link_is_not_followed() {
     let line = screen.lines().nth(usize::from(row)).unwrap();
     let web = u16::try_from(line[..line.find(&late).unwrap()].chars().count()).unwrap();
     let text = f.app.frame_map().detail_text.as_ref().unwrap();
-    assert_eq!(text.links.len(), 1, "only the bare one: {:?}", text.links);
+    let to: Vec<&LinkTo> = text.links.iter().map(|l| &l.to).collect();
+    assert_eq!(
+        to,
+        [
+            &LinkTo::Url("https://example.com/x".into()),
+            &LinkTo::Task(f.late)
+        ],
+        "the web link, and only the bare short id as a task link"
+    );
     assert_eq!(press_and_release(&mut f.app, (web, row), (web, row)), None);
     assert!(opened(&f.app, f.today));
+    assert_eq!(
+        f.app.take_link_to_open().as_deref(),
+        Some("https://example.com/x")
+    );
     assert_eq!(click_link(f.late, &mut f), None);
     assert!(opened(&f.app, f.late));
 }
@@ -567,7 +592,7 @@ fn a_task_with_no_links_says_so() {
     open_naming(f.today, &[], &mut f);
     f.press(KeyCode::Char('f'));
     assert_eq!(f.app.detail().link(), None);
-    assert_eq!(status(&f.app), Some("No links to other tasks here"));
+    assert_eq!(status(&f.app), Some("No links here"));
 }
 
 #[test]

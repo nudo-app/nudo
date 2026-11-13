@@ -38,7 +38,8 @@ pub(in crate::tui) const BUSY_POLL: Duration = Duration::from_millis(30);
 pub(in crate::tui) const IDLE_WAIT: Duration = Duration::from_millis(200);
 
 /// Everything the loop reads from or does to the world outside the app: the terminal, the
-/// clipboard, the editor, the file of what is remembered between runs, and the date.
+/// clipboard, the editor, the system's opener for links, the file of what is remembered
+/// between runs, and the date.
 pub(in crate::tui) trait Io {
     /// Columns of the terminal.
     fn width(&mut self) -> Result<u16>;
@@ -51,6 +52,9 @@ pub(in crate::tui) trait Io {
     fn set_mouse(&mut self, on: bool);
     /// Puts the text on the system clipboard.
     fn copy(&mut self, text: String);
+    /// Opens a web, mail or file address with the system's opener, without waiting for
+    /// it; fails only when the opener cannot start.
+    fn open_url(&mut self, url: &str) -> Result<()>;
     /// Opens the notes of the task in the editor; returns them if they changed.
     fn edit_notes(&mut self, app: &App, id: TaskId) -> Result<Option<String>>;
     /// Remembers whether the sidebar is shown, for the next run.
@@ -341,7 +345,8 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
     }
 
     /// Reloads for the live events, sends the worker what is due, opens the place
-    /// followed, lets through the input that waited, and copies what is to be copied.
+    /// followed, lets through the input that waited, copies what is to be copied and opens
+    /// the link to open.
     fn after_background(&mut self, io: &mut impl Io, app: &mut App, worker: &mut Worker) {
         if self.reloads.due(Instant::now()) {
             worker.reload();
@@ -358,6 +363,12 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
         self.redraw |= self.drain(io, app, worker);
         if let Some(text) = app.take_clipboard() {
             io.copy(text);
+        }
+        if let Some(url) = app.take_link_to_open()
+            && let Err(e) = io.open_url(&url)
+        {
+            app.set_status(fl!("tui-link-open-failed", error = e.to_string()), true);
+            self.redraw = true;
         }
     }
 

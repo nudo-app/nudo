@@ -228,7 +228,7 @@ fn detail_with_task_links() {
     f.screen();
     let links = &f.app.frame_map().detail_text.as_ref().unwrap().links;
     assert_eq!(links.len(), 2, "{links:?}");
-    assert_eq!(links[0].task, f.late);
+    assert_eq!(links[0].to, crate::tui::app::select::LinkTo::Task(f.late));
     assert_screen(
         "detail_with_task_links",
         "`due today` open beside the list, its notes naming `late one` and `other today` by \
@@ -256,6 +256,28 @@ fn detail_with_a_chosen_link() {
         "detail_with_a_chosen_link",
         "`due today` open beside the list, scrolled down to the last link in its notes, \
          chosen with F (shown reversed)",
+        &mut f,
+    );
+}
+
+#[test]
+fn detail_with_a_chosen_wrapped_web_link() {
+    let mut f = standard(120, 20);
+    let mut tasks = f.app.data().tasks().to_vec();
+    let notes = "Before abc100, [a web link with text long enough to wrap onto the next row \
+                 of the detail](https://example.com/long), then the rest.";
+    tasks.iter_mut().find(|t| t.id == f.today).unwrap().notes_md = notes.into();
+    set_tasks(&mut f.app, tasks);
+    select(&mut f.app, f.today);
+    f.press(KeyCode::Right);
+    f.screen();
+    f.press(KeyCode::Char('f'));
+    f.press(KeyCode::Char('f'));
+    assert_eq!(f.app.detail().link(), Some(1));
+    assert_screen(
+        "detail_with_a_chosen_wrapped_web_link",
+        "`due today` open beside the list, its notes naming a task and then a web link that \
+         wraps over three rows, chosen with f twice (shown reversed on every row)",
         &mut f,
     );
 }

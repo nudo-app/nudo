@@ -9,13 +9,14 @@
 //! subtask opens in its parent, highlighted. [`History`] remembers where each link was
 //! followed from, for `-` to go back there.
 //!
-//! From the keyboard, `f` and `F` choose the next or the previous link the detail drew,
-//! and `enter` follows the chosen one. Only links to tasks: the web, mail and file links
-//! are the terminal's to open, with its modifier-click on their hyperlinks.
+//! From the keyboard, `f` and `F` choose the next or the previous link the detail drew, to
+//! a task or not, and `enter` follows the chosen one. A web, mail or file link, clicked or
+//! chosen, goes to the system's opener; over SSH, where that would open it on the wrong
+//! machine, its address is copied instead, for the terminal's modifier-click (ADR 0033).
 
 use nudo_core::model::{Task, TaskId};
 
-use super::select::TaskLink;
+use super::select::{Link, LinkTo};
 use super::{App, CompletedFilter, DetailItem, Focus, View};
 use crate::tui::runtime::effect::Effect;
 use crate::tui::shared::links::{self, TaskRefs};
@@ -102,8 +103,8 @@ impl App {
         self.reached(reached)
     }
 
-    /// `f` (`forward`) or `F`: chooses the link to another task after or before the chosen
-    /// one in the open task, going round at the ends; with none chosen, the first or the
+    /// `f` (`forward`) or `F`: chooses the link after or before the chosen one in the open
+    /// task, going round at the ends; with none chosen, the first or the
     /// last. A task with no links says so.
     pub(in crate::tui) fn step_link(&mut self, forward: bool) {
         let count = self.drawn_links().len();
@@ -120,15 +121,43 @@ impl App {
         self.detail.highlight(Some(DetailItem::Link(next)));
     }
 
-    /// `enter`: follows the chosen link, if any; see [`Self::follow_link`].
+    /// `enter`: follows the chosen link, if any: to a task, see [`Self::follow_link`]; to
+    /// an address, see [`Self::open_link`].
     pub(in crate::tui) fn follow_chosen_link(&mut self) -> Option<Effect> {
         let at = self.detail.link()?;
-        let task = self.drawn_links().get(at)?.task;
-        self.follow_link(task)
+        match self.drawn_links().get(at)?.to.clone() {
+            LinkTo::Task(task) => self.follow_link(task),
+            LinkTo::Url(url) => {
+                self.open_link(url);
+                None
+            }
+        }
     }
 
-    /// The links to other tasks the last frame drew in the open task, top to bottom.
-    fn drawn_links(&self) -> &[TaskLink] {
+    /// Whether the TUI runs over SSH, where it leaves links to the terminal: the system's
+    /// opener would open them on the wrong machine.
+    pub fn set_over_ssh(&mut self, over_ssh: bool) {
+        self.chrome.set_over_ssh(over_ssh);
+    }
+
+    /// A web, mail or file address waiting to be opened with the system's opener.
+    pub fn take_link_to_open(&mut self) -> Option<String> {
+        self.detail.take_to_open()
+    }
+
+    /// Leaves a web, mail or file address for the event loop to open with the system's
+    /// opener. Over SSH, it copies the address instead and says why.
+    pub(in crate::tui) fn open_link(&mut self, url: String) {
+        if self.chrome.over_ssh() {
+            self.copy_to_clipboard(url);
+            self.set_status(fl!("tui-link-copied-ssh"), false);
+        } else {
+            self.detail.open_url(url);
+        }
+    }
+
+    /// The links the last frame drew in the open task, in reading order.
+    fn drawn_links(&self) -> &[Link] {
         let open = self.detail.task();
         (self.frame_map.detail_text.as_ref())
             .filter(|text| Some(text.task) == open)

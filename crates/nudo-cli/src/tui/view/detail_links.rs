@@ -1,5 +1,6 @@
-//! Where the links to other tasks are among the lines of the detail, so that the mouse
-//! can tell when it is over one and the keys can choose one, which shows reversed.
+//! Where the links are among the lines of the detail, the ones to other tasks and the web,
+//! mail and file links alike, so that the mouse can tell when it is over one and the keys
+//! can choose one, which shows reversed.
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -8,7 +9,7 @@ use ratatui::text::Line;
 use unicode_width::UnicodeWidthStr;
 
 use super::hyperlink::Hyperlink;
-use crate::tui::app::select::TaskLink;
+use crate::tui::app::select::{Link, LinkPiece, LinkTo};
 use crate::tui::shared::links::TaskRefs;
 use crate::tui::shared::text::{Join, to_u16};
 use crate::tui::shared::theme::ACCENT;
@@ -20,9 +21,10 @@ fn is_task_link(style: Style) -> bool {
     style.fg == Some(ACCENT) && style.add_modifier.contains(Modifier::UNDERLINED)
 }
 
-/// The links in `lines`, laid out as the detail draws them: every span drawn as a link
-/// (see [`is_task_link`]) whose text is a short id `refs` knows, unless it is the text of
-/// one of the `hyperlinks`, which lead where they were written to. Columns are counted as
+/// The links in `lines`, laid out as the detail draws them, in reading order: the
+/// `hyperlinks`, each with all its pieces, and every span drawn as a link (see
+/// [`is_task_link`]) whose text is a short id `refs` knows, unless it is the text of one of
+/// the `hyperlinks`, which lead where they were written to. Columns are counted as
 /// [`TextRow`] counts them, so a link's columns are the cells the text selection sees. A
 /// short id is never cut by wrapping, as words wrap whole.
 ///
@@ -31,10 +33,54 @@ pub(super) fn links_in(
     lines: &[(Line<'static>, Join)],
     refs: &TaskRefs,
     hyperlinks: &[Hyperlink],
-) -> Vec<TaskLink> {
-    if refs.is_empty() {
-        return Vec::new();
+) -> Vec<Link> {
+    let mut links = web_links(hyperlinks);
+    if !refs.is_empty() {
+        links.extend(task_links(lines, refs, hyperlinks));
     }
+    links.sort_by_key(|link| {
+        let first = link.first();
+        (first.row, first.from)
+    });
+    links
+}
+
+/// The `hyperlinks`, one link for all the pieces of each.
+fn web_links(hyperlinks: &[Hyperlink]) -> Vec<Link> {
+    let mut links: Vec<(usize, Link)> = Vec::new();
+    for h in hyperlinks {
+        let piece = LinkPiece {
+            row: h.row,
+            from: h.cols.start,
+            to: h.cols.end,
+        };
+        match links.iter_mut().find(|(id, _)| *id == h.id) {
+            Some((_, link)) => link.pieces.push(piece),
+            None => links.push((
+                h.id,
+                Link {
+                    pieces: vec![piece],
+                    to: LinkTo::Url(h.url.clone()),
+                },
+            )),
+        }
+    }
+    links
+        .into_iter()
+        .map(|(_, mut link)| {
+            link.pieces.sort_by_key(|p| (p.row, p.from));
+            link
+        })
+        .collect()
+}
+
+/// The short ids in `lines` drawn as links that `refs` knows and that are not the text of
+/// one of the `hyperlinks`; see [`links_in`].
+fn task_links(
+    lines: &[(Line<'static>, Join)],
+    refs: &TaskRefs,
+    hyperlinks: &[Hyperlink],
+) -> Vec<Link> {
     let mut links = Vec::new();
     for (row, (line, _)) in lines.iter().enumerate() {
         let mut col = 0;
@@ -48,11 +94,13 @@ pub(super) fn links_in(
                 |h: &Hyperlink| h.row == row && h.cols.start < col + width && col < h.cols.end;
             let task = task.filter(|_| !hyperlinks.iter().any(hyper));
             if let Some(task) = task.filter(|_| is_task_link(span.style)) {
-                links.push(TaskLink {
-                    row,
-                    from: col,
-                    to: col + width,
-                    task,
+                links.push(Link {
+                    pieces: vec![LinkPiece {
+                        row,
+                        from: col,
+                        to: col + width,
+                    }],
+                    to: LinkTo::Task(task),
                 });
             }
             col += width;
@@ -61,30 +109,33 @@ pub(super) fn links_in(
     links
 }
 
-/// The first visible line that brings `link` into sight from `scroll`, moving as little as
-/// it can, in a detail `height` lines high.
-pub(super) fn reveal(scroll: usize, link: &TaskLink, height: usize) -> usize {
-    if link.row < scroll {
-        link.row
-    } else if link.row >= scroll + height {
-        link.row + 1 - height.max(1)
+/// The first visible line that brings the start of `link` into sight from `scroll`, moving
+/// as little as it can, in a detail `height` lines high.
+pub(super) fn reveal(scroll: usize, link: &Link, height: usize) -> usize {
+    let row = link.first().row;
+    if row < scroll {
+        row
+    } else if row >= scroll + height {
+        row + 1 - height.max(1)
     } else {
         scroll
     }
 }
 
-/// Shows the chosen `link` reversed, if it is on screen: the detail's text is in `inner`,
-/// scrolled to `scroll`.
-pub(super) fn reverse(link: &TaskLink, inner: Rect, scroll: usize, buf: &mut Buffer) {
-    let Some(y) = link.row.checked_sub(scroll) else {
-        return;
-    };
-    if y >= usize::from(inner.height) {
-        return;
-    }
-    for col in link.from..link.to.min(usize::from(inner.width)) {
-        let cell = &mut buf[(inner.x + to_u16(col), inner.y + to_u16(y))];
-        cell.set_style(cell.style().add_modifier(Modifier::REVERSED));
+/// Shows the chosen `link` reversed, every piece of it that is on screen: the detail's
+/// text is in `inner`, scrolled to `scroll`.
+pub(super) fn reverse(link: &Link, inner: Rect, scroll: usize, buf: &mut Buffer) {
+    for piece in &link.pieces {
+        let Some(y) = piece.row.checked_sub(scroll) else {
+            continue;
+        };
+        if y >= usize::from(inner.height) {
+            continue;
+        }
+        for col in piece.from..piece.to.min(usize::from(inner.width)) {
+            let cell = &mut buf[(inner.x + to_u16(col), inner.y + to_u16(y))];
+            cell.set_style(cell.style().add_modifier(Modifier::REVERSED));
+        }
     }
 }
 
@@ -95,6 +146,22 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
+
+    fn task_link(row: usize, from: usize, to: usize, task: TaskId) -> Link {
+        Link {
+            pieces: vec![LinkPiece { row, from, to }],
+            to: LinkTo::Task(task),
+        }
+    }
+
+    fn hyperlink(row: usize, cols: std::ops::Range<usize>, id: usize, url: &str) -> Hyperlink {
+        Hyperlink {
+            row,
+            cols,
+            id,
+            url: url.into(),
+        }
+    }
 
     #[test]
     fn only_underlined_short_ids_that_name_a_task_are_links() {
@@ -117,15 +184,7 @@ mod tests {
                 Join::Break,
             ),
         ];
-        assert_eq!(
-            links_in(&lines, &refs, &[]),
-            [TaskLink {
-                row: 1,
-                from: 8,
-                to: 14,
-                task
-            }]
-        );
+        assert_eq!(links_in(&lines, &refs, &[]), [task_link(1, 8, 14, task)]);
         assert_eq!(links_in(&lines, &TaskRefs::default(), &[]), []);
     }
 
@@ -140,31 +199,64 @@ mod tests {
             Span::raw(" "),
             Span::styled("abc123", link),
         ]);
-        let hyperlink = Hyperlink {
-            row: 0,
-            cols: 0..6,
-            id: 0,
-            url: "https://example.com".into(),
-        };
+        let web = hyperlink(0, 0..6, 0, "https://example.com");
         assert_eq!(
-            links_in(&[(line, Join::Break)], &refs, &[hyperlink]),
-            [TaskLink {
-                row: 0,
-                from: 7,
-                to: 13,
-                task
-            }]
+            links_in(&[(line, Join::Break)], &refs, &[web]),
+            [
+                Link {
+                    pieces: vec![LinkPiece {
+                        row: 0,
+                        from: 0,
+                        to: 6
+                    }],
+                    to: LinkTo::Url("https://example.com".into()),
+                },
+                task_link(0, 7, 13, task),
+            ]
+        );
+    }
+
+    #[test]
+    fn web_and_task_links_come_in_reading_order_a_wrapped_one_whole() {
+        let task = TaskId::from_uuid(Uuid::from_u128(1));
+        let mut refs = TaskRefs::default();
+        refs.insert("abc123", task);
+        let link = Style::new().fg(ACCENT).underlined();
+        let lines = vec![
+            (
+                Line::from(vec![Span::raw("see "), Span::styled("abc123", link)]),
+                Join::Break,
+            ),
+            (Line::raw("a long link"), Join::Break),
+            (Line::raw("text"), Join::Break),
+        ];
+        let hyperlinks = [
+            hyperlink(2, 0..4, 0, "https://example.com/long"),
+            hyperlink(1, 2..11, 0, "https://example.com/long"),
+            hyperlink(0, 0..3, 1, "mailto:a@example.com"),
+        ];
+        let links = links_in(&lines, &refs, &hyperlinks);
+        let to: Vec<&LinkTo> = links.iter().map(|l| &l.to).collect();
+        assert_eq!(
+            to,
+            [
+                &LinkTo::Url("mailto:a@example.com".into()),
+                &LinkTo::Task(task),
+                &LinkTo::Url("https://example.com/long".into()),
+            ]
+        );
+        let rows: Vec<usize> = links[2].pieces.iter().map(|p| p.row).collect();
+        assert_eq!(rows, [1, 2], "top to bottom");
+        assert_eq!(
+            links_in(&lines, &TaskRefs::default(), &hyperlinks).len(),
+            2,
+            "web links without any task to name"
         );
     }
 
     #[test]
     fn a_link_out_of_sight_scrolls_in_as_little_as_it_can() {
-        let link = |row| TaskLink {
-            row,
-            from: 0,
-            to: 6,
-            task: TaskId::from_uuid(Uuid::from_u128(1)),
-        };
+        let link = |row| task_link(row, 0, 6, TaskId::from_uuid(Uuid::from_u128(1)));
         assert_eq!(reveal(10, &link(4), 5), 4, "above");
         assert_eq!(reveal(10, &link(12), 5), 10, "in sight");
         assert_eq!(reveal(10, &link(20), 5), 16, "below");
@@ -172,12 +264,7 @@ mod tests {
 
     #[test]
     fn only_a_chosen_link_on_screen_shows_reversed() {
-        let link = TaskLink {
-            row: 3,
-            from: 2,
-            to: 8,
-            task: TaskId::from_uuid(Uuid::from_u128(1)),
-        };
+        let link = task_link(3, 2, 8, TaskId::from_uuid(Uuid::from_u128(1)));
         let inner = Rect::new(1, 1, 6, 2);
         let mut buf = Buffer::empty(Rect::new(0, 0, 8, 4));
         reverse(&link, inner, 0, &mut buf);
@@ -194,5 +281,32 @@ mod tests {
             [false, false, false, true, true, true, true, false],
             "from its column to the panel's edge"
         );
+    }
+
+    #[test]
+    fn every_piece_of_a_wrapped_link_shows_reversed() {
+        let link = Link {
+            pieces: vec![
+                LinkPiece {
+                    row: 0,
+                    from: 4,
+                    to: 6,
+                },
+                LinkPiece {
+                    row: 1,
+                    from: 0,
+                    to: 2,
+                },
+            ],
+            to: LinkTo::Url("https://example.com".into()),
+        };
+        let inner = Rect::new(0, 0, 6, 2);
+        let mut buf = Buffer::empty(inner);
+        reverse(&link, inner, 0, &mut buf);
+        let reversed: Vec<(u16, u16)> = (0..2)
+            .flat_map(|y| (0..6).map(move |x| (x, y)))
+            .filter(|&at| buf[at].modifier.contains(Modifier::REVERSED))
+            .collect();
+        assert_eq!(reversed, [(4, 0), (5, 0), (0, 1), (1, 1)]);
     }
 }

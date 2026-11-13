@@ -1,10 +1,14 @@
-//! Links in notes and comments that the terminal opens itself: each cell of a link's text
-//! carries an OSC 8 sequence to its address, as drawn on the screen's buffer.
+//! Web, mail and file links in notes and comments: each cell of a link's text carries an
+//! OSC 8 sequence to its address, as drawn on the screen's buffer, for the terminal's
+//! modifier-click; a plain click, or `enter` on the one `f`/`F` chose, leaves it for the
+//! system's opener, or copies it over SSH.
 
 use ratatui::buffer::{Cell, CellDiffOption};
 use ratatui::style::Modifier;
 
+use super::links::link_cell_to;
 use super::*;
+use crate::tui::app::select::LinkTo;
 use crate::tui::view::hyperlink::visible;
 
 const W: u16 = 120;
@@ -122,5 +126,184 @@ fn a_popup_over_the_detail_leaves_no_link_under_it() {
         if address(cell).is_none() {
             assert_eq!(cell.diff_option, CellDiffOption::None);
         }
+    }
+}
+
+/// Opens `due today` beside the list with these notes, at the full size, and draws it.
+fn opened_at_size(notes: &str) -> Fixture {
+    let mut f = opened(notes, "");
+    f.resize(W, H);
+    f.screen();
+    f
+}
+
+/// Lets go of the button where it went down on the start of the link to `url`, with
+/// `modifiers` held.
+fn click_url(f: &mut Fixture, url: &str, modifiers: KeyModifiers) -> Option<Effect> {
+    let at = link_cell_to(&f.app, &LinkTo::Url(url.into()));
+    let now = Instant::now();
+    f.app
+        .handle_mouse(mouse(MouseEventKind::Down(MouseButton::Left), at), now);
+    let up = MouseEvent {
+        modifiers,
+        ..mouse(MouseEventKind::Up(MouseButton::Left), at)
+    };
+    f.app.handle_mouse(up, now)
+}
+
+fn status(app: &App) -> Option<&str> {
+    app.chrome().status().map(|s| s.text.as_str())
+}
+
+#[test]
+fn a_plain_click_on_a_web_link_leaves_it_to_open_as_it_was_encoded() {
+    let mut f = opened_at_size("See [the café](https://example.com/café).");
+    let url = "https://example.com/caf%C3%A9";
+    assert_eq!(click_url(&mut f, url, KeyModifiers::NONE), None);
+    assert_eq!(f.app.take_link_to_open().as_deref(), Some(url));
+    assert_eq!(f.app.take_link_to_open(), None, "once");
+    assert_eq!(f.app.take_clipboard(), None);
+    assert_eq!(status(&f.app), None, "the browser coming up says enough");
+}
+
+#[test]
+fn a_click_with_a_modifier_is_the_terminals_to_open() {
+    let mut f = opened_at_size("[the docs](https://example.com/docs)");
+    for modifiers in [
+        KeyModifiers::CONTROL,
+        KeyModifiers::SHIFT,
+        KeyModifiers::ALT,
+    ] {
+        assert_eq!(
+            click_url(&mut f, "https://example.com/docs", modifiers),
+            None
+        );
+        assert_eq!(f.app.take_link_to_open(), None, "{modifiers:?}");
+    }
+}
+
+#[test]
+fn mail_and_file_links_open_on_a_plain_click_too() {
+    let mut f = opened_at_size("Write to <ana@example.com> or read [x](file:///tmp/x.txt).");
+    click_url(&mut f, "mailto:ana@example.com", KeyModifiers::NONE);
+    assert_eq!(
+        f.app.take_link_to_open().as_deref(),
+        Some("mailto:ana@example.com")
+    );
+    click_url(&mut f, "file:///tmp/x.txt", KeyModifiers::NONE);
+    assert_eq!(
+        f.app.take_link_to_open().as_deref(),
+        Some("file:///tmp/x.txt")
+    );
+}
+
+#[test]
+fn dragging_over_a_web_link_only_copies_its_text() {
+    let mut f = opened_at_size("[the docs](https://example.com/docs)");
+    let (x, y) = link_cell_to(&f.app, &LinkTo::Url("https://example.com/docs".into()));
+    let now = Instant::now();
+    f.app
+        .handle_mouse(mouse(MouseEventKind::Down(MouseButton::Left), (x, y)), now);
+    let to = (x + 7, y);
+    f.app
+        .handle_mouse(mouse(MouseEventKind::Drag(MouseButton::Left), to), now);
+    f.app
+        .handle_mouse(mouse(MouseEventKind::Up(MouseButton::Left), to), now);
+    assert_eq!(f.app.take_link_to_open(), None);
+    assert_eq!(f.app.take_clipboard().as_deref(), Some("the docs"));
+}
+
+#[test]
+fn over_ssh_a_click_copies_the_address_and_says_why() {
+    let mut f = opened_at_size("[the docs](https://example.com/docs)");
+    f.app.set_over_ssh(true);
+    click_url(&mut f, "https://example.com/docs", KeyModifiers::NONE);
+    assert_eq!(f.app.take_link_to_open(), None);
+    assert_eq!(
+        f.app.take_clipboard().as_deref(),
+        Some("https://example.com/docs")
+    );
+    assert_eq!(
+        status(&f.app),
+        Some("Link copied: over SSH, nudo cannot open it on your machine")
+    );
+}
+
+#[test]
+fn f_goes_through_task_and_web_links_in_reading_order() {
+    let mut f = fixture();
+    let late = nudo_core::model::short_id(&f.late);
+    let notes = format!("[docs](https://example.com/d) then {late} then <ana@example.com>");
+    let mut tasks = f.app.data().tasks().to_vec();
+    let task = tasks.iter_mut().find(|t| t.id == f.today).unwrap();
+    task.notes_md = notes;
+    set_tasks(&mut f.app, tasks);
+    select(&mut f.app, f.today);
+    f.press(KeyCode::Right);
+    f.resize(W, H);
+    f.screen();
+    let text = f.app.frame_map().detail_text.as_ref().unwrap();
+    let to: Vec<&LinkTo> = text.links.iter().map(|l| &l.to).collect();
+    assert_eq!(
+        to,
+        [
+            &LinkTo::Url("https://example.com/d".into()),
+            &LinkTo::Task(f.late),
+            &LinkTo::Url("mailto:ana@example.com".into()),
+        ]
+    );
+    f.press(KeyCode::Char('f'));
+    assert_eq!(f.press(KeyCode::Enter), None);
+    assert_eq!(
+        f.app.take_link_to_open().as_deref(),
+        Some("https://example.com/d")
+    );
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today), "it stays");
+    f.press(KeyCode::Char('F'));
+    assert_eq!(f.app.detail().link(), Some(2), "before the first, the last");
+    f.press(KeyCode::Char('f'));
+    assert_eq!(f.app.detail().link(), Some(0), "past the last, the first");
+    f.press(KeyCode::Char('f'));
+    f.press(KeyCode::Enter);
+    assert_eq!(f.app.take_link_to_open(), None);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.late), "followed");
+}
+
+#[test]
+fn enter_on_a_chosen_web_link_over_ssh_copies_it() {
+    let mut f = opened_at_size("[the docs](https://example.com/docs)");
+    f.app.set_over_ssh(true);
+    f.press(KeyCode::Char('f'));
+    f.press(KeyCode::Enter);
+    assert_eq!(f.app.take_link_to_open(), None);
+    assert_eq!(
+        f.app.take_clipboard().as_deref(),
+        Some("https://example.com/docs")
+    );
+}
+
+#[test]
+fn a_wrapped_web_link_is_one_stop_reversed_on_every_row() {
+    let mut f = opened_at_size(
+        "[a link text long enough to wrap onto the next row of the detail panel for \
+         sure](https://example.com/long)",
+    );
+    let text = f.app.frame_map().detail_text.as_ref().unwrap();
+    assert_eq!(text.links.len(), 1);
+    let pieces = text.links[0].pieces.clone();
+    assert!(pieces.len() > 1, "it wraps: {pieces:?}");
+    f.press(KeyCode::Char('f'));
+    f.press(KeyCode::Char('f'));
+    assert_eq!(f.app.detail().link(), Some(0), "one stop");
+    let buffer = drawn(&mut f.app);
+    let text = f.app.frame_map().detail_text.as_ref().unwrap();
+    let scroll = f.app.detail_scroll().unwrap();
+    for piece in pieces {
+        let x = text.inner.x + u16::try_from(piece.from).unwrap();
+        let y = text.inner.y + u16::try_from(piece.row - scroll).unwrap();
+        assert!(
+            buffer[(x, y)].modifier.contains(Modifier::REVERSED),
+            "{piece:?}"
+        );
     }
 }

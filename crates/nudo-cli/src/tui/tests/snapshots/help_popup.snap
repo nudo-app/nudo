@@ -10,7 +10,7 @@ description: "100x33: the help popup over the list"
 | ────────────────────────│ 1 2 3 4   Today Upcoming All Inbox             │                        │|
 |   Today                 │ 0         starting project                     │                        │|
 |   Upcoming              │ esc       close task, clear search             │                        │|
-|   All                   │ f F enter choose a task link, follow it        │                        │|
+|   All                   │ f F enter choose a link, follow or open it     │                        │|
 | ────────────────────────│ -         back after following a link          │                        │|
 |   Inbox                 │ space     done / not done, fold section        │                        │|
 | ────────────────────────│ z         fold / unfold subtasks (click ▸ ▾)   │                        │|

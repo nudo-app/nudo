@@ -82,6 +82,8 @@ pub struct Chrome {
     server: Server,
     sidebar: Sidebar,
     clocks: Clocks,
+    /// Whether the TUI runs over SSH, where the system's opener is on the wrong machine.
+    over_ssh: bool,
 }
 
 impl Chrome {
@@ -102,6 +104,7 @@ impl Chrome {
                 on_screen: false,
             },
             clocks: Clocks::default(),
+            over_ssh: false,
         }
     }
 
@@ -124,6 +127,11 @@ impl Chrome {
 
     pub fn server_is_local(&self) -> bool {
         self.server.is_local
+    }
+
+    /// Whether the TUI runs over SSH.
+    pub fn over_ssh(&self) -> bool {
+        self.over_ssh
     }
 
     /// The server's version, while the live connection is up.
@@ -175,6 +183,10 @@ impl Chrome {
 
     pub(super) fn set_server_is_local(&mut self, local: bool) {
         self.server.is_local = local;
+    }
+
+    pub(super) fn set_over_ssh(&mut self, over_ssh: bool) {
+        self.over_ssh = over_ssh;
     }
 
     pub(super) fn set_sidebar(&mut self, wanted: bool) {

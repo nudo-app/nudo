@@ -164,6 +164,10 @@ pub(super) struct FakeIo {
     /// Every time mouse capture went on or off.
     pub(super) mouse_changes: Vec<bool>,
     pub(super) copied: Vec<String>,
+    /// Every address given to the opener.
+    pub(super) opened: Vec<String>,
+    /// While set, the opener fails to start.
+    pub(super) opener_fails: bool,
     pub(super) sidebars: Vec<bool>,
     pub(super) today: NaiveDate,
     /// What the editor leaves in the notes.
@@ -185,6 +189,8 @@ impl FakeIo {
             mouse: false,
             mouse_changes: Vec::new(),
             copied: Vec::new(),
+            opened: Vec::new(),
+            opener_fails: false,
             sidebars: Vec::new(),
             today: day(TODAY),
             notes: None,
@@ -271,6 +277,14 @@ impl Io for FakeIo {
 
     fn copy(&mut self, text: String) {
         self.copied.push(text);
+    }
+
+    fn open_url(&mut self, url: &str) -> Result<()> {
+        if self.opener_fails {
+            return Err(Error::Io("xdg-open: not found".into()));
+        }
+        self.opened.push(url.to_owned());
+        Ok(())
     }
 
     fn edit_notes(&mut self, _: &App, _: TaskId) -> Result<Option<String>> {

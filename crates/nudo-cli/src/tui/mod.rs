@@ -44,7 +44,7 @@ use runtime::event_loop::{Io, event_loop};
 use runtime::msg::Background;
 pub use runtime::worker::FindHome;
 use runtime::worker::Worker;
-use runtime::{follow, live, state};
+use runtime::{follow, live, opener, state};
 
 /// `follow`: a file where another program writes the directory the user is at; see
 /// [`follow`].
@@ -67,6 +67,7 @@ pub fn run(
     app.set_theme(shared::theme::Theme::detect());
     app.set_icons(config.tui_icons());
     app.set_server_is_local(crate::autostart::is_local(config.server()));
+    app.set_over_ssh(opener::over_ssh(|var| std::env::var_os(var)));
     app.set_sidebar(state::load().sidebar);
 
     // Before `try_init`, which chains its own restoring hook onto this one.
@@ -223,7 +224,7 @@ impl Drop for MouseCapture {
     }
 }
 
-/// The real terminal, clipboard, editor, state file and clock, for [`event_loop`].
+/// The real terminal, clipboard, editor, opener, state file and clock, for [`event_loop`].
 struct Tty<'a> {
     terminal: &'a mut DefaultTerminal,
     mouse: MouseCapture,
@@ -262,6 +263,10 @@ impl Io for Tty<'_> {
         // OSC 52: the terminal puts it on the system clipboard, over ssh too. One that does
         // not speak it ignores it.
         let _ = execute!(std::io::stdout(), CopyToClipboard::to_clipboard_from(text));
+    }
+
+    fn open_url(&mut self, url: &str) -> Result<()> {
+        opener::spawn(opener::PROGRAM, url)
     }
 
     fn edit_notes(&mut self, app: &App, id: TaskId) -> Result<Option<String>> {

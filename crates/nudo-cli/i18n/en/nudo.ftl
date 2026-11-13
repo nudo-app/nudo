@@ -420,7 +420,11 @@ tui-copied = Copied
 tui-link-gone = That task is no longer here
 # Footer notice when `-` has nowhere to go back to.
 tui-history-empty = No task link to go back from
-tui-no-links = No links to other tasks here
+tui-no-links = No links here
+# Footer notice when a link is clicked or chosen over SSH: its address is copied instead.
+tui-link-copied-ssh = Link copied: over SSH, nudo cannot open it on your machine
+# Footer error when the system's opener (open, xdg-open) cannot start.
+tui-link-open-failed = Could not open the link: { $error }
 # Footer notices when following a link to a task drops what hid it.
 tui-link-search-cleared = Search cleared to show the task
 tui-link-labels-cleared = Label filter cleared to show the task
@@ -572,7 +576,7 @@ tui-help-next-view = next / prev view
 tui-help-views = { tui-view-today } { tui-view-upcoming } { tui-view-all } { tui-view-inbox }
 tui-help-home = starting project
 tui-help-close = close task, clear search
-tui-help-links = choose a task link, follow it
+tui-help-links = choose a link, follow or open it
 tui-help-go-back = back after following a link
 tui-help-done = done / not done, fold section
 tui-help-fold = fold / unfold subtasks (click ▸ ▾)
