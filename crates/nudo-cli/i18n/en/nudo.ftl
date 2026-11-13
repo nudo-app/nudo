@@ -416,6 +416,13 @@ tui-undone = Undone: { $what }
 tui-undone-more = Undone: { $what }, u to undo more
 # Footer notice after selecting text in the task detail with the mouse.
 tui-copied = Copied
+# Footer error when a link (or `-`) leads to a task that is no longer loaded.
+tui-link-gone = That task is no longer here
+# Footer notice when `-` has nowhere to go back to.
+tui-history-empty = No task link to go back from
+# Footer notices when following a link to a task drops what hid it.
+tui-link-search-cleared = Search cleared to show the task
+tui-link-labels-cleared = Label filter cleared to show the task
 # What `u` took back: the completion of a task.
 tui-undo-done = done
 tui-undo-delete = delete
@@ -564,6 +571,7 @@ tui-help-next-view = next / prev view
 tui-help-views = { tui-view-today } { tui-view-upcoming } { tui-view-all } { tui-view-inbox }
 tui-help-home = starting project
 tui-help-close = close task, clear search
+tui-help-go-back = back after following a link
 tui-help-done = done / not done, fold section
 tui-help-fold = fold / unfold subtasks (click ▸ ▾)
 tui-help-add = add task or subtask (title @fri: due)

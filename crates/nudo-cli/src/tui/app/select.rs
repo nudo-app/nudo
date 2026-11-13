@@ -164,19 +164,11 @@ pub struct DetailText {
     pub last: usize,
     pub rows: Vec<TextRow>,
     /// The links to other tasks in it.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "a click follows them in the next part of #520")
-    )]
     pub links: Vec<TaskLink>,
 }
 
 impl DetailText {
     /// The task the link under `at` names, if there is one.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "a click follows it in the next part of #520")
-    )]
     pub fn link_at(&self, at: Point) -> Option<TaskId> {
         self.links
             .iter()

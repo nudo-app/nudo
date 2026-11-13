@@ -298,6 +298,26 @@ impl ListView {
         None
     }
 
+    /// Shows completed tasks as `done`.
+    pub(super) fn set_done(&mut self, done: CompletedFilter, data: &Data) -> RowsChanged {
+        self.done = done;
+        self.refresh(data)
+    }
+
+    /// Unfolds the section of the view that a task would be listed in, if it is folded.
+    /// Returns the rebuilt rows when it unfolded one.
+    pub(super) fn unfold_section_of(&mut self, task: &Task, data: &Data) -> Option<RowsChanged> {
+        let key = match self.shown_results(data) {
+            Some(_) if task.is_completed() => SectionKey::CompletedResults,
+            // The open tasks of a search are in no section.
+            Some(_) => return None,
+            None => self.section_of(task),
+        };
+        self.collapsed
+            .remove(&(self.view, key))
+            .then(|| self.refresh(data))
+    }
+
     /// Rebuilds the rows and puts the selection back on the same task or section
     /// header. When that row is gone the selection stays where it was, within the
     /// list; when the list was empty, it goes to the first task.
@@ -516,15 +536,26 @@ impl ListView {
     /// Whether the view lists a task under `done`. Completed tasks show in every view but
     /// Upcoming, whatever their due date.
     fn shown(&self, task: &Task, done: CompletedFilter) -> bool {
+        self.shows_under(task, self.view, done)
+    }
+
+    /// Whether `view` lists a task under `done`, whatever the search, the label filter and
+    /// the folds hide.
+    pub(super) fn shows_under(&self, task: &Task, view: View, done: CompletedFilter) -> bool {
         if !task.is_completed() {
-            return self.in_view(task, self.view);
+            return self.in_view(task, view);
         }
-        self.done_section(task, done).is_some() && self.done_in_view(task.project_id)
+        self.done_section(task, done).is_some() && Self::done_in(view, task.project_id)
     }
 
     /// Whether the view lists completed tasks of a project.
     fn done_in_view(&self, project: ProjectId) -> bool {
-        match self.view {
+        Self::done_in(self.view, project)
+    }
+
+    /// Whether `view` lists completed tasks of a project.
+    fn done_in(view: View, project: ProjectId) -> bool {
+        match view {
             View::Upcoming => false,
             View::Project(id) => project == id,
             View::Today | View::All => true,
@@ -576,6 +607,13 @@ impl ListView {
             View::All => true,
             View::Project(id) => task.project_id == id,
         }
+    }
+
+    /// Whether the search shown lists a task among its results, whatever the label filter
+    /// and the folds hide.
+    pub(super) fn found_in_view(&self, task: &Task, data: &Data) -> bool {
+        let found = |r: &Results| r.hits.iter().any(|hit| hit.id == task.id);
+        self.shown_results(data).is_some_and(found) && self.in_results(task)
     }
 
     /// Whether a search shows the task in the view: an open one must belong to the view,

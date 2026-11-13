@@ -105,6 +105,8 @@ pub struct App {
     chrome: Chrome,
     /// The first load, leaving, undo and the home project.
     session: Session,
+    /// Where the links were followed from, for `-` to go back.
+    history: links::History,
 }
 
 impl App {
@@ -122,6 +124,7 @@ impl App {
             changes: Changes::default(),
             chrome: Chrome::new(server_label),
             session: Session::new(home_project),
+            history: links::History::default(),
         }
     }
 

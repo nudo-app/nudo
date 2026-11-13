@@ -1,5 +1,6 @@
 //! Links between tasks in the detail: the short ids written in a task's notes and comments
-//! that name another loaded task are underlined, and the frame keeps where each one is.
+//! that name another loaded task are underlined, and the frame keeps where each one is. A
+//! click on one opens that task wherever it is, and `-` goes back.
 
 use nudo_core::model::short_id;
 use ratatui::style::Modifier;
@@ -119,4 +120,342 @@ fn a_short_id_no_loaded_task_has_is_plain_text() {
     assert!(!underlined(&buffer, "1e1e1e", 0));
     let text = f.app.frame_map().detail_text.as_ref().unwrap();
     assert_eq!(text.links.len(), 0, "{:?}", text.links);
+}
+
+/// Gives `from` notes that name each of `targets` by short id, opens it beside the list
+/// with the focus on it, and draws it.
+fn open_naming(from: TaskId, targets: &[TaskId], f: &mut Fixture) {
+    f.resize(W, H);
+    let ids: Vec<String> = targets.iter().map(short_id).collect();
+    let mut tasks = f.app.data().tasks().to_vec();
+    let task = tasks.iter_mut().find(|t| t.id == from).unwrap();
+    task.notes_md = format!("See {}.", ids.join(" and "));
+    set_tasks(&mut f.app, tasks);
+    select(&mut f.app, from);
+    f.press(KeyCode::Right);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(from));
+    f.screen();
+}
+
+/// Where the last frame drew the link to `task`, on screen.
+fn link_cell(app: &App, task: TaskId) -> (u16, u16) {
+    let text = app
+        .frame_map()
+        .detail_text
+        .as_ref()
+        .expect("the detail's text");
+    let link = text.links.iter().find(|l| l.task == task);
+    let link = link.unwrap_or_else(|| panic!("no link to {task:?} in {:?}", text.links));
+    let scroll = app.detail_scroll().unwrap();
+    let x = text.inner.x + u16::try_from(link.from).unwrap();
+    let y = text.inner.y + u16::try_from(link.row - scroll).unwrap();
+    (x, y)
+}
+
+/// Presses the button at `from` and lets go of it at `to`, dragging there if they differ.
+fn press_and_release(app: &mut App, from: (u16, u16), to: (u16, u16)) -> Option<Effect> {
+    let now = Instant::now();
+    app.handle_mouse(mouse(MouseEventKind::Down(MouseButton::Left), from), now);
+    if from != to {
+        app.handle_mouse(mouse(MouseEventKind::Drag(MouseButton::Left), to), now);
+    }
+    app.handle_mouse(mouse(MouseEventKind::Up(MouseButton::Left), to), now)
+}
+
+/// Clicks the link to `task` in the open task, as last drawn.
+fn click_link(task: TaskId, f: &mut Fixture) -> Option<Effect> {
+    let at = link_cell(&f.app, task);
+    press_and_release(&mut f.app, at, at)
+}
+
+fn status(app: &App) -> Option<&str> {
+    app.chrome().status().map(|s| s.text.as_str())
+}
+
+/// Whether `id` is open in the detail, with the focus there, and selected in the list.
+fn opened(app: &App, id: TaskId) -> bool {
+    app.open_task().map(|t| t.id) == Some(id)
+        && app.selected_task().map(|t| t.id) == Some(id)
+        && app.focus() == Focus::Detail
+}
+
+#[test]
+fn clicking_a_link_opens_a_task_of_the_same_view() {
+    let mut f = fixture();
+    open_naming(f.today, &[f.late], &mut f);
+    assert_eq!(click_link(f.late, &mut f), None);
+    assert!(opened(&f.app, f.late));
+    assert_eq!(f.app.list().view(), View::Project(f.nudo));
+}
+
+#[test]
+fn a_link_to_another_project_switches_to_its_view() {
+    let mut f = fixture();
+    let elsewhere = id_of(&f.app, "other today");
+    open_naming(f.today, &[elsewhere], &mut f);
+    assert_eq!(click_link(elsewhere, &mut f), None);
+    assert_eq!(f.app.list().view(), View::Project(f.other));
+    assert!(opened(&f.app, elsewhere));
+}
+
+#[test]
+fn a_link_to_a_task_the_today_view_leaves_out_switches_to_its_project() {
+    let mut f = Fixture::standard().at_view(View::Today).build();
+    let someday = id_of(&f.app, "someday");
+    open_naming(f.today, &[someday], &mut f);
+    click_link(someday, &mut f);
+    assert_eq!(f.app.list().view(), View::Project(f.nudo));
+    assert!(opened(&f.app, someday));
+}
+
+#[test]
+fn a_link_to_a_subtask_opens_its_parent_with_it_highlighted() {
+    let mut f = fixture();
+    open_naming(f.late, &[f.child], &mut f);
+    click_link(f.child, &mut f);
+    assert!(opened(&f.app, f.today));
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
+}
+
+#[test]
+fn a_link_to_a_hidden_recent_completed_task_shows_the_recent_ones() {
+    let built = Fixture::standard()
+        .with_done(CompletedFilter::Hidden)
+        .build();
+    let mut f = with_recent_work(built);
+    let done = id_of(&f.app, "done here yesterday");
+    open_naming(f.today, &[done], &mut f);
+    assert_eq!(click_link(done, &mut f), None);
+    assert_eq!(f.app.list().done(), CompletedFilter::Recent);
+    assert!(opened(&f.app, done));
+}
+
+#[test]
+fn a_link_to_an_older_completed_task_shows_them_all_and_reloads() {
+    let mut f = fixture();
+    let finished = id_of(&f.app, "finished");
+    open_naming(f.today, &[finished], &mut f);
+    assert_eq!(click_link(finished, &mut f), Some(Effect::Reload));
+    assert_eq!(f.app.list().done(), CompletedFilter::All);
+    assert!(opened(&f.app, finished));
+}
+
+#[test]
+fn a_link_to_a_task_the_search_hides_clears_the_search() {
+    let mut f = fixture();
+    searched_for(&mut f, "due");
+    found(&mut f.app, &["due today"]);
+    open_naming(f.today, &[f.late], &mut f);
+    assert!(f.app.searched());
+    click_link(f.late, &mut f);
+    assert!(!f.app.search_active());
+    assert!(opened(&f.app, f.late));
+    assert_eq!(status(&f.app), Some("Search cleared to show the task"));
+}
+
+#[test]
+fn a_link_to_a_task_the_label_filter_hides_clears_the_filter() {
+    let mut f = fixture();
+    super::labels::give_labels(&mut f.app, f.today, &[("bug", "d93f0b")]);
+    f.app.set_label_filter(&["bug".to_string()]);
+    open_naming(f.today, &[f.late], &mut f);
+    click_link(f.late, &mut f);
+    assert!(f.app.label_filter().is_empty());
+    assert!(opened(&f.app, f.late));
+    assert_eq!(
+        status(&f.app),
+        Some("Label filter cleared to show the task")
+    );
+}
+
+#[test]
+fn a_link_to_a_task_in_a_folded_section_unfolds_it() {
+    let mut f = fixture();
+    f.select_header(SectionKey::Overdue);
+    f.press(KeyCode::Char(' '));
+    assert!(!titles(&f.app).contains(&"late one".to_string()));
+    open_naming(f.today, &[f.late], &mut f);
+    click_link(f.late, &mut f);
+    assert!(opened(&f.app, f.late));
+}
+
+#[test]
+fn a_link_to_a_task_gone_since_the_frame_moves_nothing() {
+    let mut f = fixture();
+    open_naming(f.today, &[f.late], &mut f);
+    let at = link_cell(&f.app, f.late);
+    let tasks = f.app.data().tasks().iter().filter(|t| t.id != f.late);
+    let tasks = tasks.cloned().collect();
+    set_tasks(&mut f.app, tasks);
+    assert_eq!(press_and_release(&mut f.app, at, at), None);
+    assert!(opened(&f.app, f.today));
+    assert_eq!(status(&f.app), Some("That task is no longer here"));
+    assert!(f.app.chrome().status().is_some_and(|s| s.error));
+}
+
+#[test]
+fn dragging_over_a_link_selects_it_and_does_not_follow_it() {
+    let mut f = fixture();
+    open_naming(f.today, &[f.late], &mut f);
+    let (x, y) = link_cell(&f.app, f.late);
+    assert_eq!(press_and_release(&mut f.app, (x, y), (x + 5, y)), None);
+    assert!(opened(&f.app, f.today));
+    assert_eq!(f.app.take_clipboard(), Some(short_id(&f.late)));
+}
+
+#[test]
+fn a_click_beside_a_link_or_below_the_text_follows_nothing() {
+    let mut f = fixture();
+    open_naming(f.today, &[f.late], &mut f);
+    let (x, y) = link_cell(&f.app, f.late);
+    assert_eq!(press_and_release(&mut f.app, (x - 1, y), (x - 1, y)), None);
+    let below = (x, y + 10);
+    assert_eq!(press_and_release(&mut f.app, below, below), None);
+    assert!(opened(&f.app, f.today));
+}
+
+#[test]
+fn going_back_returns_to_the_task_and_view_a_link_was_followed_from() {
+    let mut f = fixture();
+    let elsewhere = id_of(&f.app, "other today");
+    open_naming(f.today, &[elsewhere], &mut f);
+    click_link(elsewhere, &mut f);
+    assert_eq!(f.app.list().view(), View::Project(f.other));
+
+    assert_eq!(f.press(KeyCode::Char('-')), None);
+    assert_eq!(f.app.list().view(), View::Project(f.nudo));
+    assert!(opened(&f.app, f.today));
+
+    f.press(KeyCode::Char('-'));
+    assert_eq!(status(&f.app), Some("No task link to go back from"));
+    assert!(opened(&f.app, f.today));
+}
+
+#[test]
+fn going_back_highlights_the_subtask_that_was_highlighted() {
+    let mut f = fixture();
+    open_naming(f.today, &[f.late], &mut f);
+    f.app.highlight_subtask(Some(f.child));
+    f.screen();
+    click_link(f.late, &mut f);
+    assert!(opened(&f.app, f.late));
+    assert_eq!(f.app.detail_subtask(), None);
+
+    f.press(KeyCode::Char('-'));
+    assert!(opened(&f.app, f.today));
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
+}
+
+#[test]
+fn going_back_to_a_task_gone_since_says_so() {
+    let mut f = fixture();
+    open_naming(f.today, &[f.late], &mut f);
+    click_link(f.late, &mut f);
+    let tasks = f.app.data().tasks().iter().filter(|t| t.id != f.today);
+    let tasks = tasks.cloned().collect();
+    set_tasks(&mut f.app, tasks);
+    f.press(KeyCode::Char('-'));
+    assert_eq!(status(&f.app), Some("That task is no longer here"));
+}
+
+#[test]
+fn going_back_with_no_link_followed_says_so() {
+    let mut f = fixture();
+    assert_eq!(f.press(KeyCode::Char('-')), None);
+    assert_eq!(status(&f.app), Some("No task link to go back from"));
+}
+
+/// A search whose hits are `due today`, whose notes name `target`, and `target`, a
+/// completed task: `finished` if `loaded`, or else an older one of `project` that only
+/// the search knows. The Completed section of the results is folded if `fold`. Returns
+/// the target, with `due today` open beside the list.
+fn searched_with_completed_hit(
+    f: &mut Fixture,
+    loaded: bool,
+    project: ProjectId,
+    fold: bool,
+) -> TaskId {
+    f.resize(W, H);
+    let mut target = f.app.task(id_of(&f.app, "finished")).unwrap().clone();
+    if !loaded {
+        target.id = TaskId::now_v7();
+        target.title = "found only".into();
+        target.project_id = project;
+    }
+    let mut tasks = f.app.data().tasks().to_vec();
+    let today = tasks.iter_mut().find(|t| t.id == f.today).unwrap();
+    today.notes_md = format!("See {}.", short_id(&target.id));
+    let today = today.clone();
+    set_tasks(&mut f.app, tasks);
+    searched_for(f, "x");
+    found_tasks(&mut f.app, vec![today, target.clone()]);
+    if fold {
+        f.select_header(SectionKey::CompletedResults);
+        f.press(KeyCode::Char(' '));
+        assert!(!titles(&f.app).contains(&target.title));
+    }
+    select(&mut f.app, f.today);
+    f.press(KeyCode::Right);
+    f.screen();
+    target.id
+}
+
+#[test]
+fn a_short_id_that_is_the_text_of_a_web_link_is_not_followed() {
+    let mut f = fixture();
+    f.resize(W, H);
+    let late = short_id(&f.late);
+    open_with(
+        &mut f,
+        &format!("Web [{late}](https://example.com/x), task {late}."),
+        "",
+    );
+    let screen = f.screen();
+    let (_, row) = spot(&screen, "Web ");
+    let line = screen.lines().nth(usize::from(row)).unwrap();
+    let web = u16::try_from(line[..line.find(&late).unwrap()].chars().count()).unwrap();
+    let text = f.app.frame_map().detail_text.as_ref().unwrap();
+    assert_eq!(text.links.len(), 1, "only the bare one: {:?}", text.links);
+    assert_eq!(press_and_release(&mut f.app, (web, row), (web, row)), None);
+    assert!(opened(&f.app, f.today));
+    assert_eq!(click_link(f.late, &mut f), None);
+    assert!(opened(&f.app, f.late));
+}
+
+#[test]
+fn a_link_to_a_search_hit_in_a_folded_section_keeps_the_search() {
+    for loaded in [true, false] {
+        let mut f = fixture();
+        let nudo = f.nudo;
+        let target = searched_with_completed_hit(&mut f, loaded, nudo, true);
+        assert_eq!(click_link(target, &mut f), None, "loaded: {loaded}");
+        assert!(f.app.searched(), "loaded: {loaded}");
+        assert_eq!(f.app.list().done(), CompletedFilter::Recent);
+        assert!(opened(&f.app, target), "loaded: {loaded}");
+        assert_eq!(status(&f.app), None);
+    }
+}
+
+#[test]
+fn a_link_to_a_search_hit_shown_opens_it_inside_the_search() {
+    let mut f = fixture();
+    let nudo = f.nudo;
+    let target = searched_with_completed_hit(&mut f, false, nudo, false);
+    assert_eq!(click_link(target, &mut f), None);
+    assert!(f.app.searched());
+    assert!(opened(&f.app, target));
+}
+
+#[test]
+fn a_link_to_a_task_only_a_search_found_that_it_cannot_show_moves_nothing() {
+    let mut f = fixture();
+    let other = f.other;
+    // A completed task of another project: the results of this project leave it out.
+    let target = searched_with_completed_hit(&mut f, false, other, false);
+    assert_eq!(click_link(target, &mut f), None);
+    assert!(f.app.searched());
+    assert_eq!(f.app.list().view(), View::Project(f.nudo));
+    assert_eq!(f.app.list().done(), CompletedFilter::Recent);
+    assert!(opened(&f.app, f.today));
+    assert_eq!(status(&f.app), Some("That task is no longer here"));
 }

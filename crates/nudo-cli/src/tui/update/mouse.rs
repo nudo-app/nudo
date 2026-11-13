@@ -7,9 +7,12 @@
 //! click folds or unfolds them; a label's pill in the open task: it takes the label off; a
 //! button of the header: it opens the label filter or clears it), and dragging over the
 //! open task selects its text, or a double click a word of it, which letting go copies.
+//! Letting go of the button where it was pressed, without dragging, on the short id of
+//! another task in the open task's text follows that link.
 
 use std::time::Instant;
 
+use nudo_core::model::TaskId;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::Position;
 
@@ -33,10 +36,7 @@ pub(super) fn mouse(app: &mut App, event: MouseEvent, now: Instant) -> Option<Ef
             drag(app, map.detail_text.as_ref(), at);
             None
         }
-        MouseEventKind::Up(MouseButton::Left) => {
-            release(app, map.detail_text.as_ref());
-            None
-        }
+        MouseEventKind::Up(MouseButton::Left) => release(app, map.detail_text.as_ref(), at),
         _ => None,
     }
 }
@@ -335,21 +335,22 @@ fn drag(app: &mut App, text: Option<&DetailText>, at: Position) {
     }
 }
 
-/// Letting go of the button ends the selection. Text dragged over stays on screen and is
-/// copied, with a notice in the footer; a click alone selects nothing.
-fn release(app: &mut App, text: Option<&DetailText>) {
+/// Letting go of the button at `at` ends the selection. Text dragged over stays on screen
+/// and is copied, with a notice in the footer; a click alone selects nothing, and follows
+/// the link under it, if any.
+fn release(app: &mut App, text: Option<&DetailText>, at: Position) -> Option<Effect> {
     let selection = app.detail().selection().filter(|s| s.held);
     app.clear_text_selection();
-    let Some(selection) = selection.filter(|s| s.dragged) else {
-        return;
-    };
-    let Some(text) = text.filter(|t| t.task == selection.task) else {
-        return;
-    };
+    let selection = selection?;
+    let text = text.filter(|t| t.task == selection.task)?;
+    if !selection.dragged {
+        let link = link_under(app, text, at, selection.anchor);
+        return link.and_then(|id| app.follow_link(id));
+    }
     let (start, end) = selection.range();
     let copied = text.copy(start, end);
     if copied.is_empty() {
-        return;
+        return None;
     }
     app.select_text(Selection {
         held: false,
@@ -357,6 +358,21 @@ fn release(app: &mut App, text: Option<&DetailText>) {
     });
     app.copy_to_clipboard(copied);
     app.set_status(fl!("tui-copied"), false);
+    None
+}
+
+/// The task the link at `at` in the open task's text names, if `at` is the cell the
+/// button went down on (`anchor`). Off the text, below its last row, there is none.
+fn link_under(app: &App, text: &DetailText, at: Position, anchor: Point) -> Option<TaskId> {
+    if !text.inner.contains(at) {
+        return None;
+    }
+    let row = app.detail_scroll()? + usize::from(at.y - text.inner.y);
+    let point = Point {
+        row,
+        col: usize::from(at.x - text.inner.x),
+    };
+    (point == anchor).then(|| text.link_at(point)).flatten()
 }
 
 /// The cell of the detail's text under the pointer. Past the top or the bottom of

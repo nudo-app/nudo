@@ -10,6 +10,8 @@ pub enum Action {
     Quit,
     /// Closes the open task, clears the search or the label filter, or leaves the sidebar.
     Back,
+    /// Goes back to where the last link to a task was followed from.
+    GoBack,
     MoveDown,
     MoveUp,
     PageDown,
@@ -155,6 +157,7 @@ pub const BINDINGS: &[Binding] = &[
     bind(&[Esc], Back, Writes::No)
         .help("esc", || fl!("tui-help-close"))
         .hint("esc", || fl!("tui-hint-close")),
+    bind(&[Char('-')], GoBack, Writes::No).help("-", || fl!("tui-help-go-back")),
     bind(&[Char(' ')], ToggleDone, Writes::Maybe)
         .help("space", || fl!("tui-help-done"))
         .hint("space", || fl!("tui-hint-done"))
@@ -283,6 +286,7 @@ mod tests {
         let all = vec![
             Quit,
             Back,
+            GoBack,
             MoveDown,
             MoveUp,
             PageDown,
@@ -324,12 +328,12 @@ mod tests {
         ];
         for action in &all {
             match action {
-                Quit | Back | MoveDown | MoveUp | PageDown | PageUp | Top | Bottom | FocusLeft
-                | FocusRight | NextView | PrevView | ViewToday | ViewUpcoming | ViewAll
-                | ViewInbox | ViewHome | ToggleDone | Fold | Add | EditTitle | EditDue
-                | DueToday | PostponeDue | EditNotes | EditNotesExternal | Comment | Move
-                | EditLabels | FilterLabels | Goto | Delete | ReorderDown | ReorderUp | Undo
-                | CycleDone | Search | Reload | ToggleSidebar | Help => {}
+                Quit | Back | GoBack | MoveDown | MoveUp | PageDown | PageUp | Top | Bottom
+                | FocusLeft | FocusRight | NextView | PrevView | ViewToday | ViewUpcoming
+                | ViewAll | ViewInbox | ViewHome | ToggleDone | Fold | Add | EditTitle
+                | EditDue | DueToday | PostponeDue | EditNotes | EditNotesExternal | Comment
+                | Move | EditLabels | FilterLabels | Goto | Delete | ReorderDown | ReorderUp
+                | Undo | CycleDone | Search | Reload | ToggleSidebar | Help => {}
             }
         }
         all

@@ -72,6 +72,7 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
             None
         }
         Reload => Some(Effect::Reload),
+        GoBack => app.go_back(),
         Quit | Back | ToggleSidebar | Help | FocusLeft | FocusRight => {
             panel_key(app, action);
             None
