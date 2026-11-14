@@ -9,7 +9,7 @@ use super::Selected;
 use crate::tui::app::{App, DetailItem, Focus};
 use crate::tui::runtime::delete_question;
 use crate::tui::runtime::effect::Effect;
-use crate::tui::shared::keymap::Action;
+use crate::tui::shared::keymap::{Action, PAGE_LINES};
 
 /// A key in the open task: the arrows go through its subtasks and its comments, then
 /// scroll it (a mouse wheel arrives as arrow keys).
@@ -23,8 +23,8 @@ pub(super) fn key(app: &mut App, action: Action, open: Task) -> Option<Effect> {
         Action::FollowLink => return app.follow_chosen_link(),
         Action::MoveDown => down(app, line, &Items::of(app, &open)),
         Action::MoveUp => up(app, line, &Items::of(app, &open)),
-        Action::PageDown => app.set_detail_scroll(line.saturating_add(10)),
-        Action::PageUp => app.set_detail_scroll(line.saturating_sub(10)),
+        Action::PageDown => app.set_detail_scroll(line.saturating_add(PAGE_LINES)),
+        Action::PageUp => app.set_detail_scroll(line.saturating_sub(PAGE_LINES)),
         Action::Top => {
             app.set_detail_scroll(0);
             app.highlight_subtask(None);

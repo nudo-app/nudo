@@ -5,8 +5,33 @@ use Action::*;
 use KeyCode::{BackTab, Backspace, Char, Down, End, Enter, Esc, Home, Left, Right, Tab, Up};
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Action {
+/// Declares the actions and the list of them, so that a new action cannot be left out of
+/// the second. Every action has one row in [`BINDINGS`], which is checked when the code
+/// is compiled.
+macro_rules! actions {
+    (
+        $(
+            $(#[doc = $doc:expr])*
+            $variant:ident
+        ),* $(,)?
+    ) => {
+        /// What a key does. `u8`, so that the check that every action has a binding,
+        /// which compares them `as u8`, cannot see two actions as one.
+        #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+        #[repr(u8)]
+        pub enum Action {
+            $(
+                $(#[doc = $doc])*
+                $variant,
+            )*
+        }
+
+        /// Every action, in the order they are declared.
+        const ALL: &[Action] = &[$(Action::$variant),*];
+    };
+}
+
+actions! {
     Quit,
     /// Closes the open task, clears the search or the label filter, or leaves the sidebar.
     Back,
@@ -73,6 +98,37 @@ pub enum Action {
     ToggleSidebar,
     Help,
 }
+
+/// Every action has exactly one row in [`BINDINGS`], and the rows are the only place where
+/// an action is bound to a key. The check runs when the code is compiled, so an action
+/// without a row is a build error and not a panic in the middle of a session.
+///
+/// The actions are compared as numbers, because `PartialEq` cannot be called in a `const`.
+/// `Action` has to keep being `Copy`: the check copies the action of a row out of the
+/// table, which a `const` cannot borrow.
+const _: () = {
+    let mut action = 0;
+    while action < ALL.len() {
+        let wanted = ALL[action] as u8;
+        let mut rows = 0;
+        let mut row = 0;
+        while row < BINDINGS.len() {
+            if BINDINGS[row].action as u8 == wanted {
+                rows += 1;
+            }
+            row += 1;
+        }
+        assert!(rows == 1, "every action has exactly one binding");
+        action += 1;
+    }
+};
+
+/// How many lines a page moves: the list, the open task, the popups and the results of a
+/// search all move a page at a time. It is signed, because a page up goes the other way.
+pub const PAGE: isize = 10;
+
+/// The same page as a count of lines, for the places that only scroll forward.
+pub const PAGE_LINES: usize = PAGE.unsigned_abs();
 
 /// Whether a key waits in [`crate::tui::runtime::worker::InputQueue`] for the writes before it. Every
 /// row of [`BINDINGS`] states it, so a new action cannot leave it out.
@@ -289,80 +345,13 @@ mod tests {
 
     use super::*;
 
-    /// Every action. The match fails to compile when a variant is added and not
-    /// listed here.
-    fn all() -> Vec<Action> {
-        let all = vec![
-            Quit,
-            Back,
-            GoBack,
-            NextLink,
-            PrevLink,
-            FollowLink,
-            MoveDown,
-            MoveUp,
-            PageDown,
-            PageUp,
-            Top,
-            Bottom,
-            FocusLeft,
-            FocusRight,
-            NextView,
-            PrevView,
-            ViewToday,
-            ViewUpcoming,
-            ViewAll,
-            ViewInbox,
-            ViewHome,
-            ToggleDone,
-            Fold,
-            Add,
-            EditTitle,
-            EditDue,
-            DueToday,
-            PostponeDue,
-            EditNotes,
-            EditNotesExternal,
-            Comment,
-            Move,
-            EditLabels,
-            FilterLabels,
-            Goto,
-            Delete,
-            ReorderDown,
-            ReorderUp,
-            Undo,
-            CycleDone,
-            Search,
-            Reload,
-            ToggleSidebar,
-            Help,
-        ];
-        for action in &all {
-            match action {
-                Quit | Back | GoBack | NextLink | PrevLink | FollowLink | MoveDown | MoveUp
-                | PageDown | PageUp | Top | Bottom | FocusLeft | FocusRight | NextView
-                | PrevView | ViewToday | ViewUpcoming | ViewAll | ViewInbox | ViewHome
-                | ToggleDone | Fold | Add | EditTitle | EditDue | DueToday | PostponeDue
-                | EditNotes | EditNotesExternal | Comment | Move | EditLabels | FilterLabels
-                | Goto | Delete | ReorderDown | ReorderUp | Undo | CycleDone | Search | Reload
-                | ToggleSidebar | Help => {}
-            }
-        }
-        all
-    }
-
     #[test]
-    fn every_key_has_one_action_and_every_action_one_binding() {
+    fn every_key_is_bound_once() {
         let mut keys = HashSet::new();
         for binding in BINDINGS {
             for key in binding.keys {
                 assert!(keys.insert(*key), "{key:?} is bound twice");
             }
-        }
-        for action in all() {
-            let bindings = BINDINGS.iter().filter(|b| b.action == action).count();
-            assert_eq!(bindings, 1, "{action:?}");
         }
     }
 
@@ -375,7 +364,7 @@ mod tests {
 
     #[test]
     fn the_actions_that_may_write_are_these() {
-        let writing: Vec<Action> = all().into_iter().filter(|a| a.may_write()).collect();
+        let writing: Vec<Action> = ALL.iter().filter(|a| a.may_write()).copied().collect();
         assert_eq!(
             writing,
             [

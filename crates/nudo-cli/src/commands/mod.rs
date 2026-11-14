@@ -112,7 +112,7 @@ impl Ctx<'_> {
         request.create = !guarded;
         match self.client.resolve(&request) {
             Err(err) if err.code() == "no_project" => {
-                if let Some(hint) = self.moved_hint(&request.identity) {
+                if let Some(hint) = self.moved_hint(&request.identity)? {
                     let message = fl!(
                         "cli-no-project-at",
                         path = request.identity.root.display().to_string()

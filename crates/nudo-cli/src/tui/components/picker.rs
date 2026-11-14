@@ -13,6 +13,7 @@ use ratatui::widgets::{Block, Clear, List, ListItem, ListState, Paragraph};
 use unicode_width::UnicodeWidthStr;
 
 use super::{Outcome, popup_area, with_selection_bar};
+use crate::tui::shared::keymap::PAGE_LINES;
 use crate::tui::shared::text::{to_u16, truncate};
 use crate::tui::shared::theme::{ACCENT, Theme};
 
@@ -109,8 +110,8 @@ impl Picker {
             }
             KeyCode::Down => self.selected = (selected + 1).min(last),
             KeyCode::Up => self.selected = selected.saturating_sub(1),
-            KeyCode::PageDown => self.selected = (selected + 10).min(last),
-            KeyCode::PageUp => self.selected = selected.saturating_sub(10),
+            KeyCode::PageDown => self.selected = (selected + PAGE_LINES).min(last),
+            KeyCode::PageUp => self.selected = selected.saturating_sub(PAGE_LINES),
             KeyCode::Home => self.selected = 0,
             KeyCode::End => self.selected = last,
             KeyCode::Backspace => {

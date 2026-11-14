@@ -7,6 +7,7 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+use axum::response::IntoResponse;
 use nudo_core::Store;
 use serde_json::Value;
 use tempfile::TempDir;
@@ -21,21 +22,26 @@ pub struct Env {
 
 impl Env {
     pub fn new() -> Self {
-        Self::start(None, false)
+        Self::start(None, false, false)
     }
 
     /// A server that requires `token` as bearer token; the CLI sends it.
     pub fn with_token(token: Option<&str>) -> Self {
-        Self::start(token, false)
+        Self::start(token, false, false)
     }
 
     /// A server on a database file, [`Env::db`], that the test can change directly, as
     /// to seed rows that the server would no longer accept.
     pub fn with_db() -> Self {
-        Self::start(None, true)
+        Self::start(None, true, false)
     }
 
-    fn start(token: Option<&str>, on_disk: bool) -> Self {
+    /// A server whose `/projects/paths` fails, as a server that is unwell would.
+    pub fn with_failing_paths() -> Self {
+        Self::start(None, false, true)
+    }
+
+    fn start(token: Option<&str>, on_disk: bool, fail_paths: bool) -> Self {
         let token = token.map(str::to_string);
         let server_token = token.clone();
         let tmp = TempDir::new().unwrap();
@@ -55,7 +61,13 @@ impl Env {
             runtime.block_on(async {
                 let listener = tokio::net::TcpListener::from_std(listener).unwrap();
                 let state = nudod::AppState::new(store, server_token);
-                axum::serve(listener, nudod::router(state)).await.unwrap();
+                let app = nudod::router(state);
+                let app = if fail_paths {
+                    app.layer(axum::middleware::from_fn(fail_project_paths))
+                } else {
+                    app
+                };
+                axum::serve(listener, app).await.unwrap();
             });
         });
         Self {
@@ -85,6 +97,13 @@ impl Env {
         let dir = self.path(rel);
         git(&dir, &["init", "-q", "-b", "main"]);
         git(&dir, &["remote", "add", "origin", remote]);
+        dir
+    }
+
+    /// A git repo with no remote, which is identified by its path.
+    pub fn repo_without_remote(&self, rel: &str) -> PathBuf {
+        let dir = self.path(rel);
+        git(&dir, &["init", "-q", "-b", "main"]);
         dir
     }
 
@@ -151,4 +170,15 @@ pub fn git(dir: &Path, args: &[&str]) {
         .output()
         .unwrap();
     assert!(out.status.success(), "git {args:?}");
+}
+
+/// Makes `/projects/paths` fail, as a server that is unwell would.
+async fn fail_project_paths(
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    if request.uri().path() == "/projects/paths" {
+        return axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
+    next.run(request).await
 }

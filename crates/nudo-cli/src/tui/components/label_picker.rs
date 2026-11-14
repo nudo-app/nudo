@@ -18,6 +18,7 @@ use unicode_width::UnicodeWidthStr;
 
 use super::picker::rank;
 use super::{Outcome, popup_area, with_selection_bar};
+use crate::tui::shared::keymap::PAGE_LINES;
 use crate::tui::shared::pill;
 use crate::tui::shared::text::{to_u16, truncate};
 use crate::tui::shared::theme::{ACCENT, Theme};
@@ -265,8 +266,8 @@ impl LabelPicker {
         self.selected = match code {
             KeyCode::Down => (at + 1).min(last),
             KeyCode::Up => at.saturating_sub(1),
-            KeyCode::PageDown => (at + 10).min(last),
-            KeyCode::PageUp => at.saturating_sub(10),
+            KeyCode::PageDown => (at + PAGE_LINES).min(last),
+            KeyCode::PageUp => at.saturating_sub(PAGE_LINES),
             KeyCode::Home => 0,
             KeyCode::End => last,
             _ => return Outcome::Ignored,

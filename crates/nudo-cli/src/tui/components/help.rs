@@ -12,7 +12,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, Paragraph, Widget};
 
 use super::{Outcome, POPUP_WIDTH, popup_area};
-use crate::tui::shared::keymap::{self, Action};
+use crate::tui::shared::keymap::{self, Action, PAGE_LINES};
 use crate::tui::shared::text::{to_u16, wrap};
 use crate::tui::shared::theme::ACCENT;
 
@@ -45,8 +45,8 @@ impl Help {
         let line = match keymap::action(key) {
             Some(Action::MoveDown) => line + 1,
             Some(Action::MoveUp) => line.saturating_sub(1),
-            Some(Action::PageDown) => line + 10,
-            Some(Action::PageUp) => line.saturating_sub(10),
+            Some(Action::PageDown) => line + PAGE_LINES,
+            Some(Action::PageUp) => line.saturating_sub(PAGE_LINES),
             Some(Action::Top) => 0,
             Some(Action::Bottom) => last,
             _ => return Outcome::Cancel,

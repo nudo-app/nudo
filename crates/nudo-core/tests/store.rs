@@ -1521,6 +1521,151 @@ fn update_changes_only_the_given_fields() {
 }
 
 #[test]
+fn a_patch_that_changes_nothing_writes_nothing() {
+    let (mut store, project) = store_with_project();
+    let id = add(&mut store, &project, "task", None);
+    let before = store.change_counter();
+    let task = store.task(id).unwrap();
+
+    let same = store
+        .update_task(
+            id,
+            TaskPatch {
+                title: Some("task".into()),
+                notes_md: Some(String::new()),
+                due_date: Some(None),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+    assert_eq!(same.updated_at, task.updated_at);
+    assert_eq!(store.change_counter(), before, "nothing was written");
+}
+
+#[test]
+fn a_patch_that_leaves_the_text_alone_does_not_reindex_it() {
+    let (mut store, project) = store_with_project();
+    let id = add(&mut store, &project, "task", None);
+
+    // A new title is written to the search index, which shows in the number of changes.
+    let before = store.change_counter();
+    store
+        .update_task(
+            id,
+            TaskPatch {
+                title: Some("renamed".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let reindexed = store.change_counter() - before;
+    assert!(reindexed > 1, "a new title is indexed again ({reindexed})");
+
+    // A new date alone is not: the title and the notes are not in the `SET`, so the
+    // trigger of the search index does not fire.
+    let before = store.change_counter();
+    let task = store
+        .update_task(
+            id,
+            TaskPatch {
+                due_date: Some(NaiveDate::from_ymd_opt(2026, 10, 20)),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(task.due_date, NaiveDate::from_ymd_opt(2026, 10, 20));
+    assert_eq!(
+        store.change_counter() - before,
+        1,
+        "the task is written and the search index is left alone"
+    );
+}
+
+#[test]
+fn a_label_the_task_already_has_changes_nothing() {
+    let (mut store, project) = store_with_project();
+    let id = add(&mut store, &project, "task", None);
+    store
+        .update_task(
+            id,
+            TaskPatch {
+                add_labels: vec!["bug".into()],
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let before = store.change_counter();
+    let task = store.task(id).unwrap();
+
+    let same = store
+        .update_task(
+            id,
+            TaskPatch {
+                add_labels: vec!["bug".into()],
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+    assert_eq!(same.updated_at, task.updated_at);
+    assert_eq!(same.labels.len(), 1);
+    assert_eq!(store.change_counter(), before, "nothing was written");
+}
+
+#[test]
+fn a_patch_that_removes_a_label_the_task_lacks_fails_as_it_did() {
+    let (mut store, project) = store_with_project();
+    let id = add(&mut store, &project, "task", None);
+
+    // The project has no label of that name, so the patch fails.
+    assert!(matches!(
+        store.update_task(
+            id,
+            TaskPatch {
+                remove_labels: vec!["nowhere".into()],
+                ..Default::default()
+            },
+        ),
+        Err(Error::NotFound(_))
+    ));
+
+    // The project has the label, but the task doesn't: nothing changes, and nothing is
+    // written.
+    store
+        .update_task(
+            id,
+            TaskPatch {
+                add_labels: vec!["bug".into()],
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    store
+        .update_task(
+            id,
+            TaskPatch {
+                remove_labels: vec!["bug".into()],
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let before = store.change_counter();
+    let task = store.task(id).unwrap();
+    let same = store
+        .update_task(
+            id,
+            TaskPatch {
+                remove_labels: vec!["bug".into()],
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(same.updated_at, task.updated_at);
+    assert_eq!(store.change_counter(), before, "nothing was written");
+}
+
+#[test]
 fn find_task_by_id_fragment() {
     let (mut store, project) = store_with_project();
     let id = add(&mut store, &project, "task", None);

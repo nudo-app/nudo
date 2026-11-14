@@ -56,7 +56,7 @@ impl Ctx<'_> {
         let request = self.identity_request()?;
         let identity = &request.identity;
         if !args.new
-            && let Some(hint) = self.moved_hint(identity)
+            && let Some(hint) = self.moved_hint(identity)?
         {
             let message = fl!("cli-project-moved", path = shown_path(&identity.root));
             let refused = Error::Refused {
@@ -212,15 +212,23 @@ impl Ctx<'_> {
     /// that no longer exists and has the same directory name. Only a hint: a missing path
     /// may also be an unmounted disk. It is a nicety too, so a server that can't answer
     /// (one older than this client) just means no hint.
-    pub(super) fn moved_hint(&self, identity: &ProjectIdentity) -> Option<String> {
+    ///
+    /// The error of the server is the caller's: while the answer is unknown, a project
+    /// that may have moved is not created a second time.
+    pub(super) fn moved_hint(&self, identity: &ProjectIdentity) -> Result<Option<String>> {
         if !keyed_by_path(identity) {
-            return None;
+            return Ok(None);
         }
-        let paths = self.project_paths().ok()?;
+        let paths = match self.project_paths() {
+            Ok(paths) => paths,
+            // A server older than this client has no paths to give: no hint.
+            Err(err) if err.code() == "not_found" => return Ok(None),
+            Err(err) => return Err(err),
+        };
         if paths.iter().any(|p| Path::new(&p.path) == identity.root) {
-            return None;
+            return Ok(None);
         }
-        let names: HashMap<ProjectId, String> = self.project_names().ok()?;
+        let names: HashMap<ProjectId, String> = self.project_names()?;
         let mut commands: Vec<String> = paths
             .iter()
             .filter(|p| Path::new(&p.path).file_name() == identity.root.file_name())
@@ -231,9 +239,11 @@ impl Ctx<'_> {
         commands.sort();
         commands.dedup();
         let mut commands = commands.into_iter();
-        let first = commands.next()?;
+        let Some(first) = commands.next() else {
+            return Ok(None);
+        };
         let any = commands.fold(first, |all, next| fl!("cli-or", left = all, right = next));
-        Some(fl!("cli-hint-moved", commands = any))
+        Ok(Some(fl!("cli-hint-moved", commands = any)))
     }
 
     pub(crate) fn projects(&self, args: &ProjectsArgs) -> Result<()> {

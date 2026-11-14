@@ -93,6 +93,18 @@ pub(super) fn label_ids(
     Ok(ids)
 }
 
+/// Whether adding and removing these labels changes the task's labels: a label it
+/// already has, or one it lacks, changes nothing. The names are compared ignoring ASCII
+/// case, as the store matches them.
+pub(super) fn labels_change(task: &Task, add: &[&str], remove: &[&str]) -> bool {
+    let has = |name: &str| {
+        task.labels
+            .iter()
+            .any(|label| label.name.eq_ignore_ascii_case(name))
+    };
+    add.iter().any(|name| !has(name)) || remove.iter().any(|name| has(name))
+}
+
 /// Gives `task` the labels `add` and takes `remove` away. Either may name labels it
 /// already has, or doesn't have.
 pub(super) fn set_task_labels(

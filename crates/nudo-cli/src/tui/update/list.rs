@@ -14,7 +14,7 @@ use crate::tui::components::help::Help;
 use crate::tui::components::picker::{Picker, Purpose};
 use crate::tui::runtime::delete_question;
 use crate::tui::runtime::effect::Effect;
-use crate::tui::shared::keymap::Action;
+use crate::tui::shared::keymap::{Action, PAGE};
 
 /// A key in the list, on the selected row and its task. A key for a task with no task
 /// selected does nothing.
@@ -100,8 +100,8 @@ fn move_selection(app: &mut App, action: Action) {
     match action {
         Action::MoveDown => app.move_selection(1),
         Action::MoveUp => app.move_selection(-1),
-        Action::PageDown => app.move_selection(10),
-        Action::PageUp => app.move_selection(-10),
+        Action::PageDown => app.move_selection(PAGE),
+        Action::PageUp => app.move_selection(-PAGE),
         Action::Top => app.select_row(0),
         Action::Bottom => app.move_selection(isize::MAX / 2),
         _ => {}

@@ -293,7 +293,9 @@ impl Worker {
         self.wanted = self.wanted.max(wanted);
     }
 
-    /// Asks for the version of the server.
+    /// Asks for the version of the server. The answer is dropped when the worker is
+    /// gone: [`TellsGone`] tells the app that the worker ended, so there is nobody left
+    /// to answer.
     pub fn health(&self) {
         let _ = self.requests.send(Request::Health);
     }

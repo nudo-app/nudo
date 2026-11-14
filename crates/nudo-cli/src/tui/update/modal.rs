@@ -15,6 +15,7 @@ use crate::tui::components::label_picker::{LabelChange, LabelPicker, LabelPurpos
 use crate::tui::components::picker::{Picker, Purpose};
 use crate::tui::runtime::effect::Effect;
 use crate::tui::shared::at_date::split_due;
+use crate::tui::shared::keymap::PAGE;
 
 /// A key for what is open over the panels.
 pub(super) fn key(app: &mut App, key: KeyEvent) -> Option<Effect> {
@@ -230,8 +231,8 @@ fn search_step(code: KeyCode) -> Option<isize> {
     match code {
         KeyCode::Up => Some(-1),
         KeyCode::Down => Some(1),
-        KeyCode::PageUp => Some(-10),
-        KeyCode::PageDown => Some(10),
+        KeyCode::PageUp => Some(-PAGE),
+        KeyCode::PageDown => Some(PAGE),
         _ => None,
     }
 }

@@ -71,6 +71,29 @@ fn offset_days(rest: &str) -> Option<u64> {
     }
 }
 
+/// The first moment of `day` in the time zone `tz`, as UTC.
+///
+/// The clock of a zone may jump over the midnight of a day, and even over a whole day:
+/// the day then starts at the first moment of it that exists. The day that follows a
+/// skipped one is always there, so the answer is always a moment.
+pub fn start_of_day<Tz: TimeZone>(day: NaiveDate, tz: &Tz) -> DateTime<Utc> {
+    let mut day = day;
+    loop {
+        let midnight = day.and_time(NaiveTime::MIN);
+        // The clock may jump over the midnight: the day then starts at the first moment
+        // of it that exists.
+        for minutes in 0..=24 * 60 {
+            let local = midnight + TimeDelta::minutes(minutes);
+            if let Some(at) = local.and_local_timezone(tz.clone()).earliest() {
+                return at.with_timezone(&Utc);
+            }
+        }
+        // The zone skipped the whole day: the calendar resumes the next day, and that is
+        // when this day starts.
+        day = day + Days::new(1);
+    }
+}
+
 /// Parses when a task was completed, in the time zone of `now`.
 ///
 /// Accepts RFC 3339 (`2026-10-18T21:30:00Z`), a local date and time (`2026-10-18 21:30`),
@@ -326,10 +349,96 @@ fn parse_weekday(s: &str) -> Option<Weekday> {
 
 #[cfg(test)]
 mod tests {
+    use chrono::{FixedOffset, LocalResult};
+
     use super::*;
 
     fn d(s: &str) -> NaiveDate {
         NaiveDate::parse_from_str(s, "%Y-%m-%d").unwrap()
+    }
+
+    #[test]
+    fn the_first_moment_of_a_day_is_its_midnight_in_the_zone() {
+        let day = d("2026-10-20");
+        let ahead = FixedOffset::east_opt(2 * 3600).unwrap();
+        assert_eq!(
+            start_of_day(day, &ahead),
+            Utc.with_ymd_and_hms(2026, 10, 19, 22, 0, 0).unwrap()
+        );
+        let behind = FixedOffset::west_opt(5 * 3600).unwrap();
+        assert_eq!(
+            start_of_day(day, &behind),
+            Utc.with_ymd_and_hms(2026, 10, 20, 5, 0, 0).unwrap()
+        );
+        assert_eq!(
+            start_of_day(day, &Utc),
+            Utc.with_ymd_and_hms(2026, 10, 20, 0, 0, 0).unwrap()
+        );
+    }
+
+    /// A time zone whose clock jumps over the midnight of a day: at that moment the clock
+    /// goes from 23:59:59 of the day before to 01:00 of that day, so the local times
+    /// from 00:00 to 00:59 do not exist.
+    #[derive(Clone, Debug)]
+    struct SkipsMidnight;
+
+    impl SkipsMidnight {
+        /// The day whose midnight is missing.
+        fn day() -> NaiveDate {
+            NaiveDate::from_ymd_opt(2026, 10, 20).unwrap()
+        }
+
+        /// The instant of the jump, in UTC: the day before at 22:00.
+        fn jump() -> NaiveDateTime {
+            Self::day().and_time(NaiveTime::MIN) - TimeDelta::hours(2)
+        }
+    }
+
+    impl TimeZone for SkipsMidnight {
+        type Offset = FixedOffset;
+
+        fn from_offset(_offset: &FixedOffset) -> Self {
+            Self
+        }
+
+        fn offset_from_local_date(&self, local: &NaiveDate) -> LocalResult<FixedOffset> {
+            self.offset_from_local_datetime(&local.and_time(NaiveTime::MIN))
+        }
+
+        fn offset_from_utc_date(&self, utc: &NaiveDate) -> FixedOffset {
+            self.offset_from_utc_datetime(&utc.and_time(NaiveTime::MIN))
+        }
+
+        fn offset_from_local_datetime(&self, local: &NaiveDateTime) -> LocalResult<FixedOffset> {
+            let midnight = Self::day().and_time(NaiveTime::MIN);
+            if *local >= midnight && *local < midnight + TimeDelta::hours(1) {
+                // The clock jumped over it: this local time does not exist.
+                return LocalResult::None;
+            }
+            let hours = if *local < midnight { 2 } else { 3 };
+            LocalResult::Single(FixedOffset::east_opt(hours * 3600).unwrap())
+        }
+
+        fn offset_from_utc_datetime(&self, utc: &NaiveDateTime) -> FixedOffset {
+            let hours = if *utc < Self::jump() { 2 } else { 3 };
+            FixedOffset::east_opt(hours * 3600).unwrap()
+        }
+    }
+
+    #[test]
+    fn a_day_whose_midnight_is_skipped_starts_when_the_clock_jumps() {
+        let day = d("2026-10-20");
+        let zone = SkipsMidnight;
+        // The clock jumps from 23:59:59 of the day before to 01:00 of that day, which is
+        // 22:00 UTC of the day before.
+        let start = start_of_day(day, &zone);
+        assert_eq!(start, Utc.with_ymd_and_hms(2026, 10, 19, 22, 0, 0).unwrap());
+        // There, the clock of that zone reads 01:00: the first moment of the day that
+        // exists.
+        assert_eq!(
+            start.with_timezone(&zone).time(),
+            NaiveTime::from_hms_opt(1, 0, 0).unwrap()
+        );
     }
 
     // 2026-10-19 is a Monday.

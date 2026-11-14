@@ -445,6 +445,19 @@ fn a_moved_repo_without_a_remote_gets_no_new_project() {
 }
 
 #[test]
+fn a_server_that_cannot_answer_the_paths_creates_no_new_project() {
+    let env = Env::with_failing_paths();
+    let repo = env.repo_without_remote("foo");
+
+    // The repo is identified by its path, so the client has to know whether it moved
+    // before it creates a project for it. While the server cannot say, no project is
+    // created.
+    let err = env.fails(&repo, &["add", "idea"]);
+    assert!(err.contains("500"), "{err}");
+    assert_eq!(env.json(&repo, &["projects"]).as_array().unwrap().len(), 0);
+}
+
+#[test]
 fn a_repo_without_a_remote_still_becomes_a_project_on_its_own() {
     let env = Env::new();
     let repo = env.path("foo");

@@ -49,7 +49,10 @@ pub struct Client {
     session: Uuid,
     /// Starts a local server when a request finds nobody listening; see [`Client::send`].
     starter: Option<Starter>,
-    pub(crate) start_tried: Cell<bool>,
+    /// Whether the client has already tried to start the server, so that a request does
+    /// not start it twice. It is marked before the start, because the start polls
+    /// `health` on this same client, and [`Client::may_start_again`] clears it.
+    start_tried: Cell<bool>,
 }
 
 impl Client {
@@ -101,6 +104,18 @@ impl Client {
     /// Lets the next request that finds nobody listening try to start the server again.
     pub fn may_start_again(&self) {
         self.start_tried.set(false);
+    }
+
+    /// Whether the client has already tried to start the server.
+    #[cfg(test)]
+    pub(crate) fn start_tried(&self) -> bool {
+        self.start_tried.get()
+    }
+
+    /// Marks the client as having tried to start the server, or as free to try again.
+    #[cfg(test)]
+    pub(crate) fn set_start_tried(&self, tried: bool) {
+        self.start_tried.set(tried);
     }
 
     /// Lets requests start the local server if it is down. Does nothing for remote
@@ -564,9 +579,9 @@ pub(crate) mod tests {
     #[test]
     fn a_client_may_try_to_start_the_server_again() {
         let client = nudod();
-        client.start_tried.set(true);
+        client.set_start_tried(true);
         client.may_start_again();
-        assert!(!client.start_tried.get());
+        assert!(!client.start_tried());
     }
 
     pub(crate) fn resolve_request(path: &str) -> ResolveRequest {

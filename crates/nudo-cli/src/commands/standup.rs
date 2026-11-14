@@ -63,13 +63,10 @@ impl Ctx<'_> {
         }
         let yesterday = self.today - Days::new(1);
         // The client's midnight, as in the TUI's load; `earliest` covers a DST gap.
-        let since = yesterday
-            .and_hms_opt(0, 0, 0)
-            .and_then(|t| t.and_local_timezone(Local).earliest())
-            .map(|t| t.to_utc());
+        let since = nudo_core::due::start_of_day(yesterday, &Local);
         let tasks = self.client.tasks(&TaskFilter {
             status: StatusFilter::All,
-            completed_since: since,
+            completed_since: Some(since),
             ..Default::default()
         })?;
         let tasks: Vec<Task> = if wanted.is_empty() {

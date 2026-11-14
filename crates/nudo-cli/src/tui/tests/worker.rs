@@ -1630,7 +1630,7 @@ fn a_first_load_lets_the_client_start_the_server_again() {
     let load = Load::of(&fixture().app);
     for first in [false, true] {
         // The state after the home was found.
-        client.start_tried.set(true);
+        client.set_start_tried(true);
         let (requests, incoming) = std::sync::mpsc::channel();
         let (done, responses) = std::sync::mpsc::channel::<Response>();
         requests
@@ -1646,7 +1646,7 @@ fn a_first_load_lets_the_client_start_the_server_again() {
         // Nothing else can answer, so a missing answer fails instead of waiting forever.
         drop(done);
         responses.recv().unwrap();
-        assert_eq!(client.start_tried.get(), !first);
+        assert_eq!(client.start_tried(), !first);
     }
 }
 

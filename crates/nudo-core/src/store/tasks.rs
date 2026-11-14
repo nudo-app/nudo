@@ -4,10 +4,12 @@
 use std::borrow::Cow;
 
 use chrono::{DateTime, TimeDelta, Utc};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use super::comments::attach_comments;
-use super::labels::{attach_labels, carry_labels, clean_label_names, label_ids, set_task_labels};
+use super::labels::{
+    attach_labels, carry_labels, clean_label_names, label_ids, labels_change, set_task_labels,
+};
 use super::{
     SqlArgs, Store, TASK_COLS, check_text, is_id_fragment, task_conditions, task_from_row,
 };
@@ -200,29 +202,32 @@ impl Store {
     /// changed by separate patches. A task that moves keeps its labels by name, and so do
     /// its subtasks; the labels the patch adds or removes are those of its new project.
     /// The id and `created_at` never change.
+    ///
+    /// A patch that changes nothing writes nothing: the task keeps its `updated_at`, the
+    /// database is not marked as changed (which is what wakes the backup), and the search
+    /// index is left alone. Only the fields that change are written, so a patch that
+    /// moves a task or changes its labels does not reindex its title and its notes.
     pub fn update_task(&mut self, id: TaskId, patch: TaskPatch) -> Result<Task> {
-        let mut task = self.live_task(id)?;
-        // A title or notes may predate a rule (the title's length, control characters), so
-        // only new ones are checked: sending back what is stored never fails.
-        if let Some(title) = patch.title.filter(|title| title.trim() != task.title) {
-            task.title = clean_title(&title)?.to_string();
+        let TaskPatch {
+            title,
+            notes_md,
+            due_date,
+            project_id,
+            parent_id,
+            add_labels,
+            remove_labels,
+        } = patch;
+        let task = self.live_task(id)?;
+        let (mut patched, mut changed) = patched_task(&task, title, notes_md)?;
+        // The date of the patch: `Some(None)` clears it, `Some(Some(date))` sets it.
+        if let Some(due) = due_date {
+            changed.due_date = due != task.due_date;
+            patched.due_date = due;
         }
-        if let Some(notes) = patch.notes_md.filter(|notes| *notes != task.notes_md) {
-            task.notes_md = clean_notes(&notes)?.into_owned();
-        }
-        if let Some(due) = patch.due_date {
-            task.due_date = due;
-        }
-        let add_labels = clean_label_names(&patch.add_labels)?;
-        let remove_labels = clean_label_names(&patch.remove_labels)?;
-        let target = patch.project_id.filter(|p| *p != task.project_id);
-        if let Some(project) = target {
-            self.project(project)?;
-            if task.parent_id.is_some() {
-                return Err(Error::Invalid("a subtask moves with its parent".into()));
-            }
-        }
-        let new_parent = patch.parent_id.filter(|p| *p != task.parent_id);
+        let add_labels = clean_label_names(&add_labels)?;
+        let remove_labels = clean_label_names(&remove_labels)?;
+        let target = self.project_moved_to(&task, project_id)?;
+        let new_parent = parent_id.filter(|p| *p != task.parent_id);
         if let Some(parent) = new_parent {
             if target.is_some() {
                 return Err(Error::Invalid(
@@ -232,6 +237,27 @@ impl Store {
             if let Some(parent) = parent {
                 self.check_new_parent(&task, parent)?;
             }
+        }
+        // Nothing to write: the task keeps its `updated_at`, the database is not marked as
+        // changed and the search index is left alone.
+        if changed.none()
+            && target.is_none()
+            && new_parent.is_none()
+            && !labels_change(&task, &add_labels, &remove_labels)
+        {
+            // A patch that removes a label the project has no label for fails, as it does
+            // when it changes something else. The labels it removes are ones the task
+            // doesn't have, so nothing is written and nothing is created.
+            if !remove_labels.is_empty() {
+                label_ids(
+                    &self.conn,
+                    task.project_id,
+                    &remove_labels,
+                    false,
+                    Utc::now(),
+                )?;
+            }
+            return Ok(task);
         }
 
         let now = Utc::now();
@@ -261,12 +287,26 @@ impl Store {
             let remove = label_ids(&tx, project, &remove_labels, false, now)?;
             set_task_labels(&tx, id, &add, &remove)?;
         }
-        tx.execute(
-            "UPDATE tasks SET title = ?2, notes_md = ?3, due_date = ?4, updated_at = ?5 WHERE id = ?1",
-            params![id, task.title, task.notes_md, task.due_date, now],
-        )?;
+        write_changed_fields(&tx, id, &patched, &changed, now)?;
         tx.commit()?;
         self.task(id)
+    }
+
+    /// The project that `project_id` moves the task to, or the error of a move that
+    /// cannot happen: a subtask stays in its parent's project.
+    fn project_moved_to(
+        &self,
+        task: &Task,
+        project_id: Option<ProjectId>,
+    ) -> Result<Option<ProjectId>> {
+        let target = project_id.filter(|p| *p != task.project_id);
+        if let Some(project) = target {
+            self.project(project)?;
+            if task.parent_id.is_some() {
+                return Err(Error::Invalid("a subtask moves with its parent".into()));
+            }
+        }
+        Ok(target)
     }
 
     /// Marks a task as done. Subtasks are left alone: a task may be closed with open subtasks.
@@ -434,6 +474,75 @@ fn position_between(lo: Option<f64>, hi: Option<f64>) -> Option<f64> {
         (None, Some(hi)) => Some(hi - 1.0),
         (None, None) => Some(1.0),
     }
+}
+
+/// The fields of a task that a patch changes.
+#[derive(Default)]
+struct Changed {
+    title: bool,
+    notes: bool,
+    due_date: bool,
+}
+
+impl Changed {
+    /// Whether the patch changes none of the fields.
+    fn none(&self) -> bool {
+        !self.title && !self.notes && !self.due_date
+    }
+}
+
+/// The task with the title and the notes of the patch applied, and the fields the patch
+/// changes.
+///
+/// A title or notes may predate a rule (the title's length, control characters), so only
+/// new ones are checked: sending back what is stored never fails. The notes may differ
+/// from the stored ones and clean to the same text (a Windows line ending is a newline),
+/// which is no change.
+fn patched_task(
+    task: &Task,
+    title: Option<String>,
+    notes_md: Option<String>,
+) -> Result<(Task, Changed)> {
+    let mut patched = task.clone();
+    let mut changed = Changed::default();
+    if let Some(title) = title.filter(|title| title.trim() != task.title) {
+        patched.title = clean_title(&title)?.to_string();
+        changed.title = true;
+    }
+    if let Some(notes) = notes_md.filter(|notes| *notes != task.notes_md) {
+        let notes = clean_notes(&notes)?;
+        changed.notes = notes.as_ref() != task.notes_md;
+        patched.notes_md = notes.into_owned();
+    }
+    Ok((patched, changed))
+}
+
+/// Writes the fields of `task` that the patch changed. The title and the notes are only
+/// written when they change, so a patch that leaves them alone does not rebuild the
+/// search index.
+fn write_changed_fields(
+    tx: &Transaction,
+    id: TaskId,
+    task: &Task,
+    changed: &Changed,
+    now: DateTime<Utc>,
+) -> Result<()> {
+    let mut fields = Vec::new();
+    if changed.title {
+        fields.push("title = ?2");
+    }
+    if changed.notes {
+        fields.push("notes_md = ?3");
+    }
+    if changed.due_date {
+        fields.push("due_date = ?4");
+    }
+    fields.push("updated_at = ?5");
+    tx.execute(
+        &format!("UPDATE tasks SET {} WHERE id = ?1", fields.join(", ")),
+        params![id, task.title, task.notes_md, task.due_date, now],
+    )?;
+    Ok(())
 }
 
 /// The completion time to store for `at`, given the server's `now`: `at` itself, or `now`

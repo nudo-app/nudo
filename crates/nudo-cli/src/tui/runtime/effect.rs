@@ -554,7 +554,9 @@ pub struct Load {
     /// the start.
     ensure_inbox: bool,
     today: NaiveDate,
-    since: Option<DateTime<Utc>>,
+    /// The first moment of yesterday in the client's time zone: the tasks completed
+    /// since then are the ones of the day.
+    since: DateTime<Utc>,
     /// The page of older completed tasks, if they are showing.
     older_limit: Option<u64>,
     /// The project of the view, which that page is limited to, if there is a page.
@@ -640,11 +642,7 @@ impl Load {
         Self {
             ensure_inbox: app.inbox().is_none(),
             today: app.today(),
-            since: app
-                .yesterday()
-                .and_hms_opt(0, 0, 0)
-                .and_then(|t| t.and_local_timezone(Local).earliest())
-                .map(|t| t.to_utc()),
+            since: nudo_core::due::start_of_day(app.yesterday(), &Local),
             older_limit,
             project: match app.list().view() {
                 View::Project(id) if older_limit.is_some() => Some(id),
@@ -660,27 +658,26 @@ impl Load {
         let projects = client.projects(Some(self.today))?;
         let mut tasks = client.tasks(&TaskFilter {
             status: StatusFilter::All,
-            completed_since: self.since,
+            completed_since: Some(self.since),
             ..Default::default()
         })?;
-        let mut older_count = TaskCount::default();
-        if let Some(since) = self.since {
-            let mut older = TaskFilter {
-                status: StatusFilter::Completed,
-                completed_before: Some(since),
-                ..Default::default()
-            };
-            older_count = client.count_tasks(&older)?;
-            if let Some(limit) = self.older_limit {
-                older.project_id = self.project;
-                older.limit = Some(limit);
-                tasks.extend(client.tasks(&older)?);
-            }
+        let mut older = TaskFilter {
+            status: StatusFilter::Completed,
+            completed_before: Some(self.since),
+            ..Default::default()
+        };
+        let older_count = client.count_tasks(&older)?;
+        if let Some(limit) = self.older_limit {
+            older.project_id = self.project;
+            older.limit = Some(limit);
+            tasks.extend(client.tasks(&older)?);
         }
         Ok(Loaded {
             projects,
             tasks,
             older: older_count,
+            // The paths are a nicety: a server that cannot answer them leaves the app
+            // with the paths it already had, and the reload goes on.
             paths: client.project_paths(&nudo_core::machine_name()).ok(),
         })
     }
