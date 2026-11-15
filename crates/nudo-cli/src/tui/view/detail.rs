@@ -303,7 +303,7 @@ impl DetailPane<'_> {
 
     /// The subtasks under a header that counts the done ones, the highlighted one marked
     /// like a selected row of the list. Each line comes with the subtask it shows, if any:
-    /// every row of a wrapped title has it.
+    /// every row of a wrapped title and of its labels has it.
     fn subtask_lines(&self, width: usize) -> Vec<(DetailLine, Option<DetailItem>)> {
         let done = self.subtasks.iter().filter(|t| t.is_completed()).count();
         let mut lines = vec![
@@ -321,14 +321,22 @@ impl DetailPane<'_> {
             ((rule(width), Join::Break), None),
         ];
         for sub in &self.subtasks {
-            let item = Some(DetailItem::Subtask(sub.id));
-            let selected = self.highlighted == item;
-            let (check, title_style) = check_and_title(sub);
-            let title = markdown::inline(&sub.title, self.theme);
-            for (i, (row, space)) in wrap_spans_spaced(title, width.saturating_sub(3).max(1))
-                .into_iter()
-                .enumerate()
-            {
+            lines.extend(self.subtask_rows(sub, width));
+        }
+        lines
+    }
+
+    /// A subtask's title, wrapped after its check, and its labels' pills under it, every
+    /// line with the subtask; all marked when it is the highlighted one.
+    fn subtask_rows(&self, sub: &Task, width: usize) -> Vec<(DetailLine, Option<DetailItem>)> {
+        let item = Some(DetailItem::Subtask(sub.id));
+        let selected = self.highlighted == item;
+        let (check, title_style) = check_and_title(sub);
+        let title = markdown::inline(&sub.title, self.theme);
+        let title_rows = wrap_spans_spaced(title, width.saturating_sub(3).max(1))
+            .into_iter()
+            .enumerate()
+            .map(|(i, (row, space))| {
                 let (lead, join) = if i == 0 {
                     (check.clone(), Join::Break)
                 } else {
@@ -336,21 +344,22 @@ impl DetailPane<'_> {
                 };
                 // The first column is left for the selection bar.
                 let mut spans = vec![Span::raw(" "), lead];
-                spans.extend(title_spans(
-                    row,
-                    title_style,
-                    selected || sub.is_completed(),
-                ));
-                let line = Line::from(spans);
+                let faded = selected || sub.is_completed();
+                spans.extend(title_spans(row, title_style, faded));
+                (Line::from(spans), join)
+            });
+        let labels = detail_labels::subtask_label_lines(sub, self.theme, self.icons, width);
+        title_rows
+            .chain(labels)
+            .map(|(line, join)| {
                 let line = if selected {
                     selected_line(line, width, self.theme)
                 } else {
                     line
                 };
-                lines.push(((line, join), item));
-            }
-        }
-        lines
+                ((line, join), item)
+            })
+            .collect()
     }
 
     /// The notes under their header, rendered from Markdown, or a line that says there are
@@ -544,6 +553,33 @@ mod tests {
         assert!(rows[0].0.starts_with("○ short"), "{rows:#?}");
         let first_scrolled = map.items.unwrap().lines.iter().position(Option::is_some);
         assert_eq!(first_scrolled, Some(first - 3));
+    }
+
+    #[test]
+    fn a_subtasks_labels_are_under_its_title_and_map_to_it() {
+        let parent = task(0xab_c100, "due today", None);
+        let mut sub = task(0xab_c101, "short", None);
+        sub.labels = vec![nudo_core::model::Label {
+            id: nudo_core::model::LabelId::now_v7(),
+            project_id: sub.project_id,
+            name: "waiting".into(),
+            color: "c5def5".parse().unwrap(),
+            description: String::new(),
+        }];
+        let subtasks = [&sub];
+        let area = Rect::new(0, 0, 40, 16);
+        let mut buf = Buffer::empty(area);
+        let map = pane(&parent, subtasks.to_vec()).render(area, &mut buf);
+        let rows = subtask_rows(&map, &buf, &subtasks);
+        assert_eq!(rows.len(), 2, "{:#?}", screen(&buf));
+        assert!(rows[0].0.starts_with("○ short"), "{rows:#?}");
+        assert!(rows[1].0.starts_with("waiting "), "{rows:#?}");
+        let at = screen(&buf).iter().position(|r| r.contains("waiting"));
+        // Lined up with the title (the detail's margin, the selection bar's column and the
+        // check), the pill starting a column before its name.
+        assert!(screen(&buf)[at.unwrap()].starts_with("     waiting "));
+        // A subtask's pill is not one to click off.
+        assert_eq!(map.labels, Vec::<(Rect, String)>::new());
     }
 
     #[test]

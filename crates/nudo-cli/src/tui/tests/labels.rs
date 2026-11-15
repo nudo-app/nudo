@@ -1,6 +1,6 @@
 //! A task's labels, shown read-only as pills in its own colors: on the line below its
 //! title in the list, after the due date and the project, and on a line under the title
-//! in the detail.
+//! in the detail, and under each subtask in the detail.
 
 use nudo_core::model::Label;
 use ratatui::style::{Color, Style};
@@ -274,4 +274,120 @@ fn a_narrow_detail_wraps_its_labels_and_keeps_the_subtasks_clickable() {
     // The lines below still map to the subtasks they show.
     click(&mut f.app, spot(&screen, "a subtask"));
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
+}
+
+/// Opens `due today` in the detail, its subtask having these labels.
+fn subtask_with_labels(theme: Theme, labels: &[(&str, &str)]) -> Fixture {
+    let mut f = Fixture::standard().with_theme(theme).build();
+    give_labels(&mut f.app, f.child, labels);
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    assert!(f.app.detail_open());
+    f
+}
+
+/// The detail's row under its subtask's title on a screen `width`×24, with where the
+/// last `text` is on it, as (column, row).
+fn under_the_subtask(app: &mut App, text: &str, width: u16) -> (String, (u16, u16)) {
+    let screen = render(app, width, 24);
+    let rows: Vec<&str> = screen.lines().collect();
+    let title = (rows.iter())
+        .position(|r| r.contains("│  ○ a subtask") || r.contains("│ ▌○ a subtask"))
+        .unwrap_or_else(|| panic!("no subtask in the detail:\n{screen}"));
+    let row = rows[title + 1];
+    let at = row
+        .rfind(text)
+        .unwrap_or_else(|| panic!("no {text}:\n{screen}"));
+    let x = u16::try_from(row[..at].chars().count()).unwrap();
+    (row.to_string(), (x, u16::try_from(title + 1).unwrap()))
+}
+
+#[test]
+fn the_detail_shows_a_subtasks_labels_under_its_title() {
+    let mut f = subtask_with_labels(truecolor(), &[("waiting", "c5def5")]);
+    let (row, (x, y)) = under_the_subtask(&mut f.app, "waiting", 120);
+    // Lined up with the subtask's title, after the selection bar's column and the check.
+    assert!(
+        row.ends_with("│     waiting                           │"),
+        "{row}"
+    );
+    let mut terminal = Terminal::new(TestBackend::new(120, 24)).unwrap();
+    draw(&mut terminal, &mut f.app);
+    let style = terminal.backend().buffer()[(x, y)].style();
+    assert_eq!(style.bg, Some(Color::Rgb(0xc5, 0xde, 0xf5)));
+}
+
+#[test]
+fn clicking_a_subtasks_label_line_highlights_the_subtask() {
+    let mut f = subtask_with_labels(truecolor(), &[("waiting", "c5def5")]);
+    let (_, at) = under_the_subtask(&mut f.app, "waiting", 120);
+    click(&mut f.app, at);
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
+    // The click takes no label off it.
+    let child = f.app.data().tasks().iter().find(|t| t.id == f.child);
+    assert_eq!(child.unwrap().labels.len(), 1);
+}
+
+#[test]
+fn a_highlighted_subtask_marks_its_label_lines_too() {
+    let mut f = subtask_with_labels(truecolor(), &[("waiting", "c5def5")]);
+    let (row, _) = under_the_subtask(&mut f.app, "waiting", 120);
+    assert!(!row.contains("│ ▌"), "{row}");
+    f.app.handle_key(key(KeyCode::Down));
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
+    let (row, _) = under_the_subtask(&mut f.app, "waiting", 120);
+    assert!(row.contains("│ ▌   waiting"), "{row}");
+}
+
+#[test]
+fn a_completed_subtask_fades_its_labels_in_the_detail() {
+    let mut f = subtask_with_labels(truecolor(), &[("waiting", "c5def5")]);
+    let mut tasks = f.app.data().tasks().to_vec();
+    let child = tasks.iter_mut().find(|t| t.id == f.child).unwrap();
+    child.completed_at = Some(chrono::Utc::now());
+    set_tasks(&mut f.app, tasks);
+    let screen = render(&mut f.app, 120, 24);
+    let title = (screen.lines())
+        .position(|r| r.contains("│  ✓ a subtask"))
+        .unwrap_or_else(|| panic!("{screen}"));
+    let row: &str = screen.lines().nth(title + 1).unwrap();
+    let x = u16::try_from(row[..row.rfind("waiting").unwrap()].chars().count()).unwrap();
+    let mut terminal = Terminal::new(TestBackend::new(120, 24)).unwrap();
+    draw(&mut terminal, &mut f.app);
+    let style = terminal.backend().buffer()[(x, u16::try_from(title + 1).unwrap())].style();
+    let (bg, fg) = f.app.chrome().theme().done_pill();
+    assert_eq!(colors(style), (Some(bg), Some(fg)));
+}
+
+#[test]
+fn a_narrow_detail_wraps_a_subtasks_labels_and_each_line_is_the_subtasks() {
+    for text in ["priority", "needs review"] {
+        let mut f = Fixture::standard().with_size(40, 30).build();
+        give_labels(
+            &mut f.app,
+            f.child,
+            &[
+                ("priority: high", "b60205"),
+                ("type/bug", "d93f0b"),
+                ("needs review", "0e8a16"),
+            ],
+        );
+        select(&mut f.app, f.today);
+        f.app.handle_key(key(KeyCode::Right));
+        let screen = render(&mut f.app, 40, 30);
+        let rows: Vec<&str> = screen.lines().collect();
+        let title = rows.iter().position(|r| r.contains("○ a subtask")).unwrap();
+        assert_eq!(
+            rows[title + 1].trim(),
+            "priority: high   type/bug",
+            "{screen}"
+        );
+        assert_eq!(rows[title + 2].trim(), "needs review", "{screen}");
+        click(&mut f.app, spot(&screen, text));
+        assert_eq!(
+            f.app.detail_subtask().map(|t| t.id),
+            Some(f.child),
+            "{text}"
+        );
+    }
 }

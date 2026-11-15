@@ -1,16 +1,20 @@
-//! The labels of the open task: one or more lines of pills under its title, and where each
-//! pill is on screen, so that a click on one takes its label off the task.
+//! The labels of the open task and of its subtasks: one or more lines of pills under each
+//! title, and where each of the open task's pills is on screen, so that a click on one
+//! takes its label off the task.
 
 use nudo_core::model::Task;
 use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 
-use super::row_layout::{label_pills, wrapped_pills};
+use super::row_layout::{PillLine, label_pills, wrapped_pills};
 use crate::tui::shared::text::{Join, to_u16};
 use crate::tui::shared::theme::Theme;
 
 /// Columns before the pills, which line them up with the title after its check.
 const INDENT: usize = 2;
+
+/// Columns before a subtask's pills: the selection bar's column and its check.
+const SUBTASK_INDENT: usize = 3;
 
 /// A label's pill among the lines of the detail.
 pub(super) struct LabelSpot {
@@ -33,13 +37,11 @@ pub(super) fn label_lines(
     width: usize,
     first: usize,
 ) -> (Vec<(Line<'static>, Join)>, Vec<LabelSpot>) {
-    let pills: Vec<_> = label_pills(task, theme).collect();
     let mut spots = Vec::new();
-    let lines = wrapped_pills(&pills, width.saturating_sub(INDENT), icons)
+    let lines = pill_lines_at(task, theme, icons, width, INDENT)
         .into_iter()
         .enumerate()
-        .map(|(n, (mut line, placed))| {
-            line.spans.insert(0, Span::raw(" ".repeat(INDENT)));
+        .map(|(n, (line, placed))| {
             spots.extend(placed.into_iter().map(|(column, width, i)| LabelSpot {
                 line: first + n,
                 column: INDENT + column,
@@ -50,6 +52,39 @@ pub(super) fn label_lines(
         })
         .collect();
     (lines, spots)
+}
+
+/// A subtask's labels as pills, wrapped on lines `width` columns wide and lined up with
+/// its title: none when it has no labels. They cannot be clicked off.
+pub(super) fn subtask_label_lines(
+    task: &Task,
+    theme: Theme,
+    icons: bool,
+    width: usize,
+) -> Vec<(Line<'static>, Join)> {
+    pill_lines_at(task, theme, icons, width, SUBTASK_INDENT)
+        .into_iter()
+        .map(|(line, _)| (line, Join::Break))
+        .collect()
+}
+
+/// The task's labels as pills on lines `width` columns wide, each line starting with
+/// `indent` blank columns, with where each pill sits on its line after them.
+fn pill_lines_at(
+    task: &Task,
+    theme: Theme,
+    icons: bool,
+    width: usize,
+    indent: usize,
+) -> Vec<PillLine> {
+    let pills: Vec<_> = label_pills(task, theme).collect();
+    wrapped_pills(&pills, width.saturating_sub(indent), icons)
+        .into_iter()
+        .map(|(mut line, placed)| {
+            line.spans.insert(0, Span::raw(" ".repeat(indent)));
+            (line, placed)
+        })
+        .collect()
 }
 
 /// Where the pills of `spots` are on screen, with the names of their labels, for the
