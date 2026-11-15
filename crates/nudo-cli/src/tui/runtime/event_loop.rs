@@ -23,7 +23,7 @@ use crate::error::{Error, Result};
 use crate::tui::app::frame_map::FrameMap;
 use crate::tui::app::{App, Focus, Live, Modal};
 use crate::tui::shared::anim;
-use crate::tui::view;
+use crate::tui::shared::layout::SIDEBAR_MIN_WIDTH;
 
 /// How long live notices have to stop before they reload, so that a burst reloads once.
 pub(in crate::tui) const RELOAD_DEBOUNCE: Duration = Duration::from_millis(300);
@@ -265,7 +265,7 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
     /// Brings the app up to date with the terminal, the worker and the clock, and draws it
     /// if anything changed.
     fn start_frame(&mut self, io: &mut impl Io, app: &mut App, worker: &mut Worker) -> Result<()> {
-        app.set_sidebar_fits(io.width()? >= view::SIDEBAR_MIN_WIDTH);
+        app.set_sidebar_fits(io.width()? >= SIDEBAR_MIN_WIDTH);
         app.set_work(worker.pending(), worker.saving(), Instant::now());
         let day = app.today();
         let sidebar_visible = sidebar_visible(app);

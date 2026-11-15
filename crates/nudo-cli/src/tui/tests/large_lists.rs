@@ -23,6 +23,7 @@ use super::fixture::{dismiss_status, load, set_tasks};
 use super::{Drive, TODAY, buffer_text, day, draw, found_tasks, key, selected_section, type_text};
 use crate::tui::app::{App, CompletedFilter, Row, SectionKey, View};
 use crate::tui::runtime::effect::Loaded;
+use crate::tui::shared::layout::SIDEBAR_MIN_WIDTH;
 use crate::tui::view;
 use crate::tui::view::row_layout::ListRows;
 use crate::tui::view::task_row::row_text;
@@ -155,7 +156,7 @@ fn seeded_tasks(n: usize) -> Vec<Task> {
 /// is a row. The same `n` always gives the same app.
 fn seeded(n: usize) -> App {
     let mut app = App::new(None, day(TODAY), "bench:7878".into());
-    app.set_sidebar_fits(WIDTH >= view::SIDEBAR_MIN_WIDTH);
+    app.set_sidebar_fits(WIDTH >= SIDEBAR_MIN_WIDTH);
     load(&mut app, seeded_projects(), seeded_tasks(n));
     app.open_view(View::All);
     for _ in 0..3 {

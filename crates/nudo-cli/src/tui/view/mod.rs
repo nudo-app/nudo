@@ -19,6 +19,7 @@ use ratatui::widgets::Widget;
 use super::app::{App, CompletedFilter, Focus, Modal, View};
 use crate::tui::app::frame_map::{FrameMap, Nav};
 use crate::tui::shared::anim;
+use crate::tui::shared::layout::SIDEBAR_MIN_WIDTH;
 use detail::DetailPane;
 use footer::{Footer, FooterProps};
 use header::{Header, HeaderProps};
@@ -48,8 +49,6 @@ pub(in crate::tui) mod row_layout;
 mod sidebar;
 pub(in crate::tui) mod task_row;
 
-/// Below this width the sidebar is hidden.
-pub const SIDEBAR_MIN_WIDTH: u16 = 60;
 pub const SIDEBAR_WIDTH: u16 = 28;
 const DETAIL_SIDE_MIN_WIDTH: u16 = 80;
 

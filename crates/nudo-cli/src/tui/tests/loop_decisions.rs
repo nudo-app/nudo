@@ -16,6 +16,7 @@ use crate::tui::runtime::live::{ChangeKind, LiveEvent, TaskChange};
 use crate::tui::runtime::msg::{self, Background, BgMsg, Msg, Read};
 use crate::tui::runtime::worker::{Request, Response};
 use crate::tui::shared::anim;
+use crate::tui::shared::layout::SIDEBAR_MIN_WIDTH;
 
 fn ms(n: u64) -> Duration {
     Duration::from_millis(n)
@@ -448,7 +449,7 @@ fn the_mouse_is_captured_only_on_the_panels_with_data() {
 
 #[test]
 fn the_sidebar_shows_in_its_column_or_over_everything_while_focused() {
-    let (wide, narrow) = (view::SIDEBAR_MIN_WIDTH + 40, view::SIDEBAR_MIN_WIDTH - 1);
+    let (wide, narrow) = (SIDEBAR_MIN_WIDTH + 40, SIDEBAR_MIN_WIDTH - 1);
     for (width, shown, focus, visible) in [
         (wide, true, Focus::List, true),
         (wide, true, Focus::Sidebar, true),

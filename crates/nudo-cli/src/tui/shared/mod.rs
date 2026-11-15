@@ -5,6 +5,7 @@ pub(in crate::tui) mod anim;
 pub(in crate::tui) mod at_date;
 pub(in crate::tui) mod dates;
 pub(in crate::tui) mod keymap;
+pub(in crate::tui) mod layout;
 pub(in crate::tui) mod links;
 pub(in crate::tui) mod pill;
 pub(in crate::tui) mod text;

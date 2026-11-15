@@ -1,19 +1,28 @@
-//! Code-line ratchet for the files that grew too large, and the caps on the files of the
-//! TUI's view, of the slices of its state and of its update handlers (ARCHITECTURE.md,
-//! "Rules and budgets").
-
-use std::fs;
+//! The cap on the code lines of every production file, the ratchet for the files that grew
+//! over it, and the tighter cap on the files of the TUI's view (ARCHITECTURE.md, "Rules and
+//! budgets").
 
 use crate::scan::code_lines;
-use crate::{assert_no_violations, read, workspace_root};
+use crate::{assert_no_violations, read, rust_files, source_files};
 
-/// Code-line budgets of the files that grew too large, counted by [`budget_lines`].
+/// Code lines a production file may have, counted by [`budget_lines`]: the budget of a file
+/// in ARCHITECTURE.md. Tests are left out: the files under a `tests/` folder and the
+/// `#[cfg(test)]` modules.
+const FILE_CAP: usize = 600;
+
+/// The production files over [`FILE_CAP`], with their code-line budgets, counted by
+/// [`budget_lines`].
 ///
-/// The rule: nobody raises a budget. New code goes to a module of its own, and every PR
-/// that shrinks one of these files lowers its budget to the new count (the test asks for
-/// it once the file is more than [`SLACK`] lines under). A file that is split or moved is
-/// replaced here by its parts, with their counts.
-const BUDGETS: &[(&str, usize)] = &[("crates/nudo-cli/src/tui/app.rs", 606)];
+/// The rule: nobody raises a budget, and nobody adds a file. New code goes to a module of
+/// its own, and every PR that shrinks one of these files lowers its budget to the new count
+/// (the test asks for it once the file is more than [`SLACK`] lines under). A file back
+/// within the cap leaves the list. A file that is split or moved is replaced here by its
+/// parts over the cap, with their counts.
+const BUDGETS: &[(&str, usize)] = &[
+    ("crates/nudo-cli/src/output.rs", 678),
+    ("crates/nudo-cli/src/tui/app.rs", 606),
+    ("crates/nudo-cli/src/tui/runtime/worker.rs", 673),
+];
 
 /// The TUI's view: one module per panel, none of them over [`VIEW_FILE_CAP`].
 const VIEW_DIR: &str = "crates/nudo-cli/src/tui/view";
@@ -21,22 +30,6 @@ const VIEW_DIR: &str = "crates/nudo-cli/src/tui/view";
 /// Code lines a file of the view may have, counted by [`code_lines`]. A panel that needs
 /// more is two widgets, or a part that deserves a module of its own.
 const VIEW_FILE_CAP: usize = 400;
-
-/// The slices of the TUI's state that `App` is made of (T12, #414), none of them over
-/// [`SLICE_FILE_CAP`].
-const SLICE_DIR: &str = "crates/nudo-cli/src/tui/app";
-
-/// Code lines a slice may have, counted by [`code_lines`]: the budget of a file in
-/// ARCHITECTURE.md. A slice that needs more owns two things, each worth a slice.
-const SLICE_FILE_CAP: usize = 600;
-
-/// What each message does to the TUI's state (T13, #415): one module per focus, none of
-/// them over [`UPDATE_FILE_CAP`].
-const UPDATE_DIR: &str = "crates/nudo-cli/src/tui/update";
-
-/// Code lines a module of the update handlers may have, counted by [`code_lines`]: the
-/// budget of a file in ARCHITECTURE.md.
-const UPDATE_FILE_CAP: usize = 600;
 
 /// How far under its budget a file may go before the budget has to come down. Without it,
 /// every PR that touches one of the files would have to edit this test.
@@ -67,10 +60,15 @@ fn budget_violation(path: &str, count: Option<usize>, budget: usize) -> Option<S
     let Some(count) = count else {
         return Some(format!(
             "{path} is gone: it was split or moved, so replace its entry in BUDGETS with the \
-             new files and their code-line counts"
+             new files over the cap and their code-line counts"
         ));
     };
-    if count > budget {
+    if budget <= FILE_CAP || count <= FILE_CAP {
+        Some(format!(
+            "{path} has {count} code lines and a budget of {budget}, within the cap of \
+             {FILE_CAP}: remove it from BUDGETS"
+        ))
+    } else if count > budget {
         Some(format!(
             "{path} has {count} code lines, over its budget of {budget}: move the new code to \
              a module of its own instead of raising the budget"
@@ -87,7 +85,7 @@ fn budget_violation(path: &str, count: Option<usize>, budget: usize) -> Option<S
 }
 
 #[test]
-fn tui_files_stay_within_their_code_line_budgets() {
+fn files_over_the_cap_stay_within_their_budgets() {
     let violations: Vec<String> = BUDGETS
         .iter()
         .filter_map(|&(path, budget)| {
@@ -98,101 +96,136 @@ fn tui_files_stay_within_their_code_line_budgets() {
     assert_no_violations("files over or well under their budget", &violations);
 }
 
-/// The `.rs` files under `dir`, relative to the workspace root, in its subdirectories too,
-/// with their sources.
-fn rust_files(dir: &str) -> Vec<(String, String)> {
-    let mut found = Vec::new();
-    let mut pending = vec![workspace_root().join(dir)];
-    while let Some(dir) = pending.pop() {
-        let entries =
-            fs::read_dir(&dir).unwrap_or_else(|e| panic!("reading {}: {e}", dir.display()));
-        for entry in entries {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                pending.push(path);
-                continue;
-            }
-            if path.extension().is_some_and(|ext| ext == "rs") {
-                let src = fs::read_to_string(&path).unwrap();
-                let relative = path.strip_prefix(workspace_root()).unwrap_or(&path);
-                found.push((relative.display().to_string(), src));
-            }
-        }
-    }
-    found.sort();
-    found
+/// The files among `files` that the general cap judges: the production ones (not under a
+/// `tests/` folder), less those with an entry in `budgets`, which their budget judges.
+fn capped_files<'a>(
+    files: &'a [(String, String)],
+    budgets: &[(&str, usize)],
+) -> Vec<&'a (String, String)> {
+    files
+        .iter()
+        .filter(|(path, _)| !path.split('/').any(|segment| segment == "tests"))
+        .filter(|(path, _)| !budgets.iter().any(|&(listed, _)| listed == path))
+        .collect()
 }
 
-/// The files of `dir` over `cap` code lines, saying how to split one, and an empty `dir`:
-/// a check that finds no file at all checks nothing.
-fn cap_violations(dir: &str, files: &[(String, String)], cap: usize, split: &str) -> Vec<String> {
+/// The `files` of `dir` over `cap` lines as `measure` counts them, saying how to split one,
+/// and an empty `dir`: a check that finds no file at all checks nothing.
+fn cap_violations(
+    dir: &str,
+    files: &[&(String, String)],
+    cap: usize,
+    measure: fn(&str) -> usize,
+    split: &str,
+) -> Vec<String> {
     if files.is_empty() {
         return vec![format!("no .rs file under {dir}: update the test")];
     }
     files
         .iter()
         .filter_map(|(path, src)| {
-            let count = code_lines(src).len();
+            let count = measure(src);
             (count > cap)
                 .then(|| format!("{path} has {count} code lines, over the cap of {cap}: {split}"))
         })
         .collect()
 }
 
+fn code_line_count(src: &str) -> usize {
+    code_lines(src).len()
+}
+
+#[test]
+fn production_files_stay_within_the_cap() {
+    let files = source_files();
+    let split = "move code to a module of its own; BUDGETS only ever shrinks";
+    assert_no_violations(
+        "production files over the cap",
+        &cap_violations(
+            "crates/*/src",
+            &capped_files(&files, BUDGETS),
+            FILE_CAP,
+            budget_lines,
+            split,
+        ),
+    );
+}
+
 #[test]
 fn view_files_stay_within_the_cap() {
+    let files = rust_files(VIEW_DIR);
+    let files: Vec<_> = files.iter().collect();
     let split = "split it by what each part draws";
     assert_no_violations(
         "view files over the cap",
-        &cap_violations(VIEW_DIR, &rust_files(VIEW_DIR), VIEW_FILE_CAP, split),
+        &cap_violations(VIEW_DIR, &files, VIEW_FILE_CAP, code_line_count, split),
     );
 }
 
 #[test]
-fn state_slices_stay_within_the_cap() {
-    let split = "split it by what each part owns";
-    assert_no_violations(
-        "state slices over the cap",
-        &cap_violations(SLICE_DIR, &rust_files(SLICE_DIR), SLICE_FILE_CAP, split),
-    );
-}
-
-#[test]
-fn update_handlers_stay_within_the_cap() {
-    let split = "split it by focus, or by group of actions";
-    assert_no_violations(
-        "update handlers over the cap",
-        &cap_violations(UPDATE_DIR, &rust_files(UPDATE_DIR), UPDATE_FILE_CAP, split),
-    );
-}
-
-#[test]
-fn the_cap_catches_a_file_over_it_and_an_empty_view() {
+fn the_cap_catches_a_file_over_it_and_an_empty_dir() {
     let file = |lines: usize| "fn f() {}\n".repeat(lines);
     let files = [
         ("a.rs".to_string(), file(3)),
         ("b.rs".to_string(), file(4)),
         ("c.rs".to_string(), format!("{}// A comment.\n\n", file(3))),
+        (
+            "d.rs".to_string(),
+            format!("{}#[expect(dead_code)]\n", file(3)),
+        ),
     ];
-    let violations = cap_violations("d", &files, 3, "split it");
+    let files: Vec<_> = files.iter().collect();
+    let violations = cap_violations("d", &files, 3, budget_lines, "split it");
     assert_eq!(violations.len(), 1, "{violations:#?}");
     assert_eq!(
         violations[0],
         "b.rs has 4 code lines, over the cap of 3: split it"
     );
-    assert!(cap_violations("d", &[], 3, "split it")[0].contains("no .rs file under d"));
+    let raw = cap_violations("d", &files, 3, code_line_count, "split it");
+    assert_eq!(raw.len(), 2, "{raw:#?}");
+    assert!(
+        cap_violations("d", &[], 3, budget_lines, "split it")[0].contains("no .rs file under d")
+    );
 }
 
 #[test]
-fn budgets_catch_growth_slack_and_missing_files() {
-    assert_eq!(budget_violation("f.rs", Some(100), 100), None);
-    assert_eq!(budget_violation("f.rs", Some(100 - SLACK), 100), None);
-    let over = budget_violation("f.rs", Some(101), 100).unwrap();
-    assert!(over.contains("over its budget of 100"), "{over}");
-    let stale = budget_violation("f.rs", Some(99 - SLACK), 100).unwrap();
-    assert!(stale.contains(&format!("lower the budget in BUDGETS to {}", 99 - SLACK)));
-    let gone = budget_violation("f.rs", None, 100).unwrap();
+fn the_cap_leaves_out_tests_and_budgeted_files() {
+    let files = [
+        ("crates/x/src/a.rs".to_string(), String::new()),
+        ("crates/x/src/big.rs".to_string(), String::new()),
+        (
+            "crates/x/src/tui/tests/fixture.rs".to_string(),
+            String::new(),
+        ),
+        ("crates/x/src/tests/mod.rs".to_string(), String::new()),
+        ("crates/x/src/tests_util.rs".to_string(), String::new()),
+    ];
+    let capped: Vec<&str> = capped_files(&files, &[("crates/x/src/big.rs", 700)])
+        .iter()
+        .map(|(path, _)| path.as_str())
+        .collect();
+    assert_eq!(capped, ["crates/x/src/a.rs", "crates/x/src/tests_util.rs"]);
+}
+
+#[test]
+fn budgets_catch_growth_slack_missing_files_and_files_within_the_cap() {
+    let (budget, cap) = (FILE_CAP + 100, FILE_CAP);
+    assert_eq!(budget_violation("f.rs", Some(budget), budget), None);
+    assert_eq!(budget_violation("f.rs", Some(budget - SLACK), budget), None);
+    let over = budget_violation("f.rs", Some(budget + 1), budget).unwrap();
+    assert!(
+        over.contains(&format!("over its budget of {budget}")),
+        "{over}"
+    );
+    let stale = budget_violation("f.rs", Some(budget - SLACK - 1), budget).unwrap();
+    let lowered = budget - SLACK - 1;
+    assert!(stale.contains(&format!("lower the budget in BUDGETS to {lowered}")));
+    let gone = budget_violation("f.rs", None, budget).unwrap();
     assert!(gone.contains("f.rs is gone"), "{gone}");
+    let within = budget_violation("f.rs", Some(cap - 10), cap).unwrap();
+    assert!(within.contains("remove it from BUDGETS"), "{within}");
+    let shrunk = budget_violation("f.rs", Some(cap), cap + 20).unwrap();
+    assert!(shrunk.contains("remove it from BUDGETS"), "{shrunk}");
 }
 
 #[test]
