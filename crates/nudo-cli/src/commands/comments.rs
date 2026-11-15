@@ -1,5 +1,5 @@
-//! `nudo comment add|ls|rm`: the comments of a task (ADR 0030). They are read with their
-//! task, so `ls` asks for the task; `rm` names comments alone.
+//! `nudo comment add|ls|edit|rm`: the comments of a task (ADR 0030). They are read with
+//! their task, so `ls` asks for the task; `edit` and `rm` name comments alone.
 
 use std::io::{self, Write};
 
@@ -34,6 +34,7 @@ impl Ctx<'_> {
                 self.comment_add(task, &author, &text.join(" "))
             }
             CommentAction::Ls { task } => self.comment_ls(task),
+            CommentAction::Edit { comment, text } => self.comment_edit(comment, &text.join(" ")),
             CommentAction::Rm { comments } => {
                 self.comment_rm_to(&mut io::stdout().lock(), comments)
             }
@@ -48,6 +49,16 @@ impl Ctx<'_> {
             .add_comment(&task.id.to_string(), author, body)?;
         self.emit(&comment, || {
             output::comment_added(&comment, &task, &self.style)
+        })
+    }
+
+    fn comment_edit(&self, reference: &str, body: &str) -> Result<()> {
+        let comment = self
+            .client
+            .edit_comment(reference, body)
+            .map_err(|err| comment_error(err, reference))?;
+        self.emit(&comment, || {
+            crate::output_comments::comment_edited(&comment, &self.style)
         })
     }
 

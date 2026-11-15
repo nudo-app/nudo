@@ -8,9 +8,9 @@ use std::time::Duration;
 
 use chrono::NaiveDate;
 use nudo_core::api::{
-    AddComment, AddLink, CLIENT_HEADER, ErrorBody, Health, LabelsQuery, LinkPathRequest, LinkQuery,
-    MoveProjectRequest, ProjectPathsQuery, ProjectsQuery, RenameProjectRequest, ReorderRequest,
-    ResolveRequest, SESSION_HEADER, SearchQuery,
+    AddComment, AddLink, CLIENT_HEADER, EditComment, ErrorBody, Health, LabelsQuery,
+    LinkPathRequest, LinkQuery, MoveProjectRequest, ProjectPathsQuery, ProjectsQuery,
+    RenameProjectRequest, ReorderRequest, ResolveRequest, SESSION_HEADER, SearchQuery,
 };
 use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::model::{
@@ -236,6 +236,15 @@ impl Client {
     /// The comment that `comment`, a full ID or a fragment of one, names.
     pub fn comment(&self, comment: &str) -> Result<Comment> {
         self.get(&format!("/comments/{}", path_segment(comment)))
+    }
+
+    /// Replaces the body of a comment, which `comment`, a full ID or a fragment of one,
+    /// names. Returns the comment.
+    pub fn edit_comment(&self, comment: &str, body: &str) -> Result<Comment> {
+        let body = EditComment {
+            body_md: body.to_string(),
+        };
+        self.patch(&format!("/comments/{}", path_segment(comment)), &body)
     }
 
     /// Deletes a comment for good. `comment` is a full ID or a fragment of one.
@@ -936,6 +945,16 @@ pub(crate) mod tests {
             std::slice::from_ref(&comment)
         );
         assert_eq!(client.comment(&comment.short_id()).unwrap(), comment);
+
+        let edited = client.edit_comment(&comment.short_id(), "changed").unwrap();
+        assert_eq!(edited.id, comment.id);
+        assert_eq!(edited.author, "Diego");
+        assert_eq!(edited.body_md, "changed");
+        assert_eq!(client.comment(&comment.short_id()).unwrap(), edited);
+        match client.edit_comment("ffffff", "x").unwrap_err() {
+            ClientError::Api { code, .. } => assert_eq!(code, "not_found"),
+            other => panic!("{other:?}"),
+        }
 
         client.delete_comment(&comment.short_id()).unwrap();
         assert_eq!(client.task(&task.short_id()).unwrap().comments, []);

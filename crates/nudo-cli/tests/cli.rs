@@ -813,6 +813,42 @@ fn a_comment_carries_the_author_of_the_flag_the_environment_or_the_config() {
     assert!(err.contains("at most 100 characters"), "{err}");
 }
 
+/// `nudo comment edit <id> --json -- <text>`: the flag goes before the `--`.
+fn json_edit(env: &Env, repo: &Path, id: &str, text: &str) -> Value {
+    let out = env.ok(repo, &["comment", "edit", id, "--json", "--", text]);
+    serde_json::from_str(&out).unwrap()
+}
+
+#[test]
+fn a_comment_is_edited_by_its_id() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let task = short(&env.json(&repo, &["add", "discuss"]));
+    let added = env.json(
+        &repo,
+        &["comment", "add", &task, "--author", "Diego", "first"],
+    );
+    let id = short(&added);
+
+    let edited = json_edit(&env, &repo, &id, "hello\nworld");
+    assert_eq!(edited["id"], added["id"]);
+    assert_eq!(edited["author"], "Diego");
+    assert_eq!(edited["created_at"], added["created_at"]);
+    assert_eq!(edited["body_md"], "hello\nworld");
+    let shown = env.json(&repo, &["show", &task]);
+    assert_eq!(shown["task"]["comments"][0]["body_md"], "hello\nworld");
+
+    let out = env.ok(&repo, &["comment", "edit", &id, "again", "and", "again"]);
+    assert_eq!(out, format!("Edited comment {id}\n"));
+    let listed = env.json(&repo, &["comment", "ls", &task]);
+    assert_eq!(listed[0]["body_md"], "again and again");
+
+    let stderr = env.fails(&repo, &["comment", "edit", "ffffff", "x"]);
+    assert!(stderr.contains("not found: comment ffffff"), "{stderr}");
+    let stderr = env.fails(&repo, &["comment", "edit", &id, " "]);
+    assert!(stderr.contains("can't be empty"), "{stderr}");
+}
+
 #[test]
 fn comments_are_deleted_by_id_until_one_fails() {
     let env = Env::new();
@@ -1597,6 +1633,8 @@ fn json_output_keeps_its_layout() {
     let comment = json(&repo, &["comment", "add", &id, "why?"]);
     let comment = in_declaration_order::<Comment>(&comment).short_id();
     in_declaration_order::<Vec<Comment>>(&json(&repo, &["comment", "ls", &id]));
+    let edit = env.ok(&repo, &["comment", "edit", &comment, "--json", "--", "new"]);
+    in_declaration_order::<Comment>(&edit);
     let item = "https://github.com/acme/foo/issues/1";
     let link = json(&repo, &["remote", "add", &id, item]);
     let link = in_declaration_order::<TaskLink>(&link).short_id();

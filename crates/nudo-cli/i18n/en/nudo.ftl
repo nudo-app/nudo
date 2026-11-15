@@ -35,6 +35,7 @@ cli-no-comments = No comments.
 cli-commented = Added comment { $id } to { $task } { $title }
 # `nudo comment rm`: `$id` is the comment as the user named it.
 cli-comment-deleted = Deleted comment { $id }
+cli-comment-edited = Edited comment { $id }
 cli-nothing-to-change = nothing to change: use --title, --due, --no-due, --notes, --parent, --no-parent, --label or --unlabel
 # Error from `nudo edit --parent` or `--no-parent` when nudod ignored the change.
 cli-parent-unsupported = the server is too old to change a task's parent; update nudod

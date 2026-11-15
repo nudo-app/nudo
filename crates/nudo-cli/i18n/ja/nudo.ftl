@@ -22,6 +22,7 @@ cli-comments-heading = コメント
 cli-no-comments = コメントはありません。
 cli-commented = コメント { $id } を { $task } { $title } に追加しました
 cli-comment-deleted = コメント { $id } を削除しました
+cli-comment-edited = コメント { $id } を編集しました
 cli-nothing-to-change = 変更する内容がありません。--title、--due、--no-due、--notes、--parent、--no-parent、--label、--unlabel のいずれかを指定してください
 cli-parent-unsupported = サーバーが古いため、親タスクを変更できません。nudod を更新してください
 cli-labels-unsupported = サーバーが古いため、ラベルを使えません。nudod を更新してください

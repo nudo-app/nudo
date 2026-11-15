@@ -23,6 +23,7 @@ cli-comments-heading = Commentaires
 cli-no-comments = Aucun commentaire.
 cli-commented = Commentaire { $id } ajouté à { $task } { $title }
 cli-comment-deleted = Commentaire { $id } supprimé
+cli-comment-edited = Commentaire { $id } modifié
 cli-nothing-to-change = rien à modifier : utilisez --title, --due, --no-due, --notes, --parent, --no-parent, --label ou --unlabel
 cli-parent-unsupported = le serveur est trop ancien pour changer la tâche parente ; mettez nudod à jour
 cli-labels-unsupported = le serveur est trop ancien pour les étiquettes ; mettez nudod à jour

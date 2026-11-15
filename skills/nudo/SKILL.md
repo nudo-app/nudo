@@ -33,6 +33,7 @@ nudo edit <id> --json [--title "…"] [--due <date> | --no-due] [--notes "…"] 
 nudo rm <id>... --json                # soft delete (subtasks too); returns the deleted tasks
 nudo comment add <id> --json [--author "<model> · <role>"] -- "…"   # comment on a task (Markdown); returns the comment
 nudo comment ls <id> --json           # its comments, oldest first
+nudo comment edit <comment id> --json -- "…"   # replace a comment's text; returns the comment
 nudo comment rm <comment id>... --json  # delete for good; returns {"deleted": [the ids as given]}
 nudo remote add <id> <url> --json [--service <forge>] [--new-remote]  # link a task to an issue or PR by its URL; returns the link
 nudo remote ls <id> --json            # its links
@@ -54,7 +55,7 @@ Labels belong to a project. `-l` (repeatable) adds a label, creating it in the t
 
 Links record which issue or pull request on a forge (GitHub, GitLab, Bitbucket, Codeberg; another host needs `--service`) a task is about. They are not synchronised. Linking an item the task already has returns the same link; an item another task has fails with `link_taken`, naming that task. `--new-remote` also registers the item's repo as a remote of the task's project: use it only when the user asks. The task's `links` are `[{"id", "short_id", "source", "kind", "remote_id", "url", "title", "state"}]`, `[]` when there are none.
 
-Comments are a discussion on a task, kept apart from its notes: use them to leave a question, a proposal or a finding, for example to open a discussion with the user before starting work on a task, and keep `--notes` for what the task is. Pass the text after `--`, so a body that starts with a hyphen (a Markdown list) is not read as an option. Comments have no undo.
+Comments are a discussion on a task, kept apart from its notes: use them to leave a question, a proposal or a finding, for example to open a discussion with the user before starting work on a task, and keep `--notes` for what the task is. Pass the text after `--`, so a body that starts with a hyphen (a Markdown list) is not read as an option. Comments have no undo, and `comment edit` replaces the whole text.
 
 ## JSON
 
@@ -68,9 +69,9 @@ A task:
  "comments": [{"id": "…", "short_id": "4d5e6f", "task_id": "…", "body_md": "…", "author": "…", "created_at": "…"}], …}
 ```
 
-Sign your comments: pass `--author` with your model and your role in the task (for example `--author "DeepSeek 4.1 Flash · reviewer"`), or set `NUDO_AUTHOR` in your environment; otherwise the comment carries the name of the machine's user. `author` is `""` for a comment with none. `comments` is always there, oldest first, `[]` when there are none. Like tasks, each comment has a `short_id`: use it to name the comment in `nudo comment rm`.
+Sign your comments: pass `--author` with your model and your role in the task (for example `--author "DeepSeek 4.1 Flash · reviewer"`), or set `NUDO_AUTHOR` in your environment; otherwise the comment carries the name of the machine's user. `author` is `""` for a comment with none. `comments` is always there, oldest first, `[]` when there are none. Like tasks, each comment has a `short_id`: use it to name the comment in `nudo comment edit` and `nudo comment rm`.
 
-On failure the exit code is non-zero and stderr has `{"error": "…", "code": "…", "hint": "…"}`. Codes: `no_project`, `nested_project`, `project_moved`, `project_exists`, `path_taken`, `not_found`, `ambiguous` (short ID matches several tasks, or several comments in `comment rm` or links in `remote rm`: use more characters), `invalid` (also adding and removing the same label at once, or an empty comment), `control_character` (a title, notes, comment, label or project name has a control character, such as an escape sequence or, in a title, a line break or tab: strip them from copied text and retry; notes and comments keep line breaks and tabs), `link_taken` (the issue or PR is linked to another task), `transport` (server unreachable; relay the message).
+On failure the exit code is non-zero and stderr has `{"error": "…", "code": "…", "hint": "…"}`. Codes: `no_project`, `nested_project`, `project_moved`, `project_exists`, `path_taken`, `not_found`, `ambiguous` (short ID matches several tasks, or several comments in `comment edit` or `comment rm` or links in `remote rm`: use more characters), `invalid` (also adding and removing the same label at once, or an empty comment), `control_character` (a title, notes, comment, label or project name has a control character, such as an escape sequence or, in a title, a line break or tab: strip them from copied text and retry; notes and comments keep line breaks and tabs), `link_taken` (the issue or PR is linked to another task), `transport` (server unreachable; relay the message).
 
 `done`, `undo` and `rm` check every ID before changing anything, so a bad ID changes nothing. If they still fail midway, the error carries `applied`: the tasks already changed. Report those and do not retry them. `comment rm` deletes in turn and can't check first: if it fails midway, the error carries `deleted`, the comments already gone. `remote rm` does the same, and its error carries `detached`, the links already unlinked.
 

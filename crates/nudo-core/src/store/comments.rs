@@ -1,7 +1,8 @@
 //! Comments on tasks (ADR 0030): Markdown, oldest first, deleted for good. They travel
 //! inside their task, read with one query per listing, never one per task, and go with
 //! it when it is purged or its project is deleted (`ON DELETE CASCADE`). Adding or
-//! deleting one leaves the task's `updated_at` alone: a comment is not an edit of it.
+//! deleting one, or editing its body (ADR 0041), leaves the task's `updated_at` alone: a
+//! comment is not an edit of it.
 
 use std::collections::HashMap;
 
@@ -32,16 +33,7 @@ impl Store {
             )));
         }
         check_text(author, TextField::Author, forbidden_in_line)?;
-        if body.trim().is_empty() {
-            return Err(Error::Invalid("a comment can't be empty".into()));
-        }
-        let chars = body.chars().count();
-        if chars > MAX_COMMENT_CHARS {
-            return Err(Error::Invalid(format!(
-                "a comment can have at most {MAX_COMMENT_CHARS} characters (this one has {chars})"
-            )));
-        }
-        check_text(body, TextField::Comment, forbidden_in_notes)?;
+        check_comment_body(body)?;
         self.live_task(task)?;
         let comment = Comment {
             id: CommentId::now_v7(),
@@ -101,6 +93,20 @@ impl Store {
         }
     }
 
+    /// Replaces the body of a comment, which follows the same rules as when it is added.
+    /// Its author, its time and its task's `updated_at` stay as they are. Like
+    /// [`Self::find_comment`], it doesn't reach comments of deleted tasks.
+    pub fn edit_comment(&mut self, id: CommentId, body: &str) -> Result<Comment> {
+        let mut comment = self.find_comment(&id.to_string())?;
+        check_comment_body(body)?;
+        self.conn.execute(
+            "UPDATE comments SET body_md = ?2 WHERE id = ?1",
+            params![id, body],
+        )?;
+        comment.body_md = body.to_string();
+        Ok(comment)
+    }
+
     /// Deletes a comment for good, and returns the task it was on. Like
     /// [`Self::find_comment`], it doesn't reach comments of deleted tasks.
     pub fn delete_comment(&mut self, id: CommentId) -> Result<TaskId> {
@@ -109,6 +115,21 @@ impl Store {
             .execute("DELETE FROM comments WHERE id = ?1", params![id])?;
         Ok(task)
     }
+}
+
+/// The rules for the body of a comment: not blank, at most [`MAX_COMMENT_CHARS`]
+/// characters, and no control character but line breaks and tabs.
+fn check_comment_body(body: &str) -> Result<()> {
+    if body.trim().is_empty() {
+        return Err(Error::Invalid("a comment can't be empty".into()));
+    }
+    let chars = body.chars().count();
+    if chars > MAX_COMMENT_CHARS {
+        return Err(Error::Invalid(format!(
+            "a comment can have at most {MAX_COMMENT_CHARS} characters (this one has {chars})"
+        )));
+    }
+    check_text(body, TextField::Comment, forbidden_in_notes)
 }
 
 /// Fills in the comments of `tasks`, with one query.
@@ -217,6 +238,55 @@ mod tests {
         store.resolve_project(&identity, "laptop").unwrap();
         store.delete_project(project).unwrap();
         assert_eq!(comments(&store), 0);
+    }
+
+    #[test]
+    fn editing_a_comment_changes_only_its_body() {
+        let (mut store, task) = store_with_task("t");
+        let before = store.task(task).unwrap().updated_at;
+        let comment = store.add_comment(task, "Diego", "first").unwrap();
+        let edited = store.edit_comment(comment.id, "second\nline").unwrap();
+        assert_eq!(edited.body_md, "second\nline");
+        assert_eq!(edited.author, "Diego");
+        assert_eq!(edited.created_at, comment.created_at);
+        assert_eq!(store.find_comment(&comment.short_id()).unwrap(), edited);
+        assert_eq!(store.task(task).unwrap().comments, [edited]);
+        assert_eq!(store.task(task).unwrap().updated_at, before);
+    }
+
+    #[test]
+    fn a_comment_edit_follows_the_rules_of_a_new_comment() {
+        let (mut store, task) = store_with_task("t");
+        let comment = store.add_comment(task, "", "kept").unwrap();
+        let too_long = "x".repeat(crate::model::MAX_COMMENT_CHARS + 1);
+        for body in ["", " \n ", &too_long] {
+            let err = store.edit_comment(comment.id, body).unwrap_err();
+            assert!(matches!(err, crate::Error::Invalid(_)), "{err}");
+        }
+        let err = store.edit_comment(comment.id, "a\u{1b}[31m").unwrap_err();
+        assert!(
+            matches!(err, crate::Error::ControlCharacter { .. }),
+            "{err}"
+        );
+        assert_eq!(store.find_comment(&comment.short_id()).unwrap(), comment);
+    }
+
+    #[test]
+    fn a_missing_comment_is_not_found_whatever_the_body() {
+        let (mut store, _) = store_with_task("t");
+        let err = store
+            .edit_comment(crate::model::CommentId::now_v7(), " ")
+            .unwrap_err();
+        assert!(matches!(err, crate::Error::NotFound(_)), "{err}");
+    }
+
+    #[test]
+    fn a_comment_of_a_deleted_task_cannot_be_edited() {
+        let (mut store, task) = store_with_task("t");
+        let comment = store.add_comment(task, "", "c").unwrap();
+        store.delete_task(task).unwrap();
+        let err = store.edit_comment(comment.id, "d").unwrap_err();
+        assert!(matches!(err, crate::Error::NotFound(_)), "{err}");
     }
 
     #[test]

@@ -4,9 +4,9 @@
 use std::collections::BTreeSet;
 
 use nudo_core::api::{
-    AddComment, AddLink, ErrorBody, Event, EventEnvelope, Health, LabelsQuery, LinkPathRequest,
-    LinkQuery, MoveProjectRequest, ProjectPathsQuery, ProjectsQuery, RenameProjectRequest,
-    ReorderRequest, ResolveRequest, SearchQuery,
+    AddComment, AddLink, EditComment, ErrorBody, Event, EventEnvelope, Health, LabelsQuery,
+    LinkPathRequest, LinkQuery, MoveProjectRequest, ProjectPathsQuery, ProjectsQuery,
+    RenameProjectRequest, ReorderRequest, ResolveRequest, SearchQuery,
 };
 use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::model::{
@@ -114,6 +114,7 @@ fn minimal_payloads() -> Vec<Payload> {
         from_query::<SearchQuery>("q=x"),
         from_query::<LabelsQuery>(&format!("project={id}")),
         from_json::<AddComment>(json!({})),
+        from_json::<EditComment>(json!({})),
         from_json::<AddLink>(json!({})),
         from_query::<LinkQuery>("url=https%3A%2F%2Fgithub.com%2Fo%2Fr%2Fissues%2F1"),
         from_json::<Event>(json!({ "type": "task_created", "task": task })),

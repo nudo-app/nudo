@@ -18,7 +18,7 @@ use axum::http::HeaderMap;
 use axum::http::request::Parts;
 use nudo_core::Store;
 use nudo_core::api::{EventEnvelope, SESSION_HEADER};
-use nudo_core::model::{CommentId, InitOutcome, Project, ProjectId, Task, TaskId};
+use nudo_core::model::{Comment, CommentId, InitOutcome, Project, ProjectId, Task, TaskId};
 use uuid::Uuid;
 
 use crate::{AppState, Event};
@@ -106,6 +106,21 @@ impl Writer {
             |task| Event::TaskUpdated { task: task.clone() },
         )?;
         Ok(())
+    }
+
+    /// Replaces the body of a comment, given by its full ID or a short fragment of it, and
+    /// announces its task as `task_updated`.
+    pub(crate) fn edit_comment(&self, reference: &str, body: &str) -> nudo_core::Result<Comment> {
+        let (comment, _) = self.write_announced(
+            |store| {
+                let id = comment_id(store, reference)?;
+                let comment = store.edit_comment(id, body)?;
+                let task = store.task(comment.task_id)?;
+                Ok((comment, task))
+            },
+            |(_, task)| Event::TaskUpdated { task: task.clone() },
+        )?;
+        Ok(comment)
     }
 
     /// Writes a task that clients don't have yet, a new one or one back from the trash,

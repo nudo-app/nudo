@@ -69,7 +69,7 @@ pub(crate) enum Command {
     Backup(BackupArgs),
     /// Show or change settings (`nudo config set backup.dir ~/Dropbox/nudo`).
     Config(ConfigArgs),
-    /// Add, list or delete the comments of a task.
+    /// Add, list, edit or delete the comments of a task.
     Comment(CommentArgs),
     /// A task's links to issues and pull requests.
     Remote(RemoteArgs),
@@ -268,6 +268,14 @@ pub(crate) enum CommentAction {
     Ls {
         /// The task: its ID or a fragment of it.
         task: String,
+    },
+    /// Replace the text of a comment.
+    Edit {
+        /// The comment: its ID or a fragment of it.
+        comment: String,
+        /// The new text, in Markdown (several words are joined).
+        #[arg(required = true, num_args = 1..)]
+        text: Vec<String>,
     },
     /// Delete comments for good.
     Rm {

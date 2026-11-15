@@ -146,6 +146,13 @@ pub struct AddComment {
     pub author: String,
 }
 
+/// Body of `PATCH /comments/{comment}`: the comment's new body, in Markdown (ADR 0041).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EditComment {
+    #[serde(default)]
+    pub body_md: String,
+}
+
 /// Body of `POST /tasks/{task}/links`: the issue or pull request to link (ADR 0038).
 /// `service` names the forge of a host that is not a known one (ADR 0039); `new_remote`
 /// asks for registering the item's repo as a remote of the task's project.

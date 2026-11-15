@@ -22,6 +22,7 @@ cli-comments-heading = 评论
 cli-no-comments = 没有评论。
 cli-commented = 已为 { $task } { $title } 添加评论 { $id }
 cli-comment-deleted = 已删除评论 { $id }
+cli-comment-edited = 已编辑评论 { $id }
 cli-nothing-to-change = 没有可修改的内容：请使用 --title、--due、--no-due、--notes、--parent、--no-parent、--label 或 --unlabel
 cli-parent-unsupported = 服务器版本过旧，无法更改父任务；请更新 nudod
 cli-labels-unsupported = 服务器版本过旧，不支持标签；请更新 nudod

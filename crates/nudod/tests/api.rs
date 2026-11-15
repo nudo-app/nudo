@@ -642,6 +642,18 @@ async fn comments_are_added_read_with_their_task_and_deleted() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(found, second);
 
+    // Edited by its short ID: only the body changes, and the task is not touched.
+    let uri = format!("/comments/{second_short}");
+    let (status, edited) = call(&app, "PATCH", &uri, Some(json!({ "body_md": "2nd\nline" }))).await;
+    assert_eq!(status, StatusCode::OK, "{edited}");
+    assert_eq!(edited["body_md"], "2nd\nline");
+    for key in ["id", "task_id", "author", "created_at"] {
+        assert_eq!(edited[key], second[key], "{key}");
+    }
+    let (_, read) = call(&app, "GET", &format!("/tasks/{short}"), None).await;
+    assert_eq!(read["comments"], json!([first, edited]));
+    assert_eq!(read["updated_at"], task["updated_at"]);
+
     // By its short ID, then by its full ID.
     let (status, _) = call(&app, "DELETE", &format!("/comments/{second_short}"), None).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
@@ -705,6 +717,43 @@ async fn comment_errors_map_to_http_statuses() {
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(err["code"], "invalid");
 
+    // Editing names the comment the same way, and checks the body as adding does.
+    let edit = json!({ "body_md": "edited" });
+    let (status, err) = call(&app, "PATCH", &format!("/comments/{prefix}"), Some(edit)).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(err["code"], "ambiguous");
+    let (status, err) = call(
+        &app,
+        "PATCH",
+        "/comments/ffffff",
+        Some(json!({ "body_md": "x" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(err["code"], "not_found");
+    let (status, err) = call(
+        &app,
+        "PATCH",
+        "/comments/xyz",
+        Some(json!({ "body_md": "x" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(err["code"], "invalid");
+    let one_id = one["id"].as_str().unwrap();
+    let edit_uri = format!("/comments/{one_id}");
+    for body in [json!({}), json!({ "body_md": " \n " })] {
+        let (status, err) = call(&app, "PATCH", &edit_uri, Some(body.clone())).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(err["code"], "invalid", "{body}");
+    }
+    let body = json!({ "body_md": "escape \u{1b}[31m" });
+    assert_control_character(
+        call(&app, "PATCH", &edit_uri, Some(body)).await,
+        "U+001B",
+        "comment",
+    );
+
     // A deleted task takes no comments, and its own can't be deleted.
     let gone = format!("/tasks/{}", task["id"].as_str().unwrap());
     call(&app, "DELETE", &gone, None).await;
@@ -712,6 +761,14 @@ async fn comment_errors_map_to_http_statuses() {
     assert_eq!(status, StatusCode::NOT_FOUND);
     let one = one["id"].as_str().unwrap();
     let (status, _) = call(&app, "DELETE", &format!("/comments/{one}"), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = call(
+        &app,
+        "PATCH",
+        &format!("/comments/{one}"),
+        Some(json!({ "body_md": "x" })),
+    )
+    .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
@@ -817,6 +874,8 @@ async fn a_comment_event_carries_the_task_with_its_comments() {
     let (status, _) = call(&app, "POST", &uri, Some(json!({ "body_md": "new" }))).await;
     assert_eq!(status, StatusCode::CREATED);
     let uri = format!("/comments/{}", setup.comment);
+    let (status, _) = call(&app, "PATCH", &uri, Some(json!({ "body_md": "changed" }))).await;
+    assert_eq!(status, StatusCode::OK);
     let (status, _) = call(&app, "DELETE", &uri, None).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
 
@@ -828,9 +887,10 @@ async fn a_comment_event_carries_the_task_with_its_comments() {
             .map(|c| c["body_md"].as_str().unwrap().to_string())
             .collect()
     };
-    assert_eq!(seen.len(), 2, "{seen:?}");
+    assert_eq!(seen.len(), 3, "{seen:?}");
     assert_eq!(bodies(&seen[0].1), ["a comment", "new"]);
-    assert_eq!(bodies(&seen[1].1), ["new"]);
+    assert_eq!(bodies(&seen[1].1), ["changed", "new"]);
+    assert_eq!(bodies(&seen[2].1), ["new"]);
 }
 
 #[tokio::test]
@@ -2439,13 +2499,14 @@ enum WriteRoute {
     RestoreTask,
     DeleteTask,
     AddComment,
+    EditComment,
     DeleteComment,
     AddLink,
     DeleteLink,
 }
 
 impl WriteRoute {
-    const ALL: [Self; 16] = [
+    const ALL: [Self; 17] = [
         Self::InitProject,
         Self::LinkPath,
         Self::MoveProject,
@@ -2459,6 +2520,7 @@ impl WriteRoute {
         Self::RestoreTask,
         Self::DeleteTask,
         Self::AddComment,
+        Self::EditComment,
         Self::DeleteComment,
         Self::AddLink,
         Self::DeleteLink,
@@ -2513,6 +2575,11 @@ impl WriteRoute {
                 task("/comments"),
                 Some(json!({ "body_md": "another" })),
             ),
+            EditComment => (
+                "PATCH",
+                format!("/comments/{}", setup.comment),
+                Some(json!({ "body_md": "edited" })),
+            ),
             DeleteComment => ("DELETE", format!("/comments/{}", setup.comment), None),
             AddLink => (
                 "POST",
@@ -2529,7 +2596,7 @@ impl WriteRoute {
             DeleteProject => ("project_deleted", json!(setup.project)),
             AddTask => ("task_created", response["id"].clone()),
             RestoreTask => ("task_created", json!(setup.deleted)),
-            UpdateTask | CompleteTask | UncompleteTask | ReorderTask | AddComment
+            UpdateTask | CompleteTask | UncompleteTask | ReorderTask | AddComment | EditComment
             | DeleteComment | AddLink | DeleteLink => ("task_updated", json!(setup.task)),
             DeleteTask => ("task_deleted", json!(setup.task)),
         }
@@ -2639,6 +2706,12 @@ async fn a_failed_write_announces_nothing() {
         (
             "POST",
             format!("/tasks/{}/comments", setup.task),
+            Some(json!({ "body_md": " " })),
+            400,
+        ),
+        (
+            "PATCH",
+            format!("/comments/{}", setup.comment),
             Some(json!({ "body_md": " " })),
             400,
         ),

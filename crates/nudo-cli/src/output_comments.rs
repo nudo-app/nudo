@@ -21,6 +21,11 @@ pub fn comment_list(comments: &[Comment], style: &Style) -> String {
     blocks.join("\n\n")
 }
 
+/// `nudo comment edit`: the comment whose text was replaced.
+pub fn comment_edited(comment: &Comment, style: &Style) -> String {
+    fl!("cli-comment-edited", id = style.dim(&comment.short_id()))
+}
+
 /// A comment: its short ID, its author if it has one (ADR 0040) and when it was written,
 /// in `tz`, dimmed; then its body, indented two columns.
 pub(crate) fn comment_block<Tz: TimeZone>(comment: &Comment, tz: &Tz, style: &Style) -> String
@@ -52,6 +57,12 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
+
+    #[test]
+    fn an_edited_comment_is_named_by_its_short_id() {
+        let style = Style::plain();
+        assert_eq!(comment_edited(&by(""), &style), "Edited comment abc123");
+    }
 
     fn by(author: &str) -> Comment {
         Comment {

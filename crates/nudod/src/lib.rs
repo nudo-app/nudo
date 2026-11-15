@@ -6,8 +6,8 @@
 //!
 //! - `201 Created`: a `POST` to a collection that always creates a new resource and
 //!   returns it (`POST /tasks`, `POST /tasks/{id}/comments`).
-//! - `200 OK`: any other success with a body: reads, `PATCH`, and action or idempotent
-//!   `POST`s (`/projects/resolve`, `/projects/init`, `/tasks/{id}/complete`,
+//! - `200 OK`: any other success with a body: reads, `PATCH` (`PATCH /comments/{id}`
+//!   among them), and action or idempotent `POST`s (`/projects/resolve`, `/projects/init`, `/tasks/{id}/complete`,
 //!   `POST /backup`). `init` is 200 because running it again on the same directory
 //!   creates nothing; `POST /tasks/{id}/links` is 201 for a new link and 200 for one the
 //!   task already had.
@@ -166,7 +166,9 @@ pub fn router(state: AppState) -> Router {
         .route("/tasks/{task}/comments", post(comments::add_comment))
         .route(
             "/comments/{comment}",
-            get(comments::get_comment).delete(comments::delete_comment),
+            get(comments::get_comment)
+                .patch(comments::edit_comment)
+                .delete(comments::delete_comment),
         )
         .route("/tasks/{task}/links", post(links::add_link))
         .route("/tasks/{task}/links/{link}", delete(links::delete_link))
