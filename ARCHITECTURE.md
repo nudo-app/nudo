@@ -99,14 +99,14 @@ Each line comes from the module's own `//!` comment where it has one.
 - `main.rs`: calls `cli`.
 - `cli.rs`: the command line (database, listen address, token, backups, purge), in the library so tests can run it from their own binary.
 - `lib.rs`: `AppState`, `router()` with every route in one table and the status-code rules for new routes.
-- `writes.rs`: `Writer`, the extractor every write route writes through. Its helpers (`write_task`, `create_task`, `delete_task`, `write_project`, `delete_project`) lock the store, run the route's store call and then send the event that fits; `Writer::emit` is where every event leaves the server.
+- `writes.rs`: `Writer`, the extractor every write route writes through. Its helpers (`write_task`, `write_in_task`, `delete_comment`, `create_task`, `delete_task`, `write_project`, `delete_project`) lock the store, run the route's store call and send the event that fits before releasing the lock; `Writer::emit` is where every event leaves the server.
 - `routes/`: the handlers, one module per area: `projects.rs`, `tasks.rs`, `labels.rs`, `comments.rs`, `events.rs` (the `/events` stream, which ends on shutdown) and `server.rs` (health, shutdown and backups).
 - `error.rs`: `ApiError`, every failure as a status and a JSON `{"error", "code"}` body with a stable code, including the 404/405 fallbacks.
 - `extract.rs`: extractors for JSON bodies, queries and paths that reject with an `ApiError` instead of axum's `text/plain`.
 - `auth.rs`: the middleware in front of the API routes: the bearer token when one is configured, the checks of `cross_site.rs` when not.
 - `cross_site.rs`: what a server without a token refuses, the requests a web page could make: a foreign `Host` on loopback, a foreign `Origin`, and writes without the client header.
 - `store_guard.rs`: the lock on the store, which publishes the change counter when a write is done, so the backup loop wakes up. `AppState::store` only reads; `AppState::write_unannounced` writes without an event, for the `Writer` and for the writes that are not announced (resolve, the inbox, the purge).
-- `backup.rs`: automatic snapshots, a while after the last change and once more on shutdown.
+- `backup.rs`: automatic snapshots, a while after the last change and once more on shutdown. The store is locked only to copy the database (and to rebuild the live search index when the copy finds it out of sync); the copy is verified and renamed outside the lock.
 - `purge.rs`: the purge of soft-deleted tasks.
 
 ### `crates/nudo-cli`
@@ -193,7 +193,7 @@ From the migrations in `crates/nudo-core/migrations/`:
 
 ## Sync and refresh
 
-- Every change is an HTTP request to `nudod`. The handler writes through a `Writer` (`nudod/src/writes.rs`), which runs the store call and, once the lock is released, broadcasts an `Event` (`TaskCreated`, `TaskUpdated`, `TaskDeleted`, `ProjectUpdated`, `ProjectDeleted`) to every `/events` subscriber; a subscriber that fell behind gets `Resync`. Three writes send nothing: `POST /projects/resolve` and `GET /projects/inbox`, which may create a project, and the purge, because deleted tasks are already hidden. The CLI does not follow events.
+- Every change is an HTTP request to `nudod`. The handler writes through a `Writer` (`nudod/src/writes.rs`), which runs the store call and broadcasts, still under the store lock so events go out in commit order, an `Event` (`TaskCreated`, `TaskUpdated`, `TaskDeleted`, `ProjectUpdated`, `ProjectDeleted`) to every `/events` subscriber; a subscriber that fell behind gets `Resync`. Three writes send nothing: `POST /projects/resolve` and `GET /projects/inbox`, which may create a project, and the purge, because deleted tasks are already hidden. The CLI does not follow events.
 - `nudo` sends a `Nudo-Session-Id` header on every request (`api::SESSION_HEADER`, added in `Client::prepare`): one UUID per process, a TUI run or a CLI command. The `Writer` echoes it as `session_id` in the data of the events the request causes (`api::EventEnvelope`). A missing or malformed header is ignored. It is not a credential.
 - The TUI follows `/events` in `tui/runtime/live.rs` and drops the events whose `session_id` is its own: the reload after its own write already shows them. An event without `session_id`, from an older server or a client that sends none, counts as someone else's; with a server too old to echo it, the TUI highlights its own changes too.
 - Every other event is a notice that the data is stale. The event loop asks the worker for a full reload once the notices have stopped for 300 ms, and at most 1 s after the first of them (`Reloads`, `RELOAD_DEBOUNCE` and `RELOAD_CAP` in `tui/runtime/event_loop.rs`). Reloads coalesce: at most one is on its way and one more is wanted. There is no client cache patched by events: a reload replaces the data.

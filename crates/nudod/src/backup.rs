@@ -1,6 +1,6 @@
 //! Automatic snapshots: a while after the last change, and once more on shutdown.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -76,14 +76,7 @@ impl AppState {
         let backups = self.backups.as_ref().ok_or(BackupError::Disabled)?;
         let settings = &backups.settings;
 
-        let result = {
-            let store = self.store();
-            // Read afterwards, under the same lock: a snapshot can rebuild the search index,
-            // and that isn't a change to back up.
-            store
-                .snapshot(&settings.dir)
-                .map(|s| (s, store.change_counter()))
-        };
+        let result = self.take_snapshot(&settings.dir);
         let mut state = backups.state();
         match result {
             Ok((snapshot, changes)) => {
@@ -114,6 +107,27 @@ impl AppState {
                 Err(err)
             }
         }
+    }
+
+    /// Takes a snapshot into `dir`, and returns it with the change counter it covers. The
+    /// store is locked only to copy the database and, if the copy's search index was out
+    /// of sync, to rebuild the live one; verifying the copy and renaming it run without
+    /// the lock, so requests are not held up meanwhile.
+    fn take_snapshot(&self, dir: &Path) -> nudo_core::Result<(Snapshot, u64)> {
+        // The counter is read under the same lock as the copy, so it matches what was copied.
+        let (pending, mut changes) = {
+            let store = self.store();
+            (store.start_snapshot(dir)?, store.change_counter())
+        };
+        let search_index_rebuilt = pending.verify()?;
+        if search_index_rebuilt {
+            let store = self.store();
+            let before = store.change_counter();
+            store.rebuild_search_index()?;
+            // The rebuild isn't a change to back up; writes made since the copy still are.
+            changes += store.change_counter() - before;
+        }
+        Ok((pending.finish(search_index_rebuilt)?, changes))
     }
 
     pub fn backup_status(&self) -> BackupStatus {

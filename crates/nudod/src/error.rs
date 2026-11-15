@@ -10,6 +10,9 @@ use nudo_core::api::ErrorBody;
 
 use crate::BackupError;
 
+/// What a client gets for an internal error instead of its text, which only the log gets.
+const INTERNAL_MESSAGE: &str = "internal server error; see the server log";
+
 pub enum ApiError {
     Core(Error),
     Unauthorized,
@@ -104,7 +107,13 @@ impl IntoResponse for ApiError {
                         StatusCode::INTERNAL_SERVER_ERROR
                     }
                 };
-                (status, err.code(), err.to_string())
+                // An internal error's text (SQLite's, a path) stays in the log.
+                let message = if status == StatusCode::INTERNAL_SERVER_ERROR {
+                    INTERNAL_MESSAGE.to_string()
+                } else {
+                    err.to_string()
+                };
+                (status, err.code(), message)
             }
         };
         let body = ErrorBody {

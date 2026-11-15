@@ -374,9 +374,32 @@ pub const MAX_PROJECT_NAME_CHARS: usize = 180;
 /// synced from a forge go in as they are.
 pub const MAX_LABEL_CHARS: usize = 255;
 
+/// Longest notes a task can be given, in characters: only a safety limit, since notes go
+/// out with every task in `GET /tasks`. Notes stored before the limit are kept; only a
+/// write of the notes is checked.
+pub const MAX_NOTES_CHARS: usize = 100_000;
+
+/// Longest comment that can be added, in characters: a safety limit like
+/// [`MAX_NOTES_CHARS`], with room for the long reports agents post.
+pub const MAX_COMMENT_CHARS: usize = 50_000;
+
+/// An ID that has a short form: a task's or a comment's. Sealed, so that [`short_id`] only
+/// ever sees a UUID, whose `Display` is always 36 characters long.
+pub trait ShortId: sealed::Sealed + fmt::Display {}
+
+impl ShortId for TaskId {}
+impl ShortId for CommentId {}
+
+mod sealed {
+    pub trait Sealed {}
+    impl Sealed for super::TaskId {}
+    impl Sealed for super::CommentId {}
+}
+
 /// Short form of a task or comment ID: its last characters. A `UUIDv7` starts with a
-/// timestamp and ends with random bits, so the tail is what tells them apart.
-pub fn short_id(id: &impl fmt::Display) -> String {
+/// timestamp and ends with random bits, so the tail is what tells them apart. The slice
+/// can't panic: [`ShortId`] is sealed to these UUID-based IDs.
+pub fn short_id(id: &impl ShortId) -> String {
     let id = id.to_string();
     id[id.len() - SHORT_ID_LEN..].to_string()
 }

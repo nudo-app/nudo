@@ -3,8 +3,9 @@
 use chrono::{Days, NaiveDate, TimeDelta, Utc};
 use nudo_core::api::Anchor;
 use nudo_core::model::{
-    DueFilter, MAX_PROJECT_NAME_CHARS, MAX_TITLE_CHARS, MIN_ID_FRAGMENT_LEN, NewTask, Project,
-    ProjectId, ProjectKind, StatusFilter, Task, TaskFilter, TaskId, TaskPatch, short_id,
+    DueFilter, MAX_NOTES_CHARS, MAX_PROJECT_NAME_CHARS, MAX_TITLE_CHARS, MIN_ID_FRAGMENT_LEN,
+    NewTask, Project, ProjectId, ProjectKind, StatusFilter, Task, TaskFilter, TaskId, TaskPatch,
+    short_id,
 };
 use nudo_core::project::ProjectIdentity;
 use nudo_core::{Error, Store, TextField};
@@ -443,12 +444,20 @@ fn resolving_an_existing_project_never_creates_one() {
 
     let result = store.resolve_existing_project(&identity, MACHINE);
     assert!(matches!(result, Err(Error::NoProject(_))), "{result:?}");
-    assert!(store.project_by_key("/src/foo").unwrap().is_none());
+    let with_key = |store: &Store| {
+        store
+            .list_projects(None)
+            .unwrap()
+            .into_iter()
+            .map(|summary| summary.project)
+            .find(|project| project.key == "/src/foo")
+    };
+    assert!(with_key(&store).is_none());
 
     let created = store.resolve_project(&identity, MACHINE).unwrap();
     let found = store.resolve_existing_project(&identity, MACHINE).unwrap();
     assert_eq!(found.id, created.id);
-    assert_eq!(store.project_by_key("/src/foo").unwrap(), Some(created));
+    assert_eq!(with_key(&store), Some(created));
 }
 
 #[test]
@@ -901,6 +910,37 @@ fn titles_over_the_limit_are_rejected() {
     let err = store.update_task(id, title(too_long)).unwrap_err();
     assert!(matches!(err, Error::Invalid(_)));
     assert_eq!(store.task(id).unwrap().title, longest);
+}
+
+#[test]
+fn notes_over_the_limit_are_rejected() {
+    let (mut store, project) = store_with_project();
+    // Characters, not bytes.
+    let longest = "ñ".repeat(MAX_NOTES_CHARS);
+    let too_long = "ñ".repeat(MAX_NOTES_CHARS + 1);
+    let new_task = |notes: &str| NewTask {
+        project_id: project.id,
+        title: "long notes".into(),
+        notes_md: notes.into(),
+        ..Default::default()
+    };
+    let id = store.add_task(&new_task(&longest)).unwrap().id;
+    assert_eq!(store.task(id).unwrap().notes_md, longest);
+    let err = store.add_task(&new_task(&too_long)).unwrap_err();
+    assert!(matches!(err, Error::Invalid(_)), "{err:?}");
+
+    let notes = |notes: &str| TaskPatch {
+        notes_md: Some(notes.into()),
+        ..Default::default()
+    };
+    let err = store.update_task(id, notes(&too_long)).unwrap_err();
+    assert!(matches!(err, Error::Invalid(_)), "{err:?}");
+    assert_eq!(store.task(id).unwrap().notes_md, longest);
+    let shorter = "ñ".repeat(MAX_NOTES_CHARS - 1);
+    assert_eq!(
+        store.update_task(id, notes(&shorter)).unwrap().notes_md,
+        shorter
+    );
 }
 
 #[test]
@@ -2830,6 +2870,35 @@ fn renaming_refuses_the_inbox_and_bad_names() {
         store.rename_project(ProjectId::now_v7(), "x"),
         Err(Error::NotFound(_))
     ));
+}
+
+#[test]
+fn a_long_directory_name_is_cut_on_resolve_and_init() {
+    let mut store = Store::open_in_memory().unwrap();
+    // 200 characters, with a two-byte `ñ` as the 180th.
+    let long = format!("{}ñ{}", "a".repeat(179), "b".repeat(20));
+    let cut: String = long.chars().take(MAX_PROJECT_NAME_CHARS).collect();
+    assert!(cut.ends_with('ñ'));
+
+    let repo = git_identity("forgejo/xleon/long", &format!("/src/{long}"));
+    let project = store.resolve_project(&repo, MACHINE).unwrap();
+    assert_eq!(project.name, cut);
+    let dir = dir_identity(&format!("/docs/{long}"));
+    let project = store.init_project(&dir, MACHINE).unwrap().project;
+    assert_eq!(project.name, cut);
+
+    // The cut leaves no space at the end.
+    let spaced = format!("{} {}", "a".repeat(179), "b".repeat(20));
+    let project = store
+        .init_project(&dir_identity(&format!("/notes/{spaced}")), MACHINE)
+        .unwrap()
+        .project;
+    assert_eq!(project.name, "a".repeat(179));
+
+    // A control character within the kept part is still refused.
+    let evil = format!("a\u{1b}{}", "a".repeat(200));
+    let result = store.init_project(&dir_identity(&format!("/tmp/{evil}")), MACHINE);
+    assert_eq!(refused(result, TextField::ProjectName), '\u{1b}');
 }
 
 // ---- Control characters ----

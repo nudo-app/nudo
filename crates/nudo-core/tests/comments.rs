@@ -2,7 +2,8 @@
 //! fragment of their ID and deleted for good.
 
 use nudo_core::model::{
-    CommentId, MIN_ID_FRAGMENT_LEN, NewTask, Project, StatusFilter, Task, TaskFilter,
+    CommentId, MAX_COMMENT_CHARS, MIN_ID_FRAGMENT_LEN, NewTask, Project, StatusFilter, Task,
+    TaskFilter,
 };
 use nudo_core::{Error, Store, TextField};
 
@@ -95,6 +96,23 @@ fn a_blank_or_controlled_body_is_refused() {
         "{error:?}"
     );
     assert_eq!(store.task(task.id).unwrap().comments, []);
+}
+
+#[test]
+fn a_comment_over_the_limit_is_refused() {
+    let (mut store, project) = store_with_project();
+    let task = add(&mut store, &project, "t");
+    // Characters, not bytes.
+    let longest = "ñ".repeat(MAX_COMMENT_CHARS);
+    assert_eq!(
+        store.add_comment(task.id, &longest).unwrap().body_md,
+        longest
+    );
+    let error = store
+        .add_comment(task.id, &format!("{longest}ñ"))
+        .unwrap_err();
+    assert!(matches!(error, Error::Invalid(_)), "{error:?}");
+    assert_eq!(store.task(task.id).unwrap().comments.len(), 1);
 }
 
 #[test]

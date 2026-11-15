@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 mod snapshots;
 
 #[cfg(feature = "store")]
-pub use snapshots::{file_name, list, prune, verify};
+pub use snapshots::{PendingSnapshot, file_name, list, prune, verify};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Snapshot {

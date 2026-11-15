@@ -10,7 +10,7 @@ use chrono::Utc;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use super::{Store, check_text, is_id_fragment};
-use crate::model::{Comment, CommentId, SearchHit, Task, TaskId};
+use crate::model::{Comment, CommentId, MAX_COMMENT_CHARS, SearchHit, Task, TaskId};
 use crate::text::forbidden_in_notes;
 use crate::{Error, Result, TextField};
 
@@ -23,6 +23,12 @@ impl Store {
     pub fn add_comment(&mut self, task: TaskId, body: &str) -> Result<Comment> {
         if body.trim().is_empty() {
             return Err(Error::Invalid("a comment can't be empty".into()));
+        }
+        let chars = body.chars().count();
+        if chars > MAX_COMMENT_CHARS {
+            return Err(Error::Invalid(format!(
+                "a comment can have at most {MAX_COMMENT_CHARS} characters (this one has {chars})"
+            )));
         }
         check_text(body, TextField::Comment, forbidden_in_notes)?;
         self.live_task(task)?;

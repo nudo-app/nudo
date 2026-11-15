@@ -63,6 +63,35 @@ fn snapshot_is_a_verified_standalone_copy() {
 }
 
 #[test]
+fn a_snapshot_is_verified_and_finished_without_the_store() {
+    let tmp = TempDir::new().unwrap();
+    let mut store = store_with_tasks(tmp.path(), 3);
+    let dir = tmp.path().join("backups");
+
+    let pending = store.start_snapshot(&dir).unwrap();
+    // The store is free again: a write after the copy is not in the snapshot.
+    let project = store.list_projects(None).unwrap()[0].project.id;
+    store
+        .add_task(&NewTask {
+            project_id: project,
+            title: "after the copy".into(),
+            ..Default::default()
+        })
+        .unwrap();
+    assert!(!pending.verify().unwrap(), "nothing to rebuild");
+    let snapshot = pending.finish(false).unwrap();
+    assert_eq!(backup::verify(&snapshot.path).unwrap(), 3);
+    assert_eq!(store.list_tasks(&TaskFilter::default()).unwrap().len(), 4);
+    assert_eq!(backup::list(&dir).unwrap(), [snapshot]);
+
+    // A snapshot dropped before it is finished leaves nothing behind.
+    let pending = store.start_snapshot(&dir).unwrap();
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
+    drop(pending);
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+}
+
+#[test]
 fn snapshots_can_be_opened_as_a_store() {
     let tmp = TempDir::new().unwrap();
     let store = store_with_tasks(tmp.path(), 2);

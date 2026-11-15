@@ -592,6 +592,24 @@ async fn ambiguous_short_id_is_a_conflict() {
 }
 
 #[tokio::test]
+async fn over_long_notes_and_comments_are_invalid() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    let notes = "a".repeat(nudo_core::model::MAX_NOTES_CHARS + 1);
+    let body = json!({ "project_id": project_id, "title": "t", "notes_md": notes });
+    let (status, err) = call(&app, "POST", "/tasks", Some(body)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(err["code"], "invalid");
+
+    let task = add(&app, &project_id, "t", None).await;
+    let uri = format!("/tasks/{}/comments", task["id"].as_str().unwrap());
+    let comment = "a".repeat(nudo_core::model::MAX_COMMENT_CHARS + 1);
+    let (status, err) = call(&app, "POST", &uri, Some(json!({ "body_md": comment }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(err["code"], "invalid");
+}
+
+#[tokio::test]
 async fn comments_are_added_read_with_their_task_and_deleted() {
     let app = app(None);
     let project_id = project(&app).await;
@@ -1661,6 +1679,68 @@ async fn backup_status_reports_a_rebuilt_search_index() {
 
     let (_, found) = call(&app, "GET", "/search?q=deploy", None).await;
     assert_eq!(found[0]["title"], "Deploy");
+}
+
+#[tokio::test]
+async fn an_internal_error_hides_the_database_text() {
+    let tmp = tempfile::TempDir::new().unwrap();
+    let db = tmp.path().join("nudo.db");
+    let app = router(AppState::new(Store::open(&db).unwrap(), None));
+    let project_id = project(&app).await;
+    let task = add(&app, &project_id, "discuss", None).await;
+
+    // A missing table makes the next comment fail inside SQLite.
+    let conn = rusqlite::Connection::open(&db).unwrap();
+    conn.execute("DROP TABLE comments", []).unwrap();
+    drop(conn);
+    let uri = format!("/tasks/{}/comments", task["id"].as_str().unwrap());
+    let (status, err) = call(&app, "POST", &uri, Some(json!({ "body_md": "hi" }))).await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(err["code"], "internal");
+    assert_eq!(err["error"], "internal server error; see the server log");
+    assert!(!err.to_string().contains("no such table"), "{err}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn events_follow_the_commit_order() {
+    const RENAMES: usize = 200;
+    let app = app(None);
+    let project_id = project(&app).await;
+    let task = add(&app, &project_id, "start", None).await;
+    let uri = format!("/tasks/{}", task["id"].as_str().unwrap());
+    let mut events = EventReader::open(&app).await;
+
+    // Concurrent renames: they must be announced in the order they were written, so
+    // `updated_at` never goes back and the last event has the stored title.
+    let renames: Vec<_> = (0..RENAMES)
+        .map(|i| {
+            let (app, uri) = (app.clone(), uri.clone());
+            tokio::spawn(async move {
+                let patch = json!({ "title": format!("title {i}") });
+                let (status, _) = call(&app, "PATCH", &uri, Some(patch)).await;
+                assert_eq!(status, StatusCode::OK);
+            })
+        })
+        .collect();
+    for rename in renames {
+        rename.await.unwrap();
+    }
+
+    let mut last = Value::Null;
+    let mut written_at = chrono::DateTime::<chrono::Utc>::MIN_UTC;
+    for _ in 0..RENAMES {
+        let (name, data) = events.next().await;
+        assert_eq!(name, "task_updated");
+        let updated_at = data["task"]["updated_at"].as_str().unwrap();
+        let updated_at = chrono::DateTime::parse_from_rfc3339(updated_at)
+            .unwrap()
+            .to_utc();
+        assert!(updated_at >= written_at, "{updated_at} after {written_at}");
+        written_at = updated_at;
+        last = data["task"]["title"].clone();
+    }
+    let (_, stored) = call(&app, "GET", &uri, None).await;
+    assert_eq!(last, stored["title"]);
 }
 
 #[tokio::test]

@@ -15,8 +15,8 @@ use super::{
 };
 use crate::api::Anchor;
 use crate::model::{
-    MAX_TITLE_CHARS, NewTask, ProjectId, StatusFilter, Task, TaskCount, TaskFilter, TaskId,
-    TaskPatch,
+    MAX_NOTES_CHARS, MAX_TITLE_CHARS, NewTask, ProjectId, StatusFilter, Task, TaskCount,
+    TaskFilter, TaskId, TaskPatch,
 };
 use crate::text::{forbidden_in_line, forbidden_in_notes};
 use crate::{Error, Result, TextField};
@@ -584,6 +584,12 @@ fn clean_notes(notes: &str) -> Result<Cow<'_, str>> {
     } else {
         Cow::Borrowed(notes)
     };
+    let chars = notes.chars().count();
+    if chars > MAX_NOTES_CHARS {
+        return Err(Error::Invalid(format!(
+            "task notes can have at most {MAX_NOTES_CHARS} characters (these have {chars})"
+        )));
+    }
     check_text(&notes, TextField::Notes, forbidden_in_notes)?;
     Ok(notes)
 }
@@ -660,6 +666,37 @@ mod tests {
         };
         assert!(matches!(
             store.update_task(id, longer),
+            Err(Error::Invalid(_))
+        ));
+    }
+
+    #[test]
+    fn notes_from_before_the_limit_can_stay() {
+        let (mut store, id) = store_with_task("short");
+        let old = "a".repeat(MAX_NOTES_CHARS + 1);
+        store
+            .conn
+            .execute("UPDATE tasks SET notes_md = ?1", [&old])
+            .unwrap();
+
+        // A patch that leaves the notes alone, or sends them unchanged, passes.
+        let title = TaskPatch {
+            title: Some("renamed".into()),
+            ..Default::default()
+        };
+        assert_eq!(store.update_task(id, title).unwrap().notes_md, old);
+        let same = TaskPatch {
+            notes_md: Some(old.clone()),
+            ..Default::default()
+        };
+        assert_eq!(store.update_task(id, same).unwrap().notes_md, old);
+
+        let other = TaskPatch {
+            notes_md: Some(format!("{old}b")),
+            ..Default::default()
+        };
+        assert!(matches!(
+            store.update_task(id, other),
             Err(Error::Invalid(_))
         ));
     }

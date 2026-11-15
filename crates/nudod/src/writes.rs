@@ -2,9 +2,10 @@
 //!
 //! A route that changes data takes a [`Writer`] and calls the helper for what it changes.
 //! The helper locks the store, finds the task where the route names one, runs the route's
-//! store call, releases the lock, then sends the event and returns what the store call
-//! returned. The event follows from the helper, never from the route, so a route can
-//! neither forget it nor send the wrong kind.
+//! store call, sends the event while it still holds the lock, then releases it and returns
+//! what the store call returned. So the order of the events is the order of the commits.
+//! The event follows from the helper, never from the route, so a route can neither forget
+//! it nor send the wrong kind.
 //!
 //! [`AppState::store`] only reads. The one other way to write is
 //! [`AppState::write_unannounced`], for the writes that clients are deliberately not told
@@ -64,12 +65,13 @@ impl Writer {
         reference: &str,
         write: impl FnOnce(&mut Store, TaskId) -> nudo_core::Result<Task>,
     ) -> nudo_core::Result<Task> {
-        let task = self.state.write_unannounced(|store| {
-            let id = task_id(store, reference)?;
-            write(store, id)
-        })?;
-        self.emit(Event::TaskUpdated { task: task.clone() });
-        Ok(task)
+        self.write_announced(
+            |store| {
+                let id = task_id(store, reference)?;
+                write(store, id)
+            },
+            |task| Event::TaskUpdated { task: task.clone() },
+        )
     }
 
     /// Writes something that belongs to an existing task, given as in
@@ -81,24 +83,28 @@ impl Writer {
         reference: &str,
         write: impl FnOnce(&mut Store, TaskId) -> nudo_core::Result<T>,
     ) -> nudo_core::Result<T> {
-        let (task, written) = self.state.write_unannounced(|store| {
-            let id = task_id(store, reference)?;
-            let written = write(store, id)?;
-            Ok::<_, nudo_core::Error>((store.task(id)?, written))
-        })?;
-        self.emit(Event::TaskUpdated { task });
+        let (_, written) = self.write_announced(
+            |store| {
+                let id = task_id(store, reference)?;
+                let written = write(store, id)?;
+                Ok((store.task(id)?, written))
+            },
+            |(task, _)| Event::TaskUpdated { task: task.clone() },
+        )?;
         Ok(written)
     }
 
     /// Deletes a comment, given by its full ID or a short fragment of it, for good, and
     /// announces its task as `task_updated`.
     pub(crate) fn delete_comment(&self, reference: &str) -> nudo_core::Result<()> {
-        let task = self.state.write_unannounced(|store| {
-            let id = comment_id(store, reference)?;
-            let task = store.delete_comment(id)?;
-            store.task(task)
-        })?;
-        self.emit(Event::TaskUpdated { task });
+        self.write_announced(
+            |store| {
+                let id = comment_id(store, reference)?;
+                let task = store.delete_comment(id)?;
+                store.task(task)
+            },
+            |task| Event::TaskUpdated { task: task.clone() },
+        )?;
         Ok(())
     }
 
@@ -108,24 +114,24 @@ impl Writer {
         &self,
         write: impl FnOnce(&mut Store) -> nudo_core::Result<Task>,
     ) -> nudo_core::Result<Task> {
-        let task = self.state.write_unannounced(write)?;
-        self.emit(Event::TaskCreated { task: task.clone() });
-        Ok(task)
+        self.write_announced(write, |task| Event::TaskCreated { task: task.clone() })
     }
 
     /// Deletes a task, given as in [`Writer::write_task`], with its subtasks, and announces
     /// it as `task_deleted`.
     pub(crate) fn delete_task(&self, reference: &str) -> nudo_core::Result<()> {
-        let task = self.state.write_unannounced(|store| {
-            let id = task_id(store, reference)?;
-            let task = store.live_task(id)?;
-            store.delete_task(id)?;
-            Ok::<_, nudo_core::Error>(task)
-        })?;
-        self.emit(Event::TaskDeleted {
-            id: task.id,
-            project_id: task.project_id,
-        });
+        self.write_announced(
+            |store| {
+                let id = task_id(store, reference)?;
+                let task = store.live_task(id)?;
+                store.delete_task(id)?;
+                Ok(task)
+            },
+            |task| Event::TaskDeleted {
+                id: task.id,
+                project_id: task.project_id,
+            },
+        )?;
         Ok(())
     }
 
@@ -135,23 +141,38 @@ impl Writer {
         &self,
         write: impl FnOnce(&mut Store) -> nudo_core::Result<T>,
     ) -> nudo_core::Result<T> {
-        let written = self.state.write_unannounced(write)?;
-        self.emit(Event::ProjectUpdated {
+        self.write_announced(write, |written| Event::ProjectUpdated {
             project: written.project().clone(),
-        });
-        Ok(written)
+        })
     }
 
     /// Deletes a project and all its tasks, and announces it as `project_deleted`.
     pub(crate) fn delete_project(&self, id: ProjectId) -> nudo_core::Result<()> {
-        self.state
-            .write_unannounced(|store| store.delete_project(id))?;
-        self.emit(Event::ProjectDeleted { id });
-        Ok(())
+        self.write_announced(
+            |store| store.delete_project(id),
+            |()| Event::ProjectDeleted { id },
+        )
     }
 
-    /// Sends `event` to every `/events` subscriber, with the session of the request, after
-    /// the lock is released. Events leave the server only through here.
+    /// Runs `write` under the store lock and, if it succeeds, sends the event that
+    /// `announce` makes of its result before the lock is released, so events go out in the
+    /// order of their commits. A failed write sends nothing.
+    fn write_announced<T>(
+        &self,
+        write: impl FnOnce(&mut Store) -> nudo_core::Result<T>,
+        announce: impl FnOnce(&T) -> Event,
+    ) -> nudo_core::Result<T> {
+        self.state.write_unannounced(|store| {
+            let written = write(store)?;
+            self.emit(announce(&written));
+            Ok(written)
+        })
+    }
+
+    /// Sends `event` to every `/events` subscriber, with the session of the request. Only
+    /// [`Writer::write_announced`] calls it, under the store lock, so events leave the
+    /// server only through here and in commit order. `broadcast::Sender::send` is
+    /// synchronous and never touches the store, so holding the lock here can't deadlock.
     fn emit(&self, event: Event) {
         let envelope = EventEnvelope {
             event,
@@ -192,5 +213,46 @@ pub(crate) fn task_id(store: &Store, reference: &str) -> nudo_core::Result<TaskI
     match reference.parse::<TaskId>() {
         Ok(id) => Ok(id),
         Err(_) => Ok(store.find_task(reference)?.id),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A written project that checks, when the event is made of it, that the store is
+    /// still locked.
+    struct Probe {
+        state: AppState,
+        project: Project,
+    }
+
+    impl WrittenProject for Probe {
+        fn project(&self) -> &Project {
+            assert!(
+                self.state.store.try_lock().is_err(),
+                "the event is made after the store lock was released"
+            );
+            &self.project
+        }
+    }
+
+    #[test]
+    fn the_event_is_made_under_the_store_lock() {
+        let state = AppState::new(Store::open_in_memory().unwrap(), None);
+        let mut events = state.events.subscribe();
+        let writer = Writer {
+            state: state.clone(),
+            session: None,
+        };
+        writer
+            .write_project(|store| {
+                Ok(Probe {
+                    state: state.clone(),
+                    project: store.inbox()?,
+                })
+            })
+            .unwrap();
+        assert!(events.try_recv().is_ok());
     }
 }

@@ -24,12 +24,23 @@ pub(crate) async fn events(
         .map(|_| None);
     let stream = events
         .merge(stop)
-        .take_while(Option::is_some)
-        .map(|envelope| {
-            let envelope = envelope.expect("take_while stops at None");
-            let data = serde_json::to_string(&envelope).expect("events always serialize");
-            let name = envelope.event.name();
-            Ok(sse::Event::default().event(name).data(data))
-        });
+        .map_while(|envelope| envelope)
+        .map(|envelope| Ok(sse_event(&envelope)));
     Sse::new(stream).keep_alive(sse::KeepAlive::default())
+}
+
+/// The SSE message for an envelope. Serialising one can't fail today; if it ever does, the
+/// client gets a `resync` instead of a broken message, and the log gets the error.
+fn sse_event(envelope: &EventEnvelope) -> sse::Event {
+    match serde_json::to_string(envelope) {
+        Ok(data) => sse::Event::default()
+            .event(envelope.event.name())
+            .data(data),
+        Err(err) => {
+            tracing::error!("could not serialise an event, sending resync: {err}");
+            let resync = EventEnvelope::from(Event::Resync);
+            let data = serde_json::to_string(&resync).unwrap_or_default();
+            sse::Event::default().event(resync.event.name()).data(data)
+        }
+    }
 }

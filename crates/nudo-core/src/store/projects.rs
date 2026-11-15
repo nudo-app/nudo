@@ -29,10 +29,6 @@ impl Store {
         get_project_in(&self.conn, id)
     }
 
-    pub fn project_by_key(&self, key: &str) -> Result<Option<Project>> {
-        query_project(&self.conn, "WHERE key = ?1", params![key])
-    }
-
     /// Non-archived projects with their number of open (non-deleted) tasks and, given the
     /// client's `today`, how many of those are overdue (0 without it).
     ///
@@ -118,7 +114,10 @@ pub(super) fn insert_project(
     kind: ProjectKind,
     now: DateTime<Utc>,
 ) -> Result<Project> {
-    // Names come from directory names too: one with control characters can't be a project.
+    // Names come from directory names, which can be longer than a name may be: they are
+    // cut rather than refused, since the directory can still be a project. One with control
+    // characters can't.
+    let name = truncate_name(name);
     check_text(name, TextField::ProjectName, forbidden_in_line)?;
     let id = ProjectId::now_v7();
     conn.execute(
@@ -127,6 +126,15 @@ pub(super) fn insert_project(
         params![id, key, name, kind.as_str(), now],
     )?;
     get_project_in(conn, id)
+}
+
+/// `name` cut to its first [`MAX_PROJECT_NAME_CHARS`] characters, without the spaces the
+/// cut may leave at its end.
+fn truncate_name(name: &str) -> &str {
+    match name.char_indices().nth(MAX_PROJECT_NAME_CHARS) {
+        Some((end, _)) => name[..end].trim_end(),
+        None => name,
+    }
 }
 
 pub(super) fn get_project_in(conn: &Connection, id: ProjectId) -> Result<Project> {

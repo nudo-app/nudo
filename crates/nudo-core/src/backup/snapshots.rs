@@ -19,67 +19,107 @@ const STAMP: &str = "%Y%m%dT%H%M%S%.3fZ";
 const REBUILD_SEARCH_INDEX: &str = "INSERT INTO tasks_fts (tasks_fts) VALUES ('rebuild')";
 
 impl Store {
-    /// Takes a consistent snapshot into `dir` (created if needed) and verifies it.
+    /// Takes a consistent snapshot into `dir` (created if needed) and verifies it: the
+    /// phases of [`Store::start_snapshot`] in one call, for a caller that need not release
+    /// the store in between. `nudod` runs the phases itself, so that only the copy holds
+    /// its store lock.
     pub fn snapshot(&self, dir: &Path) -> Result<Snapshot> {
+        let pending = self.start_snapshot(dir)?;
+        let search_index_rebuilt = pending.verify()?;
+        if search_index_rebuilt {
+            self.rebuild_search_index()?;
+        }
+        pending.finish(search_index_rebuilt)
+    }
+
+    /// Copies the database into a temporary file in `dir` (created if needed), the only
+    /// phase of a snapshot that needs the store. The rest is done on the result without
+    /// it: [`PendingSnapshot::verify`], then [`Store::rebuild_search_index`] if that says
+    /// so, then [`PendingSnapshot::finish`].
+    pub fn start_snapshot(&self, dir: &Path) -> Result<PendingSnapshot> {
         std::fs::create_dir_all(dir)?;
         // Truncated to what the file name stores, so `list` reads back the same value.
         let taken_at = Utc::now().trunc_subsecs(3);
         let name = file_name(taken_at);
-        let partial = dir.join(format!(".{name}.partial"));
-        let path = dir.join(&name);
-        // VACUUM INTO refuses to overwrite; a leftover from a crash is safe to drop.
-        let _ = std::fs::remove_file(&partial);
-
-        let result = self
-            .conn
-            .execute("VACUUM INTO ?1", [partial.to_string_lossy()])
-            .map_err(Error::from)
-            .and_then(|_| self.verify_or_rebuild(&partial))
-            .and_then(|rebuilt| {
-                std::fs::rename(&partial, &path)?;
-                Ok(rebuilt)
-            });
-        let search_index_rebuilt = match result {
-            Ok(rebuilt) => rebuilt,
-            Err(err) => {
-                let _ = std::fs::remove_file(&partial);
-                return Err(err);
-            }
-        };
-        Ok(Snapshot {
-            size: std::fs::metadata(&path)?.len(),
-            path,
+        let pending = PendingSnapshot {
+            partial: dir.join(format!(".{name}.partial")),
+            path: dir.join(&name),
             taken_at,
-            search_index_rebuilt,
-        })
+            finished: false,
+        };
+        // VACUUM INTO refuses to overwrite; a leftover from a crash is safe to drop.
+        let _ = std::fs::remove_file(&pending.partial);
+        self.conn
+            .execute("VACUUM INTO ?1", [pending.partial.to_string_lossy()])?;
+        Ok(pending)
     }
 
-    /// [`verify`], rebuilding the search index if that is what fails: it can be derived
-    /// from the tasks, so a bad index must not stop the backups. Both copies are rebuilt,
-    /// because the snapshot's index may be bad only because the live one is, and the other
-    /// way round if `VACUUM INTO` renumbered the rows. The live one goes last, so a failure
-    /// leaves it as it was and the next backup finds the problem again. Returns whether it
-    /// rebuilt them.
-    fn verify_or_rebuild(&self, path: &Path) -> Result<bool> {
-        match verify(path) {
-            Err(Error::SearchIndex(reason)) => {
-                tracing::warn!("backup: rebuilding the search index: {reason}");
-                let snapshot =
-                    Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
-                snapshot.execute(REBUILD_SEARCH_INDEX, [])?;
-                drop(snapshot);
-                verify(path)?;
-                self.conn.execute(REBUILD_SEARCH_INDEX, [])?;
-                Ok(true)
-            }
-            result => result.map(|_| false),
-        }
+    /// Rebuilds the live search index from the tasks, after [`PendingSnapshot::verify`]
+    /// found the snapshot's out of sync.
+    pub fn rebuild_search_index(&self) -> Result<()> {
+        self.conn.execute(REBUILD_SEARCH_INDEX, [])?;
+        Ok(())
     }
 
     /// Counts every row changed since the database was opened. Comparing two readings
     /// tells whether there is anything new to back up.
     pub fn change_counter(&self) -> u64 {
         self.conn.total_changes()
+    }
+}
+
+/// A snapshot copied by [`Store::start_snapshot`] but not yet verified nor in place. Its
+/// temporary file is removed if it is dropped before [`PendingSnapshot::finish`].
+#[derive(Debug)]
+pub struct PendingSnapshot {
+    partial: PathBuf,
+    path: PathBuf,
+    taken_at: DateTime<Utc>,
+    finished: bool,
+}
+
+impl PendingSnapshot {
+    /// [`verify`], rebuilding the snapshot's search index if that is what fails: it can be
+    /// derived from the tasks, so a bad index must not stop the backups. Needs no store.
+    ///
+    /// Returns whether it rebuilt it, in which case the live index must be rebuilt too,
+    /// with [`Store::rebuild_search_index`]: the snapshot's index may be bad only because
+    /// the live one is, and the other way round if `VACUUM INTO` renumbered the rows. The
+    /// live one goes after the snapshot's, so a failure here leaves it as it was and the
+    /// next backup finds the problem again.
+    pub fn verify(&self) -> Result<bool> {
+        match verify(&self.partial) {
+            Err(Error::SearchIndex(reason)) => {
+                tracing::warn!("backup: rebuilding the search index: {reason}");
+                let snapshot =
+                    Connection::open_with_flags(&self.partial, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+                snapshot.execute(REBUILD_SEARCH_INDEX, [])?;
+                drop(snapshot);
+                verify(&self.partial)?;
+                Ok(true)
+            }
+            result => result.map(|_| false),
+        }
+    }
+
+    /// Puts the verified snapshot in place under its final name. Needs no store.
+    pub fn finish(mut self, search_index_rebuilt: bool) -> Result<Snapshot> {
+        std::fs::rename(&self.partial, &self.path)?;
+        self.finished = true;
+        Ok(Snapshot {
+            size: std::fs::metadata(&self.path)?.len(),
+            path: self.path.clone(),
+            taken_at: self.taken_at,
+            search_index_rebuilt,
+        })
+    }
+}
+
+impl Drop for PendingSnapshot {
+    fn drop(&mut self) {
+        if !self.finished {
+            let _ = std::fs::remove_file(&self.partial);
+        }
     }
 }
 
