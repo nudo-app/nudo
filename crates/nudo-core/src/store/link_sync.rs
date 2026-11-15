@@ -1,0 +1,369 @@
+//! The sync state rule of remote links (ADR 0038, point 6): what a remote item's new
+//! state does to the task that links it. Only transitions count: a task that every live
+//! link has closed is completed once, and one that the sync completed is reopened when a
+//! link opens again. A task that the user completes or reopens in between is left alone.
+//! Nothing here is reachable over HTTP: a transport calls [`Store::apply_remote_state`].
+
+use chrono::{DateTime, Utc};
+use rusqlite::{OptionalExtension, Transaction, params};
+
+use super::Store;
+use crate::Result;
+use crate::model::{LinkId, LinkState, Task, TaskId};
+use crate::remote::RemoteItem;
+
+impl Store {
+    /// Records that the remote `item` is in `state` as of `at` and applies the rule to its
+    /// task. Returns the task if the rule completed or reopened it, so that a transport can
+    /// announce it.
+    ///
+    /// Nothing happens (`Ok(None)`) when the item has no link or its link is detached, and
+    /// when `at` is not after the last event heard. An event with the state the link
+    /// already has only refreshes `state_at`: the rule is not evaluated, so a task the
+    /// user reopened stays open. A task in the trash gets its link updated and nothing
+    /// else.
+    ///
+    /// - Completes the task if no live link is `open` and one is `closed` or `merged`. The
+    ///   time is `at`, but not before the task was created and not after now. A task that is
+    ///   already completed is left as is, and then the link stores no `completed_task_at`.
+    /// - On a transition to `open`, reopens the task if any live link stored the
+    ///   completion that the task still has, and forgets those stored completions.
+    ///
+    /// It does not use [`Store::complete_task_at`]: that one refuses an `at` ahead of the
+    /// clock, and the event would be lost.
+    pub fn apply_remote_state(
+        &mut self,
+        item: &RemoteItem,
+        state: LinkState,
+        at: DateTime<Utc>,
+    ) -> Result<Option<Task>> {
+        let tx = self.conn.transaction()?;
+        let row: Option<Heard> = tx
+            .query_row(
+                "SELECT id, task_id, state, state_at, detached_at IS NOT NULL FROM task_links
+                 WHERE source = ?1 AND kind = ?2 AND remote_id = ?3",
+                params![item.source, item.kind, item.remote_id],
+                |r| {
+                    Ok(Heard {
+                        link: r.get(0)?,
+                        task: r.get(1)?,
+                        stored: LinkState::parse(&r.get::<_, String>(2)?),
+                        state_at: r.get(3)?,
+                        detached: r.get(4)?,
+                    })
+                },
+            )
+            .optional()?;
+        let Some(Heard {
+            link,
+            task,
+            stored,
+            state_at,
+            detached,
+        }) = row
+        else {
+            return Ok(None);
+        };
+        if detached || state_at.is_some_and(|last| at <= last) {
+            return Ok(None);
+        }
+        if stored == state {
+            tx.execute(
+                "UPDATE task_links SET state_at = ?2 WHERE id = ?1",
+                params![link, at],
+            )?;
+            tx.commit()?;
+            return Ok(None);
+        }
+        let now = Utc::now();
+        tx.execute(
+            "UPDATE task_links SET state = ?2, state_at = ?3, updated_at = ?4 WHERE id = ?1",
+            params![link, state.as_str(), at, now],
+        )?;
+        let changed = if state == LinkState::Open {
+            reopen(&tx, task, now)?
+        } else {
+            complete(&tx, task, link, at, now)?
+        };
+        tx.commit()?;
+        if changed {
+            return self.task(task).map(Some);
+        }
+        Ok(None)
+    }
+}
+
+/// A link as stored, before an event.
+struct Heard {
+    link: LinkId,
+    task: TaskId,
+    stored: LinkState,
+    state_at: Option<DateTime<Utc>>,
+    detached: bool,
+}
+
+/// Completes the live task if the rule says so, and `link` remembers it did.
+fn complete(
+    tx: &Transaction,
+    task: TaskId,
+    link: LinkId,
+    at: DateTime<Utc>,
+    now: DateTime<Utc>,
+) -> Result<bool> {
+    let (created_at, deleted): (DateTime<Utc>, bool) = tx.query_row(
+        "SELECT created_at, deleted_at IS NOT NULL FROM tasks WHERE id = ?1",
+        params![task],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    let (open, closed): (bool, bool) = tx.query_row(
+        "SELECT coalesce(sum(state = 'open'), 0) > 0,
+                coalesce(sum(state IN ('closed', 'merged')), 0) > 0
+         FROM task_links WHERE task_id = ?1 AND detached_at IS NULL",
+        params![task],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    if deleted || open || !closed {
+        return Ok(false);
+    }
+    let when = at.max(created_at).min(now);
+    let done = tx.execute(
+        "UPDATE tasks SET completed_at = ?2, updated_at = ?3
+         WHERE id = ?1 AND completed_at IS NULL",
+        params![task, when, now],
+    )?;
+    if done == 0 {
+        return Ok(false);
+    }
+    tx.execute(
+        "UPDATE task_links SET completed_task_at = ?2 WHERE id = ?1",
+        params![link, when],
+    )?;
+    Ok(true)
+}
+
+/// Reopens the live task if a live link stored the completion that it still has.
+fn reopen(tx: &Transaction, task: TaskId, now: DateTime<Utc>) -> Result<bool> {
+    let deleted: bool = tx.query_row(
+        "SELECT deleted_at IS NOT NULL FROM tasks WHERE id = ?1",
+        params![task],
+        |r| r.get(0),
+    )?;
+    if deleted {
+        return Ok(false);
+    }
+    let ours: bool = tx.query_row(
+        "SELECT EXISTS (
+             SELECT 1 FROM task_links k JOIN tasks t ON t.id = k.task_id
+             WHERE k.task_id = ?1 AND k.detached_at IS NULL
+               AND k.completed_task_at = t.completed_at)",
+        params![task],
+        |r| r.get(0),
+    )?;
+    if !ours {
+        return Ok(false);
+    }
+    tx.execute(
+        "UPDATE tasks SET completed_at = NULL, updated_at = ?2 WHERE id = ?1",
+        params![task, now],
+    )?;
+    tx.execute(
+        "UPDATE task_links SET completed_task_at = NULL WHERE task_id = ?1",
+        params![task],
+    )?;
+    Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::{DateTime, TimeDelta, Utc};
+    use rusqlite::params;
+
+    use super::super::testing::store_with_task;
+    use super::Store;
+    use crate::model::{LinkState, NewTask, TaskId};
+    use crate::remote::{RemoteItem, parse_item_url};
+
+    fn url(n: u32) -> String {
+        format!("https://forgejo/xleon/foo/issues/{n}")
+    }
+
+    fn item(n: u32) -> RemoteItem {
+        parse_item_url(&url(n), Some("forgejo")).unwrap()
+    }
+
+    fn link(store: &mut Store, task: TaskId, n: u32) {
+        store
+            .link_task(task, &url(n), Some("forgejo"), false)
+            .unwrap();
+    }
+
+    fn secs(s: i64) -> DateTime<Utc> {
+        Utc::now() - TimeDelta::seconds(s)
+    }
+
+    /// `Some(completed)` if the task came back (the rule touched it), `None` if not.
+    fn apply(store: &mut Store, n: u32, state: LinkState, at: DateTime<Utc>) -> Option<bool> {
+        store
+            .apply_remote_state(&item(n), state, at)
+            .unwrap()
+            .map(|t| t.completed_at.is_some())
+    }
+
+    fn done(store: &Store, task: TaskId) -> Option<DateTime<Utc>> {
+        store.task(task).unwrap().completed_at
+    }
+
+    fn stored(store: &Store, n: u32) -> Option<DateTime<Utc>> {
+        store
+            .conn
+            .query_row(
+                "SELECT completed_task_at FROM task_links WHERE remote_id = ?1",
+                params![n.to_string()],
+                |r| r.get(0),
+            )
+            .unwrap()
+    }
+
+    #[test]
+    fn closing_the_only_link_completes_the_task_and_opening_reopens_it() {
+        let (mut store, task) = store_with_task("t");
+        link(&mut store, task, 1);
+        // The first event, from Unknown, is a transition.
+        assert_eq!(
+            apply(&mut store, 1, LinkState::Closed, secs(100)),
+            Some(true)
+        );
+        let at = done(&store, task).unwrap();
+        assert_eq!(stored(&store, 1), Some(at));
+        assert_eq!(apply(&mut store, 1, LinkState::Open, secs(50)), Some(false));
+        assert_eq!(done(&store, task), None);
+        assert_eq!(stored(&store, 1), None);
+    }
+
+    #[test]
+    fn a_merge_completes_and_a_deleted_or_unknown_item_alone_does_not() {
+        let (mut store, task) = store_with_task("t");
+        link(&mut store, task, 1);
+        assert_eq!(apply(&mut store, 1, LinkState::Deleted, secs(9)), None);
+        assert_eq!(apply(&mut store, 1, LinkState::Unknown, secs(8)), None);
+        assert_eq!(done(&store, task), None);
+        assert_eq!(apply(&mut store, 1, LinkState::Merged, secs(7)), Some(true));
+    }
+
+    #[test]
+    fn the_same_state_later_only_refreshes_state_at_and_does_not_recomplete() {
+        let (mut store, task) = store_with_task("t");
+        link(&mut store, task, 1);
+        apply(&mut store, 1, LinkState::Closed, secs(100));
+        store.uncomplete_task(task).unwrap();
+        assert_eq!(apply(&mut store, 1, LinkState::Closed, secs(50)), None);
+        assert_eq!(done(&store, task), None);
+        let at: Option<DateTime<Utc>> = store
+            .conn
+            .query_row("SELECT state_at FROM task_links", [], |r| r.get(0))
+            .unwrap();
+        assert!(at.unwrap() > secs(60));
+    }
+
+    #[test]
+    fn an_old_or_repeated_event_is_ignored() {
+        let (mut store, task) = store_with_task("t");
+        link(&mut store, task, 1);
+        let heard = secs(50);
+        apply(&mut store, 1, LinkState::Closed, heard);
+        let at = done(&store, task);
+        assert_eq!(apply(&mut store, 1, LinkState::Open, heard), None);
+        assert_eq!(apply(&mut store, 1, LinkState::Open, secs(60)), None);
+        assert_eq!(done(&store, task), at);
+    }
+
+    #[test]
+    fn a_task_the_user_completed_or_reopened_in_between_is_left_alone() {
+        let (mut store, task) = store_with_task("t");
+        link(&mut store, task, 1);
+        store.complete_task(task).unwrap();
+        // Already completed by the user: nothing stored, and opening does not reopen.
+        assert_eq!(apply(&mut store, 1, LinkState::Closed, secs(50)), None);
+        assert_eq!(stored(&store, 1), None);
+        assert_eq!(apply(&mut store, 1, LinkState::Open, secs(40)), None);
+        assert!(done(&store, task).is_some());
+
+        // Completed by the sync, then by the user again at another time.
+        store.uncomplete_task(task).unwrap();
+        apply(&mut store, 1, LinkState::Closed, secs(30));
+        store.uncomplete_task(task).unwrap();
+        store.complete_task(task).unwrap();
+        assert_eq!(apply(&mut store, 1, LinkState::Open, secs(20)), None);
+        assert!(done(&store, task).is_some());
+    }
+
+    #[test]
+    fn with_two_links_the_last_close_completes_and_any_link_stored_value_reopens() {
+        let (mut store, task) = store_with_task("t");
+        link(&mut store, task, 1);
+        link(&mut store, task, 2);
+        assert_eq!(apply(&mut store, 1, LinkState::Open, secs(100)), None);
+        assert_eq!(apply(&mut store, 2, LinkState::Open, secs(100)), None);
+        assert_eq!(apply(&mut store, 1, LinkState::Closed, secs(90)), None);
+        assert_eq!(
+            apply(&mut store, 2, LinkState::Merged, secs(80)),
+            Some(true)
+        );
+        assert_eq!(stored(&store, 1), None);
+        assert!(stored(&store, 2).is_some());
+        // The first link, which stored nothing, reopens it.
+        assert_eq!(apply(&mut store, 1, LinkState::Open, secs(70)), Some(false));
+        assert_eq!(stored(&store, 2), None);
+    }
+
+    #[test]
+    fn a_task_in_the_trash_and_a_detached_link_are_not_touched() {
+        let (mut store, task) = store_with_task("t");
+        link(&mut store, task, 1);
+        store.delete_task(task).unwrap();
+        assert_eq!(apply(&mut store, 1, LinkState::Closed, secs(50)), None);
+        let row = store.task(task).unwrap();
+        assert_eq!(row.completed_at, None);
+        assert_eq!(row.links[0].state, LinkState::Closed);
+        store.restore_task(task).unwrap();
+
+        let id = store.task(task).unwrap().links[0].id.to_string();
+        store.detach_link(task, &id).unwrap();
+        assert_eq!(apply(&mut store, 1, LinkState::Open, secs(40)), None);
+        let state: String = store
+            .conn
+            .query_row("SELECT state FROM task_links", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(state, "closed");
+        // An item nobody links.
+        assert_eq!(apply(&mut store, 9, LinkState::Closed, secs(40)), None);
+    }
+
+    #[test]
+    fn the_completion_time_stays_between_the_creation_and_now() {
+        let (mut store, task) = store_with_task("t");
+        link(&mut store, task, 1);
+        let future = Utc::now() + TimeDelta::days(2);
+        apply(&mut store, 1, LinkState::Closed, future);
+        assert!(done(&store, task).unwrap() <= Utc::now());
+
+        let project = store.task(task).unwrap().project_id;
+        let other = store
+            .add_task(&NewTask {
+                project_id: project,
+                title: "o".into(),
+                ..Default::default()
+            })
+            .unwrap()
+            .id;
+        link(&mut store, other, 2);
+        let created = store.task(other).unwrap().created_at;
+        apply(
+            &mut store,
+            2,
+            LinkState::Closed,
+            created - TimeDelta::days(2),
+        );
+        assert_eq!(done(&store, other), Some(created));
+    }
+}

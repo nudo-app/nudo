@@ -3,7 +3,7 @@
 //!
 //! [`Store`] is one type with one `impl` block per aggregate: project resolution and
 //! paths in `resolve`, projects in `projects`, tasks in `tasks`, labels in `labels`,
-//! comments in `comments`, remote links in `links`, search in `search` and the purge in
+//! comments in `comments`, remote links in `links` and their sync state rule in `link_sync`, search in `search` and the purge in
 //! `purge`. `ids` writes and reads ids and colors in SQLite.
 //! This module opens the database and holds what they share.
 
@@ -20,6 +20,7 @@ use crate::{Error, Result, TextField};
 mod comments;
 mod ids;
 mod labels;
+mod link_sync;
 mod links;
 mod projects;
 mod purge;
