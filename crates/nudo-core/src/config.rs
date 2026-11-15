@@ -86,6 +86,14 @@ pub const KEYS: &[Key] = &[
         help: "language of nudo's text (e.g. es, pt-BR); default: from the locale",
     },
     Key {
+        name: "author",
+        kind: Kind::Text,
+        owner: Owner::Client,
+        env: "NUDO_AUTHOR",
+        default: None,
+        help: "name your comments carry; default: the system user's full name",
+    },
+    Key {
         name: "tui.icons",
         kind: Kind::Bool,
         owner: Owner::Client,
@@ -201,6 +209,8 @@ pub struct ConfigFile {
     pub autostart: Option<bool>,
     /// Client: language of the text.
     pub lang: Option<String>,
+    /// Client: the name comments are written under (ADR 0040).
+    pub author: Option<String>,
     /// Client: the TUI.
     #[serde(default)]
     pub tui: TuiSection,
@@ -351,6 +361,7 @@ mod tests {
             "token" => file.token.is_some(),
             "autostart" => file.autostart.is_some(),
             "lang" => file.lang.is_some(),
+            "author" => file.author.is_some(),
             "tui.icons" => file.tui.icons.is_some(),
             "backup.enabled" => file.backup.enabled.is_some(),
             "backup.dir" => file.backup.dir.is_some(),
@@ -386,6 +397,7 @@ mod tests {
             token: _,
             autostart: _,
             lang: _,
+            author: _,
             tui: TuiSection { icons: _ },
             backup:
                 BackupSection {
@@ -396,7 +408,7 @@ mod tests {
                     delay: _,
                 },
         } = ConfigFile::default();
-        assert_eq!(KEYS.len(), 10);
+        assert_eq!(KEYS.len(), 11);
     }
 
     #[test]
@@ -410,6 +422,7 @@ mod tests {
         assert_eq!(default("server"), Some(DEFAULT_SERVER.to_string()));
         assert_eq!(default("token"), None);
         assert_eq!(default("lang"), None);
+        assert_eq!(default("author"), None);
         assert_eq!(default("tui.icons"), Some("false".to_string()));
         assert_eq!(default("autostart"), Some(DEFAULT_AUTOSTART.to_string()));
         let enabled = DEFAULT_BACKUP_ENABLED.to_string();

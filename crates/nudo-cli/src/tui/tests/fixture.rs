@@ -82,6 +82,7 @@ pub(in crate::tui) fn comment(task: TaskId, body: &str, at: chrono::DateTime<Utc
         id: CommentId::now_v7(),
         task_id: task,
         body_md: body.into(),
+        author: String::new(),
         created_at: at,
     }
 }

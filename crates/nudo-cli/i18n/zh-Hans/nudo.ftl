@@ -96,6 +96,7 @@ error-control-character-notes = 任务备注不能包含换行符和制表符以
 error-control-character-project-name = 项目名称不能包含控制字符（发现 { $char }）
 error-control-character-label = 标签名称不能包含控制字符（发现 { $char }）
 error-control-character-comment = 评论不能包含换行符和制表符以外的控制字符（发现 { $char }）
+error-control-character-author = 评论的作者名不能包含控制字符（发现 { $char }）
 
 cli-err-no-log-dir = 找不到存放 nudod 日志的目录；请设置 HOME
 cli-err-create = 无法创建 { $path }：{ $reason }

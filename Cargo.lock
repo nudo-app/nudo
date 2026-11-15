@@ -1588,6 +1588,7 @@ dependencies = [
  "i18n-embed",
  "i18n-embed-fl",
  "insta",
+ "nix 0.31.3",
  "nudo-core",
  "nudod",
  "percent-encoding",

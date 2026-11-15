@@ -78,6 +78,8 @@ pub struct Chrome {
     theme: Theme,
     /// Show Nerd Font icons (the `tui.icons` setting).
     icons: bool,
+    /// The name new comments are written under, resolved by `tui::run` (ADR 0040).
+    author: String,
     status: Option<Status>,
     server: Server,
     sidebar: Sidebar,
@@ -91,6 +93,7 @@ impl Chrome {
         Self {
             theme: Theme::default(),
             icons: false,
+            author: String::new(),
             status: None,
             server: Server {
                 label: server_label,
@@ -114,6 +117,10 @@ impl Chrome {
 
     pub fn icons(&self) -> bool {
         self.icons
+    }
+
+    pub fn author(&self) -> &str {
+        &self.author
     }
 
     /// The footer message, until it expires.
@@ -179,6 +186,10 @@ impl Chrome {
 
     pub(super) fn set_icons(&mut self, icons: bool) {
         self.icons = icons;
+    }
+
+    pub(super) fn set_author(&mut self, author: String) {
+        self.author = author;
     }
 
     pub(super) fn set_server_is_local(&mut self, local: bool) {

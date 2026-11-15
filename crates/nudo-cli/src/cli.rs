@@ -259,6 +259,10 @@ pub(crate) enum CommentAction {
         /// The comment, in Markdown (several words are joined).
         #[arg(required = true, num_args = 1..)]
         text: Vec<String>,
+        /// Who writes it, e.g. "Opus 5.5 · reviewer". Default: `NUDO_AUTHOR`, the
+        /// `author` config key, then the system user's full name.
+        #[arg(long)]
+        author: Option<String>,
     },
     /// List the comments of a task, oldest first.
     Ls {

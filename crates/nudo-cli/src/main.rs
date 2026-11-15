@@ -1,6 +1,7 @@
 // First, so `fl!` is in scope in every module below.
 #[macro_use]
 mod i18n;
+mod author;
 mod autostart;
 mod cli;
 mod client;
@@ -13,6 +14,7 @@ mod error;
 mod json_compat;
 mod marks;
 mod output;
+mod output_comments;
 mod output_links;
 mod report;
 mod tui;
@@ -115,7 +117,7 @@ fn dispatch(cli: &Cli, config: &Config, client: &Client, ctx: &Ctx) -> Result<()
         Some(Command::Search(args)) => ctx.search(args),
         Some(Command::Export) => ctx.export(),
         Some(Command::Backup(args)) => ctx.backup(args),
-        Some(Command::Comment(args)) => ctx.comment(args),
+        Some(Command::Comment(args)) => ctx.comment(args, config),
         Some(Command::Remote(args)) => ctx.remote(args),
     }
 }

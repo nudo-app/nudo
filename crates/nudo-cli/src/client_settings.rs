@@ -1,7 +1,7 @@
 //! Client settings: where the server is and how to authenticate.
 //!
 //! Precedence: environment (`NUDO_SERVER`, `NUDO_TOKEN`, `NUDO_AUTOSTART`, `NUDO_LANG`,
-//! `NUDO_TUI_ICONS`) over the config file shared with nudod (see [`nudo_core::config`]).
+//! `NUDO_TUI_ICONS`, `NUDO_AUTHOR`) over the config file shared with nudod (see [`nudo_core::config`]).
 
 use nudo_core::config::{self, Setting, resolve, resolve_opt};
 
@@ -19,6 +19,8 @@ pub struct Config {
     lang: Setting<Option<String>>,
     /// Show Nerd Font icons in the TUI.
     tui_icons: Setting<bool>,
+    /// The name comments are written under, before the system user's name (ADR 0040).
+    author: Setting<Option<String>>,
 }
 
 impl Config {
@@ -44,6 +46,7 @@ impl Config {
             autostart: resolve(flag("autostart"), file.autostart, config::DEFAULT_AUTOSTART),
             lang: resolve_opt(env("lang"), file.lang),
             tui_icons: resolve(flag("tui.icons"), file.tui.icons, config::DEFAULT_TUI_ICONS),
+            author: author_setting(env("author"), file.author),
         })
     }
 
@@ -67,6 +70,11 @@ impl Config {
         self.tui_icons.value
     }
 
+    /// The `NUDO_AUTHOR` or `author` setting, if there is one.
+    pub fn author(&self) -> Option<&str> {
+        self.author.value.as_deref()
+    }
+
     /// The value in use for `key`, and where it came from. Client keys report what
     /// nudo uses; nudod's keys report `file_value` (the file as the user wrote it)
     /// or nudod's default, which its own flags or environment may override.
@@ -79,6 +87,7 @@ impl Config {
                 self.autostart.source,
             ),
             "lang" => (self.lang.value.clone(), self.lang.source),
+            "author" => (self.author.value.clone(), self.author.source),
             "tui.icons" => (
                 Some(self.tui_icons.value.to_string()),
                 self.tui_icons.source,
@@ -94,9 +103,28 @@ impl Config {
     }
 }
 
+/// The author setting: a blank `NUDO_AUTHOR` counts as unset, so the file's `author`
+/// still applies (ADR 0040).
+fn author_setting(env: Option<String>, file: Option<String>) -> Setting<Option<String>> {
+    resolve_opt(env.filter(|v| !v.trim().is_empty()), file)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_blank_author_in_the_environment_leaves_the_files_one_in_use() {
+        let from_file = |env: &str| author_setting(Some(env.into()), Some("From file".into()));
+        for blank in ["", "  ", "\t"] {
+            let setting = from_file(blank);
+            assert_eq!(setting.value.as_deref(), Some("From file"), "{blank:?}");
+            assert_eq!(setting.source, Source::File);
+        }
+        let setting = from_file("From env");
+        assert_eq!(setting.value.as_deref(), Some("From env"));
+        assert_eq!(setting.source, Source::Env);
+    }
 
     fn config() -> Config {
         Config {
@@ -105,6 +133,7 @@ mod tests {
             autostart: resolve(None, None, config::DEFAULT_AUTOSTART),
             lang: resolve_opt(None, None),
             tui_icons: resolve(None, None, config::DEFAULT_TUI_ICONS),
+            author: resolve_opt(None, None),
         }
     }
 

@@ -72,7 +72,7 @@ What follows, good and bad, including what is not built yet.
 | [0027](0027-tokenless-nudod-refuses-cross-site-requests.md) | A nudod without a token refuses cross-site and DNS-rebinding requests | 2026-11-09 | Accepted |
 | [0028](0028-control-characters-refused-in-text-and-escaped-on-output.md) | Control characters are refused in stored text and escaped on output | 2026-11-09 | Accepted, amended by 0032 |
 | [0029](0029-per-project-labels-with-rgb-colors.md) | Labels belong to a project and have an RGB color | 2026-11-10 | Accepted |
-| [0030](0030-task-comments.md) | Comments travel inside their task and are deleted for good | 2026-11-13 | Accepted, amended by 0031 |
+| [0030](0030-task-comments.md) | Comments travel inside their task and are deleted for good | 2026-11-13 | Accepted, amended by 0031 and 0040 |
 | [0031](0031-look-up-one-comment.md) | One comment can be looked up by a fragment of its ID | 2026-11-13 | Accepted |
 | [0032](0032-tui-links-as-osc-8-hyperlinks.md) | Links in the TUI are OSC 8 hyperlinks | 2026-11-13 | Accepted; amends 0028, amended by 0033 |
 | [0033](0033-tui-opens-web-links-on-a-plain-click.md) | The TUI opens web, mail and file links on a plain click | 2026-11-13 | Accepted; amends 0032 |
@@ -82,3 +82,4 @@ What follows, good and bad, including what is not built yet.
 | [0037](0037-tui-scrollbars-drag-the-panel-they-scroll.md) | The TUI's scrollbars drag the panel they scroll | 2026-11-15 | Accepted |
 | [0038](0038-remote-links-named-by-the-forge.md) | Remote links: the forge names the repo, and a link keeps the remote's state | 2026-11-14 | Accepted, amended by 0039 |
 | [0039](0039-remote-links-registration-idempotence-and-wrapping.md) | Remote links: when a source is registered, linking twice is a no-op, and one entry per link | 2026-11-15 | Accepted; amends 0038 |
+| [0040](0040-a-comment-carries-the-name-of-whoever-writes-it.md) | A comment carries the name of whoever writes it | 2026-11-15 | Accepted; amends 0030 |

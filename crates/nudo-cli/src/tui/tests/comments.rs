@@ -53,6 +53,7 @@ fn c_in_the_list_opens_the_input_of_a_comment_on_the_selected_task() {
         f.app.handle_key(key(KeyCode::Enter)),
         Some(Effect::AddComment {
             id: f.late,
+            author: String::new(),
             body: "an idea\nover two lines".into(),
         })
     );
@@ -234,6 +235,7 @@ fn comments_go_to_the_server_and_u_does_not_take_them_back() {
 
     run(&s, &mut app, |_| Effect::AddComment {
         id: task.id,
+        author: String::new(),
         body: "a *thought*".into(),
     });
     assert_eq!(status(&app), ("Comment added", false));
@@ -251,4 +253,41 @@ fn comments_go_to_the_server_and_u_does_not_take_them_back() {
     run(&s, &mut app, |_| Effect::DeleteComment(id));
     assert_eq!(status(&app), ("Comment deleted", false));
     assert_eq!(app.task(task.id).unwrap().comments, []);
+}
+
+#[test]
+fn a_new_comment_carries_the_resolved_author() {
+    let mut f = fixture();
+    f.app.set_author("Diego".into());
+    select(&mut f.app, f.late);
+    f.app.handle_key(key(KeyCode::Char('C')));
+    type_text(&mut f.app, "hi");
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Enter)),
+        Some(Effect::AddComment {
+            id: f.late,
+            author: "Diego".into(),
+            body: "hi".into(),
+        })
+    );
+}
+
+#[test]
+fn a_comment_shows_its_author_before_its_date_and_cuts_it_to_fit() {
+    let mut f = fixture();
+    open_with_comments(&mut f, &["by a person", "by nobody"]);
+    let mut tasks = f.app.data().tasks().to_vec();
+    let task = tasks.iter_mut().find(|t| t.id == f.today).unwrap();
+    task.comments[0].author = "Diego".into();
+    set_tasks(&mut f.app, tasks);
+    let screen = render(&mut f.app, W, H);
+    assert!(screen.contains("Diego \u{b7} "), "{screen}");
+    assert_eq!(screen.matches("\u{b7} today 12:00").count(), 1, "{screen}");
+
+    let mut tasks = f.app.data().tasks().to_vec();
+    let task = tasks.iter_mut().find(|t| t.id == f.today).unwrap();
+    task.comments[0].author = "a very long author name that cannot fit ".repeat(8);
+    set_tasks(&mut f.app, tasks);
+    let screen = render(&mut f.app, W, H);
+    assert!(screen.contains("\u{2026} \u{b7} "), "{screen}");
 }

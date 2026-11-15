@@ -98,6 +98,7 @@ error-control-character-notes = заметки задачи не могут со
 error-control-character-project-name = название проекта не может содержать управляющие символы (найден { $char })
 error-control-character-label = название метки не может содержать управляющие символы (найден { $char })
 error-control-character-comment = комментарий не может содержать управляющие символы, кроме переводов строки и табуляций (найден { $char })
+error-control-character-author = автор комментария не может содержать управляющие символы (найден { $char })
 
 cli-err-no-log-dir = не найден каталог для журнала nudod; задайте HOME
 cli-err-create = не удаётся создать { $path }: { $reason }

@@ -94,7 +94,7 @@ Each line comes from the module's own `//!` comment where it has one.
   - `ids.rs`: task, project, label, comment and link ids as SQLite text, the hyphenated UUID, link kinds and states as text, and colors as an integer.
 - `text.rs`: control characters in user text, which ones the store refuses and how clients escape the ones stored before that rule ([0028](docs/adr/0028-control-characters-refused-in-text-and-escaped-on-output.md)).
 - `error.rs`: the crate's `Error` and `Result`.
-- `migrations/`: `V1__init.sql`, `V2__project_keys.sql`, `V3__labels.sql`, `V4__comments.sql`, `V5__remote_links.sql`, embedded with `refinery` and applied by `Store::open`.
+- `migrations/`: `V1__init.sql`, `V2__project_keys.sql`, `V3__labels.sql`, `V4__comments.sql`, `V5__remote_links.sql`, `V6__comment_author.sql`, embedded with `refinery` and applied by `Store::open`.
 - `build.rs`: the version string with the commit hash.
 
 ### `crates/nudod`
@@ -118,10 +118,11 @@ Each line comes from the module's own `//!` comment where it has one.
 - `cli.rs`: the clap definitions, one `XArgs` struct per command that takes arguments.
 - `client.rs`: the blocking HTTP client, one typed method per route.
 - `autostart.rs`: local mode.
-- `client_settings.rs`: client settings (server, token, auto-start, language, icons) and their precedence.
+- `client_settings.rs`: client settings (server, token, auto-start, language, icons, author) and their precedence.
+- `author.rs`: who a comment is written as, resolved on the client: `--author`, `NUDO_AUTHOR`, the `author` setting, the system user's full name, nothing ([0040](docs/adr/0040-a-comment-carries-the-name-of-whoever-writes-it.md)).
 - `config_file.rs`: `nudo config`, which edits the config file and keeps its comments.
 - `commands/`: one file per area (`tasks.rs`, `comments.rs`, `remote.rs` (`nudo remote add|rm|ls|find`), `projects.rs`, `standup.rs`, `backup.rs`, `config.rs`), each with the `Serialize` types of its outputs. `projects.rs` also holds `nudo labels`, which lists a project's labels. `mod.rs` holds `Ctx` (client, `--json`, directory, today, style) and `Ctx::emit`.
-- `output.rs`: `emit`, the one place that prints a command's result, as JSON in the output type's `JsonLayout` (the layout each output has always had) or as text for a person; and the human-readable rendering. `output_links.rs` renders a task's remote links (`nudo remote`, and the links block of `nudo show`).
+- `output.rs`: `emit`, the one place that prints a command's result, as JSON in the output type's `JsonLayout` (the layout each output has always had) or as text for a person; and the human-readable rendering. `output_links.rs` renders a task's remote links (`nudo remote`, and the links block of `nudo show`). `output_comments.rs` renders a task's comments with their authors (`nudo comment ls`, and the comments block of `nudo show`).
 - `json_compat.rs` (tests only): the `--json` bytes of every output type, against the `json!` builders they replaced and literal goldens.
 - `error.rs`: the CLI's error type and its `Result`, the only ones that commands, the client and the TUI return. Each variant carries the stable `code` that `--json` reports; a hint and the tasks changed before the error wrap it.
 - `report.rs`: what `main` prints on stderr when a command fails, as text with an optional hint or as one JSON object.
@@ -188,7 +189,7 @@ From the migrations in `crates/nudo-core/migrations/`:
   - `due_date` is a date without a time.
 - `labels(id, project_id, name, color, description, created_at, updated_at)`, unique by `(project_id, name COLLATE NOCASE)`: the labels of each project ([0029](docs/adr/0029-per-project-labels-with-rgb-colors.md)). `color` is `0xRRGGBB` as an `INTEGER`, sent as `"rrggbb"` on the wire. A label is created the first time a task of its project names it and stays when no task has it.
 - `task_labels(task_id, label_id)`, keyed by both: the labels of each task, always of the task's project. Rows go with their task or label (`ON DELETE CASCADE`).
-- `comments(id, task_id, body_md, created_at)`: comments on tasks, Markdown, read oldest first and sent inside each task ([0030](docs/adr/0030-task-comments.md)). Deleted for good, and with their task (`ON DELETE CASCADE`).
+- `comments(id, task_id, body_md, author, created_at)`: comments on tasks, Markdown, read oldest first and sent inside each task ([0030](docs/adr/0030-task-comments.md)), each with the free-text name of whoever wrote it, empty for none ([0040](docs/adr/0040-a-comment-carries-the-name-of-whoever-writes-it.md)). Deleted for good, and with their task (`ON DELETE CASCADE`).
 - `task_links(id, task_id, source, kind, remote_id, url, title, state, state_at, completed_task_at, created_at, updated_at, detached_at)`, unique by `(source, kind, remote_id)`: the links of tasks to remote items ([0038](docs/adr/0038-remote-links-named-by-the-forge.md)). An item belongs to one task for good: detaching sets `detached_at` and leaves the row as a tombstone, which linking the item again reuses. Only live links are sent, inside each task, oldest first. Rows go with their task (`ON DELETE CASCADE`). `state`, `state_at` and `completed_task_at` are for a sync, which does not exist yet; `Store::apply_remote_state` holds the rule it will apply.
 - `project_remotes(source PRIMARY KEY, project_id)`: the sources a sync would import into each project, registered when a link is added ([0039](docs/adr/0039-remote-links-registration-idempotence-and-wrapping.md)). Rows go with their project (`ON DELETE CASCADE`).
 - `tasks_fts`: an FTS5 external-content table over `title` and `notes_md`, kept in sync by triggers, with `unicode61 remove_diacritics 2`.
@@ -381,7 +382,7 @@ Names of the client's own concepts. Before T06 (#407) they were metaphors or mis
 | Offscreen changes | Changes outside the visible list, counted per project for the footer. | `OffscreenChanges` in `tui/app/changes.rs` |
 | Viewpoint | Where the user is, to tell afterwards whether they moved on. | `tui::app::Viewpoint` |
 | Frame map | What the last frame drew: where each panel is and what each of its lines stands for, for the mouse, and the scroll offsets it settled. Returned by `view::draw`, kept by `App::drawn`. | `tui::app::frame_map::FrameMap`, `PanelMap`, `PanelScroll` |
-| Client settings | Server, token, auto-start, language and icons, with their precedence. | `nudo-cli/src/client_settings.rs` |
+| Client settings | Server, token, auto-start, language, icons and author, with their precedence. | `nudo-cli/src/client_settings.rs` |
 | Config file | Reading and editing the config file (`nudo config`). | `nudo-cli/src/config_file.rs` |
 
 ## Golden paths

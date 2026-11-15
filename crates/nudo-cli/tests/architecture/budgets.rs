@@ -19,7 +19,7 @@ const FILE_CAP: usize = 600;
 /// within the cap leaves the list. A file that is split or moved is replaced here by its
 /// parts over the cap, with their counts.
 const BUDGETS: &[(&str, usize)] = &[
-    ("crates/nudo-cli/src/output.rs", 678),
+    ("crates/nudo-cli/src/output.rs", 653),
     ("crates/nudo-cli/src/tui/runtime/worker.rs", 673),
 ];
 

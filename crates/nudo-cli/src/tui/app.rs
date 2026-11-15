@@ -324,6 +324,16 @@ impl App {
         self.chrome.set_icons(icons);
     }
 
+    /// The name new comments are written under: the resolved author (ADR 0040).
+    pub fn set_author(&mut self, author: String) {
+        self.chrome.set_author(author);
+    }
+
+    /// The name new comments are written under, empty for none.
+    pub fn author(&self) -> &str {
+        self.chrome.author()
+    }
+
     /// Whether the server runs on this machine, for its icon.
     pub fn set_server_is_local(&mut self, local: bool) {
         self.chrome.set_server_is_local(local);

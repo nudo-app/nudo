@@ -417,40 +417,9 @@ pub fn task_detail(
     if !task.comments.is_empty() {
         out.push(String::new());
         out.push(style.bold(&fl!("cli-comments-heading")));
-        out.push(comment_list(&task.comments, style));
+        out.push(crate::output_comments::comment_list(&task.comments, style));
     }
     out.join("\n")
-}
-
-/// `nudo comment ls`: each comment as [`comment_block`] shows it, a blank line between
-/// them.
-pub fn comment_list(comments: &[Comment], style: &Style) -> String {
-    if comments.is_empty() {
-        return style.dim(&fl!("cli-no-comments"));
-    }
-    let blocks: Vec<String> = comments
-        .iter()
-        .map(|c| comment_block(c, &Local, style))
-        .collect();
-    blocks.join("\n\n")
-}
-
-/// A comment: its short ID and when it was written, in `tz`, dimmed; then its body,
-/// indented two columns.
-fn comment_block<Tz: TimeZone>(comment: &Comment, tz: &Tz, style: &Style) -> String
-where
-    Tz::Offset: std::fmt::Display,
-{
-    let when = done_label(comment.created_at, tz);
-    let mut out = style.dim(&format!("{}  {when}", comment.short_id()));
-    for line in escape_notes(comment.body_md.trim_end()).lines() {
-        out.push('\n');
-        if !line.is_empty() {
-            out.push_str("  ");
-            out.push_str(line);
-        }
-    }
-    out
 }
 
 /// `nudo comment add`: the comment written on `task`.
@@ -480,7 +449,7 @@ fn column(label: &str, labels: &[String], gap: usize, value: &str) -> String {
 }
 
 /// Completion time as shown to the user, in the given time zone.
-fn done_label<Tz: TimeZone>(done: DateTime<Utc>, tz: &Tz) -> String
+pub(crate) fn done_label<Tz: TimeZone>(done: DateTime<Utc>, tz: &Tz) -> String
 where
     Tz::Offset: std::fmt::Display,
 {
@@ -822,6 +791,7 @@ pub(crate) mod tests {
 
     use super::*;
     use crate::cloud::CloudFolder;
+    use crate::output_comments::{comment_block, comment_list};
 
     /// A writer that fails every write with `kind`.
     pub(crate) struct Failing(pub(crate) io::ErrorKind);
@@ -992,6 +962,7 @@ pub(crate) mod tests {
             id: CommentId::from_uuid(Uuid::from_u128(n)),
             task_id: TaskId::from_uuid(Uuid::nil()),
             body_md: body.into(),
+            author: String::new(),
             created_at: Utc.with_ymd_and_hms(2026, 11, 12, 9, 10, 0).unwrap(),
         }
     }

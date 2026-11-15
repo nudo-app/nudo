@@ -647,6 +647,7 @@ fn a_task_with_comments_and_no_notes_shows_only_the_comments_mark() {
         id: CommentId::from_uuid(Uuid::from_u128(7)),
         task_id: tasks[0].id,
         body_md: "seen".into(),
+        author: String::new(),
         created_at: tasks[0].created_at,
     }];
     set_tasks(&mut f.app, tasks);

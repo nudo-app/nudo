@@ -69,6 +69,7 @@ pub fn run(
     app.set_load_state(LoadState::Loading);
     app.set_theme(shared::theme::Theme::detect());
     app.set_icons(config.tui_icons());
+    app.set_author(crate::author::resolve(None, config.author()));
     app.set_server_is_local(crate::autostart::is_local(config.server()));
     app.set_over_ssh(opener::over_ssh(|var| std::env::var_os(var)));
     app.set_sidebar(state::load().sidebar);

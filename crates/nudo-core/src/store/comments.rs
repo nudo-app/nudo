@@ -9,17 +9,29 @@ use chrono::Utc;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use super::{Store, check_text, is_id_fragment, json_ids};
-use crate::model::{Comment, CommentId, MAX_COMMENT_CHARS, SearchHit, Task, TaskId};
-use crate::text::forbidden_in_notes;
+use crate::model::{
+    Comment, CommentId, MAX_AUTHOR_CHARS, MAX_COMMENT_CHARS, SearchHit, Task, TaskId,
+};
+use crate::text::{forbidden_in_line, forbidden_in_notes};
 use crate::{Error, Result, TextField};
 
 /// Qualified with `c.`, so queries select them `FROM comments c`.
-const COMMENT_COLS: &str = "c.id, c.task_id, c.body_md, c.created_at";
+const COMMENT_COLS: &str = "c.id, c.task_id, c.body_md, c.created_at, c.author";
 
 impl Store {
     /// Adds a comment to a task that is not deleted. The body follows the notes' rule:
-    /// line breaks and tabs, but no other control character; and it can't be blank.
-    pub fn add_comment(&mut self, task: TaskId, body: &str) -> Result<Comment> {
+    /// line breaks and tabs, but no other control character; and it can't be blank. The
+    /// author is trimmed and follows the one-line rule, with at most
+    /// [`MAX_AUTHOR_CHARS`] characters; empty is allowed (ADR 0040).
+    pub fn add_comment(&mut self, task: TaskId, author: &str, body: &str) -> Result<Comment> {
+        let author = author.trim();
+        let author_chars = author.chars().count();
+        if author_chars > MAX_AUTHOR_CHARS {
+            return Err(Error::Invalid(format!(
+                "a comment author can have at most {MAX_AUTHOR_CHARS} characters (this one has {author_chars})"
+            )));
+        }
+        check_text(author, TextField::Author, forbidden_in_line)?;
         if body.trim().is_empty() {
             return Err(Error::Invalid("a comment can't be empty".into()));
         }
@@ -35,14 +47,17 @@ impl Store {
             id: CommentId::now_v7(),
             task_id: task,
             body_md: body.to_string(),
+            author: author.to_string(),
             created_at: Utc::now(),
         };
         self.conn.execute(
-            "INSERT INTO comments (id, task_id, body_md, created_at) VALUES (?1, ?2, ?3, ?4)",
+            "INSERT INTO comments (id, task_id, body_md, author, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
             params![
                 comment.id,
                 comment.task_id,
                 comment.body_md,
+                comment.author,
                 comment.created_at
             ],
         )?;
@@ -144,6 +159,7 @@ fn comment_from_row(r: &Row) -> rusqlite::Result<Comment> {
         task_id: r.get(1)?,
         body_md: r.get(2)?,
         created_at: r.get(3)?,
+        author: r.get(4)?,
     })
 }
 
@@ -168,7 +184,7 @@ mod tests {
         let (mut store, first) = store_with_task("first");
         let project = store.task(first).unwrap().project_id;
         store
-            .add_comment(first, "kept until the project goes")
+            .add_comment(first, "", "kept until the project goes")
             .unwrap();
         let gone = store
             .add_task(&NewTask {
@@ -178,8 +194,8 @@ mod tests {
             })
             .unwrap()
             .id;
-        store.add_comment(gone, "one").unwrap();
-        store.add_comment(gone, "two").unwrap();
+        store.add_comment(gone, "", "one").unwrap();
+        store.add_comment(gone, "", "two").unwrap();
         assert_eq!(comments(&store), 3);
 
         store.delete_task(gone).unwrap();
@@ -206,7 +222,7 @@ mod tests {
     #[test]
     fn a_malformed_comment_id_reads_back_as_an_error() {
         let (mut store, id) = store_with_task("t");
-        store.add_comment(id, "c").unwrap();
+        store.add_comment(id, "", "c").unwrap();
         store
             .conn
             .execute("UPDATE comments SET id = 'not-a-uuid'", [])

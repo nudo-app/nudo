@@ -153,8 +153,8 @@ impl Effect {
             } => set_labels(client, id, add, remove, before),
             Self::AskDeleteTask { id, title } => ask_delete(client, Deleting::Task(id), title),
             Self::Delete(id) => delete(client, id),
-            Self::AddComment { id, body } => {
-                client.add_comment(&id.to_string(), &body)?;
+            Self::AddComment { id, author, body } => {
+                client.add_comment(&id.to_string(), &author, &body)?;
                 Ok(EffectResult {
                     select: Some(Select::Commented(id)),
                     ..feedback(Feedback::Commented)

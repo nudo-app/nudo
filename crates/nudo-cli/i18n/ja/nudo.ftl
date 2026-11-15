@@ -96,6 +96,7 @@ error-control-character-notes = タスクのメモには改行とタブ以外の
 error-control-character-project-name = プロジェクト名に制御文字は使えません（{ $char } が含まれています）
 error-control-character-label = ラベル名に制御文字は使えません（{ $char } が含まれています）
 error-control-character-comment = コメントには改行とタブ以外の制御文字は使えません（{ $char } が含まれています）
+error-control-character-author = コメントの作成者名に制御文字は使えません（{ $char } が含まれています）
 
 cli-err-no-log-dir = nudod のログ用ディレクトリが見つかりません。HOME を設定してください
 cli-err-create = { $path } を作成できません：{ $reason }

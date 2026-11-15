@@ -20,8 +20,9 @@ pub(crate) async fn add_comment(
     ApiPath(reference): ApiPath<String>,
     ApiJson(body): ApiJson<AddComment>,
 ) -> ApiResult<(StatusCode, Json<Comment>)> {
-    let comment =
-        writer.write_in_task(&reference, |store, id| store.add_comment(id, &body.body_md))?;
+    let comment = writer.write_in_task(&reference, |store, id| {
+        store.add_comment(id, &body.author, &body.body_md)
+    })?;
     Ok((StatusCode::CREATED, Json(comment)))
 }
 

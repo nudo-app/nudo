@@ -7,7 +7,9 @@ use nudo_core::model::{Comment, CommentId};
 use serde::Serialize;
 
 use super::Ctx;
+use crate::author;
 use crate::cli::{CommentAction, CommentArgs};
+use crate::client_settings::Config;
 use crate::error::{Error, Result};
 use crate::output::{self, JsonLayout, JsonOutput};
 
@@ -25,9 +27,12 @@ impl JsonOutput for CommentsDeleted {
 }
 
 impl Ctx<'_> {
-    pub(crate) fn comment(&self, args: &CommentArgs) -> Result<()> {
+    pub(crate) fn comment(&self, args: &CommentArgs, config: &Config) -> Result<()> {
         match &args.action {
-            CommentAction::Add { task, text } => self.comment_add(task, &text.join(" ")),
+            CommentAction::Add { task, text, author } => {
+                let author = author::resolve(author.as_deref(), config.author());
+                self.comment_add(task, &author, &text.join(" "))
+            }
             CommentAction::Ls { task } => self.comment_ls(task),
             CommentAction::Rm { comments } => {
                 self.comment_rm_to(&mut io::stdout().lock(), comments)
@@ -35,10 +40,12 @@ impl Ctx<'_> {
         }
     }
 
-    fn comment_add(&self, task: &str, body: &str) -> Result<()> {
+    fn comment_add(&self, task: &str, author: &str, body: &str) -> Result<()> {
         // Asked for first, for its title, and so the comment lands on the task found.
         let task = self.client.task(task)?;
-        let comment = self.client.add_comment(&task.id.to_string(), body)?;
+        let comment = self
+            .client
+            .add_comment(&task.id.to_string(), author, body)?;
         self.emit(&comment, || {
             output::comment_added(&comment, &task, &self.style)
         })
@@ -46,7 +53,9 @@ impl Ctx<'_> {
 
     fn comment_ls(&self, task: &str) -> Result<()> {
         let comments = self.client.task(task)?.comments;
-        self.emit(&comments, || output::comment_list(&comments, &self.style))
+        self.emit(&comments, || {
+            crate::output_comments::comment_list(&comments, &self.style)
+        })
     }
 
     /// Deletes the comments named, up to one that fails. A typo stops the command after

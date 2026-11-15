@@ -765,6 +765,55 @@ fn comments_are_added_listed_and_shown() {
 }
 
 #[test]
+fn a_comment_carries_the_author_of_the_flag_the_environment_or_the_config() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let task = short(&env.json(&repo, &["add", "ship it"]));
+
+    let agent = "DeepSeek 4.1 Flash \u{b7} reviewer";
+    let flagged = env.json(&repo, &["comment", "add", &task, "--author", agent, "ok"]);
+    assert_eq!(flagged["author"], agent);
+
+    // The flag wins over `NUDO_AUTHOR`, which wins over the config file's `author`.
+    let config = env.path("author").join("config.toml");
+    std::fs::write(&config, "author = \"From config\"\n").unwrap();
+    let add = |author_env: Option<&str>, extra: &[&str]| {
+        let mut args = vec!["comment", "add", task.as_str(), "--json"];
+        args.extend_from_slice(extra);
+        args.extend(["--", "hi"]);
+        let mut cmd = env.cmd(&repo, &args);
+        cmd.env("NUDO_CONFIG", &config);
+        if let Some(name) = author_env {
+            cmd.env("NUDO_AUTHOR", name);
+        }
+        let out = cmd.output().unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{stderr}");
+        serde_json::from_slice::<Value>(&out.stdout).unwrap()
+    };
+    assert_eq!(add(None, &[])["author"], "From config");
+    assert_eq!(add(Some("From env"), &[])["author"], "From env");
+    let flag = add(Some("From env"), &["--author", "  Flag "]);
+    assert_eq!(flag["author"], "Flag");
+
+    let text = env.ok(&repo, &["comment", "ls", &task]);
+    assert!(text.contains(&format!("{agent} \u{b7} 20")), "{text}");
+    let listed = env.json(&repo, &["comment", "ls", &task]);
+    assert_eq!(listed[0]["author"], agent);
+    assert_eq!(listed[3]["author"], "Flag");
+
+    let bell = ["comment", "add", &task, "--author", "a\u{7}b", "x"];
+    let err = env.fails(&repo, &bell);
+    assert!(
+        err.contains("a comment author can't contain control characters"),
+        "{err}"
+    );
+    let long = "x".repeat(101);
+    let err = env.fails(&repo, &["comment", "add", &task, "--author", &long, "x"]);
+    assert!(err.contains("at most 100 characters"), "{err}");
+}
+
+#[test]
 fn comments_are_deleted_by_id_until_one_fails() {
     let env = Env::new();
     let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");

@@ -15,7 +15,7 @@ use super::hyperlink::{self, Hyperlink};
 use crate::tui::app::DetailItem;
 use crate::tui::shared::dates;
 use crate::tui::shared::links::TaskRefs;
-use crate::tui::shared::text::{Join, to_u16};
+use crate::tui::shared::text::{Join, to_u16, truncate};
 use crate::tui::shared::theme::{ACCENT, DIM, Theme};
 use crate::tui::view::markdown;
 
@@ -24,6 +24,9 @@ const MARGIN: usize = 1;
 
 /// Columns before a comment's body, which set it under its date.
 const INDENT: usize = MARGIN + 2;
+
+/// Between a comment's author and its date.
+const SEPARATOR: &str = " · ";
 
 /// Lines of the section before its header.
 const HEADER: usize = 1;
@@ -125,8 +128,21 @@ fn header_line(count: usize, width: usize) -> (Line<'static>, Option<usize>) {
     (Line::from(spans), fits.then(|| button.width()))
 }
 
-/// A comment: its date and time, dim, then its body indented under it; and the links in
-/// it the terminal can open.
+/// What heads a comment: `author · date`, or just the date when it has no author or there
+/// is no room for a column of it. The author is cut with an ellipsis to fit `width`, and
+/// leaves out any control character (ADR 0040).
+fn byline(author: &str, date: &str, width: usize) -> String {
+    let author: String = author.chars().filter(|c| !c.is_control()).collect();
+    let author = author.trim();
+    let room = width.saturating_sub(MARGIN + date.width() + SEPARATOR.width());
+    if author.is_empty() || room == 0 {
+        return date.to_string();
+    }
+    format!("{}{SEPARATOR}{date}", truncate(author, room))
+}
+
+/// A comment: its author if it has one and its date and time, dim, then its body indented
+/// under it; and the links in it the terminal can open.
 fn one_comment(
     props: &CommentsProps,
     comment: &Comment,
@@ -134,7 +150,10 @@ fn one_comment(
 ) -> (Vec<(Line<'static>, Join)>, Vec<Hyperlink>) {
     let at = dates::moment(comment.created_at.with_timezone(&Local), props.today);
     let margin = Span::raw(" ".repeat(MARGIN));
-    let date = Line::from(vec![margin, Span::styled(at, DIM)]);
+    let date = Line::from(vec![
+        margin,
+        Span::styled(byline(&comment.author, &at, width), DIM),
+    ]);
     let mut lines = vec![(date, Join::Indented { indent: MARGIN })];
     let body = markdown::render_rows(
         &comment.body_md,

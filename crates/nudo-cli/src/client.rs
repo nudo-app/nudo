@@ -225,9 +225,10 @@ impl Client {
 
     /// Adds a comment to a task, given as in [`Client::task`]. Comments are read with
     /// their task.
-    pub fn add_comment(&self, task: &str, body: &str) -> Result<Comment> {
+    pub fn add_comment(&self, task: &str, author: &str, body: &str) -> Result<Comment> {
         let body = AddComment {
             body_md: body.to_string(),
+            author: author.to_string(),
         };
         self.post(&format!("/tasks/{}/comments", path_segment(task)), &body)
     }
@@ -925,10 +926,11 @@ pub(crate) mod tests {
             .unwrap();
 
         let comment = client
-            .add_comment(&task.short_id(), "an *idea*\nover two lines")
+            .add_comment(&task.short_id(), "Diego", "an *idea*\nover two lines")
             .unwrap();
         assert_eq!(comment.task_id, task.id);
         assert_eq!(comment.body_md, "an *idea*\nover two lines");
+        assert_eq!(comment.author, "Diego");
         assert_eq!(
             client.task(&task.short_id()).unwrap().comments,
             std::slice::from_ref(&comment)

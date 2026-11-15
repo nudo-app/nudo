@@ -422,6 +422,10 @@ pub const MAX_NOTES_CHARS: usize = 100_000;
 /// [`MAX_NOTES_CHARS`], with room for the long reports agents post.
 pub const MAX_COMMENT_CHARS: usize = 50_000;
 
+/// Longest author name a comment can carry, in characters: a person's name, or an agent's
+/// model and role (ADR 0040).
+pub const MAX_AUTHOR_CHARS: usize = 100;
+
 /// An ID that has a short form: a task's, a comment's or a link's. Sealed, so that
 /// [`short_id`] only ever sees a UUID, whose `Display` is always 36 characters long.
 pub trait ShortId: sealed::Sealed + fmt::Display {}
@@ -534,6 +538,10 @@ pub struct Comment {
     pub id: CommentId,
     pub task_id: TaskId,
     pub body_md: String,
+    /// Who wrote it, as shown (ADR 0040); empty for comments written before authors
+    /// existed or by a client that gave none.
+    #[serde(default)]
+    pub author: String,
     pub created_at: DateTime<Utc>,
 }
 
@@ -552,6 +560,7 @@ impl Serialize for Comment {
             short_id: String,
             task_id: &'a TaskId,
             body_md: &'a str,
+            author: &'a str,
             created_at: &'a DateTime<Utc>,
         }
         CommentWire {
@@ -559,6 +568,7 @@ impl Serialize for Comment {
             short_id: self.short_id(),
             task_id: &self.task_id,
             body_md: &self.body_md,
+            author: &self.author,
             created_at: &self.created_at,
         }
         .serialize(serializer)
@@ -931,6 +941,7 @@ mod tests {
                 id: CommentId::from_uuid(Uuid::from_u128(5)),
                 task_id: TaskId::from_uuid(Uuid::from_u128(1)),
                 body_md: "a *thought*".into(),
+                author: "Diego".into(),
                 created_at: at("2026-11-08T11:00:00Z"),
             }],
             links: vec![TaskLink {
@@ -976,6 +987,7 @@ mod tests {
                     "short_id": "000005",
                     "task_id": "00000000-0000-0000-0000-000000000001",
                     "body_md": "a *thought*",
+                    "author": "Diego",
                     "created_at": "2026-11-08T11:00:00Z",
                 }],
                 "links": [{
@@ -1015,6 +1027,16 @@ mod tests {
         let json = serde_json::to_value(&top).unwrap();
         assert_eq!(json["parent_id"], json!(null));
         assert_eq!(serde_json::from_value::<Task>(json).unwrap(), top);
+    }
+
+    #[test]
+    fn a_comment_without_an_author_reads_with_an_empty_one() {
+        let comment = fixed_task().comments.remove(0);
+        let mut json = serde_json::to_value(&comment).unwrap();
+        assert_eq!(json["author"], "Diego");
+        json.as_object_mut().unwrap().remove("author");
+        let read = serde_json::from_value::<Comment>(json).unwrap();
+        assert_eq!(read.author, "");
     }
 
     #[test]

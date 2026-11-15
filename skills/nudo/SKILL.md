@@ -31,7 +31,7 @@ nudo done <id>... --json [--at <when>] # undo <id>... reopens; --at: yesterday, 
 nudo edit <id> --json [--title "…"] [--due <date> | --no-due] [--notes "…"] [--parent <id> | --no-parent]
                                       # [-l <label>]... [--unlabel <label>]...
 nudo rm <id>... --json                # soft delete (subtasks too); returns the deleted tasks
-nudo comment add <id> --json -- "…"   # comment on a task (Markdown); returns the comment
+nudo comment add <id> --json [--author "<model> · <role>"] -- "…"   # comment on a task (Markdown); returns the comment
 nudo comment ls <id> --json           # its comments, oldest first
 nudo comment rm <comment id>... --json  # delete for good; returns {"deleted": [the ids as given]}
 nudo remote add <id> <url> --json [--service <forge>] [--new-remote]  # link a task to an issue or PR by its URL; returns the link
@@ -65,10 +65,10 @@ A task:
  "parent_id": null, "title": "…", "notes_md": "", "due_date": "2026-10-19",
  "completed_at": null, "created_at": "…",
  "labels": [{"id": "…", "project_id": "…", "name": "type/bug", "color": "d93f0b", "description": ""}],
- "comments": [{"id": "…", "short_id": "4d5e6f", "task_id": "…", "body_md": "…", "created_at": "…"}], …}
+ "comments": [{"id": "…", "short_id": "4d5e6f", "task_id": "…", "body_md": "…", "author": "…", "created_at": "…"}], …}
 ```
 
-`comments` is always there, oldest first, `[]` when there are none. Like tasks, each comment has a `short_id`: use it to name the comment in `nudo comment rm`.
+Sign your comments: pass `--author` with your model and your role in the task (for example `--author "DeepSeek 4.1 Flash · reviewer"`), or set `NUDO_AUTHOR` in your environment; otherwise the comment carries the name of the machine's user. `author` is `""` for a comment with none. `comments` is always there, oldest first, `[]` when there are none. Like tasks, each comment has a `short_id`: use it to name the comment in `nudo comment rm`.
 
 On failure the exit code is non-zero and stderr has `{"error": "…", "code": "…", "hint": "…"}`. Codes: `no_project`, `nested_project`, `project_moved`, `project_exists`, `path_taken`, `not_found`, `ambiguous` (short ID matches several tasks, or several comments in `comment rm` or links in `remote rm`: use more characters), `invalid` (also adding and removing the same label at once, or an empty comment), `control_character` (a title, notes, comment, label or project name has a control character, such as an escape sequence or, in a title, a line break or tab: strip them from copied text and retry; notes and comments keep line breaks and tabs), `link_taken` (the issue or PR is linked to another task), `transport` (server unreachable; relay the message).
 

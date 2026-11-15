@@ -97,6 +97,7 @@ error-control-character-notes = Aufgabennotizen dürfen außer Zeilenumbrüchen 
 error-control-character-project-name = ein Projektname darf keine Steuerzeichen enthalten (gefunden: { $char })
 error-control-character-label = ein Labelname darf keine Steuerzeichen enthalten (gefunden: { $char })
 error-control-character-comment = ein Kommentar darf außer Zeilenumbrüchen und Tabulatoren keine Steuerzeichen enthalten (gefunden: { $char })
+error-control-character-author = der Autor eines Kommentars darf keine Steuerzeichen enthalten (gefunden: { $char })
 
 cli-err-no-log-dir = kein Verzeichnis für das nudod-Log gefunden; setze HOME
 cli-err-create = { $path } kann nicht erstellt werden: { $reason }

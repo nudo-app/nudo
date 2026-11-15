@@ -164,6 +164,7 @@ server = "http://my-server.tailnet.ts.net:7878"   # env: NUDO_SERVER (default ht
 token = "secret"                                  # env: NUDO_TOKEN
 autostart = true                                  # env: NUDO_AUTOSTART (local servers only)
 lang = "es"                                       # env: NUDO_LANG (default: from the locale)
+author = "Diego"                                  # env: NUDO_AUTHOR (name of your comments; default: the system user's full name)
 
 [tui]
 icons = false                                     # env: NUDO_TUI_ICONS (needs a Nerd Font in the terminal)
@@ -176,7 +177,7 @@ days = 30                                         # env: NUDO_BACKUP_DAYS
 delay = 300                                       # env: NUDO_BACKUP_DELAY (seconds after the last change)
 ```
 
-You can edit the file by hand or with `nudo config` (`nudo config set <key> <value>`, `get`, `unset`; plain `nudo config` shows the file). For `server`, `token`, `autostart`, `lang` and `tui.icons`, `get` prints the value in use and says when it comes from the environment or a default: `nudo config get server` tells you which server you are talking to. For `backup.*` keys it prints the file value or nudod's default, which nudod's own flags or environment may still override. Comments in the file are kept. Changing a `backup.*` key restarts a running local server so it takes effect.
+You can edit the file by hand or with `nudo config` (`nudo config set <key> <value>`, `get`, `unset`; plain `nudo config` shows the file). For `server`, `token`, `autostart`, `lang`, `author` and `tui.icons`, `get` prints the value in use and says when it comes from the environment or a default: `nudo config get server` tells you which server you are talking to. For `backup.*` keys it prints the file value or nudod's default, which nudod's own flags or environment may still override. Comments in the file are kept. Changing a `backup.*` key restarts a running local server so it takes effect.
 
 A terminal app cannot ask whether the font has a glyph, so `tui.icons` is off by default. Turn it on if your terminal has a Nerd Font (Ghostty, WezTerm and kitty include those symbols): the TUI then shows icons for git projects (instead of `[git]`), the fixed views, the server's location and state, tasks with notes or comments, and the Overdue, Today and Upcoming sections.
 
@@ -212,7 +213,7 @@ nudo edit ca7389 --due friday --notes "…"        # --title, --due, --no-due, -
 nudo edit ca7389 --parent 4f2e1b                 # make it a subtask; --no-parent moves it back to the top level
 nudo edit ca7389 -l "type/bug" --unlabel ui      # labels of this project, created on first use; also add -l
 nudo labels                                      # this project's labels with their open tasks
-nudo comment add ca7389 "Wait for the release?"  # also: comment ls ca7389, comment rm <comment>… (deleted for good)
+nudo comment add ca7389 "Wait for the release?"  # signed as --author, NUDO_AUTHOR, `author` in the config or your system name; also: comment ls ca7389, comment rm <comment>… (deleted for good)
 nudo remote add ca7389 https://github.com/acme/app/pull/7  # link a task to an issue or PR; --service for an unknown host
 nudo remote ls ca7389                            # also: remote rm ca7389 <link>…, remote find <url> (the task linked to it)
 nudo search docker                               # every project, open and completed
@@ -286,7 +287,7 @@ Request, response and event types live in `nudo_core::{api,model,backup,project}
 | `POST /tasks/{id}/complete`, `POST /tasks/{id}/uncomplete` | Toggle done |
 | `POST /tasks/{id}/reorder` | Place a task right next to a sibling (same project and parent): body `{"after": id}` or `{"before": id}`, exactly one; 400 `invalid` otherwise or for a non-sibling, 404 for an unknown task or neighbour; emits `task_updated` for the moved task (siblings may be renumbered without an event) |
 | `POST /tasks/{id}/restore` | Undo a delete: brings back the task and the subtasks deleted with it (full ID only; 400 `invalid` if it is not deleted, or its parent is deleted or has become a subtask; emits `task_created`) |
-| `POST /tasks/{id}/comments` | Comment on a task: body `{"body_md": "…"}`, answers 201 with the comment (400 `invalid` for an empty body or one over 50,000 characters, `control_character` for control characters other than line breaks and tabs; emits `task_updated`). Every task has `comments`, oldest first, each `{id, short_id, task_id, body_md, created_at}` |
+| `POST /tasks/{id}/comments` | Comment on a task: body `{"body_md": "…", "author": "…"}` (`author` is optional, at most 100 characters, one line), answers 201 with the comment (400 `invalid` for an empty body or one over 50,000 characters or an author over 100, `control_character` for control characters in the author, or in the body other than line breaks and tabs; emits `task_updated`). Every task has `comments`, oldest first, each `{id, short_id, task_id, body_md, author, created_at}` |
 | `GET`/`DELETE /comments/{comment}` | Read a comment, or delete it for good (204; emits `task_updated`), by its full ID or a fragment of it (404 `not_found`, 409 `ambiguous`) |
 | `POST /tasks/{id}/links` | Link a task to an issue or pull request: body `{"url": "…", "service": "forgejo", "new_remote": false}` (`service` only for a host that is not github.com, gitlab.com, bitbucket.org or codeberg.org); answers 201 with the new link, or 200 with the link the task already had for that item; 400 `invalid` for a URL that is not an issue or PR, 409 `link_taken` if another task has it; emits `task_updated`. Every task has `links`, each `{id, short_id, source, kind, remote_id, url, title, state}` |
 | `DELETE /tasks/{id}/links/{link}` | Unlink, by the full ID of the link or a fragment of it among that task's links (204; 404 `not_found`, 409 `ambiguous`; emits `task_updated`) |

@@ -32,6 +32,10 @@ unicode-width = "0.2.2"
 ureq = { version = "3.4.2", features = ["json"] }
 uuid = { workspace = true, features = ["v7"] }
 
+# The system user's full name, for the default author of comments (ADR 0040).
+[target.'cfg(unix)'.dependencies]
+nix = { version = "0.31.3", features = ["user"] }
+
 [[bin]]
 name = "nudo"
 path = "src/main.rs"

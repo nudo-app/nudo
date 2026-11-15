@@ -74,6 +74,8 @@ pub enum Effect {
     /// Adds a comment to the task. `u` does not take it back.
     AddComment {
         id: TaskId,
+        /// Who writes it, as resolved on the client (ADR 0040).
+        author: String,
         body: String,
     },
     /// Deletes a comment for good, after asking.

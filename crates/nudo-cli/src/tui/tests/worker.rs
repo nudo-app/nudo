@@ -1786,6 +1786,7 @@ fn all_effects() -> Vec<Effect> {
         Effect::Delete(id),
         Effect::AddComment {
             id,
+            author: String::new(),
             body: "x".into(),
         },
         Effect::DeleteComment(CommentId::now_v7()),

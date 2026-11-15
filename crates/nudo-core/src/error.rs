@@ -90,15 +90,17 @@ pub enum TextField {
     ProjectName,
     Label,
     Comment,
+    Author,
 }
 
 impl TextField {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Title,
         Self::Notes,
         Self::ProjectName,
         Self::Label,
         Self::Comment,
+        Self::Author,
     ];
 
     /// The rule this text breaks, which starts the error's English message. Clients find
@@ -114,6 +116,7 @@ impl TextField {
             Self::Comment => {
                 "a comment can't contain control characters other than line breaks and tabs"
             }
+            Self::Author => "a comment author can't contain control characters",
         }
     }
 }

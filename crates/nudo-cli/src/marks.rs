@@ -45,6 +45,7 @@ mod tests {
                     id: CommentId::from_uuid(Uuid::from_u128(n)),
                     task_id: id,
                     body_md: "seen".into(),
+                    author: String::new(),
                     created_at: made,
                 })
                 .collect(),

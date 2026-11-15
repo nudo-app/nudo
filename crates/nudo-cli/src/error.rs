@@ -197,6 +197,7 @@ fn localize(code: &str, text: &str) -> Option<String> {
                 }
                 TextField::Label => fl!("error-control-character-label", char = found),
                 TextField::Comment => fl!("error-control-character-comment", char = found),
+                TextField::Author => fl!("error-control-character-author", char = found),
             })
         }
         _ => None,
@@ -328,6 +329,10 @@ mod tests {
             Core::ControlCharacter {
                 field: TextField::Comment,
                 found: '\u{1b}',
+            },
+            Core::ControlCharacter {
+                field: TextField::Author,
+                found: '\n',
             },
         ];
         for core in cases {

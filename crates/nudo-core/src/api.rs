@@ -136,11 +136,14 @@ pub struct ProjectPathsQuery {
     pub machine: String,
 }
 
-/// Body of `POST /tasks/{task}/comments`: the comment, in Markdown (ADR 0030).
+/// Body of `POST /tasks/{task}/comments`: the comment, in Markdown (ADR 0030), and who
+/// writes it, which the client resolved (ADR 0040); empty for none.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AddComment {
     #[serde(default)]
     pub body_md: String,
+    #[serde(default)]
+    pub author: String,
 }
 
 /// Body of `POST /tasks/{task}/links`: the issue or pull request to link (ADR 0038).
