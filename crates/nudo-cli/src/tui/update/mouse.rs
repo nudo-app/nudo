@@ -1,12 +1,13 @@
 //! Clicks, drags and the wheel, against the panels as the last frame drew them
 //! ([`App::frame_map`]). [`mouse`] sends each kind of event to a function of its own: the
 //! wheel scrolls the panel under the pointer and never moves the selection, the highlight
-//! or the focus (ADR 0036), a press of the left button acts
-//! on the panel under it (a row of the list or a subtask of the open task: one click
-//! selects it, a double click opens it; a comment of the open task: it highlights it; the
-//! button of its comments: it opens the input of a new one; the `▸`/`▾` marker of a task with subtasks: one
-//! click folds or unfolds them; a label's pill in the open task: it takes the label off; a
-//! button of the header: it opens the label filter or clears it), and dragging over the
+//! or the focus (ADR 0036), a press of the left button acts on the panel under it (a row of
+//! the list or a subtask of the open task: one click selects it, a double click opens it; a
+//! comment of the open task: it highlights it, and a press anywhere else but a scrollbar
+//! takes the highlight off it; the button of its comments: it opens the input of a new one;
+//! the `▸`/`▾` marker of a task with subtasks: one click folds or unfolds them; a label's
+//! pill in the open task: it takes the label off; a button of the header: it opens the
+//! label filter or clears it), and dragging over the
 //! open task selects its text, or a double click a word of it, which letting go copies.
 //! Letting go of the button where it was pressed, without dragging, on the short id of
 //! another task in the open task's text follows that link; on a web, mail or file link,
@@ -100,6 +101,7 @@ fn wheel(app: &mut App, map: &FrameMap, at: Position, down: bool) -> Option<Effe
 
 /// A press of the left button ends the text selected in the detail, the footer message and
 /// the drag of a scrollbar, and acts on the scrollbar, the button or the panel under it.
+/// Off a scrollbar, it takes the highlight off a comment it is not on.
 fn press(app: &mut App, map: &FrameMap, at: Position, now: Instant) -> Option<Effect> {
     app.end_drag();
     app.clear_text_selection();
@@ -110,6 +112,7 @@ fn press(app: &mut App, map: &FrameMap, at: Position, now: Instant) -> Option<Ef
     if let Some(bar) = map.scrollbar_at(at) {
         return press_track(app, bar, at.y);
     }
+    let_go_of_the_comment(app, map, at);
     if let Some((_, nav)) = map.nav.filter(|(area, _)| area.contains(at)) {
         press_nav(app, nav);
         return None;
@@ -136,6 +139,21 @@ fn press(app: &mut App, map: &FrameMap, at: Position, now: Instant) -> Option<Ef
             }
             removed
         }
+    }
+}
+
+/// A press anywhere but on the highlighted comment of the open task takes the highlight
+/// off it; one on another comment or a subtask then highlights that.
+fn let_go_of_the_comment(app: &mut App, map: &FrameMap, at: Position) {
+    let Some(id) = app.detail().comment() else {
+        return;
+    };
+    let under = map
+        .detail_items
+        .as_ref()
+        .and_then(|items| items.line_at(at));
+    if under != Some(DetailItem::Comment(id)) {
+        app.highlight_comment(None);
     }
 }
 

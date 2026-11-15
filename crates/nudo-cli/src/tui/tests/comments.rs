@@ -4,6 +4,9 @@
 
 use nudo_core::model::{CommentId, TaskPatch};
 
+use crate::tui::app::DetailItem;
+use crate::tui::app::frame_map::ScrollPanel;
+
 use super::undo::{press_u, run, server, session, status};
 use super::*;
 
@@ -290,4 +293,88 @@ fn a_comment_shows_its_author_before_its_date_and_cuts_it_to_fit() {
     set_tasks(&mut f.app, tasks);
     let screen = render(&mut f.app, W, H);
     assert!(screen.contains("\u{2026} \u{b7} "), "{screen}");
+}
+
+/// Highlights the comment showing `text` by clicking it, in a detail drawn as the user
+/// sees it.
+fn highlight_by_click(f: &mut Fixture, text: &str) {
+    let screen = render(&mut f.app, W, H);
+    click(&mut f.app, spot(&screen, text));
+}
+
+#[test]
+fn a_click_outside_the_highlighted_comment_takes_the_highlight_off() {
+    let mut f = fixture();
+    let mut tasks = f.app.data().tasks().to_vec();
+    tasks.iter_mut().find(|t| t.id == f.today).unwrap().notes_md = "some notes here".into();
+    set_tasks(&mut f.app, tasks);
+    let ids = open_with_comments(&mut f, &["first comment", "second comment"]);
+
+    // On the notes.
+    highlight_by_click(&mut f, "first comment");
+    assert_eq!(f.app.detail().item(), Some(DetailItem::Comment(ids[0])));
+    let screen = render(&mut f.app, W, H);
+    click(&mut f.app, spot(&screen, "some notes here"));
+    assert_eq!(f.app.detail().item(), None);
+
+    // On an empty spot of the list, below its rows.
+    let open = f.app.detail().task();
+    highlight_by_click(&mut f, "first comment");
+    assert!(f.app.detail_comment().is_some());
+    render(&mut f.app, W, H);
+    click(&mut f.app, (40, 20));
+    assert_eq!(f.app.detail().item(), None);
+    assert_eq!(f.app.detail().task(), open);
+
+    // On an empty spot of the sidebar, which changes neither the view nor the open task.
+    highlight_by_click(&mut f, "first comment");
+    assert!(f.app.detail_comment().is_some());
+    render(&mut f.app, W, H);
+    click(&mut f.app, (5, 20));
+    assert_eq!(f.app.detail().item(), None);
+    assert_eq!(f.app.detail().task(), open);
+}
+
+#[test]
+fn a_click_on_another_comment_or_on_the_same_one_moves_or_keeps_the_highlight() {
+    let mut f = fixture();
+    let ids = open_with_comments(&mut f, &["first comment", "second comment"]);
+    highlight_by_click(&mut f, "first comment");
+    assert_eq!(f.app.detail().item(), Some(DetailItem::Comment(ids[0])));
+    highlight_by_click(&mut f, "second comment");
+    assert_eq!(f.app.detail().item(), Some(DetailItem::Comment(ids[1])));
+    highlight_by_click(&mut f, "second comment");
+    assert_eq!(f.app.detail().item(), Some(DetailItem::Comment(ids[1])));
+}
+
+#[test]
+fn the_wheel_and_the_scrollbar_keep_the_comment_highlighted() {
+    let mut f = fixture();
+    let mut tasks = f.app.data().tasks().to_vec();
+    let notes: Vec<String> = (1..=40).map(|i| format!("line {i}")).collect();
+    tasks.iter_mut().find(|t| t.id == f.today).unwrap().notes_md = notes.join("\n");
+    set_tasks(&mut f.app, tasks);
+    let ids = open_with_comments(&mut f, &["at the end"]);
+    for _ in 0..60 {
+        if f.app.detail_comment().is_some() {
+            break;
+        }
+        press_drawn(&mut f.app, KeyCode::Down);
+    }
+    assert_eq!(f.app.detail().item(), Some(DetailItem::Comment(ids[0])));
+
+    let detail = f.app.frame_map().detail.expect("an open task");
+    let inside = (detail.x + 2, detail.y + 2);
+    f.app
+        .handle_mouse(mouse(MouseEventKind::ScrollUp, inside), Instant::now());
+    render(&mut f.app, W, H);
+    assert_eq!(f.app.detail().item(), Some(DetailItem::Comment(ids[0])));
+
+    let bar = f
+        .app
+        .frame_map()
+        .scrollbar(ScrollPanel::Detail)
+        .expect("a scrollbar");
+    click(&mut f.app, (bar.track.x, bar.track.y + 1));
+    assert_eq!(f.app.detail().item(), Some(DetailItem::Comment(ids[0])));
 }
