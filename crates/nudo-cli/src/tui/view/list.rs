@@ -27,6 +27,9 @@ pub(in crate::tui) struct TaskList<'a> {
     pub show_selection: bool,
     /// A search narrows the list, for what an empty one says.
     pub searching: bool,
+    /// The mouse scrolled the list: it stays where it is, only kept from passing the end,
+    /// instead of scrolling to the selection.
+    pub free: bool,
     pub panel: PanelProps,
 }
 
@@ -114,7 +117,12 @@ impl<'a> TaskList<'a> {
         let heights: Vec<usize> = items.iter().map(|item| item.height).collect();
         let content_rows: usize = heights.iter().sum();
         let height = area.height as usize;
-        *top = list_scroll(*top, &heights, selected, height);
+        *top = if self.free {
+            // Where `list_scroll` stops too, so that going back to the selection is no jump.
+            (*top).min((content_rows + 1).saturating_sub(height))
+        } else {
+            list_scroll(*top, &heights, selected, height)
+        };
         let top = *top;
         let mut lines = Vec::with_capacity(height);
         let mut y = 0;
@@ -245,6 +253,7 @@ mod tests {
             selected: 3,
             show_selection: true,
             searching: false,
+            free: false,
             panel: PanelProps {
                 focused: true,
                 framed: false,
@@ -316,6 +325,27 @@ mod tests {
         let failed = draw(LoadState::Failed("refused".into()));
         assert_eq!(failed[0], " refused");
         assert!(failed[1].starts_with(" Press r"), "{failed:?}");
+    }
+
+    #[test]
+    fn a_free_list_keeps_its_offset_and_stops_at_the_last_screen() {
+        let tasks = Tasks {
+            tasks: (1..=6).map(|n| task(n, "milk", None)).collect(),
+            highlighted: vec![],
+        };
+        let rows: Vec<Row> = (1..=6).map(task_row).collect();
+        let area = Rect::new(0, 0, 20, 3);
+        let draw = |top: usize| {
+            let mut free = list(&tasks, &rows, &LoadState::Ready);
+            (free.selected, free.free) = (0, true);
+            let mut top = top;
+            let map = free.render(area, &mut Buffer::empty(area), &mut top);
+            (top, map.rows.lines.first().copied().flatten())
+        };
+        // The selection is off screen, and the list stays where it was.
+        assert_eq!(draw(2), (2, Some(2)));
+        // Six rows and the blank one below them: the last screen starts at line 4.
+        assert_eq!(draw(9), (4, Some(4)));
     }
 
     #[test]

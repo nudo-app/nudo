@@ -280,4 +280,5 @@ mod tick;
 mod undo;
 mod update;
 mod waiting;
+mod wheel;
 mod worker;

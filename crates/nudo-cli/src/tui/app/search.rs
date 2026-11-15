@@ -133,7 +133,7 @@ impl App {
     pub(in crate::tui) fn search_typed(&mut self, filter: String) {
         self.set_filter(filter);
         if !self.search_active() {
-            self.list.select_first_task();
+            self.select_first_task();
         }
     }
 
@@ -171,7 +171,7 @@ impl App {
                 match shown {
                     Some(id) => self.select_written(id),
                     None if !same => {
-                        self.list.select_first_task();
+                        self.select_first_task();
                         self.sync_detail();
                     }
                     None => {}

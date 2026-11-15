@@ -52,6 +52,7 @@ mod links;
 mod list;
 mod modal;
 mod reorders;
+mod scrolling;
 mod search;
 pub(in crate::tui) mod select;
 mod session;
@@ -378,26 +379,9 @@ impl App {
         self.sync_detail();
     }
 
-    /// Moves the selection to a task, if the current view shows it.
-    pub fn select_task(&mut self, id: TaskId) {
-        if let Some(rows) = self.list.select_task(id, &self.data) {
-            self.rows_changed(rows);
-        }
-    }
-
     /// Whether the list shows a selected row.
     pub fn has_selection(&self) -> bool {
         self.list.has_selection()
-    }
-
-    /// Moves the selection by `delta` rows, stopping at both ends.
-    pub(super) fn move_selection(&mut self, delta: isize) {
-        self.list.move_selection(delta);
-    }
-
-    /// Selects row `i` of the list.
-    pub(super) fn select_row(&mut self, i: usize) {
-        self.list.select_row(i);
     }
 
     /// The last click, which any click takes: only another one on a row of the list, a
@@ -468,17 +452,6 @@ impl App {
     /// How far the list and the sidebar are scrolled, as the last frame left them.
     pub fn scroll(&self) -> Scroll {
         self.scroll
-    }
-
-    /// Scrolls the sidebar a line down or up, leaving the view as it is; the next frame
-    /// caps it at the last screenful.
-    pub(super) fn scroll_sidebar(&mut self, down: bool) {
-        let offset = self.scroll.sidebar;
-        self.scroll.sidebar = if down {
-            offset + 1
-        } else {
-            offset.saturating_sub(1)
-        };
     }
 
     /// The highlighted subtask, if it still belongs to the open task.
@@ -698,6 +671,7 @@ impl App {
             self.data.first_older_page();
         }
         self.rows_changed(rows);
+        self.follow_selection();
         self.set_status(fl!("tui-done-shown", what = next.label()), false);
         true
     }
@@ -784,6 +758,7 @@ impl App {
         self.search_soon();
         let (changed, rows) = self.list.set_view(view, &self.data);
         self.rows_changed(rows);
+        self.follow_selection();
         changed
     }
 
@@ -877,10 +852,11 @@ impl App {
         self.data.older_page_ended();
     }
 
-    /// Whether the selection is close enough to the end of the list to load the next
-    /// page of completed tasks, if there is one.
+    /// Whether the selection, or the last row the list showed, is close enough to the end
+    /// of the list to load the next page of completed tasks, if there is one.
     pub(super) fn near_the_end(&self) -> bool {
-        !self.search_active() && self.list.near_the_end(&self.data)
+        let reach = self.last_row_shown();
+        !self.search_active() && self.list.near_the_end(&self.data, reach)
     }
 
     /// What `b` does: shows or hides the sidebar's column, or, too narrow for it, shows

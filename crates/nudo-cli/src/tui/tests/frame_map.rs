@@ -108,8 +108,8 @@ fn the_wheel_past_the_end_is_capped_by_the_next_frame() {
     }
     assert_eq!(
         f.app.scroll().sidebar,
-        shown + 100,
-        "the wheel goes as far as it is turned"
+        shown + 300,
+        "the wheel goes as far as it is turned, three lines a notch"
     );
 
     render(&mut f.app, 100, 8);
@@ -122,7 +122,7 @@ fn the_wheel_past_the_end_is_capped_by_the_next_frame() {
     f.app
         .handle_mouse(mouse(MouseEventKind::ScrollUp, at), Instant::now());
     render(&mut f.app, 100, 8);
-    assert_eq!(f.app.scroll().sidebar, last - 1);
+    assert_eq!(f.app.scroll().sidebar, last - 3);
 }
 
 #[test]

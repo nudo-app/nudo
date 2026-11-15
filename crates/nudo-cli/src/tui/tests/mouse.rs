@@ -355,10 +355,10 @@ fn clicks_outside_the_panels_do_nothing() {
 }
 
 #[test]
-fn the_wheel_over_the_list_moves_like_the_arrows() {
+fn the_wheel_over_the_list_scrolls_it_and_keeps_the_selection() {
     let mut f = fixture();
-    let mut g = fixture();
     let s = screen(&mut f.app, WIDE);
+    let (selected, title) = (f.app.list().selected(), selected_title(&f.app));
     let at = spot(&s, "someday");
     for kind in [
         MouseEventKind::ScrollDown,
@@ -367,11 +367,12 @@ fn the_wheel_over_the_list_moves_like_the_arrows() {
     ] {
         f.app.handle_mouse(mouse(kind, at), Instant::now());
     }
-    for code in [KeyCode::Down, KeyCode::Down, KeyCode::Up] {
-        g.app.handle_key(key(code));
-    }
-    assert_eq!(f.app.list().selected(), g.app.list().selected());
-    assert_eq!(selected_title(&f.app), selected_title(&g.app));
+    assert_eq!(f.app.list().selected(), selected);
+    assert_eq!(selected_title(&f.app), title);
+    assert!(
+        f.app.scroll().list_free,
+        "the list stays where the wheel left it"
+    );
 }
 
 #[test]
@@ -384,7 +385,7 @@ fn the_wheel_over_the_list_leaves_the_focus_in_the_sidebar() {
         Instant::now(),
     );
     assert_eq!(f.app.list().view(), view);
-    assert_ne!(f.app.list().selected(), selected);
+    assert_eq!(f.app.list().selected(), selected);
     assert_eq!(f.app.focus(), Focus::Sidebar);
 }
 

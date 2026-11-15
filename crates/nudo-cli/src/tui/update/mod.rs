@@ -60,8 +60,7 @@ fn on_mouse(app: &mut App, event: MouseEvent, now: Instant) -> Option<Effect> {
 }
 
 /// `ctrl+c` ends the session whatever is open; otherwise what is open over the panels takes
-/// the key, and with nothing open the panel with the focus. The wheel sends its arrow keys
-/// here too ([`mouse`]).
+/// the key, and with nothing open the panel with the focus.
 fn dispatch_key(app: &mut App, key: KeyEvent) -> Option<Effect> {
     if is_interrupt(key) {
         app.quit();
@@ -84,9 +83,9 @@ fn normal_key(app: &mut App, key: KeyEvent) -> Option<Effect> {
     }
 }
 
-/// Asks for the next page of completed tasks when the selection gets close to the
-/// end of the list and the server has more.
-fn load_more_near_the_end(app: &mut App) -> Option<Effect> {
+/// Asks for the next page of completed tasks when the selection or the rows on screen get
+/// close to the end of the list and the server has more.
+pub(super) fn load_more_near_the_end(app: &mut App) -> Option<Effect> {
     (app.near_the_end() && app.ask_older_page()).then_some(Effect::Reload)
 }
 
@@ -116,7 +115,7 @@ struct Selected {
 impl Selected {
     /// The selected row of the list, and its task if it is one.
     fn of(app: &App) -> Self {
-        // Rows are cached: a mouse wheel sends keys by the hundred.
+        // Rows are cached: keys held down come by the hundred.
         let row = app.list().selected_row().cloned();
         let task = match &row {
             Some(Row::Task { id, .. }) => app.task(*id).cloned(),

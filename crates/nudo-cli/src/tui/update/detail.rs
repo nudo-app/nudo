@@ -12,7 +12,7 @@ use crate::tui::shared::keymap::{Action, PAGE_LINES};
 use crate::tui::update::delete_question;
 
 /// A key in the open task: the arrows go through its subtasks and its comments, then
-/// scroll it (a mouse wheel arrives as arrow keys).
+/// scroll it.
 pub(super) fn key(app: &mut App, action: Action, open: Task) -> Option<Effect> {
     let line = app.detail_scroll()?;
     if let_go_of_the_link(app, action) {

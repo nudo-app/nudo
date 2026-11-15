@@ -102,7 +102,8 @@ fn move_selection(app: &mut App, action: Action) {
         Action::MoveUp => app.move_selection(-1),
         Action::PageDown => app.move_selection(PAGE),
         Action::PageUp => app.move_selection(-PAGE),
-        Action::Top => app.select_row(0),
+        // As far up as it goes: the first row, brought into sight.
+        Action::Top => app.move_selection(isize::MIN / 2),
         Action::Bottom => app.move_selection(isize::MAX / 2),
         _ => {}
     }

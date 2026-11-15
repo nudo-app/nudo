@@ -104,6 +104,7 @@ impl App {
             .collect();
         let rows = self.list.set_labels(LabelFilter(labels), &self.data);
         self.rows_changed(rows);
+        self.follow_selection();
         let shown = self.label_filter().names().join(", ");
         self.set_status(fl!("tui-label-filter-set", labels = shown), false);
     }
@@ -115,6 +116,7 @@ impl App {
         }
         let rows = self.list.set_labels(LabelFilter::default(), &self.data);
         self.rows_changed(rows);
+        self.follow_selection();
         self.set_status(fl!("tui-label-filter-cleared"), false);
         true
     }

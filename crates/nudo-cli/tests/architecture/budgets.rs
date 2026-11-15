@@ -20,7 +20,6 @@ const FILE_CAP: usize = 600;
 /// parts over the cap, with their counts.
 const BUDGETS: &[(&str, usize)] = &[
     ("crates/nudo-cli/src/output.rs", 678),
-    ("crates/nudo-cli/src/tui/app.rs", 606),
     ("crates/nudo-cli/src/tui/runtime/worker.rs", 673),
 ];
 

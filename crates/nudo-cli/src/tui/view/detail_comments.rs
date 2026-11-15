@@ -4,7 +4,7 @@
 //! highlighted subtask, and comes into sight when the highlight has just moved to it.
 
 use chrono::{Local, NaiveDate};
-use nudo_core::model::{Comment, CommentId, Task};
+use nudo_core::model::{Comment, Task};
 use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
@@ -176,16 +176,16 @@ impl ButtonSpot {
     }
 }
 
-/// The first visible line once `comment`, whose lines `items` marks, is in sight: all of
-/// it when it fits in `height` lines, or else from its first line. From `scroll`, as
-/// little as that takes.
+/// The first visible line once `item` (a subtask or a comment), whose lines `items` marks,
+/// is in sight: all of it when it fits in `height` lines, or else from its first line.
+/// From `scroll`, as little as that takes.
 pub(super) fn reveal(
     scroll: usize,
     items: &[Option<DetailItem>],
-    comment: CommentId,
+    item: DetailItem,
     height: usize,
 ) -> usize {
-    let mine = |item: &Option<DetailItem>| *item == Some(DetailItem::Comment(comment));
+    let mine = |line: &Option<DetailItem>| *line == Some(item);
     let (Some(top), Some(last)) = (items.iter().position(mine), items.iter().rposition(mine))
     else {
         return scroll;
@@ -200,14 +200,16 @@ pub(super) fn reveal(
 
 #[cfg(test)]
 mod tests {
+    use nudo_core::model::{CommentId, TaskId};
+
     use super::*;
 
     #[test]
     fn revealing_a_comment_scrolls_as_little_as_it_takes() {
-        let c = CommentId::now_v7();
+        let c = DetailItem::Comment(CommentId::now_v7());
         let other = Some(DetailItem::Comment(CommentId::now_v7()));
         let mut items = vec![None; 20];
-        items[10..14].fill(Some(DetailItem::Comment(c)));
+        items[10..14].fill(Some(c));
         items[15] = other;
         // Below the screen: its last line comes to the bottom.
         assert_eq!(reveal(0, &items, c, 6), 8);
@@ -218,7 +220,17 @@ mod tests {
         // Taller than the screen: from its first line.
         assert_eq!(reveal(0, &items, c, 3), 10);
         // Gone: nothing moves.
-        assert_eq!(reveal(5, &items, CommentId::now_v7(), 6), 5);
+        let gone = DetailItem::Comment(CommentId::now_v7());
+        assert_eq!(reveal(5, &items, gone, 6), 5);
+    }
+
+    #[test]
+    fn revealing_a_subtask_scrolls_as_little_as_it_takes() {
+        let s = DetailItem::Subtask(TaskId::now_v7());
+        let mut items = vec![None; 20];
+        items[12..14].fill(Some(s));
+        assert_eq!(reveal(0, &items, s, 6), 8);
+        assert_eq!(reveal(13, &items, s, 6), 12);
     }
 
     #[test]

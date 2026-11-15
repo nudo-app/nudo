@@ -307,7 +307,7 @@ fn the_page_keys_move_through_the_results_and_keep_the_search_open() {
 }
 
 #[test]
-fn the_wheel_over_the_open_task_goes_through_it_and_leaves_the_focus_in_the_list() {
+fn the_wheel_over_the_open_task_scrolls_it_and_leaves_the_focus_in_the_list() {
     let mut f = Fixture::standard().with_size(120, 30).build();
     select(&mut f.app, f.today);
     f.press(KeyCode::Right);
@@ -325,9 +325,11 @@ fn the_wheel_over_the_open_task_goes_through_it_and_leaves_the_focus_in_the_list
         f.update(mouse_msg(MouseEventKind::ScrollDown, at, now)),
         None
     );
-    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
+    assert_eq!(f.app.detail_scroll(), Some(3), "three lines a notch");
+    assert_eq!(f.app.detail_subtask(), None, "the highlight stays");
     assert_eq!(f.app.focus(), Focus::List);
     f.update(mouse_msg(MouseEventKind::ScrollUp, at, now));
+    assert_eq!(f.app.detail_scroll(), Some(0));
     assert_eq!(f.app.detail_subtask(), None);
     assert_eq!(f.app.focus(), Focus::List);
     assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.today));

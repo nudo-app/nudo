@@ -113,6 +113,11 @@ pub struct Scroll {
     /// First visible line of the list, kept so that moving the selection does not scroll
     /// until it reaches an edge.
     pub list: usize,
+    /// How the list scrolls. `false`: it follows the selection, each frame scrolling it as
+    /// little as it takes to keep the selected row in sight. `true`: the mouse scrolled it
+    /// (the wheel, a click), and it stays at `list`, only kept from passing the end, until
+    /// a key or a jump brings the selection back.
+    pub list_free: bool,
     /// First visible line of the sidebar, capped by drawing at the last screenful.
     pub sidebar: usize,
     /// The view and the sidebar's height when it last brought the view into sight.

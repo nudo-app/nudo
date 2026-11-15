@@ -83,7 +83,7 @@ impl Detail {
         }
     }
 
-    /// Whether the next frame brings the highlighted comment or link into sight.
+    /// Whether the next frame brings the highlighted subtask, comment or link into sight.
     pub fn reveal(&self) -> bool {
         self.open.as_ref().is_some_and(|open| open.reveal)
     }
@@ -108,11 +108,11 @@ impl Detail {
     }
 
     /// Highlights a subtask, a comment or a link of the open task, or nothing. The next
-    /// frame brings a comment or a link into sight.
+    /// frame brings what it highlights into sight, which the wheel may have scrolled away.
     pub(super) fn highlight(&mut self, item: Option<DetailItem>) {
         if let Some(open) = &mut self.open {
             open.item = item;
-            open.reveal = matches!(item, Some(DetailItem::Comment(_) | DetailItem::Link(_)));
+            open.reveal = item.is_some();
         }
     }
 
@@ -235,9 +235,21 @@ mod tests {
         detail.set_scroll(4);
         assert!(!detail.reveal());
         assert_eq!(detail.item(), Some(DetailItem::Comment(comment)));
-        detail.highlight(Some(DetailItem::Subtask(TaskId::now_v7())));
+        detail.highlight(None);
         assert!(!detail.reveal());
         assert_eq!(detail.comment(), None);
+    }
+
+    #[test]
+    fn a_highlighted_subtask_is_revealed_until_the_next_scroll() {
+        let mut detail = Detail::default();
+        let subtask = TaskId::now_v7();
+        detail.open(Some(TaskId::now_v7()));
+        detail.highlight(Some(DetailItem::Subtask(subtask)));
+        assert!(detail.reveal());
+        detail.set_scroll(2);
+        assert!(!detail.reveal());
+        assert_eq!(detail.subtask(), Some(subtask));
     }
 
     #[test]

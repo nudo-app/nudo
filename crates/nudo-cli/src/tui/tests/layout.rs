@@ -189,7 +189,8 @@ fn the_wheel_scrolls_the_sidebar_without_changing_the_view() {
     render(&mut f.app, 100, 8);
     let at = in_sidebar(&f.app);
     let wheel = |app: &mut App, kind| app.handle_mouse(mouse(kind, at), std::time::Instant::now());
-    for _ in 0..4 {
+    // Two notches, three lines each.
+    for _ in 0..2 {
         assert_eq!(wheel(&mut f.app, MouseEventKind::ScrollDown), None);
     }
     // Wherever the focus is.
@@ -209,7 +210,12 @@ fn the_wheel_scrolls_the_sidebar_without_changing_the_view() {
     let screen = sidebar_of(&render(&mut f.app, 100, 8));
     assert!(screen.contains("p11"), "{screen}");
     wheel(&mut f.app, MouseEventKind::ScrollUp);
-    assert!(sidebar_of(&render(&mut f.app, 100, 8)).contains("p10"));
+    let screen = sidebar_of(&render(&mut f.app, 100, 8));
+    // Three lines up from the end.
+    assert!(
+        screen.contains("p06") && !screen.contains("p09"),
+        "{screen}"
+    );
 
     // The next view comes back into sight.
     f.focus(Focus::Sidebar);
@@ -1953,4 +1959,24 @@ fn a_task_that_does_not_fit_is_cut_at_the_bottom_of_the_list() {
         let last = s.lines().nth(usize::from(inner.bottom() - 1)).unwrap();
         assert!(!last.trim().is_empty(), "height {height}:\n{s}");
     }
+}
+
+#[test]
+fn a_list_scrolled_with_the_wheel_does_not_go_back_to_the_selection_on_the_next_frame() {
+    let mut f = fixture();
+    let mut tasks = f.app.data().tasks().to_vec();
+    tasks.extend((0..20).map(|i| task(&format!("filler {i:02}"), f.nudo, None, None)));
+    set_tasks(&mut f.app, tasks);
+    let first = render_text(&mut f.app, 60, 12);
+    assert!(first.contains("late one"), "{first}");
+    let inner = f.app.frame_map().list.as_ref().unwrap().inner;
+    let at = (inner.x + 4, inner.y + 1);
+    for _ in 0..3 {
+        let event = mouse(MouseEventKind::ScrollDown, at);
+        f.app.handle_mouse(event, std::time::Instant::now());
+    }
+    let scrolled = render_text(&mut f.app, 60, 12);
+    assert_eq!(f.app.scroll().list, 9);
+    assert!(!scrolled.contains("late one"), "{scrolled}");
+    assert_eq!(render_text(&mut f.app, 60, 12), scrolled, "it stays");
 }

@@ -463,12 +463,13 @@ impl ListView {
         self.last_click = Some((now, target));
     }
 
-    /// Whether the selection is close enough to the end of the list to load the next
-    /// page of completed tasks, if they show and there is one.
-    pub(super) fn near_the_end(&self, data: &Data) -> bool {
+    /// Whether the selection or `reach`, the last row on screen, is close enough to the
+    /// end of the list to load the next page of completed tasks, if they show and there
+    /// is one.
+    pub(super) fn near_the_end(&self, data: &Data, reach: usize) -> bool {
         self.done == CompletedFilter::All
             && self.older_not_loaded(data) > 0
-            && self.selected + LOAD_AHEAD >= self.rows.len()
+            && self.selected.max(reach) + LOAD_AHEAD >= self.rows.len()
     }
 
     /// The section of a top-level task and the other top-level tasks of it, in the order
@@ -1162,12 +1163,16 @@ mod tests {
 
         for (row, near) in [(5, false), (20, false), (21, true), (30, true)] {
             list.select_row(row);
-            assert_eq!(list.near_the_end(&data), near, "row {row}");
+            assert_eq!(list.near_the_end(&data, 0), near, "row {row}");
         }
+        // With the selection at the top, the last row on screen counts too.
+        list.select_row(0);
+        assert!(!list.near_the_end(&data, 20));
+        assert!(list.near_the_end(&data, 21));
         // Nothing left on the server: nothing to load.
         let stale = data.replace(s.projects.clone(), Vec::new(), TaskCount::default());
         no_detail(list.rebuild(stale, &data));
-        assert!(!list.near_the_end(&data));
+        assert!(!list.near_the_end(&data, 0));
     }
 
     #[test]

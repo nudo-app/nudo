@@ -1,6 +1,7 @@
 //! Clicks, drags and the wheel, against the panels as the last frame drew them
 //! ([`App::frame_map`]). [`mouse`] sends each kind of event to a function of its own: the
-//! wheel scrolls the sidebar or moves like the arrow keys, a press of the left button acts
+//! wheel scrolls the panel under the pointer and never moves the selection, the highlight
+//! or the focus (ADR 0036), a press of the left button acts
 //! on the panel under it (a row of the list or a subtask of the open task: one click
 //! selects it, a double click opens it; a comment of the open task: it highlights it; the
 //! button of its comments: it opens the input of a new one; the `▸`/`▾` marker of a task with subtasks: one
@@ -13,9 +14,7 @@
 
 use std::time::Instant;
 
-use ratatui::crossterm::event::{
-    KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
-};
+use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::Position;
 
 use crate::tui::app::frame_map::{FrameMap, HeaderButton, Nav, PanelMap};
@@ -65,26 +64,26 @@ fn under(map: &FrameMap, at: Position) -> Option<Under<'_>> {
     }
 }
 
-/// The wheel scrolls the sidebar, leaving the view as it is. Over the list or the open
-/// task it is that panel's arrow key.
+/// Lines one notch of the wheel scrolls, in every panel.
+const WHEEL_LINES: isize = 3;
+
+/// The wheel scrolls the panel under the pointer by [`WHEEL_LINES`]: the sidebar, leaving
+/// the view as it is; the list, leaving the selection where it is, which may ask for the
+/// next page of completed tasks; or the open task, leaving its highlight where it is.
 fn wheel(app: &mut App, map: &FrameMap, at: Position, down: bool) -> Option<Effect> {
-    let panel = match under(map, at)? {
-        Under::Sidebar(_) => {
-            app.scroll_sidebar(down);
-            return None;
+    let delta = if down { WHEEL_LINES } else { -WHEEL_LINES };
+    match under(map, at)? {
+        Under::Sidebar(_) => app.scroll_sidebar(delta),
+        Under::List(_) => {
+            app.scroll_list(delta);
+            return super::load_more_near_the_end(app);
         }
-        Under::List(_) => Focus::List,
-        Under::Detail => Focus::Detail,
-    };
-    let code = if down { KeyCode::Down } else { KeyCode::Up };
-    // The arrow keys of the panel under the pointer, which keeps the focus.
-    let focus = app.focus();
-    app.set_focus(panel);
-    let effect = super::dispatch_key(app, KeyEvent::from(code));
-    if app.focus() == panel {
-        app.set_focus(focus);
+        Under::Detail => {
+            let line = app.detail_scroll()?;
+            app.set_detail_scroll(line.saturating_add_signed(delta));
+        }
     }
-    effect
+    None
 }
 
 /// A press of the left button ends the text selected in the detail and the footer
@@ -161,7 +160,8 @@ fn press_sidebar(app: &mut App, sidebar: &PanelMap<View>, at: Position) -> Optio
 }
 
 /// A click on a row of the list at `now`, `last` being the click before it, selects the
-/// row. A task also opens beside the list, when there is room for both. A click on the
+/// row and leaves the list where it is: the row is in sight already, and a double click
+/// must find it under the pointer again. A task also opens beside the list, when there is room for both. A click on the
 /// marker of a task with subtasks selects it and folds or unfolds them instead, and is
 /// not remembered, so that a second one folds them back rather than opening the task.
 fn press_list(
@@ -177,6 +177,7 @@ fn press_list(
         return;
     };
     app.select_row(i);
+    app.leave_list_scrolled();
     if let Some(id) = marker_at(app, list, at, i) {
         app.toggle_subtasks(id);
         return;

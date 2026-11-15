@@ -125,8 +125,8 @@ impl DetailPane<'_> {
             _ => None,
         };
         let scroll = match (self.highlighted, &chosen) {
-            (Some(DetailItem::Comment(c)), _) if self.reveal => {
-                detail_comments::reveal(self.scroll, &ids, c, height)
+            (Some(item @ (DetailItem::Comment(_) | DetailItem::Subtask(_))), _) if self.reveal => {
+                detail_comments::reveal(self.scroll, &ids, item, height)
             }
             (_, Some(link)) if self.reveal => detail_links::reveal(self.scroll, link, height),
             _ => self.scroll,
