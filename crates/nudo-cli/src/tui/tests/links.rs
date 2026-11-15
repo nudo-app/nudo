@@ -433,7 +433,7 @@ fn a_short_id_that_is_the_text_of_a_web_link_is_not_followed() {
     assert_eq!(
         to,
         [
-            &LinkTo::Url("https://example.com/x".into()),
+            &LinkTo::Url(open_url("https://example.com/x")),
             &LinkTo::Task(f.late)
         ],
         "the web link, and only the bare short id as a task link"
@@ -441,8 +441,8 @@ fn a_short_id_that_is_the_text_of_a_web_link_is_not_followed() {
     assert_eq!(press_and_release(&mut f.app, (web, row), (web, row)), None);
     assert!(opened(&f.app, f.today));
     assert_eq!(
-        f.app.take_link_to_open().as_deref(),
-        Some("https://example.com/x")
+        f.app.take_link_to_open(),
+        Some(open_url("https://example.com/x"))
     );
     assert_eq!(click_link(f.late, &mut f), None);
     assert!(opened(&f.app, f.late));

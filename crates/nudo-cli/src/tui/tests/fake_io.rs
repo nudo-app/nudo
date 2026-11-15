@@ -24,6 +24,7 @@ use crate::tui::runtime::event_loop::{Io, event_loop};
 use crate::tui::runtime::live::LiveEvent;
 use crate::tui::runtime::msg::{Background, BgMsg};
 use crate::tui::runtime::worker::{Request, Response, Worker, serve};
+use crate::tui::shared::links::OpenUrl;
 
 /// How long a step may wait for the loop before the test fails.
 const PATIENCE: Duration = Duration::from_secs(10);
@@ -279,11 +280,11 @@ impl Io for FakeIo {
         self.copied.push(text);
     }
 
-    fn open_url(&mut self, url: &str) -> Result<()> {
+    fn open_url(&mut self, url: &OpenUrl) -> Result<()> {
         if self.opener_fails {
             return Err(Error::Io("xdg-open: not found".into()));
         }
-        self.opened.push(url.to_owned());
+        self.opened.push(url.as_str().to_owned());
         Ok(())
     }
 

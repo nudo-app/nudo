@@ -9,10 +9,11 @@ use nudo_core::model::{Rgb, TaskPatch};
 use super::labels::give_labels;
 use super::undo::{Server, press_u, run, server, status};
 use super::*;
-use crate::tui::app::undo::Undo;
 use crate::tui::runtime::effect::{EffectResult, LabelChoices};
-use crate::tui::runtime::live::{self, ChangeKind, LiveEvent, TaskChange};
+use crate::tui::runtime::live::{self, LiveEvent};
 use crate::tui::runtime::write::{self, PendingWrite};
+use crate::tui::shared::live::{ChangeKind, TaskChange};
+use crate::tui::shared::undo::Undo;
 
 fn rgb(hex: &str) -> Rgb {
     hex.parse().unwrap()

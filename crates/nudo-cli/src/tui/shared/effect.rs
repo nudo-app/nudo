@@ -1,0 +1,142 @@
+//! What the TUI asks of the outside world, as one [`Effect`] that a key handler makes with
+//! everything it needs already read from the app, and what a search asks for
+//! ([`Search`]). Only the data lives here, with what can be told from it alone: the
+//! constructors that read the app are in `app/effects.rs` and `app/search.rs`, and what
+//! calls the server is in `runtime/effect.rs` (ADR 0035).
+
+use chrono::NaiveDate;
+use nudo_core::api::Anchor;
+use nudo_core::model::{CommentId, ProjectId, Task, TaskId};
+
+use super::undo::Undo;
+
+/// Work the TUI asks of the outside world, with everything it needs read from the app
+/// when it was made. The input queue carries out `Reload` and `EditNotesInEditor` itself;
+/// every other variant goes to the worker, which runs it through `client.rs`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Effect {
+    Reload,
+    /// Opens the notes in `$VISUAL`/`$EDITOR`, which needs the terminal: a `SetNotes`
+    /// follows if they changed.
+    EditNotesInEditor(TaskId),
+    SetDone {
+        id: TaskId,
+        done: bool,
+        /// The task as the app had it; `None` when it is not loaded, and then there is
+        /// nothing for `u` to revert.
+        before: Option<Task>,
+    },
+    Add {
+        /// `None` for the inbox, when the server has not told which one it is yet.
+        project: Option<ProjectId>,
+        parent: Option<TaskId>,
+        title: String,
+        due: Option<NaiveDate>,
+    },
+    SetTitle(TaskId, String),
+    /// `None` clears the date.
+    SetDue {
+        id: TaskId,
+        due: Option<NaiveDate>,
+        /// The task as the app had it, as for `SetDone`.
+        before: Option<Task>,
+    },
+    /// The notes, saved as they are.
+    SetNotes(TaskId, String),
+    Move {
+        id: TaskId,
+        project: ProjectId,
+        /// The name of `project`, for the message.
+        name: String,
+        /// The task as the app had it, as for `SetDone`.
+        before: Option<Task>,
+    },
+    /// Lists the labels of the task's project, to choose the task's.
+    AskLabels {
+        id: TaskId,
+        project: ProjectId,
+    },
+    /// Puts the labels `add` on the task and takes `remove` off it, by name. A name that
+    /// has no label in its project yet gets one.
+    SetLabels {
+        id: TaskId,
+        add: Vec<String>,
+        remove: Vec<String>,
+        /// The task as the app had it, as for `SetDone`.
+        before: Option<Task>,
+    },
+    /// Counts the subtasks of a task, to ask before deleting it.
+    AskDeleteTask {
+        id: TaskId,
+        title: String,
+    },
+    Delete(TaskId),
+    /// Adds a comment to the task. `u` does not take it back.
+    AddComment {
+        id: TaskId,
+        body: String,
+    },
+    /// Deletes a comment for good, after asking.
+    DeleteComment(CommentId),
+    /// Places the task right next to a sibling.
+    Reorder(TaskId, Anchor),
+    /// Reverts `entry`, already taken off what `u` can revert ([`crate::tui::app::Session::undo`]).
+    Undo {
+        entry: Undo,
+        /// Whether no more changes are left to revert after this one.
+        last: bool,
+    },
+    RenameProject(ProjectId, String),
+    /// Counts the tasks of a project, to ask before deleting them with it.
+    AskDeleteProject {
+        id: ProjectId,
+        name: String,
+    },
+    DeleteProject {
+        id: ProjectId,
+        name: String,
+    },
+}
+
+impl Effect {
+    /// Whether the effect changes anything on the server. Only then is "Saving" shown for
+    /// a slow one and a reload due after it. Asking to delete a project only counts its
+    /// tasks, though with none the project goes at once; see
+    /// [`EffectResult::left_project`](crate::tui::runtime::effect::EffectResult::left_project).
+    /// Asking to delete a task only counts its subtasks. The input queue carries out a
+    /// reload and the editor itself. Every effect is listed, so a new one has to say whether
+    /// it writes.
+    pub fn writes(&self) -> bool {
+        match self {
+            Self::Reload
+            | Self::EditNotesInEditor(_)
+            | Self::AskDeleteProject { .. }
+            | Self::AskDeleteTask { .. }
+            | Self::AskLabels { .. } => false,
+            Self::SetDone { .. }
+            | Self::SetLabels { .. }
+            | Self::Add { .. }
+            | Self::SetTitle(..)
+            | Self::SetDue { .. }
+            | Self::SetNotes(..)
+            | Self::Move { .. }
+            | Self::Delete(_)
+            | Self::AddComment { .. }
+            | Self::DeleteComment(_)
+            | Self::Reorder(..)
+            | Self::Undo { .. }
+            | Self::RenameProject(..)
+            | Self::DeleteProject { .. } => true,
+        }
+    }
+}
+
+/// What a search asks for: every task on the server, whatever `c` shows, of the project
+/// of the view or of all of them. `/search` can't express the Today view, so the app
+/// applies the rule of the view to the results, and no `limit` fits here for the same
+/// reason. Two equal searches bring the same.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Search {
+    pub(in crate::tui) query: String,
+    pub(in crate::tui) project: Option<ProjectId>,
+}

@@ -13,8 +13,8 @@ use crate::tui::components::confirm::Confirm;
 use crate::tui::components::help::Help;
 use crate::tui::components::label_picker::{LabelChange, LabelPicker, LabelPurpose};
 use crate::tui::components::picker::{Picker, Purpose};
-use crate::tui::runtime::effect::Effect;
 use crate::tui::shared::at_date::split_due;
+use crate::tui::shared::effect::Effect;
 use crate::tui::shared::keymap::PAGE;
 
 /// A key for what is open over the panels.

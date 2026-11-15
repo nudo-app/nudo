@@ -7,6 +7,7 @@ use ratatui::style::Style;
 use ratatui::text::Line;
 use unicode_width::UnicodeWidthStr;
 
+use crate::tui::shared::links::OpenUrl;
 use crate::tui::shared::text::Join;
 
 /// A cell of the detail's text: its row from the top of the text, not of the screen,
@@ -140,12 +141,11 @@ fn is_trailing(grapheme: &str) -> bool {
     matches!(grapheme, "." | ":" | "?")
 }
 
-/// Where a link leads: another task, or a web, mail or file address as
-/// [`target`](crate::tui::view::hyperlink::target) gave it.
+/// Where a link leads: another task, or a web, mail or file address.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LinkTo {
     Task(TaskId),
-    Url(String),
+    Url(OpenUrl),
 }
 
 /// A piece of a link on one row of the detail's text.
@@ -347,6 +347,7 @@ mod tests {
     use ratatui::text::Line;
 
     use super::*;
+    use crate::tui::tests::fixture::open_url;
 
     fn rows(rows: &[(&str, Join)]) -> DetailText {
         DetailText {
@@ -542,7 +543,7 @@ mod tests {
     #[test]
     fn a_link_covers_its_columns_on_each_of_its_rows() {
         let task = LinkTo::Task(TaskId::from_uuid(uuid::Uuid::from_u128(7)));
-        let web = LinkTo::Url("https://example.com".into());
+        let web = LinkTo::Url(open_url("https://example.com"));
         let piece = |row, from, to| LinkPiece { row, from, to };
         let text = DetailText {
             links: vec![

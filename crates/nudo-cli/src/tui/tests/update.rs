@@ -6,7 +6,7 @@
 use ratatui::crossterm::event::KeyEvent;
 
 use super::*;
-use crate::tui::runtime::msg::Msg;
+use crate::tui::shared::msg::Msg;
 
 fn key_msg(key: KeyEvent) -> Msg {
     Msg::Key(key)

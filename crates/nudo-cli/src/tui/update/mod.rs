@@ -16,10 +16,11 @@ use nudo_core::model::Task;
 use ratatui::crossterm::event::{KeyEvent, MouseEvent};
 
 use super::app::{App, Focus, Modal, Row, is_interrupt};
-use crate::tui::runtime::effect::Effect;
-use crate::tui::runtime::msg::Msg;
+use crate::tui::shared::effect::Effect;
 use crate::tui::shared::keymap::{self, Action};
+use crate::tui::shared::msg::Msg;
 
+pub(in crate::tui) mod delete_question;
 mod detail;
 mod list;
 mod modal;

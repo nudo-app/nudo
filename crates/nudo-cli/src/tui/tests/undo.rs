@@ -6,9 +6,10 @@ use nudo_core::project::ProjectIdentity;
 use super::*;
 use crate::client::Client;
 use crate::client::tests::nudod;
-use crate::tui::app::undo::{self, Undo};
-use crate::tui::runtime::effect::Effect;
+use crate::tui::runtime::effect::reverted;
 use crate::tui::runtime::write;
+use crate::tui::shared::effect::Effect;
+use crate::tui::shared::undo::{self, Undo};
 
 fn entry(id: TaskId) -> Undo {
     Undo::Deleted { id }
@@ -147,14 +148,14 @@ fn undoing_done_keeps_the_old_completion_time() {
         id: task.id,
         completed_at: before,
     };
-    assert_eq!(undo.revert(&s.client).unwrap().completed_at, Some(at));
+    assert_eq!(reverted(&s.client, &undo).unwrap().completed_at, Some(at));
 
     // Done by mistake, then undone: open again.
     let undo = Undo::Done {
         id: task.id,
         completed_at: None,
     };
-    assert_eq!(undo.revert(&s.client).unwrap().completed_at, None);
+    assert_eq!(reverted(&s.client, &undo).unwrap().completed_at, None);
 }
 
 #[test]
@@ -164,7 +165,7 @@ fn undoing_a_delete_restores_the_task() {
     s.client.delete_task(task.id).unwrap();
     assert!(s.client.task(&task.id.to_string()).is_err());
 
-    let restored = entry(task.id).revert(&s.client).unwrap();
+    let restored = reverted(&s.client, &entry(task.id)).unwrap();
     assert_eq!(restored.id, task.id);
     assert!(s.client.task(&task.id.to_string()).is_ok());
 }
@@ -184,18 +185,21 @@ fn undoing_a_move_and_a_due_date() {
         id: task.id,
         project: s.project.id,
     };
-    assert_eq!(moved.revert(&s.client).unwrap().project_id, s.project.id);
+    assert_eq!(
+        reverted(&s.client, &moved).unwrap().project_id,
+        s.project.id
+    );
     let due = Undo::Due {
         id: task.id,
         due: None,
     };
-    assert_eq!(due.revert(&s.client).unwrap().due_date, None);
+    assert_eq!(reverted(&s.client, &due).unwrap().due_date, None);
     let due = Undo::Due {
         id: task.id,
         due: Some(day("2026-11-02")),
     };
     assert_eq!(
-        due.revert(&s.client).unwrap().due_date,
+        reverted(&s.client, &due).unwrap().due_date,
         Some(day("2026-11-02"))
     );
 }
@@ -463,21 +467,21 @@ fn reverting_fails_when_the_task_or_project_is_gone() {
         id: task.id,
         completed_at: None,
     };
-    assert!(done.revert(&s.client).is_err());
+    assert!(reverted(&s.client, &done).is_err());
     let due = Undo::Due {
         id: task.id,
         due: None,
     };
-    assert!(due.revert(&s.client).is_err());
+    assert!(reverted(&s.client, &due).is_err());
 
     // Deleted from another client with its project: nothing to restore.
     s.client.delete_project(s.project.id).unwrap();
-    assert!(entry(task.id).revert(&s.client).is_err());
+    assert!(reverted(&s.client, &entry(task.id)).is_err());
     let moved = Undo::Moved {
         id: TaskId::now_v7(),
         project: s.other.id,
     };
-    assert!(moved.revert(&s.client).is_err());
+    assert!(reverted(&s.client, &moved).is_err());
 }
 
 /// What `u` puts back of a task: its completion, its due date, its project, and the task

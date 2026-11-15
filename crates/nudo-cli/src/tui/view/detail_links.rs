@@ -146,6 +146,7 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
+    use crate::tui::tests::fixture::open_url;
 
     fn task_link(row: usize, from: usize, to: usize, task: TaskId) -> Link {
         Link {
@@ -159,7 +160,7 @@ mod tests {
             row,
             cols,
             id,
-            url: url.into(),
+            url: open_url(url),
         }
     }
 
@@ -209,7 +210,7 @@ mod tests {
                         from: 0,
                         to: 6
                     }],
-                    to: LinkTo::Url("https://example.com".into()),
+                    to: LinkTo::Url(open_url("https://example.com")),
                 },
                 task_link(0, 7, 13, task),
             ]
@@ -240,9 +241,9 @@ mod tests {
         assert_eq!(
             to,
             [
-                &LinkTo::Url("mailto:a@example.com".into()),
+                &LinkTo::Url(open_url("mailto:a@example.com")),
                 &LinkTo::Task(task),
-                &LinkTo::Url("https://example.com/long".into()),
+                &LinkTo::Url(open_url("https://example.com/long")),
             ]
         );
         let rows: Vec<usize> = links[2].pieces.iter().map(|p| p.row).collect();
@@ -298,7 +299,7 @@ mod tests {
                     to: 2,
                 },
             ],
-            to: LinkTo::Url("https://example.com".into()),
+            to: LinkTo::Url(open_url("https://example.com")),
         };
         let inner = Rect::new(0, 0, 6, 2);
         let mut buf = Buffer::empty(inner);

@@ -15,6 +15,7 @@ mod migrations;
 mod scan;
 mod test_setup;
 mod today;
+mod tui_layers;
 mod tui_layout;
 mod typed_client;
 mod view;

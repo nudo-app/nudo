@@ -50,17 +50,20 @@ use std::time::{Duration, Instant};
 
 use nudo_core::model::{ProjectId, Task, TaskId};
 
-use super::effect::{self, Effect, EffectResult, Load, Loaded, Search};
-use super::msg::Msg;
+use super::effect::{self, EffectResult, Load, Loaded};
 use super::write::{self, AfterLoad, PendingWrite, Unseen, worker_gone};
 use crate::client::Client;
 use crate::error::{Error, Result};
 use crate::tui::app::{self, App, LoadState};
+use crate::tui::shared::effect::{Effect, Search};
+use crate::tui::shared::msg::Msg;
 use crate::tui::update::update;
 
+/// The project to start on, if any, or why it could not be found, in words.
+pub type Home = std::result::Result<Option<ProjectId>, String>;
+
 /// Finds the project to start on, if any, or says in words why it could not.
-pub type FindHome =
-    Arc<dyn Fn(&Client) -> std::result::Result<Option<ProjectId>, String> + Send + Sync>;
+pub type FindHome = Arc<dyn Fn(&Client) -> Home + Send + Sync>;
 
 pub(in crate::tui) enum Request {
     FindHome(FindHome),
@@ -78,7 +81,7 @@ pub(in crate::tui) enum Request {
 
 #[derive(Debug)]
 pub(in crate::tui) enum Response {
-    Home(std::result::Result<Option<ProjectId>, String>),
+    Home(Home),
     /// The answer to the reload of that generation.
     Loaded {
         generation: u64,
@@ -501,11 +504,7 @@ impl Worker {
         true
     }
 
-    fn found_home(
-        &mut self,
-        result: std::result::Result<Option<ProjectId>, String>,
-        app: &mut App,
-    ) {
+    fn found_home(&mut self, result: Home, app: &mut App) {
         self.reload = ReloadState::Idle;
         self.thread = self.thread.max(ThreadState::Serving);
         match result {

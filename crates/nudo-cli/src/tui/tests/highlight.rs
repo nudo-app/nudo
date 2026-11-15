@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 use ratatui::style::Color;
 
 use super::*;
-use crate::tui::runtime::live::{ChangeKind, TaskChange};
+use crate::tui::shared::live::{ChangeKind, TaskChange};
 use crate::tui::shared::theme::Theme;
 
 fn secs(s: u64) -> Duration {

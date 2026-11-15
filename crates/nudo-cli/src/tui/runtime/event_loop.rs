@@ -17,13 +17,15 @@ use nudo_core::model::TaskId;
 use ratatui::crossterm::event::Event;
 
 use super::live::LiveEvent;
-use super::msg::{self, Background, BgMsg, Read};
+use super::msg::{Background, BgMsg};
 use super::worker::{InputQueue, Worker};
 use crate::error::{Error, Result};
 use crate::tui::app::frame_map::FrameMap;
 use crate::tui::app::{App, Focus, Live, Modal};
 use crate::tui::shared::anim;
 use crate::tui::shared::layout::SIDEBAR_MIN_WIDTH;
+use crate::tui::shared::links::OpenUrl;
+use crate::tui::shared::msg::{self, Read};
 
 /// How long live notices have to stop before they reload, so that a burst reloads once.
 pub(in crate::tui) const RELOAD_DEBOUNCE: Duration = Duration::from_millis(300);
@@ -54,7 +56,7 @@ pub(in crate::tui) trait Io {
     fn copy(&mut self, text: String);
     /// Opens a web, mail or file address with the system's opener, without waiting for
     /// it; fails only when the opener cannot start.
-    fn open_url(&mut self, url: &str) -> Result<()>;
+    fn open_url(&mut self, url: &OpenUrl) -> Result<()>;
     /// Opens the notes of the task in the editor; returns them if they changed.
     fn edit_notes(&mut self, app: &App, id: TaskId) -> Result<Option<String>>;
     /// Remembers whether the sidebar is shown, for the next run.

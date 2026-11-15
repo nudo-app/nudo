@@ -2,7 +2,6 @@
 //! and the effects it runs against the server, the main-thread side of writes, the live
 //! stream, `--follow`, the system's opener for links and `tui.json`.
 
-pub(in crate::tui) mod delete_question;
 pub(in crate::tui) mod effect;
 pub(in crate::tui) mod event_loop;
 pub(in crate::tui) mod follow;

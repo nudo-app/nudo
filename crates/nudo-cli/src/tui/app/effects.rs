@@ -1,0 +1,48 @@
+//! The constructors of an [`Effect`] that read the app: the task as the app has it, for
+//! `u` to revert, and a project's name, for the message.
+
+use chrono::NaiveDate;
+use nudo_core::model::{ProjectId, TaskId};
+
+use super::App;
+use crate::tui::shared::effect::Effect;
+
+impl Effect {
+    /// Marks the task `id` done or not done.
+    pub fn set_done(app: &App, id: TaskId, done: bool) -> Self {
+        Self::SetDone {
+            id,
+            done,
+            before: app.task(id).cloned(),
+        }
+    }
+
+    /// Sets the due date of the task `id`, or clears it with `None`.
+    pub fn set_due(app: &App, id: TaskId, due: Option<NaiveDate>) -> Self {
+        Self::SetDue {
+            id,
+            due,
+            before: app.task(id).cloned(),
+        }
+    }
+
+    /// Puts the labels `add` on the task `id` and takes `remove` off it.
+    pub fn set_labels(app: &App, id: TaskId, add: Vec<String>, remove: Vec<String>) -> Self {
+        Self::SetLabels {
+            id,
+            add,
+            remove,
+            before: app.task(id).cloned(),
+        }
+    }
+
+    /// Moves the task `id` to `project`.
+    pub fn move_to(app: &App, id: TaskId, project: ProjectId) -> Self {
+        Self::Move {
+            id,
+            project,
+            name: app.project_name(project).into_owned(),
+            before: app.task(id).cloned(),
+        }
+    }
+}

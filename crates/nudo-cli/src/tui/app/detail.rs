@@ -6,6 +6,7 @@ use nudo_core::model::{Comment, CommentId, TaskId};
 
 use super::App;
 use crate::tui::app::select::Selection;
+use crate::tui::shared::links::OpenUrl;
 
 /// What the highlight in the open task is on: a subtask, which the keys for a task act on
 /// instead of the open task, a comment, which `del` deletes, or a link to another task,
@@ -39,7 +40,7 @@ pub struct Detail {
     /// Text to put on the terminal's clipboard, once the event loop gets to it.
     clipboard: Option<String>,
     /// A web or mail address for the system to open, once the event loop gets to it.
-    to_open: Option<String>,
+    to_open: Option<OpenUrl>,
 }
 
 impl Detail {
@@ -143,12 +144,12 @@ impl Detail {
     }
 
     /// Leaves `url` for the event loop to open with the system's opener.
-    pub(super) fn open_url(&mut self, url: String) {
+    pub(super) fn open_url(&mut self, url: OpenUrl) {
         self.to_open = Some(url);
     }
 
     /// The address waiting to be opened.
-    pub(super) fn take_to_open(&mut self) -> Option<String> {
+    pub(super) fn take_to_open(&mut self) -> Option<OpenUrl> {
         self.to_open.take()
     }
 }
@@ -196,6 +197,7 @@ impl App {
 mod tests {
     use super::*;
     use crate::tui::app::select::Point;
+    use crate::tui::tests::fixture::open_url;
 
     #[test]
     fn opening_a_task_starts_from_its_top_with_no_subtask() {
@@ -287,11 +289,8 @@ mod tests {
     #[test]
     fn an_address_waits_to_be_opened_once() {
         let mut detail = Detail::default();
-        detail.open_url("https://example.com".into());
-        assert_eq!(
-            detail.take_to_open().as_deref(),
-            Some("https://example.com")
-        );
+        detail.open_url(open_url("https://example.com"));
+        assert_eq!(detail.take_to_open(), Some(open_url("https://example.com")));
         assert_eq!(detail.take_to_open(), None);
     }
 }

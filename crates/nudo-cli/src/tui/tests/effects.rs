@@ -5,9 +5,10 @@ use nudo_core::api::Anchor;
 
 use super::undo::{Server, press_u, run, server, session, status};
 use super::*;
-use crate::tui::app::undo::Undo;
-use crate::tui::runtime::effect::{Effect, Feedback};
+use crate::tui::runtime::effect::Feedback;
 use crate::tui::runtime::write::feedback_text;
+use crate::tui::shared::effect::Effect;
+use crate::tui::shared::undo::Undo;
 
 /// The footer after `effect`, run as the TUI runs it.
 fn footer_after(s: &Server, app: &mut App, make: impl FnOnce(&App) -> Effect) -> String {

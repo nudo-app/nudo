@@ -13,11 +13,12 @@ use ratatui::crossterm::event::KeyCode;
 
 use super::{Drive, TODAY, day, key, render, titles};
 use crate::tui::app::{App, CompletedFilter, Focus, Live, Modal, Row, SectionKey, View};
-use crate::tui::runtime::effect::Effect;
 use crate::tui::runtime::effect::Loaded;
-use crate::tui::runtime::msg::Msg;
+use crate::tui::shared::effect::Effect;
 use crate::tui::shared::keymap;
 use crate::tui::shared::layout::SIDEBAR_MIN_WIDTH;
+use crate::tui::shared::links::OpenUrl;
+use crate::tui::shared::msg::Msg;
 use crate::tui::shared::theme::Theme;
 use crate::tui::update::update;
 
@@ -82,6 +83,11 @@ pub(in crate::tui) fn comment(task: TaskId, body: &str, at: chrono::DateTime<Utc
         body_md: body.into(),
         created_at: at,
     }
+}
+
+/// The address `dest`, which must be one a link can open.
+pub(in crate::tui) fn open_url(dest: &str) -> OpenUrl {
+    OpenUrl::parse(dest).unwrap_or_else(|| panic!("{dest:?} is no address to open"))
 }
 
 /// Noon of a day, in the local time zone.

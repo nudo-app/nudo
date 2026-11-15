@@ -1,10 +1,61 @@
-//! Links in the text of the detail: bare URLs, which the terminal opens, and the short ids
-//! of tasks, which name another task.
+//! Links in the text of the detail: bare URLs, which the terminal opens, the short ids of
+//! tasks, which name another task, and the only addresses the TUI ever opens ([`OpenUrl`]).
 
 use std::collections::HashMap;
+use std::fmt::{self, Write as _};
 use std::ops::Range;
 
 use nudo_core::model::{SHORT_ID_LEN, TaskId};
+
+/// The schemes a link the terminal or the system's opener opens can have: web pages, mail
+/// and files.
+const SCHEMES: [&str; 4] = ["http", "https", "mailto", "file"];
+
+/// The longest address such a link can have, once encoded: terminals cap it near here.
+const MAX_LEN: usize = 2048;
+
+/// A web, mail or file address that the TUI may send the terminal as an OSC 8 hyperlink
+/// (ADR 0032) and hand the system's opener (ADR 0033). [`Self::parse`] is the only way to
+/// make one, so whatever holds an `OpenUrl` holds an address that it let through.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenUrl(String);
+
+impl OpenUrl {
+    /// The address of the destination `dest`, if it can be a hyperlink and be opened: an
+    /// `http`, `https`, `mailto` or `file` URL, in any case, with no control character nor
+    /// whitespace, not longer than [`MAX_LEN`] bytes once its other non-ASCII characters are
+    /// percent-encoded. What comes back is printable ASCII only.
+    pub(in crate::tui) fn parse(dest: &str) -> Option<Self> {
+        let (scheme, _) = dest.split_once(':')?;
+        if !SCHEMES.iter().any(|s| s.eq_ignore_ascii_case(scheme)) {
+            return None;
+        }
+        let mut url = String::with_capacity(dest.len());
+        for c in dest.chars() {
+            if c.is_control() || c.is_whitespace() {
+                return None;
+            }
+            if c.is_ascii() {
+                url.push(c);
+            } else {
+                for byte in c.encode_utf8(&mut [0; 4]).bytes() {
+                    let _ = write!(url, "%{byte:02X}");
+                }
+            }
+        }
+        (url.len() <= MAX_LEN).then_some(Self(url))
+    }
+
+    pub(in crate::tui) fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for OpenUrl {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
 
 /// Byte range of the first http(s) URL in `text`, without trailing punctuation.
 pub(in crate::tui) fn find_url(text: &str) -> Option<(usize, usize)> {
@@ -266,5 +317,55 @@ mod tests {
         let (start, end) = find_url(text).unwrap();
         assert_eq!(&text[start..end], "https://example.com/a_b");
         assert_eq!(find_url("just http:// here"), None);
+    }
+
+    fn parse(dest: &str) -> Option<OpenUrl> {
+        OpenUrl::parse(dest)
+    }
+
+    #[test]
+    fn web_mail_and_file_urls_can_be_hyperlinks_in_any_case() {
+        for dest in [
+            "http://a.b/c",
+            "HTTPS://a.b/c?d=e;f#g",
+            "mailto:me@a.b",
+            "File:///tmp/a.png",
+        ] {
+            assert_eq!(parse(dest).as_ref().map(OpenUrl::as_str), Some(dest));
+        }
+    }
+
+    #[test]
+    fn other_destinations_cannot() {
+        for dest in [
+            "javascript:alert(1)",
+            "./notes.md",
+            "#x",
+            "",
+            "https://a.b/\x1b]8;;evil\x1b\\",
+            "https://a.b/\x07",
+            "https://a.b/\u{9c}",
+            "https://a.b/c d",
+            "https://a.b/\u{2028}",
+        ] {
+            assert_eq!(parse(dest), None, "{dest:?}");
+        }
+        let long = format!("https://a.b/{}", "x".repeat(MAX_LEN - 12));
+        assert_eq!(long.len(), MAX_LEN);
+        assert!(parse(&long).is_some());
+        assert_eq!(parse(&format!("{long}x")), None);
+        let encoded_too_long = format!("https://a.b/{}", "ñ".repeat(MAX_LEN / 6));
+        assert!(encoded_too_long.len() <= MAX_LEN);
+        assert_eq!(parse(&encoded_too_long), None);
+    }
+
+    #[test]
+    fn other_characters_are_percent_encoded() {
+        assert_eq!(
+            parse("https://es.wikipedia.org/wiki/Año")
+                .as_ref()
+                .map(OpenUrl::as_str),
+            Some("https://es.wikipedia.org/wiki/A%C3%B1o")
+        );
     }
 }

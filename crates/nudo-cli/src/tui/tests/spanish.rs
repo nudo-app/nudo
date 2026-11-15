@@ -146,9 +146,9 @@ fn the_add_input_names_the_inbox_in_spanish() {
 #[test]
 #[ignore = "run by run_in_child, in a process that speaks the language"]
 fn the_footer_tells_what_an_effect_did_in_spanish() {
-    use crate::tui::app::undo::Undo;
     use crate::tui::runtime::effect::Feedback;
     use crate::tui::runtime::write::feedback_text;
+    use crate::tui::shared::undo::Undo;
 
     speak("es");
     let id = TaskId::now_v7();

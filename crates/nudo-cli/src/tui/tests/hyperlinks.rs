@@ -140,7 +140,7 @@ fn opened_at_size(notes: &str) -> Fixture {
 /// Lets go of the button where it went down on the start of the link to `url`, with
 /// `modifiers` held.
 fn click_url(f: &mut Fixture, url: &str, modifiers: KeyModifiers) -> Option<Effect> {
-    let at = link_cell_to(&f.app, &LinkTo::Url(url.into()));
+    let at = link_cell_to(&f.app, &LinkTo::Url(open_url(url)));
     let now = Instant::now();
     f.app
         .handle_mouse(mouse(MouseEventKind::Down(MouseButton::Left), at), now);
@@ -160,7 +160,7 @@ fn a_plain_click_on_a_web_link_leaves_it_to_open_as_it_was_encoded() {
     let mut f = opened_at_size("See [the café](https://example.com/café).");
     let url = "https://example.com/caf%C3%A9";
     assert_eq!(click_url(&mut f, url, KeyModifiers::NONE), None);
-    assert_eq!(f.app.take_link_to_open().as_deref(), Some(url));
+    assert_eq!(f.app.take_link_to_open(), Some(open_url(url)));
     assert_eq!(f.app.take_link_to_open(), None, "once");
     assert_eq!(f.app.take_clipboard(), None);
     assert_eq!(status(&f.app), None, "the browser coming up says enough");
@@ -187,20 +187,20 @@ fn mail_and_file_links_open_on_a_plain_click_too() {
     let mut f = opened_at_size("Write to <ana@example.com> or read [x](file:///tmp/x.txt).");
     click_url(&mut f, "mailto:ana@example.com", KeyModifiers::NONE);
     assert_eq!(
-        f.app.take_link_to_open().as_deref(),
-        Some("mailto:ana@example.com")
+        f.app.take_link_to_open(),
+        Some(open_url("mailto:ana@example.com"))
     );
     click_url(&mut f, "file:///tmp/x.txt", KeyModifiers::NONE);
     assert_eq!(
-        f.app.take_link_to_open().as_deref(),
-        Some("file:///tmp/x.txt")
+        f.app.take_link_to_open(),
+        Some(open_url("file:///tmp/x.txt"))
     );
 }
 
 #[test]
 fn dragging_over_a_web_link_only_copies_its_text() {
     let mut f = opened_at_size("[the docs](https://example.com/docs)");
-    let (x, y) = link_cell_to(&f.app, &LinkTo::Url("https://example.com/docs".into()));
+    let (x, y) = link_cell_to(&f.app, &LinkTo::Url(open_url("https://example.com/docs")));
     let now = Instant::now();
     f.app
         .handle_mouse(mouse(MouseEventKind::Down(MouseButton::Left), (x, y)), now);
@@ -247,16 +247,16 @@ fn f_goes_through_task_and_web_links_in_reading_order() {
     assert_eq!(
         to,
         [
-            &LinkTo::Url("https://example.com/d".into()),
+            &LinkTo::Url(open_url("https://example.com/d")),
             &LinkTo::Task(f.late),
-            &LinkTo::Url("mailto:ana@example.com".into()),
+            &LinkTo::Url(open_url("mailto:ana@example.com")),
         ]
     );
     f.press(KeyCode::Char('f'));
     assert_eq!(f.press(KeyCode::Enter), None);
     assert_eq!(
-        f.app.take_link_to_open().as_deref(),
-        Some("https://example.com/d")
+        f.app.take_link_to_open(),
+        Some(open_url("https://example.com/d"))
     );
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today), "it stays");
     f.press(KeyCode::Char('F'));

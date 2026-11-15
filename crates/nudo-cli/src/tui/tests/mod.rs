@@ -17,11 +17,11 @@ use super::app::{App, CompletedFilter, Focus, InputKind, Live, Modal, Row, Secti
 use super::components::confirm::Confirm;
 use super::update::update;
 use super::{server_label, view};
-use crate::tui::runtime::delete_question;
-use crate::tui::runtime::effect::{Effect, Search};
-use crate::tui::runtime::live::Offline;
-use crate::tui::runtime::msg::Msg;
+use crate::tui::shared::effect::{Effect, Search};
+use crate::tui::shared::live::Offline;
+use crate::tui::shared::msg::Msg;
 use crate::tui::shared::text;
+use crate::tui::update::delete_question;
 use fixture::*;
 use polled_worker::{PolledWorker, fake_channels};
 

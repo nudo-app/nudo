@@ -6,14 +6,15 @@ use super::*;
 use crate::client::Client;
 use crate::client::tests::nudod;
 use crate::error::Error;
-use crate::tui::app::undo::Undo;
 use crate::tui::app::{LoadState, REORDER_DEBOUNCE};
-use crate::tui::runtime::effect::{Effect, EffectResult, Load, Loaded};
-use crate::tui::runtime::live::{ChangeKind, TaskChange};
-use crate::tui::runtime::msg::Msg;
+use crate::tui::runtime::effect::{EffectResult, Load, Loaded};
 use crate::tui::runtime::worker::{InputQueue, Request, Response, Worker};
 use crate::tui::runtime::write;
+use crate::tui::shared::effect::Effect;
 use crate::tui::shared::keymap::{self, Writes};
+use crate::tui::shared::live::{ChangeKind, TaskChange};
+use crate::tui::shared::msg::Msg;
+use crate::tui::shared::undo::Undo;
 use nudo_core::api::Anchor;
 use nudo_core::model::{CommentId, NewTask};
 
@@ -1790,7 +1791,7 @@ fn all_effects() -> Vec<Effect> {
         Effect::DeleteComment(CommentId::now_v7()),
         Effect::Reorder(id, Anchor::After(id)),
         Effect::Undo {
-            entry: crate::tui::app::undo::Undo::Deleted { id },
+            entry: crate::tui::shared::undo::Undo::Deleted { id },
             last: true,
         },
         Effect::RenameProject(project, "x".into()),

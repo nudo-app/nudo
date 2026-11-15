@@ -8,6 +8,7 @@
 //! from the state, and puts what they drew together into the [`FrameMap`].
 
 use std::borrow::Cow;
+use std::sync::Arc;
 use std::time::Instant;
 
 use nudo_core::model::{ProjectId, Task, TaskId};
@@ -256,7 +257,7 @@ fn draw_detail(app: &App, map: &mut FrameMap, area: Rect, panel: PanelProps, buf
     let drawn = detail.render(area, buf);
     map.detail = Some(drawn.area);
     map.detail_scroll = Some(drawn.scroll);
-    map.detail_text = drawn.text;
+    map.detail_text = drawn.text.map(Arc::new);
     map.detail_items = drawn.items;
     map.detail_labels = drawn.labels;
     map.comment_button = drawn.comment_button;

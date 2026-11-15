@@ -3,6 +3,8 @@
 //! reads `&App` and returns a [`FrameMap`]; `App::drawn` keeps it, right after the frame,
 //! and nothing else writes it.
 
+use std::sync::Arc;
+
 use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
 
@@ -23,8 +25,9 @@ pub struct FrameMap {
     /// The row each line of the list shows.
     pub list: Option<PanelMap<usize>>,
     pub detail: Option<Rect>,
-    /// The detail's text as laid out, to select it.
-    pub detail_text: Option<DetailText>,
+    /// The detail's text as laid out, to select it. Shared, so that the copy each mouse
+    /// event takes of the map does not copy the text.
+    pub detail_text: Option<Arc<DetailText>>,
     /// The subtask or the comment each visible line of the detail shows, to click it.
     pub detail_items: Option<PanelMap<DetailItem>>,
     /// Where each label's pill is in the detail, with its name, to click it off the task.

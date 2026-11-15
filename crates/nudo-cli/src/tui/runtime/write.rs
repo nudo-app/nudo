@@ -10,15 +10,14 @@
 use nudo_core::api::Anchor;
 use nudo_core::model::TaskId;
 
-use super::delete_question;
-use super::effect::{
-    ConfirmDelete, Deleting, Effect, EffectResult, Feedback, LabelChoices, Select,
-};
+use super::effect::{ConfirmDelete, Deleting, EffectResult, Feedback, LabelChoices, Select};
 use crate::error::{Error, Result};
-use crate::tui::app::undo::Undo;
 use crate::tui::app::{App, Input, Modal, Viewpoint};
 use crate::tui::components::confirm::Confirm;
 use crate::tui::components::label_picker::LabelPicker;
+use crate::tui::shared::effect::Effect;
+use crate::tui::shared::undo::Undo;
+use crate::tui::update::delete_question;
 
 /// What is left to do once the data is reloaded.
 #[derive(Debug)]

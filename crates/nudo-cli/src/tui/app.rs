@@ -1,6 +1,8 @@
-//! TUI state, and the operations that change it. No terminal or network here: the handlers
-//! of `super::update` turn each message into calls to these operations and the [`Effect`]s
-//! the worker carries out against the server.
+//! TUI state, and the operations that change it. No terminal or network here: `app/`
+//! imports only `shared/` and `components/` (ADR 0035). The handlers of `super::update`
+//! turn each message into calls to these operations and the [`Effect`]s the worker carries
+//! out against the server; the constructors of an `Effect` that read the app are in
+//! `effects`.
 //!
 //! [`App`] is a composition of slices, one per child module, each owning its fields and
 //! the invariants between them: [`Data`] (what the server sent), [`ListView`] (what the
@@ -14,7 +16,7 @@
 //! reorders, and taking in the frame just drawn (in `frame_map`). The types around `App`
 //! have modules of their own: [`View`] and [`CompletedFilter`] in `views`, [`Modal`] and
 //! its [`Input`] in `modal`, [`Focus`], [`Target`], [`Viewpoint`] and [`HintContext`] in
-//! `focus`, and those the slices hold in `frame_map`, `select`, `task_index` and `undo`.
+//! `focus`, and those the slices hold in `frame_map`, `select` and `task_index`.
 //!
 //! The rows of the list are kept, not built at every key. A change to what they are built
 //! from returns a `#[must_use]` token: a `RowsStale` from [`Data`], which only
@@ -33,7 +35,7 @@ use nudo_core::project::ProjectIdentity;
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
 use super::components::confirm::{self, Confirm};
-use crate::tui::runtime::effect::Effect;
+use crate::tui::shared::effect::Effect;
 use crate::tui::shared::keymap::{self, Action};
 use crate::tui::shared::theme::Theme;
 
@@ -41,6 +43,7 @@ mod changes;
 mod chrome;
 mod data;
 mod detail;
+mod effects;
 mod focus;
 mod folds;
 pub(in crate::tui) mod frame_map;
@@ -56,7 +59,6 @@ mod task_index;
 /// Stand-ins for the state set outside key handling, for the tests to reach it.
 #[cfg(test)]
 mod testing;
-pub(in crate::tui) mod undo;
 mod views;
 
 use changes::Changes;
@@ -849,7 +851,7 @@ impl App {
             || (self.modal == Modal::None && keymap::action(key) == Some(Action::Quit))
     }
 
-    /// Asks `question` (see [`crate::tui::runtime::delete_question`]); a yes sends its effect.
+    /// Asks `question` (see [`crate::tui::update::delete_question`]); a yes sends its effect.
     pub fn ask(&mut self, question: Confirm<Effect>) {
         self.modal = Modal::Confirm(question);
     }

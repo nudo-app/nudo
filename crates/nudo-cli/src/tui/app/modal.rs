@@ -9,7 +9,7 @@ use crate::tui::components::help::Help;
 use crate::tui::components::label_picker::LabelPicker;
 use crate::tui::components::picker::Picker;
 use crate::tui::components::text_input::{Count, TextInput};
-use crate::tui::runtime::effect::Effect;
+use crate::tui::shared::effect::Effect;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum InputKind {
@@ -103,7 +103,7 @@ pub enum Modal {
     /// Nothing: the keys go to the panels.
     None,
     Input(Input),
-    /// A yes/no question, such as one of [`crate::tui::runtime::delete_question`]'s, and the effect a yes
+    /// A yes/no question, such as one of [`crate::tui::update::delete_question`]'s, and the effect a yes
     /// sends.
     Confirm(Confirm<Effect>),
     /// The keys, scrolled while they do not fit.

@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use nudo_core::model::{ProjectId, TaskId};
 
 use super::App;
-use crate::tui::runtime::live::{ChangeKind, TaskChange};
+use crate::tui::shared::live::{ChangeKind, TaskChange};
 
 /// How long a task changed elsewhere stands out.
 const HIGHLIGHT_FOR: Duration = Duration::from_secs(5);

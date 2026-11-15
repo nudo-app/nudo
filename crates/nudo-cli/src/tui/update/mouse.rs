@@ -23,23 +23,23 @@ use crate::tui::app::select::{DetailText, LinkTo, Point, Selection};
 use crate::tui::app::{
     App, ClickTarget, DetailItem, Focus, Input, InputKind, Modal, Row, Subtasks, View,
 };
-use crate::tui::runtime::effect::Effect;
+use crate::tui::shared::effect::Effect;
 
 /// A click, a drag or the wheel. `now` is when it came, to tell a double click.
 pub(super) fn mouse(app: &mut App, event: MouseEvent, now: Instant) -> Option<Effect> {
     let at = Position::new(event.column, event.row);
-    // A copy: the handlers change the app while they read it.
+    // A copy: the handlers change the app while they read it. The text in it is shared.
     let map = app.frame_map().clone();
     match event.kind {
         MouseEventKind::ScrollDown => wheel(app, &map, at, true),
         MouseEventKind::ScrollUp => wheel(app, &map, at, false),
         MouseEventKind::Down(MouseButton::Left) => press(app, &map, at, now),
         MouseEventKind::Drag(MouseButton::Left) => {
-            drag(app, map.detail_text.as_ref(), at);
+            drag(app, map.detail_text.as_deref(), at);
             None
         }
         MouseEventKind::Up(MouseButton::Left) => {
-            release(app, map.detail_text.as_ref(), at, event.modifiers)
+            release(app, map.detail_text.as_deref(), at, event.modifiers)
         }
         _ => None,
     }
@@ -260,7 +260,7 @@ fn press_detail(
         }
         app.remember_click(target, now);
     }
-    let text = map.detail_text.as_ref();
+    let text = map.detail_text.as_deref();
     let Some(text) = text.filter(|text| text.inner.contains(at)) else {
         return;
     };

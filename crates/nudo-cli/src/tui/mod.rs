@@ -39,12 +39,15 @@ use crate::error::{Error, Result};
 use app::frame_map::FrameMap;
 use app::{App, LoadState, View};
 #[cfg(test)]
-use runtime::effect::{Effect, Load};
+use runtime::effect::Load;
 use runtime::event_loop::{Io, event_loop};
 use runtime::msg::Background;
 pub use runtime::worker::FindHome;
 use runtime::worker::Worker;
 use runtime::{follow, live, opener, state};
+#[cfg(test)]
+use shared::effect::Effect;
+use shared::links::OpenUrl;
 
 /// `follow`: a file where another program writes the directory the user is at; see
 /// [`follow`].
@@ -265,7 +268,7 @@ impl Io for Tty<'_> {
         let _ = execute!(std::io::stdout(), CopyToClipboard::to_clipboard_from(text));
     }
 
-    fn open_url(&mut self, url: &str) -> Result<()> {
+    fn open_url(&mut self, url: &OpenUrl) -> Result<()> {
         opener::spawn(opener::PROGRAM, url)
     }
 

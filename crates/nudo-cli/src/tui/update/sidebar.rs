@@ -3,7 +3,7 @@
 
 use super::Selected;
 use crate::tui::app::{App, Focus, Input, InputKind, Modal, View};
-use crate::tui::runtime::effect::Effect;
+use crate::tui::shared::effect::Effect;
 use crate::tui::shared::keymap::Action;
 
 /// A key in the sidebar: the arrows go through the views, and edit and delete act on

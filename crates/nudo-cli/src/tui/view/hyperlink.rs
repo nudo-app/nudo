@@ -10,7 +10,6 @@
 //! Stored text reaches the terminal this way without ratatui's filter: only the
 //! destinations [`target`] lets through can (see ADR 0032).
 
-use std::fmt::Write as _;
 use std::num::NonZeroU16;
 use std::ops::Range;
 
@@ -20,13 +19,8 @@ use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::text::Span;
 
+use crate::tui::shared::links::OpenUrl;
 use crate::tui::shared::text::{char_width, to_u16};
-
-/// The schemes a hyperlink can have: web pages, mail and files.
-const SCHEMES: [&str; 4] = ["http", "https", "mailto", "file"];
-
-/// The longest destination a hyperlink can have, once encoded: terminals cap it near here.
-const MAX_LEN: usize = 2048;
 
 /// A piece of a link on one row of the laid-out text.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,7 +31,7 @@ pub(in crate::tui) struct Hyperlink {
     /// The link it is a piece of: the pieces of a wrapped link share it.
     pub id: usize,
     /// Where it leads, as [`target`] gave it.
-    pub url: String,
+    pub url: OpenUrl,
 }
 
 impl Hyperlink {
@@ -57,29 +51,10 @@ pub(super) fn count(links: &[Hyperlink]) -> usize {
     links.iter().map(|l| l.id + 1).max().unwrap_or(0)
 }
 
-/// What the terminal is sent for the destination `dest`, if it can be a hyperlink: an
-/// `http`, `https`, `mailto` or `file` URL, in any case, with no control character nor
-/// whitespace, not longer than [`MAX_LEN`] bytes once its other non-ASCII characters are
-/// percent-encoded. What comes back is printable ASCII only.
-pub(in crate::tui) fn target(dest: &str) -> Option<String> {
-    let (scheme, _) = dest.split_once(':')?;
-    if !SCHEMES.iter().any(|s| s.eq_ignore_ascii_case(scheme)) {
-        return None;
-    }
-    let mut url = String::with_capacity(dest.len());
-    for c in dest.chars() {
-        if c.is_control() || c.is_whitespace() {
-            return None;
-        }
-        if c.is_ascii() {
-            url.push(c);
-        } else {
-            for byte in c.encode_utf8(&mut [0; 4]).bytes() {
-                let _ = write!(url, "%{byte:02X}");
-            }
-        }
-    }
-    (url.len() <= MAX_LEN).then_some(url)
+/// What the terminal is sent for the destination `dest`, if it can be a hyperlink: see
+/// [`OpenUrl::parse`].
+pub(in crate::tui) fn target(dest: &str) -> Option<OpenUrl> {
+    OpenUrl::parse(dest)
 }
 
 /// Where the link or image `tag` leads, as written; with its scheme, which an email
@@ -100,14 +75,14 @@ pub(super) fn destination(tag: Tag) -> String {
 /// of the line they cover, and the ones already placed on rows.
 #[derive(Debug, Default)]
 pub(super) struct Marks {
-    open: Vec<(Range<usize>, String)>,
+    open: Vec<(Range<usize>, OpenUrl)>,
     pub links: Vec<Hyperlink>,
     next_id: usize,
 }
 
 impl Marks {
     /// The chars `chars` of the line being built lead to `url`.
-    fn open(&mut self, chars: Range<usize>, url: String) {
+    fn open(&mut self, chars: Range<usize>, url: OpenUrl) {
         if !chars.is_empty() {
             self.open.push((chars, url));
         }
@@ -252,50 +227,7 @@ mod tests {
 
     use super::*;
     use crate::tui::shared::text::wrap_spans_spaced;
-
-    #[test]
-    fn web_mail_and_file_urls_can_be_hyperlinks_in_any_case() {
-        for dest in [
-            "http://a.b/c",
-            "HTTPS://a.b/c?d=e;f#g",
-            "mailto:me@a.b",
-            "File:///tmp/a.png",
-        ] {
-            assert_eq!(target(dest).as_deref(), Some(dest));
-        }
-    }
-
-    #[test]
-    fn other_destinations_cannot() {
-        for dest in [
-            "javascript:alert(1)",
-            "./notes.md",
-            "#x",
-            "",
-            "https://a.b/\x1b]8;;evil\x1b\\",
-            "https://a.b/\x07",
-            "https://a.b/\u{9c}",
-            "https://a.b/c d",
-            "https://a.b/\u{2028}",
-        ] {
-            assert_eq!(target(dest), None, "{dest:?}");
-        }
-        let long = format!("https://a.b/{}", "x".repeat(MAX_LEN - 12));
-        assert_eq!(long.len(), MAX_LEN);
-        assert!(target(&long).is_some());
-        assert_eq!(target(&format!("{long}x")), None);
-        let encoded_too_long = format!("https://a.b/{}", "ñ".repeat(MAX_LEN / 6));
-        assert!(encoded_too_long.len() <= MAX_LEN);
-        assert_eq!(target(&encoded_too_long), None);
-    }
-
-    #[test]
-    fn other_characters_are_percent_encoded() {
-        assert_eq!(
-            target("https://es.wikipedia.org/wiki/Año").as_deref(),
-            Some("https://es.wikipedia.org/wiki/A%C3%B1o")
-        );
-    }
+    use crate::tui::tests::fixture::open_url;
 
     /// Wraps `text` at `width` and places a link over each of `marks`, the chars from the
     /// first to before the second.
@@ -308,7 +240,7 @@ mod tests {
         let rows = wrap_spans_spaced(vec![Span::raw(text.to_string())], width);
         let mut links = Marks::default();
         for &(from, to) in marks {
-            links.open(from..to, "https://x".into());
+            links.open(from..to, open_url("https://x"));
         }
         links.place(text, &rows, 0, indents);
         links
@@ -370,10 +302,10 @@ mod tests {
     fn ids_go_on_across_lines() {
         let mut marks = Marks::default();
         let rows = wrap_spans_spaced(vec![Span::raw("ab")], 10);
-        marks.open(0..1, "https://a".into());
-        marks.open(1..2, "https://b".into());
+        marks.open(0..1, open_url("https://a"));
+        marks.open(1..2, open_url("https://b"));
         marks.place("ab", &rows, 3, &[]);
-        marks.open(0..2, "https://c".into());
+        marks.open(0..2, open_url("https://c"));
         marks.place("ab", &rows, 4, &[]);
         let ids: Vec<(usize, usize)> = marks.links.iter().map(|l| (l.row, l.id)).collect();
         assert_eq!(ids, [(3, 0), (3, 1), (4, 2)]);
@@ -386,7 +318,7 @@ mod tests {
             row,
             cols,
             id: 7,
-            url: "https://x".into(),
+            url: open_url("https://x"),
         }
     }
 
@@ -439,7 +371,7 @@ mod tests {
                 row: 4,
                 cols: 4..6,
                 id: 8,
-                url: "https://x".into()
+                url: open_url("https://x")
             }
         );
     }

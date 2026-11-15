@@ -11,9 +11,10 @@ use std::sync::mpsc::{self, Sender};
 use std::time::Duration;
 
 use nudo_core::api;
-use nudo_core::model::{ProjectId, TaskId};
 use ureq::Agent;
 use uuid::Uuid;
+
+use crate::tui::shared::live::{ChangeKind, Offline, TaskChange};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LiveEvent {
@@ -25,21 +26,6 @@ pub enum LiveEvent {
     /// Another session created, updated or deleted a task; reload. Which task and how is
     /// only for the highlight and the footer.
     Task(TaskChange),
-}
-
-/// What happened to one task, as the server announced it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TaskChange {
-    pub id: TaskId,
-    pub project_id: ProjectId,
-    pub kind: ChangeKind,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ChangeKind {
-    Created,
-    Updated,
-    Deleted,
 }
 
 /// Turns an event of the stream into what the TUI cares about, or into nothing if this
@@ -69,38 +55,6 @@ fn parse_event(name: &str, data: &str, own: Uuid) -> Option<LiveEvent> {
         project_id,
         kind,
     }))
-}
-
-/// Why the live connection is down.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Offline {
-    /// The server rejected the token (401).
-    Unauthorized,
-    /// The server refused access (403).
-    Forbidden,
-    /// No response at all: connection refused, DNS failure or timeout.
-    Unreachable,
-    /// Any other non-success status.
-    Status(u16),
-    /// The stream was open and then closed or went silent.
-    Dropped,
-}
-
-impl Offline {
-    pub fn label(self) -> String {
-        match self {
-            Self::Unauthorized => fl!("tui-live-unauthorized"),
-            Self::Forbidden => fl!("tui-live-forbidden"),
-            Self::Unreachable => fl!("tui-live-unreachable"),
-            Self::Status(code) => fl!("tui-live-offline-http", code = code),
-            Self::Dropped => fl!("tui-live-offline"),
-        }
-    }
-
-    /// Whether retrying soon is pointless: the token only changes with the config.
-    fn is_auth(self) -> bool {
-        matches!(self, Self::Unauthorized | Self::Forbidden)
-    }
 }
 
 fn reason_for(status: u16) -> Offline {
@@ -271,6 +225,8 @@ impl Parser {
 #[cfg(test)]
 mod tests {
     use std::sync::mpsc::Receiver;
+
+    use nudo_core::model::{ProjectId, TaskId};
 
     use super::*;
 
@@ -470,25 +426,6 @@ mod tests {
         assert_eq!(parser.line("event: resync"), None);
         assert_eq!(parser.line(": keep-alive"), None);
         assert_eq!(parser.line("data: {}"), Some(LiveEvent::Changed));
-    }
-
-    #[test]
-    fn every_reason_to_be_offline_has_its_own_label() {
-        let labels: std::collections::HashSet<String> = [
-            Offline::Unauthorized,
-            Offline::Forbidden,
-            Offline::Unreachable,
-            Offline::Status(502),
-            Offline::Dropped,
-        ]
-        .into_iter()
-        .map(Offline::label)
-        .collect();
-        assert_eq!(labels.len(), 5, "{labels:?}");
-        assert!(
-            labels.iter().any(|label| label.contains("502")),
-            "{labels:?}"
-        );
     }
 
     #[test]

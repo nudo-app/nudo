@@ -1,10 +1,7 @@
 //! What `u` can take back: the changes made in this session, newest last.
 
 use chrono::{DateTime, NaiveDate, Utc};
-use nudo_core::model::{Completion, Label, ProjectId, Task, TaskId, TaskPatch};
-
-use crate::client::Client;
-use crate::error::Result;
+use nudo_core::model::{Label, ProjectId, Task, TaskId};
 
 /// How many changes are remembered; the oldest are forgotten first.
 pub const LIMIT: usize = 50;
@@ -106,59 +103,6 @@ impl Undo {
             Self::Labels { .. } => fl!("tui-undo-labels"),
         }
     }
-
-    /// Reverts the change on the server, returning the task as it is now.
-    pub fn revert(&self, client: &Client) -> Result<Task> {
-        match *self {
-            Self::Done {
-                id,
-                completed_at: Some(at),
-            } => client.complete(
-                id,
-                Some(&Completion {
-                    completed_at: Some(at),
-                }),
-            ),
-            Self::Done {
-                id,
-                completed_at: None,
-            } => client.uncomplete(id),
-            Self::Deleted { id } => client.restore_task(id),
-            Self::Moved { id, project } => patch(
-                client,
-                id,
-                &TaskPatch {
-                    project_id: Some(project),
-                    ..Default::default()
-                },
-            ),
-            Self::Due { id, due } => patch(
-                client,
-                id,
-                &TaskPatch {
-                    due_date: Some(due),
-                    ..Default::default()
-                },
-            ),
-            Self::Labels {
-                id,
-                ref add,
-                ref remove,
-            } => patch(
-                client,
-                id,
-                &TaskPatch {
-                    add_labels: add.clone(),
-                    remove_labels: remove.clone(),
-                    ..Default::default()
-                },
-            ),
-        }
-    }
-}
-
-fn patch(client: &Client, id: TaskId, patch: &TaskPatch) -> Result<Task> {
-    client.edit_task(&id.to_string(), patch)
 }
 
 #[cfg(test)]

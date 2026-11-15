@@ -18,8 +18,8 @@ use nudo_core::model::{Task, TaskId};
 
 use super::select::{Link, LinkTo};
 use super::{App, CompletedFilter, DetailItem, Focus, View};
-use crate::tui::runtime::effect::Effect;
-use crate::tui::shared::links::{self, TaskRefs};
+use crate::tui::shared::effect::Effect;
+use crate::tui::shared::links::{self, OpenUrl, TaskRefs};
 
 /// How many places `-` can go back through.
 const HISTORY_CAP: usize = 50;
@@ -141,15 +141,15 @@ impl App {
     }
 
     /// A web, mail or file address waiting to be opened with the system's opener.
-    pub fn take_link_to_open(&mut self) -> Option<String> {
+    pub fn take_link_to_open(&mut self) -> Option<OpenUrl> {
         self.detail.take_to_open()
     }
 
     /// Leaves a web, mail or file address for the event loop to open with the system's
     /// opener. Over SSH, it copies the address instead and says why.
-    pub(in crate::tui) fn open_link(&mut self, url: String) {
+    pub(in crate::tui) fn open_link(&mut self, url: OpenUrl) {
         if self.chrome.over_ssh() {
-            self.copy_to_clipboard(url);
+            self.copy_to_clipboard(url.as_str().to_owned());
             self.set_status(fl!("tui-link-copied-ssh"), false);
         } else {
             self.detail.open_url(url);
@@ -159,7 +159,7 @@ impl App {
     /// The links the last frame drew in the open task, in reading order.
     fn drawn_links(&self) -> &[Link] {
         let open = self.detail.task();
-        (self.frame_map.detail_text.as_ref())
+        (self.frame_map.detail_text.as_deref())
             .filter(|text| Some(text.task) == open)
             .map_or(&[], |text| &text.links)
     }

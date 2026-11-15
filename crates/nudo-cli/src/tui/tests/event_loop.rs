@@ -18,9 +18,10 @@ use crate::client::Client;
 use crate::error::Error;
 use crate::tui::app::{REORDER_DEBOUNCE, SEARCH_DEBOUNCE};
 use crate::tui::runtime::event_loop::RELOAD_DEBOUNCE;
-use crate::tui::runtime::live::{ChangeKind, LiveEvent, TaskChange};
+use crate::tui::runtime::live::LiveEvent;
 use crate::tui::runtime::msg::BgMsg;
 use crate::tui::runtime::worker::Response;
+use crate::tui::shared::live::{ChangeKind, TaskChange};
 
 #[test]
 fn the_loop_loads_draws_captures_the_mouse_and_quits() {

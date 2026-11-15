@@ -12,11 +12,13 @@ use crate::tui::runtime::event_loop::{
     BUSY_POLL, IDLE_WAIT, LiveAction, RELOAD_CAP, RELOAD_DEBOUNCE, Reloads, Timers, on_live,
     sidebar_visible, wants_mouse,
 };
-use crate::tui::runtime::live::{ChangeKind, LiveEvent, TaskChange};
-use crate::tui::runtime::msg::{self, Background, BgMsg, Msg, Read};
+use crate::tui::runtime::live::LiveEvent;
+use crate::tui::runtime::msg::{Background, BgMsg};
 use crate::tui::runtime::worker::{Request, Response};
 use crate::tui::shared::anim;
 use crate::tui::shared::layout::SIDEBAR_MIN_WIDTH;
+use crate::tui::shared::live::{ChangeKind, TaskChange};
+use crate::tui::shared::msg::{self, Msg, Read};
 
 fn ms(n: u64) -> Duration {
     Duration::from_millis(n)

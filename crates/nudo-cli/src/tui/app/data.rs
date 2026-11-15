@@ -19,7 +19,7 @@ use nudo_core::project::ProjectIdentity;
 
 use super::View;
 use crate::tui::app::task_index::{TaskIndex, move_in, place_in};
-use crate::tui::runtime::effect::Search;
+use crate::tui::shared::effect::Search;
 use crate::tui::shared::links::has_short_id;
 
 /// Older completed tasks loaded per page of the Completed section.

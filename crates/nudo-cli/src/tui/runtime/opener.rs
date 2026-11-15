@@ -1,13 +1,13 @@
 //! The system's opener, for the web, mail and file links the TUI opens on a plain click
 //! (ADR 0033): `open` on macOS, `xdg-open` elsewhere. The address goes to it as an
-//! argument, never through a shell, and only one that
-//! [`target`](crate::tui::view::hyperlink::target) let through, so it always starts with
-//! its scheme and can never be read as an option.
+//! argument, never through a shell, and only as an [`OpenUrl`], which always starts with
+//! its scheme and so can never be read as an option.
 
 use std::ffi::OsString;
 use std::process::{Command, Stdio};
 
 use crate::error::{Error, Result};
+use crate::tui::shared::links::OpenUrl;
 
 /// The program that opens an address with the application the user chose for it.
 #[cfg(target_os = "macos")]
@@ -29,9 +29,9 @@ pub(in crate::tui) fn over_ssh(env: impl Fn(&str) -> Option<OsString>) -> bool {
 /// Starts `program` on `url`, without waiting for it: a thread of its own waits for it to
 /// end, so that it leaves no zombie behind. Only a failure to start it is an error; how it
 /// ends is not watched.
-pub(in crate::tui) fn spawn(program: &str, url: &str) -> Result<()> {
+pub(in crate::tui) fn spawn(program: &str, url: &OpenUrl) -> Result<()> {
     let mut child = Command::new(program)
-        .arg(url)
+        .arg(url.as_str())
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -66,14 +66,18 @@ mod tests {
         assert!(!over_ssh(env_with(&empty)), "set but empty");
     }
 
+    fn example() -> OpenUrl {
+        OpenUrl::parse("https://example.com").unwrap()
+    }
+
     #[test]
     fn a_program_that_starts_is_ok() {
-        assert!(spawn("true", "https://example.com").is_ok());
+        assert!(spawn("true", &example()).is_ok());
     }
 
     #[test]
     fn a_missing_program_is_an_error_that_names_it() {
-        let err = spawn("nudo-no-such-opener", "https://example.com").unwrap_err();
+        let err = spawn("nudo-no-such-opener", &example()).unwrap_err();
         assert!(err.to_string().contains("nudo-no-such-opener"), "{err}");
     }
 }

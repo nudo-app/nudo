@@ -1,12 +1,12 @@
 //! The questions asked before deleting a project or a task, with what goes with it. The
-//! worker counts the tasks on the server (`effect.rs`) and the main thread asks once the
-//! counts are back (`write.rs`); `App` asks about a subtask at once, as a subtask has none
-//! of its own.
+//! worker counts the tasks on the server (`runtime/effect.rs`) and the main thread asks
+//! once the counts are back (`runtime/write.rs`); `App` asks about a subtask at once, as a
+//! subtask has none of its own.
 
 use nudo_core::model::{Comment, ProjectId, TaskId};
 
-use super::effect::Effect;
 use crate::tui::components::confirm::Confirm;
+use crate::tui::shared::effect::Effect;
 
 /// Whether to delete the project `name` and its tasks, `open` and `completed` of them.
 pub fn project(id: ProjectId, name: String, open: u64, completed: u64) -> Confirm<Effect> {

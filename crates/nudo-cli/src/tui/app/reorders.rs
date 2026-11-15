@@ -9,7 +9,7 @@ use nudo_core::model::TaskId;
 
 use super::data::{Data, RowsStale};
 use super::{App, Focus};
-use crate::tui::runtime::effect::Effect;
+use crate::tui::shared::effect::Effect;
 
 /// How long `J`/`K` wait for the next press before the new place of the task is saved.
 pub const REORDER_DEBOUNCE: Duration = Duration::from_millis(500);

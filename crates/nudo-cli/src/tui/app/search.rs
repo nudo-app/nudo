@@ -1,12 +1,12 @@
-//! What is searched for, when that goes to the server, and the task to select once a
-//! search finds it. What the server found is in `Data`, which the rows are built from.
+//! What is searched for, when that goes to the server, the [`Search`] it asks for, and the
+//! task to select once a search finds it. What the server found is in `Data`, which the rows are built from.
 
 use std::time::{Duration, Instant};
 
-use nudo_core::model::{Task, TaskId};
+use nudo_core::model::{ProjectId, Task, TaskId};
 
-use super::App;
-use crate::tui::runtime::effect::Search;
+use super::{App, View};
+use crate::tui::shared::effect::Search;
 
 /// How long typing has to stop before a search goes to the server.
 pub const SEARCH_DEBOUNCE: Duration = Duration::from_millis(200);
@@ -79,6 +79,38 @@ impl SearchState {
     /// Selects `id` once the search finds it, or nothing.
     pub(super) fn select_once_found(&mut self, id: Option<TaskId>) {
         self.select_when_found = id;
+    }
+}
+
+impl Search {
+    /// The search the app needs now, if any.
+    pub fn of(app: &App) -> Option<Self> {
+        let query = app.search().filter().trim();
+        (!query.is_empty()).then(|| Self {
+            query: query.to_string(),
+            project: Self::project_of(app.list().view()),
+        })
+    }
+
+    /// A search for `query` in `view`, as [`Self::of`] makes it.
+    #[cfg(test)]
+    pub fn new(query: &str, view: View) -> Self {
+        Self {
+            query: query.into(),
+            project: Self::project_of(view),
+        }
+    }
+
+    fn project_of(view: View) -> Option<ProjectId> {
+        match view {
+            View::Project(id) => Some(id),
+            _ => None,
+        }
+    }
+
+    /// Whether its results are the ones of `view`. The global views share them.
+    pub fn covers_view(&self, view: View) -> bool {
+        self.project == Self::project_of(view)
     }
 }
 

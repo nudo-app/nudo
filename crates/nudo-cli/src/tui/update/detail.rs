@@ -7,9 +7,9 @@ use nudo_core::model::{CommentId, Task, TaskId};
 
 use super::Selected;
 use crate::tui::app::{App, DetailItem, Focus};
-use crate::tui::runtime::delete_question;
-use crate::tui::runtime::effect::Effect;
+use crate::tui::shared::effect::Effect;
 use crate::tui::shared::keymap::{Action, PAGE_LINES};
+use crate::tui::update::delete_question;
 
 /// A key in the open task: the arrows go through its subtasks and its comments, then
 /// scroll it (a mouse wheel arrives as arrow keys).

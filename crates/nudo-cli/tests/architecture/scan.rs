@@ -45,6 +45,33 @@ fn end_of_module(lines: &[&str], at: usize, mod_line: &str) -> usize {
     body.map_or(lines.len(), |offset| at + 1 + offset + 1)
 }
 
+/// The code of `src` (see [`code_lines`]) with each `use` statement joined into one line,
+/// as (line number, code), trimmed.
+pub(crate) fn statements(src: &str) -> Vec<(usize, String)> {
+    let mut code = code_lines(src).into_iter();
+    let mut found = Vec::new();
+    while let Some((number, line)) = code.next() {
+        let line = line.trim();
+        if strip_visibility(line).starts_with("use ") {
+            found.push((number, use_statement(line, &mut code)));
+        } else {
+            found.push((number, line.to_string()));
+        }
+    }
+    found
+}
+
+/// The `use` statement that starts at `first`, joined into one line with the lines after it.
+fn use_statement<'a>(first: &str, rest: &mut impl Iterator<Item = (usize, &'a str)>) -> String {
+    let mut statement = first.to_string();
+    while !statement.ends_with(';') {
+        let Some((_, line)) = rest.next() else { break };
+        statement.push(' ');
+        statement.push_str(line.trim());
+    }
+    statement
+}
+
 /// `rest` without a leading `pub`, `pub(crate)`, `pub(super)` or `pub(in …)`.
 pub(crate) fn strip_visibility(rest: &str) -> &str {
     if let Some(after) = rest.strip_prefix("pub(") {
@@ -206,4 +233,19 @@ fn visibility_and_identifiers() {
     assert_eq!(strip_visibility("struct A;"), "struct A;");
     let ids: Vec<&str> = identifiers("use super::{app, ui_1};").collect();
     assert_eq!(ids, ["use", "super", "app", "ui_1"]);
+}
+
+#[test]
+fn statements_join_each_use() {
+    let src = "use super::{\n    app,\n    view,\n};\n// use x;\nfn f() {}\nuse super::{\n    cut,";
+    let found = statements(src);
+    assert_eq!(
+        found,
+        [
+            (1, "use super::{ app, view, };".to_string()),
+            (6, "fn f() {}".to_string()),
+            // A `use` cut short by the end of the file is still read.
+            (7, "use super::{ cut,".to_string()),
+        ]
+    );
 }

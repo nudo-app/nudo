@@ -4,8 +4,8 @@
 
 use std::time::{Duration, Instant};
 
-use crate::tui::runtime::live::Offline;
 use crate::tui::shared::anim;
+use crate::tui::shared::live::Offline;
 use crate::tui::shared::theme::Theme;
 
 /// How long a footer message stays before the key hints come back; errors stay longer.
@@ -281,7 +281,7 @@ impl Chrome {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tui::runtime::live::Offline;
+    use crate::tui::shared::live::Offline;
 
     fn chrome() -> Chrome {
         Chrome::new("host:7878".into())

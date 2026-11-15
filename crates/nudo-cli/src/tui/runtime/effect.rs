@@ -1,5 +1,6 @@
-//! The work the TUI asks of the outside world, as one [`Effect`] that a key handler makes
-//! with everything it needs already read from the app. The worker runs it through
+//! What calls the server for the work the TUI asks of the outside world: one [`Effect`]
+//! (in `shared/effect.rs`) that a key handler makes with everything it needs already read
+//! from the app (`app/effects.rs`). The worker runs it through
 //! `client.rs` with [`Effect::run`], which needs no [`App`], and brings back a typed
 //! [`EffectResult`] with no text in it; [`super::write`] takes note of the effect before
 //! it goes, and applies the result and puts it into words on the main thread. A reload
@@ -8,102 +9,15 @@
 use chrono::{DateTime, Local, NaiveDate, Utc};
 use nudo_core::api::{Anchor, RenameProjectRequest, ReorderRequest};
 use nudo_core::model::{
-    CommentId, NewTask, ProjectId, ProjectPath, ProjectSummary, Rgb, StatusFilter, Task, TaskCount,
-    TaskFilter, TaskId, TaskPatch,
+    Completion, NewTask, ProjectId, ProjectPath, ProjectSummary, Rgb, StatusFilter, Task,
+    TaskCount, TaskFilter, TaskId, TaskPatch,
 };
 
 use crate::client::Client;
 use crate::error::Result;
-use crate::tui::app::undo::{Field, Undo};
 use crate::tui::app::{App, CompletedFilter, View};
-
-/// Work the TUI asks of the outside world, with everything it needs read from the app
-/// when it was made. The input queue carries out `Reload` and `EditNotesInEditor` itself;
-/// every other variant goes to the worker, which runs it through `client.rs`.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Effect {
-    Reload,
-    /// Opens the notes in `$VISUAL`/`$EDITOR`, which needs the terminal: a `SetNotes`
-    /// follows if they changed.
-    EditNotesInEditor(TaskId),
-    SetDone {
-        id: TaskId,
-        done: bool,
-        /// The task as the app had it; `None` when it is not loaded, and then there is
-        /// nothing for `u` to revert.
-        before: Option<Task>,
-    },
-    Add {
-        /// `None` for the inbox, when the server has not told which one it is yet.
-        project: Option<ProjectId>,
-        parent: Option<TaskId>,
-        title: String,
-        due: Option<NaiveDate>,
-    },
-    SetTitle(TaskId, String),
-    /// `None` clears the date.
-    SetDue {
-        id: TaskId,
-        due: Option<NaiveDate>,
-        /// The task as the app had it, as for `SetDone`.
-        before: Option<Task>,
-    },
-    /// The notes, saved as they are.
-    SetNotes(TaskId, String),
-    Move {
-        id: TaskId,
-        project: ProjectId,
-        /// The name of `project`, for the message.
-        name: String,
-        /// The task as the app had it, as for `SetDone`.
-        before: Option<Task>,
-    },
-    /// Lists the labels of the task's project, to choose the task's.
-    AskLabels {
-        id: TaskId,
-        project: ProjectId,
-    },
-    /// Puts the labels `add` on the task and takes `remove` off it, by name. A name that
-    /// has no label in its project yet gets one.
-    SetLabels {
-        id: TaskId,
-        add: Vec<String>,
-        remove: Vec<String>,
-        /// The task as the app had it, as for `SetDone`.
-        before: Option<Task>,
-    },
-    /// Counts the subtasks of a task, to ask before deleting it.
-    AskDeleteTask {
-        id: TaskId,
-        title: String,
-    },
-    Delete(TaskId),
-    /// Adds a comment to the task. `u` does not take it back.
-    AddComment {
-        id: TaskId,
-        body: String,
-    },
-    /// Deletes a comment for good, after asking.
-    DeleteComment(CommentId),
-    /// Places the task right next to a sibling.
-    Reorder(TaskId, Anchor),
-    /// Reverts `entry`, already taken off what `u` can revert ([`crate::tui::app::Session::undo`]).
-    Undo {
-        entry: Undo,
-        /// Whether no more changes are left to revert after this one.
-        last: bool,
-    },
-    RenameProject(ProjectId, String),
-    /// Counts the tasks of a project, to ask before deleting them with it.
-    AskDeleteProject {
-        id: ProjectId,
-        name: String,
-    },
-    DeleteProject {
-        id: ProjectId,
-        name: String,
-    },
-}
+use crate::tui::shared::effect::{Effect, Search};
+use crate::tui::shared::undo::{Field, Undo};
 
 /// A task to select once the data is reloaded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -201,74 +115,6 @@ const _: () = {
 };
 
 impl Effect {
-    /// Marks the task `id` done or not done.
-    pub fn set_done(app: &App, id: TaskId, done: bool) -> Self {
-        Self::SetDone {
-            id,
-            done,
-            before: app.task(id).cloned(),
-        }
-    }
-
-    /// Sets the due date of the task `id`, or clears it with `None`.
-    pub fn set_due(app: &App, id: TaskId, due: Option<NaiveDate>) -> Self {
-        Self::SetDue {
-            id,
-            due,
-            before: app.task(id).cloned(),
-        }
-    }
-
-    /// Puts the labels `add` on the task `id` and takes `remove` off it.
-    pub fn set_labels(app: &App, id: TaskId, add: Vec<String>, remove: Vec<String>) -> Self {
-        Self::SetLabels {
-            id,
-            add,
-            remove,
-            before: app.task(id).cloned(),
-        }
-    }
-
-    /// Moves the task `id` to `project`.
-    pub fn move_to(app: &App, id: TaskId, project: ProjectId) -> Self {
-        Self::Move {
-            id,
-            project,
-            name: app.project_name(project).into_owned(),
-            before: app.task(id).cloned(),
-        }
-    }
-
-    /// Whether the effect changes anything on the server. Only then is "Saving" shown for
-    /// a slow one and a reload due after it. Asking to delete a project only counts its
-    /// tasks, though with none the project goes at once; see
-    /// [`EffectResult::left_project`]. Asking to delete a task only counts its subtasks.
-    /// The input queue carries out a reload and the editor itself. Every effect is listed,
-    /// so a new one has to say whether it writes.
-    pub fn writes(&self) -> bool {
-        match self {
-            Self::Reload
-            | Self::EditNotesInEditor(_)
-            | Self::AskDeleteProject { .. }
-            | Self::AskDeleteTask { .. }
-            | Self::AskLabels { .. } => false,
-            Self::SetDone { .. }
-            | Self::SetLabels { .. }
-            | Self::Add { .. }
-            | Self::SetTitle(..)
-            | Self::SetDue { .. }
-            | Self::SetNotes(..)
-            | Self::Move { .. }
-            | Self::Delete(_)
-            | Self::AddComment { .. }
-            | Self::DeleteComment(_)
-            | Self::Reorder(..)
-            | Self::Undo { .. }
-            | Self::RenameProject(..)
-            | Self::DeleteProject { .. } => true,
-        }
-    }
-
     /// Calls the server. Every effect is listed, so a new one has to say what it does.
     /// What `u` reverts is the field the effect asked to change, from the task before to
     /// the task the server answers with ([`Undo::between`]).
@@ -453,7 +299,7 @@ fn reorder(client: &Client, id: TaskId, anchor: Anchor) -> Result<EffectResult> 
 
 /// Reverting is not itself a change that `u` takes back.
 fn revert(client: &Client, entry: Undo, last: bool) -> Result<EffectResult> {
-    let task = entry.revert(client)?;
+    let task = reverted(client, &entry)?;
     Ok(EffectResult {
         select: matches!(entry, Undo::Deleted { .. }).then_some(Select::Added(task.id)),
         ..feedback(Feedback::Undone {
@@ -461,6 +307,36 @@ fn revert(client: &Client, entry: Undo, last: bool) -> Result<EffectResult> {
             more: !last,
         })
     })
+}
+
+/// Reverts the change `entry` on the server, returning the task as it is now.
+pub(in crate::tui) fn reverted(client: &Client, entry: &Undo) -> Result<Task> {
+    match *entry {
+        Undo::Done {
+            id,
+            completed_at: Some(at),
+        } => client.complete(
+            id,
+            Some(&Completion {
+                completed_at: Some(at),
+            }),
+        ),
+        Undo::Done {
+            id,
+            completed_at: None,
+        } => client.uncomplete(id),
+        Undo::Deleted { id } => client.restore_task(id),
+        Undo::Moved { id, project } => edit(client, id, |patch| patch.project_id = Some(project)),
+        Undo::Due { id, due } => edit(client, id, |patch| patch.due_date = Some(due)),
+        Undo::Labels {
+            id,
+            ref add,
+            ref remove,
+        } => edit(client, id, |patch| {
+            patch.add_labels.clone_from(add);
+            patch.remove_labels.clone_from(remove);
+        }),
+    }
 }
 
 fn rename_project(client: &Client, id: ProjectId, name: String) -> Result<EffectResult> {
@@ -563,47 +439,7 @@ pub struct Load {
     project: Option<ProjectId>,
 }
 
-/// What a search asks for: every task on the server, whatever `c` shows, of the project
-/// of the view or of all of them. `/search` can't express the Today view, so the app
-/// applies the rule of the view to the results, and no `limit` fits here for the same
-/// reason. Two equal searches bring the same.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Search {
-    query: String,
-    project: Option<ProjectId>,
-}
-
 impl Search {
-    /// The search the app needs now, if any.
-    pub fn of(app: &App) -> Option<Self> {
-        let query = app.search().filter().trim();
-        (!query.is_empty()).then(|| Self {
-            query: query.to_string(),
-            project: Self::project_of(app.list().view()),
-        })
-    }
-
-    /// A search for `query` in `view`, as [`Self::of`] makes it.
-    #[cfg(test)]
-    pub fn new(query: &str, view: View) -> Self {
-        Self {
-            query: query.into(),
-            project: Self::project_of(view),
-        }
-    }
-
-    fn project_of(view: View) -> Option<ProjectId> {
-        match view {
-            View::Project(id) => Some(id),
-            _ => None,
-        }
-    }
-
-    /// Whether its results are the ones of `view`. The global views share them.
-    pub fn covers_view(&self, view: View) -> bool {
-        self.project == Self::project_of(view)
-    }
-
     pub fn run(&self, client: &Client) -> Result<Vec<Task>> {
         let filter = TaskFilter {
             project_id: self.project,

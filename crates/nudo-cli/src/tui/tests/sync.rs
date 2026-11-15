@@ -18,7 +18,8 @@ use super::*;
 use crate::client::Client;
 use crate::client::tests::nudod;
 use crate::tui::runtime::event_loop::on_live;
-use crate::tui::runtime::live::{self, ChangeKind, LiveEvent, TaskChange};
+use crate::tui::runtime::live::{self, LiveEvent};
+use crate::tui::shared::live::{ChangeKind, TaskChange};
 
 /// Longest wait for anything in these tests.
 const WAIT: Duration = Duration::from_secs(5);
