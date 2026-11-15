@@ -308,6 +308,41 @@ fn detail_with_hyperlinks() {
 }
 
 #[test]
+fn detail_with_remote_links() {
+    use nudo_core::model::LinkState;
+
+    use crate::tui::tests::fixture::remote_link;
+
+    let mut f = standard(120, 24);
+    let mut tasks = f.app.data().tasks().to_vec();
+    let task = tasks.iter_mut().find(|t| t.id == f.today).unwrap();
+    task.notes_md = "Short notes.".into();
+    task.links = vec![
+        remote_link(
+            "https://github.com/xleon/nudo/issues/552",
+            "Link tasks to the issues and pull requests they come from, with a title long \
+             enough to wrap",
+            LinkState::Closed,
+        ),
+        remote_link(
+            "https://github.com/xleon/nudo/pull/560",
+            "",
+            LinkState::Unknown,
+        ),
+    ];
+    set_tasks(&mut f.app, tasks);
+    select(&mut f.app, f.today);
+    f.press(KeyCode::Right);
+    assert_screen(
+        "detail_with_remote_links",
+        "`due today` open beside the list, with two remote links after its fields: a closed \
+         one whose title wraps (its task is open, so it is in yellow) and one with no title \
+         and an unknown state",
+        &mut f,
+    );
+}
+
+#[test]
 fn detail_with_comments() {
     let mut f = with_comments();
     assert_screen(

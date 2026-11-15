@@ -6,8 +6,8 @@
 
 use chrono::{NaiveDate, Utc};
 use nudo_core::model::{
-    Comment, CommentId, Label, LabelId, Project, ProjectId, ProjectKind, ProjectSummary, Rgb, Task,
-    TaskCount, TaskId,
+    Comment, CommentId, Label, LabelId, LinkId, LinkKind, LinkState, Project, ProjectId,
+    ProjectKind, ProjectSummary, Rgb, Task, TaskCount, TaskId,
 };
 use ratatui::crossterm::event::KeyCode;
 
@@ -83,6 +83,23 @@ pub(in crate::tui) fn comment(task: TaskId, body: &str, at: chrono::DateTime<Utc
         task_id: task,
         body_md: body.into(),
         created_at: at,
+    }
+}
+
+/// A live link to an issue at `url`, with the remote's `title` and `state`.
+pub(in crate::tui) fn remote_link(
+    url: &str,
+    title: &str,
+    state: LinkState,
+) -> nudo_core::model::TaskLink {
+    nudo_core::model::TaskLink {
+        id: LinkId::now_v7(),
+        source: "github:github.com/xleon/nudo".into(),
+        kind: LinkKind::Issue,
+        remote_id: "1".into(),
+        url: url.into(),
+        title: title.into(),
+        state,
     }
 }
 

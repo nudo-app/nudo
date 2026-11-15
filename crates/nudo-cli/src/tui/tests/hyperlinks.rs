@@ -9,7 +9,9 @@ use ratatui::style::Modifier;
 use super::links::link_cell_to;
 use super::*;
 use crate::tui::app::select::LinkTo;
+use crate::tui::tests::fixture::remote_link;
 use crate::tui::view::hyperlink::visible;
+use nudo_core::model::LinkState;
 
 const W: u16 = 120;
 const H: u16 = 30;
@@ -305,6 +307,36 @@ fn a_wrapped_web_link_is_one_stop_reversed_on_every_row() {
             buffer[(x, y)].modifier.contains(Modifier::REVERSED),
             "{piece:?}"
         );
+    }
+}
+
+#[test]
+fn a_remote_link_a_note_and_a_comment_are_chosen_in_reading_order_and_open_their_own() {
+    let remote = "https://github.com/xleon/nudo/issues/552";
+    let note = "https://example.com/note";
+    let comment_url = "https://example.com/comment";
+    let mut f = opened(
+        &format!("See [the note]({note})."),
+        &format!("And <{comment_url}>."),
+    );
+    let mut tasks = f.app.data().tasks().to_vec();
+    let task = tasks.iter_mut().find(|t| t.id == f.today).unwrap();
+    task.links = vec![remote_link(remote, "Remote links", LinkState::Open)];
+    set_tasks(&mut f.app, tasks);
+    f.resize(W, H);
+    f.screen();
+    let text = f.app.frame_map().detail_text.as_ref().unwrap();
+    let order: Vec<_> = text.links.iter().map(|l| l.to.clone()).collect();
+    assert_eq!(
+        order,
+        [remote, note, comment_url].map(|u| LinkTo::Url(open_url(u)))
+    );
+    for (n, url) in [remote, note, comment_url].into_iter().enumerate() {
+        f.press(KeyCode::Char('f'));
+        assert_eq!(f.app.detail().link(), Some(n));
+        f.screen();
+        assert_eq!(click_url(&mut f, url, KeyModifiers::NONE), None);
+        assert_eq!(f.app.take_link_to_open(), Some(open_url(url)));
     }
 }
 

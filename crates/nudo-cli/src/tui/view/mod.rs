@@ -36,6 +36,7 @@ mod detail_comments;
 mod detail_fields;
 mod detail_labels;
 mod detail_links;
+mod detail_remotes;
 mod footer;
 mod header;
 mod header_filter;

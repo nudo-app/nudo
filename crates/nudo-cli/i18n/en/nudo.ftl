@@ -336,6 +336,13 @@ tui-field-due = due
 tui-field-created = created
 # Label of a field in the task detail: when the task was completed.
 tui-field-done = done
+# Label of a field in the task detail: the task's links to issues and pull requests on a forge.
+tui-field-remote = remote
+# State of a remote link in the task detail, shown after its title.
+tui-link-state-open = open
+tui-link-state-closed = closed
+tui-link-state-merged = merged
+tui-link-state-deleted = deleted
 # Heading in the task detail, above the subtasks.
 tui-subtasks = Subtasks
 # Heading in the task detail, above the notes.

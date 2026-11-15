@@ -15,6 +15,7 @@ use super::detail_comments::{self, ButtonSpot, CommentsProps, LaidComments};
 use super::detail_fields::{date_value, field_lines};
 use super::detail_labels::{self, LabelSpot};
 use super::detail_links::{self, links_in};
+use super::detail_remotes::remote_lines;
 use super::hyperlink::{self, Hyperlink};
 use super::panel::{PanelProps, PanelScrollbar, button_on_top, panel};
 use super::task_row::{check_and_title, title_spans};
@@ -195,6 +196,8 @@ impl DetailPane<'_> {
         lines.extend(label_lines);
         lines.push((rule(width), Join::Break));
         lines.extend(self.fields(width));
+        let (remotes, mut hyperlinks) = remote_lines(self.task, width, lines.len());
+        lines.extend(remotes);
         let mut ids = vec![None; lines.len()];
         if !self.subtasks.is_empty() {
             let (sub_lines, sub_ids): (Vec<_>, Vec<_>) =
@@ -202,7 +205,13 @@ impl DetailPane<'_> {
             lines.extend(sub_lines);
             ids.extend(sub_ids);
         }
-        let (notes, mut hyperlinks) = self.notes_lines(width, lines.len());
+        let (notes, note_links) = self.notes_lines(width, lines.len());
+        let remote_links = hyperlink::count(&hyperlinks);
+        hyperlinks.extend(
+            note_links
+                .into_iter()
+                .map(|l| l.shifted(0, 0, remote_links)),
+        );
         lines.extend(notes);
         ids.resize(lines.len(), None);
         let comments = CommentsProps {
@@ -220,8 +229,8 @@ impl DetailPane<'_> {
         let (comment_lines, comment_ids): (Vec<_>, Vec<_>) = comment_lines.into_iter().unzip();
         lines.extend(comment_lines);
         ids.extend(comment_ids);
-        let notes_links = hyperlink::count(&hyperlinks);
-        hyperlinks.extend(links.into_iter().map(|l| l.shifted(0, 0, notes_links)));
+        let earlier_links = hyperlink::count(&hyperlinks);
+        hyperlinks.extend(links.into_iter().map(|l| l.shifted(0, 0, earlier_links)));
         Laid {
             lines,
             items: ids,
