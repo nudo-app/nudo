@@ -405,6 +405,7 @@ pub fn task_detail(
     if let Some(done) = task.completed_at {
         out.push(field(&labels[3], &done_label(done, &Local)));
     }
+    out.extend(crate::output_links::detail_links(task, style));
     if !task.notes_md.trim().is_empty() {
         out.push(String::new());
         out.push(escape_notes(task.notes_md.trim_end()).into_owned());

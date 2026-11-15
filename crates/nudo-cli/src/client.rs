@@ -8,14 +8,14 @@ use std::time::Duration;
 
 use chrono::NaiveDate;
 use nudo_core::api::{
-    AddComment, CLIENT_HEADER, ErrorBody, Health, LabelsQuery, LinkPathRequest, MoveProjectRequest,
-    ProjectPathsQuery, ProjectsQuery, RenameProjectRequest, ReorderRequest, ResolveRequest,
-    SESSION_HEADER, SearchQuery,
+    AddComment, AddLink, CLIENT_HEADER, ErrorBody, Health, LabelsQuery, LinkPathRequest, LinkQuery,
+    MoveProjectRequest, ProjectPathsQuery, ProjectsQuery, RenameProjectRequest, ReorderRequest,
+    ResolveRequest, SESSION_HEADER, SearchQuery,
 };
 use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::model::{
     Comment, Completion, InitOutcome, LabelSummary, NewTask, Project, ProjectId, ProjectPath,
-    ProjectSummary, SearchHit, Task, TaskCount, TaskFilter, TaskId, TaskPatch,
+    ProjectSummary, SearchHit, Task, TaskCount, TaskFilter, TaskId, TaskLink, TaskPatch,
 };
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::Serialize;
@@ -240,6 +240,29 @@ impl Client {
     /// Deletes a comment for good. `comment` is a full ID or a fragment of one.
     pub fn delete_comment(&self, comment: &str) -> Result<()> {
         self.delete(&format!("/comments/{}", path_segment(comment)))
+    }
+
+    /// Links a task, given as in [`Client::task`], to the issue or pull request at `url`,
+    /// and returns the link, which is the task's own if it already had the item.
+    pub fn add_link(&self, task: &str, link: &AddLink) -> Result<TaskLink> {
+        self.post(&format!("/tasks/{}/links", path_segment(task)), link)
+    }
+
+    /// Unlinks a link of a task. `task` is given as in [`Client::task`] and `link` is a
+    /// full ID or a fragment of one, looked for among that task's links only.
+    pub fn detach_link(&self, task: &str, link: &str) -> Result<()> {
+        let (task, link) = (path_segment(task), path_segment(link));
+        self.delete(&format!("/tasks/{task}/links/{link}"))
+    }
+
+    /// The task that has the item at `url`, deleted or not; a `not_found` error if the
+    /// item is free.
+    pub fn task_for_url(&self, url: &str, service: Option<&str>) -> Result<Task> {
+        let query = LinkQuery {
+            url: url.to_string(),
+            service: service.map(str::to_string),
+        };
+        self.get(&format!("/links?{}", query_string(&query)))
     }
 
     /// The labels of a project, by name, with their open tasks.
@@ -922,6 +945,52 @@ pub(crate) mod tests {
             ClientError::Api { code, .. } => assert_eq!(code, "invalid"),
             other => panic!("{other:?}"),
         }
+    }
+
+    #[test]
+    fn links_round_trip_through_the_server() {
+        let client = nudod();
+        let project = client.init(&resolve_request("/tmp/links")).unwrap().project;
+        let add = |title: &str| {
+            let task = NewTask {
+                project_id: project.id,
+                title: title.into(),
+                ..Default::default()
+            };
+            client.add_task(&task).unwrap()
+        };
+        let (task, other) = (add("t"), add("other"));
+        let item = nudo_core::api::AddLink {
+            url: "https://github.com/acme/app/pull/7".into(),
+            ..Default::default()
+        };
+
+        let link = client.add_link(&task.short_id(), &item).unwrap();
+        assert_eq!(link.remote_id, "7");
+        // Again on the same task: the same link.
+        assert_eq!(client.add_link(&task.short_id(), &item).unwrap(), link);
+        assert_eq!(
+            client.task(&task.short_id()).unwrap().links,
+            std::slice::from_ref(&link)
+        );
+        let found = client.task_for_url(&item.url, None).unwrap();
+        assert_eq!(found.id, task.id);
+
+        // On another task: refused.
+        let err = client.add_link(&other.short_id(), &item).unwrap_err();
+        assert_eq!(err.code(), "link_taken");
+
+        client
+            .detach_link(&task.short_id(), &link.short_id())
+            .unwrap();
+        assert_eq!(client.task(&task.short_id()).unwrap().links, []);
+        let err = client.task_for_url(&item.url, None).unwrap_err();
+        assert_eq!(err.code(), "not_found");
+        let err = client.detach_link(&task.short_id(), &link.short_id());
+        assert_eq!(err.unwrap_err().code(), "not_found");
+        // References stay in their path segment.
+        let err = client.detach_link("a/b", "c/d").unwrap_err();
+        assert_eq!(err.code(), "invalid");
     }
 
     #[test]

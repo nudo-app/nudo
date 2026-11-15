@@ -143,6 +143,28 @@ pub struct AddComment {
     pub body_md: String,
 }
 
+/// Body of `POST /tasks/{task}/links`: the issue or pull request to link (ADR 0038).
+/// `service` names the forge of a host that is not a known one (ADR 0039); `new_remote`
+/// asks for registering the item's repo as a remote of the task's project.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AddLink {
+    #[serde(default)]
+    pub url: String,
+    #[serde(default)]
+    pub service: Option<String>,
+    #[serde(default)]
+    pub new_remote: bool,
+}
+
+/// Query of `GET /links`: the item whose task to find, by its URL and, for a host that is
+/// not a known one, its service.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LinkQuery {
+    pub url: String,
+    #[serde(default)]
+    pub service: Option<String>,
+}
+
 /// Query of `GET /labels`: the project whose labels to list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LabelsQuery {

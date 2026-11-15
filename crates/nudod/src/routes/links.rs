@@ -1,0 +1,54 @@
+//! Remote link routes: link a task to an issue or pull request, unlink it, and find the
+//! task that has an item (ADR 0038, ADR 0039). Links are read with their task, so there
+//! is no route to list them. Both writes announce the task as `task_updated`.
+
+use axum::Json;
+use axum::extract::State;
+use axum::http::StatusCode;
+use nudo_core::api::{AddLink, LinkQuery};
+use nudo_core::model::{Task, TaskLink};
+
+use crate::AppState;
+use crate::error::{ApiError, ApiResult};
+use crate::extract::{ApiJson, ApiPath, ApiQuery};
+use crate::writes::Writer;
+
+/// Links a task, given by its full ID or a fragment of it, to an item. Answers 201 with
+/// the new link, or 200 with the link the task already had for that item.
+pub(crate) async fn add_link(
+    writer: Writer,
+    ApiPath(reference): ApiPath<String>,
+    ApiJson(body): ApiJson<AddLink>,
+) -> ApiResult<(StatusCode, Json<TaskLink>)> {
+    let linked = writer.write_in_task(&reference, |store, id| {
+        store.link_task(id, &body.url, body.service.as_deref(), body.new_remote)
+    })?;
+    let status = if linked.created {
+        StatusCode::CREATED
+    } else {
+        StatusCode::OK
+    };
+    Ok((status, Json(linked.link)))
+}
+
+/// Unlinks a link of the task, named by its full ID or a fragment of it. The task has to
+/// hold it: a fragment is only looked for among that task's live links.
+pub(crate) async fn delete_link(
+    writer: Writer,
+    ApiPath((task, link)): ApiPath<(String, String)>,
+) -> ApiResult<StatusCode> {
+    writer.write_in_task(&task, |store, id| store.detach_link(id, &link))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The task that has the item at the URL, deleted or not; 404 if the item is free.
+pub(crate) async fn task_for_url(
+    State(state): State<AppState>,
+    ApiQuery(query): ApiQuery<LinkQuery>,
+) -> ApiResult<Json<Task>> {
+    let task = state
+        .store()
+        .task_for_url(&query.url, query.service.as_deref())?;
+    task.map(Json)
+        .ok_or_else(|| ApiError::from(nudo_core::Error::NotFound(format!("link to {}", query.url))))
+}

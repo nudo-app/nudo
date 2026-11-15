@@ -94,6 +94,25 @@ cli-hint-choose-from =
     choose one with --from:
       { $paths }
 
+## CLI: remote links
+
+cli-links-heading = Links
+cli-no-links = No links.
+# What a link is, in `nudo remote ls` and `nudo show`.
+cli-link-kind-issue = issue
+cli-link-kind-pull-request = pull request
+# The state of a link's item, when it is known.
+cli-link-state-open = open
+cli-link-state-closed = closed
+cli-link-state-merged = merged
+cli-link-state-deleted = deleted
+# `nudo remote add`: `$task` is the task short id, `$title` its title and `$url` the item.
+cli-linked = Linked { $task } { $title } to { $url }
+# `nudo remote rm`: `$id` is the link as the user named it.
+cli-link-detached = Unlinked { $id }
+# Same, for a link ID prefix (`nudo remote rm`).
+error-ambiguous-link = prefix '{ $prefix }' matches more than one link
+
 ## CLI: server
 
 cli-stopped = Stopped nudod at { $server }

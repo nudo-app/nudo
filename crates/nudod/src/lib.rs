@@ -9,9 +9,11 @@
 //! - `200 OK`: any other success with a body: reads, `PATCH`, and action or idempotent
 //!   `POST`s (`/projects/resolve`, `/projects/init`, `/tasks/{id}/complete`,
 //!   `POST /backup`). `init` is 200 because running it again on the same directory
-//!   creates nothing.
+//!   creates nothing; `POST /tasks/{id}/links` is 201 for a new link and 200 for one the
+//!   task already had.
 //! - `204 No Content`: a write with nothing to return (`POST /projects/{id}/paths`,
-//!   `DELETE /tasks/{id}`, `DELETE /comments/{id}`).
+//!   `DELETE /tasks/{id}`, `DELETE /comments/{id}`,
+//!   `DELETE /tasks/{id}/links/{link}`).
 //! - `202 Accepted`: accepted, but it finishes after the response (`POST /shutdown`).
 //!
 //! Errors go through [`ApiError`]: 400, 401, 403, 404, 405, 409 or 500 with a JSON
@@ -55,12 +57,12 @@ use axum::Router;
 use axum::extract::{Request, State};
 use axum::middleware::{self, Next};
 use axum::response::Response;
-use axum::routing::{get, patch, post};
+use axum::routing::{delete, get, patch, post};
 use nudo_core::Store;
 use tokio::sync::{broadcast, watch};
 use tower_http::compression::CompressionLayer;
 
-use crate::routes::{comments, events, labels, projects, server, tasks};
+use crate::routes::{comments, events, labels, links, projects, server, tasks};
 
 #[derive(Clone)]
 pub struct AppState {
@@ -166,6 +168,9 @@ pub fn router(state: AppState) -> Router {
             "/comments/{comment}",
             get(comments::get_comment).delete(comments::delete_comment),
         )
+        .route("/tasks/{task}/links", post(links::add_link))
+        .route("/tasks/{task}/links/{link}", delete(links::delete_link))
+        .route("/links", get(links::task_for_url))
         .route("/labels", get(labels::list_labels))
         .route("/search", get(tasks::search))
         .route("/events", get(events::events))

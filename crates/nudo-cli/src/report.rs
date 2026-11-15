@@ -20,6 +20,8 @@ pub(crate) struct Report {
     applied: Vec<Task>,
     /// Comments `nudo comment rm` had already deleted when it failed.
     deleted: Vec<String>,
+    /// Links `nudo remote rm` had already unlinked when it failed.
+    detached: Vec<String>,
 }
 
 /// The error object printed to stderr with `--json`.
@@ -30,6 +32,8 @@ struct ErrorBody<'a> {
     code: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     deleted: Option<&'a [String]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    detached: Option<&'a [String]>,
     error: &'a str,
     hint: Option<&'a str>,
 }
@@ -47,6 +51,7 @@ impl From<Error> for Report {
             hint: None,
             applied: Vec::new(),
             deleted: Vec::new(),
+            detached: Vec::new(),
         };
         // The outermost hint wins, as it is the one added last.
         let mut err = err;
@@ -68,6 +73,12 @@ impl From<Error> for Report {
                     }
                     *error
                 }
+                Error::PartialLinks { error, detached } => {
+                    if report.detached.is_empty() {
+                        report.detached = detached;
+                    }
+                    *error
+                }
                 _ => break report,
             };
         }
@@ -80,6 +91,7 @@ impl Report {
             applied: (!self.applied.is_empty()).then_some(self.applied.as_slice()),
             code: &self.code,
             deleted: (!self.deleted.is_empty()).then_some(self.deleted.as_slice()),
+            detached: (!self.detached.is_empty()).then_some(self.detached.as_slice()),
             error: &self.message,
             hint: self.hint.as_deref(),
         }

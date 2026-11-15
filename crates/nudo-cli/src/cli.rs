@@ -71,6 +71,8 @@ pub(crate) enum Command {
     Config(ConfigArgs),
     /// Add, list or delete the comments of a task.
     Comment(CommentArgs),
+    /// A task's links to issues and pull requests.
+    Remote(RemoteArgs),
 }
 
 // The arguments of each command, which it takes whole. Their help is the doc comment on
@@ -268,6 +270,50 @@ pub(crate) enum CommentAction {
         /// The comments: their IDs or fragments of them.
         #[arg(required = true)]
         comments: Vec<String>,
+    },
+}
+
+#[derive(Args)]
+pub(crate) struct RemoteArgs {
+    #[command(subcommand)]
+    pub(crate) action: RemoteAction,
+}
+
+#[derive(Subcommand)]
+pub(crate) enum RemoteAction {
+    /// Link a task to an issue or pull request, given by its URL.
+    Add {
+        /// The task: its ID or a fragment of it.
+        task: String,
+        /// The URL of the issue or pull request.
+        url: String,
+        /// Also register the item's repo as a remote of the task's project.
+        #[arg(long)]
+        new_remote: bool,
+        /// The forge, for a host nudo does not know: forgejo, github, gitlab...
+        #[arg(long)]
+        service: Option<String>,
+    },
+    /// Unlink a task from issues or pull requests.
+    Rm {
+        /// The task: its ID or a fragment of it.
+        task: String,
+        /// The links: their IDs or fragments of them.
+        #[arg(required = true)]
+        links: Vec<String>,
+    },
+    /// List the links of a task.
+    Ls {
+        /// The task: its ID or a fragment of it.
+        task: String,
+    },
+    /// Find the task linked to an issue or pull request, given by its URL.
+    Find {
+        /// The URL of the issue or pull request.
+        url: String,
+        /// The forge, for a host nudo does not know: forgejo, github, gitlab...
+        #[arg(long)]
+        service: Option<String>,
     },
 }
 

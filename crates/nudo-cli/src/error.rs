@@ -54,6 +54,13 @@ pub enum Error {
         error: Box<Self>,
         deleted: Vec<String>,
     },
+    /// `error`, met by `nudo remote rm` after it had unlinked the links `detached`,
+    /// named as the user named them.
+    #[error("{error}")]
+    PartialLinks {
+        error: Box<Self>,
+        detached: Vec<String>,
+    },
 }
 
 impl Error {
@@ -71,7 +78,8 @@ impl Error {
             Self::Refused { code, .. } => code,
             Self::Hinted { error, .. }
             | Self::Partial { error, .. }
-            | Self::PartialComments { error, .. } => error.code(),
+            | Self::PartialComments { error, .. }
+            | Self::PartialLinks { error, .. } => error.code(),
         }
     }
 
@@ -85,7 +93,8 @@ impl Error {
             Self::Core(err) => (err.code(), err.to_string()),
             Self::Hinted { error, .. }
             | Self::Partial { error, .. }
-            | Self::PartialComments { error, .. } => {
+            | Self::PartialComments { error, .. }
+            | Self::PartialLinks { error, .. } => {
                 return error.localized();
             }
             _ => return self.to_string(),
@@ -97,7 +106,9 @@ impl Error {
     pub fn hint(&self) -> Option<&str> {
         match self {
             Self::Hinted { hint, .. } => Some(hint),
-            Self::Partial { error, .. } | Self::PartialComments { error, .. } => error.hint(),
+            Self::Partial { error, .. }
+            | Self::PartialComments { error, .. }
+            | Self::PartialLinks { error, .. } => error.hint(),
             _ => None,
         }
     }
@@ -131,6 +142,17 @@ impl Error {
         Self::Partial {
             error: Box::new(self),
             applied: tasks.to_vec(),
+        }
+    }
+
+    /// Records the links unlinked before the error; nothing when there are none.
+    pub fn with_detached_links(self, detached: Vec<String>) -> Self {
+        if detached.is_empty() {
+            return self;
+        }
+        Self::PartialLinks {
+            error: Box::new(self),
+            detached,
         }
     }
 

@@ -103,7 +103,7 @@ Each line comes from the module's own `//!` comment where it has one.
 - `cli.rs`: the command line (database, listen address, token, backups, purge), in the library so tests can run it from their own binary.
 - `lib.rs`: `AppState`, `router()` with every route in one table and the status-code rules for new routes.
 - `writes.rs`: `Writer`, the extractor every write route writes through. Its helpers (`write_task`, `write_in_task`, `delete_comment`, `create_task`, `delete_task`, `write_project`, `delete_project`) lock the store, run the route's store call and send the event that fits before releasing the lock; `Writer::emit` is where every event leaves the server.
-- `routes/`: the handlers, one module per area: `projects.rs`, `tasks.rs`, `labels.rs`, `comments.rs`, `events.rs` (the `/events` stream, which ends on shutdown) and `server.rs` (health, shutdown and backups).
+- `routes/`: the handlers, one module per area: `projects.rs`, `tasks.rs`, `labels.rs`, `comments.rs`, `links.rs` (a task's remote links: linking, unlinking and finding the task that has an item by its URL; 201 for a new link and 200 for one the task already had), `events.rs` (the `/events` stream, which ends on shutdown) and `server.rs` (health, shutdown and backups).
 - `error.rs`: `ApiError`, every failure as a status and a JSON `{"error", "code"}` body with a stable code, including the 404/405 fallbacks.
 - `extract.rs`: extractors for JSON bodies, queries and paths that reject with an `ApiError` instead of axum's `text/plain`.
 - `auth.rs`: the middleware in front of the API routes: the bearer token when one is configured, the checks of `cross_site.rs` when not.
@@ -120,8 +120,8 @@ Each line comes from the module's own `//!` comment where it has one.
 - `autostart.rs`: local mode.
 - `client_settings.rs`: client settings (server, token, auto-start, language, icons) and their precedence.
 - `config_file.rs`: `nudo config`, which edits the config file and keeps its comments.
-- `commands/`: one file per area (`tasks.rs`, `comments.rs`, `projects.rs`, `standup.rs`, `backup.rs`, `config.rs`), each with the `Serialize` types of its outputs. `projects.rs` also holds `nudo labels`, which lists a project's labels. `mod.rs` holds `Ctx` (client, `--json`, directory, today, style) and `Ctx::emit`.
-- `output.rs`: `emit`, the one place that prints a command's result, as JSON in the output type's `JsonLayout` (the layout each output has always had) or as text for a person; and the human-readable rendering.
+- `commands/`: one file per area (`tasks.rs`, `comments.rs`, `remote.rs` (`nudo remote add|rm|ls|find`), `projects.rs`, `standup.rs`, `backup.rs`, `config.rs`), each with the `Serialize` types of its outputs. `projects.rs` also holds `nudo labels`, which lists a project's labels. `mod.rs` holds `Ctx` (client, `--json`, directory, today, style) and `Ctx::emit`.
+- `output.rs`: `emit`, the one place that prints a command's result, as JSON in the output type's `JsonLayout` (the layout each output has always had) or as text for a person; and the human-readable rendering. `output_links.rs` renders a task's remote links (`nudo remote`, and the links block of `nudo show`).
 - `json_compat.rs` (tests only): the `--json` bytes of every output type, against the `json!` builders they replaced and literal goldens.
 - `error.rs`: the CLI's error type and its `Result`, the only ones that commands, the client and the TUI return. Each variant carries the stable `code` that `--json` reports; a hint and the tasks changed before the error wrap it.
 - `report.rs`: what `main` prints on stderr when a command fails, as text with an optional hint or as one JSON object.

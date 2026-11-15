@@ -8,7 +8,7 @@ use chrono::NaiveDate;
 use common::Env;
 use nudo_core::api::CLIENT_HEADER;
 use nudo_core::model::{
-    Comment, InitOutcome, LabelSummary, Project, ProjectSummary, SearchHit, Task,
+    Comment, InitOutcome, LabelSummary, Project, ProjectSummary, SearchHit, Task, TaskLink,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -825,6 +825,105 @@ fn comments_are_deleted_by_id_until_one_fails() {
 }
 
 #[test]
+fn remote_links_are_added_listed_shown_found_and_removed() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let task = short(&env.json(&repo, &["add", "ship it"]));
+    let other = short(&env.json(&repo, &["add", "other"]));
+    let url = "https://github.com/acme/app/pull/7";
+
+    assert_eq!(env.ok(&repo, &["remote", "ls", &task]), "No links.\n");
+    assert_eq!(env.json(&repo, &["remote", "ls", &task]), json!([]));
+    let out = env.ok(&repo, &["remote", "add", &task, url]);
+    assert_eq!(out, format!("Linked {task} ship it to {url}\n"));
+    // Adding it again is not an error and does not duplicate it.
+    let link = env.json(&repo, &["remote", "add", &task, url]);
+    assert_eq!(link["source"], "github:github.com/acme/app");
+    assert_eq!(link["kind"], "pull_request");
+    assert_eq!(link["remote_id"], "7");
+    let id = short(&link);
+
+    let listed = env.ok(&repo, &["remote", "ls", &task]);
+    assert_eq!(listed, format!("{id}  pull request  {url}\n"));
+    assert_eq!(env.json(&repo, &["remote", "ls", &task]), json!([link]));
+    let shown = env.ok(&repo, &["show", &task]);
+    let heading = format!("\n\nLinks\n  {id}  pull request");
+    assert!(shown.contains(&heading), "{shown}");
+    let shown = env.json(&repo, &["show", &task]);
+    assert_eq!(shown["task"]["links"], json!([link]));
+
+    // Another task can't take the item; its holder is found by the URL.
+    let stderr = env.fails(&repo, &["remote", "add", &other, url]);
+    assert!(stderr.contains(&task), "{stderr}");
+    let any_form = "https://github.com/acme/app/pulls/7";
+    let found = env.json(&repo, &["remote", "find", any_form]);
+    assert_eq!(short(&found), task);
+    let line = env.ok(&repo, &["remote", "find", url]);
+    assert!(line.contains("ship it"), "{line}");
+
+    // A host nudo does not know needs its service.
+    let unknown = "https://git.example.com/a/b/issues/3";
+    let stderr = env.fails(&repo, &["remote", "add", &task, unknown]);
+    assert!(stderr.contains("--service"), "{stderr}");
+    let second = env.json(
+        &repo,
+        &["remote", "add", &task, unknown, "--service", "forgejo"],
+    );
+    assert_eq!(second["source"], "forgejo:git.example.com/a/b");
+
+    // Made moments apart, both IDs start with the same time stamp.
+    let prefix = &link["id"].as_str().unwrap()[..4];
+    let out = env.run(&repo, &["remote", "rm", &task, prefix, "--json"]);
+    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(err["code"], "ambiguous");
+    assert_eq!(
+        err["error"],
+        format!("prefix '{prefix}' matches more than one link")
+    );
+
+    let removed = env.json(&repo, &["remote", "rm", &task, &id, &short(&second)]);
+    assert_eq!(removed, json!({ "detached": [id, short(&second)] }));
+    assert_eq!(env.json(&repo, &["remote", "ls", &task]), json!([]));
+    let stderr = env.fails(&repo, &["remote", "find", url]);
+    assert!(stderr.contains("not found"), "{stderr}");
+    let stderr = env.fails(&repo, &["remote", "rm", &task, &id]);
+    assert!(stderr.contains("not found: link"), "{stderr}");
+}
+
+#[test]
+fn links_are_removed_by_id_until_one_fails() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let task = short(&env.json(&repo, &["add", "ship it"]));
+    let add = |n: u32| {
+        let url = format!("https://github.com/acme/app/issues/{n}");
+        short(&env.json(&repo, &["remote", "add", &task, &url]))
+    };
+    let (first, second) = (add(1), add(2));
+
+    // A link named twice, in another case, goes once; a missing one stops the rest.
+    let upper = second.to_uppercase();
+    let out = env.run(
+        &repo,
+        &[
+            "remote", "rm", &task, &second, &upper, "ffffff", &first, "--json",
+        ],
+    );
+    assert!(!out.status.success());
+    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(err["code"], "not_found");
+    assert_eq!(err["detached"], json!([second]));
+    // A person sees the links unlinked before the failure too.
+    let out = env.run(&repo, &["remote", "rm", &task, &first, "ffffff"]);
+    assert!(!out.status.success());
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(stdout, format!("Unlinked {first}\n"));
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(stderr.contains("not found: link ffffff"), "{stderr}");
+    assert_eq!(env.json(&repo, &["remote", "ls", &task]), json!([]));
+}
+
+#[test]
 fn edit_changes_the_parent() {
     let env = Env::new();
     let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
@@ -1449,6 +1548,11 @@ fn json_output_keeps_its_layout() {
     let comment = json(&repo, &["comment", "add", &id, "why?"]);
     let comment = in_declaration_order::<Comment>(&comment).short_id();
     in_declaration_order::<Vec<Comment>>(&json(&repo, &["comment", "ls", &id]));
+    let item = "https://github.com/acme/foo/issues/1";
+    let link = json(&repo, &["remote", "add", &id, item]);
+    let link = in_declaration_order::<TaskLink>(&link).short_id();
+    in_declaration_order::<Vec<TaskLink>>(&json(&repo, &["remote", "ls", &id]));
+    in_declaration_order::<Task>(&json(&repo, &["remote", "find", item]));
     let old = env.path("docs/notes");
     in_declaration_order::<InitOutcome>(&json(&old, &["init"]));
     in_declaration_order::<Project>(&json(&old, &["rename", "journal"]));
@@ -1461,6 +1565,7 @@ fn json_output_keeps_its_layout() {
     pretty_and_sorted(&json(&repo, &["export"]));
     pretty_and_sorted(&json(&repo, &["backup", "--status"]));
     pretty_and_sorted(&json(&repo, &["comment", "rm", &comment]));
+    pretty_and_sorted(&json(&repo, &["remote", "rm", &id, &link]));
     pretty_and_sorted(&json(&repo, &["rm", &id]));
 
     // One line with sorted keys: `stop`, `config` and errors, on stderr.

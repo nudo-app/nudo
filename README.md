@@ -213,6 +213,8 @@ nudo edit ca7389 --parent 4f2e1b                 # make it a subtask; --no-paren
 nudo edit ca7389 -l "type/bug" --unlabel ui      # labels of this project, created on first use; also add -l
 nudo labels                                      # this project's labels with their open tasks
 nudo comment add ca7389 "Wait for the release?"  # also: comment ls ca7389, comment rm <comment>… (deleted for good)
+nudo remote add ca7389 https://github.com/acme/app/pull/7  # link a task to an issue or PR; --service for an unknown host
+nudo remote ls ca7389                            # also: remote rm ca7389 <link>…, remote find <url> (the task linked to it)
 nudo search docker                               # every project, open and completed
 nudo search docker --here --open                 # this project's open tasks; also --done
 nudo search ca73                                 # a task id or short-id prefix finds that task first
@@ -286,6 +288,9 @@ Request, response and event types live in `nudo_core::{api,model,backup,project}
 | `POST /tasks/{id}/restore` | Undo a delete: brings back the task and the subtasks deleted with it (full ID only; 400 `invalid` if it is not deleted, or its parent is deleted or has become a subtask; emits `task_created`) |
 | `POST /tasks/{id}/comments` | Comment on a task: body `{"body_md": "…"}`, answers 201 with the comment (400 `invalid` for an empty body or one over 50,000 characters, `control_character` for control characters other than line breaks and tabs; emits `task_updated`). Every task has `comments`, oldest first, each `{id, short_id, task_id, body_md, created_at}` |
 | `GET`/`DELETE /comments/{comment}` | Read a comment, or delete it for good (204; emits `task_updated`), by its full ID or a fragment of it (404 `not_found`, 409 `ambiguous`) |
+| `POST /tasks/{id}/links` | Link a task to an issue or pull request: body `{"url": "…", "service": "forgejo", "new_remote": false}` (`service` only for a host that is not github.com, gitlab.com, bitbucket.org or codeberg.org); answers 201 with the new link, or 200 with the link the task already had for that item; 400 `invalid` for a URL that is not an issue or PR, 409 `link_taken` if another task has it; emits `task_updated`. Every task has `links`, each `{id, short_id, source, kind, remote_id, url, title, state}` |
+| `DELETE /tasks/{id}/links/{link}` | Unlink, by the full ID of the link or a fragment of it among that task's links (204; 404 `not_found`, 409 `ambiguous`; emits `task_updated`) |
+| `GET /links?url=…&service=…` | The task that has the item at that URL, deleted or not, in whatever form of the URL; 404 `not_found` if the item is free (an unlinked item is free) |
 | `GET /search?q=…&…` (same filters as `/tasks`) | Full-text search over titles and notes, best matches first (title matches before notes matches); a query that is a task id or a prefix of a short id also returns that task, ahead of the rest; like `/tasks`, only open tasks unless `status` says otherwise. Each result is a task plus `snippet`: an excerpt of the notes with the matches in `**bold**` (the only `**` in it), or `null` if the notes don't match |
 | `GET /events` | Server-sent events for live updates: each `data` is an `EventEnvelope`, the event plus `session_id` when the write that caused it sent `Nudo-Session-Id` |
 | `POST /shutdown` | Stop the server (only from its own machine) |

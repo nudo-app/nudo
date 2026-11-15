@@ -716,6 +716,98 @@ async fn comment_errors_map_to_http_statuses() {
 }
 
 #[tokio::test]
+async fn links_are_added_found_by_url_and_unlinked() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    let task = add(&app, &project_id, "fix", None).await;
+    let short = task["short_id"].as_str().unwrap();
+    let other = add(&app, &project_id, "other", None).await;
+    let other_short = other["short_id"].as_str().unwrap();
+    assert_eq!(task["links"], json!([]));
+
+    let uri = format!("/tasks/{short}/links");
+    let item = json!({ "url": "https://GitHub.com/Acme/App/pull/7?x=1#top" });
+    let (status, link) = call(&app, "POST", &uri, Some(item)).await;
+    assert_eq!(status, StatusCode::CREATED, "{link}");
+    assert_eq!(link["source"], "github:github.com/acme/app");
+    assert_eq!(link["kind"], "pull_request");
+    assert_eq!(link["remote_id"], "7");
+    assert_eq!(link["state"], "");
+
+    // Again on the same task: the link it has, with 200.
+    let again = json!({ "url": "https://github.com/acme/app/pull/7" });
+    let (status, same) = call(&app, "POST", &uri, Some(again.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{same}");
+    assert_eq!(same["id"], link["id"]);
+
+    // On another task: 409 `link_taken`.
+    let other_uri = format!("/tasks/{other_short}/links");
+    let (status, err) = call(&app, "POST", &other_uri, Some(again)).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{err}");
+    assert_eq!(err["code"], "link_taken");
+
+    // Links come with their task, and the task is found by any form of the URL.
+    let (_, read) = call(&app, "GET", &format!("/tasks/{short}"), None).await;
+    assert_eq!(read["links"], json!([link]));
+    let find = "/links?url=https%3A%2F%2Fgithub.com%2Facme%2Fapp%2Fpulls%2F7";
+    let (status, found) = call(&app, "GET", find, None).await;
+    assert_eq!(status, StatusCode::OK, "{found}");
+    assert_eq!(found["id"], task["id"]);
+
+    // Unlinking by a fragment, only among the task's own links.
+    let fragment = &link["id"].as_str().unwrap()[26..];
+    let wrong = format!("/tasks/{other_short}/links/{fragment}");
+    let (status, err) = call(&app, "DELETE", &wrong, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{err}");
+    let (status, _) = call(&app, "DELETE", &format!("{uri}/{fragment}"), None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, read) = call(&app, "GET", &format!("/tasks/{short}"), None).await;
+    assert_eq!(read["links"], json!([]));
+    // Free again: no tombstone is found, and the other task can take it.
+    let (status, err) = call(&app, "GET", find, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{err}");
+    assert_eq!(err["code"], "not_found");
+    let taken = json!({ "url": "https://github.com/acme/app/pull/7" });
+    let (status, _) = call(&app, "POST", &other_uri, Some(taken)).await;
+    assert_eq!(status, StatusCode::CREATED);
+}
+
+#[tokio::test]
+async fn link_errors_map_to_http_statuses() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    let task = add(&app, &project_id, "t", None).await;
+    let uri = format!("/tasks/{}/links", task["id"].as_str().unwrap());
+
+    for body in [
+        json!({}),
+        json!({ "url": "ftp://github.com/a/b/issues/1" }),
+        json!({ "url": "https://example.com/a/b/issues/1" }),
+        json!({ "url": "https://github.com/a/b/issues/1", "service": "gitlab" }),
+    ] {
+        let (status, err) = call(&app, "POST", &uri, Some(body.clone())).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}: {err}");
+        assert_eq!(err["code"], "invalid", "{body}");
+    }
+    // An unknown host with its service.
+    let body = json!({ "url": "https://git.example.com/a/b/issues/1", "service": "forgejo" });
+    let (status, link) = call(&app, "POST", &uri, Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{link}");
+    assert_eq!(link["source"], "forgejo:git.example.com/a/b");
+
+    let unknown = uuid::Uuid::now_v7();
+    let body = json!({ "url": "https://github.com/a/b/issues/1" });
+    let (status, _) = call(&app, "POST", &format!("/tasks/{unknown}/links"), Some(body)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, err) = call(&app, "DELETE", &format!("{uri}/xyz"), None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
+    let (status, err) = call(&app, "GET", "/links", None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
+    let (status, err) = call(&app, "GET", "/links?url=nope", None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
+}
+
+#[tokio::test]
 async fn a_comment_event_carries_the_task_with_its_comments() {
     let app = app(None);
     let setup = WriteSetup::new(&app).await;
@@ -2294,6 +2386,8 @@ struct WriteSetup {
     deleted: String,
     /// The short ID of a comment on `task`.
     comment: String,
+    /// The short ID of a link on `task`.
+    link: String,
 }
 
 impl WriteSetup {
@@ -2311,6 +2405,10 @@ impl WriteSetup {
         let comment_uri = format!("/tasks/{short}/comments");
         let (status, comment) = call(app, "POST", &comment_uri, Some(body)).await;
         assert_eq!(status, StatusCode::CREATED);
+        let link_uri = format!("/tasks/{short}/links");
+        let item = json!({ "url": "https://github.com/acme/app/issues/1" });
+        let (status, link) = call(app, "POST", &link_uri, Some(item)).await;
+        assert_eq!(status, StatusCode::CREATED);
         Self {
             inbox: inbox["id"].as_str().unwrap().to_string(),
             project,
@@ -2319,6 +2417,7 @@ impl WriteSetup {
             sibling,
             deleted,
             comment: comment["short_id"].as_str().unwrap().to_string(),
+            link: link["id"].as_str().unwrap()[26..].to_string(),
         }
     }
 }
@@ -2341,10 +2440,12 @@ enum WriteRoute {
     DeleteTask,
     AddComment,
     DeleteComment,
+    AddLink,
+    DeleteLink,
 }
 
 impl WriteRoute {
-    const ALL: [Self; 14] = [
+    const ALL: [Self; 16] = [
         Self::InitProject,
         Self::LinkPath,
         Self::MoveProject,
@@ -2359,6 +2460,8 @@ impl WriteRoute {
         Self::DeleteTask,
         Self::AddComment,
         Self::DeleteComment,
+        Self::AddLink,
+        Self::DeleteLink,
     ];
 
     /// Sends the write, with `headers` too, and checks that it succeeds. Returns the event
@@ -2411,6 +2514,12 @@ impl WriteRoute {
                 Some(json!({ "body_md": "another" })),
             ),
             DeleteComment => ("DELETE", format!("/comments/{}", setup.comment), None),
+            AddLink => (
+                "POST",
+                task("/links"),
+                Some(json!({ "url": "https://github.com/acme/app/pull/2" })),
+            ),
+            DeleteLink => ("DELETE", task(&format!("/links/{}", setup.link)), None),
         };
         let (status, response) = call_with(app, method, &uri, body, headers).await;
         assert!(status.is_success(), "{self:?}: {status} {response}");
@@ -2421,7 +2530,7 @@ impl WriteRoute {
             AddTask => ("task_created", response["id"].clone()),
             RestoreTask => ("task_created", json!(setup.deleted)),
             UpdateTask | CompleteTask | UncompleteTask | ReorderTask | AddComment
-            | DeleteComment => ("task_updated", json!(setup.task)),
+            | DeleteComment | AddLink | DeleteLink => ("task_updated", json!(setup.task)),
             DeleteTask => ("task_deleted", json!(setup.task)),
         }
     }

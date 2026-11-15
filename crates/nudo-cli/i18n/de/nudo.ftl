@@ -67,6 +67,20 @@ cli-hint-choose-from =
     wähle einen mit --from:
       { $paths }
 
+## CLI: remote links
+
+cli-links-heading = Verknüpfungen
+cli-no-links = Keine Verknüpfungen.
+cli-link-kind-issue = Issue
+cli-link-kind-pull-request = Pull-Request
+cli-link-state-open = offen
+cli-link-state-closed = geschlossen
+cli-link-state-merged = gemergt
+cli-link-state-deleted = gelöscht
+cli-linked = { $task } { $title } mit { $url } verknüpft
+cli-link-detached = { $id } entknüpft
+error-ambiguous-link = das Präfix '{ $prefix }' passt zu mehr als einer Verknüpfung
+
 ## CLI: server
 
 cli-stopped = nudod bei { $server } gestoppt

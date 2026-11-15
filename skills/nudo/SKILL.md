@@ -11,7 +11,7 @@ nudo keeps the user's tasks anchored to a project: a git repo (any subdirectory 
 
 - Use only the `nudo` CLI, always with `--json`. Never touch the database or the HTTP API directly.
 - The project comes from the working directory. To act on another one, pass `-C <dir>`; for the global view, `ls --all`.
-- Never run `nudo init`, `nudo link`, `nudo rename`, `nudo rm`, `nudo comment rm`, `nudo stop`, `nudo backup` or `nudo config set/unset` unless the user asked for that. If a command fails with code `no_project`, tell the user and offer `nudo init` there or `--inbox`. If its hint mentions `nudo link`, or `nudo init` fails with code `project_moved`, the project may have moved: tell the user and offer the hint's commands instead, and never run them unasked. The same goes for `nudo init` failing with `project_exists`: the project exists but has no path on this machine, so tell the user and offer the hint (`nudo link <project>`).
+- Never run `nudo init`, `nudo link`, `nudo rename`, `nudo rm`, `nudo comment rm`, `nudo remote rm`, `nudo stop`, `nudo backup` or `nudo config set/unset` unless the user asked for that. If a command fails with code `no_project`, tell the user and offer `nudo init` there or `--inbox`. If its hint mentions `nudo link`, or `nudo init` fails with code `project_moved`, the project may have moved: tell the user and offer the hint's commands instead, and never run them unasked. The same goes for `nudo init` failing with `project_exists`: the project exists but has no path on this machine, so tell the user and offer the hint (`nudo link <project>`).
 - Write titles as the user would: short and imperative, in the user's language. Put details in `--notes` (Markdown), not in the title: titles are limited to 230 characters on one line, with no tabs or other control characters.
 - Pass due dates as the user said them; the CLI understands `today`, `tomorrow`, weekdays, `+3d`, `+2w`, `2026-10-20`, and the same words in Spanish, French, German, Portuguese, Russian, Chinese and Japanese (`hoy`, `mañana`, `viernes`, `demain`, `morgen`, `завтра`, `明天`, `明日`); every language is accepted whatever the environment. A bare weekday means the next one, never today.
 - Refer to tasks by their `short_id`, both with the user and in CLI calls. Copy it verbatim from the latest CLI output; never cut it from `id` or retype it from memory.
@@ -26,7 +26,7 @@ nudo keeps the user's tasks anchored to a project: a git repo (any subdirectory 
 nudo add "Title" --json [--due <date>] [--notes "…"] [--parent <id>] [--inbox] [-l <label>]...
 nudo ls --json [--all] [--today | --overdue | --upcoming | --no-date] [--done]
 nudo standup [<project>...] --json    # yesterday/today/tomorrow; every project if none (names or ids)
-nudo show <id> --json                 # task (with its comments) + subtasks
+nudo show <id> --json                 # task (with its comments and links) + subtasks
 nudo done <id>... --json [--at <when>] # undo <id>... reopens; --at: yesterday, 2026-10-18, "2026-10-18 21:30", RFC 3339
 nudo edit <id> --json [--title "…"] [--due <date> | --no-due] [--notes "…"] [--parent <id> | --no-parent]
                                       # [-l <label>]... [--unlabel <label>]...
@@ -34,6 +34,10 @@ nudo rm <id>... --json                # soft delete (subtasks too); returns the 
 nudo comment add <id> --json -- "…"   # comment on a task (Markdown); returns the comment
 nudo comment ls <id> --json           # its comments, oldest first
 nudo comment rm <comment id>... --json  # delete for good; returns {"deleted": [the ids as given]}
+nudo remote add <id> <url> --json [--service <forge>] [--new-remote]  # link a task to an issue or PR by its URL; returns the link
+nudo remote ls <id> --json            # its links
+nudo remote rm <id> <link id>... --json  # unlink; returns {"detached": [the ids as given]}
+nudo remote find <url> --json [--service <forge>]  # the task linked to that issue or PR; `not_found` if none
 nudo search <words> --json [--here] [--open | --done]  # every project, open and completed, by default;
                                       # each task also has `snippet`: the matching notes excerpt, or null;
                                       # a task id or short-id prefix finds that task first
@@ -47,6 +51,8 @@ nudo rename <name> --json [--project <name or id>]  # rename this project, or an
 Subtasks are one level deep: `--parent` (in `add` and `edit`) must be a top-level task of the same project, and a task with subtasks cannot become one. `edit --no-parent` moves a subtask back to the top level.
 
 Labels belong to a project. `-l` (repeatable) adds a label, creating it in the task's project if none has that name; names match ignoring case and keep their first spelling, and may hold spaces, `/`, `:` or commas (`-l "type/bug" -l "priority: high"`). `--unlabel` (repeatable) removes one, and a name the project has no label for fails with `not_found`, so check `nudo labels` for the spelling. Adding a label the task has, or removing one it lacks, changes nothing. Use labels the project already has before inventing new ones, and add labels only when the user asks for them.
+
+Links record which issue or pull request on a forge (GitHub, GitLab, Bitbucket, Codeberg; another host needs `--service`) a task is about. They are not synchronised. Linking an item the task already has returns the same link; an item another task has fails with `link_taken`, naming that task. `--new-remote` also registers the item's repo as a remote of the task's project: use it only when the user asks. The task's `links` are `[{"id", "short_id", "source", "kind", "remote_id", "url", "title", "state"}]`, `[]` when there are none.
 
 Comments are a discussion on a task, kept apart from its notes: use them to leave a question, a proposal or a finding, for example to open a discussion with the user before starting work on a task, and keep `--notes` for what the task is. Pass the text after `--`, so a body that starts with a hyphen (a Markdown list) is not read as an option. Comments have no undo.
 
@@ -64,8 +70,8 @@ A task:
 
 `comments` is always there, oldest first, `[]` when there are none. Like tasks, each comment has a `short_id`: use it to name the comment in `nudo comment rm`.
 
-On failure the exit code is non-zero and stderr has `{"error": "…", "code": "…", "hint": "…"}`. Codes: `no_project`, `nested_project`, `project_moved`, `project_exists`, `path_taken`, `not_found`, `ambiguous` (short ID matches several tasks, or several comments in `comment rm`: use more characters), `invalid` (also adding and removing the same label at once, or an empty comment), `control_character` (a title, notes, comment, label or project name has a control character, such as an escape sequence or, in a title, a line break or tab: strip them from copied text and retry; notes and comments keep line breaks and tabs), `transport` (server unreachable; relay the message).
+On failure the exit code is non-zero and stderr has `{"error": "…", "code": "…", "hint": "…"}`. Codes: `no_project`, `nested_project`, `project_moved`, `project_exists`, `path_taken`, `not_found`, `ambiguous` (short ID matches several tasks, or several comments in `comment rm` or links in `remote rm`: use more characters), `invalid` (also adding and removing the same label at once, or an empty comment), `control_character` (a title, notes, comment, label or project name has a control character, such as an escape sequence or, in a title, a line break or tab: strip them from copied text and retry; notes and comments keep line breaks and tabs), `link_taken` (the issue or PR is linked to another task), `transport` (server unreachable; relay the message).
 
-`done`, `undo` and `rm` check every ID before changing anything, so a bad ID changes nothing. If they still fail midway, the error carries `applied`: the tasks already changed. Report those and do not retry them. `comment rm` deletes in turn and can't check first: if it fails midway, the error carries `deleted`, the comments already gone.
+`done`, `undo` and `rm` check every ID before changing anything, so a bad ID changes nothing. If they still fail midway, the error carries `applied`: the tasks already changed. Report those and do not retry them. `comment rm` deletes in turn and can't check first: if it fails midway, the error carries `deleted`, the comments already gone. `remote rm` does the same, and its error carries `detached`, the links already unlinked.
 
 The server starts by itself on first use when it is local; there is nothing to set up.

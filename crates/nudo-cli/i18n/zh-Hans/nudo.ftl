@@ -66,6 +66,20 @@ cli-hint-choose-from =
     请用 --from 选择其一：
       { $paths }
 
+## CLI: remote links
+
+cli-links-heading = 链接
+cli-no-links = 没有链接。
+cli-link-kind-issue = 议题
+cli-link-kind-pull-request = 拉取请求
+cli-link-state-open = 打开
+cli-link-state-closed = 已关闭
+cli-link-state-merged = 已合并
+cli-link-state-deleted = 已删除
+cli-linked = 已将 { $task } { $title } 链接到 { $url }
+cli-link-detached = 已取消链接 { $id }
+error-ambiguous-link = 前缀 '{ $prefix }' 匹配多个链接
+
 ## CLI: server
 
 cli-stopped = 已停止 { $server } 上的 nudod

@@ -3,6 +3,7 @@
 pub(crate) mod comments;
 pub(crate) mod events;
 pub(crate) mod labels;
+pub(crate) mod links;
 pub(crate) mod projects;
 pub(crate) mod server;
 pub(crate) mod tasks;

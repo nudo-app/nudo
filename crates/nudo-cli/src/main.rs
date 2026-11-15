@@ -13,6 +13,7 @@ mod error;
 mod json_compat;
 mod marks;
 mod output;
+mod output_links;
 mod report;
 mod tui;
 mod width;
@@ -115,5 +116,6 @@ fn dispatch(cli: &Cli, config: &Config, client: &Client, ctx: &Ctx) -> Result<()
         Some(Command::Export) => ctx.export(),
         Some(Command::Backup(args)) => ctx.backup(args),
         Some(Command::Comment(args)) => ctx.comment(args),
+        Some(Command::Remote(args)) => ctx.remote(args),
     }
 }

@@ -66,6 +66,20 @@ cli-hint-choose-from =
     --from でいずれかを選んでください：
       { $paths }
 
+## CLI: remote links
+
+cli-links-heading = リンク
+cli-no-links = リンクはありません。
+cli-link-kind-issue = issue
+cli-link-kind-pull-request = プルリクエスト
+cli-link-state-open = オープン
+cli-link-state-closed = クローズ
+cli-link-state-merged = マージ済み
+cli-link-state-deleted = 削除済み
+cli-linked = { $task } { $title } を { $url } にリンクしました
+cli-link-detached = { $id } のリンクを解除しました
+error-ambiguous-link = 接頭辞 '{ $prefix }' に複数のリンクが一致します
+
 ## CLI: server
 
 cli-stopped = { $server } の nudod を停止しました
