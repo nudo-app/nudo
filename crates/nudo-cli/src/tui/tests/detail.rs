@@ -399,8 +399,8 @@ fn comments_follow_the_notes_oldest_first() {
     ]
     .map(|text| spot(&screen, text).1);
     assert!(order.is_sorted(), "{order:?}: {screen}");
-    // The body sits under its date, indented.
+    // The body sits under its date, in the same column.
     let (date_col, _) = spot(&screen, "15 Oct 12:00");
     let (body_col, _) = spot(&screen, "the first comment");
-    assert_eq!(body_col, date_col + 2, "{screen}");
+    assert_eq!(body_col, date_col, "{screen}");
 }

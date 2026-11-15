@@ -1,6 +1,6 @@
 //! The comments of the open task, after its notes: a header that counts them, with the
 //! button that adds one at its right end, then each comment's local date and time, with
-//! its body rendered from Markdown under it. The highlighted comment is marked like a
+//! its body rendered from Markdown under it, aligned with it after an empty line. The highlighted comment is marked like a
 //! highlighted subtask, and comes into sight when the highlight has just moved to it.
 
 use chrono::{Local, NaiveDate};
@@ -19,11 +19,8 @@ use crate::tui::shared::text::{Join, to_u16, truncate};
 use crate::tui::shared::theme::{ACCENT, DIM, Theme};
 use crate::tui::view::markdown;
 
-/// Columns before a comment's date: the first is left for the selection bar.
+/// Columns before a comment's byline and body: the first is left for the selection bar.
 const MARGIN: usize = 1;
-
-/// Columns before a comment's body, which set it under its date.
-const INDENT: usize = MARGIN + 2;
 
 /// Between a comment's author and its date.
 const SEPARATOR: &str = " · ";
@@ -141,8 +138,8 @@ fn byline(author: &str, date: &str, width: usize) -> String {
     format!("{}{SEPARATOR}{date}", truncate(author, room))
 }
 
-/// A comment: its author if it has one and its date and time, dim, then its body indented
-/// under it; and the links in it the terminal can open.
+/// A comment: its author if it has one and its date and time, dim, then an empty line and
+/// its body, aligned with it; and the links in it the terminal can open.
 fn one_comment(
     props: &CommentsProps,
     comment: &Comment,
@@ -154,27 +151,31 @@ fn one_comment(
         margin,
         Span::styled(byline(&comment.author, &at, width), DIM),
     ]);
-    let mut lines = vec![(date, Join::Indented { indent: MARGIN })];
+    let mut lines = vec![
+        (date, Join::Indented { indent: MARGIN }),
+        // The margin gives the selection bar a cell to go on.
+        (Line::raw(" ".repeat(MARGIN)), Join::Break),
+    ];
     let body = markdown::render_rows(
         &comment.body_md,
-        width.saturating_sub(INDENT),
+        width.saturating_sub(MARGIN),
         props.theme,
         props.refs,
     );
     let links = (body.links.into_iter())
-        .map(|link| link.shifted(lines.len(), INDENT, 0))
+        .map(|link| link.shifted(lines.len(), MARGIN, 0))
         .collect();
     lines.extend(body.rows.into_iter().map(|(mut line, join)| {
-        line.spans.insert(0, Span::raw(" ".repeat(INDENT)));
+        line.spans.insert(0, Span::raw(" ".repeat(MARGIN)));
         // The indent is layout: copying several paragraphs leaves it out.
         let join = match join {
-            Join::Break => Join::Indented { indent: INDENT },
+            Join::Break => Join::Indented { indent: MARGIN },
             Join::Indented { indent } => Join::Indented {
-                indent: indent + INDENT,
+                indent: indent + MARGIN,
             },
             Join::Wrap { space, indent } => Join::Wrap {
                 space,
-                indent: indent + INDENT,
+                indent: indent + MARGIN,
             },
         };
         (line, join)
@@ -221,7 +222,48 @@ pub(super) fn reveal(
 mod tests {
     use nudo_core::model::{CommentId, TaskId};
 
+    use super::super::row_layout::testing::task;
     use super::*;
+
+    fn text(line: &Line) -> String {
+        line.spans.iter().map(|s| s.content.as_ref()).collect()
+    }
+
+    #[test]
+    fn a_comment_body_is_aligned_with_its_byline_after_an_empty_line() {
+        let mut t = task(1, "task", None);
+        let id = CommentId::now_v7();
+        t.comments = vec![Comment {
+            id,
+            task_id: t.id,
+            body_md: "see [site](https://example.com)".into(),
+            author: "ana".into(),
+            created_at: t.created_at,
+        }];
+        let props = CommentsProps {
+            task: &t,
+            today: "2026-10-19".parse().unwrap(),
+            theme: Theme::default(),
+            highlighted: None,
+            refs: &TaskRefs::default(),
+        };
+        let laid = comment_lines(&props, 40, Line::raw("-"), 10);
+        // Blank line, header and rule come first.
+        let rows = &laid.lines[3..];
+        assert_eq!(rows.len(), 3, "byline, empty line and body");
+        let [byline, gap, body] = [0, 1, 2].map(|i| &rows[i]);
+        assert!(text(&byline.0.0).starts_with(" ana"));
+        assert_eq!(text(&gap.0.0).trim(), "");
+        assert!(text(&body.0.0).starts_with(" see"), "{:?}", text(&body.0.0));
+        let item = Some(DetailItem::Comment(id));
+        assert!(
+            rows.iter().all(|r| r.1 == item),
+            "all tagged with the comment"
+        );
+        let link = &laid.links[0];
+        assert_eq!(link.row, 10 + 3 + 2);
+        assert_eq!(link.cols.start, MARGIN + "see ".len());
+    }
 
     #[test]
     fn revealing_a_comment_scrolls_as_little_as_it_takes() {
