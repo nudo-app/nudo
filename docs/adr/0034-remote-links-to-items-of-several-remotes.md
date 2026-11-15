@@ -1,6 +1,6 @@
 # 0034. Remote links: a task can be linked to items of several remotes
 
-- Status: Accepted
+- Status: Superseded by [0038](0038-remote-links-named-by-the-forge.md)
 - Date: 2026-11-14
 
 ## Context
