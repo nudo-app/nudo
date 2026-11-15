@@ -214,6 +214,7 @@ tui-month-nov = 11月
 tui-month-dec = 12月
 
 tui-date-short = { $month }{ $day }日
+tui-date-short-year = { $year }年{ $month }{ $day }日
 tui-date-weekday-short = { $month }{ $day }日 { $weekday }
 tui-date-full = { $year }年{ $month }{ $day }日 { $weekday }
 tui-date-time = { $date } { $time }

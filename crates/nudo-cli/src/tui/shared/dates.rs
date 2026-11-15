@@ -43,6 +43,20 @@ pub fn short(date: NaiveDate) -> String {
     )
 }
 
+/// Day and month as [`short`] in `today`'s year, and with the year too in any other,
+/// like `%-d %b %Y`, so that a date of another year does not read as one of this.
+pub fn short_in(date: NaiveDate, today: NaiveDate) -> String {
+    if date.year() == today.year() {
+        return short(date);
+    }
+    fl!(
+        "tui-date-short-year",
+        day = date.day().to_string(),
+        month = month(date),
+        year = date.year().to_string()
+    )
+}
+
 /// Weekday, day and month, like `%a %-d %b`.
 pub fn weekday_short(date: NaiveDate) -> String {
     fl!(
@@ -114,6 +128,24 @@ mod tests {
             assert_eq!(short(d), d.format("%-d %b").to_string());
             assert_eq!(weekday_short(d), d.format("%a %-d %b").to_string());
             assert_eq!(full(d), d.format("%a %-d %b %Y").to_string());
+        }
+    }
+
+    #[test]
+    fn a_short_date_has_its_year_outside_today_s() {
+        let today = date(2026, 11, 15);
+        assert_eq!(short_in(date(2026, 3, 1), today), "1 Mar");
+        assert_eq!(short_in(date(2026, 12, 31), today), "31 Dec");
+        assert_eq!(short_in(date(2027, 11, 30), today), "30 Nov 2027");
+        assert_eq!(short_in(date(2025, 6, 9), today), "9 Jun 2025");
+        // Across the turn of the year, either way.
+        assert_eq!(short_in(date(2027, 1, 1), date(2026, 12, 31)), "1 Jan 2027");
+        assert_eq!(
+            short_in(date(2026, 12, 31), date(2027, 1, 1)),
+            "31 Dec 2026"
+        );
+        for d in [date(2025, 1, 1), date(2027, 10, 31), date(2028, 2, 29)] {
+            assert_eq!(short_in(d, today), d.format("%-d %b %Y").to_string());
         }
     }
 

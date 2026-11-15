@@ -295,6 +295,8 @@ tui-month-dec = Dec
 # A date without its year, e.g. `7 Oct`; `$day` is the day of the month and `$month`
 # one of the `tui-month-*` messages.
 tui-date-short = { $day } { $month }
+# A date with its year but not its weekday, e.g. `7 Oct 2027`.
+tui-date-short-year = { $day } { $month } { $year }
 # A date with its weekday, e.g. `Wed 7 Oct`.
 tui-date-weekday-short = { $weekday } { $day } { $month }
 # A date in full, e.g. `Wed 7 Oct 2026`.

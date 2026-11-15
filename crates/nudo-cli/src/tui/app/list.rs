@@ -14,7 +14,7 @@ use std::cmp::Reverse;
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
-use chrono::{Days, Local, NaiveDate};
+use chrono::{Datelike, Days, Local, NaiveDate};
 use nudo_core::model::{ProjectId, Task, TaskId};
 
 use super::data::{Data, Results, RowsStale};
@@ -655,6 +655,7 @@ impl ListView {
             SectionKey::Date(d) if Some(d) == self.today.checked_add_days(Days::new(1)) => {
                 fl!("tui-section-tomorrow")
             }
+            SectionKey::Date(d) if d.year() != self.today.year() => dates::full(d),
             SectionKey::Date(d) => dates::weekday_short(d),
         }
     }
@@ -1030,6 +1031,28 @@ mod tests {
         let data = s.reload(&mut list, s.tasks.clone());
         assert_eq!(selected(&list, &data), "late");
         assert!(list.has_selection());
+    }
+
+    #[test]
+    fn an_upcoming_header_of_another_year_has_its_year() {
+        let s = setup();
+        let mut list = ListView::new(View::Upcoming, day(TODAY));
+        let mut tasks = s.tasks.clone();
+        tasks.push(task("far", s.p, Some("2027-01-05"), None));
+        s.reload(&mut list, tasks);
+        let titles: Vec<&str> = list
+            .rows()
+            .iter()
+            .filter_map(|row| match row {
+                Row::Section { title, .. } => Some(title.as_str()),
+                Row::Task { .. } => None,
+            })
+            .collect();
+        assert_eq!(titles.last(), Some(&"Tue 5 Jan 2027"));
+        assert_eq!(
+            list.section_title(SectionKey::Date(day("2026-10-23"))),
+            "Fri 23 Oct"
+        );
     }
 
     #[test]

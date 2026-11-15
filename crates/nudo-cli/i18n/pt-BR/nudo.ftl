@@ -223,6 +223,7 @@ tui-month-nov = nov
 tui-month-dec = dez
 
 tui-date-short = { $day } { $month }
+tui-date-short-year = { $day } { $month } { $year }
 tui-date-weekday-short = { $weekday } { $day } { $month }
 tui-date-full = { $weekday } { $day } { $month } { $year }
 tui-date-time = { $date } { $time }

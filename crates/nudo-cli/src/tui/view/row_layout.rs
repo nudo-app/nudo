@@ -319,7 +319,7 @@ pub(super) fn title_rows(title: &str, theme: Theme, space: usize) -> usize {
 /// yellow today, a quiet one this week and a fainter one later on.
 fn due_label(due: NaiveDate, today: NaiveDate, theme: Theme) -> Pill {
     let (label, (bg, fg)) = if due < today {
-        (dates::short(due), (Color::Red, Color::Black))
+        (dates::short_in(due, today), (Color::Red, Color::Black))
     } else if due == today {
         (fl!("tui-today"), (Color::Yellow, Color::Black))
     } else if Some(due) == today.checked_add_days(Days::new(1)) {
@@ -327,7 +327,7 @@ fn due_label(due: NaiveDate, today: NaiveDate, theme: Theme) -> Pill {
     } else if due < today.checked_add_days(Days::new(7)).unwrap_or(due) {
         (dates::weekday(due), theme.quiet_pill(false))
     } else {
-        (dates::short(due), theme.quiet_pill(true))
+        (dates::short_in(due, today), theme.quiet_pill(true))
     };
     (label, bg, fg)
 }
@@ -425,6 +425,22 @@ mod tests {
             due_label(day("2026-11-03"), today, Theme::default()).0,
             "3 Nov"
         );
+    }
+
+    #[test]
+    fn a_due_label_of_another_year_has_its_year() {
+        let today = day("2026-12-30");
+        let label = |due: &str| due_label(day(due), today, Theme::default()).0;
+        assert_eq!(label("2027-11-30"), "30 Nov 2027");
+        assert_eq!(
+            label("2025-12-24"),
+            "24 Dec 2025",
+            "overdue since last year"
+        );
+        assert_eq!(label("2026-12-02"), "2 Dec", "overdue this year");
+        // Within the week, the weekday alone says it, even in the next year.
+        assert_eq!(label("2027-01-02"), "Sat");
+        assert_eq!(label("2026-12-31"), "tomorrow");
     }
 
     #[test]
