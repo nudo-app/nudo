@@ -54,6 +54,8 @@ pub struct FrameMap {
     pub picker_scroll: Option<usize>,
     /// How far the help popup is scrolled and can be, when it was drawn.
     pub help_scroll: Option<HelpScroll>,
+    /// The scrollbars on screen, for the mouse to drag. A panel whose lines fit has none.
+    pub scrollbars: Vec<PanelScroll>,
 }
 
 impl App {
@@ -104,6 +106,97 @@ impl FrameMap {
             scroll,
             ..Self::default()
         }
+    }
+
+    /// The scrollbar of `panel`, if the frame drew one.
+    pub fn scrollbar(&self, panel: ScrollPanel) -> Option<PanelScroll> {
+        self.scrollbars
+            .iter()
+            .find(|bar| bar.panel == panel)
+            .copied()
+    }
+
+    /// The scrollbar whose track is under the pointer, if any.
+    pub fn scrollbar_at(&self, at: Position) -> Option<PanelScroll> {
+        self.scrollbars
+            .iter()
+            .find(|bar| bar.track.contains(at))
+            .copied()
+    }
+}
+
+/// Which panel a scrollbar scrolls.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScrollPanel {
+    Sidebar,
+    List,
+    Detail,
+}
+
+/// A scrollbar on screen: which panel it scrolls, where its track is and what is in it.
+///
+/// Its thumb is where ratatui's `Scrollbar` puts it (`part_lengths`, which is private), so
+/// the methods here repeat that math, rounding to the nearest integer, and invert it for
+/// the mouse. `view::panel`'s tests check them against what ratatui draws.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PanelScroll {
+    pub panel: ScrollPanel,
+    /// The column and rows of the track.
+    pub track: Rect,
+    /// Every line of the panel; more than `rows`.
+    pub total: usize,
+    /// The visible lines.
+    pub rows: usize,
+    /// The first visible one: the drawn one, already capped by the view.
+    pub top: usize,
+}
+
+/// `n / d`, rounded to the nearest integer, as ratatui rounds it.
+fn round_div(n: usize, d: usize) -> usize {
+    (n + d / 2) / d.max(1)
+}
+
+impl PanelScroll {
+    /// Rows of the track.
+    fn track_len(&self) -> usize {
+        usize::from(self.track.height)
+    }
+
+    /// Rows of the thumb: the visible share of the track, at least one.
+    pub fn thumb_len(&self) -> usize {
+        let track = self.track_len();
+        round_div(self.rows * track, self.total).clamp(1, track.max(1))
+    }
+
+    /// Row of the track where the thumb starts.
+    pub fn thumb_start(&self) -> usize {
+        let track = self.track_len();
+        round_div(self.top * track, self.total).min(track.saturating_sub(self.thumb_len()))
+    }
+
+    /// The first line of the last screenful, as far as the panel scrolls.
+    pub fn last(&self) -> usize {
+        self.total.saturating_sub(self.rows)
+    }
+
+    /// The first visible line that puts the thumb's start at row `start` of the track: the
+    /// inverse of [`Self::thumb_start`]. With the thumb at the bottom, the end shows.
+    pub fn top_for(&self, start: usize) -> usize {
+        let end = self.track_len().saturating_sub(self.thumb_len());
+        let top = if start >= end {
+            self.last()
+        } else {
+            round_div(start * self.total, self.track_len())
+        };
+        top.min(self.last())
+    }
+
+    /// The first visible line with the pointer on screen row `row`, held `grab` rows below
+    /// the thumb's start.
+    pub fn top_at(&self, row: u16, grab: u16) -> usize {
+        let end = self.track_len().saturating_sub(self.thumb_len());
+        let start = row.saturating_sub(self.track.y).saturating_sub(grab);
+        self.top_for(usize::from(start).min(end))
     }
 }
 
@@ -163,5 +256,70 @@ impl<T: Copy> PanelMap<T> {
             .get(usize::from(at.y - self.inner.y))
             .copied()
             .flatten()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bar(track: u16, total: usize, top: usize) -> PanelScroll {
+        PanelScroll {
+            panel: ScrollPanel::List,
+            track: Rect::new(9, 2, 1, track),
+            total,
+            rows: usize::from(track),
+            top,
+        }
+    }
+
+    #[test]
+    fn the_thumb_goes_back_where_it_was_dragged_to() {
+        for track in 3..=40u16 {
+            for total in usize::from(track) + 1..=20 * usize::from(track) {
+                let at = |top| bar(track, total, top);
+                let end = usize::from(track) - at(0).thumb_len();
+                for start in 0..=end {
+                    let top = at(0).top_for(start);
+                    assert_eq!(
+                        at(top).thumb_start(),
+                        start,
+                        "track {track}, total {total}, start {start}"
+                    );
+                }
+                assert_eq!(
+                    at(0).top_for(end),
+                    at(0).last(),
+                    "track {track}, total {total}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_pointer_moves_the_thumb_by_where_it_holds_it() {
+        // Ten rows from row 2 over 40 lines: a thumb of three rows, the end at 30.
+        let at = bar(10, 40, 0);
+        assert_eq!(at.thumb_len(), 3);
+        assert_eq!(at.top_at(2, 0), 0);
+        // Held by its middle row, the pointer on row 5 puts its start on track row 2.
+        assert_eq!(at.top_at(5, 1), 8);
+        // Above the track it stops at the top; below it, at the end.
+        assert_eq!(at.top_at(0, 1), 0);
+        assert_eq!(at.top_at(30, 1), 30);
+        assert_eq!(at.top_at(9, 0), 30);
+    }
+
+    #[test]
+    fn the_map_finds_a_scrollbar_by_panel_and_by_position() {
+        let map = FrameMap {
+            scrollbars: vec![bar(10, 40, 0)],
+            ..FrameMap::default()
+        };
+        assert_eq!(map.scrollbar(ScrollPanel::List), Some(bar(10, 40, 0)));
+        assert_eq!(map.scrollbar(ScrollPanel::Detail), None);
+        assert_eq!(map.scrollbar_at(Position::new(9, 4)), Some(bar(10, 40, 0)));
+        assert_eq!(map.scrollbar_at(Position::new(8, 4)), None);
+        assert_eq!(map.scrollbar_at(Position::new(9, 12)), None);
     }
 }

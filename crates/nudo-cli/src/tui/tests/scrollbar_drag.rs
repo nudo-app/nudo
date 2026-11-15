@@ -1,0 +1,300 @@
+//! Dragging a scrollbar scrolls the panel it is on, as the wheel does: it moves neither the
+//! selection, the highlight nor the focus (ADR 0037).
+
+use ratatui::crossterm::event::MouseEventKind;
+
+use super::*;
+use crate::tui::app::DetailItem;
+use crate::tui::app::frame_map::{PanelScroll, ScrollPanel};
+
+/// Room for the sidebar and the detail beside the list.
+const WIDE: (u16, u16) = (120, 24);
+/// Room for the list alone.
+const NARROW: (u16, u16) = (50, 24);
+
+/// The standard fixture plus thirty tasks with no date in `nudo`, so that the list scrolls.
+fn long_list(size: (u16, u16)) -> Fixture {
+    let mut f = Fixture::standard().with_size(size.0, size.1).build();
+    let mut tasks = f.app.data().tasks().to_vec();
+    tasks.extend((0..30).map(|n| task(&format!("filler {n:02}"), f.nudo, None, None)));
+    set_tasks(&mut f.app, tasks);
+    f.screen();
+    f
+}
+
+/// The scrollbar the last frame drew for `panel`.
+fn bar(app: &App, panel: ScrollPanel) -> PanelScroll {
+    app.frame_map()
+        .scrollbar(panel)
+        .unwrap_or_else(|| panic!("no scrollbar on {panel:?}"))
+}
+
+/// Row `row` of the track of `bar`, on screen.
+fn on_track(bar: PanelScroll, row: usize) -> (u16, u16) {
+    (bar.track.x, bar.track.y + u16::try_from(row).unwrap())
+}
+
+fn left(app: &mut App, kind: fn(MouseButton) -> MouseEventKind, at: (u16, u16)) -> Option<Effect> {
+    app.handle_mouse(mouse(kind(MouseButton::Left), at), Instant::now())
+}
+
+fn down(app: &mut App, at: (u16, u16)) -> Option<Effect> {
+    left(app, MouseEventKind::Down, at)
+}
+
+fn drag(app: &mut App, at: (u16, u16)) -> Option<Effect> {
+    left(app, MouseEventKind::Drag, at)
+}
+
+fn up(app: &mut App, at: (u16, u16)) -> Option<Effect> {
+    left(app, MouseEventKind::Up, at)
+}
+
+/// The rows the list showed in the last frame, top to bottom.
+fn rows_shown(app: &App) -> Vec<usize> {
+    let lines = &app.frame_map().list.as_ref().expect("a list").lines;
+    lines.iter().flatten().copied().collect()
+}
+
+#[test]
+fn dragging_the_list_thumb_scrolls_it_freely_and_keeps_the_selection_and_the_open_task() {
+    let mut f = long_list(WIDE);
+    f.press(KeyCode::Right);
+    f.press(KeyCode::Left);
+    f.screen();
+    let (selected, open) = (f.app.list().selected(), f.app.detail().task());
+    assert!(open.is_some());
+    let list = bar(&f.app, ScrollPanel::List);
+    assert_eq!(list.thumb_start(), 0);
+    let grab = list.thumb_len() - 1;
+
+    assert_eq!(down(&mut f.app, on_track(list, grab)), None);
+    assert_eq!(
+        f.app.scroll().list,
+        0,
+        "a press on the thumb does not move it"
+    );
+    drag(&mut f.app, on_track(list, grab + 3));
+    f.screen();
+    assert_eq!(f.app.scroll().list, list.top_for(3));
+    assert!(f.app.scroll().list_free);
+    assert_eq!(bar(&f.app, ScrollPanel::List).thumb_start(), 3);
+    assert_eq!(f.app.list().selected(), selected);
+    assert_eq!(f.app.detail().task(), open);
+    assert_eq!(f.app.focus(), Focus::List);
+
+    // The thumb at the bottom shows the end.
+    let below = usize::from(list.track.height) + 5;
+    drag(&mut f.app, on_track(list, below));
+    f.screen();
+    assert_eq!(f.app.scroll().list, list.last());
+    assert_eq!(rows_shown(&f.app).last(), Some(&(f.app.rows().len() - 1)));
+    up(&mut f.app, on_track(list, below));
+    assert_eq!(f.app.dragging(), None);
+}
+
+#[test]
+fn a_press_off_the_thumb_jumps_there_centred() {
+    let mut f = long_list(NARROW);
+    let list = bar(&f.app, ScrollPanel::List);
+    let (len, end) = (
+        list.thumb_len(),
+        usize::from(list.track.height) - list.thumb_len(),
+    );
+    assert!(len >= 2 && end > len, "a thumb to centre: {list:?}");
+    let row = len + (end - len) / 2;
+    down(&mut f.app, on_track(list, row));
+    f.screen();
+    let jumped = bar(&f.app, ScrollPanel::List);
+    assert_eq!(
+        jumped.thumb_start(),
+        row - len / 2,
+        "centred under the pointer"
+    );
+    // Held by its middle, dragging one row moves it one row.
+    drag(&mut f.app, on_track(list, row + 1));
+    f.screen();
+    assert_eq!(
+        bar(&f.app, ScrollPanel::List).thumb_start(),
+        row + 1 - len / 2
+    );
+}
+
+#[test]
+fn dragging_the_sidebar_scrollbar_scrolls_its_views_and_keeps_the_view() {
+    let extra: Vec<_> = (0..12)
+        .map(|i| project(&format!("p{i:02}"), ProjectKind::Git))
+        .collect();
+    let mut f = Fixture::standard()
+        .with_projects(extra)
+        .with_size(100, 12)
+        .build();
+    f.screen();
+    let view = f.app.list().view();
+    let sidebar = bar(&f.app, ScrollPanel::Sidebar);
+    assert_eq!(sidebar.top, 0);
+    down(&mut f.app, on_track(sidebar, 0));
+    drag(&mut f.app, on_track(sidebar, 20));
+    f.screen();
+    assert_eq!(f.app.scroll().sidebar, sidebar.last());
+    assert_eq!(f.app.list().view(), view);
+    assert_eq!(f.app.focus(), Focus::List);
+}
+
+/// `due today` open beside the list, with five more subtasks and long notes below them, the
+/// focus on the list.
+fn long_task() -> Fixture {
+    let mut f = Fixture::standard().with_size(120, 16).build();
+    let mut tasks = f.app.data().tasks().to_vec();
+    let open = tasks.iter_mut().find(|t| t.id == f.today).unwrap();
+    open.notes_md = (0..20)
+        .map(|n| format!("line {n}"))
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    tasks.extend((0..5).map(|n| task(&format!("step {n}"), f.nudo, None, Some(f.today))));
+    set_tasks(&mut f.app, tasks);
+    select(&mut f.app, f.today);
+    f.press(KeyCode::Right);
+    f.press(KeyCode::Down);
+    f.press(KeyCode::Left);
+    f.screen();
+    f
+}
+
+#[test]
+fn dragging_the_thin_scrollbar_of_the_open_task_scrolls_it_and_leaves_focus_and_highlight() {
+    let mut f = long_task();
+    let highlighted = f.app.detail().item();
+    assert!(matches!(highlighted, Some(DetailItem::Subtask(_))));
+    assert_eq!(f.app.focus(), Focus::List);
+    let detail = bar(&f.app, ScrollPanel::Detail);
+    down(&mut f.app, on_track(detail, 0));
+    drag(&mut f.app, on_track(detail, 4));
+    f.screen();
+    assert_eq!(f.app.detail_scroll(), Some(detail.top_for(4)));
+    assert_eq!(f.app.detail().item(), highlighted);
+    assert_eq!(f.app.focus(), Focus::List, "no focus moves");
+    f.screen();
+    assert_eq!(f.app.detail_scroll(), Some(detail.top_for(4)), "no reveal");
+}
+
+#[test]
+fn letting_go_of_the_scrollbar_neither_copies_nor_selects() {
+    let mut f = long_task();
+    let detail = bar(&f.app, ScrollPanel::Detail);
+    down(&mut f.app, on_track(detail, 0));
+    drag(&mut f.app, on_track(detail, 3));
+    assert_eq!(f.app.detail().selection(), None);
+    assert_eq!(up(&mut f.app, on_track(detail, 3)), None);
+    assert_eq!(f.app.detail().selection(), None);
+    assert!(f.app.chrome().status().is_none(), "nothing copied");
+    assert_eq!(f.app.dragging(), None);
+}
+
+#[test]
+fn a_drag_that_starts_off_the_track_still_selects_text() {
+    let mut f = long_task();
+    let text = f.app.frame_map().detail_text.clone().expect("the text");
+    let (x, y) = (text.inner.x + 1, text.inner.y);
+    down(&mut f.app, (x, y));
+    drag(&mut f.app, (x + 5, y));
+    assert_eq!(f.app.dragging(), None);
+    assert!(f.app.detail().selection().is_some_and(|s| s.dragged));
+}
+
+#[test]
+fn a_pointer_move_without_the_button_lets_go_of_the_scrollbar() {
+    let mut f = long_list(WIDE);
+    let list = bar(&f.app, ScrollPanel::List);
+    down(&mut f.app, on_track(list, 0));
+    let moved = mouse(MouseEventKind::Moved, on_track(list, 9));
+    f.app.handle_mouse(moved, Instant::now());
+    assert_eq!(f.app.dragging(), None);
+    drag(&mut f.app, on_track(list, 6));
+    assert_eq!(f.app.scroll().list, 0);
+}
+
+#[test]
+fn with_something_open_over_the_panels_a_drag_lets_go_and_scrolls_nothing() {
+    let mut f = long_list(WIDE);
+    let list = bar(&f.app, ScrollPanel::List);
+    down(&mut f.app, on_track(list, 0));
+    f.press(KeyCode::Char('?'));
+    assert!(matches!(f.app.modal(), Modal::Help(_)));
+    drag(&mut f.app, on_track(list, 6));
+    assert_eq!(f.app.dragging(), None);
+    assert_eq!(f.app.scroll().list, 0);
+}
+
+#[test]
+fn the_drag_ends_when_the_scrollbar_goes_away() {
+    let mut f = long_list(WIDE);
+    let list = bar(&f.app, ScrollPanel::List);
+    down(&mut f.app, on_track(list, 0));
+    let few: Vec<Task> = f.app.data().tasks().iter().take(2).cloned().collect();
+    set_tasks(&mut f.app, few);
+    f.screen();
+    assert!(f.app.frame_map().scrollbar(ScrollPanel::List).is_none());
+    drag(&mut f.app, on_track(list, 6));
+    assert_eq!(f.app.dragging(), None);
+    assert_eq!(f.app.scroll().list, 0);
+}
+
+#[test]
+fn a_press_on_the_track_does_not_count_for_a_double_click() {
+    let mut f = long_list(NARROW);
+    let list = bar(&f.app, ScrollPanel::List);
+    let inner = f.app.frame_map().list.as_ref().expect("a list").inner;
+    let row = (inner.x + 6, inner.y + 1);
+    let now = Instant::now();
+    click_at(&mut f.app, row, now);
+    click_at(
+        &mut f.app,
+        on_track(list, 0),
+        now + Duration::from_millis(50),
+    );
+    up(&mut f.app, on_track(list, 0));
+    click_at(&mut f.app, row, now + Duration::from_millis(100));
+    assert_eq!(
+        f.app.focus(),
+        Focus::List,
+        "no double click opened the task"
+    );
+}
+
+#[test]
+fn without_a_scrollbar_the_last_column_still_moves_the_focus() {
+    let mut f = Fixture::standard().with_size(WIDE.0, WIDE.1).build();
+    f.screen();
+    assert!(f.app.frame_map().scrollbar(ScrollPanel::List).is_none());
+    f.focus(Focus::Sidebar);
+    let area = f.app.frame_map().list.as_ref().expect("a list").area;
+    click(&mut f.app, (area.right() - 1, area.y + 2));
+    assert_eq!(f.app.focus(), Focus::List);
+}
+
+#[test]
+fn dragging_the_list_near_the_end_asks_for_the_next_page() {
+    let mut f = Fixture::standard()
+        .with_size(WIDE.0, WIDE.1)
+        .with_done(CompletedFilter::All)
+        .build();
+    let mut tasks = f.app.data().tasks().to_vec();
+    tasks.extend((0..30).map(|n| task(&format!("filler {n:02}"), f.nudo, None, None)));
+    set_tasks(&mut f.app, tasks);
+    set_older(&mut f.app, older(40, &[(f.nudo, 40)]));
+    f.press(KeyCode::Home);
+    f.screen();
+    let list = bar(&f.app, ScrollPanel::List);
+    down(&mut f.app, on_track(list, 0));
+    let mut asked = false;
+    for _ in 0..3 {
+        if drag(&mut f.app, on_track(list, 40)) == Some(Effect::Reload) {
+            asked = true;
+            break;
+        }
+        f.screen();
+    }
+    assert!(asked, "the rows on screen got near the end");
+    assert_eq!(f.app.list().selected(), 0);
+}

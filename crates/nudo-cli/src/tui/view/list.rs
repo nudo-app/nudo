@@ -10,7 +10,7 @@ use ratatui::widgets::{Paragraph, Widget, Wrap};
 use super::panel::{PanelProps, PanelScrollbar, bar_against_frame, button_on_top, panel};
 use super::row_layout::{ListItem, ListRows, RowContext};
 use super::task_row::row_text;
-use crate::tui::app::frame_map::{Nav, PanelMap};
+use crate::tui::app::frame_map::{Nav, PanelMap, PanelScroll, ScrollPanel};
 use crate::tui::app::{LoadState, Row};
 use crate::tui::shared::text::to_u16;
 use crate::tui::shared::theme::DIM;
@@ -38,6 +38,8 @@ pub(in crate::tui) struct ListMap {
     /// The row each line shows.
     pub rows: PanelMap<usize>,
     pub nav: Option<(Rect, Nav)>,
+    /// Its scrollbar, when the rows do not fit.
+    pub scrollbar: Option<PanelScroll>,
 }
 
 impl<'a> TaskList<'a> {
@@ -51,10 +53,10 @@ impl<'a> TaskList<'a> {
             outer
         };
         let (nav, area) = button_on_top(area, self.panel.nav, self.context.icons, buf);
-        let lines = match self.message(area) {
+        let (lines, scrollbar) = match self.message(area) {
             Some((message, at)) => {
                 message.render(at, buf);
-                Vec::new()
+                (Vec::new(), None)
             }
             None => self.render_rows(outer, area, buf, top),
         };
@@ -65,6 +67,7 @@ impl<'a> TaskList<'a> {
                 lines,
             },
             nav,
+            scrollbar,
         }
     }
 
@@ -103,7 +106,7 @@ impl<'a> TaskList<'a> {
     }
 
     /// Draws the rows on screen in `area`, inside `outer`, and returns the row of each
-    /// line. Scrolled by lines, not by items, so a task that doesn't fit is cut at the
+    /// line and the scrollbar, if the rows do not fit. Scrolled by lines, not by items, so a task that doesn't fit is cut at the
     /// bottom instead of leaving the rows below the last whole one blank.
     fn render_rows(
         &self,
@@ -111,7 +114,7 @@ impl<'a> TaskList<'a> {
         area: Rect,
         buf: &mut Buffer,
         top: &mut usize,
-    ) -> Vec<Option<usize>> {
+    ) -> (Vec<Option<usize>>, Option<PanelScroll>) {
         let mut rows = ListRows::new(self.context, area.width as usize);
         let (items, selected) = rows.items(self.rows, self.selected);
         let heights: Vec<usize> = items.iter().map(|item| item.height).collect();
@@ -155,13 +158,20 @@ impl<'a> TaskList<'a> {
         if framed && focused {
             bar_against_frame(area, buf);
         }
-        if content_rows > height {
+        let scrollbar = (content_rows > height).then(|| {
             // One more row: the room below the last task.
             let total = content_rows + 1;
             let thick = focused || !framed;
-            PanelScrollbar { total, top, thick }.render(outer, area, buf);
-        }
-        lines
+            let panel = ScrollPanel::List;
+            PanelScrollbar {
+                panel,
+                total,
+                top,
+                thick,
+            }
+            .render(outer, area, buf)
+        });
+        (lines, scrollbar.flatten())
     }
 
     /// The text of an item on screen and its style.

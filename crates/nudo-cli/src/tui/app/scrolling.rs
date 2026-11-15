@@ -5,10 +5,23 @@
 //! little as it takes to keep the selected row in sight. Free, it stays where the wheel
 //! or a click left it, and the frame only keeps it from passing the end. A key that moves
 //! the selection, a jump to a task, another view, filter or search goes back to following.
+//!
+//! The wheel scrolls a panel by a number of lines; dragging its scrollbar, to a line
+//! ([`App::scroll_to`]). Both leave the selection, the highlight and the focus alone.
 
 use nudo_core::model::TaskId;
 
 use super::App;
+use super::frame_map::ScrollPanel;
+
+/// A scrollbar held with the button down: the panel it scrolls, and the row of the thumb
+/// the pointer holds it by, so that the thumb does not jump under the pointer. Where the
+/// scrollbar is comes from each frame's map, which follows the panel's size.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScrollDrag {
+    pub panel: ScrollPanel,
+    pub grab: u16,
+}
 
 impl App {
     /// Moves the selection by `delta` rows, stopping at both ends, and brings it into
@@ -44,8 +57,42 @@ impl App {
     /// caps it at the last screenful. The list stays there until it follows the selection
     /// again.
     pub(in crate::tui) fn scroll_list(&mut self, delta: isize) {
-        self.scroll.list = self.scroll.list.saturating_add_signed(delta);
-        self.leave_list_scrolled();
+        let line = self.scroll.list.saturating_add_signed(delta);
+        self.scroll_to(ScrollPanel::List, line);
+    }
+
+    /// Scrolls `panel` so that `line` is its first visible one, as dragging its scrollbar
+    /// does; the next frame caps it at the last screenful. The list stays there until it
+    /// follows the selection again; the open task keeps its highlight.
+    pub(in crate::tui) fn scroll_to(&mut self, panel: ScrollPanel, line: usize) {
+        match panel {
+            ScrollPanel::Sidebar => self.scroll.sidebar = line,
+            ScrollPanel::List => {
+                self.scroll.list = line;
+                self.leave_list_scrolled();
+            }
+            ScrollPanel::Detail => self.set_detail_scroll(line),
+        }
+    }
+
+    /// Holds the scrollbar of `panel` by row `grab` of its thumb.
+    pub(in crate::tui) fn begin_drag(&mut self, panel: ScrollPanel, grab: u16) {
+        self.scroll_drag = Some(ScrollDrag { panel, grab });
+    }
+
+    /// The scrollbar held with the button down, if any.
+    pub(in crate::tui) fn dragging(&self) -> Option<ScrollDrag> {
+        self.scroll_drag
+    }
+
+    /// Whether a scrollbar is held, for the event loop to read pointer moves meanwhile.
+    pub fn scroll_dragging(&self) -> bool {
+        self.scroll_drag.is_some()
+    }
+
+    /// Lets go of the scrollbar held, if any.
+    pub(in crate::tui) fn end_drag(&mut self) {
+        self.scroll_drag = None;
     }
 
     /// Leaves the list where it is on screen, as a click on one of its rows does: the row
@@ -57,7 +104,8 @@ impl App {
     /// Scrolls the sidebar by `delta` lines, leaving the view as it is; the next frame caps
     /// it at the last screenful.
     pub(in crate::tui) fn scroll_sidebar(&mut self, delta: isize) {
-        self.scroll.sidebar = self.scroll.sidebar.saturating_add_signed(delta);
+        let line = self.scroll.sidebar.saturating_add_signed(delta);
+        self.scroll_to(ScrollPanel::Sidebar, line);
     }
 
     /// The next frame scrolls the list to keep the selection in sight.

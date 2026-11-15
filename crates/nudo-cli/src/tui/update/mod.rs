@@ -49,9 +49,11 @@ fn on_key(app: &mut App, key: KeyEvent) -> Option<Effect> {
 }
 
 /// A click or the wheel, against the panels of the last frame. Only with nothing open over
-/// the panels. `now` is when the event arrived, to tell a double click.
+/// the panels, which also lets go of a scrollbar held. `now` is when the event arrived, to
+/// tell a double click.
 fn on_mouse(app: &mut App, event: MouseEvent, now: Instant) -> Option<Effect> {
     if *app.modal() != Modal::None {
+        app.end_drag();
         return None;
     }
     let effect = mouse::mouse(app, event, now);

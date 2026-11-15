@@ -75,6 +75,7 @@ pub use modal::{Input, InputKind, Modal, is_interrupt};
 #[cfg(test)]
 pub use reorders::REORDER_DEBOUNCE;
 use reorders::Reorders;
+use scrolling::ScrollDrag;
 #[cfg(test)]
 pub use search::SEARCH_DEBOUNCE;
 pub use search::SearchState;
@@ -99,6 +100,8 @@ pub struct App {
     scroll: Scroll,
     /// Where the last frame drew each panel, for the mouse. Only [`App::drawn`] writes it.
     frame_map: FrameMap,
+    /// The scrollbar held with the button down, if any.
+    scroll_drag: Option<ScrollDrag>,
     /// What is open over the panels, and takes the keys first.
     modal: Modal,
     /// What other clients changed, until it has shown.
@@ -123,6 +126,7 @@ impl App {
             detail: Detail::default(),
             scroll: Scroll::default(),
             frame_map: FrameMap::default(),
+            scroll_drag: None,
             modal: Modal::None,
             changes: Changes::default(),
             chrome: Chrome::new(server_label),

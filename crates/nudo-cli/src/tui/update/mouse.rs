@@ -11,13 +11,20 @@
 //! Letting go of the button where it was pressed, without dragging, on the short id of
 //! another task in the open task's text follows that link; on a web, mail or file link,
 //! with no modifier held, it opens it with the system's opener (ADR 0033).
+//!
+//! A press on a scrollbar's track holds it, and dragging scrolls its panel to where the
+//! thumb is, as the wheel does: it moves neither the selection, the highlight nor the
+//! focus (ADR 0037). On the thumb, it holds it where it was pressed; off it, the thumb
+//! jumps there first, centred under the pointer. Letting go, a pointer move without the
+//! button, another press, something opening over the panels or the scrollbar going away
+//! lets go of it.
 
 use std::time::Instant;
 
 use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::Position;
 
-use crate::tui::app::frame_map::{FrameMap, HeaderButton, Nav, PanelMap};
+use crate::tui::app::frame_map::{FrameMap, HeaderButton, Nav, PanelMap, PanelScroll, ScrollPanel};
 use crate::tui::app::select::{DetailText, LinkTo, Point, Selection};
 use crate::tui::app::{
     App, ClickTarget, DetailItem, Focus, Input, InputKind, Modal, Row, Subtasks, View,
@@ -33,12 +40,17 @@ pub(super) fn mouse(app: &mut App, event: MouseEvent, now: Instant) -> Option<Ef
         MouseEventKind::ScrollDown => wheel(app, &map, at, true),
         MouseEventKind::ScrollUp => wheel(app, &map, at, false),
         MouseEventKind::Down(MouseButton::Left) => press(app, &map, at, now),
-        MouseEventKind::Drag(MouseButton::Left) => {
-            drag(app, map.detail_text.as_deref(), at);
+        MouseEventKind::Drag(MouseButton::Left) => drag(app, &map, at),
+        MouseEventKind::Up(MouseButton::Left) if app.dragging().is_some() => {
+            app.end_drag();
             None
         }
         MouseEventKind::Up(MouseButton::Left) => {
             release(app, map.detail_text.as_deref(), at, event.modifiers)
+        }
+        MouseEventKind::Moved => {
+            app.end_drag();
+            None
         }
         _ => None,
     }
@@ -86,14 +98,18 @@ fn wheel(app: &mut App, map: &FrameMap, at: Position, down: bool) -> Option<Effe
     None
 }
 
-/// A press of the left button ends the text selected in the detail and the footer
-/// message, and acts on the button or the panel under it.
+/// A press of the left button ends the text selected in the detail, the footer message and
+/// the drag of a scrollbar, and acts on the scrollbar, the button or the panel under it.
 fn press(app: &mut App, map: &FrameMap, at: Position, now: Instant) -> Option<Effect> {
+    app.end_drag();
     app.clear_text_selection();
     // Only a click on a row of the list, a subtask or the open task's text keeps it
     // (`press_list`, `press_detail`).
     let last_click = app.take_click();
     app.dismiss();
+    if let Some(bar) = map.scrollbar_at(at) {
+        return press_track(app, bar, at.y);
+    }
     if let Some((_, nav)) = map.nav.filter(|(area, _)| area.contains(at)) {
         press_nav(app, nav);
         return None;
@@ -321,9 +337,51 @@ fn select_from(app: &mut App, text: &DetailText, (anchor, head): (Point, Point),
     });
 }
 
+/// A press on row `row` of the screen, on the track of `bar`, holds the scrollbar there,
+/// without moving the focus. On the thumb, by the row pressed, so that it does not jump;
+/// off it, by its middle row, and it jumps there.
+fn press_track(app: &mut App, bar: PanelScroll, row: u16) -> Option<Effect> {
+    let pressed = usize::from(row - bar.track.y);
+    let (start, len) = (bar.thumb_start(), bar.thumb_len());
+    let on_thumb = (start..start + len).contains(&pressed);
+    let grab = if on_thumb { pressed - start } else { len / 2 };
+    let grab = u16::try_from(grab).unwrap_or(u16::MAX);
+    app.begin_drag(bar.panel, grab);
+    if on_thumb {
+        return None;
+    }
+    scroll_by_thumb(app, bar, row, grab)
+}
+
+/// With the button down, a scrollbar held scrolls its panel to the pointer, as the map of
+/// the last frame has it; if the panel no longer has one, it lets go. Otherwise, after a
+/// press on the open task's text, it selects up to the pointer.
+fn drag(app: &mut App, map: &FrameMap, at: Position) -> Option<Effect> {
+    let Some(held) = app.dragging() else {
+        select_to(app, map.detail_text.as_deref(), at);
+        return None;
+    };
+    let Some(bar) = map.scrollbar(held.panel) else {
+        app.end_drag();
+        return None;
+    };
+    scroll_by_thumb(app, bar, at.y, held.grab)
+}
+
+/// Scrolls the panel of `bar` to where its thumb is with the pointer on screen row `row`,
+/// holding it `grab` rows below its start. The list may ask for the next page of completed
+/// tasks, as with the wheel.
+fn scroll_by_thumb(app: &mut App, bar: PanelScroll, row: u16, grab: u16) -> Option<Effect> {
+    app.scroll_to(bar.panel, bar.top_at(row, grab));
+    match bar.panel {
+        ScrollPanel::List => super::load_more_near_the_end(app),
+        ScrollPanel::Sidebar | ScrollPanel::Detail => None,
+    }
+}
+
 /// Dragging with the button down after a press on the open task's text selects up to the
 /// pointer.
-fn drag(app: &mut App, text: Option<&DetailText>, at: Position) {
+fn select_to(app: &mut App, text: Option<&DetailText>, at: Position) {
     let Some(text) = text else {
         return;
     };

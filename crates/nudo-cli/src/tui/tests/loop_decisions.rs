@@ -352,7 +352,7 @@ fn only_left_clicks_drags_and_the_wheel_count() {
         MouseEventKind::ScrollDown,
     ] {
         let event = mouse(kind, (3, 4));
-        let read = msg::read(Event::Mouse(event), now);
+        let read = msg::read(Event::Mouse(event), now, false);
         assert_eq!(read, Read::Msg(Msg::Mouse(event, now)), "{kind:?}");
     }
     for kind in [
@@ -365,8 +365,21 @@ fn only_left_clicks_drags_and_the_wheel_count() {
         MouseEventKind::ScrollRight,
     ] {
         let event = Event::Mouse(mouse(kind, (3, 4)));
-        assert_eq!(msg::read(event, now), Read::Ignore, "{kind:?}");
+        assert_eq!(msg::read(event, now, false), Read::Ignore, "{kind:?}");
     }
+}
+
+#[test]
+fn a_pointer_move_counts_only_while_a_scrollbar_is_held() {
+    let now = Instant::now();
+    let event = mouse(MouseEventKind::Moved, (3, 4));
+    assert_eq!(msg::read(Event::Mouse(event), now, false), Read::Ignore);
+    assert_eq!(
+        msg::read(Event::Mouse(event), now, true),
+        Read::Msg(Msg::Mouse(event, now))
+    );
+    let right = mouse(MouseEventKind::Down(MouseButton::Right), (3, 4));
+    assert_eq!(msg::read(Event::Mouse(right), now, true), Read::Ignore);
 }
 
 #[test]
@@ -374,19 +387,27 @@ fn pressed_keys_and_pastes_queue_and_the_rest_redraws() {
     let now = Instant::now();
     let press = key(KeyCode::Char('a'));
     assert_eq!(
-        msg::read(Event::Key(press), now),
+        msg::read(Event::Key(press), now, false),
         Read::Msg(Msg::Key(press))
     );
     assert_eq!(
-        msg::read(Event::Paste("text".into()), now),
+        msg::read(Event::Paste("text".into()), now, false),
         Read::Msg(Msg::Paste("text".into()))
     );
     for kind in [KeyEventKind::Release, KeyEventKind::Repeat] {
         let other = KeyEvent { kind, ..press };
-        assert_eq!(msg::read(Event::Key(other), now), Read::Redraw, "{kind:?}");
+        assert_eq!(
+            msg::read(Event::Key(other), now, false),
+            Read::Redraw,
+            "{kind:?}"
+        );
     }
     for event in [Event::Resize(80, 24), Event::FocusGained, Event::FocusLost] {
-        assert_eq!(msg::read(event.clone(), now), Read::Redraw, "{event:?}");
+        assert_eq!(
+            msg::read(event.clone(), now, false),
+            Read::Redraw,
+            "{event:?}"
+        );
     }
 }
 

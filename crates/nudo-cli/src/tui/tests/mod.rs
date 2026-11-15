@@ -271,6 +271,7 @@ mod ordering;
 mod postponing;
 mod reordering;
 mod screens;
+mod scrollbar_drag;
 mod searching;
 mod selecting;
 mod server;

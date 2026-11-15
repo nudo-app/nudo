@@ -19,7 +19,7 @@ use super::hyperlink::{self, Hyperlink};
 use super::panel::{PanelProps, PanelScrollbar, button_on_top, panel};
 use super::task_row::{check_and_title, title_spans};
 use crate::tui::app::DetailItem;
-use crate::tui::app::frame_map::{Nav, PanelMap};
+use crate::tui::app::frame_map::{Nav, PanelMap, PanelScroll, ScrollPanel};
 use crate::tui::app::select::{DetailText, Selection, TextRow};
 use crate::tui::components::with_selection_bar;
 use crate::tui::shared::links::TaskRefs;
@@ -73,6 +73,8 @@ pub(in crate::tui) struct DetailMap {
     /// Where the button that adds a comment is.
     pub comment_button: Option<Rect>,
     pub nav: Option<(Rect, Nav)>,
+    /// Its scrollbar, when the text does not fit.
+    pub scrollbar: Option<PanelScroll>,
 }
 
 /// A line of the detail, with how it follows the one above, for copying a selection.
@@ -165,7 +167,8 @@ impl DetailPane<'_> {
             }
         });
         let thick = focused || !framed;
-        PanelScrollbar {
+        let scrollbar = PanelScrollbar {
+            panel: ScrollPanel::Detail,
             total,
             top: scroll,
             thick,
@@ -179,6 +182,7 @@ impl DetailPane<'_> {
             labels,
             comment_button,
             nav,
+            scrollbar,
         }
     }
 

@@ -11,7 +11,7 @@ use ratatui::widgets::{
     StatefulWidget, Widget,
 };
 
-use crate::tui::app::frame_map::Nav;
+use crate::tui::app::frame_map::{Nav, PanelScroll, ScrollPanel};
 use crate::tui::shared::theme::ACCENT;
 use crate::tui::view::icons;
 
@@ -73,6 +73,8 @@ pub(super) fn bar_against_frame(inner: Rect, buf: &mut Buffer) {
 /// shows. It shows only if some of the `total` lines don't fit; `top` is the first one in
 /// view.
 pub(super) struct PanelScrollbar {
+    /// The panel it scrolls, for the mouse to drag it.
+    pub panel: ScrollPanel,
     pub total: usize,
     pub top: usize,
     /// The thick thumb, which only the focused panel gets.
@@ -80,11 +82,17 @@ pub(super) struct PanelScrollbar {
 }
 
 impl PanelScrollbar {
-    /// Draws it along `content`'s rows in the last column of `panel`.
-    pub(super) fn render(self, panel: Rect, content: Rect, buf: &mut Buffer) {
+    /// Draws it along `content`'s rows in the last column of `panel`, and returns where, for
+    /// the mouse; `None` when the lines fit and it does not show.
+    pub(super) fn render(
+        self,
+        panel: Rect,
+        content: Rect,
+        buf: &mut Buffer,
+    ) -> Option<PanelScroll> {
         let rows = content.height as usize;
-        if self.total <= rows || panel.width == 0 {
-            return;
+        if self.total <= rows || panel.width == 0 || rows == 0 {
+            return None;
         }
         let track = Rect {
             x: panel.right() - 1,
@@ -107,6 +115,13 @@ impl PanelScrollbar {
             })
             .thumb_style(Style::new().fg(Color::Reset));
         scrollbar.render(track, buf, &mut state);
+        Some(PanelScroll {
+            panel: self.panel,
+            track,
+            total: self.total,
+            rows,
+            top: self.top.min(last),
+        })
     }
 }
 
@@ -158,15 +173,59 @@ mod tests {
         let content = Rect::new(1, 1, 8, 4);
         let mut buf = Buffer::empty(area);
         let bar = |total, top| PanelScrollbar {
+            panel: ScrollPanel::List,
             total,
             top,
             thick: true,
         };
-        bar(4, 0).render(area, content, &mut buf);
+        assert_eq!(bar(4, 0).render(area, content, &mut buf), None);
         assert_eq!(column(&buf, 9), "      ");
         // Eight lines in four rows, scrolled to the end: the thumb is the lower half.
-        bar(8, 4).render(area, content, &mut buf);
+        let drawn = bar(8, 4).render(area, content, &mut buf);
         assert_eq!(column(&buf, 9), "   ▐▐ ");
+        let track = Rect::new(9, 1, 1, 4);
+        assert_eq!(
+            drawn,
+            Some(PanelScroll {
+                panel: ScrollPanel::List,
+                track,
+                total: 8,
+                rows: 4,
+                top: 4,
+            })
+        );
+    }
+
+    #[test]
+    fn the_thumb_is_where_ratatui_draws_it() {
+        for rows in 1..=24u16 {
+            let area = Rect::new(0, 0, 3, rows + 2);
+            let content = Rect::new(0, 1, 2, rows);
+            for total in usize::from(rows) + 1..=8 * usize::from(rows) + 3 {
+                for top in [0, 1, total / 3, total / 2, total - usize::from(rows), total] {
+                    let mut buf = Buffer::empty(area);
+                    let drawn = PanelScrollbar {
+                        panel: ScrollPanel::Detail,
+                        total,
+                        top,
+                        thick: false,
+                    }
+                    .render(area, content, &mut buf)
+                    .expect("the lines do not fit");
+                    let start = drawn.thumb_start();
+                    let expected: String = (0..rows)
+                        .map(|row| {
+                            let on = (start..start + drawn.thumb_len()).contains(&usize::from(row));
+                            if on { SCROLL_THUMB_THIN } else { " " }
+                        })
+                        .collect();
+                    let painted: String = (content.y..content.bottom())
+                        .map(|y| buf[(2, y)].symbol())
+                        .collect();
+                    assert_eq!(painted, expected, "rows {rows}, total {total}, top {top}");
+                }
+            }
+        }
     }
 
     #[test]

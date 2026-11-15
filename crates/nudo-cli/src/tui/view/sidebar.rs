@@ -10,7 +10,7 @@ use unicode_width::UnicodeWidthStr;
 use super::logo::{LOGO, logo_lines};
 use super::panel::{PanelScrollbar, bar_against_frame, panel};
 use crate::tui::app::View;
-use crate::tui::app::frame_map::{PanelMap, Scroll};
+use crate::tui::app::frame_map::{PanelMap, PanelScroll, Scroll, ScrollPanel};
 use crate::tui::shared::text::{to_u16, truncate};
 use crate::tui::shared::theme::{ACCENT, DIM, Theme};
 
@@ -55,7 +55,7 @@ struct Lines {
 
 impl SidebarView {
     /// Draws the views in `area`, scrolled from `scroll`, which it settles for this frame,
-    /// and returns where it drew them, for the mouse. Over the whole width it has no frame,
+    /// and returns where it drew them and its scrollbar, if it has one, for the mouse. Over the whole width it has no frame,
     /// as a lone list or detail: a blank row on top, so the views start where the list rows
     /// do, and the last column left for the scrollbar.
     pub(in crate::tui) fn render(
@@ -63,7 +63,7 @@ impl SidebarView {
         area: Rect,
         buf: &mut Buffer,
         scroll: &mut Scroll,
-    ) -> PanelMap<View> {
+    ) -> (PanelMap<View>, Option<PanelScroll>) {
         let inner = if self.framed {
             panel(area, buf, self.focused)
         } else {
@@ -84,18 +84,20 @@ impl SidebarView {
             bar_against_frame(inner, buf);
         }
         let thick = self.focused || !self.framed;
-        PanelScrollbar {
+        let scrollbar = PanelScrollbar {
+            panel: ScrollPanel::Sidebar,
             total,
             top: offset,
             thick,
         }
         .render(area, inner, buf);
         let lines = lines.views.into_iter().skip(offset);
-        PanelMap {
+        let views = PanelMap {
             area,
             inner,
             lines: lines.take(inner.height as usize).collect(),
-        }
+        };
+        (views, scrollbar)
     }
 
     /// The logo when the views still fit, followed by the version and a separator; then the
@@ -326,8 +328,11 @@ mod tests {
         let area = Rect::new(0, 0, 20, 10);
         let mut buf = Buffer::empty(area);
         let mut scroll = Scroll::default();
-        let map = sidebar(7, last).render(area, &mut buf, &mut scroll);
+        let (map, scrollbar) = sidebar(7, last).render(area, &mut buf, &mut scroll);
         assert_eq!(map.inner, Rect::new(1, 1, 18, 8));
+        let scrollbar = scrollbar.expect("the views do not fit");
+        assert_eq!(scrollbar.track, Rect::new(19, 1, 1, 8));
+        assert_eq!((scrollbar.total, scrollbar.top), (13, 5));
         // The lines are: 3 smart views, a separator, the inbox, a separator, 7 projects.
         assert_eq!(scroll.sidebar, 13 - 8);
         let views: Vec<Option<View>> = (1..4)

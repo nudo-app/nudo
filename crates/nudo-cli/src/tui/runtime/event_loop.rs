@@ -299,7 +299,7 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
         {
             wait = Duration::ZERO;
             batch.get_or_insert_with(Instant::now);
-            match msg::read(io.read()?, Instant::now()) {
+            match msg::read(io.read()?, Instant::now(), app.scroll_dragging()) {
                 Read::Ignore => {}
                 Read::Redraw => self.redraw = true,
                 Read::Msg(msg) => {

@@ -79,8 +79,7 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
     if panels.sidebar == SidebarAt::Alone {
         // Without room for a column, the sidebar takes the whole width while it has the
         // focus, as the detail does.
-        let sidebar = sidebar(app, false);
-        map.sidebar = Some(sidebar.render(body, frame.buffer_mut(), &mut map.scroll));
+        draw_sidebar(app, false, &mut map, body, frame.buffer_mut());
     } else {
         draw_main(app, &panels, &mut map, body, frame.buffer_mut());
     }
@@ -171,7 +170,7 @@ fn draw_main(app: &App, panels: &Panels, map: &mut FrameMap, body: Rect, buf: &m
     let main = if with_sidebar {
         let [side, main] =
             Layout::horizontal([Constraint::Length(SIDEBAR_WIDTH), Constraint::Min(1)]).areas(body);
-        map.sidebar = Some(sidebar(app, true).render(side, buf, &mut map.scroll));
+        draw_sidebar(app, true, map, side, buf);
         main
     } else {
         body
@@ -216,7 +215,15 @@ fn draw_main(app: &App, panels: &Panels, map: &mut FrameMap, body: Rect, buf: &m
     }
 }
 
-/// The list in `area`, and where it drew its rows and its button.
+/// The sidebar in `area`, `framed` beside the list, and where it drew its views and its
+/// scrollbar.
+fn draw_sidebar(app: &App, framed: bool, map: &mut FrameMap, area: Rect, buf: &mut Buffer) {
+    let (views, scrollbar) = sidebar(app, framed).render(area, buf, &mut map.scroll);
+    map.sidebar = Some(views);
+    map.scrollbars.extend(scrollbar);
+}
+
+/// The list in `area`, and where it drew its rows, its button and its scrollbar.
 fn draw_list(app: &App, map: &mut FrameMap, area: Rect, panel: PanelProps, buf: &mut Buffer) {
     let list = TaskList {
         load: app.session().load_state(),
@@ -230,6 +237,7 @@ fn draw_list(app: &App, map: &mut FrameMap, area: Rect, panel: PanelProps, buf: 
     };
     let drawn = list.render(area, buf, &mut map.scroll.list);
     map.list = Some(drawn.rows);
+    map.scrollbars.extend(drawn.scrollbar);
     if drawn.nav.is_some() {
         map.nav = drawn.nav;
     }
@@ -262,6 +270,7 @@ fn draw_detail(app: &App, map: &mut FrameMap, area: Rect, panel: PanelProps, buf
     map.detail_items = drawn.items;
     map.detail_labels = drawn.labels;
     map.comment_button = drawn.comment_button;
+    map.scrollbars.extend(drawn.scrollbar);
     if drawn.nav.is_some() {
         map.nav = drawn.nav;
     }
