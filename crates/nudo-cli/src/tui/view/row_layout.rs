@@ -18,7 +18,7 @@ use crate::tui::shared::pill;
 use crate::tui::shared::text::{truncate, wrap_count, wrap_spans};
 use crate::tui::shared::theme::Theme;
 use crate::tui::view::icons;
-use crate::tui::view::markdown;
+use crate::tui::view::markdown_inline;
 
 /// A pill's label and its background and text colors.
 pub(super) type Pill = (String, Color, Color);
@@ -304,14 +304,14 @@ pub(super) fn wrapped_pills(pills: &[Pill], room: usize, rounded: bool) -> Vec<P
         .collect()
 }
 
-/// Lines a task title takes in `space` columns, as [`markdown::inline`] and
+/// Lines a task title takes in `space` columns, as [`markdown_inline::inline`] and
 /// [`wrap_spans`] lay it out. A title without Markdown is its words a space apart in one
 /// style, whose lines are counted without a parse or building them.
 pub(super) fn title_rows(title: &str, theme: Theme, space: usize) -> usize {
-    if markdown::is_plain(title) {
+    if markdown_inline::is_plain(title) {
         wrap_count(title, space)
     } else {
-        wrap_spans(markdown::inline(title, theme), space).len()
+        wrap_spans(markdown_inline::inline(title, theme), space).len()
     }
 }
 
@@ -464,7 +464,7 @@ mod tests {
         let theme = Theme::default();
         for title in TITLES {
             for space in 1..=40 {
-                let laid_out = wrap_spans(markdown::inline(title, theme), space).len();
+                let laid_out = wrap_spans(markdown_inline::inline(title, theme), space).len();
                 assert_eq!(
                     title_rows(title, theme, space),
                     laid_out,

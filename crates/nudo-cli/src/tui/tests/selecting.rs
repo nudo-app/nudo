@@ -469,3 +469,19 @@ fn reversed(app: &mut App, (x, y): (u16, u16)) -> bool {
         .modifier
         .contains(Modifier::REVERSED)
 }
+
+#[test]
+fn dragging_over_a_table_copies_its_rows_as_drawn() {
+    let mut f = fixture();
+    open_with_notes(
+        &mut f,
+        "| Item | Qty |\n|---|--:|\n| milk | 2 |\n| eggs | 12 |\n\nafter",
+    );
+    let s = render(&mut f.app, W, H);
+    assert!(s.contains("Item │ Qty"), "{s}");
+    drag(&mut f.app, spot(&s, "Item"), &[end_of(&s, "after")]);
+    assert_eq!(
+        f.app.take_clipboard().as_deref(),
+        Some("Item │ Qty\n─────┼────\nmilk │   2\neggs │  12\n\nafter")
+    );
+}

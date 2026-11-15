@@ -25,7 +25,7 @@ use crate::tui::components::with_selection_bar;
 use crate::tui::shared::links::TaskRefs;
 use crate::tui::shared::text::{Join, to_u16, wrap_spans_spaced};
 use crate::tui::shared::theme::{ACCENT, DIM, Theme};
-use crate::tui::view::markdown;
+use crate::tui::view::{markdown, markdown_inline};
 
 /// Width of a field's label column in the task detail.
 pub(in crate::tui) const LABEL_WIDTH: usize = 9;
@@ -242,7 +242,7 @@ impl DetailPane<'_> {
         } else {
             (Span::styled("○ ", Style::new().bold()), Style::new().bold())
         };
-        let title = markdown::inline(&task.title, self.theme);
+        let title = markdown_inline::inline(&task.title, self.theme);
         wrap_spans_spaced(title, width.saturating_sub(2).max(1))
             .into_iter()
             .enumerate()
@@ -278,7 +278,7 @@ impl DetailPane<'_> {
         if let Some(parent) = self.parent {
             lines.extend(field(
                 fl!("tui-field-parent"),
-                markdown::inline(&parent.title, self.theme),
+                markdown_inline::inline(&parent.title, self.theme),
             ));
         }
         if let Some(due) = task.due_date {
@@ -336,7 +336,7 @@ impl DetailPane<'_> {
         let item = Some(DetailItem::Subtask(sub.id));
         let selected = self.highlighted == item;
         let (check, title_style) = check_and_title(sub);
-        let title = markdown::inline(&sub.title, self.theme);
+        let title = markdown_inline::inline(&sub.title, self.theme);
         let title_rows = wrap_spans_spaced(title, width.saturating_sub(3).max(1))
             .into_iter()
             .enumerate()

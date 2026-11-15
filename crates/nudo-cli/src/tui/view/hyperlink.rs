@@ -71,11 +71,15 @@ pub(super) fn destination(tag: Tag) -> String {
     }
 }
 
+/// Links waiting to be placed, by the chars of the line they cover: what
+/// [`Marks::take_open`] gives and [`Marks::restore_open`] takes back.
+pub(super) type OpenLinks = Vec<(Range<usize>, OpenUrl)>;
+
 /// The links of a text being laid out: the ones still waiting to be wrapped, by the chars
 /// of the line they cover, and the ones already placed on rows.
 #[derive(Debug, Default)]
 pub(super) struct Marks {
-    open: Vec<(Range<usize>, OpenUrl)>,
+    open: OpenLinks,
     pub links: Vec<Hyperlink>,
     next_id: usize,
 }
@@ -85,6 +89,20 @@ impl Marks {
     fn open(&mut self, chars: Range<usize>, url: OpenUrl) {
         if !chars.is_empty() {
             self.open.push((chars, url));
+        }
+    }
+
+    /// Takes the links waiting to be placed, for a piece of text that is laid out later
+    /// (a table cell).
+    pub(super) fn take_open(&mut self) -> OpenLinks {
+        std::mem::take(&mut self.open)
+    }
+
+    /// Gives back links taken with [`Self::take_open`], `shift` chars further on: their
+    /// text now starts `shift` chars into the line being built.
+    pub(super) fn restore_open(&mut self, open: OpenLinks, shift: usize) {
+        for (chars, url) in open {
+            self.open(chars.start + shift..chars.end + shift, url);
         }
     }
 
@@ -311,6 +329,34 @@ mod tests {
         assert_eq!(ids, [(3, 0), (3, 1), (4, 2)]);
         assert_eq!(count(&marks.links), 3);
         assert_eq!(count(&[]), 0);
+    }
+
+    #[test]
+    fn taken_links_come_back_where_they_were_or_shifted() {
+        let rows = wrap_spans_spaced(vec![Span::raw("see the docs now")], 8);
+        let mut never = Marks::default();
+        never.open(4..12, open_url("https://x"));
+        never.place("see the docs now", &rows, 0, &[]);
+        let mut taken = Marks::default();
+        taken.open(4..12, open_url("https://x"));
+        let open = taken.take_open();
+        taken.place("see the docs now", &rows, 0, &[]);
+        assert_eq!(taken.links, []);
+        taken.restore_open(open, 0);
+        taken.place("see the docs now", &rows, 0, &[]);
+        assert_eq!(taken.links, never.links);
+
+        let rows = wrap_spans_spaced(vec![Span::raw("a: see")], 40);
+        let mut shifted = Marks::default();
+        shifted.restore_open(vec![(0..3, open_url("https://x"))], 3);
+        shifted.place("a: see", &rows, 0, &[]);
+        assert_eq!(
+            shifted.links,
+            [Hyperlink {
+                id: 0,
+                ..link(0, 3..6)
+            }]
+        );
     }
 
     fn link(row: usize, cols: Range<usize>) -> Hyperlink {

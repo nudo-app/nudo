@@ -45,6 +45,8 @@ pub(in crate::tui) mod icons;
 mod list;
 mod logo;
 pub(in crate::tui) mod markdown;
+pub(in crate::tui) mod markdown_inline;
+mod markdown_table;
 pub(in crate::tui) mod panel;
 pub(in crate::tui) mod row_layout;
 mod sidebar;

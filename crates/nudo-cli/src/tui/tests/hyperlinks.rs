@@ -307,3 +307,15 @@ fn a_wrapped_web_link_is_one_stop_reversed_on_every_row() {
         );
     }
 }
+
+#[test]
+fn a_link_in_a_table_cell_carries_its_address_and_opens() {
+    let url = "https://example.com/docs";
+    let mut f = opened_at_size(&format!("| a | b |\n|---|:-:|\n| x | [docs]({url}) |"));
+    let buffer = drawn(&mut f.app);
+    let screen = buffer_text(&buffer);
+    let (x, y) = spot(&screen, "x │ docs");
+    assert_eq!(linked(&buffer, y, url), (x + 4..x + 8).collect::<Vec<_>>());
+    assert_eq!(click_url(&mut f, url, KeyModifiers::NONE), None);
+    assert_eq!(f.app.take_link_to_open(), Some(open_url(url)));
+}

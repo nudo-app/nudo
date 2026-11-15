@@ -3,7 +3,7 @@ use ratatui::style::{Color, Style};
 use ratatui::text::Span;
 
 use crate::tui::shared::theme::Theme;
-use crate::tui::view::markdown;
+use crate::tui::view::markdown_inline;
 
 use nudo_core::model::{Comment, CommentId, ProjectPath};
 
@@ -1056,7 +1056,7 @@ fn a_subtask_without_its_parent_in_the_view_shows_the_project() {
 #[test]
 fn markers_in_a_title_do_not_count_as_width() {
     let bold = Style::new().bold();
-    let marked = markdown::inline("**milk** and more", Theme::default());
+    let marked = markdown_inline::inline("**milk** and more", Theme::default());
     let styled = view::task_row::task_row_layout(marked, 5, &[], 0, 14);
     let plain = row_layout("milk and more", 5, 0, 14);
     assert_eq!(rows(&styled), rows(&plain));
@@ -1066,7 +1066,7 @@ fn markers_in_a_title_do_not_count_as_width() {
 #[test]
 fn a_wrapped_marked_title_keeps_its_style_on_every_row() {
     let bold = Style::new().bold();
-    let title = markdown::inline("buy **biscuits and doughnuts** now", Theme::default());
+    let title = markdown_inline::inline("buy **biscuits and doughnuts** now", Theme::default());
     let layout = view::task_row::task_row_layout(title, 5, &[], 0, 20);
     assert_eq!(rows(&layout), ["buy biscuits", "and doughnuts", "now"]);
     assert!(layout.title[0].contains(&Span::styled("biscuits", bold)));

@@ -13,7 +13,7 @@ use crate::tui::shared::pill;
 use crate::tui::shared::text::wrap_spans;
 use crate::tui::shared::theme::{ACCENT, DIM, TEXT};
 use crate::tui::view::icons;
-use crate::tui::view::markdown;
+use crate::tui::view::markdown_inline;
 
 /// A list row, with the selection bar when it is the selected one.
 pub(in crate::tui) fn row_text(
@@ -120,7 +120,7 @@ fn task_text(
     let pills = rows.pills(task, depth, section);
     let pill_widths: Vec<usize> = pills.iter().map(|(l, _, _)| pill::width(l)).collect();
 
-    let title = markdown::inline(&task.title, context.theme);
+    let title = markdown_inline::inline(&task.title, context.theme);
     let mut layout = task_row_layout(
         title,
         left_width(depth),

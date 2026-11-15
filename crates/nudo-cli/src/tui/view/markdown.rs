@@ -6,6 +6,7 @@ use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::hyperlink::{self, Hyperlink, Marks};
+use super::markdown_table::{self, Cell, Reading, SEPARATOR_WIDTH, Table};
 use crate::tui::shared::links::{Link, TaskRefs, link_ranges};
 use crate::tui::shared::text::{self, Join};
 use crate::tui::shared::theme::{ACCENT, DIM, Theme};
@@ -36,9 +37,11 @@ pub fn render_rows(md: &str, width: usize, theme: Theme, refs: &TaskRefs) -> Ren
         link: None,
         marks: Marks::default(),
         code: None,
+        table: None,
         blank: false,
     };
-    let options = Options::ENABLE_TASKLISTS | Options::ENABLE_STRIKETHROUGH;
+    let options =
+        Options::ENABLE_TASKLISTS | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TABLES;
     for event in TextMergeStream::new(Parser::new_ext(md, options)) {
         writer.event(event);
     }
@@ -47,77 +50,6 @@ pub fn render_rows(md: &str, width: usize, theme: Theme, refs: &TaskRefs) -> Ren
         rows: writer.lines,
         links: writer.marks.links,
     }
-}
-
-/// Renders a task title as inline Markdown: bold, italic, strikethrough and code.
-/// Block syntax (`#`, `-`, `1.`, `>`) and links stay as written. Whitespace collapses,
-/// so the result is a single line of spans, ready for [`text::wrap_spans`].
-pub fn inline(title: &str, theme: Theme) -> Vec<Span<'static>> {
-    // A zero-width space in front keeps block markers from being at the start of a line.
-    const GUARD: char = '\u{200B}';
-    let source = format!(
-        "{GUARD}{}",
-        title.split_whitespace().collect::<Vec<_>>().join(" ")
-    );
-    let mut spans: Vec<Span<'static>> = Vec::new();
-    let mut styles: Vec<Style> = Vec::new();
-    // Nesting depth of a link or image being skipped; its source is kept as written.
-    let mut skipping = 0;
-    let fold = |styles: &[Style]| styles.iter().fold(Style::new(), |acc, s| acc.patch(*s));
-    let mut push = |text: &str, style: Style| {
-        if !text.is_empty() {
-            spans.push(Span::styled(text.to_string(), style));
-        }
-    };
-    for (event, range) in Parser::new_ext(&source, Options::ENABLE_STRIKETHROUGH).into_offset_iter()
-    {
-        if skipping > 0 {
-            match event {
-                Event::Start(Tag::Link { .. } | Tag::Image { .. }) => skipping += 1,
-                Event::End(TagEnd::Link | TagEnd::Image) => skipping -= 1,
-                _ => {}
-            }
-            continue;
-        }
-        match event {
-            Event::Start(Tag::Emphasis) => styles.push(Style::new().italic()),
-            Event::Start(Tag::Strong) => styles.push(Style::new().bold()),
-            Event::Start(Tag::Strikethrough) => styles.push(Style::new().crossed_out()),
-            Event::End(TagEnd::Emphasis | TagEnd::Strong | TagEnd::Strikethrough) => {
-                styles.pop();
-            }
-            Event::Start(Tag::Link { .. } | Tag::Image { .. }) => {
-                push(&source[range], fold(&styles));
-                skipping = 1;
-            }
-            Event::Text(text) => push(&text, fold(&styles)),
-            Event::Code(code) => push(&code, fold(&styles).patch(theme.code_style())),
-            Event::Html(_) | Event::InlineHtml(_) => push(&source[range], fold(&styles)),
-            _ => {}
-        }
-    }
-    if let Some(first) = spans.first_mut()
-        && let Some(rest) = first.content.strip_prefix(GUARD)
-    {
-        first.content = rest.to_string().into();
-    }
-    spans.retain(|span| !span.content.is_empty());
-    spans
-}
-
-/// Whether [`inline`] gives `title` back as its words a space apart, in one style, so
-/// that it needs no parse: it has none of the characters that start inline syntax
-/// (escapes, code, emphasis, strikethrough, links, images, autolinks, HTML and entities)
-/// and no control character. Block syntax cannot start after the guard of [`inline`].
-/// Whoever teaches [`inline`] new syntax adds its characters here; a test tries every
-/// character against it.
-pub fn is_plain(title: &str) -> bool {
-    !title.chars().any(|c| {
-        matches!(
-            c,
-            '\\' | '`' | '*' | '_' | '~' | '[' | ']' | '!' | '<' | '&'
-        ) || c.is_control()
-    })
 }
 
 /// What the terminal can open is underlined: links and bare URLs, or else the address
@@ -155,6 +87,8 @@ struct Writer<'a> {
     marks: Marks,
     /// Text of the open code block.
     code: Option<String>,
+    /// The table being read.
+    table: Option<Reading>,
     /// A blank line is due before the next block.
     blank: bool,
 }
@@ -169,6 +103,13 @@ impl Writer<'_> {
                 None => self.text(&text),
             },
             Event::Code(code) => self.linked(&code, self.theme.code_style(), false),
+            // A cell is one line: its source has no line break.
+            Event::Html(html) | Event::InlineHtml(html) if self.table.is_some() => {
+                self.push(html.trim_end_matches('\n').replace('\n', " "), DIM);
+            }
+            Event::SoftBreak | Event::HardBreak if self.table.is_some() => {
+                self.push(" ".to_string(), Style::new());
+            }
             Event::Html(html) | Event::InlineHtml(html) => {
                 for (i, part) in html.trim_end_matches('\n').split('\n').enumerate() {
                     if i > 0 {
@@ -237,6 +178,10 @@ impl Writer<'_> {
                 self.containers.push(Container::Item(marker.width()));
                 self.marker = Some(marker);
             }
+            Tag::Table(aligns) => {
+                self.block_start();
+                self.table = Some(Reading::new(aligns));
+            }
             Tag::Emphasis => self.styles.push(Style::new().italic()),
             Tag::Strong => self.styles.push(Style::new().bold()),
             Tag::Strikethrough => self.styles.push(Style::new().crossed_out()),
@@ -286,6 +231,21 @@ impl Writer<'_> {
                 self.containers.pop();
                 self.marker = None;
             }
+            TagEnd::TableCell => {
+                let spans = std::mem::take(&mut self.spans);
+                let open = self.marks.take_open();
+                if let Some(table) = &mut self.table {
+                    table.cell(Cell { spans, open });
+                }
+            }
+            TagEnd::TableHead => self.table.iter_mut().for_each(Reading::end_head),
+            TagEnd::TableRow => self.table.iter_mut().for_each(Reading::end_row),
+            TagEnd::Table => {
+                if let Some(table) = self.table.take() {
+                    self.table(table.finish());
+                }
+                self.blank = true;
+            }
             TagEnd::Emphasis | TagEnd::Strong | TagEnd::Strikethrough => {
                 self.styles.pop();
             }
@@ -297,6 +257,32 @@ impl Writer<'_> {
             }
             _ => {}
         }
+    }
+
+    /// Draws `table` as a grid if its columns fit, or else stacked: a `Header: value`
+    /// line for each cell, a blank line between rows.
+    fn table(&mut self, table: Table) {
+        let gaps = SEPARATOR_WIDTH * table.head.len().saturating_sub(1);
+        let Some(grid) = markdown_table::layout(&table, self.available().saturating_sub(gaps))
+        else {
+            for (i, row) in markdown_table::stacked(table).into_iter().enumerate() {
+                if i > 0 {
+                    let line = self.prefix(false);
+                    self.lines.push((Line::from(line), Join::Break));
+                }
+                for (label, value) in row {
+                    let shift = label.chars();
+                    self.spans = label.spans;
+                    self.marks.restore_open(label.open, 0);
+                    self.spans.extend(value.spans);
+                    self.marks.restore_open(value.open, shift);
+                    self.flush();
+                }
+            }
+            return;
+        };
+        let prefixes = (self.prefix(true), self.prefix(false));
+        grid.draw(table, &prefixes, &mut self.lines, &mut self.marks);
     }
 
     /// Text, with bare URLs and the short ids of known tasks underlined like links.
@@ -782,128 +768,6 @@ mod tests {
         assert_eq!(span(&lines, "old").style, Style::new().crossed_out());
     }
 
-    fn inline_text(title: &str) -> Vec<(String, Style)> {
-        inline(title, Theme::default())
-            .into_iter()
-            .map(|s| (s.content.to_string(), s.style))
-            .collect()
-    }
-
-    fn joined(title: &str) -> String {
-        inline_text(title).into_iter().map(|(t, _)| t).collect()
-    }
-
-    #[test]
-    fn inline_leaves_plain_text_alone() {
-        assert_eq!(inline_text("buy milk"), [("buy milk".into(), Style::new())]);
-        assert_eq!(inline_text(""), []);
-    }
-
-    #[test]
-    fn inline_styles_bold_italic_strikethrough_and_code() {
-        let code = Theme::default().code_style();
-        assert_eq!(
-            inline_text("a **b** *c* ~~d~~ `e`"),
-            [
-                ("a ".into(), Style::new()),
-                ("b".into(), Style::new().bold()),
-                (" ".into(), Style::new()),
-                ("c".into(), Style::new().italic()),
-                (" ".into(), Style::new()),
-                ("d".into(), Style::new().crossed_out()),
-                (" ".into(), Style::new()),
-                ("e".into(), code),
-            ]
-        );
-    }
-
-    #[test]
-    fn inline_combines_nested_styles() {
-        assert_eq!(
-            inline_text("**a *b* c**"),
-            [
-                ("a ".into(), Style::new().bold()),
-                ("b".into(), Style::new().bold().italic()),
-                (" c".into(), Style::new().bold()),
-            ]
-        );
-    }
-
-    #[test]
-    fn inline_keeps_unclosed_and_literal_markers() {
-        assert_eq!(joined("**x"), "**x");
-        assert_eq!(joined("2 * 3"), "2 * 3");
-        assert!(inline_text("2 * 3").iter().all(|(_, s)| *s == Style::new()));
-    }
-
-    #[test]
-    fn inline_ignores_block_syntax() {
-        for title in [
-            "# not a heading",
-            "- item",
-            "1. one",
-            "> quote",
-            "---",
-            "```",
-        ] {
-            assert_eq!(joined(title), title);
-        }
-    }
-
-    #[test]
-    fn inline_keeps_links_and_html_as_written() {
-        assert_eq!(joined("see [a](http://b) now"), "see [a](http://b) now");
-        assert_eq!(joined("![a](b) x"), "![a](b) x");
-        assert_eq!(joined("a <b>c</b>"), "a <b>c</b>");
-    }
-
-    #[test]
-    fn plain_titles_come_back_as_their_words_in_one_style() {
-        let mut chars: Vec<char> = (' '..='~').collect();
-        chars.extend([
-            '\0', '\t', '\n', '\r', '\u{1}', '\u{7f}', '\u{85}', '\u{a0}',
-        ]);
-        chars.extend([
-            'é', 'ß', '日', '🎉', '\u{301}', '\u{200b}', '\u{2028}', '\u{3000}',
-        ]);
-        chars.extend(['\u{feff}', '\u{fffd}', '＊', '＿', '｀']);
-        let mut plain = 0;
-        for c in chars {
-            for title in [
-                format!("{c}"),
-                format!("a{c}b"),
-                format!("{c}a"),
-                format!("a {c}{c} b"),
-                format!("a{c}"),
-                format!("{c}{c}{c}"),
-                format!("1{c} a"),
-            ] {
-                if !is_plain(&title) {
-                    continue;
-                }
-                plain += 1;
-                let spans = inline_text(&title);
-                let words = title.split_whitespace().collect::<Vec<_>>().join(" ");
-                assert!(
-                    spans.iter().all(|(_, style)| *style == Style::new()),
-                    "{title:?}: {spans:?}"
-                );
-                assert_eq!(joined(&title), words, "{title:?}");
-            }
-        }
-        assert!(plain > 400, "most characters are plain: {plain}");
-        for title in [
-            "**b**", "`c`", "[a](b)", "<b>", "&amp;", "\\*", "~~x~~", "a_b_",
-        ] {
-            assert!(!is_plain(title), "{title:?}");
-        }
-    }
-
-    #[test]
-    fn inline_collapses_whitespace() {
-        assert_eq!(joined("  a \t  b\n c "), "a b c");
-    }
-
     #[test]
     fn wrapped_rows_say_how_they_continue_the_line_above() {
         let md = "- an item that wraps\n\n> quoted words wrap\n\n```\nabcdefghijkl\n```";
@@ -935,6 +799,143 @@ mod tests {
                     }
                 ),
             ]
+        );
+    }
+
+    /// The rows of `rendered`, as text, with how each one follows the one above.
+    fn rows(rendered: &Rendered) -> Vec<(String, Join)> {
+        (rendered.rows.iter())
+            .map(|(line, join)| (line.to_string(), *join))
+            .collect()
+    }
+
+    #[test]
+    fn a_table_that_fits_is_a_grid_with_a_bold_header() {
+        let md = "| Name | Qty |\n|---|--:|\n| milk | 2 |\n| **eggs** 44862a | 12 |\n\nafter";
+        let rendered = render_rows(md, 40, Theme::default(), &refs(&["44862a"]));
+        let lines: Vec<Line> = rendered.rows.iter().map(|(l, _)| l.clone()).collect();
+        assert_eq!(
+            text(&lines),
+            [
+                "Name        │ Qty",
+                "────────────┼────",
+                "milk        │   2",
+                "eggs 44862a │  12",
+                "",
+                "after",
+            ]
+        );
+        assert!(rendered.rows.iter().all(|(_, join)| *join == Join::Break));
+        assert_eq!(span(&lines, "Name").style, Style::new().bold());
+        assert_eq!(span(&lines, "Qty").style, Style::new().bold());
+        assert_eq!(span(&lines, "eggs").style, Style::new().bold());
+        assert_eq!(span(&lines, "44862a").style, TASK_LINK);
+        assert_eq!(span(&lines, "────────────┼────").style, DIM);
+        assert_eq!(span(&lines, " │ ").style, DIM);
+    }
+
+    #[test]
+    fn a_link_in_a_centred_cell_that_wraps_is_on_its_rows() {
+        let md = "| a | b |\n|---|:-:|\n| x | see [the docs](https://x.y) now |";
+        let (lines, rendered) = laid(md, 16);
+        assert_eq!(
+            text(&lines),
+            [
+                "a │      b",
+                "──┼─────────────",
+                "x │ see the docs",
+                "  │     now"
+            ]
+        );
+        assert_eq!(hyperlinks(&rendered), [(2, 8..16, 0, "https://x.y")]);
+        let md = "| a | b |\n|---|:-:|\n| x | now see [the docs](https://x.y) |";
+        let (lines, rendered) = laid(md, 16);
+        assert_eq!(text(&lines)[2..], ["x │ now see the", "  │     docs"]);
+        assert_eq!(
+            hyperlinks(&rendered),
+            [(2, 12..15, 0, "https://x.y"), (3, 8..12, 0, "https://x.y")]
+        );
+    }
+
+    #[test]
+    fn a_table_too_narrow_for_its_columns_is_stacked() {
+        let md = "| Name | Notes | [Due](https://d.e) |\n|---|---|---|\n\
+                  | milk | buy it | today |\n| eggs | [shop](https://x.y) |";
+        let (lines, rendered) = laid(md, 20);
+        assert_eq!(
+            text(&lines),
+            [
+                "Name: milk",
+                "Notes: buy it",
+                "Due: today",
+                "",
+                "Name: eggs",
+                "Notes: shop",
+                "Due:",
+            ]
+        );
+        assert_eq!(span(&lines, "Notes").style, Style::new().bold());
+        assert_eq!(
+            hyperlinks(&rendered),
+            [
+                (2, 0..3, 0, "https://d.e"),
+                (5, 7..11, 1, "https://x.y"),
+                (6, 0..3, 2, "https://d.e"),
+            ]
+        );
+        let md = "| | Value |\n|---|---|\n| long key here | some long value text |";
+        let rows = rows(&render_rows(md, 12, Theme::default(), &TaskRefs::default()));
+        let wrap = Join::Wrap {
+            space: true,
+            indent: 0,
+        };
+        assert_eq!(
+            rows,
+            [
+                ("long key".into(), Join::Break),
+                ("here".into(), wrap),
+                ("Value: some".into(), Join::Break),
+                ("long value".into(), wrap),
+                ("text".into(), wrap),
+            ]
+        );
+    }
+
+    #[test]
+    fn tables_in_lists_and_quotes_go_after_the_indent() {
+        let md = "- | a | b |\n  |---|---|\n  | [1](https://x.y) | 2 |\n\n> | a | b |\n> |---|---|\n> | 1 | 2 |";
+        let (lines, rendered) = laid(md, 40);
+        assert_eq!(
+            text(&lines),
+            [
+                "• a │ b",
+                "  ──┼──",
+                "  1 │ 2",
+                "",
+                "│ a │ b",
+                "│ ──┼──",
+                "│ 1 │ 2"
+            ]
+        );
+        assert_eq!(hyperlinks(&rendered), [(2, 2..3, 0, "https://x.y")]);
+        // The columns are cut to the room the indent leaves.
+        let md = "> | aaaaaaaaaa | bbbbbbbbbb |\n> |---|---|\n> | c | d |";
+        let (lines, _) = laid(md, 20);
+        assert!(lines.iter().all(|l| l.width() <= 20), "{:?}", text(&lines));
+        assert_eq!(text(&lines)[0], "│ aaaaaaaa │ bbbbbbb");
+    }
+
+    #[test]
+    fn a_short_row_is_padded_and_html_in_a_cell_stays_on_its_line() {
+        let (lines, _) = laid("| a | b <br> c | d |\n|---|---|---|\n| 1 |", 40);
+        assert_eq!(
+            text(&lines),
+            ["a │ b <br> c │ d", "──┼──────────┼──", "1 │          │"]
+        );
+        let (lines, _) = laid("| one |\n|---|\n| a much longer cell |", 10);
+        assert_eq!(
+            text(&lines),
+            ["one", "──────────", "a much", "longer", "cell"]
         );
     }
 }
