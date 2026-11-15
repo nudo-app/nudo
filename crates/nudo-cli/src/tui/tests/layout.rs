@@ -5,7 +5,7 @@ use ratatui::text::Span;
 use crate::tui::shared::theme::Theme;
 use crate::tui::view::markdown;
 
-use nudo_core::model::ProjectPath;
+use nudo_core::model::{Comment, CommentId, ProjectPath};
 
 use super::*;
 
@@ -337,14 +337,14 @@ fn wrap_breaks_between_words_and_splits_long_ones() {
 fn row_layout(
     title: &str,
     left_width: usize,
-    notes_width: usize,
+    marks_width: usize,
     width: usize,
 ) -> view::task_row::TaskRowLayout {
     view::task_row::task_row_layout(
         vec![Span::raw(title.to_string())],
         left_width,
         &[],
-        notes_width,
+        marks_width,
         width,
     )
 }
@@ -365,7 +365,7 @@ fn a_short_title_fits_on_one_line() {
         layout,
         view::task_row::TaskRowLayout {
             title: vec![vec![Span::raw("milk")]],
-            notes_on_first: true,
+            marks_on_first: true,
             pills: vec![],
         }
     );
@@ -378,11 +378,11 @@ fn a_long_title_wraps_over_the_row() {
 }
 
 #[test]
-fn the_notes_marker_follows_the_last_title_line() {
-    assert!(row_layout("milk", 5, 2, 30).notes_on_first);
+fn the_marks_follow_the_last_title_line() {
+    assert!(row_layout("milk", 5, 2, 30).marks_on_first);
 
     let wrapped = row_layout("buy biscuits and doughnuts", 5, 2, 20);
-    assert!(!wrapped.notes_on_first);
+    assert!(!wrapped.marks_on_first);
     assert_eq!(rows(&wrapped), ["buy biscuits", "and", "doughnuts"]);
 }
 
@@ -631,6 +631,28 @@ fn the_icons_setting_changes_the_notes_mark() {
     let screen = render(&mut f.app, 100, 30);
     assert!(screen.contains('\u{f24a}'), "{screen}");
     assert!(!screen.contains('≡'), "{screen}");
+}
+
+#[test]
+fn a_task_with_comments_and_no_notes_shows_only_the_comments_mark() {
+    let mut f = fixture();
+    let mut tasks = f.app.data().tasks().to_vec();
+    tasks[0].comments = vec![Comment {
+        id: CommentId::from_uuid(Uuid::from_u128(7)),
+        task_id: tasks[0].id,
+        body_md: "seen".into(),
+        created_at: tasks[0].created_at,
+    }];
+    set_tasks(&mut f.app, tasks);
+    let screen = render(&mut f.app, 100, 30);
+    assert!(screen.contains('❝'), "{screen}");
+    assert!(!screen.contains('≡'), "{screen}");
+
+    f.app.set_icons(true);
+    let screen = render(&mut f.app, 100, 30);
+    assert!(screen.contains('\u{f0e5}'), "{screen}");
+    assert!(!screen.contains('❝'), "{screen}");
+    assert!(!screen.contains('\u{f24a}'), "{screen}");
 }
 
 #[test]

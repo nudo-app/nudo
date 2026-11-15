@@ -11,6 +11,7 @@ mod config_file;
 mod error;
 #[cfg(test)]
 mod json_compat;
+mod marks;
 mod output;
 mod report;
 mod tui;

@@ -300,10 +300,10 @@ fn task_line_under(
     for label in &task.labels {
         title = format!("{title} {}", style.label(label));
     }
-    let notes = if task.notes_md.trim().is_empty() {
-        String::new()
-    } else {
-        style.dim(" ≡")
+    // Unstyled when empty: dimming nothing would still print escape codes.
+    let marks = match crate::marks::marks(task) {
+        "" => String::new(),
+        marks => style.dim(marks),
     };
     let due = task
         .due_date
@@ -312,7 +312,7 @@ fn task_line_under(
         .map(|d| format!(" {} {}", style.dim("|"), due_label(d, today, style)))
         .unwrap_or_default();
     format!(
-        "{indent}{check} {} {title}{notes}{due}",
+        "{indent}{check} {} {title}{marks}{due}",
         style.dim(&task.short_id())
     )
 }
@@ -1067,6 +1067,24 @@ pub(crate) mod tests {
             colored.contains("\x1b[38;2;0;0;0;48;2;251;202;4m ui \x1b[0m"),
             "{colored:?}"
         );
+    }
+
+    #[test]
+    fn task_lines_mark_notes_and_comments_after_the_title() {
+        let today = NaiveDate::from_ymd_opt(2026, 10, 1).unwrap();
+        let mut task = standup_task("fix it", ProjectId::from_uuid(Uuid::nil()));
+        let colored = |task: &Task| task_line(task, today, 0, &Style { color: true });
+        // No mark adds no escape codes either: the line ends right after the title.
+        assert!(task_line(&task, today, 0, &plain()).ends_with(" fix it"));
+        assert!(colored(&task).ends_with(" fix it"), "{:?}", colored(&task));
+
+        task.comments = vec![comment(1, "seen")];
+        assert!(task_line(&task, today, 0, &plain()).ends_with(" fix it ❝"));
+        assert!(colored(&task).ends_with(" fix it\x1b[2m ❝\x1b[0m"));
+        task.notes_md = "why".into();
+        assert!(task_line(&task, today, 0, &plain()).ends_with(" fix it ≡ ❝"));
+        task.comments.clear();
+        assert!(task_line(&task, today, 0, &plain()).ends_with(" fix it ≡"));
     }
 
     #[test]

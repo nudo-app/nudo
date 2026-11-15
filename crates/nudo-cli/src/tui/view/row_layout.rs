@@ -143,11 +143,11 @@ impl<'a> ListRows<'a> {
             .iter()
             .map(|(label, _, _)| pill::width(label))
             .collect();
-        let notes = notes_marker(task, self.context.icons).width();
+        let marks = row_marks(task, self.context.icons).width();
         title_rows(
             &task.title,
             self.context.theme,
-            title_space(self.width, left, notes),
+            title_space(self.width, left, marks),
         ) + pill_lines(&widths, pill_room(self.width, left)).len()
     }
 
@@ -221,9 +221,9 @@ pub(super) fn left_width(depth: u8) -> usize {
 }
 
 /// Columns for the title of a task row `width` wide, after `left_width` columns and
-/// before the notes marker and one free column at the end.
-pub(super) fn title_space(width: usize, left_width: usize, notes_width: usize) -> usize {
-    width.saturating_sub(left_width + 1 + notes_width).max(1)
+/// before the marks and one free column at the end.
+pub(super) fn title_space(width: usize, left_width: usize, marks_width: usize) -> usize {
+    width.saturating_sub(left_width + 1 + marks_width).max(1)
 }
 
 /// Columns for the pills of a task row `width` wide, under its title.
@@ -231,12 +231,15 @@ pub(super) fn pill_room(width: usize, left_width: usize) -> usize {
     width.saturating_sub(left_width + 1)
 }
 
-/// The marker after the title of a task with notes.
-pub(super) fn notes_marker(task: &Task, icons: bool) -> &'static str {
-    match (task.notes_md.trim().is_empty(), icons) {
-        (true, _) => "",
-        (false, true) => icons::NOTES,
-        (false, false) => " ≡",
+/// The marks after the title of a task with notes or comments: the plain ones of
+/// [`crate::marks`], or their icons.
+pub(super) fn row_marks(task: &Task, icons: bool) -> &'static str {
+    match (crate::marks::marks(task), icons) {
+        (plain, false) => plain,
+        (" ≡", true) => icons::NOTES,
+        (" ❝", true) => icons::COMMENTS,
+        (" ≡ ❝", true) => icons::NOTES_AND_COMMENTS,
+        (plain, true) => plain,
     }
 }
 

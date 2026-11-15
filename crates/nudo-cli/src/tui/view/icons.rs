@@ -25,5 +25,9 @@ pub const CONNECTING: &str = "\u{f021}";
 pub const OFFLINE: &str = "\u{f127}";
 /// Sticky note (`nf-fa-sticky_note_o`), a task with notes; the space sets it off the title.
 pub const NOTES: &str = " \u{f24a}";
+/// Speech bubble (`nf-fa-comment_o`), a task with comments; the space sets it off.
+pub const COMMENTS: &str = " \u{f0e5}";
+/// [`NOTES`] then [`COMMENTS`], a task with both.
+pub const NOTES_AND_COMMENTS: &str = " \u{f24a} \u{f0e5}";
 /// Warning sign (`nf-fa-warning`), overdue.
 pub const OVERDUE: &str = "\u{f071}";

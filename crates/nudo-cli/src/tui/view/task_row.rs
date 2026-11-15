@@ -1,12 +1,12 @@
 //! The rows of the list as drawn: a section header, or a task with its fold marker, check,
-//! title, notes marker and pills. How tall each one is comes from `row_layout`, which this follows.
+//! title, marks and pills. How tall each one is comes from `row_layout`, which this follows.
 
 use nudo_core::model::Task;
 use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span, Text};
 use unicode_width::UnicodeWidthStr;
 
-use super::row_layout::{ListRows, left_width, notes_marker, pill_lines, pill_room, title_space};
+use super::row_layout::{ListRows, left_width, pill_lines, pill_room, row_marks, title_space};
 use crate::tui::app::{Row, SectionKey, Subtasks};
 use crate::tui::components::with_selection_bar;
 use crate::tui::shared::pill;
@@ -116,7 +116,7 @@ fn task_text(
 ) -> Text<'static> {
     let context = rows.context;
     let (check, title_style) = check_and_title(task);
-    let notes = notes_marker(task, context.icons);
+    let marks = row_marks(task, context.icons);
     let pills = rows.pills(task, depth, section);
     let pill_widths: Vec<usize> = pills.iter().map(|(l, _, _)| pill::width(l)).collect();
 
@@ -125,7 +125,7 @@ fn task_text(
         title,
         left_width(depth),
         &pill_widths,
-        notes.width(),
+        marks.width(),
         rows.width,
     );
     let plain = selected || task.is_completed();
@@ -145,9 +145,9 @@ fn task_text(
             Style::new().fg(Color::DarkGray),
         ),
         check,
-        notes,
+        marks,
         // Easy to spot on open tasks; faded with the rest of a completed one.
-        notes_style: if task.is_completed() {
+        marks_style: if task.is_completed() {
             Style::new().fg(Color::DarkGray)
         } else {
             Style::new().fg(ACCENT)
@@ -165,15 +165,15 @@ fn task_text(
 pub(in crate::tui) struct TaskRowLayout {
     /// Title lines; the first sits after the check, the rest under the first.
     pub title: Vec<Vec<Span<'static>>>,
-    /// Whether the notes marker follows the first title line (else the last).
-    pub notes_on_first: bool,
+    /// Whether the marks follow the first title line (else the last).
+    pub marks_on_first: bool,
     /// The pill lines below the title: the indices of the pills on each, in order.
     /// Empty when the task has no pills.
     pub pills: Vec<Vec<usize>>,
 }
 
 /// Lays out a task row `width` columns wide: `left_width` for the indent and check and
-/// `notes_width` for the notes marker, with one free column at the end. The title starts
+/// `marks_width` for the marks, with one free column at the end. The title starts
 /// right after the check on every line. Below it go the pills, `pill_widths` columns
 /// each, left to right and a space apart; a pill that does not fit in the rest of a line
 /// starts the next one, so none is cut here.
@@ -181,14 +181,14 @@ pub(in crate::tui) fn task_row_layout(
     title: Vec<Span<'static>>,
     left_width: usize,
     pill_widths: &[usize],
-    notes_width: usize,
+    marks_width: usize,
     width: usize,
 ) -> TaskRowLayout {
-    let title = wrap_spans(title, title_space(width, left_width, notes_width));
-    let notes_on_first = title.len() <= 1;
+    let title = wrap_spans(title, title_space(width, left_width, marks_width));
+    let marks_on_first = title.len() <= 1;
     TaskRowLayout {
         title,
-        notes_on_first,
+        marks_on_first,
         pills: pill_lines(pill_widths, pill_room(width, left_width)),
     }
 }
@@ -201,9 +201,9 @@ struct TaskRowParts {
     /// indent; a space when it has none in the list.
     marker: Span<'static>,
     check: Span<'static>,
-    /// The marker of a task with notes, and its style.
-    notes: &'static str,
-    notes_style: Style,
+    /// The marks of a task with notes or comments, and their style.
+    marks: &'static str,
+    marks_style: Style,
     /// Each pill's spans, in the order of the layout's indices.
     pills: Vec<Vec<Span<'static>>>,
 }
@@ -215,28 +215,28 @@ fn task_row_text(layout: TaskRowLayout, parts: TaskRowParts) -> Text<'static> {
         indent,
         marker,
         check,
-        notes,
-        notes_style,
+        marks,
+        marks_style,
         pills,
     } = parts;
     let left_width = indent.width() + 2;
     let mut title = layout.title.into_iter();
     let first = title.next().unwrap_or_default();
     let rest: Vec<Vec<Span<'static>>> = title.collect();
-    let first_notes = if layout.notes_on_first { notes } else { "" };
+    let first_marks = if layout.marks_on_first { marks } else { "" };
 
     // A space first, which the selection bar takes.
     let after_marker = indent.get(2..).unwrap_or_default().to_string();
     let mut spans = vec![Span::raw(" "), marker, Span::raw(after_marker), check];
     spans.extend(first);
-    spans.push(Span::styled(first_notes, notes_style));
+    spans.push(Span::styled(first_marks, marks_style));
     let mut lines = vec![Line::from(spans)];
     let last = rest.len();
     for (i, text) in rest.into_iter().enumerate() {
         let mut spans = vec![Span::raw(" ".repeat(left_width))];
         spans.extend(text);
         if i + 1 == last {
-            spans.push(Span::styled(notes, notes_style));
+            spans.push(Span::styled(marks, marks_style));
         }
         lines.push(Line::from(spans));
     }
@@ -285,7 +285,7 @@ pub(super) fn check_and_title(task: &Task) -> (Span<'static>, Style) {
 
 #[cfg(test)]
 mod tests {
-    use nudo_core::model::TaskId;
+    use nudo_core::model::{Comment, CommentId, TaskId};
     use uuid::Uuid;
 
     use super::super::row_layout::RowContext;
@@ -294,6 +294,45 @@ mod tests {
 
     fn lines(text: &Text) -> Vec<String> {
         text.lines.iter().map(ToString::to_string).collect()
+    }
+
+    #[test]
+    fn the_comments_mark_follows_the_last_title_line_and_fades_on_a_completed_task() {
+        let mut commented = task(1, "buy biscuits and doughnuts", None);
+        commented.comments = vec![Comment {
+            id: CommentId::from_uuid(Uuid::from_u128(7)),
+            task_id: commented.id,
+            body_md: "seen".into(),
+            created_at: commented.created_at,
+        }];
+        let mut tasks = Tasks {
+            tasks: vec![commented, task(2, "buy biscuits and doughnuts", None)],
+            ..Tasks::default()
+        };
+        let row = |n| Row::Task {
+            id: TaskId::from_uuid(Uuid::from_u128(n)),
+            depth: 0,
+            subtasks: Subtasks::None,
+        };
+        let mut rows = ListRows::new(tasks.context(false), 20);
+        // The mark takes room from the title, which wraps once more than without it.
+        let text = row_text(&mut rows, &row(1), None, false);
+        assert_eq!(
+            lines(&text),
+            ["   ○ buy biscuits", "     and", "     doughnuts ❝"]
+        );
+        assert_eq!(rows.height(&row(1), None), 3);
+        let bare = row_text(&mut rows, &row(2), None, false);
+        assert_eq!(lines(&bare), ["   ○ buy biscuits", "     and doughnuts"]);
+        assert_eq!(rows.height(&row(2), None), 2);
+        let mark = |text: &Text<'static>| text.lines[2].spans.last().unwrap().clone();
+        assert_eq!(mark(&text).style.fg, Some(ACCENT));
+
+        tasks.tasks[0].completed_at = Some(tasks.tasks[0].created_at);
+        let mut rows = ListRows::new(tasks.context(false), 20);
+        let done = row_text(&mut rows, &row(1), None, false);
+        assert_eq!(mark(&done).content, " ❝");
+        assert_eq!(mark(&done).style.fg, Some(Color::DarkGray));
     }
 
     #[test]
