@@ -6,7 +6,7 @@ use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::hyperlink::{self, Hyperlink, Marks};
-use super::markdown_table::{self, Cell, Reading, SEPARATOR_WIDTH, Table};
+use super::markdown_table::{self, Cell, Reading, Table};
 use crate::tui::shared::links::{Link, TaskRefs, link_ranges};
 use crate::tui::shared::text::{self, Join};
 use crate::tui::shared::theme::{ACCENT, DIM, Theme};
@@ -200,9 +200,9 @@ impl Writer<'_> {
                 self.blank = true;
             }
             TagEnd::Heading(_) => {
-                // Headings sit right above what they head.
                 self.flush();
                 self.styles.pop();
+                self.blank = true;
             }
             TagEnd::BlockQuote(_) => {
                 self.flush();
@@ -262,9 +262,7 @@ impl Writer<'_> {
     /// Draws `table` as a grid if its columns fit, or else stacked: a `Header: value`
     /// line for each cell, a blank line between rows.
     fn table(&mut self, table: Table) {
-        let gaps = SEPARATOR_WIDTH * table.head.len().saturating_sub(1);
-        let Some(grid) = markdown_table::layout(&table, self.available().saturating_sub(gaps))
-        else {
+        let Some(grid) = markdown_table::layout(&table, self.available()) else {
             for (i, row) in markdown_table::stacked(table).into_iter().enumerate() {
                 if i > 0 {
                     let line = self.prefix(false);
@@ -739,6 +737,7 @@ mod tests {
             text(&lines),
             [
                 "Title",
+                "",
                 "first line",
                 "second line",
                 "",
@@ -747,6 +746,27 @@ mod tests {
             ]
         );
         assert_eq!(span(&lines, "Title").style, Style::new().bold().fg(ACCENT));
+    }
+
+    #[test]
+    fn a_heading_leaves_a_blank_line_under_it() {
+        let md = "## Layers\n| a | b |\n|---|---|\n| 1 | 2 |\n\n## Notes\ntext";
+        assert_eq!(
+            text(&render(md, 40, Theme::default())),
+            [
+                "Layers",
+                "",
+                "┌───┬───┐",
+                "│ a │ b │",
+                "├───┼───┤",
+                "│ 1 │ 2 │",
+                "└───┴───┘",
+                "",
+                "Notes",
+                "",
+                "text",
+            ]
+        );
     }
 
     #[test]
@@ -817,10 +837,13 @@ mod tests {
         assert_eq!(
             text(&lines),
             [
-                "Name        │ Qty",
-                "────────────┼────",
-                "milk        │   2",
-                "eggs 44862a │  12",
+                "┌─────────────┬─────┐",
+                "│ Name        │ Qty │",
+                "├─────────────┼─────┤",
+                "│ milk        │   2 │",
+                "├─────────────┼─────┤",
+                "│ eggs 44862a │  12 │",
+                "└─────────────┴─────┘",
                 "",
                 "after",
             ]
@@ -830,30 +853,39 @@ mod tests {
         assert_eq!(span(&lines, "Qty").style, Style::new().bold());
         assert_eq!(span(&lines, "eggs").style, Style::new().bold());
         assert_eq!(span(&lines, "44862a").style, TASK_LINK);
-        assert_eq!(span(&lines, "────────────┼────").style, DIM);
+        assert_eq!(span(&lines, "┌─────────────┬─────┐").style, DIM);
+        assert_eq!(span(&lines, "├─────────────┼─────┤").style, DIM);
+        assert_eq!(span(&lines, "└─────────────┴─────┘").style, DIM);
+        assert_eq!(span(&lines, "│ ").style, DIM);
         assert_eq!(span(&lines, " │ ").style, DIM);
+        assert_eq!(span(&lines, " │").style, DIM);
     }
 
     #[test]
     fn a_link_in_a_centred_cell_that_wraps_is_on_its_rows() {
         let md = "| a | b |\n|---|:-:|\n| x | see [the docs](https://x.y) now |";
-        let (lines, rendered) = laid(md, 16);
+        let (lines, rendered) = laid(md, 20);
         assert_eq!(
             text(&lines),
             [
-                "a │      b",
-                "──┼─────────────",
-                "x │ see the docs",
-                "  │     now"
+                "┌───┬──────────────┐",
+                "│ a │      b       │",
+                "├───┼──────────────┤",
+                "│ x │ see the docs │",
+                "│   │     now      │",
+                "└───┴──────────────┘",
             ]
         );
-        assert_eq!(hyperlinks(&rendered), [(2, 8..16, 0, "https://x.y")]);
+        assert_eq!(hyperlinks(&rendered), [(3, 10..18, 0, "https://x.y")]);
         let md = "| a | b |\n|---|:-:|\n| x | now see [the docs](https://x.y) |";
-        let (lines, rendered) = laid(md, 16);
-        assert_eq!(text(&lines)[2..], ["x │ now see the", "  │     docs"]);
+        let (lines, rendered) = laid(md, 20);
+        assert_eq!(
+            text(&lines)[3..5],
+            ["│ x │ now see the  │", "│   │     docs     │"]
+        );
         assert_eq!(
             hyperlinks(&rendered),
-            [(2, 12..15, 0, "https://x.y"), (3, 8..12, 0, "https://x.y")]
+            [(3, 14..17, 0, "https://x.y"), (4, 10..14, 0, "https://x.y")]
         );
     }
 
@@ -908,21 +940,25 @@ mod tests {
         assert_eq!(
             text(&lines),
             [
-                "• a │ b",
-                "  ──┼──",
-                "  1 │ 2",
+                "• ┌───┬───┐",
+                "  │ a │ b │",
+                "  ├───┼───┤",
+                "  │ 1 │ 2 │",
+                "  └───┴───┘",
                 "",
-                "│ a │ b",
-                "│ ──┼──",
-                "│ 1 │ 2"
+                "│ ┌───┬───┐",
+                "│ │ a │ b │",
+                "│ ├───┼───┤",
+                "│ │ 1 │ 2 │",
+                "│ └───┴───┘",
             ]
         );
-        assert_eq!(hyperlinks(&rendered), [(2, 2..3, 0, "https://x.y")]);
-        // The columns are cut to the room the indent leaves.
+        assert_eq!(hyperlinks(&rendered), [(3, 4..5, 0, "https://x.y")]);
+        // The columns are cut to the room the indent and the box leave.
         let md = "> | aaaaaaaaaa | bbbbbbbbbb |\n> |---|---|\n> | c | d |";
-        let (lines, _) = laid(md, 20);
-        assert!(lines.iter().all(|l| l.width() <= 20), "{:?}", text(&lines));
-        assert_eq!(text(&lines)[0], "│ aaaaaaaa │ bbbbbbb");
+        let (lines, _) = laid(md, 24);
+        assert!(lines.iter().all(|l| l.width() <= 24), "{:?}", text(&lines));
+        assert_eq!(text(&lines)[1], "│ │ aaaaaaaa │ bbbbbbb │");
     }
 
     #[test]
@@ -930,12 +966,32 @@ mod tests {
         let (lines, _) = laid("| a | b <br> c | d |\n|---|---|---|\n| 1 |", 40);
         assert_eq!(
             text(&lines),
-            ["a │ b <br> c │ d", "──┼──────────┼──", "1 │          │"]
+            [
+                "┌───┬──────────┬───┐",
+                "│ a │ b <br> c │ d │",
+                "├───┼──────────┼───┤",
+                "│ 1 │          │   │",
+                "└───┴──────────┴───┘",
+            ]
         );
-        let (lines, _) = laid("| one |\n|---|\n| a much longer cell |", 10);
+        let (lines, _) = laid("| one |\n|---|\n| a much longer cell |", 14);
         assert_eq!(
             text(&lines),
-            ["one", "──────────", "a much", "longer", "cell"]
+            [
+                "┌────────────┐",
+                "│ one        │",
+                "├────────────┤",
+                "│ a much     │",
+                "│ longer     │",
+                "│ cell       │",
+                "└────────────┘",
+            ]
         );
+    }
+
+    #[test]
+    fn a_table_with_only_a_header_is_boxed() {
+        let (lines, _) = laid("| a | b |\n|---|---|", 40);
+        assert_eq!(text(&lines), ["┌───┬───┐", "│ a │ b │", "└───┴───┘"]);
     }
 }

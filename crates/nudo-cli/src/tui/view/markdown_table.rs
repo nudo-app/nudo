@@ -1,7 +1,7 @@
 //! Markdown tables in notes and comments: the widths of their columns and the screen rows
-//! of a grid, with no frame around it. A table that cannot fit its columns at
-//! [`MIN_COL`] columns each is drawn stacked instead, a `Header: value` line per cell, by
-//! the renderer ([`layout`] gives `None`).
+//! of a grid, boxed, with a rule between every two rows. A table that cannot fit its
+//! columns at [`MIN_COL`] columns each is drawn stacked instead, with no box, a
+//! `Header: value` line per cell, by the renderer ([`layout`] gives `None`).
 
 use std::iter;
 
@@ -19,8 +19,16 @@ pub(super) const MIN_COL: usize = 6;
 /// What goes between two columns.
 const SEPARATOR: &str = " │ ";
 
-/// The columns [`SEPARATOR`] takes.
-pub(super) const SEPARATOR_WIDTH: usize = 3;
+/// What goes before the first column.
+const LEFT: &str = "│ ";
+
+/// What goes after the last column.
+const RIGHT: &str = " │";
+
+/// The columns the box and the separators of a grid of `columns` columns take.
+fn frame_width(columns: usize) -> usize {
+    3 * columns + 1
+}
 
 /// A cell as read: its spans and the links in them, by the chars they cover.
 #[derive(Debug, Default, Clone)]
@@ -132,9 +140,10 @@ pub(super) fn widths(natural: &[usize], avail: usize) -> Option<Vec<usize>> {
     Some(widths)
 }
 
-/// Lays `table` out as a grid in `avail` columns, the separators left out; `None` if it
-/// has to be stacked (see [`widths`]).
+/// Lays `table` out as a grid in `avail` columns, its box and separators included; `None`
+/// if it has to be stacked (see [`widths`]).
 pub(super) fn layout(table: &Table, avail: usize) -> Option<Grid> {
+    let avail = avail.saturating_sub(frame_width(table.head.len()));
     let rows: Vec<&Vec<Cell>> = iter::once(&table.head).chain(&table.rows).collect();
     let natural: Vec<usize> = (0..table.head.len())
         .map(|col| {
@@ -190,19 +199,20 @@ fn spans_width(spans: &[Span]) -> usize {
 
 impl Grid {
     /// The screen rows of row `row` (0 is the header), as many as its tallest cell has,
-    /// and for each cell the column where each of its rows starts.
+    /// each between the sides of the box, and for each cell the column where each of its
+    /// rows starts.
     pub(super) fn lines(&self, row: usize) -> (Vec<Vec<Span<'static>>>, Vec<Vec<usize>>) {
         let cells = &self.rows[row];
         let height = cells.iter().map(|c| c.rows.len()).max().unwrap_or(0).max(1);
         let mut starts = vec![Vec::new(); cells.len()];
         let lines = (0..height)
             .map(|k| {
-                let mut line = Vec::new();
-                let mut col = 0;
+                let mut line = vec![Span::styled(LEFT, DIM)];
+                let mut col = LEFT.chars().count();
                 for (j, cell) in cells.iter().enumerate() {
                     if j > 0 {
                         line.push(Span::styled(SEPARATOR, DIM));
-                        col += SEPARATOR_WIDTH;
+                        col += SEPARATOR.chars().count();
                     }
                     let content = cell.rows.get(k).map_or(&[][..], |(spans, _)| spans);
                     let pad = self.widths[j].saturating_sub(spans_width(content));
@@ -216,22 +226,22 @@ impl Grid {
                     }
                     line.push(Span::raw(" ".repeat(before)));
                     line.extend(content.iter().cloned());
-                    if j + 1 < cells.len() {
-                        line.push(Span::raw(" ".repeat(after)));
-                    }
+                    line.push(Span::raw(" ".repeat(after)));
                     col += self.widths[j];
                 }
-                trim_end(&mut line);
+                line.push(Span::styled(RIGHT, DIM));
+                line.retain(|span| !span.content.is_empty());
                 line
             })
             .collect();
         (lines, starts)
     }
 
-    /// Draws the rows of `table`, as laid out, into `lines`, with the container prefix
-    /// (the first one for the first line, the second for the others) in front, and places
-    /// the links of each cell with `marks`. Every line breaks from the one above: a cell's
-    /// rows alternate with its neighbours', so they are copied as seen.
+    /// Draws the rows of `table`, as laid out, into `lines`, boxed and with a rule
+    /// between every two of them, with the container prefix (the first one for the first
+    /// line, the second for the others) in front, and places the links of each cell with
+    /// `marks`. Every line breaks from the one above: a cell's rows alternate with its
+    /// neighbours', so they are copied as seen.
     pub(super) fn draw(
         &self,
         table: Table,
@@ -251,8 +261,12 @@ impl Grid {
             line.extend(spans);
             lines.push((Line::from(line), Join::Break));
         };
+        push(lines, vec![self.rule(Rule::Top)]);
         let rows = iter::once(table.head).chain(table.rows);
         for (r, (cells, laid)) in rows.zip(&self.rows).enumerate() {
+            if r > 0 {
+                push(lines, vec![self.rule(Rule::Between)]);
+            }
             let (screen, starts) = self.lines(r);
             let first = lines.len();
             for spans in screen {
@@ -263,30 +277,32 @@ impl Grid {
                 marks.restore_open(cell.open, 0);
                 marks.place(&laid.source, &laid.rows, first, &indents);
             }
-            if r == 0 {
-                push(lines, vec![self.rule()]);
-            }
         }
+        push(lines, vec![self.rule(Rule::Bottom)]);
     }
 
-    /// The rule under the header: a line under each column, crossed at the separators.
-    pub(super) fn rule(&self) -> Span<'static> {
-        let rules: Vec<String> = self.widths.iter().map(|w| "─".repeat(*w)).collect();
-        Span::styled(rules.join("─┼─"), DIM)
+    /// A horizontal line of the box: a line over each column and its margins, crossed at
+    /// the separators.
+    fn rule(&self, rule: Rule) -> Span<'static> {
+        let (left, cross, right) = match rule {
+            Rule::Top => ('┌', '┬', '┐'),
+            Rule::Between => ('├', '┼', '┤'),
+            Rule::Bottom => ('└', '┴', '┘'),
+        };
+        let rules: Vec<String> = self.widths.iter().map(|w| "─".repeat(w + 2)).collect();
+        Span::styled(
+            format!("{left}{}{right}", rules.join(&cross.to_string())),
+            DIM,
+        )
     }
 }
 
-/// Drops the empty spans of `line` and the spaces at its end.
-fn trim_end(line: &mut Vec<Span<'static>>) {
-    line.retain(|span| !span.content.is_empty());
-    while let Some(last) = line.last_mut() {
-        let trimmed = last.content.trim_end_matches(' ');
-        if !trimmed.is_empty() {
-            last.content = trimmed.to_string().into();
-            return;
-        }
-        line.pop();
-    }
+/// Which horizontal line of the box: over the header, between two rows or under the last.
+#[derive(Debug, Clone, Copy)]
+enum Rule {
+    Top,
+    Between,
+    Bottom,
 }
 
 #[cfg(test)]
@@ -349,9 +365,8 @@ mod tests {
         let heads = ["a", "b", "c", "d", "e", "f"];
         let six = table(vec![Alignment::Left; 6], &heads, &[&[wide; 6], &["x"; 6]]);
         for table in [three, six] {
-            let gaps = SEPARATOR_WIDTH * (table.head.len() - 1);
             for width in 20..=80 {
-                let Some(grid) = layout(&table, width - gaps) else {
+                let Some(grid) = layout(&table, width) else {
                     continue;
                 };
                 for row in 0..grid.rows.len() {
@@ -359,32 +374,50 @@ mod tests {
                         assert!(spans_width(&line) <= width, "{width}: {:?}", text(&[line]));
                     }
                 }
+                assert!(grid.rule(Rule::Between).width() <= width, "{width}");
             }
         }
     }
 
     #[test]
-    fn cells_are_aligned_and_the_last_column_is_not_padded() {
+    fn cells_are_aligned_and_boxed() {
         let aligns = vec![Alignment::Left, Alignment::Center, Alignment::Right];
         let grid = layout(
             &table(aligns, &["a", "b", "c"], &[&["xxxx", "xxxx", "xxxx"]]),
             40,
         )
         .unwrap();
-        assert_eq!(text(&grid.lines(0).0), ["a    │  b   │    c"]);
-        assert_eq!(grid.lines(0).1, [vec![0], vec![8], vec![17]]);
-        assert_eq!(grid.rule().content, "─────┼──────┼─────");
+        assert_eq!(text(&grid.lines(0).0), ["│ a    │  b   │    c │"]);
+        assert_eq!(grid.lines(0).1, [vec![2], vec![10], vec![19]]);
+        assert_eq!(grid.rule(Rule::Top).content, "┌──────┬──────┬──────┐");
+        assert_eq!(grid.rule(Rule::Between).content, "├──────┼──────┼──────┤");
+        assert_eq!(grid.rule(Rule::Bottom).content, "└──────┴──────┴──────┘");
         let grid = layout(&table(vec![Alignment::None], &["only"], &[]), 40).unwrap();
-        assert_eq!(grid.rule().content, "────");
+        assert_eq!(grid.rule(Rule::Top).content, "┌──────┐");
+    }
+
+    #[test]
+    fn the_box_and_the_separators_are_left_out_of_the_widths() {
+        let two = table(vec![Alignment::None; 2], &["aaaaaaaaaa", "bbbbbbbbbb"], &[]);
+        // 3 · 2 + 1 = 7 columns of frame leave 13 for the cells.
+        let grid = layout(&two, 20).unwrap();
+        assert_eq!(grid.widths, [7, 6]);
+        assert_eq!(grid.rule(Rule::Top).width(), 20);
+        assert_eq!(layout(&two, 19).unwrap().widths, [MIN_COL, MIN_COL]);
+        // Under 6 + 6 + 7 = 19 the columns would be under MIN_COL.
+        assert!(layout(&two, 18).is_none());
     }
 
     #[test]
     fn a_short_cell_leaves_its_rows_blank() {
         let two = vec![Alignment::None; 2];
-        let grid = layout(&table(two.clone(), &["k", "v"], &[&["", "one two"]]), 10).unwrap();
-        assert_eq!(text(&grid.lines(1).0), ["  │ one two"]);
-        let grid = layout(&table(two, &["key", "v"], &[&["a b c d e f g h", "x"]]), 12).unwrap();
-        assert_eq!(text(&grid.lines(1).0), ["a b c d e f │ x", "g h         │"]);
-        assert_eq!(grid.lines(1).1, [vec![0, 0], vec![14]]);
+        let grid = layout(&table(two.clone(), &["k", "v"], &[&["", "one two"]]), 17).unwrap();
+        assert_eq!(text(&grid.lines(1).0), ["│   │ one two │"]);
+        let grid = layout(&table(two, &["key", "v"], &[&["a b c d e f g h", "x"]]), 19).unwrap();
+        assert_eq!(
+            text(&grid.lines(1).0),
+            ["│ a b c d e f │ x │", "│ g h         │   │"]
+        );
+        assert_eq!(grid.lines(1).1, [vec![2, 2], vec![16]]);
     }
 }
