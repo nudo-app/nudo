@@ -1,11 +1,11 @@
-//! Task, project, label and comment ids in SQLite: TEXT, the hyphenated lowercase UUID, as they
+//! Task, project, label, comment and link ids in SQLite: TEXT, the hyphenated lowercase UUID, as they
 //! were written before they had types of their own. rusqlite's `uuid` feature would store
 //! BLOBs instead, and no lookup on an existing database would find anything. Colors are an
 //! INTEGER, `0xRRGGBB`.
 
 use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ToSql, ToSqlOutput, ValueRef};
 
-use crate::model::{CommentId, LabelId, ProjectId, Rgb, TaskId};
+use crate::model::{CommentId, LabelId, LinkId, LinkKind, LinkState, ProjectId, Rgb, TaskId};
 
 impl ToSql for TaskId {
     fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
@@ -64,6 +64,47 @@ impl FromSql for CommentId {
             .as_str()?
             .parse()
             .map_err(|e| FromSqlError::Other(Box::new(e)))
+    }
+}
+
+impl ToSql for LinkId {
+    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
+        Ok(ToSqlOutput::from(self.to_string()))
+    }
+}
+
+impl FromSql for LinkId {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        value
+            .as_str()?
+            .parse()
+            .map_err(|e| FromSqlError::Other(Box::new(e)))
+    }
+}
+
+impl ToSql for LinkKind {
+    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
+        Ok(ToSqlOutput::from(self.as_str()))
+    }
+}
+
+impl FromSql for LinkKind {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        let text = value.as_str()?;
+        Self::parse(text).ok_or_else(|| FromSqlError::Other(format!("link kind '{text}'").into()))
+    }
+}
+
+/// A state this build does not know reads as unknown, as on the wire.
+impl ToSql for LinkState {
+    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
+        Ok(ToSqlOutput::from(self.as_str()))
+    }
+}
+
+impl FromSql for LinkState {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        value.as_str().map(Self::parse)
     }
 }
 

@@ -48,6 +48,7 @@ mod tests {
                     created_at: made,
                 })
                 .collect(),
+            links: Vec::new(),
         }
     }
 

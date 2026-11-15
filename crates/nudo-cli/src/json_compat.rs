@@ -98,6 +98,7 @@ fn task(n: u128, title: &str) -> Task {
         deleted_at: None,
         labels: Vec::new(),
         comments: Vec::new(),
+        links: Vec::new(),
     }
 }
 
@@ -451,7 +452,8 @@ fn outputs_match_their_goldens() {
   "updated_at": "2026-11-08T10:00:00.123456Z",
   "deleted_at": null,
   "labels": [],
-  "comments": []
+  "comments": [],
+  "links": []
 }"#;
     assert_eq!(render_json(&task), pretty);
     // Sorted, the task inside too.
@@ -465,6 +467,7 @@ fn outputs_match_their_goldens() {
       "due_date": "2026-11-09",
       "id": "01910000-0000-7000-8000-000000000001",
       "labels": [],
+      "links": [],
       "notes_md": "",
       "parent_id": null,
       "position": 1.5,

@@ -10,6 +10,7 @@ pub mod due;
 mod error;
 pub mod model;
 pub mod project;
+pub mod remote;
 #[cfg(feature = "store")]
 pub mod store;
 pub mod text;

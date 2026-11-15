@@ -10,6 +10,7 @@ use super::comments::attach_comments;
 use super::labels::{
     attach_labels, carry_labels, clean_label_names, label_ids, labels_change, set_task_labels,
 };
+use super::links::attach_links;
 use super::{
     SqlArgs, Store, TASK_COLS, check_text, is_id_fragment, task_conditions, task_from_row,
 };
@@ -77,6 +78,7 @@ impl Store {
             .ok_or_else(|| Error::NotFound(format!("task {id}")))?;
         attach_labels(&self.conn, std::slice::from_mut(&mut task))?;
         attach_comments(&self.conn, std::slice::from_mut(&mut task))?;
+        attach_links(&self.conn, std::slice::from_mut(&mut task))?;
         Ok(task)
     }
 
@@ -109,6 +111,7 @@ impl Store {
             1 => {
                 attach_labels(&self.conn, &mut found)?;
                 attach_comments(&self.conn, &mut found)?;
+                attach_links(&self.conn, &mut found)?;
                 Ok(found.remove(0))
             }
             _ => Err(Error::Ambiguous(fragment)),
@@ -136,6 +139,7 @@ impl Store {
         let mut tasks = rows.collect::<rusqlite::Result<Vec<_>>>()?;
         attach_labels(&self.conn, &mut tasks)?;
         attach_comments(&self.conn, &mut tasks)?;
+        attach_links(&self.conn, &mut tasks)?;
         Ok(tasks)
     }
 

@@ -72,26 +72,28 @@ Each line comes from the module's own `//!` comment where it has one.
 ### `crates/nudo-core`
 
 - `lib.rs`: the crate root, the build `VERSION` and `machine_name()`.
-- `model.rs`: projects, tasks, labels, comments, their ids (`TaskId`, `ProjectId`, `LabelId`, `CommentId`), colors (`Rgb`) and their filters, patches, counts and search hits.
+- `model.rs`: projects, tasks, labels, comments, remote links (`TaskLink`, `LinkKind`, `LinkState`), their ids (`TaskId`, `ProjectId`, `LabelId`, `CommentId`, `LinkId`), colors (`Rgb`) and their filters, patches, counts and search hits.
 - `color.rs`: label colors: the palette new labels take their color from, and the black or white text that reads on any color by WCAG contrast ([0029](docs/adr/0029-per-project-labels-with-rgb-colors.md)).
 - `api.rs`: types that exist only because of the HTTP API: requests, queries, `Event`, `ErrorBody`, `Health`.
 - `project.rs`: project identity, which project a directory belongs to. It runs on the client, the side that sees the file system.
+- `remote.rs`: which issue or pull request of which forge a URL names (`parse_item_url`, `RemoteItem`, `source_of`), and the rule a link's URL follows (`validate_url`) ([0038](docs/adr/0038-remote-links-named-by-the-forge.md)). Pure, so the store, the CLI and a sync derive the same identity.
 - `due.rs`: hand-written dates (`today`, `mañana`, `viernes`, `+3d`, `2026-10-20`…) and completion times, in eight languages at all times.
 - `config.rs`: the config file shared by `nudo` and `nudod`, the standard locations and the `KEYS` table that `nudo config` derives from.
 - `backup.rs`: snapshot types. `backup/snapshots.rs` (store feature) takes, verifies, lists and prunes them.
-- `store/` (store feature): database access for projects, tasks, labels and comments, used only by `nudod`. `Store` has one `impl` block per file:
-  - `mod.rs`: opening the database and applying the migrations, and what the other files share (`TASK_COLS`, `task_from_row`, `task_conditions`, `check_text`).
+- `store/` (store feature): database access for projects, tasks, labels, comments and remote links, used only by `nudod`. `Store` has one `impl` block per file:
+  - `mod.rs`: opening the database and applying the migrations, and what the other files share (`TASK_COLS`, `task_from_row`, `task_conditions`, `check_text`, `json_ids`).
   - `resolve.rs`: project identity on the server side: which project a resolved directory belongs to, and the paths and keys that lead to each project.
   - `projects.rs`: projects: the inbox, listing, renaming and deleting them.
   - `tasks.rs`: tasks: adding, finding, listing, changing, completing, reordering, deleting and restoring them.
   - `labels.rs`: labels: listing them, creating them on first use, giving them to tasks, reading them with the tasks (one query per listing) and carrying them over by name when a task moves.
   - `comments.rs`: comments on tasks: adding them, finding one by a fragment of its ID, deleting them for good and reading them with the tasks (one query per listing) ([0030](docs/adr/0030-task-comments.md)).
+  - `links.rs`: links of tasks to issues and pull requests: linking (and registering the source for the task's project, ADR 0039), detaching by a fragment of the link's ID, finding the task of a URL and reading the live links with the tasks (one query per listing) ([0038](docs/adr/0038-remote-links-named-by-the-forge.md), [0039](docs/adr/0039-remote-links-registration-idempotence-and-wrapping.md)).
   - `search.rs`: full-text search over task titles and notes, and search by task ID.
   - `purge.rs`: removing soft-deleted tasks for good, and giving the space back.
-  - `ids.rs`: task, project, label and comment ids as SQLite text, the hyphenated UUID, and colors as an integer.
+  - `ids.rs`: task, project, label, comment and link ids as SQLite text, the hyphenated UUID, link kinds and states as text, and colors as an integer.
 - `text.rs`: control characters in user text, which ones the store refuses and how clients escape the ones stored before that rule ([0028](docs/adr/0028-control-characters-refused-in-text-and-escaped-on-output.md)).
 - `error.rs`: the crate's `Error` and `Result`.
-- `migrations/`: `V1__init.sql`, `V2__project_keys.sql`, `V3__labels.sql`, `V4__comments.sql`, embedded with `refinery` and applied by `Store::open`.
+- `migrations/`: `V1__init.sql`, `V2__project_keys.sql`, `V3__labels.sql`, `V4__comments.sql`, `V5__remote_links.sql`, embedded with `refinery` and applied by `Store::open`.
 - `build.rs`: the version string with the commit hash.
 
 ### `crates/nudod`
@@ -186,8 +188,10 @@ From the migrations in `crates/nudo-core/migrations/`:
 - `labels(id, project_id, name, color, description, created_at, updated_at)`, unique by `(project_id, name COLLATE NOCASE)`: the labels of each project ([0029](docs/adr/0029-per-project-labels-with-rgb-colors.md)). `color` is `0xRRGGBB` as an `INTEGER`, sent as `"rrggbb"` on the wire. A label is created the first time a task of its project names it and stays when no task has it.
 - `task_labels(task_id, label_id)`, keyed by both: the labels of each task, always of the task's project. Rows go with their task or label (`ON DELETE CASCADE`).
 - `comments(id, task_id, body_md, created_at)`: comments on tasks, Markdown, read oldest first and sent inside each task ([0030](docs/adr/0030-task-comments.md)). Deleted for good, and with their task (`ON DELETE CASCADE`).
+- `task_links(id, task_id, source, kind, remote_id, url, title, state, state_at, completed_task_at, created_at, updated_at, detached_at)`, unique by `(source, kind, remote_id)`: the links of tasks to remote items ([0038](docs/adr/0038-remote-links-named-by-the-forge.md)). An item belongs to one task for good: detaching sets `detached_at` and leaves the row as a tombstone, which linking the item again reuses. Only live links are sent, inside each task, oldest first. Rows go with their task (`ON DELETE CASCADE`). `state`, `state_at` and `completed_task_at` are for a sync, which does not exist yet.
+- `project_remotes(source PRIMARY KEY, project_id)`: the sources a sync would import into each project, registered when a link is added ([0039](docs/adr/0039-remote-links-registration-idempotence-and-wrapping.md)). Rows go with their project (`ON DELETE CASCADE`).
 - `tasks_fts`: an FTS5 external-content table over `title` and `notes_md`, kept in sync by triggers, with `unicode61 remove_diacritics 2`.
-- IDs are UUIDv7 text and timestamps are UTC text ([0001](docs/adr/0001-central-server-with-offline-outbox.md)). In the code a task id is a `TaskId`, a project id a `ProjectId` and a label id a `LabelId`, written the same way.
+- IDs are UUIDv7 text and timestamps are UTC text ([0001](docs/adr/0001-central-server-with-offline-outbox.md)). In the code a task id is a `TaskId`, a project id a `ProjectId`, a label id a `LabelId`, a comment id a `CommentId` and a link id a `LinkId`, written the same way.
 - Measured on 2026-11-15 (#533), on a copy of the production snapshot (682 tasks) and on that copy grown to 5,419 tasks (3,000 open, 2,000 completed, 419 deleted): no index is added for the task list orders, for `deleted_at`, or for `project_id` in `project_paths`/`project_keys`. At 5,419 tasks the slowest list query, every open task in `ORDER BY project_id, position, id`, takes about 6 ms, most of it reading the 3,000 rows; an index on `(project_id, position, id)` made it no faster. A completed page of 100 takes under 2 ms, and the purge about 3 ms. `delete_project` on a project of 2,332 tasks takes about 40 ms before the commit. That time goes to deleting the tasks and their `tasks_fts` entries, and the search index alone accounts for about 14 ms of it. The scans of `project_paths` and `project_keys` take about 0.1 ms each, and indexes on them changed nothing. Re-measure before adding one of these indexes.
 
 ## Sync and refresh
@@ -342,9 +346,12 @@ A one-off exception to a lint is an `#[expect(clippy::…, reason)]` at the site
 | View | What the TUI list shows: Today (overdue and due today, every project), Upcoming (due after today, by date), All, Inbox, or one project. | `tui::app::View` |
 | Label | A name and a color that tasks of one project share, like a forge's labels. Unique per project, ignoring ASCII case; a moved task keeps its labels by name. | `model::Label`, `nudo_core::color` |
 | Comment | A Markdown note under a task, apart from its notes, oldest first. Deleted for good; adding one doesn't change the task's `updated_at`. | `model::Comment`, `Task::comments` |
+| Remote link | A task's link to an issue or pull request of a forge. An item belongs to one task; a detached link stays as a tombstone, and only live links are sent. Adding or detaching one doesn't change the task's `updated_at`. | `model::TaskLink`, `Task::links`, `task_links` |
+| Source | The repo a remote item lives in, as the forge names it: `<service>:<host>/<owner>/<repo>`, lowercase, derived from the item's URL. | `TaskLink::source`, `remote::parse_item_url`, `project_remotes` |
 | Position, anchor | Manual order among siblings, computed by the server from a neighbour (`after` or `before`). | `Task::position`, `api::Anchor` |
 | Task id, project id | A UUIDv7, the hyphenated text of the UUID on the wire, in `--json` and in SQLite. Two types, so that one can't be passed for the other. | `model::TaskId`, `model::ProjectId` |
-| Short id | The last 6 characters of a task or comment id, shown by the CLI and accepted as a prefix. | `model::short_id` |
+| Link id | A UUIDv7 that names a remote link, looked up by its full value or a fragment. | `model::LinkId` |
+| Short id | The last 6 characters of a task, comment or link id, shown by the CLI and accepted as a prefix. | `model::short_id` |
 | Event | A change `nudod` announces on `/events`. | `api::Event` |
 | Snapshot | A backup: a standalone SQLite file `nudo-<UTC timestamp>.db` in `backup.dir`. | `nudo_core::backup` |
 | Purge | Removing tasks deleted longer than `--purge-after` days ago. | `nudod/src/purge.rs` |

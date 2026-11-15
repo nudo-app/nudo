@@ -4,12 +4,11 @@
 //! taken. Task labels are read with one query per listing, never one per task.
 
 use std::collections::HashMap;
-use std::fmt::Write;
 
 use chrono::{DateTime, Utc};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
-use super::{Store, check_text};
+use super::{Store, check_text, json_ids};
 use crate::color::pick_color;
 use crate::model::{
     Label, LabelId, LabelSummary, MAX_LABEL_CHARS, ProjectId, Rgb, SearchHit, Task, TaskId,
@@ -200,13 +199,7 @@ fn labels_by_task(
     if ids.len() == 0 {
         return Ok(found);
     }
-    // UUIDs need no JSON escaping.
-    let mut json = String::from("[");
-    for (i, id) in ids.enumerate() {
-        let comma = if i == 0 { "" } else { "," };
-        write!(json, "{comma}\"{id}\"").expect("writing to a String never fails");
-    }
-    json.push(']');
+    let json = json_ids(ids);
     let mut stmt = conn.prepare(&format!(
         "SELECT tl.task_id, {LABEL_COLS}
          FROM task_labels tl JOIN labels l ON l.id = tl.label_id
@@ -411,7 +404,8 @@ mod tests {
             .unwrap();
         let tasks = store.list_tasks(&TaskFilter::default()).unwrap();
         assert_eq!(tasks.len(), 1001);
-        assert_eq!(statements.load(Ordering::Relaxed), 3);
+        // The tasks, their labels, their comments and their links.
+        assert_eq!(statements.load(Ordering::Relaxed), 4);
         let labelled = tasks.iter().filter(|t| !t.labels.is_empty()).count();
         assert_eq!(labelled, 334);
         assert!(tasks.iter().all(|t| t.labels.len() != 1));

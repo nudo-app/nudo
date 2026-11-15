@@ -2,6 +2,7 @@
 
 use super::comments::attach_hit_comments;
 use super::labels::attach_hit_labels;
+use super::links::attach_hit_links;
 use super::{SqlArgs, Store, TASK_COLS, is_id_fragment, task_conditions, task_from_row};
 use crate::Result;
 use crate::model::{SHORT_ID_LEN, SearchHit, TaskFilter};
@@ -66,6 +67,7 @@ impl Store {
         }
         attach_hit_labels(&self.conn, &mut hits)?;
         attach_hit_comments(&self.conn, &mut hits)?;
+        attach_hit_links(&self.conn, &mut hits)?;
         Ok(hits)
     }
 

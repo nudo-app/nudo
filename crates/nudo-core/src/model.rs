@@ -195,6 +195,45 @@ impl FromStr for CommentId {
     }
 }
 
+/// The id of a task's link to a remote item (ADR 0038): a `UUIDv7`, written like a
+/// [`TaskId`], and a type of its own. `Default` is the nil UUID, which names no link.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
+)]
+#[serde(transparent)]
+pub struct LinkId(Uuid);
+
+impl LinkId {
+    /// A new id, ordered after the ones made before it.
+    pub fn now_v7() -> Self {
+        Self(Uuid::now_v7())
+    }
+
+    /// The id that is this UUID. Nothing checks that a link has it.
+    pub const fn from_uuid(id: Uuid) -> Self {
+        Self(id)
+    }
+
+    pub const fn as_uuid(self) -> Uuid {
+        self.0
+    }
+}
+
+impl fmt::Display for LinkId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(&self.0, f)
+    }
+}
+
+/// Parses what [`Uuid::parse_str`] does: hyphenated or not, in either case.
+impl FromStr for LinkId {
+    type Err = uuid::Error;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        s.parse().map(LinkId)
+    }
+}
+
 /// A 24-bit color, `0xRRGGBB`. On the wire and in `--json` it is six lowercase hex digits
 /// such as `"d93f0b"`, the form Forgejo and GitHub use for label colors. Parsing also
 /// takes a leading `#` and uppercase digits. The palette and the text color that goes on
@@ -383,20 +422,22 @@ pub const MAX_NOTES_CHARS: usize = 100_000;
 /// [`MAX_NOTES_CHARS`], with room for the long reports agents post.
 pub const MAX_COMMENT_CHARS: usize = 50_000;
 
-/// An ID that has a short form: a task's or a comment's. Sealed, so that [`short_id`] only
-/// ever sees a UUID, whose `Display` is always 36 characters long.
+/// An ID that has a short form: a task's, a comment's or a link's. Sealed, so that
+/// [`short_id`] only ever sees a UUID, whose `Display` is always 36 characters long.
 pub trait ShortId: sealed::Sealed + fmt::Display {}
 
 impl ShortId for TaskId {}
 impl ShortId for CommentId {}
+impl ShortId for LinkId {}
 
 mod sealed {
     pub trait Sealed {}
     impl Sealed for super::TaskId {}
     impl Sealed for super::CommentId {}
+    impl Sealed for super::LinkId {}
 }
 
-/// Short form of a task or comment ID: its last characters. A `UUIDv7` starts with a
+/// Short form of a task, comment or link ID: its last characters. A `UUIDv7` starts with a
 /// timestamp and ends with random bits, so the tail is what tells them apart. The slice
 /// can't panic: [`ShortId`] is sealed to these UUID-based IDs.
 pub fn short_id(id: &impl ShortId) -> String {
@@ -427,6 +468,10 @@ pub struct Task {
     /// older server's tasks (ADR 0030).
     #[serde(default)]
     pub comments: Vec<Comment>,
+    /// Its live links to remote items, oldest first. Always sent, as `[]` when it has none;
+    /// missing from an older server's tasks (ADR 0038). Detached links are never sent.
+    #[serde(default)]
+    pub links: Vec<TaskLink>,
 }
 
 impl Task {
@@ -458,6 +503,7 @@ impl Serialize for Task {
             deleted_at: &'a Option<DateTime<Utc>>,
             labels: &'a [Label],
             comments: &'a [Comment],
+            links: &'a [TaskLink],
         }
         TaskWire {
             id: &self.id,
@@ -474,6 +520,7 @@ impl Serialize for Task {
             deleted_at: &self.deleted_at,
             labels: &self.labels,
             comments: &self.comments,
+            links: &self.links,
         }
         .serialize(serializer)
     }
@@ -513,6 +560,121 @@ impl Serialize for Comment {
             task_id: &self.task_id,
             body_md: &self.body_md,
             created_at: &self.created_at,
+        }
+        .serialize(serializer)
+    }
+}
+
+/// What a remote item is. GitHub and Forgejo number issues and pull requests in one
+/// sequence, Bitbucket does not, so the same number can be two items (ADR 0038).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LinkKind {
+    Issue,
+    /// A pull request, or a GitLab merge request.
+    PullRequest,
+}
+
+impl LinkKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Issue => "issue",
+            Self::PullRequest => "pull_request",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "issue" => Some(Self::Issue),
+            "pull_request" => Some(Self::PullRequest),
+            _ => None,
+        }
+    }
+}
+
+/// The remote's state of a linked item, as the last sync heard it (ADR 0038, point 6).
+/// `Unknown`, written `""`, is the state of a link added by hand, and the one that a state
+/// this build does not know reads as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LinkState {
+    Open,
+    Closed,
+    Merged,
+    Deleted,
+    /// Last: serde only takes `other` on the last variant.
+    #[serde(rename = "", other)]
+    Unknown,
+}
+
+impl LinkState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Open => "open",
+            Self::Closed => "closed",
+            Self::Merged => "merged",
+            Self::Deleted => "deleted",
+            Self::Unknown => "",
+        }
+    }
+
+    /// The state written `s`; anything else is `Unknown`.
+    pub fn parse(s: &str) -> Self {
+        match s {
+            "open" => Self::Open,
+            "closed" => Self::Closed,
+            "merged" => Self::Merged,
+            "deleted" => Self::Deleted,
+            _ => Self::Unknown,
+        }
+    }
+}
+
+/// A live link of a task to an issue or pull request of a forge (ADR 0038). `source`
+/// (`<service>:<host>/<owner>/<repo>`, lowercase), `kind` and `remote_id` name the item,
+/// and are derived from `url` by [`crate::remote::parse_item_url`]. `title` is the remote's
+/// title at the last sync, empty until there is one. Serializes with an extra `short_id`
+/// after `id`, as [`Task`] does; deserializing ignores it.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct TaskLink {
+    pub id: LinkId,
+    pub source: String,
+    pub kind: LinkKind,
+    pub remote_id: String,
+    pub url: String,
+    pub title: String,
+    pub state: LinkState,
+}
+
+impl TaskLink {
+    pub fn short_id(&self) -> String {
+        short_id(&self.id)
+    }
+}
+
+impl Serialize for TaskLink {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        /// Wire form of `TaskLink`: keep its fields in sync.
+        #[derive(Serialize)]
+        struct TaskLinkWire<'a> {
+            id: &'a LinkId,
+            short_id: String,
+            source: &'a str,
+            kind: LinkKind,
+            remote_id: &'a str,
+            url: &'a str,
+            title: &'a str,
+            state: LinkState,
+        }
+        TaskLinkWire {
+            id: &self.id,
+            short_id: self.short_id(),
+            source: &self.source,
+            kind: self.kind,
+            remote_id: &self.remote_id,
+            url: &self.url,
+            title: &self.title,
+            state: self.state,
         }
         .serialize(serializer)
     }
@@ -771,6 +933,15 @@ mod tests {
                 body_md: "a *thought*".into(),
                 created_at: at("2026-11-08T11:00:00Z"),
             }],
+            links: vec![TaskLink {
+                id: LinkId::from_uuid(Uuid::from_u128(6)),
+                source: "github:github.com/xleon/nudo".into(),
+                kind: LinkKind::PullRequest,
+                remote_id: "42".into(),
+                url: "https://github.com/xleon/nudo/pull/42".into(),
+                title: String::new(),
+                state: LinkState::Unknown,
+            }],
         }
     }
 
@@ -807,6 +978,16 @@ mod tests {
                     "body_md": "a *thought*",
                     "created_at": "2026-11-08T11:00:00Z",
                 }],
+                "links": [{
+                    "id": "00000000-0000-0000-0000-000000000006",
+                    "short_id": "000006",
+                    "source": "github:github.com/xleon/nudo",
+                    "kind": "pull_request",
+                    "remote_id": "42",
+                    "url": "https://github.com/xleon/nudo/pull/42",
+                    "title": "",
+                    "state": "",
+                }],
             })
         );
         assert_eq!(serde_json::from_value::<Task>(json).unwrap(), task);
@@ -814,14 +995,17 @@ mod tests {
         let bare = Task {
             labels: Vec::new(),
             comments: Vec::new(),
+            links: Vec::new(),
             ..fixed_task()
         };
         let mut json = serde_json::to_value(&bare).unwrap();
         assert_eq!(json["labels"], json!([]));
         assert_eq!(json["comments"], json!([]));
-        // An older server sends no labels and no comments.
+        assert_eq!(json["links"], json!([]));
+        // An older server sends no labels, no comments and no links.
         json.as_object_mut().unwrap().remove("labels");
         json.as_object_mut().unwrap().remove("comments");
+        json.as_object_mut().unwrap().remove("links");
         assert_eq!(serde_json::from_value::<Task>(json).unwrap(), bare);
 
         let top = Task {
@@ -925,6 +1109,7 @@ mod tests {
             deleted_at: None,
             labels: Vec::new(),
             comments: Vec::new(),
+            links: Vec::new(),
         };
         let json = serde_json::to_value(&task).unwrap();
         let short = json["short_id"].as_str().unwrap();
@@ -1049,5 +1234,46 @@ mod tests {
         assert_eq!(id.to_string().parse::<CommentId>().unwrap(), id);
         assert_eq!(id.as_uuid(), Uuid::from_u128(5));
         assert_ne!(CommentId::now_v7(), CommentId::default());
+    }
+
+    #[test]
+    fn a_link_keeps_its_wire_form_and_its_short_id() {
+        let link = fixed_task().links.remove(0);
+        assert_eq!(link.short_id(), "000006");
+        let json = serde_json::to_value(&link).unwrap();
+        assert_eq!(json["short_id"], "000006");
+        assert_eq!(serde_json::from_value::<TaskLink>(json).unwrap(), link);
+
+        let id = LinkId::from_uuid(Uuid::from_u128(6));
+        assert_eq!(id.to_string().parse::<LinkId>().unwrap(), id);
+        assert_eq!(id.as_uuid(), Uuid::from_u128(6));
+        assert_ne!(LinkId::now_v7(), LinkId::default());
+    }
+
+    #[test]
+    fn link_kinds_and_states_read_and_write_their_text() {
+        for kind in [LinkKind::Issue, LinkKind::PullRequest] {
+            assert_eq!(LinkKind::parse(kind.as_str()), Some(kind));
+            assert_eq!(serde_json::to_value(kind).unwrap(), json!(kind.as_str()));
+        }
+        assert_eq!(LinkKind::parse("merge_request"), None);
+
+        let states = [
+            LinkState::Open,
+            LinkState::Closed,
+            LinkState::Merged,
+            LinkState::Deleted,
+            LinkState::Unknown,
+        ];
+        for state in states {
+            assert_eq!(LinkState::parse(state.as_str()), state);
+            let json = serde_json::to_value(state).unwrap();
+            assert_eq!(json, json!(state.as_str()));
+            assert_eq!(serde_json::from_value::<LinkState>(json).unwrap(), state);
+        }
+        // A state of a newer server reads as unknown.
+        assert_eq!(LinkState::parse("locked"), LinkState::Unknown);
+        let newer = serde_json::from_value::<LinkState>(json!("locked")).unwrap();
+        assert_eq!(newer, LinkState::Unknown);
     }
 }

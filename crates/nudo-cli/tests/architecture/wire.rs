@@ -11,7 +11,7 @@ use nudo_core::api::{
 use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::model::{
     Comment, Completion, InitOutcome, Label, LabelSummary, NewTask, Project, ProjectPath,
-    ProjectSummary, SearchHit, Task, TaskCount, TaskFilter, TaskPatch,
+    ProjectSummary, SearchHit, Task, TaskCount, TaskFilter, TaskLink, TaskPatch,
 };
 use nudo_core::project::ProjectIdentity;
 use serde::de::DeserializeOwned;
@@ -37,6 +37,9 @@ const FIELDLESS: &[&str] = &[
     "ProjectId",
     "LabelId",
     "CommentId",
+    "LinkId",
+    "LinkKind",
+    "LinkState",
 ];
 
 /// A frozen payload of a wire type, and whether it still deserializes.
@@ -139,6 +142,10 @@ fn minimal_payloads() -> Vec<Payload> {
         from_json::<LabelSummary>(merged(&label, &json!({ "open_tasks": 0 }))),
         from_json::<Comment>(json!({
             "id": id, "task_id": id, "body_md": "c", "created_at": time,
+        })),
+        from_json::<TaskLink>(json!({
+            "id": id, "source": "github:github.com/o/r", "kind": "issue", "remote_id": "1",
+            "url": "https://github.com/o/r/issues/1", "title": "", "state": "",
         })),
         // backup
         from_json::<Snapshot>(json!({ "path": "/s", "taken_at": time, "size": 0 })),

@@ -4,12 +4,11 @@
 //! deleting one leaves the task's `updated_at` alone: a comment is not an edit of it.
 
 use std::collections::HashMap;
-use std::fmt::Write;
 
 use chrono::Utc;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
-use super::{Store, check_text, is_id_fragment};
+use super::{Store, check_text, is_id_fragment, json_ids};
 use crate::model::{Comment, CommentId, MAX_COMMENT_CHARS, SearchHit, Task, TaskId};
 use crate::text::forbidden_in_notes;
 use crate::{Error, Result, TextField};
@@ -125,13 +124,7 @@ fn comments_by_task(
     if ids.len() == 0 {
         return Ok(found);
     }
-    // UUIDs need no JSON escaping.
-    let mut json = String::from("[");
-    for (i, id) in ids.enumerate() {
-        let comma = if i == 0 { "" } else { "," };
-        write!(json, "{comma}\"{id}\"").expect("writing to a String never fails");
-    }
-    json.push(']');
+    let json = json_ids(ids);
     let mut stmt = conn.prepare(&format!(
         "SELECT {COMMENT_COLS} FROM comments c
          WHERE c.task_id IN (SELECT value FROM json_each(?1))

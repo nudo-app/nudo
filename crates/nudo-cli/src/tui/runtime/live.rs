@@ -253,6 +253,7 @@ mod tests {
             deleted_at: None,
             labels: Vec::new(),
             comments: Vec::new(),
+            links: Vec::new(),
         }
     }
 

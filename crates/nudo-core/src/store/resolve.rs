@@ -448,7 +448,7 @@ fn identity_keys(identity: &ProjectIdentity) -> impl Iterator<Item = &String> {
 }
 
 /// The project a key belongs to, as its own or as an alias.
-fn project_by_any_key(conn: &Connection, key: &str) -> Result<Option<Project>> {
+pub(super) fn project_by_any_key(conn: &Connection, key: &str) -> Result<Option<Project>> {
     query_project(
         conn,
         "WHERE key = ?1 OR id = (SELECT project_id FROM project_keys WHERE key = ?1)",

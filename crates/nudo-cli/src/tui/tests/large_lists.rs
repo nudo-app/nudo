@@ -143,6 +143,7 @@ fn seeded_task(i: usize) -> Task {
         deleted_at: None,
         labels: Vec::new(),
         comments: Vec::new(),
+        links: Vec::new(),
     }
 }
 

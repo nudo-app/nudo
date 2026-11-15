@@ -1,21 +1,26 @@
-//! Database access: projects, tasks, labels and comments. Used by the server (`nudod`).
+//! Database access: projects, tasks, labels, comments and remote links. Used by the server
+//! (`nudod`).
 //!
 //! [`Store`] is one type with one `impl` block per aggregate: project resolution and
 //! paths in `resolve`, projects in `projects`, tasks in `tasks`, labels in `labels`,
-//! comments in `comments`, search in `search` and the purge in `purge`. `ids` writes and reads ids and colors in SQLite.
+//! comments in `comments`, remote links in `links`, search in `search` and the purge in
+//! `purge`. `ids` writes and reads ids and colors in SQLite.
 //! This module opens the database and holds what they share.
 
+use std::fmt::Write;
 use std::path::Path;
 
 use chrono::NaiveDate;
 use rusqlite::{Connection, Row};
 
-use crate::model::{DueFilter, MIN_ID_FRAGMENT_LEN, StatusFilter, Task, TaskFilter};
+pub use self::links::Linked;
+use crate::model::{DueFilter, MIN_ID_FRAGMENT_LEN, StatusFilter, Task, TaskFilter, TaskId};
 use crate::{Error, Result, TextField};
 
 mod comments;
 mod ids;
 mod labels;
+mod links;
 mod projects;
 mod purge;
 mod resolve;
@@ -74,7 +79,20 @@ fn task_from_row(r: &Row) -> rusqlite::Result<Task> {
         deleted_at: r.get(10)?,
         labels: Vec::new(),
         comments: Vec::new(),
+        links: Vec::new(),
     })
+}
+
+/// `ids` as one JSON array of strings, for `json_each`: a listing reads what its tasks have
+/// with one query, whatever their number. UUIDs need no JSON escaping.
+fn json_ids(ids: impl Iterator<Item = TaskId>) -> String {
+    let mut json = String::from("[");
+    for (i, id) in ids.enumerate() {
+        let comma = if i == 0 { "" } else { "," };
+        write!(json, "{comma}\"{id}\"").expect("writing to a String never fails");
+    }
+    json.push(']');
+    json
 }
 
 /// Whether `fragment`, already trimmed and lowercased, can be part of a task or comment ID: at least

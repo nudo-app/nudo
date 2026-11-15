@@ -972,6 +972,7 @@ pub(crate) mod tests {
             deleted_at: None,
             labels: Vec::new(),
             comments: Vec::new(),
+            links: Vec::new(),
         };
         let today = NaiveDate::from_ymd_opt(2026, 10, 1).unwrap();
         let detail = task_detail(&task, "foo", &[], today, &plain());
@@ -1119,6 +1120,7 @@ pub(crate) mod tests {
             deleted_at: None,
             labels: Vec::new(),
             comments: Vec::new(),
+            links: Vec::new(),
         }
     }
 

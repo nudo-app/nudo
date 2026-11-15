@@ -42,6 +42,10 @@ pub enum Error {
     #[error("a project named '{name}' already has key '{key}' (it has no path on this machine)")]
     ProjectExists { key: String, name: String },
 
+    /// The remote item is linked to another task, which still holds it (ADR 0038, point 5).
+    #[error("the item is already linked to task {}", crate::model::short_id(.task))]
+    LinkTaken { task: crate::model::TaskId },
+
     /// The config file cannot be read or parsed.
     #[error("{0}")]
     Config(String),
@@ -73,6 +77,7 @@ impl Error {
             Self::NestedProject { .. } => "nested_project",
             Self::PathTaken { .. } => "path_taken",
             Self::ProjectExists { .. } => "project_exists",
+            Self::LinkTaken { .. } => "link_taken",
         }
     }
 }
@@ -127,6 +132,14 @@ mod tests {
         assert_eq!(Error::Config("x".into()).code(), "internal");
         assert_eq!(Error::Corrupt("x".into()).code(), "internal");
         assert_eq!(Error::SearchIndex("x".into()).code(), "internal");
+    }
+
+    #[test]
+    fn a_taken_link_names_the_task_that_holds_it() {
+        let task = crate::model::TaskId::from_uuid(uuid::Uuid::from_u128(0x00ab_c123));
+        let err = Error::LinkTaken { task };
+        assert_eq!(err.code(), "link_taken");
+        assert_eq!(err.to_string(), "the item is already linked to task abc123");
     }
 
     #[test]

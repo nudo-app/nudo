@@ -95,7 +95,8 @@ impl IntoResponse for ApiError {
                     Error::Ambiguous(_)
                     | Error::NestedProject { .. }
                     | Error::PathTaken { .. }
-                    | Error::ProjectExists { .. } => StatusCode::CONFLICT,
+                    | Error::ProjectExists { .. }
+                    | Error::LinkTaken { .. } => StatusCode::CONFLICT,
                     Error::Invalid(_) | Error::ControlCharacter { .. } => StatusCode::BAD_REQUEST,
                     Error::Db(_)
                     | Error::Migration(_)
