@@ -171,15 +171,17 @@ impl Described for StyleSpec {
     const WHAT: &'static str = "a style";
 }
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub(super) struct ThemeFile {
+    /// The name of the theme this one builds on.
+    pub extends: Option<String>,
     pub palette: PaletteFile,
     pub surfaces: SurfacesFile,
     pub markdown: MarkdownFile,
 }
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct PaletteFile {
     pub accent: Option<Modal<Colour>>,
@@ -192,7 +194,7 @@ pub(super) struct PaletteFile {
     pub glow: Option<Modal<Glow>>,
 }
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct SurfacesFile {
     pub selection: Option<SurfaceFile>,
@@ -203,7 +205,7 @@ pub(super) struct SurfacesFile {
     pub pill_done: Option<SurfaceFile>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct SurfaceFile {
     pub amount: Option<f32>,
@@ -212,7 +214,7 @@ pub(super) struct SurfaceFile {
     pub fallback_fg: Option<Modal<Colour>>,
 }
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct MarkdownFile {
     pub heading: Option<Modal<StyleSpec>>,
@@ -227,6 +229,87 @@ pub(super) struct MarkdownFile {
     pub checklist_done: Option<Modal<StyleSpec>>,
     pub table_border: Option<Modal<StyleSpec>>,
     pub table_header: Option<Modal<StyleSpec>>,
+}
+
+/// `child`'s value for every key it sets, `parent`'s for the rest.
+macro_rules! overlay {
+    ($parent:ident, $child:ident, $table:ident { $($key:ident),* $(,)? }) => {
+        $table { $($key: $child.$key.or($parent.$key)),* }
+    };
+}
+
+impl ThemeFile {
+    /// This theme with every key `child` sets laid over it. A key is a colour, a style or a
+    /// field of a surface; a value, a `{ dark, light }` pair included, replaces the parent's whole.
+    pub(super) fn under(self, child: Self) -> Self {
+        let (p, c) = (self.palette, child.palette);
+        let palette = overlay!(
+            p,
+            c,
+            PaletteFile {
+                accent,
+                text,
+                dim,
+                danger,
+                warning,
+                success,
+                on_alert,
+                glow
+            }
+        );
+        let (p, c) = (self.markdown, child.markdown);
+        let markdown = overlay!(
+            p,
+            c,
+            MarkdownFile {
+                heading,
+                url,
+                task_link,
+                link_text,
+                link_url,
+                rule,
+                quote,
+                list_marker,
+                html,
+                checklist_done,
+                table_border,
+                table_header
+            }
+        );
+        let (p, c) = (self.surfaces, child.surfaces);
+        let surfaces = SurfacesFile {
+            selection: SurfaceFile::under(p.selection, c.selection),
+            highlight: SurfaceFile::under(p.highlight, c.highlight),
+            code: SurfaceFile::under(p.code, c.code),
+            pill: SurfaceFile::under(p.pill, c.pill),
+            pill_faint: SurfaceFile::under(p.pill_faint, c.pill_faint),
+            pill_done: SurfaceFile::under(p.pill_done, c.pill_done),
+        };
+        Self {
+            extends: None,
+            palette,
+            surfaces,
+            markdown,
+        }
+    }
+}
+
+impl SurfaceFile {
+    fn under(parent: Option<Self>, child: Option<Self>) -> Option<Self> {
+        match (parent, child) {
+            (Some(p), Some(c)) => Some(overlay!(
+                p,
+                c,
+                SurfaceFile {
+                    amount,
+                    fallback,
+                    fallback_256,
+                    fallback_fg
+                }
+            )),
+            (p, c) => c.or(p),
+        }
+    }
 }
 
 #[cfg(test)]

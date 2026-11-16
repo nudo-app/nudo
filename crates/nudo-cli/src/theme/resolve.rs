@@ -23,14 +23,14 @@ pub(super) fn resolve(file: &ThemeFile, light: bool) -> Result<Styles, String> {
 fn need<'a, T>(value: Option<&'a Modal<T>>, key: &str, light: bool) -> Result<&'a T, String> {
     value
         .map(|v| v.pick(light))
-        .ok_or_else(|| format!("missing key `{key}`"))
+        .ok_or_else(|| fl!("theme-detail-missing-key", key = key))
 }
 
 fn palette(file: &PaletteFile, light: bool) -> Result<Palette, String> {
     let colour = |value: &Option<Modal<Colour>>, key: &str| match need(value.as_ref(), key, light)?
     {
         Colour::Direct(color) => Ok(*color),
-        Colour::Palette(_) => Err(format!("`{key}` must be a colour, not a palette name")),
+        Colour::Palette(_) => Err(fl!("theme-detail-colour", key = key)),
     };
     Ok(Palette {
         accent: colour(&file.accent, "palette.accent")?,
@@ -46,9 +46,12 @@ fn palette(file: &PaletteFile, light: bool) -> Result<Palette, String> {
 
 fn surfaces(file: &SurfacesFile, light: bool) -> Result<Surfaces, String> {
     let get = |surface: &Option<SurfaceFile>, key: &str, text: bool| {
-        let surface = surface
-            .as_ref()
-            .ok_or_else(|| format!("missing table `surfaces.{key}`"))?;
+        let surface = surface.as_ref().ok_or_else(|| {
+            fl!(
+                "theme-detail-missing-table",
+                key = format!("surfaces.{key}")
+            )
+        })?;
         resolve_surface(surface, &format!("surfaces.{key}"), text, light)
     };
     Ok(Surfaces {
@@ -73,26 +76,31 @@ fn resolve_surface(
             .as_ref()
             .map(|v| match v.pick(light) {
                 Colour::Direct(color) => Ok(*color),
-                Colour::Palette(_) => Err(format!("`{path}.{key}` must be a colour")),
+                Colour::Palette(_) => {
+                    Err(fl!("theme-detail-colour", key = format!("{path}.{key}")))
+                }
             })
             .transpose()
     };
     let surface = Surface {
         amount: file
             .amount
-            .ok_or_else(|| format!("missing key `{path}.amount`"))?,
+            .ok_or_else(|| fl!("theme-detail-missing-key", key = format!("{path}.amount")))?,
         fallback: optional(&file.fallback, "fallback")?,
         fallback_256: optional(&file.fallback_256, "fallback_256")?,
         fallback_fg: optional(&file.fallback_fg, "fallback_fg")?,
     };
     if !(0.0..=1.0).contains(&surface.amount) {
-        return Err(format!("`{path}.amount` must be between 0 and 1"));
+        return Err(fl!("theme-detail-amount", key = format!("{path}.amount")));
     }
     if surface.fallback.is_none() && surface.fallback_256.is_none() {
-        return Err(format!("`{path}` needs a `fallback` or a `fallback_256`"));
+        return Err(fl!("theme-detail-fallback", key = path));
     }
     if text && surface.fallback_fg.is_none() {
-        return Err(format!("missing key `{path}.fallback_fg`"));
+        return Err(fl!(
+            "theme-detail-missing-key",
+            key = format!("{path}.fallback_fg")
+        ));
     }
     Ok(surface)
 }
@@ -102,10 +110,16 @@ fn markdown(file: &MarkdownFile, light: bool, palette: &Palette) -> Result<Markd
         let spec = need(value.as_ref(), &format!("markdown.{key}"), light)?;
         Ok::<_, String>(style(spec, palette))
     };
+    let task_link = style(&file.task_link, "task_link")?;
+    // `is_task_link` finds the short ids of tasks by this style: one with neither a colour
+    // nor an effect would match every span.
+    if task_link.fg.is_none() && task_link.add_modifier.is_empty() {
+        return Err(fl!("theme-detail-task-link", key = "markdown.task_link"));
+    }
     Ok(Markdown {
         heading: style(&file.heading, "heading")?,
         url: style(&file.url, "url")?,
-        task_link: style(&file.task_link, "task_link")?,
+        task_link,
         link_text: style(&file.link_text, "link_text")?,
         link_url: style(&file.link_url, "link_url")?,
         rule: style(&file.rule, "rule")?,

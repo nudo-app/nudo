@@ -1514,6 +1514,32 @@ fn config_lang_is_set_from_the_file_or_the_environment() {
     assert_eq!(get(Some("it")), "it (from NUDO_LANG)");
 }
 
+#[test]
+fn config_tui_theme_is_the_environments_over_the_files_over_the_default() {
+    let env = Env::new();
+    let config = env.tmp.path().join("config.toml");
+    let get = |theme_env: Option<&str>| {
+        let mut cmd = env.cmd(env.tmp.path(), &["config", "get", "tui.theme"]);
+        cmd.env("NUDO_CONFIG", &config);
+        if let Some(theme) = theme_env {
+            cmd.env("NUDO_TUI_THEME", theme);
+        }
+        let out = cmd.output().unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8(out.stdout).unwrap().trim().to_string()
+    };
+
+    assert_eq!(get(None), "default (default)");
+    let mut set = env.cmd(env.tmp.path(), &["config", "set", "tui.theme", "mine"]);
+    assert!(set.env("NUDO_CONFIG", &config).status().unwrap().success());
+    assert_eq!(get(None), "mine");
+    assert_eq!(get(Some("other")), "other (from NUDO_TUI_THEME)");
+}
+
 /// `--json` is for scripts: stdout and stderr are the same bytes in every language.
 #[test]
 fn json_output_does_not_depend_on_the_language() {

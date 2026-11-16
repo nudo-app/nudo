@@ -664,3 +664,40 @@ tui-help-search = search (esc clears)
 tui-help-reload = reload
 tui-help-sidebar = show / hide sidebar
 tui-help-quit = quit
+
+# How a load error names an embedded theme; `$name` is its name.
+theme-embedded = embedded theme `{ $name }`
+# A theme name with characters a file name should not have; `$name` is the name.
+theme-error-name = `{ $name }` is not a valid theme name: use letters, digits, `-` and `_`
+# A theme nobody provides; `$embedded` lists the embedded themes.
+theme-error-not-found = there is no theme named `{ $name }`: that file does not exist and the embedded themes are { $embedded }
+# The same, when there is no themes folder.
+theme-error-not-found-no-dir = there is no theme named `{ $name }`: the embedded themes are { $embedded }
+# The `extends` of a theme names none; `$name` is the missing theme.
+theme-error-extends-missing = it extends `{ $name }`, which is neither a theme in the themes folder nor an embedded one
+# A theme file that cannot be read; `$error` is the system's explanation.
+theme-error-read = cannot read it: { $error }
+# A theme that parses but is incomplete or has a value out of range; `$detail` says which.
+theme-error-invalid = the theme is not valid: { $detail }
+# `$chain` is the loop, as `a → b → a`.
+theme-error-cycle = the themes extend each other in a loop: { $chain }
+# How to get past a theme error when the theme comes from the environment.
+theme-hint-env = To start the TUI, unset `NUDO_TUI_THEME` or set it to another theme.
+# The same, when it comes from the config file.
+theme-hint-file = To start the TUI, run `nudo config unset tui.theme` or set `tui.theme` to another theme.
+# The same, when it is the default theme, which a file of the user's replaced.
+theme-hint-default = To start the TUI, fix that file or remove it.
+# What a theme lacks, as the `$detail` of an invalid theme; `$key` is its path, e.g. `palette.text`.
+theme-detail-missing-key = missing key `{ $key }`
+# A whole table is missing.
+theme-detail-missing-table = missing table `{ $key }`
+# A key that names a palette entry where only a colour fits.
+theme-detail-colour = `{ $key }` must be a colour, not a palette name
+# A surface `amount` out of range.
+theme-detail-amount = `{ $key }` must be between 0 and 1
+# A surface that has nothing to show without a background.
+theme-detail-fallback = `{ $key }` needs a `fallback` or a `fallback_256`
+# `markdown.task_link` would match every span of text.
+theme-detail-task-link = `{ $key }` needs a `fg` or one of `bold`, `italic` and `underlined`
+# A theme file given by path does not exist.
+theme-error-no-file = the file does not exist

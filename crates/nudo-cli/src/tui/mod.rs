@@ -59,6 +59,7 @@ pub fn run(
     all: bool,
     follow: Option<PathBuf>,
 ) -> Result<()> {
+    install_theme(config)?;
     let mut app = App::new(
         None,
         Local::now().date_naive(),
@@ -450,6 +451,30 @@ fn notes_file(prefix: &str, text: &str) -> Result<tempfile::TempPath> {
     let mut file = notes_builder(prefix).tempfile().map_err(io)?;
     file.write_all(text.as_bytes()).map_err(io)?;
     Ok(file.into_temp_path())
+}
+
+/// Loads the theme the settings choose and installs it, before the terminal is touched. A
+/// theme that does not load stops the TUI: `path: reason`, and how to get past it.
+fn install_theme(config: &Config) -> Result<()> {
+    let name = config.tui_theme();
+    let dir = crate::theme::user_dir();
+    let loaded =
+        crate::theme::load(dir.as_deref(), crate::theme::Source::Name(name)).map_err(|e| {
+            // Unsetting the setting does not help when it names the default theme, whose
+            // file of the user's is what fails.
+            let hint = match config.tui_theme_source() {
+                _ if name == nudo_core::config::DEFAULT_TUI_THEME => fl!("theme-hint-default"),
+                nudo_core::config::Source::Env => fl!("theme-hint-env"),
+                nudo_core::config::Source::File => fl!("theme-hint-file"),
+                nudo_core::config::Source::Default => fl!("theme-hint-default"),
+            };
+            Error::Hinted {
+                error: Box::new(Error::Config(e.to_string())),
+                hint,
+            }
+        })?;
+    crate::theme::install(&loaded);
+    Ok(())
 }
 
 /// Short name for the header: `host:7878`, or `local`. IPv4 and bracketed

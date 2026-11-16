@@ -1,7 +1,7 @@
 //! Client settings: where the server is and how to authenticate.
 //!
 //! Precedence: environment (`NUDO_SERVER`, `NUDO_TOKEN`, `NUDO_AUTOSTART`, `NUDO_LANG`,
-//! `NUDO_TUI_ICONS`, `NUDO_AUTHOR`) over the config file shared with nudod (see [`nudo_core::config`]).
+//! `NUDO_TUI_ICONS`, `NUDO_TUI_THEME`, `NUDO_AUTHOR`) over the config file shared with nudod (see [`nudo_core::config`]).
 
 use nudo_core::config::{self, Setting, resolve, resolve_opt};
 
@@ -19,6 +19,8 @@ pub struct Config {
     lang: Setting<Option<String>>,
     /// Show Nerd Font icons in the TUI.
     tui_icons: Setting<bool>,
+    /// Name of the TUI's theme (ADR 0045).
+    tui_theme: Setting<String>,
     /// The name comments are written under, before the system user's name (ADR 0040).
     author: Setting<Option<String>>,
 }
@@ -46,6 +48,11 @@ impl Config {
             autostart: resolve(flag("autostart"), file.autostart, config::DEFAULT_AUTOSTART),
             lang: resolve_opt(env("lang"), file.lang),
             tui_icons: resolve(flag("tui.icons"), file.tui.icons, config::DEFAULT_TUI_ICONS),
+            tui_theme: resolve(
+                env("tui.theme"),
+                file.tui.theme,
+                config::DEFAULT_TUI_THEME.to_string(),
+            ),
             author: author_setting(env("author"), file.author),
         })
     }
@@ -70,6 +77,16 @@ impl Config {
         self.tui_icons.value
     }
 
+    /// The name of the theme the TUI is drawn with.
+    pub fn tui_theme(&self) -> &str {
+        &self.tui_theme.value
+    }
+
+    /// Where [`Config::tui_theme`] came from.
+    pub fn tui_theme_source(&self) -> Source {
+        self.tui_theme.source
+    }
+
     /// The `NUDO_AUTHOR` or `author` setting, if there is one.
     pub fn author(&self) -> Option<&str> {
         self.author.value.as_deref()
@@ -92,6 +109,7 @@ impl Config {
                 Some(self.tui_icons.value.to_string()),
                 self.tui_icons.source,
             ),
+            "tui.theme" => (Some(self.tui_theme.value.clone()), self.tui_theme.source),
             _ => match file_value {
                 Some(value) => (Some(value), Source::File),
                 None => (
@@ -133,8 +151,18 @@ mod tests {
             autostart: resolve(None, None, config::DEFAULT_AUTOSTART),
             lang: resolve_opt(None, None),
             tui_icons: resolve(None, None, config::DEFAULT_TUI_ICONS),
+            tui_theme: resolve(None, None, config::DEFAULT_TUI_THEME.to_string()),
             author: resolve_opt(None, None),
         }
+    }
+
+    #[test]
+    fn the_theme_is_reported_with_its_source() {
+        // The precedence itself is checked end to end by `tests/cli.rs`.
+        assert_eq!(
+            config().effective("tui.theme", None),
+            (Some("default".to_string()), Source::Default)
+        );
     }
 
     #[test]

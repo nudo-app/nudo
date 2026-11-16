@@ -1,0 +1,491 @@
+//! Loading a theme: finding its file among the user's themes and the embedded ones, following
+//! its `extends` chain, merging it and checking it resolves for both modes (ADR 0045).
+//! The one place that walks the chain, for the TUI and for `nudo theme check`.
+
+use std::fmt;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+use super::file::ThemeFile;
+use super::{EMBEDDED, Styles, parse, resolve};
+
+/// Where a theme to load comes from.
+#[derive(Clone, Copy, Debug)]
+pub enum Source<'a> {
+    /// A name: `<themes folder>/<name>.toml`, else the embedded theme of that name.
+    Name(&'a str),
+    /// A file, wherever it is. Its `extends` parents are looked up by name as usual.
+    // Only `nudo theme check <file>` (#582) loads a file; tests do meanwhile.
+    #[allow(dead_code)]
+    File(&'a Path),
+}
+
+/// A theme that could not be loaded: the file (or embedded theme) at fault and why, already
+/// in the user's language.
+#[derive(Debug)]
+pub struct LoadError {
+    path: String,
+    reason: String,
+}
+
+impl fmt::Display for LoadError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}: {}", self.path, self.reason)
+    }
+}
+
+impl std::error::Error for LoadError {}
+
+/// A theme, merged with everything it extends and resolved for both modes.
+#[derive(Debug)]
+pub struct Loaded {
+    dark: Styles,
+    light: Styles,
+}
+
+static USER_DARK: OnceLock<Styles> = OnceLock::new();
+static USER_LIGHT: OnceLock<Styles> = OnceLock::new();
+
+/// Makes `loaded` the theme the TUI is drawn with. Once, at startup; a second call is ignored.
+pub fn install(loaded: &Loaded) {
+    let _ = USER_DARK.set(loaded.dark);
+    let _ = USER_LIGHT.set(loaded.light);
+}
+
+/// The installed theme for a light or a dark terminal, if one was installed.
+pub fn installed(light: bool) -> Option<&'static Styles> {
+    if light { &USER_LIGHT } else { &USER_DARK }.get()
+}
+
+/// The folder user themes live in.
+pub fn user_dir() -> Option<PathBuf> {
+    nudo_core::config::themes_dir()
+}
+
+/// One theme of an `extends` chain, as read.
+struct Link {
+    /// What tells it apart from the others of the chain.
+    id: String,
+    name: String,
+    /// Read from a file of the user's, not embedded.
+    user: bool,
+    /// How errors name it.
+    path: String,
+    file: ThemeFile,
+}
+
+/// Loads a theme. `dir` is the user themes folder, if the config has a place for one.
+pub fn load(dir: Option<&Path>, source: Source<'_>) -> Result<Loaded, LoadError> {
+    let first = first_link(dir, source)?;
+    let origin = first.path.clone();
+    let mut chain: Vec<Link> = Vec::new();
+    let mut next = first;
+    let via;
+    let merged = loop {
+        if let Some(at) = chain.iter().position(|l| l.id == next.id) {
+            let names: Vec<_> = chain[at..]
+                .iter()
+                .map(|l| l.name.as_str())
+                .chain([next.name.as_str()])
+                .collect();
+            return Err(error(
+                &next.path,
+                fl!("theme-error-cycle", chain = names.join(" → ")),
+            ));
+        }
+        let parent = match next.file.extends.clone() {
+            Some(name) => Some(parent_link(dir, &next, &name)?),
+            None => None,
+        };
+        chain.push(next);
+        match parent {
+            Some(link) => next = link,
+            None => {
+                let names: Vec<_> = chain.iter().map(|l| l.name.as_str()).collect();
+                via = names.join(" → ");
+                break merge(chain);
+            }
+        }
+    };
+    // The merged theme is what is at fault, so a longer chain says which themes made it.
+    let styles = |light| {
+        resolve::resolve(&merged, light).map_err(|detail| {
+            let detail = if via.contains('→') {
+                format!("{detail} ({via})")
+            } else {
+                detail
+            };
+            error(&origin, fl!("theme-error-invalid", detail = detail))
+        })
+    };
+    Ok(Loaded {
+        dark: styles(false)?,
+        light: styles(true)?,
+    })
+}
+
+/// The chain (child first) as one theme: each theme's keys over those of the one it extends.
+fn merge(chain: Vec<Link>) -> ThemeFile {
+    chain
+        .into_iter()
+        .rev()
+        .fold(ThemeFile::default(), |parent, link| parent.under(link.file))
+}
+
+fn error(path: &str, reason: String) -> LoadError {
+    LoadError {
+        path: path.to_string(),
+        reason,
+    }
+}
+
+/// Whether `name` can be a theme name, which is also a file name.
+fn valid_name(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+fn user_path(dir: &Path, name: &str) -> PathBuf {
+    dir.join(format!("{name}.toml"))
+}
+
+fn embedded_names() -> String {
+    EMBEDDED
+        .iter()
+        .map(|(name, _)| format!("`{name}`"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn first_link(dir: Option<&Path>, source: Source<'_>) -> Result<Link, LoadError> {
+    match source {
+        Source::File(path) => {
+            let name = path
+                .file_stem()
+                .map_or_else(String::new, |s| s.to_string_lossy().into_owned());
+            read_user(path, name)?
+                .ok_or_else(|| error(&path.display().to_string(), fl!("theme-error-no-file")))
+        }
+        Source::Name(name) => {
+            if !valid_name(name) {
+                return Err(error(name, fl!("theme-error-name", name = name)));
+            }
+            find(dir, name, true)?.ok_or_else(|| not_found(dir, name))
+        }
+    }
+}
+
+fn not_found(dir: Option<&Path>, name: &str) -> LoadError {
+    let embedded = embedded_names();
+    match dir {
+        Some(dir) => {
+            let file = user_path(dir, name).display().to_string();
+            let reason = fl!("theme-error-not-found", name = name, embedded = embedded);
+            error(&file, reason)
+        }
+        None => error(
+            name,
+            fl!(
+                "theme-error-not-found-no-dir",
+                name = name,
+                embedded = embedded
+            ),
+        ),
+    }
+}
+
+/// The theme `child` extends, named `name`. A user theme looks among the user's themes first,
+/// except for the embedded one of its own name, which it may replace; an embedded theme
+/// only extends embedded ones.
+fn parent_link(dir: Option<&Path>, child: &Link, name: &str) -> Result<Link, LoadError> {
+    if !valid_name(name) {
+        return Err(error(&child.path, fl!("theme-error-name", name = name)));
+    }
+    // A user theme may replace the embedded one of its name, and then extends that one.
+    let own_name = name == child.name && EMBEDDED.iter().any(|(embedded, _)| *embedded == name);
+    let user_first = child.user && !own_name;
+    find(dir, name, user_first)?
+        .ok_or_else(|| error(&child.path, fl!("theme-error-extends-missing", name = name)))
+}
+
+/// A theme by name: among the user's (if `user_first`), then the embedded ones.
+fn find(dir: Option<&Path>, name: &str, user_first: bool) -> Result<Option<Link>, LoadError> {
+    if let Some(dir) = dir.filter(|_| user_first)
+        && let Some(link) = read_user(&user_path(dir, name), name.to_string())?
+    {
+        return Ok(Some(link));
+    }
+    EMBEDDED
+        .iter()
+        .find(|(embedded, _)| *embedded == name)
+        .map(|(_, text)| {
+            let path = fl!("theme-embedded", name = name);
+            let file = parse(text).map_err(|e| error(&path, e.to_string()))?;
+            Ok(Link {
+                id: format!("embedded:{name}"),
+                name: name.to_string(),
+                user: false,
+                path,
+                file,
+            })
+        })
+        .transpose()
+}
+
+/// A theme file of the user's; `None` if there is no such file.
+fn read_user(path: &Path, name: String) -> Result<Option<Link>, LoadError> {
+    let shown = path.display().to_string();
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => {
+            return Err(error(
+                &shown,
+                fl!("theme-error-read", error = e.to_string()),
+            ));
+        }
+    };
+    let file = parse(&text).map_err(|e| error(&shown, e.to_string()))?;
+    Ok(Some(Link {
+        id: shown.clone(),
+        name,
+        user: true,
+        path: shown,
+        file,
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use ratatui::style::{Color, Modifier, Style};
+
+    use super::*;
+    use crate::theme::default_styles;
+
+    /// A themes folder with `files` (name, text) in it.
+    fn themes(files: &[(&str, &str)]) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        for (name, text) in files {
+            std::fs::write(dir.path().join(format!("{name}.toml")), text).unwrap();
+        }
+        dir
+    }
+
+    fn load_name(dir: &tempfile::TempDir, name: &str) -> Result<Loaded, LoadError> {
+        load(Some(dir.path()), Source::Name(name))
+    }
+
+    const RED: &str = "extends = \"default\"\n[palette]\naccent = \"red\"\n";
+
+    #[test]
+    fn the_default_theme_loads_with_or_without_a_folder() {
+        let dir = themes(&[]);
+        for loaded in [
+            load(None, Source::Name("default")).unwrap(),
+            load_name(&dir, "default").unwrap(),
+        ] {
+            assert_eq!(loaded.dark, *default_styles(false));
+            assert_eq!(loaded.light, *default_styles(true));
+        }
+    }
+
+    #[test]
+    fn a_theme_inherits_what_it_does_not_set_and_overrides_the_rest() {
+        let dir = themes(&[(
+            "red",
+            "extends = \"default\"\n\
+             [palette]\naccent = \"red\"\nglow = { dark = [1, 2, 3, 4, 5], light = [6, 7, 8, 9, 10] }\n\
+             [surfaces.pill]\namount = 0.5\n\
+             [markdown]\nheading = { fg = \"accent\", italic = true }\n",
+        )]);
+        let loaded = load_name(&dir, "red").unwrap();
+        let base = default_styles(false);
+        assert_eq!(loaded.dark.palette.accent, Color::Red);
+        assert_eq!(loaded.dark.palette.glow, [1, 2, 3, 4, 5]);
+        assert_eq!(loaded.light.palette.glow, [6, 7, 8, 9, 10]);
+        assert_eq!(loaded.dark.palette.dim, base.palette.dim);
+        // A palette name in a style is the child's colour.
+        assert_eq!(
+            loaded.dark.markdown.heading,
+            Style::new().fg(Color::Red).add_modifier(Modifier::ITALIC)
+        );
+        assert_eq!(loaded.dark.markdown.url.fg, Some(Color::Red));
+        // A surface keeps the keys the child leaves out.
+        assert_eq!(loaded.dark.surfaces.pill.amount, 0.5);
+        assert_eq!(
+            loaded.dark.surfaces.pill.fallback_fg,
+            base.surfaces.pill.fallback_fg
+        );
+        assert_eq!(loaded.dark.surfaces.code, base.surfaces.code);
+    }
+
+    #[test]
+    fn a_chain_is_merged_from_the_far_end() {
+        let dir = themes(&[
+            ("a", "extends = \"b\"\n[palette]\ndim = \"blue\"\n"),
+            (
+                "b",
+                "extends = \"c\"\n[palette]\ndim = \"green\"\naccent = \"magenta\"\n",
+            ),
+            ("c", RED),
+        ]);
+        let loaded = load_name(&dir, "a").unwrap();
+        assert_eq!(loaded.dark.palette.dim, Color::Blue);
+        assert_eq!(loaded.dark.palette.accent, Color::Magenta);
+        assert_eq!(
+            loaded.dark.palette.danger,
+            default_styles(false).palette.danger
+        );
+    }
+
+    #[test]
+    fn a_cycle_is_an_error_that_shows_the_chain() {
+        let dir = themes(&[
+            ("a", "extends = \"b\"\n"),
+            ("b", "extends = \"c\"\n"),
+            ("c", "extends = \"b\"\n"),
+        ]);
+        let error = load_name(&dir, "a").unwrap_err().to_string();
+        assert!(error.contains("b → c → b"), "{error}");
+        assert!(error.contains("b.toml"), "{error}");
+    }
+
+    #[test]
+    fn a_theme_that_extends_its_own_name_is_a_cycle_unless_an_embedded_one_has_it() {
+        let dir = themes(&[("a", "extends = \"a\"\n")]);
+        let error = load_name(&dir, "a").unwrap_err().to_string();
+        assert!(error.contains("a → a"), "{error}");
+        // A file elsewhere reaches the one of the folder of the same name.
+        let elsewhere = themes(&[("a", "extends = \"a\"\n")]);
+        let file = elsewhere.path().join("a.toml");
+        let error = load(Some(dir.path()), Source::File(&file))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("a → a"), "{error}");
+    }
+
+    #[test]
+    fn a_missing_key_of_a_chain_says_which_themes_made_it() {
+        let dir = themes(&[
+            ("kid", "extends = \"half\"\n"),
+            ("half", "[palette]\naccent = \"red\"\n"),
+        ]);
+        let error = load_name(&dir, "kid").unwrap_err().to_string();
+        assert!(error.contains("kid.toml"), "{error}");
+        assert!(error.contains("kid → half"), "{error}");
+    }
+
+    #[test]
+    fn a_missing_base_is_an_error_with_the_path_of_the_child() {
+        let dir = themes(&[("kid", "extends = \"nope\"\n")]);
+        let error = load_name(&dir, "kid").unwrap_err().to_string();
+        assert!(error.contains("kid.toml"), "{error}");
+        assert!(error.contains("`nope`"), "{error}");
+    }
+
+    #[test]
+    fn a_missing_theme_names_the_file_it_looked_for() {
+        let dir = themes(&[]);
+        let error = load_name(&dir, "nope").unwrap_err().to_string();
+        assert!(error.contains("nope.toml"), "{error}");
+        assert!(error.contains("`default`"), "{error}");
+        let error = load(None, Source::Name("nope")).unwrap_err().to_string();
+        assert!(error.contains("`default`"), "{error}");
+    }
+
+    #[test]
+    fn a_user_theme_replaces_the_embedded_one_of_its_name() {
+        let dir = themes(&[("default", RED)]);
+        let loaded = load_name(&dir, "default").unwrap();
+        // Its `extends = "default"` is the embedded theme, not itself.
+        assert_eq!(loaded.dark.palette.accent, Color::Red);
+        assert_eq!(loaded.dark.palette.dim, default_styles(false).palette.dim);
+    }
+
+    #[test]
+    fn a_theme_that_names_another_prefers_the_users_over_the_embedded() {
+        let dir = themes(&[
+            ("default", RED),
+            ("kid", "extends = \"default\"\n[palette]\ndim = \"blue\"\n"),
+        ]);
+        let loaded = load_name(&dir, "kid").unwrap();
+        assert_eq!(loaded.dark.palette.accent, Color::Red);
+        assert_eq!(loaded.dark.palette.dim, Color::Blue);
+    }
+
+    #[test]
+    fn a_typo_is_an_error_with_the_path_and_the_key() {
+        let dir = themes(&[(
+            "typo",
+            "extends = \"default\"\n[palette]\nacent = \"red\"\n",
+        )]);
+        let error = load_name(&dir, "typo").unwrap_err().to_string();
+        assert!(error.starts_with(&dir.path().join("typo.toml").display().to_string()));
+        assert!(error.contains("unknown field `acent`"), "{error}");
+        assert!(error.contains("line 3"), "{error}");
+        let dir = themes(&[(
+            "bad",
+            "extends = \"default\"\n[palette]\naccent = \"nope\"\n",
+        )]);
+        let error = load_name(&dir, "bad").unwrap_err().to_string();
+        assert!(error.contains("expected a colour or { dark"), "{error}");
+    }
+
+    #[test]
+    fn a_theme_that_leaves_keys_out_names_them() {
+        let dir = themes(&[("half", "[palette]\naccent = \"red\"\n")]);
+        let error = load_name(&dir, "half").unwrap_err().to_string();
+        assert!(error.contains("half.toml"), "{error}");
+        assert!(error.contains("palette.text"), "{error}");
+    }
+
+    #[test]
+    fn a_task_link_style_must_have_a_colour_or_an_effect() {
+        let text = "extends = \"default\"\n[markdown]\ntask_link = { bg = \"red\" }\n";
+        let dir = themes(&[("flat", text)]);
+        let error = load_name(&dir, "flat").unwrap_err().to_string();
+        assert!(error.contains("markdown.task_link"), "{error}");
+        let bold = "extends = \"default\"\n[markdown]\ntask_link = { bold = true }\n";
+        assert!(load_name(&themes(&[("bold", bold)]), "bold").is_ok());
+    }
+
+    #[test]
+    fn a_name_is_letters_digits_dashes_and_underscores() {
+        let dir = themes(&[]);
+        for name in ["", "../x", "a/b", "a.b", "a b", "é"] {
+            let error = load_name(&dir, name).unwrap_err().to_string();
+            assert!(error.contains("not a valid theme name"), "{name}: {error}");
+        }
+        let dir = themes(&[("kid", "extends = \"../up\"\n")]);
+        let error = load_name(&dir, "kid").unwrap_err().to_string();
+        assert!(error.contains("not a valid theme name"), "{error}");
+        assert!(load_name(&themes(&[("my-theme_2", RED)]), "my-theme_2").is_ok());
+    }
+
+    #[test]
+    fn a_file_loads_wherever_it_is_and_finds_its_parents_in_the_folder() {
+        let dir = themes(&[("base", "extends = \"default\"\n[palette]\ndim = \"blue\"\n")]);
+        let elsewhere = themes(&[("mine", "extends = \"base\"\n[palette]\naccent = \"red\"\n")]);
+        let file = elsewhere.path().join("mine.toml");
+        let loaded = load(Some(dir.path()), Source::File(&file)).unwrap();
+        assert_eq!(loaded.dark.palette.accent, Color::Red);
+        assert_eq!(loaded.dark.palette.dim, Color::Blue);
+        let gone = elsewhere.path().join("gone.toml");
+        let error = load(Some(dir.path()), Source::File(&gone))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("gone.toml"), "{error}");
+    }
+
+    #[test]
+    fn installing_makes_the_theme_the_one_in_use() {
+        // The only test that installs: the cells are set once per process.
+        assert!(installed(false).is_none());
+        let dir = themes(&[("red", RED)]);
+        install(&load_name(&dir, "red").unwrap());
+        assert_eq!(installed(false).unwrap().palette.accent, Color::Red);
+        assert_eq!(installed(true).unwrap().palette.accent, Color::Red);
+    }
+}

@@ -4,6 +4,7 @@
 //! colour is the one exception, since it is data, not theme.
 
 mod file;
+mod load;
 mod resolve;
 
 use std::sync::OnceLock;
@@ -12,9 +13,13 @@ use nudo_core::model::Rgb;
 use ratatui::style::{Color, Style};
 
 use file::ThemeFile;
+pub use load::{Source, install, installed, load, user_dir};
 
 /// The embedded default theme.
 const DEFAULT: &str = include_str!("default.toml");
+
+/// The embedded themes, by name.
+const EMBEDDED: &[(&str, &str)] = &[("default", DEFAULT)];
 
 /// Steps the logo's glow lasts.
 pub const GLOW_LEN: usize = 5;

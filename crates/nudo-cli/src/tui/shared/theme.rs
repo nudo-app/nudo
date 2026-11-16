@@ -7,7 +7,7 @@ use nudo_core::color::text_color;
 use nudo_core::model::Rgb;
 use ratatui::style::{Color, Modifier, Style};
 
-use crate::theme::{Markdown, Styles, Surface, default_styles, nearest_256};
+use crate::theme::{Markdown, Styles, Surface, default_styles, installed, nearest_256};
 
 pub use crate::theme::GLOW_LEN;
 
@@ -50,8 +50,22 @@ impl Theme {
         }
     }
 
-    /// Asks the terminal for its colors, and the environment for how many it shows.
+    /// The same theme drawn with `styles`, resolved for its mode.
+    pub fn with_styles(self, styles: &'static Styles) -> Self {
+        Self { styles, ..self }
+    }
+
+    /// Asks the terminal for its colors, and the environment for how many it shows. The theme
+    /// is the one chosen at startup (`crate::theme::install`), else the default.
     pub fn detect() -> Self {
+        let theme = Self::detect_terminal();
+        match installed(theme.light) {
+            Some(styles) => theme.with_styles(styles),
+            None => theme,
+        }
+    }
+
+    fn detect_terminal() -> Self {
         let truecolor = std::env::var("COLORTERM").is_ok_and(|v| v == "truecolor" || v == "24bit");
         let mut options = terminal_colorsaurus::QueryOptions::default();
         // Terminals that cannot answer are told apart at once; this only bounds a slow link.
@@ -251,6 +265,19 @@ mod tests {
     use super::*;
 
     const SELECTION: f32 = 0.14;
+
+    #[test]
+    fn a_hex_colour_of_a_theme_is_the_nearest_of_the_256_without_truecolor() {
+        let mut styles = *default_styles(false);
+        styles.palette.accent = Color::Rgb(0, 0x5f, 0x87);
+        styles.markdown.heading = Style::new().fg(Color::Rgb(0x80, 0x80, 0x80));
+        let styles: &'static Styles = Box::leak(Box::new(styles));
+        let plain = Theme::new(false, false).with_styles(styles);
+        assert_eq!(plain.accent(), Color::Indexed(16 + 6 + 2));
+        assert_eq!(plain.markdown().heading.fg, Some(Color::Indexed(244)));
+        let truecolor = Theme::new(false, true).with_styles(styles);
+        assert_eq!(truecolor.accent(), Color::Rgb(0, 0x5f, 0x87));
+    }
 
     #[test]
     fn a_label_pill_keeps_its_color_with_truecolor() {

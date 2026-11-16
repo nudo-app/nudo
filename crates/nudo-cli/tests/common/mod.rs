@@ -121,6 +121,7 @@ impl Env {
             // Always English, whatever the locale of the machine.
             .env("LC_ALL", "C")
             .env_remove("NUDO_LANG")
+            .env_remove("NUDO_TUI_THEME")
             .env_remove("NUDO_AUTHOR")
             .env_remove("LC_MESSAGES")
             .env_remove("LANG")

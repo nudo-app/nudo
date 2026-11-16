@@ -16,6 +16,8 @@ use crate::{Error, Result};
 pub const DEFAULT_SERVER: &str = "http://127.0.0.1:7878";
 pub const DEFAULT_AUTOSTART: bool = true;
 pub const DEFAULT_TUI_ICONS: bool = false;
+/// The embedded theme the TUI uses when none is chosen.
+pub const DEFAULT_TUI_THEME: &str = "default";
 pub const DEFAULT_BACKUP_ENABLED: bool = true;
 pub const DEFAULT_BACKUP_KEEP: usize = 10;
 pub const DEFAULT_BACKUP_DAYS: u32 = 30;
@@ -100,6 +102,14 @@ pub const KEYS: &[Key] = &[
         env: "NUDO_TUI_ICONS",
         default: Some("false"),
         help: "show Nerd Font icons in the TUI (the terminal needs such a font)",
+    },
+    Key {
+        name: "tui.theme",
+        kind: Kind::Text,
+        owner: Owner::Client,
+        env: "NUDO_TUI_THEME",
+        default: Some(DEFAULT_TUI_THEME),
+        help: "theme of the TUI: an embedded one or `<name>.toml` in the themes folder next to the config file",
     },
     Key {
         name: "backup.enabled",
@@ -225,6 +235,8 @@ pub struct ConfigFile {
 pub struct TuiSection {
     /// Show Nerd Font icons. Off by default: a terminal cannot tell whether its font has them.
     pub icons: Option<bool>,
+    /// Name of the theme: a file in the `themes` folder next to the config file, or an embedded one.
+    pub theme: Option<String>,
 }
 
 /// The `[backup]` table.
@@ -248,6 +260,11 @@ pub fn path() -> Option<PathBuf> {
         return Some(path.into());
     }
     Some(xdg_dir("XDG_CONFIG_HOME", ".config")?.join("nudo/config.toml"))
+}
+
+/// The folder user themes live in: `themes` next to the config file.
+pub fn themes_dir() -> Option<PathBuf> {
+    Some(path()?.parent()?.join("themes"))
 }
 
 /// Reads the config file; a missing file is an empty config.
@@ -363,6 +380,7 @@ mod tests {
             "lang" => file.lang.is_some(),
             "author" => file.author.is_some(),
             "tui.icons" => file.tui.icons.is_some(),
+            "tui.theme" => file.tui.theme.is_some(),
             "backup.enabled" => file.backup.enabled.is_some(),
             "backup.dir" => file.backup.dir.is_some(),
             "backup.keep" => file.backup.keep.is_some(),
@@ -398,7 +416,7 @@ mod tests {
             autostart: _,
             lang: _,
             author: _,
-            tui: TuiSection { icons: _ },
+            tui: TuiSection { icons: _, theme: _ },
             backup:
                 BackupSection {
                     enabled: _,
@@ -408,7 +426,7 @@ mod tests {
                     delay: _,
                 },
         } = ConfigFile::default();
-        assert_eq!(KEYS.len(), 11);
+        assert_eq!(KEYS.len(), 12);
     }
 
     #[test]
@@ -424,6 +442,7 @@ mod tests {
         assert_eq!(default("lang"), None);
         assert_eq!(default("author"), None);
         assert_eq!(default("tui.icons"), Some("false".to_string()));
+        assert_eq!(default("tui.theme"), Some("default".to_string()));
         assert_eq!(default("autostart"), Some(DEFAULT_AUTOSTART.to_string()));
         let enabled = DEFAULT_BACKUP_ENABLED.to_string();
         assert_eq!(default("backup.enabled"), Some(enabled));

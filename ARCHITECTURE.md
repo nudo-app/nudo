@@ -118,10 +118,10 @@ Each line comes from the module's own `//!` comment where it has one.
 - `cli.rs`: the clap definitions, one `XArgs` struct per command that takes arguments.
 - `client.rs`: the blocking HTTP client, one typed method per route.
 - `autostart.rs`: local mode.
-- `client_settings.rs`: client settings (server, token, auto-start, language, icons, author) and their precedence.
+- `client_settings.rs`: client settings (server, token, auto-start, language, icons, theme, author) and their precedence.
 - `author.rs`: who a comment is written as, resolved on the client: `--author`, `NUDO_AUTHOR`, the `author` setting, the system user's full name, nothing ([0040](docs/adr/0040-a-comment-carries-the-name-of-whoever-writes-it.md)).
 - `config_file.rs`: `nudo config`, which edits the config file and keeps its comments.
-- `theme/`: the colours and styles of the TUI as a theme ([0045](docs/adr/0045-the-tui-colours-come-from-an-embedded-theme.md)): the format of the theme file (`file.rs`), its resolution for a light or a dark terminal (`resolve.rs`), the embedded `default.toml` and `nearest_256`. The only place, with `tui/shared/theme.rs`, that names a colour.
+- `theme/`: the colours and styles of the TUI as a theme ([0045](docs/adr/0045-the-tui-colours-come-from-an-embedded-theme.md)): the format of the theme file (`file.rs`), its resolution for a light or a dark terminal (`resolve.rs`), loading a theme by name or file with its `extends` chain (`load.rs`, the one place that walks it), the embedded `default.toml` and `nearest_256`. The only place, with `tui/shared/theme.rs`, that names a colour.
 - `commands/`: one file per area (`tasks.rs`, `comments.rs`, `remote.rs` (`nudo remote add|rm|ls|find`), `projects.rs`, `standup.rs`, `backup.rs`, `config.rs`), each with the `Serialize` types of its outputs. `projects.rs` also holds `nudo labels`, which lists a project's labels. `mod.rs` holds `Ctx` (client, `--json`, directory, today, style) and `Ctx::emit`.
 - `output.rs`: `emit`, the one place that prints a command's result, as JSON in the output type's `JsonLayout` (the layout each output has always had) or as text for a person; and the human-readable rendering. `output_links.rs` renders a task's remote links (`nudo remote`, and the links block of `nudo show`). `output_comments.rs` renders a task's comments with their authors (`nudo comment ls` and `nudo comment edit`, and the comments block of `nudo show`).
 - `json_compat.rs` (tests only): the `--json` bytes of every output type, against the `json!` builders they replaced and literal goldens.
@@ -383,7 +383,7 @@ Names of the client's own concepts. Before T06 (#407) they were metaphors or mis
 | Offscreen changes | Changes outside the visible list, counted per project for the footer. | `OffscreenChanges` in `tui/app/changes.rs` |
 | Viewpoint | Where the user is, to tell afterwards whether they moved on. | `tui::app::Viewpoint` |
 | Frame map | What the last frame drew: where each panel is and what each of its lines stands for, for the mouse, and the scroll offsets it settled. Returned by `view::draw`, kept by `App::drawn`. | `tui::app::frame_map::FrameMap`, `PanelMap`, `PanelScroll` |
-| Client settings | Server, token, auto-start, language, icons and author, with their precedence. | `nudo-cli/src/client_settings.rs` |
+| Client settings | Server, token, auto-start, language, icons, theme and author, with their precedence. | `nudo-cli/src/client_settings.rs` |
 | Config file | Reading and editing the config file (`nudo config`). | `nudo-cli/src/config_file.rs` |
 
 ## Golden paths
