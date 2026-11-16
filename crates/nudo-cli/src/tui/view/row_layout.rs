@@ -251,15 +251,21 @@ pub(super) fn pill_room(width: usize, left_width: usize) -> usize {
     width.saturating_sub(left_width + 1)
 }
 
-/// The marks after the title of a task with notes or comments: the plain ones of
-/// [`crate::marks`], or their icons.
-pub(super) fn row_marks(task: &Task, icons: bool) -> &'static str {
-    match (crate::marks::marks(task), icons) {
+/// The marks after the title of a task with notes, comments or remotes: the plain ones of
+/// [`crate::marks`], or their icons. Only the icons mark remotes; the result stays
+/// borrowed unless the task has some.
+pub(super) fn row_marks(task: &Task, icons: bool) -> Cow<'static, str> {
+    let notes_and_comments = match (crate::marks::marks(task), icons) {
         (plain, false) => plain,
         (" ≡", true) => icons::NOTES,
         (" ❝", true) => icons::COMMENTS,
         (" ≡ ❝", true) => icons::NOTES_AND_COMMENTS,
         (plain, true) => plain,
+    };
+    if icons && !task.links.is_empty() {
+        Cow::Owned(format!("{notes_and_comments} {}", icons::GIT))
+    } else {
+        Cow::Borrowed(notes_and_comments)
     }
 }
 
@@ -499,6 +505,58 @@ mod tests {
         "Task 4 has a title long enough to wrap in the list, because it goes on and on \
          about everything there is to do before it can be called done",
     ];
+
+    /// A task with the given links, notes and comments.
+    fn marked(links: usize, notes: bool, comments: usize) -> Task {
+        use nudo_core::model::{Comment, CommentId, LinkId, LinkKind, LinkState, TaskLink};
+        use uuid::Uuid;
+        let mut task = super::testing::task(1, "t", None);
+        if notes {
+            task.notes_md = "notes".into();
+        }
+        task.comments = (0..comments)
+            .map(|n| Comment {
+                id: CommentId::from_uuid(Uuid::from_u128(n as u128 + 1)),
+                task_id: task.id,
+                body_md: "c".into(),
+                author: String::new(),
+                created_at: task.created_at,
+            })
+            .collect();
+        task.links = (0..links)
+            .map(|n| TaskLink {
+                id: LinkId::from_uuid(Uuid::from_u128(n as u128 + 1)),
+                source: "github:github.com/xleon/nudo".into(),
+                kind: LinkKind::Issue,
+                remote_id: "1".into(),
+                url: "https://github.com/xleon/nudo/issues/1".into(),
+                title: "Remote".into(),
+                state: LinkState::Open,
+            })
+            .collect();
+        task
+    }
+
+    #[test]
+    fn a_task_with_only_a_link_is_marked_with_icons_alone() {
+        let task = marked(1, false, 0);
+        assert_eq!(row_marks(&task, true), " \u{e725}");
+        assert_eq!(row_marks(&task, false), "");
+    }
+
+    #[test]
+    fn the_remote_icon_follows_the_notes_and_comments_icons() {
+        let task = marked(2, true, 1);
+        assert_eq!(row_marks(&task, true), " \u{f24a} \u{f0e5} \u{e725}");
+    }
+
+    #[test]
+    fn a_task_without_links_has_no_remote_icon() {
+        for (notes, comments) in [(false, 0), (true, 0), (false, 1), (true, 1)] {
+            let task = marked(0, notes, comments);
+            assert!(!row_marks(&task, true).contains('\u{e725}'));
+        }
+    }
 
     #[test]
     fn title_rows_count_the_lines_of_the_laid_out_title() {

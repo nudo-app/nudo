@@ -143,7 +143,15 @@ fn seeded_task(i: usize) -> Task {
         deleted_at: None,
         labels: Vec::new(),
         comments: Vec::new(),
-        links: Vec::new(),
+        links: if matches!(i % 10, 3 | 4) {
+            vec![super::fixture::remote_link(
+                &format!("https://example.com/issues/{i}"),
+                "Remote",
+                nudo_core::model::LinkState::Open,
+            )]
+        } else {
+            Vec::new()
+        },
     }
 }
 

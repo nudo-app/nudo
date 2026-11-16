@@ -1981,3 +1981,30 @@ fn a_list_scrolled_with_the_wheel_does_not_go_back_to_the_selection_on_the_next_
     assert!(!scrolled.contains("late one"), "{scrolled}");
     assert_eq!(render_text(&mut f.app, 60, 12), scrolled, "it stays");
 }
+
+#[test]
+fn the_icons_setting_marks_a_task_with_remotes() {
+    let mut f = fixture();
+    let mut tasks = f.app.data().tasks().to_vec();
+    let title = tasks[0].title.clone();
+    tasks[0].links = vec![fixture::remote_link(
+        "https://github.com/xleon/nudo/issues/1",
+        "Remote",
+        nudo_core::model::LinkState::Open,
+    )];
+    set_tasks(&mut f.app, tasks);
+    let row = |screen: &str| {
+        screen
+            .lines()
+            .find(|line| line.contains(&title))
+            .unwrap_or_else(|| panic!("no row for {title:?}\n{screen}"))
+            .trim_end_matches(|c: char| c == '│' || c.is_whitespace())
+            .to_string()
+    };
+    let screen = render(&mut f.app, 100, 30);
+    assert!(!row(&screen).contains('\u{e725}'), "{screen}");
+
+    f.app.set_icons(true);
+    let screen = render(&mut f.app, 100, 30);
+    assert!(row(&screen).ends_with('\u{e725}'), "{screen}");
+}

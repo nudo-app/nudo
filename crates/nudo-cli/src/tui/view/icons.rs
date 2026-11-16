@@ -1,7 +1,8 @@
 //! Nerd Font icons, shown with the `tui.icons` setting. Each one is followed by a space
 //! wherever it is drawn: terminals may let these glyphs spill into the next cell.
 
-/// Branch (`nf-dev-git_branch`), for a project that is a git repo.
+/// Branch (`nf-dev-git_branch`), for a project that is a git repo and for a task with
+/// remotes (links to issues or PRs) in the list.
 pub const GIT: &str = "\u{e725}";
 /// Clock (`nf-fa-clock_o`).
 pub const TODAY: &str = "\u{f017}";

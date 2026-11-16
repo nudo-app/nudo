@@ -1,6 +1,8 @@
 //! The rows of the list as drawn: a section header, or a task with its fold marker, check,
 //! title, marks and pills. How tall each one is comes from `row_layout`, which this follows.
 
+use std::borrow::Cow;
+
 use nudo_core::model::Task;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span, Text};
@@ -203,8 +205,8 @@ struct TaskRowParts {
     /// indent; a space when it has none in the list.
     marker: Span<'static>,
     check: Span<'static>,
-    /// The marks of a task with notes or comments, and their style.
-    marks: &'static str,
+    /// The marks of a task with notes, comments or remotes, and their style.
+    marks: Cow<'static, str>,
     marks_style: Style,
     /// Each pill's spans, in the order of the layout's indices.
     pills: Vec<Vec<Span<'static>>>,
@@ -225,7 +227,11 @@ fn task_row_text(layout: TaskRowLayout, parts: TaskRowParts) -> Text<'static> {
     let mut title = layout.title.into_iter();
     let first = title.next().unwrap_or_default();
     let rest: Vec<Vec<Span<'static>>> = title.collect();
-    let first_marks = if layout.marks_on_first { marks } else { "" };
+    let first_marks = if layout.marks_on_first {
+        marks.clone()
+    } else {
+        Cow::Borrowed("")
+    };
 
     // A space first, which the selection bar takes.
     let after_marker = indent.get(2..).unwrap_or_default().to_string();
@@ -238,7 +244,7 @@ fn task_row_text(layout: TaskRowLayout, parts: TaskRowParts) -> Text<'static> {
         let mut spans = vec![Span::raw(" ".repeat(left_width))];
         spans.extend(text);
         if i + 1 == last {
-            spans.push(Span::styled(marks, marks_style));
+            spans.push(Span::styled(marks.clone(), marks_style));
         }
         lines.push(Line::from(spans));
     }
