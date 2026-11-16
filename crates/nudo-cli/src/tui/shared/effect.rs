@@ -78,6 +78,11 @@ pub enum Effect {
         author: String,
         body: String,
     },
+    /// Replaces the body of a comment. `u` does not take it back.
+    EditComment {
+        id: CommentId,
+        body: String,
+    },
     /// Deletes a comment for good, after asking.
     DeleteComment(CommentId),
     /// Places the task right next to a sibling.
@@ -124,6 +129,7 @@ impl Effect {
             | Self::Move { .. }
             | Self::Delete(_)
             | Self::AddComment { .. }
+            | Self::EditComment { .. }
             | Self::DeleteComment(_)
             | Self::Reorder(..)
             | Self::Undo { .. }

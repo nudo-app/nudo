@@ -248,6 +248,7 @@ pub fn feedback_text(feedback: &Feedback) -> String {
         Feedback::DueCleared => undoable(fl!("tui-due-cleared")),
         Feedback::NotesSaved => fl!("tui-notes-saved"),
         Feedback::Commented => fl!("tui-comment-added"),
+        Feedback::CommentEdited => fl!("tui-comment-edited"),
         Feedback::CommentDeleted => fl!("tui-comment-deleted"),
         Feedback::LabelsSaved => undoable(fl!("tui-labels-saved")),
         Feedback::LabelRemoved(name) => undoable(fl!("tui-label-removed", name = name.as_str())),

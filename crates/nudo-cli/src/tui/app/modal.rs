@@ -1,7 +1,7 @@
 //! What is open over the panels and takes the keys first: an input in the footer, a
 //! question or a popup.
 
-use nudo_core::model::{MAX_PROJECT_NAME_CHARS, MAX_TITLE_CHARS, ProjectId, TaskId};
+use nudo_core::model::{CommentId, MAX_PROJECT_NAME_CHARS, MAX_TITLE_CHARS, ProjectId, TaskId};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use crate::tui::components::confirm::Confirm;
@@ -24,6 +24,8 @@ pub enum InputKind {
     Notes(TaskId),
     /// A new comment on a task, which spans several lines as the notes do.
     Comment(TaskId),
+    /// The body of a comment, which spans several lines, filled in with its text.
+    EditComment(CommentId),
     /// The name of a project.
     ProjectName(ProjectId),
     Search,
@@ -46,7 +48,9 @@ impl Input {
             InputKind::Add { .. } => field.limited(MAX_TITLE_CHARS, Count::BeforeAtDate),
             InputKind::Title(_) => field.limited(MAX_TITLE_CHARS, Count::All),
             InputKind::ProjectName(_) => field.limited(MAX_PROJECT_NAME_CHARS, Count::All),
-            InputKind::Notes(_) | InputKind::Comment(_) => field.multiline(),
+            InputKind::Notes(_) | InputKind::Comment(_) | InputKind::EditComment(_) => {
+                field.multiline()
+            }
             InputKind::Due(_) | InputKind::Search => field,
         };
         Self { kind, field }
@@ -69,6 +73,10 @@ impl Input {
                 fl!("tui-prompt-comment"),
                 Some(fl!("tui-prompt-notes-hint")),
             ),
+            InputKind::EditComment(_) => (
+                fl!("tui-prompt-edit-comment"),
+                Some(fl!("tui-prompt-notes-hint")),
+            ),
             InputKind::ProjectName(_) => (fl!("tui-prompt-project-name"), None),
             InputKind::Search => (fl!("tui-prompt-search"), None),
         }
@@ -83,6 +91,7 @@ impl Input {
                 | InputKind::Title(_)
                 | InputKind::ProjectName(_)
                 | InputKind::Comment(_)
+                | InputKind::EditComment(_)
         ) && self.field.text().trim().is_empty()
     }
 

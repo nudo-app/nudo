@@ -1,6 +1,6 @@
-//! Adding and deleting comments in the TUI: `C` and the button of the comments open the
-//! input of a new one, the arrows and a click highlight one, and `del` deletes it after
-//! asking.
+//! Adding, editing and deleting comments in the TUI: `C` and the button of the comments
+//! open the input of a new one, the arrows and a click highlight one, `e` edits it and `del`
+//! deletes it after asking.
 
 use nudo_core::model::{CommentId, TaskPatch};
 
@@ -377,4 +377,106 @@ fn the_wheel_and_the_scrollbar_keep_the_comment_highlighted() {
         .expect("a scrollbar");
     click(&mut f.app, (bar.track.x, bar.track.y + 1));
     assert_eq!(f.app.detail().item(), Some(DetailItem::Comment(ids[0])));
+}
+
+/// The input open in the footer is the edit of comment `id`, with this text.
+fn editing(app: &App, id: CommentId, text: &str) -> bool {
+    matches!(app.modal(), Modal::Input(i)
+        if i.kind == InputKind::EditComment(id) && i.field.text() == text)
+}
+
+#[test]
+fn e_on_a_highlighted_comment_opens_its_body_for_editing() {
+    let mut f = fixture();
+    let ids = open_with_comments(&mut f, &["first comment", "line one\nline two"]);
+    f.app.handle_key(key(KeyCode::Left));
+    highlight_by_click(&mut f, "line one");
+    assert_eq!(f.app.handle_key(key(KeyCode::Char('e'))), None);
+    assert!(
+        editing(&f.app, ids[1], "line one\nline two"),
+        "{:?}",
+        f.app.modal()
+    );
+    // It is multiline: Ctrl+J types a new line, and Enter sends it.
+    f.app.handle_key(ctrl('j'));
+    type_text(&mut f.app, "line three");
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Enter)),
+        Some(Effect::EditComment {
+            id: ids[1],
+            body: "line one\nline two\nline three".into(),
+        })
+    );
+}
+
+#[test]
+fn e_without_a_highlighted_comment_still_edits_the_title() {
+    let mut f = fixture();
+    open_with_comments(&mut f, &["a comment"]);
+    f.app.handle_key(key(KeyCode::Char('e')));
+    assert!(matches!(f.app.modal(), Modal::Input(i) if i.kind == InputKind::Title(f.today)));
+    f.app.handle_key(key(KeyCode::Esc));
+
+    f.app.handle_key(key(KeyCode::Down));
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
+    f.app.handle_key(key(KeyCode::Char('e')));
+    assert!(matches!(f.app.modal(), Modal::Input(i) if i.kind == InputKind::Title(f.child)));
+}
+
+#[test]
+fn an_unchanged_or_blank_edit_sends_nothing() {
+    let mut f = fixture();
+    let ids = open_with_comments(&mut f, &["a comment"]);
+    f.app.handle_key(key(KeyCode::Left));
+    highlight_by_click(&mut f, "a comment");
+    f.app.handle_key(key(KeyCode::Char('e')));
+    assert!(editing(&f.app, ids[0], "a comment"));
+    assert_eq!(f.app.handle_key(key(KeyCode::Enter)), None);
+    assert!(matches!(f.app.modal(), Modal::None));
+
+    f.app.handle_key(key(KeyCode::Char('e')));
+    for _ in 0.."a comment".len() {
+        f.app.handle_key(key(KeyCode::Backspace));
+    }
+    assert_eq!(f.app.handle_key(key(KeyCode::Enter)), None);
+    assert!(matches!(f.app.modal(), Modal::None));
+}
+
+#[test]
+fn an_unchanged_indented_body_sends_nothing() {
+    let mut f = fixture();
+    let ids = open_with_comments(&mut f, &["  - one\n  - two"]);
+    f.app.handle_key(key(KeyCode::Left));
+    highlight_by_click(&mut f, "two");
+    f.app.handle_key(key(KeyCode::Char('e')));
+    assert!(
+        editing(&f.app, ids[0], "  - one\n  - two"),
+        "{:?}",
+        f.app.modal()
+    );
+    assert_eq!(f.app.handle_key(key(KeyCode::Enter)), None);
+    assert!(matches!(f.app.modal(), Modal::None));
+}
+
+#[test]
+fn editing_a_comment_goes_to_the_server() {
+    let s = server();
+    let task = s.add("discuss");
+    let comment = s
+        .client
+        .add_comment(&task.id.to_string(), "Diego", "first draft")
+        .unwrap();
+    let mut app = session(&s);
+    app.handle_key(key(KeyCode::Char('3')));
+
+    run(&s, &mut app, |_| Effect::EditComment {
+        id: comment.id,
+        body: "second draft".into(),
+    });
+    assert_eq!(status(&app), ("Comment edited", false));
+    let comments = &app.task(task.id).unwrap().comments;
+    assert_eq!(comments.len(), 1);
+    assert_eq!(comments[0].body_md, "second draft");
+    assert_eq!(comments[0].author, "Diego");
+    assert_eq!(comments[0].id, comment.id);
 }

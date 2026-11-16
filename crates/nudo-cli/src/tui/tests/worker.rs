@@ -1789,6 +1789,10 @@ fn all_effects() -> Vec<Effect> {
             author: String::new(),
             body: "x".into(),
         },
+        Effect::EditComment {
+            id: CommentId::now_v7(),
+            body: "x".into(),
+        },
         Effect::DeleteComment(CommentId::now_v7()),
         Effect::Reorder(id, Anchor::After(id)),
         Effect::Undo {
@@ -1820,6 +1824,7 @@ fn all_effects() -> Vec<Effect> {
             | Effect::AskDeleteTask { .. }
             | Effect::Delete(_)
             | Effect::AddComment { .. }
+            | Effect::EditComment { .. }
             | Effect::DeleteComment(_)
             | Effect::Reorder(..)
             | Effect::Undo { .. }

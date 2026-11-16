@@ -420,6 +420,8 @@ tui-prompt-due-hint = today, friday, +3d, 2026-10-20; empty clears
 tui-prompt-notes = Notes
 # Prompt of the input of a new comment (`C`).
 tui-prompt-comment = Comment
+# Prompt of the input that edits a comment (`e` on a highlighted one).
+tui-prompt-edit-comment = Edit comment
 tui-prompt-notes-hint = enter saves, alt+enter or ctrl+j for a new line
 tui-prompt-project-name = Project name
 tui-prompt-search = Search
@@ -481,6 +483,7 @@ tui-due-set = Due { $date }
 tui-due-cleared = Due date cleared
 tui-notes-saved = Notes saved
 tui-comment-added = Comment added
+tui-comment-edited = Comment edited
 tui-comment-deleted = Comment deleted
 # Footer notice after saving a task's labels in the label picker.
 tui-labels-saved = Labels saved
@@ -611,7 +614,7 @@ tui-help-go-back = back after following a link
 tui-help-done = done / not done, fold section
 tui-help-fold = fold / unfold subtasks (click ▸ ▾)
 tui-help-add = add task or subtask (title @fri: due)
-tui-help-edit = edit title (sidebar: rename project)
+tui-help-edit = edit title or comment (sidebar: name)
 tui-help-due = due: today, fri, +3d…
 tui-help-due-today = due today
 tui-help-postpone = postpone one day

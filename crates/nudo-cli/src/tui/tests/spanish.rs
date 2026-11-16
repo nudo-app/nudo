@@ -163,6 +163,7 @@ fn the_footer_tells_what_an_effect_did_in_spanish() {
         ),
         (Feedback::NotesSaved, "Notas guardadas"),
         (Feedback::Commented, "Comentario añadido"),
+        (Feedback::CommentEdited, "Comentario editado"),
         (Feedback::CommentDeleted, "Comentario borrado"),
         (
             Feedback::Undone {

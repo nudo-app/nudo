@@ -1,12 +1,12 @@
 //! Keys in the open task: the arrows go through its subtasks and its comments and scroll
 //! it, `f`/`F` choose a link to another task and `enter` follows it, `del` deletes the
-//! highlighted comment, and the other keys for a task act on the highlighted subtask, or
-//! else on the open task.
+//! highlighted comment, `e` edits it, and the other keys for a task act on the highlighted
+//! subtask, or else on the open task.
 
 use nudo_core::model::{CommentId, Task, TaskId};
 
 use super::Selected;
-use crate::tui::app::{App, DetailItem, Focus};
+use crate::tui::app::{App, DetailItem, Focus, Input, InputKind, Modal};
 use crate::tui::shared::effect::Effect;
 use crate::tui::shared::keymap::{Action, PAGE_LINES};
 use crate::tui::update::delete_question;
@@ -181,14 +181,29 @@ fn up(app: &mut App, line: usize, items: &Items) {
     }
 }
 
+/// What a key does with a comment highlighted: `e` opens its body for editing and `del`
+/// asks before deleting it. Whether it did: not for any other key, or with no comment
+/// highlighted.
+fn comment_key(app: &mut App, action: Action) -> bool {
+    let Some(comment) = app.detail_comment() else {
+        return false;
+    };
+    match action {
+        Action::EditTitle => {
+            let input = Input::new(InputKind::EditComment(comment.id), &comment.body_md);
+            app.open(Modal::Input(input));
+        }
+        Action::Delete => app.ask(delete_question::comment(comment)),
+        _ => return false,
+    }
+    true
+}
+
 /// A key for a task in the open task, which acts as in the list: on the highlighted
 /// subtask if there is one and the key acts on subtasks, or else on the open task. With a
-/// comment highlighted, `del` asks before deleting it instead.
+/// comment highlighted, `e` edits it and `del` asks before deleting it instead.
 fn task_key(app: &mut App, action: Action, open: Task) -> Option<Effect> {
-    if action == Action::Delete
-        && let Some(comment) = app.detail_comment()
-    {
-        app.ask(delete_question::comment(comment));
+    if comment_key(app, action) {
         return None;
     }
     let target = match app.detail_subtask() {

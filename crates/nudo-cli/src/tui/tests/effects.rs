@@ -160,6 +160,7 @@ fn every_feedback_has_its_words() {
         (Feedback::DueCleared, "Due date cleared, u to undo"),
         (Feedback::NotesSaved, "Notes saved"),
         (Feedback::Commented, "Comment added"),
+        (Feedback::CommentEdited, "Comment edited"),
         (Feedback::CommentDeleted, "Comment deleted"),
         (Feedback::Moved("two".into()), "Moved to two, u to undo"),
         (Feedback::Deleted, "Deleted, u to undo"),

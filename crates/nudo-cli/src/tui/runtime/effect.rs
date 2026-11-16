@@ -59,6 +59,7 @@ pub enum Feedback {
     DueCleared,
     NotesSaved,
     Commented,
+    CommentEdited,
     CommentDeleted,
     LabelsSaved,
     /// The label of this name was taken off the task, and nothing else changed.
@@ -159,6 +160,10 @@ impl Effect {
                     select: Some(Select::Commented(id)),
                     ..feedback(Feedback::Commented)
                 })
+            }
+            Self::EditComment { id, body } => {
+                client.edit_comment(&id.to_string(), &body)?;
+                Ok(feedback(Feedback::CommentEdited))
             }
             Self::DeleteComment(id) => {
                 client.delete_comment(&id.to_string())?;
