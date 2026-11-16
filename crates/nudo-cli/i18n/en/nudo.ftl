@@ -701,3 +701,11 @@ theme-detail-fallback = `{ $key }` needs a `fallback` or a `fallback_256`
 theme-detail-task-link = `{ $key }` needs a `fg` or one of `bold`, `italic` and `underlined`
 # A theme file given by path does not exist.
 theme-error-no-file = the file does not exist
+# `nudo theme list`: an embedded theme; `$name` is its name.
+cli-theme-embedded = { $name } (embedded)
+# A theme of the user's themes folder; `$path` is its file.
+cli-theme-user = { $name } ({ $path })
+# A theme of the user's that replaces the embedded one of its name.
+cli-theme-replaces = { $name } ({ $path }, replaces the embedded one)
+# `nudo theme check` on a theme that loads; `$path` is the file.
+cli-theme-valid = { $path }: the theme is valid

@@ -5,6 +5,7 @@ pub(crate) mod projects;
 pub(crate) mod remote;
 pub(crate) mod standup;
 pub(crate) mod tasks;
+pub(crate) mod theme;
 
 use std::collections::HashMap;
 use std::io::Write;

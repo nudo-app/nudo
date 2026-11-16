@@ -467,3 +467,7 @@ theme-detail-amount = `{ $key }` 必须在 0 到 1 之间
 theme-detail-fallback = `{ $key }` 需要 `fallback` 或 `fallback_256`
 theme-detail-task-link = `{ $key }` 需要 `fg`，或 `bold`、`italic`、`underlined` 之一
 theme-error-no-file = 文件不存在
+cli-theme-embedded = { $name }（内置）
+cli-theme-user = { $name }（{ $path }）
+cli-theme-replaces = { $name }（{ $path }，替换内置主题）
+cli-theme-valid = { $path }：主题有效

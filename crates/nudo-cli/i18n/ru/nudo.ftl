@@ -517,3 +517,7 @@ theme-detail-amount = `{ $key }` должен быть от 0 до 1
 theme-detail-fallback = для `{ $key }` нужен `fallback` или `fallback_256`
 theme-detail-task-link = для `{ $key }` нужен `fg` или один из `bold`, `italic` и `underlined`
 theme-error-no-file = файла не существует
+cli-theme-embedded = { $name } (встроенная)
+cli-theme-user = { $name } ({ $path })
+cli-theme-replaces = { $name } ({ $path }, заменяет встроенную)
+cli-theme-valid = { $path }: тема корректна

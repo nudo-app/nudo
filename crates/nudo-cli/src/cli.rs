@@ -69,6 +69,8 @@ pub(crate) enum Command {
     Backup(BackupArgs),
     /// Show or change settings (`nudo config set backup.dir ~/Dropbox/nudo`).
     Config(ConfigArgs),
+    /// List the themes of the TUI or check a theme file.
+    Theme(ThemeArgs),
     /// Add, list, edit or delete the comments of a task.
     Comment(CommentArgs),
     /// A task's links to issues and pull requests.
@@ -242,6 +244,23 @@ pub(crate) enum ConfigAction {
     Set { key: String, value: String },
     /// Remove a key, going back to its default.
     Unset { key: String },
+}
+
+#[derive(Args)]
+pub(crate) struct ThemeArgs {
+    #[command(subcommand)]
+    pub(crate) action: ThemeAction,
+}
+
+#[derive(Subcommand)]
+pub(crate) enum ThemeAction {
+    /// List the embedded themes and those in the themes folder.
+    List,
+    /// Check that a theme file is valid, as the TUI would load it.
+    Check {
+        /// The theme file.
+        file: PathBuf,
+    },
 }
 
 #[derive(Args)]

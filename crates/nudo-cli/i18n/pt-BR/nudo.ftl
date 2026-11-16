@@ -508,3 +508,7 @@ theme-detail-amount = `{ $key }` deve estar entre 0 e 1
 theme-detail-fallback = `{ $key }` precisa de um `fallback` ou de um `fallback_256`
 theme-detail-task-link = `{ $key }` precisa de um `fg` ou de um entre `bold`, `italic` e `underlined`
 theme-error-no-file = o arquivo não existe
+cli-theme-embedded = { $name } (incorporado)
+cli-theme-user = { $name } ({ $path })
+cli-theme-replaces = { $name } ({ $path }, substitui o incorporado)
+cli-theme-valid = { $path }: o tema é válido

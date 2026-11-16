@@ -1,0 +1,23 @@
+# A theme without colour: the terminal's own foreground and shades of gray, for terminals
+# and eyes that do better without it. It takes every key it does not set from `default`
+# and sets every one that is not a gray there, plus those that must differ here between a
+# light and a dark terminal (a test checks that what it resolves to is gray).
+extends = "default"
+
+[palette]
+accent = { dark = "white", light = "black" }
+danger = { dark = "white", light = "black" }
+# Over `danger` and `warning` sits `on_alert`: it must contrast with both in each mode.
+warning = { dark = "gray", light = 240 }
+success = "reset"
+on_alert = { dark = "black", light = "white" }
+glow = { dark = [255, 253, 250, 247, 244], light = [232, 235, 238, 241, 244] }
+
+# What stands in for the surfaces when the terminal does not tell its background.
+[surfaces.selection]
+fallback = { dark = "#3a3a3a", light = "#dcdcdc" }
+fallback_256 = { dark = 237, light = 253 }
+
+[surfaces.highlight]
+fallback = { dark = "#585858", light = "#bcbcbc" }
+fallback_256 = { dark = 240, light = 250 }

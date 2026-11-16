@@ -182,7 +182,7 @@ You can edit the file by hand or with `nudo config` (`nudo config set <key> <val
 
 A terminal app cannot ask whether the font has a glyph, so `tui.icons` is off by default. Turn it on if your terminal has a Nerd Font (Ghostty, WezTerm and kitty include those symbols): the TUI then shows icons for git projects (instead of `[git]`), the fixed views, the server's location and state, tasks with notes or comments, and the Overdue, Today and Upcoming sections.
 
-The TUI's colours come from a theme. `tui.theme` (or `NUDO_TUI_THEME`) names it; `default` is the embedded one. To make your own, create `<name>.toml` in the `themes` folder next to the config file (`~/.config/nudo/themes/`, or `themes/` beside the file in `$NUDO_CONFIG`) and set `tui.theme = "<name>"`. A theme names the keys it changes and takes the rest from the theme in its `extends`, which may itself extend another:
+The TUI's colours come from a theme. `tui.theme` (or `NUDO_TUI_THEME`) names it; `default` and `mono` (no colour but grays) are the embedded ones, and `nudo theme list` shows them with the ones in your themes folder. To make your own, create `<name>.toml` in the `themes` folder next to the config file (`~/.config/nudo/themes/`, or `themes/` beside the file in `$NUDO_CONFIG`) and set `tui.theme = "<name>"`. A theme names the keys it changes and takes the rest from the theme in its `extends`, which may itself extend another:
 
 ```toml
 # ~/.config/nudo/themes/mine.toml
@@ -196,7 +196,7 @@ dim = { dark = "darkgray", light = 244 }    # a value may differ with the termin
 heading = { fg = "accent", bold = true }    # a style: fg, bg, bold, italic, underlined
 ```
 
-A theme named like an embedded one replaces it, and its `extends` of that same name points to the embedded one. Names are letters, digits, `-` and `_`. The keys are those of [`default.toml`](crates/nudo-cli/src/theme/default.toml), which says what each is for; a typo, a missing theme or a loop of `extends` stops the TUI with the file and the reason, and how to get past it (`nudo config unset tui.theme`). The theme is read at startup, so restart the TUI after editing it. Colours given as `"#rrggbb"` become the nearest of the 256 colours on a terminal without 24-bit colour.
+A theme named like an embedded one replaces it, and its `extends` of that same name points to the embedded one. Names are letters, digits, `-` and `_`. The keys are those of [`default.toml`](crates/nudo-cli/src/theme/default.toml), which says what each is for; a typo, a missing theme or a loop of `extends` stops the TUI with the file and the reason, and how to get past it (`nudo config unset tui.theme`). `nudo theme check <file>` loads a theme file the way the TUI does (`extends` parents are found in the themes folder) and says whether it is valid, with `--json` too, without starting the TUI. The theme is read at startup, so restart the TUI after editing it. Colours given as `"#rrggbb"` become the nearest of the 256 colours on a terminal without 24-bit colour.
 
 The language of `nudo`'s text is the first of these that is set: `NUDO_LANG`, `lang` in the config file, `LC_ALL`, `LC_MESSAGES`, `LANG`, then English. Locale values are normalized (`es_ES.UTF-8` is `es`, `pt_BR` is `pt-BR`, `zh_CN` is `zh-Hans`, `ja_JP.UTF-8` is `ja`), and `C` or `POSIX` mean English. A language `nudo` has no translation for falls back to English, as does any message missing from a language. `--json` output and `--help` are always in English.
 

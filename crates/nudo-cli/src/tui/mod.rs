@@ -460,21 +460,26 @@ fn install_theme(config: &Config) -> Result<()> {
     let dir = crate::theme::user_dir();
     let loaded =
         crate::theme::load(dir.as_deref(), crate::theme::Source::Name(name)).map_err(|e| {
-            // Unsetting the setting does not help when it names the default theme, whose
-            // file of the user's is what fails.
-            let hint = match config.tui_theme_source() {
-                _ if name == nudo_core::config::DEFAULT_TUI_THEME => fl!("theme-hint-default"),
-                nudo_core::config::Source::Env => fl!("theme-hint-env"),
-                nudo_core::config::Source::File => fl!("theme-hint-file"),
-                nudo_core::config::Source::Default => fl!("theme-hint-default"),
-            };
             Error::Hinted {
                 error: Box::new(Error::Config(e.to_string())),
-                hint,
+                hint: theme_hint(name, config.tui_theme_source()),
             }
         })?;
     crate::theme::install(&loaded);
     Ok(())
+}
+
+/// How to get past a theme that does not load, by where its name came from. Unsetting the
+/// setting does not help when it names the default theme, whose file of the user's is what
+/// fails.
+fn theme_hint(name: &str, source: nudo_core::config::Source) -> String {
+    use nudo_core::config::Source;
+    match source {
+        _ if name == nudo_core::config::DEFAULT_TUI_THEME => fl!("theme-hint-default"),
+        Source::Env => fl!("theme-hint-env"),
+        Source::File => fl!("theme-hint-file"),
+        Source::Default => fl!("theme-hint-default"),
+    }
 }
 
 /// Short name for the header: `host:7878`, or `local`. IPv4 and bracketed
@@ -511,6 +516,28 @@ fn server_label(server: &str) -> String {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod theme_hint_tests {
+    use nudo_core::config::Source;
+
+    use super::theme_hint;
+
+    #[test]
+    fn the_hint_follows_where_the_theme_name_came_from() {
+        assert_eq!(theme_hint("mine", Source::Env), fl!("theme-hint-env"));
+        assert_eq!(theme_hint("mine", Source::File), fl!("theme-hint-file"));
+        assert_eq!(
+            theme_hint("mine", Source::Default),
+            fl!("theme-hint-default")
+        );
+        // The default theme fails because of the user's own file, wherever the name came from.
+        for source in [Source::Env, Source::File, Source::Default] {
+            assert_eq!(theme_hint("default", source), fl!("theme-hint-default"));
+        }
+        assert_ne!(fl!("theme-hint-env"), fl!("theme-hint-file"));
+    }
+}
 
 #[cfg(test)]
 mod panic_hook_tests {

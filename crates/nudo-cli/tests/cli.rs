@@ -2215,3 +2215,86 @@ fn text_stored_before_the_rule_prints_escaped_and_can_still_be_edited() {
     assert!(deleted.contains(escaped), "{deleted}");
     assert_no_control_bytes(&deleted, "rm");
 }
+
+/// Runs `args` with a config file whose `themes` folder holds `files` (name, text).
+fn theme_cmd(env: &Env, files: &[(&str, &str)], args: &[&str]) -> std::process::Output {
+    let themes = env.tmp.path().join("conf/themes");
+    std::fs::create_dir_all(&themes).unwrap();
+    for (name, text) in files {
+        std::fs::write(themes.join(format!("{name}.toml")), text).unwrap();
+    }
+    env.cmd(env.tmp.path(), args)
+        .env("NUDO_CONFIG", env.tmp.path().join("conf/config.toml"))
+        .env("NUDO_LANG", "en")
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn theme_list_shows_the_embedded_and_the_user_themes() {
+    let env = Env::new();
+    let files = [("mine", ""), ("mono", "")];
+    let out = theme_cmd(&env, &files, &["theme", "list"]);
+    assert!(out.status.success());
+    let text = String::from_utf8(out.stdout).unwrap();
+    let themes = env.tmp.path().join("conf/themes");
+    assert_eq!(
+        text,
+        format!(
+            "default (embedded)\nmine ({})\nmono ({}, replaces the embedded one)\n",
+            themes.join("mine.toml").display(),
+            themes.join("mono.toml").display()
+        )
+    );
+
+    let out = theme_cmd(&env, &files, &["--json", "theme", "list"]);
+    let json: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(json[0]["name"], "default");
+    assert_eq!(json[0]["source"], "embedded");
+    assert_eq!(json[0]["path"], Value::Null);
+    assert_eq!(json[1]["source"], "user");
+    assert_eq!(json[1]["replaces_embedded"], false);
+    assert_eq!(json[2]["name"], "mono");
+    assert_eq!(json[2]["replaces_embedded"], true);
+}
+
+#[test]
+fn theme_check_accepts_a_theme_that_loads_and_names_the_fault_of_one_that_does_not() {
+    let env = Env::new();
+    let good = env.tmp.path().join("good.toml");
+    std::fs::write(&good, "extends = \"mono\"\n[palette]\naccent = \"red\"\n").unwrap();
+    let bad = env.tmp.path().join("bad.toml");
+    std::fs::write(&bad, "extends = \"default\"\n[palette]\nacent = \"red\"\n").unwrap();
+    let looped = env.tmp.path().join("conf/themes/loop.toml");
+
+    let out = theme_cmd(&env, &[], &["theme", "check", good.to_str().unwrap()]);
+    assert!(out.status.success());
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(text, format!("{}: the theme is valid\n", good.display()));
+    let args = ["--json", "theme", "check", good.to_str().unwrap()];
+    let json: Value = serde_json::from_slice(&theme_cmd(&env, &[], &args).stdout).unwrap();
+    assert_eq!(json["valid"], true);
+    assert_eq!(json["path"], good.to_str().unwrap());
+
+    let out = theme_cmd(&env, &[], &["theme", "check", bad.to_str().unwrap()]);
+    assert!(!out.status.success());
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(stderr.contains(bad.to_str().unwrap()), "{stderr}");
+    assert!(stderr.contains("acent"), "{stderr}");
+
+    // The parents of a file are found in the themes folder, loops included.
+    let files = [("loop", "extends = \"loop\"\n")];
+    let args = ["--json", "theme", "check", looped.to_str().unwrap()];
+    let out = theme_cmd(&env, &files, &args);
+    assert!(!out.status.success());
+    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(err["code"], "config");
+    let message = err["error"].as_str().unwrap();
+    assert!(message.contains("loop → loop"), "{message}");
+
+    let missing = env.tmp.path().join("missing.toml");
+    let out = theme_cmd(&env, &[], &["theme", "check", missing.to_str().unwrap()]);
+    assert!(!out.status.success());
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(stderr.contains("the file does not exist"), "{stderr}");
+}

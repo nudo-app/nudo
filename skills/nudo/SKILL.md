@@ -44,6 +44,8 @@ nudo search <words> --json [--here] [--open | --done]  # every project, open and
                                       # a task id or short-id prefix finds that task first
 nudo projects --json                  # projects with open task counts and their paths here
 nudo labels --json [--project <name or id>]  # this project's labels with open task counts
+nudo theme list --json                # the TUI's themes: embedded (default, mono) and the user's, with `replaces_embedded`
+nudo theme check <file> --json        # whether a TUI theme file is valid; fails with code `config` and the reason if not
 nudo init --json                      # make a plain directory a project
 nudo link <project> --json            # point a moved project to this directory, or attach one with no path on this machine
 nudo rename <name> --json [--project <name or id>]  # rename this project, or another one

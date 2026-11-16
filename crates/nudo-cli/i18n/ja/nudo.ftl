@@ -467,3 +467,7 @@ theme-detail-amount = `{ $key }` は 0 から 1 の間にしてください
 theme-detail-fallback = `{ $key }` には `fallback` か `fallback_256` が必要です
 theme-detail-task-link = `{ $key }` には `fg`、または `bold`・`italic`・`underlined` のいずれかが必要です
 theme-error-no-file = ファイルが存在しません
+cli-theme-embedded = { $name }（組み込み）
+cli-theme-user = { $name }（{ $path }）
+cli-theme-replaces = { $name }（{ $path }、組み込みのテーマを置き換え）
+cli-theme-valid = { $path }：テーマは有効です

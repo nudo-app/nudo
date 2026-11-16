@@ -15,8 +15,6 @@ pub enum Source<'a> {
     /// A name: `<themes folder>/<name>.toml`, else the embedded theme of that name.
     Name(&'a str),
     /// A file, wherever it is. Its `extends` parents are looked up by name as usual.
-    // Only `nudo theme check <file>` (#582) loads a file; tests do meanwhile.
-    #[allow(dead_code)]
     File(&'a Path),
 }
 
@@ -80,7 +78,8 @@ pub fn load(dir: Option<&Path>, source: Source<'_>) -> Result<Loaded, LoadError>
     let origin = first.path.clone();
     let mut chain: Vec<Link> = Vec::new();
     let mut next = first;
-    let via;
+    // The themes that made the merged one, when it is more than one.
+    let via: Option<String>;
     let merged = loop {
         if let Some(at) = chain.iter().position(|l| l.id == next.id) {
             let names: Vec<_> = chain[at..]
@@ -102,7 +101,7 @@ pub fn load(dir: Option<&Path>, source: Source<'_>) -> Result<Loaded, LoadError>
             Some(link) => next = link,
             None => {
                 let names: Vec<_> = chain.iter().map(|l| l.name.as_str()).collect();
-                via = names.join(" → ");
+                via = (names.len() > 1).then(|| names.join(" → "));
                 break merge(chain);
             }
         }
@@ -110,10 +109,9 @@ pub fn load(dir: Option<&Path>, source: Source<'_>) -> Result<Loaded, LoadError>
     // The merged theme is what is at fault, so a longer chain says which themes made it.
     let styles = |light| {
         resolve::resolve(&merged, light).map_err(|detail| {
-            let detail = if via.contains('→') {
-                format!("{detail} ({via})")
-            } else {
-                detail
+            let detail = match &via {
+                Some(via) => format!("{detail} ({via})"),
+                None => detail,
             };
             error(&origin, fl!("theme-error-invalid", detail = detail))
         })
@@ -140,7 +138,7 @@ fn error(path: &str, reason: String) -> LoadError {
 }
 
 /// Whether `name` can be a theme name, which is also a file name.
-fn valid_name(name: &str) -> bool {
+pub(super) fn valid_name(name: &str) -> bool {
     !name.is_empty()
         && name
             .chars()
@@ -289,6 +287,91 @@ mod tests {
             assert_eq!(loaded.dark, *default_styles(false));
             assert_eq!(loaded.light, *default_styles(true));
         }
+    }
+
+    #[test]
+    fn every_embedded_theme_loads_and_mono_has_nothing_but_gray() {
+        for (name, _) in EMBEDDED {
+            assert!(load(None, Source::Name(name)).is_ok(), "{name}");
+        }
+        let mono = load(None, Source::Name("mono")).unwrap();
+        assert_eq!(mono.dark.palette.accent, Color::White);
+        assert_eq!(mono.light.palette.accent, Color::Black);
+        assert_eq!(mono.dark.palette.success, Color::Reset);
+        // What it does not set is the default's.
+        assert_eq!(mono.dark.surfaces.code, default_styles(false).surfaces.code);
+    }
+
+    /// A colour with no hue: the terminal's own, an ANSI gray, black or white, a gray of the
+    /// 256-colour palette or an RGB value whose channels agree.
+    fn is_gray(color: Color) -> bool {
+        match color {
+            Color::Reset | Color::Black | Color::White | Color::Gray | Color::DarkGray => true,
+            Color::Rgb(r, g, b) => r == g && g == b,
+            Color::Indexed(i) => matches!(i, 0 | 7 | 8 | 15 | 16 | 231 | 232..=255),
+            _ => false,
+        }
+    }
+
+    #[test]
+    fn every_colour_of_mono_is_a_gray_in_both_modes() {
+        let mono = load(None, Source::Name("mono")).unwrap();
+        for (mode, styles) in [("dark", &mono.dark), ("light", &mono.light)] {
+            let palette = styles.palette;
+            let mut colours = vec![
+                ("accent", palette.accent),
+                ("text", palette.text),
+                ("dim", palette.dim),
+                ("danger", palette.danger),
+                ("warning", palette.warning),
+                ("success", palette.success),
+                ("on_alert", palette.on_alert),
+            ];
+            for glow in palette.glow {
+                colours.push(("glow", Color::Indexed(glow)));
+            }
+            let s = styles.surfaces;
+            for surface in [
+                s.selection,
+                s.highlight,
+                s.code,
+                s.pill,
+                s.pill_faint,
+                s.pill_done,
+            ] {
+                for colour in [surface.fallback, surface.fallback_256, surface.fallback_fg] {
+                    colours.extend(colour.map(|c| ("surface", c)));
+                }
+            }
+            let m = styles.markdown;
+            for style in [
+                m.heading,
+                m.url,
+                m.task_link,
+                m.link_text,
+                m.link_url,
+                m.rule,
+                m.quote,
+                m.list_marker,
+                m.html,
+                m.checklist_done,
+                m.table_border,
+                m.table_header,
+            ] {
+                colours.extend(style.fg.map(|c| ("markdown fg", c)));
+                colours.extend(style.bg.map(|c| ("markdown bg", c)));
+            }
+            for (what, colour) in colours {
+                assert!(is_gray(colour), "{mode} {what}: {colour:?}");
+            }
+            // The pills' text contrasts with both of their backgrounds.
+            assert_ne!(palette.on_alert, palette.danger, "{mode}");
+            assert_ne!(palette.on_alert, palette.warning, "{mode}");
+        }
+        // Selection and highlight differ, with and without 24-bit colour.
+        let (sel, hi) = (mono.light.surfaces.selection, mono.light.surfaces.highlight);
+        assert_ne!(sel.fallback, hi.fallback);
+        assert_ne!(sel.fallback_256, hi.fallback_256);
     }
 
     #[test]
