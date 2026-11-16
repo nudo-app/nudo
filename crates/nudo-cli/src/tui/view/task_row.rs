@@ -2,7 +2,7 @@
 //! title, marks and pills. How tall each one is comes from `row_layout`, which this follows.
 
 use nudo_core::model::Task;
-use ratatui::style::{Color, Style};
+use ratatui::style::Style;
 use ratatui::text::{Line, Span, Text};
 use unicode_width::UnicodeWidthStr;
 
@@ -11,7 +11,7 @@ use crate::tui::app::{Row, SectionKey, Subtasks};
 use crate::tui::components::with_selection_bar;
 use crate::tui::shared::pill;
 use crate::tui::shared::text::wrap_spans;
-use crate::tui::shared::theme::{ACCENT, DIM, TEXT};
+use crate::tui::shared::theme::Theme;
 use crate::tui::view::icons;
 use crate::tui::view::markdown_inline;
 
@@ -24,7 +24,7 @@ pub(in crate::tui) fn row_text(
 ) -> Text<'static> {
     let text = unmarked_row_text(rows, row, section, selected);
     if selected {
-        with_selection_bar(text)
+        with_selection_bar(text, rows.context.theme)
     } else {
         text
     }
@@ -58,14 +58,15 @@ fn unmarked_row_text(
         }
     };
     let icons = rows.context.icons;
-    let faded = Color::DarkGray;
-    let dim = Style::new().fg(faded);
+    let theme = rows.context.theme;
+    let faded = theme.dim_color();
+    let dim = theme.dim();
     let arrow = if collapsed { "▸" } else { "▾" };
     let color = match key {
-        SectionKey::Overdue => Color::Red,
-        SectionKey::Today => Color::Yellow,
+        SectionKey::Overdue => theme.danger(),
+        SectionKey::Today => theme.warning(),
         SectionKey::Completed | SectionKey::CompletedResults | SectionKey::Yesterday => faded,
-        _ => ACCENT,
+        _ => theme.accent(),
     };
     let icon = match key {
         SectionKey::Overdue if icons => format!("{} ", icons::OVERDUE),
@@ -77,7 +78,7 @@ fn unmarked_row_text(
         format!(" {arrow} {icon}{title}"),
         Style::new().bold().fg(color),
     )];
-    spans.extend(section_count(count, dim));
+    spans.extend(section_count(count, theme));
     if more > 0 {
         spans.push(Span::styled(
             format!(" · {}", fl!("tui-section-more", count = more)),
@@ -90,13 +91,14 @@ fn unmarked_row_text(
 /// The count of a section header, `(count, done)`, after two spaces: `open / done` when
 /// some of its tasks are done (only Today counts them), the open ones in the text color so
 /// they stand out and the rest in `dim`; just `count`, in `dim`, otherwise.
-fn section_count((count, done): (usize, usize), dim: Style) -> Vec<Span<'static>> {
+fn section_count((count, done): (usize, usize), theme: Theme) -> Vec<Span<'static>> {
+    let dim = theme.dim();
     if done == 0 {
         return vec![Span::styled(format!("  {count}"), dim)];
     }
     vec![
         Span::styled("  ", dim),
-        Span::styled(count.saturating_sub(done).to_string(), TEXT),
+        Span::styled(count.saturating_sub(done).to_string(), theme.text()),
         Span::styled(
             format!("{}{done}", fl!("tui-section-progress-separator")),
             dim,
@@ -115,7 +117,7 @@ fn task_text(
     selected: bool,
 ) -> Text<'static> {
     let context = rows.context;
-    let (check, title_style) = check_and_title(task);
+    let (check, title_style) = check_and_title(task, context.theme);
     let marks = row_marks(task, context.icons);
     let pills = rows.pills(task, depth, section);
     let pill_widths: Vec<usize> = pills.iter().map(|(l, _, _)| pill::width(l)).collect();
@@ -142,15 +144,15 @@ fn task_text(
                 Subtasks::Shown => "▾",
                 Subtasks::Folded => "▸",
             },
-            Style::new().fg(Color::DarkGray),
+            context.theme.dim(),
         ),
         check,
         marks,
         // Easy to spot on open tasks; faded with the rest of a completed one.
         marks_style: if task.is_completed() {
-            Style::new().fg(Color::DarkGray)
+            context.theme.dim()
         } else {
-            Style::new().fg(ACCENT)
+            Style::new().fg(context.theme.accent())
         },
         pills: pills
             .iter()
@@ -275,9 +277,12 @@ pub(super) fn title_spans(row: Vec<Span<'static>>, base: Style, plain: bool) -> 
 
 /// The check of a task and the style of its title, in the list or among the subtasks
 /// of the open task. A selected row only adds the selection's background and weight.
-pub(super) fn check_and_title(task: &Task) -> (Span<'static>, Style) {
+pub(super) fn check_and_title(task: &Task, theme: Theme) -> (Span<'static>, Style) {
     if task.is_completed() {
-        (Span::styled("✓ ", Style::new().fg(Color::Green)), DIM)
+        (
+            Span::styled("✓ ", Style::new().fg(theme.success())),
+            theme.dim(),
+        )
     } else {
         (Span::styled("○ ", Style::new()), Style::new())
     }
@@ -327,13 +332,13 @@ mod tests {
         assert_eq!(lines(&bare), ["   ○ buy biscuits", "     and doughnuts"]);
         assert_eq!(rows.height(&row(2), None), 2);
         let mark = |text: &Text<'static>| text.lines[2].spans.last().unwrap().clone();
-        assert_eq!(mark(&text).style.fg, Some(ACCENT));
+        assert_eq!(mark(&text).style.fg, Some(Theme::default().accent()));
 
         tasks.tasks[0].completed_at = Some(tasks.tasks[0].created_at);
         let mut rows = ListRows::new(tasks.context(false), 20);
         let done = row_text(&mut rows, &row(1), None, false);
         assert_eq!(mark(&done).content, " ❝");
-        assert_eq!(mark(&done).style.fg, Some(Color::DarkGray));
+        assert_eq!(mark(&done).style.fg, Some(Theme::default().dim_color()));
     }
 
     #[test]
@@ -351,7 +356,10 @@ mod tests {
         let mut rows = ListRows::new(tasks.context(false), 30);
         let text = row_text(&mut rows, &header, section, false);
         assert_eq!(lines(&text), [" ▸ Overdue  3"]);
-        assert_eq!(text.lines[0].spans[0].style.fg, Some(Color::Red));
+        assert_eq!(
+            text.lines[0].spans[0].style.fg,
+            Some(Theme::default().danger())
+        );
         let context = RowContext {
             icons: true,
             ..tasks.context(false)
@@ -381,8 +389,8 @@ mod tests {
             .iter()
             .find(|s| s.content.ends_with('1'))
             .expect("done");
-        assert_eq!(open.style, TEXT);
-        assert_eq!(done.style, DIM);
+        assert_eq!(open.style, Theme::default().text());
+        assert_eq!(done.style, Theme::default().dim());
         assert_ne!(open.style, done.style);
     }
 
@@ -424,7 +432,10 @@ mod tests {
         let mut rows = ListRows::new(tasks.context(false), 30);
         let shown = row_text(&mut rows, &row(Subtasks::Shown), None, false);
         assert_eq!(lines(&shown), [" ▾ ○ milk"]);
-        assert_eq!(shown.lines[0].spans[1].style.fg, Some(Color::DarkGray));
+        assert_eq!(
+            shown.lines[0].spans[1].style.fg,
+            Some(Theme::default().dim_color())
+        );
         let folded = row_text(&mut rows, &row(Subtasks::Folded), None, true);
         assert_eq!(lines(&folded), ["▌▸ ○ milk"]);
     }

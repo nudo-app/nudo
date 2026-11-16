@@ -8,7 +8,7 @@ use ratatui::text::Span;
 
 use crate::tui::app::frame_map::HeaderButton;
 use crate::tui::shared::pill;
-use crate::tui::shared::theme::{ACCENT, DIM, Theme};
+use crate::tui::shared::theme::Theme;
 use crate::tui::view::icons;
 
 /// What the header shows of the label filter.
@@ -46,17 +46,17 @@ pub(super) fn variants(filter: &FilterProps, icons: bool) -> Vec<Segment> {
         } else {
             fl!("tui-header-labels-button")
         };
-        button(text, HeaderButton::FilterLabels)
+        button(text, HeaderButton::FilterLabels, filter.theme)
     });
     if filter.labels.is_empty() {
         return open.into_iter().collect();
     }
     let clear = filter
         .buttons
-        .then(|| button(CLEAR.to_string(), HeaderButton::ClearLabels));
+        .then(|| button(CLEAR.to_string(), HeaderButton::ClearLabels, filter.theme));
     let pills = pills(filter, icons);
     let text = fl!("tui-header-labels-count", count = filter.labels.len());
-    let count: Segment = vec![(Span::styled(format!("  {text}"), DIM), None)];
+    let count: Segment = vec![(Span::styled(format!("  {text}"), filter.theme.dim()), None)];
     let mut labels = vec![pills];
     if width(&count) < width(&labels[0]) {
         labels.push(count);
@@ -82,10 +82,13 @@ pub(super) fn variants(filter: &FilterProps, icons: bool) -> Vec<Segment> {
 }
 
 /// A button, after a gap.
-fn button(text: String, which: HeaderButton) -> Segment {
+fn button(text: String, which: HeaderButton, theme: Theme) -> Segment {
     vec![
         (Span::raw("  "), None),
-        (Span::styled(text, Style::new().fg(ACCENT)), Some(which)),
+        (
+            Span::styled(text, Style::new().fg(theme.accent())),
+            Some(which),
+        ),
     ]
 }
 

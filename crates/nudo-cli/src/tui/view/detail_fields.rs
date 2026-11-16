@@ -9,7 +9,7 @@ use unicode_width::UnicodeWidthStr;
 use super::detail::LABEL_WIDTH;
 use crate::tui::shared::dates;
 use crate::tui::shared::text::{Join, wrap_spaced};
-use crate::tui::shared::theme::DIM;
+use crate::tui::shared::theme::Theme;
 use crate::width::pad_to_width;
 
 /// A line of the detail, with how it follows the one above, for copying a selection.
@@ -19,8 +19,13 @@ type DetailLine = (Line<'static>, Join);
 /// the line wraps under itself, keeping its parts (a date, how far it is) whole where it
 /// can; when even that leaves too little room, the value goes below the label.
 /// Each line comes with how it follows the one above.
-pub(super) fn field_lines(label: &str, value: Vec<Span<'static>>, width: usize) -> Vec<DetailLine> {
-    let label = Span::styled(pad_to_width(label, LABEL_WIDTH), DIM);
+pub(super) fn field_lines(
+    label: &str,
+    value: Vec<Span<'static>>,
+    width: usize,
+    theme: Theme,
+) -> Vec<DetailLine> {
+    let label = Span::styled(pad_to_width(label, LABEL_WIDTH), theme.dim());
     let value_width: usize = value.iter().map(|s| s.content.width()).sum();
     if LABEL_WIDTH + value_width <= width {
         let mut spans = vec![label];
@@ -117,7 +122,12 @@ impl FieldWrap {
 }
 
 /// A date in full, followed by how far it is from today.
-pub(super) fn date_value(date: NaiveDate, today: NaiveDate, style: Style) -> Vec<Span<'static>> {
+pub(super) fn date_value(
+    date: NaiveDate,
+    today: NaiveDate,
+    style: Style,
+    theme: Theme,
+) -> Vec<Span<'static>> {
     let days = (date - today).num_days();
     let relative = match days {
         0 => fl!("tui-today"),
@@ -131,7 +141,7 @@ pub(super) fn date_value(date: NaiveDate, today: NaiveDate, style: Style) -> Vec
     };
     vec![
         Span::styled(dates::full(date), style),
-        Span::styled(format!(" · {relative}"), DIM),
+        Span::styled(format!(" · {relative}"), theme.dim()),
     ]
 }
 
@@ -144,7 +154,7 @@ mod tests {
     }
 
     fn relative(date: &str) -> String {
-        let spans = date_value(day(date), day("2026-10-19"), Style::new());
+        let spans = date_value(day(date), day("2026-10-19"), Style::new(), Theme::default());
         spans[1].content.to_string()
     }
 

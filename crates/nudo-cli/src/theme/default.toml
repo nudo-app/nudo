@@ -1,0 +1,77 @@
+# The theme the TUI uses when nothing else is chosen: every colour and style it draws,
+# except the colour of each label. A value is `x`, or `{ dark = x, light = y }` for one that
+# differs with the terminal's background. Colours are an ANSI name (`cyan`, `darkgray`, ...),
+# an index of the 256-colour palette (`0` to `255`), `"#rrggbb"` or `"reset"`, the terminal's
+# own; a style may also name a `[palette]` colour (`fg = "accent"`).
+
+[palette]
+# Highlights: borders, keys, links, the current section.
+accent = "cyan"
+# The terminal's own foreground, the one open task titles use.
+text = "reset"
+# Secondary text: completed tasks, hints, separators.
+dim = "darkgray"
+# Overdue, errors, offline.
+danger = "red"
+# What draws attention: due today, saving, search, a new version.
+warning = "yellow"
+success = "green"
+# Text on the date pills, over `danger` and `warning`.
+on_alert = "black"
+# Glow of the logo's pen and of the cells it just drew, brightest first, as indices of the
+# 256-colour palette (exactly five); past it they settle in the accent.
+glow = { dark = [231, 195, 159, 123, 87], light = [17, 19, 21, 27, 33] }
+
+# How far each surface moves from the terminal's background toward white (dark backgrounds)
+# or black (light ones), as a fraction of the way, when the terminal told its background and
+# shows 24-bit colour. Without one: `fallback` with 24-bit colour, else `fallback_256`, else
+# `fallback` mapped to the 256-colour palette. `fallback_fg` is the text of a pill then.
+# The surfaces of a row sit at least 0.06 apart: done pill, selection, highlight, faint
+# pill, quiet pill.
+
+[surfaces.selection]
+amount = 0.14
+fallback = { dark = "#3a3f4a", light = "#dadee6" }
+fallback_256 = { dark = 238, light = 252 }
+
+# A row whose task just changed elsewhere, further than the selection.
+[surfaces.highlight]
+amount = 0.20
+fallback = { dark = "#1c3e4e", light = "#fff0be" }
+fallback_256 = { dark = 23, light = 229 }
+
+# Code bands in the notes, never on a row.
+[surfaces.code]
+amount = 0.08
+fallback_256 = { dark = 236, light = 254 }
+
+# Pills that mark nothing urgent: well off every row background, the faint one less so.
+[surfaces.pill]
+amount = 0.34
+fallback_256 = "gray"
+fallback_fg = "black"
+
+[surfaces.pill_faint]
+amount = 0.26
+fallback_256 = "darkgray"
+fallback_fg = "white"
+
+# The pill of a completed task, the closest to the row background.
+[surfaces.pill_done]
+amount = 0.08
+fallback_256 = { dark = 236, light = 254 }
+fallback_fg = { dark = 244, light = 245 }
+
+[markdown]
+heading = { fg = "accent", bold = true }
+url = { fg = "accent", underlined = true }
+task_link = { fg = "accent", underlined = true }
+link_text = { fg = "accent" }
+link_url = { fg = "dim", underlined = true }
+rule = { fg = "dim" }
+quote = { fg = "dim" }
+list_marker = { fg = "dim" }
+html = { fg = "dim" }
+checklist_done = { fg = "success" }
+table_border = { fg = "dim" }
+table_header = { bold = true }

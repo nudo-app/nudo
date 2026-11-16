@@ -26,6 +26,7 @@ serde_urlencoded = "0.7.1"
 tempfile.workspace = true
 terminal-colorsaurus = "1.0.3"
 thiserror = "2.0.21"
+toml = "1.1.8"
 toml_edit = "0.25.17"
 unic-langid = "0.9.6"
 unicode-width = "0.2.2"

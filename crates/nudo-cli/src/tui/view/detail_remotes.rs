@@ -3,13 +3,13 @@
 //! label, wrapped under itself, with the state the remote last reported.
 
 use nudo_core::model::{LinkState, Task, TaskLink};
-use ratatui::style::{Color, Modifier, Style};
+use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 
 use super::detail::LABEL_WIDTH;
 use super::hyperlink::{Hyperlink, Marks};
 use crate::tui::shared::text::{Join, wrap_spans_spaced};
-use crate::tui::shared::theme::DIM;
+use crate::tui::shared::theme::Theme;
 use crate::width::pad_to_width;
 
 /// A line of the detail, with how it follows the one above, for copying a selection.
@@ -21,13 +21,14 @@ pub(super) fn remote_lines(
     task: &Task,
     width: usize,
     first_row: usize,
+    theme: Theme,
 ) -> (Vec<DetailLine>, Vec<Hyperlink>) {
     let mut lines: Vec<DetailLine> = Vec::new();
     let mut marks = Marks::default();
     let style = if disagrees(task) {
-        Style::new().fg(Color::Yellow)
+        Style::new().fg(theme.warning())
     } else {
-        DIM
+        theme.dim()
     };
     let room = width.saturating_sub(LABEL_WIDTH).max(1);
     for link in &task.links {
@@ -64,7 +65,7 @@ pub(super) fn remote_lines(
                     },
                 ),
             };
-            let mut line = vec![Span::styled(lead, DIM)];
+            let mut line = vec![Span::styled(lead, theme.dim())];
             line.extend(row);
             lines.push((Line::from(line), join));
         }
@@ -130,14 +131,14 @@ mod tests {
 
     #[test]
     fn a_task_without_links_has_no_lines() {
-        let (lines, links) = remote_lines(&with(vec![], false), 40, 5);
+        let (lines, links) = remote_lines(&with(vec![], false), 40, 5, Theme::default());
         assert!(lines.is_empty() && links.is_empty());
     }
 
     #[test]
     fn an_empty_title_shows_the_address_and_unknown_shows_no_state() {
         let t = with(vec![remote_link(URL, "", LinkState::Unknown)], false);
-        let (lines, links) = remote_lines(&t, 60, 5);
+        let (lines, links) = remote_lines(&t, 60, 5, Theme::default());
         assert_eq!(text(&lines[0]), format!("remote   {URL}"));
         assert_eq!(links.len(), 1);
         assert_eq!(links[0].row, 5);
@@ -153,7 +154,7 @@ mod tests {
             ],
             false,
         );
-        let (lines, links) = remote_lines(&t, 60, 2);
+        let (lines, links) = remote_lines(&t, 60, 2, Theme::default());
         assert_eq!(text(&lines[0]), "remote   Fix it · open");
         assert_eq!(text(&lines[1]), "         Another · merged");
         // The state is not part of the link.
@@ -171,7 +172,7 @@ mod tests {
             )],
             false,
         );
-        let (lines, links) = remote_lines(&t, 29, 0);
+        let (lines, links) = remote_lines(&t, 29, 0, Theme::default());
         assert!(lines.len() >= 3, "{lines:?}");
         assert_eq!(links.len(), lines.len(), "{links:?}");
         assert!(
@@ -195,8 +196,8 @@ mod tests {
     #[test]
     fn only_a_disagreement_is_yellow() {
         let yellow = |t: &Task| {
-            let (lines, _) = remote_lines(t, 40, 0);
-            lines[0].0.spans[1].style.fg == Some(Color::Yellow)
+            let (lines, _) = remote_lines(t, 40, 0, Theme::default());
+            lines[0].0.spans[1].style.fg == Some(Theme::default().warning())
         };
         let l = |s| remote_link(URL, "x", s);
         assert!(!yellow(&with(vec![l(LinkState::Open)], false)));
@@ -225,7 +226,7 @@ mod tests {
             vec![remote_link("ftp://example.com/x", "T", LinkState::Open)],
             false,
         );
-        let (lines, links) = remote_lines(&t, 40, 0);
+        let (lines, links) = remote_lines(&t, 40, 0, Theme::default());
         assert_eq!(text(&lines[0]), "remote   T · open");
         assert_eq!(links, Vec::<Hyperlink>::new());
     }

@@ -1,11 +1,11 @@
 //! The logo at the top of the sidebar, drawn a stroke at a time when the sidebar comes
 //! into view. When the pen moves is `anim`'s; what it draws is here.
 
-use ratatui::style::{Color, Style};
+use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 
 use crate::tui::shared::anim;
-use crate::tui::shared::theme::{ACCENT, Theme};
+use crate::tui::shared::theme::Theme;
 
 /// The glyphs of the logo, drawn only when the sidebar is tall enough to keep every view,
 /// a stroke at a time as [`anim::LOGO_STROKES`] goes through it.
@@ -18,7 +18,7 @@ pub(super) const LOGO: [&str; 2] = [
 /// The logo, or as much of it as the pen has drawn by `step`, the newest cells glowing.
 /// With no step, the pen is done and the whole logo shows.
 pub(super) fn logo_lines(step: Option<usize>, theme: Theme) -> Vec<Line<'static>> {
-    let accent = Style::new().bold().fg(ACCENT);
+    let accent = Style::new().bold().fg(theme.accent());
     let grid: Vec<Vec<char>> = LOGO.iter().map(|row| row.chars().collect()).collect();
     let Some(step) = step else {
         return LOGO
@@ -31,7 +31,7 @@ pub(super) fn logo_lines(step: Option<usize>, theme: Theme) -> Vec<Line<'static>
         grid.iter().map(|row| vec![None; row.len()]).collect();
     for (at, (row, col)) in anim::logo_schedule().take_while(|&(at, _)| at <= step) {
         styles[row][col] = Some(match glow.get(step - at) {
-            Some(&color) => Style::new().bold().fg(Color::Indexed(color)),
+            Some(&color) => Style::new().bold().fg(color),
             None => accent,
         });
     }

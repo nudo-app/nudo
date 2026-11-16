@@ -17,6 +17,7 @@ mod output;
 mod output_comments;
 mod output_links;
 mod report;
+mod theme;
 mod tui;
 mod width;
 

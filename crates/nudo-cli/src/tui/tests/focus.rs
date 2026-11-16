@@ -643,7 +643,7 @@ fn frame_corner(app: &mut App, x: u16) -> (String, ratatui::style::Color) {
 
 #[test]
 fn only_the_focused_panel_shows_its_frame() {
-    use crate::tui::shared::theme::ACCENT;
+    use crate::tui::shared::theme::Theme;
     use ratatui::style::Color;
 
     let mut f = fixture();
@@ -659,7 +659,7 @@ fn only_the_focused_panel_shows_its_frame() {
             frame_corner(app, detail),
         ]
     };
-    let shown = ("╭".to_string(), ACCENT);
+    let shown = ("╭".to_string(), Theme::default().accent());
     let hidden = (" ".to_string(), Color::Reset);
 
     assert_eq!(

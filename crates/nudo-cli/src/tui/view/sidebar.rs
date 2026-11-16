@@ -2,7 +2,7 @@
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::style::{Color, Style};
+use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Widget};
 use unicode_width::UnicodeWidthStr;
@@ -12,7 +12,7 @@ use super::panel::{PanelScrollbar, bar_against_frame, panel};
 use crate::tui::app::View;
 use crate::tui::app::frame_map::{PanelMap, PanelScroll, Scroll, ScrollPanel};
 use crate::tui::shared::text::{to_u16, truncate};
-use crate::tui::shared::theme::{ACCENT, DIM, Theme};
+use crate::tui::shared::theme::Theme;
 
 /// Columns a project name keeps in the sidebar before the open count gives way.
 const MIN_NAME: usize = 3;
@@ -65,7 +65,7 @@ impl SidebarView {
         scroll: &mut Scroll,
     ) -> (PanelMap<View>, Option<PanelScroll>) {
         let inner = if self.framed {
-            panel(area, buf, self.focused)
+            panel(area, buf, self.focused, self.theme)
         } else {
             Rect {
                 y: area.y.saturating_add(1).min(area.bottom()),
@@ -81,7 +81,7 @@ impl SidebarView {
             .scroll((to_u16(offset), 0))
             .render(inner, buf);
         if self.framed && self.focused {
-            bar_against_frame(inner, buf);
+            bar_against_frame(inner, buf, self.theme);
         }
         let thick = self.focused || !self.framed;
         let scrollbar = PanelScrollbar {
@@ -90,7 +90,7 @@ impl SidebarView {
             top: offset,
             thick,
         }
-        .render(area, inner, buf);
+        .render(area, inner, buf, self.theme);
         let lines = lines.views.into_iter().skip(offset);
         let views = PanelMap {
             area,
@@ -105,11 +105,14 @@ impl SidebarView {
     /// another after the inbox.
     fn lines(&self, inner: Rect) -> Lines {
         let width = inner.width as usize;
-        let separator = || Line::styled("─".repeat(width.saturating_sub(1)), DIM);
+        let separator = || Line::styled("─".repeat(width.saturating_sub(1)), self.theme.dim());
         let mut text = Vec::new();
         if logo_fits(inner.height as usize, self.entries.len()) {
             text.extend(logo_lines(self.logo_step, self.theme));
-            text.push(Line::styled(format!("  v{}", nudo_core::VERSION), DIM));
+            text.push(Line::styled(
+                format!("  v{}", nudo_core::VERSION),
+                self.theme.dim(),
+            ));
             text.push(separator());
         }
         let mut views = Vec::new();
@@ -144,7 +147,7 @@ impl SidebarView {
 /// bar, which wins over the home project's marker, and the selection background.
 fn entry_line(entry: &SidebarEntry, current: bool, width: usize, theme: Theme) -> Line<'static> {
     let (marker, marker_style) = match () {
-        () if current => ("▌ ", Style::new().fg(ACCENT)),
+        () if current => ("▌ ", Style::new().fg(theme.accent())),
         () if entry.home => ("▸ ", Style::new()),
         () => ("  ", Style::new()),
     };
@@ -176,9 +179,9 @@ fn entry_line(entry: &SidebarEntry, current: bool, width: usize, theme: Theme) -
         Span::raw(entry.icon.clone()),
         Span::raw(name),
         Span::raw(" ".repeat(pad)),
-        Span::styled(overdue, Style::new().fg(Color::Red)),
-        Span::styled(slash, DIM),
-        Span::styled(count, DIM),
+        Span::styled(overdue, Style::new().fg(theme.danger())),
+        Span::styled(slash, theme.dim()),
+        Span::styled(count, theme.dim()),
     ];
     if !current {
         return Line::from(spans);
@@ -290,7 +293,7 @@ mod tests {
             Theme::default(),
         );
         assert_eq!(line.to_string(), "  nudo         3/12");
-        assert_eq!(line.spans[4].style.fg, Some(Color::Red));
+        assert_eq!(line.spans[4].style.fg, Some(Theme::default().danger()));
     }
 
     #[test]

@@ -6,7 +6,7 @@ use unicode_width::UnicodeWidthStr;
 
 use crate::tui::app::{Focus, HintContext, Target};
 use crate::tui::shared::keymap::{self, Action};
-use crate::tui::shared::theme::{ACCENT, DIM};
+use crate::tui::shared::theme::Theme;
 
 /// Rows the key hints may take, however many more the footer has.
 const HINT_ROWS: usize = 2;
@@ -103,7 +103,12 @@ fn cells(key: &str, what: &str) -> usize {
 /// Key hints that fit the footer, in order on up to two rows, with `? help` always on the
 /// right of the last one: the help lists every key, so it is the one hint that must not be
 /// dropped. A space goes before each hint, and one more after the help.
-pub(super) fn hints(width: u16, max_rows: usize, context: HintContext) -> Vec<Line<'static>> {
+pub(super) fn hints(
+    width: u16,
+    max_rows: usize,
+    context: HintContext,
+    theme: Theme,
+) -> Vec<Line<'static>> {
     let width = width as usize;
     let (help_key, help_what) = Action::Help.hint().expect("help has a footer hint");
     let help_width = cells(help_key, &help_what) + 1;
@@ -113,8 +118,8 @@ pub(super) fn hints(width: u16, max_rows: usize, context: HintContext) -> Vec<Li
 
     let hint = |key: &'static str, what: &str| {
         [
-            Span::styled(format!(" {key}"), Style::new().fg(ACCENT)),
-            Span::styled(format!(" {what}"), DIM),
+            Span::styled(format!(" {key}"), Style::new().fg(theme.accent())),
+            Span::styled(format!(" {what}"), theme.dim()),
         ]
     };
     let mut all = all.into_iter();

@@ -93,10 +93,11 @@ mod tests {
 
     use super::*;
     use crate::tui::components::Outcome;
+    use crate::tui::shared::theme::Theme;
 
     /// The question as one line of text, without the margin.
     fn text(question: &Confirm<Effect>) -> String {
-        let lines = question.lines(200, 1);
+        let lines = question.lines(200, 1, Theme::default());
         assert_eq!(lines.len(), 1);
         lines[0].to_string().trim_start().to_string()
     }

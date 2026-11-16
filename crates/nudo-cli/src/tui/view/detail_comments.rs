@@ -16,7 +16,7 @@ use crate::tui::app::DetailItem;
 use crate::tui::shared::dates;
 use crate::tui::shared::links::TaskRefs;
 use crate::tui::shared::text::{Join, to_u16, truncate};
-use crate::tui::shared::theme::{ACCENT, DIM, Theme};
+use crate::tui::shared::theme::Theme;
 use crate::tui::view::markdown;
 
 /// Columns before a comment's byline and body: the first is left for the selection bar.
@@ -70,7 +70,7 @@ pub(super) fn comment_lines(
     first: usize,
 ) -> LaidComments {
     let comments = &props.task.comments;
-    let (header, button) = header_line(comments.len(), width);
+    let (header, button) = header_line(comments.len(), width, props.theme);
     let mut lines = vec![
         ((Line::raw(""), Join::Break), None),
         ((header, Join::Break), None),
@@ -109,10 +109,10 @@ pub(super) fn comment_lines(
 
 /// The header: the count of comments, then the button that adds one at the right end, if
 /// both fit; and the columns the button takes.
-fn header_line(count: usize, width: usize) -> (Line<'static>, Option<usize>) {
+fn header_line(count: usize, width: usize, theme: Theme) -> (Line<'static>, Option<usize>) {
     let mut spans = vec![
         Span::styled(fl!("tui-comments"), Style::new().bold()),
-        Span::styled(format!("  {count}"), DIM),
+        Span::styled(format!("  {count}"), theme.dim()),
     ];
     let used: usize = spans.iter().map(|s| s.content.width()).sum();
     let button = fl!("tui-comment-button");
@@ -120,7 +120,10 @@ fn header_line(count: usize, width: usize) -> (Line<'static>, Option<usize>) {
     let fits = room > button.width();
     if fits {
         spans.push(Span::raw(" ".repeat(room - button.width())));
-        spans.push(Span::styled(button.clone(), Style::new().fg(ACCENT)));
+        spans.push(Span::styled(
+            button.clone(),
+            Style::new().fg(theme.accent()),
+        ));
     }
     (Line::from(spans), fits.then(|| button.width()))
 }
@@ -149,7 +152,7 @@ fn one_comment(
     let margin = Span::raw(" ".repeat(MARGIN));
     let date = Line::from(vec![
         margin,
-        Span::styled(byline(&comment.author, &at, width), DIM),
+        Span::styled(byline(&comment.author, &at, width), props.theme.dim()),
     ]);
     let mut lines = vec![
         (date, Join::Indented { indent: MARGIN }),

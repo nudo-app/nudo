@@ -11,7 +11,7 @@ use nudo_core::model::{MAX_LABEL_CHARS, Rgb, TaskId};
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::style::{Color, Style};
+use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, List, ListItem, ListState, Paragraph};
 use unicode_width::UnicodeWidthStr;
@@ -21,7 +21,7 @@ use super::{Outcome, popup_area, with_selection_bar};
 use crate::tui::shared::keymap::PAGE_LINES;
 use crate::tui::shared::pill;
 use crate::tui::shared::text::{to_u16, truncate};
-use crate::tui::shared::theme::{ACCENT, Theme};
+use crate::tui::shared::theme::Theme;
 
 /// What the picker asks for: the labels to put on the task and to take off it, by name.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -376,7 +376,8 @@ impl LabelPicker {
                     // The selection is the item's style, under the spans, so the pill
                     // keeps its own background; a highlight style would paint over it.
                     if i == selected {
-                        ListItem::new(with_selection_bar(line.into())).style(theme.selection())
+                        ListItem::new(with_selection_bar(line.into(), theme))
+                            .style(theme.selection())
                     } else {
                         ListItem::new(line)
                     }
@@ -406,7 +407,7 @@ impl LabelPicker {
             ),
         };
         let block = Block::bordered()
-            .border_style(Style::new().fg(ACCENT))
+            .border_style(Style::new().fg(theme.accent()))
             .title(format!(" {title} "))
             .title_bottom(format!(" {hint} "));
         let inner = block.inner(popup);
@@ -435,7 +436,7 @@ impl LabelPicker {
                 let check = if choice.checked { "[✓]" } else { "[ ]" };
                 let (bg, fg) = choice
                     .color
-                    .map_or((Color::DarkGray, Color::White), |c| theme.label_pill(c));
+                    .map_or_else(|| theme.plain_label_pill(), |c| theme.label_pill(c));
                 let name = truncate(&choice.name, room.saturating_sub(7));
                 let mut spans = vec![Span::raw(format!(" {check} "))];
                 spans.extend(pill::pill(&name, bg, fg, rounded));
@@ -445,7 +446,7 @@ impl LabelPicker {
                 let create = fl!("tui-labels-create", name = self.query.trim());
                 Line::styled(
                     format!(" {}", truncate(&create, room)),
-                    Style::new().fg(ACCENT),
+                    Style::new().fg(theme.accent()),
                 )
             }
         }

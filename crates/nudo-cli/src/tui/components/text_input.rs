@@ -9,7 +9,7 @@ use ratatui::text::{Line, Span};
 use super::Outcome;
 use crate::tui::shared::at_date;
 use crate::tui::shared::text::{input_positions, input_rows, to_u16};
-use crate::tui::shared::theme::DIM;
+use crate::tui::shared::theme::Theme;
 
 /// What counts towards a [`TextInput`]'s character limit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -211,6 +211,7 @@ impl TextInput {
         prompt_width: usize,
         width: usize,
         max_rows: usize,
+        theme: Theme,
     ) -> InputLines {
         let chars: Vec<char> = self.text.chars().collect();
         let layout = input_rows(&chars, prompt_width, self.cursor, width);
@@ -229,7 +230,7 @@ impl TextInput {
                 let hidden = (row == first && first > 0)
                     || (row + 1 == first + visible && first + visible < total);
                 let margin = if hidden { "…" } else { " " };
-                let mut spans = vec![Span::styled(margin, DIM)];
+                let mut spans = vec![Span::styled(margin, theme.dim())];
                 if row == 0
                     && let Some(prompt) = prompt.take()
                 {
@@ -948,14 +949,19 @@ mod tests {
     #[test]
     fn lines_wrap_the_text_after_the_prompt() {
         let field = TextInput::new("hello world");
-        let shown = field.lines(vec![Span::raw("P: ")], 3, 10, 5);
+        let shown = field.lines(vec![Span::raw("P: ")], 3, 10, 5, Theme::default());
         assert_eq!(texts(&shown), [" P: hello ", " world"]);
         assert_eq!(shown.cursor, (6, 1));
-        assert_eq!(shown.lines[0].spans[0].style, DIM);
+        assert_eq!(shown.lines[0].spans[0].style, Theme::default().dim());
 
         let mut field = field;
         press(&mut field, KeyCode::Home);
-        assert_eq!(field.lines(vec![Span::raw("P: ")], 3, 10, 5).cursor, (4, 0));
+        assert_eq!(
+            field
+                .lines(vec![Span::raw("P: ")], 3, 10, 5, Theme::default())
+                .cursor,
+            (4, 0)
+        );
     }
 
     #[test]
@@ -963,7 +969,7 @@ mod tests {
         let mut field = TextInput::new("a\nb\nc\nd\ne").multiline();
         // Each frame keeps the scroll it settled, as `App::drawn` does.
         let lines = |field: &mut TextInput| {
-            let shown = field.lines(Vec::new(), 0, 10, 2);
+            let shown = field.lines(Vec::new(), 0, 10, 2, Theme::default());
             field.drawn(shown.drawn);
             (texts(&shown), shown.cursor)
         };
@@ -980,7 +986,7 @@ mod tests {
         }
         assert_eq!(lines(&mut field), (vec![" a".into(), "…b".into()], (2, 0)));
         // A taller footer shows it all.
-        let all = field.lines(Vec::new(), 0, 10, 9);
+        let all = field.lines(Vec::new(), 0, 10, 9, Theme::default());
         assert_eq!(texts(&all), [" a", " b", " c", " d", " e"]);
     }
 

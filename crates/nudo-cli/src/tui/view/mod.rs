@@ -94,7 +94,9 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
     map.add_chips = footer.chips(footer_area);
     footer.render(footer_area, frame.buffer_mut());
     match app.modal() {
-        Modal::Help(help) => map.help_scroll = Some(help.render(screen, frame.buffer_mut())),
+        Modal::Help(help) => {
+            map.help_scroll = Some(help.render(screen, frame.buffer_mut(), app.chrome().theme()));
+        }
         Modal::Pick(picker) => {
             map.picker_scroll = Some(picker.render(frame, screen, app.chrome().theme()));
         }
@@ -196,7 +198,10 @@ fn draw_main(app: &App, panels: &Panels, map: &mut FrameMap, body: Rect, buf: &m
         // holds the button.
         let [top, main] = Layout::vertical([Constraint::Length(1), Constraint::Min(1)]).areas(main);
         if let Some(nav) = nav {
-            map.nav = Some((nav_button(nav, app.chrome().icons(), top, buf), nav));
+            map.nav = Some((
+                nav_button(nav, app.chrome().icons(), top, buf, app.chrome().theme()),
+                nav,
+            ));
         }
         main
     };

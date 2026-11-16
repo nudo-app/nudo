@@ -1589,13 +1589,13 @@ fn a_lone_panel_keeps_the_thick_scrollbar() {
 
 #[test]
 fn the_scrollbar_stands_out_from_the_frame_of_the_focused_panel() {
-    use crate::tui::shared::theme::ACCENT;
+    use crate::tui::shared::theme::Theme;
 
     let mut f = with_tasks(30);
     let mut terminal = Terminal::new(TestBackend::new(100, 13)).unwrap();
     draw(&mut terminal, &mut f.app);
     let buffer = terminal.backend().buffer();
-    assert_eq!(buffer[(99, 1)].fg, ACCENT, "the frame");
+    assert_eq!(buffer[(99, 1)].fg, Theme::default().accent(), "the frame");
     assert_eq!(buffer[(99, 2)].symbol(), view::panel::SCROLL_THUMB);
     assert_eq!(buffer[(99, 2)].fg, ratatui::style::Color::Reset);
     assert_eq!(buffer[(99, 1)].symbol(), "╮", "rounded corners");
@@ -1604,14 +1604,14 @@ fn the_scrollbar_stands_out_from_the_frame_of_the_focused_panel() {
         "│",
         "a thin frame, like the others"
     );
-    assert_eq!(buffer[(99, 9)].fg, ACCENT);
+    assert_eq!(buffer[(99, 9)].fg, Theme::default().accent());
     let sidebar = &buffer[(view::SIDEBAR_WIDTH - 1, 9)];
     assert_eq!(sidebar.symbol(), " ", "no frame without the focus");
 }
 
 #[test]
 fn the_focused_frame_has_the_same_weight_as_its_corners() {
-    use crate::tui::shared::theme::ACCENT;
+    use crate::tui::shared::theme::Theme;
 
     let mut f = with_tasks(3);
     let mut terminal = Terminal::new(TestBackend::new(100, 13)).unwrap();
@@ -1637,7 +1637,7 @@ fn the_focused_frame_has_the_same_weight_as_its_corners() {
     ];
     for (x, y, symbol) in cells {
         assert_eq!(buffer[(x, y)].symbol(), symbol, "({x}, {y})");
-        assert_eq!(buffer[(x, y)].fg, ACCENT, "({x}, {y})");
+        assert_eq!(buffer[(x, y)].fg, Theme::default().accent(), "({x}, {y})");
     }
     let screen = render(&mut f.app, 100, 13);
     assert!(!screen.contains(['━', '┃']), "{screen}");
@@ -1879,7 +1879,7 @@ fn bar_row(buffer: &ratatui::buffer::Buffer, x: u16, height: u16) -> u16 {
 
 #[test]
 fn sidebar_marks_the_current_view_like_a_selected_task() {
-    use crate::tui::shared::theme::ACCENT;
+    use crate::tui::shared::theme::Theme;
     use ratatui::style::Modifier;
 
     let mut f = fixture();
@@ -1889,7 +1889,7 @@ fn sidebar_marks_the_current_view_like_a_selected_task() {
     let bg = f.app.chrome().theme().selection_bg();
     let (first, last) = (1, view::SIDEBAR_WIDTH - 2);
     let y = bar_row(buffer, first, 16);
-    assert_eq!(buffer[(first, y)].fg, ACCENT);
+    assert_eq!(buffer[(first, y)].fg, Theme::default().accent());
     for x in first..=last {
         assert_eq!(buffer[(x, y)].bg, bg, "column {x}");
         assert!(

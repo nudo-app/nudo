@@ -4,12 +4,13 @@
 //! the action once it comes back.
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
-use ratatui::style::{Color, Style};
+use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::Outcome;
 use crate::tui::shared::text::{margined, truncate, wrap_spans};
+use crate::tui::shared::theme::Theme;
 
 /// Where the subject goes in the message. A private-use character that no subject has, so
 /// that a translation can put the subject anywhere and the message is split there.
@@ -62,8 +63,8 @@ impl<A: Clone> Confirm<A> {
     /// The question, wrapped at `width` columns, each row after a one-column margin. A
     /// subject too long for `max_rows` is shortened, so that the end of the message, which
     /// says how to answer, stays in view.
-    pub fn lines(&self, width: usize, max_rows: usize) -> Vec<Line<'static>> {
-        let red = Style::new().fg(Color::Red);
+    pub fn lines(&self, width: usize, max_rows: usize, theme: Theme) -> Vec<Line<'static>> {
+        let red = Style::new().fg(theme.danger());
         let question = |subject: String| {
             let spans = vec![
                 Span::styled(self.before.clone(), red),
@@ -166,7 +167,7 @@ mod tests {
     fn the_whole_subject_wraps_when_it_fits() {
         let confirm = question("Configure access to the API of X");
         assert_eq!(
-            texts(&confirm.lines(29, 3)),
+            texts(&confirm.lines(29, 3, Theme::default())),
             [
                 " Delete project “Configure",
                 " access to the API of X” and",
@@ -177,7 +178,7 @@ mod tests {
 
     #[test]
     fn the_subject_is_bold_and_the_message_red() {
-        let lines = question("nudo").lines(100, 3);
+        let lines = question("nudo").lines(100, 3, Theme::default());
         assert_eq!(lines.len(), 1);
         let (margin, spans) = lines[0].spans.split_first().unwrap();
         assert_eq!(margin.content, " ");
@@ -187,14 +188,18 @@ mod tests {
         };
         assert_eq!(style_of("“nudo”"), Style::new().bold());
         for word in ["Delete", "project", "and", "task", "y/n"] {
-            assert_eq!(style_of(word), Style::new().fg(Color::Red), "{word}");
+            assert_eq!(
+                style_of(word),
+                Style::new().fg(Theme::default().danger()),
+                "{word}"
+            );
         }
     }
 
     #[test]
     fn a_huge_subject_is_shortened_and_the_answer_stays_in_view() {
         let confirm = question(&"very long title ".repeat(50));
-        let lines = texts(&confirm.lines(29, 5));
+        let lines = texts(&confirm.lines(29, 5, Theme::default()));
         assert_eq!(lines.len(), 5);
         assert!(lines[0].starts_with(" Delete project “very"), "{lines:?}");
         assert!(lines.concat().contains('…'), "{lines:?}");
@@ -204,14 +209,17 @@ mod tests {
     #[test]
     fn too_narrow_even_without_the_subject_it_keeps_the_last_rows() {
         let confirm = question(&"very long title ".repeat(50));
-        assert_eq!(texts(&confirm.lines(19, 1)), [" open)? y/n"]);
+        assert_eq!(
+            texts(&confirm.lines(19, 1, Theme::default())),
+            [" open)? y/n"]
+        );
     }
 
     #[test]
     fn the_subject_goes_wherever_the_message_puts_it() {
         let at = |message: fn(&str) -> String| {
             let confirm = Confirm::new("x".to_string(), message, ());
-            texts(&confirm.lines(100, 1)).concat()
+            texts(&confirm.lines(100, 1, Theme::default())).concat()
         };
         assert_eq!(at(|name| format!("{name} goes? y/n")), " “x” goes? y/n");
         assert_eq!(at(|name| format!("Delete {name}? y/n")), " Delete “x”? y/n");

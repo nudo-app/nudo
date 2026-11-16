@@ -3,7 +3,7 @@
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Margin, Rect};
-use ratatui::style::{Color, Style};
+use ratatui::style::Style;
 use ratatui::text::{Line, Text};
 use ratatui::widgets::{Paragraph, Widget, Wrap};
 
@@ -13,7 +13,6 @@ use super::task_row::row_text;
 use crate::tui::app::frame_map::{Nav, PanelMap, PanelScroll, ScrollPanel};
 use crate::tui::app::{LoadState, Row};
 use crate::tui::shared::text::to_u16;
-use crate::tui::shared::theme::DIM;
 
 /// The rows of the view and how the list sits on screen.
 pub(in crate::tui) struct TaskList<'a> {
@@ -48,11 +47,17 @@ impl<'a> TaskList<'a> {
     /// for it.
     pub(in crate::tui) fn render(self, outer: Rect, buf: &mut Buffer, top: &mut usize) -> ListMap {
         let area = if self.panel.framed {
-            panel(outer, buf, self.panel.focused)
+            panel(outer, buf, self.panel.focused, self.context.theme)
         } else {
             outer
         };
-        let (nav, area) = button_on_top(area, self.panel.nav, self.context.icons, buf);
+        let (nav, area) = button_on_top(
+            area,
+            self.panel.nav,
+            self.context.icons,
+            buf,
+            self.context.theme,
+        );
         let (lines, scrollbar) = match self.message(area) {
             Some((message, at)) => {
                 message.render(at, buf);
@@ -74,17 +79,18 @@ impl<'a> TaskList<'a> {
     /// What the list says instead of rows, and where: why the first load failed, or that it
     /// is loading, or that there is nothing to show.
     fn message(&self, area: Rect) -> Option<(Paragraph<'a>, Rect)> {
+        let theme = self.context.theme;
         if let LoadState::Failed(why) | LoadState::Stopped(why) = self.load {
             let mut lines: Vec<Line> = why
                 .lines()
-                .map(|line| Line::styled(line, Style::new().fg(Color::Red)))
+                .map(|line| Line::styled(line, Style::new().fg(theme.danger())))
                 .collect();
             let hint = if matches!(self.load, LoadState::Stopped(_)) {
                 fl!("tui-start-quit")
             } else {
                 fl!("tui-start-retry")
             };
-            lines.push(Line::styled(hint, DIM));
+            lines.push(Line::styled(hint, theme.dim()));
             // The margin of the empty list, on every wrapped line too.
             let inner = area.inner(Margin::new(1, 0));
             return Some((Paragraph::new(lines).wrap(Wrap { trim: false }), inner));
@@ -100,7 +106,7 @@ impl<'a> TaskList<'a> {
             fl!("tui-empty-search")
         };
         Some((
-            Paragraph::new(Line::styled(format!(" {message}"), DIM)),
+            Paragraph::new(Line::styled(format!(" {message}"), theme.dim())),
             area,
         ))
     }
@@ -156,7 +162,7 @@ impl<'a> TaskList<'a> {
             focused, framed, ..
         } = self.panel;
         if framed && focused {
-            bar_against_frame(area, buf);
+            bar_against_frame(area, buf, self.context.theme);
         }
         let scrollbar = (content_rows > height).then(|| {
             // One more row: the room below the last task.
@@ -169,7 +175,7 @@ impl<'a> TaskList<'a> {
                 top,
                 thick,
             }
-            .render(outer, area, buf)
+            .render(outer, area, buf, self.context.theme)
         });
         (lines, scrollbar.flatten())
     }

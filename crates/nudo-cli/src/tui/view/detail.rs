@@ -7,7 +7,7 @@ use chrono::{Local, NaiveDate};
 use nudo_core::model::Task;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Margin, Rect};
-use ratatui::style::{Color, Modifier, Style};
+use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Widget, Wrap};
 
@@ -25,7 +25,7 @@ use crate::tui::app::select::{DetailText, Selection, TextRow};
 use crate::tui::components::with_selection_bar;
 use crate::tui::shared::links::TaskRefs;
 use crate::tui::shared::text::{Join, to_u16, wrap_spans_spaced};
-use crate::tui::shared::theme::{ACCENT, DIM, Theme};
+use crate::tui::shared::theme::Theme;
 use crate::tui::view::{markdown, markdown_inline};
 
 /// Width of a field's label column in the task detail.
@@ -100,8 +100,9 @@ impl DetailPane<'_> {
             focused, framed, ..
         } = self.panel;
         let (nav, inner) = if framed {
-            let content = panel(area, buf, focused);
-            let (nav, content) = button_on_top(content, self.panel.nav, self.icons, buf);
+            let content = panel(area, buf, focused, self.theme);
+            let (nav, content) =
+                button_on_top(content, self.panel.nav, self.icons, buf, self.theme);
             (nav, content.inner(Margin::new(1, 0)))
         } else {
             (None, area.inner(Margin::new(1, 1)))
@@ -113,7 +114,12 @@ impl DetailPane<'_> {
             button,
             hyperlinks,
         } = self.lines(inner.width as usize);
-        let links = links_in(&lines, &self.refs, &hyperlinks);
+        let links = links_in(
+            &lines,
+            &self.refs,
+            &hyperlinks,
+            self.theme.markdown().task_link,
+        );
         let rows: Vec<TextRow> = lines
             .iter()
             .map(|(line, join)| TextRow::new(line, *join))
@@ -174,7 +180,7 @@ impl DetailPane<'_> {
             top: scroll,
             thick,
         }
-        .render(area, inner, buf);
+        .render(area, inner, buf, self.theme);
         DetailMap {
             area,
             scroll,
@@ -194,9 +200,9 @@ impl DetailPane<'_> {
         let (label_lines, labels) =
             detail_labels::label_lines(self.task, self.theme, self.icons, width, lines.len());
         lines.extend(label_lines);
-        lines.push((rule(width), Join::Break));
+        lines.push((rule(width, self.theme), Join::Break));
         lines.extend(self.fields(width));
-        let (remotes, mut hyperlinks) = remote_lines(self.task, width, lines.len());
+        let (remotes, mut hyperlinks) = remote_lines(self.task, width, lines.len(), self.theme);
         lines.extend(remotes);
         let mut ids = vec![None; lines.len()];
         if !self.subtasks.is_empty() {
@@ -225,7 +231,7 @@ impl DetailPane<'_> {
             lines: comment_lines,
             button,
             links,
-        } = detail_comments::comment_lines(&comments, width, rule(width), lines.len());
+        } = detail_comments::comment_lines(&comments, width, rule(width, self.theme), lines.len());
         let (comment_lines, comment_ids): (Vec<_>, Vec<_>) = comment_lines.into_iter().unzip();
         lines.extend(comment_lines);
         ids.extend(comment_ids);
@@ -245,8 +251,8 @@ impl DetailPane<'_> {
         let task = self.task;
         let (check, title_style) = if task.is_completed() {
             (
-                Span::styled("✓ ", Style::new().fg(Color::Green).bold()),
-                Style::new().bold().fg(Color::DarkGray),
+                Span::styled("✓ ", Style::new().fg(self.theme.success()).bold()),
+                Style::new().bold().fg(self.theme.dim_color()),
             )
         } else {
             (Span::styled("○ ", Style::new().bold()), Style::new().bold())
@@ -272,16 +278,18 @@ impl DetailPane<'_> {
     fn fields(&self, width: usize) -> Vec<DetailLine> {
         let task = self.task;
         let today = self.today;
-        let field = |label: String, value: Vec<Span<'static>>| field_lines(&label, value, width);
+        let field = |label: String, value: Vec<Span<'static>>| {
+            field_lines(&label, value, width, self.theme)
+        };
         let mut lines = field(
             fl!("tui-field-id"),
-            vec![Span::styled(task.short_id(), DIM)],
+            vec![Span::styled(task.short_id(), self.theme.dim())],
         );
         lines.extend(field(
             fl!("tui-field-project"),
             vec![Span::styled(
                 self.project.to_string(),
-                Style::new().fg(ACCENT),
+                Style::new().fg(self.theme.accent()),
             )],
         ));
         if let Some(parent) = self.parent {
@@ -293,22 +301,30 @@ impl DetailPane<'_> {
         if let Some(due) = task.due_date {
             let style = match (task.is_completed(), due.cmp(&today)) {
                 (true, _) => Style::new(),
-                (false, std::cmp::Ordering::Less) => Style::new().fg(Color::Red),
-                (false, std::cmp::Ordering::Equal) => Style::new().fg(Color::Yellow),
+                (false, std::cmp::Ordering::Less) => Style::new().fg(self.theme.danger()),
+                (false, std::cmp::Ordering::Equal) => Style::new().fg(self.theme.warning()),
                 (false, std::cmp::Ordering::Greater) => Style::new(),
             };
-            lines.extend(field(fl!("tui-field-due"), date_value(due, today, style)));
+            lines.extend(field(
+                fl!("tui-field-due"),
+                date_value(due, today, style, self.theme),
+            ));
         }
         let created = task.created_at.with_timezone(&Local).date_naive();
         lines.extend(field(
             fl!("tui-field-created"),
-            date_value(created, today, Style::new()),
+            date_value(created, today, Style::new(), self.theme),
         ));
         if let Some(done) = task.completed_at {
             let done = done.with_timezone(&Local).date_naive();
             lines.extend(field(
                 fl!("tui-field-done"),
-                date_value(done, today, Style::new().fg(Color::Green)),
+                date_value(
+                    done,
+                    today,
+                    Style::new().fg(self.theme.success()),
+                    self.theme,
+                ),
             ));
         }
         lines
@@ -325,13 +341,16 @@ impl DetailPane<'_> {
                 (
                     Line::from(vec![
                         Span::styled(fl!("tui-subtasks"), Style::new().bold()),
-                        Span::styled(format!("  {done}/{}", self.subtasks.len()), DIM),
+                        Span::styled(
+                            format!("  {done}/{}", self.subtasks.len()),
+                            self.theme.dim(),
+                        ),
                     ]),
                     Join::Break,
                 ),
                 None,
             ),
-            ((rule(width), Join::Break), None),
+            ((rule(width, self.theme), Join::Break), None),
         ];
         for sub in &self.subtasks {
             lines.extend(self.subtask_rows(sub, width));
@@ -344,7 +363,7 @@ impl DetailPane<'_> {
     fn subtask_rows(&self, sub: &Task, width: usize) -> Vec<(DetailLine, Option<DetailItem>)> {
         let item = Some(DetailItem::Subtask(sub.id));
         let selected = self.highlighted == item;
-        let (check, title_style) = check_and_title(sub);
+        let (check, title_style) = check_and_title(sub, self.theme);
         let title = markdown_inline::inline(&sub.title, self.theme);
         let title_rows = wrap_spans_spaced(title, width.saturating_sub(3).max(1))
             .into_iter()
@@ -385,11 +404,14 @@ impl DetailPane<'_> {
                 Line::styled(fl!("tui-notes"), Style::new().bold()),
                 Join::Break,
             ),
-            (rule(width), Join::Break),
+            (rule(width, self.theme), Join::Break),
         ];
         let notes = &self.task.notes_md;
         if notes.trim().is_empty() {
-            lines.push((Line::styled(fl!("tui-notes-empty"), DIM), Join::Break));
+            lines.push((
+                Line::styled(fl!("tui-notes-empty"), self.theme.dim()),
+                Join::Break,
+            ));
             return (lines, Vec::new());
         }
         let rendered = markdown::render_rows(notes, width, self.theme, &self.refs);
@@ -428,15 +450,15 @@ impl DetailPane<'_> {
 /// padded to the full width, so the highlight reads as a row like the list's.
 pub(super) fn selected_line(line: Line<'static>, width: usize, theme: Theme) -> Line<'static> {
     let pad = width.saturating_sub(line.width());
-    let mut text = with_selection_bar(line.into());
+    let mut text = with_selection_bar(line.into(), theme);
     let mut line = text.lines.remove(0).style(theme.selection());
     line.push_span(Span::raw(" ".repeat(pad)));
     line
 }
 
 /// A rule across the detail, under a header.
-fn rule(width: usize) -> Line<'static> {
-    Line::styled("─".repeat(width), DIM)
+fn rule(width: usize, theme: Theme) -> Line<'static> {
+    Line::styled("─".repeat(width), theme.dim())
 }
 
 #[cfg(test)]

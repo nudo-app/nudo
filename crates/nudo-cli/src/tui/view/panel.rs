@@ -3,7 +3,7 @@
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::style::{Color, Style};
+use ratatui::style::Style;
 use ratatui::symbols::border;
 use ratatui::text::Line;
 use ratatui::widgets::{
@@ -12,7 +12,7 @@ use ratatui::widgets::{
 };
 
 use crate::tui::app::frame_map::{Nav, PanelScroll, ScrollPanel};
-use crate::tui::shared::theme::ACCENT;
+use crate::tui::shared::theme::Theme;
 use crate::tui::view::icons;
 
 /// The part of a scrollbar that shows where the view is; it has no track, so it only adds
@@ -38,12 +38,12 @@ pub(in crate::tui) struct PanelProps {
 /// Draws a panel's frame and returns the area inside it. Only the focused panel shows it,
 /// in thin rounded lines of the accent color; the others keep its cells but leave them
 /// blank, so that moving the focus does not rewrap the text.
-pub(super) fn panel(area: Rect, buf: &mut Buffer, focused: bool) -> Rect {
+pub(super) fn panel(area: Rect, buf: &mut Buffer, focused: bool, theme: Theme) -> Rect {
     let block = Block::new().borders(Borders::ALL);
     let block = if focused {
         block
             .border_type(BorderType::Rounded)
-            .border_style(Style::new().fg(ACCENT))
+            .border_style(Style::new().fg(theme.accent()))
     } else {
         block.border_set(border::EMPTY)
     };
@@ -55,7 +55,7 @@ pub(super) fn panel(area: Rect, buf: &mut Buffer, focused: bool) -> Rect {
 /// In a focused panel, puts the selection bar against the frame: it moves from the first
 /// column onto the cell of the frame's left line, from that line on. The right line is left
 /// alone; the background stops half a cell short of it.
-pub(super) fn bar_against_frame(inner: Rect, buf: &mut Buffer) {
+pub(super) fn bar_against_frame(inner: Rect, buf: &mut Buffer, theme: Theme) {
     let Some(left) = inner.x.checked_sub(1) else {
         return;
     };
@@ -64,7 +64,7 @@ pub(super) fn bar_against_frame(inner: Rect, buf: &mut Buffer) {
             continue;
         }
         buf[(inner.x, y)].set_symbol(" ");
-        buf[(left, y)].set_symbol("▐").set_fg(ACCENT);
+        buf[(left, y)].set_symbol("▐").set_fg(theme.accent());
     }
 }
 
@@ -89,6 +89,7 @@ impl PanelScrollbar {
         panel: Rect,
         content: Rect,
         buf: &mut Buffer,
+        theme: Theme,
     ) -> Option<PanelScroll> {
         let rows = content.height as usize;
         if self.total <= rows || panel.width == 0 || rows == 0 {
@@ -113,7 +114,7 @@ impl PanelScrollbar {
             } else {
                 SCROLL_THUMB_THIN
             })
-            .thumb_style(Style::new().fg(Color::Reset));
+            .thumb_style(theme.text());
         scrollbar.render(track, buf, &mut state);
         Some(PanelScroll {
             panel: self.panel,
@@ -132,17 +133,18 @@ pub(super) fn button_on_top(
     nav: Option<Nav>,
     icons: bool,
     buf: &mut Buffer,
+    theme: Theme,
 ) -> (Option<(Rect, Nav)>, Rect) {
     let Some(nav) = nav else {
         return (None, area);
     };
     let [top, rest] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
-    (Some((nav_button(nav, icons, top, buf), nav)), rest)
+    (Some((nav_button(nav, icons, top, buf, theme), nav)), rest)
 }
 
 /// Draws the button for `nav` at the start of `row`, after the margin, and returns where to
 /// click it.
-pub(super) fn nav_button(nav: Nav, icons: bool, row: Rect, buf: &mut Buffer) -> Rect {
+pub(super) fn nav_button(nav: Nav, icons: bool, row: Rect, buf: &mut Buffer, theme: Theme) -> Rect {
     let icon = match (nav, icons) {
         (Nav::Sidebar, true) => icons::MENU,
         (Nav::Sidebar, false) => "☰",
@@ -155,7 +157,11 @@ pub(super) fn nav_button(nav: Nav, icons: bool, row: Rect, buf: &mut Buffer) -> 
         height: row.height.min(1),
         ..row
     };
-    Paragraph::new(Line::styled(format!("{icon} "), Style::new().fg(ACCENT))).render(area, buf);
+    Paragraph::new(Line::styled(
+        format!("{icon} "),
+        Style::new().fg(theme.accent()),
+    ))
+    .render(area, buf);
     area
 }
 
@@ -178,10 +184,13 @@ mod tests {
             top,
             thick: true,
         };
-        assert_eq!(bar(4, 0).render(area, content, &mut buf), None);
+        assert_eq!(
+            bar(4, 0).render(area, content, &mut buf, Theme::default()),
+            None
+        );
         assert_eq!(column(&buf, 9), "      ");
         // Eight lines in four rows, scrolled to the end: the thumb is the lower half.
-        let drawn = bar(8, 4).render(area, content, &mut buf);
+        let drawn = bar(8, 4).render(area, content, &mut buf, Theme::default());
         assert_eq!(column(&buf, 9), "   ▐▐ ");
         let track = Rect::new(9, 1, 1, 4);
         assert_eq!(
@@ -210,7 +219,7 @@ mod tests {
                         top,
                         thick: false,
                     }
-                    .render(area, content, &mut buf)
+                    .render(area, content, &mut buf, Theme::default())
                     .expect("the lines do not fit");
                     let start = drawn.thumb_start();
                     let expected: String = (0..rows)
@@ -232,22 +241,26 @@ mod tests {
     fn the_button_takes_the_first_row_and_two_columns_after_the_margin() {
         let area = Rect::new(0, 0, 20, 5);
         let mut buf = Buffer::empty(area);
-        assert_eq!(button_on_top(area, None, false, &mut buf), (None, area));
-        let (button, rest) = button_on_top(area, Some(Nav::List), false, &mut buf);
+        assert_eq!(
+            button_on_top(area, None, false, &mut buf, Theme::default()),
+            (None, area)
+        );
+        let (button, rest) =
+            button_on_top(area, Some(Nav::List), false, &mut buf, Theme::default());
         assert_eq!(button, Some((Rect::new(1, 0, 2, 1), Nav::List)));
         assert_eq!(rest, Rect::new(0, 1, 20, 4));
         assert_eq!(buf[(1, 0)].symbol(), "←");
-        assert_eq!(buf[(1, 0)].fg, ACCENT);
+        assert_eq!(buf[(1, 0)].fg, Theme::default().accent());
     }
 
     #[test]
     fn the_selection_bar_moves_onto_the_frame_of_a_focused_panel() {
         let area = Rect::new(0, 0, 10, 4);
         let mut buf = Buffer::empty(area);
-        let inner = panel(area, &mut buf, true);
+        let inner = panel(area, &mut buf, true, Theme::default());
         assert_eq!(inner, Rect::new(1, 1, 8, 2));
         buf[(1, 2)].set_symbol("▌");
-        bar_against_frame(inner, &mut buf);
+        bar_against_frame(inner, &mut buf, Theme::default());
         assert_eq!(buf[(1, 2)].symbol(), " ");
         assert_eq!(buf[(0, 2)].symbol(), "▐");
         assert_eq!(buf[(0, 1)].symbol(), "│");

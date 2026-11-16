@@ -1,15 +1,16 @@
 //! Notes in the task detail: Markdown rendered as styled lines that fit the width.
 
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd, TextMergeStream};
-use ratatui::style::{Color, Modifier, Style};
+use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::hyperlink::{self, Hyperlink, Marks};
 use super::markdown_table::{self, Cell, Reading, Table};
+use crate::theme::Markdown;
 use crate::tui::shared::links::{Link, TaskRefs, link_ranges};
 use crate::tui::shared::text::{self, Join};
-use crate::tui::shared::theme::{ACCENT, DIM, Theme};
+use crate::tui::shared::theme::Theme;
 
 /// Markdown laid out: its lines, each with how it follows the one above it, and the
 /// pieces of the links on them that the terminal can open.
@@ -27,6 +28,7 @@ pub fn render_rows(md: &str, width: usize, theme: Theme, refs: &TaskRefs) -> Ren
     let mut writer = Writer {
         width: width.max(1),
         theme,
+        md: theme.markdown(),
         refs,
         lines: Vec::new(),
         spans: Vec::new(),
@@ -52,14 +54,6 @@ pub fn render_rows(md: &str, width: usize, theme: Theme, refs: &TaskRefs) -> Ren
     }
 }
 
-/// What the terminal can open is underlined: links and bare URLs, or else the address
-/// beside a link.
-const URL: Style = Style::new().fg(ACCENT).add_modifier(Modifier::UNDERLINED);
-const LINK_TEXT: Style = Style::new().fg(ACCENT);
-const LINK_URL: Style = DIM.add_modifier(Modifier::UNDERLINED);
-/// The short id of another task looks like a URL: it is a link too.
-const TASK_LINK: Style = URL;
-
 /// A block that indents what it holds.
 enum Container {
     Quote,
@@ -70,6 +64,10 @@ enum Container {
 struct Writer<'a> {
     width: usize,
     theme: Theme,
+    /// The styles of the markdown, from the theme: what the terminal can open is underlined,
+    /// links and bare URLs, or else the address beside a link; the short id of another task
+    /// looks like a URL, it is a link too.
+    md: Markdown,
     /// The short ids to underline, with the tasks they name.
     refs: &'a TaskRefs,
     lines: Vec<(Line<'static>, Join)>,
@@ -105,7 +103,7 @@ impl Writer<'_> {
             Event::Code(code) => self.linked(&code, self.theme.code_style(), false),
             // A cell is one line: its source has no line break.
             Event::Html(html) | Event::InlineHtml(html) if self.table.is_some() => {
-                self.push(html.trim_end_matches('\n').replace('\n', " "), DIM);
+                self.push(html.trim_end_matches('\n').replace('\n', " "), self.md.html);
             }
             Event::SoftBreak | Event::HardBreak if self.table.is_some() => {
                 self.push(" ".to_string(), Style::new());
@@ -115,20 +113,20 @@ impl Writer<'_> {
                     if i > 0 {
                         self.flush();
                     }
-                    self.push(part.to_string(), DIM);
+                    self.push(part.to_string(), self.md.html);
                 }
             }
             Event::SoftBreak | Event::HardBreak => self.flush(),
             Event::Rule => {
                 self.block_start();
                 let rule = "─".repeat(self.available());
-                self.push(rule, DIM);
+                self.push(rule, self.md.rule);
                 self.flush();
                 self.blank = true;
             }
             Event::TaskListMarker(checked) => {
                 let marker = if checked {
-                    Span::styled("✓ ", Style::new().fg(Color::Green))
+                    Span::styled("✓ ", self.md.checklist_done)
                 } else {
                     Span::raw("○ ")
                 };
@@ -146,7 +144,7 @@ impl Writer<'_> {
             Tag::Paragraph => self.block_start(),
             Tag::Heading { .. } => {
                 self.block_start();
-                self.styles.push(Style::new().bold().fg(ACCENT));
+                self.styles.push(self.md.heading);
             }
             Tag::BlockQuote(_) => {
                 self.block_start();
@@ -171,22 +169,22 @@ impl Writer<'_> {
                 let marker = match self.lists.last_mut() {
                     Some(Some(n)) => {
                         *n += 1;
-                        Span::styled(format!("{}. ", *n - 1), DIM)
+                        Span::styled(format!("{}. ", *n - 1), self.md.list_marker)
                     }
-                    _ => Span::styled("• ", DIM),
+                    _ => Span::styled("• ", self.md.list_marker),
                 };
                 self.containers.push(Container::Item(marker.width()));
                 self.marker = Some(marker);
             }
             Tag::Table(aligns) => {
                 self.block_start();
-                self.table = Some(Reading::new(aligns));
+                self.table = Some(Reading::new(aligns, self.md.table_header));
             }
             Tag::Emphasis => self.styles.push(Style::new().italic()),
             Tag::Strong => self.styles.push(Style::new().bold()),
             Tag::Strikethrough => self.styles.push(Style::new().crossed_out()),
             Tag::Link { .. } | Tag::Image { .. } => {
-                self.styles.push(LINK_TEXT);
+                self.styles.push(self.md.link_text);
                 self.link = Some((hyperlink::destination(tag), self.spans.len()));
             }
             _ => {}
@@ -262,7 +260,8 @@ impl Writer<'_> {
     /// Draws `table` as a grid if its columns fit, or else stacked: a `Header: value`
     /// line for each cell, a blank line between rows.
     fn table(&mut self, table: Table) {
-        let Some(grid) = markdown_table::layout(&table, self.available()) else {
+        let Some(grid) = markdown_table::layout(&table, self.available(), self.md.table_border)
+        else {
             for (i, row) in markdown_table::stacked(table).into_iter().enumerate() {
                 if i > 0 {
                     let line = self.prefix(false);
@@ -298,14 +297,14 @@ impl Writer<'_> {
         for (range, link) in link_ranges(text, self.refs, urls) {
             self.push(text[done..range.start].to_string(), style);
             let mark = match link {
-                Link::Url => URL,
-                Link::Task => TASK_LINK,
+                Link::Url => self.md.url,
+                Link::Task => self.md.task_link,
             };
             let from = self.spans.len();
             self.push(text[range.clone()].to_string(), style.patch(mark));
             if link == Link::Url {
                 self.marks
-                    .mark(&mut self.spans, from, &text[range.clone()], URL);
+                    .mark(&mut self.spans, from, &text[range.clone()], self.md.url);
             }
             done = range.end;
         }
@@ -319,17 +318,17 @@ impl Writer<'_> {
         if from == self.spans.len() && hyperlink::target(&url).is_some() {
             self.push(url.clone(), Style::new());
         }
-        if self.marks.mark(&mut self.spans, from, &url, URL) {
+        if self.marks.mark(&mut self.spans, from, &url, self.md.url) {
             return;
         }
         let text: String = self.spans[from..].iter().map(|s| &*s.content).collect();
         if text == url.strip_prefix("mailto:").unwrap_or(&url) {
             for span in &mut self.spans[from..] {
-                span.style = span.style.patch(URL);
+                span.style = span.style.patch(self.md.url);
             }
         } else {
             self.push(" ".to_string(), Style::new());
-            self.push(url, LINK_URL);
+            self.push(url, self.md.link_url);
         }
     }
 
@@ -365,7 +364,7 @@ impl Writer<'_> {
         let mut prefix = Vec::new();
         for (i, container) in self.containers.iter().enumerate() {
             match container {
-                Container::Quote => prefix.push(Span::styled("│ ", DIM)),
+                Container::Quote => prefix.push(Span::styled("│ ", self.md.quote)),
                 Container::Item(width) => match self.marker.take() {
                     Some(marker) if first && Some(i) == last_item => prefix.push(marker),
                     marker => {
@@ -394,7 +393,7 @@ impl Writer<'_> {
     fn flush(&mut self) {
         // A link cut by a line break is a link on each line.
         if let Some((url, from)) = self.link.take() {
-            self.marks.mark(&mut self.spans, from, &url, URL);
+            self.marks.mark(&mut self.spans, from, &url, self.md.url);
             self.link = Some((url, 0));
         }
         // An item's marker waits for its text, which may come in a paragraph.
@@ -458,6 +457,10 @@ impl Writer<'_> {
 mod tests {
     use super::*;
 
+    fn md_styles() -> Markdown {
+        Theme::default().markdown()
+    }
+
     /// Renders `md` as lines no wider than `width`.
     fn render(md: &str, width: usize, theme: Theme) -> Vec<Line<'static>> {
         render_rows(md, width, theme, &TaskRefs::default())
@@ -498,10 +501,13 @@ mod tests {
             80,
             Theme::default(),
         );
-        assert_eq!(span(&lines, "https://example.com/a_b").style, URL);
+        assert_eq!(
+            span(&lines, "https://example.com/a_b").style,
+            md_styles().url
+        );
         assert_eq!(
             span(&lines, "https://en.wikipedia.org/wiki/Knot_(unit)").style,
-            URL
+            md_styles().url
         );
     }
 
@@ -526,13 +532,16 @@ mod tests {
             text(&lines),
             ["Depends on 44862a and (abc123), not decade; abc123 too."]
         );
-        assert_eq!(span(&lines, "44862a").style, TASK_LINK);
+        assert_eq!(span(&lines, "44862a").style, md_styles().task_link);
         let in_text: Vec<&Span> = (lines.iter().flat_map(|l| &l.spans))
             .filter(|s| s.content == "abc123")
             .collect();
         assert_eq!(in_text.len(), 2, "{lines:?}");
-        assert_eq!(in_text[0].style, TASK_LINK);
-        assert_eq!(in_text[1].style, theme.code_style().patch(TASK_LINK));
+        assert_eq!(in_text[0].style, md_styles().task_link);
+        assert_eq!(
+            in_text[1].style,
+            theme.code_style().patch(md_styles().task_link)
+        );
         assert!(
             !(lines.iter().flat_map(|l| &l.spans))
                 .any(|s| s.content.contains("decade") && s.style != Style::new())
@@ -545,7 +554,7 @@ mod tests {
         let lines: Vec<Line> = lines.rows.into_iter().map(|(line, _)| line).collect();
         assert_eq!(
             span(&lines, "44862a").style,
-            Style::new().bold().patch(TASK_LINK)
+            Style::new().bold().patch(md_styles().task_link)
         );
     }
 
@@ -588,11 +597,11 @@ mod tests {
             spans,
             [
                 ("abc123".into(), Style::new()),
-                ("https://example.com".into(), URL),
+                ("https://example.com".into(), md_styles().url),
                 (" and ".into(), Style::new()),
-                ("abc123".into(), TASK_LINK),
+                ("abc123".into(), md_styles().task_link),
                 (" (".into(), Style::new()),
-                ("https://example.com/abc123".into(), URL),
+                ("https://example.com/abc123".into(), md_styles().url),
                 (")".into(), Style::new()),
             ]
         );
@@ -618,9 +627,9 @@ mod tests {
             80,
         );
         assert_eq!(text(&lines), ["Read the plan and https://example.com."]);
-        assert_eq!(span(&lines, "the ").style, URL);
-        assert_eq!(span(&lines, "plan").style, URL.bold());
-        assert_eq!(span(&lines, "https://example.com").style, URL);
+        assert_eq!(span(&lines, "the ").style, md_styles().url);
+        assert_eq!(span(&lines, "plan").style, md_styles().url.bold());
+        assert_eq!(span(&lines, "https://example.com").style, md_styles().url);
         assert_eq!(
             hyperlinks(&rendered),
             [
@@ -634,8 +643,8 @@ mod tests {
     fn other_links_show_their_address_beside_the_text() {
         let (lines, rendered) = laid("[t](./rel.md) and [x](javascript:alert(1))", 80);
         assert_eq!(text(&lines), ["t ./rel.md and x javascript:alert(1)"]);
-        assert_eq!(span(&lines, "t").style, LINK_TEXT);
-        assert_eq!(span(&lines, "./rel.md").style, LINK_URL);
+        assert_eq!(span(&lines, "t").style, md_styles().link_text);
+        assert_eq!(span(&lines, "./rel.md").style, md_styles().link_url);
         assert_eq!(hyperlinks(&rendered), []);
     }
 
@@ -644,7 +653,7 @@ mod tests {
         let md = "<me@a.b> https://a.b/c ![alt](file:///tmp/a.png) [](https://x.y) ñ";
         let (lines, rendered) = laid(md, 80);
         assert_eq!(text(&lines), ["me@a.b https://a.b/c alt https://x.y ñ"]);
-        assert_eq!(span(&lines, "https://x.y").style, URL);
+        assert_eq!(span(&lines, "https://x.y").style, md_styles().url);
         assert_eq!(
             hyperlinks(&rendered),
             [
@@ -745,7 +754,7 @@ mod tests {
                 "│ text"
             ]
         );
-        assert_eq!(span(&lines, "Title").style, Style::new().bold().fg(ACCENT));
+        assert_eq!(span(&lines, "Title").style, md_styles().heading);
     }
 
     #[test]
@@ -852,13 +861,22 @@ mod tests {
         assert_eq!(span(&lines, "Name").style, Style::new().bold());
         assert_eq!(span(&lines, "Qty").style, Style::new().bold());
         assert_eq!(span(&lines, "eggs").style, Style::new().bold());
-        assert_eq!(span(&lines, "44862a").style, TASK_LINK);
-        assert_eq!(span(&lines, "┌─────────────┬─────┐").style, DIM);
-        assert_eq!(span(&lines, "├─────────────┼─────┤").style, DIM);
-        assert_eq!(span(&lines, "└─────────────┴─────┘").style, DIM);
-        assert_eq!(span(&lines, "│ ").style, DIM);
-        assert_eq!(span(&lines, " │ ").style, DIM);
-        assert_eq!(span(&lines, " │").style, DIM);
+        assert_eq!(span(&lines, "44862a").style, md_styles().task_link);
+        assert_eq!(
+            span(&lines, "┌─────────────┬─────┐").style,
+            md_styles().table_border
+        );
+        assert_eq!(
+            span(&lines, "├─────────────┼─────┤").style,
+            md_styles().table_border
+        );
+        assert_eq!(
+            span(&lines, "└─────────────┴─────┘").style,
+            md_styles().table_border
+        );
+        assert_eq!(span(&lines, "│ ").style, md_styles().table_border);
+        assert_eq!(span(&lines, " │ ").style, md_styles().table_border);
+        assert_eq!(span(&lines, " │").style, md_styles().table_border);
     }
 
     #[test]

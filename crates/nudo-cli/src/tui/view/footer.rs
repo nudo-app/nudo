@@ -15,7 +15,7 @@ use crate::tui::app::{AddDraft, Chip, HintContext, Input, InputKind, Modal, Stat
 use crate::tui::components::text_input::InputDrawn;
 use crate::tui::shared::pill;
 use crate::tui::shared::text::{margined, to_u16, truncate, wrap};
-use crate::tui::shared::theme::{ACCENT, Theme};
+use crate::tui::shared::theme::Theme;
 
 /// Tallest the footer gets, however long its text; it also stays within a third of
 /// the screen, so that the list keeps most of it.
@@ -75,29 +75,36 @@ impl Footer {
                 Some(Status {
                     text, error: true, ..
                 }) if max_rows > 1 => below(
-                    status_lines(text, text_width, 1, Color::Red),
+                    status_lines(text, text_width, 1, props.theme.danger()),
                     input_footer(props, input, text_width, max_rows - 1),
                 ),
                 // A slow save leaves it open too: say why the next `enter` waits. No other
                 // message shows here, so none can stand in for this one.
                 _ if props.slow_write && max_rows > 1 => below(
-                    status_lines(&fl!("tui-saving"), text_width, 1, Color::Yellow),
+                    status_lines(&fl!("tui-saving"), text_width, 1, props.theme.warning()),
                     input_footer(props, input, text_width, max_rows - 1),
                 ),
                 _ => input_footer(props, input, text_width, max_rows),
             },
-            Modal::Confirm(confirm) => plain(confirm.lines(text_width, max_rows)),
+            Modal::Confirm(confirm) => plain(confirm.lines(text_width, max_rows, props.theme)),
             _ => plain(match props.status {
                 Some(Status { text, error, .. }) => {
-                    let color = if *error { Color::Red } else { Color::Green };
+                    let color = if *error {
+                        props.theme.danger()
+                    } else {
+                        props.theme.success()
+                    };
                     status_lines(text, text_width, max_rows, color)
                 }
                 // The keys do nothing yet.
                 None if !props.ready => Vec::new(),
-                None if props.slow_write => {
-                    status_lines(&fl!("tui-saving"), text_width, max_rows, Color::Yellow)
-                }
-                None => hints(width, max_rows, props.hints),
+                None if props.slow_write => status_lines(
+                    &fl!("tui-saving"),
+                    text_width,
+                    max_rows,
+                    props.theme.warning(),
+                ),
+                None => hints(width, max_rows, props.hints, props.theme),
             }),
         }
     }
@@ -432,9 +439,9 @@ fn text_footer(
     let target = target.filter(|_| with_pill);
     let prompt_width = name.width() + rest.width() + target.as_deref().map_or(0, |_| pill_width);
     let prompt_color = if input.field.over_limit() {
-        Color::Red
+        props.theme.danger()
     } else {
-        ACCENT
+        props.theme.accent()
     };
     let prompt_style = Style::new().fg(prompt_color);
     let mut prompt = vec![Span::styled(name, prompt_style)];
@@ -444,7 +451,9 @@ fn text_footer(
         prompt.extend(pill::pill(target, bg, fg, props.icons));
     }
     prompt.push(Span::styled(rest, prompt_style));
-    let shown = input.field.lines(prompt, prompt_width, width, max_rows);
+    let shown = input
+        .field
+        .lines(prompt, prompt_width, width, max_rows, props.theme);
     Footer {
         lines: shown.lines,
         cursor: Some(shown.cursor),
@@ -520,7 +529,7 @@ mod tests {
         let footer = Footer::new(&props(&Modal::None, Some(&status)), 20, 2);
         let (rows, buf) = rows(footer, 20);
         assert_eq!(rows, [" the server is gone ", " and took the tasks…"]);
-        assert_eq!(buf[(1, 0)].fg, Color::Red);
+        assert_eq!(buf[(1, 0)].fg, Theme::default().danger());
     }
 
     #[test]

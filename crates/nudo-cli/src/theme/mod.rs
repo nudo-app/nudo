@@ -1,0 +1,283 @@
+//! The colours and styles of the TUI as a theme (ADR 0045): the format of the theme file, its
+//! parser, its resolution for a light or a dark terminal and the embedded default theme.
+//! Nothing outside this module and `tui::shared::theme` names a colour; each label's own
+//! colour is the one exception, since it is data, not theme.
+
+mod file;
+mod resolve;
+
+use std::sync::OnceLock;
+
+use nudo_core::model::Rgb;
+use ratatui::style::{Color, Style};
+
+use file::ThemeFile;
+
+/// The embedded default theme.
+const DEFAULT: &str = include_str!("default.toml");
+
+/// Steps the logo's glow lasts.
+pub const GLOW_LEN: usize = 5;
+
+/// A theme resolved for a light or a dark terminal.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Styles {
+    pub palette: Palette,
+    pub surfaces: Surfaces,
+    pub markdown: Markdown,
+}
+
+/// The colours the TUI is drawn with.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Palette {
+    pub accent: Color,
+    /// The terminal's own foreground by default, the one open task titles use.
+    pub text: Color,
+    pub dim: Color,
+    pub danger: Color,
+    pub warning: Color,
+    pub success: Color,
+    /// Text on the date pills.
+    pub on_alert: Color,
+    /// Glow of the logo's pen, brightest first, as indices of the 256-colour palette.
+    pub glow: [u8; GLOW_LEN],
+}
+
+/// A background a shade off the terminal's own, and what stands in for it when the terminal
+/// did not tell its background or does not show 24-bit colour.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Surface {
+    /// How far it moves from the terminal's background toward white (dark backgrounds) or
+    /// black (light ones), as a fraction of the way.
+    pub amount: f32,
+    /// With 24-bit colour but no background to move from.
+    pub fallback: Option<Color>,
+    /// Without 24-bit colour; also used with it when there is no `fallback`.
+    pub fallback_256: Option<Color>,
+    /// The text of a pill without a surface.
+    pub fallback_fg: Option<Color>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Surfaces {
+    pub selection: Surface,
+    pub highlight: Surface,
+    pub code: Surface,
+    pub pill: Surface,
+    pub pill_faint: Surface,
+    pub pill_done: Surface,
+}
+
+/// The styles of the markdown of notes and comments, and of its tables.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Markdown {
+    pub heading: Style,
+    pub url: Style,
+    pub task_link: Style,
+    pub link_text: Style,
+    pub link_url: Style,
+    pub rule: Style,
+    pub quote: Style,
+    pub list_marker: Style,
+    pub html: Style,
+    pub checklist_done: Style,
+    pub table_border: Style,
+    pub table_header: Style,
+}
+
+impl Markdown {
+    /// The same styles, each one changed by `f`.
+    pub fn map(self, f: impl Fn(Style) -> Style) -> Self {
+        Self {
+            heading: f(self.heading),
+            url: f(self.url),
+            task_link: f(self.task_link),
+            link_text: f(self.link_text),
+            link_url: f(self.link_url),
+            rule: f(self.rule),
+            quote: f(self.quote),
+            list_marker: f(self.list_marker),
+            html: f(self.html),
+            checklist_done: f(self.checklist_done),
+            table_border: f(self.table_border),
+            table_header: f(self.table_header),
+        }
+    }
+}
+
+/// Parses the text of a theme file.
+fn parse(text: &str) -> Result<ThemeFile, toml::de::Error> {
+    toml::from_str(text)
+}
+
+/// The embedded default theme for a light or a dark terminal, parsed once.
+pub fn default_styles(light: bool) -> &'static Styles {
+    static DARK: OnceLock<Styles> = OnceLock::new();
+    static LIGHT: OnceLock<Styles> = OnceLock::new();
+    let cell = if light { &LIGHT } else { &DARK };
+    cell.get_or_init(|| {
+        let file = parse(DEFAULT).unwrap_or_else(|e| panic!("default theme: {e}"));
+        resolve::resolve(&file, light).unwrap_or_else(|e| panic!("default theme: {e}"))
+    })
+}
+
+/// The levels of each channel in the 6×6×6 color cube of the 256-color palette (16–231).
+const CUBE_LEVELS: [u8; 6] = [0, 95, 135, 175, 215, 255];
+
+/// The color of the 256-color palette closest to `rgb`: the nearest of the color cube
+/// (16–231) or of the gray ramp (232–255), by squared distance. The first 16 are left
+/// out, since every terminal shows them its own way.
+pub fn nearest_256(rgb: Rgb) -> u8 {
+    let [r, g, b] = rgb.channels();
+    let distance = |c: [u8; 3]| -> u32 {
+        [(r, c[0]), (g, c[1]), (b, c[2])]
+            .into_iter()
+            .map(|(a, b)| u32::from(a.abs_diff(b)).pow(2))
+            .sum()
+    };
+    let level = |channel: u8| {
+        (0u8..6)
+            .min_by_key(|&i| channel.abs_diff(CUBE_LEVELS[usize::from(i)]))
+            .unwrap_or(0)
+    };
+    let (ri, gi, bi) = (level(r), level(g), level(b));
+    let cube = [ri, gi, bi].map(|i| CUBE_LEVELS[usize::from(i)]);
+    let cube_index = 16 + 36 * ri + 6 * gi + bi;
+    let gray = (0u8..24)
+        .min_by_key(|&i| {
+            let level = 8 + 10 * i;
+            distance([level; 3])
+        })
+        .unwrap_or(0);
+    if distance([8 + 10 * gray; 3]) < distance(cube) {
+        232 + gray
+    } else {
+        cube_index
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ratatui::style::Modifier;
+
+    /// Today's values, written out, so a change to `default.toml` is a visible change.
+    fn expected(light: bool) -> Styles {
+        fn pick<T>(light: bool, dark: T, lt: T) -> T {
+            if light { lt } else { dark }
+        }
+        let dim = Color::DarkGray;
+        let accent = Color::Cyan;
+        let surface = |amount, fallback, fallback_256, fallback_fg| Surface {
+            amount,
+            fallback,
+            fallback_256,
+            fallback_fg,
+        };
+        let idx = |d, l| Some(Color::Indexed(pick(light, d, l)));
+        Styles {
+            palette: Palette {
+                accent,
+                text: Color::Reset,
+                dim,
+                danger: Color::Red,
+                warning: Color::Yellow,
+                success: Color::Green,
+                on_alert: Color::Black,
+                glow: pick(light, [231, 195, 159, 123, 87], [17, 19, 21, 27, 33]),
+            },
+            surfaces: Surfaces {
+                selection: surface(
+                    0.14,
+                    Some(pick(
+                        light,
+                        Color::Rgb(58, 63, 74),
+                        Color::Rgb(218, 222, 230),
+                    )),
+                    idx(238, 252),
+                    None,
+                ),
+                highlight: surface(
+                    0.20,
+                    Some(pick(
+                        light,
+                        Color::Rgb(28, 62, 78),
+                        Color::Rgb(255, 240, 190),
+                    )),
+                    idx(23, 229),
+                    None,
+                ),
+                code: surface(0.08, None, idx(236, 254), None),
+                pill: surface(0.34, None, Some(Color::Gray), Some(Color::Black)),
+                pill_faint: surface(0.26, None, Some(Color::DarkGray), Some(Color::White)),
+                pill_done: surface(0.08, None, idx(236, 254), idx(244, 245)),
+            },
+            markdown: Markdown {
+                heading: Style::new().fg(accent).add_modifier(Modifier::BOLD),
+                url: Style::new().fg(accent).add_modifier(Modifier::UNDERLINED),
+                task_link: Style::new().fg(accent).add_modifier(Modifier::UNDERLINED),
+                link_text: Style::new().fg(accent),
+                link_url: Style::new().fg(dim).add_modifier(Modifier::UNDERLINED),
+                rule: Style::new().fg(dim),
+                quote: Style::new().fg(dim),
+                list_marker: Style::new().fg(dim),
+                html: Style::new().fg(dim),
+                checklist_done: Style::new().fg(Color::Green),
+                table_border: Style::new().fg(dim),
+                table_header: Style::new().add_modifier(Modifier::BOLD),
+            },
+        }
+    }
+
+    #[test]
+    fn the_default_theme_gives_todays_values() {
+        for light in [false, true] {
+            assert_eq!(*default_styles(light), expected(light), "light: {light}");
+        }
+    }
+
+    #[test]
+    fn the_embedded_theme_is_complete_and_strict() {
+        // Every key is set: resolving would fail otherwise.
+        let file = parse(DEFAULT).unwrap();
+        assert!(resolve::resolve(&file, false).is_ok());
+        let typo = DEFAULT.replace("accent = \"cyan\"", "acent = \"cyan\"");
+        let error = parse(&typo).unwrap_err().to_string();
+        assert!(error.contains("unknown field `acent`"), "{error}");
+        let missing = parse("[palette]\naccent = \"cyan\"").unwrap();
+        let error = resolve::resolve(&missing, false).unwrap_err();
+        assert!(error.contains("palette.text"), "{error}");
+    }
+
+    #[test]
+    fn a_style_can_name_a_palette_colour_and_a_pair() {
+        let text = DEFAULT.replace(
+            "rule = { fg = \"dim\" }",
+            "rule = { dark = { fg = \"danger\" }, light = { fg = 4, italic = true } }",
+        );
+        let file = parse(&text).unwrap();
+        let dark = resolve::resolve(&file, false).unwrap();
+        let light = resolve::resolve(&file, true).unwrap();
+        assert_eq!(dark.markdown.rule, Style::new().fg(Color::Red));
+        assert_eq!(
+            light.markdown.rule,
+            Style::new()
+                .fg(Color::Indexed(4))
+                .add_modifier(Modifier::ITALIC)
+        );
+    }
+
+    #[test]
+    fn a_palette_entry_cannot_name_another() {
+        let text = DEFAULT.replace("success = \"green\"", "success = \"dim\"");
+        let error = resolve::resolve(&parse(&text).unwrap(), false).unwrap_err();
+        assert!(error.contains("palette.success"), "{error}");
+    }
+
+    #[test]
+    fn a_surface_needs_a_fallback() {
+        let text = DEFAULT.replace("fallback_256 = \"gray\"\n", "");
+        let error = resolve::resolve(&parse(&text).unwrap(), false).unwrap_err();
+        assert!(error.contains("surfaces.pill"), "{error}");
+    }
+}

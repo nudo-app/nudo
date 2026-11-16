@@ -11,7 +11,7 @@ use ratatui::style::Style;
 use ratatui::text::{Span, Text};
 
 use crate::tui::shared::text::to_u16;
-use crate::tui::shared::theme::ACCENT;
+use crate::tui::shared::theme::Theme;
 
 pub mod confirm;
 pub mod help;
@@ -48,8 +48,8 @@ pub(in crate::tui) fn popup_area(area: Rect, rows: usize) -> Rect {
 }
 
 /// Puts the selection bar in the first column of a row, which every row keeps blank.
-pub(in crate::tui) fn with_selection_bar(mut text: Text<'_>) -> Text<'_> {
-    let bar = Style::new().fg(ACCENT);
+pub(in crate::tui) fn with_selection_bar(mut text: Text<'_>, theme: Theme) -> Text<'_> {
+    let bar = Style::new().fg(theme.accent());
     for line in &mut text.lines {
         if let Some(first) = line.spans.first_mut()
             && let Some(rest) = first.content.strip_prefix(' ')

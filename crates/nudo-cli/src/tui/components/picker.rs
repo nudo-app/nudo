@@ -15,7 +15,7 @@ use unicode_width::UnicodeWidthStr;
 use super::{Outcome, popup_area, with_selection_bar};
 use crate::tui::shared::keymap::PAGE_LINES;
 use crate::tui::shared::text::{to_u16, truncate};
-use crate::tui::shared::theme::{ACCENT, Theme};
+use crate::tui::shared::theme::Theme;
 
 /// What choosing a project in the picker does.
 #[derive(Debug, Clone, PartialEq)]
@@ -156,7 +156,7 @@ impl Picker {
                 .map(|(i, (_, name))| {
                     let row = Line::raw(format!(" {}", truncate(name, room)));
                     ListItem::new(if i == selected {
-                        with_selection_bar(row.into())
+                        with_selection_bar(row.into(), theme)
                     } else {
                         row.into()
                     })
@@ -165,7 +165,7 @@ impl Picker {
         };
         let (title, bottom) = self.titles(room);
         let block = Block::bordered()
-            .border_style(Style::new().fg(ACCENT))
+            .border_style(Style::new().fg(theme.accent()))
             .title(title)
             .title_bottom(bottom);
         let inner = block.inner(popup);

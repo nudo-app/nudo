@@ -3,7 +3,7 @@
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::style::{Color, Style};
+use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Widget};
 use unicode_width::UnicodeWidthStr;
@@ -12,7 +12,7 @@ use crate::tui::app::Live;
 use crate::tui::app::frame_map::HeaderButton;
 use crate::tui::shared::anim;
 use crate::tui::shared::text::{to_u16, truncate};
-use crate::tui::shared::theme::DIM;
+use crate::tui::shared::theme::Theme;
 use crate::tui::view::header_filter::{self, FilterProps};
 use crate::tui::view::icons;
 
@@ -78,8 +78,8 @@ impl Header {
                 (true, None) => full + 1,
                 (false, _) => 1,
             };
-        if let Some(warning) =
-            version_warning(props.server_version).filter(|w| taken + w.width() <= width)
+        if let Some(warning) = version_warning(props.server_version, props.filter.theme)
+            .filter(|w| taken + w.width() <= width)
         {
             right.spans.insert(0, warning);
         }
@@ -96,6 +96,7 @@ impl Header {
                 path_at,
                 path,
                 width.saturating_sub(used + path_cells("")),
+                props.filter.theme.dim(),
             );
         }
         let buttons = place_buttons(&left, buttons, u16::from(!one_line));
@@ -137,11 +138,11 @@ fn append(left: &mut Line<'static>, segment: header_filter::Segment) -> Vec<(usi
 
 /// Puts `path` at `at` in `left`, cut to `room` columns, unless that is too few for it to
 /// say anything.
-fn insert_path(left: &mut Line<'static>, at: usize, path: &str, room: usize) {
+fn insert_path(left: &mut Line<'static>, at: usize, path: &str, room: usize, dim: Style) {
     if room >= MIN_PATH_WIDTH {
         let path = truncate(path, room);
         left.spans
-            .insert(at, Span::styled(format!(" ({path})"), DIM));
+            .insert(at, Span::styled(format!(" ({path})"), dim));
     }
 }
 
@@ -192,6 +193,7 @@ impl Widget for Header {
 /// The view's name, its git tag, the search and which completed tasks show, and where its
 /// path goes when it fits: after the tag, so the tag stays when the path does not.
 fn view_line(props: &HeaderProps) -> (Line<'static>, usize) {
+    let theme = props.filter.theme;
     let mut left = vec![Span::styled(
         format!(" {}", props.title),
         Style::new().bold(),
@@ -202,19 +204,19 @@ fn view_line(props: &HeaderProps) -> (Line<'static>, usize) {
         } else {
             format!("[{}]", fl!("tui-project-git"))
         };
-        left.push(Span::styled(format!(" {tag}"), DIM));
+        left.push(Span::styled(format!(" {tag}"), theme.dim()));
     }
     let path_at = left.len();
     if let Some(filter) = props.search {
         left.push(Span::styled(
             format!("  /{filter}"),
-            Style::new().fg(Color::Yellow),
+            Style::new().fg(theme.warning()),
         ));
     }
     if let Some(completed) = &props.completed {
         left.push(Span::styled(
             format!("  {}", fl!("tui-header-done", what = completed.as_str())),
-            DIM,
+            theme.dim(),
         ));
     }
     (Line::from(left), path_at)
@@ -223,25 +225,29 @@ fn view_line(props: &HeaderProps) -> (Line<'static>, usize) {
 /// The spinner, the state of the connection and the server. Connected is the usual state,
 /// so the dot alone says it; the others are spelled out, offline with its reason.
 fn connection_line(props: &HeaderProps) -> Line<'static> {
+    let theme = props.filter.theme;
     let (on, connecting, offline) = match (props.icons, props.server_is_local) {
         (true, true) => (icons::LOCAL, icons::CONNECTING, icons::OFFLINE),
         (true, false) => (icons::REMOTE, icons::CONNECTING, icons::OFFLINE),
         (false, _) => ("●", "○", "○"),
     };
     let (status, color) = match props.live {
-        Live::Connected => (format!("{on} "), Color::Green),
+        Live::Connected => (format!("{on} "), theme.success()),
         Live::Connecting => (
             format!("{connecting} {}  ", fl!("tui-live-connecting")),
-            Color::Yellow,
+            theme.warning(),
         ),
-        Live::Offline(why) => (format!("{offline} {}  ", why.label()), Color::Red),
+        Live::Offline(why) => (format!("{offline} {}  ", why.label()), theme.danger()),
     };
     let mut spans = vec![
         Span::styled(status, Style::new().fg(color)),
-        Span::styled(format!("{} ", props.server_label), DIM),
+        Span::styled(format!("{} ", props.server_label), theme.dim()),
     ];
     if let Some(frame) = props.spinner {
-        spans.insert(0, Span::styled(format!("{} ", anim::SPINNER[frame]), DIM));
+        spans.insert(
+            0,
+            Span::styled(format!("{} ", anim::SPINNER[frame]), theme.dim()),
+        );
     }
     Line::from(spans)
 }
@@ -254,11 +260,11 @@ fn semver(version: &str) -> &str {
 
 /// What goes left of the connection: when the server's version differs, a warning that
 /// says so. Our own version is under the logo in the sidebar.
-fn version_warning(server: Option<&str>) -> Option<Span<'static>> {
+fn version_warning(server: Option<&str>, theme: Theme) -> Option<Span<'static>> {
     match server {
         Some(server) if semver(server) != semver(nudo_core::VERSION) => Some(Span::styled(
             format!("{} ", fl!("tui-server-version", version = server)),
-            Style::new().fg(Color::Yellow),
+            Style::new().fg(theme.warning()),
         )),
         _ => None,
     }
@@ -269,7 +275,6 @@ mod tests {
     use nudo_core::model::Rgb;
 
     use super::*;
-    use crate::tui::shared::theme::Theme;
 
     fn props() -> HeaderProps<'static> {
         HeaderProps {

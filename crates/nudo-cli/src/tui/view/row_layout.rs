@@ -319,9 +319,12 @@ pub(super) fn title_rows(title: &str, theme: Theme, space: usize) -> usize {
 /// yellow today, a quiet one this week and a fainter one later on.
 fn due_label(due: NaiveDate, today: NaiveDate, theme: Theme) -> Pill {
     let (label, (bg, fg)) = if due < today {
-        (dates::short_in(due, today), (Color::Red, Color::Black))
+        (
+            dates::short_in(due, today),
+            (theme.danger(), theme.on_alert()),
+        )
     } else if due == today {
-        (fl!("tui-today"), (Color::Yellow, Color::Black))
+        (fl!("tui-today"), (theme.warning(), theme.on_alert()))
     } else if Some(due) == today.checked_add_days(Days::new(1)) {
         (fl!("tui-tomorrow"), theme.quiet_pill(false))
     } else if due < today.checked_add_days(Days::new(7)).unwrap_or(due) {

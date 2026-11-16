@@ -14,6 +14,7 @@ mod identity;
 mod migrations;
 mod scan;
 mod test_setup;
+mod theme_colours;
 mod today;
 mod tui_layers;
 mod tui_layout;

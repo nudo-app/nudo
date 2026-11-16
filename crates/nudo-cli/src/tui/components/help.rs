@@ -14,7 +14,7 @@ use ratatui::widgets::{Block, Clear, Paragraph, Widget};
 use super::{Outcome, POPUP_WIDTH, popup_area};
 use crate::tui::shared::keymap::{self, Action, PAGE_LINES};
 use crate::tui::shared::text::{to_u16, wrap};
-use crate::tui::shared::theme::ACCENT;
+use crate::tui::shared::theme::Theme;
 
 /// The help popup and how far it is scrolled.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -62,7 +62,7 @@ impl Help {
 
     /// Draws the popup in the middle of `area`, scrolled as far as the keys took it and
     /// the window allows, and returns how far that is.
-    pub fn render(&self, area: Rect, buf: &mut Buffer) -> HelpScroll {
+    pub fn render(&self, area: Rect, buf: &mut Buffer, theme: Theme) -> HelpScroll {
         // A leading space and the key padded to `KEY_COLUMN` come before each description.
         const KEY_COLUMN: usize = 10;
         let indent = 1 + KEY_COLUMN;
@@ -72,7 +72,10 @@ impl Help {
         let mut lines: Vec<Line> = Vec::new();
         for (k, what) in keymap::help_rows() {
             let mut rows = wrap(&what, room).into_iter();
-            let key = Span::styled(format!(" {k:<KEY_COLUMN$}"), Style::new().fg(ACCENT));
+            let key = Span::styled(
+                format!(" {k:<KEY_COLUMN$}"),
+                Style::new().fg(theme.accent()),
+            );
             lines.push(Line::from(vec![
                 key,
                 Span::raw(rows.next().unwrap_or_default()),
@@ -102,7 +105,7 @@ impl Help {
             .scroll((to_u16(offset), 0))
             .block(
                 Block::bordered()
-                    .border_style(Style::new().fg(ACCENT))
+                    .border_style(Style::new().fg(theme.accent()))
                     .title(title),
             )
             .render(popup, buf);
@@ -129,7 +132,7 @@ mod tests {
     fn draw(help: &mut Help, width: u16, height: u16) -> String {
         let area = Rect::new(0, 0, width, height);
         let mut buf = Buffer::empty(area);
-        let scroll = help.render(area, &mut buf);
+        let scroll = help.render(area, &mut buf, Theme::default());
         help.drawn(scroll);
         (0..height)
             .map(|y| (0..width).map(|x| buf[(x, y)].symbol()).collect::<String>())

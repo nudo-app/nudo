@@ -12,13 +12,12 @@ use super::hyperlink::Hyperlink;
 use crate::tui::app::select::{Link, LinkPiece, LinkTo};
 use crate::tui::shared::links::TaskRefs;
 use crate::tui::shared::text::{Join, to_u16};
-use crate::tui::shared::theme::ACCENT;
 
 /// Whether a span is drawn as a link: underlined in the accent color, as the Markdown
 /// renderer draws the short ids it knows and bare URLs. The address beside a Markdown link
 /// is underlined too, but dim: a short id there is not a task link.
-fn is_task_link(style: Style) -> bool {
-    style.fg == Some(ACCENT) && style.add_modifier.contains(Modifier::UNDERLINED)
+fn is_task_link(style: Style, task_link: Style) -> bool {
+    style.fg == task_link.fg && style.add_modifier.contains(task_link.add_modifier)
 }
 
 /// The links in `lines`, laid out as the detail draws them, in reading order: the
@@ -33,10 +32,11 @@ pub(super) fn links_in(
     lines: &[(Line<'static>, Join)],
     refs: &TaskRefs,
     hyperlinks: &[Hyperlink],
+    task_link: Style,
 ) -> Vec<Link> {
     let mut links = web_links(hyperlinks);
     if !refs.is_empty() {
-        links.extend(task_links(lines, refs, hyperlinks));
+        links.extend(task_links(lines, refs, hyperlinks, task_link));
     }
     links.sort_by_key(|link| {
         let first = link.first();
@@ -80,6 +80,7 @@ fn task_links(
     lines: &[(Line<'static>, Join)],
     refs: &TaskRefs,
     hyperlinks: &[Hyperlink],
+    task_link: Style,
 ) -> Vec<Link> {
     let mut links = Vec::new();
     for (row, (line, _)) in lines.iter().enumerate() {
@@ -93,7 +94,7 @@ fn task_links(
             let hyper =
                 |h: &Hyperlink| h.row == row && h.cols.start < col + width && col < h.cols.end;
             let task = task.filter(|_| !hyperlinks.iter().any(hyper));
-            if let Some(task) = task.filter(|_| is_task_link(span.style)) {
+            if let Some(task) = task.filter(|_| is_task_link(span.style, task_link)) {
                 links.push(Link {
                     pieces: vec![LinkPiece {
                         row,
@@ -146,7 +147,12 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
+    use crate::tui::shared::theme::Theme;
     use crate::tui::tests::fixture::open_url;
+
+    fn link_style() -> Style {
+        Theme::default().markdown().task_link
+    }
 
     fn task_link(row: usize, from: usize, to: usize, task: TaskId) -> Link {
         Link {
@@ -169,7 +175,7 @@ mod tests {
         let task = TaskId::from_uuid(Uuid::from_u128(1));
         let mut refs = TaskRefs::default();
         refs.insert("abc123", task);
-        let link = Style::new().fg(ACCENT).underlined();
+        let link = Style::new().fg(Theme::default().accent()).underlined();
         let lines = vec![
             (Line::raw("no links here"), Join::Break),
             (
@@ -179,14 +185,20 @@ mod tests {
                     Span::raw(" and "),
                     Span::raw("abc123"),
                     Span::styled("def456", link),
-                    Span::styled("abc123", Style::new().fg(ACCENT)),
+                    Span::styled("abc123", Style::new().fg(Theme::default().accent())),
                     Span::styled("abc123", Style::new().dark_gray().underlined()),
                 ]),
                 Join::Break,
             ),
         ];
-        assert_eq!(links_in(&lines, &refs, &[]), [task_link(1, 8, 14, task)]);
-        assert_eq!(links_in(&lines, &TaskRefs::default(), &[]), []);
+        assert_eq!(
+            links_in(&lines, &refs, &[], link_style()),
+            [task_link(1, 8, 14, task)]
+        );
+        assert_eq!(
+            links_in(&lines, &TaskRefs::default(), &[], link_style()),
+            []
+        );
     }
 
     #[test]
@@ -194,7 +206,7 @@ mod tests {
         let task = TaskId::from_uuid(Uuid::from_u128(1));
         let mut refs = TaskRefs::default();
         refs.insert("abc123", task);
-        let link = Style::new().fg(ACCENT).underlined();
+        let link = Style::new().fg(Theme::default().accent()).underlined();
         let line = Line::from(vec![
             Span::styled("abc123", link),
             Span::raw(" "),
@@ -202,7 +214,7 @@ mod tests {
         ]);
         let web = hyperlink(0, 0..6, 0, "https://example.com");
         assert_eq!(
-            links_in(&[(line, Join::Break)], &refs, &[web]),
+            links_in(&[(line, Join::Break)], &refs, &[web], link_style()),
             [
                 Link {
                     pieces: vec![LinkPiece {
@@ -222,7 +234,7 @@ mod tests {
         let task = TaskId::from_uuid(Uuid::from_u128(1));
         let mut refs = TaskRefs::default();
         refs.insert("abc123", task);
-        let link = Style::new().fg(ACCENT).underlined();
+        let link = Style::new().fg(Theme::default().accent()).underlined();
         let lines = vec![
             (
                 Line::from(vec![Span::raw("see "), Span::styled("abc123", link)]),
@@ -236,7 +248,7 @@ mod tests {
             hyperlink(1, 2..11, 0, "https://example.com/long"),
             hyperlink(0, 0..3, 1, "mailto:a@example.com"),
         ];
-        let links = links_in(&lines, &refs, &hyperlinks);
+        let links = links_in(&lines, &refs, &hyperlinks, link_style());
         let to: Vec<&LinkTo> = links.iter().map(|l| &l.to).collect();
         assert_eq!(
             to,
@@ -249,7 +261,7 @@ mod tests {
         let rows: Vec<usize> = links[2].pieces.iter().map(|p| p.row).collect();
         assert_eq!(rows, [1, 2], "top to bottom");
         assert_eq!(
-            links_in(&lines, &TaskRefs::default(), &hyperlinks).len(),
+            links_in(&lines, &TaskRefs::default(), &hyperlinks, link_style()).len(),
             2,
             "web links without any task to name"
         );

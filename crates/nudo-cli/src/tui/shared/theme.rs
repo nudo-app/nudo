@@ -1,4 +1,5 @@
-//! Colors and styles of the TUI, the ones that depend on the terminal included.
+//! Colors and styles of the TUI, the ones that depend on the terminal included. The choices
+//! of colour come from the theme (`crate::theme`); this decides which one a terminal gets.
 
 use std::time::Duration;
 
@@ -6,37 +7,13 @@ use nudo_core::color::text_color;
 use nudo_core::model::Rgb;
 use ratatui::style::{Color, Modifier, Style};
 
-pub const ACCENT: Color = Color::Cyan;
-pub const DIM: Style = Style::new().fg(Color::DarkGray);
-/// The terminal's own foreground, the one open task titles use: the text that stands out
-/// most on a dark background and on a light one.
-pub const TEXT: Style = Style::new().fg(Color::Reset);
+use crate::theme::{Markdown, Styles, Surface, default_styles, nearest_256};
 
-/// Steps the logo's glow lasts.
-pub const GLOW_LEN: usize = 5;
-/// Glow of the pen and of the cells it just drew, brightest first, from the 256-color
-/// palette; past it they settle in the accent. Light backgrounds get deep blues.
-const GLOW_DARK: [u8; GLOW_LEN] = [231, 195, 159, 123, 87];
-const GLOW_LIGHT: [u8; GLOW_LEN] = [17, 19, 21, 27, 33];
+pub use crate::theme::GLOW_LEN;
 
-/// How far each surface moves from the terminal's background toward white (dark
-/// backgrounds) or black (light ones), as a fraction of the way. The surfaces of a row
-/// sit at least 0.06 apart, from the background up: done pill, selection, highlight,
-/// faint pill, quiet pill.
-const SELECTION: f32 = 0.14;
-/// Code bands in the notes, never on a row.
-const CODE: f32 = 0.08;
-/// Further than the selection, which it sits next to.
-const HIGHLIGHT: f32 = 0.20;
-/// Pills that mark nothing urgent: well off every row background, the faint one less so.
-const PILL: f32 = 0.34;
-const PILL_FAINT: f32 = 0.26;
-/// The pill of a completed task: the closest of the pills to the row background, a
-/// notch below the selection on a selected row.
-const PILL_DONE: f32 = 0.08;
-
-/// What the terminal looks like and can show; dark with 256 colors by default.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// What the terminal looks like and can show, and the theme it is drawn with; the default
+/// theme for a dark terminal with 256 colors by default.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Theme {
     /// The terminal has a light background, so the surfaces are drawn for it.
     light: bool,
@@ -44,6 +21,14 @@ pub struct Theme {
     truecolor: bool,
     /// The terminal's real background, when it told it.
     background: Option<(u8, u8, u8)>,
+    /// The colors and styles, resolved for `light`.
+    styles: &'static Styles,
+}
+
+impl Default for Theme {
+    fn default() -> Self {
+        Self::new(false, false)
+    }
 }
 
 impl Theme {
@@ -53,6 +38,7 @@ impl Theme {
             light,
             truecolor,
             background: None,
+            styles: default_styles(light),
         }
     }
 
@@ -79,6 +65,70 @@ impl Theme {
         }
     }
 
+    /// A color of the theme as this terminal shows it: a hex color of a theme becomes the
+    /// nearest of the 256-color palette where there is no 24-bit color.
+    fn fit(self, color: Color) -> Color {
+        match color {
+            Color::Rgb(r, g, b) if !self.truecolor => {
+                Color::Indexed(nearest_256(Rgb::new(r, g, b)))
+            }
+            other => other,
+        }
+    }
+
+    fn fit_style(self, style: Style) -> Style {
+        Style {
+            fg: style.fg.map(|c| self.fit(c)),
+            bg: style.bg.map(|c| self.fit(c)),
+            ..style
+        }
+    }
+
+    /// Borders, keys, links and what is current.
+    pub fn accent(self) -> Color {
+        self.fit(self.styles.palette.accent)
+    }
+
+    /// Secondary text: completed tasks, hints, separators.
+    pub fn dim_color(self) -> Color {
+        self.fit(self.styles.palette.dim)
+    }
+
+    /// [`Self::dim_color`] as a style.
+    pub fn dim(self) -> Style {
+        Style::new().fg(self.dim_color())
+    }
+
+    /// The text that stands out most: the terminal's own foreground unless the theme says
+    /// otherwise.
+    pub fn text(self) -> Style {
+        Style::new().fg(self.fit(self.styles.palette.text))
+    }
+
+    /// Overdue, errors, offline.
+    pub fn danger(self) -> Color {
+        self.fit(self.styles.palette.danger)
+    }
+
+    /// What draws attention: due today, saving, search, a new version.
+    pub fn warning(self) -> Color {
+        self.fit(self.styles.palette.warning)
+    }
+
+    pub fn success(self) -> Color {
+        self.fit(self.styles.palette.success)
+    }
+
+    /// Text on the date pills.
+    pub fn on_alert(self) -> Color {
+        self.fit(self.styles.palette.on_alert)
+    }
+
+    /// The styles of the markdown of notes and comments.
+    pub fn markdown(self) -> Markdown {
+        self.styles.markdown.map(|style| self.fit_style(style))
+    }
+
     /// A surface `amount` (0 to 1) of the way from the terminal's background toward white
     /// on a dark one, or toward black on a light one, so it keeps the theme's tint. `None`
     /// when the terminal did not tell its background or does not show 24-bit color.
@@ -97,18 +147,23 @@ impl Theme {
         Some(Color::Rgb(mix(r), mix(g), mix(b)))
     }
 
+    /// The background of `surface`: moved off the terminal's own when it told its
+    /// background, else the theme's fixed colors; terminals without 24-bit color
+    /// (macOS Terminal) misread an RGB one, so they get the 256-color ones.
+    fn background_of(self, surface: &Surface) -> Color {
+        let fixed = || {
+            let rgb = surface.fallback.filter(|_| self.truecolor);
+            rgb.or(surface.fallback_256).or(surface.fallback)
+        };
+        self.surface(surface.amount)
+            .or_else(|| fixed().map(|c| self.fit(c)))
+            .unwrap_or_default()
+    }
+
     /// Background of the selected row, clearly off the terminal's own yet close enough
-    /// that the faint gray of a completed title still reads on it. Without the real
-    /// background, fixed colors; terminals without 24-bit color (macOS Terminal) misread
-    /// an RGB one, so they get the nearest of the 256-color palette.
+    /// that the faint gray of a completed title still reads on it.
     pub fn selection_bg(self) -> Color {
-        self.surface(SELECTION)
-            .unwrap_or(match (self.light, self.truecolor) {
-                (false, true) => Color::Rgb(58, 63, 74),
-                (false, false) => Color::Indexed(238),
-                (true, true) => Color::Rgb(218, 222, 230),
-                (true, false) => Color::Indexed(252),
-            })
+        self.background_of(&self.styles.surfaces.selection)
     }
 
     /// Background and weight of a selected row.
@@ -121,37 +176,36 @@ impl Theme {
     /// Background of a row whose task just changed elsewhere: further off the terminal's
     /// own than the selection's. The selected row keeps the latter.
     pub fn highlight(self) -> Style {
-        Style::new().bg(self
-            .surface(HIGHLIGHT)
-            .unwrap_or(match (self.light, self.truecolor) {
-                (false, true) => Color::Rgb(28, 62, 78),
-                (false, false) => Color::Indexed(23),
-                (true, true) => Color::Rgb(255, 240, 190),
-                (true, false) => Color::Indexed(229),
-            }))
+        Style::new().bg(self.background_of(&self.styles.surfaces.highlight))
+    }
+
+    /// Background and text of a pill on `surface`, as a `(bg, fg)` pair: a shade off the
+    /// terminal's background under `text` when it told its background, else the theme's
+    /// fixed colors.
+    fn pill_on(self, surface: &Surface, text: Color) -> (Color, Color) {
+        let bg = self.background_of(surface);
+        match self.surface(surface.amount) {
+            Some(_) => (bg, self.fit(text)),
+            None => (bg, self.fit(surface.fallback_fg.unwrap_or_default())),
+        }
     }
 
     /// Background and text of a pill that marks nothing urgent, as a `(bg, fg)` pair;
-    /// `faint` for one that matters even less. A shade off the terminal's background
-    /// under its own text when it told its background, else ANSI grays.
+    /// `faint` for one that matters even less.
     pub fn quiet_pill(self, faint: bool) -> (Color, Color) {
-        match (self.surface(if faint { PILL_FAINT } else { PILL }), faint) {
-            (Some(bg), _) => (bg, Color::Reset),
-            (None, false) => (Color::Gray, Color::Black),
-            (None, true) => (Color::DarkGray, Color::White),
-        }
+        let surfaces = &self.styles.surfaces;
+        let surface = if faint {
+            &surfaces.pill_faint
+        } else {
+            &surfaces.pill
+        };
+        self.pill_on(surface, self.styles.palette.text)
     }
 
     /// Background and text of the project pill of a completed task, as a `(bg, fg)` pair:
     /// fainter than any quiet pill, under the faint gray of the rest of a completed row.
-    /// Just off the terminal's background when it told it, else fixed colors of the
-    /// 256-color palette, apart from the selection's and the highlight's.
     pub fn done_pill(self) -> (Color, Color) {
-        match self.surface(PILL_DONE) {
-            Some(bg) => (bg, Color::DarkGray),
-            None if self.light => (Color::Indexed(254), Color::Indexed(245)),
-            None => (Color::Indexed(236), Color::Indexed(244)),
-        }
+        self.pill_on(&self.styles.surfaces.pill_done, self.styles.palette.dim)
     }
 
     /// Background and text of the pill of a label of color `color`, as a `(bg, fg)` pair:
@@ -170,58 +224,33 @@ impl Theme {
         (to_color(color), to_color(text_color(color)))
     }
 
-    pub fn glow(self) -> [u8; GLOW_LEN] {
-        if self.light { GLOW_LIGHT } else { GLOW_DARK }
+    /// Background and text of the pill of a label that has no color: the fixed colors of
+    /// the faint quiet pill, on any terminal.
+    pub fn plain_label_pill(self) -> (Color, Color) {
+        let faint = &self.styles.surfaces.pill_faint;
+        let fixed = |color: Option<Color>| self.fit(color.unwrap_or_default());
+        (
+            fixed(faint.fallback_256.or(faint.fallback)),
+            fixed(faint.fallback_fg),
+        )
+    }
+
+    /// The glow of the logo's pen, brightest first.
+    pub fn glow(self) -> [Color; GLOW_LEN] {
+        self.styles.palette.glow.map(Color::Indexed)
     }
 
     /// Code in the notes: the terminal's own text on a band a shade off its background.
     pub fn code_style(self) -> Style {
-        Style::new().bg(self.surface(CODE).unwrap_or(Color::Indexed(if self.light {
-            254
-        } else {
-            236
-        })))
-    }
-}
-
-/// The levels of each channel in the 6×6×6 color cube of the 256-color palette (16–231).
-const CUBE_LEVELS: [u8; 6] = [0, 95, 135, 175, 215, 255];
-
-/// The color of the 256-color palette closest to `rgb`: the nearest of the color cube
-/// (16–231) or of the gray ramp (232–255), by squared distance. The first 16 are left
-/// out, since every terminal shows them its own way.
-fn nearest_256(rgb: Rgb) -> u8 {
-    let [r, g, b] = rgb.channels();
-    let distance = |c: [u8; 3]| -> u32 {
-        [(r, c[0]), (g, c[1]), (b, c[2])]
-            .into_iter()
-            .map(|(a, b)| u32::from(a.abs_diff(b)).pow(2))
-            .sum()
-    };
-    let level = |channel: u8| {
-        (0u8..6)
-            .min_by_key(|&i| channel.abs_diff(CUBE_LEVELS[usize::from(i)]))
-            .unwrap_or(0)
-    };
-    let (ri, gi, bi) = (level(r), level(g), level(b));
-    let cube = [ri, gi, bi].map(|i| CUBE_LEVELS[usize::from(i)]);
-    let cube_index = 16 + 36 * ri + 6 * gi + bi;
-    let gray = (0u8..24)
-        .min_by_key(|&i| {
-            let level = 8 + 10 * i;
-            distance([level; 3])
-        })
-        .unwrap_or(0);
-    if distance([8 + 10 * gray; 3]) < distance(cube) {
-        232 + gray
-    } else {
-        cube_index
+        Style::new().bg(self.background_of(&self.styles.surfaces.code))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const SELECTION: f32 = 0.14;
 
     #[test]
     fn a_label_pill_keeps_its_color_with_truecolor() {
@@ -433,5 +462,15 @@ mod tests {
         assert_ne!(dark.glow(), light.glow());
         assert_ne!(dark.code_style(), light.code_style());
         assert_ne!(dark.done_pill(), light.done_pill());
+    }
+
+    #[test]
+    fn a_label_without_color_keeps_the_fixed_colors_of_the_faint_pill() {
+        for theme in [
+            Theme::new(false, false),
+            Theme::new(false, true).with_background(DARK),
+        ] {
+            assert_eq!(theme.plain_label_pill(), (Color::DarkGray, Color::White));
+        }
     }
 }
