@@ -91,6 +91,7 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
         let x = (footer_area.x + column).min(footer_area.right().saturating_sub(1));
         frame.set_cursor_position((x, footer_area.y + row));
     }
+    map.add_chips = footer.chips(footer_area);
     footer.render(footer_area, frame.buffer_mut());
     match app.modal() {
         Modal::Help(help) => map.help_scroll = Some(help.render(screen, frame.buffer_mut())),

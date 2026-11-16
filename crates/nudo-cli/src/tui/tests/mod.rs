@@ -243,6 +243,7 @@ mod adding;
 mod comments;
 mod completed;
 mod control_chars;
+mod date_buttons;
 mod deleting;
 mod detail;
 mod effects;

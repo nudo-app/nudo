@@ -8,7 +8,7 @@ use nudo_core::model::{ProjectId, Task, TaskId};
 
 use super::Selected;
 use crate::tui::app::{
-    App, CompletedFilter, Focus, Input, InputKind, Modal, Row, SectionKey, View,
+    AddDraft, App, CompletedFilter, Focus, Input, InputKind, Modal, Row, SectionKey, View,
 };
 use crate::tui::components::help::Help;
 use crate::tui::components::picker::{Picker, Purpose};
@@ -160,11 +160,13 @@ fn add(app: &mut App, task: Option<Task>) {
             project: Some(task.project_id),
             parent: Some(task.parent_id.unwrap_or(task.id)),
             due_today: false,
+            draft: AddDraft::default(),
         },
         None => InputKind::Add {
             project: app.target_project(),
             parent: None,
             due_today: app.list().view() == View::Today,
+            draft: AddDraft::default(),
         },
     };
     app.open(Modal::Input(Input::new(kind, "")));

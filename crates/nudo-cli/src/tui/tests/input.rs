@@ -862,7 +862,9 @@ fn the_add_prompt_says_how_to_close_it() {
     type_text(&mut f.app, "abc");
     let screen = render(&mut f.app, 100, 20);
     assert!(
-        screen.contains(&format!("3/{MAX_TITLE_CHARS}, enter adds, esc cancels")),
+        screen.contains(&format!(
+            "3/{MAX_TITLE_CHARS}, enter adds, tab dates, esc cancels"
+        )),
         "{screen}"
     );
     let narrow = render(&mut f.app, 30, 20);
@@ -1211,7 +1213,8 @@ fn a_long_project_name_is_cut_in_the_add_input() {
     });
     f.app.handle_key(key(KeyCode::Char('a')));
     let screen = render(&mut f.app, 100, 12);
-    let line = tail(&screen, 1)[0];
+    // The row of date buttons is the last one.
+    let line = tail(&screen, 2)[0];
     assert!(
         line.contains(&format!(
             "New task  a project with a ve…  (0/{MAX_TITLE_CHARS}"

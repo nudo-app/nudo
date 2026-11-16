@@ -4,16 +4,17 @@
 //! `Outcome`) says which.
 
 use nudo_core::model::{CommentId, ProjectId, TaskId};
-use ratatui::crossterm::event::{KeyCode, KeyEvent};
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::layout::Rect;
 
 use crate::error::Error;
-use crate::tui::app::{App, Input, InputKind, Modal, View};
+use crate::tui::app::{App, Chip, Input, InputKind, Modal, View};
 use crate::tui::components::Outcome;
 use crate::tui::components::confirm::Confirm;
 use crate::tui::components::help::Help;
 use crate::tui::components::label_picker::{LabelChange, LabelPicker, LabelPurpose};
 use crate::tui::components::picker::{Picker, Purpose};
-use crate::tui::shared::at_date::split_due;
+use crate::tui::shared::at_date::{split_due, with_date_word};
 use crate::tui::shared::effect::Effect;
 use crate::tui::shared::keymap::PAGE;
 
@@ -111,6 +112,10 @@ pub(super) fn paste(app: &mut App, text: &str) {
 
 /// Hands the key to the input, which is put back while it stays open.
 fn input_key(app: &mut App, mut input: Input, key: KeyEvent) -> Option<Effect> {
+    if matches!(input.kind, InputKind::Add { .. }) && row_key(app, &mut input, key) {
+        app.open(Modal::Input(input));
+        return None;
+    }
     // While searching, the arrows (and a mouse wheel) move through the results.
     if input.kind == InputKind::Search
         && let Some(delta) = search_step(key.code)
@@ -138,6 +143,120 @@ fn input_key(app: &mut App, mut input: Input, key: KeyEvent) -> Option<Effect> {
     }
 }
 
+/// A key for the row of buttons below the new-task input, which the last frame drew
+/// (`FrameMap::add_chips`). Returns whether the row took it: `tab` goes there from the
+/// text, and from the focused button the arrows walk the row, `space` applies the button,
+/// `esc`, `tab` and `shift+tab` go back to the text, and a character goes back to the text
+/// and is typed there. `enter` is left to the text, which adds the task.
+fn row_key(app: &App, input: &mut Input, key: KeyEvent) -> bool {
+    let chips = &app.frame_map().add_chips;
+    // A button that is not on screen cannot hold the focus.
+    let focus = input
+        .chip_focus()
+        .filter(|chip| chips.iter().any(|(_, drawn)| drawn == *chip))
+        .cloned();
+    input.focus_chip(focus.clone());
+    let plain = !key
+        .modifiers
+        .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT);
+    let Some(focus) = focus else {
+        let first = chips.first().map(|(_, chip)| chip.clone());
+        if key.code == KeyCode::Tab && plain && first.is_some() {
+            input.focus_chip(first);
+            return true;
+        }
+        return false;
+    };
+    match key.code {
+        KeyCode::Enter => false,
+        KeyCode::Esc | KeyCode::Tab | KeyCode::BackTab => {
+            input.focus_chip(None);
+            true
+        }
+        KeyCode::Char(' ') if plain => {
+            apply_chip(input, &focus);
+            true
+        }
+        KeyCode::Char(_) if plain => {
+            input.focus_chip(None);
+            false
+        }
+        code => {
+            if plain {
+                match step(chips, &focus, code) {
+                    Step::To(chip) => input.focus_chip(Some(chip)),
+                    Step::Text => input.focus_chip(None),
+                    Step::Stay => {}
+                }
+            }
+            true
+        }
+    }
+}
+
+/// Where an arrow or `home`/`end` leads from a button of the row.
+enum Step {
+    To(Chip),
+    /// Up from the first row.
+    Text,
+    /// Nowhere: the end of the row, or a key that moves nothing.
+    Stay,
+}
+
+/// Where `code` leads from `from`: left and right walk the row without wrapping, up and
+/// down go to the row above or below, to the button nearest the same column, and up from
+/// the first row goes back to the text.
+fn step(chips: &[(Rect, Chip)], from: &Chip, code: KeyCode) -> Step {
+    let Some(index) = chips.iter().position(|(_, chip)| chip == from) else {
+        return Step::Stay;
+    };
+    let area = chips[index].0;
+    let next = match code {
+        KeyCode::Left => index.checked_sub(1),
+        KeyCode::Right => Some(index + 1),
+        KeyCode::Home => Some(0),
+        KeyCode::End => Some(chips.len() - 1),
+        KeyCode::Up | KeyCode::Down => {
+            let target = if code == KeyCode::Up {
+                match area.y.checked_sub(1) {
+                    Some(y) if chips.iter().any(|(rect, _)| rect.y == y) => Some(y),
+                    _ => return Step::Text,
+                }
+            } else {
+                Some(area.y + 1)
+            };
+            target.and_then(|y| {
+                chips
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, (rect, _))| rect.y == y)
+                    .min_by_key(|(_, (rect, _))| rect.x.abs_diff(area.x))
+                    .map(|(i, _)| i)
+            })
+        }
+        _ => None,
+    };
+    match next.and_then(|i| chips.get(i)) {
+        Some((_, chip)) => Step::To(chip.clone()),
+        None => Step::Stay,
+    }
+}
+
+/// Writes the date of `chip` at the end of the text of the new-task input.
+fn apply_chip(input: &mut Input, chip: &Chip) {
+    let text = with_date_word(input.field.text(), &chip.word());
+    input.field.set_text(&text);
+}
+
+/// A click on a button of the row: does what `space` does, and leaves the focus where it
+/// was.
+pub(super) fn click_chip(app: &mut App, chip: &Chip) {
+    if let Modal::Input(mut input) = app.take_modal() {
+        apply_chip(&mut input, chip);
+        app.open(Modal::Input(input));
+    }
+}
+
 /// What Enter does with the text of `input`, trimmed. The add input stays open, and
 /// the others close.
 fn submit(app: &mut App, input: Input, text: String) -> Option<Effect> {
@@ -156,6 +275,7 @@ fn submit(app: &mut App, input: Input, text: String) -> Option<Effect> {
             project,
             parent,
             due_today,
+            ..
         } => {
             // Kept open here: it closes (or, for a subtask, empties) once the
             // effect goes out (`take_added`), and a failure brings the text

@@ -9,7 +9,7 @@ use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
 
 use super::select::DetailText;
-use super::{App, DetailItem, Modal, View};
+use super::{App, Chip, DetailItem, Modal, View};
 use crate::tui::components::help::HelpScroll;
 use crate::tui::components::text_input::InputDrawn;
 
@@ -39,6 +39,9 @@ pub struct FrameMap {
     /// The buttons of the header: the one that opens the label filter and the one that
     /// clears it.
     pub header: Vec<(Rect, HeaderButton)>,
+    /// The buttons of the row below the new-task input, in the order of the row, when it
+    /// was drawn.
+    pub add_chips: Vec<(Rect, Chip)>,
     /// There is room for the detail beside the list, so opening a task leaves the
     /// focus in the list.
     pub beside: bool,

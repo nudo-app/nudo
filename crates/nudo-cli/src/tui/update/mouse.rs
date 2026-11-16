@@ -19,12 +19,16 @@
 //! jumps there first, centred under the pointer. Letting go, a pointer move without the
 //! button, another press, something opening over the panels or the scrollbar going away
 //! lets go of it.
+//!
+//! With the new-task input open the mouse is captured only for the row of date buttons below
+//! it ([`add_row`], ADR 0042): a left click on one writes its date, and nothing else acts.
 
 use std::time::Instant;
 
 use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::Position;
 
+use super::modal;
 use crate::tui::app::frame_map::{FrameMap, HeaderButton, Nav, PanelMap, PanelScroll, ScrollPanel};
 use crate::tui::app::select::{DetailText, LinkTo, Point, Selection};
 use crate::tui::app::{
@@ -54,6 +58,23 @@ pub(super) fn mouse(app: &mut App, event: MouseEvent, now: Instant) -> Option<Ef
             None
         }
         _ => None,
+    }
+}
+
+/// A press of the left button on a button of the row below the new-task input applies it, as
+/// `space` does, and leaves the focus where it was. Anything else is ignored: a click
+/// outside the buttons, a drag, a scrollbar or the wheel neither selects what is behind the
+/// input nor closes it (ADR 0042).
+pub(super) fn add_row(app: &mut App, event: MouseEvent) {
+    if event.kind != MouseEventKind::Down(MouseButton::Left) {
+        return;
+    }
+    let at = Position::new(event.column, event.row);
+    let chip = (app.frame_map().add_chips.iter())
+        .find(|(area, _)| area.contains(at))
+        .map(|(_, chip)| chip.clone());
+    if let Some(chip) = chip {
+        modal::click_chip(app, &chip);
     }
 }
 

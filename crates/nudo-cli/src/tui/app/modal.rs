@@ -17,6 +17,8 @@ pub enum InputKind {
         project: Option<ProjectId>,
         parent: Option<TaskId>,
         due_today: bool,
+        /// Where the keys are: in the text or in the row of buttons below it.
+        draft: AddDraft,
     },
     Title(TaskId),
     Due(TaskId),
@@ -29,6 +31,48 @@ pub enum InputKind {
     /// The name of a project.
     ProjectName(ProjectId),
     Search,
+}
+
+/// What the new-task input keeps besides its text: which button of the row below it has
+/// the focus.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct AddDraft {
+    /// The button with the focus; `None` when the keys go to the text.
+    pub focus: Option<Chip>,
+}
+
+/// A button of the row below the new-task input. What it stands for, not where it is: the
+/// row is laid out by the footer, and a button that is not drawn cannot have the focus.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Chip {
+    Today,
+    Tomorrow,
+    Plus2d,
+    /// The next Monday, never today.
+    Monday,
+}
+
+impl Chip {
+    /// The date buttons, in the order of the row.
+    pub fn dates() -> Vec<Self> {
+        vec![Self::Today, Self::Tomorrow, Self::Plus2d, Self::Monday]
+    }
+
+    /// The word it writes after `@`, in the language of the interface; `nudo_core::due`
+    /// reads it in every language.
+    pub fn word(&self) -> String {
+        match self {
+            Self::Today => fl!("tui-add-date-today"),
+            Self::Tomorrow => fl!("tui-add-date-tomorrow"),
+            Self::Plus2d => fl!("tui-add-date-plus2d"),
+            Self::Monday => fl!("tui-add-date-monday"),
+        }
+    }
+
+    /// What the button shows: the date as it is written in the text.
+    pub fn label(&self) -> String {
+        format!("@{}", self.word())
+    }
 }
 
 /// An input open in the footer: what it is for, and its text.
@@ -56,6 +100,22 @@ impl Input {
         Self { kind, field }
     }
 
+    /// The button of the row below a new-task input that has the focus.
+    pub fn chip_focus(&self) -> Option<&Chip> {
+        match &self.kind {
+            InputKind::Add { draft, .. } => draft.focus.as_ref(),
+            _ => None,
+        }
+    }
+
+    /// Moves the focus to `chip`, or back to the text with `None`. Only a new-task input
+    /// has a row.
+    pub(in crate::tui) fn focus_chip(&mut self, chip: Option<Chip>) {
+        if let InputKind::Add { draft, .. } = &mut self.kind {
+            draft.focus = chip;
+        }
+    }
+
     /// The prompt and, for some inputs, an explanation that goes in parentheses after it.
     pub fn prompt(&self) -> (String, Option<String>) {
         match self.kind {
@@ -80,6 +140,21 @@ impl Input {
             InputKind::ProjectName(_) => (fl!("tui-prompt-project-name"), None),
             InputKind::Search => (fl!("tui-prompt-search"), None),
         }
+    }
+
+    /// [`Self::prompt`] for a new-task input with its row of buttons on screen: the
+    /// explanation tells how to reach the row, or what the keys do in it.
+    pub fn prompt_with_row(&self) -> (String, Option<String>) {
+        let (name, hint) = self.prompt();
+        let hint = match &self.kind {
+            InputKind::Add { draft, .. } if draft.focus.is_some() => fl!("tui-prompt-add-row-hint"),
+            InputKind::Add {
+                parent: Some(_), ..
+            } => fl!("tui-prompt-add-subtask-dates-hint"),
+            InputKind::Add { .. } => fl!("tui-prompt-add-dates-hint"),
+            _ => return (name, hint),
+        };
+        (name, Some(hint))
     }
 
     /// Whether Enter only closes the input: an empty add, title, project name or comment
@@ -121,6 +196,19 @@ pub enum Modal {
     Pick(Picker),
     /// Choosing the labels of a task.
     Labels(LabelPicker),
+}
+
+impl Modal {
+    /// Whether it is the new-task input, the one input that has buttons to click.
+    pub fn is_add_input(&self) -> bool {
+        matches!(
+            self,
+            Self::Input(Input {
+                kind: InputKind::Add { .. },
+                ..
+            })
+        )
+    }
 }
 
 /// `ctrl+c`, which ends the session whatever is open.

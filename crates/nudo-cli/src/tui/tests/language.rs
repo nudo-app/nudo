@@ -110,6 +110,13 @@ macro_rules! language_layout_tests {
 
         #[test]
         #[ignore = "run by run_in_child, in a process that speaks the language"]
+        fn the_date_buttons_write_words_the_parser_reads() {
+            super::language::speak($lang);
+            super::language::date_buttons_parse();
+        }
+
+        #[test]
+        #[ignore = "run by run_in_child, in a process that speaks the language"]
         fn input_footers_keep_room_to_type() {
             super::language::speak($lang);
             super::language::input_footers_keep_room("xyz");
@@ -375,6 +382,35 @@ fn input_cases() -> Vec<(&'static str, Fixture)> {
             f
         }),
     ]
+}
+
+/// Each date button writes a single word that `parse_due` reads as the day it names: today,
+/// tomorrow, in two days and the next Monday, which is a week ahead on a Monday.
+pub(super) fn date_buttons_parse() {
+    use crate::tui::app::Chip;
+    for (today, monday) in [("2026-10-19", "2026-10-26"), ("2026-10-21", "2026-10-26")] {
+        let today = day(today);
+        let expected = [
+            (Chip::Today, today),
+            (Chip::Tomorrow, today + chrono::Days::new(1)),
+            (Chip::Plus2d, today + chrono::Days::new(2)),
+            (Chip::Monday, day(monday)),
+        ];
+        for (chip, date) in expected {
+            let word = chip.word();
+            assert!(!word.contains(char::is_whitespace), "{word:?}");
+            assert_eq!(
+                nudo_core::due::parse_due(&word, today).unwrap(),
+                date,
+                "{word} from {today}"
+            );
+            let text = crate::tui::shared::at_date::with_date_word("x", &word);
+            assert_eq!(
+                crate::tui::shared::at_date::split_due(&text, today).unwrap(),
+                ("x".to_string(), Some(date))
+            );
+        }
+    }
 }
 
 /// The input `name` with `typed` in it fits every size, with or without a slow write

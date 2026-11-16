@@ -84,3 +84,4 @@ What follows, good and bad, including what is not built yet.
 | [0039](0039-remote-links-registration-idempotence-and-wrapping.md) | Remote links: when a source is registered, linking twice is a no-op, and one entry per link | 2026-11-15 | Accepted; amends 0038 |
 | [0040](0040-a-comment-carries-the-name-of-whoever-writes-it.md) | A comment carries the name of whoever writes it | 2026-11-15 | Accepted; amends 0030 |
 | [0041](0041-a-comment-body-can-be-edited.md) | A comment body can be edited | 2026-11-15 | Accepted; amends decision 2 of 0030 |
+| [0042](0042-the-new-task-input-captures-the-mouse-for-its-date-buttons.md) | The new-task input captures the mouse for its date buttons | 2026-11-16 | Accepted; refines 0036 |

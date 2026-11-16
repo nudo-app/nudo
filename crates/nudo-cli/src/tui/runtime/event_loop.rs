@@ -192,9 +192,10 @@ pub(in crate::tui) fn on_live(app: &mut App, event: LiveEvent, shown_by: u64) ->
 /// Whether mouse reporting is on. Captured, clicks reach the panels and the wheel arrives
 /// as mouse events, which scroll the panel under the pointer. Inputs, popups and the
 /// screens before the data leave it off: there the terminal turns the wheel into arrow
-/// keys, and text can be selected without the terminal's bypass modifier.
+/// keys, and text can be selected without the terminal's bypass modifier. The new-task
+/// input is the exception, which captures it for the buttons below it (ADR 0042).
 pub(in crate::tui) fn wants_mouse(app: &App) -> bool {
-    *app.modal() == Modal::None && app.session().is_ready()
+    (*app.modal() == Modal::None || app.modal().is_add_input()) && app.session().is_ready()
 }
 
 /// Whether the sidebar is on screen: in its column, or over the whole width while it has

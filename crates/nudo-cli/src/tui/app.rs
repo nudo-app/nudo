@@ -71,7 +71,7 @@ pub use focus::{Focus, HintContext, Target, Viewpoint};
 use frame_map::{FrameMap, Scroll};
 use list::RowsChanged;
 pub use list::{ClickTarget, ListView, Row, RowId, SectionKey, Subtasks};
-pub use modal::{Input, InputKind, Modal, is_interrupt};
+pub use modal::{AddDraft, Chip, Input, InputKind, Modal, is_interrupt};
 #[cfg(test)]
 pub use reorders::REORDER_DEBOUNCE;
 use reorders::Reorders;

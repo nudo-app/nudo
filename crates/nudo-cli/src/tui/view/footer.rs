@@ -10,7 +10,7 @@ use ratatui::widgets::{Paragraph, Widget};
 use unicode_width::UnicodeWidthStr;
 
 use super::hints::hints;
-use crate::tui::app::{HintContext, Input, Modal, Status};
+use crate::tui::app::{Chip, HintContext, Input, InputKind, Modal, Status};
 use crate::tui::components::text_input::InputDrawn;
 use crate::tui::shared::pill;
 use crate::tui::shared::text::{margined, to_u16, truncate, wrap};
@@ -47,6 +47,9 @@ pub(in crate::tui) struct Footer {
     cursor: Option<(u16, u16)>,
     /// How it laid out the input it shows, if it shows one.
     input: Option<InputDrawn>,
+    /// The buttons below the new-task input, if it has room for them, with their place
+    /// within the footer.
+    chips: Vec<(Rect, Chip)>,
 }
 
 /// Rows the footer may take on a screen `height` rows tall.
@@ -62,6 +65,7 @@ impl Footer {
             lines,
             cursor: None,
             input: None,
+            chips: Vec::new(),
         };
         match props.modal {
             Modal::Input(input) => match props.status {
@@ -110,6 +114,18 @@ impl Footer {
     pub(in crate::tui) fn input(&self) -> Option<InputDrawn> {
         self.input
     }
+
+    /// Where the buttons below the new-task input are on screen once the footer is drawn in
+    /// `area`, in the order of the row.
+    pub(in crate::tui) fn chips(&self, area: Rect) -> Vec<(Rect, Chip)> {
+        self.chips
+            .iter()
+            .map(|(rect, chip)| {
+                let at = Rect::new(area.x + rect.x, area.y + rect.y, rect.width, rect.height);
+                (at.intersection(area), chip.clone())
+            })
+            .collect()
+    }
 }
 
 impl Widget for Footer {
@@ -120,11 +136,22 @@ impl Widget for Footer {
 
 /// An input with `lines` above it, laid out in the rows they leave it.
 fn below(mut lines: Vec<Line<'static>>, mut footer: Footer) -> Footer {
+    let rows = lines.len();
     lines.append(&mut footer.lines);
     Footer {
         lines,
-        cursor: footer.cursor.map(|(column, row)| (column, row + 1)),
+        cursor: footer
+            .cursor
+            .map(|(column, row)| (column, row + to_u16(rows))),
         input: footer.input,
+        chips: (footer.chips.into_iter())
+            .map(|(rect, chip)| {
+                (
+                    Rect::new(rect.x, rect.y + to_u16(rows), rect.width, 1),
+                    chip,
+                )
+            })
+            .collect(),
     }
 }
 
@@ -150,7 +177,77 @@ fn status_lines(text: &str, width: usize, max_rows: usize, color: Color) -> Vec<
 /// The prompt and the text, wrapped. Past `max_rows` it shows the rows around the
 /// cursor, with `…` in the margin next to hidden ones.
 fn input_footer(props: &FooterProps, input: &Input, width: usize, max_rows: usize) -> Footer {
-    let (name, hint) = input.prompt();
+    if !matches!(input.kind, InputKind::Add { .. }) {
+        return text_footer(props, input, input.prompt(), width, max_rows);
+    }
+    // The row of buttons takes the rows the text leaves; if they do not all fit, there is
+    // no row, and the explanation does not offer it.
+    let mut footer = text_footer(props, input, input.prompt_with_row(), width, max_rows);
+    let room = max_rows.saturating_sub(footer.lines.len());
+    match chip_rows(&Chip::dates(), width, room) {
+        Some(rows) => {
+            let focus = input.chip_focus();
+            let row = to_u16(footer.lines.len());
+            for (i, placed) in rows.into_iter().enumerate() {
+                let mut spans = vec![Span::raw(" ")];
+                for (n, (column, chip)) in placed.into_iter().enumerate() {
+                    if n > 0 {
+                        spans.push(Span::raw(" "));
+                    }
+                    let label = format!(" {} ", chip.label());
+                    let rect = Rect::new(to_u16(column), row + to_u16(i), to_u16(label.width()), 1);
+                    spans.push(Span::styled(label, chip_style(props, focus == Some(&chip))));
+                    footer.chips.push((rect, chip));
+                }
+                footer.lines.push(Line::from(spans));
+            }
+            if focus.is_some() {
+                footer.cursor = None;
+            }
+            footer
+        }
+        None => text_footer(props, input, input.prompt(), width, max_rows),
+    }
+}
+
+/// How a button of the row looks: a pill, or the selection's colors while it has the focus.
+fn chip_style(props: &FooterProps, focused: bool) -> Style {
+    if focused {
+        return props.theme.selection();
+    }
+    let (bg, fg) = props.theme.quiet_pill(true);
+    Style::new().bg(bg).fg(fg)
+}
+
+/// Places the buttons with their `labels` in rows `width` columns wide (after the margin),
+/// a space apart, as (column, button) per row. `None` if they take more than `rows` rows.
+fn chip_rows(chips: &[Chip], width: usize, rows: usize) -> Option<Vec<Vec<(usize, Chip)>>> {
+    let mut placed: Vec<Vec<(usize, Chip)>> = Vec::new();
+    let mut column = 1;
+    for chip in chips {
+        let size = chip.label().width() + 2;
+        if size + 1 > width {
+            return None;
+        }
+        let wraps = column + size > width;
+        if placed.is_empty() || wraps {
+            placed.push(Vec::new());
+            column = 1;
+        }
+        placed.last_mut()?.push((column, chip.clone()));
+        column += size + 1;
+    }
+    (placed.len() <= rows).then_some(placed)
+}
+
+/// The prompt, with `name` and `hint`, and the text, wrapped.
+fn text_footer(
+    props: &FooterProps,
+    input: &Input,
+    (name, hint): (String, Option<String>),
+    width: usize,
+    max_rows: usize,
+) -> Footer {
     // What follows the name: the counter of a title and the explanation, in parentheses.
     let counter = input
         .field
@@ -202,6 +299,7 @@ fn input_footer(props: &FooterProps, input: &Input, width: usize, max_rows: usiz
         lines: shown.lines,
         cursor: Some(shown.cursor),
         input: Some(shown.drawn),
+        chips: Vec::new(),
     }
 }
 

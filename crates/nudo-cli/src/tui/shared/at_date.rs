@@ -21,6 +21,20 @@ pub(in crate::tui) fn at_word_start(text: &str) -> Option<usize> {
     text[start..].starts_with('@').then_some(start)
 }
 
+/// The text typed to add a task with `@word` as its date: it replaces a trailing `@date`
+/// word (a lone `@` too), and otherwise goes after the text, a space apart unless one is
+/// already there. The rest of the text stays as it is, so there is never more than one date.
+pub(in crate::tui) fn with_date_word(text: &str, word: &str) -> String {
+    if let Some(start) = at_word_start(text) {
+        return format!("{}@{word}", &text[..start]);
+    }
+    if text.is_empty() || text.ends_with(char::is_whitespace) {
+        format!("{text}@{word}")
+    } else {
+        format!("{text} @{word}")
+    }
+}
+
 /// Splits a trailing `@date` word (see `due_suffix_start`) off the text typed to add a
 /// task.
 pub(in crate::tui) fn split_due(
@@ -54,6 +68,26 @@ mod tests {
         assert_eq!(due_suffix_start("@fri"), Some(0));
         // After a multibyte char, the offset is in bytes.
         assert_eq!(due_suffix_start("ñu @fri"), Some(4));
+    }
+
+    #[test]
+    fn a_date_word_replaces_the_trailing_date_or_goes_after_the_text() {
+        assert_eq!(with_date_word("buy milk", "hoy"), "buy milk @hoy");
+        assert_eq!(with_date_word("buy milk @fri", "hoy"), "buy milk @hoy");
+        assert_eq!(with_date_word("buy milk @fri  ", "hoy"), "buy milk @hoy");
+        assert_eq!(with_date_word("buy milk @", "hoy"), "buy milk @hoy");
+        // No double space, and nothing before the date changes.
+        assert_eq!(with_date_word("buy milk ", "hoy"), "buy milk @hoy");
+        assert_eq!(with_date_word("  buy  milk", "+2d"), "  buy  milk @+2d");
+        // An empty title keeps only the date.
+        assert_eq!(with_date_word("", "hoy"), "@hoy");
+        assert_eq!(with_date_word("@mañana", "hoy"), "@hoy");
+        // An `@` inside a word or before the end is the title's.
+        assert_eq!(with_date_word("mail a@b.com", "hoy"), "mail a@b.com @hoy");
+        assert_eq!(with_date_word("ask @ana now", "hoy"), "ask @ana now @hoy");
+        // Applying one twice leaves one date.
+        let once = with_date_word("x", "lunes");
+        assert_eq!(with_date_word(&once, "lunes"), once);
     }
 
     #[test]
