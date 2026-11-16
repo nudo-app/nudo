@@ -1,28 +1,28 @@
 ---
 source: crates/nudo-cli/src/tui/tests/screens.rs
-description: "120x24: `due today` open beside the list, with two remote links after its fields: a closed one whose title wraps (its task is open, so it is in yellow) and one with no title and an unknown state"
+description: "120x24: `due today` open beside the list, with two remote links after its fields, as a bulleted list of short references: a closed one (its task is open, so its state is in yellow) and one with an unknown state"
 ---
 | nudo [git] (/srv/code/nudo)  [labels]                                                                      ● host:7878 |
 |                                                                               ╭───────────────────────────────────────╮|
-|   ╭╮ ╷╷ ┌╮ ╭╮                ▾ Overdue  1                                     │ ○ due today                           ▐|
-|   ╵╵ ╰╯ └╯ ╰╯                  ○ late one                                     │ ───────────────────────────────────── ▐|
-|   vx.y.z                          15 Oct                                      │ id       abc101                       ▐|
-| ─────────────────────────                                                     │ project  nudo                         ▐|
-|   Today                 3    ▾ Today  2                                       │ due      Mon 19 Oct 2026 · today      ▐|
-|   Upcoming              2   ▌▾ ○ due today ≡                                  │ created  Mon 12 Oct 2026 · 7 days ago ▐|
-|   All                   7         ○ a subtask                                 │ remote   Link tasks to the issues and ▐|
-| ─────────────────────────                                                     │          pull requests they come      ▐|
-|   Inbox                      ▾ Upcoming  1                                    │          from, with a title long      ▐|
-| ─────────────────────────      ○ next week                                    │          enough to wrap · closed      ▐|
-| ▌ nudo                  5         Sat                                         │          https://github.com/xleon/nud ▐|
-|   other                 2                                                     │          o/pull/560                   ▐|
-|                              ▾ No date  1                                     │                                       ▐|
-|                                ○ someday                                      │ Subtasks  0/1                         ▐|
-|                                                                               │ ───────────────────────────────────── ▐|
-|                                                                               │  ○ a subtask                          ▐|
-|                                                                               │                                       ▐|
-|                                                                               │ Notes                                 │|
+|   ╭╮ ╷╷ ┌╮ ╭╮                ▾ Overdue  1                                     │ ○ due today                           │|
+|   ╵╵ ╰╯ └╯ ╰╯                  ○ late one                                     │ ───────────────────────────────────── │|
+|   vx.y.z                          15 Oct                                      │ id       abc101                       │|
+| ─────────────────────────                                                     │ project  nudo                         │|
+|   Today                 3    ▾ Today  2                                       │ due      Mon 19 Oct 2026 · today      │|
+|   Upcoming              2   ▌▾ ○ due today ≡                                  │ created  Mon 12 Oct 2026 · 7 days ago │|
+|   All                   7         ○ a subtask                                 │ remote   • issues/552 · closed        │|
+| ─────────────────────────                                                     │          • pull/560                   │|
+|   Inbox                      ▾ Upcoming  1                                    │                                       │|
+| ─────────────────────────      ○ next week                                    │ Subtasks  0/1                         │|
+| ▌ nudo                  5         Sat                                         │ ───────────────────────────────────── │|
+|   other                 2                                                     │  ○ a subtask                          │|
+|                              ▾ No date  1                                     │                                       │|
+|                                ○ someday                                      │ Notes                                 │|
 |                                                                               │ ───────────────────────────────────── │|
 |                                                                               │ Short notes.                          │|
+|                                                                               │                                       │|
+|                                                                               │ Comments  0                 + comment │|
+|                                                                               │ ───────────────────────────────────── │|
+|                                                                               │                                       │|
 |                                                                               ╰───────────────────────────────────────╯|
 | esc close ← tasks a add space done d due e edit n notes del delete tab view s search c completed q quit         ? help |

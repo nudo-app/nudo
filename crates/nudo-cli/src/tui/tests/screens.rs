@@ -335,9 +335,9 @@ fn detail_with_remote_links() {
     f.press(KeyCode::Right);
     assert_screen(
         "detail_with_remote_links",
-        "`due today` open beside the list, with two remote links after its fields: a closed \
-         one whose title wraps (its task is open, so it is in yellow) and one with no title \
-         and an unknown state",
+        "`due today` open beside the list, with two remote links after its fields, as a bulleted \
+         list of short references: a closed one (its task is open, so its state is in yellow) \
+         and one with an unknown state",
         &mut f,
     );
 }

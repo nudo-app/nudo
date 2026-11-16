@@ -77,9 +77,7 @@ pub fn validate_url(url: &str) -> Result<()> {
 /// letters. Every error is [`Error::Invalid`].
 pub fn parse_item_url(url: &str, service: Option<&str>) -> Result<RemoteItem> {
     validate_url(url)?;
-    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
-    let rest = rest.split(['?', '#']).next().unwrap_or_default();
-    let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
+    let (authority, path) = authority_and_path(url);
     let host = authority
         .rsplit_once('@')
         .map_or(authority, |(_, host)| host);
@@ -91,7 +89,7 @@ pub fn parse_item_url(url: &str, service: Option<&str>) -> Result<RemoteItem> {
         )));
     }
     let service = service_of(&host, service)?;
-    let segments: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
+    let segments = path_segments(path);
     let (repo, kind, remote_id) = split_item_path(&segments).ok_or_else(|| {
         Error::Invalid(format!("not the URL of an issue or pull request: '{url}'"))
     })?;
@@ -112,6 +110,32 @@ pub fn parse_item_url(url: &str, service: Option<&str>) -> Result<RemoteItem> {
         kind,
         remote_id: remote_id.to_string(),
     })
+}
+
+/// The part of `url` between its scheme and its path, and the path, without the query or
+/// the fragment.
+fn authority_and_path(url: &str) -> (&str, &str) {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    let rest = rest.split(['?', '#']).next().unwrap_or_default();
+    rest.split_once('/').unwrap_or((rest, ""))
+}
+
+/// The non-empty segments of `path`.
+fn path_segments(path: &str) -> Vec<&str> {
+    path.split('/').filter(|s| !s.is_empty()).collect()
+}
+
+/// The short reference of the item that `url` names, `<marker>/<number>`, with the marker
+/// as the forge writes it: `issues/588`, `pulls/589`, `pull/12`, `merge_requests/3`,
+/// `pull-requests/4`. `None` when the URL does not name an item.
+pub fn item_reference(url: &str) -> Option<String> {
+    let (_, path) = authority_and_path(url);
+    let segments = path_segments(path);
+    split_item_path(&segments)?;
+    let [.., marker, number] = segments.as_slice() else {
+        return None;
+    };
+    Some(format!("{marker}/{number}"))
 }
 
 /// The service of `host`: the known one, or `given` for any other host.
@@ -164,6 +188,30 @@ fn split_item_path<'a>(segments: &[&'a str]) -> Option<(Vec<&'a str>, LinkKind, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_reference_is_the_marker_and_the_number() {
+        let cases = [
+            ("https://github.com/xleon/nudo/issues/7", "issues/7"),
+            ("https://github.com/xleon/nudo/pull/12", "pull/12"),
+            ("https://codeberg.org/x/y/pulls/9", "pulls/9"),
+            (
+                "https://gitlab.com/g/sub/p/-/merge_requests/3",
+                "merge_requests/3",
+            ),
+            ("https://gitlab.com/g/sub/p/-/issues/4", "issues/4"),
+            (
+                "https://bitbucket.org/x/y/pull-requests/4",
+                "pull-requests/4",
+            ),
+            ("https://github.com/x/y/issues/5/?a=1#frag", "issues/5"),
+        ];
+        for (url, reference) in cases {
+            assert_eq!(item_reference(url).as_deref(), Some(reference), "{url}");
+        }
+        assert_eq!(item_reference("https://example.com/x"), None);
+        assert_eq!(item_reference("https://example.com/issues/x"), None);
+    }
 
     fn item(url: &str, service: Option<&str>) -> (String, LinkKind, String) {
         let item = parse_item_url(url, service).unwrap_or_else(|e| panic!("{url}: {e}"));

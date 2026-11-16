@@ -1,9 +1,11 @@
 //! The task's links to issues and pull requests of a forge, at the end of the detail's
-//! fields (ADR 0038, point 12): one entry per link, its title or its address beside the
-//! label, wrapped under itself, with the state the remote last reported.
+//! fields (ADR 0038, point 12, amended by ADR 0046): one entry per link, its short
+//! reference (`issues/588`) beside the label, in the link colour, bulleted when there are
+//! several, with the state the remote last reported.
 
 use nudo_core::model::{LinkState, Task, TaskLink};
-use ratatui::style::{Modifier, Style};
+use nudo_core::remote::item_reference;
+use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 
 use super::detail::LABEL_WIDTH;
@@ -25,25 +27,28 @@ pub(super) fn remote_lines(
 ) -> (Vec<DetailLine>, Vec<Hyperlink>) {
     let mut lines: Vec<DetailLine> = Vec::new();
     let mut marks = Marks::default();
-    let style = if disagrees(task) {
+    let state_style = if disagrees(task) {
         Style::new().fg(theme.warning())
     } else {
         theme.dim()
     };
+    let link_style = theme.markdown().url;
+    let bullet = task.links.len() > 1;
     let room = width.saturating_sub(LABEL_WIDTH).max(1);
     for link in &task.links {
-        let text = shown_text(link);
-        let mut spans = vec![Span::styled(text.clone(), style)];
-        let url_ok = marks.mark(
-            &mut spans,
-            0,
-            &link.url,
-            Style::new().add_modifier(Modifier::UNDERLINED),
-        );
-        let mut source = text;
+        let text = reference(link);
+        let mut spans = Vec::new();
+        let mut source = String::new();
+        if bullet {
+            spans.push(Span::styled("• ", theme.markdown().list_marker));
+            source.push_str("• ");
+        }
+        spans.push(Span::styled(text.clone(), link_style));
+        let url_ok = marks.mark(&mut spans, usize::from(bullet), &link.url, Style::new());
+        source.push_str(&text);
         if let Some(state) = state_text(link.state) {
             source.push_str(&state);
-            spans.push(Span::styled(state, style));
+            spans.push(Span::styled(state, state_style));
         }
         let rows = wrap_spans_spaced(spans, room);
         let first = first_row + lines.len();
@@ -73,14 +78,9 @@ pub(super) fn remote_lines(
     (lines, marks.links)
 }
 
-/// The remote's title, or the address when it has none, as plain text on one line.
-fn shown_text(link: &TaskLink) -> String {
-    let title = link.title.split_whitespace().collect::<Vec<_>>().join(" ");
-    if title.is_empty() {
-        link.url.clone()
-    } else {
-        title
-    }
+/// The short reference of the link's item, or its address when the URL names no item.
+fn reference(link: &TaskLink) -> String {
+    item_reference(&link.url).unwrap_or_else(|| link.url.clone())
 }
 
 /// ` · <state>` for a state the remote reported; nothing while it is unknown.
@@ -113,6 +113,7 @@ mod tests {
     use super::super::row_layout::testing::task;
     use super::*;
     use crate::tui::tests::fixture::remote_link;
+    use ratatui::style::Modifier;
 
     fn with(task_links: Vec<TaskLink>, done: bool) -> Task {
         let mut t = task(0xab_c100, "t", None);
@@ -136,17 +137,17 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_title_shows_the_address_and_unknown_shows_no_state() {
-        let t = with(vec![remote_link(URL, "", LinkState::Unknown)], false);
+    fn the_short_reference_is_shown_not_the_title_and_unknown_shows_no_state() {
+        let t = with(vec![remote_link(URL, "A title", LinkState::Unknown)], false);
         let (lines, links) = remote_lines(&t, 60, 5, Theme::default());
-        assert_eq!(text(&lines[0]), format!("remote   {URL}"));
+        assert_eq!(text(&lines[0]), "remote   issues/1");
         assert_eq!(links.len(), 1);
         assert_eq!(links[0].row, 5);
-        assert_eq!(links[0].cols, LABEL_WIDTH..LABEL_WIDTH + URL.len());
+        assert_eq!(links[0].cols, LABEL_WIDTH..LABEL_WIDTH + "issues/1".len());
     }
 
     #[test]
-    fn the_label_is_on_the_first_link_only_and_known_states_follow_the_title() {
+    fn several_links_are_bulleted_and_the_state_is_not_part_of_the_link() {
         let t = with(
             vec![
                 remote_link(URL, "Fix it", LinkState::Open),
@@ -155,25 +156,79 @@ mod tests {
             false,
         );
         let (lines, links) = remote_lines(&t, 60, 2, Theme::default());
-        assert_eq!(text(&lines[0]), "remote   Fix it · open");
-        assert_eq!(text(&lines[1]), "         Another · merged");
-        // The state is not part of the link.
-        assert_eq!(links[0].cols, LABEL_WIDTH..LABEL_WIDTH + 6);
+        assert_eq!(text(&lines[0]), "remote   • issues/1 · open");
+        assert_eq!(text(&lines[1]), "         • issues/10 · merged");
+        assert_eq!(
+            links[0].cols,
+            LABEL_WIDTH + 2..LABEL_WIDTH + 2 + "issues/1".len()
+        );
+        assert_eq!(
+            links[1].cols,
+            LABEL_WIDTH + 2..LABEL_WIDTH + 2 + "issues/10".len()
+        );
         assert_eq!((links[1].row, links[1].id), (3, 1));
     }
 
     #[test]
-    fn a_long_title_wraps_with_one_piece_of_the_link_per_row() {
+    fn the_reference_is_underlined_and_the_bullet_is_a_list_marker() {
         let t = with(
-            vec![remote_link(
-                URL,
-                "a title long enough to wrap onto more rows",
-                LinkState::Closed,
-            )],
+            vec![
+                remote_link(URL, "x", LinkState::Open),
+                remote_link(&format!("{URL}0"), "y", LinkState::Open),
+            ],
             false,
         );
-        let (lines, links) = remote_lines(&t, 29, 0, Theme::default());
-        assert!(lines.len() >= 3, "{lines:?}");
+        let (lines, _) = remote_lines(&t, 60, 0, Theme::default());
+        let spans = &lines[0].0.spans;
+        let md = Theme::default().markdown();
+        let at = |c: &str| spans.iter().find(|s| s.content == c).unwrap();
+        assert_eq!(at("•").style, md.list_marker);
+        assert!(
+            at("issues/1")
+                .style
+                .add_modifier
+                .contains(Modifier::UNDERLINED)
+        );
+    }
+
+    #[test]
+    fn a_bulleted_reference_wraps_with_its_link_pieces_after_the_bullet() {
+        let t = with(
+            vec![
+                remote_link(URL, "x", LinkState::Unknown),
+                remote_link(&format!("{URL}0"), "y", LinkState::Unknown),
+            ],
+            false,
+        );
+        let (lines, links) = remote_lines(&t, 13, 0, Theme::default());
+        assert!(lines.len() > 2, "{lines:?}");
+        assert!(links.iter().all(|l| l.cols.start >= LABEL_WIDTH));
+        assert!(links.iter().any(|l| l.id == 1));
+    }
+
+    #[test]
+    fn one_link_has_no_bullet() {
+        let t = with(vec![remote_link(URL, "x", LinkState::Open)], false);
+        let (lines, _) = remote_lines(&t, 60, 0, Theme::default());
+        assert_eq!(text(&lines[0]), "remote   issues/1 · open");
+    }
+
+    #[test]
+    fn an_address_that_names_no_item_is_shown_whole() {
+        let t = with(
+            vec![remote_link("https://example.com/x", "T", LinkState::Open)],
+            false,
+        );
+        let (lines, links) = remote_lines(&t, 60, 0, Theme::default());
+        assert_eq!(text(&lines[0]), "remote   https://example.com/x · open");
+        assert_eq!(links.len(), 1);
+    }
+
+    #[test]
+    fn a_reference_in_a_tiny_width_wraps_with_one_piece_of_the_link_per_row() {
+        let t = with(vec![remote_link(URL, "x", LinkState::Unknown)], false);
+        let (lines, links) = remote_lines(&t, 12, 0, Theme::default());
+        assert!(lines.len() >= 2, "{lines:?}");
         assert_eq!(links.len(), lines.len(), "{links:?}");
         assert!(
             links
@@ -197,7 +252,14 @@ mod tests {
     fn only_a_disagreement_is_yellow() {
         let yellow = |t: &Task| {
             let (lines, _) = remote_lines(t, 40, 0, Theme::default());
-            lines[0].0.spans[1].style.fg == Some(Theme::default().warning())
+            let spans = &lines[0].0.spans;
+            // The reference is always the link colour; only the state can be yellow.
+            let at = |content: &str| spans.iter().find(|s| s.content.starts_with(content));
+            assert_eq!(
+                at("issues/").unwrap().style.fg,
+                Theme::default().markdown().url.fg
+            );
+            spans.last().unwrap().style.fg == Some(Theme::default().warning())
         };
         let l = |s| remote_link(URL, "x", s);
         assert!(!yellow(&with(vec![l(LinkState::Open)], false)));
@@ -227,7 +289,7 @@ mod tests {
             false,
         );
         let (lines, links) = remote_lines(&t, 40, 0, Theme::default());
-        assert_eq!(text(&lines[0]), "remote   T · open");
+        assert_eq!(text(&lines[0]), "remote   ftp://example.com/x · open");
         assert_eq!(links, Vec::<Hyperlink>::new());
     }
 }

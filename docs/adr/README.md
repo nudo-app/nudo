@@ -80,11 +80,12 @@ What follows, good and bad, including what is not built yet.
 | [0035](0035-tui-role-folders-are-layers.md) | The TUI's role folders are layers | 2026-11-15 | Accepted |
 | [0036](0036-tui-wheel-scrolls-and-click-selects.md) | The mouse is not the keyboard: the wheel scrolls and the click selects | 2026-11-15 | Accepted |
 | [0037](0037-tui-scrollbars-drag-the-panel-they-scroll.md) | The TUI's scrollbars drag the panel they scroll | 2026-11-15 | Accepted |
-| [0038](0038-remote-links-named-by-the-forge.md) | Remote links: the forge names the repo, and a link keeps the remote's state | 2026-11-14 | Accepted, amended by 0039 |
-| [0039](0039-remote-links-registration-idempotence-and-wrapping.md) | Remote links: when a source is registered, linking twice is a no-op, and one entry per link | 2026-11-15 | Accepted; amends 0038 |
+| [0038](0038-remote-links-named-by-the-forge.md) | Remote links: the forge names the repo, and a link keeps the remote's state | 2026-11-14 | Accepted, amended by 0039 and 0046 |
+| [0039](0039-remote-links-registration-idempotence-and-wrapping.md) | Remote links: when a source is registered, linking twice is a no-op, and one entry per link | 2026-11-15 | Accepted, amended by 0046; amends 0038 |
 | [0040](0040-a-comment-carries-the-name-of-whoever-writes-it.md) | A comment carries the name of whoever writes it | 2026-11-15 | Accepted; amends 0030 |
 | [0041](0041-a-comment-body-can-be-edited.md) | A comment body can be edited | 2026-11-15 | Accepted; amends decision 2 of 0030 |
 | [0042](0042-the-new-task-input-captures-the-mouse-for-its-date-buttons.md) | The new-task input captures the mouse for its date buttons | 2026-11-16 | Accepted, amended by 0043; refines 0036 |
 | [0043](0043-the-new-task-input-offers-the-project-labels-as-toggles.md) | The new-task input offers the project's labels as toggles | 2026-11-16 | Accepted, amended by 0044; amends 0042 |
 | [0044](0044-the-new-task-input-opens-the-labels-popup-from-a-more-button.md) | The new-task input opens the labels popup from a «more…» button | 2026-11-16 | Accepted; amends 0043 |
 | [0045](0045-the-tui-colours-come-from-an-embedded-theme.md) | Every colour of the TUI comes from a theme | 2026-11-16 | Accepted |
+| [0046](0046-the-detail-shows-remote-links-as-short-references.md) | The detail shows remote links as short references | 2026-11-16 | Accepted; amends 0038 and 0039 |

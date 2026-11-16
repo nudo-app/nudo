@@ -1,6 +1,6 @@
 # 0038. Remote links: the forge names the repo, and a link keeps the remote's state
 
-- Status: Accepted, amended by [0039](0039-remote-links-registration-idempotence-and-wrapping.md)
+- Status: Accepted, amended by [0039](0039-remote-links-registration-idempotence-and-wrapping.md) and [0046](0046-the-detail-shows-remote-links-as-short-references.md)
 - Date: 2026-11-14
 
 ## Context

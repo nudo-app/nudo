@@ -1,6 +1,6 @@
 # 0039. Remote links: when a source is registered, linking twice is a no-op, and one entry per link
 
-- Status: Accepted; amends [0038](0038-remote-links-named-by-the-forge.md)
+- Status: Accepted, amended by [0046](0046-the-detail-shows-remote-links-as-short-references.md); amends [0038](0038-remote-links-named-by-the-forge.md)
 - Date: 2026-11-15
 
 ## Context
