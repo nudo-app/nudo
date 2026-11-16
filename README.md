@@ -169,6 +169,7 @@ author = "Diego"                                  # env: NUDO_AUTHOR (name of yo
 [tui]
 icons = false                                     # env: NUDO_TUI_ICONS (needs a Nerd Font in the terminal)
 theme = "default"                                 # env: NUDO_TUI_THEME (an embedded theme or a file in the themes folder, see below)
+density = "compact"                               # env: NUDO_TUI_DENSITY (compact, or comfortable for more room in the list)
 
 [backup]                                          # read by nudod
 enabled = true                                    # env: NUDO_BACKUP_ENABLED
@@ -178,9 +179,11 @@ days = 30                                         # env: NUDO_BACKUP_DAYS
 delay = 300                                       # env: NUDO_BACKUP_DELAY (seconds after the last change)
 ```
 
-You can edit the file by hand or with `nudo config` (`nudo config set <key> <value>`, `get`, `unset`; plain `nudo config` shows the file). For `server`, `token`, `autostart`, `lang`, `author`, `tui.icons` and `tui.theme`, `get` prints the value in use and says when it comes from the environment or a default: `nudo config get server` tells you which server you are talking to. For `backup.*` keys it prints the file value or nudod's default, which nudod's own flags or environment may still override. Comments in the file are kept. Changing a `backup.*` key restarts a running local server so it takes effect.
+You can edit the file by hand or with `nudo config` (`nudo config set <key> <value>`, `get`, `unset`; plain `nudo config` shows the file). For `server`, `token`, `autostart`, `lang`, `author`, `tui.icons`, `tui.theme` and `tui.density`, `get` prints the value in use and says when it comes from the environment or a default: `nudo config get server` tells you which server you are talking to. For `backup.*` keys it prints the file value or nudod's default, which nudod's own flags or environment may still override. Comments in the file are kept. Changing a `backup.*` key restarts a running local server so it takes effect.
 
 A terminal app cannot ask whether the font has a glyph, so `tui.icons` is off by default. Turn it on if your terminal has a Nerd Font (Ghostty, WezTerm and kitty include those symbols): the TUI then shows icons for git projects (instead of `[git]`), the fixed views, the server's location and state, tasks with notes or comments, and the Overdue, Today and Upcoming sections.
+
+`tui.density` sets how much room the TUI's list leaves between rows: `compact` (the default) puts them one under the other, and `comfortable` leaves a blank line between rows, which carries a faint dashed rule between two tasks at the same level (not under a parent nor under its last subtask), whose colour is the theme's `surfaces.separator`. The subtasks in the task detail are spaced the same way.
 
 The TUI's colours come from a theme. `tui.theme` (or `NUDO_TUI_THEME`) names it; `default` and `mono` (no colour but grays) are the embedded ones, and `nudo theme list` shows them with the ones in your themes folder. To make your own, create `<name>.toml` in the `themes` folder next to the config file (`~/.config/nudo/themes/`, or `themes/` beside the file in `$NUDO_CONFIG`) and set `tui.theme = "<name>"`. A theme names the keys it changes and takes the rest from the theme in its `extends`, which may itself extend another:
 

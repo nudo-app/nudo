@@ -157,6 +157,7 @@ cli-config-invalid-result = 结果无效：{ $reason }
 cli-config-cannot-create = 无法创建 { $path }：{ $reason }
 cli-config-cannot-write = 无法写入 { $path }：{ $reason }
 cli-config-needs-bool = '{ $key }' 只能是 true 或 false，不能是 '{ $value }'
+cli-config-needs-one-of = '{ $key }' 只能是 { $values }，不能是 '{ $value }'
 cli-config-needs-number = '{ $key }' 需要整数，不能是 '{ $value }'
 
 ## TUI: views and sections

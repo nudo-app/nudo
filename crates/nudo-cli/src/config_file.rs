@@ -109,6 +109,9 @@ pub fn get(key: &str) -> Result<Option<String>> {
 
 pub fn set(key: &str, raw: &str) -> Result<()> {
     let item = match kind(key)? {
+        Kind::Text if key == "tui.density" => {
+            value(crate::client_settings::density(raw, key)?.as_str())
+        }
         Kind::Text => value(raw),
         Kind::Bool => match raw.to_lowercase().as_str() {
             "true" | "yes" | "on" | "1" => value(true),

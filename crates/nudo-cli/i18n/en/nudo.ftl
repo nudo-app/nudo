@@ -211,6 +211,7 @@ cli-config-cannot-create = cannot create { $path }: { $reason }
 cli-config-cannot-write = cannot write { $path }: { $reason }
 # `$key` is a setting name and `$value` what the user typed.
 cli-config-needs-bool = '{ $key }' takes true or false, not '{ $value }'
+cli-config-needs-one-of = '{ $key }' takes { $values }, not '{ $value }'
 cli-config-needs-number = '{ $key }' takes a whole number, not '{ $value }'
 
 ## TUI: views and sections

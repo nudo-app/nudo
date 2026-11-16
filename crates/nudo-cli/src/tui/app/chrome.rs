@@ -4,6 +4,8 @@
 
 use std::time::{Duration, Instant};
 
+use nudo_core::config::Density;
+
 use crate::tui::shared::anim;
 use crate::tui::shared::live::Offline;
 use crate::tui::shared::theme::Theme;
@@ -78,6 +80,8 @@ pub struct Chrome {
     theme: Theme,
     /// Show Nerd Font icons (the `tui.icons` setting).
     icons: bool,
+    /// Room between the rows of the list (the `tui.density` setting).
+    density: Density,
     /// The name new comments are written under, resolved by `tui::run` (ADR 0040).
     author: String,
     status: Option<Status>,
@@ -93,6 +97,7 @@ impl Chrome {
         Self {
             theme: Theme::default(),
             icons: false,
+            density: Density::default(),
             author: String::new(),
             status: None,
             server: Server {
@@ -117,6 +122,10 @@ impl Chrome {
 
     pub fn icons(&self) -> bool {
         self.icons
+    }
+
+    pub fn density(&self) -> Density {
+        self.density
     }
 
     pub fn author(&self) -> &str {
@@ -186,6 +195,10 @@ impl Chrome {
 
     pub(super) fn set_icons(&mut self, icons: bool) {
         self.icons = icons;
+    }
+
+    pub(super) fn set_density(&mut self, density: Density) {
+        self.density = density;
     }
 
     pub(super) fn set_author(&mut self, author: String) {

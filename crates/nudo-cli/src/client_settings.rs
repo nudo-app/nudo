@@ -1,9 +1,9 @@
 //! Client settings: where the server is and how to authenticate.
 //!
 //! Precedence: environment (`NUDO_SERVER`, `NUDO_TOKEN`, `NUDO_AUTOSTART`, `NUDO_LANG`,
-//! `NUDO_TUI_ICONS`, `NUDO_TUI_THEME`, `NUDO_AUTHOR`) over the config file shared with nudod (see [`nudo_core::config`]).
+//! `NUDO_TUI_ICONS`, `NUDO_TUI_THEME`, `NUDO_TUI_DENSITY`, `NUDO_AUTHOR`) over the config file shared with nudod (see [`nudo_core::config`]).
 
-use nudo_core::config::{self, Setting, resolve, resolve_opt};
+use nudo_core::config::{self, Density, Setting, resolve, resolve_opt};
 
 use crate::error::{Error, Result};
 
@@ -21,6 +21,9 @@ pub struct Config {
     tui_icons: Setting<bool>,
     /// Name of the TUI's theme (ADR 0045).
     tui_theme: Setting<String>,
+    /// Room between the rows of the TUI's list, as written: an unknown word in
+    /// `NUDO_TUI_DENSITY` stops only the TUI, when it reads it.
+    tui_density: Setting<String>,
     /// The name comments are written under, before the system user's name (ADR 0040).
     author: Setting<Option<String>>,
 }
@@ -52,6 +55,11 @@ impl Config {
                 env("tui.theme"),
                 file.tui.theme,
                 config::DEFAULT_TUI_THEME.to_string(),
+            ),
+            tui_density: resolve(
+                env("tui.density"),
+                file.tui.density.map(|d| d.as_str().to_string()),
+                config::DEFAULT_TUI_DENSITY.as_str().to_string(),
             ),
             author: author_setting(env("author"), file.author),
         })
@@ -87,6 +95,17 @@ impl Config {
         self.tui_theme.source
     }
 
+    /// How much room the TUI's list leaves between rows; an error names
+    /// `NUDO_TUI_DENSITY` when it holds a word that is not a density (the file's is
+    /// checked when it is read).
+    pub fn tui_density(&self) -> Result<Density> {
+        let key = match self.tui_density.source {
+            Source::Env => config::key("tui.density").expect("known key").env,
+            _ => "tui.density",
+        };
+        density(&self.tui_density.value, key)
+    }
+
     /// The `NUDO_AUTHOR` or `author` setting, if there is one.
     pub fn author(&self) -> Option<&str> {
         self.author.value.as_deref()
@@ -110,6 +129,10 @@ impl Config {
                 self.tui_icons.source,
             ),
             "tui.theme" => (Some(self.tui_theme.value.clone()), self.tui_theme.source),
+            "tui.density" => (
+                Some(self.tui_density.value.clone()),
+                self.tui_density.source,
+            ),
             _ => match file_value {
                 Some(value) => (Some(value), Source::File),
                 None => (
@@ -119,6 +142,20 @@ impl Config {
             },
         }
     }
+}
+
+/// The density named `value`, or an error naming `key` (a config key or an environment
+/// variable) and the words it takes.
+pub fn density(value: &str, key: &str) -> Result<Density> {
+    Density::parse(value).ok_or_else(|| {
+        let values: Vec<&str> = Density::ALL.iter().map(|d| d.as_str()).collect();
+        Error::Config(fl!(
+            "cli-config-needs-one-of",
+            key = key,
+            values = values.join(", "),
+            value = value
+        ))
+    })
 }
 
 /// The author setting: a blank `NUDO_AUTHOR` counts as unset, so the file's `author`
@@ -152,8 +189,34 @@ mod tests {
             lang: resolve_opt(None, None),
             tui_icons: resolve(None, None, config::DEFAULT_TUI_ICONS),
             tui_theme: resolve(None, None, config::DEFAULT_TUI_THEME.to_string()),
+            tui_density: resolve(None, None, "compact".to_string()),
             author: resolve_opt(None, None),
         }
+    }
+
+    #[test]
+    fn the_density_is_reported_with_its_source_and_checked() {
+        assert_eq!(
+            config().effective("tui.density", None),
+            (Some("compact".to_string()), Source::Default)
+        );
+        assert_eq!(density("comfortable", "k").unwrap(), Density::Comfortable);
+        let err = density("cozy", "NUDO_TUI_DENSITY").unwrap_err().to_string();
+        assert!(err.contains("NUDO_TUI_DENSITY"), "{err}");
+        assert!(err.contains("compact, comfortable"), "{err}");
+    }
+
+    #[test]
+    fn a_wrong_density_in_the_environment_is_an_error_only_when_read() {
+        let mut config = config();
+        assert_eq!(config.tui_density().unwrap(), Density::Compact);
+        config.tui_density = resolve(Some("cozy".to_string()), None, String::new());
+        let err = config.tui_density().unwrap_err().to_string();
+        assert!(err.contains("NUDO_TUI_DENSITY"), "{err}");
+        assert_eq!(
+            config.effective("tui.density", None),
+            (Some("cozy".to_string()), Source::Env)
+        );
     }
 
     #[test]

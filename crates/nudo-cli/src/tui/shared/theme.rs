@@ -222,6 +222,12 @@ impl Theme {
         self.pill_on(&self.styles.surfaces.pill_done, self.styles.palette.dim)
     }
 
+    /// Colour of the dashed rule between tasks in the comfortable density: faint against
+    /// the terminal's background.
+    pub fn separator(self) -> Color {
+        self.background_of(&self.styles.surfaces.separator)
+    }
+
     /// Background and text of the pill of a label of color `color`, as a `(bg, fg)` pair:
     /// the label's own color under black or white, whichever reads better on it
     /// ([`text_color`]). Terminals without 24-bit color get the nearest colors of the

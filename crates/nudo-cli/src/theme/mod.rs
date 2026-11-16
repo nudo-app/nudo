@@ -73,6 +73,8 @@ pub struct Surfaces {
     pub pill: Surface,
     pub pill_faint: Surface,
     pub pill_done: Surface,
+    /// The dashed rule between tasks in the comfortable density: a colour, not a background.
+    pub separator: Surface,
 }
 
 /// The styles of the markdown of notes and comments, and of its tables.
@@ -218,6 +220,7 @@ mod tests {
                 pill: surface(0.34, None, Some(Color::Gray), Some(Color::Black)),
                 pill_faint: surface(0.26, None, Some(Color::DarkGray), Some(Color::White)),
                 pill_done: surface(0.08, None, idx(236, 254), idx(244, 245)),
+                separator: surface(0.18, None, idx(238, 252), None),
             },
             markdown: Markdown {
                 heading: Style::new().fg(accent).add_modifier(Modifier::BOLD),

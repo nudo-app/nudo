@@ -1540,6 +1540,36 @@ fn config_tui_theme_is_the_environments_over_the_files_over_the_default() {
     assert_eq!(get(Some("other")), "other (from NUDO_TUI_THEME)");
 }
 
+#[test]
+fn config_tui_density_takes_only_its_words_from_the_file_and_the_environment() {
+    let env = Env::new();
+    let config = env.tmp.path().join("config.toml");
+    let run = |args: &[&str], density_env: Option<&str>| {
+        let mut cmd = env.cmd(env.tmp.path(), args);
+        cmd.env("NUDO_CONFIG", &config).env("NUDO_LANG", "en");
+        if let Some(density) = density_env {
+            cmd.env("NUDO_TUI_DENSITY", density);
+        }
+        let out = cmd.output().unwrap();
+        let text = |b: Vec<u8>| String::from_utf8(b).unwrap().trim().to_string();
+        (out.status.success(), text(out.stdout), text(out.stderr))
+    };
+    let get = |density_env| run(&["config", "get", "tui.density"], density_env);
+
+    assert_eq!(get(None).1, "compact (default)");
+    let (ok, _, err) = run(&["config", "set", "tui.density", "cozy"], None);
+    assert!(!ok);
+    assert!(err.contains("compact, comfortable"), "{err}");
+    assert!(run(&["config", "set", "tui.density", "comfortable"], None).0);
+    assert_eq!(get(None).1, "comfortable");
+    assert_eq!(get(Some("compact")).1, "compact (from NUDO_TUI_DENSITY)");
+    // A word that is not a density stops only the TUI, which reads it: the rest of the
+    // CLI, agents included, goes on.
+    assert_eq!(get(Some("cozy")).1, "cozy (from NUDO_TUI_DENSITY)");
+    let (ok, _, err) = run(&["config", "unset", "tui.density"], Some("cozy"));
+    assert!(ok, "{err}");
+}
+
 /// `--json` is for scripts: stdout and stderr are the same bytes in every language.
 #[test]
 fn json_output_does_not_depend_on_the_language() {

@@ -157,6 +157,7 @@ cli-config-invalid-result = 結果が不正です：{ $reason }
 cli-config-cannot-create = { $path } を作成できません：{ $reason }
 cli-config-cannot-write = { $path } に書き込めません：{ $reason }
 cli-config-needs-bool = '{ $key }' は true か false にしてください。'{ $value }' は指定できません
+cli-config-needs-one-of = '{ $key }' は { $values } のいずれかにしてください。'{ $value }' は指定できません
 cli-config-needs-number = '{ $key }' には整数が必要です。'{ $value }' は指定できません
 
 ## TUI: views and sections

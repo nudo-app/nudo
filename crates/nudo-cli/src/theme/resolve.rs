@@ -61,6 +61,7 @@ fn surfaces(file: &SurfacesFile, light: bool) -> Result<Surfaces, String> {
         pill: get(&file.pill, "pill", true)?,
         pill_faint: get(&file.pill_faint, "pill_faint", true)?,
         pill_done: get(&file.pill_done, "pill_done", true)?,
+        separator: get(&file.separator, "separator", false)?,
     })
 }
 

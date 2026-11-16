@@ -7,6 +7,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 
 use chrono::{Days, NaiveDate};
+use nudo_core::config::Density;
 use nudo_core::model::{ProjectId, Task, TaskId};
 use ratatui::style::Color;
 use ratatui::text::{Line, Span};
@@ -42,6 +43,7 @@ pub(in crate::tui) struct RowContext<'a> {
     pub today: NaiveDate,
     pub theme: Theme,
     pub icons: bool,
+    pub density: Density,
     /// The view mixes projects, so each task that is not a subtask shows its project.
     pub global: bool,
 }
@@ -56,13 +58,17 @@ pub(in crate::tui) struct ListRows<'a> {
     projects: HashMap<ProjectId, String>,
 }
 
-/// An item of the list as drawn: a row, or the blank line before a section.
+/// An item of the list as drawn: a row, or the blank line before a section or, in the
+/// comfortable density, before a task.
 pub(super) struct ListItem {
     /// The index of its row in the list's rows; `None` for a blank line.
     pub row: Option<usize>,
     /// The section it is in; a header is in its own.
     pub section: Option<SectionKey>,
     pub height: usize,
+    /// On a blank line between two sibling tasks, the column the faint dashed rule across
+    /// it starts at: theirs, so the rule between subtasks is indented like them.
+    pub rule: Option<usize>,
 }
 
 impl<'a> ListRows<'a> {
@@ -96,24 +102,37 @@ impl<'a> ListRows<'a> {
     }
 
     /// The items of `rows`, measured but not built, and the item of the `selected` row. A
-    /// blank line goes before every section but the first. Drawing only: the selection
-    /// indexes rows, so it is shifted by the blank lines above it.
+    /// blank line goes before every section but the first and, in the comfortable
+    /// density, before every task but a first row: between two siblings it carries a rule,
+    /// and under a header, a parent or a last subtask it stays blank. Drawing only: the selection indexes rows, so it is
+    /// shifted by the blank lines above it.
     pub(super) fn items(&mut self, rows: &[Row], selected: usize) -> (Vec<ListItem>, usize) {
-        let mut items = Vec::with_capacity(rows.len() + 16);
+        let comfortable = self.context.density == Density::Comfortable;
+        let mut items = Vec::with_capacity(rows.len() * (1 + usize::from(comfortable)) + 16);
         let mut shifted = selected;
         let mut section = None;
         for (i, row) in rows.iter().enumerate() {
-            if let Row::Section { key, .. } = row {
-                section = Some(*key);
-                if i > 0 {
-                    items.push(ListItem {
-                        row: None,
-                        section,
-                        height: 1,
-                    });
-                    if i <= selected {
-                        shifted += 1;
-                    }
+            let gap = match row {
+                Row::Section { key, .. } => {
+                    section = Some(*key);
+                    (i > 0).then_some(None)
+                }
+                Row::Task { depth, .. } if comfortable && i > 0 => {
+                    // Only between siblings: not under a parent nor under its last subtask.
+                    let sibling = matches!(rows[i - 1], Row::Task { depth: d, .. } if d == *depth);
+                    Some(sibling.then(|| left_width(*depth) - 2))
+                }
+                Row::Task { .. } => None,
+            };
+            if let Some(rule) = gap {
+                items.push(ListItem {
+                    row: None,
+                    section,
+                    height: 1,
+                    rule,
+                });
+                if i <= selected {
+                    shifted += 1;
                 }
             }
             let height = self.height(row, section);
@@ -121,6 +140,7 @@ impl<'a> ListRows<'a> {
                 row: Some(i),
                 section,
                 height,
+                rule: None,
             });
         }
         (items, shifted)
@@ -372,6 +392,7 @@ pub(super) mod testing {
                 today: "2026-10-19".parse().unwrap(),
                 theme: Theme::default(),
                 icons: false,
+                density: Density::Compact,
                 global,
             }
         }

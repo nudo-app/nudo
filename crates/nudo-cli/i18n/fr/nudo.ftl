@@ -162,6 +162,7 @@ cli-config-invalid-result = résultat non valide : { $reason }
 cli-config-cannot-create = impossible de créer { $path } : { $reason }
 cli-config-cannot-write = impossible d'écrire { $path } : { $reason }
 cli-config-needs-bool = '{ $key }' accepte true ou false, pas '{ $value }'
+cli-config-needs-one-of = '{ $key }' accepte { $values }, pas '{ $value }'
 cli-config-needs-number = '{ $key }' accepte un nombre entier, pas '{ $value }'
 
 ## TUI: views and sections

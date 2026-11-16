@@ -1,6 +1,7 @@
 //! The list: its rows, scrolled by lines to keep the selection in sight, or why there are
 //! none. Every row is measured, to scroll; only the ones on screen are built.
 
+use nudo_core::config::Density;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Margin, Rect};
 use ratatui::style::Style;
@@ -130,12 +131,17 @@ impl<'a> TaskList<'a> {
             // Where `list_scroll` stops too, so that going back to the selection is no jump.
             (*top).min((content_rows + 1).saturating_sub(height))
         } else {
-            list_scroll(*top, &heights, selected, height)
+            let (blocks, at) = self.blocks(&items, selected);
+            let top = list_scroll(*top, &blocks, at, height);
+            // The task itself whole above all, even when the line joined above it doesn't fit.
+            let start: usize = heights[..selected.min(heights.len())].iter().sum();
+            let end = start + heights.get(selected).copied().unwrap_or(0);
+            top.max(end.saturating_sub(height)).min(start)
         };
         let top = *top;
         let mut lines = Vec::with_capacity(height);
         let mut y = 0;
-        for item in &items {
+        for (k, item) in items.iter().enumerate() {
             let (start, end) = (y, y + item.height);
             y = end;
             if end <= top {
@@ -144,7 +150,8 @@ impl<'a> TaskList<'a> {
             if start >= top + height {
                 break;
             }
-            let (text, style) = self.item_text(&mut rows, item);
+            let padded = self.padded(&items, k, selected);
+            let (text, style) = self.item_text(&mut rows, item, padded);
             let skip = top.saturating_sub(start);
             let shown_rows = to_u16(end.min(top + height) - start - skip);
             let rect = Rect {
@@ -180,10 +187,80 @@ impl<'a> TaskList<'a> {
         (lines, scrollbar.flatten())
     }
 
+    /// The heights `list_scroll` keeps in sight whole, and the one of item `selected`: the
+    /// items, each line the comfortable density puts above a task joined to it, so that
+    /// scrolling shows the next or previous task (or header) and not just the line between.
+    fn blocks(&self, items: &[ListItem], selected: usize) -> (Vec<usize>, usize) {
+        let mut blocks = Vec::with_capacity(items.len());
+        let (mut pending, mut at) = (0, 0);
+        for (k, item) in items.iter().enumerate() {
+            let next_is_task = items
+                .get(k + 1)
+                .and_then(|next| next.row)
+                .is_some_and(|i| matches!(self.rows[i], Row::Task { .. }));
+            if item.row.is_none() && next_is_task {
+                pending += item.height;
+                continue;
+            }
+            if k == selected {
+                at = blocks.len();
+            }
+            blocks.push(pending + item.height);
+            pending = 0;
+        }
+        (blocks, at)
+    }
+
+    /// Whether item `k` is a line the selection takes half of: in the comfortable density,
+    /// those around the selected task (item `selected`), so its background reaches the
+    /// height the rules run at.
+    /// `Some(true)` for the one above it.
+    fn padded(&self, items: &[ListItem], k: usize, selected: usize) -> Option<bool> {
+        let comfortable = self.context.density == Density::Comfortable;
+        let task = matches!(self.rows.get(self.selected), Some(Row::Task { .. }));
+        if !(comfortable && task && self.show_selection && items[k].row.is_none()) {
+            return None;
+        }
+        match () {
+            () if k + 1 == selected => Some(true),
+            () if k == selected + 1 => Some(false),
+            () => None,
+        }
+    }
+
     /// The text of an item on screen and its style.
-    fn item_text(&self, rows: &mut ListRows, item: &ListItem) -> (Text<'static>, Style) {
+    /// `padded`: a line between rows whose half next to the selection it takes, without the
+    /// bar, which spans the selected row only (beside a frame, a quarter of the bar would
+    /// cut the frame's line). In the first column only the bar's right half, so the
+    /// background never reaches past the bar; `Some(true)` for the one above it.
+    fn item_text(
+        &self,
+        rows: &mut ListRows,
+        item: &ListItem,
+        padded: Option<bool>,
+    ) -> (Text<'static>, Style) {
+        let theme = self.context.theme;
+        if let (None, Some(above)) = (item.row, padded) {
+            let (first, half) = if above {
+                ("▗", "▄")
+            } else {
+                ("▝", "▀")
+            };
+            let line = format!("{first}{}", half.repeat(rows.width.saturating_sub(1)));
+            let style = Style::new().fg(theme.selection_bg());
+            return (Text::from(Line::styled(line, style)), Style::new());
+        }
         let Some(i) = item.row else {
-            return (Text::raw(""), Style::new());
+            let line = match item.rule {
+                // To one column short of the end, like the titles.
+                Some(start) => {
+                    let width = rows.width.saturating_sub(start + 1);
+                    let rule = format!("{}{}", " ".repeat(start), "╌".repeat(width));
+                    Line::styled(rule, Style::new().fg(theme.separator()))
+                }
+                None => Line::raw(""),
+            };
+            return (Text::from(line), Style::new());
         };
         let row = &self.rows[i];
         let selected = self.show_selection && self.selected == i;
@@ -235,6 +312,7 @@ fn list_scroll(previous: usize, heights: &[usize], selected: usize, height: usiz
 #[cfg(test)]
 mod tests {
     use nudo_core::model::TaskId;
+    use ratatui::style::Color;
     use uuid::Uuid;
 
     use super::super::row_layout::testing::{Tasks, task};
@@ -325,6 +403,147 @@ mod tests {
         let theme = Theme::default();
         assert_eq!(buf[(5, 1)].bg, theme.highlight().bg.unwrap());
         assert_eq!(buf[(5, 4)].bg, theme.selection().bg.unwrap());
+    }
+
+    #[test]
+    fn the_comfortable_density_leaves_a_line_under_headers_and_a_rule_between_siblings() {
+        let tasks = Tasks {
+            tasks: vec![
+                task(1, "milk", None),
+                task(2, "bread", None),
+                task(3, "rye", None),
+                task(4, "oat", None),
+                task(5, "eggs", None),
+            ],
+            highlighted: vec![],
+        };
+        let subtask = |n: u128| Row::Task {
+            id: TaskId::from_uuid(Uuid::from_u128(n)),
+            depth: 1,
+            subtasks: crate::tui::app::Subtasks::None,
+        };
+        let rows = [
+            section(SectionKey::NoDate, "No date"),
+            task_row(1),
+            task_row(2),
+            subtask(3),
+            subtask(4),
+            task_row(5),
+        ];
+        let area = Rect::new(0, 0, 20, 12);
+        let draw = |show_selection: bool| {
+            let mut buf = Buffer::empty(area);
+            let mut comfortable = list(&tasks, &rows, &LoadState::Ready);
+            comfortable.context.density = Density::Comfortable;
+            comfortable.show_selection = show_selection;
+            let map = comfortable.render(area, &mut buf, &mut 0);
+            (buf, map)
+        };
+        let (buf, map) = draw(false);
+        assert_eq!(
+            screen(&buf),
+            [
+                " ▾ No date  1",
+                "",
+                "   ○ milk",
+                "   ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌",
+                "   ○ bread",
+                "",
+                "      ○ rye",
+                "      ╌╌╌╌╌╌╌╌╌╌╌╌╌",
+                "      ○ oat",
+                "",
+                "   ○ eggs",
+                ""
+            ],
+            "a rule only between siblings, indented like them; blank under a parent and \
+             under its last subtask"
+        );
+        assert_eq!(
+            map.rows.lines,
+            [
+                Some(0),
+                None,
+                Some(1),
+                None,
+                Some(2),
+                None,
+                Some(3),
+                None,
+                Some(4),
+                None,
+                Some(5)
+            ]
+        );
+        let theme = Theme::default();
+        assert_eq!(buf[(3, 3)].fg, theme.separator());
+        // The selection takes the half of each line around it next to it, rules and all,
+        // up to where the rules run, and the bar only its own row.
+        let (buf, _) = draw(true);
+        let lines = screen(&buf);
+        assert_eq!(lines[5], format!("▗{}", "▄".repeat(19)));
+        assert_eq!(lines[6], "▌     ○ rye");
+        assert_eq!(lines[7], format!("▝{}", "▀".repeat(19)));
+        assert_eq!(lines[3], "   ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌", "only the selected task's");
+        assert_eq!(buf[(4, 5)].fg, theme.selection_bg());
+        assert_eq!(buf[(4, 5)].bg, Color::Reset);
+    }
+
+    #[test]
+    fn the_comfortable_list_scrolls_to_show_the_next_task_and_the_header() {
+        let tasks = Tasks {
+            tasks: (1..=8).map(|n| task(n, &format!("t{n}"), None)).collect(),
+            highlighted: vec![],
+        };
+        let mut rows = vec![section(SectionKey::NoDate, "S")];
+        rows.extend((1..=8).map(task_row));
+        let area = Rect::new(0, 0, 16, 6);
+        let mut top = 0;
+        let mut draw = |selected: usize| {
+            let mut comfortable = list(&tasks, &rows, &LoadState::Ready);
+            comfortable.context.density = Density::Comfortable;
+            comfortable.selected = selected;
+            let mut buf = Buffer::empty(area);
+            comfortable.render(area, &mut buf, &mut top);
+            screen(&buf).join("\n")
+        };
+        for selected in 1..8 {
+            let screen = draw(selected);
+            assert!(screen.contains(&format!("t{}", selected + 1)), "{screen}");
+        }
+        for selected in (1..8).rev() {
+            let screen = draw(selected);
+            assert!(screen.contains(&format!("t{selected}")), "{screen}");
+            if selected > 1 {
+                assert!(screen.contains(&format!("t{}", selected - 1)), "{screen}");
+            }
+        }
+        assert!(
+            draw(1).starts_with(" ▾ S"),
+            "the header above the first task"
+        );
+    }
+
+    #[test]
+    fn a_comfortable_task_as_tall_as_the_list_shows_whole() {
+        let tasks = Tasks {
+            tasks: vec![
+                task(1, "a", None),
+                task(2, "aaaa bbbb cccc", None),
+                task(3, "c", None),
+            ],
+            highlighted: vec![],
+        };
+        let rows: Vec<Row> = (1..=3).map(task_row).collect();
+        let area = Rect::new(0, 0, 10, 3);
+        let mut comfortable = list(&tasks, &rows, &LoadState::Ready);
+        comfortable.context.density = Density::Comfortable;
+        comfortable.selected = 1;
+        let mut buf = Buffer::empty(area);
+        comfortable.render(area, &mut buf, &mut 0);
+        let lines = screen(&buf);
+        assert!(lines[0].contains("aaaa"), "{lines:?}");
+        assert!(lines[2].contains("cccc"), "{lines:?}");
     }
 
     #[test]

@@ -18,6 +18,8 @@ pub const DEFAULT_AUTOSTART: bool = true;
 pub const DEFAULT_TUI_ICONS: bool = false;
 /// The embedded theme the TUI uses when none is chosen.
 pub const DEFAULT_TUI_THEME: &str = "default";
+/// How much room the TUI's list leaves between rows when none is chosen.
+pub const DEFAULT_TUI_DENSITY: Density = Density::Compact;
 pub const DEFAULT_BACKUP_ENABLED: bool = true;
 pub const DEFAULT_BACKUP_KEEP: usize = 10;
 pub const DEFAULT_BACKUP_DAYS: u32 = 30;
@@ -110,6 +112,14 @@ pub const KEYS: &[Key] = &[
         env: "NUDO_TUI_THEME",
         default: Some(DEFAULT_TUI_THEME),
         help: "theme of the TUI: an embedded one or `<name>.toml` in the themes folder next to the config file",
+    },
+    Key {
+        name: "tui.density",
+        kind: Kind::Text,
+        owner: Owner::Client,
+        env: "NUDO_TUI_DENSITY",
+        default: Some(DEFAULT_TUI_DENSITY.as_str()),
+        help: "room between the rows of the TUI's list: `compact` or `comfortable`",
     },
     Key {
         name: "backup.enabled",
@@ -237,6 +247,51 @@ pub struct TuiSection {
     pub icons: Option<bool>,
     /// Name of the theme: a file in the `themes` folder next to the config file, or an embedded one.
     pub theme: Option<String>,
+    /// Room between the rows of the list.
+    pub density: Option<Density>,
+}
+
+/// How much room the TUI's list leaves between rows.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "String")]
+pub enum Density {
+    /// Rows one under the other; a blank line only before each section.
+    #[default]
+    Compact,
+    /// Also a blank line under each section header and a faint rule between tasks.
+    Comfortable,
+}
+
+impl Density {
+    pub const ALL: [Self; 2] = [Self::Compact, Self::Comfortable];
+
+    /// Its name in the config file and the environment.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Compact => "compact",
+            Self::Comfortable => "comfortable",
+        }
+    }
+
+    /// The density named `name`, as [`Density::as_str`] writes it, in any case and
+    /// around blanks: in the file and in the environment alike.
+    pub fn parse(name: &str) -> Option<Self> {
+        let name = name.trim();
+        Self::ALL
+            .into_iter()
+            .find(|d| d.as_str().eq_ignore_ascii_case(name))
+    }
+}
+
+impl TryFrom<String> for Density {
+    type Error = String;
+
+    fn try_from(name: String) -> std::result::Result<Self, String> {
+        Self::parse(&name).ok_or_else(|| {
+            let names: Vec<&str> = Self::ALL.iter().map(|d| d.as_str()).collect();
+            format!("unknown density `{name}`, expected {}", names.join(" or "))
+        })
+    }
 }
 
 /// The `[backup]` table.
@@ -366,6 +421,10 @@ mod tests {
         assert!(matches!(parse("sever = \"x\""), Err(Error::Config(_))));
         assert!(matches!(parse("[tui]\nicon = true"), Err(Error::Config(_))));
         assert!(matches!(
+            parse("[tui]\ndensity = \"cozy\""),
+            Err(Error::Config(_))
+        ));
+        assert!(matches!(
             parse("[backup]\ndri = \"x\""),
             Err(Error::Config(_))
         ));
@@ -381,6 +440,7 @@ mod tests {
             "author" => file.author.is_some(),
             "tui.icons" => file.tui.icons.is_some(),
             "tui.theme" => file.tui.theme.is_some(),
+            "tui.density" => file.tui.density.is_some(),
             "backup.enabled" => file.backup.enabled.is_some(),
             "backup.dir" => file.backup.dir.is_some(),
             "backup.keep" => file.backup.keep.is_some(),
@@ -391,12 +451,24 @@ mod tests {
     }
 
     #[test]
+    fn a_density_is_read_and_named_by_the_same_word() {
+        let file = parse("[tui]\ndensity = \"Comfortable\"").unwrap();
+        assert_eq!(file.tui.density, Some(Density::Comfortable), "in any case");
+        for density in Density::ALL {
+            assert_eq!(Density::parse(density.as_str()), Some(density));
+        }
+        assert_eq!(Density::parse(" Comfortable "), Some(Density::Comfortable));
+        assert_eq!(Density::parse("cozy"), None);
+    }
+
+    #[test]
     fn every_key_parses_into_its_field() {
         for key in KEYS {
+            // A text key with a default takes it, for those that accept only some words.
             let sample = match key.kind {
-                Kind::Text => "\"x\"",
-                Kind::Bool => "true",
-                Kind::Number => "7",
+                Kind::Text => format!("\"{}\"", key.default.unwrap_or("x")),
+                Kind::Bool => "true".to_string(),
+                Kind::Number => "7".to_string(),
             };
             let text = match key.name.split_once('.') {
                 Some((table, name)) => format!("[{table}]\n{name} = {sample}"),
@@ -416,7 +488,12 @@ mod tests {
             autostart: _,
             lang: _,
             author: _,
-            tui: TuiSection { icons: _, theme: _ },
+            tui:
+                TuiSection {
+                    icons: _,
+                    theme: _,
+                    density: _,
+                },
             backup:
                 BackupSection {
                     enabled: _,
@@ -426,7 +503,7 @@ mod tests {
                     delay: _,
                 },
         } = ConfigFile::default();
-        assert_eq!(KEYS.len(), 12);
+        assert_eq!(KEYS.len(), 13);
     }
 
     #[test]
@@ -443,6 +520,7 @@ mod tests {
         assert_eq!(default("author"), None);
         assert_eq!(default("tui.icons"), Some("false".to_string()));
         assert_eq!(default("tui.theme"), Some("default".to_string()));
+        assert_eq!(default("tui.density"), Some("compact".to_string()));
         assert_eq!(default("autostart"), Some(DEFAULT_AUTOSTART.to_string()));
         let enabled = DEFAULT_BACKUP_ENABLED.to_string();
         assert_eq!(default("backup.enabled"), Some(enabled));

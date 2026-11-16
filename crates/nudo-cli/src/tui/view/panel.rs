@@ -54,17 +54,28 @@ pub(super) fn panel(area: Rect, buf: &mut Buffer, focused: bool, theme: Theme) -
 
 /// In a focused panel, puts the selection bar against the frame: it moves from the first
 /// column onto the cell of the frame's left line, from that line on. The right line is left
-/// alone; the background stops half a cell short of it.
+/// alone; the background stops half a cell short of it. The half lines a comfortable list
+/// puts above and below the selection (`▗`, `▝` in the first column) then fill that column
+/// too, and leave the frame's line whole.
 pub(super) fn bar_against_frame(inner: Rect, buf: &mut Buffer, theme: Theme) {
     let Some(left) = inner.x.checked_sub(1) else {
         return;
     };
     for y in inner.top()..inner.bottom() {
-        if buf[(inner.x, y)].symbol() != "▌" {
-            continue;
+        let cell = &mut buf[(inner.x, y)];
+        match cell.symbol() {
+            "▌" => {
+                cell.set_symbol(" ");
+                buf[(left, y)].set_symbol("▐").set_fg(theme.accent());
+            }
+            "▗" => {
+                cell.set_symbol("▄");
+            }
+            "▝" => {
+                cell.set_symbol("▀");
+            }
+            _ => {}
         }
-        buf[(inner.x, y)].set_symbol(" ");
-        buf[(left, y)].set_symbol("▐").set_fg(theme.accent());
     }
 }
 
@@ -264,5 +275,19 @@ mod tests {
         assert_eq!(buf[(1, 2)].symbol(), " ");
         assert_eq!(buf[(0, 2)].symbol(), "▐");
         assert_eq!(buf[(0, 1)].symbol(), "│");
+    }
+
+    #[test]
+    fn the_half_lines_around_a_selection_fill_the_first_column_and_leave_the_frame_whole() {
+        let area = Rect::new(0, 0, 10, 5);
+        let mut buf = Buffer::empty(area);
+        let inner = panel(area, &mut buf, true, Theme::default());
+        buf[(1, 1)].set_symbol("▗");
+        buf[(1, 2)].set_symbol("▌");
+        buf[(1, 3)].set_symbol("▝");
+        bar_against_frame(inner, &mut buf, Theme::default());
+        let column = |x| (1..4).map(|y| buf[(x, y)].symbol()).collect::<Vec<_>>();
+        assert_eq!(column(1), ["▄", " ", "▀"]);
+        assert_eq!(column(0), ["│", "▐", "│"]);
     }
 }

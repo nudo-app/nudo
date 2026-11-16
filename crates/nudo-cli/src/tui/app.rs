@@ -325,6 +325,11 @@ impl App {
         self.chrome.set_icons(icons);
     }
 
+    /// Room between the rows of the list (`tui.density`).
+    pub fn set_density(&mut self, density: nudo_core::config::Density) {
+        self.chrome.set_density(density);
+    }
+
     /// The name new comments are written under: the resolved author (ADR 0040).
     pub fn set_author(&mut self, author: String) {
         self.chrome.set_author(author);

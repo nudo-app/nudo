@@ -4,6 +4,7 @@
 use std::borrow::Cow;
 
 use chrono::{Local, NaiveDate};
+use nudo_core::config::Density;
 use nudo_core::model::Task;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Margin, Rect};
@@ -18,7 +19,7 @@ use super::detail_links::{self, links_in};
 use super::detail_remotes::remote_lines;
 use super::hyperlink::{self, Hyperlink};
 use super::panel::{PanelProps, PanelScrollbar, button_on_top, panel};
-use super::task_row::{check_and_title, title_spans};
+use super::task_row::title_spans;
 use crate::tui::app::DetailItem;
 use crate::tui::app::frame_map::{Nav, PanelMap, PanelScroll, ScrollPanel};
 use crate::tui::app::select::{DetailText, Selection, TextRow};
@@ -54,6 +55,8 @@ pub(in crate::tui) struct DetailPane<'a> {
     pub today: NaiveDate,
     pub theme: Theme,
     pub icons: bool,
+    /// The comfortable one spaces the subtasks like the list's tasks.
+    pub density: Density,
     pub panel: PanelProps,
 }
 
@@ -79,7 +82,7 @@ pub(in crate::tui) struct DetailMap {
 }
 
 /// A line of the detail, with how it follows the one above, for copying a selection.
-type DetailLine = (Line<'static>, Join);
+pub(super) type DetailLine = (Line<'static>, Join);
 
 /// The detail laid out: its lines, the subtask or comment each one shows, if any, where the
 /// labels' pills are, where the button that adds a comment is and where the links the
@@ -135,7 +138,7 @@ impl DetailPane<'_> {
         };
         let scroll = match (self.highlighted, &chosen) {
             (Some(item @ (DetailItem::Comment(_) | DetailItem::Subtask(_))), _) if self.reveal => {
-                detail_comments::reveal(self.scroll, &ids, item, height)
+                self.reveal(&ids, item, height)
             }
             (_, Some(link)) if self.reveal => detail_links::reveal(self.scroll, link, height),
             _ => self.scroll,
@@ -211,7 +214,10 @@ impl DetailPane<'_> {
             lines.extend(sub_lines);
             ids.extend(sub_ids);
         }
-        let (notes, note_links) = self.notes_lines(width, lines.len());
+        // The comfortable subtasks end on a line of their own, which stands for the
+        // notes' blank line above their header.
+        let lead = self.subtasks.is_empty() || self.density == Density::Compact;
+        let (notes, note_links) = self.notes_lines(width, lines.len(), lead);
         let remote_links = hyperlink::count(&hyperlinks);
         hyperlinks.extend(
             note_links
@@ -330,82 +336,26 @@ impl DetailPane<'_> {
         lines
     }
 
-    /// The subtasks under a header that counts the done ones, the highlighted one marked
-    /// like a selected row of the list. Each line comes with the subtask it shows, if any:
-    /// every row of a wrapped title and of its labels has it.
-    fn subtask_lines(&self, width: usize) -> Vec<(DetailLine, Option<DetailItem>)> {
-        let done = self.subtasks.iter().filter(|t| t.is_completed()).count();
-        let mut lines = vec![
-            ((Line::raw(""), Join::Break), None),
-            (
-                (
-                    Line::from(vec![
-                        Span::styled(fl!("tui-subtasks"), Style::new().bold()),
-                        Span::styled(
-                            format!("  {done}/{}", self.subtasks.len()),
-                            self.theme.dim(),
-                        ),
-                    ]),
-                    Join::Break,
-                ),
-                None,
-            ),
-            ((rule(width, self.theme), Join::Break), None),
-        ];
-        for sub in &self.subtasks {
-            lines.extend(self.subtask_rows(sub, width));
-        }
-        lines
-    }
-
-    /// A subtask's title, wrapped after its check, and its labels' pills under it, every
-    /// line with the subtask; all marked when it is the highlighted one.
-    fn subtask_rows(&self, sub: &Task, width: usize) -> Vec<(DetailLine, Option<DetailItem>)> {
-        let item = Some(DetailItem::Subtask(sub.id));
-        let selected = self.highlighted == item;
-        let (check, title_style) = check_and_title(sub, self.theme);
-        let title = markdown_inline::inline(&sub.title, self.theme);
-        let title_rows = wrap_spans_spaced(title, width.saturating_sub(3).max(1))
-            .into_iter()
-            .enumerate()
-            .map(|(i, (row, space))| {
-                let (lead, join) = if i == 0 {
-                    (check.clone(), Join::Break)
-                } else {
-                    (Span::raw("  "), Join::Wrap { space, indent: 3 })
-                };
-                // The first column is left for the selection bar.
-                let mut spans = vec![Span::raw(" "), lead];
-                let faded = selected || sub.is_completed();
-                spans.extend(title_spans(row, title_style, faded));
-                (Line::from(spans), join)
-            });
-        let labels = detail_labels::subtask_label_lines(sub, self.theme, self.icons, width);
-        title_rows
-            .chain(labels)
-            .map(|(line, join)| {
-                let line = if selected {
-                    selected_line(line, width, self.theme)
-                } else {
-                    line
-                };
-                ((line, join), item)
-            })
-            .collect()
-    }
-
     /// The notes under their header, rendered from Markdown, or a line that says there are
     /// none; with the links in them the terminal can open, the notes going from the
-    /// detail's line `first` on.
-    fn notes_lines(&self, width: usize, first: usize) -> (Vec<DetailLine>, Vec<Hyperlink>) {
-        let mut lines = vec![
-            (Line::raw(""), Join::Break),
+    /// detail's line `first` on. With `lead`, a blank line above the header.
+    fn notes_lines(
+        &self,
+        width: usize,
+        first: usize,
+        lead: bool,
+    ) -> (Vec<DetailLine>, Vec<Hyperlink>) {
+        let mut lines = Vec::with_capacity(4);
+        if lead {
+            lines.push((Line::raw(""), Join::Break));
+        }
+        lines.extend([
             (
                 Line::styled(fl!("tui-notes"), Style::new().bold()),
                 Join::Break,
             ),
             (rule(width, self.theme), Join::Break),
-        ];
+        ]);
         let notes = &self.task.notes_md;
         if notes.trim().is_empty() {
             lines.push((
@@ -457,7 +407,7 @@ pub(super) fn selected_line(line: Line<'static>, width: usize, theme: Theme) -> 
 }
 
 /// A rule across the detail, under a header.
-fn rule(width: usize, theme: Theme) -> Line<'static> {
+pub(super) fn rule(width: usize, theme: Theme) -> Line<'static> {
     Line::styled("─".repeat(width), theme.dim())
 }
 
@@ -485,6 +435,7 @@ mod tests {
             today: day("2026-10-19"),
             theme: Theme::default(),
             icons: false,
+            density: Density::Compact,
             panel: PanelProps {
                 focused: true,
                 framed: false,
@@ -501,6 +452,108 @@ mod tests {
                 row.trim_end().to_string()
             })
             .collect()
+    }
+
+    #[test]
+    fn the_comfortable_density_spaces_the_subtasks_like_the_list() {
+        let parent = task(0xab_c100, "parent", None);
+        let subs = [
+            task(0xab_c101, "a", None),
+            task(0xab_c102, "b", None),
+            task(0xab_c103, "c", None),
+        ];
+        let area = Rect::new(0, 0, 40, 30);
+        let draw = |highlighted: Option<usize>| {
+            let mut detail = pane(&parent, subs.iter().collect());
+            detail.density = Density::Comfortable;
+            detail.highlighted = highlighted.map(|i| DetailItem::Subtask(subs[i].id));
+            let mut buf = Buffer::empty(area);
+            let map = detail.render(area, &mut buf);
+            let rows = screen(&buf);
+            let header = rows.iter().position(|r| r.contains("Subtasks")).unwrap();
+            let lines = rows[header + 2..header + 9].to_vec();
+            (lines, map, header)
+        };
+        let (lines, map, header) = draw(None);
+        let rule = format!("  {}", "╌".repeat(36));
+        assert_eq!(lines, ["", "  ○ a", &rule, "  ○ b", &rule, "  ○ c", ""]);
+        let items = map.items.unwrap().lines;
+        let item = |i: usize| Some(DetailItem::Subtask(subs[i].id));
+        // The map starts inside the margin, a row below the screen's top.
+        assert_eq!(
+            items[header + 1..header + 7],
+            [None, item(0), None, item(1), None, item(2)]
+        );
+        // The highlighted one takes half of the lines around it, as in the list.
+        let (lines, _, _) = draw(Some(1));
+        let half = |c: &str, h: &str| format!(" {c}{}", h.repeat(37));
+        assert_eq!(lines[2], half("▗", "▄"));
+        assert_eq!(lines[3], " ▌○ b");
+        assert_eq!(lines[4], half("▝", "▀"));
+        let (lines, _, _) = draw(Some(2));
+        assert_eq!(lines[6], half("▝", "▀"), "below the last one too");
+    }
+
+    #[test]
+    fn highlighting_a_comfortable_subtask_moves_nothing_and_reveals_its_half_lines() {
+        let parent = task(0xab_c100, "parent", None);
+        let subs: Vec<Task> = (1..=8)
+            .map(|n| task(0xab_c100 + n, &format!("s{n}"), None))
+            .collect();
+        let draw = |area: Rect, highlighted: Option<usize>, scroll: usize| {
+            let mut detail = pane(&parent, subs.iter().collect());
+            detail.density = Density::Comfortable;
+            detail.highlighted = highlighted.map(|i| DetailItem::Subtask(subs[i].id));
+            detail.reveal = true;
+            detail.scroll = scroll;
+            let mut buf = Buffer::empty(area);
+            let map = detail.render(area, &mut buf);
+            (screen(&buf), map.scroll)
+        };
+        let tall = Rect::new(0, 0, 40, 60);
+        let notes = |highlighted| {
+            let (rows, _) = draw(tall, highlighted, 0);
+            rows.iter().position(|r| r.contains("Notes")).unwrap()
+        };
+        assert_eq!(notes(None), notes(Some(7)), "the last one highlighted");
+        assert_eq!(notes(None), notes(Some(0)));
+        // Going down a short detail, the half line below the highlight stays in sight.
+        let short = Rect::new(0, 0, 30, 14);
+        let mut scroll = 0;
+        for i in 0..8 {
+            let (rows, at) = draw(short, Some(i), scroll);
+            scroll = at;
+            let at = rows
+                .iter()
+                .position(|r| r.contains(&format!("s{}", i + 1)))
+                .unwrap();
+            assert!(rows[at + 1].contains('▀'), "s{}: {rows:#?}", i + 1);
+        }
+    }
+
+    #[test]
+    fn a_comfortable_subtask_as_tall_as_the_detail_shows_whole() {
+        let parent = task(0xab_c100, "parent", None);
+        let long = "aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj kkkk llll mmmm nnnn oooo \
+                    pppp qqqq rrrr ssss tttt";
+        let subs = [task(0xab_c101, "a", None), task(0xab_c102, long, None)];
+        let draw = |density: Density| {
+            let mut detail = pane(&parent, subs.iter().collect());
+            detail.density = density;
+            detail.highlighted = Some(DetailItem::Subtask(subs[1].id));
+            detail.reveal = true;
+            let area = Rect::new(0, 0, 20, 9);
+            let mut buf = Buffer::empty(area);
+            detail.render(area, &mut buf);
+            screen(&buf).join("\n")
+        };
+        for density in [Density::Compact, Density::Comfortable] {
+            let rows = draw(density);
+            assert!(
+                rows.contains("aaaa") && rows.contains("tttt"),
+                "{density:?}: {rows}"
+            );
+        }
     }
 
     #[test]

@@ -37,6 +37,7 @@ mod detail_fields;
 mod detail_labels;
 mod detail_links;
 mod detail_remotes;
+mod detail_subtasks;
 mod footer;
 mod header;
 mod header_filter;
@@ -270,6 +271,7 @@ fn draw_detail(app: &App, map: &mut FrameMap, area: Rect, panel: PanelProps, buf
         today: app.today(),
         theme: app.chrome().theme(),
         icons: app.chrome().icons(),
+        density: app.chrome().density(),
         panel,
     };
     let drawn = detail.render(area, buf);
@@ -350,6 +352,7 @@ pub(in crate::tui) fn row_context(app: &App) -> RowContext<'_> {
         today: app.today(),
         theme: app.chrome().theme(),
         icons: app.chrome().icons(),
+        density: app.chrome().density(),
         global: app.is_global(),
     }
 }

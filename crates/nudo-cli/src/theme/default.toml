@@ -62,6 +62,12 @@ amount = 0.08
 fallback_256 = { dark = 236, light = 254 }
 fallback_fg = { dark = 244, light = 245 }
 
+# The dashed rule between two tasks when `tui.density` is `comfortable`: the colour of the
+# line itself, faint against the terminal's background.
+[surfaces.separator]
+amount = 0.18
+fallback_256 = { dark = 238, light = 252 }
+
 [markdown]
 heading = { fg = "accent", bold = true }
 url = { fg = "accent", underlined = true }

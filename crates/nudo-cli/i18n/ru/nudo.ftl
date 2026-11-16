@@ -165,6 +165,7 @@ cli-config-invalid-result = некорректный результат: { $reas
 cli-config-cannot-create = не удаётся создать { $path }: { $reason }
 cli-config-cannot-write = не удаётся записать { $path }: { $reason }
 cli-config-needs-bool = '{ $key }' принимает true или false, а не '{ $value }'
+cli-config-needs-one-of = '{ $key }' принимает { $values }, а не '{ $value }'
 cli-config-needs-number = '{ $key }' принимает целое число, а не '{ $value }'
 
 ## TUI: views and sections

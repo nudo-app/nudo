@@ -338,6 +338,7 @@ mod tests {
                 s.pill,
                 s.pill_faint,
                 s.pill_done,
+                s.separator,
             ] {
                 for colour in [surface.fallback, surface.fallback_256, surface.fallback_fg] {
                     colours.extend(colour.map(|c| ("surface", c)));
