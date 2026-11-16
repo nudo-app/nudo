@@ -15,7 +15,7 @@ use crate::{Error, Result};
 
 pub const DEFAULT_SERVER: &str = "http://127.0.0.1:7878";
 pub const DEFAULT_AUTOSTART: bool = true;
-pub const DEFAULT_TUI_ICONS: bool = false;
+pub const DEFAULT_TUI_ICONS: bool = true;
 /// The embedded theme the TUI uses when none is chosen.
 pub const DEFAULT_TUI_THEME: &str = "default";
 /// How much room the TUI's list leaves between rows when none is chosen.
@@ -102,8 +102,8 @@ pub const KEYS: &[Key] = &[
         kind: Kind::Bool,
         owner: Owner::Client,
         env: "NUDO_TUI_ICONS",
-        default: Some("false"),
-        help: "show Nerd Font icons in the TUI (the terminal needs such a font)",
+        default: Some("true"),
+        help: "show Nerd Font icons in the TUI; set it to false if they show as boxes",
     },
     Key {
         name: "tui.theme",
@@ -243,7 +243,8 @@ pub struct ConfigFile {
 #[derive(Debug, Default, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TuiSection {
-    /// Show Nerd Font icons. Off by default: a terminal cannot tell whether its font has them.
+    /// Show Nerd Font icons. On by default: a terminal cannot tell whether its font has them, so
+    /// whoever sees boxes turns them off.
     pub icons: Option<bool>,
     /// Name of the theme: a file in the `themes` folder next to the config file, or an embedded one.
     pub theme: Option<String>,
@@ -518,7 +519,7 @@ mod tests {
         assert_eq!(default("token"), None);
         assert_eq!(default("lang"), None);
         assert_eq!(default("author"), None);
-        assert_eq!(default("tui.icons"), Some("false".to_string()));
+        assert_eq!(default("tui.icons"), Some("true".to_string()));
         assert_eq!(default("tui.theme"), Some("default".to_string()));
         assert_eq!(default("tui.density"), Some("compact".to_string()));
         assert_eq!(default("autostart"), Some(DEFAULT_AUTOSTART.to_string()));

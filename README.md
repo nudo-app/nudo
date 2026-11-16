@@ -167,7 +167,7 @@ lang = "es"                                       # env: NUDO_LANG (default: fro
 author = "Diego"                                  # env: NUDO_AUTHOR (name of your comments; default: the system user's full name)
 
 [tui]
-icons = false                                     # env: NUDO_TUI_ICONS (needs a Nerd Font in the terminal)
+icons = true                                      # env: NUDO_TUI_ICONS (false if the icons show as boxes)
 theme = "default"                                 # env: NUDO_TUI_THEME (an embedded theme or a file in the themes folder, see below)
 density = "compact"                               # env: NUDO_TUI_DENSITY (compact, or comfortable for more room in the list)
 
@@ -181,7 +181,11 @@ delay = 300                                       # env: NUDO_BACKUP_DELAY (seco
 
 You can edit the file by hand or with `nudo config` (`nudo config set <key> <value>`, `get`, `unset`; plain `nudo config` shows the file). For `server`, `token`, `autostart`, `lang`, `author`, `tui.icons`, `tui.theme` and `tui.density`, `get` prints the value in use and says when it comes from the environment or a default: `nudo config get server` tells you which server you are talking to. For `backup.*` keys it prints the file value or nudod's default, which nudod's own flags or environment may still override. Comments in the file are kept. Changing a `backup.*` key restarts a running local server so it takes effect.
 
-A terminal app cannot ask whether the font has a glyph, so `tui.icons` is off by default. Turn it on if your terminal has a Nerd Font (Ghostty, WezTerm and kitty include those symbols): the TUI then shows icons for git projects (instead of `[git]`), the fixed views, the server's location and state, tasks with notes or comments, and the Overdue, Today and Upcoming sections.
+`tui.icons` is on by default: the TUI shows [Nerd Font](https://www.nerdfonts.com) icons for git projects (instead of `[git]`), the fixed views, the server's location and state, tasks with notes or comments, the Overdue, Today and Upcoming sections, and round caps on the label pills. Ghostty, WezTerm and kitty include those symbols whatever font you use; other terminals (Terminal.app, iTerm2, Alacritty, VS Code…) need a Nerd Font set as the terminal font. A terminal app cannot ask whether the font has a glyph, so if you see empty boxes or question marks instead of icons, turn them off:
+
+```sh
+nudo config set tui.icons false   # or NUDO_TUI_ICONS=false
+```
 
 `tui.density` sets how much room the TUI's list leaves between rows: `compact` (the default) puts them one under the other, and `comfortable` leaves a blank line between rows, which carries a faint dashed rule between two tasks at the same level (not under a parent nor under its last subtask), whose colour is the theme's `surfaces.separator`. The subtasks in the task detail are spaced the same way.
 
