@@ -1,9 +1,10 @@
-//! `nudo standup`: what was done yesterday, what is on today and what comes tomorrow.
+//! `nudo standup`: what was done yesterday (Friday and the weekend, on a Monday), what is on
+//! today and what comes tomorrow.
 
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
-use chrono::{Days, Local, NaiveDate, TimeZone};
+use chrono::{Datelike, Days, Local, NaiveDate, TimeZone, Weekday};
 use nudo_core::model::{ProjectId, StatusFilter, Task, TaskFilter, TaskId};
 use serde::Serialize;
 
@@ -12,11 +13,15 @@ use crate::cli::StandupArgs;
 use crate::error::Result;
 use crate::output::{self, JsonOutput};
 
-/// The three sections of a standup. Serialized as is for `--json`: CLI output, not an
+/// The sections of a standup. Serialized as is for `--json`: CLI output, not an
 /// API wire type.
 #[derive(Debug, Serialize)]
 pub(crate) struct Standup {
+    /// The previous working day: the day before, except on a Monday, when it is Friday.
     pub(crate) yesterday: Yesterday,
+    /// Saturday and Sunday, only on a Monday.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) weekend: Option<Weekend>,
     pub(crate) today: Today,
     pub(crate) tomorrow: Tomorrow,
     /// Title of every task fetched, so a subtask's line can name its parent.
@@ -30,6 +35,14 @@ impl JsonOutput for Standup {}
 pub(crate) struct Yesterday {
     pub(crate) date: NaiveDate,
     /// Completed yesterday, oldest first.
+    pub(crate) completed: Vec<Task>,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct Weekend {
+    pub(crate) from: NaiveDate,
+    pub(crate) to: NaiveDate,
+    /// Completed on Saturday or Sunday, oldest first.
     pub(crate) completed: Vec<Task>,
 }
 
@@ -61,9 +74,14 @@ impl Ctx<'_> {
                 wanted.push(id);
             }
         }
-        let yesterday = self.today - Days::new(1);
+        let today = args
+            .date
+            .as_deref()
+            .map(|d| self.parse_due(d))
+            .transpose()?
+            .unwrap_or(self.today);
         // The client's midnight, as in the TUI's load; `earliest` covers a DST gap.
-        let since = nudo_core::due::start_of_day(yesterday, &Local);
+        let since = nudo_core::due::start_of_day(previous_workday(today), &Local);
         let tasks = self.client.tasks(&TaskFilter {
             status: StatusFilter::All,
             completed_since: Some(since),
@@ -78,13 +96,23 @@ impl Ctx<'_> {
                 .collect()
         };
         let names = self.project_names()?;
-        let standup = sections(tasks, self.today, &Local, &names);
+        let standup = sections(tasks, today, &Local, &names);
         // With one project, its name in front of every task would only repeat the argument.
         let tagged = (wanted.len() != 1).then_some(&names);
         self.emit(&standup, || {
-            output::standup(&standup, self.today, tagged, &self.style)
+            output::standup(&standup, today, tagged, &self.style)
         })
     }
+}
+
+/// The day "yesterday" stands for on `today`: the day before, or Friday on a Monday.
+pub(crate) fn previous_workday(today: NaiveDate) -> NaiveDate {
+    let back = if today.weekday() == Weekday::Mon {
+        3
+    } else {
+        1
+    };
+    today - Days::new(back)
 }
 
 /// Sorts `tasks` into the standup's lists, by the dates they have in time zone `tz`, where
@@ -95,16 +123,18 @@ pub(crate) fn sections<Tz: TimeZone>(
     tz: &Tz,
     names: &HashMap<ProjectId, String>,
 ) -> Standup {
-    let yesterday = today - Days::new(1);
+    let yesterday = previous_workday(today);
     let tomorrow = today + Days::new(1);
     let titles = tasks.iter().map(|t| (t.id, t.title.clone())).collect();
-    let (mut done_yesterday, mut done_today) = (Vec::new(), Vec::new());
+    let (mut done_yesterday, mut done_weekend) = (Vec::new(), Vec::new());
+    let mut done_today = Vec::new();
     let (mut overdue, mut due_today, mut due_tomorrow) = (Vec::new(), Vec::new(), Vec::new());
     for task in tasks {
         match (task.completed_at, task.due_date) {
             (Some(at), _) => match at.with_timezone(tz).date_naive() {
                 day if day == yesterday => done_yesterday.push(task),
                 day if day == today => done_today.push(task),
+                day if yesterday < day && day < today => done_weekend.push(task),
                 _ => {}
             },
             (None, Some(due)) if due < today => overdue.push(task),
@@ -141,6 +171,12 @@ pub(crate) fn sections<Tz: TimeZone>(
             date: yesterday,
             completed: ordered(done_yesterday, by_completion),
         },
+        // Only a Monday has days between the previous working day and today.
+        weekend: (yesterday + Days::new(1) < today).then(|| Weekend {
+            from: yesterday + Days::new(1),
+            to: today - Days::new(1),
+            completed: ordered(done_weekend, by_completion),
+        }),
         today: Today {
             date: today,
             completed: ordered(done_today, by_completion),
@@ -255,6 +291,59 @@ mod tests {
         assert_eq!(titles(&s.today.overdue), ["older", "recent"]);
         assert_eq!(titles(&s.today.due), ["due today"]);
         assert_eq!(titles(&s.tomorrow.due), ["due tomorrow"]);
+    }
+
+    #[test]
+    fn previous_workday_is_friday_on_a_monday_and_the_day_before_otherwise() {
+        // 2026-11-16 is a Monday.
+        let expected = [
+            ("2026-11-16", "2026-11-13"),
+            ("2026-11-17", "2026-11-16"),
+            ("2026-11-18", "2026-11-17"),
+            ("2026-11-19", "2026-11-18"),
+            ("2026-11-20", "2026-11-19"),
+            ("2026-11-21", "2026-11-20"),
+            ("2026-11-22", "2026-11-21"),
+        ];
+        for (today, previous) in expected {
+            assert_eq!(previous_workday(date(today)), date(previous), "{today}");
+        }
+    }
+
+    #[test]
+    fn a_monday_splits_the_completed_tasks_into_friday_the_weekend_and_today() {
+        let p = ProjectId::now_v7();
+        let names = HashMap::from([(p, "p".to_string())]);
+        let plus_two = FixedOffset::east_opt(2 * 3600).unwrap();
+        let done = |title: &str, when: &str| Task {
+            completed_at: Some(at(when)),
+            ..task(title, p, 1.0)
+        };
+        let tasks = vec![
+            done("monday", "2026-11-16T08:00:00Z"),
+            done("sunday", "2026-11-15T10:00:00Z"),
+            done("saturday", "2026-11-14T10:00:00Z"),
+            done("friday", "2026-11-13T10:00:00Z"),
+            done("thursday", "2026-11-12T10:00:00Z"),
+        ];
+        let s = sections(tasks, date("2026-11-16"), &plus_two, &names);
+        assert_eq!(s.yesterday.date, date("2026-11-13"));
+        assert_eq!(titles(&s.yesterday.completed), ["friday"]);
+        let weekend = s.weekend.expect("a Monday has a weekend");
+        assert_eq!(
+            (weekend.from, weekend.to),
+            (date("2026-11-14"), date("2026-11-15"))
+        );
+        assert_eq!(titles(&weekend.completed), ["saturday", "sunday"]);
+        assert_eq!(titles(&s.today.completed), ["monday"]);
+        assert_eq!(s.tomorrow.date, date("2026-11-17"));
+    }
+
+    #[test]
+    fn any_other_day_has_no_weekend() {
+        let s = sections(Vec::new(), date("2026-11-17"), &Utc, &HashMap::new());
+        assert_eq!(s.yesterday.date, date("2026-11-16"));
+        assert!(s.weekend.is_none());
     }
 
     #[test]

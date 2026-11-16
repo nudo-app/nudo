@@ -1602,8 +1602,17 @@ fn json_output_does_not_depend_on_the_language() {
 #[derive(Serialize, Deserialize)]
 struct Standup {
     yesterday: Yesterday,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    weekend: Option<Weekend>,
     today: Today,
     tomorrow: Tomorrow,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Weekend {
+    from: NaiveDate,
+    to: NaiveDate,
+    completed: Vec<Task>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -1927,8 +1936,13 @@ fn ok_in_tz(env: &Env, tz: &str, dir: &Path, args: &[&str]) -> String {
     String::from_utf8(out.stdout).unwrap()
 }
 
+/// A Tuesday: the standup of a fixed day does not depend on the weekday the tests run on
+/// (a Monday shows Friday and the weekend).
+const TUESDAY: &str = "2026-11-10";
+
 fn standup_in_tz(env: &Env, tz: &str, dir: &Path) -> Value {
-    serde_json::from_str(&ok_in_tz(env, tz, dir, &["standup", "--json"])).unwrap()
+    let args = ["standup", "--date", TUESDAY, "--json"];
+    serde_json::from_str(&ok_in_tz(env, tz, dir, &args)).unwrap()
 }
 
 /// Adds a task in the client's time zone `tz`, with `extra` arguments; returns its short id.
@@ -1949,7 +1963,7 @@ fn standup_splits_tasks_by_the_client_s_dates_east_of_utc() {
     let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
     // UTC+14: the local date is ahead of the UTC date for most of the day.
     let tz = "Etc/GMT-14";
-    let today = (chrono::Utc::now() + chrono::Duration::hours(14)).date_naive();
+    let today: chrono::NaiveDate = TUESDAY.parse().unwrap();
     let day = |offset: i64| (today + chrono::Duration::days(offset)).to_string();
 
     done_at_in_tz(
@@ -2003,7 +2017,7 @@ fn standup_splits_tasks_by_the_client_s_dates_east_of_utc() {
     assert_eq!(titles(&s["today"]["due"]), ["due today"]);
     assert_eq!(titles(&s["tomorrow"]["due"]), ["due tomorrow"]);
 
-    let text = ok_in_tz(&env, tz, &repo, &["standup"]);
+    let text = ok_in_tz(&env, tz, &repo, &["standup", "--date", TUESDAY]);
     assert!(
         text.starts_with(&format!("Yesterday {}\n", day(-1))),
         "{text}"
@@ -2021,12 +2035,75 @@ fn standup_splits_tasks_by_the_client_s_dates_east_of_utc() {
 }
 
 #[test]
+fn standup_on_a_monday_shows_friday_and_the_weekend() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let tz = "Etc/GMT-2";
+    // 2026-11-09 is a Monday.
+    for (title, at) in [
+        ("thursday", "2026-11-05T12:00:00+02:00"),
+        ("friday", "2026-11-06T12:00:00+02:00"),
+        ("saturday", "2026-11-07T09:00:00+02:00"),
+        ("sunday", "2026-11-08T23:59:59+02:00"),
+        ("monday", "2026-11-09T07:00:00+02:00"),
+    ] {
+        done_at_in_tz(&env, tz, &repo, title, at);
+    }
+    let run = |args: &[&str]| ok_in_tz(&env, tz, &repo, args);
+
+    let s: Value =
+        serde_json::from_str(&run(&["standup", "--date", "2026-11-09", "--json"])).unwrap();
+    assert_eq!(s["yesterday"]["date"], "2026-11-06");
+    assert_eq!(titles(&s["yesterday"]["completed"]), ["friday"]);
+    assert_eq!(s["weekend"]["from"], "2026-11-07");
+    assert_eq!(s["weekend"]["to"], "2026-11-08");
+    assert_eq!(titles(&s["weekend"]["completed"]), ["saturday", "sunday"]);
+    assert_eq!(titles(&s["today"]["completed"]), ["monday"]);
+    assert_eq!(s["tomorrow"]["date"], "2026-11-10");
+
+    let text = run(&["standup", "--date", "2026-11-09"]);
+    assert!(text.starts_with("Friday 2026-11-06\n"), "{text}");
+    assert!(
+        text.contains("\n\nWeekend 2026-11-07 – 2026-11-08\n"),
+        "{text}"
+    );
+    assert!(text.contains("\n\nToday 2026-11-09\n"), "{text}");
+    assert!(text.contains("\n\nTomorrow 2026-11-10"), "{text}");
+
+    // Any other day keeps its layout: no weekend key at all.
+    let tuesday: Value =
+        serde_json::from_str(&run(&["standup", "--date", "2026-11-10", "--json"])).unwrap();
+    assert!(tuesday.get("weekend").is_none(), "{tuesday}");
+    assert_eq!(tuesday["yesterday"]["date"], "2026-11-09");
+    assert_eq!(titles(&tuesday["yesterday"]["completed"]), ["monday"]);
+
+    let err = env.fails(&repo, &["standup", "--date", "nope"]);
+    assert!(err.contains("nope"), "{err}");
+}
+
+#[test]
+fn standup_date_accepts_a_negative_relative_date_without_an_equals_sign() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let tz = "Etc/UTC";
+    let expected = (chrono::Utc::now().date_naive() - chrono::Duration::days(1)).to_string();
+    let s: Value = serde_json::from_str(&ok_in_tz(
+        &env,
+        tz,
+        &repo,
+        &["standup", "--date", "-1", "--json"],
+    ))
+    .unwrap();
+    assert_eq!(s["today"]["date"], expected);
+}
+
+#[test]
 fn standup_splits_tasks_by_the_client_s_dates_west_of_utc() {
     let env = Env::new();
     let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
     // UTC−12: the local date is behind the UTC date for most of the day.
     let tz = "Etc/GMT+12";
-    let today = (chrono::Utc::now() - chrono::Duration::hours(12)).date_naive();
+    let today: chrono::NaiveDate = TUESDAY.parse().unwrap();
     let day = |offset: i64| (today + chrono::Duration::days(offset)).to_string();
 
     done_at_in_tz(
@@ -2117,9 +2194,9 @@ fn standup_limits_to_the_projects_given() {
 fn standup_translates_its_text_but_not_its_json() {
     let env = Env::new();
     let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
-    env.ok(&repo, &["add", "late", "--due", "yesterday"]);
+    env.ok(&repo, &["add", "late", "--due", "2026-11-09"]);
 
-    let text = stdout_in(&env, "es", &repo, &["standup"]);
+    let text = stdout_in(&env, "es", &repo, &["standup", "--date", TUESDAY]);
     assert!(text.starts_with("Ayer "), "{text}");
     assert!(
         text.contains("\n\nHoy ") && text.contains("\n\nMañana "),
@@ -2127,8 +2204,13 @@ fn standup_translates_its_text_but_not_its_json() {
     );
     assert!(text.contains("[vencida] ○ "), "{text}");
 
-    let json: Value =
-        serde_json::from_str(&stdout_in(&env, "es", &repo, &["standup", "--json"])).unwrap();
+    let json: Value = serde_json::from_str(&stdout_in(
+        &env,
+        "es",
+        &repo,
+        &["standup", "--date", TUESDAY, "--json"],
+    ))
+    .unwrap();
     assert_eq!(titles(&json["today"]["overdue"]), ["late"]);
     assert_eq!(json["yesterday"]["completed"], serde_json::json!([]));
 }

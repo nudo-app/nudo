@@ -44,6 +44,9 @@ cli-parent-unsupported = the server is too old to change a task's parent; update
 cli-labels-unsupported = the server is too old for labels; update nudod
 # Section titles of `nudo standup`, each followed by its date (`2026-11-07`).
 cli-standup-yesterday = Yesterday
+# On a Monday the standup shows Friday and the weekend instead of Yesterday.
+cli-standup-friday = Friday
+cli-standup-weekend = Weekend
 cli-standup-today = Today
 cli-standup-tomorrow = Tomorrow
 # Before an overdue task in the Today section of `nudo standup`.

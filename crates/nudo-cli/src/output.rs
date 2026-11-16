@@ -23,11 +23,14 @@ use serde::Serialize;
 use crate::commands::backup::BackupReport;
 use crate::commands::config::ConfigFile;
 use crate::commands::projects::{ProjectRow, is_gone};
-use crate::commands::standup::Standup;
 use crate::config_file;
 use crate::error::{Error, Result};
 use crate::i18n::project_name;
 use crate::width::{display_width, pad_to_width};
+
+mod standup;
+
+pub use standup::standup;
 
 /// How a value is printed with `--json`. Scripts and agents may compare the bytes, so
 /// each command keeps the layout its output has always had; unifying them would be a
@@ -315,68 +318,6 @@ fn task_line_under(
         "{indent}{check} {} {title}{marks}{due}",
         style.dim(&task.short_id())
     )
-}
-
-/// `nudo standup`: the Yesterday, Today and Tomorrow sections, each with its date and its
-/// tasks. With `projects`, every task starts with its project's name in brackets.
-pub fn standup(
-    s: &Standup,
-    today: NaiveDate,
-    projects: Option<&HashMap<ProjectId, String>>,
-    style: &Style,
-) -> String {
-    let line = |task: &Task, overdue: bool| {
-        let mut prefix = String::new();
-        if let Some(names) = projects {
-            let name = names.get(&task.project_id).map_or("?", String::as_str);
-            prefix.push_str(&format!("[{name}] "));
-        }
-        if overdue {
-            prefix.push_str(&style.red(&fl!("cli-standup-overdue-marker")));
-            prefix.push(' ');
-        }
-        let parent = task
-            .parent_id
-            .and_then(|p| s.titles.get(&p))
-            .map(String::as_str);
-        format!("{prefix}{}", task_line_under(task, parent, today, 0, style))
-    };
-    let section = |title: String, date: NaiveDate, lists: &[(&[Task], bool)]| {
-        let mut out = vec![format!(
-            "{} {}",
-            style.bold(&title),
-            style.dim(&date.to_string())
-        )];
-        for (tasks, overdue) in lists {
-            out.extend(tasks.iter().map(|t| line(t, *overdue)));
-        }
-        if out.len() == 1 {
-            out.push(style.dim(&fl!("cli-no-tasks")));
-        }
-        out.join("\n")
-    };
-    [
-        section(
-            fl!("cli-standup-yesterday"),
-            s.yesterday.date,
-            &[(&s.yesterday.completed, false)],
-        ),
-        section(
-            fl!("cli-standup-today"),
-            s.today.date,
-            &[
-                (&s.today.completed, false),
-                (&s.today.overdue, true),
-                (&s.today.due, false),
-            ],
-        ),
-        section(
-            fl!("cli-standup-tomorrow"),
-            s.tomorrow.date,
-            &[(&s.tomorrow.due, false)],
-        ),
-    ]
-    .join("\n\n")
 }
 
 /// Full view of one task: header, metadata, notes and subtasks.
@@ -847,7 +788,7 @@ pub(crate) mod tests {
         assert_eq!(human_size(1024 * 1024 * 1024 + 1), "1024.0 MB");
     }
 
-    fn plain() -> Style {
+    pub(super) fn plain() -> Style {
         Style { color: false }
     }
 
@@ -1077,7 +1018,7 @@ pub(crate) mod tests {
         );
     }
 
-    fn standup_task(title: &str, project: ProjectId) -> Task {
+    pub(super) fn standup_task(title: &str, project: ProjectId) -> Task {
         Task {
             id: TaskId::now_v7(),
             project_id: project,
@@ -1094,70 +1035,6 @@ pub(crate) mod tests {
             comments: Vec::new(),
             links: Vec::new(),
         }
-    }
-
-    #[test]
-    fn standup_shows_every_section_with_markers_and_parents() {
-        use crate::commands::standup::{Today, Tomorrow, Yesterday};
-
-        let project = ProjectId::now_v7();
-        let today = NaiveDate::from_ymd_opt(2026, 11, 8).unwrap();
-        let parent = standup_task("release", project);
-        let sub = Task {
-            parent_id: Some(parent.id),
-            due_date: Some(today),
-            ..standup_task("write changelog", project)
-        };
-        let late = Task {
-            due_date: NaiveDate::from_ymd_opt(2026, 11, 1),
-            ..standup_task("late", project)
-        };
-        let done = Task {
-            completed_at: Some(Utc::now()),
-            ..standup_task("shipped", project)
-        };
-        let s = Standup {
-            yesterday: Yesterday {
-                date: today - Days::new(1),
-                completed: vec![done.clone()],
-            },
-            today: Today {
-                date: today,
-                completed: vec![],
-                overdue: vec![late.clone()],
-                due: vec![sub.clone()],
-            },
-            tomorrow: Tomorrow {
-                date: today + Days::new(1),
-                due: vec![],
-            },
-            titles: HashMap::from([(parent.id, parent.title.clone())]),
-        };
-        let names = HashMap::from([(project, "api".to_string())]);
-
-        let text = standup(&s, today, Some(&names), &plain());
-        let expected = format!(
-            "Yesterday 2026-11-07\n\
-             [api] ✓ {} shipped\n\
-             \n\
-             Today 2026-11-08\n\
-             [api] [overdue] ○ {} late | overdue 2026-11-01\n\
-             [api] ○ {} release › write changelog | today\n\
-             \n\
-             Tomorrow 2026-11-09\n\
-             No tasks.",
-            done.short_id(),
-            late.short_id(),
-            sub.short_id()
-        );
-        assert_eq!(text, expected);
-
-        let untagged = standup(&s, today, None, &plain());
-        assert!(!untagged.contains("[api]"), "{untagged}");
-        assert!(
-            untagged.contains(&format!("\n[overdue] ○ {} late", late.short_id())),
-            "{untagged}"
-        );
     }
 
     /// A title that sets the window title, clears the screen and paints fake red text.

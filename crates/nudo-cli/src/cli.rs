@@ -51,7 +51,7 @@ pub(crate) enum Command {
     Edit(EditArgs),
     /// Delete tasks (and their subtasks).
     Rm(IdsArgs),
-    /// Show yesterday's, today's and tomorrow's tasks, for a standup.
+    /// Show yesterday's, today's and tomorrow's tasks, for a standup (on Mondays: Friday, the weekend and today).
     Standup(StandupArgs),
     /// List projects with their open task count.
     Projects(ProjectsArgs),
@@ -181,6 +181,10 @@ pub(crate) struct EditArgs {
 pub(crate) struct StandupArgs {
     /// Project names or ids; every project if none.
     pub(crate) projects: Vec<String>,
+    /// Show the standup as of this day instead of today: YYYY-MM-DD or a relative date.
+    /// Open and overdue tasks are those of now, judged against that day.
+    #[arg(long, value_name = "DATE", allow_hyphen_values = true)]
+    pub(crate) date: Option<String>,
 }
 
 #[derive(Args)]

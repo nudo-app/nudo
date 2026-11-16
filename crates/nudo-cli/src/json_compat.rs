@@ -23,7 +23,7 @@ use crate::commands::Stopped;
 use crate::commands::backup::BackupReport;
 use crate::commands::config::{ConfigChanged, ConfigFile, ConfigValue};
 use crate::commands::projects::{Export, ProjectRow};
-use crate::commands::standup::{Standup, Today, Tomorrow, Yesterday};
+use crate::commands::standup::{Standup, Today, Tomorrow, Weekend, Yesterday};
 use crate::commands::tasks::{Deleted, Shown};
 use crate::error::Error;
 use crate::output::render_json;
@@ -207,6 +207,7 @@ fn pretty_outputs_keep_their_bytes() {
             date: date("2026-11-08"),
             completed: vec![tasks[1].clone()],
         },
+        weekend: None,
         today: Today {
             date: date("2026-11-09"),
             completed: Vec::new(),
@@ -220,6 +221,16 @@ fn pretty_outputs_keep_their_bytes() {
         titles: HashMap::from([(tasks[0].id, tasks[0].title.clone())]),
     };
     assert_eq!(render_json(&standup), legacy_emit(&standup));
+
+    let monday = Standup {
+        weekend: Some(Weekend {
+            from: date("2026-11-06"),
+            to: date("2026-11-07"),
+            completed: vec![tasks[0].clone()],
+        }),
+        ..standup
+    };
+    assert_eq!(render_json(&monday), legacy_emit(&monday));
 }
 
 #[test]
