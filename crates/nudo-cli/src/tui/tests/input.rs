@@ -14,6 +14,7 @@ fn adding_a_task_and_a_subtask() {
             parent: None,
             title: "Write tests".into(),
             due: None,
+            labels: Vec::new(),
         })
     );
     // The input stays open until the task is saved.

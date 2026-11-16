@@ -2,6 +2,7 @@
 
 use std::borrow::Cow;
 
+use nudo_core::model::Rgb;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
@@ -180,64 +181,149 @@ fn input_footer(props: &FooterProps, input: &Input, width: usize, max_rows: usiz
     if !matches!(input.kind, InputKind::Add { .. }) {
         return text_footer(props, input, input.prompt(), width, max_rows);
     }
-    // The row of buttons takes the rows the text leaves; if they do not all fit, there is
-    // no row, and the explanation does not offer it.
-    let mut footer = text_footer(props, input, input.prompt_with_row(), width, max_rows);
-    let room = max_rows.saturating_sub(footer.lines.len());
-    match chip_rows(&Chip::dates(), width, room) {
-        Some(rows) => {
-            let focus = input.chip_focus();
-            let row = to_u16(footer.lines.len());
-            for (i, placed) in rows.into_iter().enumerate() {
-                let mut spans = vec![Span::raw(" ")];
-                for (n, (column, chip)) in placed.into_iter().enumerate() {
-                    if n > 0 {
-                        spans.push(Span::raw(" "));
-                    }
-                    let label = format!(" {} ", chip.label());
-                    let rect = Rect::new(to_u16(column), row + to_u16(i), to_u16(label.width()), 1);
-                    spans.push(Span::styled(label, chip_style(props, focus == Some(&chip))));
-                    footer.chips.push((rect, chip));
-                }
-                footer.lines.push(Line::from(spans));
-            }
-            if focus.is_some() {
-                footer.cursor = None;
-            }
-            footer
-        }
-        None => text_footer(props, input, input.prompt(), width, max_rows),
+    // The rows of buttons take the rows the text leaves; if the dates do not all fit, there
+    // are none, and the explanation does not offer them. It names the labels only when some
+    // toggle is drawn.
+    let with_labels = input
+        .draft()
+        .is_some_and(|d| d.labels.iter().flatten().next().is_some());
+    let shown = |with| add_footer(props, input, width, max_rows, with);
+    if with_labels && let Some((footer, true)) = shown(true) {
+        return footer;
     }
+    shown(false).map_or_else(
+        || text_footer(props, input, input.prompt(), width, max_rows),
+        |(footer, _)| footer,
+    )
+}
+
+/// The new-task input with its rows of buttons, and whether a toggle of a label is among
+/// them; `None` if the dates do not fit. `labels` is for the explanation to name them.
+fn add_footer(
+    props: &FooterProps,
+    input: &Input,
+    width: usize,
+    max_rows: usize,
+    labels: bool,
+) -> Option<(Footer, bool)> {
+    let mut footer = text_footer(props, input, input.prompt_with_row(labels), width, max_rows);
+    let room = max_rows.saturating_sub(footer.lines.len());
+    let dates = chip_rows(&Chip::dates(), width, room)?;
+    // The labels take the rows the dates leave, and those that do not fit are not shown.
+    let toggles = label_rows(input, width, room - dates.len());
+    let drawn = !toggles.is_empty();
+    let focus = input.chip_focus();
+    for placed in dates.into_iter().chain(toggles) {
+        let row = to_u16(footer.lines.len());
+        let line = chip_line(props, input, placed, row, &mut footer.chips);
+        footer.lines.push(line);
+    }
+    if focus.is_some() {
+        footer.cursor = None;
+    }
+    Some((footer, drawn))
+}
+
+/// One placed button: its column, what it stands for and the text it shows.
+type Placed = (usize, Chip, String);
+
+/// The line of a row of buttons at `row`, adding each button's place to `chips`.
+fn chip_line(
+    props: &FooterProps,
+    input: &Input,
+    placed: Vec<Placed>,
+    row: u16,
+    chips: &mut Vec<(Rect, Chip)>,
+) -> Line<'static> {
+    let mut spans = vec![Span::raw(" ")];
+    for (n, (column, chip, shown)) in placed.into_iter().enumerate() {
+        if n > 0 {
+            spans.push(Span::raw(" "));
+        }
+        let rect = Rect::new(to_u16(column), row, to_u16(shown.width()), 1);
+        spans.push(Span::styled(shown, chip_style(props, input, &chip)));
+        chips.push((rect, chip));
+    }
+    Line::from(spans)
 }
 
 /// How a button of the row looks: a pill, or the selection's colors while it has the focus.
-fn chip_style(props: &FooterProps, focused: bool) -> Style {
-    if focused {
+/// A label's is in its color while it is checked, and only its text in that color otherwise.
+fn chip_style(props: &FooterProps, input: &Input, chip: &Chip) -> Style {
+    if input.chip_focus() == Some(chip) {
         return props.theme.selection();
     }
-    let (bg, fg) = props.theme.quiet_pill(true);
-    Style::new().bg(bg).fg(fg)
+    match (chip, input.draft()) {
+        (Chip::Label(name), Some(draft)) => {
+            let color = (draft.labels.iter().flatten())
+                .find(|(n, _)| n == name)
+                .map_or(Rgb::new(0x80, 0x80, 0x80), |(_, color)| *color);
+            let (bg, fg) = props.theme.label_pill(color);
+            if draft.is_chosen(name) {
+                Style::new().bg(bg).fg(fg)
+            } else {
+                Style::new().fg(bg)
+            }
+        }
+        _ => {
+            let (bg, fg) = props.theme.quiet_pill(true);
+            Style::new().bg(bg).fg(fg)
+        }
+    }
 }
 
-/// Places the buttons with their `labels` in rows `width` columns wide (after the margin),
-/// a space apart, as (column, button) per row. `None` if they take more than `rows` rows.
-fn chip_rows(chips: &[Chip], width: usize, rows: usize) -> Option<Vec<Vec<(usize, Chip)>>> {
-    let mut placed: Vec<Vec<(usize, Chip)>> = Vec::new();
+/// The toggles of the project's labels, placed in at most `rows` rows. Checked or not, a
+/// toggle takes the same room: `✓` or `·` before the name.
+fn label_rows(input: &Input, width: usize, rows: usize) -> Vec<Vec<Placed>> {
+    let Some(draft) = input.draft() else {
+        return Vec::new();
+    };
+    let items = (draft.labels.iter().flatten())
+        .map(|(name, _)| {
+            let mark = if draft.is_chosen(name) { '✓' } else { '·' };
+            (Chip::Label(name.clone()), format!(" {mark} {name} "))
+        })
+        .collect();
+    place(items, width, rows).0
+}
+
+/// Places the date buttons in rows `width` columns wide (after the margin), a space apart.
+/// `None` if they take more than `rows` rows.
+fn chip_rows(chips: &[Chip], width: usize, rows: usize) -> Option<Vec<Vec<Placed>>> {
+    let items = (chips.iter())
+        .map(|chip| (chip.clone(), format!(" {} ", chip.label())))
+        .collect();
+    let (placed, all) = place(items, width, rows);
+    all.then_some(placed)
+}
+
+/// Places buttons, each with the text it shows, in at most `rows` rows `width` columns wide
+/// (after the margin), a space apart. Stops at the first that does not fit the rows, and
+/// skips one wider than a row; says whether all were placed.
+fn place(items: Vec<(Chip, String)>, width: usize, rows: usize) -> (Vec<Vec<Placed>>, bool) {
+    let mut placed: Vec<Vec<Placed>> = Vec::new();
     let mut column = 1;
-    for chip in chips {
-        let size = chip.label().width() + 2;
+    let mut all = true;
+    for (chip, shown) in items {
+        let size = shown.width();
         if size + 1 > width {
-            return None;
+            all = false;
+            continue;
         }
         let wraps = column + size > width;
         if placed.is_empty() || wraps {
+            if placed.len() == rows {
+                return (placed, false);
+            }
             placed.push(Vec::new());
             column = 1;
         }
-        placed.last_mut()?.push((column, chip.clone()));
+        if let Some(row) = placed.last_mut() {
+            row.push((column, chip, shown));
+        }
         column += size + 1;
     }
-    (placed.len() <= rows).then_some(placed)
+    (placed, all)
 }
 
 /// The prompt, with `name` and `hint`, and the text, wrapped.

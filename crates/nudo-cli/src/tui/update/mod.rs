@@ -54,6 +54,8 @@ fn on_key(app: &mut App, key: KeyEvent) -> Option<Effect> {
 /// double click.
 fn on_mouse(app: &mut App, event: MouseEvent, now: Instant) -> Option<Effect> {
     if app.modal().is_add_input() {
+        // A scrollbar held when the input opened is let go of, as with any other modal.
+        app.end_drag();
         mouse::add_row(app, event);
         return None;
     }

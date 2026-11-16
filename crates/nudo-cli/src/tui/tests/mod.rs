@@ -259,6 +259,7 @@ mod hyperlinks;
 mod input;
 mod keys;
 mod label_filter;
+mod label_toggles;
 mod labels;
 mod labels_editing;
 mod languages;

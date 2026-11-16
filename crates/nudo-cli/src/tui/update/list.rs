@@ -35,10 +35,7 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
             fold(app, row, task);
             None
         }
-        Add => {
-            add(app, task);
-            None
-        }
+        Add => Some(add(app, task)),
         EditTitle | EditDue | EditNotes | EditNotesExternal => edit(app, action, &task?),
         Comment => {
             let input = Input::new(InputKind::Comment(task?.id), "");
@@ -154,22 +151,24 @@ fn fold(app: &mut App, row: Option<Row>, task: Option<Task>) {
 
 /// Opens the input of a new task. In the open task, a subtask; one level only, so a
 /// subtask gets a sibling.
-fn add(app: &mut App, task: Option<Task>) {
-    let kind = match task.filter(|_| app.focus() == Focus::Detail) {
-        Some(task) => InputKind::Add {
-            project: Some(task.project_id),
-            parent: Some(task.parent_id.unwrap_or(task.id)),
-            due_today: false,
-            draft: AddDraft::default(),
-        },
-        None => InputKind::Add {
-            project: app.target_project(),
-            parent: None,
-            due_today: app.list().view() == View::Today,
-            draft: AddDraft::default(),
-        },
+fn add(app: &mut App, task: Option<Task>) -> Effect {
+    let (project, parent, due_today) = match task.filter(|_| app.focus() == Focus::Detail) {
+        Some(task) => (
+            Some(task.project_id),
+            Some(task.parent_id.unwrap_or(task.id)),
+            false,
+        ),
+        None => (app.target_project(), None, app.list().view() == View::Today),
+    };
+    let kind = InputKind::Add {
+        project,
+        parent,
+        due_today,
+        draft: AddDraft::default(),
     };
     app.open(Modal::Input(Input::new(kind, "")));
+    // The labels to offer come from the server; the input is usable meanwhile.
+    Effect::AskProjectLabels { project }
 }
 
 /// Opens the input for the title, the due date or the notes, or the editor for the notes.

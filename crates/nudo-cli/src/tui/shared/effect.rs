@@ -41,6 +41,8 @@ pub enum Effect {
         parent: Option<TaskId>,
         title: String,
         due: Option<NaiveDate>,
+        /// The names of the labels the task is created with.
+        labels: Vec<String>,
     },
     SetTitle(TaskId, String),
     /// `None` clears the date.
@@ -64,6 +66,11 @@ pub enum Effect {
     AskLabels {
         id: TaskId,
         project: ProjectId,
+    },
+    /// Lists the labels of a project, with how many open tasks carry each, for the buttons
+    /// below the new-task input; `None` is the inbox. It changes nothing.
+    AskProjectLabels {
+        project: Option<ProjectId>,
     },
     /// Puts the labels `add` on the task and takes `remove` off it, by name. A name that
     /// has no label in its project yet gets one.
@@ -128,7 +135,8 @@ impl Effect {
             | Self::EditInEditor(_)
             | Self::AskDeleteProject { .. }
             | Self::AskDeleteTask { .. }
-            | Self::AskLabels { .. } => false,
+            | Self::AskLabels { .. }
+            | Self::AskProjectLabels { .. } => false,
             Self::SetDone { .. }
             | Self::SetLabels { .. }
             | Self::Add { .. }

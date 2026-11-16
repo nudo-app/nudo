@@ -101,6 +101,8 @@ pub(super) fn paste(app: &mut App, text: &str) {
         }
     };
     let before = input.field.text().to_string();
+    // As a typed character does, a paste goes to the text, and takes the focus back to it.
+    input.focus_chip(None);
     input.field.paste(text);
     let typed = input.kind == InputKind::Search && input.field.text() != before;
     let filter = input.field.text().to_string();
@@ -242,10 +244,21 @@ fn step(chips: &[(Rect, Chip)], from: &Chip, code: KeyCode) -> Step {
     }
 }
 
-/// Writes the date of `chip` at the end of the text of the new-task input.
+/// Writes the date of `chip` at the end of the text of the new-task input, or checks or
+/// unchecks the label it stands for.
 fn apply_chip(input: &mut Input, chip: &Chip) {
-    let text = with_date_word(input.field.text(), &chip.word());
-    input.field.set_text(&text);
+    match (chip, chip.word()) {
+        (Chip::Label(name), _) => {
+            if let Some(draft) = input.draft_mut() {
+                draft.toggle(name);
+            }
+        }
+        (_, Some(word)) => {
+            let text = with_date_word(input.field.text(), &word);
+            input.field.set_text(&text);
+        }
+        (_, None) => {}
+    }
 }
 
 /// A click on a button of the row: does what `space` does, and leaves the focus where it
@@ -275,12 +288,13 @@ fn submit(app: &mut App, input: Input, text: String) -> Option<Effect> {
             project,
             parent,
             due_today,
-            ..
+            ref draft,
         } => {
             // Kept open here: it closes (or, for a subtask, empties) once the
             // effect goes out (`take_added`), and a failure brings the text
             // back (`restore_added`).
-            let effect = add(app, project, parent, due_today, &text);
+            let labels = draft.chosen.clone();
+            let effect = add(app, project, parent, due_today, labels, &text);
             app.open(Modal::Input(input));
             effect
         }
@@ -304,6 +318,7 @@ fn add(
     project: Option<ProjectId>,
     parent: Option<TaskId>,
     due_today: bool,
+    labels: Vec<String>,
     text: &str,
 ) -> Option<Effect> {
     let today = app.today();
@@ -317,6 +332,7 @@ fn add(
             parent,
             title,
             due: due.or(due_today.then_some(today)),
+            labels,
         }),
         Err(e) => {
             app.set_status(Error::from(e).localized(), true);

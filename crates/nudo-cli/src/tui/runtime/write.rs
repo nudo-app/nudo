@@ -155,6 +155,9 @@ pub fn finish(
     if let Some(choices) = result.pick_labels {
         pick_labels(app, pending, choices);
     }
+    if let Some(labels) = result.project_labels {
+        app.set_add_labels(labels.project, labels.labels);
+    }
     let left_project = result.left_project;
     if let Some(id) = left_project {
         app.leave_project(id);

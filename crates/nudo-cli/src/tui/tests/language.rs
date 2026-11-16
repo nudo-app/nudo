@@ -12,6 +12,8 @@ use std::sync::Once;
 use i18n_embed::LanguageLoader;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
+use nudo_core::model::Rgb;
+
 use super::*;
 use crate::tui::shared::keymap;
 
@@ -381,7 +383,25 @@ fn input_cases() -> Vec<(&'static str, Fixture)> {
             ));
             f
         }),
+        ("add with labels", with_labels(open(&[KeyCode::Char('a')]))),
+        ("subtask with labels", {
+            let mut f = in_detail();
+            f.app.handle_key(key(KeyCode::Char('a')));
+            with_labels(f)
+        }),
     ]
+}
+
+/// The new-task input of `f`, open, with labels on offer for its toggles.
+fn with_labels(mut f: Fixture) -> Fixture {
+    let labels = ["bug", "docs", "a-rather-long-label"]
+        .map(|name| (name.to_string(), Rgb::new(0xd9, 0x3f, 0x0b), 1));
+    f.app.set_add_labels(Some(f.nudo), labels.to_vec());
+    assert!(matches!(
+        f.app.modal(),
+        Modal::Input(input) if input.draft().is_some_and(|d| d.labels.is_some())
+    ));
+    f
 }
 
 /// Each date button writes a single word that `parse_due` reads as the day it names: today,
@@ -397,7 +417,7 @@ pub(super) fn date_buttons_parse() {
             (Chip::Monday, day(monday)),
         ];
         for (chip, date) in expected {
-            let word = chip.word();
+            let word = chip.word().expect("a date button has a word");
             assert!(!word.contains(char::is_whitespace), "{word:?}");
             assert_eq!(
                 nudo_core::due::parse_due(&word, today).unwrap(),

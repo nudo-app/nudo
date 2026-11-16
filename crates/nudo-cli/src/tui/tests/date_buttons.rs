@@ -277,6 +277,16 @@ fn the_view_that_dates_new_tasks_today_yields_to_the_button() {
     );
 }
 
+#[test]
+fn a_paste_with_the_focus_in_the_row_goes_to_the_text_and_takes_the_focus_back() {
+    let mut f = adding("buy");
+    press(&mut f, KeyCode::Tab);
+    assert_eq!(focus(&f), Some(Chip::Today));
+    f.app.handle_paste(" milk");
+    assert_eq!(text(&f), "buy milk");
+    assert_eq!(focus(&f), None);
+}
+
 fn center(area: Rect) -> (u16, u16) {
     (area.x + area.width / 2, area.y)
 }

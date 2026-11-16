@@ -42,6 +42,8 @@ pub struct EffectResult {
     pub confirm_delete: Option<ConfirmDelete>,
     /// Choose the labels of a task among these.
     pub pick_labels: Option<LabelChoices>,
+    /// The labels of the project a new task goes to, for the new-task input.
+    pub project_labels: Option<ProjectLabels>,
     /// The project is gone.
     pub left_project: Option<ProjectId>,
 }
@@ -99,6 +101,15 @@ pub struct LabelChoices {
     pub labels: Vec<(String, Rgb)>,
 }
 
+/// The labels of the project the new-task input was opened for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectLabels {
+    /// The project asked for, as asked: `None` for the inbox.
+    pub project: Option<ProjectId>,
+    /// Every label of the project, with its color and its open tasks.
+    pub labels: Vec<(String, Rgb, u64)>,
+}
+
 /// What a [`ConfirmDelete`] is about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Deleting {
@@ -129,7 +140,8 @@ impl Effect {
                 parent,
                 title,
                 due,
-            } => add(client, project, parent, title, due),
+                labels,
+            } => add(client, project, parent, title, due, labels),
             Self::SetTitle(id, title) => {
                 edit(client, id, |patch| patch.title = Some(title))?;
                 Ok(EffectResult::default())
@@ -146,6 +158,7 @@ impl Effect {
                 before,
             } => move_to(client, id, project, name, before),
             Self::AskLabels { id, project } => ask_labels(client, id, project),
+            Self::AskProjectLabels { project } => ask_project_labels(client, project),
             Self::SetLabels {
                 id,
                 add,
@@ -197,6 +210,7 @@ fn add(
     parent: Option<TaskId>,
     title: String,
     due: Option<NaiveDate>,
+    labels: Vec<String>,
 ) -> Result<EffectResult> {
     // The inbox, if the app did not know it yet.
     let project_id = project.map_or_else(|| client.inbox().map(|p| p.id), Ok)?;
@@ -206,7 +220,7 @@ fn add(
         title,
         notes_md: String::new(),
         due_date: due,
-        labels: Vec::new(),
+        labels,
     })?;
     Ok(EffectResult {
         select: Some(Select::Added(task.id)),
@@ -254,6 +268,22 @@ fn ask_labels(client: &Client, task: TaskId, project: ProjectId) -> Result<Effec
             labels: labels
                 .into_iter()
                 .map(|summary| (summary.label.name, summary.label.color))
+                .collect(),
+        }),
+        ..Default::default()
+    })
+}
+
+fn ask_project_labels(client: &Client, project: Option<ProjectId>) -> Result<EffectResult> {
+    // The inbox, as when adding.
+    let id = project.map_or_else(|| client.inbox().map(|p| p.id), Ok)?;
+    let labels = client.labels(id)?;
+    Ok(EffectResult {
+        project_labels: Some(ProjectLabels {
+            project,
+            labels: labels
+                .into_iter()
+                .map(|s| (s.label.name, s.label.color, s.open_tasks))
                 .collect(),
         }),
         ..Default::default()

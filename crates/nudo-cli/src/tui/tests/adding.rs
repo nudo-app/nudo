@@ -36,6 +36,7 @@ fn a_failed_add_over_a_server_reopens_the_prompt_with_the_text() {
         parent,
         title: "lost?".into(),
         due,
+        labels: Vec::new(),
     };
     crate::tui::apply(&client, &mut app, effect, |_, _| Ok(None));
     match app.modal() {

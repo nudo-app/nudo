@@ -162,6 +162,7 @@ fn every_write_of_the_tui_counts_as_its_own() {
             parent: None,
             title: title.into(),
             due: None,
+            labels: Vec::new(),
         };
         run(&mut app, add);
     }

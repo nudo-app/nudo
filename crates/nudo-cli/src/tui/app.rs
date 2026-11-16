@@ -39,6 +39,7 @@ use crate::tui::shared::effect::Effect;
 use crate::tui::shared::keymap::{self, Action};
 use crate::tui::shared::theme::Theme;
 
+mod add_input;
 mod changes;
 mod chrome;
 mod data;
@@ -520,53 +521,6 @@ impl App {
             Some(id) if id != open => self.detail.open(Some(id)),
             None if self.task(open).is_none() => self.close_detail(),
             _ => {}
-        }
-    }
-
-    /// Empties the subtask input, which stays open after a subtask was saved, ready for
-    /// the next one.
-    pub fn added(&mut self) {
-        if let Modal::Input(input) = &mut self.modal
-            && matches!(input.kind, InputKind::Add { .. })
-        {
-            input.field.clear();
-        }
-    }
-
-    /// The add input as its task goes to the server. The New task prompt closes; the
-    /// subtask prompt stays open, emptied for the next subtask.
-    pub fn take_added(&mut self) -> Option<Input> {
-        let input = match &self.modal {
-            Modal::Input(input) if matches!(input.kind, InputKind::Add { .. }) => input.clone(),
-            _ => return None,
-        };
-        if matches!(input.kind, InputKind::Add { parent: None, .. }) {
-            self.modal = Modal::None;
-        } else {
-            self.added();
-        }
-        Some(input)
-    }
-
-    /// Brings back the text of a task that could not be added: into the add input if it
-    /// is open and empty, or by reopening the prompt if nothing else has been opened and
-    /// the user is still at `viewpoint`. Returns whether it did.
-    pub fn restore_added(&mut self, added: &Input, viewpoint: &Viewpoint) -> bool {
-        let still = self.still_at(viewpoint);
-        match &mut self.modal {
-            Modal::Input(input)
-                if matches!(input.kind, InputKind::Add { .. }) && input.field.text().is_empty() =>
-            {
-                input.field.set_text(added.field.text());
-                true
-            }
-            Modal::None if still => {
-                let mut input = added.clone();
-                input.field.set_text(added.field.text());
-                self.modal = Modal::Input(input);
-                true
-            }
-            _ => false,
         }
     }
 

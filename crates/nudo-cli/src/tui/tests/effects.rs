@@ -56,6 +56,7 @@ fn every_effect_says_what_it_did() {
         parent: None,
         title: "bread".into(),
         due: None,
+        labels: Vec::new(),
     });
     assert_eq!(added, format!("Added {}", app_added_id(&s, "bread")));
     assert_eq!(

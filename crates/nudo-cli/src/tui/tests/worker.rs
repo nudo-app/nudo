@@ -146,9 +146,20 @@ impl Fake {
         self.press_all(text.chars().map(KeyCode::Char));
     }
 
+    /// Opens the add input and takes in the answer to its labels, which the keys that send
+    /// wait for.
+    fn open_add(&mut self) {
+        self.press(KeyCode::Char('a'));
+        let asked = self.requests.try_recv().expect("the labels are asked for");
+        assert!(
+            matches!(asked, Request::Effect(e) if matches!(*e, Effect::AskProjectLabels { .. }))
+        );
+        self.answer(done());
+    }
+
     /// Opens the add input, types `title` and sends it.
     fn add(&mut self, title: &str) {
-        self.press(KeyCode::Char('a'));
+        self.open_add();
         self.type_in(title);
         self.press(KeyCode::Enter);
     }
@@ -820,6 +831,7 @@ fn moving_and_typing_do_not_wait() {
     s.pump();
 
     s.press(KeyCode::Char('a'));
+    s.pump();
     s.press(KeyCode::Char('x'));
     s.press(KeyCode::Enter);
     assert_eq!(*s.app.modal(), Modal::None, "closed once sent");
@@ -1213,18 +1225,17 @@ fn a_failed_add_names_the_task_on_the_way_out() {
 #[test]
 fn a_task_just_added_is_selected_unless_the_user_moved_on() {
     let mut s = session(&["a", "b"]);
-    for code in [KeyCode::Char('a'), KeyCode::Char('n'), KeyCode::Enter] {
+    s.press(KeyCode::Char('a'));
+    s.pump();
+    for code in [KeyCode::Char('n'), KeyCode::Enter] {
         s.press(code);
     }
     s.pump();
     assert_eq!(s.app.selected_task().map(|t| t.title.as_str()), Some("n"));
 
-    for code in [
-        KeyCode::Char('a'),
-        KeyCode::Char('m'),
-        KeyCode::Enter,
-        KeyCode::Up,
-    ] {
+    s.press(KeyCode::Char('a'));
+    s.pump();
+    for code in [KeyCode::Char('m'), KeyCode::Enter, KeyCode::Up] {
         s.press(code);
     }
     assert!(s.worker.writing(), "the task is on its way");
@@ -1245,8 +1256,9 @@ fn on_a_header() -> Session {
 #[test]
 fn a_task_just_added_is_selected_unless_the_user_moved_on_from_a_header() {
     let mut s = on_a_header();
+    s.press(KeyCode::Char('a'));
+    s.pump();
     for code in [
-        KeyCode::Char('a'),
         KeyCode::Char('n'),
         KeyCode::Enter,
         KeyCode::Down,
@@ -1263,7 +1275,9 @@ fn a_task_just_added_is_selected_unless_the_user_moved_on_from_a_header() {
 #[test]
 fn a_task_just_added_is_selected_if_the_user_stayed_on_a_header() {
     let mut s = on_a_header();
-    for code in [KeyCode::Char('a'), KeyCode::Char('n'), KeyCode::Enter] {
+    s.press(KeyCode::Char('a'));
+    s.pump();
+    for code in [KeyCode::Char('n'), KeyCode::Enter] {
         s.press(code);
     }
     s.pump();
@@ -1697,7 +1711,8 @@ fn the_parting_line_names_the_unsent_text_only_if_the_input_has_some() {
     // the next one waits for it.
     let mut w = Fake::new();
     w.f.app.select_task(w.f.today);
-    w.press_all([KeyCode::Right, KeyCode::Char('a')]);
+    w.press(KeyCode::Right);
+    w.open_add();
     w.type_in("one");
     w.press(KeyCode::Enter);
     assert!(w.worker.writing());
@@ -1758,6 +1773,7 @@ fn all_effects() -> Vec<Effect> {
             parent: None,
             title: "x".into(),
             due: None,
+            labels: Vec::new(),
         },
         Effect::SetTitle(id, "x".into()),
         Effect::SetDue {
@@ -1773,6 +1789,7 @@ fn all_effects() -> Vec<Effect> {
             before: None,
         },
         Effect::AskLabels { id, project },
+        Effect::AskProjectLabels { project: None },
         Effect::SetLabels {
             id,
             add: vec!["x".into()],
@@ -1820,6 +1837,7 @@ fn all_effects() -> Vec<Effect> {
             | Effect::SetNotes(..)
             | Effect::Move { .. }
             | Effect::AskLabels { .. }
+            | Effect::AskProjectLabels { .. }
             | Effect::SetLabels { .. }
             | Effect::AskDeleteTask { .. }
             | Effect::Delete(_)
@@ -1846,6 +1864,7 @@ fn only_effects_that_change_something_write() {
                 | Effect::EditInEditor(_)
                 | Effect::AskDeleteTask { .. }
                 | Effect::AskLabels { .. }
+                | Effect::AskProjectLabels { .. }
                 | Effect::AskDeleteProject { .. }
         );
         assert_eq!(effect.writes(), !reads, "{effect:?}");

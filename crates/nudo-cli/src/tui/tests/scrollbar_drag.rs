@@ -227,6 +227,19 @@ fn with_something_open_over_the_panels_a_drag_lets_go_and_scrolls_nothing() {
 }
 
 #[test]
+fn with_the_new_task_input_open_a_drag_lets_go_and_scrolls_nothing() {
+    let mut f = long_list(WIDE);
+    let list = bar(&f.app, ScrollPanel::List);
+    down(&mut f.app, on_track(list, 0));
+    assert!(f.app.dragging().is_some());
+    f.press(KeyCode::Char('a'));
+    assert!(f.app.modal().is_add_input());
+    drag(&mut f.app, on_track(list, 6));
+    assert_eq!(f.app.dragging(), None);
+    assert_eq!(f.app.scroll().list, 0);
+}
+
+#[test]
 fn the_drag_ends_when_the_scrollbar_goes_away() {
     let mut f = long_list(WIDE);
     let list = bar(&f.app, ScrollPanel::List);

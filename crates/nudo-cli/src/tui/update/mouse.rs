@@ -20,8 +20,9 @@
 //! button, another press, something opening over the panels or the scrollbar going away
 //! lets go of it.
 //!
-//! With the new-task input open the mouse is captured only for the row of date buttons below
-//! it ([`add_row`], ADR 0042): a left click on one writes its date, and nothing else acts.
+//! With the new-task input open the mouse is captured only for the rows of date and label
+//! buttons below it ([`add_row`], ADR 0042, ADR 0043): a left click on one writes its date or
+//! toggles its label, and nothing else acts.
 
 use std::time::Instant;
 

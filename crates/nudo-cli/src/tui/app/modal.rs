@@ -1,7 +1,9 @@
 //! What is open over the panels and takes the keys first: an input in the footer, a
 //! question or a popup.
 
-use nudo_core::model::{CommentId, MAX_PROJECT_NAME_CHARS, MAX_TITLE_CHARS, ProjectId, TaskId};
+use nudo_core::model::{
+    CommentId, MAX_PROJECT_NAME_CHARS, MAX_TITLE_CHARS, ProjectId, Rgb, TaskId,
+};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use crate::tui::components::confirm::Confirm;
@@ -33,12 +35,34 @@ pub enum InputKind {
     Search,
 }
 
-/// What the new-task input keeps besides its text: which button of the row below it has
-/// the focus.
+/// What the new-task input keeps besides its text: which button of the rows below it has
+/// the focus, and the labels it offers and those chosen.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct AddDraft {
     /// The button with the focus; `None` when the keys go to the text.
     pub focus: Option<Chip>,
+    /// The labels of the project the task goes to, with their colors, the most used first;
+    /// `None` until the server has answered. The order is fixed when the answer arrives.
+    pub labels: Option<Vec<(String, Rgb)>>,
+    /// The names of the labels checked, in the order they were checked.
+    pub chosen: Vec<String>,
+}
+
+impl AddDraft {
+    /// Checks the label `name`, or unchecks it if it was.
+    pub(in crate::tui) fn toggle(&mut self, name: &str) {
+        match self.chosen.iter().position(|n| n == name) {
+            Some(at) => {
+                self.chosen.remove(at);
+            }
+            None => self.chosen.push(name.to_string()),
+        }
+    }
+
+    /// Whether the label `name` is checked.
+    pub fn is_chosen(&self, name: &str) -> bool {
+        self.chosen.iter().any(|n| n == name)
+    }
 }
 
 /// A button of the row below the new-task input. What it stands for, not where it is: the
@@ -50,6 +74,8 @@ pub enum Chip {
     Plus2d,
     /// The next Monday, never today.
     Monday,
+    /// A toggle for the label of this name.
+    Label(String),
 }
 
 impl Chip {
@@ -58,20 +84,24 @@ impl Chip {
         vec![Self::Today, Self::Tomorrow, Self::Plus2d, Self::Monday]
     }
 
-    /// The word it writes after `@`, in the language of the interface; `nudo_core::due`
-    /// reads it in every language.
-    pub fn word(&self) -> String {
+    /// The word a date button writes after `@`, in the language of the interface;
+    /// `nudo_core::due` reads it in every language. A label's toggle writes none.
+    pub fn word(&self) -> Option<String> {
         match self {
-            Self::Today => fl!("tui-add-date-today"),
-            Self::Tomorrow => fl!("tui-add-date-tomorrow"),
-            Self::Plus2d => fl!("tui-add-date-plus2d"),
-            Self::Monday => fl!("tui-add-date-monday"),
+            Self::Today => Some(fl!("tui-add-date-today")),
+            Self::Tomorrow => Some(fl!("tui-add-date-tomorrow")),
+            Self::Plus2d => Some(fl!("tui-add-date-plus2d")),
+            Self::Monday => Some(fl!("tui-add-date-monday")),
+            Self::Label(_) => None,
         }
     }
 
-    /// What the button shows: the date as it is written in the text.
+    /// What the button shows: a date as it is written in the text, or the label's name.
     pub fn label(&self) -> String {
-        format!("@{}", self.word())
+        match self {
+            Self::Label(name) => name.clone(),
+            date => format!("@{}", date.word().unwrap_or_default()),
+        }
     }
 }
 
@@ -104,6 +134,22 @@ impl Input {
     pub fn chip_focus(&self) -> Option<&Chip> {
         match &self.kind {
             InputKind::Add { draft, .. } => draft.focus.as_ref(),
+            _ => None,
+        }
+    }
+
+    /// The new-task input's draft: the buttons' state, if it is one.
+    pub fn draft(&self) -> Option<&AddDraft> {
+        match &self.kind {
+            InputKind::Add { draft, .. } => Some(draft),
+            _ => None,
+        }
+    }
+
+    /// Mutable [`Self::draft`].
+    pub(in crate::tui) fn draft_mut(&mut self) -> Option<&mut AddDraft> {
+        match &mut self.kind {
+            InputKind::Add { draft, .. } => Some(draft),
             _ => None,
         }
     }
@@ -142,15 +188,20 @@ impl Input {
         }
     }
 
-    /// [`Self::prompt`] for a new-task input with its row of buttons on screen: the
-    /// explanation tells how to reach the row, or what the keys do in it.
-    pub fn prompt_with_row(&self) -> (String, Option<String>) {
+    /// [`Self::prompt`] for a new-task input with its rows of buttons on screen: the
+    /// explanation tells how to reach them, or what the keys do in them. `labels` when
+    /// toggles of labels are among them.
+    pub fn prompt_with_row(&self, labels: bool) -> (String, Option<String>) {
         let (name, hint) = self.prompt();
         let hint = match &self.kind {
             InputKind::Add { draft, .. } if draft.focus.is_some() => fl!("tui-prompt-add-row-hint"),
             InputKind::Add {
                 parent: Some(_), ..
+            } if labels => fl!("tui-prompt-add-subtask-labels-hint"),
+            InputKind::Add {
+                parent: Some(_), ..
             } => fl!("tui-prompt-add-subtask-dates-hint"),
+            InputKind::Add { .. } if labels => fl!("tui-prompt-add-labels-hint"),
             InputKind::Add { .. } => fl!("tui-prompt-add-dates-hint"),
             _ => return (name, hint),
         };
