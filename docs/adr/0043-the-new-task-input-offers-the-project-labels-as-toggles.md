@@ -1,6 +1,6 @@
 # 0043. The new-task input offers the project's labels as toggles
 
-- Status: Accepted; amends decision 4 of [0042](0042-the-new-task-input-captures-the-mouse-for-its-date-buttons.md)
+- Status: Accepted, amended by [0044](0044-the-new-task-input-opens-the-labels-popup-from-a-more-button.md); amends decision 4 of [0042](0042-the-new-task-input-captures-the-mouse-for-its-date-buttons.md)
 - Date: 2026-11-16
 
 ## Context
@@ -18,7 +18,7 @@ Issue #572 lets the new-task input choose labels, so that a task is created with
 ## Consequences
 
 - Opening the input sends a read request; the keys that send (`enter`) wait for its answer like for any other effect, and typing does not.
-- Labels that do not fit cannot be chosen from the input; a «more…» button and creating labels are left to issue #574.
+- Labels that do not fit cannot be chosen from the input; a «more…» button and creating labels are left to issue #574 (see 0044).
 
 ## Alternatives considered
 

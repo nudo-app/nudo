@@ -4,6 +4,8 @@
 
 use nudo_core::model::{ProjectId, Rgb};
 
+use crate::tui::components::label_picker::LabelPicker;
+
 use super::{App, Input, InputKind, Modal, Viewpoint};
 
 impl App {
@@ -73,9 +75,18 @@ impl App {
             Modal::Input(input)
                 if matches!(input.kind, InputKind::Add { .. }) && input.field.text().is_empty() =>
             {
-                input.field.set_text(added.field.text());
-                if let (Some(draft), Some(back)) = (input.draft_mut(), added.draft()) {
-                    draft.chosen.clone_from(&back.chosen);
+                restore_into(input, added);
+                true
+            }
+            // The popup of labels over the input keeps it parked: it comes back to it, and
+            // the popup is rebuilt with the labels restored, or `enter` would drop them.
+            Modal::AddLabels { input, picker }
+                if matches!(input.kind, InputKind::Add { .. }) && input.field.text().is_empty() =>
+            {
+                restore_into(input, added);
+                if let Some(draft) = input.draft() {
+                    let labels = draft.labels.clone().unwrap_or_default();
+                    *picker = LabelPicker::draft(input.prompt().0, labels, &draft.chosen);
                 }
                 true
             }
@@ -87,5 +98,14 @@ impl App {
             }
             _ => false,
         }
+    }
+}
+
+/// Puts the text and the chosen labels of the `added` task back into `input`.
+fn restore_into(input: &mut Input, added: &Input) {
+    input.field.set_text(added.field.text());
+    if let (Some(draft), Some(back)) = (input.draft_mut(), added.draft()) {
+        draft.chosen.clone_from(&back.chosen);
+        draft.pinned.clone_from(&back.pinned);
     }
 }

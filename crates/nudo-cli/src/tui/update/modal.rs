@@ -30,6 +30,7 @@ pub(super) fn key(app: &mut App, key: KeyEvent) -> Option<Effect> {
         Modal::Input(input) => input_key(app, input, key),
         Modal::Pick(picker) => pick_key(app, picker, key),
         Modal::Labels(picker) => labels_key(app, picker, key),
+        Modal::AddLabels { input, picker } => add_labels_key(app, input, picker, key),
     }
 }
 
@@ -45,12 +46,48 @@ fn labels_key(app: &mut App, mut picker: LabelPicker, key: KeyEvent) -> Option<E
         (Outcome::Submit(LabelChange { add, remove }), LabelPurpose::Task(id)) => {
             Some(Effect::set_labels(app, id, add, remove))
         }
+        // A draft is opened as `Modal::AddLabels`, never as this.
+        (Outcome::Submit(_), LabelPurpose::Draft) => None,
         (Outcome::Cancel, _) => None,
         (Outcome::Consumed | Outcome::Ignored, _) => {
             app.open(Modal::Labels(picker));
             None
         }
     }
+}
+
+/// Opens the labels popup over the new-task `input`, which waits with its text, its focus
+/// and its choices until the popup closes.
+fn open_labels(app: &mut App, input: Input) {
+    let labels = input
+        .draft()
+        .and_then(|draft| draft.labels.clone())
+        .unwrap_or_default();
+    let chosen = input.draft().map(|d| d.chosen.clone()).unwrap_or_default();
+    let picker = LabelPicker::draft(input.prompt().0, labels, &chosen);
+    app.open(Modal::AddLabels { input, picker });
+}
+
+/// Hands the key to the popup over the new-task input. `enter` gives the labels checked to
+/// the input and `esc` leaves them as they were; either way the input comes back as it was
+/// left, and nothing is written: a label created here exists once the task is saved.
+fn add_labels_key(
+    app: &mut App,
+    mut input: Input,
+    mut picker: LabelPicker,
+    key: KeyEvent,
+) -> Option<Effect> {
+    match picker.handle_key(key) {
+        Outcome::Submit(_) => {
+            if let Some(draft) = input.draft_mut() {
+                draft.set_chosen(&picker.checked());
+            }
+            app.open(Modal::Input(input));
+        }
+        Outcome::Cancel => app.open(Modal::Input(input)),
+        Outcome::Consumed | Outcome::Ignored => app.open(Modal::AddLabels { input, picker }),
+    }
+    None
 }
 
 /// The help scrolls with the keys that scroll it, and any other key closes it.
@@ -114,6 +151,10 @@ pub(super) fn paste(app: &mut App, text: &str) {
 
 /// Hands the key to the input, which is put back while it stays open.
 fn input_key(app: &mut App, mut input: Input, key: KeyEvent) -> Option<Effect> {
+    if more_pressed(app, &input, key) {
+        open_labels(app, input);
+        return None;
+    }
     if matches!(input.kind, InputKind::Add { .. }) && row_key(app, &mut input, key) {
         app.open(Modal::Input(input));
         return None;
@@ -196,6 +237,18 @@ fn row_key(app: &App, input: &mut Input, key: KeyEvent) -> bool {
     }
 }
 
+/// Whether `key` is `space` on the focused «more…» button, which the last frame drew: it
+/// opens the labels popup instead of changing the input.
+fn more_pressed(app: &App, input: &Input, key: KeyEvent) -> bool {
+    matches!(input.kind, InputKind::Add { .. })
+        && input.chip_focus() == Some(&Chip::More)
+        && key.code == KeyCode::Char(' ')
+        && !key
+            .modifiers
+            .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
+        && (app.frame_map().add_chips.iter()).any(|(_, chip)| *chip == Chip::More)
+}
+
 /// Where an arrow or `home`/`end` leads from a button of the row.
 enum Step {
     To(Chip),
@@ -257,6 +310,7 @@ fn apply_chip(input: &mut Input, chip: &Chip) {
             let text = with_date_word(input.field.text(), &word);
             input.field.set_text(&text);
         }
+        // Opening the popup needs the whole app: see `more_pressed` and `click_chip`.
         (_, None) => {}
     }
 }
@@ -265,6 +319,11 @@ fn apply_chip(input: &mut Input, chip: &Chip) {
 /// was.
 pub(super) fn click_chip(app: &mut App, chip: &Chip) {
     if let Modal::Input(mut input) = app.take_modal() {
+        if *chip == Chip::More {
+            input.focus_chip(Some(Chip::More));
+            open_labels(app, input);
+            return;
+        }
         apply_chip(&mut input, chip);
         app.open(Modal::Input(input));
     }

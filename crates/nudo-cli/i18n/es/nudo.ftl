@@ -315,6 +315,11 @@ tui-add-date-today = hoy
 tui-add-date-tomorrow = mañana
 tui-add-date-plus2d = +2d
 tui-add-date-monday = lunes
+tui-add-more =
+    { $count ->
+        [0] más…
+       *[other] +{ $count } más…
+    }
 tui-prompt-title = Título
 tui-prompt-due = Fecha
 tui-prompt-due-hint = hoy, viernes, +3d, 2026-10-20; vacío la borra
@@ -414,6 +419,8 @@ tui-picker-goto-hint = enter abrir · esc cancelar
 tui-labels-title = Etiquetas de “{ $title }”
 tui-labels-hint = espacio marcar · enter guardar · esc cancelar
 tui-labels-hint-typed = tab marcar · enter guardar · esc cancelar
+tui-labels-draft-hint = espacio marcar · enter listo · esc cancelar
+tui-labels-draft-hint-typed = tab marcar · enter listo · esc cancelar
 tui-labels-create = Crear “{ $name }”
 tui-labels-none = Este proyecto aún no tiene etiquetas: escribe una
 tui-label-filter-title = Filtrar por etiquetas

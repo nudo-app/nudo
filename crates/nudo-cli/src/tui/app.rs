@@ -783,7 +783,7 @@ impl App {
             Modal::Help(_) => false,
             Modal::Input(input) => input.may_write(key),
             Modal::Pick(_) => key.code == KeyCode::Enter,
-            Modal::Labels(picker) => picker.may_write(key),
+            Modal::Labels(picker) | Modal::AddLabels { picker, .. } => picker.may_write(key),
             Modal::Confirm(_) => confirm::is_yes(key),
         }
     }

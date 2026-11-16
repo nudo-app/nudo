@@ -98,7 +98,7 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
         Modal::Pick(picker) => {
             map.picker_scroll = Some(picker.render(frame, screen, app.chrome().theme()));
         }
-        Modal::Labels(picker) => {
+        Modal::Labels(picker) | Modal::AddLabels { picker, .. } => {
             let (theme, icons) = (app.chrome().theme(), app.chrome().icons());
             map.picker_scroll = Some(picker.render(frame, screen, theme, icons));
         }
@@ -366,7 +366,7 @@ impl TaskSource for App {
 /// What the footer shows: the input or question that is open, a message, or the keys.
 fn footer_props(app: &App) -> FooterProps<'_> {
     let add_target = match app.modal() {
-        Modal::Input(input) => app.add_target_name(input),
+        Modal::Input(input) | Modal::AddLabels { input, .. } => app.add_target_name(input),
         _ => None,
     };
     FooterProps {

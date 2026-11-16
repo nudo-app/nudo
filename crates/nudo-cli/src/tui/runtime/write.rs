@@ -301,7 +301,9 @@ pub fn parting_message(unseen: &Unseen, dropped: bool, modal: &Modal) -> String 
     if dropped {
         message.push('\n');
         message.push_str(&match modal {
-            Modal::Input(input) if !input.field.text().is_empty() => {
+            Modal::Input(input) | Modal::AddLabels { input, .. }
+                if !input.field.text().is_empty() =>
+            {
                 fl!("tui-error-unsent-text", text = input.field.text())
             }
             _ => fl!("tui-error-unsent"),

@@ -75,7 +75,9 @@ impl App {
         match (&mut self.modal, input, picker, help) {
             (Modal::Input(input), Some(drawn), _, _) => input.field.drawn(drawn),
             (Modal::Pick(picker), _, Some(first), _) => picker.drawn(first),
-            (Modal::Labels(picker), _, Some(first), _) => picker.drawn(first),
+            (Modal::Labels(picker) | Modal::AddLabels { picker, .. }, _, Some(first), _) => {
+                picker.drawn(first);
+            }
             (Modal::Help(help), _, _, Some(scroll)) => help.drawn(scroll),
             _ => {}
         }

@@ -11,7 +11,7 @@ use ratatui::widgets::{Paragraph, Widget};
 use unicode_width::UnicodeWidthStr;
 
 use super::hints::hints;
-use crate::tui::app::{Chip, HintContext, Input, InputKind, Modal, Status};
+use crate::tui::app::{AddDraft, Chip, HintContext, Input, InputKind, Modal, Status};
 use crate::tui::components::text_input::InputDrawn;
 use crate::tui::shared::pill;
 use crate::tui::shared::text::{margined, to_u16, truncate, wrap};
@@ -69,7 +69,8 @@ impl Footer {
             chips: Vec::new(),
         };
         match props.modal {
-            Modal::Input(input) => match props.status {
+            // The popup of labels is drawn over the panels; the input stays in the footer.
+            Modal::Input(input) | Modal::AddLabels { input, .. } => match props.status {
                 // A failed save leaves the input open: the error goes above it.
                 Some(Status {
                     text, error: true, ..
@@ -208,9 +209,14 @@ fn add_footer(
 ) -> Option<(Footer, bool)> {
     let mut footer = text_footer(props, input, input.prompt_with_row(labels), width, max_rows);
     let room = max_rows.saturating_sub(footer.lines.len());
-    let dates = chip_rows(&Chip::dates(), width, room)?;
-    // The labels take the rows the dates leave, and those that do not fit are not shown.
+    let mut dates = chip_rows(&Chip::dates(), width, room)?;
+    // The labels take the rows the dates leave, and those that do not fit are reached
+    // with the button at the end of the last row.
     let toggles = label_rows(input, width, room - dates.len());
+    if toggles.is_empty() {
+        let spare = room - dates.len();
+        more_after_dates(input, &mut dates, width, spare);
+    }
     let drawn = !toggles.is_empty();
     let focus = input.chip_focus();
     for placed in dates.into_iter().chain(toggles) {
@@ -272,19 +278,77 @@ fn chip_style(props: &FooterProps, input: &Input, chip: &Chip) -> Style {
     }
 }
 
-/// The toggles of the project's labels, placed in at most `rows` rows. Checked or not, a
-/// toggle takes the same room: `✓` or `·` before the name.
+/// The labels the new-task input can offer, in the order of use: those of the project,
+/// then the chosen or pinned names that it does not have (created in the popup, even if
+/// unchecked since). Each comes with
+/// whether it is pinned, that is, whether the row must show it.
+fn offered(draft: &AddDraft) -> Vec<(String, bool)> {
+    let mut all: Vec<(String, bool)> = (draft.labels.iter().flatten())
+        .map(|(name, _)| (name.clone(), draft.pinned.contains(name)))
+        .collect();
+    for name in draft.chosen.iter().chain(&draft.pinned) {
+        if !all.iter().any(|(n, _)| n == name) {
+            all.push((name.clone(), true));
+        }
+    }
+    all
+}
+
+/// The text of the button that opens the labels popup, with how many labels are missing.
+fn more_text(missing: usize) -> String {
+    format!(" {} ", fl!("tui-add-more", count = missing))
+}
+
+/// The toggles of the project's labels, placed in at most `rows` rows, the button that
+/// opens the popup last. Checked or not, a toggle takes the same room: `✓` or `·` before
+/// the name. The most used labels are shown until the room is full, and so are the pinned
+/// ones, whatever their use; when they do not all fit, the last of the others (and then of
+/// the pinned) give up their place. Empty without room for even one label with the button,
+/// and before the labels arrive.
 fn label_rows(input: &Input, width: usize, rows: usize) -> Vec<Vec<Placed>> {
-    let Some(draft) = input.draft() else {
+    let Some(draft) = input.draft().filter(|d| d.labels.is_some()) else {
         return Vec::new();
     };
-    let items = (draft.labels.iter().flatten())
-        .map(|(name, _)| {
-            let mark = if draft.is_chosen(name) { '✓' } else { '·' };
-            (Chip::Label(name.clone()), format!(" {mark} {name} "))
-        })
-        .collect();
-    place(items, width, rows).0
+    let all = offered(draft);
+    let mut shown = all.clone();
+    while !shown.is_empty() {
+        let mut items: Vec<(Chip, String)> = (shown.iter())
+            .map(|(name, _)| {
+                let mark = if draft.is_chosen(name) { '✓' } else { '·' };
+                (Chip::Label(name.clone()), format!(" {mark} {name} "))
+            })
+            .collect();
+        items.push((Chip::More, more_text(all.len() - shown.len())));
+        let (placed, fits) = place(items, width, rows);
+        if fits {
+            return placed;
+        }
+        let last = shown.iter().rposition(|(_, pinned)| !pinned);
+        shown.remove(last.unwrap_or(shown.len() - 1));
+    }
+    Vec::new()
+}
+
+/// Puts the button that opens the popup at the end of the last row of dates when there is no
+/// row of labels, or in a row of its own if it does not fit there and `spare` rows remain.
+fn more_after_dates(input: &Input, dates: &mut Vec<Vec<Placed>>, width: usize, spare: usize) {
+    let Some(draft) = input.draft().filter(|d| d.labels.is_some()) else {
+        return;
+    };
+    let shown = more_text(offered(draft).len());
+    let size = shown.width();
+    let end = dates
+        .last()
+        .and_then(|row| row.last().map(|(column, _, text)| column + text.width()));
+    match end {
+        Some(end) if end + 1 + size <= width => {
+            if let Some(row) = dates.last_mut() {
+                row.push((end + 1, Chip::More, shown));
+            }
+        }
+        _ if spare > 0 && size < width => dates.push(vec![(1, Chip::More, shown)]),
+        _ => {}
+    }
 }
 
 /// Places the date buttons in rows `width` columns wide (after the margin), a space apart.

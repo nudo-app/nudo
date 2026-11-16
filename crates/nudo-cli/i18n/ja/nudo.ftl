@@ -284,6 +284,11 @@ tui-add-date-today = 今日
 tui-add-date-tomorrow = 明日
 tui-add-date-plus2d = +2d
 tui-add-date-monday = 月曜日
+tui-add-more =
+    { $count ->
+        [0] その他…
+       *[other] 他 { $count } 件…
+    }
 tui-prompt-title = タイトル
 tui-prompt-due = 期限
 tui-prompt-due-hint = 今日、金曜、+3d、2026-10-20。空にすると解除
@@ -375,6 +380,8 @@ tui-picker-goto-hint = enter で開く · esc で取消
 tui-labels-title = 「{ $title }」のラベル
 tui-labels-hint = space で選択 · enter で保存 · esc で取消
 tui-labels-hint-typed = tab で選択 · enter で保存 · esc で取消
+tui-labels-draft-hint = space で選択 · enter で確定 · esc で取消
+tui-labels-draft-hint-typed = tab で選択 · enter で確定 · esc で取消
 tui-labels-create = 「{ $name }」を作成
 tui-labels-none = このプロジェクトにはまだラベルがありません: 入力して作成
 tui-label-filter-title = ラベルで絞り込む

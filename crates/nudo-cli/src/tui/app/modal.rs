@@ -46,6 +46,10 @@ pub struct AddDraft {
     pub labels: Option<Vec<(String, Rgb)>>,
     /// The names of the labels checked, in the order they were checked.
     pub chosen: Vec<String>,
+    /// The labels checked when the labels popup last closed: the row shows them even when
+    /// they are not among the most used, and they are fixed there, so that toggling in the
+    /// row never moves a button.
+    pub pinned: Vec<String>,
 }
 
 impl AddDraft {
@@ -57,6 +61,18 @@ impl AddDraft {
             }
             None => self.chosen.push(name.to_string()),
         }
+    }
+
+    /// Takes in the labels the popup closed with checked: those still checked keep their
+    /// place, the new ones follow, and they are the ones the row shows from now on.
+    pub(in crate::tui) fn set_chosen(&mut self, checked: &[String]) {
+        self.chosen.retain(|n| checked.contains(n));
+        for name in checked {
+            if !self.chosen.contains(name) {
+                self.chosen.push(name.clone());
+            }
+        }
+        self.pinned.clone_from(&self.chosen);
     }
 
     /// Whether the label `name` is checked.
@@ -76,6 +92,9 @@ pub enum Chip {
     Monday,
     /// A toggle for the label of this name.
     Label(String),
+    /// Opens the labels popup, to reach the labels the row has no room for and to create
+    /// new ones.
+    More,
 }
 
 impl Chip {
@@ -92,7 +111,7 @@ impl Chip {
             Self::Tomorrow => Some(fl!("tui-add-date-tomorrow")),
             Self::Plus2d => Some(fl!("tui-add-date-plus2d")),
             Self::Monday => Some(fl!("tui-add-date-monday")),
-            Self::Label(_) => None,
+            Self::Label(_) | Self::More => None,
         }
     }
 
@@ -100,6 +119,7 @@ impl Chip {
     pub fn label(&self) -> String {
         match self {
             Self::Label(name) => name.clone(),
+            Self::More => fl!("tui-add-more", count = 0),
             date => format!("@{}", date.word().unwrap_or_default()),
         }
     }
@@ -247,6 +267,12 @@ pub enum Modal {
     Pick(Picker),
     /// Choosing the labels of a task.
     Labels(LabelPicker),
+    /// Choosing the labels of the task of a new-task input, which waits underneath with its
+    /// text. It is a field of its own because `components/` does not know `App`'s types.
+    AddLabels {
+        input: Input,
+        picker: LabelPicker,
+    },
 }
 
 impl Modal {

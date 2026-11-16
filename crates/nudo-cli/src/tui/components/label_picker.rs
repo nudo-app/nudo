@@ -55,6 +55,9 @@ pub enum LabelPurpose {
     Task(TaskId),
     /// The labels the list is filtered by, which only change what the screen shows.
     Filter,
+    /// The labels of a task being added, which `enter` hands back to the new-task input:
+    /// nothing is written, and a label created here exists once the task is saved.
+    Draft,
 }
 
 /// A row of the popup: a label, or the one that creates a label of the name typed.
@@ -96,6 +99,24 @@ impl LabelPicker {
     /// `active` filter checked.
     pub fn filter(labels: Vec<(String, Rgb)>, active: &[String]) -> Self {
         Self::with_purpose(LabelPurpose::Filter, String::new(), labels, active)
+    }
+
+    /// A picker of the labels of a task being added, titled with the prompt's `title`, over
+    /// `labels`, with those `chosen` checked. A chosen name that is not among them was
+    /// created in an earlier visit: it is listed too, without a color.
+    pub fn draft(title: String, labels: Vec<(String, Rgb)>, chosen: &[String]) -> Self {
+        let mut picker = Self::with_purpose(LabelPurpose::Draft, title, labels, chosen);
+        for name in chosen {
+            if !picker.choices.iter().any(|c| c.name == *name) {
+                picker.choices.push(Choice {
+                    name: name.clone(),
+                    color: None,
+                    had: false,
+                    checked: true,
+                });
+            }
+        }
+        picker
     }
 
     fn with_purpose(
@@ -340,7 +361,7 @@ impl LabelPicker {
         let items: Vec<ListItem> = if rows.is_empty() {
             let empty = match self.purpose {
                 _ if !self.query.is_empty() => fl!("tui-picker-no-match"),
-                LabelPurpose::Task(_) => fl!("tui-labels-none"),
+                LabelPurpose::Task(_) | LabelPurpose::Draft => fl!("tui-labels-none"),
                 LabelPurpose::Filter => fl!("tui-label-filter-none"),
             };
             vec![ListItem::new(Line::styled(
@@ -364,15 +385,16 @@ impl LabelPicker {
         };
         let toggles = self.space_toggles(rows.get(selected).copied());
         let (title, hint) = match (self.purpose, toggles) {
-            (LabelPurpose::Task(_), toggles) => (
+            (LabelPurpose::Task(_) | LabelPurpose::Draft, toggles) => (
                 fl!(
                     "tui-labels-title",
                     title = truncate(&self.title, room.saturating_sub(12))
                 ),
-                if toggles {
-                    fl!("tui-labels-hint")
-                } else {
-                    fl!("tui-labels-hint-typed")
+                match (self.purpose, toggles) {
+                    (LabelPurpose::Draft, true) => fl!("tui-labels-draft-hint"),
+                    (LabelPurpose::Draft, false) => fl!("tui-labels-draft-hint-typed"),
+                    (_, true) => fl!("tui-labels-hint"),
+                    (_, false) => fl!("tui-labels-hint-typed"),
                 },
             ),
             (LabelPurpose::Filter, true) => {
@@ -881,5 +903,47 @@ mod tests {
         press(&mut p, KeyCode::Home);
         let text = draw(&mut p, 60, 10, false).join("\n");
         assert!(text.contains("label 00"), "{text}");
+    }
+
+    fn draft(labels: &[&str], chosen: &[&str]) -> LabelPicker {
+        let labels = labels
+            .iter()
+            .map(|n| ((*n).to_string(), Rgb::new(1, 2, 3)))
+            .collect();
+        let chosen: Vec<String> = chosen.iter().map(|n| (*n).to_string()).collect();
+        LabelPicker::draft("New task".into(), labels, &chosen)
+    }
+
+    #[test]
+    fn a_draft_does_not_write_and_gives_back_the_labels_checked() {
+        let mut p = draft(&["bug", "docs"], &["docs"]);
+        assert_eq!(p.purpose(), LabelPurpose::Draft);
+        assert!(!p.may_write(key(KeyCode::Enter)));
+        assert_eq!(p.checked(), ["docs"]);
+        press(&mut p, KeyCode::Tab);
+        assert_eq!(p.checked(), ["bug", "docs"]);
+        assert!(matches!(press(&mut p, KeyCode::Enter), Outcome::Submit(_)));
+        assert_eq!(press(&mut p, KeyCode::Esc), Outcome::Cancel);
+    }
+
+    #[test]
+    fn a_draft_can_create_a_label_and_lists_a_chosen_one_it_did_not_know() {
+        let mut p = draft(&["bug"], &["older"]);
+        assert_eq!(p.shown(), ["[ ] bug", "[x] older"]);
+        type_text(&mut p, "fresh");
+        assert_eq!(p.shown(), ["+ fresh"]);
+        assert!(matches!(press(&mut p, KeyCode::Enter), Outcome::Submit(_)));
+        assert_eq!(p.checked(), ["older", "fresh"]);
+    }
+
+    #[test]
+    fn a_draft_follows_the_hints_of_the_task_popup() {
+        let hint = |p: &mut LabelPicker| draw(p, 60, 8, false).join("\n");
+        let mut p = draft(&["bug", "type/ui"], &[]);
+        assert!(hint(&mut p).contains(&fl!("tui-labels-draft-hint")));
+        type_text(&mut p, "ty");
+        assert!(hint(&mut p).contains(&fl!("tui-labels-draft-hint-typed")));
+        press(&mut p, KeyCode::Up);
+        assert!(hint(&mut p).contains(&fl!("tui-labels-draft-hint")));
     }
 }

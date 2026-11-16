@@ -284,6 +284,11 @@ tui-add-date-today = 今天
 tui-add-date-tomorrow = 明天
 tui-add-date-plus2d = +2d
 tui-add-date-monday = 周一
+tui-add-more =
+    { $count ->
+        [0] 更多…
+       *[other] 另有 { $count } 个…
+    }
 tui-prompt-title = 标题
 tui-prompt-due = 截止
 tui-prompt-due-hint = 今天、周五、+3d、2026-10-20；留空清除
@@ -375,6 +380,8 @@ tui-picker-goto-hint = enter 打开 · esc 取消
 tui-labels-title = “{ $title }”的标签
 tui-labels-hint = 空格 勾选 · enter 保存 · esc 取消
 tui-labels-hint-typed = tab 勾选 · enter 保存 · esc 取消
+tui-labels-draft-hint = 空格 勾选 · enter 确定 · esc 取消
+tui-labels-draft-hint-typed = tab 勾选 · enter 确定 · esc 取消
 tui-labels-create = 创建“{ $name }”
 tui-labels-none = 此项目还没有标签：输入一个
 tui-label-filter-title = 按标签筛选

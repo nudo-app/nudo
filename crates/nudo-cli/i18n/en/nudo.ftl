@@ -422,6 +422,13 @@ tui-add-date-today = today
 tui-add-date-tomorrow = tomorrow
 tui-add-date-plus2d = +2d
 tui-add-date-monday = monday
+# Button at the end of the rows below the new-task input that opens the labels popup; `$count`
+# labels are not shown (0: all are).
+tui-add-more =
+    { $count ->
+        [0] more…
+       *[other] +{ $count } more…
+    }
 # Prompt for the title of an existing task.
 tui-prompt-title = Title
 tui-prompt-due = Due
@@ -555,6 +562,10 @@ tui-labels-title = Labels of “{ $title }”
 tui-labels-hint = space check · enter save · esc cancel
 # Label picker hint while `space` types a space (text typed, no arrow used): only `tab` checks.
 tui-labels-hint-typed = tab check · enter save · esc cancel
+# Label popup opened from the new-task input: `space` (or `tab`) checks a label, `enter` takes them back.
+tui-labels-draft-hint = space check · enter done · esc cancel
+# Same while `space` types a space: only `tab` checks.
+tui-labels-draft-hint-typed = tab check · enter done · esc cancel
 # Label picker: the row that creates a label of the name typed, `$name`.
 tui-labels-create = Create “{ $name }”
 # Label picker: the task's project has no labels and nothing is typed.

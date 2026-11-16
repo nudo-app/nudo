@@ -322,6 +322,11 @@ tui-add-date-today = сегодня
 tui-add-date-tomorrow = завтра
 tui-add-date-plus2d = +2d
 tui-add-date-monday = понедельник
+tui-add-more =
+    { $count ->
+        [0] ещё…
+       *[other] ещё { $count }…
+    }
 tui-prompt-title = Название
 tui-prompt-due = Срок
 tui-prompt-due-hint = сегодня, пятница, +3d, 2026-10-20; пусто сбрасывает
@@ -425,6 +430,8 @@ tui-picker-goto-hint = enter открыть · esc отмена
 tui-labels-title = Метки «{ $title }»
 tui-labels-hint = пробел отметить · enter сохранить · esc отмена
 tui-labels-hint-typed = tab отметить · enter сохранить · esc отмена
+tui-labels-draft-hint = пробел отметить · enter готово · esc отмена
+tui-labels-draft-hint-typed = tab отметить · enter готово · esc отмена
 tui-labels-create = Создать «{ $name }»
 tui-labels-none = В этом проекте ещё нет меток: введите название
 tui-label-filter-title = Фильтр по меткам

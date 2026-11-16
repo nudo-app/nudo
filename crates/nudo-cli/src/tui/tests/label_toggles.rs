@@ -111,7 +111,10 @@ fn there_is_no_row_of_labels_until_they_arrive_or_when_there_are_none() {
 
     offer(&mut f.app, Some(f.nudo), &[]);
     render(&mut f.app, SIZE.0, SIZE.1);
-    assert_eq!(f.app.frame_map().add_chips.len(), 4);
+    // The button that opens the popup is there: it is how a first label is created.
+    let chips = &f.app.frame_map().add_chips;
+    assert_eq!(chips.len(), 5);
+    assert_eq!(chips[4].1, Chip::More);
     assert_eq!(draft(&f).labels, Some(Vec::new()));
 }
 
@@ -275,6 +278,7 @@ fn a_toggle_that_stops_being_drawn_gives_the_focus_back_to_the_text() {
     let mut f = adding(&many);
     press(&mut f, KeyCode::Tab);
     press(&mut f, KeyCode::End);
+    press(&mut f, KeyCode::Left);
     let Some(Chip::Label(last)) = draft(&f).focus else {
         panic!("the last toggle has the focus");
     };
@@ -379,4 +383,260 @@ fn the_subtask_explanation_names_the_labels_too() {
         screen.contains(&fl!("tui-prompt-add-subtask-labels-hint")),
         "{screen}"
     );
+}
+
+/// The chips of the last frame with their rows.
+fn chips(f: &Fixture) -> Vec<(u16, Chip)> {
+    (f.app.frame_map().add_chips.iter())
+        .map(|(area, chip)| (area.y, chip.clone()))
+        .collect()
+}
+
+fn more_area(f: &Fixture) -> Rect {
+    (f.app.frame_map().add_chips.iter())
+        .find(|(_, chip)| *chip == Chip::More)
+        .map(|(area, _)| *area)
+        .expect("a more button")
+}
+
+/// Focuses the «more…» button, which ends the row.
+fn to_more(f: &mut Fixture) {
+    if draft(f).focus.is_none() {
+        press(f, KeyCode::Tab);
+    }
+    press(f, KeyCode::End);
+    assert_eq!(draft(f).focus, Some(Chip::More));
+}
+
+fn type_and_draw(f: &mut Fixture, text: &str) {
+    type_text(&mut f.app, text);
+    render(&mut f.app, SIZE.0, SIZE.1);
+}
+
+/// The new-task input at `height` with `n` labels on offer, drawn.
+fn offered_many(height: u16, n: u64) -> Fixture {
+    let many: Vec<(String, u64)> = (0..n).map(|i| (format!("label-{i:02}"), n - i)).collect();
+    let many: Vec<(&str, u64)> = many.iter().map(|(n, o)| (n.as_str(), *o)).collect();
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('a')));
+    offer(&mut f.app, Some(f.nudo), &many);
+    render(&mut f.app, SIZE.0, height);
+    f
+}
+
+#[test]
+fn the_more_button_ends_the_last_row_and_counts_the_labels_that_are_missing() {
+    let mut f = adding(&[("bug", 3), ("docs", 1)]);
+    let screen = render(&mut f.app, SIZE.0, SIZE.1);
+    assert!(screen.contains("more…"), "{screen}");
+    assert!(!screen.contains("+0 more"), "{screen}");
+    assert_eq!(chips(&f).last().map(|(_, c)| c.clone()), Some(Chip::More));
+
+    let mut f = offered_many(16, 40);
+    let shown = toggles(&f).len();
+    assert!(shown < 40);
+    let screen = render(&mut f.app, SIZE.0, 16);
+    assert!(
+        screen.contains(&format!("+{} more…", 40 - shown)),
+        "{screen}"
+    );
+    let all = chips(&f);
+    let (last_row, last) = all.last().unwrap();
+    assert_eq!(*last, Chip::More);
+    // The button shares the last row with labels: it does not take one of its own.
+    assert!(
+        all.iter()
+            .any(|(y, c)| y == last_row && matches!(c, Chip::Label(_)))
+    );
+}
+
+#[test]
+fn without_a_row_of_labels_the_button_goes_after_the_dates() {
+    // The input has room for the dates but not for a row of labels.
+    let mut f = offered_many(6, 3);
+    let all = chips(&f);
+    assert!(toggles(&f).is_empty(), "{all:?}");
+    assert_eq!(all.len(), 5, "{all:?}");
+    assert_eq!(all[4].1, Chip::More);
+    assert_eq!(all[4].0, all[3].0, "the dates' last row: {all:?}");
+    let screen = render(&mut f.app, SIZE.0, 6);
+    assert!(screen.contains("+3 more…"), "{screen}");
+    // Not there before the labels arrive.
+    let mut g = fixture();
+    g.app.handle_key(key(KeyCode::Char('a')));
+    render(&mut g.app, SIZE.0, 6);
+    assert_eq!(g.app.frame_map().add_chips.len(), 4);
+}
+
+#[test]
+fn space_and_a_click_open_the_popup_with_the_text_kept_and_esc_brings_it_back_as_it_was() {
+    let mut f = adding(&[("bug", 3), ("docs", 1)]);
+    type_and_draw(&mut f, "buy milk");
+    to_first_toggle(&mut f);
+    press(&mut f, KeyCode::Char(' '));
+    to_more(&mut f);
+    assert_eq!(press(&mut f, KeyCode::Char(' ')), None);
+    let Modal::AddLabels { input, picker } = f.app.modal() else {
+        panic!("unexpected {:?}", f.app.modal());
+    };
+    assert_eq!(input.field.text(), "buy milk");
+    assert_eq!(picker.checked(), ["bug"]);
+    let screen = render(&mut f.app, SIZE.0, SIZE.1);
+    assert!(screen.contains("[✓]  bug"), "{screen}");
+    assert!(screen.contains("enter done"), "{screen}");
+    assert!(!crate::tui::runtime::event_loop::wants_mouse(&f.app));
+    assert!(!f.app.key_may_write(key(KeyCode::Enter)));
+
+    press(&mut f, KeyCode::Down);
+    press(&mut f, KeyCode::Char(' '));
+    press(&mut f, KeyCode::Esc);
+    assert!(matches!(f.app.modal(), Modal::Input(i) if i.field.text() == "buy milk"));
+    assert_eq!(draft(&f).chosen, ["bug"]);
+    assert_eq!(draft(&f).focus, Some(Chip::More));
+
+    // A click does the same.
+    let area = more_area(&f);
+    assert_eq!(click(&mut f.app, (area.x + 1, area.y)), None);
+    assert!(matches!(f.app.modal(), Modal::AddLabels { .. }));
+}
+
+#[test]
+fn enter_hands_the_checked_labels_back_and_they_go_with_the_task() {
+    let mut f = adding(&[("bug", 3), ("docs", 1)]);
+    type_and_draw(&mut f, "buy milk");
+    to_more(&mut f);
+    press(&mut f, KeyCode::Char(' '));
+    // Down to `docs` and check it, then `enter` only saves.
+    press(&mut f, KeyCode::Down);
+    press(&mut f, KeyCode::Char(' '));
+    assert_eq!(press(&mut f, KeyCode::Enter), None);
+    assert_eq!(draft(&f).chosen, ["docs"]);
+    assert_eq!(draft(&f).focus, Some(Chip::More));
+    assert!(matches!(f.app.modal(), Modal::Input(i) if i.field.text() == "buy milk"));
+    assert_eq!(toggles(&f), ["bug", "docs"], "usage order");
+    // The popup wrote nothing: the task goes out with `enter` in the input.
+    press(&mut f, KeyCode::Tab);
+    let effect = press(&mut f, KeyCode::Enter);
+    assert_eq!(labels_of(effect), ["docs"]);
+}
+
+#[test]
+fn a_label_created_in_the_popup_is_shown_chosen_and_only_exists_once_the_task_is_added() {
+    let mut f = adding(&[("bug", 3)]);
+    type_and_draw(&mut f, "ship it");
+    to_more(&mut f);
+    press(&mut f, KeyCode::Char(' '));
+    type_and_draw(&mut f, "fresh");
+    assert_eq!(press(&mut f, KeyCode::Enter), None);
+    assert_eq!(draft(&f).chosen, ["fresh"]);
+    let screen = render(&mut f.app, SIZE.0, SIZE.1);
+    assert!(screen.contains("✓ fresh"), "{screen}");
+    assert!(toggles(&f).contains(&"fresh".to_string()));
+    // Opening it again lists it, checked.
+    press(&mut f, KeyCode::Char(' '));
+    assert!(
+        matches!(f.app.modal(), Modal::AddLabels { picker, .. } if picker.checked() == ["fresh"])
+    );
+    press(&mut f, KeyCode::Esc);
+    let effect = press(&mut f, KeyCode::Enter);
+    assert_eq!(labels_of(effect), ["fresh"]);
+
+    // Cancelling the add leaves nothing to create.
+    let mut f = adding(&[("bug", 3)]);
+    to_more(&mut f);
+    press(&mut f, KeyCode::Char(' '));
+    type_and_draw(&mut f, "fresh");
+    assert_eq!(press(&mut f, KeyCode::Enter), None);
+    assert_eq!(draft(&f).chosen, ["fresh"]);
+    // The first `esc` takes the focus back to the text, the second closes the input.
+    assert_eq!(press(&mut f, KeyCode::Esc), None);
+    assert_eq!(press(&mut f, KeyCode::Esc), None);
+    assert_eq!(*f.app.modal(), Modal::None);
+}
+
+#[test]
+fn chosen_labels_stay_visible_in_usage_order_and_only_move_after_the_popup() {
+    let mut f = offered_many(10, 40);
+    let before = toggles(&f);
+    assert!(!before.contains(&"label-39".to_string()));
+    to_more(&mut f);
+    press(&mut f, KeyCode::Char(' '));
+    type_and_draw(&mut f, "label-39");
+    press(&mut f, KeyCode::Tab);
+    press(&mut f, KeyCode::Enter);
+    let after = toggles(&f);
+    assert!(after.contains(&"label-39".to_string()), "{after:?}");
+    let mut sorted = after.clone();
+    sorted.sort();
+    assert_eq!(after, sorted, "usage order");
+    // Toggling in the row afterwards moves nothing.
+    press(&mut f, KeyCode::Left);
+    press(&mut f, KeyCode::Char(' '));
+    assert_eq!(toggles(&f), after);
+}
+
+#[test]
+fn a_terminal_that_shrinks_takes_the_focus_off_a_button_that_is_gone() {
+    let mut f = offered_many(30, 40);
+    to_more(&mut f);
+    // Too small for any row: nothing holds the focus.
+    render(&mut f.app, SIZE.0, 2);
+    f.app.handle_key(key(KeyCode::Left));
+    assert_eq!(draft(&f).focus, None);
+}
+
+#[test]
+fn a_failed_add_brings_its_text_back_into_the_input_parked_behind_the_popup() {
+    let mut f = adding(&[("bug", 3)]);
+    let viewpoint = f.app.viewpoint();
+    type_and_draw(&mut f, "keep me");
+    let taken = f.app.take_added().unwrap();
+    assert_eq!(*f.app.modal(), Modal::None);
+    // The prompt opened again before the answer came, and the popup is open over it.
+    f.app.handle_key(key(KeyCode::Char('a')));
+    offer(&mut f.app, Some(f.nudo), &[("bug", 3)]);
+    render(&mut f.app, SIZE.0, SIZE.1);
+    to_more(&mut f);
+    press(&mut f, KeyCode::Char(' '));
+    assert!(matches!(f.app.modal(), Modal::AddLabels { .. }));
+    assert!(f.app.restore_added(&taken, &viewpoint));
+    press(&mut f, KeyCode::Esc);
+    assert!(matches!(f.app.modal(), Modal::Input(i) if i.field.text() == "keep me"));
+}
+
+#[test]
+fn a_created_label_can_be_unchecked_and_checked_again_in_the_row() {
+    let mut f = adding(&[("bug", 3)]);
+    to_more(&mut f);
+    press(&mut f, KeyCode::Char(' '));
+    type_and_draw(&mut f, "fresh");
+    press(&mut f, KeyCode::Enter);
+    press(&mut f, KeyCode::Left);
+    assert_eq!(draft(&f).focus, Some(Chip::Label("fresh".into())));
+    press(&mut f, KeyCode::Char(' '));
+    assert_eq!(draft(&f).chosen, Vec::<String>::new());
+    // The button stays under the focus, so the next `space` toggles it again.
+    assert_eq!(draft(&f).focus, Some(Chip::Label("fresh".into())));
+    assert!(toggles(&f).contains(&"fresh".to_string()));
+    press(&mut f, KeyCode::Char(' '));
+    assert_eq!(draft(&f).chosen, ["fresh"]);
+}
+
+#[test]
+fn enter_in_a_popup_over_a_restored_input_keeps_the_restored_labels() {
+    let mut f = adding(&[("bug", 3), ("docs", 1)]);
+    let viewpoint = f.app.viewpoint();
+    to_first_toggle(&mut f);
+    press(&mut f, KeyCode::Char(' '));
+    type_and_draw(&mut f, "keep me");
+    let taken = f.app.take_added().unwrap();
+    f.app.handle_key(key(KeyCode::Char('a')));
+    offer(&mut f.app, Some(f.nudo), &[("bug", 3), ("docs", 1)]);
+    render(&mut f.app, SIZE.0, SIZE.1);
+    to_more(&mut f);
+    press(&mut f, KeyCode::Char(' '));
+    assert!(f.app.restore_added(&taken, &viewpoint));
+    press(&mut f, KeyCode::Enter);
+    assert_eq!(draft(&f).chosen, ["bug"]);
+    assert!(matches!(f.app.modal(), Modal::Input(i) if i.field.text() == "keep me"));
 }
