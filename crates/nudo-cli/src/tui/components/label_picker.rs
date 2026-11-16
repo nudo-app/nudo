@@ -16,7 +16,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, List, ListItem, ListState, Paragraph};
 use unicode_width::UnicodeWidthStr;
 
-use super::picker::rank;
+use super::picker::rank_words;
 use super::{Outcome, popup_area, with_selection_bar};
 use crate::tui::shared::keymap::PAGE_LINES;
 use crate::tui::shared::pill;
@@ -74,6 +74,12 @@ pub struct LabelPicker {
     query: String,
     /// Position of the selection among the rows; every use clamps it.
     selected: usize,
+    /// Whether the user moved the selection since the last time the query changed: only
+    /// then is the selected row a choice, and `space` toggles it with text typed.
+    navigated: bool,
+    /// Whether `space` or `tab` toggled a row since the query last changed, so that
+    /// `enter` only saves instead of undoing it.
+    toggled: bool,
     /// First visible row, kept between frames as the project picker keeps it.
     scroll: usize,
 }
@@ -116,6 +122,8 @@ impl LabelPicker {
             choices,
             query: String::new(),
             selected: 0,
+            navigated: false,
+            toggled: false,
             scroll: 0,
         }
     }
@@ -206,7 +214,7 @@ impl LabelPicker {
             .iter()
             .enumerate()
             .filter_map(|(i, c)| {
-                let score = rank(&c.name, query)?;
+                let score = rank_words(&c.name, query)?;
                 Some(((!c.name.eq_ignore_ascii_case(query), score), i))
             })
             .collect();
@@ -218,12 +226,21 @@ impl LabelPicker {
         rows
     }
 
-    /// `tab`, and `space` while nothing is typed, check or uncheck the selected label, or
-    /// create the one typed. `enter` saves the labels checked: with something typed, it
-    /// first does what `tab` does, so that typing a name and `enter` puts that label on
-    /// (or takes it off). `esc` cancels. Any other character without Ctrl or Alt is typed,
-    /// spaces included, as a name can have them; the arrows and the page keys go through
-    /// the rows.
+    /// Whether `space` toggles the selected row rather than being typed: when nothing is
+    /// typed, or when the user navigated to a label. It never creates a label.
+    fn space_toggles(&self, selected: Option<Row>) -> bool {
+        self.query.is_empty() || (self.navigated && matches!(selected, Some(Row::Label(_))))
+    }
+
+    /// `tab`, and `space` while nothing is typed or after navigating to a label with the
+    /// arrows, check or uncheck the selected label, or create the one typed (`tab` only).
+    /// `enter` saves the labels checked: with something typed, it first does what `tab`
+    /// does, so that typing a name and `enter` puts that label on (or takes it off),
+    /// unless `tab` or `space` already toggled a row since the query last changed, in
+    /// which case it only saves (the row that creates a label is still created). `esc`
+    /// cancels. Any other character without Ctrl or Alt is typed, spaces included, as a
+    /// name can have them; typing or deleting forgets the navigation. The arrows and the
+    /// page keys go through the rows.
     pub fn handle_key(&mut self, key: KeyEvent) -> Outcome<LabelChange> {
         let rows = self.rows();
         let last = rows.len().saturating_sub(1);
@@ -232,13 +249,15 @@ impl LabelPicker {
         match key.code {
             KeyCode::Esc => Outcome::Cancel,
             KeyCode::Enter => {
-                if let Some(row) = selected.filter(|_| !self.query.trim().is_empty()) {
+                if let Some(row) = selected.filter(|row| {
+                    !self.query.trim().is_empty() && (!self.toggled || *row == Row::Create)
+                }) {
                     self.toggle(row);
                 }
                 Outcome::Submit(self.change())
             }
             KeyCode::Tab => self.toggle_selected(selected),
-            KeyCode::Char(' ') if self.query.is_empty() => self.toggle_selected(selected),
+            KeyCode::Char(' ') if self.space_toggles(selected) => self.toggle_selected(selected),
             KeyCode::Backspace => {
                 self.query.pop();
                 self.restart();
@@ -272,6 +291,7 @@ impl LabelPicker {
             KeyCode::End => last,
             _ => return Outcome::Ignored,
         };
+        self.navigated = true;
         Outcome::Consumed
     }
 
@@ -279,6 +299,7 @@ impl LabelPicker {
     fn toggle_selected(&mut self, selected: Option<Row>) -> Outcome<LabelChange> {
         if let Some(row) = selected {
             self.toggle(row);
+            self.toggled = true;
         }
         Outcome::Consumed
     }
@@ -341,15 +362,26 @@ impl LabelPicker {
                 })
                 .collect()
         };
-        let (title, hint) = match self.purpose {
-            LabelPurpose::Task(_) => (
+        let toggles = self.space_toggles(rows.get(selected).copied());
+        let (title, hint) = match (self.purpose, toggles) {
+            (LabelPurpose::Task(_), toggles) => (
                 fl!(
                     "tui-labels-title",
                     title = truncate(&self.title, room.saturating_sub(12))
                 ),
-                fl!("tui-labels-hint"),
+                if toggles {
+                    fl!("tui-labels-hint")
+                } else {
+                    fl!("tui-labels-hint-typed")
+                },
             ),
-            LabelPurpose::Filter => (fl!("tui-label-filter-title"), fl!("tui-label-filter-hint")),
+            (LabelPurpose::Filter, true) => {
+                (fl!("tui-label-filter-title"), fl!("tui-label-filter-hint"))
+            }
+            (LabelPurpose::Filter, false) => (
+                fl!("tui-label-filter-title"),
+                fl!("tui-label-filter-hint-typed"),
+            ),
         };
         let block = Block::bordered()
             .border_style(Style::new().fg(ACCENT))
@@ -397,9 +429,12 @@ impl LabelPicker {
         }
     }
 
-    /// What is typed changed: back to the first row, at the top.
+    /// What is typed changed: back to the first row, at the top, with the navigation
+    /// forgotten.
     fn restart(&mut self) {
         self.selected = 0;
+        self.navigated = false;
+        self.toggled = false;
         self.scroll = 0;
     }
 }
@@ -466,6 +501,158 @@ mod tests {
         let p = picker(&["bug", "type/ui", "wip"], &["BUG", "wip"]);
         assert_eq!(p.shown(), ["[x] bug", "[ ] type/ui", "[x] wip"]);
         assert!(p.change().is_empty());
+    }
+
+    #[test]
+    fn with_text_space_toggles_after_navigating_and_types_before() {
+        let mut p = picker(&["bug", "type/ui", "type/api"], &[]);
+        type_text(&mut p, "type");
+        // Not navigated: space types.
+        press(&mut p, KeyCode::Char(' '));
+        assert_eq!(p.query(), "type ");
+        press(&mut p, KeyCode::Backspace);
+        press(&mut p, KeyCode::Down);
+        press(&mut p, KeyCode::Char(' '));
+        assert_eq!(p.query(), "type");
+        assert_eq!(p.shown(), ["[ ] type/ui", "[x] type/api", "+ type"]);
+        // The selection stays: a second space unchecks it.
+        press(&mut p, KeyCode::Char(' '));
+        assert_eq!(p.shown(), ["[ ] type/ui", "[ ] type/api", "+ type"]);
+        // Typing forgets the navigation.
+        type_text(&mut p, "/");
+        press(&mut p, KeyCode::Char(' '));
+        assert_eq!(p.query(), "type/ ");
+    }
+
+    #[test]
+    fn enter_only_saves_after_a_space_or_tab_toggle_under_the_same_query() {
+        for toggle in [KeyCode::Char(' '), KeyCode::Tab] {
+            let mut p = picker(&["bug", "type/ui", "type/api"], &[]);
+            type_text(&mut p, "type");
+            press(&mut p, KeyCode::Down);
+            press(&mut p, toggle);
+            assert_eq!(
+                press(&mut p, KeyCode::Enter),
+                Outcome::Submit(change(&["type/api"], &[]))
+            );
+        }
+        // Moving away from the toggled row, even back to it, does not make `enter` undo it.
+        let mut p = picker(&["bug", "type/ui", "type/api"], &[]);
+        type_text(&mut p, "type");
+        press(&mut p, KeyCode::Down);
+        press(&mut p, KeyCode::Char(' '));
+        press(&mut p, KeyCode::Up);
+        assert_eq!(
+            press(&mut p, KeyCode::Enter),
+            Outcome::Submit(change(&["type/api"], &[]))
+        );
+        let mut p = picker(&["bug", "type/ui", "type/api"], &[]);
+        type_text(&mut p, "type");
+        press(&mut p, KeyCode::Down);
+        press(&mut p, KeyCode::Char(' '));
+        press(&mut p, KeyCode::Up);
+        press(&mut p, KeyCode::Down);
+        assert_eq!(
+            press(&mut p, KeyCode::Enter),
+            Outcome::Submit(change(&["type/api"], &[]))
+        );
+        // Typing again forgets the toggle: a name and `enter` checks that label.
+        let mut p = picker(&["bug", "type/ui", "type/api"], &[]);
+        type_text(&mut p, "type");
+        press(&mut p, KeyCode::Down);
+        press(&mut p, KeyCode::Char(' '));
+        press(&mut p, KeyCode::Backspace);
+        type_text(&mut p, "e");
+        assert_eq!(
+            press(&mut p, KeyCode::Enter),
+            Outcome::Submit(change(&["type/ui", "type/api"], &[]))
+        );
+    }
+
+    #[test]
+    fn a_key_that_does_not_move_the_selection_keeps_enter_from_undoing_a_toggle() {
+        let mut p = picker(&["bug"], &[]);
+        type_text(&mut p, "bug");
+        press(&mut p, KeyCode::Down);
+        press(&mut p, KeyCode::Char(' '));
+        press(&mut p, KeyCode::Up);
+        assert_eq!(
+            press(&mut p, KeyCode::Enter),
+            Outcome::Submit(change(&["bug"], &[]))
+        );
+    }
+
+    #[test]
+    fn enter_on_the_create_row_still_creates_after_a_toggle() {
+        let mut p = picker(&["bug", "type/ui"], &[]);
+        type_text(&mut p, "type");
+        press(&mut p, KeyCode::Tab);
+        press(&mut p, KeyCode::Down);
+        assert_eq!(p.shown(), ["[x] type/ui", "+ type"]);
+        assert_eq!(
+            press(&mut p, KeyCode::Enter),
+            Outcome::Submit(change(&["type/ui", "type"], &[]))
+        );
+    }
+
+    #[test]
+    fn in_the_filter_enter_only_saves_after_a_toggle() {
+        let labels = vec![
+            ("type/ui".to_string(), Rgb::new(1, 2, 3)),
+            ("type/api".to_string(), Rgb::new(1, 2, 3)),
+        ];
+        let mut f = LabelPicker::filter(labels, &[]);
+        type_text(&mut f, "type");
+        press(&mut f, KeyCode::Down);
+        press(&mut f, KeyCode::Char(' '));
+        press(&mut f, KeyCode::Enter);
+        assert_eq!(f.checked(), ["type/api"]);
+    }
+
+    #[test]
+    fn backspace_after_navigating_forgets_the_navigation() {
+        let mut p = picker(&["bug", "type/ui", "type/api"], &[]);
+        type_text(&mut p, "type");
+        press(&mut p, KeyCode::Down);
+        press(&mut p, KeyCode::Backspace);
+        press(&mut p, KeyCode::Char(' '));
+        assert_eq!(p.query(), "typ ");
+        assert!(p.change().is_empty());
+    }
+
+    #[test]
+    fn a_navigated_space_on_the_create_row_types_and_does_not_create() {
+        let mut p = picker(&["bug"], &[]);
+        type_text(&mut p, "zzz");
+        press(&mut p, KeyCode::Down);
+        assert_eq!(p.shown(), ["+ zzz"]);
+        press(&mut p, KeyCode::Char(' '));
+        assert_eq!(p.query(), "zzz ");
+        assert!(p.change().is_empty());
+    }
+
+    #[test]
+    fn the_hint_tells_what_space_does_in_each_state() {
+        let hint = |p: &mut LabelPicker| draw(p, 60, 8, false).join("\n");
+        let mut p = picker(&["bug", "type/ui"], &[]);
+        assert!(hint(&mut p).contains(&fl!("tui-labels-hint")));
+        type_text(&mut p, "type/ui");
+        assert!(hint(&mut p).contains(&fl!("tui-labels-hint-typed")));
+        press(&mut p, KeyCode::Down);
+        assert!(hint(&mut p).contains(&fl!("tui-labels-hint")));
+        let mut f = LabelPicker::filter(vec![("bug".into(), Rgb::new(1, 2, 3))], &[]);
+        type_text(&mut f, "b");
+        assert!(hint(&mut f).contains(&fl!("tui-label-filter-hint-typed")));
+    }
+
+    #[test]
+    fn the_search_goes_word_by_word() {
+        let mut p = picker(&["type/ui", "priority/high", "bug"], &[]);
+        type_text(&mut p, "type ui");
+        assert_eq!(p.shown(), ["[ ] type/ui", "+ type ui"]);
+        let mut p = picker(&["type/ui", "priority/high", "bug"], &[]);
+        type_text(&mut p, "prio h");
+        assert_eq!(p.shown()[0], "[ ] priority/high");
     }
 
     #[test]

@@ -374,10 +374,12 @@ tui-picker-goto-title = プロジェクトへ移動
 tui-picker-goto-hint = enter で開く · esc で取消
 tui-labels-title = 「{ $title }」のラベル
 tui-labels-hint = space で選択 · enter で保存 · esc で取消
+tui-labels-hint-typed = tab で選択 · enter で保存 · esc で取消
 tui-labels-create = 「{ $name }」を作成
 tui-labels-none = このプロジェクトにはまだラベルがありません: 入力して作成
 tui-label-filter-title = ラベルで絞り込む
 tui-label-filter-hint = space で選択 · enter で絞り込み · esc でキャンセル
+tui-label-filter-hint-typed = tab で選択 · enter で絞込 · esc で取消
 tui-label-filter-none = 絞り込めるラベルがありません
 
 tui-help-title = キー · 任意のキーで閉じる

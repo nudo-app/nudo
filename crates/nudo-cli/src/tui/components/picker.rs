@@ -239,6 +239,16 @@ pub(super) fn rank(name: &str, query: &str) -> Option<usize> {
     starts.into_iter().find(|i| fits(*i)).map(|i| i + 1)
 }
 
+/// How well `query` matches `name` word by word: the words of the query, split on spaces,
+/// must each match as [`rank`] says, and the result is the worst of their ranks. `None`
+/// when a word does not match, and `Some(0)` when the query has no words.
+pub(super) fn rank_words(name: &str, query: &str) -> Option<usize> {
+    query
+        .split(' ')
+        .filter(|word| !word.is_empty())
+        .try_fold(0, |worst, word| rank(name, word).map(|r| worst.max(r)))
+}
+
 /// Lowercase without accents, for forgiving search.
 fn fold(text: &str) -> String {
     text.to_lowercase()

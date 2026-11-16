@@ -415,10 +415,12 @@ tui-picker-goto-title = Aller à un projet
 tui-picker-goto-hint = enter ouvrir · esc annuler
 tui-labels-title = Étiquettes de « { $title } »
 tui-labels-hint = espace cocher · enter enregistrer · esc annuler
+tui-labels-hint-typed = tab cocher · enter enregistrer · esc annuler
 tui-labels-create = Créer « { $name } »
 tui-labels-none = Aucune étiquette dans ce projet : tapez-en une
 tui-label-filter-title = Filtrer par étiquettes
 tui-label-filter-hint = espace cocher · enter filtrer · esc annuler
+tui-label-filter-hint-typed = tab cocher · enter filtrer · esc annuler
 tui-label-filter-none = Aucune étiquette pour filtrer
 
 tui-help-title = touches · toute touche ferme

@@ -374,10 +374,12 @@ tui-picker-goto-title = 转到项目
 tui-picker-goto-hint = enter 打开 · esc 取消
 tui-labels-title = “{ $title }”的标签
 tui-labels-hint = 空格 勾选 · enter 保存 · esc 取消
+tui-labels-hint-typed = tab 勾选 · enter 保存 · esc 取消
 tui-labels-create = 创建“{ $name }”
 tui-labels-none = 此项目还没有标签：输入一个
 tui-label-filter-title = 按标签筛选
 tui-label-filter-hint = 空格 选择 · enter 筛选 · esc 取消
+tui-label-filter-hint-typed = tab 选择 · enter 筛选 · esc 取消
 tui-label-filter-none = 没有可筛选的标签
 
 tui-help-title = 按键 · 任意键关闭

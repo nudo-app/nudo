@@ -424,10 +424,12 @@ tui-picker-goto-title = Перейти к проекту
 tui-picker-goto-hint = enter открыть · esc отмена
 tui-labels-title = Метки «{ $title }»
 tui-labels-hint = пробел отметить · enter сохранить · esc отмена
+tui-labels-hint-typed = tab отметить · enter сохранить · esc отмена
 tui-labels-create = Создать «{ $name }»
 tui-labels-none = В этом проекте ещё нет меток: введите название
 tui-label-filter-title = Фильтр по меткам
 tui-label-filter-hint = пробел отметить · enter фильтр · esc отмена
+tui-label-filter-hint-typed = tab отметить · enter фильтр · esc отмена
 tui-label-filter-none = Нет меток для фильтра
 
 tui-help-title = клавиши · любая закрывает

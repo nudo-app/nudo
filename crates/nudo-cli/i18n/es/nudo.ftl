@@ -413,10 +413,12 @@ tui-picker-goto-title = Ir a un proyecto
 tui-picker-goto-hint = enter abrir · esc cancelar
 tui-labels-title = Etiquetas de “{ $title }”
 tui-labels-hint = espacio marcar · enter guardar · esc cancelar
+tui-labels-hint-typed = tab marcar · enter guardar · esc cancelar
 tui-labels-create = Crear “{ $name }”
 tui-labels-none = Este proyecto aún no tiene etiquetas: escribe una
 tui-label-filter-title = Filtrar por etiquetas
 tui-label-filter-hint = espacio marcar · enter filtrar · esc cancelar
+tui-label-filter-hint-typed = tab marcar · enter filtrar · esc cancelar
 tui-label-filter-none = No hay etiquetas por las que filtrar
 
 tui-help-title = teclas · cualquier tecla cierra

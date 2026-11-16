@@ -407,10 +407,12 @@ tui-picker-goto-title = Gehe zu Projekt
 tui-picker-goto-hint = enter öffnen · esc abbrechen
 tui-labels-title = Labels von „{ $title }“
 tui-labels-hint = Leertaste markieren · enter speichern · esc abbrechen
+tui-labels-hint-typed = Tab markieren · enter sichern · esc abbrechen
 tui-labels-create = „{ $name }“ anlegen
 tui-labels-none = Noch keine Labels in diesem Projekt: tippe eines
 tui-label-filter-title = Nach Labels filtern
 tui-label-filter-hint = Leertaste markieren · enter filtern · esc abbrechen
+tui-label-filter-hint-typed = Tab markieren · enter filtern · esc abbrechen
 tui-label-filter-none = Keine Labels zum Filtern
 
 tui-help-title = Tasten · beliebige Taste schließt

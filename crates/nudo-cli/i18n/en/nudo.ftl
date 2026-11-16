@@ -553,6 +553,8 @@ tui-picker-goto-hint = enter open · esc cancel
 tui-labels-title = Labels of “{ $title }”
 # Label picker: `space` (or `tab`) checks a label, `enter` saves.
 tui-labels-hint = space check · enter save · esc cancel
+# Label picker hint while `space` types a space (text typed, no arrow used): only `tab` checks.
+tui-labels-hint-typed = tab check · enter save · esc cancel
 # Label picker: the row that creates a label of the name typed, `$name`.
 tui-labels-create = Create “{ $name }”
 # Label picker: the task's project has no labels and nothing is typed.
@@ -561,6 +563,8 @@ tui-labels-none = No labels in this project yet: type one
 tui-label-filter-title = Filter by labels
 # Label filter picker: a task must have every label checked.
 tui-label-filter-hint = space check · enter filter · esc cancel
+# Label filter picker hint while `space` types a space: only `tab` checks.
+tui-label-filter-hint-typed = tab check · enter filter · esc cancel
 # Label filter picker: no task the view can show has labels.
 tui-label-filter-none = No labels to filter by
 

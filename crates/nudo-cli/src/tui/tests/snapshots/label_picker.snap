@@ -14,7 +14,7 @@ description: "100x20: the label picker filtered by what is typed, with a label c
 | ────────────────────────│▌[ ]  type/ui                                   │                        │|
 |   Inbox                 │ [✓]  priority: high                            │                        │|
 | ────────────────────────│ Create “ty”                                    │                        │|
-| ▌ nudo                  └ space check · enter save · esc cancel ─────────┘                        │|
+| ▌ nudo                  └ tab check · enter save · esc cancel ───────────┘                        │|
 |   other                 2  │                                                                      │|
 |                            │ ▾ No date  1                                                         │|
 |                            │   ○ someday                                                          │|
