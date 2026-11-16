@@ -342,6 +342,30 @@ fn notes_from_the_editor_are_saved_and_shown() {
 }
 
 #[test]
+fn a_comment_from_the_editor_is_saved_and_shown() {
+    let s = session(&[]);
+    let task = add(&s.client, s.inbox, "buy milk", "");
+    s.client
+        .add_comment(&task.id.to_string(), "Diego", "first line\nsecond line")
+        .unwrap();
+    let ran = s.run(vec![
+        shows("buy milk"),
+        press_key(KeyCode::Right),
+        shows("second line"),
+        press_key(KeyCode::Down),
+        act(|io| io.notes = Some("rewritten in the editor\n".into())),
+        press('e'),
+        shows("rewritten in the editor"),
+        interrupt(),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+    assert_eq!(ran.io.notes, None, "the editor was opened");
+    assert_eq!(ran.io.edited.len(), 1);
+    assert!(matches!(ran.io.edited[0], InEditor::Comment(_)));
+    assert_eq!(count(&ran.log, Sent::Effect), 1);
+}
+
+#[test]
 fn a_failed_write_drops_the_keys_behind_it_and_says_so_on_the_way_out() {
     let s = session(&["buy milk"]);
     let (fail, answer) = (s.fail.clone(), s.answer_write.clone());

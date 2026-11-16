@@ -13,7 +13,6 @@ use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
 use chrono::NaiveDate;
-use nudo_core::model::TaskId;
 use ratatui::crossterm::event::Event;
 
 use super::live::LiveEvent;
@@ -23,6 +22,7 @@ use crate::error::{Error, Result};
 use crate::tui::app::frame_map::FrameMap;
 use crate::tui::app::{App, Focus, Live, Modal};
 use crate::tui::shared::anim;
+use crate::tui::shared::effect::InEditor;
 use crate::tui::shared::layout::SIDEBAR_MIN_WIDTH;
 use crate::tui::shared::links::OpenUrl;
 use crate::tui::shared::msg::{self, Read};
@@ -57,8 +57,8 @@ pub(in crate::tui) trait Io {
     /// Opens a web, mail or file address with the system's opener, without waiting for
     /// it; fails only when the opener cannot start.
     fn open_url(&mut self, url: &OpenUrl) -> Result<()>;
-    /// Opens the notes of the task in the editor; returns them if they changed.
-    fn edit_notes(&mut self, app: &App, id: TaskId) -> Result<Option<String>>;
+    /// Opens the notes of a task or a comment in the editor; returns the text if it changed.
+    fn edit_in_editor(&mut self, app: &App, what: InEditor) -> Result<Option<String>>;
     /// Remembers whether the sidebar is shown, for the next run.
     fn save_sidebar(&mut self, sidebar: bool);
     /// The local date.
@@ -379,6 +379,6 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
     /// changed the screen.
     fn drain(&mut self, io: &mut impl Io, app: &mut App, worker: &mut Worker) -> bool {
         self.queue
-            .drain(worker, app, |app, id| io.edit_notes(app, id))
+            .drain(worker, app, |app, what| io.edit_in_editor(app, what))
     }
 }

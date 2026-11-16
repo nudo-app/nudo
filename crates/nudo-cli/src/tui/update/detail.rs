@@ -7,7 +7,7 @@ use nudo_core::model::{CommentId, Task, TaskId};
 
 use super::Selected;
 use crate::tui::app::{App, DetailItem, Focus, Input, InputKind, Modal};
-use crate::tui::shared::effect::Effect;
+use crate::tui::shared::effect::{Effect, InEditor};
 use crate::tui::shared::keymap::{Action, PAGE_LINES};
 use crate::tui::update::delete_question;
 
@@ -181,30 +181,33 @@ fn up(app: &mut App, line: usize, items: &Items) {
     }
 }
 
-/// What a key does with a comment highlighted: `e` opens its body for editing and `del`
-/// asks before deleting it. Whether it did: not for any other key, or with no comment
-/// highlighted.
-fn comment_key(app: &mut App, action: Action) -> bool {
+/// What a key does with a comment highlighted: `e` opens its body for editing, in the
+/// editor if it spans lines as the notes do, and `del` asks before deleting it. It gives the
+/// action back when it did nothing: for any other key, or with no comment highlighted.
+fn comment_key(app: &mut App, action: Action) -> Result<Option<Effect>, Action> {
     let Some(comment) = app.detail_comment() else {
-        return false;
+        return Err(action);
     };
     match action {
+        Action::EditTitle if comment.body_md.contains(['\n', '\r']) => {
+            return Ok(Some(Effect::EditInEditor(InEditor::Comment(comment.id))));
+        }
         Action::EditTitle => {
             let input = Input::new(InputKind::EditComment(comment.id), &comment.body_md);
             app.open(Modal::Input(input));
         }
         Action::Delete => app.ask(delete_question::comment(comment)),
-        _ => return false,
+        _ => return Err(action),
     }
-    true
+    Ok(None)
 }
 
 /// A key for a task in the open task, which acts as in the list: on the highlighted
 /// subtask if there is one and the key acts on subtasks, or else on the open task. With a
 /// comment highlighted, `e` edits it and `del` asks before deleting it instead.
 fn task_key(app: &mut App, action: Action, open: Task) -> Option<Effect> {
-    if comment_key(app, action) {
-        return None;
+    if let Ok(effect) = comment_key(app, action) {
+        return effect;
     }
     let target = match app.detail_subtask() {
         Some(sub) if action.on_subtask() => sub.clone(),

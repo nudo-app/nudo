@@ -384,6 +384,7 @@ tui-error-order-in-project = L'ordre se définit dans un projet ; ouvrez-en un
 tui-error-order-by-due = En retard et À venir sont triées par échéance
 tui-error-order-in-search = Les résultats sont triés par pertinence ; effacez d'abord la recherche
 tui-error-task-not-found = tâche introuvable
+tui-error-comment-not-found = commentaire introuvable
 tui-error-add-failed = Impossible d'ajouter « { $title } » : { $error }
 tui-error-unsent-text = Non enregistré : « { $text } »
 tui-error-unsent = Ce que vous avez fait après l'enregistrement échoué n'a pas été enregistré
@@ -392,11 +393,15 @@ tui-error-worker = le processus d'arrière-plan s'est arrêté ; relancez nudo
 tui-write-unknown = Vous avez quitté pendant un enregistrement : il a pu atteindre le serveur ou non.
 tui-write-no-answer = L'enregistrement n'a pas reçu de réponse : il a pu atteindre le serveur ou non.
 tui-error-terminal = impossible de démarrer l'interface du terminal : { $error }
-tui-error-editor-exited = { $program } s'est terminé avec { $status } ; notes non enregistrées
+tui-error-editor-exited = { $program } s'est terminé avec { $status } ; rien n'a été enregistré
 tui-error-editor-run = impossible d'exécuter { $program } : { $error }
 
 tui-editing-notes =
     Modification des notes de « { $title } » dans { $editor }.
+    Enregistrez et fermez le fichier pour revenir à nudo.
+
+tui-editing-comment =
+    Modification d'un commentaire de « { $title } » dans { $editor }.
     Enregistrez et fermez le fichier pour revenir à nudo.
 
 ## TUI: pickers and help

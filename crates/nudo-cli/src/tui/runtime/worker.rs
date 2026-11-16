@@ -55,7 +55,7 @@ use super::write::{self, AfterLoad, PendingWrite, Unseen, worker_gone};
 use crate::client::Client;
 use crate::error::{Error, Result};
 use crate::tui::app::{self, App, LoadState};
-use crate::tui::shared::effect::{Effect, Search};
+use crate::tui::shared::effect::{Effect, InEditor, Search};
 use crate::tui::shared::msg::Msg;
 use crate::tui::update::update;
 
@@ -729,14 +729,14 @@ impl InputQueue {
         });
     }
 
-    /// Handles what can go through. `edit_notes` opens the editor and returns the notes
-    /// if they changed. Returns whether any message was handled, so the screen may have
-    /// changed.
+    /// Handles what can go through. `edit` opens the editor on the notes or the comment
+    /// and returns the text if it changed. Returns whether any message was handled, so the
+    /// screen may have changed.
     pub fn drain(
         &mut self,
         worker: &mut Worker,
         app: &mut App,
-        mut edit_notes: impl FnMut(&App, TaskId) -> Result<Option<String>>,
+        mut edit: impl FnMut(&App, InEditor) -> Result<Option<String>>,
     ) -> bool {
         if self.abandon {
             app.quit();
@@ -745,7 +745,7 @@ impl InputQueue {
         let mut handled = false;
         self.drop_unstartable(app);
         while !app.session().quitting() {
-            if self.send_due_reorder(worker, app, &mut edit_notes) {
+            if self.send_due_reorder(worker, app, &mut edit) {
                 continue;
             }
             let Some(Waiting { msg, failures }) = self.next_ready(worker, app) else {
@@ -756,7 +756,7 @@ impl InputQueue {
             if app.session().quitting() && worker.failures > failures {
                 self.unseen = worker.failure.clone().map(Unseen::Failed);
             }
-            self.dispatch(effect, worker, app, &mut edit_notes);
+            self.dispatch(effect, worker, app, &mut edit);
         }
         handled
     }
@@ -777,7 +777,7 @@ impl InputQueue {
         &mut self,
         worker: &mut Worker,
         app: &mut App,
-        edit_notes: &mut impl FnMut(&App, TaskId) -> Result<Option<String>>,
+        edit: &mut impl FnMut(&App, InEditor) -> Result<Option<String>>,
     ) -> bool {
         if worker.busy() {
             return false;
@@ -792,7 +792,7 @@ impl InputQueue {
         let Some(effect) = app.reorder_due(Instant::now()) else {
             return false;
         };
-        self.send(effect, worker, app, edit_notes);
+        self.send(effect, worker, app, edit);
         true
     }
 
@@ -811,7 +811,7 @@ impl InputQueue {
         effect: Option<Effect>,
         worker: &mut Worker,
         app: &mut App,
-        edit_notes: &mut impl FnMut(&App, TaskId) -> Result<Option<String>>,
+        edit: &mut impl FnMut(&App, InEditor) -> Result<Option<String>>,
     ) {
         match effect {
             // Reloads coalesce: a held key going through the views asks for many.
@@ -822,22 +822,22 @@ impl InputQueue {
                     worker.reload();
                 }
             }
-            Some(effect) => self.send(effect, worker, app, edit_notes),
+            Some(effect) => self.send(effect, worker, app, edit),
             None => {}
         }
     }
 
     /// Sends an effect that may write. Only with [`Worker::busy`] false. The editor runs
-    /// here, as it needs the terminal, and only notes that changed go to the worker.
+    /// here, as it needs the terminal, and only text that changed goes to the worker.
     fn send(
         &mut self,
         effect: Effect,
         worker: &mut Worker,
         app: &mut App,
-        edit_notes: impl FnOnce(&App, TaskId) -> Result<Option<String>>,
+        edit: impl FnOnce(&App, InEditor) -> Result<Option<String>>,
     ) {
         let effect = match effect {
-            Effect::EditNotesInEditor(id) => match write::notes_from_editor(app, id, edit_notes) {
+            Effect::EditInEditor(what) => match write::from_editor(app, what, edit) {
                 Some(effect) => effect,
                 None => return,
             },

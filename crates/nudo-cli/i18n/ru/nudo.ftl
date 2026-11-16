@@ -393,6 +393,7 @@ tui-error-order-in-project = Порядок задаётся внутри про
 tui-error-order-by-due = «Просрочено» и «Скоро» отсортированы по сроку
 tui-error-order-in-search = Результаты идут по релевантности; сначала очистите поиск
 tui-error-task-not-found = задача не найдена
+tui-error-comment-not-found = комментарий не найден
 tui-error-add-failed = Не удалось добавить «{ $title }»: { $error }
 tui-error-unsent-text = Не сохранено: «{ $text }»
 tui-error-unsent = То, что вы сделали после неудачного сохранения, не сохранено
@@ -401,11 +402,15 @@ tui-error-worker = фоновый процесс остановился; пер�
 tui-write-unknown = Выход во время сохранения: оно могло дойти до сервера, а могло и нет.
 tui-write-no-answer = Ответ на сохранение не получен: оно могло дойти до сервера, а могло и нет.
 tui-error-terminal = не удаётся запустить интерфейс терминала: { $error }
-tui-error-editor-exited = { $program } завершился с { $status }; заметки не сохранены
+tui-error-editor-exited = { $program } завершился с { $status }; ничего не сохранено
 tui-error-editor-run = не удаётся запустить { $program }: { $error }
 
 tui-editing-notes =
     Заметки задачи «{ $title }» редактируются в { $editor }.
+    Сохраните и закройте файл, чтобы вернуться в nudo.
+
+tui-editing-comment =
+    Комментарий к задаче «{ $title }» редактируется в { $editor }.
     Сохраните и закройте файл, чтобы вернуться в nudo.
 
 ## TUI: pickers and help

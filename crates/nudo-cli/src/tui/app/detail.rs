@@ -165,10 +165,14 @@ impl App {
         self.detail.highlight(id.map(DetailItem::Comment));
     }
 
+    /// A comment of the open task.
+    pub fn comment(&self, id: CommentId) -> Option<&Comment> {
+        self.open_task()?.comments.iter().find(|c| c.id == id)
+    }
+
     /// The highlighted comment, if it is still one of the open task's.
     pub fn detail_comment(&self) -> Option<&Comment> {
-        let id = self.detail.comment()?;
-        self.open_task()?.comments.iter().find(|c| c.id == id)
+        self.comment(self.detail.comment()?)
     }
 
     /// Takes the highlight off a subtask or a comment that a reload took away.

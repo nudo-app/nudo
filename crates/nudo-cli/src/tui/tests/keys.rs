@@ -320,7 +320,7 @@ fn n_on_multi_line_notes_goes_to_the_editor_and_capital_n_always_does() {
     // N skips the inline input whatever the notes are.
     assert_eq!(
         f.app.handle_key(key(KeyCode::Char('N'))),
-        Some(Effect::EditNotesInEditor(f.later))
+        Some(Effect::EditInEditor(InEditor::Notes(f.later)))
     );
     assert_eq!(*f.app.modal(), Modal::None);
     assert_eq!(f.app.handle_key(key(KeyCode::Char('n'))), None);
@@ -332,12 +332,12 @@ fn n_on_multi_line_notes_goes_to_the_editor_and_capital_n_always_does() {
     set_tasks(&mut f.app, tasks);
     assert_eq!(
         f.app.handle_key(key(KeyCode::Char('n'))),
-        Some(Effect::EditNotesInEditor(f.later))
+        Some(Effect::EditInEditor(InEditor::Notes(f.later)))
     );
     assert_eq!(*f.app.modal(), Modal::None);
     assert_eq!(
         f.app.handle_key(key(KeyCode::Char('N'))),
-        Some(Effect::EditNotesInEditor(f.later))
+        Some(Effect::EditInEditor(InEditor::Notes(f.later)))
     );
 }
 
@@ -349,7 +349,7 @@ fn both_notes_keys_act_on_the_highlighted_subtask() {
     f.app.handle_key(key(KeyCode::Down));
     assert_eq!(
         f.app.handle_key(key(KeyCode::Char('N'))),
-        Some(Effect::EditNotesInEditor(f.child))
+        Some(Effect::EditInEditor(InEditor::Notes(f.child)))
     );
     assert_eq!(f.app.handle_key(key(KeyCode::Char('n'))), None);
     match f.app.modal() {

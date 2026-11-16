@@ -2,10 +2,21 @@
 //! `u` to revert, and a project's name, for the message.
 
 use chrono::NaiveDate;
-use nudo_core::model::{ProjectId, TaskId};
+use nudo_core::model::{CommentId, ProjectId, TaskId};
 
 use super::App;
 use crate::tui::shared::effect::Effect;
+
+impl App {
+    /// The edit of the comment `id` of the open task to `body`; none when the body is blank
+    /// or is the one it already has, which ignores trailing whitespace as the input does.
+    pub fn comment_edit(&self, id: CommentId, body: String) -> Option<Effect> {
+        let unchanged = self
+            .comment(id)
+            .is_some_and(|c| c.body_md.trim_end() == body);
+        (!body.trim().is_empty() && !unchanged).then_some(Effect::EditComment { id, body })
+    }
+}
 
 impl Effect {
     /// Marks the task `id` done or not done.

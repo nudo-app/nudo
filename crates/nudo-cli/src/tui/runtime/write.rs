@@ -1,7 +1,7 @@
 //! The main-thread side of an [`Effect`]: what the app remembers of it while it is on its
 //! way ([`begin`], [`PendingWrite`]), and what it does with the [`EffectResult`] once the
-//! worker has run it ([`finish`]). The notes edited in the editor are read here too, as the
-//! editor needs the terminal ([`notes_from_editor`]).
+//! worker has run it ([`finish`]). The notes and comments edited in the editor are read here
+//! too, as the editor needs the terminal ([`from_editor`]).
 //!
 //! Every text about a write is put into words here, on the main thread, from the typed
 //! result: what it did ([`feedback_text`]), why it failed ([`failure`]), and what is left
@@ -15,7 +15,7 @@ use crate::error::{Error, Result};
 use crate::tui::app::{App, Input, Modal, Viewpoint};
 use crate::tui::components::confirm::Confirm;
 use crate::tui::components::label_picker::LabelPicker;
-use crate::tui::shared::effect::Effect;
+use crate::tui::shared::effect::{Effect, InEditor};
 use crate::tui::shared::undo::Undo;
 use crate::tui::update::delete_question;
 
@@ -83,15 +83,20 @@ pub fn begin(app: &mut App, effect: &Effect) -> PendingWrite {
     }
 }
 
-/// Opens the notes of the task `id` in the editor with `edit_notes`, and returns the
-/// effect that saves them if they changed. Why the editor failed goes to the footer.
-pub fn notes_from_editor(
+/// Opens `what` in the editor with `edit`, and returns the effect that saves it if it
+/// changed. The editor adds a trailing newline to a comment, as the input would not: it
+/// is trimmed, and nothing is sent for a blank or unchanged comment. Why the editor
+/// failed goes to the footer.
+pub fn from_editor(
     app: &mut App,
-    id: TaskId,
-    edit_notes: impl FnOnce(&App, TaskId) -> Result<Option<String>>,
+    what: InEditor,
+    edit: impl FnOnce(&App, InEditor) -> Result<Option<String>>,
 ) -> Option<Effect> {
-    match edit_notes(app, id) {
-        Ok(notes) => notes.map(|notes| Effect::SetNotes(id, notes)),
+    match edit(app, what) {
+        Ok(text) => text.and_then(|text| match what {
+            InEditor::Notes(id) => Some(Effect::SetNotes(id, text)),
+            InEditor::Comment(id) => app.comment_edit(id, text.trim_end().to_owned()),
+        }),
         Err(e) => {
             app.set_status(e.localized(), true);
             None

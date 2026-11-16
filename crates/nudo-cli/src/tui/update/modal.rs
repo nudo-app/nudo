@@ -3,7 +3,7 @@
 //! it handles the key, and put back while it stays open; what the component returns (its
 //! `Outcome`) says which.
 
-use nudo_core::model::{CommentId, ProjectId, TaskId};
+use nudo_core::model::{ProjectId, TaskId};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
 
@@ -292,18 +292,9 @@ fn submit(app: &mut App, input: Input, text: String) -> Option<Effect> {
             author: app.author().to_string(),
             body: text,
         }),
-        InputKind::EditComment(id) => edit_comment(app, id, text),
+        InputKind::EditComment(id) => app.comment_edit(id, text),
         InputKind::ProjectName(id) => Some(Effect::RenameProject(id, text)),
     }
-}
-
-/// The edit of a comment, unless the text is the body it already has.
-fn edit_comment(app: &App, id: CommentId, body: String) -> Option<Effect> {
-    let unchanged = app
-        .open_task()
-        .and_then(|t| t.comments.iter().find(|c| c.id == id))
-        .is_some_and(|c| c.body_md.trim_end() == body);
-    (!unchanged).then_some(Effect::EditComment { id, body })
 }
 
 /// The task the add input asks for, with a date typed after `@` winning over the view's

@@ -343,6 +343,7 @@ tui-error-order-in-project = 並び順はプロジェクト内で設定します
 tui-error-order-by-due = 「期限切れ」と「今後」は期限順に並びます
 tui-error-order-in-search = 検索結果は関連度順です。先に検索をクリアしてください
 tui-error-task-not-found = タスクが見つかりません
+tui-error-comment-not-found = コメントが見つかりません
 tui-error-add-failed = 「{ $title }」を追加できませんでした: { $error }
 tui-error-unsent-text = 保存されていません：「{ $text }」
 tui-error-unsent = 保存に失敗した後の操作は保存されていません
@@ -351,11 +352,15 @@ tui-error-worker = バックグラウンド処理が停止しました。nudo �
 tui-write-unknown = 保存の途中で終了しました。サーバーに届いたかどうかは不明です。
 tui-write-no-answer = 保存の応答がありませんでした。サーバーに届いたかどうかは不明です。
 tui-error-terminal = ターミナル画面を起動できません：{ $error }
-tui-error-editor-exited = { $program } がステータス { $status } で終了しました。メモは保存されていません
+tui-error-editor-exited = { $program } がステータス { $status } で終了しました。何も保存されていません
 tui-error-editor-run = { $program } を実行できません：{ $error }
 
 tui-editing-notes =
     「{ $title }」のメモを { $editor } で編集中です。
+    ファイルを保存して閉じると nudo に戻ります。
+
+tui-editing-comment =
+    「{ $title }」のコメントを { $editor } で編集中です。
     ファイルを保存して閉じると nudo に戻ります。
 
 ## TUI: pickers and help

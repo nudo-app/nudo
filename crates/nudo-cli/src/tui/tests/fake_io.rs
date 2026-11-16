@@ -24,6 +24,7 @@ use crate::tui::runtime::event_loop::{Io, event_loop};
 use crate::tui::runtime::live::LiveEvent;
 use crate::tui::runtime::msg::{Background, BgMsg};
 use crate::tui::runtime::worker::{Request, Response, Worker, serve};
+use crate::tui::shared::effect::InEditor;
 use crate::tui::shared::links::OpenUrl;
 
 /// How long a step may wait for the loop before the test fails.
@@ -173,6 +174,8 @@ pub(super) struct FakeIo {
     pub(super) today: NaiveDate,
     /// What the editor leaves in the notes.
     pub(super) notes: Option<String>,
+    /// Everything the editor was opened on.
+    pub(super) edited: Vec<InEditor>,
     /// The events typed and not read yet when the editor last opened, which go to it.
     pub(super) typed_in_the_editor: Vec<Event>,
 }
@@ -195,6 +198,7 @@ impl FakeIo {
             sidebars: Vec::new(),
             today: day(TODAY),
             notes: None,
+            edited: Vec::new(),
             typed_in_the_editor: Vec::new(),
         }
     }
@@ -288,7 +292,8 @@ impl Io for FakeIo {
         Ok(())
     }
 
-    fn edit_notes(&mut self, _: &App, _: TaskId) -> Result<Option<String>> {
+    fn edit_in_editor(&mut self, _: &App, what: InEditor) -> Result<Option<String>> {
+        self.edited.push(what);
         // The editor has the terminal: what comes in while it is open goes to it.
         self.typed_in_the_editor = (self.script.iter())
             .map_while(|step| match step {

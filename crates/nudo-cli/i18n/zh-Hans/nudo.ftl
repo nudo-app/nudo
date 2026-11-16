@@ -343,6 +343,7 @@ tui-error-order-in-project = 顺序在项目内设置；请先打开一个项目
 tui-error-order-by-due = “已逾期”和“即将到来”按截止日期排序
 tui-error-order-in-search = 搜索结果按相关度排序；请先清除搜索
 tui-error-task-not-found = 未找到任务
+tui-error-comment-not-found = 未找到评论
 tui-error-add-failed = 无法添加“{ $title }”：{ $error }
 tui-error-unsent-text = 未保存：“{ $text }”
 tui-error-unsent = 保存失败之后的操作没有被保存
@@ -351,11 +352,15 @@ tui-error-worker = 后台进程已停止；请重新启动 nudo
 tui-write-unknown = 退出时仍有保存在进行中：它可能已到达服务器，也可能没有。
 tui-write-no-answer = 保存未收到响应：它可能已到达服务器，也可能没有。
 tui-error-terminal = 无法启动终端界面：{ $error }
-tui-error-editor-exited = { $program } 退出，状态为 { $status }；备注未保存
+tui-error-editor-exited = { $program } 退出，状态为 { $status }；未保存任何内容
 tui-error-editor-run = 无法运行 { $program }：{ $error }
 
 tui-editing-notes =
     正在 { $editor } 中编辑“{ $title }”的备注。
+    保存并关闭文件即可返回 nudo。
+
+tui-editing-comment =
+    正在 { $editor } 中编辑“{ $title }”的评论。
     保存并关闭文件即可返回 nudo。
 
 ## TUI: pickers and help

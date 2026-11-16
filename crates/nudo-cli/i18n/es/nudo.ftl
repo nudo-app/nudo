@@ -382,6 +382,7 @@ tui-error-order-in-project = El orden se define dentro de un proyecto; abre uno
 tui-error-order-by-due = Vencidas y Próximas se ordenan por fecha
 tui-error-order-in-search = Los resultados van por relevancia; borra antes la búsqueda
 tui-error-task-not-found = tarea no encontrada
+tui-error-comment-not-found = comentario no encontrado
 tui-error-add-failed = No se ha podido añadir «{ $title }»: { $error }
 tui-error-unsent-text = Sin guardar: «{ $text }»
 tui-error-unsent = Lo que hiciste después del guardado fallido no se guardó
@@ -390,11 +391,15 @@ tui-error-worker = el proceso en segundo plano se ha detenido; reinicia nudo
 tui-write-unknown = Has salido con un guardado en curso: puede haber llegado al servidor o no.
 tui-write-no-answer = El guardado se ha quedado sin respuesta: puede haber llegado al servidor o no.
 tui-error-terminal = no se puede iniciar la interfaz de terminal: { $error }
-tui-error-editor-exited = { $program } ha terminado con { $status }; notas sin guardar
+tui-error-editor-exited = { $program } ha terminado con { $status }; nada guardado
 tui-error-editor-run = no se puede ejecutar { $program }: { $error }
 
 tui-editing-notes =
     Editando las notas de “{ $title }” en { $editor }.
+    Guarda y cierra el archivo para volver a nudo.
+
+tui-editing-comment =
+    Editando un comentario de “{ $title }” en { $editor }.
     Guarda y cierra el archivo para volver a nudo.
 
 ## TUI: pickers and help

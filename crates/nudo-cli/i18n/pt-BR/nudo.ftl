@@ -384,6 +384,7 @@ tui-error-order-in-project = A ordem é definida dentro de um projeto; abra um
 tui-error-order-by-due = Atrasadas e Próximas são ordenadas por vencimento
 tui-error-order-in-search = Os resultados seguem a relevância; limpe a busca primeiro
 tui-error-task-not-found = tarefa não encontrada
+tui-error-comment-not-found = comentário não encontrado
 tui-error-add-failed = Não foi possível adicionar "{ $title }": { $error }
 tui-error-unsent-text = Não salvo: "{ $text }"
 tui-error-unsent = O que você fez depois do salvamento que falhou não foi salvo
@@ -392,11 +393,15 @@ tui-error-worker = o processo em segundo plano parou; reinicie o nudo
 tui-write-unknown = Você saiu com um salvamento em andamento: ele pode ou não ter chegado ao servidor.
 tui-write-no-answer = O salvamento ficou sem resposta: ele pode ou não ter chegado ao servidor.
 tui-error-terminal = não foi possível iniciar a interface do terminal: { $error }
-tui-error-editor-exited = { $program } terminou com { $status }; notas não salvas
+tui-error-editor-exited = { $program } terminou com { $status }; nada salvo
 tui-error-editor-run = não foi possível executar { $program }: { $error }
 
 tui-editing-notes =
     Editando as notas de “{ $title }” em { $editor }.
+    Salve e feche o arquivo para voltar ao nudo.
+
+tui-editing-comment =
+    Editando um comentário de “{ $title }” em { $editor }.
     Salve e feche o arquivo para voltar ao nudo.
 
 ## TUI: pickers and help

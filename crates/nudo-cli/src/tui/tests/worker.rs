@@ -10,7 +10,7 @@ use crate::tui::app::{LoadState, REORDER_DEBOUNCE};
 use crate::tui::runtime::effect::{EffectResult, Load, Loaded};
 use crate::tui::runtime::worker::{InputQueue, Request, Response, Worker};
 use crate::tui::runtime::write;
-use crate::tui::shared::effect::Effect;
+use crate::tui::shared::effect::{Effect, InEditor};
 use crate::tui::shared::keymap::{self, Writes};
 use crate::tui::shared::live::{ChangeKind, TaskChange};
 use crate::tui::shared::msg::Msg;
@@ -1747,7 +1747,7 @@ fn all_effects() -> Vec<Effect> {
     let (id, project) = (TaskId::now_v7(), ProjectId::now_v7());
     let effects = vec![
         Effect::Reload,
-        Effect::EditNotesInEditor(id),
+        Effect::EditInEditor(InEditor::Notes(id)),
         Effect::SetDone {
             id,
             done: true,
@@ -1812,7 +1812,7 @@ fn all_effects() -> Vec<Effect> {
     for effect in &effects {
         match effect {
             Effect::Reload
-            | Effect::EditNotesInEditor(_)
+            | Effect::EditInEditor(_)
             | Effect::SetDone { .. }
             | Effect::Add { .. }
             | Effect::SetTitle(..)
@@ -1843,7 +1843,7 @@ fn only_effects_that_change_something_write() {
         let reads = matches!(
             effect,
             Effect::Reload
-                | Effect::EditNotesInEditor(_)
+                | Effect::EditInEditor(_)
                 | Effect::AskDeleteTask { .. }
                 | Effect::AskLabels { .. }
                 | Effect::AskDeleteProject { .. }
@@ -1893,15 +1893,15 @@ fn an_effect_that_writes_is_saving_and_reloads() {
 
 /// `N` with the editor leaving `edited`, through the queue: the requests sent, and the
 /// task the editor was opened on.
-fn notes_in_the_editor(edited: crate::error::Result<Option<String>>) -> (Fake, Option<TaskId>) {
+fn notes_in_the_editor(edited: crate::error::Result<Option<String>>) -> (Fake, Option<InEditor>) {
     let mut w = Fake::new();
     let later = w.f.later;
     w.f.app.select_task(later);
     w.push(KeyCode::Char('N'));
     let mut opened = None;
     let mut edited = Some(edited);
-    w.queue.drain(&mut w.worker, &mut w.f.app, |_, id| {
-        opened = Some(id);
+    w.queue.drain(&mut w.worker, &mut w.f.app, |_, what| {
+        opened = Some(what);
         edited.take().expect("the editor opens once")
     });
     (w, opened)
@@ -1912,7 +1912,7 @@ fn notes_in_the_editor(edited: crate::error::Result<Option<String>>) -> (Fake, O
 #[test]
 fn the_editor_runs_on_the_main_thread() {
     let (w, opened) = notes_in_the_editor(Ok(Some("call Ana".into())));
-    assert_eq!(opened, Some(w.f.later));
+    assert_eq!(opened, Some(InEditor::Notes(w.f.later)));
     assert_eq!(
         w.effects(),
         [Effect::SetNotes(w.f.later, "call Ana".into())]
@@ -1921,7 +1921,7 @@ fn the_editor_runs_on_the_main_thread() {
 
     // Unchanged: nothing goes, and nothing holds the keys.
     let (w, opened) = notes_in_the_editor(Ok(None));
-    assert_eq!(opened, Some(w.f.later));
+    assert_eq!(opened, Some(InEditor::Notes(w.f.later)));
     assert!(w.requests.try_recv().is_err(), "nothing was sent");
     assert!(!w.worker.busy());
 

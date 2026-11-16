@@ -19,7 +19,7 @@ use std::time::Duration;
 
 use chrono::{Local, NaiveDate};
 use crossterm::clipboard::CopyToClipboard;
-use nudo_core::model::TaskId;
+use nudo_core::model::Task;
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::cursor::MoveTo;
 use ratatui::crossterm::event::{
@@ -47,6 +47,7 @@ use runtime::worker::Worker;
 use runtime::{follow, live, opener, state};
 #[cfg(test)]
 use shared::effect::Effect;
+use shared::effect::InEditor;
 use shared::links::OpenUrl;
 
 /// `follow`: a file where another program writes the directory the user is at; see
@@ -273,8 +274,8 @@ impl Io for Tty<'_> {
         opener::spawn(opener::PROGRAM, url)
     }
 
-    fn edit_notes(&mut self, app: &App, id: TaskId) -> Result<Option<String>> {
-        edit_notes(self.terminal, app, id)
+    fn edit_in_editor(&mut self, app: &App, what: InEditor) -> Result<Option<String>> {
+        edit_in_editor(self.terminal, app, what)
     }
 
     fn save_sidebar(&mut self, sidebar: bool) {
@@ -300,15 +301,13 @@ fn apply(
     client: &Client,
     app: &mut App,
     effect: Effect,
-    edit_notes: impl FnOnce(&App, TaskId) -> Result<Option<String>>,
+    edit: impl FnOnce(&App, InEditor) -> Result<Option<String>>,
 ) {
     let effect = match effect {
-        Effect::EditNotesInEditor(id) => {
-            match runtime::write::notes_from_editor(app, id, edit_notes) {
-                Some(effect) => effect,
-                None => return,
-            }
-        }
+        Effect::EditInEditor(what) => match runtime::write::from_editor(app, what, edit) {
+            Some(effect) => effect,
+            None => return,
+        },
         effect => effect,
     };
     let pending = runtime::write::begin(app, &effect);
@@ -322,18 +321,58 @@ fn apply(
     }
 }
 
-/// Opens the notes in `$VISUAL`/`$EDITOR` (default `vi`) with the TUI suspended. Returns
-/// them if they changed. They go through a private temporary file (see [`notes_file`])
-/// that is removed afterwards, whatever happens.
-fn edit_notes(terminal: &mut DefaultTerminal, app: &App, id: TaskId) -> Result<Option<String>> {
-    let task = app
-        .task(id)
-        .ok_or_else(|| Error::Invalid(fl!("tui-error-task-not-found")))?;
-    let path = notes_file(&task.short_id(), &task.notes_md)?;
+/// What the editor opens: the text, the prefix of its file's name and the notice that says
+/// what it is.
+struct EditorTarget {
+    text: String,
+    prefix: String,
+    notice: String,
+}
 
+impl EditorTarget {
+    /// The notes of a task, or the body of a comment of the open task, as the app has them.
+    fn of(app: &App, what: InEditor, editor: &str) -> Result<Self> {
+        let title = |task: &Task| nudo_core::text::escape_line(&task.title).into_owned();
+        match what {
+            InEditor::Notes(id) => {
+                let task = app
+                    .task(id)
+                    .ok_or_else(|| Error::Invalid(fl!("tui-error-task-not-found")))?;
+                Ok(Self {
+                    text: task.notes_md.clone(),
+                    prefix: format!("nudo-{}-", task.short_id()),
+                    notice: fl!("tui-editing-notes", title = title(task), editor = editor),
+                })
+            }
+            InEditor::Comment(id) => {
+                let (comment, task) = app
+                    .comment(id)
+                    .zip(app.open_task())
+                    .ok_or_else(|| Error::Invalid(fl!("tui-error-comment-not-found")))?;
+                Ok(Self {
+                    text: comment.body_md.clone(),
+                    prefix: format!("nudo-{}-comment-", task.short_id()),
+                    notice: fl!("tui-editing-comment", title = title(task), editor = editor),
+                })
+            }
+        }
+    }
+}
+
+/// Opens the notes or the comment in `$VISUAL`/`$EDITOR` (default `vi`) with the TUI
+/// suspended. Returns the text if it changed. It goes through a private temporary file (see
+/// [`notes_file`]) that is removed afterwards, whatever happens.
+fn edit_in_editor(
+    terminal: &mut DefaultTerminal,
+    app: &App,
+    what: InEditor,
+) -> Result<Option<String>> {
     let editor = std::env::var("VISUAL")
         .or_else(|_| std::env::var("EDITOR"))
         .unwrap_or_else(|_| "vi".into());
+    let target = EditorTarget::of(app, what, &editor)?;
+    let path = notes_file(&target.prefix, &target.text)?;
+
     let mut words = editor.split_whitespace();
     let program = words.next().unwrap_or("vi");
 
@@ -352,15 +391,7 @@ fn edit_notes(terminal: &mut DefaultTerminal, app: &App, id: TaskId) -> Result<O
     // terminal waiting, so say why and how to get back. This goes to the plain terminal,
     // not through ratatui, so the title's control characters are escaped here.
     // Only a notice: one that cannot be printed must not keep the editor from opening.
-    let _ = writeln!(
-        std::io::stdout().lock(),
-        "{}",
-        fl!(
-            "tui-editing-notes",
-            title = nudo_core::text::escape_line(&task.title).into_owned(),
-            editor = editor.as_str()
-        )
-    );
+    let _ = writeln!(std::io::stdout().lock(), "{}", target.notice);
     let status = Process::new(program).args(words).arg(&path).status();
     let _ = enable_raw_mode();
     let _ = execute!(
@@ -380,7 +411,7 @@ fn edit_notes(terminal: &mut DefaultTerminal, app: &App, id: TaskId) -> Result<O
 
     // By path, not through a handle: many editors save by writing a new file and renaming
     // it over this one.
-    let notes = std::fs::read_to_string(&path).map_err(|e| Error::Io(e.to_string()));
+    let text = std::fs::read_to_string(&path).map_err(|e| Error::Io(e.to_string()));
     match status {
         Ok(s) if s.success() => {}
         Ok(s) => {
@@ -398,8 +429,8 @@ fn edit_notes(terminal: &mut DefaultTerminal, app: &App, id: TaskId) -> Result<O
             )));
         }
     }
-    let notes = notes?;
-    Ok((notes != task.notes_md).then_some(notes))
+    let text = text?;
+    Ok((text != target.text).then_some(text))
 }
 
 /// How note files are named: `<prefix><6 random characters>.md`, so that `$EDITOR` picks
@@ -411,14 +442,13 @@ fn notes_builder(prefix: &str) -> tempfile::Builder<'_, 'static> {
     builder
 }
 
-/// Writes `notes` to a new file in the temp dir for `$EDITOR`, named after the task so
-/// that the editor shows which one it is. The file is closed, and removed when the
-/// returned path is dropped.
-fn notes_file(short_id: &str, notes: &str) -> Result<tempfile::TempPath> {
+/// Writes `text` (a task's notes or a comment) to a new file in the temp dir for `$EDITOR`,
+/// named `prefix` followed by random characters, so that the editor shows which task it is.
+/// The file is closed, and removed when the returned path is dropped.
+fn notes_file(prefix: &str, text: &str) -> Result<tempfile::TempPath> {
     let io = |e: std::io::Error| Error::Io(e.to_string());
-    let prefix = format!("nudo-{short_id}-");
-    let mut file = notes_builder(&prefix).tempfile().map_err(io)?;
-    file.write_all(notes.as_bytes()).map_err(io)?;
+    let mut file = notes_builder(prefix).tempfile().map_err(io)?;
+    file.write_all(text.as_bytes()).map_err(io)?;
     Ok(file.into_temp_path())
 }
 
@@ -481,8 +511,8 @@ mod notes_file_tests {
 
     #[test]
     fn note_files_have_random_markdown_names() {
-        let a = notes_file("abc123", "x").unwrap();
-        let b = notes_file("abc123", "x").unwrap();
+        let a = notes_file("nudo-abc123-", "x").unwrap();
+        let b = notes_file("nudo-abc123-", "x").unwrap();
         assert_ne!(*a, *b);
         for file in [&a, &b] {
             let name = name(file);
@@ -499,14 +529,14 @@ mod notes_file_tests {
     fn note_files_are_private() {
         use std::os::unix::fs::PermissionsExt;
 
-        let file = notes_file("abc123", "x").unwrap();
+        let file = notes_file("nudo-abc123-", "x").unwrap();
         let mode = std::fs::metadata(&file).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o600, "{mode:o}");
     }
 
     #[test]
     fn note_files_go_when_dropped() {
-        let file = notes_file("abc123", "x").unwrap();
+        let file = notes_file("nudo-abc123-", "x").unwrap();
         let path = file.to_path_buf();
         assert!(path.exists());
         drop(file);
@@ -530,13 +560,13 @@ mod notes_file_tests {
         assert_eq!(std::fs::read_to_string(&target).unwrap(), "secret");
     }
 
-    /// Runs a program on the file as `edit_notes` runs `$EDITOR`, with the path as its
+    /// Runs a program on the file as `edit_in_editor` runs `$EDITOR`, with the path as its
     /// last argument. This one saves the way vim and many editors do, by renaming a new
     /// file over the old one.
     #[cfg(unix)]
     #[test]
     fn an_editor_that_replaces_the_file_is_read_back_and_cleaned_up() {
-        let file = notes_file("abc123", "original").unwrap();
+        let file = notes_file("nudo-abc123-", "original").unwrap();
         let status = std::process::Command::new("sh")
             .args([
                 "-c",

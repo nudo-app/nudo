@@ -376,6 +376,7 @@ tui-error-order-in-project = Die Reihenfolge gilt innerhalb eines Projekts; öff
 tui-error-order-by-due = Überfällig und Bald sind nach Fälligkeit sortiert
 tui-error-order-in-search = Ergebnisse sind nach Relevanz sortiert; lösche zuerst die Suche
 tui-error-task-not-found = Aufgabe nicht gefunden
+tui-error-comment-not-found = Kommentar nicht gefunden
 tui-error-add-failed = „{ $title }“ konnte nicht hinzugefügt werden: { $error }
 tui-error-unsent-text = Nicht gespeichert: „{ $text }“
 tui-error-unsent = Was du nach dem fehlgeschlagenen Speichern getan hast, wurde nicht gespeichert
@@ -384,11 +385,15 @@ tui-error-worker = der Hintergrundprozess wurde beendet; starte nudo neu
 tui-write-unknown = Beendet, während noch ein Speichern lief: Es ist möglicherweise nicht beim Server angekommen.
 tui-write-no-answer = Keine Antwort auf das Speichern: Es ist möglicherweise beim Server angekommen, vielleicht aber auch nicht.
 tui-error-terminal = Terminal-Oberfläche kann nicht gestartet werden: { $error }
-tui-error-editor-exited = { $program } beendet mit { $status }; Notizen nicht gespeichert
+tui-error-editor-exited = { $program } beendet mit { $status }; nichts gespeichert
 tui-error-editor-run = { $program } kann nicht ausgeführt werden: { $error }
 
 tui-editing-notes =
     Notizen von „{ $title }“ werden in { $editor } bearbeitet.
+    Speichere und schließe die Datei, um zu nudo zurückzukehren.
+
+tui-editing-comment =
+    Ein Kommentar zu „{ $title }“ wird in { $editor } bearbeitet.
     Speichere und schließe die Datei, um zu nudo zurückzukehren.
 
 ## TUI: pickers and help

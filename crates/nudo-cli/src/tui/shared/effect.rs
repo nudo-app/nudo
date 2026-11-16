@@ -10,15 +10,24 @@ use nudo_core::model::{CommentId, ProjectId, Task, TaskId};
 
 use super::undo::Undo;
 
+/// What `$VISUAL`/`$EDITOR` opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InEditor {
+    /// The notes of a task.
+    Notes(TaskId),
+    /// The body of a comment of the open task.
+    Comment(CommentId),
+}
+
 /// Work the TUI asks of the outside world, with everything it needs read from the app
-/// when it was made. The input queue carries out `Reload` and `EditNotesInEditor` itself;
+/// when it was made. The input queue carries out `Reload` and `EditInEditor` itself;
 /// every other variant goes to the worker, which runs it through `client.rs`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Effect {
     Reload,
-    /// Opens the notes in `$VISUAL`/`$EDITOR`, which needs the terminal: a `SetNotes`
-    /// follows if they changed.
-    EditNotesInEditor(TaskId),
+    /// Opens the notes or the comment in `$VISUAL`/`$EDITOR`, which needs the terminal: a
+    /// `SetNotes` or an `EditComment` follows if the text changed.
+    EditInEditor(InEditor),
     SetDone {
         id: TaskId,
         done: bool,
@@ -116,7 +125,7 @@ impl Effect {
     pub fn writes(&self) -> bool {
         match self {
             Self::Reload
-            | Self::EditNotesInEditor(_)
+            | Self::EditInEditor(_)
             | Self::AskDeleteProject { .. }
             | Self::AskDeleteTask { .. }
             | Self::AskLabels { .. } => false,

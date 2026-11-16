@@ -388,15 +388,11 @@ fn editing(app: &App, id: CommentId, text: &str) -> bool {
 #[test]
 fn e_on_a_highlighted_comment_opens_its_body_for_editing() {
     let mut f = fixture();
-    let ids = open_with_comments(&mut f, &["first comment", "line one\nline two"]);
+    let ids = open_with_comments(&mut f, &["first comment", "line one"]);
     f.app.handle_key(key(KeyCode::Left));
     highlight_by_click(&mut f, "line one");
     assert_eq!(f.app.handle_key(key(KeyCode::Char('e'))), None);
-    assert!(
-        editing(&f.app, ids[1], "line one\nline two"),
-        "{:?}",
-        f.app.modal()
-    );
+    assert!(editing(&f.app, ids[1], "line one"), "{:?}", f.app.modal());
     // It is multiline: Ctrl+J types a new line, and Enter sends it.
     f.app.handle_key(ctrl('j'));
     type_text(&mut f.app, "line three");
@@ -404,8 +400,83 @@ fn e_on_a_highlighted_comment_opens_its_body_for_editing() {
         f.app.handle_key(key(KeyCode::Enter)),
         Some(Effect::EditComment {
             id: ids[1],
-            body: "line one\nline two\nline three".into(),
+            body: "line one\nline three".into(),
         })
+    );
+}
+
+#[test]
+fn e_on_a_comment_that_spans_lines_opens_it_in_the_editor() {
+    for (body, shown) in [
+        ("line one\nline two", "line two"),
+        ("dos\r\nlineas", "lineas"),
+    ] {
+        let mut f = fixture();
+        let ids = open_with_comments(&mut f, &["one line", body]);
+        f.app.handle_key(key(KeyCode::Left));
+        highlight_by_click(&mut f, shown);
+        assert_eq!(
+            f.app.handle_key(key(KeyCode::Char('e'))),
+            Some(Effect::EditInEditor(InEditor::Comment(ids[1])))
+        );
+        assert!(matches!(f.app.modal(), Modal::None), "{:?}", f.app.modal());
+        highlight_by_click(&mut f, "one line");
+        assert_eq!(f.app.handle_key(key(KeyCode::Char('e'))), None);
+        assert!(editing(&f.app, ids[0], "one line"));
+    }
+}
+
+/// What `from_editor` makes of the editor leaving `text` in the comment, which has a body
+/// of two lines.
+fn from_the_editor(text: Option<&str>) -> (Option<Effect>, CommentId) {
+    let mut f = fixture();
+    let ids = open_with_comments(&mut f, &["a\nb"]);
+    let effect =
+        crate::tui::runtime::write::from_editor(&mut f.app, InEditor::Comment(ids[0]), |_, _| {
+            Ok(text.map(str::to_owned))
+        });
+    (effect, ids[0])
+}
+
+#[test]
+fn a_comment_from_the_editor_loses_its_trailing_newline_and_is_sent_when_it_changed() {
+    let (effect, id) = from_the_editor(Some("a\nb\nc\n\n"));
+    assert_eq!(
+        effect,
+        Some(Effect::EditComment {
+            id,
+            body: "a\nb\nc".into()
+        })
+    );
+}
+
+#[test]
+fn an_unchanged_or_blank_comment_from_the_editor_sends_nothing() {
+    assert_eq!(from_the_editor(None).0, None);
+    assert_eq!(from_the_editor(Some("a\nb\n")).0, None);
+    assert_eq!(from_the_editor(Some("a\nb")).0, None);
+    assert_eq!(from_the_editor(Some(" \n\n")).0, None);
+    assert_eq!(from_the_editor(Some("")).0, None);
+}
+
+#[test]
+fn the_editor_opens_a_comment_with_its_own_file_and_notice() {
+    let mut f = fixture();
+    let ids = open_with_comments(&mut f, &["a\nb"]);
+    let target = crate::tui::EditorTarget::of(&f.app, InEditor::Comment(ids[0]), "vi").unwrap();
+    assert_eq!(target.text, "a\nb");
+    assert!(
+        target.prefix.starts_with("nudo-") && target.prefix.ends_with("-comment-"),
+        "{}",
+        target.prefix
+    );
+    assert!(target.notice.contains("comment"), "{}", target.notice);
+
+    // A comment a reload took away has nothing to open.
+    let gone = crate::tui::EditorTarget::of(&f.app, InEditor::Comment(CommentId::now_v7()), "vi");
+    assert!(
+        matches!(gone, Err(crate::error::Error::Invalid(why)) if why == "comment not found"),
+        "no editor"
     );
 }
 
@@ -445,17 +516,20 @@ fn an_unchanged_or_blank_edit_sends_nothing() {
 #[test]
 fn an_unchanged_indented_body_sends_nothing() {
     let mut f = fixture();
-    let ids = open_with_comments(&mut f, &["  - one\n  - two"]);
+    let ids = open_with_comments(&mut f, &["  - item"]);
     f.app.handle_key(key(KeyCode::Left));
-    highlight_by_click(&mut f, "two");
+    highlight_by_click(&mut f, "item");
     f.app.handle_key(key(KeyCode::Char('e')));
-    assert!(
-        editing(&f.app, ids[0], "  - one\n  - two"),
-        "{:?}",
-        f.app.modal()
-    );
+    assert!(editing(&f.app, ids[0], "  - item"), "{:?}", f.app.modal());
     assert_eq!(f.app.handle_key(key(KeyCode::Enter)), None);
     assert!(matches!(f.app.modal(), Modal::None));
+
+    // The same in the editor, which adds a newline.
+    let sent =
+        crate::tui::runtime::write::from_editor(&mut f.app, InEditor::Comment(ids[0]), |_, _| {
+            Ok(Some("  - item\n".into()))
+        });
+    assert_eq!(sent, None);
 }
 
 #[test]
@@ -477,6 +551,38 @@ fn editing_a_comment_goes_to_the_server() {
     let comments = &app.task(task.id).unwrap().comments;
     assert_eq!(comments.len(), 1);
     assert_eq!(comments[0].body_md, "second draft");
+    assert_eq!(comments[0].author, "Diego");
+    assert_eq!(comments[0].id, comment.id);
+}
+
+#[test]
+fn a_comment_edited_in_the_editor_goes_to_the_server() {
+    let s = server();
+    let task = s.add("discuss");
+    let comment = s
+        .client
+        .add_comment(&task.id.to_string(), "Diego", "first\ndraft")
+        .unwrap();
+    let mut app = session(&s);
+    app.handle_key(key(KeyCode::Char('3')));
+    app.handle_key(key(KeyCode::Right));
+    app.highlight_comment(Some(comment.id));
+    let effect = app.handle_key(key(KeyCode::Char('e')));
+    assert_eq!(
+        effect,
+        Some(Effect::EditInEditor(InEditor::Comment(comment.id)))
+    );
+
+    let mut opened = None;
+    crate::tui::apply(&s.client, &mut app, effect.unwrap(), |_, what| {
+        opened = Some(what);
+        Ok(Some("second\ndraft\n".into()))
+    });
+    assert_eq!(opened, Some(InEditor::Comment(comment.id)));
+    assert_eq!(status(&app), ("Comment edited", false));
+    let comments = &app.task(task.id).unwrap().comments;
+    assert_eq!(comments.len(), 1);
+    assert_eq!(comments[0].body_md, "second\ndraft");
     assert_eq!(comments[0].author, "Diego");
     assert_eq!(comments[0].id, comment.id);
 }

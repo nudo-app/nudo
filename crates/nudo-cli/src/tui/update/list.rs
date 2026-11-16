@@ -12,7 +12,7 @@ use crate::tui::app::{
 };
 use crate::tui::components::help::Help;
 use crate::tui::components::picker::{Picker, Purpose};
-use crate::tui::shared::effect::Effect;
+use crate::tui::shared::effect::{Effect, InEditor};
 use crate::tui::shared::keymap::{Action, PAGE};
 use crate::tui::update::delete_question;
 
@@ -186,7 +186,7 @@ fn edit(app: &mut App, action: Action, task: &Task) -> Option<Effect> {
             Input::new(InputKind::Notes(task.id), &task.notes_md)
         }
         Action::EditNotes | Action::EditNotesExternal => {
-            return Some(Effect::EditNotesInEditor(task.id));
+            return Some(Effect::EditInEditor(InEditor::Notes(task.id)));
         }
         _ => return None,
     };

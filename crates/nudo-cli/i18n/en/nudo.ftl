@@ -513,6 +513,7 @@ tui-error-order-in-project = Order is set within a project; open one
 tui-error-order-by-due = Overdue and Upcoming are sorted by due date
 tui-error-order-in-search = Results are ranked, not ordered; clear the search first
 tui-error-task-not-found = task not found
+tui-error-comment-not-found = comment not found
 tui-error-add-failed = Could not add "{ $title }": { $error }
 tui-error-unsent-text = Not saved: "{ $text }"
 tui-error-unsent = What you did after the failed save was not saved
@@ -523,13 +524,18 @@ tui-write-no-answer = The save got no answer: it may or may not have reached the
 # Shown when the terminal UI cannot start; `$error` is the system's explanation.
 tui-error-terminal = cannot start the terminal UI: { $error }
 # `$program` is the editor's command and `$status` how it ended.
-tui-error-editor-exited = { $program } exited with { $status }; notes not saved
+tui-error-editor-exited = { $program } exited with { $status }; nothing saved
 # `$error` is the system's explanation.
 tui-error-editor-run = cannot run { $program }: { $error }
 
 # Printed on the plain terminal while the notes are edited in the editor.
 tui-editing-notes =
     Editing the notes of “{ $title }” in { $editor }.
+    Save and close the file to return to nudo.
+
+# Printed on the plain terminal while a comment is edited in the editor.
+tui-editing-comment =
+    Editing a comment on “{ $title }” in { $editor }.
     Save and close the file to return to nudo.
 
 ## TUI: pickers and help
