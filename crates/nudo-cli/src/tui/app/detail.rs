@@ -4,7 +4,7 @@
 
 use nudo_core::model::{Comment, CommentId, TaskId};
 
-use super::App;
+use super::{App, focus::Focus};
 use crate::tui::app::select::Selection;
 use crate::tui::shared::links::OpenUrl;
 
@@ -30,6 +30,8 @@ struct OpenTask {
     /// The highlight has just moved to a comment or a link: the next frame brings it into
     /// sight.
     reveal: bool,
+    /// The task this one was opened from, by going down to it from its detail.
+    from_parent: Option<TaskId>,
 }
 
 #[derive(Default)]
@@ -95,7 +97,20 @@ impl Detail {
             scroll: 0,
             item: None,
             reveal: false,
+            from_parent: None,
         });
+    }
+
+    /// Records the task the open one was reached from by going down to it.
+    pub(super) fn set_from_parent(&mut self, parent: Option<TaskId>) {
+        if let Some(open) = &mut self.open {
+            open.from_parent = parent;
+        }
+    }
+
+    /// The task the open one was reached from by going down to it, if any.
+    fn opened_from(&self) -> Option<TaskId> {
+        self.open.as_ref()?.from_parent
     }
 
     /// Scrolls the open task to `line`; the next frame caps it at the last screenful. A
@@ -155,6 +170,29 @@ impl Detail {
 }
 
 impl App {
+    /// Records that the open task was reached by going down from `parent`'s detail.
+    pub(in crate::tui) fn set_opened_from(&mut self, parent: Option<TaskId>) {
+        self.detail.set_from_parent(parent);
+    }
+
+    /// Moves the keys to the open task from the mouse or from `f`/`F`. Arriving from
+    /// another panel is an entry from the list, so the origin is forgotten; a click while
+    /// the keys are already there keeps it.
+    pub(in crate::tui) fn enter_open_detail(&mut self) {
+        if self.focus != Focus::Detail {
+            self.set_opened_from(None);
+        }
+        self.focus = Focus::Detail;
+    }
+
+    /// Where ← goes from the open subtask: its parent, only if it was reached by going
+    /// down from that parent's detail, the parent is still its parent and the view shows
+    /// it. Otherwise ← goes to the list.
+    pub fn back_to_parent(&self) -> Option<TaskId> {
+        let parent = self.parent_in_view()?;
+        (self.detail.opened_from() == Some(parent)).then_some(parent)
+    }
+
     /// Highlights a subtask of the open task, or nothing.
     pub(in crate::tui) fn highlight_subtask(&mut self, id: Option<TaskId>) {
         self.detail.highlight(id.map(DetailItem::Subtask));

@@ -260,6 +260,37 @@ fn a_click_on_a_label_s_pill_in_the_detail_takes_it_off() {
 }
 
 #[test]
+fn left_after_clicking_a_label_s_pill_back_in_a_subtask_goes_to_the_list() {
+    let mut f = Fixture::standard().with_size(120, 24).build();
+    give_labels(&mut f.app, f.child, &[("bug", "d93f0b")]);
+    select(&mut f.app, f.today);
+    f.press(KeyCode::Right);
+    f.press(KeyCode::Down);
+    f.press(KeyCode::Right);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
+    // An empty spot of the list: the focus goes there and the open task stays.
+    f.screen();
+    let list = f
+        .app
+        .frame_map()
+        .list
+        .as_ref()
+        .expect("the list drawn")
+        .area;
+    click(&mut f.app, (list.x + 2, list.bottom() - 2));
+    assert_eq!(f.app.focus(), Focus::List);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
+
+    let screen = f.screen();
+    let at = in_detail(&f.app, &screen, "bug");
+    assert_eq!(click(&mut f.app, at), Some(removing(&f, f.child, "bug")));
+    assert_eq!(f.app.focus(), Focus::Detail);
+
+    f.press(KeyCode::Left);
+    assert_eq!(f.app.focus(), Focus::List);
+}
+
+#[test]
 fn with_round_caps_a_click_on_a_cap_takes_the_label_off_too() {
     let mut f = Fixture::standard().with_size(120, 24).with_icons().build();
     let screen = detail_with_labels(&mut f);

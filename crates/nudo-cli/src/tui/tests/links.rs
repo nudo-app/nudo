@@ -229,6 +229,11 @@ fn a_link_to_a_subtask_opens_its_parent_with_it_highlighted() {
     click_link(f.child, &mut f);
     assert!(opened(&f.app, f.today));
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
+
+    f.app.handle_key(key(KeyCode::Right));
+    assert!(opened(&f.app, f.child));
+    f.app.handle_key(key(KeyCode::Left));
+    assert!(opened(&f.app, f.today));
 }
 
 #[test]

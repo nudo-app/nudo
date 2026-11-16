@@ -404,3 +404,85 @@ fn comments_follow_the_notes_oldest_first() {
     let (body_col, _) = spot(&screen, "the first comment");
     assert_eq!(body_col, date_col, "{screen}");
 }
+
+/// Opens `due today`, goes down to its subtask and returns the fixture.
+fn subtask_opened_from_its_parent() -> Fixture {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    f.app.handle_key(key(KeyCode::Down));
+    f.app.handle_key(key(KeyCode::Right));
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
+    f
+}
+
+#[test]
+fn left_in_a_subtask_opened_from_the_list_goes_to_the_list() {
+    let mut f = fixture();
+    select(&mut f.app, f.child);
+    f.app.handle_key(key(KeyCode::Right));
+    assert!(f.app.parent_in_view().is_some());
+    assert_eq!(f.app.focus(), Focus::Detail);
+
+    f.app.handle_key(key(KeyCode::Left));
+    assert_eq!(f.app.focus(), Focus::List);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
+    assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.child));
+}
+
+#[test]
+fn left_goes_to_the_list_when_the_subtask_changed_parent() {
+    let mut f = subtask_opened_from_its_parent();
+    let mut tasks = f.app.data().tasks().to_vec();
+    tasks
+        .iter_mut()
+        .find(|t| t.id == f.child)
+        .unwrap()
+        .parent_id = Some(f.late);
+    set_tasks(&mut f.app, tasks);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
+    assert_eq!(f.app.parent_in_view(), Some(f.late));
+
+    f.app.handle_key(key(KeyCode::Left));
+    assert_eq!(f.app.focus(), Focus::List);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
+}
+
+#[test]
+fn left_goes_to_the_list_when_a_reload_takes_the_parent_out_of_the_view() {
+    let mut f = fixture();
+    let mut tasks = f.app.data().tasks().to_vec();
+    tasks.iter_mut().find(|t| t.id == f.child).unwrap().due_date = Some(day(TODAY));
+    set_tasks(&mut f.app, tasks);
+    f.app.handle_key(key(KeyCode::Char('1')));
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    f.app.handle_key(key(KeyCode::Down));
+    f.app.handle_key(key(KeyCode::Right));
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
+    assert_eq!(f.app.parent_in_view(), Some(f.today));
+
+    let mut tasks = f.app.data().tasks().to_vec();
+    tasks.iter_mut().find(|t| t.id == f.today).unwrap().due_date = Some(day("2026-10-24"));
+    set_tasks(&mut f.app, tasks);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
+    assert_eq!(f.app.focus(), Focus::Detail);
+    assert_eq!(f.app.parent_in_view(), None);
+
+    f.app.handle_key(key(KeyCode::Left));
+    assert_eq!(f.app.focus(), Focus::List);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
+}
+
+#[test]
+fn coming_back_to_a_subtask_from_the_list_forgets_where_it_was_opened_from() {
+    let mut f = subtask_opened_from_its_parent();
+    f.app.set_focus(Focus::List);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
+    f.app.handle_key(key(KeyCode::Right));
+    assert_eq!(f.app.focus(), Focus::Detail);
+
+    f.app.handle_key(key(KeyCode::Left));
+    assert_eq!(f.app.focus(), Focus::List);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
+}

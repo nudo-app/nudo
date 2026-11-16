@@ -500,6 +500,8 @@ impl App {
     pub(super) fn focus_detail(&mut self) {
         if self.detail.task().is_none() {
             self.open_detail();
+        } else {
+            self.set_opened_from(None);
         }
         if self.detail.task().is_some() {
             self.focus = Focus::Detail;

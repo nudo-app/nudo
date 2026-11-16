@@ -30,7 +30,7 @@ pub(super) fn key(app: &mut App, action: Action, open: Task) -> Option<Effect> {
             app.highlight_subtask(None);
         }
         Action::Bottom => app.set_detail_scroll(usize::MAX / 2),
-        Action::FocusLeft => match app.parent_in_view() {
+        Action::FocusLeft => match app.back_to_parent() {
             Some(parent) => {
                 app.select_task(parent);
                 app.open_detail();
@@ -222,10 +222,13 @@ pub(super) fn open_highlighted_subtask(app: &mut App) {
     let Some(id) = app.detail_subtask().map(|t| t.id) else {
         return;
     };
+    // Taken before selecting, which can rebuild the rows and reopen the detail.
+    let parent = app.detail().task();
     app.select_task(id);
     if app.selected_task().is_none_or(|t| t.id != id) {
         app.set_status(fl!("tui-error-subtask-not-in-view"), true);
     } else {
         app.open_detail();
+        app.set_opened_from(parent);
     }
 }

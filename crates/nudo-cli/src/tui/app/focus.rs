@@ -73,7 +73,7 @@ impl App {
             filtered: self.search_active(),
             task_open: self.detail_open(),
             project_deletable: self.deletable_project().is_some(),
-            to_parent: self.parent_in_view().is_some(),
+            to_parent: self.back_to_parent().is_some(),
         }
     }
 

@@ -544,6 +544,48 @@ fn double_clicking_a_subtask_opens_it() {
 }
 
 #[test]
+fn left_after_double_clicking_a_subtask_in_the_detail_goes_back_to_the_parent() {
+    let (mut f, s) = today_open_beside();
+    let at = in_detail(&f.app, &s, "a subtask");
+    double_click(&mut f.app, at);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
+
+    f.app.handle_key(key(KeyCode::Left));
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
+    assert_eq!(f.app.focus(), Focus::Detail);
+}
+
+#[test]
+fn left_after_clicking_back_into_the_detail_goes_to_the_list() {
+    let (mut f, s) = today_open_beside();
+    let at = in_detail(&f.app, &s, "a subtask");
+    double_click(&mut f.app, at);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
+    // An empty spot of the list: the focus goes there and the open task stays.
+    click(&mut f.app, (32, 17));
+    assert_eq!(f.app.focus(), Focus::List);
+    let s = screen(&mut f.app, WIDE);
+    let at = in_detail(&f.app, &s, "due");
+    click(&mut f.app, at);
+    assert_eq!(f.app.focus(), Focus::Detail);
+
+    f.app.handle_key(key(KeyCode::Left));
+    assert_eq!(f.app.focus(), Focus::List);
+}
+
+#[test]
+fn left_after_double_clicking_a_subtask_in_the_list_goes_to_the_list() {
+    let mut f = narrow();
+    let s = screen(&mut f.app, NARROW);
+    double_click(&mut f.app, spot(&s, "a subtask"));
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
+
+    f.app.handle_key(key(KeyCode::Left));
+    assert_eq!(f.app.focus(), Focus::List);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
+}
+
+#[test]
 fn two_slow_clicks_on_a_subtask_do_not_open_it() {
     let (mut f, s) = today_open_beside();
     let at = in_detail(&f.app, &s, "a subtask");

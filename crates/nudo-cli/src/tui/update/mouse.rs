@@ -187,7 +187,7 @@ fn remove_label(app: &mut App, map: &FrameMap, at: Position) -> Option<Effect> {
         .iter()
         .find(|(area, _)| area.contains(at))?;
     let id = app.detail().task()?;
-    app.set_focus(Focus::Detail);
+    app.enter_open_detail();
     Some(Effect::set_labels(app, id, Vec::new(), vec![name.clone()]))
 }
 
@@ -295,7 +295,7 @@ fn press_detail(
     let Some(task) = app.detail().task() else {
         return;
     };
-    app.set_focus(Focus::Detail);
+    app.enter_open_detail();
     if map.comment_button.is_some_and(|button| button.contains(at)) {
         app.open(Modal::Input(Input::new(InputKind::Comment(task), "")));
         return;

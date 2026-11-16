@@ -617,9 +617,19 @@ fn the_open_task_offers_undone_for_the_completed_subtask_highlighted() {
 }
 
 #[test]
-fn a_subtask_open_offers_going_back_to_its_parent() {
+fn a_subtask_opened_from_the_list_offers_going_back_to_the_list() {
     let mut f = fixture();
     select(&mut f.app, f.child);
+    press(&mut f, KeyCode::Right);
+    assert_eq!(hints(&f.app)[1], "← tasks");
+}
+
+#[test]
+fn a_subtask_opened_from_its_parent_offers_going_back_to_its_parent() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    press(&mut f, KeyCode::Right);
+    press(&mut f, KeyCode::Down);
     press(&mut f, KeyCode::Right);
     assert_eq!(hints(&f.app)[1], "← parent");
 }

@@ -87,7 +87,7 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
 /// chosen in it.
 fn links_from_the_list(app: &mut App, forward: bool) {
     if app.detail().task().is_some() {
-        app.set_focus(Focus::Detail);
+        app.enter_open_detail();
         app.step_link(forward);
     }
 }
