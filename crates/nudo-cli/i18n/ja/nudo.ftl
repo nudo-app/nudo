@@ -105,6 +105,8 @@ error-unauthorized = このデバイスには有効なセッションがあり�
 error-session-revoked = このデバイスのセッションは取り消されました（`nudo login` を実行して再度ペアリングしてください）
 error-invalid-code = このペアリングコードは無効です。誤っているか、期限切れか、使用済みの可能性があります
 error-auth-disabled = このサーバーはセッションを必要としないため、デバイスをペアリングできません（サーバーで NUDO_TOKEN を設定してください）
+error-too-many-attempts = このアドレスからの失敗が多すぎます。数分待ってからもう一度お試しください
+error-payload-too-large = リクエストがサーバーの上限（1 MiB）を超えています
 
 cli-err-no-log-dir = nudod のログ用ディレクトリが見つかりません。HOME を設定してください
 cli-err-create = { $path } を作成できません：{ $reason }
@@ -209,6 +211,7 @@ tui-done-shown = 表示する完了タスク：{ $what }
 tui-live-connecting = 接続中
 tui-live-unauthorized = 未認証
 tui-live-forbidden = 禁止
+tui-live-blocked = ブロック中
 tui-live-unreachable = 接続不可
 tui-live-offline-http = オフライン (HTTP { $code })
 tui-live-offline = オフライン

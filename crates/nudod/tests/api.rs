@@ -3175,3 +3175,274 @@ async fn pairing_announces_nothing_on_the_events_stream() {
     let frame = tokio::time::timeout(Duration::from_millis(300), body.frame()).await;
     assert!(frame.is_err(), "no event was expected");
 }
+
+// Hardening for the internet (ADR 0050).
+
+/// A request that `nudod` received from `peer`, with these headers.
+fn from_peer(peer: &str, method: &str, uri: &str, headers: &[(&str, &str)]) -> Request<Body> {
+    let mut req = request(method, uri, headers);
+    req.extensions_mut()
+        .insert(ConnectInfo(peer.parse::<SocketAddr>().unwrap()));
+    req
+}
+
+/// A failed bearer from `peer` with `forwarded` as `X-Forwarded-For`, if any: the status and
+/// the error code.
+async fn bad_bearer(app: &Router, peer: &str, forwarded: Option<&str>) -> (StatusCode, String) {
+    let mut headers = vec![("authorization", "Bearer nudo_wrong")];
+    if let Some(forwarded) = forwarded {
+        headers.push(("x-forwarded-for", forwarded));
+    }
+    let (status, err) = respond(app, from_peer(peer, "GET", "/tasks", &headers)).await;
+    (status, err["code"].as_str().unwrap().to_string())
+}
+
+/// `POST /pair` with `code` from `peer`.
+fn guess(peer: &str, code: &str) -> Request<Body> {
+    let mut req = Request::post("/pair")
+        .header(CLIENT_HEADER, "test")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(json!({ "code": code }).to_string()))
+        .unwrap();
+    req.extensions_mut()
+        .insert(ConnectInfo(peer.parse::<SocketAddr>().unwrap()));
+    req
+}
+
+#[tokio::test]
+async fn ten_failed_bearers_block_the_address_but_never_a_valid_one() {
+    let app = app(Some("secret"));
+    for _ in 0..10 {
+        let (status, code) = bad_bearer(&app, "192.0.2.1:4000", None).await;
+        assert_eq!(
+            (status, code.as_str()),
+            (StatusCode::UNAUTHORIZED, "unauthorized")
+        );
+    }
+    let bad = [("authorization", "Bearer nudo_wrong")];
+    let res = app
+        .clone()
+        .oneshot(from_peer("192.0.2.1:4000", "GET", "/tasks", &bad))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::TOO_MANY_REQUESTS);
+    let wait: u64 = res.headers()[header::RETRY_AFTER]
+        .to_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!((1..=600).contains(&wait), "{wait}");
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    let err: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(err["code"], "too_many_attempts");
+    // No token at all is a failure too.
+    let none = respond(&app, from_peer("192.0.2.1:4000", "GET", "/tasks", &[])).await;
+    assert_eq!(none.0, StatusCode::TOO_MANY_REQUESTS);
+
+    // The valid bearer from the same address is never blocked.
+    let valid = from_peer(
+        "192.0.2.1:4000",
+        "GET",
+        "/tasks",
+        &[("authorization", "Bearer secret")],
+    );
+    assert_eq!(respond(&app, valid).await.0, StatusCode::OK);
+    // Another address is not blocked, and `/pair` has its own bucket.
+    let other = bad_bearer(&app, "192.0.2.2:4000", None).await;
+    assert_eq!(other.0, StatusCode::UNAUTHORIZED);
+    let (status, err) = respond(&app, guess("192.0.2.1:4000", "wrong")).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(err["code"], "invalid_code");
+}
+
+#[tokio::test]
+async fn health_is_never_limited_or_counted() {
+    let app = app(Some("secret"));
+    for _ in 0..30 {
+        let health = from_peer(
+            "192.0.2.1:4000",
+            "GET",
+            "/health",
+            &[("authorization", "Bearer nudo_wrong")],
+        );
+        assert_eq!(respond(&app, health).await.0, StatusCode::OK);
+    }
+    let first = bad_bearer(&app, "192.0.2.1:4000", None).await;
+    assert_eq!(first.0, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn a_revoked_session_does_not_count_as_a_failure() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let mut store = file_store(&dir);
+    let token = nudo_core::store::generate_token();
+    let session = store
+        .add_session("laptop", &nudo_core::store::hash_token(&token), false)
+        .unwrap();
+    assert!(store.revoke_session(session.id).unwrap());
+    let app = router(AppState::new(store, None));
+    let bearer = format!("Bearer {token}");
+    for _ in 0..25 {
+        let headers = [("authorization", bearer.as_str())];
+        let req = from_peer("192.0.2.1:4000", "GET", "/tasks", &headers);
+        let (status, err) = respond(&app, req).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert_eq!(err["code"], "session_revoked");
+    }
+}
+
+#[tokio::test]
+async fn forwarded_for_from_an_untrusted_peer_is_ignored() {
+    let app = app(Some("secret"));
+    // Changing the header does not change who the client is.
+    for n in 0..10 {
+        let forged = format!("198.51.100.{n}");
+        let (status, _) = bad_bearer(&app, "192.0.2.1:4000", Some(&forged)).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+    let (status, code) = bad_bearer(&app, "192.0.2.1:4000", Some("203.0.113.1")).await;
+    assert_eq!(
+        (status, code.as_str()),
+        (StatusCode::TOO_MANY_REQUESTS, "too_many_attempts")
+    );
+}
+
+#[tokio::test]
+async fn a_trusted_proxy_names_the_client_by_its_forwarded_for() {
+    let state = AppState::new(Store::open_in_memory().unwrap(), Some("secret".into()))
+        .with_trusted_proxies(vec!["10.0.0.0/8".parse().unwrap()]);
+    let app = router(state);
+    // A chain of proxies; the client forged the first entry, and the one to its right is
+    // what the first proxy saw.
+    let chain = "1.1.1.1, 198.51.100.9, 10.0.0.2";
+    for _ in 0..10 {
+        let (status, _) = bad_bearer(&app, "10.0.0.1:4000", Some(chain)).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+    let (status, _) = bad_bearer(&app, "10.0.0.1:4000", Some(chain)).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    // The same client behind another proxy is the same client.
+    let (status, _) = bad_bearer(&app, "10.0.0.7:4000", Some("198.51.100.9")).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    // Another client behind the same proxy is not blocked.
+    let (status, _) = bad_bearer(&app, "10.0.0.1:4000", Some("198.51.100.10")).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn failures_of_an_ipv6_address_count_for_its_64() {
+    let app = app(Some("secret"));
+    for host in 0..10 {
+        let peer = format!("[2001:db8:1:2::{host:x}]:4000");
+        let (status, _) = bad_bearer(&app, &peer, None).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+    let (status, _) = bad_bearer(&app, "[2001:db8:1:2:ffff::1]:4000", None).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    let (status, _) = bad_bearer(&app, "[2001:db8:1:3::1]:4000", None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn ten_invalid_codes_block_pairing_before_the_code_is_looked_at() {
+    let (app, code) = app_with_code("phone", 0, Some("secret"));
+    for _ in 0..10 {
+        let (status, err) = respond(&app, guess("192.0.2.1:4000", "wrong")).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(err["code"], "invalid_code");
+    }
+    // Even the right code is refused during the block.
+    let res = app
+        .clone()
+        .oneshot(guess("192.0.2.1:4000", &code))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert!(res.headers().contains_key(header::RETRY_AFTER));
+    // The body is not even read.
+    let mut garbled = Request::post("/pair")
+        .header(CLIENT_HEADER, "test")
+        .body(Body::from("not json"))
+        .unwrap();
+    garbled
+        .extensions_mut()
+        .insert(ConnectInfo("192.0.2.1:4000".parse::<SocketAddr>().unwrap()));
+    assert_eq!(
+        respond(&app, garbled).await.0,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    // The bearer has its own bucket, and another address can still pair.
+    let bearer = bad_bearer(&app, "192.0.2.1:4000", None).await;
+    assert_eq!(bearer.0, StatusCode::UNAUTHORIZED);
+    let other = respond(&app, guess("192.0.2.2:4000", &code)).await;
+    assert_eq!(other.0, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn cross_site_refusals_of_pair_do_not_count() {
+    let (app, code) = app_with_code("phone", 0, Some("secret"));
+    for _ in 0..15 {
+        let req = from_peer("192.0.2.1:4000", "POST", "/pair", &[]);
+        assert_cross_site(respond(&app, req).await, "no client header");
+    }
+    let (status, _) = pair(&app, &code).await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn a_body_over_one_mebibyte_is_413_payload_too_large() {
+    let app = app(Some("secret"));
+    let bearer = header::HeaderValue::from_static("Bearer secret");
+    let big = json!({ "project_id": "x", "title": "t", "notes": "n".repeat(1 << 20) });
+    let (mut parts, body) = with_body("POST", "/tasks", &big).into_parts();
+    parts.headers.insert(header::AUTHORIZATION, bearer.clone());
+    let (status, err) = respond(&app, Request::from_parts(parts, body)).await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(err["code"], "payload_too_large");
+
+    // A bad body that is small is still a plain 400.
+    let (mut parts, body) = with_body("POST", "/tasks", &json!({ "title": 3 })).into_parts();
+    parts.headers.insert(header::AUTHORIZATION, bearer);
+    let (status, err) = respond(&app, Request::from_parts(parts, body)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(err["code"], "invalid");
+}
+
+#[tokio::test]
+async fn shutdown_is_refused_to_anything_that_went_through_a_proxy() {
+    let state = AppState::new(Store::open_in_memory().unwrap(), None);
+    let app = router(state.clone());
+    let client = (CLIENT_HEADER, "test");
+    // Tailscale Serve or a proxy on this machine: the peer is loopback, but it forwards.
+    let req = from_peer(
+        "127.0.0.1:4000",
+        "POST",
+        "/shutdown",
+        &[client, ("x-forwarded-for", "198.51.100.9")],
+    );
+    let (status, err) = respond(&app, req).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(err["code"], "forbidden");
+    // Even a forwarded loopback address.
+    let req = from_peer(
+        "127.0.0.1:4000",
+        "POST",
+        "/shutdown",
+        &[client, ("x-forwarded-for", "127.0.0.1")],
+    );
+    assert_eq!(respond(&app, req).await.0, StatusCode::FORBIDDEN);
+    // A trusted proxy beyond loopback, whether or not it forwards.
+    let behind = router(
+        AppState::new(Store::open_in_memory().unwrap(), None)
+            .with_trusted_proxies(vec!["10.0.0.0/8".parse().unwrap()]),
+    );
+    let req = from_peer("10.0.0.1:4000", "POST", "/shutdown", &[client]);
+    assert_eq!(respond(&behind, req).await.0, StatusCode::FORBIDDEN);
+    let requested =
+        tokio::time::timeout(Duration::from_millis(100), state.shutdown_requested()).await;
+    assert!(requested.is_err(), "shutdown was requested");
+
+    // `nudo stop` on this machine goes straight to the server.
+    let req = from_peer("127.0.0.1:4000", "POST", "/shutdown", &[client]);
+    assert_eq!(respond(&app, req).await.0, StatusCode::ACCEPTED);
+}

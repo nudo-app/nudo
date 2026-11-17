@@ -107,6 +107,8 @@ error-unauthorized = у этого устройства нет действую�
 error-session-revoked = сессия этого устройства отозвана (выполните `nudo login`, чтобы подключить его снова)
 error-invalid-code = этот код подключения недействителен: он неверен, просрочен или уже использован
 error-auth-disabled = этот сервер не требует сессии, поэтому не может подключать устройства (задайте NUDO_TOKEN на сервере)
+error-too-many-attempts = слишком много неудачных попыток с этого адреса: подождите несколько минут и повторите
+error-payload-too-large = запрос слишком велик для сервера (предел — 1 МиБ)
 
 cli-err-no-log-dir = не найден каталог для журнала nudod; задайте HOME
 cli-err-create = не удаётся создать { $path }: { $reason }
@@ -223,6 +225,7 @@ tui-done-shown = Показаны выполненные задачи: { $what }
 tui-live-connecting = подключение
 tui-live-unauthorized = нет доступа
 tui-live-forbidden = запрещено
+tui-live-blocked = заблокировано
 tui-live-unreachable = недоступен
 tui-live-offline-http = офлайн (HTTP { $code })
 tui-live-offline = офлайн

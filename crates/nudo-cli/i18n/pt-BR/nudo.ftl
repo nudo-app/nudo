@@ -106,6 +106,8 @@ error-unauthorized = este dispositivo não tem uma sessão válida: o token est�
 error-session-revoked = a sessão deste dispositivo foi revogada (execute `nudo login` para pareá-lo novamente)
 error-invalid-code = este código de pareamento não é válido: pode estar errado, expirado ou já usado
 error-auth-disabled = este servidor não exige sessão, então não pode parear dispositivos (defina NUDO_TOKEN no servidor)
+error-too-many-attempts = muitas tentativas malsucedidas deste endereço: aguarde alguns minutos e tente de novo
+error-payload-too-large = a requisição é grande demais para o servidor (o limite é 1 MiB)
 
 cli-err-no-log-dir = não foi possível achar um diretório para o log do nudod; defina HOME
 cli-err-create = não foi possível criar { $path }: { $reason }
@@ -218,6 +220,7 @@ tui-done-shown = Tarefas concluídas exibidas: { $what }
 tui-live-connecting = conectando
 tui-live-unauthorized = não autorizado
 tui-live-forbidden = proibido
+tui-live-blocked = bloqueado
 tui-live-unreachable = inacessível
 tui-live-offline-http = offline (HTTP { $code })
 tui-live-offline = offline

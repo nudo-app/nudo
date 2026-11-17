@@ -16,12 +16,14 @@
 //!   `DELETE /tasks/{id}/links/{link}`).
 //! - `202 Accepted`: accepted, but it finishes after the response (`POST /shutdown`).
 //!
-//! Errors go through [`ApiError`]: 400, 401, 403, 404, 405, 409 or 500 with a JSON
+//! Errors go through [`ApiError`]: 400, 401, 403, 404, 405, 409, 413, 429 or 500 with a JSON
 //! `{"error", "code"}` body, including unknown routes (404) and wrong methods (405).
 //! With a `NUDO_TOKEN` or any session in the database, every route but `/health` needs the
 //! token of a session (401 `unauthorized`, or `session_revoked` for a revoked one; ADR 0048).
 //! Without either, requests a web page could make are refused with 403 `cross_site`
-//! (see [`cross_site`]). `POST /pair`, which turns a single-use code into a session, is
+//! (see [`cross_site`]). A client that fails 10 times in 10 minutes to give a valid token or
+//! pairing code is refused with 429 `too_many_attempts` and `Retry-After` until the window
+//! ends, and a body over 1 MiB is 413 `payload_too_large` (ADR 0050). `POST /pair`, which turns a single-use code into a session, is
 //! the one route that needs no session; it has its own guard.
 //!
 //! # Writes and events
@@ -37,9 +39,11 @@
 //! in the data of its event ([`EventEnvelope`]), so that a client can tell its own writes
 //! from the others' (ADR 0026). A missing or malformed header is ignored.
 
+mod attempts;
 mod auth;
 mod backup;
 pub mod cli;
+mod client_ip;
 mod cross_site;
 mod error;
 mod extract;
@@ -50,6 +54,7 @@ mod store_guard;
 mod writes;
 
 pub use backup::{BackupError, BackupSettings};
+pub use client_ip::Cidr;
 pub use error::ApiError;
 pub use nudo_core::api::{Event, EventEnvelope};
 pub use nudo_core::backup::BackupStatus;
@@ -60,7 +65,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::Router;
-use axum::extract::{Request, State};
+use axum::extract::{DefaultBodyLimit, Request, State};
 use axum::middleware::{self, Next};
 use axum::response::Response;
 use axum::routing::{delete, get, patch, post};
@@ -95,6 +100,10 @@ pub struct AppState {
     purge: Option<chrono::TimeDelta>,
     /// Accept any `Host` without a token; see [`AppState::with_any_host`].
     any_host: bool,
+    /// The proxies whose `X-Forwarded-For` is believed; see [`AppState::with_trusted_proxies`].
+    trusted_proxies: Arc<client_ip::TrustedProxies>,
+    /// Failed attempts per client address (ADR 0050).
+    attempts: Arc<Mutex<attempts::Attempts>>,
 }
 
 impl AppState {
@@ -138,6 +147,8 @@ impl AppState {
             delay: Duration::ZERO,
             purge: None,
             any_host: false,
+            trusted_proxies: Arc::new(client_ip::TrustedProxies::loopback()),
+            attempts: Arc::new(Mutex::new(attempts::Attempts::default())),
         })
     }
 
@@ -148,6 +159,19 @@ impl AppState {
     pub fn with_any_host(mut self) -> Self {
         self.any_host = true;
         self
+    }
+
+    /// Believes the `X-Forwarded-For` of requests from these addresses or networks, which
+    /// replace the default (loopback). The client of a request, for the limit on failed
+    /// attempts and for `/shutdown`, is then the address that header names (ADR 0050).
+    #[must_use]
+    pub fn with_trusted_proxies(mut self, proxies: Vec<Cidr>) -> Self {
+        self.trusted_proxies = Arc::new(client_ip::TrustedProxies::new(proxies));
+        self
+    }
+
+    pub(crate) fn trusted_proxies(&self) -> Arc<client_ip::TrustedProxies> {
+        Arc::clone(&self.trusted_proxies)
     }
 
     /// Makes every request but `/health` take this much longer, to try clients on a slow
@@ -178,6 +202,9 @@ impl AppState {
         let _ = rx.wait_for(|stop| *stop).await;
     }
 }
+
+/// The largest request body, larger than the 100,000 characters of notes the model allows.
+const MAX_BODY_BYTES: usize = 1 << 20;
 
 pub fn router(state: AppState) -> Router {
     let api = Router::new()
@@ -232,7 +259,10 @@ pub fn router(state: AppState) -> Router {
     // of the session check.
     let pair = Router::new()
         .route("/pair", post(devices::pair))
-        .route_layer(middleware::from_fn(auth::guard_pair));
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            auth::guard_pair,
+        ));
 
     // Gzip when the client asks for it; the default predicate leaves `/events` alone.
     Router::new()
@@ -242,8 +272,10 @@ pub fn router(state: AppState) -> Router {
         .fallback(error::no_route)
         .method_not_allowed_fallback(error::wrong_method)
         .with_state(state.clone())
+        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .layer(CompressionLayer::new())
-        .layer(middleware::from_fn_with_state(state, slow_down))
+        .layer(middleware::from_fn_with_state(state.clone(), slow_down))
+        .layer(middleware::from_fn_with_state(state, client_ip::resolve))
 }
 
 /// Waits half the delay on the way in and half on the way out, as a slow link does: a write

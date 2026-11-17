@@ -188,6 +188,8 @@ fn localize(code: &str, text: &str) -> Option<String> {
         "session_revoked" => Some(fl!("error-session-revoked")),
         "invalid_code" => Some(fl!("error-invalid-code")),
         "auth_disabled" => Some(fl!("error-auth-disabled")),
+        "too_many_attempts" => Some(fl!("error-too-many-attempts")),
+        "payload_too_large" => Some(fl!("error-payload-too-large")),
         "control_character" => {
             let (field, rest) = TextField::ALL
                 .into_iter()
@@ -323,6 +325,16 @@ mod tests {
                 "auth_disabled",
                 "this server requires no session; set NUDO_TOKEN to pair devices",
                 "this server requires no session, so it cannot pair devices (set NUDO_TOKEN on the server)",
+            ),
+            (
+                "too_many_attempts",
+                "too many failed attempts; try again later",
+                "too many failed attempts from this address: wait a few minutes and try again",
+            ),
+            (
+                "payload_too_large",
+                "the request body is too large",
+                "the request is too large for the server (the limit is 1 MiB)",
             ),
         ];
         for (code, text, shown) in cases {

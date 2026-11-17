@@ -25,6 +25,8 @@ pub enum Offline {
     Unauthorized,
     /// The server refused access (403).
     Forbidden,
+    /// The server blocked this address for failing too often (429).
+    Blocked,
     /// No response at all: connection refused, DNS failure or timeout.
     Unreachable,
     /// Any other non-success status.
@@ -38,6 +40,7 @@ impl Offline {
         match self {
             Self::Unauthorized => fl!("tui-live-unauthorized"),
             Self::Forbidden => fl!("tui-live-forbidden"),
+            Self::Blocked => fl!("tui-live-blocked"),
             Self::Unreachable => fl!("tui-live-unreachable"),
             Self::Status(code) => fl!("tui-live-offline-http", code = code),
             Self::Dropped => fl!("tui-live-offline"),
@@ -46,7 +49,7 @@ impl Offline {
 
     /// Whether retrying soon is pointless: the token only changes with the config.
     pub(in crate::tui) fn is_auth(self) -> bool {
-        matches!(self, Self::Unauthorized | Self::Forbidden)
+        matches!(self, Self::Unauthorized | Self::Forbidden | Self::Blocked)
     }
 }
 
@@ -59,6 +62,7 @@ mod tests {
         let labels: std::collections::HashSet<String> = [
             Offline::Unauthorized,
             Offline::Forbidden,
+            Offline::Blocked,
             Offline::Unreachable,
             Offline::Status(502),
             Offline::Dropped,
@@ -66,7 +70,7 @@ mod tests {
         .into_iter()
         .map(Offline::label)
         .collect();
-        assert_eq!(labels.len(), 5, "{labels:?}");
+        assert_eq!(labels.len(), 6, "{labels:?}");
         assert!(
             labels.iter().any(|label| label.contains("502")),
             "{labels:?}"

@@ -4,13 +4,15 @@
 //! a client shows.
 
 use axum::Json;
-use axum::extract::State;
+use axum::extract::{Extension, State};
 use axum::http::{StatusCode, header};
 use axum::response::IntoResponse;
 use chrono::Utc;
 use nudo_core::api::{CreatePairing, PairRequest, Paired, Pairing};
 
 use crate::AppState;
+use crate::attempts::Surface;
+use crate::client_ip::Client;
 use crate::error::{ApiError, ApiResult};
 use crate::extract::ApiJson;
 
@@ -39,11 +41,15 @@ pub(crate) async fn create_pairing(
 /// makes the server require sessions from then on (R1).
 pub(crate) async fn pair(
     State(state): State<AppState>,
+    Extension(client): Extension<Client>,
     ApiJson(body): ApiJson<PairRequest>,
 ) -> ApiResult<impl IntoResponse> {
-    let paired = state
-        .write_unannounced(|store| store.redeem_pairing(&body.code, Utc::now()))?
-        .ok_or(ApiError::InvalidCode)?;
+    let Some(paired) =
+        state.write_unannounced(|store| store.redeem_pairing(&body.code, Utc::now()))?
+    else {
+        state.note_failure(Surface::Pair, &client, "POST /pair: invalid_code");
+        return Err(ApiError::InvalidCode);
+    };
     state.require_sessions();
     tracing::info!("paired the device {:?}", paired.session.device_name);
     // The answer holds a token that is shown once: no cache may keep it.

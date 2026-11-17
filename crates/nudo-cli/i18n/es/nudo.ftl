@@ -104,6 +104,8 @@ error-unauthorized = este dispositivo no tiene una sesión válida: falta el tok
 error-session-revoked = la sesión de este dispositivo fue revocada (ejecuta `nudo login` para volver a emparejarlo)
 error-invalid-code = este código de emparejamiento no es válido: puede ser incorrecto, haber caducado o estar ya usado
 error-auth-disabled = este servidor no exige sesión, así que no puede emparejar dispositivos (define NUDO_TOKEN en el servidor)
+error-too-many-attempts = demasiados intentos fallidos desde esta dirección: espera unos minutos y vuelve a intentarlo
+error-payload-too-large = la petición es demasiado grande para el servidor (el límite es 1 MiB)
 
 cli-err-no-log-dir = no se encuentra un directorio para el registro de nudod; define HOME
 cli-err-create = no se puede crear { $path }: { $reason }
@@ -216,6 +218,7 @@ tui-done-shown = Tareas completadas: { $what }
 tui-live-connecting = conectando
 tui-live-unauthorized = no autorizado
 tui-live-forbidden = prohibido
+tui-live-blocked = bloqueado
 tui-live-unreachable = inaccesible
 tui-live-offline-http = sin conexión (HTTP { $code })
 tui-live-offline = sin conexión

@@ -106,6 +106,8 @@ error-unauthorized = dieses Gerät hat keine gültige Sitzung: das Token fehlt o
 error-session-revoked = die Sitzung dieses Geräts wurde widerrufen (führe `nudo login` aus, um es erneut zu koppeln)
 error-invalid-code = dieser Kopplungscode ist ungültig: er ist falsch, abgelaufen oder schon benutzt
 error-auth-disabled = dieser Server verlangt keine Sitzung und kann daher keine Geräte koppeln (setze NUDO_TOKEN auf dem Server)
+error-too-many-attempts = zu viele fehlgeschlagene Versuche von dieser Adresse: warte ein paar Minuten und versuche es erneut
+error-payload-too-large = die Anfrage ist für den Server zu groß (das Limit beträgt 1 MiB)
 
 cli-err-no-log-dir = kein Verzeichnis für das nudod-Log gefunden; setze HOME
 cli-err-create = { $path } kann nicht erstellt werden: { $reason }
@@ -218,6 +220,7 @@ tui-done-shown = Erledigte Aufgaben angezeigt: { $what }
 tui-live-connecting = verbinde
 tui-live-unauthorized = nicht autorisiert
 tui-live-forbidden = verboten
+tui-live-blocked = gesperrt
 tui-live-unreachable = nicht erreichbar
 tui-live-offline-http = offline (HTTP { $code })
 tui-live-offline = offline

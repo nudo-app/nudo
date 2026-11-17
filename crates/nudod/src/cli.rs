@@ -12,7 +12,7 @@ use nudo_core::api::{CLIENT_HEADER, PAIRING_CODE_MINUTES};
 use nudo_core::config::{self, resolve, resolve_opt};
 
 use crate::sessions::EnvToken;
-use crate::{AppState, BackupSettings, router};
+use crate::{AppState, BackupSettings, Cidr, router};
 
 /// nudo server: owns the task database and serves the HTTP API.
 #[derive(Parser)]
@@ -66,6 +66,18 @@ struct Args {
         default_value_t = 90
     )]
     purge_after: u32,
+
+    /// Proxies whose `X-Forwarded-For` header is believed: IP addresses or networks
+    /// (`10.0.0.0/8`) separated by commas. Replaces the default, loopback, which serves
+    /// Tailscale Serve and a proxy on this machine.
+    #[arg(
+        long,
+        env = "NUDO_TRUSTED_PROXIES",
+        value_name = "IPS",
+        value_delimiter = ',',
+        value_parser = clap::value_parser!(Cidr)
+    )]
+    trusted_proxies: Vec<Cidr>,
 
     /// Check that a server answers on the --listen address and exit with 0 (healthy) or
     /// 1. Meant for container healthchecks.
@@ -233,6 +245,10 @@ async fn serve(args: Args) -> Result<(), Box<dyn std::error::Error>> {
         state = state.with_delay(delay);
     }
 
+    if !args.trusted_proxies.is_empty() {
+        tracing::info!("trusting X-Forwarded-For from {:?}", args.trusted_proxies);
+        state = state.with_trusted_proxies(args.trusted_proxies.clone());
+    }
     state = accept_hosts(state, addr);
     log_session_requirement(&state, addr)?;
 
@@ -576,6 +592,18 @@ mod tests {
         for wrong in ["-1", "NaN", "soon", ""] {
             assert!(parse_delay(wrong).is_err(), "{wrong}");
         }
+    }
+
+    #[test]
+    fn trusted_proxies_take_a_comma_separated_list_of_addresses_and_networks() {
+        let args =
+            Args::try_parse_from(["nudod", "--trusted-proxies", "10.0.0.0/8,fd00::1"]).unwrap();
+        assert_eq!(args.trusted_proxies.len(), 2);
+        assert!(args.trusted_proxies[0].contains("10.9.9.9".parse().unwrap()));
+        assert!(
+            Args::try_parse_from(["nudod", "--trusted-proxies", "10.0.0.0/40"]).is_err(),
+            "a prefix beyond 32 is refused"
+        );
     }
 
     #[test]

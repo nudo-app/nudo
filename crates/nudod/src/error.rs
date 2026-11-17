@@ -3,7 +3,7 @@
 
 use axum::Json;
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
-use axum::http::StatusCode;
+use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use nudo_core::Error;
 use nudo_core::api::ErrorBody;
@@ -27,6 +27,11 @@ pub enum ApiError {
     /// A request to a server without a token that a web page could have made.
     CrossSite(String),
     Backup(BackupError),
+    /// The client failed too often to give a valid token or code; it may try again after
+    /// this long.
+    TooManyAttempts(std::time::Duration),
+    /// The request body is over the limit.
+    PayloadTooLarge,
     /// A request axum could not extract (bad path, query or body).
     BadRequest(String),
     /// No route matches the path.
@@ -49,7 +54,11 @@ impl From<BackupError> for ApiError {
 
 impl From<JsonRejection> for ApiError {
     fn from(rejection: JsonRejection) -> Self {
-        Self::BadRequest(rejection.body_text())
+        if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
+            Self::PayloadTooLarge
+        } else {
+            Self::BadRequest(rejection.body_text())
+        }
     }
 }
 
@@ -88,6 +97,24 @@ impl IntoResponse for ApiError {
                 StatusCode::BAD_REQUEST,
                 "invalid_code",
                 "this pairing code is not valid".into(),
+            ),
+            Self::TooManyAttempts(wait) => {
+                let body = ErrorBody {
+                    error: "too many failed attempts; try again later".into(),
+                    code: "too_many_attempts".into(),
+                };
+                let mut response = (StatusCode::TOO_MANY_REQUESTS, Json(body)).into_response();
+                // Rounded up, so that a client that waits that long is not refused again.
+                let seconds = wait.as_secs() + u64::from(wait.subsec_nanos() > 0);
+                response
+                    .headers_mut()
+                    .insert(header::RETRY_AFTER, HeaderValue::from(seconds));
+                return response;
+            }
+            Self::PayloadTooLarge => (
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "payload_too_large",
+                "the request body is too large".into(),
             ),
             Self::CrossSite(message) => (StatusCode::FORBIDDEN, "cross_site", message),
             Self::Backup(err @ BackupError::Disabled) => {

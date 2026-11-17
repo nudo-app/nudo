@@ -1,12 +1,11 @@
 //! Routes about the server itself rather than the data: health, shutdown and backups.
 
-use std::net::SocketAddr;
-
 use axum::Json;
-use axum::extract::{ConnectInfo, Request, State};
+use axum::extract::{Extension, State};
 use axum::http::StatusCode;
 use nudo_core::api::{API_VERSION, Health};
 
+use crate::client_ip::Client;
 use crate::error::{ApiError, ApiResult};
 use crate::{AppState, BackupError, BackupStatus};
 
@@ -19,12 +18,14 @@ pub(crate) async fn health() -> Json<Health> {
 }
 
 /// Stops the server. Only accepted from this machine: a remote server is stopped
-/// where it runs (e.g. `docker stop`).
-pub(crate) async fn shutdown(State(state): State<AppState>, req: Request) -> ApiResult<StatusCode> {
-    // Present when served by `nudod`; absent only when the router is called directly (tests).
-    if let Some(ConnectInfo(peer)) = req.extensions().get::<ConnectInfo<SocketAddr>>()
-        && !peer.ip().is_loopback()
-    {
+/// where it runs (e.g. `docker stop`). A request that went through a proxy carries
+/// `X-Forwarded-For` and is refused even if the proxy runs here, so that whoever reaches the
+/// server through one cannot stop it (ADR 0050).
+pub(crate) async fn shutdown(
+    State(state): State<AppState>,
+    Extension(client): Extension<Client>,
+) -> ApiResult<StatusCode> {
+    if !client.ip.is_loopback() || client.forwarded {
         return Err(ApiError::Forbidden(
             "the server can only be stopped from its own machine",
         ));

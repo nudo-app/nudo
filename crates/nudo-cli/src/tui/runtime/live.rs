@@ -61,6 +61,7 @@ fn reason_for(status: u16) -> Offline {
     match status {
         401 => Offline::Unauthorized,
         403 => Offline::Forbidden,
+        429 => Offline::Blocked,
         code => Offline::Status(code),
     }
 }
@@ -234,6 +235,7 @@ mod tests {
     fn rejected_statuses_name_their_reason() {
         assert_eq!(reason_for(401), Offline::Unauthorized);
         assert_eq!(reason_for(403), Offline::Forbidden);
+        assert_eq!(reason_for(429), Offline::Blocked);
         assert_eq!(reason_for(502), Offline::Status(502));
     }
 
@@ -433,6 +435,7 @@ mod tests {
     fn rejected_tokens_are_retried_slowly() {
         assert_eq!(backoff(Offline::Unauthorized), AUTH_RETRY);
         assert_eq!(backoff(Offline::Forbidden), AUTH_RETRY);
+        assert_eq!(backoff(Offline::Blocked), AUTH_RETRY);
         for reason in [Offline::Unreachable, Offline::Status(502), Offline::Dropped] {
             assert_eq!(backoff(reason), RETRY, "{reason:?}");
         }

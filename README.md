@@ -102,6 +102,7 @@ nudod --listen tailscale:7878 --token <secret>    # reachable over Tailscale
 | `--backup-days` | `NUDO_BACKUP_DAYS` | `30` | Also keep one backup a day for this many days |
 | `--backup-delay` | `NUDO_BACKUP_DELAY` | `300` | Seconds without changes before a backup |
 | `--purge-after` | `NUDO_PURGE_AFTER` | `90` | Days a deleted task is kept before it is removed for good, checked at startup and every 24 hours; `0` keeps them forever |
+| `--trusted-proxies` | `NUDO_TRUSTED_PROXIES` | loopback | Comma-separated IP addresses or networks (`10.0.0.0/8`) of the proxies whose `X-Forwarded-For` is believed, to tell clients apart for the failed-attempt limit and `/shutdown`. A list replaces the default |
 | `--delay` | `NUDO_DELAY` | none | Seconds added to every request except `/health`, to try clients on a slow connection. Accepts fractions, such as `0.3` |
 | `--health-check` | | | Check that a server answers on the `--listen` address and exit with 0 (healthy) or 1 |
 

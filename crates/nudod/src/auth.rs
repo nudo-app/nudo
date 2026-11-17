@@ -6,6 +6,8 @@ use axum::http::header;
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 
+use crate::attempts::Surface;
+use crate::client_ip::Client;
 use crate::{ApiError, AppState, cross_site};
 
 /// When a session is required (a `NUDO_TOKEN` or any session in the database, ADR 0048),
@@ -36,6 +38,7 @@ fn refusal(state: &AppState, req: &mut Request) -> Option<Response> {
             .and_then(|v| v.strip_prefix("Bearer "));
         let session = match given.map_or(Err(ApiError::Unauthorized), |g| state.authenticate(g)) {
             Ok(session) => session,
+            Err(ApiError::Unauthorized) => return Some(unauthorized(state, req).into_response()),
             Err(err) => return Some(err.into_response()),
         };
         req.extensions_mut().insert(session);
@@ -47,17 +50,45 @@ fn refusal(state: &AppState, req: &mut Request) -> Option<Response> {
     Some(ApiError::CrossSite(refusal.to_string()).into_response())
 }
 
+/// The answer to a token that is missing or unknown: 401, which counts as a failure of the
+/// client, or 429 once it has failed too often. A valid token never gets here.
+fn unauthorized(state: &AppState, req: &Request) -> ApiError {
+    let Some(client) = req.extensions().get::<Client>() else {
+        return ApiError::Unauthorized;
+    };
+    if let Some(wait) = state.blocked(Surface::Bearer, client) {
+        return ApiError::TooManyAttempts(wait);
+    }
+    state.note_failure(
+        Surface::Bearer,
+        client,
+        &format!("{} {}: unauthorized", req.method(), req.uri().path()),
+    );
+    ApiError::Unauthorized
+}
+
 /// The guard of `POST /pair`, which needs no session: a foreign `Origin` and a missing
-/// [`CLIENT_HEADER`](nudo_core::api::CLIENT_HEADER) are refused with 403 `cross_site`,
-/// whether or not the server requires sessions. `Host` is not checked: the server is
+/// [`CLIENT_HEADER`](nudo_core::api::CLIENT_HEADER) are refused first with 403 `cross_site`,
+/// whether or not the server requires sessions, and those do not count as failures. Then a
+/// client blocked for guessing codes is refused with 429 `too_many_attempts`, before the
+/// body is read. `Host` is not checked: the server is
 /// reached by whatever name a proxy or a tailnet gives it. A page cannot send the header
 /// without a preflight, which nudod never answers.
-pub(crate) async fn guard_pair(req: Request, next: Next) -> Response {
-    match cross_site::refusal(req.method(), req.headers(), req.uri(), false) {
-        Some(refusal) => {
-            tracing::debug!("refused {} {}: {refusal}", req.method(), req.uri());
-            ApiError::CrossSite(refusal.for_pairing()).into_response()
-        }
-        None => next.run(req).await,
+pub(crate) async fn guard_pair(
+    State(state): State<AppState>,
+    req: Request,
+    next: Next,
+) -> Response {
+    if let Some(refusal) = cross_site::refusal(req.method(), req.headers(), req.uri(), false) {
+        tracing::debug!("refused {} {}: {refusal}", req.method(), req.uri());
+        return ApiError::CrossSite(refusal.for_pairing()).into_response();
     }
+    // Before the body is read and the database is touched: a client that keeps guessing
+    // codes must not cost a write lock each time.
+    if let Some(client) = req.extensions().get::<Client>()
+        && let Some(wait) = state.blocked(Surface::Pair, client)
+    {
+        return ApiError::TooManyAttempts(wait).into_response();
+    }
+    next.run(req).await
 }
