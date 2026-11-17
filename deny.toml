@@ -13,6 +13,11 @@ ignore = [
     # 2026-11-09: unmaintained, comes in through i18n-embed and has no
     # maintained replacement there. Revisit when i18n-embed drops it.
     { id = "RUSTSEC-2026-0374", reason = "basic-toml is unmaintained; transitive via i18n-embed, no alternative yet" },
+    # 2026-11-17: chrono flagged unmaintained, not a vulnerability. Direct
+    # dependency of nudo-core, nudod and nudo-cli (wire timestamps, client-side
+    # "today", SQLite mapping via rusqlite's chrono feature). Revisit when a
+    # maintained successor (e.g. jiff) is viable for serde and rusqlite.
+    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained (no vulnerability); direct dependency for dates and timestamps, migration is a separate effort" },
 ]
 
 [licenses]
