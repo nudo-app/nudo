@@ -1,6 +1,6 @@
 ---
 name: nudo
-description: "Persistent task list of the current repo or directory, managed with the `nudo` CLI. Use when the user wants to add, list, complete, edit or delete their tasks or to-dos («add a task: …», «what's pending here?», «mark … as done», «añade una tarea», «apunta que…», «¿qué tengo pendiente?», «márcala como hecha»), or asks about tasks due today or overdue. Not for your own in-session plan or todo list."
+description: "Persistent task list of the current repo or directory, managed with the `nudo` CLI. Use when the user wants to add, list, complete, edit or delete their tasks or to-dos («add a task: …», «what's pending here?», «mark … as done», «añade una tarea», «apunta que…», «¿qué tengo pendiente?», «márcala como hecha»), or asks about tasks due today or overdue, or wants the TUI to look different («cambia el tema», «hazme un tema oscuro con naranja», «ponlo más compacto», «use the mono theme», «make the TUI comfortable»). Not for your own in-session plan or todo list."
 ---
 
 # nudo
@@ -12,6 +12,7 @@ nudo keeps the user's tasks anchored to a project: a git repo (any subdirectory 
 - Use only the `nudo` CLI, always with `--json`. Never touch the database or the HTTP API directly.
 - The project comes from the working directory. To act on another one, pass `-C <dir>`; for the global view, `ls --all`.
 - Never run `nudo init`, `nudo link`, `nudo rename`, `nudo rm`, `nudo comment rm`, `nudo remote rm`, `nudo stop`, `nudo backup` or `nudo config set/unset` unless the user asked for that. If a command fails with code `no_project`, tell the user and offer `nudo init` there or `--inbox`. If its hint mentions `nudo link`, or `nudo init` fails with code `project_moved`, the project may have moved: tell the user and offer the hint's commands instead, and never run them unasked. The same goes for `nudo init` failing with `project_exists`: the project exists but has no path on this machine, so tell the user and offer the hint (`nudo link <project>`).
+- Never run plain `nudo config` (with or without `--json`): it prints the whole config file, the server's token included. Use `nudo config get <key> --json`.
 - Write titles as the user would: short and imperative, in the user's language. Put details in `--notes` (Markdown), not in the title: titles are limited to 230 characters on one line, with no tabs or other control characters.
 - Pass due dates as the user said them; the CLI understands `today`, `tomorrow`, weekdays, `+3d`, `+2w`, `2026-10-20`, and the same words in Spanish, French, German, Portuguese, Russian, Chinese and Japanese (`hoy`, `mañana`, `viernes`, `demain`, `morgen`, `завтра`, `明天`, `明日`); every language is accepted whatever the environment. A bare weekday means the next one, never today.
 - Refer to tasks by their `short_id`, both with the user and in CLI calls. Copy it verbatim from the latest CLI output; never cut it from `id` or retype it from memory.
@@ -46,6 +47,9 @@ nudo projects --json                  # projects with open task counts and their
 nudo labels --json [--project <name or id>]  # this project's labels with open task counts
 nudo theme list --json                # the TUI's themes: embedded (default, mono) and the user's, with `replaces_embedded`
 nudo theme check <file> --json        # whether a TUI theme file is valid; fails with code `config` and the reason if not
+nudo config get <key> --json          # {"key","source","value"}; source: env, file or default
+nudo config set <key> <value> --json  # only when the user asks
+nudo config unset <key> --json        # back to the default; only when the user asks
 nudo init --json                      # make a plain directory a project
 nudo link <project> --json            # point a moved project to this directory, or attach one with no path on this machine
 nudo rename <name> --json [--project <name or id>]  # rename this project, or another one
@@ -58,6 +62,16 @@ Labels belong to a project. `-l` (repeatable) adds a label, creating it in the t
 Links record which issue or pull request on a forge (GitHub, GitLab, Bitbucket, Codeberg; another host needs `--service`) a task is about. They are not synchronised. Linking an item the task already has returns the same link; an item another task has fails with `link_taken`, naming that task. `--new-remote` also registers the item's repo as a remote of the task's project: use it only when the user asks. The task's `links` are `[{"id", "short_id", "source", "kind", "remote_id", "url", "title", "state"}]`, `[]` when there are none.
 
 Comments are a discussion on a task, kept apart from its notes: use them to leave a question, a proposal or a finding, for example to open a discussion with the user before starting work on a task, and keep `--notes` for what the task is. Pass the text after `--`, so a body that starts with a hyphen (a Markdown list) is not read as an option. Comments have no undo, and `comment edit` replaces the whole text.
+
+## TUI appearance
+
+- `tui.density` is `compact` or `comfortable`; `tui.theme` is a name from `nudo theme list --json` (the embedded `default` and `mono`, and the user's). Read them with `nudo config get <key> --json`; set or unset them only when the user asks, and before setting `tui.theme` check that the name is in `theme list` (and run `nudo theme check` on a user theme you did not just write): `set` does not check it. Then `get` again: if `source` is `env`, `NUDO_TUI_THEME` or `NUDO_TUI_DENSITY` wins over the file; tell the user.
+- The themes folder is `themes` next to the config file, which is `$NUDO_CONFIG` if set, else `$XDG_CONFIG_HOME/nudo/config.toml`, else `~/.config/nudo/config.toml`. Get it with the shell, and create it if it is missing:
+  ```sh
+  themes="$(dirname "${NUDO_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/nudo/config.toml}")/themes"
+  ```
+- To make a theme when asked, write `<name>.toml` there (letters, digits, `-` and `_`; never overwrite a file, nor use `default` or `mono` unless the user wants to replace that theme), with `extends = "default"` and only the keys that change. Every key, and what it is for, is in `default-theme.toml` beside this file (a copy of the embedded `default` theme: read it, never edit it). Run `nudo theme check <file> --json` and fix it until it passes, then set `tui.theme` if the user wants to use it.
+- Changes to `tui.theme`, `tui.density` and the theme files reach the open TUI within a second; an invalid theme leaves the previous one, and the TUI's footer says why, but stops a TUI that is starting. You cannot see the TUI: say what changed and let the user look, then adjust.
 
 ## JSON
 

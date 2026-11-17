@@ -13,7 +13,7 @@ nudo is a to-do list per repo or directory. One server process, `nudod`, owns a 
 ## System map
 
 ```text
- AI agents (skills/nudo/SKILL.md)
+ AI agents (skills/nudo/)
       │  nudo … --json
       ▼
  ┌─────────────── nudo (crates/nudo-cli) ────────────────┐

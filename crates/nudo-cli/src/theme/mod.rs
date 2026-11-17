@@ -170,6 +170,15 @@ mod tests {
     use super::*;
     use ratatui::style::Modifier;
 
+    #[test]
+    fn the_skill_carries_the_default_theme_as_it_is() {
+        assert_eq!(
+            include_str!("../../../../skills/nudo/default-theme.toml"),
+            DEFAULT,
+            "copy crates/nudo-cli/src/theme/default.toml to skills/nudo/default-theme.toml"
+        );
+    }
+
     /// Today's values, written out, so a change to `default.toml` is a visible change.
     fn expected(light: bool) -> Styles {
         fn pick<T>(light: bool, dark: T, lt: T) -> T {
