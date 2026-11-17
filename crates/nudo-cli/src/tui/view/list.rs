@@ -8,7 +8,9 @@ use ratatui::style::Style;
 use ratatui::text::{Line, Text};
 use ratatui::widgets::{Paragraph, Widget, Wrap};
 
-use super::panel::{PanelProps, PanelScrollbar, bar_against_frame, button_on_top, panel};
+use super::panel::{
+    PanelProps, PanelScrollbar, bar_against_frame, button_on_top, half_line, panel,
+};
 use super::row_layout::{ListItem, ListRows, RowContext};
 use super::task_row::row_text;
 use crate::tui::app::frame_map::{Nav, PanelMap, PanelScroll, ScrollPanel};
@@ -165,6 +167,7 @@ impl<'a> TaskList<'a> {
                 .render(rect, buf);
             lines.extend(std::iter::repeat_n(item.row, shown_rows as usize));
         }
+        self.half_line_below_last(&items, selected, (content_rows, top), area, buf);
         let PanelProps {
             focused, framed, ..
         } = self.panel;
@@ -214,7 +217,8 @@ impl<'a> TaskList<'a> {
     /// Whether item `k` is a line the selection takes half of: in the comfortable density,
     /// those around the selected task (item `selected`), so its background reaches the
     /// height the rules run at.
-    /// `Some(true)` for the one above it.
+    /// `Some(true)` for the one above it. The line below the last task is no item: it is
+    /// drawn by `half_line_below_last`.
     fn padded(&self, items: &[ListItem], k: usize, selected: usize) -> Option<bool> {
         let comfortable = self.context.density == Density::Comfortable;
         let task = matches!(self.rows.get(self.selected), Some(Row::Task { .. }));
@@ -226,6 +230,34 @@ impl<'a> TaskList<'a> {
             () if k == selected + 1 => Some(false),
             () => None,
         }
+    }
+
+    /// The half line the last task takes of the line below it, which no item holds: the
+    /// list keeps that line as the room below the last task. `(content_rows, top)` are the
+    /// lines the items take and the first line shown. Not in `lines`: it maps to no row,
+    /// like the other half lines. Drawn before the frame pass, which fits it to the frame.
+    fn half_line_below_last(
+        &self,
+        items: &[ListItem],
+        selected: usize,
+        (content_rows, top): (usize, usize),
+        area: Rect,
+        buf: &mut Buffer,
+    ) {
+        let task = matches!(self.rows.get(self.selected), Some(Row::Task { .. }));
+        let comfortable = self.context.density == Density::Comfortable;
+        let on_screen = content_rows >= top && content_rows < top + area.height as usize;
+        if !(comfortable && task && self.show_selection && on_screen) || selected + 1 != items.len()
+        {
+            return;
+        }
+        let line = half_line(area.width as usize, false, self.context.theme);
+        let rect = Rect {
+            y: area.y + to_u16(content_rows - top),
+            height: 1,
+            ..area
+        };
+        Paragraph::new(line).render(rect, buf);
     }
 
     /// The text of an item on screen and its style.
@@ -241,14 +273,10 @@ impl<'a> TaskList<'a> {
     ) -> (Text<'static>, Style) {
         let theme = self.context.theme;
         if let (None, Some(above)) = (item.row, padded) {
-            let (first, half) = if above {
-                ("▗", "▄")
-            } else {
-                ("▝", "▀")
-            };
-            let line = format!("{first}{}", half.repeat(rows.width.saturating_sub(1)));
-            let style = Style::new().fg(theme.selection_bg());
-            return (Text::from(Line::styled(line, style)), Style::new());
+            return (
+                Text::from(half_line(rows.width, above, theme)),
+                Style::new(),
+            );
         }
         let Some(i) = item.row else {
             let line = match item.rule {
@@ -487,6 +515,97 @@ mod tests {
         assert_eq!(lines[3], "   ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌", "only the selected task's");
         assert_eq!(buf[(4, 5)].fg, theme.selection_bg());
         assert_eq!(buf[(4, 5)].bg, Color::Reset);
+    }
+
+    fn last_task_rows() -> [Row; 4] {
+        [
+            section(SectionKey::Overdue, "Overdue"),
+            task_row(1),
+            section(SectionKey::NoDate, "No date"),
+            task_row(2),
+        ]
+    }
+
+    fn two_tasks() -> Tasks {
+        Tasks {
+            tasks: vec![task(1, "one", None), task(2, "two", None)],
+            highlighted: vec![],
+        }
+    }
+
+    #[test]
+    fn the_last_comfortable_task_takes_half_the_line_below_it() {
+        let (tasks, rows) = (two_tasks(), last_task_rows());
+        let theme = Theme::default();
+        let area = Rect::new(0, 0, 20, 8);
+        let mut buf = Buffer::empty(area);
+        let mut view = list(&tasks, &rows, &LoadState::Ready);
+        view.context.density = Density::Comfortable;
+        let map = view.render(area, &mut buf, &mut 0);
+        let lines = screen(&buf);
+        assert_eq!(lines[5], format!("▗{}", "▄".repeat(19)));
+        assert_eq!(lines[6], "▌  ○ two");
+        assert_eq!(lines[7], format!("▝{}", "▀".repeat(19)));
+        assert_eq!(buf[(5, 7)].fg, theme.selection_bg());
+        assert_eq!(buf[(5, 7)].bg, Color::Reset);
+        assert_eq!(
+            map.rows.lines,
+            [Some(0), None, Some(1), None, Some(2), None, Some(3)]
+        );
+    }
+
+    #[test]
+    fn the_last_comfortable_task_framed_keeps_its_bar_on_the_title_row() {
+        let (tasks, rows) = (two_tasks(), last_task_rows());
+        let area = Rect::new(0, 0, 20, 9);
+        let mut buf = Buffer::empty(area);
+        let mut view = list(&tasks, &rows, &LoadState::Ready);
+        view.context.density = Density::Comfortable;
+        view.panel.framed = true;
+        view.render(area, &mut buf, &mut 0);
+        let lines = screen(&buf);
+        let at = lines.iter().position(|l| l.contains("two")).unwrap();
+        assert!(lines[at].starts_with('▐'), "{lines:?}");
+        assert!(lines[at + 1].starts_with("│▀"), "{lines:?}");
+        assert!(!lines[at - 1].starts_with('▐'));
+        assert!(lines[at + 2].starts_with('└') || lines[at + 2].starts_with('╰'));
+    }
+
+    #[test]
+    fn no_half_line_below_the_last_task_when_it_does_not_apply() {
+        let (tasks, rows) = (two_tasks(), last_task_rows());
+        let tail = |height: u16, setup: &dyn Fn(&mut TaskList)| {
+            let area = Rect::new(0, 0, 20, height);
+            let mut buf = Buffer::empty(area);
+            let mut view = list(&tasks, &rows, &LoadState::Ready);
+            view.context.density = Density::Comfortable;
+            setup(&mut view);
+            view.render(area, &mut buf, &mut 0);
+            screen(&buf)
+        };
+        let has_lower = |lines: &[String]| lines.iter().any(|l| l.starts_with('▝'));
+        assert!(has_lower(&tail(8, &|_| {})));
+        assert!(!has_lower(&tail(8, &|v| v.show_selection = false)));
+        assert!(!has_lower(
+            &tail(8, &|v| v.context.density = Density::Compact)
+        ));
+        assert!(!has_lower(&tail(8, &|v| v.selected = 2)));
+        // One line short, the list scrolls to keep the line below the last task in sight.
+        assert!(has_lower(&tail(7, &|_| {})));
+        assert!(!has_lower(&tail(7, &|v| v.show_selection = false)));
+        // Scrolled freely by hand so that line is below the area: nothing is drawn.
+        let area = Rect::new(0, 1, 20, 6);
+        let outer = Rect::new(0, 0, 20, 9);
+        let mut buf = Buffer::empty(outer);
+        let mut view = list(&tasks, &rows, &LoadState::Ready);
+        view.context.density = Density::Comfortable;
+        view.free = true;
+        view.render(area, &mut buf, &mut 0);
+        let lines = screen(&buf);
+        assert!(!has_lower(&lines), "{lines:?}");
+        assert_eq!(lines[0], "", "nothing above the area");
+        assert_eq!(lines[7], "", "nothing below the area");
+        assert_eq!(lines[8], "", "nothing below the area");
     }
 
     #[test]

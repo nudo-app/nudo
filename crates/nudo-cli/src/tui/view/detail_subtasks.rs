@@ -8,6 +8,7 @@ use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::detail::{DetailLine, DetailPane, rule, selected_line};
+use super::panel::half_line;
 use super::row_layout::row_marks;
 use super::task_row::{check_and_title, marks_style, title_spans};
 use super::{detail_comments, detail_labels};
@@ -159,16 +160,4 @@ impl DetailPane<'_> {
 fn dashed_rule(width: usize, theme: Theme) -> Line<'static> {
     let rule = format!(" {}", "╌".repeat(width.saturating_sub(2)));
     Line::styled(rule, Style::new().fg(theme.separator()))
-}
-
-/// The half of a line next to the highlighted subtask, in the selection's colour, as the
-/// list draws it: `above` it or below. The first column takes only the bar's right half.
-fn half_line(width: usize, above: bool, theme: Theme) -> Line<'static> {
-    let (first, half) = if above {
-        ("▗", "▄")
-    } else {
-        ("▝", "▀")
-    };
-    let line = format!("{first}{}", half.repeat(width.saturating_sub(1)));
-    Line::styled(line, Style::new().fg(theme.selection_bg()))
 }

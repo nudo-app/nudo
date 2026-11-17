@@ -52,6 +52,19 @@ pub(super) fn panel(area: Rect, buf: &mut Buffer, focused: bool, theme: Theme) -
     inner
 }
 
+/// A line of which the selection takes the upper (`above`) or lower half, in the
+/// selection's colour and without the bar. The first column takes only the bar's right
+/// half, so the background never reaches past the bar.
+pub(super) fn half_line(width: usize, above: bool, theme: Theme) -> Line<'static> {
+    let (first, half) = if above {
+        ("▗", "▄")
+    } else {
+        ("▝", "▀")
+    };
+    let line = format!("{first}{}", half.repeat(width.saturating_sub(1)));
+    Line::styled(line, Style::new().fg(theme.selection_bg()))
+}
+
 /// In a focused panel, puts the selection bar against the frame: it moves from the first
 /// column onto the cell of the frame's left line, from that line on. The right line is left
 /// alone; the background stops half a cell short of it. The half lines a comfortable list
