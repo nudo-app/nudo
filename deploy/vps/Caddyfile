@@ -1,0 +1,22 @@
+# Caddy gets and renews the certificate for NUDO_DOMAIN by itself (ports 80 and 443 must be
+# open and the domain's DNS must point at this VPS). Caddy sends X-Forwarded-For, which nudod
+# needs to tell clients apart, and flushes the /events stream as it arrives.
+
+{$NUDO_DOMAIN} {
+	reverse_proxy nudod:7878 {
+		flush_interval -1
+	}
+}
+
+# To serve nudod under a path of a domain that also serves something else, replace the block
+# above with this one. handle_path strips the prefix, and clients use
+# https://<domain>/nudo as the server.
+#
+# {$NUDO_DOMAIN} {
+# 	handle_path /nudo/* {
+# 		reverse_proxy nudod:7878 {
+# 			flush_interval -1
+# 		}
+# 	}
+# 	# ... the rest of the site
+# }

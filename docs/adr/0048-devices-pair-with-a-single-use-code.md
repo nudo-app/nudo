@@ -1,6 +1,6 @@
 # 0048. Devices pair with a single-use code
 
-- Status: Accepted (partially implemented: sessions, R1 to R5, the pairing, the device list and the revocation; not the client); amends [0012](0012-multi-user-within-an-instance.md)
+- Status: Accepted (implemented: sessions, R1 to R5, the pairing, the device list, the revocation and the client); amends [0012](0012-multi-user-within-an-instance.md)
 - Date: 2026-11-17
 
 ## Context

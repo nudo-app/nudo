@@ -1,6 +1,6 @@
 # 0049. nudod speaks plain HTTP behind a proxy
 
-- Status: Accepted (not implemented); refines [0012](0012-multi-user-within-an-instance.md)
+- Status: Accepted; refines [0012](0012-multi-user-within-an-instance.md)
 - Date: 2026-11-17
 
 ## Context
@@ -17,7 +17,7 @@ This changes nothing of what 0012 decided under "Access".
 
 ## Consequences
 
-- Not implemented as of 2026-11-17: nothing in `nudod` changes for this record, and the deployment guide has yet to be written.
+- Nothing in `nudod` changes for this record; the deployment guide is [docs/deploy.md](../deploy.md).
 - Certificates, renewal and HTTP/2 are the proxy's job.
 - A deployment that exposes plain HTTP on a public interface sends tokens in the clear. The guide has to say so.
 

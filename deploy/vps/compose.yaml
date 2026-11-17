@@ -1,0 +1,80 @@
+# nudod on a public VPS: nudod plus Caddy, which gets the HTTPS certificate and forwards to it.
+# The files in this folder are complete and standalone: copy them to the VPS, without the
+# repo, and follow docs/deploy.md.
+#
+#   cp .env.example .env     # set NUDO_DOMAIN and NUDO_TOKEN
+#   docker compose up -d
+#
+# Which image: the published one, `ghcr.io/<owner>/nudod`, set in .env as NUDO_IMAGE. If that
+# package does not exist yet (before the first `v*` tag, see docs/release.md), build it from
+# the repo instead: comment out `image:` below, uncomment `build:` and run
+# `docker compose up -d --build` from this folder inside a checkout.
+
+services:
+  nudod:
+    image: ${NUDO_IMAGE:?set NUDO_IMAGE in .env, e.g. ghcr.io/<owner>/nudod}:${NUDO_TAG:-latest}
+    # build:
+    #   context: ../..
+    restart: unless-stopped
+    # No `ports:` on purpose: only Caddy, on the same network, can reach nudod, so nothing
+    # can skip the proxy. To serve it through Tailscale Serve or a proxy on the host instead,
+    # see docs/deploy.md ("Published port").
+    environment:
+      NUDO_TOKEN: ${NUDO_TOKEN:?set NUDO_TOKEN in .env}
+      # Every client reaches nudod from the proxy, and inside Docker the proxy's address
+      # depends on the start order, so the whole subnet is trusted for X-Forwarded-For.
+      # Without it nudod sees the proxy as the client: every client shares one
+      # failed-attempt limit, one attacker can keep /pair blocked for everyone, and nudod
+      # never warns about a proxy that sends no X-Forwarded-For. Keep it equal to the
+      # subnet of the network below.
+      NUDO_TRUSTED_PROXIES: ${NUDO_SUBNET:-172.30.77.0/24}
+      NUDO_BACKUP_KEEP:
+      NUDO_BACKUP_DAYS:
+      NUDO_BACKUP_DELAY:
+      NUDO_PURGE_AFTER:
+    volumes:
+      - nudo-data:/data
+      - nudo-backups:/backups
+    stop_grace_period: 30s
+    networks:
+      - nudo
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      nudod:
+        condition: service_healthy
+    environment:
+      NUDO_DOMAIN: ${NUDO_DOMAIN:?set NUDO_DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      - nudo
+    logging: *logging
+
+networks:
+  nudo:
+    ipam:
+      config:
+        # Fixed, so that NUDO_TRUSTED_PROXIES above can name it. Change both through
+        # NUDO_SUBNET in .env if it clashes with another network on the VPS.
+        - subnet: ${NUDO_SUBNET:-172.30.77.0/24}
+
+volumes:
+  nudo-data:
+  # Backups live in a volume here; copy them off the VPS (docs/deploy.md, "Backups").
+  nudo-backups:
+  caddy-data:
+  caddy-config:

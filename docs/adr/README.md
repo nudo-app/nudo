@@ -90,8 +90,8 @@ What follows, good and bad, including what is not built yet.
 | [0045](0045-the-tui-colours-come-from-an-embedded-theme.md) | Every colour of the TUI comes from a theme | 2026-11-16 | Accepted, amended by 0047 |
 | [0046](0046-the-detail-shows-remote-links-as-short-references.md) | The detail shows remote links as short references | 2026-11-16 | Accepted; amends 0038 and 0039 |
 | [0047](0047-the-tui-reloads-its-theme-and-density-while-open.md) | The TUI reloads its theme and its density while it is open | 2026-11-17 | Accepted; amends 0045 |
-| [0048](0048-devices-pair-with-a-single-use-code.md) | Devices pair with a single-use code | 2026-11-17 | Accepted (partially implemented); amends 0012 |
-| [0049](0049-nudod-speaks-plain-http-behind-a-proxy.md) | nudod speaks plain HTTP behind a proxy | 2026-11-17 | Accepted (not implemented); refines 0012 |
+| [0048](0048-devices-pair-with-a-single-use-code.md) | Devices pair with a single-use code | 2026-11-17 | Accepted; amends 0012 |
+| [0049](0049-nudod-speaks-plain-http-behind-a-proxy.md) | nudod speaks plain HTTP behind a proxy | 2026-11-17 | Accepted; refines 0012 |
 | [0050](0050-nudod-names-the-client-by-its-trusted-proxies.md) | nudod names the client by its trusted proxies | 2026-11-17 | Accepted; refines 0049 |
 | [0051](0051-nudod-publishes-an-api-version.md) | nudod publishes an API version | 2026-11-17 | Accepted |
 | [0052](0052-m-moves-a-task-under-another-task-or-to-another-project.md) | `m` moves a task under another task, to the top level or to another project | 2026-11-17 | Accepted |
