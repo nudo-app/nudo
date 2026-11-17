@@ -172,7 +172,11 @@ fn every_feedback_has_its_words() {
         (Feedback::Deleted, "Deleted, u to undo"),
         (
             Feedback::Undone {
-                what: Undo::Due { id, due: None },
+                what: Undo::Due {
+                    id,
+                    due: None,
+                    time: None,
+                },
                 more: false,
             },
             "Undone: due date",

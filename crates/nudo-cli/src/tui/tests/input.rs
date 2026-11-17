@@ -130,7 +130,12 @@ fn due_dates_and_delete_confirmation() {
     type_text(&mut f.app, "viernes");
     assert_eq!(
         f.app.handle_key(key(KeyCode::Enter)),
-        Some(Effect::set_due(&f.app, f.late, Some(day("2026-10-23"))))
+        Some(Effect::set_due_at(
+            &f.app,
+            f.late,
+            Some(day("2026-10-23")),
+            None
+        ))
     );
 
     // Deleting asks first, once the subtasks are counted on the server.
@@ -594,6 +599,60 @@ fn enter_on_an_empty_add_title_or_project_name_does_nothing_so_it_never_waits() 
     assert!(f.app.key_may_write(enter));
     f.app.handle_key(ctrl('u'));
     assert!(!f.app.key_may_write(enter));
+}
+
+#[test]
+fn the_due_field_takes_a_time_and_shows_it_when_editing() {
+    let mut f = fixture();
+    select(&mut f.app, f.late);
+    f.app.handle_key(key(KeyCode::Char('d')));
+    f.app.handle_key(ctrl('u'));
+    type_text(&mut f.app, "viernes 9:15");
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Enter)),
+        Some(Effect::set_due_at(
+            &f.app,
+            f.late,
+            Some(day("2026-10-23")),
+            NaiveTime::from_hms_opt(9, 15, 0)
+        ))
+    );
+
+    // The field shows the whole value, the time included.
+    let mut tasks = f.app.data().tasks().to_vec();
+    let task = tasks.iter_mut().find(|t| t.id == f.late).unwrap();
+    task.due_date = Some(day("2026-10-23"));
+    task.due_time = NaiveTime::from_hms_opt(9, 15, 0);
+    set_tasks(&mut f.app, tasks);
+    select(&mut f.app, f.late);
+    f.app.handle_key(key(KeyCode::Char('d')));
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Enter)),
+        Some(Effect::set_due_at(
+            &f.app,
+            f.late,
+            Some(day("2026-10-23")),
+            NaiveTime::from_hms_opt(9, 15, 0)
+        ))
+    );
+
+    // A day alone removes the time; a bad time is an error that keeps the input open.
+    f.app.handle_key(key(KeyCode::Char('d')));
+    f.app.handle_key(ctrl('u'));
+    type_text(&mut f.app, "viernes");
+    assert_eq!(
+        f.app.handle_key(key(KeyCode::Enter)),
+        Some(Effect::set_due_at(
+            &f.app,
+            f.late,
+            Some(day("2026-10-23")),
+            None
+        ))
+    );
+    f.app.handle_key(key(KeyCode::Char('d')));
+    f.app.handle_key(ctrl('u'));
+    type_text(&mut f.app, "viernes 25:00");
+    assert_eq!(f.app.handle_key(key(KeyCode::Enter)), None);
 }
 
 #[test]

@@ -143,7 +143,11 @@ fn the_due_prompt_takes_past_days() {
         app.handle_key(ctrl('u'));
         type_text(&mut app, typed);
         let effect = app.handle_key(key(KeyCode::Enter)).unwrap();
-        assert_eq!(effect, Effect::set_due(&app, id, Some(day(due))), "{typed}");
+        assert_eq!(
+            effect,
+            Effect::set_due_at(&app, id, Some(day(due)), None),
+            "{typed}"
+        );
         crate::tui::apply(&client, &mut app, effect, |_, _| Ok(None));
 
         let task = app.data().tasks().iter().find(|t| t.id == id).unwrap();
@@ -151,4 +155,55 @@ fn the_due_prompt_takes_past_days() {
         select(&mut app, id);
         assert_eq!(selected_section(&app), Some(SectionKey::Overdue), "{typed}");
     }
+}
+
+#[test]
+fn a_time_survives_postponing_and_is_restored_by_undo() {
+    let client = crate::client::tests::nudod();
+    let mut app = App::new(None, day(TODAY), "test".into());
+    crate::tui::load(&client, &mut app).unwrap();
+    app.handle_key(key(KeyCode::Char('a')));
+    type_text(&mut app, "timed");
+    let effect = app.handle_key(key(KeyCode::Enter)).unwrap();
+    crate::tui::apply(&client, &mut app, effect, |_, _| Ok(None));
+    app.handle_key(key(KeyCode::Esc));
+    let id = app.selected_task().unwrap().id;
+    // The All view keeps the task in sight whatever its date.
+    app.handle_key(key(KeyCode::Char('4')));
+    select(&mut app, id);
+    let due = |app: &App| {
+        let task = app.data().tasks().iter().find(|t| t.id == id).unwrap();
+        (task.due_date, task.due_time)
+    };
+    let ten = NaiveTime::from_hms_opt(10, 0, 0);
+
+    // The date field writes the date and the time.
+    app.handle_key(key(KeyCode::Char('d')));
+    app.handle_key(ctrl('u'));
+    type_text(&mut app, "2026-10-25 10:00");
+    let effect = app.handle_key(key(KeyCode::Enter)).unwrap();
+    crate::tui::apply(&client, &mut app, effect, |_, _| Ok(None));
+    assert_eq!(due(&app), (Some(day("2026-10-25")), ten));
+
+    // Postponing and "today" only send a date: the time stays.
+    select(&mut app, id);
+    let effect = app.handle_key(key(KeyCode::Char('+'))).unwrap();
+    crate::tui::apply(&client, &mut app, effect, |_, _| Ok(None));
+    assert_eq!(due(&app), (Some(day("2026-10-26")), ten));
+    select(&mut app, id);
+    let effect = app.handle_key(key(KeyCode::Char('t'))).unwrap();
+    crate::tui::apply(&client, &mut app, effect, |_, _| Ok(None));
+    assert_eq!(due(&app), (Some(day(TODAY)), ten));
+
+    // A day alone removes it, and undo brings both back.
+    select(&mut app, id);
+    app.handle_key(key(KeyCode::Char('d')));
+    app.handle_key(ctrl('u'));
+    type_text(&mut app, "2026-10-27");
+    let effect = app.handle_key(key(KeyCode::Enter)).unwrap();
+    crate::tui::apply(&client, &mut app, effect, |_, _| Ok(None));
+    assert_eq!(due(&app), (Some(day("2026-10-27")), None));
+    let effect = app.handle_key(key(KeyCode::Char('u'))).unwrap();
+    crate::tui::apply(&client, &mut app, effect, |_, _| Ok(None));
+    assert_eq!(due(&app), (Some(day(TODAY)), ten));
 }

@@ -1801,6 +1801,7 @@ fn leaving_at_once_names_the_add_it_did_not_send() {
 
 /// One effect of each kind. The `match` has no wildcard, so a new effect has to be added
 /// here, and so to the tests that go through them all.
+#[expect(clippy::too_many_lines, reason = "one literal per kind of effect")]
 fn all_effects() -> Vec<Effect> {
     let (id, project) = (TaskId::now_v7(), ProjectId::now_v7());
     let effects = vec![
@@ -1822,6 +1823,7 @@ fn all_effects() -> Vec<Effect> {
         Effect::SetDue {
             id,
             due: None,
+            time: DueTime::Keep,
             before: None,
         },
         Effect::SetNotes(id, "x".into()),

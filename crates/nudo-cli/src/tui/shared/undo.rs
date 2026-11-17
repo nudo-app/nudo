@@ -1,6 +1,6 @@
 //! What `u` can take back: the changes made in this session, newest last.
 
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, NaiveDate, NaiveTime, Utc};
 use nudo_core::model::{Label, ProjectId, Task, TaskId};
 
 /// How many changes are remembered; the oldest are forgotten first.
@@ -36,10 +36,11 @@ pub enum Undo {
         id: TaskId,
         parent: Option<TaskId>,
     },
-    /// The due date before.
+    /// The due date and the time before.
     Due {
         id: TaskId,
         due: Option<NaiveDate>,
+        time: Option<NaiveTime>,
     },
     /// The labels a change took off the task, to put back, and those it put on, to take
     /// off, by name.
@@ -63,10 +64,12 @@ impl Undo {
                     completed_at: before.completed_at,
                 })
             }
-            Field::Due => (before.due_date != after.due_date).then_some(Self::Due {
-                id,
-                due: before.due_date,
-            }),
+            Field::Due => (before.due_date != after.due_date || before.due_time != after.due_time)
+                .then_some(Self::Due {
+                    id,
+                    due: before.due_date,
+                    time: before.due_time,
+                }),
             Field::Parent => (before.parent_id != after.parent_id).then_some(Self::Reparented {
                 id,
                 parent: before.parent_id,
@@ -179,14 +182,37 @@ mod tests {
             Undo::between(Field::Due, &before, &due),
             Some(Undo::Due {
                 id: before.id,
-                due: None
+                due: None,
+                time: None,
             })
         );
         assert_eq!(
             Undo::between(Field::Due, &due, &before),
             Some(Undo::Due {
                 id: before.id,
-                due: Some(day("2026-10-30"))
+                due: Some(day("2026-10-30")),
+                time: None,
+            })
+        );
+        // A time alone is a change too, and undoing it restores the time.
+        let timed = Task {
+            due_time: NaiveTime::from_hms_opt(10, 0, 0),
+            ..due.clone()
+        };
+        assert_eq!(
+            Undo::between(Field::Due, &due, &timed),
+            Some(Undo::Due {
+                id: before.id,
+                due: Some(day("2026-10-30")),
+                time: None,
+            })
+        );
+        assert_eq!(
+            Undo::between(Field::Due, &timed, &due),
+            Some(Undo::Due {
+                id: before.id,
+                due: Some(day("2026-10-30")),
+                time: NaiveTime::from_hms_opt(10, 0, 0),
             })
         );
         let moved = Task {

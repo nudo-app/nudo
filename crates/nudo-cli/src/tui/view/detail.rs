@@ -326,13 +326,13 @@ impl DetailPane<'_> {
             };
             lines.extend(field(
                 fl!("tui-field-due"),
-                date_value(due, today, style, self.theme),
+                date_value(due, task.due_time, today, style, self.theme),
             ));
         }
         let created = task.created_at.with_timezone(&Local).date_naive();
         lines.extend(field(
             fl!("tui-field-created"),
-            date_value(created, today, Style::new(), self.theme),
+            date_value(created, None, today, Style::new(), self.theme),
         ));
         if let Some(done) = task.completed_at {
             let done = done.with_timezone(&Local).date_naive();
@@ -340,6 +340,7 @@ impl DetailPane<'_> {
                 fl!("tui-field-done"),
                 date_value(
                     done,
+                    None,
                     today,
                     Style::new().fg(self.theme.success()),
                     self.theme,

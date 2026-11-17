@@ -249,7 +249,7 @@ fn an_empty_due_date_clears_it_and_one_that_does_not_read_says_why() {
     select(&mut f.app, f.late);
     f.press(KeyCode::Char('d'));
     f.update(key_msg(ctrl('u')));
-    let cleared = Effect::set_due(&f.app, f.late, None);
+    let cleared = Effect::set_due_at(&f.app, f.late, None, None);
     assert_eq!(f.update(key_msg(key(KeyCode::Enter))), Some(cleared));
 
     f.press(KeyCode::Char('d'));

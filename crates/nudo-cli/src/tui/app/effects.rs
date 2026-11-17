@@ -1,11 +1,11 @@
 //! The constructors of an [`Effect`] that read the app: the task as the app has it, for
 //! `u` to revert, and a project's name, for the message.
 
-use chrono::NaiveDate;
+use chrono::{NaiveDate, NaiveTime};
 use nudo_core::model::{CommentId, ProjectId, TaskId, short_id};
 
 use super::App;
-use crate::tui::shared::effect::Effect;
+use crate::tui::shared::effect::{DueTime, Effect};
 
 impl App {
     /// The edit of the comment `id` of the open task to `body`; none when the body is blank
@@ -28,11 +28,29 @@ impl Effect {
         }
     }
 
-    /// Sets the due date of the task `id`, or clears it with `None`.
+    /// Sets the due date of the task `id`, or clears it with `None`, which clears the time
+    /// too. With a date, the task keeps its time of the day.
     pub fn set_due(app: &App, id: TaskId, due: Option<NaiveDate>) -> Self {
         Self::SetDue {
             id,
             due,
+            time: DueTime::Keep,
+            before: app.task(id).cloned(),
+        }
+    }
+
+    /// Writes the whole due value of the task `id`: the date and the time, or neither
+    /// with `None` as the date.
+    pub fn set_due_at(
+        app: &App,
+        id: TaskId,
+        due: Option<NaiveDate>,
+        time: Option<NaiveTime>,
+    ) -> Self {
+        Self::SetDue {
+            id,
+            due,
+            time: DueTime::Set(time),
             before: app.task(id).cloned(),
         }
     }

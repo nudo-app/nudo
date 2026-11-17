@@ -408,13 +408,14 @@ fn add(
     }
 }
 
-/// The due date typed for a task; empty clears it.
+/// The due date typed for a task, with an optional time; empty clears it. The field
+/// writes the whole value: a date without a time removes the time.
 fn set_due(app: &mut App, id: TaskId, text: &str) -> Option<Effect> {
     if text.is_empty() {
-        return Some(Effect::set_due(app, id, None));
+        return Some(Effect::set_due_at(app, id, None, None));
     }
-    match nudo_core::due::parse_due(text, app.today()) {
-        Ok(due) => Some(Effect::set_due(app, id, Some(due))),
+    match nudo_core::due::parse_due_at(text, app.today()) {
+        Ok((due, time)) => Some(Effect::set_due_at(app, id, Some(due), time)),
         Err(e) => {
             app.set_status(Error::from(e).localized(), true);
             None

@@ -250,11 +250,13 @@ fn undoing_a_move_and_a_due_date() {
     let due = Undo::Due {
         id: task.id,
         due: None,
+        time: None,
     };
     assert_eq!(reverted(&s.client, &due).unwrap().due_date, None);
     let due = Undo::Due {
         id: task.id,
         due: Some(day("2026-11-02")),
+        time: None,
     };
     assert_eq!(
         reverted(&s.client, &due).unwrap().due_date,
@@ -325,7 +327,8 @@ fn changes_record_what_reverts_them() {
         app.session().undo()[before..],
         [Undo::Due {
             id: task.id,
-            due: None
+            due: None,
+            time: None,
         }]
     );
     assert_eq!(status(&app), ("Due 2026-10-30, u to undo", false));
@@ -339,7 +342,8 @@ fn changes_record_what_reverts_them() {
         app.session().undo().last(),
         Some(&Undo::Due {
             id: task.id,
-            due: Some(day("2026-10-30"))
+            due: Some(day("2026-10-30")),
+            time: None,
         })
     );
     assert_eq!(status(&app), ("Due date cleared, u to undo", false));
@@ -353,7 +357,8 @@ fn changes_record_what_reverts_them() {
         app.session().undo()[before..],
         [Undo::Due {
             id: task.id,
-            due: None
+            due: None,
+            time: None,
         }]
     );
     assert_eq!(status(&app), ("Due 2026-10-20, u to undo", false));
@@ -529,6 +534,7 @@ fn reverting_fails_when_the_task_or_project_is_gone() {
     let due = Undo::Due {
         id: task.id,
         due: None,
+        time: None,
     };
     assert!(reverted(&s.client, &due).is_err());
 

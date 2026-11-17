@@ -1,7 +1,7 @@
 //! Dates as the TUI shows them, with weekday and month names from the catalog: chrono's
 //! `%a` and `%b` always print English. Formats meant for parsing stay in chrono.
 
-use chrono::{DateTime, Datelike, Local, NaiveDate, Weekday};
+use chrono::{DateTime, Datelike, Local, NaiveDate, NaiveTime, Weekday};
 
 /// The abbreviated weekday, like chrono's `%a`.
 pub fn weekday(date: NaiveDate) -> String {
@@ -75,6 +75,15 @@ pub fn full(date: NaiveDate) -> String {
         day = date.day().to_string(),
         month = month(date),
         year = date.year().to_string()
+    )
+}
+
+/// A day's text followed by a time of the day (`HH:MM`).
+pub fn with_time(day: &str, time: NaiveTime) -> String {
+    fl!(
+        "tui-date-time",
+        date = day,
+        time = time.format("%H:%M").to_string()
     )
 }
 

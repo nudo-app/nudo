@@ -1,7 +1,7 @@
 //! The fields of the open task in the detail: each one's label in a column, and its value
 //! beside it, wrapped under itself when it does not fit.
 
-use chrono::NaiveDate;
+use chrono::{NaiveDate, NaiveTime};
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
@@ -124,6 +124,7 @@ impl FieldWrap {
 /// A date in full, followed by how far it is from today.
 pub(super) fn date_value(
     date: NaiveDate,
+    time: Option<NaiveTime>,
     today: NaiveDate,
     style: Style,
     theme: Theme,
@@ -140,7 +141,13 @@ pub(super) fn date_value(
         }
     };
     vec![
-        Span::styled(dates::full(date), style),
+        Span::styled(
+            time.map_or_else(
+                || dates::full(date),
+                |time| dates::with_time(&dates::full(date), time),
+            ),
+            style,
+        ),
         Span::styled(format!(" · {relative}"), theme.dim()),
     ]
 }
@@ -154,8 +161,34 @@ mod tests {
     }
 
     fn relative(date: &str) -> String {
-        let spans = date_value(day(date), day("2026-10-19"), Style::new(), Theme::default());
+        let spans = date_value(
+            day(date),
+            None,
+            day("2026-10-19"),
+            Style::new(),
+            Theme::default(),
+        );
         spans[1].content.to_string()
+    }
+
+    #[test]
+    fn a_time_follows_the_date_in_full() {
+        let at = |time| {
+            date_value(
+                day("2026-10-20"),
+                time,
+                day("2026-10-19"),
+                Style::new(),
+                Theme::default(),
+            )[0]
+            .content
+            .to_string()
+        };
+        assert_eq!(at(None), "Tue 20 Oct 2026");
+        assert_eq!(
+            at(NaiveTime::from_hms_opt(18, 30, 0)),
+            "Tue 20 Oct 2026 18:30"
+        );
     }
 
     #[test]

@@ -6,7 +6,7 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 
-use chrono::{Days, NaiveDate};
+use chrono::{Days, NaiveDate, NaiveTime};
 use nudo_core::config::Density;
 use nudo_core::model::{ProjectId, Task, TaskId};
 use ratatui::style::Color;
@@ -54,7 +54,7 @@ pub(in crate::tui) struct RowContext<'a> {
 pub(in crate::tui) struct ListRows<'a> {
     pub(super) context: RowContext<'a>,
     pub(super) width: usize,
-    due: HashMap<NaiveDate, Pill>,
+    due: HashMap<(NaiveDate, Option<NaiveTime>), Pill>,
     projects: HashMap<ProjectId, String>,
 }
 
@@ -87,11 +87,23 @@ impl<'a> ListRows<'a> {
         source.task(id)
     }
 
-    fn due(&mut self, due: NaiveDate) -> Pill {
+    fn due(&mut self, due: NaiveDate, time: Option<NaiveTime>) -> Pill {
         let RowContext { today, theme, .. } = self.context;
-        let entry = self.due.entry(due);
-        let pill = entry.or_insert_with(|| due_label(due, today, theme));
+        let entry = self.due.entry((due, time));
+        let pill = entry.or_insert_with(|| due_label(due, time, today, theme));
         pill.clone()
+    }
+
+    /// The due date of an open task: the day, with the time if it has one. When the section
+    /// header names the day already, only the time, in the colors of the day.
+    fn due_pill(&mut self, task: &Task, section_date: Option<NaiveDate>) -> Option<Pill> {
+        let due = task.due_date.filter(|_| !task.is_completed())?;
+        if Some(due) != section_date {
+            return Some(self.due(due, task.due_time));
+        }
+        let time = task.due_time?;
+        let (_, bg, fg) = self.due(due, None);
+        Some((time.format("%H:%M").to_string(), bg, fg))
     }
 
     fn project(&mut self, id: ProjectId) -> String {
@@ -217,11 +229,7 @@ impl<'a> ListRows<'a> {
             _ => None,
         };
         let mut pills = Vec::new();
-        if let (Some(due), false) = (task.due_date, task.is_completed())
-            && Some(due) != section_date
-        {
-            pills.push(self.due(due));
-        }
+        pills.extend(self.due_pill(task, section_date));
         if global && depth == 0 {
             let (bg, fg) = if task.is_completed() {
                 theme.done_pill()
@@ -366,7 +374,8 @@ pub(super) fn title_rows(title: &str, theme: Theme, space: usize) -> usize {
 
 /// The label of a due date and its pill's background and text colors: red when overdue,
 /// yellow today, a quiet one this week and a fainter one later on.
-fn due_label(due: NaiveDate, today: NaiveDate, theme: Theme) -> Pill {
+/// With a time, the day's text is followed by it; the colors follow the day alone.
+fn due_label(due: NaiveDate, time: Option<NaiveTime>, today: NaiveDate, theme: Theme) -> Pill {
     let (label, (bg, fg)) = if due < today {
         (
             dates::short_in(due, today),
@@ -380,6 +389,10 @@ fn due_label(due: NaiveDate, today: NaiveDate, theme: Theme) -> Pill {
         (dates::weekday(due), theme.quiet_pill(false))
     } else {
         (dates::short_in(due, today), theme.quiet_pill(true))
+    };
+    let label = match time {
+        Some(time) => dates::with_time(&label, time),
+        None => label,
     };
     (label, bg, fg)
 }
@@ -464,28 +477,71 @@ mod tests {
     fn due_labels_keep_their_format() {
         let today = day("2026-10-19");
         assert_eq!(
-            due_label(day("2026-10-09"), today, Theme::default()).0,
+            due_label(day("2026-10-09"), None, today, Theme::default()).0,
             "9 Oct"
         );
-        assert_eq!(due_label(today, today, Theme::default()).0, "today");
+        assert_eq!(due_label(today, None, today, Theme::default()).0, "today");
         assert_eq!(
-            due_label(day("2026-10-20"), today, Theme::default()).0,
+            due_label(day("2026-10-20"), None, today, Theme::default()).0,
             "tomorrow"
         );
         assert_eq!(
-            due_label(day("2026-10-23"), today, Theme::default()).0,
+            due_label(day("2026-10-23"), None, today, Theme::default()).0,
             "Fri"
         );
         assert_eq!(
-            due_label(day("2026-11-03"), today, Theme::default()).0,
+            due_label(day("2026-11-03"), None, today, Theme::default()).0,
             "3 Nov"
         );
     }
 
     #[test]
+    fn a_time_follows_the_day_in_the_pill_and_never_changes_its_colors() {
+        let today = day("2026-10-19");
+        let time = NaiveTime::from_hms_opt(9, 5, 0);
+        for due in ["2026-10-09", "2026-10-19", "2026-10-20", "2026-10-23"] {
+            let plain = due_label(day(due), None, today, Theme::default());
+            let timed = due_label(day(due), time, today, Theme::default());
+            assert_eq!(timed.0, format!("{} 09:05", plain.0), "{due}");
+            assert_eq!((timed.1, timed.2), (plain.1, plain.2), "{due}");
+        }
+    }
+
+    #[test]
+    fn a_timed_task_shows_its_time_when_the_section_names_the_day() {
+        use super::testing::{Tasks, task};
+        let time = NaiveTime::from_hms_opt(10, 0, 0);
+        let mut today = task(1, "today", Some("2026-10-19"));
+        today.due_time = time;
+        let mut soon = task(2, "soon", Some("2026-10-30"));
+        soon.due_time = time;
+        let all_day = task(3, "all day", Some("2026-10-19"));
+        let tasks = Tasks {
+            tasks: vec![today.clone(), soon.clone(), all_day.clone()],
+            ..Tasks::default()
+        };
+        let mut rows = ListRows::new(tasks.context(false), 40);
+        let theme = Theme::default();
+
+        // In its own section the pill is the time alone, in the colors of the day.
+        let in_today = rows.pills(&today, 0, Some(SectionKey::Today));
+        assert_eq!(
+            in_today,
+            [("10:00".to_string(), theme.warning(), theme.on_alert())]
+        );
+        let in_date = rows.pills(&soon, 0, Some(SectionKey::Date(day("2026-10-30"))));
+        let (_, bg, fg) = due_label(day("2026-10-30"), None, day("2026-10-19"), theme);
+        assert_eq!(in_date, [("10:00".to_string(), bg, fg)]);
+        // An all-day task has no pill there, and elsewhere the pill has day and time.
+        assert_eq!(rows.pills(&all_day, 0, Some(SectionKey::Today)), []);
+        let elsewhere = rows.pills(&today, 0, None);
+        assert_eq!(elsewhere[0].0, "today 10:00");
+    }
+
+    #[test]
     fn a_due_label_of_another_year_has_its_year() {
         let today = day("2026-12-30");
-        let label = |due: &str| due_label(day(due), today, Theme::default()).0;
+        let label = |due: &str| due_label(day(due), None, today, Theme::default()).0;
         assert_eq!(label("2027-11-30"), "30 Nov 2027");
         assert_eq!(
             label("2025-12-24"),

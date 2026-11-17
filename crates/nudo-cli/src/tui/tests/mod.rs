@@ -2,7 +2,7 @@
 
 use std::time::{Duration, Instant};
 
-use chrono::NaiveDate;
+use chrono::{NaiveDate, NaiveTime};
 use nudo_core::model::{ProjectId, ProjectKind, Task, TaskId};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
@@ -17,7 +17,7 @@ use super::app::{App, CompletedFilter, Focus, InputKind, Live, Modal, Row, Secti
 use super::components::confirm::Confirm;
 use super::update::update;
 use super::{server_label, view};
-use crate::tui::shared::effect::{Effect, InEditor, Search};
+use crate::tui::shared::effect::{DueTime, Effect, InEditor, Search};
 use crate::tui::shared::live::Offline;
 use crate::tui::shared::msg::Msg;
 use crate::tui::shared::text;

@@ -16,7 +16,7 @@ use nudo_core::model::{
 use crate::client::Client;
 use crate::error::{Error, Result};
 use crate::tui::app::{App, CompletedFilter, View};
-use crate::tui::shared::effect::{Effect, Search};
+use crate::tui::shared::effect::{DueTime, Effect, Search};
 use crate::tui::shared::undo::{Field, Undo};
 
 /// A task to select once the data is reloaded.
@@ -153,7 +153,12 @@ impl Effect {
                 edit(client, id, |patch| patch.title = Some(title))?;
                 Ok(EffectResult::default())
             }
-            Self::SetDue { id, due, before } => set_due(client, id, due, before),
+            Self::SetDue {
+                id,
+                due,
+                time,
+                before,
+            } => set_due(client, id, due, time, before),
             Self::SetNotes(id, notes) => {
                 edit(client, id, |patch| patch.notes_md = Some(notes))?;
                 Ok(feedback(Feedback::NotesSaved))
@@ -246,12 +251,18 @@ fn set_due(
     client: &Client,
     id: TaskId,
     due: Option<NaiveDate>,
+    time: DueTime,
     before: Option<Task>,
 ) -> Result<EffectResult> {
-    let task = edit(client, id, |patch| patch.due_date = Some(due))?;
+    let task = edit(client, id, |patch| {
+        patch.due_date = Some(due);
+        if let DueTime::Set(time) = time {
+            patch.due_time = Some(time);
+        }
+    })?;
     let said = due.map_or(Feedback::DueCleared, Feedback::DueSet);
     let undo = undo(Field::Due, before, &task);
-    // Only a date that changed is told.
+    // Only a change of the date or the time is told.
     Ok(EffectResult {
         feedback: undo.is_some().then_some(said),
         undo,
@@ -423,7 +434,10 @@ pub(in crate::tui) fn reverted(client: &Client, entry: &Undo) -> Result<Task> {
         Undo::Deleted { id } => client.restore_task(id),
         Undo::Moved { id, project } => edit(client, id, |patch| patch.project_id = Some(project)),
         Undo::Reparented { id, parent } => edit(client, id, |patch| patch.parent_id = Some(parent)),
-        Undo::Due { id, due } => edit(client, id, |patch| patch.due_date = Some(due)),
+        Undo::Due { id, due, time } => edit(client, id, |patch| {
+            patch.due_date = Some(due);
+            patch.due_time = Some(time);
+        }),
         Undo::Labels {
             id,
             ref add,

@@ -176,7 +176,13 @@ fn edit(app: &mut App, action: Action, task: &Task) -> Option<Effect> {
     let input = match action {
         Action::EditTitle => Input::new(InputKind::Title(task.id), &task.title),
         Action::EditDue => {
-            let current = task.due_date.map(|d| d.to_string()).unwrap_or_default();
+            let current = task
+                .due_date
+                .map(|d| match task.due_time {
+                    Some(time) => format!("{d} {}", time.format("%H:%M")),
+                    None => d.to_string(),
+                })
+                .unwrap_or_default();
             Input::new(InputKind::Due(task.id), &current)
         }
         // Notes that already span lines were written in an editor, and an inline input

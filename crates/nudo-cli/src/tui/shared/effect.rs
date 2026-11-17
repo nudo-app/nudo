@@ -4,7 +4,7 @@
 //! constructors that read the app are in `app/effects.rs` and `app/search.rs`, and what
 //! calls the server is in `runtime/effect.rs` (ADR 0035).
 
-use chrono::NaiveDate;
+use chrono::{NaiveDate, NaiveTime};
 use nudo_core::api::Anchor;
 use nudo_core::model::{CommentId, ProjectId, Task, TaskId};
 
@@ -17,6 +17,15 @@ pub enum InEditor {
     Notes(TaskId),
     /// The body of a comment of the open task.
     Comment(CommentId),
+}
+
+/// What a change of the due date does to the time of the day (ADR 0054).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DueTime {
+    /// Only the date changes (postponing, "today"): the task keeps its time.
+    Keep,
+    /// The date field writes the whole value: this time, or none.
+    Set(Option<NaiveTime>),
 }
 
 /// Work the TUI asks of the outside world, with everything it needs read from the app
@@ -45,10 +54,12 @@ pub enum Effect {
         labels: Vec<String>,
     },
     SetTitle(TaskId, String),
-    /// `None` clears the date.
+    /// `None` clears the date, and the time with it.
     SetDue {
         id: TaskId,
         due: Option<NaiveDate>,
+        /// What happens to the time of the day.
+        time: DueTime,
         /// The task as the app had it, as for `SetDone`.
         before: Option<Task>,
     },
