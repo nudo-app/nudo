@@ -656,3 +656,38 @@ fn f_and_enter_in_the_list_with_no_task_open_do_nothing() {
     assert_eq!(f.app.focus(), Focus::List);
     assert_eq!(status(&f.app), None);
 }
+
+#[test]
+fn a_link_to_a_hidden_completed_subtask_shows_it_and_highlights_it() {
+    let built = Fixture::standard()
+        .with_done(CompletedFilter::Hidden)
+        .build();
+    let mut f = with_recent_work(built);
+    let mut tasks = f.app.data().tasks().to_vec();
+    let mut sub = task("sub yesterday", f.nudo, None, Some(f.today));
+    sub.completed_at = Some(local_noon("2026-10-18"));
+    tasks.push(sub);
+    set_tasks(&mut f.app, tasks);
+    let sub = id_of(&f.app, "sub yesterday");
+    open_naming(f.late, &[sub], &mut f);
+    assert_eq!(click_link(sub, &mut f), None);
+    assert_eq!(f.app.list().done(), CompletedFilter::Recent);
+    assert!(opened(&f.app, f.today));
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(sub));
+}
+
+#[test]
+fn a_link_to_an_old_completed_subtask_shows_them_all_and_reloads() {
+    let mut f = fixture();
+    let mut tasks = f.app.data().tasks().to_vec();
+    let mut sub = task("sub old", f.nudo, None, Some(f.today));
+    sub.completed_at = Some(local_noon("2026-10-01"));
+    tasks.push(sub);
+    set_tasks(&mut f.app, tasks);
+    let sub = id_of(&f.app, "sub old");
+    open_naming(f.late, &[sub], &mut f);
+    assert_eq!(click_link(sub, &mut f), Some(Effect::Reload));
+    assert_eq!(f.app.list().done(), CompletedFilter::All);
+    assert!(opened(&f.app, f.today));
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(sub));
+}

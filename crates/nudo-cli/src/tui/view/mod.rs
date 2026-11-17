@@ -262,7 +262,11 @@ fn draw_detail(app: &App, map: &mut FrameMap, area: Rect, panel: PanelProps, buf
         task,
         project: app.project_name(task.project_id),
         parent: task.parent_id.and_then(|id| app.task(id)),
-        subtasks: app.subtasks(task.id),
+        subtasks: app.shown_subtasks(task.id),
+        subtask_counts: {
+            let all = app.subtasks(task.id);
+            (all.iter().filter(|t| t.is_completed()).count(), all.len())
+        },
         highlighted: app.detail().item(),
         refs: app.task_refs(task),
         reveal: app.detail().reveal(),

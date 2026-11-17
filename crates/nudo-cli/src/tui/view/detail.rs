@@ -41,6 +41,9 @@ pub(in crate::tui) struct DetailPane<'a> {
     pub parent: Option<&'a Task>,
     /// Its subtasks, in the order the detail lists them.
     pub subtasks: Vec<&'a Task>,
+    /// How many of all its subtasks are done, and how many there are, those the completed
+    /// filter hides included.
+    pub subtask_counts: (usize, usize),
     /// The subtask, the comment or the link the keys act on.
     pub highlighted: Option<DetailItem>,
     /// The highlight has just moved to a comment or a link: scroll it into sight.
@@ -218,7 +221,7 @@ impl DetailPane<'_> {
         let (remotes, mut hyperlinks) = remote_lines(self.task, width, lines.len(), self.theme);
         lines.extend(remotes);
         let mut ids = vec![None; lines.len()];
-        if !self.subtasks.is_empty() {
+        if self.subtask_counts.1 > 0 {
             let (sub_lines, sub_ids): (Vec<_>, Vec<_>) =
                 self.subtask_lines(width).into_iter().unzip();
             lines.extend(sub_lines);
@@ -226,7 +229,7 @@ impl DetailPane<'_> {
         }
         // The comfortable subtasks end on a line of their own, which stands for the
         // notes' blank line above their header.
-        let lead = self.subtasks.is_empty() || self.density == Density::Compact;
+        let lead = self.subtask_counts.1 == 0 || self.density == Density::Compact;
         let (notes, note_links) = self.notes_lines(width, lines.len(), lead);
         let remote_links = hyperlink::count(&hyperlinks);
         hyperlinks.extend(
@@ -436,6 +439,10 @@ mod tests {
             task,
             project: "nudo".into(),
             parent: None,
+            subtask_counts: (
+                subtasks.iter().filter(|t| t.is_completed()).count(),
+                subtasks.len(),
+            ),
             subtasks,
             highlighted: None,
             reveal: false,
@@ -564,6 +571,27 @@ mod tests {
                 "{density:?}: {rows}"
             );
         }
+    }
+
+    #[test]
+    fn the_counter_counts_every_subtask_even_if_the_listed_ones_are_filtered() {
+        let parent = task(0xab_c100, "due today", Some("2026-10-19"));
+        let open = task(0xab_c101, "the first", None);
+        let area = Rect::new(0, 0, 40, 20);
+        let mut buf = Buffer::empty(area);
+        let mut shown = pane(&parent, vec![&open]);
+        shown.subtask_counts = (3, 4);
+        shown.render(area, &mut buf);
+        let rows = screen(&buf);
+        assert_eq!(rows[8], " Subtasks  3/4");
+        assert_eq!(rows[10], "  ○ the first");
+
+        // With every subtask hidden the header stays.
+        let mut buf = Buffer::empty(area);
+        let mut none = pane(&parent, vec![]);
+        none.subtask_counts = (3, 4);
+        none.render(area, &mut buf);
+        assert_eq!(screen(&buf)[8], " Subtasks  3/4");
     }
 
     #[test]

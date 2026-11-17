@@ -523,7 +523,7 @@ impl ListView {
 
     /// Section of a completed task under `done`, or `None` when it is hidden. The day
     /// it was completed on is the client's, like "today".
-    fn done_section(&self, task: &Task, done: CompletedFilter) -> Option<SectionKey> {
+    pub(super) fn done_section(&self, task: &Task, done: CompletedFilter) -> Option<SectionKey> {
         let day = task.completed_at?.with_timezone(&Local).date_naive();
         if day >= self.today {
             (done != CompletedFilter::Hidden).then_some(SectionKey::Today)
@@ -594,7 +594,7 @@ impl ListView {
 
     /// What the list would show of completed tasks under `done`: the loaded ones, and
     /// whether older ones (maybe not loaded yet) would appear.
-    fn done_shown(&self, done: CompletedFilter, data: &Data) -> (HashSet<TaskId>, bool) {
+    pub(super) fn done_shown(&self, done: CompletedFilter, data: &Data) -> (HashSet<TaskId>, bool) {
         let loaded = data
             .tasks()
             .iter()

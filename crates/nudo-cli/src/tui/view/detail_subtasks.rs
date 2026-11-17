@@ -25,17 +25,14 @@ impl DetailPane<'_> {
     /// they are spaced like the list's tasks: a blank line under the header and a faint
     /// rule between subtasks, and the highlighted one takes half of the lines around it.
     pub(super) fn subtask_lines(&self, width: usize) -> Vec<(DetailLine, Option<DetailItem>)> {
-        let done = self.subtasks.iter().filter(|t| t.is_completed()).count();
+        let (done, total) = self.subtask_counts;
         let mut lines = vec![
             ((Line::raw(""), Join::Break), None),
             (
                 (
                     Line::from(vec![
                         Span::styled(fl!("tui-subtasks"), Style::new().bold()),
-                        Span::styled(
-                            format!("  {done}/{}", self.subtasks.len()),
-                            self.theme.dim(),
-                        ),
+                        Span::styled(format!("  {done}/{total}"), self.theme.dim()),
                     ]),
                     Join::Break,
                 ),

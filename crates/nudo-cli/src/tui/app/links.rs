@@ -209,6 +209,9 @@ impl App {
         if !self.list.shows(row) {
             return None;
         }
+        if let Some(subtask) = subtask {
+            reload |= self.show_done_subtask(subtask);
+        }
         self.detail.open(Some(row));
         self.highlight_subtask(subtask);
         self.focus = Focus::Detail;
@@ -267,6 +270,28 @@ impl App {
         } else {
             CompletedFilter::All
         };
+        self.widen_done(done)
+    }
+
+    /// Shows a completed subtask the detail hides: the recent completed tasks if that is
+    /// enough, or else all of them, which needs a reload.
+    fn show_done_subtask(&mut self, id: TaskId) -> bool {
+        let Some(sub) = self.task(id).cloned() else {
+            return false;
+        };
+        if self.subtask_shown(&sub, self.list.done()) {
+            return false;
+        }
+        let recent = self.subtask_shown(&sub, CompletedFilter::Recent);
+        self.widen_done(if recent {
+            CompletedFilter::Recent
+        } else {
+            CompletedFilter::All
+        })
+    }
+
+    /// Shows completed tasks as `done`. Returns whether a reload is needed.
+    fn widen_done(&mut self, done: CompletedFilter) -> bool {
         if done == CompletedFilter::All {
             self.data.first_older_page();
         }

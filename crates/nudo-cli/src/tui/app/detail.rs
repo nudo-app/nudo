@@ -2,9 +2,9 @@
 //! comments is highlighted; the text selected in it with the mouse; and the text copied
 //! from it, until the event loop puts it on the terminal's clipboard.
 
-use nudo_core::model::{Comment, CommentId, TaskId};
+use nudo_core::model::{Comment, CommentId, Task, TaskId};
 
-use super::{App, focus::Focus};
+use super::{App, focus::Focus, list::RowsChanged, views::CompletedFilter};
 use crate::tui::app::select::Selection;
 use crate::tui::shared::links::OpenUrl;
 
@@ -216,7 +216,13 @@ impl App {
     /// Takes the highlight off a subtask or a comment that a reload took away.
     pub(super) fn drop_gone_highlight(&mut self) {
         let gone = match self.detail.item() {
-            Some(DetailItem::Subtask(id)) => self.is_gone(id),
+            Some(DetailItem::Subtask(id)) => {
+                self.is_gone(id)
+                    || self
+                        .detail
+                        .task()
+                        .is_some_and(|open| self.shown_subtasks(open).iter().all(|t| t.id != id))
+            }
             Some(DetailItem::Comment(_)) => self.detail_comment().is_none(),
             // Its place is checked against the links each frame draws.
             Some(DetailItem::Link(_)) | None => false,
@@ -224,6 +230,50 @@ impl App {
         if gone {
             self.detail.highlight(None);
         }
+    }
+
+    /// Whether the detail lists a subtask under `done`: open ones always, completed ones by
+    /// the list's date rule, without its view part.
+    pub(super) fn subtask_shown(&self, sub: &Task, done: CompletedFilter) -> bool {
+        !sub.is_completed() || self.list.done_section(sub, done).is_some()
+    }
+
+    /// The subtasks of a task that the detail lists, under the list's completed filter.
+    pub fn shown_subtasks(&self, id: TaskId) -> Vec<&Task> {
+        self.shown_subtasks_under(id, self.list.done())
+    }
+
+    fn shown_subtasks_under(&self, id: TaskId, done: CompletedFilter) -> Vec<&Task> {
+        let mut subs = self.subtasks(id);
+        subs.retain(|t| self.subtask_shown(t, done));
+        subs
+    }
+
+    /// Moves to the next way of showing completed tasks that changes the list or the
+    /// subtasks the detail lists of `open`, which is how `c` works with a task open. In
+    /// Upcoming, with every completed subtask old, that only toggles between all and none.
+    pub(super) fn cycle_done_for(
+        &mut self,
+        open: TaskId,
+    ) -> Option<(CompletedFilter, RowsChanged)> {
+        let seen = |app: &Self, done| {
+            let ids: Vec<TaskId> = app
+                .shown_subtasks_under(open, done)
+                .iter()
+                .map(|t| t.id)
+                .collect();
+            (app.list.done_shown(done, &app.data), ids)
+        };
+        let current = self.list.done();
+        let before = seen(self, current);
+        let mut next = current.next();
+        while next != current {
+            if seen(self, next) != before {
+                return Some((next, self.list.set_done(next, &self.data)));
+            }
+            next = next.next();
+        }
+        None
     }
 
     /// The open task's end comes in sight once the next frame caps the scroll, if `task`

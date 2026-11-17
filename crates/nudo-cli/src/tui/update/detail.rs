@@ -83,7 +83,7 @@ impl Items {
             .as_ref()
             .map_or(&[][..], |map| &map.lines);
         Self {
-            subtasks: app.subtasks(open.id).iter().map(|t| t.id).collect(),
+            subtasks: app.shown_subtasks(open.id).iter().map(|t| t.id).collect(),
             comments: open.comments.iter().map(|c| c.id).collect(),
             on_screen: lines.iter().flatten().copied().collect(),
             top: lines.first().copied().flatten(),

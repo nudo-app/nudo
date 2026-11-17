@@ -556,6 +556,7 @@ impl App {
             None if self.task(open).is_none() => self.close_detail(),
             _ => {}
         }
+        self.drop_gone_highlight();
     }
 
     /// Where the user is now.
@@ -664,9 +665,14 @@ impl App {
     }
 
     /// Moves to the next way of showing completed tasks, skipping those that would not
-    /// change the list. Returns whether it moved to another one.
+    /// change the list or, with a task open, the subtasks its detail lists. Returns
+    /// whether it moved to another one.
     pub fn cycle_done(&mut self) -> bool {
-        let Some((next, rows)) = self.list.cycle_done(&self.data) else {
+        let cycled = match self.detail.task() {
+            Some(open) => self.cycle_done_for(open),
+            None => self.list.cycle_done(&self.data),
+        };
+        let Some((next, rows)) = cycled else {
             return false;
         };
         if next == CompletedFilter::All {
