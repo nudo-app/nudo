@@ -22,4 +22,12 @@ impl App {
             self.rows_changed(rows);
         }
     }
+
+    /// Unfolds the subtasks of a task, if they are folded, so that one just moved under it
+    /// shows.
+    pub(in crate::tui) fn unfold_subtasks(&mut self, task: TaskId) {
+        if let Some(rows) = self.list.unfold_subtasks(task, &self.data) {
+            self.rows_changed(rows);
+        }
+    }
 }

@@ -490,6 +490,7 @@ tui-link-labels-cleared = Label filter cleared to show the task
 tui-undo-done = done
 tui-undo-delete = delete
 tui-undo-move = move
+tui-undo-reparent = parent change
 tui-undo-due = due date
 tui-undo-labels = labels
 tui-nothing-to-undo = Nothing to undo
@@ -499,6 +500,8 @@ tui-task-done = Done: { $title }
 tui-task-reopened = Reopened: { $title }
 tui-task-added = Added { $id }
 tui-task-moved = Moved to { $project }
+tui-task-nested = Now a subtask of “{ $parent }”
+tui-task-unnested = Now a top-level task
 tui-task-deleted = Deleted
 tui-project-renamed = Renamed to { $name }
 tui-project-deleted = Deleted { $name }
@@ -523,8 +526,9 @@ tui-label-filter-cleared = Label filter cleared
 
 tui-error-inbox-rename = The inbox can't be renamed
 tui-error-inbox-delete = The inbox can't be deleted
-tui-error-subtask-move = A subtask moves with its parent
-tui-error-no-other-project = There is no other project to move it to
+tui-error-no-move-target = There is nowhere to move it to
+tui-error-parent-unsupported = This nudod does not support changing the parent; update it
+tui-error-has-subtasks = That task has subtasks, so it cannot become one
 tui-error-title-empty = the title is empty
 tui-error-subtask-not-in-view = That subtask is not in this view
 tui-error-completed-no-order = Completed tasks have no manual order
@@ -559,11 +563,15 @@ tui-editing-comment =
 
 ## TUI: pickers and help
 
-# Project picker: nothing matches what is typed.
+# Destination picker: nothing matches what is typed.
 tui-picker-no-match = No match
 # Title of the picker that moves a task; `$title` is the task's title.
 tui-picker-move-title = Move “{ $title }”
 tui-picker-move-hint = enter move · esc cancel
+# Rows of the move picker: `$title` is a task to move under, `$name` a project.
+tui-picker-no-parent = No parent task
+tui-picker-parent = Under: { $title }
+tui-picker-project = Project: { $name }
 tui-picker-goto-title = Go to project
 tui-picker-goto-hint = enter open · esc cancel
 # Title of the picker that chooses a task's labels; `$title` is the task's title.
@@ -661,7 +669,7 @@ tui-help-postpone = postpone one day
 tui-help-notes = quick notes (several lines: $EDITOR)
 tui-help-notes-editor = notes in $EDITOR
 tui-help-comment = add a comment
-tui-help-move-project = move to another project
+tui-help-move-task = move to a task or project
 tui-help-labels = add or remove labels
 tui-help-label-filter = filter by labels (esc clears)
 tui-help-goto = go to a project

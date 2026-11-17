@@ -13,7 +13,7 @@ use crate::tui::components::Outcome;
 use crate::tui::components::confirm::Confirm;
 use crate::tui::components::help::Help;
 use crate::tui::components::label_picker::{LabelChange, LabelPicker, LabelPurpose};
-use crate::tui::components::picker::{Picker, Purpose};
+use crate::tui::components::picker::{Destination, Picker, Purpose};
 use crate::tui::shared::at_date::{split_due, with_date_word};
 use crate::tui::shared::effect::Effect;
 use crate::tui::shared::keymap::PAGE;
@@ -109,16 +109,24 @@ fn confirm_key(app: &mut App, mut confirm: Confirm<Effect>, key: KeyEvent) -> Op
     }
 }
 
-/// Hands the key to the picker, then moves the task to the project chosen or opens it, as
-/// the picker is for.
+/// Hands the key to the picker, then moves the task to the destination chosen or opens the
+/// project, as the picker is for.
 fn pick_key(app: &mut App, mut picker: Picker, key: KeyEvent) -> Option<Effect> {
     match picker.handle_key(key) {
         Outcome::Submit(target) => match picker.purpose() {
-            Purpose::Move { id, .. } => Some(Effect::move_to(app, *id, target)),
-            Purpose::Goto => {
-                let changed = app.set_view(View::Project(target));
-                app.view_changed(changed)
-            }
+            Purpose::Move { id, .. } => Some(match target {
+                Destination::Project(project) => Effect::move_to(app, *id, project),
+                Destination::Parent(parent) => Effect::reparent(app, *id, Some(parent)),
+                Destination::TopLevel => Effect::reparent(app, *id, None),
+            }),
+            Purpose::Goto => match target {
+                Destination::Project(project) => {
+                    let changed = app.set_view(View::Project(project));
+                    app.view_changed(changed)
+                }
+                // Goto only offers projects.
+                Destination::Parent(_) | Destination::TopLevel => None,
+            },
         },
         Outcome::Cancel => None,
         Outcome::Consumed | Outcome::Ignored => {

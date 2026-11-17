@@ -2,7 +2,7 @@
 //! `u` to revert, and a project's name, for the message.
 
 use chrono::NaiveDate;
-use nudo_core::model::{CommentId, ProjectId, TaskId};
+use nudo_core::model::{CommentId, ProjectId, TaskId, short_id};
 
 use super::App;
 use crate::tui::shared::effect::Effect;
@@ -43,6 +43,19 @@ impl Effect {
             id,
             add,
             remove,
+            before: app.task(id).cloned(),
+        }
+    }
+
+    /// Moves the task `id` under `parent`, or out to the top level with `None`.
+    pub fn reparent(app: &App, id: TaskId, parent: Option<TaskId>) -> Self {
+        Self::Reparent {
+            id,
+            parent,
+            name: parent.map(|p| {
+                app.task(p)
+                    .map_or_else(|| short_id(&p), |t| t.title.clone())
+            }),
             before: app.task(id).cloned(),
         }
     }

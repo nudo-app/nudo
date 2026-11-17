@@ -36,6 +36,12 @@ impl AfterLoad {
         match self.select {
             Some(Select::Added(id)) => app.select_added(id),
             Some(Select::Moved(id)) => app.select_moved(id),
+            Some(Select::Reparented(id)) => {
+                if let Some(parent) = app.task(id).and_then(|t| t.parent_id) {
+                    app.unfold_subtasks(parent);
+                }
+                app.select_moved(id);
+            }
             Some(Select::Commented(id)) => app.scroll_to_end_of(id),
             None => {}
         }
@@ -261,6 +267,8 @@ pub fn feedback_text(feedback: &Feedback) -> String {
         Feedback::LabelsSaved => undoable(fl!("tui-labels-saved")),
         Feedback::LabelRemoved(name) => undoable(fl!("tui-label-removed", name = name.as_str())),
         Feedback::Moved(project) => undoable(fl!("tui-task-moved", project = project.as_str())),
+        Feedback::Nested(parent) => undoable(fl!("tui-task-nested", parent = parent.as_str())),
+        Feedback::Unnested => undoable(fl!("tui-task-unnested")),
         Feedback::Deleted => undoable(fl!("tui-task-deleted")),
         Feedback::Undone { what, more: false } => fl!("tui-undone", what = what.label()),
         Feedback::Undone { what, more: true } => fl!("tui-undone-more", what = what.label()),

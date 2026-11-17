@@ -10,11 +10,11 @@ use chrono::{DateTime, Local, NaiveDate, Utc};
 use nudo_core::api::{Anchor, RenameProjectRequest, ReorderRequest};
 use nudo_core::model::{
     Completion, NewTask, ProjectId, ProjectPath, ProjectSummary, Rgb, StatusFilter, Task,
-    TaskCount, TaskFilter, TaskId, TaskPatch,
+    TaskCount, TaskFilter, TaskId, TaskPatch, short_id,
 };
 
 use crate::client::Client;
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::tui::app::{App, CompletedFilter, View};
 use crate::tui::shared::effect::{Effect, Search};
 use crate::tui::shared::undo::{Field, Undo};
@@ -24,6 +24,9 @@ use crate::tui::shared::undo::{Field, Undo};
 pub enum Select {
     Added(TaskId),
     Moved(TaskId),
+    /// A task just put under another or taken out of its parent: as `Moved`, and the
+    /// parent unfolds to show it.
+    Reparented(TaskId),
     /// Not a task to select: the end of this one, where its new comment is, comes in sight
     /// if it is still open.
     Commented(TaskId),
@@ -68,6 +71,10 @@ pub enum Feedback {
     LabelRemoved(String),
     /// Moved to the project of this name.
     Moved(String),
+    /// Made a subtask of the task of this title.
+    Nested(String),
+    /// Taken out of its parent, to the top level.
+    Unnested,
     Deleted,
     /// This change was reverted; `more` when older ones are left to revert.
     Undone {
@@ -157,6 +164,12 @@ impl Effect {
                 name,
                 before,
             } => move_to(client, id, project, name, before),
+            Self::Reparent {
+                id,
+                parent,
+                name,
+                before,
+            } => reparent(client, id, parent, name, before),
             Self::AskLabels { id, project } => ask_labels(client, id, project),
             Self::AskProjectLabels { project } => ask_project_labels(client, project),
             Self::SetLabels {
@@ -258,6 +271,52 @@ fn move_to(
         undo: undo(Field::Project, before, &task),
         ..feedback(Feedback::Moved(name))
     })
+}
+
+fn reparent(
+    client: &Client,
+    id: TaskId,
+    parent: Option<TaskId>,
+    name: Option<String>,
+    before: Option<Task>,
+) -> Result<EffectResult> {
+    let task = edit(client, id, |patch| patch.parent_id = Some(parent))
+        .map_err(|error| translated_reparent_error(error, parent))?;
+    ensure_reparented(parent, &task)?;
+    let said = match parent {
+        Some(parent) => Feedback::Nested(name.unwrap_or_else(|| short_id(&parent))),
+        None => Feedback::Unnested,
+    };
+    Ok(EffectResult {
+        undo: undo(Field::Parent, before, &task),
+        select: Some(Select::Reparented(id)),
+        ..feedback(said)
+    })
+}
+
+/// The store refuses a task that has subtasks of its own, loaded or not, as a subtask; the
+/// popup only knows the loaded ones, so the refusal gets a message in the user's language.
+pub(in crate::tui) fn translated_reparent_error(error: Error, parent: Option<TaskId>) -> Error {
+    match &error {
+        Error::Api { code, message }
+            if parent.is_some()
+                && code == "invalid"
+                && message.contains("cannot become a subtask") =>
+        {
+            Error::Invalid(fl!("tui-error-has-subtasks"))
+        }
+        _ => error,
+    }
+}
+
+/// Fails when the server that answered an edit of the parent with `task` is an older
+/// nudod, which ignores `parent_id` and still answers with success.
+pub(in crate::tui) fn ensure_reparented(asked: Option<TaskId>, task: &Task) -> Result<()> {
+    if task.parent_id == asked {
+        Ok(())
+    } else {
+        Err(Error::Invalid(fl!("tui-error-parent-unsupported")))
+    }
 }
 
 fn ask_labels(client: &Client, task: TaskId, project: ProjectId) -> Result<EffectResult> {
@@ -362,6 +421,7 @@ pub(in crate::tui) fn reverted(client: &Client, entry: &Undo) -> Result<Task> {
         } => client.uncomplete(id),
         Undo::Deleted { id } => client.restore_task(id),
         Undo::Moved { id, project } => edit(client, id, |patch| patch.project_id = Some(project)),
+        Undo::Reparented { id, parent } => edit(client, id, |patch| patch.parent_id = Some(parent)),
         Undo::Due { id, due } => edit(client, id, |patch| patch.due_date = Some(due)),
         Undo::Labels {
             id,

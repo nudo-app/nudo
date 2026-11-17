@@ -11,7 +11,7 @@ use crate::tui::app::{
     AddDraft, App, CompletedFilter, Focus, Input, InputKind, Modal, Row, SectionKey, View,
 };
 use crate::tui::components::help::Help;
-use crate::tui::components::picker::{Picker, Purpose};
+use crate::tui::components::picker::{Destination, Picker, Purpose};
 use crate::tui::shared::effect::{Effect, InEditor};
 use crate::tui::shared::keymap::{Action, PAGE};
 use crate::tui::update::delete_question;
@@ -259,16 +259,32 @@ fn panel_key(app: &mut App, action: Action) {
     }
 }
 
-/// Opens the popup that chooses where a task goes, with the projects in sidebar
-/// order, or says why it cannot move.
+/// Opens the popup that chooses where a task goes, or says why it cannot move. It lists,
+/// in this order: out of its parent (a subtask only), the tasks it can go under (none when
+/// it has subtasks itself, as only one level is supported), and the other projects in
+/// sidebar order (a top-level task only: the server does not move a subtask to another
+/// project).
 fn start_move(app: &mut App, task: Task) {
+    let mut targets = Vec::new();
     if task.parent_id.is_some() {
-        app.set_status(fl!("tui-error-subtask-move"), true);
-        return;
+        targets.push((Destination::TopLevel, fl!("tui-picker-no-parent")));
     }
-    let targets = picker_targets(app, |id| id != task.project_id);
+    if app.subtasks(task.id).is_empty() {
+        targets.extend(
+            app.parent_candidates(&task)
+                .into_iter()
+                .map(|t| (Destination::Parent(t.id), t.title.clone())),
+        );
+    }
+    if task.parent_id.is_none() {
+        targets.extend(
+            picker_targets(app, |id| id != task.project_id)
+                .into_iter()
+                .map(|(id, name)| (Destination::Project(id), name)),
+        );
+    }
     if targets.is_empty() {
-        app.set_status(fl!("tui-error-no-other-project"), true);
+        app.set_status(fl!("tui-error-no-move-target"), true);
         return;
     }
     let purpose = Purpose::Move {
@@ -280,7 +296,10 @@ fn start_move(app: &mut App, task: Task) {
 
 /// Opens the popup that jumps to a project: all of them, inbox first.
 fn start_goto(app: &mut App) {
-    let targets = picker_targets(app, |_| true);
+    let targets = picker_targets(app, |_| true)
+        .into_iter()
+        .map(|(id, name)| (Destination::Project(id), name))
+        .collect();
     app.open(Modal::Pick(Picker::new(Purpose::Goto, targets)));
 }
 

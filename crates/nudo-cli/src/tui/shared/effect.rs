@@ -62,6 +62,15 @@ pub enum Effect {
         /// The task as the app had it, as for `SetDone`.
         before: Option<Task>,
     },
+    /// Moves the task under `parent`, or out to the top level of its project with `None`.
+    Reparent {
+        id: TaskId,
+        parent: Option<TaskId>,
+        /// The title of `parent`, for the message.
+        name: Option<String>,
+        /// The task as the app had it, as for `SetDone`.
+        before: Option<Task>,
+    },
     /// Lists the labels of the task's project, to choose the task's.
     AskLabels {
         id: TaskId,
@@ -144,6 +153,7 @@ impl Effect {
             | Self::SetDue { .. }
             | Self::SetNotes(..)
             | Self::Move { .. }
+            | Self::Reparent { .. }
             | Self::Delete(_)
             | Self::AddComment { .. }
             | Self::EditComment { .. }

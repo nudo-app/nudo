@@ -277,6 +277,12 @@ impl ListView {
         self.refresh(data)
     }
 
+    /// Unfolds the subtasks of a task, if they are folded. Returns the rebuilt rows when it
+    /// unfolded them.
+    pub(super) fn unfold_subtasks(&mut self, id: TaskId, data: &Data) -> Option<RowsChanged> {
+        self.folded.remove(&id).then(|| self.refresh(data))
+    }
+
     /// Moves to another day, which moves tasks between sections.
     pub(super) fn set_today(&mut self, today: NaiveDate, data: &Data) -> RowsChanged {
         self.today = today;

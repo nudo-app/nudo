@@ -1,7 +1,8 @@
-//! The popup that chooses a project by typing part of its name: the candidates with the
-//! names shown, what is typed, the selection, and the rows scrolled to keep it in view. It
-//! knows nothing of `App`: `App` hands it the names when it opens it and again when they
-//! change, and decides what choosing a project does.
+//! The popup that chooses a destination by typing part of its name: the candidates with the
+//! names shown, what is typed, the selection, and the rows scrolled to keep it in view. A
+//! destination is a project, a parent task or the top level ([`Destination`]). It knows nothing
+//! of `App`: `App` hands it the names when it opens it and again when they change, and
+//! decides what choosing one does.
 
 use nudo_core::model::{ProjectId, TaskId};
 use ratatui::Frame;
@@ -17,21 +18,43 @@ use crate::tui::shared::keymap::PAGE_LINES;
 use crate::tui::shared::text::{to_u16, truncate};
 use crate::tui::shared::theme::Theme;
 
-/// What choosing a project in the picker does.
+/// Where the picker can send a task. The variants are in the order the popup lists them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Destination {
+    /// Out of its parent, to the top level of its project.
+    TopLevel,
+    /// Under this task, as a subtask.
+    Parent(TaskId),
+    /// To this project.
+    Project(ProjectId),
+}
+
+impl Destination {
+    /// The group the popup lists it in: while typing, the matches keep these together.
+    fn group(self) -> u8 {
+        match self {
+            Self::TopLevel => 0,
+            Self::Parent(_) => 1,
+            Self::Project(_) => 2,
+        }
+    }
+}
+
+/// What choosing a destination in the picker does.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Purpose {
-    /// Move the task to the project.
+    /// Move the task to the destination.
     Move { id: TaskId, title: String },
     /// Open the project as the view.
     Goto,
 }
 
-/// The popup that chooses a project: `targets` are all the candidates in sidebar order,
-/// with the name shown for each, and `query` narrows them down.
+/// The popup that chooses a destination: `targets` are all the candidates in the order to
+/// list them, with the name of each, and `query` narrows them down.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Picker {
     purpose: Purpose,
-    targets: Vec<(ProjectId, String)>,
+    targets: Vec<(Destination, String)>,
     query: String,
     /// Position of the selection among the matches. It can be past the last one when
     /// fewer match after a rename; every use clamps it.
@@ -43,9 +66,9 @@ pub struct Picker {
 }
 
 impl Picker {
-    /// A picker over `targets` (ids and names, in the order to list them), with nothing
-    /// typed and the first one selected.
-    pub fn new(purpose: Purpose, targets: Vec<(ProjectId, String)>) -> Self {
+    /// A picker over `targets` (destinations and names, in the order to list them), with
+    /// nothing typed and the first one selected.
+    pub fn new(purpose: Purpose, targets: Vec<(Destination, String)>) -> Self {
         Self {
             purpose,
             targets,
@@ -64,40 +87,64 @@ impl Picker {
         &self.query
     }
 
-    /// The candidates that match the query, with their names, best first; ties keep the
-    /// order of the targets.
-    pub fn matches(&self) -> Vec<(ProjectId, &str)> {
-        let mut ranked: Vec<(usize, ProjectId, &str)> = self
+    /// The text a candidate shows: for a move, its name after a short prefix that tells a
+    /// task from a project; the query is matched against all of it.
+    fn shown(&self, target: Destination, name: &str) -> String {
+        match (&self.purpose, target) {
+            (Purpose::Move { .. }, Destination::Parent(_)) => {
+                fl!("tui-picker-parent", title = name)
+            }
+            (Purpose::Move { .. }, Destination::Project(_)) => {
+                fl!("tui-picker-project", name = name)
+            }
+            _ => name.to_string(),
+        }
+    }
+
+    /// The candidates that match the query, with the text shown for each: by group, and
+    /// best first within each; ties keep the order of the targets.
+    pub fn matches(&self) -> Vec<(Destination, String)> {
+        let mut ranked: Vec<(u8, usize, Destination, String)> = self
             .targets
             .iter()
-            .filter_map(|(id, name)| Some((rank(name, &self.query)?, *id, name.as_str())))
+            .filter_map(|(target, name)| {
+                let shown = self.shown(*target, name);
+                Some((target.group(), rank(&shown, &self.query)?, *target, shown))
+            })
             .collect();
-        ranked.sort_by_key(|(score, ..)| *score);
-        ranked.into_iter().map(|(_, id, name)| (id, name)).collect()
+        ranked.sort_by_key(|(group, score, ..)| (*group, *score));
+        ranked
+            .into_iter()
+            .map(|(.., target, shown)| (target, shown))
+            .collect()
     }
 
     /// The selected match, `None` when nothing matches.
     #[cfg(test)]
-    pub fn selected(&self) -> Option<ProjectId> {
+    pub fn selected(&self) -> Option<Destination> {
         let matches = self.matches();
         let at = self.selected.min(matches.len().saturating_sub(1));
-        matches.get(at).map(|(id, _)| *id)
+        matches.get(at).map(|(target, _)| *target)
     }
 
-    /// Names every target again, as `name` says, so that a project renamed or deleted
-    /// while the picker is open shows as it is now.
-    pub fn rename(&mut self, name: impl Fn(ProjectId) -> String) {
-        for (id, shown) in &mut self.targets {
-            *shown = name(*id);
+    /// Names every target again, as `name` says, so that a project or a task renamed or
+    /// deleted while the picker is open shows as it is now.
+    pub fn rename(&mut self, name: impl Fn(Destination) -> String) {
+        for (target, shown) in &mut self.targets {
+            *shown = name(*target);
         }
     }
 
-    /// Enter submits the selected project (and does nothing when none matches), Esc
+    /// Enter submits the selected destination (and does nothing when none matches), Esc
     /// cancels, the arrows and the page keys go through the matches, and any other
     /// character without Ctrl or Alt is typed into the query, so `j`, `k` and `q` are
     /// text here. Typing goes back to the first match.
-    pub fn handle_key(&mut self, key: KeyEvent) -> Outcome<ProjectId> {
-        let matches: Vec<ProjectId> = self.matches().into_iter().map(|(id, _)| id).collect();
+    pub fn handle_key(&mut self, key: KeyEvent) -> Outcome<Destination> {
+        let matches: Vec<Destination> = self
+            .matches()
+            .into_iter()
+            .map(|(target, _)| target)
+            .collect();
         let last = matches.len().saturating_sub(1);
         let selected = self.selected.min(last);
         self.selected = selected;
@@ -106,7 +153,7 @@ impl Picker {
             KeyCode::Enter => {
                 return matches
                     .get(selected)
-                    .map_or(Outcome::Consumed, |&id| Outcome::Submit(id));
+                    .map_or(Outcome::Consumed, |&target| Outcome::Submit(target));
             }
             KeyCode::Down => self.selected = (selected + 1).min(last),
             KeyCode::Up => self.selected = selected.saturating_sub(1),
@@ -154,7 +201,7 @@ impl Picker {
                 .iter()
                 .enumerate()
                 .map(|(i, (_, name))| {
-                    let row = Line::raw(format!(" {}", truncate(name, room)));
+                    let row = Line::raw(format!(" {}", truncate(name.as_str(), room)));
                     ListItem::new(if i == selected {
                         with_selection_bar(row.into(), theme)
                     } else {
@@ -278,7 +325,7 @@ mod tests {
         KeyEvent::new(code, KeyModifiers::NONE)
     }
 
-    fn press(picker: &mut Picker, code: KeyCode) -> Outcome<ProjectId> {
+    fn press(picker: &mut Picker, code: KeyCode) -> Outcome<Destination> {
         picker.handle_key(key(code))
     }
 
@@ -288,26 +335,31 @@ mod tests {
         }
     }
 
-    /// A goto picker over projects with these names, and their ids in the same order.
-    fn picker(names: &[&str]) -> (Picker, Vec<ProjectId>) {
+    /// A goto picker over projects with these names, and their targets in the same order.
+    fn picker(names: &[&str]) -> (Picker, Vec<Destination>) {
         picker_for(Purpose::Goto, names)
     }
 
-    fn picker_for(purpose: Purpose, names: &[&str]) -> (Picker, Vec<ProjectId>) {
-        let targets: Vec<(ProjectId, String)> = names
+    fn picker_for(purpose: Purpose, names: &[&str]) -> (Picker, Vec<Destination>) {
+        let targets: Vec<(Destination, String)> = names
             .iter()
-            .map(|name| (ProjectId::now_v7(), (*name).to_string()))
+            .map(|name| {
+                (
+                    Destination::Project(ProjectId::now_v7()),
+                    (*name).to_string(),
+                )
+            })
             .collect();
         let ids = targets.iter().map(|(id, _)| *id).collect();
         (Picker::new(purpose, targets), ids)
     }
 
-    fn names(picker: &Picker) -> Vec<&str> {
+    fn names(picker: &Picker) -> Vec<String> {
         picker.matches().into_iter().map(|(_, name)| name).collect()
     }
 
     /// `count` projects named `project 00`, `project 01`…
-    fn numbered(count: usize) -> (Picker, Vec<ProjectId>) {
+    fn numbered(count: usize) -> (Picker, Vec<Destination>) {
         let names: Vec<String> = (0..count).map(|i| format!("project {i:02}")).collect();
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
         picker(&names)
@@ -549,10 +601,10 @@ mod tests {
     fn a_renamed_project_is_matched_and_listed_under_its_new_name() {
         let (mut p, ids) = picker(&["Inbox", "nudo", "other"]);
         let now = ["Inbox", "renamed", "other"];
-        p.rename(|id| now[ids.iter().position(|i| *i == id).unwrap()].to_string());
+        p.rename(|target| now[ids.iter().position(|i| *i == target).unwrap()].to_string());
         assert_eq!(names(&p), now);
         type_text(&mut p, "ren");
-        assert_eq!(p.matches(), [(ids[1], "renamed")]);
+        assert_eq!(p.matches(), [(ids[1], "renamed".to_string())]);
         assert_eq!(press(&mut p, KeyCode::Enter), Outcome::Submit(ids[1]));
     }
 
@@ -563,11 +615,85 @@ mod tests {
         press(&mut p, KeyCode::End);
         assert_eq!(p.selected(), Some(ids[2]));
         let now = ["a1", "a2", "b3"];
-        p.rename(|id| now[ids.iter().position(|i| *i == id).unwrap()].to_string());
+        p.rename(|target| now[ids.iter().position(|i| *i == target).unwrap()].to_string());
         assert_eq!(names(&p), ["a1", "a2"]);
         assert_eq!(p.selected(), Some(ids[1]));
         assert_eq!(press(&mut p, KeyCode::Up), Outcome::Consumed);
         assert_eq!(p.selected(), Some(ids[0]));
+    }
+
+    /// A move picker over a task (`child`, under `parent`), the top level, and a project.
+    fn destinations() -> Picker {
+        let purpose = Purpose::Move {
+            id: TaskId::now_v7(),
+            title: "moved".into(),
+        };
+        Picker::new(
+            purpose,
+            vec![
+                (Destination::TopLevel, "No parent task".into()),
+                (Destination::Parent(TaskId::now_v7()), "alpha".into()),
+                (Destination::Parent(TaskId::now_v7()), "beta".into()),
+                (Destination::Project(ProjectId::now_v7()), "alpha".into()),
+            ],
+        )
+    }
+
+    #[test]
+    fn a_move_lists_the_groups_in_order_with_a_prefix_on_tasks_and_projects() {
+        let p = destinations();
+        assert_eq!(
+            names(&p),
+            [
+                "No parent task",
+                "Under: alpha",
+                "Under: beta",
+                "Project: alpha"
+            ]
+        );
+    }
+
+    #[test]
+    fn typing_keeps_the_groups_apart_whatever_the_score() {
+        let mut p = destinations();
+        // `a` starts a word in `Under: alpha` and `Project: alpha` but not in `Under:
+        // beta`, and `No parent task` is a match: groups come first, then the score.
+        type_text(&mut p, "a");
+        assert_eq!(
+            names(&p),
+            [
+                "No parent task",
+                "Under: alpha",
+                "Under: beta",
+                "Project: alpha"
+            ]
+        );
+        type_text(&mut p, "l");
+        assert_eq!(names(&p), ["Under: alpha", "Project: alpha"]);
+        press(&mut p, KeyCode::Backspace);
+        press(&mut p, KeyCode::Backspace);
+        // The prefix is matched too.
+        type_text(&mut p, "proj");
+        assert_eq!(names(&p), ["Project: alpha"]);
+    }
+
+    #[test]
+    fn rename_names_each_kind_of_destination_again() {
+        let mut p = destinations();
+        p.rename(|destination| match destination {
+            Destination::TopLevel => "No parent task".into(),
+            Destination::Parent(_) => "gone".into(),
+            Destination::Project(_) => "renamed".into(),
+        });
+        assert_eq!(
+            names(&p),
+            [
+                "No parent task",
+                "Under: gone",
+                "Under: gone",
+                "Project: renamed"
+            ]
+        );
     }
 
     #[test]

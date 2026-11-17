@@ -164,6 +164,11 @@ fn every_feedback_has_its_words() {
         (Feedback::CommentEdited, "Comment edited"),
         (Feedback::CommentDeleted, "Comment deleted"),
         (Feedback::Moved("two".into()), "Moved to two, u to undo"),
+        (
+            Feedback::Nested("big one".into()),
+            "Now a subtask of “big one”, u to undo",
+        ),
+        (Feedback::Unnested, "Now a top-level task, u to undo"),
         (Feedback::Deleted, "Deleted, u to undo"),
         (
             Feedback::Undone {
@@ -184,4 +189,56 @@ fn every_feedback_has_its_words() {
     ] {
         assert_eq!(feedback_text(&feedback), text, "{feedback:?}");
     }
+}
+
+/// The store counts every subtask, loaded or not: its refusal is shown in the user's
+/// language, and any other error passes untouched.
+#[test]
+fn the_refusal_of_a_task_with_subtasks_is_translated() {
+    use crate::error::Error;
+    use crate::tui::runtime::effect::translated_reparent_error;
+    let api = |message: &str| Error::Api {
+        code: "invalid".into(),
+        message: message.into(),
+    };
+    let refused = api("a task with subtasks cannot become a subtask");
+    let parent = Some(TaskId::now_v7());
+    assert_eq!(
+        translated_reparent_error(refused, parent).to_string(),
+        "That task has subtasks, so it cannot become one"
+    );
+    let wrong_code = Error::Api {
+        code: "not_found".into(),
+        message: "a task with subtasks cannot become a subtask".into(),
+    };
+    assert_eq!(
+        translated_reparent_error(wrong_code, parent).to_string(),
+        "a task with subtasks cannot become a subtask"
+    );
+    let other = api("a task cannot be its own parent");
+    assert_eq!(
+        translated_reparent_error(other, parent).to_string(),
+        "a task cannot be its own parent"
+    );
+    let top = api("a task with subtasks cannot become a subtask");
+    assert_eq!(
+        translated_reparent_error(top, None).to_string(),
+        "a task with subtasks cannot become a subtask"
+    );
+}
+
+/// An older nudod ignores `parent_id` and answers with success: the effect fails rather
+/// than telling the move was made.
+#[test]
+fn an_answer_that_kept_the_parent_is_an_old_nudod() {
+    use crate::tui::runtime::effect::ensure_reparented;
+    let f = fixture();
+    let child = f.app.task(f.child).unwrap();
+    assert!(ensure_reparented(child.parent_id, child).is_ok());
+    assert!(ensure_reparented(None, child).is_err());
+    let error = ensure_reparented(Some(f.late), child).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "This nudod does not support changing the parent; update it"
+    );
 }

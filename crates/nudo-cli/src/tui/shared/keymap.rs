@@ -256,7 +256,7 @@ pub const BINDINGS: &[Binding] = &[
         .help("C", || fl!("tui-help-comment"))
         .on_subtask(),
     bind(&[Char('m')], Move, Writes::Maybe)
-        .help("m", || fl!("tui-help-move-project"))
+        .help("m", || fl!("tui-help-move-task"))
         .on_subtask(),
     bind(&[Char('l')], EditLabels, Writes::Maybe)
         .help("l", || fl!("tui-help-labels"))

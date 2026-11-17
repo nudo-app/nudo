@@ -12,6 +12,7 @@ pub enum Field {
     Completion,
     Due,
     Project,
+    Parent,
 }
 
 /// A change, with what is needed to revert it.
@@ -29,6 +30,11 @@ pub enum Undo {
     Moved {
         id: TaskId,
         project: ProjectId,
+    },
+    /// The parent before, `None` for the top level.
+    Reparented {
+        id: TaskId,
+        parent: Option<TaskId>,
     },
     /// The due date before.
     Due {
@@ -60,6 +66,10 @@ impl Undo {
             Field::Due => (before.due_date != after.due_date).then_some(Self::Due {
                 id,
                 due: before.due_date,
+            }),
+            Field::Parent => (before.parent_id != after.parent_id).then_some(Self::Reparented {
+                id,
+                parent: before.parent_id,
             }),
             Field::Project => (before.project_id != after.project_id).then_some(Self::Moved {
                 id,
@@ -99,6 +109,7 @@ impl Undo {
             Self::Done { .. } => fl!("tui-undo-done"),
             Self::Deleted { .. } => fl!("tui-undo-delete"),
             Self::Moved { .. } => fl!("tui-undo-move"),
+            Self::Reparented { .. } => fl!("tui-undo-reparent"),
             Self::Due { .. } => fl!("tui-undo-due"),
             Self::Labels { .. } => fl!("tui-undo-labels"),
         }
@@ -232,9 +243,41 @@ mod tests {
     }
 
     #[test]
+    fn the_parent_puts_back_the_one_before_or_the_top_level() {
+        let top = task();
+        let parent = TaskId::from_uuid(Uuid::from_u128(9));
+        let under = Task {
+            parent_id: Some(parent),
+            ..task()
+        };
+        assert_eq!(
+            Undo::between(Field::Parent, &top, &under),
+            Some(Undo::Reparented {
+                id: top.id,
+                parent: None
+            })
+        );
+        assert_eq!(
+            Undo::between(Field::Parent, &under, &top),
+            Some(Undo::Reparented {
+                id: top.id,
+                parent: Some(parent)
+            })
+        );
+        assert_eq!(
+            Undo::Reparented {
+                id: top.id,
+                parent: None
+            }
+            .label(),
+            "parent change"
+        );
+    }
+
+    #[test]
     fn a_field_that_stayed_records_nothing() {
         let before = task();
-        for field in [Field::Completion, Field::Due, Field::Project] {
+        for field in [Field::Completion, Field::Due, Field::Project, Field::Parent] {
             assert_eq!(Undo::between(field, &before, &before), None, "{field:?}");
         }
     }

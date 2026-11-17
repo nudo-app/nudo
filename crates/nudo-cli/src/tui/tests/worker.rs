@@ -7,6 +7,7 @@ use crate::client::Client;
 use crate::client::tests::nudod;
 use crate::error::Error;
 use crate::tui::app::{LoadState, REORDER_DEBOUNCE};
+use crate::tui::components::picker::Destination;
 use crate::tui::runtime::effect::{EffectResult, Load, Loaded};
 use crate::tui::runtime::worker::{InputQueue, Request, Response, Worker};
 use crate::tui::runtime::write;
@@ -884,7 +885,9 @@ fn moving_a_task_through_the_picker_moves_it_on_the_server() {
 
     s.press(KeyCode::Char('m'));
     s.press(KeyCode::Char('p'));
-    assert!(matches!(s.app.modal(), Modal::Pick(picker) if picker.selected() == Some(other)));
+    assert!(
+        matches!(s.app.modal(), Modal::Pick(picker) if picker.selected() == Some(Destination::Project(other)))
+    );
     s.press(KeyCode::Enter);
     s.pump();
 
@@ -892,6 +895,44 @@ fn moving_a_task_through_the_picker_moves_it_on_the_server() {
     let task = s.server_tasks().into_iter().find(|t| t.id == id).unwrap();
     assert_eq!(task.project_id, other);
     assert_eq!(s.app.task(id).map(|t| t.project_id), Some(other));
+}
+
+#[test]
+fn moving_a_task_under_another_through_the_picker_and_undoing_it() {
+    fn server(s: &Session, id: TaskId) -> Task {
+        s.server_tasks().into_iter().find(|t| t.id == id).unwrap()
+    }
+    let mut s = session(&["first", "second"]);
+    crate::tui::load(&s.client, &mut s.app).unwrap();
+    let tasks = s.server_tasks();
+    let id_of = |title: &str| tasks.iter().find(|t| t.title == title).unwrap().id;
+    let (first, second) = (id_of("first"), id_of("second"));
+    s.app.open_view(View::All);
+    s.app.select_task(second);
+
+    s.press(KeyCode::Char('m'));
+    for c in "under: first".chars() {
+        s.press(KeyCode::Char(c));
+    }
+    s.press(KeyCode::Enter);
+    s.pump();
+    assert_eq!(server(&s, second).parent_id, Some(first));
+    assert_eq!(s.app.task(second).and_then(|t| t.parent_id), Some(first));
+    assert_eq!(s.app.selected_task().map(|t| t.id), Some(second));
+
+    s.press(KeyCode::Char('u'));
+    s.pump();
+    assert_eq!(server(&s, second).parent_id, None);
+
+    // Under it again with the first row, and out again with the first row of a subtask.
+    s.press(KeyCode::Char('m'));
+    s.press(KeyCode::Enter);
+    s.pump();
+    assert_eq!(server(&s, second).parent_id, Some(first));
+    s.press(KeyCode::Char('m'));
+    s.press(KeyCode::Enter);
+    s.pump();
+    assert_eq!(server(&s, second).parent_id, None);
 }
 
 #[test]
@@ -1788,6 +1829,12 @@ fn all_effects() -> Vec<Effect> {
             name: "x".into(),
             before: None,
         },
+        Effect::Reparent {
+            id,
+            parent: None,
+            name: None,
+            before: None,
+        },
         Effect::AskLabels { id, project },
         Effect::AskProjectLabels { project: None },
         Effect::SetLabels {
@@ -1836,6 +1883,7 @@ fn all_effects() -> Vec<Effect> {
             | Effect::SetDue { .. }
             | Effect::SetNotes(..)
             | Effect::Move { .. }
+            | Effect::Reparent { .. }
             | Effect::AskLabels { .. }
             | Effect::AskProjectLabels { .. }
             | Effect::SetLabels { .. }

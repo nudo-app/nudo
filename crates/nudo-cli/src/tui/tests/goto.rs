@@ -12,11 +12,7 @@ fn type_text(app: &mut App, text: &str) {
 
 fn names(app: &App) -> Vec<String> {
     match app.modal() {
-        Modal::Pick(picker) => picker
-            .matches()
-            .into_iter()
-            .map(|(_, name)| name.to_string())
-            .collect(),
+        Modal::Pick(picker) => picker.matches().into_iter().map(|(_, name)| name).collect(),
         modal => panic!("not choosing a project: {modal:?}"),
     }
 }

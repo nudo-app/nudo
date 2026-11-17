@@ -171,6 +171,64 @@ fn undoing_a_delete_restores_the_task() {
 }
 
 #[test]
+fn undoing_a_change_of_parent() {
+    let s = server();
+    let parent = s.add("parent");
+    let task = s.add("child");
+    let patch = TaskPatch {
+        parent_id: Some(Some(parent.id)),
+        ..Default::default()
+    };
+    s.client.edit_task(&task.id.to_string(), &patch).unwrap();
+
+    let out = Undo::Reparented {
+        id: task.id,
+        parent: None,
+    };
+    assert_eq!(reverted(&s.client, &out).unwrap().parent_id, None);
+    let back = Undo::Reparented {
+        id: task.id,
+        parent: Some(parent.id),
+    };
+    assert_eq!(
+        reverted(&s.client, &back).unwrap().parent_id,
+        Some(parent.id)
+    );
+}
+
+/// The store's own refusal of a task with a completed subtask, as the real server words
+/// it, is the one that gets translated.
+#[test]
+fn a_task_with_a_completed_subtask_cannot_be_reparented_and_says_so_translated() {
+    use crate::tui::runtime::effect::translated_reparent_error;
+    let s = server();
+    let parent = s.add("parent");
+    let task = s.add("has a subtask");
+    let sub = s
+        .client
+        .add_task(&NewTask {
+            project_id: s.project.id,
+            parent_id: Some(task.id),
+            title: "done long ago".into(),
+            ..Default::default()
+        })
+        .unwrap();
+    s.client.complete(sub.id, None).unwrap();
+    let patch = TaskPatch {
+        parent_id: Some(Some(parent.id)),
+        ..Default::default()
+    };
+    let error = s
+        .client
+        .edit_task(&task.id.to_string(), &patch)
+        .unwrap_err();
+    assert_eq!(
+        translated_reparent_error(error, Some(parent.id)).to_string(),
+        "That task has subtasks, so it cannot become one"
+    );
+}
+
+#[test]
 fn undoing_a_move_and_a_due_date() {
     let s = server();
     let task = s.add("travels");

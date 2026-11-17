@@ -29,12 +29,13 @@ use std::time::Instant;
 
 use chrono::NaiveDate;
 use nudo_core::model::{
-    ProjectId, ProjectKind, ProjectPath, ProjectSummary, Task, TaskCount, TaskId,
+    ProjectId, ProjectKind, ProjectPath, ProjectSummary, Task, TaskCount, TaskId, short_id,
 };
 use nudo_core::project::ProjectIdentity;
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
 use super::components::confirm::{self, Confirm};
+use super::components::picker::Destination;
 use crate::tui::shared::effect::Effect;
 use crate::tui::shared::keymap::{self, Action};
 use crate::tui::shared::theme::Theme;
@@ -215,7 +216,14 @@ impl App {
             open.is_some_and(|(id, _)| self.selected_task().is_some_and(|t| t.id == id));
         let stale = self.data.replace(projects, tasks, older);
         if let Modal::Pick(picker) = &mut self.modal {
-            picker.rename(|id| self.data.project_name(id).into_owned());
+            picker.rename(|target| match target {
+                Destination::Project(id) => self.data.project_name(id).into_owned(),
+                Destination::Parent(id) => self
+                    .data
+                    .task(id)
+                    .map_or_else(|| short_id(&id), |t| t.title.clone()),
+                Destination::TopLevel => fl!("tui-picker-no-parent"),
+            });
         }
         if let Some(home) = self.session.home_project()
             && !self.data.has_project(home)
@@ -433,6 +441,25 @@ impl App {
     /// ones first, then the completed ones, the most recent first.
     pub fn subtasks(&self, id: TaskId) -> Vec<&Task> {
         self.data.subtasks(id)
+    }
+
+    /// The open top-level tasks of the project of `task`, in manual order, that `task` can
+    /// become a subtask of: not itself and not the one it is under already.
+    pub fn parent_candidates(&self, task: &Task) -> Vec<&Task> {
+        let mut parents: Vec<&Task> = self
+            .data
+            .tasks()
+            .iter()
+            .filter(|t| {
+                t.project_id == task.project_id
+                    && t.parent_id.is_none()
+                    && !t.is_completed()
+                    && t.id != task.id
+                    && Some(t.id) != task.parent_id
+            })
+            .collect();
+        parents.sort_by(|a, b| a.position.total_cmp(&b.position));
+        parents
     }
 
     /// The task shown in the detail panel.

@@ -22,7 +22,7 @@ description: "100x33: the help popup over the list"
 |                         │ n         quick notes (several lines: $EDITOR) │                        │|
 |                         │ N         notes in $EDITOR                     │                        │|
 |                         │ C         add a comment                        │                        │|
-|                         │ m         move to another project              │                        │|
+|                         │ m         move to a task or project            │                        │|
 |                         │ l         add or remove labels                 │                        │|
 |                         │ L         filter by labels (esc clears)        │                        │|
 |                         │ g         go to a project                      │                        │|
