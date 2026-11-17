@@ -39,7 +39,7 @@ cargo test                # run the test suite
 cargo run -p nudo-cli -- ls   # run the working copy without installing it
 ```
 
-CI (`.forgejo/workflows/ci.yml`) runs these checks on every pull request and on every push to `main` and `arch`; run them before pushing to get the same result:
+CI (`.forgejo/workflows/ci.yml`) runs these checks on every pull request and on every push to `arch` (not on `main`, which only takes up-to-date pull requests that passed them), plus `cargo deny` once a week; run them before pushing to get the same result:
 
 ```sh
 cargo fmt --all --check

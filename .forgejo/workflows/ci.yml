@@ -2,12 +2,21 @@ name: ci
 
 on:
   pull_request:
+  # Not on pushes to main: main only takes pull requests that are up to date
+  # with it and green here, so the merged commit runs the code the pull request
+  # already ran. arch is not protected that way.
   push:
-    branches: [main, arch]
+    branches: [arch]
+  # Weekly, only the deny job: a new RustSec advisory turns it red with no code
+  # change. Mondays at 06:17 UTC.
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
 
 jobs:
   check:
-    # Instance runner: default image node:22-bookworm, one job at a time. The
+    if: github.event_name != 'schedule'
+    # Instance runner: default image node:22-bookworm, two jobs at a time. The
     # image is kept (not `container: rust:1`) because actions/checkout and
     # actions/cache need node; Rust comes from rustup below.
     runs-on: docker
@@ -26,16 +35,6 @@ jobs:
       RUST_CODE_ANALYSIS_SHA256: 9ec2a217b8ff191e02dab5d5f2eee6158b63fd975c532b2c5d67c2e6c7249894
     steps:
       - uses: actions/checkout@v4
-      # Only the downloaded crates are cached; target/ is several GB that change
-      # on every run.
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-          key: cargo-registry-${{ hashFiles('Cargo.lock') }}
-          restore-keys: cargo-registry-
       # The toolchain developers use: rust-toolchain.toml (stable, rustfmt,
       # clippy), plus llvm-tools for coverage, which only CI needs.
       - name: Rust toolchain from rust-toolchain.toml
@@ -46,6 +45,17 @@ jobs:
           "$HOME/.cargo/bin/rustup" toolchain install
           "$HOME/.cargo/bin/rustup" component add llvm-tools-preview
           "$HOME/.cargo/bin/rustc" -Vv
+      # The downloaded crates and the compiled dependencies, for clippy and for
+      # the instrumented build of cargo llvm-cov (its own target directory). The
+      # workspace crates are left out, so the cache only changes with Cargo.lock
+      # or the toolchain, and is saved only then. It goes after the toolchain
+      # because the key includes the rustc version. Pinned to the commit of
+      # v2.9.3; it is not mirrored on code.forgejo.org.
+      - uses: https://github.com/Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: |
+            . -> target
+            . -> target/llvm-cov-target
       # The CLI tests run with TZ=Etc/GMT-14 and TZ=Etc/GMT+12.
       - name: Time zone data for the tests
         run: test -e /usr/share/zoneinfo/Etc/GMT-14 || { apt-get update && apt-get install -y --no-install-recommends tzdata; }
