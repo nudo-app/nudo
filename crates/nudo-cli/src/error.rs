@@ -184,6 +184,8 @@ fn localize(code: &str, text: &str) -> Option<String> {
             let path = quoted(text)?;
             Some(fl!("error-no-project", path = path))
         }
+        "unauthorized" => Some(fl!("error-unauthorized")),
+        "session_revoked" => Some(fl!("error-session-revoked")),
         "control_character" => {
             let (field, rest) = TextField::ALL
                 .into_iter()
@@ -198,6 +200,9 @@ fn localize(code: &str, text: &str) -> Option<String> {
                 TextField::Label => fl!("error-control-character-label", char = found),
                 TextField::Comment => fl!("error-control-character-comment", char = found),
                 TextField::Author => fl!("error-control-character-author", char = found),
+                TextField::DeviceName => {
+                    fl!("error-control-character-device-name", char = found)
+                }
             })
         }
         _ => None,
@@ -297,6 +302,16 @@ mod tests {
                 "a project name can't contain control characters (found U+202E)",
                 "a project name can't contain control characters (found U+202E)",
             ),
+            (
+                "unauthorized",
+                "missing or invalid token",
+                "this device has no valid session: the token is missing or unknown (run `nudo login`)",
+            ),
+            (
+                "session_revoked",
+                "this session was revoked",
+                "this device's session was revoked (run `nudo login` to pair it again)",
+            ),
         ];
         for (code, text, shown) in cases {
             assert_eq!(api(code, text).localized(), shown, "{code}");
@@ -333,6 +348,10 @@ mod tests {
             Core::ControlCharacter {
                 field: TextField::Author,
                 found: '\n',
+            },
+            Core::ControlCharacter {
+                field: TextField::DeviceName,
+                found: '\u{7}',
             },
         ];
         for core in cases {

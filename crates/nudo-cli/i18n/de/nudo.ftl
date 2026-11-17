@@ -101,6 +101,9 @@ error-control-character-project-name = ein Projektname darf keine Steuerzeichen 
 error-control-character-label = ein Labelname darf keine Steuerzeichen enthalten (gefunden: { $char })
 error-control-character-comment = ein Kommentar darf außer Zeilenumbrüchen und Tabulatoren keine Steuerzeichen enthalten (gefunden: { $char })
 error-control-character-author = der Autor eines Kommentars darf keine Steuerzeichen enthalten (gefunden: { $char })
+error-control-character-device-name = der Name eines Geräts darf keine Steuerzeichen enthalten (gefunden: { $char })
+error-unauthorized = dieses Gerät hat keine gültige Sitzung: das Token fehlt oder ist unbekannt (führe `nudo login` aus)
+error-session-revoked = die Sitzung dieses Geräts wurde widerrufen (führe `nudo login` aus, um es erneut zu koppeln)
 
 cli-err-no-log-dir = kein Verzeichnis für das nudod-Log gefunden; setze HOME
 cli-err-create = { $path } kann nicht erstellt werden: { $reason }

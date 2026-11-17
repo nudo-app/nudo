@@ -1,0 +1,186 @@
+//! Per-device sessions in the server (ADR 0048): resolving a bearer token to a session, and
+//! keeping `last_used_at` in memory so that a read never writes.
+//!
+//! Every request a session makes only touches a map; every [`FLUSH_EVERY`] and on shutdown
+//! the map goes to the database through [`AppState::write_unpublished`], which does not wake
+//! the backup loop. The next real write carries the values into the backup.
+
+use std::collections::HashMap;
+use std::time::Duration;
+
+use chrono::{DateTime, Utc};
+use nudo_core::Error;
+use nudo_core::store::{Session, hash_token};
+use uuid::Uuid;
+
+use crate::{ApiError, AppState};
+
+/// Time between two flushes of `last_used_at`.
+const FLUSH_EVERY: Duration = Duration::from_mins(10);
+
+/// What became of `NUDO_TOKEN` at startup.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum EnvToken {
+    /// There is none.
+    Unset,
+    /// Its session is valid.
+    Valid,
+    /// Its session was revoked, so every request with it is refused.
+    Revoked,
+}
+
+/// When each session was last used and the database does not know yet.
+pub(crate) type SessionUse = HashMap<Uuid, DateTime<Utc>>;
+
+impl AppState {
+    /// Whether requests need a bearer that resolves to a session (ADR 0048, R1): there is a
+    /// `NUDO_TOKEN`, or the database has a session, revoked ones included. Otherwise the
+    /// server is in open mode and `cross_site` protects it.
+    pub(crate) const fn session_required(&self) -> bool {
+        self.session_required
+    }
+
+    /// The session that `bearer` is the token of, noting that it was used just now.
+    ///
+    /// Fails with 401 `unauthorized` for a token the database does not know and with 401
+    /// `session_revoked` for one whose session was revoked.
+    pub(crate) fn authenticate(&self, bearer: &str) -> Result<Session, ApiError> {
+        let session = self
+            .store()
+            .session_by_hash(&hash_token(bearer))?
+            .ok_or(ApiError::Unauthorized)?;
+        if session.is_revoked() {
+            return Err(ApiError::SessionRevoked);
+        }
+        self.session_use().insert(session.id, Utc::now());
+        Ok(session)
+    }
+
+    /// What became of `NUDO_TOKEN` when the server started.
+    pub(crate) const fn env_token(&self) -> EnvToken {
+        self.env_token
+    }
+
+    fn session_use(&self) -> std::sync::MutexGuard<'_, SessionUse> {
+        self.session_use
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Writes the `last_used_at` noted since the last flush and returns how many sessions it
+    /// updated. Blocking: call from a blocking context.
+    ///
+    /// It publishes no change, so it does not wake the backup loop. If the write fails the
+    /// values are kept for the next flush.
+    pub fn flush_session_use(&self) -> Result<usize, Error> {
+        let used: Vec<_> = self.session_use().drain().collect();
+        if used.is_empty() {
+            return Ok(0);
+        }
+        let result = self.write_unpublished(|store| store.record_session_use(&used));
+        if let Err(err) = result {
+            let mut pending = self.session_use();
+            for (id, at) in used {
+                let kept = pending.entry(id).or_insert(at);
+                *kept = (*kept).max(at);
+            }
+            return Err(err);
+        }
+        Ok(used.len())
+    }
+
+    /// Runs until shutdown: flushes `last_used_at` every 10 minutes, and once more when the
+    /// server is asked to stop. Errors are logged and the next flush tries again.
+    pub async fn run_session_flush(self) {
+        let mut interval = tokio::time::interval(FLUSH_EVERY);
+        // The first tick completes at once, and there is nothing to write at startup.
+        interval.tick().await;
+        loop {
+            let stop = tokio::select! {
+                _ = interval.tick() => false,
+                () = self.shutdown_requested() => true,
+            };
+            let state = self.clone();
+            match tokio::task::spawn_blocking(move || state.flush_session_use()).await {
+                Ok(Ok(_)) => {}
+                Ok(Err(err)) => tracing::error!("session use: {err}"),
+                Err(err) => tracing::error!("session use task failed: {err}"),
+            }
+            if stop {
+                break;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use nudo_core::Store;
+
+    use super::*;
+
+    fn state_with_session() -> (AppState, String) {
+        (
+            AppState::new(Store::open_in_memory().unwrap(), Some("secret".into())),
+            "secret".into(),
+        )
+    }
+
+    fn last_used(state: &AppState) -> Option<DateTime<Utc>> {
+        state
+            .store()
+            .session_by_hash(&hash_token("secret"))
+            .unwrap()
+            .unwrap()
+            .last_used_at
+    }
+
+    #[test]
+    fn a_flush_writes_the_use_without_publishing_a_change() {
+        let (state, token) = state_with_session();
+        let changes = state.changes.subscribe();
+        assert_eq!(state.flush_session_use().unwrap(), 0);
+
+        state.authenticate(&token).unwrap();
+        assert_eq!(last_used(&state), None, "it is only in memory so far");
+        assert_eq!(state.flush_session_use().unwrap(), 1);
+        assert!(last_used(&state).is_some());
+        assert!(!changes.has_changed().unwrap());
+        assert_eq!(
+            state.flush_session_use().unwrap(),
+            0,
+            "nothing new to write"
+        );
+    }
+
+    #[test]
+    fn a_failed_flush_keeps_the_values_for_the_next_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("nudo.db");
+        let state = AppState::new(Store::open(&db).unwrap(), Some("secret".into()));
+        state.authenticate("secret").unwrap();
+        let other = rusqlite::Connection::open(&db).unwrap();
+        other
+            .execute_batch("ALTER TABLE sessions RENAME TO sessions_gone")
+            .unwrap();
+        assert!(state.flush_session_use().is_err());
+        other
+            .execute_batch("ALTER TABLE sessions_gone RENAME TO sessions")
+            .unwrap();
+        assert_eq!(state.flush_session_use().unwrap(), 1);
+        assert!(last_used(&state).is_some());
+    }
+
+    #[tokio::test]
+    async fn the_loop_flushes_on_shutdown() {
+        let (state, token) = state_with_session();
+        state.authenticate(&token).unwrap();
+        let handle = tokio::spawn(state.clone().run_session_flush());
+        state.shutdown();
+        tokio::time::timeout(Duration::from_secs(5), handle)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(last_used(&state).is_some());
+    }
+}

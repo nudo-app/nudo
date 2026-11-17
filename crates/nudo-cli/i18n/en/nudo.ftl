@@ -139,6 +139,9 @@ error-control-character-project-name = a project name can't contain control char
 error-control-character-label = a label name can't contain control characters (found { $char })
 error-control-character-comment = a comment can't contain control characters other than line breaks and tabs (found { $char })
 error-control-character-author = a comment author can't contain control characters (found { $char })
+error-control-character-device-name = a device name can't contain control characters (found { $char })
+error-unauthorized = this device has no valid session: the token is missing or unknown (run `nudo login`)
+error-session-revoked = this device's session was revoked (run `nudo login` to pair it again)
 
 cli-err-no-log-dir = cannot find a directory for the nudod log; set HOME
 cli-err-create = cannot create { $path }: { $reason }

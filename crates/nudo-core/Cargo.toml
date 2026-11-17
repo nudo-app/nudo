@@ -12,15 +12,18 @@ workspace = true
 default = []
 # The SQLite store, migrations and backups. Only nudod enables it, so clients
 # never link SQLite.
-store = ["dep:refinery", "dep:rusqlite", "dep:tracing"]
+store = ["dep:base64", "dep:getrandom", "dep:refinery", "dep:rusqlite", "dep:sha2", "dep:tracing"]
 
 [dependencies]
+base64 = { version = "0.23.1", optional = true }
 chrono.workspace = true
+getrandom = { version = "0.4.3", optional = true }
 gethostname = "1.1.0"
 refinery = { version = "0.10.0", features = ["rusqlite"], optional = true }
 # `fallible_uint` reads counts as u64 with a range check instead of an `as` cast.
 rusqlite = { workspace = true, features = ["bundled", "chrono", "fallible_uint"], optional = true }
 serde.workspace = true
+sha2 = { version = "0.11.1", optional = true }
 thiserror = "2.0.21"
 toml = "1.1.8"
 tracing = { version = "0.1.44", optional = true }
@@ -42,4 +45,8 @@ required-features = ["store"]
 
 [[test]]
 name = "backup"
+required-features = ["store"]
+
+[[test]]
+name = "sessions"
 required-features = ["store"]

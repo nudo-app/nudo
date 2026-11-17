@@ -102,6 +102,9 @@ error-control-character-project-name = название проекта не мо
 error-control-character-label = название метки не может содержать управляющие символы (найден { $char })
 error-control-character-comment = комментарий не может содержать управляющие символы, кроме переводов строки и табуляций (найден { $char })
 error-control-character-author = автор комментария не может содержать управляющие символы (найден { $char })
+error-control-character-device-name = имя устройства не может содержать управляющие символы (найден { $char })
+error-unauthorized = у этого устройства нет действующей сессии: токен отсутствует или неизвестен (выполните `nudo login`)
+error-session-revoked = сессия этого устройства отозвана (выполните `nudo login`, чтобы подключить его снова)
 
 cli-err-no-log-dir = не найден каталог для журнала nudod; задайте HOME
 cli-err-create = не удаётся создать { $path }: { $reason }

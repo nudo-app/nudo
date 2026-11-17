@@ -1,0 +1,262 @@
+//! Users and per-device sessions (ADR 0048): the admin, the sessions that carry a token's
+//! SHA-256, and the import of `NUDO_TOKEN` as one of them.
+//!
+//! A token is `nudo_` plus 32 random bytes in unpadded base64url; only its hash is stored,
+//! under a unique index, so a lookup is one indexed read.
+
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use chrono::{DateTime, Utc};
+use rusqlite::{OptionalExtension, Row, params};
+use sha2::{Digest, Sha256};
+use uuid::Uuid;
+
+use super::{Store, check_text};
+use crate::text::forbidden_in_line;
+use crate::{Error, Result, TextField};
+
+/// What every token starts with.
+pub const TOKEN_PREFIX: &str = "nudo_";
+/// The device name of the session that `NUDO_TOKEN` is imported as.
+pub const ENV_TOKEN_DEVICE: &str = "NUDO_TOKEN";
+/// The longest device name, in characters.
+pub const MAX_DEVICE_NAME_CHARS: usize = 100;
+
+const ADMIN_NAME: &str = "admin";
+const TOKEN_BYTES: usize = 32;
+
+/// The SHA-256 of a token: what `sessions.token_hash` holds.
+pub type TokenHash = [u8; 32];
+
+/// A new random token: `nudo_` and 256 bits in unpadded base64url.
+///
+/// # Panics
+///
+/// If the operating system has no source of randomness, which nothing here can recover from.
+pub fn generate_token() -> String {
+    let mut bytes = [0u8; TOKEN_BYTES];
+    getrandom::fill(&mut bytes).expect("the operating system has a source of randomness");
+    format!("{TOKEN_PREFIX}{}", URL_SAFE_NO_PAD.encode(bytes))
+}
+
+/// The hash a session stores for `token`. With 256 bits of entropy a plain SHA-256 is
+/// enough, and, unlike a salted hash, it can be found by index.
+pub fn hash_token(token: &str) -> TokenHash {
+    Sha256::digest(token.as_bytes()).into()
+}
+
+/// One device's login, as stored. The token itself is never kept.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Session {
+    pub id: Uuid,
+    pub user_id: Uuid,
+    pub device_name: String,
+    /// It is the session `NUDO_TOKEN` was imported as.
+    pub from_env: bool,
+    pub created_at: DateTime<Utc>,
+    pub last_used_at: Option<DateTime<Utc>>,
+    pub revoked_at: Option<DateTime<Utc>>,
+}
+
+impl Session {
+    pub const fn is_revoked(&self) -> bool {
+        self.revoked_at.is_some()
+    }
+}
+
+const SESSION_COLS: &str =
+    "id, user_id, device_name, from_env, created_at, last_used_at, revoked_at";
+
+fn session_from_row(r: &Row) -> rusqlite::Result<Session> {
+    let uuid = |i| -> rusqlite::Result<Uuid> {
+        let text: String = r.get(i)?;
+        text.parse().map_err(|e| {
+            rusqlite::Error::FromSqlConversionFailure(i, rusqlite::types::Type::Text, Box::new(e))
+        })
+    };
+    Ok(Session {
+        id: uuid(0)?,
+        user_id: uuid(1)?,
+        device_name: r.get(2)?,
+        from_env: r.get(3)?,
+        created_at: r.get(4)?,
+        last_used_at: r.get(5)?,
+        revoked_at: r.get(6)?,
+    })
+}
+
+impl Store {
+    /// The id of the admin, the only user: created the first time it is needed.
+    pub fn ensure_admin(&mut self) -> Result<Uuid> {
+        let found: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT id FROM users WHERE is_admin = 1 ORDER BY created_at, id LIMIT 1",
+                [],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if let Some(id) = found {
+            return id
+                .parse()
+                .map_err(|_| Error::Corrupt(format!("user id {id:?} is not a UUID")));
+        }
+        let id = Uuid::now_v7();
+        self.conn.execute(
+            "INSERT INTO users (id, name, is_admin, created_at) VALUES (?1, ?2, 1, ?3)",
+            params![id.to_string(), ADMIN_NAME, Utc::now()],
+        )?;
+        Ok(id)
+    }
+
+    /// How many sessions the database has, revoked ones included: when there is any,
+    /// `nudod` requires one (ADR 0048, R1).
+    pub fn session_count(&self) -> Result<u64> {
+        Ok(self
+            .conn
+            .query_row("SELECT COUNT(*) FROM sessions", [], |r| r.get(0))?)
+    }
+
+    /// Adds the admin's session for `token_hash` and returns it. The device name is
+    /// trimmed, one line, and not empty.
+    pub fn add_session(
+        &mut self,
+        device_name: &str,
+        token_hash: &TokenHash,
+        from_env: bool,
+    ) -> Result<Session> {
+        let device_name = device_name.trim();
+        let chars = device_name.chars().count();
+        if chars == 0 {
+            return Err(Error::Invalid("a device name can't be empty".into()));
+        }
+        if chars > MAX_DEVICE_NAME_CHARS {
+            return Err(Error::Invalid(format!(
+                "a device name can have at most {MAX_DEVICE_NAME_CHARS} characters (this one has {chars})"
+            )));
+        }
+        check_text(device_name, TextField::DeviceName, forbidden_in_line)?;
+        let user_id = self.ensure_admin()?;
+        let session = Session {
+            id: Uuid::now_v7(),
+            user_id,
+            device_name: device_name.to_string(),
+            from_env,
+            created_at: Utc::now(),
+            last_used_at: None,
+            revoked_at: None,
+        };
+        self.conn.execute(
+            "INSERT INTO sessions (id, user_id, token_hash, device_name, from_env, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                session.id.to_string(),
+                session.user_id.to_string(),
+                token_hash.as_slice(),
+                session.device_name,
+                session.from_env,
+                session.created_at,
+            ],
+        )?;
+        Ok(session)
+    }
+
+    /// The session whose token has this hash, revoked or not, so that the caller can tell
+    /// an unknown token from a revoked one (ADR 0048, R5).
+    pub fn session_by_hash(&self, token_hash: &TokenHash) -> Result<Option<Session>> {
+        Ok(self
+            .conn
+            .query_row(
+                &format!("SELECT {SESSION_COLS} FROM sessions WHERE token_hash = ?1"),
+                [token_hash.as_slice()],
+                session_from_row,
+            )
+            .optional()?)
+    }
+
+    /// The sessions that are not revoked, oldest first.
+    pub fn active_sessions(&self) -> Result<Vec<Session>> {
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT {SESSION_COLS} FROM sessions WHERE revoked_at IS NULL ORDER BY created_at, id"
+        ))?;
+        let sessions = stmt
+            .query_map([], session_from_row)?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(sessions)
+    }
+
+    /// Revokes the session. `false` when there is no such session or it already was
+    /// revoked: a revoked session keeps the time it was revoked at.
+    pub fn revoke_session(&mut self, id: Uuid) -> Result<bool> {
+        let changed = self.conn.execute(
+            "UPDATE sessions SET revoked_at = ?2 WHERE id = ?1 AND revoked_at IS NULL",
+            params![id.to_string(), Utc::now()],
+        )?;
+        Ok(changed > 0)
+    }
+
+    /// Writes when each session was last used, in one transaction. A session that is not
+    /// there, or whose stored time is already later, is left as it is.
+    pub fn record_session_use(&mut self, used: &[(Uuid, DateTime<Utc>)]) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        {
+            let mut stmt = tx.prepare(
+                "UPDATE sessions SET last_used_at = ?2
+                 WHERE id = ?1 AND (last_used_at IS NULL OR last_used_at < ?2)",
+            )?;
+            for (id, at) in used {
+                stmt.execute(params![id.to_string(), at])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// The session `NUDO_TOKEN` was imported as and that is still valid, if any.
+    pub fn active_env_session(&self) -> Result<Option<Session>> {
+        Ok(self
+            .conn
+            .query_row(
+                &format!(
+                    "SELECT {SESSION_COLS} FROM sessions
+                     WHERE from_env = 1 AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 1"
+                ),
+                [],
+                session_from_row,
+            )
+            .optional()?)
+    }
+
+    /// Imports `NUDO_TOKEN` as the admin's session (ADR 0048, R3) and returns it.
+    ///
+    /// Idempotent by hash, and a revoked session is not revived: it is returned as it is.
+    /// Every other session from the environment that is still valid is revoked, which is how
+    /// rotating the token works, also when the token goes back to one the database already
+    /// knows. The revocation and the insert are one transaction.
+    pub fn import_env_token(&mut self, token: &str) -> Result<Session> {
+        let hash = hash_token(token);
+        self.conn.execute_batch("BEGIN IMMEDIATE")?;
+        let imported = self.import_env_token_in_transaction(&hash);
+        if imported.is_ok() {
+            self.conn.execute_batch("COMMIT")?;
+        } else {
+            // The import's own error is the one worth returning.
+            if let Err(err) = self.conn.execute_batch("ROLLBACK") {
+                tracing::warn!("rollback after a failed NUDO_TOKEN import: {err}");
+            }
+        }
+        imported
+    }
+
+    fn import_env_token_in_transaction(&mut self, hash: &TokenHash) -> Result<Session> {
+        self.conn.execute(
+            "UPDATE sessions SET revoked_at = ?1
+             WHERE from_env = 1 AND revoked_at IS NULL AND token_hash <> ?2",
+            params![Utc::now(), hash.as_slice()],
+        )?;
+        match self.session_by_hash(hash)? {
+            Some(session) => Ok(session),
+            None => self.add_session(ENV_TOKEN_DEVICE, hash, true),
+        }
+    }
+}

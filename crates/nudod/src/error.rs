@@ -13,9 +13,12 @@ use crate::BackupError;
 /// What a client gets for an internal error instead of its text, which only the log gets.
 const INTERNAL_MESSAGE: &str = "internal server error; see the server log";
 
+#[derive(Debug)]
 pub enum ApiError {
     Core(Error),
     Unauthorized,
+    /// The token is a known one whose session was revoked.
+    SessionRevoked,
     Forbidden(&'static str),
     /// A request to a server without a token that a web page could have made.
     CrossSite(String),
@@ -65,6 +68,11 @@ impl IntoResponse for ApiError {
                 StatusCode::UNAUTHORIZED,
                 "unauthorized",
                 "missing or invalid token".into(),
+            ),
+            Self::SessionRevoked => (
+                StatusCode::UNAUTHORIZED,
+                "session_revoked",
+                "this session was revoked".into(),
             ),
             Self::Forbidden(message) => (StatusCode::FORBIDDEN, "forbidden", message.into()),
             Self::CrossSite(message) => (StatusCode::FORBIDDEN, "cross_site", message),

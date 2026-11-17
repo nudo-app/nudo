@@ -100,6 +100,9 @@ error-control-character-project-name = プロジェクト名に制御文字は�
 error-control-character-label = ラベル名に制御文字は使えません（{ $char } が含まれています）
 error-control-character-comment = コメントには改行とタブ以外の制御文字は使えません（{ $char } が含まれています）
 error-control-character-author = コメントの作成者名に制御文字は使えません（{ $char } が含まれています）
+error-control-character-device-name = デバイス名に制御文字は使えません（{ $char } が含まれています）
+error-unauthorized = このデバイスには有効なセッションがありません。トークンがないか不明です（`nudo login` を実行してください）
+error-session-revoked = このデバイスのセッションは取り消されました（`nudo login` を実行して再度ペアリングしてください）
 
 cli-err-no-log-dir = nudod のログ用ディレクトリが見つかりません。HOME を設定してください
 cli-err-create = { $path } を作成できません：{ $reason }

@@ -18,7 +18,9 @@
 //!
 //! Errors go through [`ApiError`]: 400, 401, 403, 404, 405, 409 or 500 with a JSON
 //! `{"error", "code"}` body, including unknown routes (404) and wrong methods (405).
-//! Without a token, requests a web page could make are refused with 403 `cross_site`
+//! With a `NUDO_TOKEN` or any session in the database, every route but `/health` needs the
+//! token of a session (401 `unauthorized`, or `session_revoked` for a revoked one; ADR 0048).
+//! Without either, requests a web page could make are refused with 403 `cross_site`
 //! (see [`cross_site`]).
 //!
 //! # Writes and events
@@ -42,6 +44,7 @@ mod error;
 mod extract;
 mod purge;
 mod routes;
+mod sessions;
 mod store_guard;
 mod writes;
 
@@ -50,6 +53,7 @@ pub use error::ApiError;
 pub use nudo_core::api::{Event, EventEnvelope};
 pub use nudo_core::backup::BackupStatus;
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -71,7 +75,14 @@ pub struct AppState {
     /// Store change counter, published whenever a store call changed something.
     changes: watch::Sender<u64>,
     events: broadcast::Sender<EventEnvelope>,
-    token: Option<Arc<str>>,
+    /// Requests need a session; see [`AppState::session_required`]. Fixed at startup: the
+    /// redemption of a pairing (#605) makes sessions required at runtime, and then this has
+    /// to become an `AtomicBool`.
+    session_required: bool,
+    /// What became of `NUDO_TOKEN` at startup.
+    env_token: sessions::EnvToken,
+    /// When each session was last used, until [`AppState::flush_session_use`] writes it.
+    session_use: Arc<Mutex<sessions::SessionUse>>,
     /// Flips to `true` once the server should stop.
     shutdown: watch::Sender<bool>,
     backups: Option<Arc<backup::Backups>>,
@@ -85,19 +96,47 @@ pub struct AppState {
 }
 
 impl AppState {
+    /// [`AppState::try_new`] for callers that cannot do anything about a database that fails
+    /// at this point (tests, mostly).
+    ///
+    /// # Panics
+    ///
+    /// If the database cannot be read or written while the token is imported or the
+    /// sessions are counted.
     pub fn new(store: Store, token: Option<String>) -> Self {
+        Self::try_new(store, token).expect("the sessions can be read and NUDO_TOKEN imported")
+    }
+
+    /// A `token` that is not empty is imported as the admin's session (ADR 0048, R3), and
+    /// sessions are required if there is one or the database has any (R1).
+    ///
+    /// # Errors
+    ///
+    /// If the database cannot be read or written while doing so.
+    pub fn try_new(mut store: Store, token: Option<String>) -> Result<Self, nudo_core::Error> {
+        let token = token.filter(|t| !t.is_empty());
+        let env_token = match &token {
+            Some(token) if store.import_env_token(token)?.is_revoked() => {
+                sessions::EnvToken::Revoked
+            }
+            Some(_) => sessions::EnvToken::Valid,
+            None => sessions::EnvToken::Unset,
+        };
+        let sessions = store.session_count()?;
         let (events, _) = broadcast::channel(256);
-        Self {
+        Ok(Self {
             changes: watch::Sender::new(store.change_counter()),
             store: Arc::new(Mutex::new(store)),
             events,
-            token: token.filter(|t| !t.is_empty()).map(Into::into),
+            session_required: token.is_some() || sessions > 0,
+            env_token,
+            session_use: Arc::new(Mutex::new(HashMap::new())),
             shutdown: watch::Sender::new(false),
             backups: None,
             delay: Duration::ZERO,
             purge: None,
             any_host: false,
-        }
+        })
     }
 
     /// Without a token, accepts requests addressed to any name, not only to `localhost` or

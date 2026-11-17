@@ -101,6 +101,9 @@ error-control-character-project-name = o nome de um projeto não pode conter car
 error-control-character-label = o nome de uma etiqueta não pode conter caracteres de controle (encontrado: { $char })
 error-control-character-comment = um comentário não pode conter caracteres de controle além de quebras de linha e tabulações (encontrado: { $char })
 error-control-character-author = o autor de um comentário não pode conter caracteres de controle (encontrado: { $char })
+error-control-character-device-name = o nome de um dispositivo não pode conter caracteres de controle (encontrado: { $char })
+error-unauthorized = este dispositivo não tem uma sessão válida: o token está ausente ou é desconhecido (execute `nudo login`)
+error-session-revoked = a sessão deste dispositivo foi revogada (execute `nudo login` para pareá-lo novamente)
 
 cli-err-no-log-dir = não foi possível achar um diretório para o log do nudod; defina HOME
 cli-err-create = não foi possível criar { $path }: { $reason }

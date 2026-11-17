@@ -32,14 +32,34 @@ impl AppState {
     /// - `POST /projects/resolve`, which may create a repo project or add a path alias;
     /// - `GET /projects/inbox`, which creates the inbox the first time;
     /// - [`AppState::purge_once`], which removes tasks that were announced when deleted.
+    ///
+    /// All of them wake the backup loop; [`AppState::write_unpublished`] does not.
     pub(crate) fn write_unannounced<T>(&self, write: impl FnOnce(&mut Store) -> T) -> T {
         let mut store = self.store();
         write(&mut store.guard)
     }
+
+    /// Like [`AppState::write_unannounced`], and the rows it writes are not published nor
+    /// counted as pending, so the backup loop is not woken and no snapshot is taken for them
+    /// (unless other changes are pending). For bookkeeping that is not worth a snapshot by
+    /// itself, such as `last_used_at`: the next real write carries it into the backup.
+    pub(crate) fn write_unpublished<T>(&self, write: impl FnOnce(&mut Store) -> T) -> T {
+        let mut store = self.store();
+        let before = store.before;
+        let out = write(&mut store.guard);
+        let after = store.guard.change_counter();
+        // Taken after writing, so that `Drop` finds nothing changed.
+        store.before = after;
+        if let Some(backups) = &self.backups {
+            backups.absorb(before, after);
+        }
+        out
+    }
 }
 
 /// The locked store. Publishes the change counter on release if anything was written,
-/// so every write, with or without an event, wakes the backup loop.
+/// so every write, with or without an event, wakes the backup loop (but for
+/// [`AppState::write_unpublished`]).
 pub(crate) struct StoreGuard<'a> {
     guard: MutexGuard<'a, Store>,
     before: u64,

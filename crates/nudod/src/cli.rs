@@ -11,6 +11,7 @@ use nudo_core::Store;
 use nudo_core::api::CLIENT_HEADER;
 use nudo_core::config::{self, resolve, resolve_opt};
 
+use crate::sessions::EnvToken;
 use crate::{AppState, BackupSettings, router};
 
 /// nudo server: owns the task database and serves the HTTP API.
@@ -166,7 +167,7 @@ async fn serve(args: Args) -> Result<(), Box<dyn std::error::Error>> {
     let store = Store::open(&db)?;
     // Log the absolute path so it is always clear which database is in use.
     let db = db.canonicalize()?;
-    let mut state = AppState::new(store, args.token.clone());
+    let mut state = AppState::try_new(store, args.token.clone())?;
     match backup_settings(&args, &file.backup, &db) {
         Some(settings) => {
             tracing::info!(
@@ -196,26 +197,89 @@ async fn serve(args: Args) -> Result<(), Box<dyn std::error::Error>> {
     }
 
     state = accept_hosts(state, addr);
-    if args.token.is_none() {
-        if !addr.ip().is_loopback() {
-            tracing::warn!(
-                "listening on {addr} without a token: anyone who can reach it has full access"
-            );
-        }
-        tracing::info!("{}", tokenless_refusals(addr));
-    }
+    log_session_requirement(&state, addr)?;
 
     tracing::info!("nudod listening on {addr}, database {}", db.display());
     let backups = tokio::spawn(state.clone().run_backups());
     let purge = tokio::spawn(state.clone().run_purge());
+    let session_use = tokio::spawn(state.clone().run_session_flush());
     let app = router(state.clone()).into_make_service_with_connect_info::<SocketAddr>();
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal(state))
         .await?;
+    // Both loops end on the shutdown signal, so this does not order the flush before the
+    // backup loop's last snapshot: a `last_used_at` written after it waits for the next one.
+    session_use.await?;
     // The backup loop takes a last snapshot of unsaved changes before ending.
     backups.await?;
     purge.await?;
     Ok(())
+}
+
+/// Says at startup whether sessions are required and why (ADR 0048, R1), or what an open
+/// server refuses.
+fn log_session_requirement(
+    state: &AppState,
+    addr: SocketAddr,
+) -> Result<(), Box<dyn std::error::Error>> {
+    if state.session_required() {
+        log_session_required(state)
+    } else {
+        log_open_mode(addr);
+        Ok(())
+    }
+}
+
+fn log_open_mode(addr: SocketAddr) {
+    if !addr.ip().is_loopback() {
+        tracing::warn!(
+            "listening on {addr} without a token: anyone who can reach it has full access"
+        );
+    }
+    tracing::info!("{}", tokenless_refusals(addr));
+}
+
+fn log_session_required(state: &AppState) -> Result<(), Box<dyn std::error::Error>> {
+    let store = state.store();
+    let (info, warning) = session_requirement(
+        state.env_token(),
+        store.session_count()?,
+        store.active_env_session()?.is_some(),
+    );
+    tracing::info!("{info}");
+    if let Some(warning) = warning {
+        tracing::warn!("{warning}");
+    }
+    Ok(())
+}
+
+/// The startup line that says why a session is required and, when `NUDO_TOKEN` is gone but
+/// its session is still valid, a warning about it.
+fn session_requirement(
+    env_token: EnvToken,
+    sessions: u64,
+    env_session_active: bool,
+) -> (String, Option<&'static str>) {
+    if env_token != EnvToken::Unset {
+        let warning = (env_token == EnvToken::Revoked).then_some(
+            "the session of NUDO_TOKEN was revoked, so every request with it is refused; \
+             set a new NUDO_TOKEN or pair a device",
+        );
+        return (
+            format!("a session is required: NUDO_TOKEN is set ({sessions} sessions)"),
+            warning,
+        );
+    }
+    let warning = env_session_active.then_some(
+        "the session of the previous NUDO_TOKEN is still valid; \
+         revoke it with `nudo device revoke NUDO_TOKEN` if it should not be",
+    );
+    (
+        format!(
+            "a session is required: {sessions} sessions in the database, and NUDO_TOKEN is not set"
+        ),
+        warning,
+    )
 }
 
 /// Off loopback, clients reach the server by a tailnet or LAN name, so without a token
@@ -328,6 +392,22 @@ mod tests {
                 .any(|arg| arg.get_env() == Some(std::ffi::OsStr::new(key.env)));
             assert!(found, "{} has no flag reading {}", key.name, key.env);
         }
+    }
+
+    #[test]
+    fn the_startup_log_says_why_a_session_is_required() {
+        let (line, warning) = session_requirement(EnvToken::Valid, 1, true);
+        assert!(line.contains("NUDO_TOKEN is set"), "{line}");
+        assert_eq!(warning, None);
+        let (_, warning) = session_requirement(EnvToken::Revoked, 1, false);
+        assert!(warning.unwrap().contains("was revoked"));
+
+        let (line, warning) = session_requirement(EnvToken::Unset, 3, false);
+        assert!(line.contains("3 sessions in the database"), "{line}");
+        assert_eq!(warning, None);
+
+        let (_, warning) = session_requirement(EnvToken::Unset, 3, true);
+        assert!(warning.unwrap().contains("nudo device revoke NUDO_TOKEN"));
     }
 
     #[test]

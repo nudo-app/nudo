@@ -101,6 +101,9 @@ error-control-character-project-name = le nom d'un projet ne peut pas contenir d
 error-control-character-label = le nom d'une étiquette ne peut pas contenir de caractères de contrôle (trouvé : { $char })
 error-control-character-comment = un commentaire ne peut pas contenir de caractères de contrôle autres que des sauts de ligne et des tabulations (trouvé : { $char })
 error-control-character-author = l'auteur d'un commentaire ne peut pas contenir de caractères de contrôle (trouvé : { $char })
+error-control-character-device-name = le nom d'un appareil ne peut pas contenir de caractères de contrôle (trouvé : { $char })
+error-unauthorized = cet appareil n'a pas de session valide : le jeton est absent ou inconnu (lance `nudo login`)
+error-session-revoked = la session de cet appareil a été révoquée (lance `nudo login` pour le réappairer)
 
 cli-err-no-log-dir = aucun répertoire trouvé pour le journal de nudod ; définissez HOME
 cli-err-create = impossible de créer { $path } : { $reason }

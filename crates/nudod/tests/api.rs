@@ -360,11 +360,10 @@ async fn wrong_tokens_are_rejected_even_with_the_right_length() {
             .body(Body::empty())
             .unwrap()
     };
-    // The first four have the length of "secret", so they reach the byte comparison:
-    // every byte differs, only the last one does, only the first one does, and two
-    // bytes differ by the same bit, which an XOR of the differences would cancel out.
-    // The last three differ in length but share a prefix with "secret", which a
-    // comparison that stopped at the shorter slice would accept.
+    // The token is hashed and looked up, so each of these must be unknown, however near it
+    // is to "secret": the first four have its length and differ in every byte, only the
+    // last one, only the first one, or two bytes by the same bit; the last three differ in
+    // length but share a prefix with it.
     for token in [
         "public", "secreT", "Secret", "SEcret", "secre", "secrets", "",
     ] {
@@ -2849,4 +2848,105 @@ async fn a_label_change_is_one_write_and_one_event() {
         .map(|l| l["name"].as_str().unwrap())
         .collect();
     assert_eq!(names, ["bug", "ui"]);
+}
+
+/// Sends `GET uri` with this bearer token.
+async fn get_as(app: &Router, uri: &str, token: &str) -> (StatusCode, Value) {
+    call_with(
+        app,
+        "GET",
+        uri,
+        None,
+        &[("authorization", &format!("Bearer {token}"))],
+    )
+    .await
+}
+
+fn file_store(dir: &tempfile::TempDir) -> Store {
+    Store::open(dir.path().join("nudo.db")).unwrap()
+}
+
+#[tokio::test]
+async fn a_revoked_session_gets_session_revoked_and_an_unknown_one_unauthorized() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let mut store = file_store(&dir);
+    let token = nudo_core::store::generate_token();
+    let session = store
+        .add_session("laptop", &nudo_core::store::hash_token(&token), false)
+        .unwrap();
+    let app = router(AppState::new(store, None));
+
+    assert_eq!(get_as(&app, "/projects", &token).await.0, StatusCode::OK);
+    let (status, err) = get_as(&app, "/projects", "nudo_unknown").await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(err["code"], "unauthorized");
+
+    let mut store = file_store(&dir);
+    assert!(store.revoke_session(session.id).unwrap());
+    let app = router(AppState::new(store, None));
+    let (status, err) = get_as(&app, "/projects", &token).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(err["code"], "session_revoked");
+    let (_, err) = call(&app, "GET", "/projects", None).await;
+    assert_eq!(err["code"], "unauthorized", "no bearer at all");
+}
+
+#[tokio::test]
+async fn rotating_nudo_token_revokes_the_previous_session() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let old = router(AppState::new(file_store(&dir), Some("old".into())));
+    assert_eq!(get_as(&old, "/projects", "old").await.0, StatusCode::OK);
+
+    let new = router(AppState::new(file_store(&dir), Some("new".into())));
+    assert_eq!(get_as(&new, "/projects", "new").await.0, StatusCode::OK);
+    let (status, err) = get_as(&new, "/projects", "old").await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(err["code"], "session_revoked");
+}
+
+#[tokio::test]
+async fn a_revoked_nudo_token_is_not_revived_by_starting_again() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let mut store = file_store(&dir);
+    let session = store.import_env_token("secret").unwrap();
+    store.revoke_session(session.id).unwrap();
+
+    let app = router(AppState::new(file_store(&dir), Some("secret".into())));
+    let (status, err) = get_as(&app, "/projects", "secret").await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(err["code"], "session_revoked");
+    assert_eq!(file_store(&dir).session_count().unwrap(), 1);
+}
+
+#[tokio::test]
+async fn sessions_in_the_database_require_a_session_without_nudo_token() {
+    let dir = tempfile::TempDir::new().unwrap();
+    drop(AppState::new(file_store(&dir), Some("secret".into())));
+
+    // The variable is gone, and the session it created still works and is still required.
+    let app = router(AppState::new(file_store(&dir), None));
+    let (status, err) = call(&app, "GET", "/projects", None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(err["code"], "unauthorized");
+    assert_eq!(get_as(&app, "/projects", "secret").await.0, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn a_session_that_only_reads_leaves_nothing_to_back_up() {
+    let tmp = tempfile::TempDir::new().unwrap();
+    let state = AppState::new(Store::open_in_memory().unwrap(), Some("secret".into()))
+        .with_backups(nudod::BackupSettings {
+            dir: tmp.path().to_path_buf(),
+            keep: 10,
+            days: 30,
+            delay: Duration::from_secs(60),
+        });
+    let app = router(state.clone());
+    let (_, status) = get_as(&app, "/backup", "secret").await;
+    assert_eq!(status["pending"], false);
+
+    assert_eq!(get_as(&app, "/projects", "secret").await.0, StatusCode::OK);
+    assert_eq!(state.flush_session_use().unwrap(), 1);
+    let (_, status) = get_as(&app, "/backup", "secret").await;
+    assert_eq!(status["pending"], false, "the flush woke nobody");
 }

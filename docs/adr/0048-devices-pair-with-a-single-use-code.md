@@ -1,6 +1,6 @@
 # 0048. Devices pair with a single-use code
 
-- Status: Accepted (not implemented); amends [0012](0012-multi-user-within-an-instance.md)
+- Status: Accepted (partially implemented: sessions, R1 and R3 to R5; not the pairing); amends [0012](0012-multi-user-within-an-instance.md)
 - Date: 2026-11-17
 
 ## Context
@@ -37,7 +37,7 @@ Migration `V7` creates `users` (an initial admin) and `sessions(token_hash, user
 
 ## Consequences
 
-- Not implemented as of 2026-11-17. This record comes before the code of the internet phase.
+- Implemented so far: sessions, when one is required (R1), the import of `NUDO_TOKEN` (R3), the token format (R4) and the errors (R5). The pairing, the device routes and `nudod device add` are not yet.
 - The tokenless mode of 0027 applies only while there are no sessions and no `NUDO_TOKEN`.
 - One user with several devices is possible without any of the multi-user machinery. A device that is lost is revoked from another one, or from the server.
 - Whoever holds a code can pair for 10 minutes: the code has to travel through a channel the owner trusts.

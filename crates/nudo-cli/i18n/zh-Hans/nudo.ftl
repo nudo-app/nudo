@@ -100,6 +100,9 @@ error-control-character-project-name = 项目名称不能包含控制字符（�
 error-control-character-label = 标签名称不能包含控制字符（发现 { $char }）
 error-control-character-comment = 评论不能包含换行符和制表符以外的控制字符（发现 { $char }）
 error-control-character-author = 评论的作者名不能包含控制字符（发现 { $char }）
+error-control-character-device-name = 设备名称不能包含控制字符（发现 { $char }）
+error-unauthorized = 此设备没有有效会话：令牌缺失或未知（请运行 `nudo login`）
+error-session-revoked = 此设备的会话已被撤销（请运行 `nudo login` 重新配对）
 
 cli-err-no-log-dir = 找不到存放 nudod 日志的目录；请设置 HOME
 cli-err-create = 无法创建 { $path }：{ $reason }

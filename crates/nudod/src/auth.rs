@@ -1,5 +1,5 @@
-//! The middleware in front of the API routes: the bearer token when one is configured, the
-//! cross-site checks of [`cross_site`] when not.
+//! The middleware in front of the API routes: the session behind the bearer token when one is
+//! required, the cross-site checks of [`cross_site`] when not.
 
 use axum::extract::{Request, State};
 use axum::http::header;
@@ -8,39 +8,41 @@ use axum::response::{IntoResponse, Response};
 
 use crate::{ApiError, AppState, cross_site};
 
-/// When a token is configured, every existing route except `/health` needs `Authorization: Bearer <token>`.
+/// When a session is required (a `NUDO_TOKEN` or any session in the database, ADR 0048),
+/// every existing route except `/health` needs `Authorization: Bearer <token>` with the token
+/// of a session that is not revoked, which the routes find in the request extensions.
 /// Without one, the requests a web page could make are refused instead ([`cross_site`]).
 /// Unknown paths and wrong methods never reach this layer, so they answer 404/405 without it.
-pub(crate) async fn authorize(State(state): State<AppState>, req: Request, next: Next) -> Response {
-    if let Some(refused) = refusal(&state, &req) {
-        return refused;
-    }
-    next.run(req).await
-}
-
-/// Why `req` is refused, if it is: a missing or wrong bearer token when one is configured,
-/// and otherwise what [`cross_site::refusal`] finds.
-fn refusal(state: &AppState, req: &Request) -> Option<Response> {
-    match &state.token {
-        Some(expected) => {
-            let given = req
-                .headers()
-                .get(header::AUTHORIZATION)
-                .and_then(|v| v.to_str().ok())
-                .and_then(|v| v.strip_prefix("Bearer "));
-            let valid = given.is_some_and(|g| constant_time_eq(g.as_bytes(), expected.as_bytes()));
-            (!valid).then(|| ApiError::Unauthorized.into_response())
-        }
-        None => {
-            let refusal =
-                cross_site::refusal(req.method(), req.headers(), req.uri(), !state.any_host)?;
-            // Not logged above debug: a page that keeps trying would fill the log.
-            tracing::debug!("refused {} {}: {refusal}", req.method(), req.uri());
-            Some(ApiError::CrossSite(refusal.to_string()).into_response())
-        }
+pub(crate) async fn authorize(
+    State(state): State<AppState>,
+    mut req: Request,
+    next: Next,
+) -> Response {
+    match refusal(&state, &mut req) {
+        Some(refused) => refused,
+        None => next.run(req).await,
     }
 }
 
-fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+/// Why `req` is refused, if it is: a missing, unknown or revoked token when a session is
+/// required, and otherwise what [`cross_site::refusal`] finds. A valid session is put in the
+/// request's extensions.
+fn refusal(state: &AppState, req: &mut Request) -> Option<Response> {
+    if state.session_required() {
+        let given = req
+            .headers()
+            .get(header::AUTHORIZATION)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.strip_prefix("Bearer "));
+        let session = match given.map_or(Err(ApiError::Unauthorized), |g| state.authenticate(g)) {
+            Ok(session) => session,
+            Err(err) => return Some(err.into_response()),
+        };
+        req.extensions_mut().insert(session);
+        return None;
+    }
+    let refusal = cross_site::refusal(req.method(), req.headers(), req.uri(), !state.any_host)?;
+    // Not logged above debug: a page that keeps trying would fill the log.
+    tracing::debug!("refused {} {}: {refusal}", req.method(), req.uri());
+    Some(ApiError::CrossSite(refusal.to_string()).into_response())
 }

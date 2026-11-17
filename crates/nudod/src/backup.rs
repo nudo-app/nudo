@@ -68,6 +68,17 @@ impl Backups {
     fn state(&self) -> std::sync::MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
+
+    /// Counts the rows a write changed, from counter `before` to `after`, as already saved,
+    /// when nothing else was waiting for a snapshot: a write that is not worth a snapshot
+    /// by itself (see [`AppState::write_unpublished`]) leaves nothing pending. If other
+    /// changes were pending, the next snapshot has it anyway.
+    pub(crate) fn absorb(&self, before: u64, after: u64) {
+        let mut state = self.state();
+        if state.saved_changes == before {
+            state.saved_changes = after;
+        }
+    }
 }
 
 impl AppState {
