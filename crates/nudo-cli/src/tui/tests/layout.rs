@@ -2,6 +2,7 @@ use ratatui::crossterm::event::MouseEventKind;
 use ratatui::style::{Color, Style};
 use ratatui::text::Span;
 
+use crate::tui::shared::layout::SIDEBAR_MIN_WIDTH;
 use crate::tui::shared::theme::Theme;
 use crate::tui::view::markdown_inline;
 
@@ -1526,6 +1527,36 @@ fn the_open_task_has_a_scrollbar_only_when_it_does_not_fit() {
         thumb_rows(&mut f.app, 120, 20, 119).last(),
         Some(&17),
         "{screen}"
+    );
+}
+
+#[test]
+fn a_lone_detail_leaves_a_blank_column_before_its_scrollbar() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    let mut tasks = f.app.data().tasks().to_vec();
+    let notes: Vec<String> = (1..=30).map(|_| "word ".repeat(20)).collect();
+    tasks.iter_mut().find(|t| t.id == f.today).unwrap().notes_md = notes.join("\n");
+    set_tasks(&mut f.app, tasks);
+
+    let (width, height) = (SIDEBAR_MIN_WIDTH - 10, 16);
+    f.app.set_sidebar_fits(false);
+    f.app.handle_key(key(KeyCode::End));
+    let rows = thumb_rows(&mut f.app, width, height, width - 1);
+    assert!(!rows.is_empty(), "the scrollbar is in the last column");
+
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+    draw(&mut terminal, &mut f.app);
+    let buffer = terminal.backend().buffer();
+    let (first, last) = (*rows.first().unwrap(), *rows.last().unwrap());
+    for y in first..=last {
+        assert_eq!(buffer[(width - 2, y)].symbol(), " ", "row {y}");
+    }
+    assert!(
+        (first..=last).any(|y| buffer[(width - 3, y)].symbol() != " "),
+        "the text reaches the column before the blank one: {}",
+        render(&mut f.app, width, height)
     );
 }
 

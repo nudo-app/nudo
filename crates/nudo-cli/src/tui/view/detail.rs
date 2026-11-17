@@ -96,7 +96,8 @@ struct Laid {
 }
 
 impl DetailPane<'_> {
-    /// Draws the task in `area`. Beside another panel it has a frame; alone, it needs none.
+    /// Draws the task in `area`. Beside another panel it has a frame; alone, it needs none but
+    /// leaves a blank column before its scrollbar.
     /// With a button, its first row inside the frame is for it.
     pub(in crate::tui) fn render(self, area: Rect, buf: &mut Buffer) -> DetailMap {
         let PanelProps {
@@ -108,7 +109,16 @@ impl DetailPane<'_> {
                 button_on_top(content, self.panel.nav, self.icons, buf, self.theme);
             (nav, content.inner(Margin::new(1, 0)))
         } else {
-            (None, area.inner(Margin::new(1, 1)))
+            let inner = area.inner(Margin::new(1, 1));
+            // One blank column between the text and the scrollbar in the last column, as the
+            // framed panel leaves between its text and its frame.
+            (
+                None,
+                Rect {
+                    width: inner.width.saturating_sub(1),
+                    ..inner
+                },
+            )
         };
         let Laid {
             lines,
@@ -475,7 +485,7 @@ mod tests {
             (lines, map, header)
         };
         let (lines, map, header) = draw(None);
-        let rule = format!("  {}", "╌".repeat(36));
+        let rule = format!("  {}", "╌".repeat(35));
         assert_eq!(lines, ["", "  ○ a", &rule, "  ○ b", &rule, "  ○ c", ""]);
         let items = map.items.unwrap().lines;
         let item = |i: usize| Some(DetailItem::Subtask(subs[i].id));
@@ -486,7 +496,7 @@ mod tests {
         );
         // The highlighted one takes half of the lines around it, as in the list.
         let (lines, _, _) = draw(Some(1));
-        let half = |c: &str, h: &str| format!(" {c}{}", h.repeat(37));
+        let half = |c: &str, h: &str| format!(" {c}{}", h.repeat(36));
         assert_eq!(lines[2], half("▗", "▄"));
         assert_eq!(lines[3], " ▌○ b");
         assert_eq!(lines[4], half("▝", "▀"));
@@ -580,7 +590,7 @@ mod tests {
         assert_eq!(map.scroll, 0);
         // Every line of the text, laid out row for row, can be selected.
         let text = map.text.expect("the text as laid out");
-        assert_eq!(text.inner, Rect::new(1, 1, 38, 18));
+        assert_eq!(text.inner, Rect::new(1, 1, 37, 18));
         assert_eq!(text.rows.len(), 18, "{rows:#?}");
         assert_eq!(text.last, 0);
     }
@@ -614,7 +624,7 @@ mod tests {
         let area = Rect::new(0, 0, 40, 14);
         let mut buf = Buffer::empty(area);
         let map = pane(&parent, subtasks.to_vec()).render(area, &mut buf);
-        let inner = Rect::new(1, 1, 38, 12);
+        let inner = Rect::new(1, 1, 37, 12);
         let sub_map = map.items.as_ref().unwrap();
         assert_eq!((sub_map.area, sub_map.inner), (area, inner));
         assert_eq!(sub_map.lines.len(), 12);
