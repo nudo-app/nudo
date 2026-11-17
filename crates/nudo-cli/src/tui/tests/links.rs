@@ -365,6 +365,40 @@ fn going_back_highlights_the_subtask_that_was_highlighted() {
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
 }
 
+/// `today` open naming `late`, with its subtask highlighted, as drawn.
+fn highlighted_subtask_beside_a_link() -> Fixture {
+    let mut f = fixture();
+    open_naming(f.today, &[f.late], &mut f);
+    f.app.highlight_subtask(Some(f.child));
+    f.screen();
+    f
+}
+
+#[test]
+fn a_press_on_a_task_link_released_elsewhere_lets_go_of_the_subtask() {
+    let mut f = highlighted_subtask_beside_a_link();
+    let at = link_cell(&f.app, f.late);
+    let now = Instant::now();
+    f.app
+        .handle_mouse(mouse(MouseEventKind::Down(MouseButton::Left), at), now);
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
+    // Up on another cell with no drag in between.
+    let elsewhere = (at.0 + 1, at.1);
+    f.app
+        .handle_mouse(mouse(MouseEventKind::Up(MouseButton::Left), elsewhere), now);
+    assert_eq!(f.app.detail_subtask(), None);
+    assert!(opened(&f.app, f.today));
+}
+
+#[test]
+fn dragging_from_a_task_link_lets_go_of_the_subtask() {
+    let mut f = highlighted_subtask_beside_a_link();
+    let at = link_cell(&f.app, f.late);
+    press_and_release(&mut f.app, at, (at.0 + 2, at.1));
+    assert_eq!(f.app.detail_subtask(), None);
+    assert!(opened(&f.app, f.today));
+}
+
 #[test]
 fn going_back_to_a_task_gone_since_says_so() {
     let mut f = fixture();

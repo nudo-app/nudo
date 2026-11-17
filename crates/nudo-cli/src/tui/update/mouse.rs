@@ -3,8 +3,9 @@
 //! wheel scrolls the panel under the pointer and never moves the selection, the highlight
 //! or the focus (ADR 0036), a press of the left button acts on the panel under it (a row of
 //! the list or a subtask of the open task: one click selects it, a double click opens it; a
-//! comment of the open task: it highlights it, and a press anywhere else but a scrollbar
-//! takes the highlight off it; the button of its comments: it opens the input of a new one;
+//! comment or a subtask of the open task: it highlights it, and a press anywhere else but a
+//! scrollbar takes the highlight off it, except a press on a link to a task, which keeps a
+//! subtask's until the release; the button of its comments: it opens the input of a new one;
 //! the `▸`/`▾` marker of a task with subtasks: one click folds or unfolds them; a label's
 //! pill in the open task: it takes the label off; a button of the header: it opens the
 //! label filter or clears it), and dragging over the
@@ -123,7 +124,7 @@ fn wheel(app: &mut App, map: &FrameMap, at: Position, down: bool) -> Option<Effe
 
 /// A press of the left button ends the text selected in the detail, the footer message and
 /// the drag of a scrollbar, and acts on the scrollbar, the button or the panel under it.
-/// Off a scrollbar, it takes the highlight off a comment it is not on.
+/// Off a scrollbar, it takes the highlight off a comment or subtask it is not on.
 fn press(app: &mut App, map: &FrameMap, at: Position, now: Instant) -> Option<Effect> {
     app.end_drag();
     app.clear_text_selection();
@@ -134,7 +135,7 @@ fn press(app: &mut App, map: &FrameMap, at: Position, now: Instant) -> Option<Ef
     if let Some(bar) = map.scrollbar_at(at) {
         return press_track(app, bar, at.y);
     }
-    let_go_of_the_comment(app, map, at);
+    let_go_of_the_highlight(app, map, at);
     if let Some((_, nav)) = map.nav.filter(|(area, _)| area.contains(at)) {
         press_nav(app, nav);
         return None;
@@ -164,18 +165,38 @@ fn press(app: &mut App, map: &FrameMap, at: Position, now: Instant) -> Option<Ef
     }
 }
 
-/// A press anywhere but on the highlighted comment of the open task takes the highlight
-/// off it; one on another comment or a subtask then highlights that.
-fn let_go_of_the_comment(app: &mut App, map: &FrameMap, at: Position) {
-    let Some(id) = app.detail().comment() else {
-        return;
-    };
+/// A press anywhere but on the highlighted comment or subtask of the open task takes the
+/// highlight off it; one on another comment or subtask then highlights that.
+fn let_go_of_the_highlight(app: &mut App, map: &FrameMap, at: Position) {
     let under = map
         .detail_items
         .as_ref()
         .and_then(|items| items.line_at(at));
-    if under != Some(DetailItem::Comment(id)) {
-        app.highlight_comment(None);
+    match app.detail().item() {
+        Some(item @ DetailItem::Comment(_)) if under != Some(item) => app.highlight_comment(None),
+        // A press on a task link keeps the subtask until the release: if it follows the
+        // link, going back highlights the subtask again; if not, `release` lets go of it.
+        Some(item @ DetailItem::Subtask(_))
+            if under != Some(item) && !on_task_link(app, map, at) =>
+        {
+            app.highlight_subtask(None);
+        }
+        _ => {}
+    }
+}
+
+/// Whether `at` is on a link to a task in the open task's text.
+fn on_task_link(app: &App, map: &FrameMap, at: Position) -> bool {
+    map.detail_text
+        .as_deref()
+        .and_then(|text| Some((text, text_point(app, text, at)?)))
+        .is_some_and(|(text, point)| matches!(text.link_at(point), Some(LinkTo::Task(_))))
+}
+
+/// Takes the highlight off a subtask of the open task, if one has it.
+fn let_go_of_the_subtask(app: &mut App) {
+    if matches!(app.detail().item(), Some(DetailItem::Subtask(_))) {
+        app.highlight_subtask(None);
     }
 }
 
@@ -442,7 +463,8 @@ fn select_to(app: &mut App, text: Option<&DetailText>, at: Position) {
 /// dragged over stays on screen and is copied, with a notice in the footer; a click alone
 /// selects nothing, and follows the link under it, if any. A web, mail or file link only
 /// opens with no modifier held: with one, the click is the terminal's, which opens the
-/// link itself.
+/// link itself. A subtask kept highlighted by a press on a task link is let go of unless
+/// the release follows that link.
 fn release(
     app: &mut App,
     text: Option<&DetailText>,
@@ -453,8 +475,15 @@ fn release(
     app.clear_text_selection();
     let selection = selection?;
     let text = text.filter(|t| t.task == selection.task)?;
+    // The press kept the highlighted subtask only because it was on a task link; unless
+    // the release follows that link, the subtask lets go now.
+    let anchored_on_task = matches!(text.link_at(selection.anchor), Some(LinkTo::Task(_)));
     if !selection.dragged {
-        return match link_under(app, text, at, selection.anchor)? {
+        let link = link_under(app, text, at, selection.anchor);
+        if anchored_on_task && !matches!(link, Some(LinkTo::Task(_))) {
+            let_go_of_the_subtask(app);
+        }
+        return match link? {
             LinkTo::Task(id) => app.follow_link(id),
             LinkTo::Url(url) => {
                 if modifiers.is_empty() {
@@ -463,6 +492,9 @@ fn release(
                 None
             }
         };
+    }
+    if anchored_on_task {
+        let_go_of_the_subtask(app);
     }
     let (start, end) = selection.range();
     let copied = text.copy(start, end);
@@ -481,17 +513,19 @@ fn release(
 /// Where the link at `at` in the open task's text leads, if `at` is the cell the button
 /// went down on (`anchor`). Off the text, below its last row, there is none.
 fn link_under(app: &App, text: &DetailText, at: Position, anchor: Point) -> Option<LinkTo> {
+    let point = text_point(app, text, at).filter(|point| *point == anchor)?;
+    text.link_at(point).cloned()
+}
+
+/// The cell of the open task's text at `at`, if that is on the text.
+fn text_point(app: &App, text: &DetailText, at: Position) -> Option<Point> {
     if !text.inner.contains(at) {
         return None;
     }
-    let row = app.detail_scroll()? + usize::from(at.y - text.inner.y);
-    let point = Point {
-        row,
+    Some(Point {
+        row: app.detail_scroll()? + usize::from(at.y - text.inner.y),
         col: usize::from(at.x - text.inner.x),
-    };
-    (point == anchor)
-        .then(|| text.link_at(point).cloned())
-        .flatten()
+    })
 }
 
 /// The cell of the detail's text under the pointer. Past the top or the bottom of

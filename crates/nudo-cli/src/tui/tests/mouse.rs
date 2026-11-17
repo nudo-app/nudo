@@ -1,6 +1,8 @@
 use ratatui::crossterm::event::MouseEventKind;
 
 use super::*;
+use crate::tui::app::DetailItem;
+use crate::tui::app::frame_map::ScrollPanel;
 
 /// Room for the sidebar, and for the detail beside the list.
 const WIDE: (u16, u16) = (120, 20);
@@ -531,6 +533,126 @@ fn clicking_a_subtask_in_the_detail_highlights_it() {
         .skip(left)
         .collect();
     assert!(line.contains('▌'), "the selection bar on it: {s}");
+}
+
+/// `due today` open beside the list with two subtasks and some notes, and the screen.
+fn today_with_two_subtasks() -> (Fixture, TaskId, String) {
+    let mut f = fixture();
+    let mut tasks = f.app.data().tasks().to_vec();
+    tasks.iter_mut().find(|t| t.id == f.today).unwrap().notes_md = "some notes here".into();
+    let second = task("second subtask", f.nudo, None, Some(f.today));
+    let second_id = second.id;
+    tasks.push(second);
+    set_tasks(&mut f.app, tasks);
+    let s = screen(&mut f.app, WIDE);
+    click(&mut f.app, spot(&s, "due today"));
+    let s = screen(&mut f.app, WIDE);
+    (f, second_id, s)
+}
+
+#[test]
+fn a_click_outside_the_highlighted_subtask_takes_the_highlight_off() {
+    let (mut f, _, s) = today_with_two_subtasks();
+    let subtask = in_detail(&f.app, &s, "a subtask");
+
+    // On the notes.
+    click(&mut f.app, subtask);
+    assert_eq!(f.app.detail().item(), Some(DetailItem::Subtask(f.child)));
+    let s = screen(&mut f.app, WIDE);
+    let at = in_detail(&f.app, &s, "some notes here");
+    click(&mut f.app, at);
+    assert_eq!(f.app.detail().item(), None);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
+
+    // On an empty spot of the list, below its rows.
+    let s = screen(&mut f.app, WIDE);
+    let at = in_detail(&f.app, &s, "a subtask");
+    click(&mut f.app, at);
+    assert!(f.app.detail_subtask().is_some());
+    screen(&mut f.app, WIDE);
+    click(&mut f.app, (40, 18));
+    assert_eq!(f.app.detail().item(), None);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
+
+    // On an empty spot of the sidebar.
+    let s = screen(&mut f.app, WIDE);
+    let at = in_detail(&f.app, &s, "a subtask");
+    click(&mut f.app, at);
+    assert!(f.app.detail_subtask().is_some());
+    screen(&mut f.app, WIDE);
+    click(&mut f.app, (5, 18));
+    assert_eq!(f.app.detail().item(), None);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
+}
+
+#[test]
+fn a_click_on_another_subtask_or_on_the_same_one_moves_or_keeps_the_highlight() {
+    let (mut f, second, s) = today_with_two_subtasks();
+    let at = in_detail(&f.app, &s, "a subtask");
+    click(&mut f.app, at);
+    assert_eq!(f.app.detail().item(), Some(DetailItem::Subtask(f.child)));
+
+    let s = screen(&mut f.app, WIDE);
+    let at = in_detail(&f.app, &s, "second subtask");
+    click(&mut f.app, at);
+    assert_eq!(f.app.detail().item(), Some(DetailItem::Subtask(second)));
+
+    let s = screen(&mut f.app, WIDE);
+    let at = in_detail(&f.app, &s, "second subtask");
+    // Slow enough not to be a double click, which would open it.
+    click_at(&mut f.app, at, Instant::now() + Duration::from_secs(5));
+    assert_eq!(f.app.detail().item(), Some(DetailItem::Subtask(second)));
+}
+
+#[test]
+fn a_click_on_the_detail_scrollbar_keeps_the_highlighted_subtask() {
+    let mut f = fixture();
+    let mut tasks = f.app.data().tasks().to_vec();
+    tasks.iter_mut().find(|t| t.id == f.today).unwrap().notes_md = (0..40)
+        .map(|n| format!("notes line {n}"))
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    set_tasks(&mut f.app, tasks);
+    let s = screen(&mut f.app, WIDE);
+    click(&mut f.app, spot(&s, "due today"));
+    let s = screen(&mut f.app, WIDE);
+    let at = in_detail(&f.app, &s, "a subtask");
+    click(&mut f.app, at);
+    assert_eq!(f.app.detail().item(), Some(DetailItem::Subtask(f.child)));
+
+    let track = f
+        .app
+        .frame_map()
+        .scrollbar(ScrollPanel::Detail)
+        .expect("the long detail has a scrollbar")
+        .track;
+    click(&mut f.app, (track.x, track.y + 1));
+    assert_eq!(f.app.detail().item(), Some(DetailItem::Subtask(f.child)));
+}
+
+/// A whole click: the button goes down and up at `at`, at `now`.
+fn click_through(app: &mut App, at: (u16, u16), now: Instant) {
+    app.handle_mouse(mouse(MouseEventKind::Down(MouseButton::Left), at), now);
+    app.handle_mouse(mouse(MouseEventKind::Up(MouseButton::Left), at), now);
+}
+
+#[test]
+fn a_whole_click_on_a_subtask_highlights_it_and_a_whole_click_on_another_moves_it() {
+    let (mut f, second, s) = today_with_two_subtasks();
+    let at = in_detail(&f.app, &s, "a subtask");
+    click_through(&mut f.app, at, Instant::now());
+    assert_eq!(f.app.detail().item(), Some(DetailItem::Subtask(f.child)));
+
+    let s = screen(&mut f.app, WIDE);
+    let at = in_detail(&f.app, &s, "second subtask");
+    click_through(&mut f.app, at, Instant::now());
+    assert_eq!(f.app.detail().item(), Some(DetailItem::Subtask(second)));
+
+    // On the same one, slow enough not to be a double click.
+    let s = screen(&mut f.app, WIDE);
+    let at = in_detail(&f.app, &s, "second subtask");
+    click_through(&mut f.app, at, Instant::now() + Duration::from_secs(5));
+    assert_eq!(f.app.detail().item(), Some(DetailItem::Subtask(second)));
 }
 
 #[test]
