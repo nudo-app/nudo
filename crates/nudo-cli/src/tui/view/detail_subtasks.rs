@@ -5,9 +5,11 @@ use nudo_core::config::Density;
 use nudo_core::model::Task;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
+use unicode_width::UnicodeWidthStr;
 
 use super::detail::{DetailLine, DetailPane, rule, selected_line};
-use super::task_row::{check_and_title, title_spans};
+use super::row_layout::row_marks;
+use super::task_row::{check_and_title, marks_style, title_spans};
 use super::{detail_comments, detail_labels};
 use crate::tui::app::DetailItem;
 use crate::tui::shared::text::Join;
@@ -109,28 +111,34 @@ impl DetailPane<'_> {
         wide
     }
 
-    /// A subtask's title, wrapped after its check, and its labels' pills under it, every
-    /// line with the subtask; all marked when it is the highlighted one.
+    /// A subtask's title, wrapped after its check, with its notes, comments and remote
+    /// marks after the last title line, and its labels' pills under it, every line with
+    /// the subtask; all marked when it is the highlighted one.
     fn subtask_rows(&self, sub: &Task, width: usize) -> Vec<(DetailLine, Option<DetailItem>)> {
         let item = Some(DetailItem::Subtask(sub.id));
         let selected = self.highlighted == item;
         let (check, title_style) = check_and_title(sub, self.theme);
         let title = markdown_inline::inline(&sub.title, self.theme);
-        let title_rows = wrap_spans_spaced(title, width.saturating_sub(3).max(1))
-            .into_iter()
-            .enumerate()
-            .map(|(i, (row, space))| {
-                let (lead, join) = if i == 0 {
-                    (check.clone(), Join::Break)
-                } else {
-                    (Span::raw("  "), Join::Wrap { space, indent: 3 })
-                };
-                // The first column is left for the selection bar.
-                let mut spans = vec![Span::raw(" "), lead];
-                let faded = selected || sub.is_completed();
-                spans.extend(title_spans(row, title_style, faded));
-                (Line::from(spans), join)
-            });
+        // The marks follow the title as in the list: on its first line if it fits in one,
+        // else on its last.
+        let marks = row_marks(sub, self.icons);
+        let rows = wrap_spans_spaced(title, width.saturating_sub(3 + marks.width()).max(1));
+        let last = rows.len().saturating_sub(1);
+        let title_rows = rows.into_iter().enumerate().map(|(i, (row, space))| {
+            let (lead, join) = if i == 0 {
+                (check.clone(), Join::Break)
+            } else {
+                (Span::raw("  "), Join::Wrap { space, indent: 3 })
+            };
+            // The first column is left for the selection bar.
+            let mut spans = vec![Span::raw(" "), lead];
+            let faded = selected || sub.is_completed();
+            spans.extend(title_spans(row, title_style, faded));
+            if i == last {
+                spans.push(Span::styled(marks.clone(), marks_style(sub, self.theme)));
+            }
+            (Line::from(spans), join)
+        });
         let labels = detail_labels::subtask_label_lines(sub, self.theme, self.icons, width);
         title_rows
             .chain(labels)

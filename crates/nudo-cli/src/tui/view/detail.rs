@@ -670,6 +670,116 @@ mod tests {
         assert_eq!(map.labels, Vec::<(Rect, String)>::new());
     }
 
+    /// A subtask with notes, a comment and a remote.
+    fn marked_subtask(title: &str) -> Task {
+        use nudo_core::model::{Comment, CommentId, LinkId, LinkKind, LinkState, TaskLink};
+        use uuid::Uuid;
+        let mut sub = task(0xab_c101, title, None);
+        sub.notes_md = "notes".into();
+        sub.comments = vec![Comment {
+            id: CommentId::from_uuid(Uuid::from_u128(1)),
+            task_id: sub.id,
+            body_md: "c".into(),
+            author: String::new(),
+            created_at: sub.created_at,
+        }];
+        sub.links = vec![TaskLink {
+            id: LinkId::from_uuid(Uuid::from_u128(1)),
+            source: "github:github.com/xleon/nudo".into(),
+            kind: LinkKind::Issue,
+            remote_id: "1".into(),
+            url: "https://github.com/xleon/nudo/issues/1".into(),
+            title: "Remote".into(),
+            state: LinkState::Open,
+        }];
+        sub
+    }
+
+    #[test]
+    fn a_subtask_shows_its_marks_after_its_title() {
+        let parent = task(0xab_c100, "due today", None);
+        let sub = marked_subtask("short");
+        let subtasks = [&sub];
+        let area = Rect::new(0, 0, 40, 16);
+        for (icons, marks) in [(false, " ≡ ❝"), (true, " \u{f24a} \u{f0e5} \u{e725}")] {
+            let mut buf = Buffer::empty(area);
+            let mut pane = pane(&parent, subtasks.to_vec());
+            pane.icons = icons;
+            let map = pane.render(area, &mut buf);
+            let rows = subtask_rows(&map, &buf, &subtasks);
+            assert_eq!(rows.len(), 1, "{:#?}", screen(&buf));
+            assert!(
+                rows[0].0.starts_with(&format!("○ short{marks}")),
+                "{rows:#?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_subtasks_marks_follow_the_last_line_of_a_long_title() {
+        let parent = task(0xab_c100, "due today", None);
+        let sub = marked_subtask("a title long enough to wrap onto a second line of the detail");
+        let subtasks = [&sub];
+        let area = Rect::new(0, 0, 40, 16);
+        let mut buf = Buffer::empty(area);
+        let map = pane(&parent, subtasks.to_vec()).render(area, &mut buf);
+        let rows = subtask_rows(&map, &buf, &subtasks);
+        assert!(rows.len() >= 2, "{:#?}", screen(&buf));
+        let (last, others) = rows.split_last().unwrap();
+        assert!(last.0.contains(" ≡ ❝"), "{rows:#?}");
+        assert!(others.iter().all(|r| !r.0.contains('≡')), "{rows:#?}");
+    }
+
+    #[test]
+    fn a_subtasks_marks_are_accent_when_open_and_dimmed_when_done() {
+        let parent = task(0xab_c100, "due today", None);
+        let theme = Theme::default();
+        let area = Rect::new(0, 0, 40, 16);
+        let open = marked_subtask("short");
+        let mut done = open.clone();
+        done.completed_at = Some(done.created_at);
+        for (sub, style) in [
+            (&open, Style::new().fg(theme.accent())),
+            (&done, theme.dim()),
+        ] {
+            let subtasks = [sub];
+            let mut buf = Buffer::empty(area);
+            pane(&parent, subtasks.to_vec()).render(area, &mut buf);
+            let y = screen(&buf).iter().position(|r| r.contains('≡')).unwrap();
+            let x = screen(&buf)[y].chars().position(|c| c == '≡').unwrap();
+            let cell = &buf[(u16::try_from(x).unwrap(), u16::try_from(y).unwrap())];
+            assert_eq!(cell.fg, style.fg.unwrap());
+        }
+    }
+
+    #[test]
+    fn a_subtask_without_notes_comments_or_remotes_has_no_marks() {
+        let parent = task(0xab_c100, "due today", None);
+        let sub = task(0xab_c101, "short", None);
+        let subtasks = [&sub];
+        let area = Rect::new(0, 0, 40, 16);
+        let mut buf = Buffer::empty(area);
+        let map = pane(&parent, subtasks.to_vec()).render(area, &mut buf);
+        let rows = subtask_rows(&map, &buf, &subtasks);
+        assert!(rows[0].0.starts_with("○ short"), "{rows:#?}");
+        assert!(!rows[0].0.contains('≡') && !rows[0].0.contains('❝'));
+    }
+
+    #[test]
+    fn the_highlighted_subtask_keeps_its_marks() {
+        let parent = task(0xab_c100, "due today", None);
+        let sub = marked_subtask("short");
+        let subtasks = [&sub];
+        let area = Rect::new(0, 0, 40, 16);
+        let mut buf = Buffer::empty(area);
+        let mut pane = pane(&parent, subtasks.to_vec());
+        pane.highlighted = Some(DetailItem::Subtask(sub.id));
+        let map = pane.render(area, &mut buf);
+        let rows = subtask_rows(&map, &buf, &subtasks);
+        assert_eq!(rows.len(), 1, "{:#?}", screen(&buf));
+        assert!(rows[0].0.contains("short ≡ ❝"), "{rows:#?}");
+    }
+
     #[test]
     fn a_detail_too_narrow_for_its_labels_has_no_subtasks_to_click() {
         let parent = task(0xab_c100, "due today", None);

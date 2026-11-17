@@ -17,6 +17,16 @@ use crate::tui::shared::theme::Theme;
 use crate::tui::view::icons;
 use crate::tui::view::markdown_inline;
 
+/// The style of a task's marks: easy to spot on open tasks, faded with the rest of a
+/// completed one.
+pub(super) fn marks_style(task: &Task, theme: Theme) -> Style {
+    if task.is_completed() {
+        theme.dim()
+    } else {
+        Style::new().fg(theme.accent())
+    }
+}
+
 /// A list row, with the selection bar when it is the selected one.
 pub(in crate::tui) fn row_text(
     rows: &mut ListRows,
@@ -150,12 +160,7 @@ fn task_text(
         ),
         check,
         marks,
-        // Easy to spot on open tasks; faded with the rest of a completed one.
-        marks_style: if task.is_completed() {
-            context.theme.dim()
-        } else {
-            Style::new().fg(context.theme.accent())
-        },
+        marks_style: marks_style(task, context.theme),
         pills: pills
             .iter()
             .map(|(label, bg, fg)| pill::pill(label, *bg, *fg, context.icons))
