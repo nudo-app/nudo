@@ -24,6 +24,7 @@ use super::{CompletedFilter, View};
 use crate::tui::shared::dates;
 use grouped::Grouped;
 
+mod folds;
 mod grouped;
 
 /// The next page loads when the selection gets this close to the end of the list.
@@ -217,7 +218,6 @@ impl ListView {
     }
 
     /// The tasks whose subtasks are folded.
-    #[cfg(test)]
     pub fn folded(&self) -> &HashSet<TaskId> {
         &self.folded
     }

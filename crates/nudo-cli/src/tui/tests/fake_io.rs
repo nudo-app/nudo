@@ -23,6 +23,7 @@ use crate::tui::app::frame_map::FrameMap;
 use crate::tui::runtime::event_loop::{Io, event_loop};
 use crate::tui::runtime::live::LiveEvent;
 use crate::tui::runtime::msg::{Background, BgMsg};
+use crate::tui::runtime::state::State;
 use crate::tui::runtime::worker::{Request, Response, Worker, serve};
 use crate::tui::shared::effect::InEditor;
 use crate::tui::shared::links::OpenUrl;
@@ -170,7 +171,7 @@ pub(super) struct FakeIo {
     pub(super) opened: Vec<String>,
     /// While set, the opener fails to start.
     pub(super) opener_fails: bool,
-    pub(super) sidebars: Vec<bool>,
+    pub(super) states: Vec<State>,
     pub(super) today: NaiveDate,
     /// What the editor leaves in the notes.
     pub(super) notes: Option<String>,
@@ -205,7 +206,7 @@ impl FakeIo {
             copied: Vec::new(),
             opened: Vec::new(),
             opener_fails: false,
-            sidebars: Vec::new(),
+            states: Vec::new(),
             today: day(TODAY),
             notes: None,
             edited: Vec::new(),
@@ -314,8 +315,8 @@ impl Io for FakeIo {
         Ok(self.notes.take())
     }
 
-    fn save_sidebar(&mut self, sidebar: bool) {
-        self.sidebars.push(sidebar);
+    fn save_state(&mut self, state: &State) {
+        self.states.push(state.clone());
     }
 
     fn today(&self) -> NaiveDate {

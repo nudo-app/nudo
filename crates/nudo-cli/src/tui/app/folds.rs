@@ -23,6 +23,13 @@ impl App {
         }
     }
 
+    /// Folds the subtasks of these tasks and unfolds those of every other, as a past
+    /// session left them.
+    pub fn set_folded(&mut self, folded: impl IntoIterator<Item = TaskId>) {
+        let rows = self.list.set_folded(folded, &self.data);
+        self.rows_changed(rows);
+    }
+
     /// Unfolds the subtasks of a task, if they are folded, so that one just moved under it
     /// shows.
     pub(in crate::tui) fn unfold_subtasks(&mut self, task: TaskId) {

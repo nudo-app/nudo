@@ -76,7 +76,9 @@ pub fn run(
     app.set_author(crate::author::resolve(None, config.author()));
     app.set_server_is_local(crate::autostart::is_local(config.server()));
     app.set_over_ssh(opener::over_ssh(|var| std::env::var_os(var)));
-    app.set_sidebar(state::load().sidebar);
+    let remembered = state::load();
+    app.set_sidebar(remembered.sidebar);
+    app.set_folded(remembered.folded);
 
     // Before `try_init`, which chains its own restoring hook onto this one.
     let original = forward_panic_hook();
@@ -288,8 +290,8 @@ impl Io for Tty<'_> {
         edit_in_editor(self.terminal, app, what)
     }
 
-    fn save_sidebar(&mut self, sidebar: bool) {
-        state::save(&state::State { sidebar });
+    fn save_state(&mut self, state: &state::State) {
+        state::save(state);
     }
 
     fn today(&self) -> NaiveDate {

@@ -8,7 +8,7 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 
 use nudo_core::api::ResolveRequest;
-use nudo_core::model::Completion;
+use nudo_core::model::{Completion, NewTask, TaskId};
 use nudo_core::project::ProjectIdentity;
 use ratatui::crossterm::event::Event;
 
@@ -37,7 +37,7 @@ fn the_loop_loads_draws_captures_the_mouse_and_quits() {
     assert_eq!(ran.io.mouse_changes, [true], "on once the data came");
     assert_eq!(ran.log.lock().unwrap()[..2], [Sent::FindHome, Sent::Load]);
     assert_eq!(ran.io.copied, Vec::<String>::new());
-    assert_eq!(ran.io.sidebars, Vec::<bool>::new());
+    assert_eq!(ran.io.states, []);
 }
 
 #[test]
@@ -232,12 +232,99 @@ fn the_sidebar_shown_or_hidden_is_saved() {
     let ran = s.run(vec![
         shows("buy milk"),
         press('b'),
-        until("the sidebar saved", |io| io.sidebars == [true]),
+        until("the sidebar saved", |io| {
+            io.states.len() == 1 && io.states[0].sidebar
+        }),
         press('b'),
-        until("the sidebar saved again", |io| io.sidebars == [true, false]),
+        until("the sidebar saved again", |io| {
+            io.states.len() == 2 && !io.states[1].sidebar
+        }),
         press('q'),
     ]);
     assert!(ran.result.is_ok(), "{:?}", ran.result);
+}
+
+/// A session whose inbox has `parent` with the subtask `child`.
+fn with_a_subtask() -> (Session, TaskId) {
+    let s = session(&[]);
+    let parent = add(&s.client, s.inbox, "parent", "").id;
+    let sub = NewTask {
+        project_id: s.inbox,
+        parent_id: Some(parent),
+        title: "child".into(),
+        ..Default::default()
+    };
+    s.client.add_task(&sub).unwrap();
+    (s, parent)
+}
+
+#[test]
+fn folding_a_parent_is_saved_and_unfolding_it_too() {
+    let (s, parent) = with_a_subtask();
+    let ran = s.run(vec![
+        shows("child"),
+        press('z'),
+        until("the fold saved", |io| io.states.len() == 1),
+        press('z'),
+        until("the unfold saved", |io| io.states.len() == 2),
+        press('q'),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+    assert_eq!(ran.io.states[0].folded, [parent]);
+    assert_eq!(ran.io.states[1].folded, []);
+}
+
+#[test]
+fn a_fold_made_in_the_turn_that_quits_is_saved() {
+    let (s, parent) = with_a_subtask();
+    let ran = s.run(vec![shows("child"), press('z'), press('q')]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+    assert_eq!(ran.io.states.len(), 1);
+    assert_eq!(ran.io.states[0].folded, [parent]);
+}
+
+#[test]
+fn selecting_a_folded_subtask_saves_the_unfold() {
+    let (s, parent) = with_a_subtask();
+    let ran = s.run(vec![
+        shows("child"),
+        press('z'),
+        press_key(KeyCode::Right),
+        shows("Subtasks"),
+        press_key(KeyCode::Down),
+        press_key(KeyCode::Right),
+        until("the unfold saved", |io| io.states.len() == 2),
+        press('q'),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+    assert_eq!(ran.io.states[0].folded, [parent]);
+    assert_eq!(ran.io.states[1].folded, []);
+}
+
+#[test]
+fn saving_the_sidebar_keeps_the_folds() {
+    let (s, parent) = with_a_subtask();
+    let ran = s.run(vec![
+        shows("child"),
+        press('z'),
+        until("the fold saved", |io| io.states.len() == 1),
+        press('b'),
+        until("the sidebar saved", |io| io.states.len() == 2),
+        press('q'),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+    assert!(ran.io.states[1].sidebar);
+    assert_eq!(ran.io.states[1].folded, [parent]);
+}
+
+#[test]
+fn a_parent_remembered_as_folded_starts_folded() {
+    let (mut s, parent) = with_a_subtask();
+    s.app.set_folded([parent]);
+    let ran = s.run(vec![shows("parent"), press('q')]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+    assert!(!ran.io.screen.contains("child"), "{}", ran.io.screen);
+    assert_eq!(ran.io.states, [], "what was loaded is not saved again");
 }
 
 #[test]

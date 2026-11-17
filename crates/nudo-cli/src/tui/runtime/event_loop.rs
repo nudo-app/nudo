@@ -14,10 +14,12 @@ use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
 use chrono::NaiveDate;
+use nudo_core::model::TaskId;
 use ratatui::crossterm::event::Event;
 
 use super::live::LiveEvent;
 use super::msg::{Background, BgMsg};
+use super::state::State;
 use super::worker::{InputQueue, Worker};
 use crate::error::{Error, Result};
 use crate::tui::app::frame_map::FrameMap;
@@ -60,8 +62,8 @@ pub(in crate::tui) trait Io {
     fn open_url(&mut self, url: &OpenUrl) -> Result<()>;
     /// Opens the notes of a task or a comment in the editor; returns the text if it changed.
     fn edit_in_editor(&mut self, app: &App, what: InEditor) -> Result<Option<String>>;
-    /// Remembers whether the sidebar is shown, for the next run.
-    fn save_sidebar(&mut self, sidebar: bool);
+    /// Remembers what the UI keeps between runs: the sidebar and the folded tasks.
+    fn save_state(&mut self, state: &State);
     /// The local date.
     fn today(&self) -> NaiveDate;
 }
@@ -226,21 +228,33 @@ pub(in crate::tui) fn event_loop(
         background,
         reloads: Reloads::default(),
         redraw: true,
-        sidebar: app.chrome().sidebar(),
+        saved: remembered(app),
         queue: InputQueue::default(),
     };
     while !app.session().quitting() {
-        state.save_sidebar(io, app);
+        state.save_state(io, app);
         state.start_frame(io, app, worker)?;
         state.read_input(io, app, worker)?;
         state.start_live(worker);
         state.receive_all(app, worker);
         state.after_background(io, app, worker);
     }
+    // A fold made in the turn that quits has not been saved yet.
+    state.save_state(io, app);
     // Keys wait for the writes before them, so none is on its way by now.
     match state.queue.parting_failure(app) {
         Some(failure) => Err(Error::Terminal(failure)),
         None => Ok(()),
+    }
+}
+
+/// What the UI remembers between runs, as it is now.
+fn remembered(app: &App) -> State {
+    let mut folded: Vec<TaskId> = app.list().folded().iter().copied().collect();
+    folded.sort_unstable();
+    State {
+        sidebar: app.chrome().sidebar(),
+        folded,
     }
 }
 
@@ -252,17 +266,18 @@ struct LoopState<F> {
     reloads: Reloads,
     /// Drawing builds every row, so it only happens when something changed.
     redraw: bool,
-    /// Whether the sidebar is shown, as last saved.
-    sidebar: bool,
+    /// What the UI remembers between runs, as last saved.
+    saved: State,
     queue: InputQueue,
 }
 
 impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
     /// Saved as soon as it changes, so that it survives the UI being killed.
-    fn save_sidebar(&mut self, io: &mut impl Io, app: &App) {
-        if app.chrome().sidebar() != self.sidebar {
-            self.sidebar = app.chrome().sidebar();
-            io.save_sidebar(self.sidebar);
+    fn save_state(&mut self, io: &mut impl Io, app: &App) {
+        let now = remembered(app);
+        if now != self.saved {
+            io.save_state(&now);
+            self.saved = now;
         }
     }
 

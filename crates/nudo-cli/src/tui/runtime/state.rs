@@ -1,20 +1,26 @@
 //! What the terminal UI remembers between runs, in `tui.json` under the state folder.
 //! Losing it is harmless, so failures to read or write it are ignored.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use nudo_core::config;
+use nudo_core::model::TaskId;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct State {
     pub sidebar: bool,
+    /// The tasks whose subtasks are folded, sorted so that the file is stable.
+    pub folded: Vec<TaskId>,
 }
 
 impl Default for State {
     fn default() -> Self {
-        Self { sidebar: true }
+        Self {
+            sidebar: true,
+            folded: Vec::new(),
+        }
     }
 }
 
@@ -23,20 +29,63 @@ fn path() -> Option<PathBuf> {
 }
 
 pub fn load() -> State {
-    path()
-        .and_then(|path| std::fs::read_to_string(path).ok())
+    path().map(|path| load_from(&path)).unwrap_or_default()
+}
+
+pub fn save(state: &State) {
+    if let Some(path) = path() {
+        save_to(&path, state);
+    }
+}
+
+fn load_from(path: &Path) -> State {
+    std::fs::read_to_string(path)
+        .ok()
         .and_then(|text| serde_json::from_str(&text).ok())
         .unwrap_or_default()
 }
 
-pub fn save(state: &State) {
-    let Some(path) = path() else {
-        return;
-    };
+fn save_to(path: &Path, state: &State) {
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
     if let Ok(text) = serde_json::to_string_pretty(state) {
         let _ = std::fs::write(path, text + "\n");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_old_file_with_only_the_sidebar_loads_with_nothing_folded() {
+        let dir = std::env::temp_dir().join(format!("nudo-old-state-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("tui.json");
+        std::fs::write(&file, r#"{"sidebar": false}"#).unwrap();
+        let state = load_from(&file);
+        let _ = std::fs::remove_dir_all(dir);
+        assert_eq!(
+            state,
+            State {
+                sidebar: false,
+                folded: Vec::new()
+            }
+        );
+    }
+
+    #[test]
+    fn the_state_round_trips_through_its_file() {
+        let dir = std::env::temp_dir().join(format!("nudo-state-{}", std::process::id()));
+        let file = dir.join("nested").join("tui.json");
+        assert_eq!(load_from(&file), State::default(), "no file yet");
+        let state = State {
+            sidebar: false,
+            folded: vec![TaskId::default()],
+        };
+        save_to(&file, &state);
+        assert_eq!(load_from(&file), state);
+        let _ = std::fs::remove_dir_all(dir);
     }
 }
