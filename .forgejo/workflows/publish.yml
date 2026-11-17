@@ -1,0 +1,84 @@
+name: publish
+
+# Publishes the nudod image to ghcr.io on a v* tag. A manual run dispatched on a
+# branch builds the image without pushing it, to try the build on the runner
+# (dispatched on a tag ref it pushes, like the tag push itself).
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  # Checks the tag against the workspace version and works out the image tags.
+  tags:
+    runs-on: docker
+    timeout-minutes: 5
+    outputs:
+      destinations: ${{ steps.tags.outputs.destinations }}
+      commit: ${{ steps.tags.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: tags
+        env:
+          GHCR_OWNER: ${{ vars.GHCR_OWNER }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -eu
+          if [ "$REF_TYPE" = tag ]; then
+            [ -n "$GHCR_OWNER" ] || { echo "error: set the GHCR_OWNER variable" >&2; exit 1; }
+            tags=$(scripts/release-tags.sh "$REF_NAME" "$SHA" "ghcr.io/$GHCR_OWNER/nudod")
+          else
+            tags=nudod:dry-run
+          fi
+          printf '%s\n' "$tags"
+          echo "destinations=$(printf '%s\n' "$tags" | sed 's/^/--destination=/' | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
+          echo "commit=$(printf %s "$SHA" | cut -c1-7)" >> "$GITHUB_OUTPUT"
+
+  # The jobs get no Docker daemon (the runner's docker_host is "-"), so kaniko
+  # builds the Dockerfile in the job container itself. Its image has no node for
+  # actions/checkout: it reads the commit straight from the repo.
+  image:
+    needs: tags
+    runs-on: docker
+    timeout-minutes: 60
+    container:
+      image: ghcr.io/osscontainertools/kaniko:v1.29.1-debug@sha256:ebc38a988e5aa1aaea99240e931aeeeff9d8e6bb5a0bd0e00eaf79973bf0a773
+    env:
+      GIT_USERNAME: ${{ github.actor }}
+      GIT_PASSWORD: ${{ github.token }}
+    steps:
+      - name: Registry login
+        if: github.ref_type == 'tag'
+        env:
+          GHCR_OWNER: ${{ vars.GHCR_OWNER }}
+          GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
+        run: |
+          set -eu
+          [ -n "$GHCR_OWNER" ] || { echo "error: set the GHCR_OWNER variable" >&2; exit 1; }
+          [ -n "$GHCR_TOKEN" ] || { echo "error: set the GHCR_TOKEN secret" >&2; exit 1; }
+          auth=$(printf '%s:%s' "$GHCR_OWNER" "$GHCR_TOKEN" | base64 | tr -d '\n')
+          printf '{"auths":{"ghcr.io":{"auth":"%s"}}}' "$auth" > /kaniko/.docker/config.json
+      - name: Build and push
+        env:
+          SERVER_URL: ${{ github.server_url }}
+          REPO: ${{ github.repository }}
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
+          REF_TYPE: ${{ github.ref_type }}
+          COMMIT: ${{ needs.tags.outputs.commit }}
+          DESTINATIONS: ${{ needs.tags.outputs.destinations }}
+        run: |
+          set -eu
+          case $SERVER_URL in http://*) export GIT_PULL_METHOD=http ;; esac
+          host=${SERVER_URL#*://}
+          if [ "$REF_TYPE" = tag ]; then push=; else push=--no-push; fi
+          # DESTINATIONS and push are meant to split into words.
+          # shellcheck disable=SC2086
+          /kaniko/executor \
+            --context "git://${host%/}/$REPO.git#$REF#$SHA" \
+            --dockerfile Dockerfile \
+            --custom-platform linux/amd64 \
+            --build-arg "NUDO_COMMIT=$COMMIT" \
+            $DESTINATIONS $push

@@ -92,3 +92,4 @@ What follows, good and bad, including what is not built yet.
 | [0047](0047-the-tui-reloads-its-theme-and-density-while-open.md) | The TUI reloads its theme and its density while it is open | 2026-11-17 | Accepted; amends 0045 |
 | [0048](0048-devices-pair-with-a-single-use-code.md) | Devices pair with a single-use code | 2026-11-17 | Accepted (not implemented); amends 0012 |
 | [0049](0049-nudod-speaks-plain-http-behind-a-proxy.md) | nudod speaks plain HTTP behind a proxy | 2026-11-17 | Accepted (not implemented); refines 0012 |
+| [0053](0053-publish-the-image-to-ghcr-with-kaniko.md) | The nudod image is published to ghcr.io on a version tag, built with kaniko | 2026-11-17 | Accepted |

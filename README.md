@@ -136,6 +136,8 @@ cp .env.example .env      # set NUDO_TOKEN (openssl rand -hex 24) and the rest
 docker compose up -d
 ```
 
+Released images are published on `ghcr.io/<owner>/nudod` (`:X.Y.Z` and `:latest`, amd64 only); see [docs/release.md](docs/release.md).
+
 The image has no `.git`, so the server's version has no commit unless the build gets it: `NUDO_COMMIT=$(git rev-parse --short HEAD) docker compose up -d --build`.
 
 - **Health**: the image has a `HEALTHCHECK` (`nudod --health-check`), so `docker ps` and monitoring tools show it as healthy or unhealthy.

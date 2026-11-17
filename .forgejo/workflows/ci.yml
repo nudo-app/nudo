@@ -74,6 +74,8 @@ jobs:
       # Cheapest first: a formatting slip fails in seconds.
       - name: Format
         run: cargo fmt --all --check
+      - name: Release tag script
+        run: sh scripts/release-tags-test.sh
       - name: Clippy
         run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       # Runs the same tests as `cargo test --workspace --all-features` but the
