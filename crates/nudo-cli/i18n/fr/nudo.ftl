@@ -104,6 +104,8 @@ error-control-character-author = l'auteur d'un commentaire ne peut pas contenir 
 error-control-character-device-name = le nom d'un appareil ne peut pas contenir de caractères de contrôle (trouvé : { $char })
 error-unauthorized = cet appareil n'a pas de session valide : le jeton est absent ou inconnu (lance `nudo login`)
 error-session-revoked = la session de cet appareil a été révoquée (lance `nudo login` pour le réappairer)
+error-invalid-code = ce code d'appairage n'est pas valide : il est peut-être faux, expiré ou déjà utilisé
+error-auth-disabled = ce serveur n'exige pas de session, il ne peut donc pas appairer d'appareils (définis NUDO_TOKEN sur le serveur)
 
 cli-err-no-log-dir = aucun répertoire trouvé pour le journal de nudod ; définissez HOME
 cli-err-create = impossible de créer { $path } : { $reason }

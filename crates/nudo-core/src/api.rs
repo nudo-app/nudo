@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -39,6 +39,62 @@ pub struct ErrorBody {
     pub error: String,
     /// For programs: it doesn't change when the wording does.
     pub code: String,
+}
+
+/// How long a pairing code works, in minutes (ADR 0048).
+pub const PAIRING_CODE_MINUTES: i64 = 10;
+
+/// The characters of a pairing code: Crockford base32, which has no `I`, `L`, `O` or `U`.
+pub const PAIRING_ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+/// How many characters a pairing code has, without its hyphen.
+pub const PAIRING_CODE_LEN: usize = 8;
+
+/// A pairing code as it is compared and stored: uppercase, without hyphens or spaces, so
+/// that `abcd-efgh` and `ABCD EFGH` are the code `ABCDEFGH`.
+pub fn normalize_pairing_code(code: &str) -> String {
+    code.chars()
+        .filter(|c| *c != '-' && !c.is_whitespace())
+        .flat_map(char::to_uppercase)
+        .collect()
+}
+
+/// A normalised pairing code as people read it: `ABCD-EFGH`.
+pub fn display_pairing_code(code: &str) -> String {
+    match code.split_at_checked(PAIRING_CODE_LEN / 2) {
+        Some((head, tail)) if !tail.is_empty() => format!("{head}-{tail}"),
+        _ => code.to_string(),
+    }
+}
+
+/// Body of `POST /devices/pairings`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CreatePairing {
+    /// What the new device will be called.
+    pub device_name: String,
+}
+
+/// Answer of `POST /devices/pairings`: a code that works once until `expires_at`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Pairing {
+    /// As people read it, `ABCD-EFGH`.
+    pub code: String,
+    pub expires_at: DateTime<Utc>,
+}
+
+/// Body of `POST /pair`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PairRequest {
+    /// As typed: it is normalised before it is looked up.
+    pub code: String,
+}
+
+/// Answer of `POST /pair`: the token of the new device's session, which is shown only here.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Paired {
+    pub token: String,
+    /// The name the device was given when its code was created.
+    pub device: String,
 }
 
 /// Body of `POST /projects/resolve` and `POST /projects/init`.

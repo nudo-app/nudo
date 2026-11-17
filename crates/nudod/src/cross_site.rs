@@ -55,6 +55,20 @@ impl fmt::Display for Refusal {
     }
 }
 
+impl Refusal {
+    /// The text for `POST /pair`, which answers without a session whatever the server's
+    /// mode: [`Refusal`]'s own text talks about a server without a token.
+    pub(crate) fn for_pairing(self) -> String {
+        match self {
+            Self::Host => "pairing needs a request addressed to this machine".into(),
+            Self::Origin => "pairing refuses requests from web pages served elsewhere".into(),
+            Self::ClientHeader => {
+                format!("pairing needs the {CLIENT_HEADER} header that nudo clients send")
+            }
+        }
+    }
+}
+
 /// Why this request must be refused, or `None` to let it through. Only for a server
 /// without a token. `check_host` is off when nudod listens beyond loopback, where clients
 /// reach it by a tailnet or LAN name.

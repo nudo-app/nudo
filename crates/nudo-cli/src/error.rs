@@ -186,6 +186,8 @@ fn localize(code: &str, text: &str) -> Option<String> {
         }
         "unauthorized" => Some(fl!("error-unauthorized")),
         "session_revoked" => Some(fl!("error-session-revoked")),
+        "invalid_code" => Some(fl!("error-invalid-code")),
+        "auth_disabled" => Some(fl!("error-auth-disabled")),
         "control_character" => {
             let (field, rest) = TextField::ALL
                 .into_iter()
@@ -311,6 +313,16 @@ mod tests {
                 "session_revoked",
                 "this session was revoked",
                 "this device's session was revoked (run `nudo login` to pair it again)",
+            ),
+            (
+                "invalid_code",
+                "this pairing code is not valid",
+                "this pairing code is not valid: it may be wrong, expired or already used",
+            ),
+            (
+                "auth_disabled",
+                "this server requires no session; set NUDO_TOKEN to pair devices",
+                "this server requires no session, so it cannot pair devices (set NUDO_TOKEN on the server)",
             ),
         ];
         for (code, text, shown) in cases {

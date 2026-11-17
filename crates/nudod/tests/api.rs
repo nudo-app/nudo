@@ -2950,3 +2950,227 @@ async fn a_session_that_only_reads_leaves_nothing_to_back_up() {
     let (_, status) = get_as(&app, "/backup", "secret").await;
     assert_eq!(status["pending"], false, "the flush woke nobody");
 }
+
+/// A server in open mode whose database already holds a code for `device`, made `age_minutes`
+/// ago (in open mode `POST /devices/pairings` is refused, so the code is put in by hand).
+fn app_with_code(device: &str, age_minutes: i64, token: Option<&str>) -> (Router, String) {
+    let mut store = Store::open_in_memory().unwrap();
+    let made = chrono::Utc::now() - chrono::TimeDelta::minutes(age_minutes);
+    let code = store.create_pairing(device, made).unwrap().code;
+    (router(AppState::new(store, token.map(String::from))), code)
+}
+
+async fn pair(app: &Router, code: &str) -> (StatusCode, Value) {
+    call(app, "POST", "/pair", Some(json!({ "code": code }))).await
+}
+
+#[tokio::test]
+async fn the_answer_with_a_token_is_not_cached() {
+    let (app, code) = app_with_code("phone", 0, None);
+    let res = app
+        .clone()
+        .oneshot(
+            Request::post("/pair")
+                .header(CLIENT_HEADER, "test")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({ "code": code }).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(res.headers()[header::CACHE_CONTROL], "no-store");
+}
+
+#[tokio::test]
+async fn a_device_pairs_with_a_code_from_another_device() {
+    let app = app(Some("secret"));
+    let (status, body) = call_with(
+        &app,
+        "POST",
+        "/devices/pairings",
+        Some(json!({ "device_name": "phone" })),
+        &[("authorization", "Bearer secret")],
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let code = body["code"].as_str().unwrap();
+    assert_eq!(code.len(), 9, "{code}");
+    assert!(body["expires_at"].is_string());
+
+    // Without a session, as typed by a person.
+    let (status, paired) = pair(&app, &code.to_lowercase().replace('-', " ")).await;
+    assert_eq!(status, StatusCode::OK, "{paired}");
+    assert_eq!(paired["device"], "phone");
+    let token = paired["token"].as_str().unwrap();
+    assert!(token.starts_with("nudo_"));
+    assert_eq!(get_as(&app, "/projects", token).await.0, StatusCode::OK);
+
+    let (status, err) = pair(&app, code).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "a code works once");
+    assert_eq!(err["code"], "invalid_code");
+}
+
+#[tokio::test]
+async fn creating_a_pairing_needs_a_session_and_a_good_name() {
+    let app = app(Some("secret"));
+    let body = || Some(json!({ "device_name": "phone" }));
+    let (status, err) = call(&app, "POST", "/devices/pairings", body()).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(err["code"], "unauthorized");
+
+    let (status, err) = call_with(
+        &app,
+        "POST",
+        "/devices/pairings",
+        Some(json!({ "device_name": "  " })),
+        &[("authorization", "Bearer secret")],
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(err["code"], "invalid");
+}
+
+#[tokio::test]
+async fn wrong_expired_and_used_codes_get_the_same_invalid_code() {
+    let (app, fresh) = app_with_code("phone", 0, None);
+    let (old_app, old_code) = app_with_code("old", 11, None);
+
+    let (status, wrong) = pair(&app, "0000-0000").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(wrong["code"], "invalid_code");
+    assert_eq!(
+        pair(&old_app, &old_code).await,
+        (StatusCode::BAD_REQUEST, wrong.clone()),
+        "an expired code says no more than a wrong one"
+    );
+    assert_eq!(pair(&app, &fresh).await.0, StatusCode::OK);
+    assert_eq!(
+        pair(&app, &fresh).await,
+        (StatusCode::BAD_REQUEST, wrong.clone())
+    );
+    assert_eq!(pair(&app, "").await, (StatusCode::BAD_REQUEST, wrong));
+}
+
+#[tokio::test]
+async fn pair_refuses_foreign_origins_and_needs_the_client_header() {
+    for token in [None, Some("secret")] {
+        let (app, code) = app_with_code("phone", 0, token);
+        let body = json!({ "code": code });
+        let (status, err) = call_with(
+            &app,
+            "POST",
+            "/pair",
+            Some(body.clone()),
+            &[("origin", "https://evil.example")],
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{token:?}");
+        assert_eq!(err["code"], "cross_site");
+        let message = err["error"].as_str().unwrap();
+        assert!(message.starts_with("pairing "), "{message}");
+
+        let (status, err) = respond(&app, with_body("POST", "/pair", &body)).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{token:?}");
+        assert_eq!(err["code"], "cross_site");
+        let message = err["error"].as_str().unwrap();
+        assert!(message.contains(CLIENT_HEADER), "{message}");
+        assert!(!message.contains("without a token"), "{message}");
+
+        // Neither refusal spent the code.
+        assert_eq!(pair(&app, &code).await.0, StatusCode::OK, "{token:?}");
+    }
+}
+
+#[tokio::test]
+async fn pair_does_not_check_the_host_and_takes_only_post() {
+    let (app, code) = app_with_code("phone", 0, None);
+    let (status, _) = call_with(
+        &app,
+        "POST",
+        "/pair",
+        Some(json!({ "code": code })),
+        &[
+            ("host", "nudo.example.com"),
+            ("origin", "http://localhost:3000"),
+        ],
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, err) = call(&app, "GET", "/pair", None).await;
+    assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED);
+    assert_eq!(err["code"], "method_not_allowed");
+    let (status, err) = call(&app, "POST", "/pair", Some(json!({ "nope": 1 }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(err["code"], "invalid");
+}
+
+#[tokio::test]
+async fn an_open_server_cannot_create_a_pairing() {
+    let app = app(None);
+    let (status, err) = call(
+        &app,
+        "POST",
+        "/devices/pairings",
+        Some(json!({ "device_name": "phone" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(err["code"], "auth_disabled");
+}
+
+#[tokio::test]
+async fn the_first_redemption_makes_an_open_server_require_sessions() {
+    let (app, code) = app_with_code("phone", 0, None);
+    assert_eq!(call(&app, "GET", "/projects", None).await.0, StatusCode::OK);
+
+    let (status, paired) = pair(&app, &code).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, err) = call(&app, "GET", "/projects", None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(err["code"], "unauthorized");
+    let token = paired["token"].as_str().unwrap();
+    assert_eq!(get_as(&app, "/projects", token).await.0, StatusCode::OK);
+
+    // Now that sessions are required, a device can ask for the next code.
+    let (status, _) = call_with(
+        &app,
+        "POST",
+        "/devices/pairings",
+        Some(json!({ "device_name": "tablet" })),
+        &[("authorization", &format!("Bearer {token}"))],
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+}
+
+#[tokio::test]
+async fn pairing_announces_nothing_on_the_events_stream() {
+    let app = app(Some("secret"));
+    let res = app
+        .clone()
+        .oneshot(
+            Request::get("/events")
+                .header(header::AUTHORIZATION, "Bearer secret")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let mut body = res.into_body();
+    let (_, created) = call_with(
+        &app,
+        "POST",
+        "/devices/pairings",
+        Some(json!({ "device_name": "phone" })),
+        &[("authorization", "Bearer secret")],
+    )
+    .await;
+    assert_eq!(
+        pair(&app, created["code"].as_str().unwrap()).await.0,
+        StatusCode::OK
+    );
+    let frame = tokio::time::timeout(Duration::from_millis(300), body.frame()).await;
+    assert!(frame.is_err(), "no event was expected");
+}

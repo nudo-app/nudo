@@ -50,3 +50,7 @@ required-features = ["store"]
 [[test]]
 name = "sessions"
 required-features = ["store"]
+
+[[test]]
+name = "pairings"
+required-features = ["store"]

@@ -102,6 +102,8 @@ error-control-character-author = el autor de un comentario no puede contener car
 error-control-character-device-name = el nombre de un dispositivo no puede contener caracteres de control (se encontró { $char })
 error-unauthorized = este dispositivo no tiene una sesión válida: falta el token o es desconocido (ejecuta `nudo login`)
 error-session-revoked = la sesión de este dispositivo fue revocada (ejecuta `nudo login` para volver a emparejarlo)
+error-invalid-code = este código de emparejamiento no es válido: puede ser incorrecto, haber caducado o estar ya usado
+error-auth-disabled = este servidor no exige sesión, así que no puede emparejar dispositivos (define NUDO_TOKEN en el servidor)
 
 cli-err-no-log-dir = no se encuentra un directorio para el registro de nudod; define HOME
 cli-err-create = no se puede crear { $path }: { $reason }

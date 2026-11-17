@@ -20,6 +20,10 @@ pub enum ApiError {
     /// The token is a known one whose session was revoked.
     SessionRevoked,
     Forbidden(&'static str),
+    /// The route needs a server that requires sessions, and this one is in open mode.
+    AuthDisabled,
+    /// A pairing code that is wrong, expired or already used.
+    InvalidCode,
     /// A request to a server without a token that a web page could have made.
     CrossSite(String),
     Backup(BackupError),
@@ -75,6 +79,16 @@ impl IntoResponse for ApiError {
                 "this session was revoked".into(),
             ),
             Self::Forbidden(message) => (StatusCode::FORBIDDEN, "forbidden", message.into()),
+            Self::AuthDisabled => (
+                StatusCode::FORBIDDEN,
+                "auth_disabled",
+                "this server requires no session; set NUDO_TOKEN to pair devices".into(),
+            ),
+            Self::InvalidCode => (
+                StatusCode::BAD_REQUEST,
+                "invalid_code",
+                "this pairing code is not valid".into(),
+            ),
             Self::CrossSite(message) => (StatusCode::FORBIDDEN, "cross_site", message),
             Self::Backup(err @ BackupError::Disabled) => {
                 (StatusCode::BAD_REQUEST, "invalid", err.to_string())

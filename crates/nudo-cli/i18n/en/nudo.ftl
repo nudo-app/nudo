@@ -142,6 +142,8 @@ error-control-character-author = a comment author can't contain control characte
 error-control-character-device-name = a device name can't contain control characters (found { $char })
 error-unauthorized = this device has no valid session: the token is missing or unknown (run `nudo login`)
 error-session-revoked = this device's session was revoked (run `nudo login` to pair it again)
+error-invalid-code = this pairing code is not valid: it may be wrong, expired or already used
+error-auth-disabled = this server requires no session, so it cannot pair devices (set NUDO_TOKEN on the server)
 
 cli-err-no-log-dir = cannot find a directory for the nudod log; set HOME
 cli-err-create = cannot create { $path }: { $reason }

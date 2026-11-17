@@ -1,6 +1,7 @@
 //! The handlers, one module per area. `router()` in the crate root maps them to routes.
 
 pub(crate) mod comments;
+pub(crate) mod devices;
 pub(crate) mod events;
 pub(crate) mod labels;
 pub(crate) mod links;

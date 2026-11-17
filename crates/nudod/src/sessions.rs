@@ -6,6 +6,7 @@
 //! the backup loop. The next real write carries the values into the backup.
 
 use std::collections::HashMap;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
@@ -36,8 +37,13 @@ impl AppState {
     /// Whether requests need a bearer that resolves to a session (ADR 0048, R1): there is a
     /// `NUDO_TOKEN`, or the database has a session, revoked ones included. Otherwise the
     /// server is in open mode and `cross_site` protects it.
-    pub(crate) const fn session_required(&self) -> bool {
-        self.session_required
+    pub(crate) fn session_required(&self) -> bool {
+        self.session_required.load(Ordering::Acquire)
+    }
+
+    /// From now on requests need a session: the first pairing was redeemed (R1).
+    pub(crate) fn require_sessions(&self) {
+        self.session_required.store(true, Ordering::Release);
     }
 
     /// The session that `bearer` is the token of, noting that it was used just now.

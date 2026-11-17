@@ -104,6 +104,8 @@ error-control-character-author = der Autor eines Kommentars darf keine Steuerzei
 error-control-character-device-name = der Name eines Geräts darf keine Steuerzeichen enthalten (gefunden: { $char })
 error-unauthorized = dieses Gerät hat keine gültige Sitzung: das Token fehlt oder ist unbekannt (führe `nudo login` aus)
 error-session-revoked = die Sitzung dieses Geräts wurde widerrufen (führe `nudo login` aus, um es erneut zu koppeln)
+error-invalid-code = dieser Kopplungscode ist ungültig: er ist falsch, abgelaufen oder schon benutzt
+error-auth-disabled = dieser Server verlangt keine Sitzung und kann daher keine Geräte koppeln (setze NUDO_TOKEN auf dem Server)
 
 cli-err-no-log-dir = kein Verzeichnis für das nudod-Log gefunden; setze HOME
 cli-err-create = { $path } kann nicht erstellt werden: { $reason }

@@ -21,7 +21,8 @@
 //! With a `NUDO_TOKEN` or any session in the database, every route but `/health` needs the
 //! token of a session (401 `unauthorized`, or `session_revoked` for a revoked one; ADR 0048).
 //! Without either, requests a web page could make are refused with 403 `cross_site`
-//! (see [`cross_site`]).
+//! (see [`cross_site`]). `POST /pair`, which turns a single-use code into a session, is
+//! the one route that needs no session; it has its own guard.
 //!
 //! # Writes and events
 //!
@@ -54,6 +55,7 @@ pub use nudo_core::api::{Event, EventEnvelope};
 pub use nudo_core::backup::BackupStatus;
 
 use std::collections::HashMap;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -66,7 +68,7 @@ use nudo_core::Store;
 use tokio::sync::{broadcast, watch};
 use tower_http::compression::CompressionLayer;
 
-use crate::routes::{comments, events, labels, links, projects, server, tasks};
+use crate::routes::{comments, devices, events, labels, links, projects, server, tasks};
 
 #[derive(Clone)]
 pub struct AppState {
@@ -75,10 +77,10 @@ pub struct AppState {
     /// Store change counter, published whenever a store call changed something.
     changes: watch::Sender<u64>,
     events: broadcast::Sender<EventEnvelope>,
-    /// Requests need a session; see [`AppState::session_required`]. Fixed at startup: the
-    /// redemption of a pairing (#605) makes sessions required at runtime, and then this has
-    /// to become an `AtomicBool`.
-    session_required: bool,
+    /// Requests need a session; see [`AppState::session_required`]. Set at startup, and
+    /// by the first redemption of a pairing (`POST /pair`), which makes sessions required
+    /// while the server runs.
+    session_required: Arc<AtomicBool>,
     /// What became of `NUDO_TOKEN` at startup.
     env_token: sessions::EnvToken,
     /// When each session was last used, until [`AppState::flush_session_use`] writes it.
@@ -128,7 +130,7 @@ impl AppState {
             changes: watch::Sender::new(store.change_counter()),
             store: Arc::new(Mutex::new(store)),
             events,
-            session_required: token.is_some() || sessions > 0,
+            session_required: Arc::new(AtomicBool::new(token.is_some() || sessions > 0)),
             env_token,
             session_use: Arc::new(Mutex::new(HashMap::new())),
             shutdown: watch::Sender::new(false),
@@ -215,6 +217,7 @@ pub fn router(state: AppState) -> Router {
         .route("/labels", get(labels::list_labels))
         .route("/search", get(tasks::search))
         .route("/events", get(events::events))
+        .route("/devices/pairings", post(devices::create_pairing))
         .route("/shutdown", post(server::shutdown))
         .route(
             "/backup",
@@ -225,9 +228,16 @@ pub fn router(state: AppState) -> Router {
             auth::authorize,
         ));
 
+    // `/pair` is how a device without a session gets one, so it has its own guard instead
+    // of the session check.
+    let pair = Router::new()
+        .route("/pair", post(devices::pair))
+        .route_layer(middleware::from_fn(auth::guard_pair));
+
     // Gzip when the client asks for it; the default predicate leaves `/events` alone.
     Router::new()
         .route("/health", get(server::health))
+        .merge(pair)
         .merge(api)
         .fallback(error::no_route)
         .method_not_allowed_fallback(error::wrong_method)

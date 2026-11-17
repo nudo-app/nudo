@@ -103,6 +103,8 @@ error-control-character-author = 评论的作者名不能包含控制字符（�
 error-control-character-device-name = 设备名称不能包含控制字符（发现 { $char }）
 error-unauthorized = 此设备没有有效会话：令牌缺失或未知（请运行 `nudo login`）
 error-session-revoked = 此设备的会话已被撤销（请运行 `nudo login` 重新配对）
+error-invalid-code = 此配对码无效：可能有误、已过期或已被使用
+error-auth-disabled = 此服务器不要求会话，因此无法配对设备（请在服务器上设置 NUDO_TOKEN）
 
 cli-err-no-log-dir = 找不到存放 nudod 日志的目录；请设置 HOME
 cli-err-create = 无法创建 { $path }：{ $reason }

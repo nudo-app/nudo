@@ -6,9 +6,9 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
 
-use clap::Parser;
+use clap::{Args as ClapArgs, Parser, Subcommand};
 use nudo_core::Store;
-use nudo_core::api::CLIENT_HEADER;
+use nudo_core::api::{CLIENT_HEADER, PAIRING_CODE_MINUTES};
 use nudo_core::config::{self, resolve, resolve_opt};
 
 use crate::sessions::EnvToken;
@@ -71,6 +71,38 @@ struct Args {
     /// 1. Meant for container healthchecks.
     #[arg(long)]
     health_check: bool,
+
+    #[command(subcommand)]
+    command: Option<ServerCommand>,
+}
+
+#[derive(Subcommand)]
+enum ServerCommand {
+    /// Manage the devices that can use this server.
+    Device {
+        #[command(subcommand)]
+        command: DeviceCommand,
+    },
+}
+
+#[derive(Subcommand)]
+enum DeviceCommand {
+    /// Create a single-use code to pair a new device, from the machine the database is on.
+    ///
+    /// It only creates the code, never a token, and needs no session: whoever can open the
+    /// database is the root of trust. It is also the way back in when no device is left.
+    Add(AddDevice),
+}
+
+#[derive(ClapArgs)]
+struct AddDevice {
+    /// What the new device will be called.
+    name: String,
+
+    /// The address the new device reaches this server at, to print the exact command to run
+    /// there.
+    #[arg(long, value_name = "URL")]
+    url: Option<String>,
 }
 
 fn parse_delay(seconds: &str) -> Result<Duration, String> {
@@ -128,6 +160,14 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_ansi(std::io::stdout().is_terminal())
         .init();
     let args = Args::parse();
+    if let Some(ServerCommand::Device {
+        command: DeviceCommand::Add(add),
+    }) = &args.command
+    {
+        let db = resolve_db(&args)?;
+        let has_token = args.token.as_deref().is_some_and(|t| !t.is_empty());
+        return device_add(&db, has_token, add, &mut std::io::stdout().lock());
+    }
     if args.health_check {
         let mut addr = listen_addr(&args.listen)?;
         // A server bound to every interface is reachable on loopback.
@@ -157,10 +197,7 @@ async fn serve(args: Args) -> Result<(), Box<dyn std::error::Error>> {
         .await
         .map_err(|e| format!("cannot listen on {addr}: {e}"))?;
 
-    let db = match args.db.clone() {
-        Some(db) => db,
-        None => default_db_path()?,
-    };
+    let db = resolve_db(&args)?;
     if let Some(dir) = db.parent().filter(|d| !d.as_os_str().is_empty()) {
         std::fs::create_dir_all(dir)?;
     }
@@ -305,6 +342,97 @@ fn tokenless_refusals(addr: SocketAddr) -> String {
     )
 }
 
+/// The database file: `--db` or `NUDO_DB`, or the default one.
+fn resolve_db(args: &Args) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    match args.db.clone() {
+        Some(db) => Ok(db),
+        None => default_db_path(),
+    }
+}
+
+/// `nudod device add`: creates a pairing code in the database at `db` and tells how to use
+/// it on `out`. `has_token` is whether this process has a `NUDO_TOKEN`.
+///
+/// With no token and no session in the database there is nothing to protect, so the server
+/// is in open mode and a code is refused (ADR 0048, R2).
+fn device_add(
+    db: &std::path::Path,
+    has_token: bool,
+    add: &AddDevice,
+    out: &mut impl std::io::Write,
+) -> Result<(), Box<dyn std::error::Error>> {
+    // A mistyped path would create an empty database and print a code no server accepts.
+    if !db.is_file() {
+        return Err(format!(
+            "there is no database at {}; pass the server's with --db or NUDO_DB",
+            db.display()
+        )
+        .into());
+    }
+    let mut store = Store::open(db).map_err(|e| open_failure(db, &e))?;
+    if !has_token && store.session_count()? == 0 {
+        return Err(
+            "this server requires no session (no NUDO_TOKEN and no devices), so there \
+                    is nothing to pair; set NUDO_TOKEN, as the server runs with it, and try again"
+                .into(),
+        );
+    }
+    let pairing = store.create_pairing(&add.name, chrono::Utc::now())?;
+    let server = add.url.as_deref().unwrap_or("<server-url>");
+    writeln!(
+        out,
+        "Pairing code for {:?}, valid once for {PAIRING_CODE_MINUTES} minutes:\n\n    {}\n\n\
+         On the new device, run:\n\n    nudo login {server} {}",
+        add.name.trim(),
+        pairing.code,
+        pairing.code,
+    )?;
+    Ok(())
+}
+
+/// Why the database could not be opened, in words: a locked one is usually a migration of
+/// the running server.
+fn open_failure(db: &std::path::Path, err: &nudo_core::Error) -> String {
+    if is_locked(err) {
+        format!(
+            "the database {} is locked by another process, perhaps the server while it \
+             migrates; try again in a moment",
+            db.display()
+        )
+    } else {
+        format!("cannot open the database {}: {err}", db.display())
+    }
+}
+
+/// Whether SQLite said the database is busy or locked, also while `refinery` applied the
+/// migrations, which wraps the SQLite error.
+fn is_locked(err: &nudo_core::Error) -> bool {
+    let busy = |e: &rusqlite::Error| {
+        matches!(
+            e,
+            rusqlite::Error::SqliteFailure(f, _)
+                if matches!(
+                    f.code,
+                    rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked
+                )
+        )
+    };
+    match err {
+        nudo_core::Error::Db(e) => busy(e),
+        nudo_core::Error::Migration(e) => {
+            let mut source = std::error::Error::source(e);
+            while let Some(cause) = source {
+                if cause.downcast_ref::<rusqlite::Error>().is_some_and(busy) {
+                    return true;
+                }
+                source = cause.source();
+            }
+            false
+        }
+        _ => false,
+    }
+}
+
 fn default_db_path() -> Result<PathBuf, Box<dyn std::error::Error>> {
     Ok(config::data_dir()
         .ok_or("HOME is not set; pass --db")?
@@ -408,6 +536,37 @@ mod tests {
 
         let (_, warning) = session_requirement(EnvToken::Unset, 3, true);
         assert!(warning.unwrap().contains("nudo device revoke NUDO_TOKEN"));
+    }
+
+    #[test]
+    fn a_locked_database_is_explained_and_any_other_failure_is_passed_on() {
+        let db = std::path::Path::new("/data/nudo.db");
+        let busy = nudo_core::Error::Db(rusqlite::Error::SqliteFailure(
+            rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_BUSY),
+            None,
+        ));
+        let message = open_failure(db, &busy);
+        assert!(message.contains("locked by another process"), "{message}");
+        assert!(message.contains("/data/nudo.db"), "{message}");
+
+        let other = nudo_core::Error::Corrupt("bad".into());
+        let message = open_failure(db, &other);
+        assert!(message.starts_with("cannot open the database /data/nudo.db"));
+    }
+
+    #[test]
+    fn device_add_parses_a_name_and_an_optional_url() {
+        let args = Args::try_parse_from(["nudod", "device", "add", "phone", "--url", "https://x"])
+            .unwrap();
+        let Some(ServerCommand::Device {
+            command: DeviceCommand::Add(add),
+        }) = args.command
+        else {
+            panic!("a device command was expected");
+        };
+        assert_eq!(add.name, "phone");
+        assert_eq!(add.url.as_deref(), Some("https://x"));
+        assert!(Args::try_parse_from(["nudod"]).unwrap().command.is_none());
     }
 
     #[test]

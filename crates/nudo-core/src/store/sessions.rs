@@ -85,6 +85,23 @@ fn session_from_row(r: &Row) -> rusqlite::Result<Session> {
     })
 }
 
+/// `name` trimmed, if it can name a device: one line, not empty, at most
+/// [`MAX_DEVICE_NAME_CHARS`] characters.
+pub(super) fn check_device_name(name: &str) -> Result<&str> {
+    let name = name.trim();
+    let chars = name.chars().count();
+    if chars == 0 {
+        return Err(Error::Invalid("a device name can't be empty".into()));
+    }
+    if chars > MAX_DEVICE_NAME_CHARS {
+        return Err(Error::Invalid(format!(
+            "a device name can have at most {MAX_DEVICE_NAME_CHARS} characters (this one has {chars})"
+        )));
+    }
+    check_text(name, TextField::DeviceName, forbidden_in_line)?;
+    Ok(name)
+}
+
 impl Store {
     /// The id of the admin, the only user: created the first time it is needed.
     pub fn ensure_admin(&mut self) -> Result<Uuid> {
@@ -125,17 +142,7 @@ impl Store {
         token_hash: &TokenHash,
         from_env: bool,
     ) -> Result<Session> {
-        let device_name = device_name.trim();
-        let chars = device_name.chars().count();
-        if chars == 0 {
-            return Err(Error::Invalid("a device name can't be empty".into()));
-        }
-        if chars > MAX_DEVICE_NAME_CHARS {
-            return Err(Error::Invalid(format!(
-                "a device name can have at most {MAX_DEVICE_NAME_CHARS} characters (this one has {chars})"
-            )));
-        }
-        check_text(device_name, TextField::DeviceName, forbidden_in_line)?;
+        let device_name = check_device_name(device_name)?;
         let user_id = self.ensure_admin()?;
         let session = Session {
             id: Uuid::now_v7(),

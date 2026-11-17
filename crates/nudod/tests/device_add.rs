@@ -1,0 +1,123 @@
+//! `nudod device add`, run as the binary (ADR 0048).
+
+use std::path::Path;
+use std::process::{Command, Output};
+
+use chrono::Utc;
+use nudo_core::Store;
+
+fn device_add(db: &Path, token: Option<&str>, args: &[&str]) -> Output {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_nudod"));
+    command
+        .env_remove("NUDO_TOKEN")
+        .env_remove("NUDO_DB")
+        .arg("--db")
+        .arg(db)
+        .args(["device", "add"])
+        .args(args);
+    if let Some(token) = token {
+        command.env("NUDO_TOKEN", token);
+    }
+    command.output().unwrap()
+}
+
+/// A database file as the server leaves it, with its migrations applied.
+fn fresh_db(dir: &tempfile::TempDir) -> std::path::PathBuf {
+    let db = dir.path().join("nudo.db");
+    drop(Store::open(&db).unwrap());
+    db
+}
+
+fn stdout(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+/// The code on the line after the header, which is the only one indented.
+fn printed_code(text: &str) -> String {
+    text.lines()
+        .find(|line| line.starts_with("    ") && line.trim().len() == 9)
+        .expect("a line with the code")
+        .trim()
+        .to_string()
+}
+
+#[test]
+fn it_prints_a_code_that_pairs_a_device_and_never_a_token() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = fresh_db(&dir);
+    let out = device_add(
+        &db,
+        Some("secret"),
+        &["phone", "--url", "https://nudo.example"],
+    );
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let text = stdout(&out);
+    let code = printed_code(&text);
+    assert!(
+        text.contains(&format!("nudo login https://nudo.example {code}")),
+        "{text}"
+    );
+    assert!(!text.contains("nudo_"), "no token is printed: {text}");
+
+    let mut store = Store::open(&db).unwrap();
+    let paired = store.redeem_pairing(&code, Utc::now()).unwrap().unwrap();
+    assert_eq!(paired.session.device_name, "phone");
+}
+
+#[test]
+fn without_a_url_it_leaves_a_placeholder_for_the_server() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = device_add(&fresh_db(&dir), Some("secret"), &[" tablet "]);
+    assert!(out.status.success());
+    let text = stdout(&out);
+    assert!(text.contains("\"tablet\""), "{text}");
+    assert!(text.contains("nudo login <server-url> "), "{text}");
+}
+
+#[test]
+fn a_database_that_does_not_exist_is_not_created() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("typo.db");
+    let out = device_add(&db, Some("secret"), &["phone"]);
+    assert!(!out.status.success());
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("there is no database at"), "{err}");
+    assert!(!db.exists(), "nothing was created");
+}
+
+#[test]
+fn an_open_server_has_nothing_to_pair() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = fresh_db(&dir);
+    let out = device_add(&db, None, &["phone"]);
+    assert!(!out.status.success());
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("requires no session"), "{err}");
+}
+
+#[test]
+fn a_server_with_sessions_but_no_token_still_accepts_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("nudo.db");
+    drop(nudod::AppState::new(
+        Store::open(&db).unwrap(),
+        Some("secret".into()),
+    ));
+    let out = device_add(&db, None, &["phone"]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+#[test]
+fn a_bad_name_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = device_add(&fresh_db(&dir), Some("secret"), &["  "]);
+    assert!(!out.status.success());
+}

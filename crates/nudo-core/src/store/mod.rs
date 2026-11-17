@@ -3,7 +3,7 @@
 //!
 //! [`Store`] is one type with one `impl` block per aggregate: project resolution and
 //! paths in `resolve`, projects in `projects`, tasks in `tasks`, labels in `labels`,
-//! comments in `comments`, remote links in `links` and their sync state rule in `link_sync`, search in `search`, users and sessions in
+//! comments in `comments`, pairing codes in `pairings`, remote links in `links` and their sync state rule in `link_sync`, search in `search`, users and sessions in
 //! `sessions` and the purge in `purge`. `ids` writes and reads ids and colors in SQLite.
 //! This module opens the database and holds what they share.
 
@@ -14,6 +14,7 @@ use chrono::NaiveDate;
 use rusqlite::{Connection, Row};
 
 pub use self::links::Linked;
+pub use self::pairings::{NewPairing, PairedSession};
 pub use self::sessions::{
     ENV_TOKEN_DEVICE, MAX_DEVICE_NAME_CHARS, Session, TOKEN_PREFIX, TokenHash, generate_token,
     hash_token,
@@ -26,6 +27,7 @@ mod ids;
 mod labels;
 mod link_sync;
 mod links;
+mod pairings;
 mod projects;
 mod purge;
 mod resolve;
