@@ -259,7 +259,8 @@ pub enum Density {
     /// Rows one under the other; a blank line only before each section.
     #[default]
     Compact,
-    /// Also a blank line under each section header and a faint rule between tasks.
+    /// Also a blank line under each section header and a faint rule between tasks, and a
+    /// task's pills on its title line when they all fit there.
     Comfortable,
 }
 

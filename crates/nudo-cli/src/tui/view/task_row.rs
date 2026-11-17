@@ -135,13 +135,15 @@ fn task_text(
     let pill_widths: Vec<usize> = pills.iter().map(|(l, _, _)| pill::width(l)).collect();
 
     let title = markdown_inline::inline(&task.title, context.theme);
+    let inline = rows.pills_inline(&task.title, left_width(depth), marks.width(), &pill_widths);
     let mut layout = task_row_layout(
         title,
         left_width(depth),
-        &pill_widths,
+        if inline { &[] } else { &pill_widths },
         marks.width(),
         rows.width,
     );
+    layout.pills_inline = inline;
     let plain = selected || task.is_completed();
     layout.title = layout
         .title
@@ -179,13 +181,18 @@ pub(in crate::tui) struct TaskRowLayout {
     /// The pill lines below the title: the indices of the pills on each, in order.
     /// Empty when the task has no pills.
     pub pills: Vec<Vec<usize>>,
+    /// Whether the pills follow the marks on the first title line instead of going below
+    /// it (all of them; `pills` is then empty).
+    pub pills_inline: bool,
 }
 
 /// Lays out a task row `width` columns wide: `left_width` for the indent and check and
 /// `marks_width` for the marks, with one free column at the end. The title starts
 /// right after the check on every line. Below it go the pills, `pill_widths` columns
 /// each, left to right and a space apart; a pill that does not fit in the rest of a line
-/// starts the next one, so none is cut here.
+/// starts the next one, so none is cut here. When the pills go on the title line
+/// ([`TaskRowLayout::pills_inline`], set by the caller after this), `pill_widths` must be
+/// empty and `marks_width` the marks alone: the caller has checked that all fit.
 pub(in crate::tui) fn task_row_layout(
     title: Vec<Span<'static>>,
     left_width: usize,
@@ -199,6 +206,7 @@ pub(in crate::tui) fn task_row_layout(
         title,
         marks_on_first,
         pills: pill_lines(pill_widths, pill_room(width, left_width)),
+        pills_inline: false,
     }
 }
 
@@ -218,7 +226,8 @@ struct TaskRowParts {
 }
 
 /// Builds a task row from its layout: the first title line after the indent and check,
-/// continuation lines under it, and the pill lines below them, a space between pills.
+/// continuation lines under it, and the pills, a space between them: after the marks on
+/// the first line when the layout has them inline, else on lines below the title.
 fn task_row_text(layout: TaskRowLayout, parts: TaskRowParts) -> Text<'static> {
     let TaskRowParts {
         indent,
@@ -243,6 +252,12 @@ fn task_row_text(layout: TaskRowLayout, parts: TaskRowParts) -> Text<'static> {
     let mut spans = vec![Span::raw(" "), marker, Span::raw(after_marker), check];
     spans.extend(first);
     spans.push(Span::styled(first_marks, marks_style));
+    if layout.pills_inline {
+        for pill in &pills {
+            spans.push(Span::raw(" "));
+            spans.extend(pill.iter().cloned());
+        }
+    }
     let mut lines = vec![Line::from(spans)];
     let last = rest.len();
     for (i, text) in rest.into_iter().enumerate() {
@@ -301,6 +316,7 @@ pub(super) fn check_and_title(task: &Task, theme: Theme) -> (Span<'static>, Styl
 
 #[cfg(test)]
 mod tests {
+    use nudo_core::config::Density;
     use nudo_core::model::{Comment, CommentId, TaskId};
     use uuid::Uuid;
 
@@ -427,6 +443,70 @@ mod tests {
         let text = row_text(&mut mixed, &row, None, true);
         assert_eq!(lines(&text), ["▌  ○ milk", "▌     nudo "]);
         assert_eq!(mixed.height(&row, None), 2);
+    }
+
+    #[test]
+    fn comfortable_pills_go_on_the_title_line_only_when_they_all_fit() {
+        let tasks = Tasks {
+            tasks: vec![task(1, "milk", Some("2026-10-19"))],
+            ..Tasks::default()
+        };
+        let row = Row::Task {
+            id: TaskId::from_uuid(Uuid::from_u128(1)),
+            depth: 0,
+            subtasks: Subtasks::None,
+        };
+        let drawn = |density, width| {
+            let mut context = tasks.context(true);
+            context.density = density;
+            let mut rows = ListRows::new(context, width);
+            let text = row_text(&mut rows, &row, None, false);
+            assert_eq!(rows.height(&row, None), text.height());
+            lines(&text)
+        };
+        // Today and the project: " today " and " nudo " after the title.
+        assert_eq!(
+            drawn(Density::Comfortable, 40),
+            ["   ○ milk  today   nudo "]
+        );
+        // Compact never moves them.
+        assert_eq!(drawn(Density::Compact, 40).len(), 2);
+        // The boundary: 25 columns fit title, pills and the free column; at 24 everything
+        // stays below, as in compact.
+        assert_eq!(
+            drawn(Density::Comfortable, 25),
+            ["   ○ milk  today   nudo "]
+        );
+        assert_eq!(drawn(Density::Comfortable, 24).len(), 2);
+        assert_eq!(drawn(Density::Comfortable, 24), drawn(Density::Compact, 24));
+    }
+
+    #[test]
+    fn inline_pills_follow_the_marks_on_a_subtask() {
+        let mut subtask = task(2, "milk", None);
+        subtask.notes_md = "2%".into();
+        subtask.labels = vec![nudo_core::model::Label {
+            id: nudo_core::model::LabelId::now_v7(),
+            project_id: subtask.project_id,
+            name: "shop".into(),
+            color: nudo_core::model::Rgb::new(1, 2, 3),
+            description: String::new(),
+        }];
+        let tasks = Tasks {
+            tasks: vec![subtask],
+            ..Tasks::default()
+        };
+        let row = Row::Task {
+            id: TaskId::from_uuid(Uuid::from_u128(2)),
+            depth: 1,
+            subtasks: Subtasks::None,
+        };
+        let mut context = tasks.context(true);
+        context.density = Density::Comfortable;
+        let mut rows = ListRows::new(context, 40);
+        let text = row_text(&mut rows, &row, None, false);
+        assert_eq!(lines(&text), ["      ○ milk ≡  shop "]);
+        assert_eq!(rows.height(&row, None), 1);
     }
 
     #[test]

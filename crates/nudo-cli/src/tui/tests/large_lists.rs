@@ -11,6 +11,7 @@
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Days, NaiveDate, Utc};
+use nudo_core::config::Density;
 use nudo_core::model::{Project, ProjectKind, ProjectSummary, Task};
 use nudo_core::model::{ProjectId, TaskId};
 use ratatui::Terminal;
@@ -304,7 +305,12 @@ fn assert_rows_measured(app: &App, case: &str) {
 
 #[test]
 fn row_heights_match_the_rows_drawn() {
-    for icons in [false, true] {
+    for (icons, density) in [
+        (false, Density::Compact),
+        (true, Density::Compact),
+        (false, Density::Comfortable),
+        (true, Density::Comfortable),
+    ] {
         let views = [
             View::All,
             View::Today,
@@ -315,21 +321,23 @@ fn row_heights_match_the_rows_drawn() {
         for view in views {
             let mut app = seeded(300);
             app.set_icons(icons);
+            app.set_density(density);
             app.open_view(view);
             assert_eq!(app.list().done(), CompletedFilter::All);
             assert!(app.rows().len() > 10, "{view:?}");
-            assert_rows_measured(&app, &format!("{view:?}, icons: {icons}"));
+            assert_rows_measured(&app, &format!("{view:?}, icons: {icons}, {density:?}"));
         }
         // The results of a search: not nested, and no section dates.
         let mut app = seeded(300);
         app.set_icons(icons);
+        app.set_density(density);
         app.handle_key(key(KeyCode::Char('s')));
         type_text(&mut app, "task");
         app.handle_key(key(KeyCode::Enter));
         let hits = app.data().tasks().to_vec();
         found_tasks(&mut app, hits);
         assert!(app.searched());
-        assert_rows_measured(&app, &format!("search, icons: {icons}"));
+        assert_rows_measured(&app, &format!("search, icons: {icons}, {density:?}"));
     }
 }
 

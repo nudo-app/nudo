@@ -373,6 +373,7 @@ fn a_short_title_fits_on_one_line() {
             title: vec![vec![Span::raw("milk")]],
             marks_on_first: true,
             pills: vec![],
+            pills_inline: false,
         }
     );
 }

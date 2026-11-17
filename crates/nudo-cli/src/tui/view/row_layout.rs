@@ -164,6 +164,9 @@ impl<'a> ListRows<'a> {
             .map(|(label, _, _)| pill::width(label))
             .collect();
         let marks = row_marks(task, self.context.icons).width();
+        if self.pills_inline(&task.title, left, marks, &widths) {
+            return 1;
+        }
         title_rows(
             &task.title,
             self.context.theme,
@@ -171,7 +174,27 @@ impl<'a> ListRows<'a> {
         ) + pill_lines(&widths, pill_room(self.width, left)).len()
     }
 
-    /// The pills below a task's title, in this order. The due date, unless the section
+    /// Whether a task's pills, `pill_widths` columns each, go on its title line, after the
+    /// marks, instead of below it: only in the comfortable density, and only when there
+    /// are some and the title, the marks and every pill (a space before each) fit on one
+    /// line, with the free column at the end. All or nothing.
+    pub(super) fn pills_inline(
+        &self,
+        title: &str,
+        left_width: usize,
+        marks_width: usize,
+        pill_widths: &[usize],
+    ) -> bool {
+        if self.context.density != Density::Comfortable || pill_widths.is_empty() {
+            return false;
+        }
+        let after_title = marks_width + pill_widths.iter().map(|w| 1 + w).sum::<usize>();
+        let used = left_width + 1 + after_title;
+        used < self.width && title_rows(title, self.context.theme, self.width - used) == 1
+    }
+
+    /// The pills of a task, below its title or, in the comfortable density, on its line
+    /// when they all fit (see [`ListRows::pills_inline`]), in this order. The due date, unless the section
     /// header already says it; then the project, in mixed views, unless the parent just
     /// above shows it; then its [labels](label_pills). The project is faded on a completed
     /// task. A pill always shows whole, except one wider than the whole row, which is cut
