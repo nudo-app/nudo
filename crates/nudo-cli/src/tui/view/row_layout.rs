@@ -437,6 +437,7 @@ pub(super) mod testing {
             title: title.into(),
             notes_md: String::new(),
             due_date: due.map(|d| d.parse().unwrap()),
+            due_time: None,
             completed_at: None,
             position: 1.0,
             created_at: made,

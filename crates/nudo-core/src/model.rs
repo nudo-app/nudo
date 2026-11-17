@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::str::FromStr;
 
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, NaiveDate, NaiveTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -459,6 +459,10 @@ pub struct Task {
     pub title: String,
     pub notes_md: String,
     pub due_date: Option<NaiveDate>,
+    /// The local wall-clock time of the day it is due, with minute precision; never set
+    /// without `due_date` (ADR 0054). Missing from an older server's tasks.
+    #[serde(default)]
+    pub due_time: Option<NaiveTime>,
     pub completed_at: Option<DateTime<Utc>>,
     pub position: f64,
     pub created_at: DateTime<Utc>,
@@ -500,6 +504,7 @@ impl Serialize for Task {
             title: &'a str,
             notes_md: &'a str,
             due_date: &'a Option<NaiveDate>,
+            due_time: &'a Option<NaiveTime>,
             completed_at: &'a Option<DateTime<Utc>>,
             position: f64,
             created_at: &'a DateTime<Utc>,
@@ -517,6 +522,7 @@ impl Serialize for Task {
             title: &self.title,
             notes_md: &self.notes_md,
             due_date: &self.due_date,
+            due_time: &self.due_time,
             completed_at: &self.completed_at,
             position: self.position,
             created_at: &self.created_at,
@@ -710,6 +716,9 @@ pub struct NewTask {
     #[serde(default)]
     pub notes_md: String,
     pub due_date: Option<NaiveDate>,
+    /// The time of the day it is due; needs `due_date` (ADR 0054).
+    #[serde(default)]
+    pub due_time: Option<NaiveTime>,
     /// Names of its labels in its project. A name with no label there creates one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub labels: Vec<String>,
@@ -741,6 +750,14 @@ pub struct TaskPatch {
         with = "double_option"
     )]
     pub due_date: Option<Option<NaiveDate>>,
+    /// Absent leaves the time alone, even when `due_date` changes; `null` clears it
+    /// (ADR 0054). Clearing the date clears the time.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "double_option"
+    )]
+    pub due_time: Option<Option<NaiveTime>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_id: Option<ProjectId>,
     #[serde(
@@ -822,7 +839,7 @@ pub struct TaskCount {
 /// Serde for `Option<Option<T>>`: missing field → `None`, `null` → `Some(None)`.
 #[expect(
     clippy::option_option,
-    reason = "TaskPatch::due_date and TaskPatch::parent_id tell an absent field from null with Option<Option<T>>"
+    reason = "TaskPatch::due_date, TaskPatch::due_time and TaskPatch::parent_id tell an absent field from null with Option<Option<T>>"
 )]
 mod double_option {
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -925,6 +942,7 @@ mod tests {
             title: "write tests".into(),
             notes_md: "the *notes*".into(),
             due_date: NaiveDate::from_ymd_opt(2026, 11, 9),
+            due_time: NaiveTime::from_hms_opt(10, 0, 0),
             completed_at: Some(at("2026-11-09T07:15:00Z")),
             position: 1.5,
             created_at: at("2026-11-08T10:00:00Z"),
@@ -970,6 +988,7 @@ mod tests {
                 "title": "write tests",
                 "notes_md": "the *notes*",
                 "due_date": "2026-11-09",
+                "due_time": "10:00:00",
                 "completed_at": "2026-11-09T07:15:00Z",
                 "position": 1.5,
                 "created_at": "2026-11-08T10:00:00Z",
@@ -1084,6 +1103,7 @@ mod tests {
                 "title": "t",
                 "notes_md": "",
                 "due_date": null,
+                "due_time": null,
             })
         );
         let moved = TaskPatch {
@@ -1124,6 +1144,7 @@ mod tests {
             title: "write tests".into(),
             notes_md: String::new(),
             due_date: NaiveDate::from_ymd_opt(2026, 10, 21),
+            due_time: None,
             completed_at: None,
             position: 1.0,
             created_at: now,
@@ -1165,6 +1186,15 @@ mod tests {
         };
         let json = serde_json::to_value(&set).unwrap();
         assert_eq!(json, serde_json::json!({ "due_date": "2026-10-21" }));
+
+        // The time is left out when the patch does not carry it, and `HH:MM` is read.
+        let patch: TaskPatch = serde_json::from_value(json!({ "due_time": "09:15" })).unwrap();
+        assert_eq!(patch.due_time, Some(NaiveTime::from_hms_opt(9, 15, 0)));
+        let patch: TaskPatch = serde_json::from_value(json!({ "due_time": null })).unwrap();
+        assert_eq!(patch.due_time, Some(None));
+        let patch: TaskPatch = serde_json::from_value(json!({})).unwrap();
+        assert_eq!(patch.due_time, None);
+        assert_eq!(serde_json::to_value(&patch).unwrap(), json!({}));
         assert_eq!(serde_json::from_value::<TaskPatch>(json).unwrap(), set);
     }
 

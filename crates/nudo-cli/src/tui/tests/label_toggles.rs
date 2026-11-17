@@ -301,6 +301,7 @@ fn over_a_server_the_labels_on_offer_are_the_project_s_and_the_task_gets_the_one
                 title: title.into(),
                 notes_md: String::new(),
                 due_date: None,
+                due_time: None,
                 labels: labels.into_iter().map(String::from).collect(),
             })
             .unwrap();

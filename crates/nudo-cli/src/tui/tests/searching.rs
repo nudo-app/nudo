@@ -443,6 +443,7 @@ fn a_real_worker_finds_a_completed_task_and_its_subtasks() {
                 title: title.into(),
                 notes_md: String::new(),
                 due_date: None,
+                due_time: None,
                 labels: Vec::new(),
             })
             .unwrap()

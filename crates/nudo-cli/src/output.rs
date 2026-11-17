@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::io::{self, IsTerminal, Write};
 use std::path::Path;
 
-use chrono::{DateTime, Days, Local, NaiveDate, TimeZone, Utc};
+use chrono::{DateTime, Local, NaiveDate, TimeZone, Utc};
 use nudo_core::config::{Source, tilde};
 use nudo_core::model::{
     Comment, InitOutcome, Label, LabelSummary, Project, ProjectId, ProjectKind, SearchHit, Task,
@@ -28,8 +28,10 @@ use crate::error::{Error, Result};
 use crate::i18n::project_name;
 use crate::width::{display_width, pad_to_width};
 
+mod due;
 mod standup;
 
+use due::{due_label, with_time};
 pub use standup::standup;
 
 /// How a value is printed with `--json`. Scripts and agents may compare the bytes, so
@@ -312,7 +314,13 @@ fn task_line_under(
         .due_date
         .filter(|_| !task.is_completed())
         // A visible separator, so a date is never mistaken for part of the title.
-        .map(|d| format!(" {} {}", style.dim("|"), due_label(d, today, style)))
+        .map(|d| {
+            format!(
+                " {} {}",
+                style.dim("|"),
+                due_label(d, task.due_time, today, style)
+            )
+        })
         .unwrap_or_default();
     format!(
         "{indent}{check} {} {title}{marks}{due}",
@@ -341,7 +349,10 @@ pub fn task_detail(
     out.push(field(&labels[0], &task.id));
     out.push(field(&labels[1], &escape_line(project)));
     if let Some(due) = task.due_date {
-        out.push(field(&labels[2], &due));
+        out.push(field(
+            &labels[2],
+            &with_time(due.to_string(), task.due_time),
+        ));
     }
     if let Some(done) = task.completed_at {
         out.push(field(&labels[3], &done_label(done, &Local)));
@@ -395,19 +406,6 @@ where
     Tz::Offset: std::fmt::Display,
 {
     done.with_timezone(tz).format("%Y-%m-%d %H:%M").to_string()
-}
-
-fn due_label(due: NaiveDate, today: NaiveDate, style: &Style) -> String {
-    let tomorrow = today.checked_add_days(Days::new(1));
-    if due < today {
-        style.red(&fl!("cli-due-overdue", date = due.to_string()))
-    } else if due == today {
-        style.yellow(&fl!("cli-due-today"))
-    } else if Some(due) == tomorrow {
-        fl!("cli-due-tomorrow")
-    } else {
-        style.dim(&due.to_string())
-    }
 }
 
 /// Result of `nudo backup`: the snapshot just taken, if any, and the backup status.
@@ -877,6 +875,7 @@ pub(crate) mod tests {
             title: "t".into(),
             notes_md: String::new(),
             due_date: NaiveDate::from_ymd_opt(2026, 10, 7),
+            due_time: None,
             completed_at: None,
             position: 1.0,
             created_at: Utc::now(),
@@ -1026,6 +1025,7 @@ pub(crate) mod tests {
             title: title.into(),
             notes_md: String::new(),
             due_date: None,
+            due_time: None,
             completed_at: None,
             position: 1.0,
             created_at: Utc::now(),

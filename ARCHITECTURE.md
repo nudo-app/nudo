@@ -97,7 +97,7 @@ Each line comes from the module's own `//!` comment where it has one.
   - `ids.rs`: task, project, label, comment and link ids as SQLite text, the hyphenated UUID, link kinds and states as text, and colors as an integer.
 - `text.rs`: control characters in user text, which ones the store refuses and how clients escape the ones stored before that rule ([0028](docs/adr/0028-control-characters-refused-in-text-and-escaped-on-output.md)).
 - `error.rs`: the crate's `Error` and `Result`.
-- `migrations/`: `V1__init.sql`, `V2__project_keys.sql`, `V3__labels.sql`, `V4__comments.sql`, `V5__remote_links.sql`, `V6__comment_author.sql`, `V7__users_and_sessions.sql`, `V8__pairings.sql`, embedded with `refinery` and applied by `Store::open`.
+- `migrations/`: `V1__init.sql`, `V2__project_keys.sql`, `V3__labels.sql`, `V4__comments.sql`, `V5__remote_links.sql`, `V6__comment_author.sql`, `V7__users_and_sessions.sql`, `V8__pairings.sql`, `V9__due_time.sql`, embedded with `refinery` and applied by `Store::open`.
 - `build.rs`: the version string with the commit hash.
 
 ### `crates/nudod`
@@ -190,11 +190,11 @@ From the migrations in `crates/nudo-core/migrations/`:
 - `projects(id, key UNIQUE, name, kind, created_at, updated_at, archived_at)`. `kind` is `git`, `dir` or `inbox`.
 - `project_keys(key PRIMARY KEY, project_id)`: more keys of a project besides `projects.key`, the other remotes of a repo ([0023](docs/adr/0023-identify-a-repo-by-all-its-remotes.md)). A key points to a single project.
 - `project_paths(machine, path, project_id)`, keyed by `(machine, path)`: the known paths of each project, per machine. A path points to a single project ([0010](docs/adr/0010-project-identity-from-repo-root-and-remote.md), [0015](docs/adr/0015-second-machine-link-adds-a-path.md)).
-- `tasks(id, project_id, parent_id, title, notes_md, due_date, completed_at, position, created_at, updated_at, deleted_at)`.
+- `tasks(id, project_id, parent_id, title, notes_md, due_date, due_time, completed_at, position, created_at, updated_at, deleted_at)`.
   - `parent_id`: subtasks, one level in the UIs; the schema allows more.
   - `position` (`REAL`): manual order among siblings, computed by the server ([0019](docs/adr/0019-manual-order-with-server-computed-positions.md)).
   - `deleted_at`: soft delete. Deleted tasks are hidden from every client and purged after 90 days ([0025](docs/adr/0025-purge-soft-deleted-tasks-after-90-days.md)). Deleting a project is permanent ([0016](docs/adr/0016-project-delete-is-permanent-and-tui-only.md)).
-  - `due_date` is a date without a time.
+  - `due_date` is a date without a time. `due_time` is an optional local wall-clock time (`HH:MM:SS` text, minute precision) of that day, only set with a `due_date`; `due_date` stays the day for views, sections, filters and the overdue count ([0054](docs/adr/0054-a-due-date-with-a-time-is-a-local-wall-clock-time.md)).
 - `labels(id, project_id, name, color, description, created_at, updated_at)`, unique by `(project_id, name COLLATE NOCASE)`: the labels of each project ([0029](docs/adr/0029-per-project-labels-with-rgb-colors.md)). `color` is `0xRRGGBB` as an `INTEGER`, sent as `"rrggbb"` on the wire. A label is created the first time a task of its project names it and stays when no task has it.
 - `task_labels(task_id, label_id)`, keyed by both: the labels of each task, always of the task's project. Rows go with their task or label (`ON DELETE CASCADE`).
 - `comments(id, task_id, body_md, author, created_at)`: comments on tasks, Markdown, read oldest first and sent inside each task ([0030](docs/adr/0030-task-comments.md)), each with the free-text name of whoever wrote it, empty for none ([0040](docs/adr/0040-a-comment-carries-the-name-of-whoever-writes-it.md)). Deleted for good, and with their task (`ON DELETE CASCADE`).
@@ -352,7 +352,7 @@ A one-off exception to a lint is an `#[expect(clippy::…, reason)]` at the site
 | Subtask | A task with a parent; one level in the UIs. | `Task::parent_id` |
 | Open, completed | Whether `completed_at` is set. | `Task::completed_at` |
 | Deleted | Soft-deleted: hidden everywhere, purged after 90 days. | `Task::deleted_at` |
-| Due date | A calendar date without a time, typed by hand in eight languages. | `Task::due_date`, `nudo_core::due` |
+| Due date | A calendar date, typed by hand in eight languages, with an optional local wall-clock time. | `Task::due_date`, `Task::due_time`, `nudo_core::due` |
 | Overdue | Open, with a due date before today. | |
 | Today | The client's local date, never the server's. | `Ctx::today`, `App::today` |
 | View | What the TUI list shows: Today (overdue and due today, every project), Upcoming (due after today, by date), All, Inbox, or one project. | `tui::app::View` |

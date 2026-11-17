@@ -46,7 +46,13 @@ impl AsRef<[Task]> for Deleted {
 
 impl Ctx<'_> {
     pub(crate) fn add(&self, args: &AddArgs) -> Result<()> {
-        let due_date = args.due.as_deref().map(|d| self.parse_due(d)).transpose()?;
+        let (due_date, due_time) = match args.due.as_deref() {
+            Some(due) => {
+                let (day, time) = self.parse_due_at(due)?;
+                (Some(day), time)
+            }
+            None => (None, None),
+        };
         let (project_id, parent_id) = if args.inbox {
             (self.client.inbox()?.id, None)
         } else if let Some(parent) = &args.parent {
@@ -65,6 +71,7 @@ impl Ctx<'_> {
             title: args.title.join(" "),
             notes_md: args.notes.clone().unwrap_or_default(),
             due_date,
+            due_time,
             labels: args.labels.clone(),
         })?;
         if lost_labels(&args.labels, &task) {
@@ -171,11 +178,18 @@ impl Ctx<'_> {
     }
 
     pub(crate) fn edit(&self, args: &EditArgs) -> Result<()> {
-        let due_date = if args.no_due {
-            Some(None)
+        // `--due` writes the whole value, so a text without a time removes the time; `--no-due`
+        // removes the date, and the time with it.
+        let (due_date, due_time) = if args.no_due {
+            (Some(None), None)
         } else {
-            let due = args.due.as_deref();
-            due.map(|d| self.parse_due(d).map(Some)).transpose()?
+            match args.due.as_deref() {
+                Some(due) => {
+                    let (day, time) = self.parse_due_at(due)?;
+                    (Some(Some(day)), Some(time))
+                }
+                None => (None, None),
+            }
         };
         let parent_id = if args.no_parent {
             Some(None)
@@ -198,6 +212,7 @@ impl Ctx<'_> {
             title: args.title.clone(),
             notes_md: args.notes.clone(),
             due_date,
+            due_time,
             parent_id,
             add_labels: args.labels.clone(),
             remove_labels: args.unlabels.clone(),
@@ -379,6 +394,7 @@ mod tests {
             title: title.into(),
             notes_md: String::new(),
             due_date: None,
+            due_time: None,
             completed_at: None,
             position: 1.0,
             created_at: Utc::now(),

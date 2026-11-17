@@ -132,6 +132,7 @@ mod tests {
             title: "travels".into(),
             notes_md: String::new(),
             due_date: None,
+            due_time: None,
             completed_at: None,
             position: 1.0,
             created_at: created,

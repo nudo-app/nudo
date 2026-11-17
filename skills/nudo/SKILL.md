@@ -24,7 +24,7 @@ nudo keeps the user's tasks anchored to a project: a git repo (any subdirectory 
 ## Commands
 
 ```sh
-nudo add "Title" --json [--due <date>] [--notes "…"] [--parent <id>] [--inbox] [-l <label>]...
+nudo add "Title" --json [--due <date>[ HH:MM]] [--notes "…"] [--parent <id>] [--inbox] [-l <label>]...
 nudo ls --json [--all] [--today | --overdue | --upcoming | --no-date] [--done]
 nudo standup [<project>...] [--date <date>] --json    # yesterday (+ weekend on Mondays)/today/tomorrow; every project if none (names or ids)
 nudo show <id> --json                 # task (with its comments and links) + subtasks

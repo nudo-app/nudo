@@ -113,7 +113,7 @@ pub(crate) struct AddArgs {
     /// Task title (several words are joined).
     #[arg(required = true, num_args = 1..)]
     pub(crate) title: Vec<String>,
-    /// Due date: today, tomorrow, yesterday, friday, +3d, -1, 2026-10-20… (Spanish works too).
+    /// Due date: today, tomorrow, yesterday, friday, +3d, -1, 2026-10-20… (Spanish works too), with an optional time: "tomorrow 10:00".
     #[arg(short, long, allow_hyphen_values = true)]
     pub(crate) due: Option<String>,
     /// Notes, in Markdown.

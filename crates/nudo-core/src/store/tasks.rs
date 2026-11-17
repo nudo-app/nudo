@@ -3,7 +3,7 @@
 
 use std::borrow::Cow;
 
-use chrono::{DateTime, TimeDelta, Utc};
+use chrono::{DateTime, NaiveDate, NaiveTime, TimeDelta, Timelike, Utc};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use super::comments::attach_comments;
@@ -42,12 +42,13 @@ impl Store {
 
         let id = TaskId::now_v7();
         let now = Utc::now();
+        check_due_time(new.due_date, new.due_time)?;
         let tx = self.conn.transaction()?;
         let position = next_position(&tx, new.project_id, new.parent_id)?;
         tx.execute(
             "INSERT INTO tasks (id, project_id, parent_id, title, notes_md, due_date, position,
-                                created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)",
+                                created_at, updated_at, due_time)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, ?9)",
             params![
                 id,
                 new.project_id,
@@ -56,7 +57,8 @@ impl Store {
                 notes,
                 new.due_date,
                 position,
-                now
+                now,
+                new.due_time
             ],
         )?;
         let labels = label_ids(&tx, new.project_id, &labels, true, now)?;
@@ -216,6 +218,7 @@ impl Store {
             title,
             notes_md,
             due_date,
+            due_time,
             project_id,
             parent_id,
             add_labels,
@@ -223,11 +226,7 @@ impl Store {
         } = patch;
         let task = self.live_task(id)?;
         let (mut patched, mut changed) = patched_task(&task, title, notes_md)?;
-        // The date of the patch: `Some(None)` clears it, `Some(Some(date))` sets it.
-        if let Some(due) = due_date {
-            changed.due_date = due != task.due_date;
-            patched.due_date = due;
-        }
+        changed.due_date = patch_due(&task, &mut patched, due_date, due_time)?;
         let add_labels = clean_label_names(&add_labels)?;
         let remove_labels = clean_label_names(&remove_labels)?;
         let target = self.project_moved_to(&task, project_id)?;
@@ -480,6 +479,48 @@ fn position_between(lo: Option<f64>, hi: Option<f64>) -> Option<f64> {
     }
 }
 
+/// Applies the due date and the due time of a patch to `patched`, and says whether either
+/// changes. A date of `Some(None)` clears it, and the time with it; a time that is absent
+/// keeps the time, even when the date changes (ADR 0054).
+#[expect(
+    clippy::option_option,
+    reason = "a patch tells an absent field from null with Option<Option<T>>"
+)]
+fn patch_due(
+    task: &Task,
+    patched: &mut Task,
+    due_date: Option<Option<NaiveDate>>,
+    due_time: Option<Option<NaiveTime>>,
+) -> Result<bool> {
+    if let Some(due) = due_date {
+        patched.due_date = due;
+    }
+    if let Some(time) = due_time {
+        patched.due_time = time;
+    }
+    if patched.due_date.is_none() && due_time.is_none_or(|time| time.is_none()) {
+        patched.due_time = None;
+    }
+    check_due_time(patched.due_date, patched.due_time)?;
+    Ok(patched.due_date != task.due_date || patched.due_time != task.due_time)
+}
+
+/// A time needs a day, and has minute precision (ADR 0054).
+fn check_due_time(date: Option<NaiveDate>, time: Option<NaiveTime>) -> Result<()> {
+    let Some(time) = time else {
+        return Ok(());
+    };
+    if date.is_none() {
+        return Err(Error::Invalid("a due time needs a due date".into()));
+    }
+    if time.second() != 0 || time.nanosecond() != 0 {
+        return Err(Error::Invalid(
+            "a due time has minute precision, without seconds".into(),
+        ));
+    }
+    Ok(())
+}
+
 /// The fields of a task that a patch changes.
 #[derive(Default)]
 struct Changed {
@@ -540,11 +581,19 @@ fn write_changed_fields(
     }
     if changed.due_date {
         fields.push("due_date = ?4");
+        fields.push("due_time = ?5");
     }
-    fields.push("updated_at = ?5");
+    fields.push("updated_at = ?6");
     tx.execute(
         &format!("UPDATE tasks SET {} WHERE id = ?1", fields.join(", ")),
-        params![id, task.title, task.notes_md, task.due_date, now],
+        params![
+            id,
+            task.title,
+            task.notes_md,
+            task.due_date,
+            task.due_time,
+            now
+        ],
     )?;
     Ok(())
 }

@@ -3647,3 +3647,74 @@ async fn two_revocations_in_a_row_end_both_streams() {
         assert!(end.is_none(), "{end:?}");
     }
 }
+
+#[tokio::test]
+async fn a_due_time_travels_with_the_due_date() {
+    let app = app(None);
+    let project = project(&app).await;
+    // An old client sends no time: the task is all day.
+    let task = add(&app, &project, "all day", Some("2026-11-20")).await;
+    assert!(task["due_time"].is_null());
+    let id = task["id"].as_str().unwrap().to_string();
+
+    // `HH:MM` and `HH:MM:SS` are both read; the time is sent back with seconds.
+    for time in ["10:00", "10:00:00"] {
+        let (status, task) = call(
+            &app,
+            "PATCH",
+            &format!("/tasks/{id}"),
+            Some(json!({ "due_time": time })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{time}");
+        assert_eq!(task["due_time"], "10:00:00");
+    }
+    // A patch without the field keeps it, even one that moves the date.
+    let (_, task) = call(
+        &app,
+        "PATCH",
+        &format!("/tasks/{id}"),
+        Some(json!({ "due_date": "2026-11-21" })),
+    )
+    .await;
+    assert_eq!(task["due_time"], "10:00:00");
+    // `null` clears it.
+    let (_, task) = call(
+        &app,
+        "PATCH",
+        &format!("/tasks/{id}"),
+        Some(json!({ "due_time": null })),
+    )
+    .await;
+    assert!(task["due_time"].is_null());
+    // A time without a day is refused, and so are seconds.
+    let (status, err) = call(
+        &app,
+        "PATCH",
+        &format!("/tasks/{id}"),
+        Some(json!({ "due_date": null, "due_time": "10:00" })),
+    )
+    .await;
+    assert_eq!(
+        (status, &err["code"]),
+        (StatusCode::BAD_REQUEST, &json!("invalid"))
+    );
+    let (status, _) = call(
+        &app,
+        "PATCH",
+        &format!("/tasks/{id}"),
+        Some(json!({ "due_time": "10:00:30" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    // On creation too.
+    let (status, task) = call(
+        &app,
+        "POST",
+        "/tasks",
+        Some(json!({ "project_id": project, "title": "timed", "due_date": "2026-11-20", "due_time": "18:30" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(task["due_time"], "18:30:00");
+}

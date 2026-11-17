@@ -228,7 +228,7 @@ The Chinese, Portuguese, German, French, Russian and Japanese translations are m
 Then, from anywhere inside a repo:
 
 ```sh
-nudo add "Write the Dockerfile" --due tomorrow   # today, friday, +3d, 2026-10-20, mañana, viernes… (also fr, de, pt, ru, zh, ja)
+nudo add "Write the Dockerfile" --due tomorrow   # today, friday, +3d, 2026-10-20, mañana, viernes… (also fr, de, pt, ru, zh, ja); add a time: "tomorrow 10:00", "2026-10-20 18:30", "9:15" (today)
 nudo add "Pin the base image" --parent ca7389    # subtask (IDs are the last 6 characters shown)
 nudo ls                                          # open tasks of this project
 nudo ls --all --today                            # every project; also --overdue, --upcoming, --no-date, --done

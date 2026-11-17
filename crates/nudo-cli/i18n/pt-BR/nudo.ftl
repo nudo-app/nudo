@@ -14,6 +14,7 @@ cli-no-tasks = Nenhuma tarefa.
 cli-due-overdue = atrasada { $date }
 cli-due-today = hoje
 cli-due-tomorrow = amanhã
+cli-due-with-time = { $due } { $time }
 cli-detail-id = id
 cli-detail-project = projeto
 cli-detail-due = vence

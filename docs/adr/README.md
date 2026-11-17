@@ -96,3 +96,4 @@ What follows, good and bad, including what is not built yet.
 | [0051](0051-nudod-publishes-an-api-version.md) | nudod publishes an API version | 2026-11-17 | Accepted |
 | [0052](0052-m-moves-a-task-under-another-task-or-to-another-project.md) | `m` moves a task under another task, to the top level or to another project | 2026-11-17 | Accepted |
 | [0053](0053-publish-the-image-to-ghcr-with-kaniko.md) | The nudod image is published to ghcr.io on a version tag, built with kaniko | 2026-11-17 | Accepted |
+| [0054](0054-a-due-date-with-a-time-is-a-local-wall-clock-time.md) | A due date with a time is a local wall-clock time | 2026-11-17 | Accepted |

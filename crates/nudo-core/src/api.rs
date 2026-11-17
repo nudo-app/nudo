@@ -353,6 +353,7 @@ mod tests {
             title: "a task".into(),
             notes_md: String::new(),
             due_date: None,
+            due_time: None,
             completed_at: None,
             position: 1.5,
             created_at: Utc::now(),

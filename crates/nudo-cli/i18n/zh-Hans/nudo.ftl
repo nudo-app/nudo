@@ -13,6 +13,7 @@ cli-no-tasks = 没有任务。
 cli-due-overdue = 已逾期 { $date }
 cli-due-today = 今天
 cli-due-tomorrow = 明天
+cli-due-with-time = { $due } { $time }
 cli-detail-id = id
 cli-detail-project = 项目
 cli-detail-due = 截止

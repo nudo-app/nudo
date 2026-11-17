@@ -13,7 +13,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use chrono::NaiveDate;
+use chrono::{NaiveDate, NaiveTime};
 use nudo_core::api::ResolveRequest;
 use nudo_core::model::ProjectId;
 use nudo_core::model::{Project, ProjectKind};
@@ -152,6 +152,11 @@ impl Ctx<'_> {
 
     fn parse_due(&self, input: &str) -> Result<NaiveDate> {
         Ok(nudo_core::due::parse_due(input, self.today)?)
+    }
+
+    /// A due date with an optional time, as `add --due` and `edit --due` take it.
+    fn parse_due_at(&self, input: &str) -> Result<(NaiveDate, Option<NaiveTime>)> {
+        Ok(nudo_core::due::parse_due_at(input, self.today)?)
     }
 }
 

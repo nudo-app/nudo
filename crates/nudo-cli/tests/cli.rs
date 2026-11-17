@@ -2576,3 +2576,40 @@ fn revoking_this_device_says_how_to_get_back() {
     let err = env.fails(&dir, &["device", "ls"]);
     assert!(err.contains("session was revoked"), "{err}");
 }
+
+#[test]
+fn a_due_date_may_carry_a_time() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let today = chrono::Local::now().date_naive();
+    let tomorrow = (today + chrono::Days::new(1)).to_string();
+
+    let task = env.json(&repo, &["add", "call", "--due", "tomorrow 10:00"]);
+    assert_eq!(task["due_date"], tomorrow);
+    assert_eq!(task["due_time"], "10:00:00");
+    let id = short(&task);
+
+    let line = env.ok(&repo, &["ls"]);
+    assert!(line.contains("10:00"), "{line}");
+
+    // A bare time is today.
+    let edited = env.json(&repo, &["edit", &id, "--due", "9:15"]);
+    assert_eq!(edited["due_date"], today.to_string());
+    assert_eq!(edited["due_time"], "09:15:00");
+
+    // `--due` writes the whole value: a day alone removes the time.
+    let edited = env.json(&repo, &["edit", &id, "--due", "tomorrow 18:30"]);
+    assert_eq!(edited["due_time"], "18:30:00");
+    let edited = env.json(&repo, &["edit", &id, "--due", "tomorrow"]);
+    assert_eq!(edited["due_date"], tomorrow);
+    assert!(edited["due_time"].is_null());
+
+    // `--no-due` removes both.
+    env.json(&repo, &["edit", &id, "--due", "tomorrow 18:30"]);
+    let edited = env.json(&repo, &["edit", &id, "--no-due"]);
+    assert!(edited["due_date"].is_null());
+    assert!(edited["due_time"].is_null());
+
+    let err = env.fails(&repo, &["add", "bad", "--due", "tomorrow 25:00"]);
+    assert_ne!(err, "");
+}

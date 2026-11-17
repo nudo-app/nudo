@@ -54,6 +54,7 @@ pub(in crate::tui) fn task(
         title: title.into(),
         notes_md: String::new(),
         due_date: due.map(day),
+        due_time: None,
         completed_at: None,
         position: 1.0,
         created_at: Utc::now(),

@@ -16,6 +16,8 @@ cli-due-overdue = overdue { $date }
 cli-due-today = today
 # Due date in a task line.
 cli-due-tomorrow = tomorrow
+# Due date with a time in a task line or in the detail: the day, then `HH:MM`.
+cli-due-with-time = { $due } { $time }
 # Labels in the task detail, shown aligned in a column before their value.
 # Label in the task detail: the task's full id.
 cli-detail-id = id

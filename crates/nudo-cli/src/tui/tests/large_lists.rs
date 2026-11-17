@@ -137,6 +137,7 @@ fn seeded_task(i: usize) -> Task {
         title,
         notes_md,
         due_date,
+        due_time: None,
         completed_at,
         position: f64::from(u32::try_from(i).unwrap()),
         created_at: noon(day(MADE)),

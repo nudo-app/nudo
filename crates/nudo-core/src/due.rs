@@ -57,6 +57,38 @@ pub fn parse_due(input: &str, today: NaiveDate) -> Result<NaiveDate> {
     Err(invalid())
 }
 
+/// Parses a due date with an optional time of the day: whatever [`parse_due`] accepts,
+/// followed by a 24-hour `H:MM` or `HH:MM` time (`mañana 10:00`, `viernes 9:15`,
+/// `2026-11-20 18:30`, `2026-11-20T18:30`), or just the time, which is today (even if it
+/// has passed). The time is local wall-clock time, so no time zone is involved; an RFC 3339
+/// instant with an offset is not accepted. Without a time, the task is due all day.
+pub fn parse_due_at(input: &str, today: NaiveDate) -> Result<(NaiveDate, Option<NaiveTime>)> {
+    let s = normalize(input);
+    if let Some(time) = parse_clock(&s) {
+        return Ok((today, Some(time)));
+    }
+    // The time is the last token, after a space or the `t` of `2026-11-20t18:30` (the
+    // input is lowercased).
+    if let Some((day, time)) = s.rsplit_once([' ', 't'])
+        && let Some(time) = parse_clock(time)
+    {
+        return Ok((parse_due(day, today)?, Some(time)));
+    }
+    Ok((parse_due(input, today)?, None))
+}
+
+/// `H:MM` or `HH:MM`, 24 hours.
+fn parse_clock(text: &str) -> Option<NaiveTime> {
+    let (hours, minutes) = text.split_once(':')?;
+    let digits = |part: &str, len: std::ops::RangeInclusive<usize>| {
+        len.contains(&part.len()) && part.bytes().all(|b| b.is_ascii_digit())
+    };
+    if !digits(hours, 1..=2) || !digits(minutes, 2..=2) {
+        return None;
+    }
+    NaiveTime::from_hms_opt(hours.parse().ok()?, minutes.parse().ok()?, 0)
+}
+
 /// Number of days in an unsigned offset: `3`, `3d`, `2w` or `2s` (weeks).
 fn offset_days(rest: &str) -> Option<u64> {
     let (num, unit) = rest.split_at(
@@ -355,6 +387,50 @@ mod tests {
 
     fn d(s: &str) -> NaiveDate {
         NaiveDate::parse_from_str(s, "%Y-%m-%d").unwrap()
+    }
+
+    #[test]
+    fn a_due_date_may_carry_a_time() {
+        let today = d("2026-11-17"); // a Tuesday
+        let t = |h, m| NaiveTime::from_hms_opt(h, m, 0);
+        for (input, day, time) in [
+            ("mañana 10:00", "2026-11-18", t(10, 0)),
+            ("tomorrow 9:05", "2026-11-18", t(9, 5)),
+            ("viernes 9:15", "2026-11-20", t(9, 15)),
+            ("2026-11-20 18:30", "2026-11-20", t(18, 30)),
+            ("2026-11-20T18:30", "2026-11-20", t(18, 30)),
+            ("  Hoy   07:00 ", "2026-11-17", t(7, 0)),
+            ("10:00", "2026-11-17", t(10, 0)),
+            ("0:00", "2026-11-17", t(0, 0)),
+            ("+3d 23:59", "2026-11-20", t(23, 59)),
+            ("viernes", "2026-11-20", None),
+            ("2026-11-20", "2026-11-20", None),
+        ] {
+            assert_eq!(
+                parse_due_at(input, today).unwrap(),
+                (d(day), time),
+                "{input}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_time_that_is_not_a_clock_time_is_refused() {
+        let today = d("2026-11-17");
+        for input in [
+            "mañana 25:00",
+            "mañana 10:61",
+            "mañana 10:5",
+            "mañana 10:00:30",
+            "mañana 100:00",
+            "24:00",
+            "2026-11-20T18:30:00Z",
+            "2026-11-20T18:30+02:00",
+            "10:00 mañana",
+            "",
+        ] {
+            assert!(parse_due_at(input, today).is_err(), "{input}");
+        }
     }
 
     #[test]

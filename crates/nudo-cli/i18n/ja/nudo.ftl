@@ -13,6 +13,7 @@ cli-no-tasks = タスクはありません。
 cli-due-overdue = 期限切れ { $date }
 cli-due-today = 今日
 cli-due-tomorrow = 明日
+cli-due-with-time = { $due } { $time }
 cli-detail-id = id
 cli-detail-project = プロジェクト
 cli-detail-due = 期限

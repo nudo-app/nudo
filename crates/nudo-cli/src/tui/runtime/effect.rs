@@ -233,6 +233,7 @@ fn add(
         title,
         notes_md: String::new(),
         due_date: due,
+        due_time: None,
         labels,
     })?;
     Ok(EffectResult {

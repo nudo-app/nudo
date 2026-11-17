@@ -1,6 +1,6 @@
 //! Store behavior on an in-memory database.
 
-use chrono::{Days, NaiveDate, TimeDelta, Utc};
+use chrono::{Days, NaiveDate, NaiveTime, TimeDelta, Utc};
 use nudo_core::api::Anchor;
 use nudo_core::model::{
     DueFilter, MAX_NOTES_CHARS, MAX_PROJECT_NAME_CHARS, MAX_TITLE_CHARS, MIN_ID_FRAGMENT_LEN,
@@ -1558,6 +1558,147 @@ fn update_changes_only_the_given_fields() {
         .unwrap();
     assert_eq!(task.title, "new title");
     assert_eq!(task.due_date, None);
+}
+
+fn at_ten() -> Option<NaiveTime> {
+    NaiveTime::from_hms_opt(10, 0, 0)
+}
+
+#[test]
+fn a_due_time_needs_a_due_date() {
+    let (mut store, project) = store_with_project();
+    let new = NewTask {
+        project_id: project.id,
+        title: "timed".into(),
+        due_time: at_ten(),
+        ..Default::default()
+    };
+    assert!(matches!(store.add_task(&new), Err(Error::Invalid(_))));
+
+    let id = add(&mut store, &project, "task", None);
+    let patch = TaskPatch {
+        due_time: Some(at_ten()),
+        ..Default::default()
+    };
+    assert!(matches!(
+        store.update_task(id, patch),
+        Err(Error::Invalid(_))
+    ));
+    // The date and the time can come in the same patch.
+    let task = store
+        .update_task(
+            id,
+            TaskPatch {
+                due_date: Some(NaiveDate::from_ymd_opt(2026, 11, 20)),
+                due_time: Some(at_ten()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(task.due_time, at_ten());
+    // And a date that goes away in the same patch as a time is an error.
+    let patch = TaskPatch {
+        due_date: Some(None),
+        due_time: Some(at_ten()),
+        ..Default::default()
+    };
+    assert!(matches!(
+        store.update_task(id, patch),
+        Err(Error::Invalid(_))
+    ));
+}
+
+#[test]
+fn a_due_time_has_minute_precision() {
+    let (mut store, project) = store_with_project();
+    let new = NewTask {
+        project_id: project.id,
+        title: "timed".into(),
+        due_date: NaiveDate::from_ymd_opt(2026, 11, 20),
+        due_time: NaiveTime::from_hms_opt(10, 0, 30),
+        ..Default::default()
+    };
+    assert!(matches!(store.add_task(&new), Err(Error::Invalid(_))));
+    let new = NewTask {
+        due_time: NaiveTime::from_hms_milli_opt(10, 0, 0, 5),
+        ..new
+    };
+    assert!(matches!(store.add_task(&new), Err(Error::Invalid(_))));
+}
+
+#[test]
+fn a_due_time_is_kept_by_a_patch_that_only_moves_the_date() {
+    let (mut store, project) = store_with_project();
+    let new = NewTask {
+        project_id: project.id,
+        title: "timed".into(),
+        due_date: NaiveDate::from_ymd_opt(2026, 11, 20),
+        due_time: NaiveTime::from_hms_opt(18, 30, 0),
+        ..Default::default()
+    };
+    let id = store.add_task(&new).unwrap().id;
+    assert_eq!(store.task(id).unwrap().due_time, new.due_time);
+
+    let moved = store
+        .update_task(
+            id,
+            TaskPatch {
+                due_date: Some(NaiveDate::from_ymd_opt(2026, 11, 21)),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(moved.due_date, NaiveDate::from_ymd_opt(2026, 11, 21));
+    assert_eq!(moved.due_time, new.due_time);
+
+    // A patch without either keeps both.
+    let kept = store
+        .update_task(
+            id,
+            TaskPatch {
+                title: Some("renamed".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(kept.due_time, new.due_time);
+
+    // `null` clears only the time.
+    let all_day = store
+        .update_task(
+            id,
+            TaskPatch {
+                due_time: Some(None),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(all_day.due_time, None);
+    assert_eq!(all_day.due_date, NaiveDate::from_ymd_opt(2026, 11, 21));
+}
+
+#[test]
+fn clearing_the_due_date_clears_the_time() {
+    let (mut store, project) = store_with_project();
+    let new = NewTask {
+        project_id: project.id,
+        title: "timed".into(),
+        due_date: NaiveDate::from_ymd_opt(2026, 11, 20),
+        due_time: at_ten(),
+        ..Default::default()
+    };
+    let id = store.add_task(&new).unwrap().id;
+    let task = store
+        .update_task(
+            id,
+            TaskPatch {
+                due_date: Some(None),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!((task.due_date, task.due_time), (None, None));
+    assert_eq!(store.task(id).unwrap().due_time, None);
 }
 
 #[test]

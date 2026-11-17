@@ -45,7 +45,7 @@ type SqlArgs = Vec<Box<dyn rusqlite::ToSql>>;
 
 /// Qualified with `t.`, so queries select them `FROM tasks t`.
 const TASK_COLS: &str = "t.id, t.project_id, t.parent_id, t.title, t.notes_md, t.due_date, \
-                         t.completed_at, t.position, t.created_at, t.updated_at, t.deleted_at";
+                         t.completed_at, t.position, t.created_at, t.updated_at, t.deleted_at, t.due_time";
 
 pub struct Store {
     pub(crate) conn: Connection,
@@ -85,6 +85,7 @@ fn task_from_row(r: &Row) -> rusqlite::Result<Task> {
         created_at: r.get(8)?,
         updated_at: r.get(9)?,
         deleted_at: r.get(10)?,
+        due_time: r.get(11)?,
         labels: Vec::new(),
         comments: Vec::new(),
         links: Vec::new(),
