@@ -4,7 +4,8 @@
 //! [`BgMsg`] is what the threads in the background send: the worker's answers, the live
 //! stream's events, the places `--follow` reads and the settings that reload. They all
 //! come through one channel, [`Background`], which the event loop drains each time it
-//! wakes up. Keys are not among them: they are read on the loop's own thread, so that `$EDITOR` gets them while it runs.
+//! wakes up. Keys are not among them: they are read on the loop's own thread, so that
+//! `$EDITOR` gets them while it runs.
 
 use std::sync::mpsc::{self, Receiver, Sender};
 
@@ -23,7 +24,8 @@ pub(in crate::tui) enum BgMsg {
     Live(LiveEvent),
     /// The place `--follow` read.
     Follow(ProjectIdentity),
-    /// What the config file says after a change, or why it could not be read (ADR 0047).
+    /// What the config file and the themes folder say after a change, or why they could
+    /// not be read (ADR 0047).
     Settings(Result<Settings, String>),
 }
 

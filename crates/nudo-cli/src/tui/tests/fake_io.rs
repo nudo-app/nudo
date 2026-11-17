@@ -181,6 +181,16 @@ pub(super) struct FakeIo {
 }
 
 impl FakeIo {
+    /// Whether any cell of the last frame is drawn in `color` as its foreground.
+    pub(super) fn draws_in(&self, color: ratatui::style::Color) -> bool {
+        self.terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .any(|cell| cell.fg == color)
+    }
+
     fn new(script: Vec<Step>) -> Self {
         Self {
             terminal: Terminal::new(TestBackend::new(WIDTH, HEIGHT)).unwrap(),

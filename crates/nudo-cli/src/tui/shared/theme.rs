@@ -7,7 +7,7 @@ use nudo_core::color::text_color;
 use nudo_core::model::Rgb;
 use ratatui::style::{Color, Modifier, Style};
 
-use crate::theme::{Markdown, Styles, Surface, default_styles, installed, nearest_256};
+use crate::theme::{Loaded, Markdown, Styles, Surface, default_styles, nearest_256};
 
 pub use crate::theme::GLOW_LEN;
 
@@ -55,17 +55,24 @@ impl Theme {
         Self { styles, ..self }
     }
 
-    /// Asks the terminal for its colors, and the environment for how many it shows. The theme
-    /// is the one chosen at startup (`crate::theme::install`), else the default.
-    pub fn detect() -> Self {
-        let theme = Self::detect_terminal();
-        match installed(theme.light) {
-            Some(styles) => theme.with_styles(styles),
-            None => theme,
+    /// The same theme drawn with the styles of `loaded` for its mode. The styles are leaked
+    /// (about 340 B) only when they differ from the current ones, so a reload that changes
+    /// nothing costs nothing (ADR 0047).
+    pub fn restyled(self, loaded: &Loaded) -> Self {
+        let styles = loaded.styles(self.light);
+        if styles == self.styles {
+            return self;
         }
+        self.with_styles(Box::leak(Box::new(*styles)))
     }
 
-    fn detect_terminal() -> Self {
+    #[cfg(test)]
+    fn styles_ptr(self) -> *const Styles {
+        self.styles
+    }
+
+    /// Asks the terminal for its colors, and the environment for how many it shows.
+    pub fn detect_terminal() -> Self {
         let truecolor = std::env::var("COLORTERM").is_ok_and(|v| v == "truecolor" || v == "24bit");
         let mut options = terminal_colorsaurus::QueryOptions::default();
         // Terminals that cannot answer are told apart at once; this only bounds a slow link.
@@ -505,5 +512,34 @@ mod tests {
         ] {
             assert_eq!(theme.plain_label_pill(), (Color::DarkGray, Color::White));
         }
+    }
+
+    #[test]
+    fn restyling_keeps_what_the_terminal_told_and_leaks_only_when_the_styles_change() {
+        let load = |text: &str| {
+            let dir = std::env::temp_dir().join(format!("nudo-restyle-{}", uuid::Uuid::now_v7()));
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("t.toml"), text).unwrap();
+            let loaded = crate::theme::load(Some(&dir), crate::theme::Source::Name("t")).unwrap();
+            std::fs::remove_dir_all(&dir).unwrap();
+            loaded
+        };
+        let red = load("extends = \"default\"\n[palette]\naccent = \"red\"\n");
+        let theme = Theme::new(true, true).with_background((1, 2, 3));
+        let restyled = theme.restyled(&red);
+        assert_eq!(restyled.accent(), Color::Red);
+        assert!(restyled.light);
+        assert!(restyled.truecolor);
+        assert_eq!(restyled.background, Some((1, 2, 3)));
+        // The same styles again: nothing new is leaked.
+        let again = restyled.restyled(&red.clone());
+        assert!(std::ptr::eq(again.styles_ptr(), restyled.styles_ptr()));
+        // The default theme loaded is what the theme already draws with.
+        let default = crate::theme::load(None, crate::theme::Source::Name("default")).unwrap();
+        let base = Theme::new(false, false);
+        assert!(std::ptr::eq(
+            base.restyled(&default).styles_ptr(),
+            base.styles_ptr()
+        ));
     }
 }

@@ -556,6 +556,9 @@ fn reloaded_settings_change_the_density_and_a_failed_reload_changes_nothing() {
             first
                 .send(BgMsg::Settings(Ok(Settings {
                     density: Density::Comfortable,
+                    theme: Box::new(
+                        crate::theme::load(None, crate::theme::Source::Name("default")).unwrap(),
+                    ),
                 })))
                 .unwrap();
         }),
@@ -573,6 +576,53 @@ fn reloaded_settings_change_the_density_and_a_failed_reload_changes_nothing() {
                 "the rows did not move"
             );
             assert_ne!(rows(&io.screen), rows(&c3.borrow()), "still comfortable");
+        }),
+        press('q'),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+}
+
+#[test]
+fn a_reloaded_theme_restyles_the_screen_and_a_failed_reload_keeps_it() {
+    use crate::tui::runtime::settings::Settings;
+    use nudo_core::config::Density;
+    use ratatui::style::Color;
+
+    let dir = std::env::temp_dir().join(format!("nudo-reload-{}", uuid::Uuid::now_v7()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("red.toml"),
+        "extends = \"default\"\n[palette]\naccent = \"magenta\"\n",
+    )
+    .unwrap();
+    let theme = crate::theme::load(Some(&dir), crate::theme::Source::Name("red")).unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    let before = crate::tui::shared::theme::Theme::default().accent();
+    assert_ne!(before, Color::Magenta);
+
+    let s = session(&["buy milk"]);
+    let to_loop = s.to_loop.clone();
+    let (first, second) = (to_loop.clone(), to_loop);
+    let ran = s.run(vec![
+        shows("buy milk"),
+        act(move |io| {
+            assert!(io.draws_in(before) && !io.draws_in(Color::Magenta));
+            first
+                .send(BgMsg::Settings(Ok(Settings {
+                    density: Density::Comfortable,
+                    theme: Box::new(theme),
+                })))
+                .unwrap();
+        }),
+        until("the new theme", |io| io.draws_in(Color::Magenta)),
+        act(move |io| {
+            assert!(!io.draws_in(before), "the old accent is gone");
+            second.send(BgMsg::Settings(Err("boom".into()))).unwrap();
+        }),
+        shows(fl!("tui-settings-reload-failed", error = "boom")),
+        act(move |io| {
+            assert!(io.draws_in(Color::Magenta), "the theme stays");
+            assert!(!io.draws_in(before), "the default accent did not come back");
         }),
         press('q'),
     ]);

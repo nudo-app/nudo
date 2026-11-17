@@ -4,7 +4,6 @@
 
 use std::fmt;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
 
 use super::file::ThemeFile;
 use super::{EMBEDDED, Styles, parse, resolve};
@@ -35,24 +34,17 @@ impl fmt::Display for LoadError {
 impl std::error::Error for LoadError {}
 
 /// A theme, merged with everything it extends and resolved for both modes.
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Loaded {
     dark: Styles,
     light: Styles,
 }
 
-static USER_DARK: OnceLock<Styles> = OnceLock::new();
-static USER_LIGHT: OnceLock<Styles> = OnceLock::new();
-
-/// Makes `loaded` the theme the TUI is drawn with. Once, at startup; a second call is ignored.
-pub fn install(loaded: &Loaded) {
-    let _ = USER_DARK.set(loaded.dark);
-    let _ = USER_LIGHT.set(loaded.light);
-}
-
-/// The installed theme for a light or a dark terminal, if one was installed.
-pub fn installed(light: bool) -> Option<&'static Styles> {
-    if light { &USER_LIGHT } else { &USER_DARK }.get()
+impl Loaded {
+    /// The styles for a light or a dark terminal.
+    pub fn styles(&self, light: bool) -> &Styles {
+        if light { &self.light } else { &self.dark }
+    }
 }
 
 /// The folder user themes live in.
@@ -561,15 +553,5 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(error.contains("gone.toml"), "{error}");
-    }
-
-    #[test]
-    fn installing_makes_the_theme_the_one_in_use() {
-        // The only test that installs: the cells are set once per process.
-        assert!(installed(false).is_none());
-        let dir = themes(&[("red", RED)]);
-        install(&load_name(&dir, "red").unwrap());
-        assert_eq!(installed(false).unwrap().palette.accent, Color::Red);
-        assert_eq!(installed(true).unwrap().palette.accent, Color::Red);
     }
 }

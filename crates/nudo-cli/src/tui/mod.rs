@@ -59,7 +59,7 @@ pub fn run(
     all: bool,
     follow: Option<PathBuf>,
 ) -> Result<()> {
-    install_theme(config)?;
+    let loaded = load_theme(config)?;
     let mut app = App::new(
         None,
         Local::now().date_naive(),
@@ -69,7 +69,7 @@ pub fn run(
         app.open_view(View::All);
     }
     app.set_load_state(LoadState::Loading);
-    app.set_theme(shared::theme::Theme::detect());
+    app.set_theme(shared::theme::Theme::detect_terminal().restyled(&loaded));
     app.set_icons(config.tui_icons());
     let density = config.tui_density()?;
     app.set_density(density);
@@ -91,7 +91,13 @@ pub fn run(
     if let Some(file) = follow {
         follow::spawn(file, background.sender());
     }
-    settings::spawn_for_config(settings::Settings { density }, background.sender());
+    settings::spawn_for_config(
+        settings::Settings {
+            density,
+            theme: Box::new(loaded),
+        },
+        background.sender(),
+    );
     let start_live = |tx| {
         live::spawn(
             config.server().to_string(),
@@ -456,20 +462,17 @@ fn notes_file(prefix: &str, text: &str) -> Result<tempfile::TempPath> {
     Ok(file.into_temp_path())
 }
 
-/// Loads the theme the settings choose and installs it, before the terminal is touched. A
+/// Loads the theme the settings choose, before the terminal is touched. A
 /// theme that does not load stops the TUI: `path: reason`, and how to get past it.
-fn install_theme(config: &Config) -> Result<()> {
+fn load_theme(config: &Config) -> Result<crate::theme::Loaded> {
     let name = config.tui_theme();
     let dir = crate::theme::user_dir();
-    let loaded =
-        crate::theme::load(dir.as_deref(), crate::theme::Source::Name(name)).map_err(|e| {
-            Error::Hinted {
-                error: Box::new(Error::Config(e.to_string())),
-                hint: theme_hint(name, config.tui_theme_source()),
-            }
-        })?;
-    crate::theme::install(&loaded);
-    Ok(())
+    crate::theme::load(dir.as_deref(), crate::theme::Source::Name(name)).map_err(|e| {
+        Error::Hinted {
+            error: Box::new(Error::Config(e.to_string())),
+            hint: theme_hint(name, config.tui_theme_source()),
+        }
+    })
 }
 
 /// How to get past a theme that does not load, by where its name came from. Unsetting the

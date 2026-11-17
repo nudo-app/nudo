@@ -15,13 +15,16 @@ use std::time::{Duration, SystemTime};
 use nudo_core::config::Density;
 
 use crate::client_settings::Config;
+use crate::theme::{Loaded, Source};
 
 const POLL: Duration = Duration::from_millis(250);
 
 /// What the TUI takes in again while it runs.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
     pub density: Density,
+    /// Boxed: the two resolved modes are about 700 bytes, too much for every `BgMsg`.
+    pub theme: Box<Loaded>,
 }
 
 /// The files a change in is noticed in: path, modification time and length of each.
@@ -80,12 +83,18 @@ pub fn spawn<T, L>(
     });
 }
 
-/// What the config file says now, with the environment over it as at startup. The error
-/// is the text for the footer.
+/// What the config file and the theme it names say now, with the environment over the
+/// file as at startup. The error is the text for the footer.
 fn load() -> Result<Settings, String> {
     let config = Config::load().map_err(|e| e.to_string())?;
     let density = config.tui_density().map_err(|e| e.to_string())?;
-    Ok(Settings { density })
+    let dir = nudo_core::config::themes_dir();
+    let theme = crate::theme::load(dir.as_deref(), Source::Name(config.tui_theme()))
+        .map_err(|e| e.to_string())?;
+    Ok(Settings {
+        density,
+        theme: Box::new(theme),
+    })
 }
 
 fn fingerprint(file: &Path, themes: Option<&Path>) -> Fingerprint {
@@ -113,7 +122,7 @@ mod tests {
     use std::path::PathBuf;
     use std::sync::mpsc::{self, Receiver};
 
-    use super::{Density, Duration, Settings, fingerprint, spawn};
+    use super::{Density, Duration, Settings, Source, fingerprint, spawn};
     use crate::tui::runtime::msg::BgMsg;
 
     fn temp_dir() -> PathBuf {
@@ -126,23 +135,33 @@ mod tests {
     fn watch(dir: &std::path::Path) -> Receiver<BgMsg> {
         let file = dir.join("config.toml");
         let read = file.clone();
+        let themes = dir.join("themes");
         let (tx, rx) = mpsc::channel();
         spawn(
             file,
-            Some(dir.join("themes")),
+            Some(themes.clone()),
             Settings {
                 density: Density::Compact,
+                theme: Box::new(theme(&themes)),
             },
             move || {
                 let text = std::fs::read_to_string(&read).unwrap_or_default();
                 let file = nudo_core::config::parse(&text).map_err(|e| e.to_string())?;
+                let theme = crate::theme::load(Some(&themes), Source::Name("default"))
+                    .map_err(|e| e.to_string())?;
                 Ok(Settings {
                     density: file.tui.density.unwrap_or_default(),
+                    theme: Box::new(theme),
                 })
             },
             tx,
         );
         rx
+    }
+
+    /// The theme named `default` in `themes`, which a file there can override.
+    fn theme(themes: &std::path::Path) -> crate::theme::Loaded {
+        crate::theme::load(Some(themes), Source::Name("default")).unwrap()
     }
 
     fn next(rx: &Receiver<BgMsg>) -> Result<Settings, String> {
@@ -158,21 +177,12 @@ mod tests {
         let rx = watch(&dir);
         let file = dir.join("config.toml");
         std::fs::write(&file, "[tui]\ndensity = \"comfortable\"\n").unwrap();
-        assert_eq!(
-            next(&rx),
-            Ok(Settings {
-                density: Density::Comfortable
-            })
-        );
+        let settings = next(&rx).unwrap();
+        assert_eq!(settings.density, Density::Comfortable);
         std::fs::write(&file, "[tui]\ndensity = \"cozy\"\n").unwrap();
         assert!(next(&rx).is_err());
         std::fs::write(&file, "[tui]\ndensity = \"compact\"\n").unwrap();
-        assert_eq!(
-            next(&rx),
-            Ok(Settings {
-                density: Density::Compact
-            })
-        );
+        assert_eq!(next(&rx).unwrap().density, Density::Compact);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -184,6 +194,44 @@ mod tests {
         // Same density as the one the TUI started with, in a file that now exists.
         std::fs::write(&file, "[tui]\ndensity = \"compact\"\n").unwrap();
         std::fs::write(&file, "# touched\n[tui]\ndensity = \"compact\"\n").unwrap();
+        assert!(rx.recv_timeout(Duration::from_millis(1500)).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    const RED: &str = "extends = \"default\"\n[palette]\naccent = \"red\"\n";
+
+    fn accent(settings: &Settings) -> ratatui::style::Color {
+        settings.theme.styles(false).palette.accent
+    }
+
+    #[test]
+    fn a_theme_file_that_appears_changes_and_goes_sends_the_settings() {
+        let dir = temp_dir();
+        let rx = watch(&dir);
+        let themes = dir.join("themes");
+        let embedded = theme(&themes).styles(false).palette.accent;
+        std::fs::create_dir_all(&themes).unwrap();
+        let file = themes.join("default.toml");
+        std::fs::write(&file, RED).unwrap();
+        assert_eq!(accent(&next(&rx).unwrap()), ratatui::style::Color::Red);
+        std::fs::write(
+            &file,
+            "extends = \"default\"\n[palette]\naccent = \"blue\"\n",
+        )
+        .unwrap();
+        assert_eq!(accent(&next(&rx).unwrap()), ratatui::style::Color::Blue);
+        std::fs::remove_file(&file).unwrap();
+        assert_eq!(accent(&next(&rx).unwrap()), embedded);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_broken_theme_that_is_not_in_use_sends_nothing() {
+        let dir = temp_dir();
+        let rx = watch(&dir);
+        let themes = dir.join("themes");
+        std::fs::create_dir_all(&themes).unwrap();
+        std::fs::write(themes.join("other.toml"), "not = [valid").unwrap();
         assert!(rx.recv_timeout(Duration::from_millis(1500)).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
     }

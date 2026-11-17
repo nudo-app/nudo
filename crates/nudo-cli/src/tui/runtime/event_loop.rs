@@ -7,7 +7,8 @@
 //! are read on this thread, never on one of their own, which would take them from
 //! `$EDITOR`. So the one wait is for keys, as long as [`Timers::wait`] says; the worker's
 //! answers, the live events, the places followed and the settings that reload come through
-//! one channel ([`Background`]), which the loop drains each time it wakes up, in the order they came.
+//! one channel ([`Background`]), which the loop drains each time it wakes up, in the
+//! order they came.
 
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
@@ -347,7 +348,10 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
             BgMsg::Settings(settings) => {
                 self.redraw = true;
                 match settings {
-                    Ok(settings) => app.set_density(settings.density),
+                    Ok(settings) => {
+                        app.set_density(settings.density);
+                        app.set_theme(app.chrome().theme().restyled(&settings.theme));
+                    }
                     Err(error) => {
                         app.set_status(fl!("tui-settings-reload-failed", error = error), true);
                     }
