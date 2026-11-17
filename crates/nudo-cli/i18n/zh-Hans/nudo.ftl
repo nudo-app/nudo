@@ -119,6 +119,8 @@ cli-err-stop-timeout = { $server } 上的 nudod 没有按时停止
 cli-error-line = 错误：{ $message }
 cli-hint-line = 提示：{ $hint }
 cli-err-unreachable = 无法连接 { $server } 上的 nudod：{ $reason }
+cli-err-server-url = 服务器 URL 不能带有查询或片段：{ $url }
+cli-err-server-too-old = { $server } 上的服务端对此命令来说太旧（API 级别 { $have }，需要 { $need }）；请更新 nudod
 cli-err-no-valid-answer = { $server } 上的 nudod 没有给出有效响应：{ $reason }
 cli-err-bad-response = nudod 的响应有误：{ $reason }
 cli-err-unexpected-response = nudod 的响应出乎意料：{ $reason }
@@ -211,7 +213,10 @@ tui-live-unreachable = 无法连接
 tui-live-offline-http = 离线 (HTTP { $code })
 tui-live-offline = 离线
 tui-server-local = 本地
-tui-server-version = 服务端 v{ $version }
+# Header: the server speaks an older API level than this client.
+tui-server-older = 服务端过旧
+# Header: the server speaks a newer API level than this client.
+tui-server-newer = 服务端较新
 tui-project-git = git
 
 ## TUI: dates

@@ -30,7 +30,22 @@ pub const SESSION_HEADER: &str = "nudo-session-id";
 pub struct Health {
     pub status: String,
     pub version: String,
+    /// The level of the API the server speaks ([`API_VERSION`]); 0 from a server that does
+    /// not say, which is an older one (ADR 0051).
+    #[serde(default)]
+    pub api_version: u32,
 }
+
+/// The level of the API this build of `nudod` speaks, published in [`Health::api_version`].
+/// It goes up when a route or a field that clients need appears, never for a fix (ADR 0051).
+///
+/// - 0: before devices (also what a server that does not say reports).
+/// - 1: has devices and pairing.
+pub const API_VERSION: u32 = 1;
+
+/// The API level that devices and pairing need: `nudo login` and `nudo device` refuse a
+/// server below it.
+pub const API_VERSION_DEVICES: u32 = 1;
 
 /// Body of every error response.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

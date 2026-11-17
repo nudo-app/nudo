@@ -305,11 +305,11 @@ fn a_connection_asks_for_the_version_of_the_server() {
 fn a_disconnection_says_why_and_forgets_the_version() {
     let mut f = fixture();
     f.app.set_live(Live::Connected);
-    f.app.set_server_version(Some("1.2.3"));
+    f.app.set_server_api(Some(1));
     let event = LiveEvent::Disconnected(Offline::Unauthorized);
     assert_eq!(on_live(&mut f.app, event, 1), LiveAction::Nothing);
     assert_eq!(f.app.chrome().live(), Live::Offline(Offline::Unauthorized));
-    assert_eq!(f.app.chrome().server_version(), None);
+    assert_eq!(f.app.chrome().server_api(), None);
 }
 
 #[test]

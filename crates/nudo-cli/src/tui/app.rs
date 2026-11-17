@@ -369,9 +369,9 @@ impl App {
         self.chrome.connection_changed(live);
     }
 
-    /// The server told its version, which is kept while the live connection is up.
-    pub fn server_answered(&mut self, version: Option<String>) {
-        self.chrome.server_answered(version);
+    /// The server told its API level, which is kept while the live connection is up.
+    pub fn server_answered(&mut self, api: Option<u32>) {
+        self.chrome.server_answered(api);
     }
 
     /// Per-frame bookkeeping: starts the logo when the sidebar comes into view, moves

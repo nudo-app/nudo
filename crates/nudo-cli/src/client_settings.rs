@@ -28,6 +28,17 @@ pub struct Config {
     author: Setting<Option<String>>,
 }
 
+/// The server URL as every request is built on it: without trailing slashes, so that a
+/// server published under a path (`https://host/nudo/`) gets `https://host/nudo/pair`
+/// and never `https://host/nudo//pair`. A query or a fragment cannot go before a route, so
+/// they are refused. This is the only place that normalizes it (ADR 0051).
+pub fn normalize_server_url(raw: &str) -> Result<String> {
+    if raw.contains(['?', '#']) {
+        return Err(Error::Config(fl!("cli-err-server-url", url = raw)));
+    }
+    Ok(raw.trim_end_matches('/').to_string())
+}
+
 impl Config {
     pub fn load() -> Result<Self> {
         let file = config::load().map_err(|e| Error::Config(e.to_string()))?;
@@ -43,7 +54,7 @@ impl Config {
             file.server,
             config::DEFAULT_SERVER.to_string(),
         );
-        server.value = server.value.trim_end_matches('/').to_string();
+        server.value = normalize_server_url(&server.value)?;
         let flag = |name| env(name).map(|v| !matches!(v.as_str(), "0" | "false" | "no"));
         Ok(Self {
             server,
@@ -217,6 +228,28 @@ mod tests {
             config.effective("tui.density", None),
             (Some("cozy".to_string()), Source::Env)
         );
+    }
+
+    #[test]
+    fn the_server_url_loses_its_trailing_slashes_and_keeps_its_path() {
+        for (raw, url) in [
+            ("http://h:1", "http://h:1"),
+            ("http://h:1/", "http://h:1"),
+            ("https://host/nudo/", "https://host/nudo"),
+            ("https://host/nudo//", "https://host/nudo"),
+            ("https://host/a/b", "https://host/a/b"),
+        ] {
+            assert_eq!(normalize_server_url(raw).unwrap(), url, "{raw}");
+        }
+    }
+
+    #[test]
+    fn a_server_url_with_a_query_or_a_fragment_is_refused() {
+        for raw in ["https://host/nudo?x=1", "https://host/nudo#top"] {
+            let err = normalize_server_url(raw).unwrap_err();
+            assert_eq!(err.code(), "config", "{raw}");
+            assert!(err.to_string().contains(raw), "{err}");
+        }
     }
 
     #[test]

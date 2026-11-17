@@ -1,6 +1,8 @@
 //! The top line: the view on the left, with the label filter, and the connection on the
 //! right.
 
+use std::cmp::Ordering;
+
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
@@ -38,8 +40,8 @@ pub(in crate::tui) struct HeaderProps<'a> {
     /// The server runs on this machine, for its icon.
     pub server_is_local: bool,
     pub server_label: &'a str,
-    /// The server's version, while the live connection is up.
-    pub server_version: Option<&'a str>,
+    /// The server's API level, while the live connection is up.
+    pub server_api: Option<u32>,
     /// The frame of the spinner, while something is on its way.
     pub spinner: Option<usize>,
     pub icons: bool,
@@ -78,7 +80,7 @@ impl Header {
                 (true, None) => full + 1,
                 (false, _) => 1,
             };
-        if let Some(warning) = version_warning(props.server_version, props.filter.theme)
+        if let Some(warning) = version_warning(props.server_api, props.filter.theme)
             .filter(|w| taken + w.width() <= width)
         {
             right.spans.insert(0, warning);
@@ -252,22 +254,19 @@ fn connection_line(props: &HeaderProps) -> Line<'static> {
     Line::from(spans)
 }
 
-/// A version without its commit. Releases are compared by this: a different commit
-/// alone is normal after a change that only touches the client.
-fn semver(version: &str) -> &str {
-    version.split('+').next().unwrap_or(version)
-}
-
-/// What goes left of the connection: when the server's version differs, a warning that
-/// says so. Our own version is under the logo in the sidebar.
-fn version_warning(server: Option<&str>, theme: Theme) -> Option<Span<'static>> {
-    match server {
-        Some(server) if semver(server) != semver(nudo_core::VERSION) => Some(Span::styled(
-            format!("{} ", fl!("tui-server-version", version = server)),
-            Style::new().fg(theme.warning()),
-        )),
-        _ => None,
-    }
+/// What goes left of the connection: when the server speaks another API level than this
+/// client, a warning that says so, and whether the server is the older or the newer one
+/// (ADR 0051). The semver is not compared: a release of the client alone changes it.
+fn version_warning(server: Option<u32>, theme: Theme) -> Option<Span<'static>> {
+    let text = match server?.cmp(&nudo_core::api::API_VERSION) {
+        Ordering::Less => fl!("tui-server-older"),
+        Ordering::Greater => fl!("tui-server-newer"),
+        Ordering::Equal => return None,
+    };
+    Some(Span::styled(
+        format!("{text} "),
+        Style::new().fg(theme.warning()),
+    ))
 }
 
 #[cfg(test)]
@@ -291,7 +290,7 @@ mod tests {
             live: Live::Connected,
             server_is_local: false,
             server_label: "host:7878",
-            server_version: None,
+            server_api: None,
             spinner: None,
             icons: false,
         }
@@ -331,12 +330,12 @@ mod tests {
     #[test]
     fn the_version_warning_shows_only_when_there_is_room_for_it() {
         let props = HeaderProps {
-            server_version: Some("0.0.1"),
+            server_api: Some(0),
             path: None,
             ..props()
         };
         let wide = text(Header::new(&props, 80), 80);
-        assert!(wide[0].contains("0.0.1"), "{wide:?}");
+        assert!(wide[0].contains("srv outdated"), "{wide:?}");
         let narrow = text(Header::new(&props, 30), 30);
         assert_eq!(narrow, [" nudo [git]       ● host:7878"]);
     }

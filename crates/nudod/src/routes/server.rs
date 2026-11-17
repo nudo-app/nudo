@@ -5,7 +5,7 @@ use std::net::SocketAddr;
 use axum::Json;
 use axum::extract::{ConnectInfo, Request, State};
 use axum::http::StatusCode;
-use nudo_core::api::Health;
+use nudo_core::api::{API_VERSION, Health};
 
 use crate::error::{ApiError, ApiResult};
 use crate::{AppState, BackupError, BackupStatus};
@@ -14,6 +14,7 @@ pub(crate) async fn health() -> Json<Health> {
     Json(Health {
         status: "ok".into(),
         version: nudo_core::VERSION.into(),
+        api_version: API_VERSION,
     })
 }
 

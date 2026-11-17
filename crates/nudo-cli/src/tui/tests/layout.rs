@@ -801,46 +801,42 @@ fn a_narrow_header_drops_the_version_before_moving_the_connection() {
 }
 
 #[test]
-fn a_narrow_header_keeps_the_server_version() {
+fn a_narrow_header_keeps_the_server_api() {
     let mut f = Fixture::standard()
         .with_live(Live::Connected)
-        .with_server_version("999.0.0+0000000")
+        .with_server_api(999)
         .build();
     let screen = render(&mut f.app, 55, 6);
     let header = screen.lines().next().unwrap();
-    assert!(
-        header.ends_with("srv v999.0.0+0000000 ● host:7878"),
-        "{screen}"
-    );
+    assert!(header.ends_with("srv newer ● host:7878"), "{screen}");
     assert!(!header.contains('·'), "{screen}");
 }
 
 #[test]
-fn a_long_view_puts_the_server_version_with_the_connection() {
+fn a_long_view_puts_the_server_api_with_the_connection() {
     let mut f = Fixture::standard()
         .with_live(Live::Connected)
-        .with_server_version("999.0.0+0000000")
+        .with_server_api(999)
         .build();
     searched_for(&mut f, &"x".repeat(60));
     let screen = render(&mut f.app, 60, 6);
     let header = screen.lines().next().unwrap();
-    assert_eq!(header, " srv v999.0.0+0000000 ● host:7878", "{screen}");
+    assert_eq!(header, " srv newer ● host:7878", "{screen}");
 }
 
 #[test]
-fn the_header_shows_the_server_version_only_when_the_semver_differs() {
-    let (semver, _) = nudo_core::VERSION
-        .split_once('+')
-        .unwrap_or((nudo_core::VERSION, ""));
+fn the_header_warns_only_when_the_api_level_differs() {
+    use nudo_core::api::API_VERSION;
     let mut f = fixture();
-    f.app.set_server_version(Some(&format!("{semver}+0000000")));
+    f.app.set_server_api(Some(API_VERSION));
     assert!(!render(&mut f.app, 100, 6).contains("srv"));
-    f.app.set_server_version(Some(semver));
-    assert!(!render(&mut f.app, 100, 6).contains("srv"));
-    f.app.set_server_version(Some("999.0.0+0000000"));
+    f.app.set_server_api(Some(API_VERSION + 1));
     let screen = render(&mut f.app, 100, 6);
-    assert!(screen.contains(" srv v999.0.0+0000000 ○ "), "{screen}");
+    assert!(screen.contains(" srv newer ○ "), "{screen}");
     assert!(!screen.contains('·'), "{screen}");
+    f.app.set_server_api(Some(0));
+    let screen = render(&mut f.app, 100, 6);
+    assert!(screen.contains(" srv outdated ○ "), "{screen}");
 }
 
 #[test]
@@ -1223,10 +1219,10 @@ fn a_path_that_does_not_fit_whole_moves_the_connection_above() {
 }
 
 #[test]
-fn a_different_server_version_gives_way_to_the_whole_path() {
+fn a_different_server_api_gives_way_to_the_whole_path() {
     let path = "/srv/code/nudo";
     let mut f = at_path(path);
-    f.app.set_server_version(Some("999.0.0+0000000"));
+    f.app.set_server_api(Some(999));
     let width = " nudo [git] ()  [labels]".len() + path.len() + 2 + "● host:7878 ".chars().count();
     let screen = render(&mut f.app, u16::try_from(width).unwrap(), 6);
     let header = screen.lines().next().unwrap();
@@ -1408,18 +1404,15 @@ fn the_version_goes_below_the_logo_of_the_whole_width_sidebar() {
 }
 
 #[test]
-fn a_different_server_version_stays_in_the_header() {
+fn a_different_server_api_stays_in_the_header() {
     let mut f = Fixture::standard()
         .with_live(Live::Connected)
-        .with_server_version("999.0.0+0000000")
+        .with_server_api(999)
         .build();
     let height = tall(&f);
     let screen = render(&mut f.app, 100, height);
     let header = screen.lines().next().unwrap();
-    assert!(
-        header.ends_with("srv v999.0.0+0000000 ● host:7878"),
-        "{screen}"
-    );
+    assert!(header.ends_with("srv newer ● host:7878"), "{screen}");
     assert!(!header.contains('·'), "{screen}");
     assert!(
         screen.contains(&format!("v{}", nudo_core::VERSION)),

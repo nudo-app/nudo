@@ -18,8 +18,8 @@ impl App {
 
     /// What the worker sets from the health check of each connection (`Response::Health`,
     /// `worker.rs`). Unlike there, it needs no live connection.
-    pub(in crate::tui) fn set_server_version(&mut self, version: Option<&str>) {
-        self.chrome.set_server_version(version.map(String::from));
+    pub(in crate::tui) fn set_server_api(&mut self, api: Option<u32>) {
+        self.chrome.set_server_api(api);
     }
 
     /// What `tick` sets once a write has taken `SLOW_WRITE`. Going there through

@@ -305,7 +305,7 @@ fn header_props(app: &App, list: bool) -> HeaderProps<'_> {
         live: app.chrome().live(),
         server_is_local: app.chrome().server_is_local(),
         server_label: app.chrome().server_label(),
-        server_version: app.chrome().server_version(),
+        server_api: app.chrome().server_api(),
         spinner: app.chrome().spinner(),
         icons: app.chrome().icons(),
     }

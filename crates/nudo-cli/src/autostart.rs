@@ -174,10 +174,14 @@ pub fn is_local(server: &str) -> bool {
     local_listen_addr(server).is_some()
 }
 
-/// `host:port` to bind if `server` is a plain-HTTP URL on this machine.
+/// `host:port` to bind if `server` is a plain-HTTP URL on this machine. A URL with a path
+/// is a server behind a proxy that strips it, which is not one nudo may start or stop.
 fn local_listen_addr(server: &str) -> Option<String> {
     let rest = server.strip_prefix("http://")?;
-    let authority = rest.split('/').next()?;
+    let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
+    if !path.is_empty() {
+        return None;
+    }
     let (host, port) = match authority.rsplit_once(':') {
         Some((host, port)) if !host.ends_with(':') => (host, port.parse::<u16>().ok()?),
         _ => (authority, 80),
@@ -231,5 +235,15 @@ mod tests {
         );
         assert_eq!(local_listen_addr("http://host.example.ts.net:7878"), None);
         assert_eq!(local_listen_addr("https://127.0.0.1:7878"), None);
+    }
+
+    #[test]
+    fn a_server_under_a_path_is_not_local() {
+        assert_eq!(
+            local_listen_addr("http://127.0.0.1:7878/"),
+            Some("127.0.0.1:7878".into())
+        );
+        assert_eq!(local_listen_addr("http://127.0.0.1:7878/nudo"), None);
+        assert_eq!(local_listen_addr("http://localhost/nudo/"), None);
     }
 }

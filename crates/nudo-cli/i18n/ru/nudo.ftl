@@ -121,6 +121,8 @@ cli-err-stop-timeout = nudod на { $server } не остановился вов
 cli-error-line = ошибка: { $message }
 cli-hint-line = подсказка: { $hint }
 cli-err-unreachable = не удаётся связаться с nudod на { $server }: { $reason }
+cli-err-server-url = URL сервера не может содержать запрос или фрагмент: { $url }
+cli-err-server-too-old = сервер на { $server } слишком старый для этой команды (уровень API { $have }, нужен { $need }); обновите nudod
 cli-err-no-valid-answer = нет корректного ответа от nudod на { $server }: { $reason }
 cli-err-bad-response = неверный ответ nudod: { $reason }
 cli-err-unexpected-response = неожиданный ответ nudod: { $reason }
@@ -225,7 +227,10 @@ tui-live-unreachable = недоступен
 tui-live-offline-http = офлайн (HTTP { $code })
 tui-live-offline = офлайн
 tui-server-local = локальный
-tui-server-version = срв v{ $version }
+# Header: the server speaks an older API level than this client.
+tui-server-older = срв устарел
+# Header: the server speaks a newer API level than this client.
+tui-server-newer = срв новее
 tui-project-git = git
 
 ## TUI: dates

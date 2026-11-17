@@ -90,8 +90,8 @@ pub(in crate::tui) enum Response {
     Done(Box<Result<EffectResult>>),
     Found(Search, Box<Result<Vec<Task>>>),
     Subtasks(TaskId, Box<Result<Vec<Task>>>),
-    /// The version of the server, if it answered.
-    Health(Option<String>),
+    /// The API level of the server, if it answered.
+    Health(Option<u32>),
     /// The thread ended. Sent as it ends, a panic included, so after everything else it
     /// sent.
     Gone,
@@ -498,7 +498,7 @@ impl Worker {
                 self.fetching = false;
                 app.subtasks_ended(id, *result);
             }
-            Response::Health(version) => app.server_answered(version),
+            Response::Health(api) => app.server_answered(api),
             Response::Gone => return self.thread_gone(app),
         }
         true
@@ -651,7 +651,9 @@ pub(in crate::tui) fn serve<T: From<Response>>(
                 Response::Found(search, Box::new(result))
             }
             Request::Subtasks(id) => Response::Subtasks(id, Box::new(effect::subtasks(client, id))),
-            Request::Health => Response::Health(client.health().ok().map(|health| health.version)),
+            Request::Health => {
+                Response::Health(client.health().ok().map(|health| health.api_version))
+            }
         };
         if responses.send(response.into()).is_err() {
             return;

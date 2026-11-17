@@ -119,6 +119,8 @@ cli-err-stop-timeout = { $server } の nudod が時間内に停止しません�
 cli-error-line = エラー：{ $message }
 cli-hint-line = ヒント：{ $hint }
 cli-err-unreachable = { $server } の nudod に接続できません：{ $reason }
+cli-err-server-url = サーバー URL にはクエリもフラグメントも付けられません：{ $url }
+cli-err-server-too-old = { $server } のサーバーはこのコマンドには古すぎます（API レベル { $have }、必要なのは { $need }）。nudod を更新してください
 cli-err-no-valid-answer = { $server } の nudod から有効な応答がありません：{ $reason }
 cli-err-bad-response = nudod の応答が不正です：{ $reason }
 cli-err-unexpected-response = nudod の応答が想定外です：{ $reason }
@@ -211,7 +213,10 @@ tui-live-unreachable = 接続不可
 tui-live-offline-http = オフライン (HTTP { $code })
 tui-live-offline = オフライン
 tui-server-local = ローカル
-tui-server-version = サーバー v{ $version }
+# Header: the server speaks an older API level than this client.
+tui-server-older = サーバー旧
+# Header: the server speaks a newer API level than this client.
+tui-server-newer = サーバー新
 tui-project-git = git
 
 ## TUI: dates

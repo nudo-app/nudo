@@ -103,6 +103,7 @@ fn minimal_payloads() -> Vec<Payload> {
     let label = json!({ "id": id, "project_id": id, "name": "n", "color": "d93f0b" });
     vec![
         // api
+        // A server older than the API level has no `api_version`.
         from_json::<Health>(json!({ "status": "ok", "version": "0" })),
         from_json::<ErrorBody>(json!({ "error": "e", "code": "c" })),
         from_json::<ResolveRequest>(merged(&identity, &json!({ "machine": "m" }))),

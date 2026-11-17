@@ -172,7 +172,7 @@ pub(super) struct Builder {
     icons: bool,
     sidebar: Option<bool>,
     live: Option<Live>,
-    server_version: Option<String>,
+    server_api: Option<u32>,
     view: Option<View>,
     done: Option<CompletedFilter>,
     focus: Option<Focus>,
@@ -210,7 +210,7 @@ impl Fixture {
             icons: false,
             sidebar: None,
             live: None,
-            server_version: None,
+            server_api: None,
             view: None,
             done: None,
             focus: None,
@@ -326,8 +326,8 @@ impl Builder {
         self
     }
 
-    pub(super) fn with_server_version(mut self, version: &str) -> Self {
-        self.server_version = Some(version.into());
+    pub(super) fn with_server_api(mut self, api: u32) -> Self {
+        self.server_api = Some(api);
         self
     }
 
@@ -372,8 +372,8 @@ impl Builder {
         if let Some(live) = self.live {
             f.app.set_live(live);
         }
-        if let Some(version) = &self.server_version {
-            f.app.set_server_version(Some(version));
+        if let Some(api) = self.server_api {
+            f.app.set_server_api(Some(api));
         }
         load(&mut f.app, self.projects, self.tasks);
         if let Some(view) = self.view {

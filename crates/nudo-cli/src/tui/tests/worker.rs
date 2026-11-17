@@ -497,8 +497,8 @@ fn an_answer_for_an_older_generation_is_dropped() {
 fn the_version_of_a_connection_that_is_gone_is_ignored() {
     let mut w = Fake::new();
     w.f.app.set_live(Live::Offline(Offline::Dropped));
-    w.answer(Response::Health(Some("1.2.3".into())));
-    assert_eq!(w.f.app.chrome().server_version(), None);
+    w.answer(Response::Health(Some(1)));
+    assert_eq!(w.f.app.chrome().server_api(), None);
 }
 
 #[test]
@@ -552,8 +552,7 @@ fn a_real_worker_loads_and_reads_the_version() {
     worker.health();
     worker.reload();
     let deadline = Instant::now() + Duration::from_secs(5);
-    while (worker.pending() || app.chrome().server_version().is_none()) && Instant::now() < deadline
-    {
+    while (worker.pending() || app.chrome().server_api().is_none()) && Instant::now() < deadline {
         worker.poll(&mut app);
         std::thread::sleep(Duration::from_millis(5));
     }
@@ -563,7 +562,7 @@ fn a_real_worker_loads_and_reads_the_version() {
             .iter()
             .any(|t| t.title == "from the worker")
     );
-    assert!(app.chrome().server_version().is_some());
+    assert!(app.chrome().server_api().is_some());
 }
 
 /// A TUI over a real server and worker, without a terminal. Keys are only let through as

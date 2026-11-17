@@ -42,8 +42,8 @@ struct Server {
     label: String,
     /// Whether it runs on this machine, for its icon.
     is_local: bool,
-    /// Its version, while the live connection is up.
-    version: Option<String>,
+    /// Its API level, while the live connection is up.
+    api: Option<u32>,
     live: Live,
 }
 
@@ -103,7 +103,7 @@ impl Chrome {
             server: Server {
                 label: server_label,
                 is_local: false,
-                version: None,
+                api: None,
                 live: Live::Connecting,
             },
             sidebar: Sidebar {
@@ -150,9 +150,9 @@ impl Chrome {
         self.over_ssh
     }
 
-    /// The server's version, while the live connection is up.
-    pub fn server_version(&self) -> Option<&str> {
-        self.server.version.as_deref()
+    /// The server API level, while the live connection is up.
+    pub fn server_api(&self) -> Option<u32> {
+        self.server.api
     }
 
     pub fn live(&self) -> Live {
@@ -221,19 +221,19 @@ impl Chrome {
         self.sidebar.fits = fits;
     }
 
-    /// The live connection changed. Going offline forgets the server's version: it may
+    /// The live connection changed. Going offline forgets the server API level: it may
     /// be another server when it comes back.
     pub(super) fn connection_changed(&mut self, live: Live) {
         self.server.live = live;
         if matches!(live, Live::Offline(_)) {
-            self.server.version = None;
+            self.server.api = None;
         }
     }
 
-    /// The server told its version. Too late for a connection that is gone.
-    pub(super) fn server_answered(&mut self, version: Option<String>) {
+    /// The server told its API level. Too late for a connection that is gone.
+    pub(super) fn server_answered(&mut self, api: Option<u32>) {
         if self.server.live == Live::Connected {
-            self.server.version = version;
+            self.server.api = api;
         }
     }
 
@@ -289,10 +289,10 @@ impl Chrome {
         self.server.live = live;
     }
 
-    /// The server's version, unguarded: for the tests to draw any state.
+    /// The server API level, unguarded: for the tests to draw any state.
     #[cfg(test)]
-    pub(super) fn set_server_version(&mut self, version: Option<String>) {
-        self.server.version = version;
+    pub(super) fn set_server_api(&mut self, api: Option<u32>) {
+        self.server.api = api;
     }
 
     /// The slow-write notice, without the clocks that lead to it.
@@ -373,15 +373,15 @@ mod tests {
     }
 
     #[test]
-    fn the_version_is_kept_only_while_connected() {
+    fn the_api_level_is_kept_only_while_connected() {
         let mut chrome = chrome();
-        chrome.server_answered(Some("1.0".into()));
-        assert_eq!(chrome.server_version(), None, "not connected yet");
+        chrome.server_answered(Some(1));
+        assert_eq!(chrome.server_api(), None, "not connected yet");
         chrome.connection_changed(Live::Connected);
-        chrome.server_answered(Some("1.0".into()));
-        assert_eq!(chrome.server_version(), Some("1.0"));
+        chrome.server_answered(Some(1));
+        assert_eq!(chrome.server_api(), Some(1));
         chrome.connection_changed(Live::Offline(Offline::Unreachable));
-        assert_eq!(chrome.server_version(), None);
+        assert_eq!(chrome.server_api(), None);
         assert_eq!(chrome.live(), Live::Offline(Offline::Unreachable));
     }
 }

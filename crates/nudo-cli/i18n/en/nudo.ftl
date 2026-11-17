@@ -161,6 +161,8 @@ cli-error-line = error: { $message }
 # Second line of a failure on stderr; `$hint` says how to fix it.
 cli-hint-line = hint: { $hint }
 cli-err-unreachable = cannot reach nudod at { $server }: { $reason }
+cli-err-server-url = the server URL cannot have a query or a fragment: { $url }
+cli-err-server-too-old = the server at { $server } is too old for this command (API level { $have }, needs { $need }); update nudod
 cli-err-no-valid-answer = no valid answer from nudod at { $server }: { $reason }
 cli-err-bad-response = bad response from nudod: { $reason }
 cli-err-unexpected-response = unexpected response from nudod: { $reason }
@@ -294,8 +296,10 @@ tui-live-offline-http = offline (HTTP { $code })
 tui-live-offline = offline
 # Header, where the server's name goes: the server runs on this same machine.
 tui-server-local = local
-# Header: the server runs another version than this client; `$version` is the server's.
-tui-server-version = srv v{ $version }
+# Header: the server speaks an older API level than this client.
+tui-server-older = srv outdated
+# Header: the server speaks a newer API level than this client.
+tui-server-newer = srv newer
 # Header: tag after the name of a project that is a git repo.
 tui-project-git = git
 

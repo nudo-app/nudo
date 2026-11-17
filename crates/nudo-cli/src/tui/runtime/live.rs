@@ -655,6 +655,15 @@ mod tests {
     }
 
     #[test]
+    fn the_connector_reaches_a_server_mounted_under_a_path() {
+        let client = crate::client::tests::nudod_under("/nudo");
+        assert!(connector(client.server().to_string(), None)().is_ok());
+        // Outside the prefix there is no stream.
+        let bare = client.server().trim_end_matches("/nudo").to_string();
+        assert!(matches!(connector(bare, None)(), Err(Offline::Status(404))));
+    }
+
+    #[test]
     fn the_connector_finds_nobody_on_a_closed_port() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let server = format!("http://{}", listener.local_addr().unwrap());

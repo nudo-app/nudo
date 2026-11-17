@@ -26,7 +26,7 @@ use ureq::{Agent, RequestBuilder};
 use uuid::Uuid;
 
 use crate::autostart::Starter;
-use crate::client_settings::Config;
+use crate::client_settings::{Config, normalize_server_url};
 use crate::error::{Error, Result};
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -53,6 +53,9 @@ pub struct Client {
     /// not start it twice. It is marked before the start, because the start polls
     /// `health` on this same client, and [`Client::may_start_again`] clears it.
     start_tried: Cell<bool>,
+    /// The API level the server reported, once [`Client::require_api_version`] has asked:
+    /// a command reads `/health` once.
+    api_version: Cell<Option<u32>>,
 }
 
 impl Client {
@@ -72,11 +75,13 @@ impl Client {
             .into();
         Self {
             agent,
-            server,
+            // The same normalization as the config's; a URL it refuses was refused there.
+            server: normalize_server_url(&server).unwrap_or(server),
             auth,
             session: *SESSION,
             starter: None,
             start_tried: Cell::new(false),
+            api_version: Cell::new(None),
         }
     }
 
@@ -127,6 +132,35 @@ impl Client {
 
     pub fn health(&self) -> Result<Health> {
         self.get("/health")
+    }
+
+    /// Refuses with `server_too_old` unless the server speaks API level `needed` or later
+    /// (ADR 0051). The commands that need a route an older server does not have call it
+    /// first, because that server would answer a 404 `not_found`, which looks like a task
+    /// that does not exist. It asks `/health` once per client.
+    // The first callers are `nudo login` and `nudo device`, which come after this.
+    #[allow(dead_code)]
+    pub fn require_api_version(&self, needed: u32) -> Result<()> {
+        let have = match self.api_version.get() {
+            Some(have) => have,
+            None => {
+                let have = self.health()?.api_version;
+                self.api_version.set(Some(have));
+                have
+            }
+        };
+        if have >= needed {
+            return Ok(());
+        }
+        Err(Error::Refused {
+            code: "server_too_old",
+            message: fl!(
+                "cli-err-server-too-old",
+                server = self.server.as_str(),
+                have = have,
+                need = needed
+            ),
+        })
     }
 
     /// Projects with their counts; given `today`, with the overdue ones too.
@@ -485,7 +519,8 @@ pub(crate) mod tests {
     use chrono::{Days, Utc};
     use nudo_core::Store;
     use nudo_core::api::{
-        CLIENT_HEADER, MoveProjectRequest, ReorderRequest, ResolveRequest, SESSION_HEADER,
+        API_VERSION, API_VERSION_DEVICES, CLIENT_HEADER, MoveProjectRequest, ReorderRequest,
+        ResolveRequest, SESSION_HEADER,
     };
     use nudo_core::model::{
         Completion, DueFilter, NewTask, ProjectId, ProjectKind, StatusFilter, TaskFilter, TaskId,
@@ -592,8 +627,16 @@ pub(crate) mod tests {
 
     /// A real nudod on a free local port, for as long as the test process lives.
     pub(crate) fn nudod() -> Client {
+        nudod_under("")
+    }
+
+    /// Like [`nudod`], mounted under `prefix` (`/nudo`), as behind a proxy that does not
+    /// strip it: the one that does reaches `nudod` without the prefix, which is `nudod()`.
+    /// Here the prefix is stripped by nesting the router, so a request outside it is a 404.
+    pub(crate) fn nudod_under(prefix: &str) -> Client {
+        let prefix = prefix.to_string();
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let server = format!("http://{}", listener.local_addr().unwrap());
+        let server = format!("http://{}{prefix}", listener.local_addr().unwrap());
         listener.set_nonblocking(true).unwrap();
         thread::spawn(move || {
             let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -603,10 +646,103 @@ pub(crate) mod tests {
             runtime.block_on(async {
                 let listener = tokio::net::TcpListener::from_std(listener).unwrap();
                 let state = nudod::AppState::new(Store::open_in_memory().unwrap(), None);
-                axum::serve(listener, nudod::router(state)).await.unwrap();
+                let router = nudod::router(state);
+                let router = if prefix.is_empty() {
+                    router
+                } else {
+                    axum::Router::new().nest(&prefix, router)
+                };
+                axum::serve(listener, router).await.unwrap();
             });
         });
         Client::with_timeout(server, None, Duration::from_secs(5))
+    }
+
+    #[test]
+    fn a_server_mounted_under_a_path_answers_every_kind_of_route() {
+        // With a trailing slash too, which is how a person copies the URL.
+        for suffix in ["", "/"] {
+            let client = nudod_under("/nudo");
+            let client = Client::with_timeout(
+                format!("{}{suffix}", client.server()),
+                None,
+                Duration::from_secs(5),
+            );
+            assert!(client.server().ends_with("/nudo"), "{}", client.server());
+            assert_eq!(client.health().unwrap().api_version, API_VERSION);
+            let project = client.init(&resolve_request("/tmp/under")).unwrap().project;
+            let found = client.resolve(&resolve_request("/tmp/under")).unwrap();
+            assert_eq!(found.id, project.id);
+        }
+        // Outside the prefix there is nothing.
+        let client = nudod_under("/nudo");
+        let bare = client.server().trim_end_matches("/nudo").to_string();
+        let bare = Client::with_timeout(bare, None, Duration::from_secs(5));
+        assert_eq!(bare.health().unwrap_err().code(), "404");
+    }
+
+    #[test]
+    fn requests_never_double_the_slash_before_a_route() {
+        let (server, heads) = recording_server(1);
+        let client = Client::with_timeout(format!("{server}/nudo//"), None, Duration::from_secs(5));
+        client.get::<Value>("/pair").unwrap();
+        let head = heads.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(head.starts_with("get /nudo/pair http/1.1\r\n"), "{head}");
+    }
+
+    /// Answers every connection with `/health` saying `body`, until the process ends.
+    fn health_saying(body: &'static str) -> Client {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let server = format!("http://{}", listener.local_addr().unwrap());
+        thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                loop {
+                    let mut line = String::new();
+                    if reader.read_line(&mut line).unwrap() == 0 || line == "\r\n" {
+                        break;
+                    }
+                }
+                let reply = format!(
+                    "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                stream.write_all(reply.as_bytes()).unwrap();
+            }
+        });
+        Client::with_timeout(server, None, Duration::from_secs(5))
+    }
+
+    #[test]
+    fn a_server_without_an_api_version_is_level_zero_and_too_old() {
+        let client = health_saying(r#"{"status":"ok","version":"0.1.0"}"#);
+        assert_eq!(client.health().unwrap().api_version, 0);
+        let err = client.require_api_version(API_VERSION_DEVICES).unwrap_err();
+        assert_eq!(err.code(), "server_too_old");
+        assert!(err.to_string().contains(client.server()), "{err}");
+        assert!(err.to_string().contains("level 0"), "{err}");
+        assert!(client.require_api_version(0).is_ok());
+    }
+
+    #[test]
+    fn a_server_at_or_above_the_needed_level_is_accepted_and_asked_once() {
+        let client = health_saying(r#"{"status":"ok","version":"9","api_version":7}"#);
+        client.require_api_version(API_VERSION_DEVICES).unwrap();
+        client.require_api_version(7).unwrap();
+        let err = client.require_api_version(8).unwrap_err();
+        assert_eq!(err.code(), "server_too_old");
+        // Asked once: the answer is kept by the client.
+        assert_eq!(client.api_version.get(), Some(7));
+    }
+
+    #[test]
+    fn the_real_server_publishes_the_api_level_it_is_built_with() {
+        let client = nudod();
+        assert_eq!(client.health().unwrap().api_version, API_VERSION);
+        client.require_api_version(API_VERSION_DEVICES).unwrap();
+        let err = client.require_api_version(API_VERSION + 1).unwrap_err();
+        assert_eq!(err.code(), "server_too_old");
     }
 
     #[test]
