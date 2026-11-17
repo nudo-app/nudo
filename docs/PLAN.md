@@ -4,7 +4,7 @@ How nudo is built today (system map, crates, data model, invariants, budgets and
 
 ## Context
 
-You want a task list tied to any directory or repo (to the repo root, never to a subdirectory). It would be managed in two ways: by talking to agents ("add task: …", list, check/uncheck) and with a **native app** in the style of Superlist, which opens with `nudo` and also shows the **global view** of all projects. Requirements: backups always guaranteed, subtasks + notes, dates (Today/Overdue) and, later on, a mobile app that uses the same data over Tailscale. Preferred stack: Go or Rust.
+You want a task list tied to any directory or repo (to the repo root, never to a subdirectory). It would be managed in two ways: by talking to agents ("add task: …", list, check/uncheck) and with a **native app** in the style of Superlist, which opens with `nudo` and also shows the **global view** of all projects. Requirements: backups always guaranteed, subtasks + notes, dates (Today/Overdue) and, later on, a mobile app that uses the same data, over Tailscale or public HTTPS. Preferred stack: Go or Rust.
 
 ## Clients
 
@@ -27,14 +27,17 @@ You want a task list tied to any directory or repo (to the repo root, never to a
 
 ## Mobile (later phase)
 - **Flutter app** (iOS/Android) from the same codebase as the desktop one. On iOS you need an Apple Developer account to avoid reinstalling every 7 days.
-- The app has to be connected to Tailscale on the phone, unless `nudod` is published over HTTPS ([0012](adr/0012-multi-user-within-an-instance.md)).
+- The phone reaches `nudod` through Tailscale Serve or over public HTTPS behind a proxy, and pairs with a single-use code ([0048](adr/0048-devices-pair-with-a-single-use-code.md), [0049](adr/0049-nudod-speaks-plain-http-behind-a-proxy.md)).
 
 ## Phases
 1. `nudo-core` + `nudod` + CLI + backups (`VACUUM INTO` copies on change, verified with `integrity_check`, in a configurable folder; see [0007](adr/0007-backups-on-change-to-a-folder.md)). Agent skill pointing at the CLI. *(Done.)*
 2. TUI (`nudo` in the terminal): Today/Overdue/project/global views, subtasks, notes and live SSE. *(Done.)*
-3. Flutter desktop app (the same views) + deep link with `nudo app`.
-4. Offline outbox and polish: global shortcut, FTS search, import/export.
-5. Mobile: the Flutter app on iOS and Android.
+3. `nudod` ready for the internet: devices paired with a single-use code, listed and revoked, behind Tailscale Serve or a proxy ([0048](adr/0048-devices-pair-with-a-single-use-code.md), [0049](adr/0049-nudod-speaks-plain-http-behind-a-proxy.md)).
+4. The mobile app for one user (Flutter, iOS and Android).
+5. Multi-user with shared projects ([0012](adr/0012-multi-user-within-an-instance.md)).
+6. Push notifications ([0013](adr/0013-push-notifications-through-own-gateway.md)).
+
+Then the Flutter desktop app (the same views, deep link with `nudo app`), the offline outbox and polish (global shortcut, FTS search, import/export).
 
 ## Verification
 - `nudo-core` tests: project resolution (repo root, subdirectory, worktree, no remote, moved repo).
@@ -54,3 +57,4 @@ Each dated decision has its own record in [docs/adr/](adr/README.md):
 - 2026-11-03: [0024](adr/0024-projects-ordered-most-used-first.md) project order
 - 2026-11-08: [0025](adr/0025-purge-soft-deleted-tasks-after-90-days.md) purge of deleted tasks
 - 2026-11-10: [0029](adr/0029-per-project-labels-with-rgb-colors.md) labels per project, with RGB colors. In the CLI, `-l/--label` (on `add` and `edit`) and `--unlabel` (on `edit`) take one name each and repeat, since names may hold commas; `nudo labels` lists a project's labels with their open tasks, the unused ones too
+- 2026-11-17: [0048](adr/0048-devices-pair-with-a-single-use-code.md) devices pair with a single-use code · [0049](adr/0049-nudod-speaks-plain-http-behind-a-proxy.md) nudod speaks plain HTTP behind a proxy

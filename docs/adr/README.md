@@ -54,7 +54,7 @@ What follows, good and bad, including what is not built yet.
 | [0009](0009-local-mode-autostarts-nudod.md) | Local mode starts nudod on demand | 2026-10-19 | Accepted |
 | [0010](0010-project-identity-from-repo-root-and-remote.md) | Project identity from the repo root and its remote | 2026-10-19 | Accepted, amended by 0023 |
 | [0011](0011-directory-projects-need-nudo-init.md) | Directories without git become projects with nudo init | 2026-10-19 | Accepted; nesting rule superseded by 0017 |
-| [0012](0012-multi-user-within-an-instance.md) | Multi-user within an instance | 2026-10-20 | Accepted (not implemented) |
+| [0012](0012-multi-user-within-an-instance.md) | Multi-user within an instance | 2026-10-20 | Accepted (not implemented), amended by 0048; refined by 0049 |
 | [0013](0013-push-notifications-through-own-gateway.md) | Push notifications through our own gateway | 2026-10-20 | Accepted (not implemented) |
 | [0014](0014-moved-projects-repaired-with-nudo-link.md) | Moved projects are repaired with nudo link | 2026-10-31 | Accepted |
 | [0015](0015-second-machine-link-adds-a-path.md) | On another machine, nudo link adds a path | 2026-11-01 | Accepted |
@@ -90,3 +90,5 @@ What follows, good and bad, including what is not built yet.
 | [0045](0045-the-tui-colours-come-from-an-embedded-theme.md) | Every colour of the TUI comes from a theme | 2026-11-16 | Accepted, amended by 0047 |
 | [0046](0046-the-detail-shows-remote-links-as-short-references.md) | The detail shows remote links as short references | 2026-11-16 | Accepted; amends 0038 and 0039 |
 | [0047](0047-the-tui-reloads-its-theme-and-density-while-open.md) | The TUI reloads its theme and its density while it is open | 2026-11-17 | Accepted; amends 0045 |
+| [0048](0048-devices-pair-with-a-single-use-code.md) | Devices pair with a single-use code | 2026-11-17 | Accepted (not implemented); amends 0012 |
+| [0049](0049-nudod-speaks-plain-http-behind-a-proxy.md) | nudod speaks plain HTTP behind a proxy | 2026-11-17 | Accepted (not implemented); refines 0012 |
