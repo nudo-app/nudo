@@ -6,8 +6,8 @@
 //! does to the terminal goes through [`Io`], so that tests can drive it without one. Keys
 //! are read on this thread, never on one of their own, which would take them from
 //! `$EDITOR`. So the one wait is for keys, as long as [`Timers::wait`] says; the worker's
-//! answers, the live events and the places followed come through one channel
-//! ([`Background`]), which the loop drains each time it wakes up, in the order they came.
+//! answers, the live events, the places followed and the settings that reload come through
+//! one channel ([`Background`]), which the loop drains each time it wakes up, in the order they came.
 
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
@@ -209,8 +209,8 @@ pub(in crate::tui) fn sidebar_visible(app: &App) -> bool {
 }
 
 /// Runs the TUI until the user leaves. `background` is the channel that `worker`'s thread,
-/// and `--follow`'s if any, send through; `start_live` opens the stream of live events,
-/// which sends through it too.
+/// `--follow`'s if any, and the settings' thread send through; `start_live` opens the
+/// stream of live events, which sends through it too.
 pub(in crate::tui) fn event_loop(
     io: &mut impl Io,
     app: &mut App,
@@ -344,6 +344,15 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
             }
             // Opened by `after_background`, once nothing holds it back.
             BgMsg::Follow(identity) => app.follow(identity),
+            BgMsg::Settings(settings) => {
+                self.redraw = true;
+                match settings {
+                    Ok(settings) => app.set_density(settings.density),
+                    Err(error) => {
+                        app.set_status(fl!("tui-settings-reload-failed", error = error), true);
+                    }
+                }
+            }
         }
     }
 

@@ -2,15 +2,16 @@
 //! the user does is a [`Msg`](crate::tui::shared::msg::Msg), in `shared/msg.rs`.
 //!
 //! [`BgMsg`] is what the threads in the background send: the worker's answers, the live
-//! stream's events and the places `--follow` reads. They all come through one channel,
-//! [`Background`], which the event loop drains each time it wakes up. Keys are not among
-//! them: they are read on the loop's own thread, so that `$EDITOR` gets them while it runs.
+//! stream's events, the places `--follow` reads and the settings that reload. They all
+//! come through one channel, [`Background`], which the event loop drains each time it
+//! wakes up. Keys are not among them: they are read on the loop's own thread, so that `$EDITOR` gets them while it runs.
 
 use std::sync::mpsc::{self, Receiver, Sender};
 
 use nudo_core::project::ProjectIdentity;
 
 use super::live::LiveEvent;
+use super::settings::Settings;
 use super::worker::Response;
 
 /// Something a thread in the background sent the event loop.
@@ -22,6 +23,8 @@ pub(in crate::tui) enum BgMsg {
     Live(LiveEvent),
     /// The place `--follow` read.
     Follow(ProjectIdentity),
+    /// What the config file says after a change, or why it could not be read (ADR 0047).
+    Settings(Result<Settings, String>),
 }
 
 impl From<Response> for BgMsg {
@@ -39,6 +42,12 @@ impl From<LiveEvent> for BgMsg {
 impl From<ProjectIdentity> for BgMsg {
     fn from(identity: ProjectIdentity) -> Self {
         Self::Follow(identity)
+    }
+}
+
+impl From<Result<Settings, String>> for BgMsg {
+    fn from(settings: Result<Settings, String>) -> Self {
+        Self::Settings(settings)
     }
 }
 

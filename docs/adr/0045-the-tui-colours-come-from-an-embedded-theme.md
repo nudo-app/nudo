@@ -1,6 +1,6 @@
 # 0045. Every colour of the TUI comes from a theme
 
-- Status: Accepted
+- Status: Accepted, amended by [0047](0047-the-tui-reloads-its-theme-and-density-while-open.md)
 - Date: 2026-11-16
 
 ## Context

@@ -477,6 +477,9 @@ tui-no-links = No links here
 tui-link-copied-ssh = Link copied: over SSH, nudo cannot open it on your machine
 # Footer error when the system's opener (open, xdg-open) cannot start.
 tui-link-open-failed = Could not open the link: { $error }
+# Footer error when the config file changed while the TUI was open and could not be
+# loaded; the previous settings stay.
+tui-settings-reload-failed = Could not reload the settings, the previous ones stay: { $error }
 # Footer notices when following a link to a task drops what hid it.
 tui-link-search-cleared = Search cleared to show the task
 tui-link-labels-cleared = Label filter cleared to show the task

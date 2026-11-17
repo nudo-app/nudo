@@ -346,6 +346,7 @@ tui-history-empty = Kein gefolgter Link, zu dem es zurückgeht
 tui-no-links = Hier gibt es keine Links
 tui-link-copied-ssh = Link kopiert: über SSH kann nudo ihn nicht auf deinem Rechner öffnen
 tui-link-open-failed = Der Link konnte nicht geöffnet werden: { $error }
+tui-settings-reload-failed = Die Einstellungen konnten nicht neu geladen werden, die bisherigen bleiben: { $error }
 tui-link-search-cleared = Suche geleert, um die Aufgabe zu zeigen
 tui-link-labels-cleared = Label-Filter entfernt, um die Aufgabe zu zeigen
 tui-undone-more = Rückgängig: { $what }, u für mehr

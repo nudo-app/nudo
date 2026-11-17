@@ -313,6 +313,7 @@ tui-history-empty = 没有可返回的任务链接
 tui-no-links = 这里没有链接
 tui-link-copied-ssh = 已复制链接：通过 SSH 时 nudo 无法在你的电脑上打开它
 tui-link-open-failed = 无法打开链接：{ $error }
+tui-settings-reload-failed = 无法重新加载设置，保留之前的设置：{ $error }
 tui-link-search-cleared = 已清除搜索以显示该任务
 tui-link-labels-cleared = 已清除标签筛选以显示该任务
 tui-undone-more = 已撤销：{ $what }，u 继续撤销

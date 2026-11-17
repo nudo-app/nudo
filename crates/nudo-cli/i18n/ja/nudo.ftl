@@ -313,6 +313,7 @@ tui-history-empty = 戻るリンクがありません
 tui-no-links = ここにはリンクがありません
 tui-link-copied-ssh = リンクをコピーしました：SSH 経由では nudo はお使いのマシンで開けません
 tui-link-open-failed = リンクを開けませんでした: { $error }
+tui-settings-reload-failed = 設定を再読み込みできませんでした。以前の設定のままです: { $error }
 tui-link-search-cleared = タスクを表示するため検索を解除しました
 tui-link-labels-cleared = タスクを表示するためラベルの絞り込みを解除しました
 tui-undone-more = 取り消しました：{ $what }。u でさらに取り消し

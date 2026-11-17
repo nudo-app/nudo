@@ -363,6 +363,7 @@ tui-history-empty = Нет перехода, к которому можно ве
 tui-no-links = Здесь нет ссылок
 tui-link-copied-ssh = Ссылка скопирована: через SSH nudo не может открыть её на вашем компьютере
 tui-link-open-failed = Не удалось открыть ссылку: { $error }
+tui-settings-reload-failed = Не удалось перезагрузить настройки, остаются прежние: { $error }
 tui-link-search-cleared = Поиск сброшен, чтобы показать задачу
 tui-link-labels-cleared = Фильтр по меткам снят, чтобы показать задачу
 tui-undone-more = Отменено: { $what }, u — отменить ещё

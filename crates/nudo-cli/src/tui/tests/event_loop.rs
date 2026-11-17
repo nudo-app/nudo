@@ -535,3 +535,46 @@ fn keys_typed_once_the_editor_opens_are_left_to_it() {
         [Event::Key(key(KeyCode::Char('j')))]
     );
 }
+
+#[test]
+fn reloaded_settings_change_the_density_and_a_failed_reload_changes_nothing() {
+    use crate::tui::runtime::settings::Settings;
+    use nudo_core::config::Density;
+    use std::cell::RefCell;
+
+    let s = session(&["buy milk", "walk the dog"]);
+    let to_loop = s.to_loop.clone();
+    let compact = Rc::new(RefCell::new(String::new()));
+    let comfortable = Rc::new(RefCell::new(String::new()));
+    let (c1, c2, c3) = (compact.clone(), compact.clone(), compact.clone());
+    let (k1, k2) = (comfortable.clone(), comfortable.clone());
+    let (first, second) = (to_loop.clone(), to_loop);
+    let ran = s.run(vec![
+        shows("walk the dog"),
+        act(move |io| {
+            *c1.borrow_mut() = io.screen.clone();
+            first
+                .send(BgMsg::Settings(Ok(Settings {
+                    density: Density::Comfortable,
+                })))
+                .unwrap();
+        }),
+        until("the new density", move |io| io.screen != *c2.borrow()),
+        act(move |io| {
+            *k1.borrow_mut() = io.screen.clone();
+            second.send(BgMsg::Settings(Err("boom".into()))).unwrap();
+        }),
+        shows(fl!("tui-settings-reload-failed", error = "boom")),
+        act(move |io| {
+            let rows = |screen: &str| screen.lines().take(6).collect::<Vec<_>>().join("\n");
+            assert_eq!(
+                rows(&io.screen),
+                rows(&k2.borrow()),
+                "the rows did not move"
+            );
+            assert_ne!(rows(&io.screen), rows(&c3.borrow()), "still comfortable");
+        }),
+        press('q'),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+}

@@ -354,6 +354,7 @@ tui-history-empty = Nenhum link de tarefa de onde voltar
 tui-no-links = Nenhum link aqui
 tui-link-copied-ssh = Link copiado: via SSH, o nudo não consegue abri-lo na sua máquina
 tui-link-open-failed = Não foi possível abrir o link: { $error }
+tui-settings-reload-failed = Não foi possível recarregar as configurações, as anteriores permanecem: { $error }
 tui-link-search-cleared = Busca limpa para mostrar a tarefa
 tui-link-labels-cleared = Filtro de etiquetas removido para mostrar a tarefa
 tui-undone-more = Desfeito: { $what }, u para desfazer mais

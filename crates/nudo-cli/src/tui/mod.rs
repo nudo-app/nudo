@@ -44,7 +44,7 @@ use runtime::event_loop::{Io, event_loop};
 use runtime::msg::Background;
 pub use runtime::worker::FindHome;
 use runtime::worker::Worker;
-use runtime::{follow, live, opener, state};
+use runtime::{follow, live, opener, settings, state};
 #[cfg(test)]
 use shared::effect::Effect;
 use shared::effect::InEditor;
@@ -71,7 +71,8 @@ pub fn run(
     app.set_load_state(LoadState::Loading);
     app.set_theme(shared::theme::Theme::detect());
     app.set_icons(config.tui_icons());
-    app.set_density(config.tui_density()?);
+    let density = config.tui_density()?;
+    app.set_density(density);
     app.set_author(crate::author::resolve(None, config.author()));
     app.set_server_is_local(crate::autostart::is_local(config.server()));
     app.set_over_ssh(opener::over_ssh(|var| std::env::var_os(var)));
@@ -90,6 +91,7 @@ pub fn run(
     if let Some(file) = follow {
         follow::spawn(file, background.sender());
     }
+    settings::spawn_for_config(settings::Settings { density }, background.sender());
     let start_live = |tx| {
         live::spawn(
             config.server().to_string(),
