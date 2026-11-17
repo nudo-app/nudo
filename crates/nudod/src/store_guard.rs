@@ -31,7 +31,10 @@ impl AppState {
     /// The only other callers, whose writes are deliberately not announced:
     /// - `POST /projects/resolve`, which may create a repo project or add a path alias;
     /// - `GET /projects/inbox`, which creates the inbox the first time;
-    /// - [`AppState::purge_once`], which removes tasks that were announced when deleted.
+    /// - [`AppState::purge_once`], which removes tasks that were announced when deleted;
+    /// - the device routes (creating a pairing, redeeming one, revoking a device), which
+    ///   announce nothing on `/events`: revoking ends the streams of the session through
+    ///   its own channel (see `AppState::revoke_device`).
     ///
     /// All of them wake the backup loop; [`AppState::write_unpublished`] does not.
     pub(crate) fn write_unannounced<T>(&self, write: impl FnOnce(&mut Store) -> T) -> T {

@@ -117,6 +117,31 @@ cli-link-detached = Unlinked { $id }
 # Same, for a link ID prefix (`nudo remote rm`).
 error-ambiguous-link = prefix '{ $prefix }' matches more than one link
 
+## CLI: devices
+
+cli-no-devices = No active devices.
+# `nudo device ls`: `$when` is a local date and time.
+cli-device-created = created { $when }
+cli-device-last-used = last used { $when }
+cli-device-never-used = never used
+# The mark on the device that made the request.
+cli-device-current = this device
+# `nudo device revoke`: `$name` is the device name and `$id` the end of its ID.
+cli-device-revoked = Revoked device { $name } ({ $id })
+# Same, for a device that was not in the list, named as the user named it.
+cli-device-revoked-as-named = Revoked device { $id }
+cli-device-revoked-current = This was the device you are using. To get access again, create a code on the server with `nudod device add` and pair this device.
+# `$name` is what the user typed.
+cli-device-ambiguous = several devices match '{ $name }'
+# Hint: `$devices` is a list of devices, one per line, already indented.
+cli-hint-device-choose =
+    revoke one by its ID:
+      { $devices }
+# Same as `error-ambiguous`, for a device ID prefix (`nudo device revoke`).
+error-ambiguous-device = prefix '{ $prefix }' matches more than one device
+# `$device` is what the user typed: no active device has that name or ID.
+error-no-such-device = no active device is named or has the ID '{ $device }'
+
 ## CLI: server
 
 cli-stopped = Stopped nudod at { $server }
@@ -143,7 +168,7 @@ error-control-character-device-name = a device name can't contain control charac
 error-unauthorized = this device has no valid session: the token is missing or unknown (run `nudo login`)
 error-session-revoked = this device's session was revoked (run `nudo login` to pair it again)
 error-invalid-code = this pairing code is not valid: it may be wrong, expired or already used
-error-auth-disabled = this server requires no session, so it cannot pair devices (set NUDO_TOKEN on the server)
+error-auth-disabled = this server requires no session, so it has no devices to pair or list (set NUDO_TOKEN on the server)
 error-too-many-attempts = too many failed attempts from this address: wait a few minutes and try again
 error-payload-too-large = the request is too large for the server (the limit is 1 MiB)
 
@@ -293,6 +318,8 @@ tui-live-connecting = connecting
 tui-live-unauthorized = unauthorized
 tui-live-forbidden = forbidden
 tui-live-blocked = blocked
+# The session was revoked: the TUI stops trying.
+tui-live-revoked = session revoked: run `nudo login`
 tui-live-unreachable = unreachable
 # `$code` is the HTTP status code.
 tui-live-offline-http = offline (HTTP { $code })

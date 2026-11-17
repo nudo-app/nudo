@@ -85,6 +85,31 @@ cli-linked = Задача { $task } { $title } связана с { $url }
 cli-link-detached = Ссылка { $id } удалена
 error-ambiguous-link = префикс '{ $prefix }' подходит более чем одной ссылке
 
+## CLI: devices
+
+cli-no-devices = Нет активных устройств.
+# `nudo device ls`: `$when` is a local date and time.
+cli-device-created = создано { $when }
+cli-device-last-used = последнее использование { $when }
+cli-device-never-used = не использовалось
+# The mark on the device that made the request.
+cli-device-current = это устройство
+# `nudo device revoke`: `$name` is the device name and `$id` the end of its ID.
+cli-device-revoked = Устройство { $name } отозвано ({ $id })
+# Same, for a device that was not in the list, named as the user named it.
+cli-device-revoked-as-named = Устройство { $id } отозвано
+cli-device-revoked-current = Это было устройство, которым вы пользуетесь. Чтобы снова получить доступ, создайте на сервере код командой `nudod device add` и привяжите это устройство.
+# `$name` is what the user typed.
+cli-device-ambiguous = '{ $name }' подходит нескольким устройствам
+# Hint: `$devices` is a list of devices, one per line, already indented.
+cli-hint-device-choose =
+    отзовите одно по его ID:
+      { $devices }
+# Same as `error-ambiguous`, for a device ID prefix (`nudo device revoke`).
+error-ambiguous-device = префикс '{ $prefix }' подходит более чем одному устройству
+# `$device` is what the user typed: no active device has that name or ID.
+error-no-such-device = нет активного устройства с именем или ID '{ $device }'
+
 ## CLI: server
 
 cli-stopped = nudod остановлен на { $server }
@@ -106,7 +131,7 @@ error-control-character-device-name = имя устройства не може�
 error-unauthorized = у этого устройства нет действующей сессии: токен отсутствует или неизвестен (выполните `nudo login`)
 error-session-revoked = сессия этого устройства отозвана (выполните `nudo login`, чтобы подключить его снова)
 error-invalid-code = этот код подключения недействителен: он неверен, просрочен или уже использован
-error-auth-disabled = этот сервер не требует сессии, поэтому не может подключать устройства (задайте NUDO_TOKEN на сервере)
+error-auth-disabled = этот сервер не требует сессии, поэтому на нём нет устройств для подключения и списка (задайте NUDO_TOKEN на сервере)
 error-too-many-attempts = слишком много неудачных попыток с этого адреса: подождите несколько минут и повторите
 error-payload-too-large = запрос слишком велик для сервера (предел — 1 МиБ)
 
@@ -226,6 +251,8 @@ tui-live-connecting = подключение
 tui-live-unauthorized = нет доступа
 tui-live-forbidden = запрещено
 tui-live-blocked = заблокировано
+# The session was revoked: the TUI stops trying.
+tui-live-revoked = сеанс отозван: выполните `nudo login`
 tui-live-unreachable = недоступен
 tui-live-offline-http = офлайн (HTTP { $code })
 tui-live-offline = офлайн

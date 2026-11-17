@@ -1,20 +1,48 @@
-//! Device routes (ADR 0048): creating a pairing code, and redeeming one for a session.
+//! Device routes (ADR 0048): listing and revoking devices, creating a pairing code, and
+//! redeeming one for a session.
 //!
-//! Neither announces anything on `/events`: a pairing or a new session is not something
-//! a client shows.
+//! None announces anything on `/events`: a pairing, a new session or a revocation is not
+//! something a client shows. A revocation ends the event streams of the session instead.
 
 use axum::Json;
 use axum::extract::{Extension, State};
 use axum::http::{StatusCode, header};
 use axum::response::IntoResponse;
 use chrono::Utc;
-use nudo_core::api::{CreatePairing, PairRequest, Paired, Pairing};
+use nudo_core::api::{CreatePairing, Device, PairRequest, Paired, Pairing};
+use nudo_core::store::Session;
 
 use crate::AppState;
 use crate::attempts::Surface;
 use crate::client_ip::Client;
 use crate::error::{ApiError, ApiResult};
-use crate::extract::ApiJson;
+use crate::extract::{ApiJson, ApiPath};
+
+/// The devices with a session that is not revoked, the one that asks marked as `current`.
+/// Refused in open mode (403 `auth_disabled`), where there are no devices.
+pub(crate) async fn list_devices(
+    State(state): State<AppState>,
+    session: Option<Extension<Session>>,
+) -> ApiResult<Json<Vec<Device>>> {
+    if !state.session_required() {
+        return Err(ApiError::AuthDisabled);
+    }
+    Ok(Json(state.devices(session.map(|Extension(s)| s.id))?))
+}
+
+/// Revokes a device, given by its ID or a fragment of it, and cuts its `/events` streams.
+/// Revoking one twice, or the device that asks, is allowed. A device that is not revoked
+/// again keeps the time it was revoked at.
+pub(crate) async fn revoke_device(
+    State(state): State<AppState>,
+    ApiPath(reference): ApiPath<String>,
+) -> ApiResult<StatusCode> {
+    if !state.session_required() {
+        return Err(ApiError::AuthDisabled);
+    }
+    state.revoke_device(&reference)?;
+    Ok(StatusCode::NO_CONTENT)
+}
 
 /// Creates a code for a new device. It needs a session, so it is refused in open mode
 /// (403 `auth_disabled`): sessions are born only on a protected server (R2).

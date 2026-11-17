@@ -23,6 +23,9 @@ pub enum ChangeKind {
 pub enum Offline {
     /// The server rejected the token (401).
     Unauthorized,
+    /// The server knows the token, and its session was revoked (401 `session_revoked`).
+    /// Unlike the others it does not pass: the TUI stops trying.
+    Revoked,
     /// The server refused access (403).
     Forbidden,
     /// The server blocked this address for failing too often (429).
@@ -41,6 +44,7 @@ impl Offline {
             Self::Unauthorized => fl!("tui-live-unauthorized"),
             Self::Forbidden => fl!("tui-live-forbidden"),
             Self::Blocked => fl!("tui-live-blocked"),
+            Self::Revoked => fl!("tui-live-revoked"),
             Self::Unreachable => fl!("tui-live-unreachable"),
             Self::Status(code) => fl!("tui-live-offline-http", code = code),
             Self::Dropped => fl!("tui-live-offline"),
@@ -50,6 +54,12 @@ impl Offline {
     /// Whether retrying soon is pointless: the token only changes with the config.
     pub(in crate::tui) fn is_auth(self) -> bool {
         matches!(self, Self::Unauthorized | Self::Forbidden | Self::Blocked)
+    }
+
+    /// Whether retrying is pointless until the user acts: a revoked session stays so, and
+    /// only `nudo login` gives the device a new one.
+    pub(in crate::tui) fn is_final(self) -> bool {
+        self == Self::Revoked
     }
 }
 
@@ -63,6 +73,7 @@ mod tests {
             Offline::Unauthorized,
             Offline::Forbidden,
             Offline::Blocked,
+            Offline::Revoked,
             Offline::Unreachable,
             Offline::Status(502),
             Offline::Dropped,
@@ -70,7 +81,7 @@ mod tests {
         .into_iter()
         .map(Offline::label)
         .collect();
-        assert_eq!(labels.len(), 6, "{labels:?}");
+        assert_eq!(labels.len(), 7, "{labels:?}");
         assert!(
             labels.iter().any(|label| label.contains("502")),
             "{labels:?}"

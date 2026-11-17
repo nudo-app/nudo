@@ -112,6 +112,21 @@ pub struct Paired {
     pub device: String,
 }
 
+/// One element of the answer of `GET /devices`: a device whose session is not revoked.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Device {
+    pub id: Uuid,
+    pub device_name: String,
+    pub created_at: DateTime<Utc>,
+    /// The last request the device made, as far as the server knows; `None` if it has made
+    /// none.
+    #[serde(default)]
+    pub last_used_at: Option<DateTime<Utc>>,
+    /// It is the device that made this request.
+    #[serde(default)]
+    pub current: bool,
+}
+
 /// Body of `POST /projects/resolve` and `POST /projects/init`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResolveRequest {

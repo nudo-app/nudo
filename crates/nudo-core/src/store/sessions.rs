@@ -181,6 +181,40 @@ impl Store {
             .optional()?)
     }
 
+    /// The session whose full ID is `reference`, or whose ID starts or ends with it, as
+    /// [`Self::find_task`] finds tasks, revoked or not: revoking one twice is not an error.
+    /// A fragment that matches several sessions is [`Error::Ambiguous`].
+    pub fn find_session(&self, reference: &str) -> Result<Session> {
+        let fragment = reference.trim().to_lowercase();
+        if let Ok(id) = fragment.parse::<Uuid>() {
+            return self
+                .conn
+                .query_row(
+                    &format!("SELECT {SESSION_COLS} FROM sessions WHERE id = ?1"),
+                    [id.to_string()],
+                    session_from_row,
+                )
+                .optional()?
+                .ok_or_else(|| Error::NotFound(format!("device {id}")));
+        }
+        if !super::is_id_fragment(&fragment) {
+            return Err(Error::Invalid(format!("invalid ID: '{fragment}'")));
+        }
+        // Only hex digits and `-` get here, so `LIKE` sees no `%` or `_` from the user.
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT {SESSION_COLS} FROM sessions WHERE id LIKE ?1 || '%' OR id LIKE '%' || ?1
+             LIMIT 2"
+        ))?;
+        let mut found = stmt
+            .query_map([&fragment], session_from_row)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        match found.len() {
+            0 => Err(Error::NotFound(format!("device {fragment}"))),
+            1 => Ok(found.remove(0)),
+            _ => Err(Error::Ambiguous(fragment)),
+        }
+    }
+
     /// The sessions that are not revoked, oldest first.
     pub fn active_sessions(&self) -> Result<Vec<Session>> {
         let mut stmt = self.conn.prepare(&format!(

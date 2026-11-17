@@ -3446,3 +3446,204 @@ async fn shutdown_is_refused_to_anything_that_went_through_a_proxy() {
     let req = from_peer("127.0.0.1:4000", "POST", "/shutdown", &[client]);
     assert_eq!(respond(&app, req).await.0, StatusCode::ACCEPTED);
 }
+
+/// Pairs a device called `name` on a server whose token is `secret`; returns its token.
+async fn paired_device(app: &Router, name: &str) -> String {
+    let (status, created) = call_with(
+        app,
+        "POST",
+        "/devices/pairings",
+        Some(json!({ "device_name": name })),
+        &[("authorization", "Bearer secret")],
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let (status, paired) = pair(app, created["code"].as_str().unwrap()).await;
+    assert_eq!(status, StatusCode::OK, "{paired}");
+    paired["token"].as_str().unwrap().to_string()
+}
+
+async fn delete_as(app: &Router, uri: &str, token: &str) -> (StatusCode, Value) {
+    call_with(
+        app,
+        "DELETE",
+        uri,
+        None,
+        &[("authorization", &format!("Bearer {token}"))],
+    )
+    .await
+}
+
+fn device<'a>(devices: &'a Value, name: &str) -> &'a Value {
+    devices
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["device_name"] == name)
+        .unwrap_or_else(|| panic!("no device {name} in {devices}"))
+}
+
+#[tokio::test]
+async fn devices_lists_the_active_ones_and_marks_the_current() {
+    let app = app(Some("secret"));
+    let phone = paired_device(&app, "phone").await;
+    // Used, but not flushed to the database yet: the list still shows it.
+    assert_eq!(get_as(&app, "/projects", &phone).await.0, StatusCode::OK);
+
+    let (status, devices) = get_as(&app, "/devices", "secret").await;
+    assert_eq!(status, StatusCode::OK, "{devices}");
+    assert_eq!(devices.as_array().unwrap().len(), 2, "{devices}");
+    let (env, phone_entry) = (device(&devices, "NUDO_TOKEN"), device(&devices, "phone"));
+    assert_eq!(env["current"], true);
+    assert_eq!(phone_entry["current"], false);
+    assert!(phone_entry["id"].is_string());
+    assert!(phone_entry["created_at"].is_string());
+    assert!(phone_entry["last_used_at"].is_string(), "{phone_entry}");
+
+    let (_, devices) = get_as(&app, "/devices", &phone).await;
+    assert_eq!(device(&devices, "NUDO_TOKEN")["current"], false);
+    assert_eq!(device(&devices, "phone")["current"], true);
+}
+
+#[tokio::test]
+async fn devices_is_refused_in_open_mode() {
+    let app = app(None);
+    let (status, err) = call(&app, "GET", "/devices", None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(err["code"], "auth_disabled");
+    let (status, err) = call(&app, "DELETE", "/devices/abcd1234", None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(err["code"], "auth_disabled");
+}
+
+#[tokio::test]
+async fn a_revoked_device_is_refused_and_the_others_are_not() {
+    let app = app(Some("secret"));
+    let phone = paired_device(&app, "phone").await;
+    let laptop = paired_device(&app, "laptop").await;
+    let (_, devices) = get_as(&app, "/devices", "secret").await;
+    let id = device(&devices, "phone")["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    // By a fragment of its id: the end of a version 7 id is random, its start is a time.
+    let (status, body) =
+        delete_as(&app, &format!("/devices/{}", &id[id.len() - 8..]), "secret").await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+
+    let (status, err) = get_as(&app, "/projects", &phone).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(err["code"], "session_revoked");
+    assert_eq!(get_as(&app, "/projects", &laptop).await.0, StatusCode::OK);
+    assert_eq!(get_as(&app, "/projects", "secret").await.0, StatusCode::OK);
+
+    let (_, devices) = get_as(&app, "/devices", "secret").await;
+    let names: Vec<&str> = devices
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| d["device_name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["NUDO_TOKEN", "laptop"]);
+
+    // Twice is the same as once, and by the full id too.
+    let (status, _) = delete_as(&app, &format!("/devices/{id}"), "secret").await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
+async fn a_device_can_revoke_itself() {
+    let app = app(Some("secret"));
+    let phone = paired_device(&app, "phone").await;
+    let (_, devices) = get_as(&app, "/devices", &phone).await;
+    let id = device(&devices, "phone")["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let (status, _) = delete_as(&app, &format!("/devices/{id}"), &phone).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, err) = get_as(&app, "/devices", &phone).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(err["code"], "session_revoked");
+}
+
+#[tokio::test]
+async fn revoking_names_a_device_that_exists_and_is_not_ambiguous() {
+    let app = app(Some("secret"));
+    paired_device(&app, "phone").await;
+    paired_device(&app, "laptop").await;
+
+    let (status, err) = delete_as(&app, "/devices/ffffffff-0000", "secret").await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{err}");
+    assert_eq!(err["code"], "not_found");
+    let (status, err) = delete_as(&app, "/devices/xyz", "secret").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
+
+    // Ids made together start alike: the first characters name all three.
+    let (_, devices) = get_as(&app, "/devices", "secret").await;
+    let id = devices[0]["id"].as_str().unwrap();
+    let (status, err) = delete_as(&app, &format!("/devices/{}", &id[..4]), "secret").await;
+    assert_eq!(status, StatusCode::CONFLICT, "{err}");
+    assert_eq!(err["code"], "ambiguous");
+    let (_, devices) = get_as(&app, "/devices", "secret").await;
+    assert_eq!(devices.as_array().unwrap().len(), 3, "nothing was revoked");
+}
+
+/// The `/events` stream of the session with `token`.
+async fn events_as(app: &Router, token: &str) -> Body {
+    let res = app
+        .clone()
+        .oneshot(
+            Request::get("/events")
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    res.into_body()
+}
+
+#[tokio::test]
+async fn revoking_a_device_ends_its_event_stream_and_only_that() {
+    let app = app(Some("secret"));
+    let phone = paired_device(&app, "phone").await;
+    let laptop = paired_device(&app, "laptop").await;
+    let mut phone_events = events_as(&app, &phone).await;
+    let mut laptop_events = events_as(&app, &laptop).await;
+    let (_, devices) = get_as(&app, "/devices", "secret").await;
+    let id = device(&devices, "phone")["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    delete_as(&app, &format!("/devices/{id}"), "secret").await;
+
+    let end = tokio::time::timeout(Duration::from_secs(2), phone_events.frame())
+        .await
+        .expect("the stream ends within 2s");
+    assert!(end.is_none(), "{end:?}");
+    let open = tokio::time::timeout(Duration::from_millis(300), laptop_events.frame()).await;
+    assert!(open.is_err(), "the other stream stays open");
+}
+
+#[tokio::test]
+async fn two_revocations_in_a_row_end_both_streams() {
+    let app = app(Some("secret"));
+    let phone = paired_device(&app, "phone").await;
+    let laptop = paired_device(&app, "laptop").await;
+    let mut phone_events = events_as(&app, &phone).await;
+    let mut laptop_events = events_as(&app, &laptop).await;
+    let (_, devices) = get_as(&app, "/devices", "secret").await;
+    for name in ["phone", "laptop"] {
+        let id = device(&devices, name)["id"].as_str().unwrap();
+        delete_as(&app, &format!("/devices/{id}"), "secret").await;
+    }
+    for events in [&mut phone_events, &mut laptop_events] {
+        let end = tokio::time::timeout(Duration::from_secs(2), events.frame())
+            .await
+            .expect("the stream ends within 2s");
+        assert!(end.is_none(), "{end:?}");
+    }
+}

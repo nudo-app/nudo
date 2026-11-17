@@ -91,7 +91,7 @@ impl IntoResponse for ApiError {
             Self::AuthDisabled => (
                 StatusCode::FORBIDDEN,
                 "auth_disabled",
-                "this server requires no session; set NUDO_TOKEN to pair devices".into(),
+                "this server requires no session, so it has no devices; set NUDO_TOKEN to pair or list them".into(),
             ),
             Self::InvalidCode => (
                 StatusCode::BAD_REQUEST,

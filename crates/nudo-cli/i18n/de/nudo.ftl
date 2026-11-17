@@ -84,6 +84,31 @@ cli-linked = { $task } { $title } mit { $url } verknüpft
 cli-link-detached = { $id } entknüpft
 error-ambiguous-link = das Präfix '{ $prefix }' passt zu mehr als einer Verknüpfung
 
+## CLI: devices
+
+cli-no-devices = Keine aktiven Geräte.
+# `nudo device ls`: `$when` is a local date and time.
+cli-device-created = erstellt { $when }
+cli-device-last-used = zuletzt benutzt { $when }
+cli-device-never-used = nie benutzt
+# The mark on the device that made the request.
+cli-device-current = dieses Gerät
+# `nudo device revoke`: `$name` is the device name and `$id` the end of its ID.
+cli-device-revoked = Gerät { $name } widerrufen ({ $id })
+# Same, for a device that was not in the list, named as the user named it.
+cli-device-revoked-as-named = Gerät { $id } widerrufen
+cli-device-revoked-current = Das war das Gerät, das du gerade benutzt. Um wieder Zugriff zu bekommen, erstelle auf dem Server mit `nudod device add` einen Code und koppele dieses Gerät.
+# `$name` is what the user typed.
+cli-device-ambiguous = mehrere Geräte passen zu '{ $name }'
+# Hint: `$devices` is a list of devices, one per line, already indented.
+cli-hint-device-choose =
+    widerrufe eines über seine ID:
+      { $devices }
+# Same as `error-ambiguous`, for a device ID prefix (`nudo device revoke`).
+error-ambiguous-device = das Präfix '{ $prefix }' passt zu mehr als einem Gerät
+# `$device` is what the user typed: no active device has that name or ID.
+error-no-such-device = kein aktives Gerät heißt '{ $device }' oder hat diese ID
+
 ## CLI: server
 
 cli-stopped = nudod bei { $server } gestoppt
@@ -105,7 +130,7 @@ error-control-character-device-name = der Name eines Geräts darf keine Steuerze
 error-unauthorized = dieses Gerät hat keine gültige Sitzung: das Token fehlt oder ist unbekannt (führe `nudo login` aus)
 error-session-revoked = die Sitzung dieses Geräts wurde widerrufen (führe `nudo login` aus, um es erneut zu koppeln)
 error-invalid-code = dieser Kopplungscode ist ungültig: er ist falsch, abgelaufen oder schon benutzt
-error-auth-disabled = dieser Server verlangt keine Sitzung und kann daher keine Geräte koppeln (setze NUDO_TOKEN auf dem Server)
+error-auth-disabled = dieser Server verlangt keine Sitzung und hat daher keine Geräte zum Koppeln oder Auflisten (setze NUDO_TOKEN auf dem Server)
 error-too-many-attempts = zu viele fehlgeschlagene Versuche von dieser Adresse: warte ein paar Minuten und versuche es erneut
 error-payload-too-large = die Anfrage ist für den Server zu groß (das Limit beträgt 1 MiB)
 
@@ -221,6 +246,8 @@ tui-live-connecting = verbinde
 tui-live-unauthorized = nicht autorisiert
 tui-live-forbidden = verboten
 tui-live-blocked = gesperrt
+# The session was revoked: the TUI stops trying.
+tui-live-revoked = Sitzung widerrufen: führe `nudo login` aus
 tui-live-unreachable = nicht erreichbar
 tui-live-offline-http = offline (HTTP { $code })
 tui-live-offline = offline

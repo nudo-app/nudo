@@ -244,6 +244,7 @@ nudo labels                                      # this project's labels with th
 nudo comment add ca7389 "Wait for the release?"  # signed as --author, NUDO_AUTHOR, `author` in the config or your system name; also: comment ls ca7389, comment edit <comment> -- <text>, comment rm <comment>… (deleted for good)
 nudo remote add ca7389 https://github.com/acme/app/pull/7  # link a task to an issue or PR; --service for an unknown host
 nudo remote ls ca7389                            # also: remote rm ca7389 <link>…, remote find <url> (the task linked to it)
+nudo device ls                                   # the devices with access to the server; also: device revoke <name or id> (cuts it off at once)
 nudo search docker                               # every project, open and completed
 nudo search docker --here --open                 # this project's open tasks; also --done
 nudo search ca73                                 # a task id or short-id prefix finds that task first

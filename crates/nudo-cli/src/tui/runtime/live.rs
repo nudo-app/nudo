@@ -66,6 +66,16 @@ fn reason_for(status: u16) -> Offline {
     }
 }
 
+/// Whether the body of a 401 is nudod's `session_revoked`. Any other body, or none, is a
+/// plain refusal: a proxy may answer 401 too.
+fn says_revoked(response: ureq::http::Response<ureq::Body>) -> bool {
+    let mut body = response.into_body();
+    let Ok(text) = body.with_config().limit(4096).read_to_string() else {
+        return false;
+    };
+    serde_json::from_str::<api::ErrorBody>(&text).is_ok_and(|e| e.code == "session_revoked")
+}
+
 const RETRY: Duration = Duration::from_secs(3);
 /// Rejected requests are retried slowly: they keep failing until the token is fixed.
 const AUTH_RETRY: Duration = Duration::from_secs(30);
@@ -116,7 +126,12 @@ fn connector(server: String, token: Option<String>) -> impl FnMut() -> Result<St
         match request.call() {
             Err(_) => Err(Offline::Unreachable),
             Ok(response) if !response.status().is_success() => {
-                Err(reason_for(response.status().as_u16()))
+                let status = response.status().as_u16();
+                if status == 401 && says_revoked(response) {
+                    Err(Offline::Revoked)
+                } else {
+                    Err(reason_for(status))
+                }
             }
             Ok(response) => Ok(Box::new(response.into_body().into_reader())),
         }
@@ -126,7 +141,7 @@ fn connector(server: String, token: Option<String>) -> impl FnMut() -> Result<St
 /// Follows the stream that `connect` opens, and opens it again whenever it fails or ends,
 /// after `pause`-ing for the [`backoff`] of the reason. The events of session `own` are
 /// dropped. A stream with no line for `silence` is taken as dead. Returns once nobody
-/// listens to `tx`.
+/// listens to `tx`, or the server says the session is revoked: that does not pass.
 fn follow<T: From<LiveEvent>>(
     mut connect: impl FnMut() -> Result<Stream, Offline>,
     own: Uuid,
@@ -149,7 +164,7 @@ fn follow<T: From<LiveEvent>>(
                 Offline::Dropped
             }
         };
-        if tx.send(LiveEvent::Disconnected(reason).into()).is_err() {
+        if tx.send(LiveEvent::Disconnected(reason).into()).is_err() || reason.is_final() {
             return;
         }
         pause(backoff(reason));
@@ -436,6 +451,8 @@ mod tests {
         assert_eq!(backoff(Offline::Unauthorized), AUTH_RETRY);
         assert_eq!(backoff(Offline::Forbidden), AUTH_RETRY);
         assert_eq!(backoff(Offline::Blocked), AUTH_RETRY);
+        assert!(Offline::Revoked.is_final());
+        assert!(!Offline::Unauthorized.is_final());
         for reason in [Offline::Unreachable, Offline::Status(502), Offline::Dropped] {
             assert_eq!(backoff(reason), RETRY, "{reason:?}");
         }
@@ -565,6 +582,22 @@ mod tests {
     }
 
     #[test]
+    fn a_revoked_session_is_not_tried_again() {
+        // A stream that ends because the session was revoked, and then the refusal.
+        let f = following(vec![Ok(text("")), Err(Offline::Revoked)], WAIT);
+        assert_eq!(
+            f.next(3),
+            [Connected, Changed, Disconnected(Offline::Dropped)]
+        );
+        assert_eq!(f.pause(), RETRY);
+        assert_eq!(f.next(1), [Disconnected(Offline::Revoked)]);
+        // `follow` is over: it neither pauses nor connects again.
+        f.thread.join().unwrap();
+        assert!(f.pauses.try_recv().is_err());
+        assert!(f.events.try_recv().is_err());
+    }
+
+    #[test]
     fn a_silent_stream_is_dropped_and_opened_again() {
         let (_line, silent) = piped();
         let f = following(vec![Ok(silent), Ok(text(""))], Duration::from_millis(20));
@@ -654,6 +687,30 @@ mod tests {
             assert_eq!(connector(server, None)().err(), Some(reason), "{line}");
             let head = heads.recv_timeout(WAIT).unwrap();
             assert!(!head.contains("authorization:"), "no token: {head}");
+        }
+    }
+
+    #[test]
+    fn the_connector_tells_a_revoked_session_from_an_unknown_token() {
+        let reply = |code: &str| {
+            let body = format!(r#"{{"error":"x","code":"{code}"}}"#);
+            format!(
+                "HTTP/1.1 401 Unauthorized\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            )
+        };
+        for (body, reason) in [
+            (reply("session_revoked"), Offline::Revoked),
+            (reply("unauthorized"), Offline::Unauthorized),
+            (status("401 Unauthorized"), Offline::Unauthorized),
+            (
+                "HTTP/1.1 401 Unauthorized\r\ncontent-length: 4\r\nconnection: close\r\n\r\nnope"
+                    .to_string(),
+                Offline::Unauthorized,
+            ),
+        ] {
+            let (server, _heads) = one_reply(body.clone());
+            assert_eq!(connector(server, None)().err(), Some(reason), "{body}");
         }
     }
 

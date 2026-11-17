@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use nudo_core::Error;
+use nudo_core::api::Device;
 use nudo_core::store::{Session, hash_token};
 use uuid::Uuid;
 
@@ -60,6 +61,47 @@ impl AppState {
         }
         self.session_use().insert(session.id, Utc::now());
         Ok(session)
+    }
+
+    /// The devices whose session is not revoked, oldest first, with `current` set on the one
+    /// of `current`. Each `last_used_at` is the later of the one the database has and the
+    /// one not yet flushed to it.
+    pub(crate) fn devices(&self, current: Option<Uuid>) -> Result<Vec<Device>, ApiError> {
+        let sessions = self.store().active_sessions()?;
+        let pending = self.session_use();
+        Ok(sessions
+            .into_iter()
+            .map(|s| Device {
+                id: s.id,
+                device_name: s.device_name,
+                created_at: s.created_at,
+                last_used_at: s.last_used_at.max(pending.get(&s.id).copied()),
+                current: current == Some(s.id),
+            })
+            .collect())
+    }
+
+    /// Revokes the session that `reference`, a full ID or a fragment of one, names, and
+    /// ends its `/events` streams. Revoking one that already was is not an error. The
+    /// session's id goes out while the store is still locked, so a stream that opens
+    /// concurrently either sees the revocation in the store or hears of it.
+    pub(crate) fn revoke_device(&self, reference: &str) -> Result<(), ApiError> {
+        self.write_unannounced(|store| {
+            let session = store.find_session(reference)?;
+            if store.revoke_session(session.id)? {
+                tracing::info!("revoked the device {:?}", session.device_name);
+                // No stream open is not an error.
+                let _ = self.revoked.send(session.id);
+            }
+            Ok(())
+        })
+    }
+
+    /// Whether the session `id` is revoked.
+    pub(crate) fn is_revoked(&self, id: Uuid) -> bool {
+        self.store()
+            .find_session(&id.to_string())
+            .is_ok_and(|s| s.is_revoked())
     }
 
     /// What became of `NUDO_TOKEN` when the server started.

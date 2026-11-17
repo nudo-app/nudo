@@ -90,6 +90,10 @@ pub struct AppState {
     env_token: sessions::EnvToken,
     /// When each session was last used, until [`AppState::flush_session_use`] writes it.
     session_use: Arc<Mutex<sessions::SessionUse>>,
+    /// The ids of the sessions revoked while the server runs, so that each open `/events`
+    /// stream of one can end at once. A channel, not a `watch`, which would lose one of two
+    /// revocations that come in a row.
+    revoked: broadcast::Sender<uuid::Uuid>,
     /// Flips to `true` once the server should stop.
     shutdown: watch::Sender<bool>,
     backups: Option<Arc<backup::Backups>>,
@@ -142,6 +146,7 @@ impl AppState {
             session_required: Arc::new(AtomicBool::new(token.is_some() || sessions > 0)),
             env_token,
             session_use: Arc::new(Mutex::new(HashMap::new())),
+            revoked: broadcast::channel(64).0,
             shutdown: watch::Sender::new(false),
             backups: None,
             delay: Duration::ZERO,
@@ -244,6 +249,8 @@ pub fn router(state: AppState) -> Router {
         .route("/labels", get(labels::list_labels))
         .route("/search", get(tasks::search))
         .route("/events", get(events::events))
+        .route("/devices", get(devices::list_devices))
+        .route("/devices/{id}", delete(devices::revoke_device))
         .route("/devices/pairings", post(devices::create_pairing))
         .route("/shutdown", post(server::shutdown))
         .route(

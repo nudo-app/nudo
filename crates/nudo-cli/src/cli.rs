@@ -75,6 +75,8 @@ pub(crate) enum Command {
     Comment(CommentArgs),
     /// A task's links to issues and pull requests.
     Remote(RemoteArgs),
+    /// The devices with access to the server.
+    Device(DeviceArgs),
 }
 
 // The arguments of each command, which it takes whole. Their help is the doc comment on
@@ -305,6 +307,23 @@ pub(crate) enum CommentAction {
         /// The comments: their IDs or fragments of them.
         #[arg(required = true)]
         comments: Vec<String>,
+    },
+}
+
+#[derive(Args)]
+pub(crate) struct DeviceArgs {
+    #[command(subcommand)]
+    pub(crate) action: DeviceAction,
+}
+
+#[derive(Subcommand)]
+pub(crate) enum DeviceAction {
+    /// List the devices that have access, and when each was last used.
+    Ls,
+    /// Cut a device's access: its next request is refused and its live connections end.
+    Revoke {
+        /// The device: its name, or its ID or a fragment of it.
+        device: String,
     },
 }
 

@@ -83,6 +83,31 @@ cli-linked = { $task } { $title } を { $url } にリンクしました
 cli-link-detached = { $id } のリンクを解除しました
 error-ambiguous-link = 接頭辞 '{ $prefix }' に複数のリンクが一致します
 
+## CLI: devices
+
+cli-no-devices = 有効なデバイスはありません。
+# `nudo device ls`: `$when` is a local date and time.
+cli-device-created = 作成 { $when }
+cli-device-last-used = 最終使用 { $when }
+cli-device-never-used = 未使用
+# The mark on the device that made the request.
+cli-device-current = このデバイス
+# `nudo device revoke`: `$name` is the device name and `$id` the end of its ID.
+cli-device-revoked = デバイス { $name } を取り消しました ({ $id })
+# Same, for a device that was not in the list, named as the user named it.
+cli-device-revoked-as-named = デバイス { $id } を取り消しました
+cli-device-revoked-current = 使用中のデバイスでした。再びアクセスするには、サーバーで `nudod device add` によりコードを作成し、このデバイスをペアリングしてください。
+# `$name` is what the user typed.
+cli-device-ambiguous = '{ $name }' に複数のデバイスが一致します
+# Hint: `$devices` is a list of devices, one per line, already indented.
+cli-hint-device-choose =
+    ID で 1 つを取り消してください:
+      { $devices }
+# Same as `error-ambiguous`, for a device ID prefix (`nudo device revoke`).
+error-ambiguous-device = 接頭辞 '{ $prefix }' に複数のデバイスが一致します
+# `$device` is what the user typed: no active device has that name or ID.
+error-no-such-device = '{ $device }' という名前または ID の有効なデバイスはありません
+
 ## CLI: server
 
 cli-stopped = { $server } の nudod を停止しました
@@ -104,7 +129,7 @@ error-control-character-device-name = デバイス名に制御文字は使えま
 error-unauthorized = このデバイスには有効なセッションがありません。トークンがないか不明です（`nudo login` を実行してください）
 error-session-revoked = このデバイスのセッションは取り消されました（`nudo login` を実行して再度ペアリングしてください）
 error-invalid-code = このペアリングコードは無効です。誤っているか、期限切れか、使用済みの可能性があります
-error-auth-disabled = このサーバーはセッションを必要としないため、デバイスをペアリングできません（サーバーで NUDO_TOKEN を設定してください）
+error-auth-disabled = このサーバーはセッションを必要としないため、ペアリングや一覧表示するデバイスがありません（サーバーで NUDO_TOKEN を設定してください）
 error-too-many-attempts = このアドレスからの失敗が多すぎます。数分待ってからもう一度お試しください
 error-payload-too-large = リクエストがサーバーの上限（1 MiB）を超えています
 
@@ -212,6 +237,8 @@ tui-live-connecting = 接続中
 tui-live-unauthorized = 未認証
 tui-live-forbidden = 禁止
 tui-live-blocked = ブロック中
+# The session was revoked: the TUI stops trying.
+tui-live-revoked = セッションが取り消されました: `nudo login` を実行してください
 tui-live-unreachable = 接続不可
 tui-live-offline-http = オフライン (HTTP { $code })
 tui-live-offline = オフライン

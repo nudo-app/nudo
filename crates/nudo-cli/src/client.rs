@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use chrono::NaiveDate;
 use nudo_core::api::{
-    AddComment, AddLink, CLIENT_HEADER, EditComment, ErrorBody, Health, LabelsQuery,
+    AddComment, AddLink, CLIENT_HEADER, Device, EditComment, ErrorBody, Health, LabelsQuery,
     LinkPathRequest, LinkQuery, MoveProjectRequest, ProjectPathsQuery, ProjectsQuery,
     RenameProjectRequest, ReorderRequest, ResolveRequest, SESSION_HEADER, SearchQuery,
 };
@@ -138,8 +138,6 @@ impl Client {
     /// (ADR 0051). The commands that need a route an older server does not have call it
     /// first, because that server would answer a 404 `not_found`, which looks like a task
     /// that does not exist. It asks `/health` once per client.
-    // The first callers are `nudo login` and `nudo device`, which come after this.
-    #[allow(dead_code)]
     pub fn require_api_version(&self, needed: u32) -> Result<()> {
         let have = match self.api_version.get() {
             Some(have) => have,
@@ -333,6 +331,18 @@ impl Client {
 
     pub fn shutdown(&self) -> Result<()> {
         self.post_empty("/shutdown")
+    }
+
+    /// The devices with a session that is not revoked. 403 `auth_disabled` from a server
+    /// that requires no session.
+    pub fn devices(&self) -> Result<Vec<Device>> {
+        self.get("/devices")
+    }
+
+    /// Revokes a device, which `device` names by its full ID or a fragment of it. Revoking
+    /// one that already was is not an error.
+    pub fn revoke_device(&self, device: &str) -> Result<()> {
+        self.delete(&format!("/devices/{}", path_segment(device)))
     }
 
     fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T> {

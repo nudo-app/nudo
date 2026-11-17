@@ -1,6 +1,6 @@
 # 0048. Devices pair with a single-use code
 
-- Status: Accepted (partially implemented: sessions, R1 to R5 and the pairing; not the device list, the revocation or the client); amends [0012](0012-multi-user-within-an-instance.md)
+- Status: Accepted (partially implemented: sessions, R1 to R5, the pairing, the device list and the revocation; not the client); amends [0012](0012-multi-user-within-an-instance.md)
 - Date: 2026-11-17
 
 ## Context
@@ -24,7 +24,7 @@ The open login method of 0012 is closed. There are no passwords. A new device ge
 ### When a session is required
 
 - **R1.** `nudod` requires a bearer that resolves to a session if there is a `NUDO_TOKEN` **or** if any row exists in `sessions`, revoked ones included. Only with no token and no sessions (the open mode) does the tokenless behaviour of 0027 continue. The startup log says why a session is required, and there is no command to go back to open mode: it takes a fresh database or an empty `sessions`. Loopback is never a credential, because Tailscale Serve and reverse proxies forward from `127.0.0.1` ([0049](0049-nudod-speaks-plain-http-behind-a-proxy.md)).
-- **R2.** In open mode a pairing cannot be created: `POST /devices/pairings` and `GET /devices` answer 403 `auth_disabled`, and `nudod device add` refuses when its environment has no `NUDO_TOKEN` and the database has no session. Sessions are born only on a protected server, so a local `nudod` never starts requiring one by accident. A server that has sessions and loses `NUDO_TOKEN` keeps requiring a session and keeps accepting `nudod device add`, which is the way back in.
+- **R2.** In open mode a pairing cannot be created: `POST /devices/pairings`, `GET /devices` and `DELETE /devices/{id}` answer 403 `auth_disabled`, and `nudod device add` refuses when its environment has no `NUDO_TOKEN` and the database has no session. Sessions are born only on a protected server, so a local `nudod` never starts requiring one by accident. A server that has sessions and loses `NUDO_TOKEN` keeps requiring a session and keeps accepting `nudod device add`, which is the way back in.
 - **R3.** `NUDO_TOKEN` is one more session. At startup, if its hash is not in `sessions`, it is inserted as an admin session marked as coming from the environment, with the name `NUDO_TOKEN`. It is idempotent by hash and a revoked session is never revived. If the hash changes, the previous session of that kind is revoked. If the variable disappears nothing is revoked, because autostart launches `nudod` without it when the client has none and, with R1, its absence opens nothing; a leaked token is rotated.
 - **R4.** A token is `nudo_` followed by 32 random bytes in unpadded base64url. Only its SHA-256 is stored, under a unique index. No `argon2`: with 256 bits of entropy it is not needed, and a salted hash could not be looked up by index.
 - **R5.** Errors: 401 `unauthorized` when the bearer is missing or unknown, and 401 `session_revoked` when its hash exists but the session is revoked. The client explains both and hints `nudo login`.
@@ -37,7 +37,7 @@ Migration `V7` creates `users` (an initial admin) and `sessions(token_hash, user
 
 ## Consequences
 
-- Implemented so far: sessions, when one is required (R1), pairing refused in open mode (R2), the import of `NUDO_TOKEN` (R3), the token format (R4) and the errors (R5), and the server side of the pairing: `POST /devices/pairings`, `POST /pair` and `nudod device add`. The first redemption of a code makes the server require sessions at once (R1), without a restart. `GET /devices`, the revocation route and the client (`nudo login`, `nudo device add`, the QR and the `nudo://pair` link) are not yet.
+- Implemented so far: sessions, when one is required (R1), pairing refused in open mode (R2), the import of `NUDO_TOKEN` (R3), the token format (R4) and the errors (R5), and the server side of the pairing: `POST /devices/pairings`, `POST /pair` and `nudod device add`, and `GET /devices` and `DELETE /devices/{id}` with `nudo device ls` and `nudo device revoke` (a revoked device's `/events` streams end at once). The first redemption of a code makes the server require sessions at once (R1), without a restart. The client (`nudo login`, `nudo device add`, the QR and the `nudo://pair` link) is not yet built.
 - The tokenless mode of 0027 applies only while there are no sessions and no `NUDO_TOKEN`.
 - One user with several devices is possible without any of the multi-user machinery. A device that is lost is revoked from another one, or from the server.
 - Whoever holds a code can pair for 10 minutes: the code has to travel through a channel the owner trusts.

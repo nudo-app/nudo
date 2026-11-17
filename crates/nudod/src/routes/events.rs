@@ -1,11 +1,12 @@
-//! `GET /events`: the server-sent events stream of changes, which ends on shutdown. The
-//! `data` of each message is an [`EventEnvelope`], with the session of the write that
-//! caused it when that write sent one.
+//! `GET /events`: the server-sent events stream of changes, which ends on shutdown and
+//! when the session that opened it is revoked. The `data` of each message is an
+//! [`EventEnvelope`], with the session of the write that caused it when that write sent one.
 
 use std::convert::Infallible;
 
-use axum::extract::State;
+use axum::extract::{Extension, State};
 use axum::response::sse::{self, Sse};
+use nudo_core::store::Session;
 use tokio_stream::wrappers::{BroadcastStream, WatchStream};
 use tokio_stream::{Stream, StreamExt};
 
@@ -15,15 +16,30 @@ use crate::{AppState, Event};
 
 pub(crate) async fn events(
     State(state): State<AppState>,
+    session: Option<Extension<Session>>,
 ) -> Sse<impl Stream<Item = Result<sse::Event, Infallible>>> {
+    let mine = session.map(|Extension(session)| session.id);
     let events = BroadcastStream::new(state.events.subscribe())
         .map(|received| Some(received.unwrap_or_else(|_| EventEnvelope::from(Event::Resync))));
-    // `None` marks shutdown and ends the stream.
+    // `None` marks the end of the stream: shutdown, or the revocation of this session.
     let stop = WatchStream::new(state.shutdown.subscribe())
         .filter(|stop| *stop)
         .map(|_| None);
+    // Subscribed before the store is asked, so a revocation in between is not missed: it
+    // is either in the store or on its way here. A stream that lagged may have missed
+    // one, and ends: its client reconnects and finds out.
+    let revoked = BroadcastStream::new(state.revoked.subscribe()).filter_map(move |received| {
+        let mine = mine?;
+        match received {
+            Ok(id) => (id == mine).then_some(None),
+            Err(_) => Some(None),
+        }
+    });
+    let already = mine.is_some_and(|id| state.is_revoked(id)).then_some(None);
     let stream = events
         .merge(stop)
+        .merge(revoked)
+        .merge(tokio_stream::iter(already))
         .map_while(|envelope| envelope)
         .map(|envelope| Ok(sse_event(&envelope)));
     Sse::new(stream).keep_alive(sse::KeepAlive::default())

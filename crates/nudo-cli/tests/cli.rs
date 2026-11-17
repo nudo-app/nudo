@@ -1720,6 +1720,8 @@ fn json_output_keeps_its_layout() {
     pretty_and_sorted(&json(&repo, &["remote", "rm", &id, &link]));
     pretty_and_sorted(&json(&repo, &["rm", &id]));
 
+    devices_keep_their_layout();
+
     // One line with sorted keys: `stop`, `config` and errors, on stderr.
     let config = env.tmp.path().join("layout.toml");
     let run = |server: &str, args: &[&str]| {
@@ -2409,4 +2411,168 @@ fn theme_check_accepts_a_theme_that_loads_and_names_the_fault_of_one_that_does_n
     assert!(!out.status.success());
     let stderr = String::from_utf8(out.stderr).unwrap();
     assert!(stderr.contains("the file does not exist"), "{stderr}");
+}
+
+/// Pretty, fields in declaration order: the devices, on a server that requires sessions.
+fn devices_keep_their_layout() {
+    #[derive(Serialize, Deserialize)]
+    struct Outcome {
+        revoked: String,
+        id: Option<String>,
+        device_name: Option<String>,
+        current: bool,
+    }
+    let env = guarded();
+    let dir = env.path("here");
+    pair_device(&env, "phone");
+    in_declaration_order::<Vec<nudo_core::api::Device>>(&env.ok(&dir, &["device", "ls", "--json"]));
+    let revoked = env.ok(&dir, &["device", "revoke", "phone", "--json"]);
+    let phone_id = in_declaration_order::<Outcome>(&revoked).id.unwrap();
+    let again = env.ok(&dir, &["device", "revoke", &phone_id, "--json"]);
+    assert!(in_declaration_order::<Outcome>(&again).id.is_none());
+}
+
+/// A server that requires `NUDO_TOKEN`, which is this one.
+fn guarded() -> Env {
+    Env::with_token(Some("s3cret"))
+}
+
+/// Pairs a device called `name`, as `nudo login` will, and returns its token.
+fn pair_device(env: &Env, name: &str) -> String {
+    let agent = ureq::Agent::new_with_defaults();
+    let call = |path: &str, bearer: Option<&str>, body: Value| -> Value {
+        let mut request = agent
+            .post(format!("{}{path}", env.server))
+            .header(CLIENT_HEADER, "test");
+        if let Some(token) = bearer {
+            request = request.header("Authorization", format!("Bearer {token}"));
+        }
+        request
+            .send_json(body)
+            .unwrap()
+            .body_mut()
+            .read_json()
+            .unwrap()
+    };
+    let created = call(
+        "/devices/pairings",
+        Some("s3cret"),
+        json!({ "device_name": name }),
+    );
+    let paired = call("/pair", None, json!({ "code": created["code"] }));
+    paired["token"].as_str().unwrap().to_string()
+}
+
+#[test]
+fn device_ls_lists_the_devices_and_marks_this_one() {
+    let env = guarded();
+    let dir = env.path("here");
+    pair_device(&env, "phone");
+
+    let list = env.ok(&dir, &["device", "ls"]);
+    let lines: Vec<&str> = list.lines().collect();
+    assert_eq!(lines.len(), 2, "{list}");
+    assert!(lines[0].contains("NUDO_TOKEN"), "{list}");
+    assert!(lines[0].contains("this device"), "{list}");
+    assert!(lines[0].contains("last used"), "ls itself used it: {list}");
+    assert!(lines[1].contains("phone"), "{list}");
+    assert!(lines[1].contains("never used"), "{list}");
+    assert!(!lines[1].contains("this device"), "{list}");
+
+    let json = env.ok(&dir, &["device", "ls", "--json"]);
+    let devices = in_declaration_order::<Vec<nudo_core::api::Device>>(&json);
+    assert_eq!(devices.len(), 2);
+    assert!(devices[0].current && !devices[1].current);
+    assert_eq!(devices[1].device_name, "phone");
+}
+
+#[test]
+fn device_ls_needs_a_server_that_requires_sessions() {
+    let env = Env::new();
+    let dir = env.path("here");
+    let err = env.fails(&dir, &["device", "ls"]);
+    assert!(err.contains("requires no session"), "{err}");
+    let out = env.run(&dir, &["device", "ls", "--json"]);
+    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(err["code"], "auth_disabled");
+}
+
+#[test]
+fn device_revoke_takes_a_name_an_id_or_a_fragment() {
+    let env = guarded();
+    let dir = env.path("here");
+    let phone = pair_device(&env, "phone");
+    pair_device(&env, "tablet");
+    pair_device(&env, "beef");
+    let devices = env.json(&dir, &["device", "ls"]);
+    let id_of = |name: &str| {
+        let device = devices
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|d| d["device_name"] == name)
+            .unwrap();
+        device["id"].as_str().unwrap().to_string()
+    };
+
+    // By name.
+    let out = env.ok(&dir, &["device", "revoke", "phone"]);
+    assert!(out.starts_with("Revoked device phone ("), "{out}");
+    assert!(!out.contains("nudod device add"), "{out}");
+    let mut ls = env.cmd(&dir, &["--json", "ls", "--all"]);
+    let refused = ls.env("NUDO_TOKEN", &phone).output().unwrap();
+    let err: Value = serde_json::from_slice(&refused.stderr).unwrap();
+    assert_eq!(err["code"], "session_revoked");
+
+    // By the end of its id, and by the whole id.
+    let tablet = id_of("tablet");
+    env.ok(&dir, &["device", "revoke", &tablet[tablet.len() - 6..]]);
+    // A name that looks like a fragment of an id is a name first.
+    let out = env.json(&dir, &["device", "revoke", "beef"]);
+    assert_eq!(out["device_name"], "beef");
+    assert_eq!(out["id"], id_of("beef"));
+    assert_eq!(out["current"], false);
+
+    // Twice is not an error, and says only what the user typed.
+    let out = env.json(&dir, &["device", "revoke", &id_of("phone")]);
+    assert_eq!(out["id"], Value::Null);
+    assert_eq!(out["revoked"], id_of("phone"));
+
+    let left = env.json(&dir, &["device", "ls"]);
+    assert_eq!(left.as_array().unwrap().len(), 1, "{left}");
+}
+
+#[test]
+fn device_revoke_refuses_what_is_missing_or_ambiguous() {
+    let env = guarded();
+    let dir = env.path("here");
+    pair_device(&env, "phone");
+    pair_device(&env, "phone");
+
+    let out = env.run(&dir, &["device", "revoke", "phone", "--json"]);
+    assert!(!out.status.success());
+    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(err["code"], "ambiguous");
+    assert!(err["error"].as_str().unwrap().contains("'phone'"), "{err}");
+    let err = env.fails(&dir, &["device", "revoke", "phone"]);
+    assert!(err.contains("revoke one by its ID"), "{err}");
+    assert_eq!(err.matches("phone").count(), 3, "two candidates: {err}");
+
+    let err = env.fails(&dir, &["device", "revoke", "ffffff"]);
+    assert!(err.contains("not found"), "{err}");
+    assert_eq!(
+        env.json(&dir, &["device", "ls"]).as_array().unwrap().len(),
+        3
+    );
+}
+
+#[test]
+fn revoking_this_device_says_how_to_get_back() {
+    let env = guarded();
+    let dir = env.path("here");
+    let out = env.ok(&dir, &["device", "revoke", "NUDO_TOKEN"]);
+    assert!(out.contains("Revoked device NUDO_TOKEN"), "{out}");
+    assert!(out.contains("nudod device add"), "{out}");
+    let err = env.fails(&dir, &["device", "ls"]);
+    assert!(err.contains("session was revoked"), "{err}");
 }

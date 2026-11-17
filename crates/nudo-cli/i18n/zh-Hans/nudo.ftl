@@ -83,6 +83,31 @@ cli-linked = 已将 { $task } { $title } 链接到 { $url }
 cli-link-detached = 已取消链接 { $id }
 error-ambiguous-link = 前缀 '{ $prefix }' 匹配多个链接
 
+## CLI: devices
+
+cli-no-devices = 没有活动的设备。
+# `nudo device ls`: `$when` is a local date and time.
+cli-device-created = 创建于 { $when }
+cli-device-last-used = 最后使用 { $when }
+cli-device-never-used = 从未使用
+# The mark on the device that made the request.
+cli-device-current = 此设备
+# `nudo device revoke`: `$name` is the device name and `$id` the end of its ID.
+cli-device-revoked = 已撤销设备 { $name } ({ $id })
+# Same, for a device that was not in the list, named as the user named it.
+cli-device-revoked-as-named = 已撤销设备 { $id }
+cli-device-revoked-current = 这是你正在使用的设备。要重新获得访问权限，请在服务器上用 `nudod device add` 创建配对码，并配对此设备。
+# `$name` is what the user typed.
+cli-device-ambiguous = 有多个设备匹配 '{ $name }'
+# Hint: `$devices` is a list of devices, one per line, already indented.
+cli-hint-device-choose =
+    按 ID 撤销其中一个:
+      { $devices }
+# Same as `error-ambiguous`, for a device ID prefix (`nudo device revoke`).
+error-ambiguous-device = 前缀 '{ $prefix }' 匹配多个设备
+# `$device` is what the user typed: no active device has that name or ID.
+error-no-such-device = 没有名称或 ID 为 '{ $device }' 的活动设备
+
 ## CLI: server
 
 cli-stopped = 已停止 { $server } 上的 nudod
@@ -104,7 +129,7 @@ error-control-character-device-name = 设备名称不能包含控制字符（发
 error-unauthorized = 此设备没有有效会话：令牌缺失或未知（请运行 `nudo login`）
 error-session-revoked = 此设备的会话已被撤销（请运行 `nudo login` 重新配对）
 error-invalid-code = 此配对码无效：可能有误、已过期或已被使用
-error-auth-disabled = 此服务器不要求会话，因此无法配对设备（请在服务器上设置 NUDO_TOKEN）
+error-auth-disabled = 此服务器不要求会话，因此没有可配对或列出的设备（请在服务器上设置 NUDO_TOKEN）
 error-too-many-attempts = 此地址的失败尝试次数过多：请等待几分钟后重试
 error-payload-too-large = 请求对服务器来说太大（上限为 1 MiB）
 
@@ -212,6 +237,8 @@ tui-live-connecting = 连接中
 tui-live-unauthorized = 未授权
 tui-live-forbidden = 禁止访问
 tui-live-blocked = 已被封锁
+# The session was revoked: the TUI stops trying.
+tui-live-revoked = 会话已撤销: 请运行 `nudo login`
 tui-live-unreachable = 无法连接
 tui-live-offline-http = 离线 (HTTP { $code })
 tui-live-offline = 离线

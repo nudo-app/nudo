@@ -323,8 +323,8 @@ mod tests {
             ),
             (
                 "auth_disabled",
-                "this server requires no session; set NUDO_TOKEN to pair devices",
-                "this server requires no session, so it cannot pair devices (set NUDO_TOKEN on the server)",
+                "this server requires no session, so it has no devices; set NUDO_TOKEN to pair or list them",
+                "this server requires no session, so it has no devices to pair or list (set NUDO_TOKEN on the server)",
             ),
             (
                 "too_many_attempts",

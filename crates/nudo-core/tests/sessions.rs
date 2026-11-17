@@ -148,3 +148,54 @@ fn rotating_nudo_token_revokes_the_previous_session_only() {
     assert_eq!(store.session_count().unwrap(), 3);
     assert!(store.active_sessions().unwrap().contains(&device));
 }
+
+#[test]
+fn a_session_is_found_by_its_id_or_a_fragment_of_it() {
+    let mut store = Store::open_in_memory().unwrap();
+    let session = store
+        .add_session("laptop", &hash_token(&generate_token()), false)
+        .unwrap();
+    let id = session.id.to_string();
+    assert_eq!(store.find_session(&id).unwrap(), session);
+    assert_eq!(store.find_session(&id.to_uppercase()).unwrap(), session);
+    assert_eq!(store.find_session(&id[..8]).unwrap(), session);
+    assert_eq!(store.find_session(&id[id.len() - 6..]).unwrap(), session);
+    // Revoked ones are found too, so that revoking twice is not an error.
+    store.revoke_session(session.id).unwrap();
+    assert_eq!(store.find_session(&id[..8]).unwrap().id, session.id);
+
+    assert!(matches!(
+        store.find_session(&Uuid::now_v7().to_string()),
+        Err(Error::NotFound(_))
+    ));
+    assert!(matches!(
+        store.find_session("zzzzzz"),
+        Err(Error::Invalid(_))
+    ));
+    assert!(matches!(store.find_session("ab"), Err(Error::Invalid(_))));
+}
+
+#[test]
+fn a_fragment_of_several_sessions_is_ambiguous() {
+    let mut store = Store::open_in_memory().unwrap();
+    // Version 7 ids made in the same millisecond share their start.
+    let first = store
+        .add_session("a", &hash_token(&generate_token()), false)
+        .unwrap();
+    let second = store
+        .add_session("b", &hash_token(&generate_token()), false)
+        .unwrap();
+    let common: String = first
+        .id
+        .to_string()
+        .chars()
+        .zip(second.id.to_string().chars())
+        .take_while(|(a, b)| a == b)
+        .map(|(a, _)| a)
+        .collect();
+    assert!(common.len() >= 4, "the two ids start alike: {common}");
+    assert!(matches!(
+        store.find_session(&common),
+        Err(Error::Ambiguous(_))
+    ));
+}

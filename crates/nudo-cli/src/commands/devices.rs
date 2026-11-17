@@ -1,0 +1,340 @@
+//! `nudo device ls|revoke`: the devices with access to the server (ADR 0048). A device is a
+//! session of the server, which a pairing code created; `ls` lists the ones that are not
+//! revoked and `revoke` cuts one off.
+
+use chrono::{DateTime, Local, Utc};
+use nudo_core::api::{API_VERSION_DEVICES, Device};
+use nudo_core::model::SHORT_ID_LEN;
+use nudo_core::text::escape_line;
+use serde::Serialize;
+use uuid::Uuid;
+
+use super::Ctx;
+use crate::cli::{DeviceAction, DeviceArgs};
+use crate::error::{Error, Result};
+use crate::output::{JsonOutput, Style};
+use crate::width::{display_width, pad_to_width};
+
+/// `nudo device revoke`: the device that was cut off. A revoke answers with nothing, so
+/// what is known of the device comes from the list read just before: nothing for one that
+/// was not in it, such as a device that was revoked already.
+#[derive(Serialize)]
+pub(crate) struct DeviceRevoked {
+    /// The device as the user named it.
+    pub(crate) revoked: String,
+    pub(crate) id: Option<Uuid>,
+    pub(crate) device_name: Option<String>,
+    /// It was the device that made the request.
+    pub(crate) current: bool,
+}
+
+impl JsonOutput for DeviceRevoked {}
+
+impl Ctx<'_> {
+    pub(crate) fn device(&self, args: &DeviceArgs) -> Result<()> {
+        self.client.require_api_version(API_VERSION_DEVICES)?;
+        match &args.action {
+            DeviceAction::Ls => self.device_ls(),
+            DeviceAction::Revoke { device } => self.device_revoke(device),
+        }
+    }
+
+    fn device_ls(&self) -> Result<()> {
+        let devices = self.client.devices()?;
+        self.emit(&devices, || device_list(&devices, &self.style))
+    }
+
+    fn device_revoke(&self, reference: &str) -> Result<()> {
+        let devices = self.client.devices()?;
+        let found = pick(&devices, reference, &self.style)?;
+        // The ID of a device found is sent whole: what a person typed may be a name.
+        let sent = found.map_or_else(|| reference.to_string(), |d| d.id.to_string());
+        self.client
+            .revoke_device(&sent)
+            .map_err(|err| device_error(err, reference))?;
+        let revoked = DeviceRevoked {
+            revoked: reference.to_string(),
+            id: found.map(|d| d.id),
+            device_name: found.map(|d| d.device_name.clone()),
+            current: found.is_some_and(|d| d.current),
+        };
+        self.emit(&revoked, || device_revoked(&revoked, &self.style))
+    }
+}
+
+/// The device that `reference` names among `devices`, if it names one of them. An exact
+/// name comes first: a name such as `beef` could also be a fragment of an ID. Otherwise it
+/// is an ID or a fragment of one, which names no device here if it is of one that was
+/// revoked already: the server is asked about that.
+///
+/// A name or a fragment that fits several devices is refused, listing them.
+fn pick<'a>(devices: &'a [Device], reference: &str, style: &Style) -> Result<Option<&'a Device>> {
+    let named: Vec<&Device> = devices
+        .iter()
+        .filter(|d| d.device_name == reference)
+        .collect();
+    let candidates = if named.is_empty() {
+        let fragment = reference.trim().to_lowercase();
+        devices
+            .iter()
+            .filter(|d| {
+                let id = d.id.to_string();
+                fragment.len() >= nudo_core::model::MIN_ID_FRAGMENT_LEN
+                    && (id.starts_with(&fragment) || id.ends_with(&fragment))
+            })
+            .collect()
+    } else {
+        named
+    };
+    match candidates.as_slice() {
+        [] => Ok(None),
+        [one] => Ok(Some(one)),
+        several => {
+            let lines: Vec<String> = several
+                .iter()
+                .map(|d| device_line(d, name_width(several), style))
+                .collect();
+            let refused = Error::Refused {
+                code: "ambiguous",
+                message: fl!(
+                    "cli-device-ambiguous",
+                    name = escape_line(reference).into_owned()
+                ),
+            };
+            Err(refused.with_hint(fl!("cli-hint-device-choose", devices = lines.join("\n  "))))
+        }
+    }
+}
+
+/// `err`, from naming a device by `reference`, in words about devices: the server's
+/// `ambiguous` text speaks of tasks, as it does for every ID fragment, and what it calls
+/// an invalid ID is a name that no active device has.
+fn device_error(err: Error, reference: &str) -> Error {
+    match err.code() {
+        "ambiguous" => Error::Refused {
+            code: "ambiguous",
+            message: fl!(
+                "error-ambiguous-device",
+                prefix = reference.trim().to_lowercase()
+            ),
+        },
+        "invalid" => Error::Refused {
+            code: "not_found",
+            message: fl!(
+                "error-no-such-device",
+                device = escape_line(reference).into_owned()
+            ),
+        },
+        _ => err,
+    }
+}
+
+fn name_width(devices: &[&Device]) -> usize {
+    devices
+        .iter()
+        .map(|d| display_width(&escape_line(&d.device_name)))
+        .max()
+        .unwrap_or(0)
+}
+
+/// `nudo device ls`: one line per device, or a note that there are none.
+fn device_list(devices: &[Device], style: &Style) -> String {
+    if devices.is_empty() {
+        return style.dim(&fl!("cli-no-devices"));
+    }
+    let refs: Vec<&Device> = devices.iter().collect();
+    let width = name_width(&refs);
+    let lines: Vec<String> = devices
+        .iter()
+        .map(|d| device_line(d, width, style))
+        .collect();
+    lines.join("\n")
+}
+
+/// A device on one line: the end of its ID, which `revoke` takes, its name padded to
+/// `width`, when it was created and last used, and a mark if it is the current one.
+fn device_line(device: &Device, width: usize, style: &Style) -> String {
+    let id = device.id.to_string();
+    let name = pad_to_width(&escape_line(&device.device_name), width);
+    let last_used = match device.last_used_at {
+        Some(at) => fl!("cli-device-last-used", when = when(at)),
+        None => fl!("cli-device-never-used"),
+    };
+    let mut parts = vec![
+        style.dim(&id[id.len() - SHORT_ID_LEN..]),
+        name,
+        fl!("cli-device-created", when = when(device.created_at)),
+        last_used,
+    ];
+    if device.current {
+        parts.push(style.bold(&fl!("cli-device-current")));
+    }
+    parts.join("  ")
+}
+
+fn when(at: DateTime<Utc>) -> String {
+    at.with_timezone(&Local)
+        .format("%Y-%m-%d %H:%M")
+        .to_string()
+}
+
+/// `nudo device revoke`: what was cut off, and how to get back if it was this device.
+fn device_revoked(revoked: &DeviceRevoked, style: &Style) -> String {
+    let mut out = match (&revoked.device_name, revoked.id) {
+        (Some(name), Some(id)) => {
+            let id = id.to_string();
+            fl!(
+                "cli-device-revoked",
+                name = escape_line(name).into_owned(),
+                id = style.dim(&id[id.len() - SHORT_ID_LEN..])
+            )
+        }
+        _ => fl!(
+            "cli-device-revoked-as-named",
+            id = escape_line(&revoked.revoked).into_owned()
+        ),
+    };
+    if revoked.current {
+        out.push('\n');
+        out.push_str(&style.bold(&fl!("cli-device-revoked-current")));
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::TimeZone;
+
+    use super::*;
+
+    fn device(name: &str, id: &str, current: bool) -> Device {
+        Device {
+            id: id.parse().unwrap(),
+            device_name: name.into(),
+            created_at: Utc.with_ymd_and_hms(2026, 11, 1, 12, 0, 0).unwrap(),
+            last_used_at: None,
+            current,
+        }
+    }
+
+    const A: &str = "01a1e898-3626-700d-80ee-7be2db4a1c81";
+    const B: &str = "01a1e898-3627-7a00-9f11-0123456789ab";
+    const C: &str = "01a1e899-0000-7a00-9f11-ffffffffbeef";
+
+    fn devices() -> Vec<Device> {
+        vec![
+            device("laptop", A, true),
+            device("phone", B, false),
+            device("phone", C, false),
+        ]
+    }
+
+    #[test]
+    fn a_name_is_looked_for_before_an_id() {
+        let devices = devices();
+        let style = Style::plain();
+        let found = pick(&devices, "laptop", &style).unwrap().unwrap();
+        assert_eq!(found.id, Uuid::parse_str(A).unwrap());
+        // A name that is also a fragment of an ID is the name.
+        let mut devices = devices;
+        devices[0].device_name = "beef".into();
+        let found = pick(&devices, "beef", &style).unwrap().unwrap();
+        assert_eq!(found.id, Uuid::parse_str(A).unwrap());
+    }
+
+    #[test]
+    fn an_id_or_a_fragment_of_it_names_a_device() {
+        let devices = devices();
+        let style = Style::plain();
+        for reference in [A, "4A1C81", "01a1e898-3626"] {
+            let found = pick(&devices, reference, &style).unwrap().unwrap();
+            assert_eq!(found.id, Uuid::parse_str(A).unwrap(), "{reference}");
+        }
+        assert!(pick(&devices, "ffff", &style).unwrap().is_none());
+        assert!(pick(&devices, "ab", &style).unwrap().is_none());
+    }
+
+    #[test]
+    fn what_fits_several_devices_is_refused_with_the_candidates() {
+        let devices = devices();
+        let style = Style::plain();
+        for reference in ["phone", "01a1e8"] {
+            let err = pick(&devices, reference, &style).unwrap_err();
+            assert_eq!(err.code(), "ambiguous", "{reference}");
+            assert!(err.to_string().contains(reference), "{err}");
+            let hint = err.hint().unwrap();
+            assert!(hint.contains("6789ab"), "{hint}");
+            assert!(hint.contains("phone") || hint.contains("laptop"), "{hint}");
+        }
+    }
+
+    #[test]
+    fn the_list_shows_each_device_once_with_the_current_marked() {
+        let style = Style::plain();
+        assert_eq!(device_list(&[], &style), "No active devices.");
+        let mut devices = devices();
+        devices[1].last_used_at = Some(Utc.with_ymd_and_hms(2026, 11, 2, 12, 0, 0).unwrap());
+        let list = device_list(&devices, &style);
+        let lines: Vec<&str> = list.lines().collect();
+        assert_eq!(lines.len(), 3);
+        assert!(
+            lines[0].starts_with("4a1c81  laptop  created 2026-11-01"),
+            "{list}"
+        );
+        assert!(lines[0].contains("never used"), "{list}");
+        assert!(lines[0].ends_with("this device"), "{list}");
+        assert!(lines[1].contains("last used 2026-11-02"), "{list}");
+        assert!(!lines[1].contains("this device"), "{list}");
+    }
+
+    #[test]
+    fn device_names_are_escaped() {
+        let devices = [device("evil\u{1b}[2J", A, false)];
+        let list = device_list(&devices, &Style::plain());
+        assert!(!list.contains('\u{1b}'), "{list:?}");
+    }
+
+    #[test]
+    fn revoking_the_current_device_says_how_to_get_back() {
+        let style = Style::plain();
+        let revoked = |current| DeviceRevoked {
+            revoked: "laptop".into(),
+            id: Some(Uuid::parse_str(A).unwrap()),
+            device_name: Some("laptop".into()),
+            current,
+        };
+        assert_eq!(
+            device_revoked(&revoked(false), &style),
+            "Revoked device laptop (4a1c81)"
+        );
+        let current = device_revoked(&revoked(true), &style);
+        assert!(current.contains("nudod device add"), "{current}");
+        let unlisted = DeviceRevoked {
+            revoked: "beef".into(),
+            id: None,
+            device_name: None,
+            current: false,
+        };
+        assert_eq!(device_revoked(&unlisted, &style), "Revoked device beef");
+    }
+
+    #[test]
+    fn an_ambiguous_fragment_is_named_a_device_prefix() {
+        let api = |code: &str| Error::Api {
+            code: code.into(),
+            message: "prefix 'ab' matches more than one task".into(),
+        };
+        let err = device_error(api("ambiguous"), " AB ");
+        assert_eq!(err.code(), "ambiguous");
+        assert_eq!(err.to_string(), "prefix 'ab' matches more than one device");
+        let other = device_error(api("not_found"), "ab");
+        assert_eq!(other.code(), "not_found");
+        assert!(other.to_string().contains("more than one task"));
+        let typo = device_error(api("invalid"), "nobody");
+        assert_eq!(typo.code(), "not_found");
+        assert_eq!(
+            typo.to_string(),
+            "no active device is named or has the ID 'nobody'"
+        );
+    }
+}

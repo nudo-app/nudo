@@ -84,6 +84,31 @@ cli-linked = { $task } { $title } liée à { $url }
 cli-link-detached = Lien { $id } retiré
 error-ambiguous-link = le préfixe '{ $prefix }' correspond à plus d'un lien
 
+## CLI: devices
+
+cli-no-devices = Aucun appareil actif.
+# `nudo device ls`: `$when` is a local date and time.
+cli-device-created = créé { $when }
+cli-device-last-used = dernière utilisation { $when }
+cli-device-never-used = jamais utilisé
+# The mark on the device that made the request.
+cli-device-current = cet appareil
+# `nudo device revoke`: `$name` is the device name and `$id` the end of its ID.
+cli-device-revoked = Appareil { $name } révoqué ({ $id })
+# Same, for a device that was not in the list, named as the user named it.
+cli-device-revoked-as-named = Appareil { $id } révoqué
+cli-device-revoked-current = C'était l'appareil que vous utilisez. Pour retrouver l'accès, créez un code sur le serveur avec `nudod device add` et associez cet appareil.
+# `$name` is what the user typed.
+cli-device-ambiguous = plusieurs appareils correspondent à '{ $name }'
+# Hint: `$devices` is a list of devices, one per line, already indented.
+cli-hint-device-choose =
+    révoquez-en un par son ID :
+      { $devices }
+# Same as `error-ambiguous`, for a device ID prefix (`nudo device revoke`).
+error-ambiguous-device = le préfixe '{ $prefix }' correspond à plus d'un appareil
+# `$device` is what the user typed: no active device has that name or ID.
+error-no-such-device = aucun appareil actif ne s'appelle ni n'a l'ID '{ $device }'
+
 ## CLI: server
 
 cli-stopped = nudod arrêté sur { $server }
@@ -105,7 +130,7 @@ error-control-character-device-name = le nom d'un appareil ne peut pas contenir 
 error-unauthorized = cet appareil n'a pas de session valide : le jeton est absent ou inconnu (lance `nudo login`)
 error-session-revoked = la session de cet appareil a été révoquée (lance `nudo login` pour le réappairer)
 error-invalid-code = ce code d'appairage n'est pas valide : il est peut-être faux, expiré ou déjà utilisé
-error-auth-disabled = ce serveur n'exige pas de session, il ne peut donc pas appairer d'appareils (définis NUDO_TOKEN sur le serveur)
+error-auth-disabled = ce serveur n'exige pas de session, il n'a donc pas d'appareils à appairer ni à lister (définis NUDO_TOKEN sur le serveur)
 error-too-many-attempts = trop de tentatives échouées depuis cette adresse : attends quelques minutes et réessaie
 error-payload-too-large = la requête est trop volumineuse pour le serveur (la limite est de 1 Mio)
 
@@ -221,6 +246,8 @@ tui-live-connecting = connexion
 tui-live-unauthorized = non autorisé
 tui-live-forbidden = interdit
 tui-live-blocked = bloqué
+# The session was revoked: the TUI stops trying.
+tui-live-revoked = session révoquée : exécutez `nudo login`
 tui-live-unreachable = injoignable
 tui-live-offline-http = hors ligne (HTTP { $code })
 tui-live-offline = hors ligne
