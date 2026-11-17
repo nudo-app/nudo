@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use clap::{Args as ClapArgs, Parser, Subcommand};
 use nudo_core::Store;
-use nudo_core::api::{CLIENT_HEADER, PAIRING_CODE_MINUTES};
+use nudo_core::api::{CLIENT_HEADER, PAIRING_CODE_MINUTES, PairLink};
 use nudo_core::config::{self, resolve, resolve_opt};
 
 use crate::sessions::EnvToken;
@@ -377,6 +377,8 @@ fn device_add(
     add: &AddDevice,
     out: &mut impl std::io::Write,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    // Checked first: a code must not be created for a URL that is then refused.
+    let url = add.url.as_deref().map(public_url).transpose()?;
     // A mistyped path would create an empty database and print a code no server accepts.
     if !db.is_file() {
         return Err(format!(
@@ -394,7 +396,7 @@ fn device_add(
         );
     }
     let pairing = store.create_pairing(&add.name, chrono::Utc::now())?;
-    let server = add.url.as_deref().unwrap_or("<server-url>");
+    let server = url.unwrap_or("<server-url>");
     writeln!(
         out,
         "Pairing code for {:?}, valid once for {PAIRING_CODE_MINUTES} minutes:\n\n    {}\n\n\
@@ -403,7 +405,46 @@ fn device_add(
         pairing.code,
         pairing.code,
     )?;
+    if let Some(url) = url {
+        let link = PairLink::new(url, &pairing.code).to_uri();
+        if let Some(qr) = qr(&link) {
+            writeln!(out, "\nOr scan this QR code with the nudo app:\n\n{qr}")?;
+        }
+    }
     Ok(())
+}
+
+/// The address given with `--url`, as `nudo login` takes it: without trailing slashes, an
+/// `http` or `https` address with a host, and no query or fragment, which cannot go
+/// before a route.
+fn public_url(raw: &str) -> Result<&str, String> {
+    let url = raw.trim().trim_end_matches('/');
+    let host = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))
+        .unwrap_or_default();
+    if host.is_empty() || host.starts_with('/') || url.contains(['?', '#']) {
+        return Err(format!(
+            "--url must be an http or https address with a host and no query or fragment, \
+             such as https://nudo.example/nudo: {raw:?}"
+        ));
+    }
+    Ok(url)
+}
+
+/// `link` as a QR code drawn with block characters, light modules as blocks, as it must be
+/// on a dark terminal; `None` if it is too long for one.
+fn qr(link: &str) -> Option<String> {
+    use qrcode::render::unicode::Dense1x2;
+
+    let code = qrcode::QrCode::new(link.as_bytes()).ok()?;
+    Some(
+        code.render::<Dense1x2>()
+            .dark_color(Dense1x2::Light)
+            .light_color(Dense1x2::Dark)
+            .quiet_zone(true)
+            .build(),
+    )
 }
 
 /// Why the database could not be opened, in words: a locked one is usually a migration of

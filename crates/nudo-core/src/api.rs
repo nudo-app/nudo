@@ -10,6 +10,9 @@ use uuid::Uuid;
 use crate::model::{Project, ProjectId, Task, TaskId};
 use crate::project::ProjectIdentity;
 
+mod pair_link;
+pub use pair_link::PairLink;
+
 /// Request header that nudo clients send on every request, with a value such as
 /// `nudo/0.1.0+4485354`. A nudod without a token refuses writes that lack it (403
 /// `cross_site`): a web page can only add a custom header to a cross-site request after a

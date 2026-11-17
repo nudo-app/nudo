@@ -2424,12 +2424,29 @@ fn devices_keep_their_layout() {
     }
     let env = guarded();
     let dir = env.path("here");
+    in_declaration_order::<Pairing>(&env.ok(&dir, &["device", "add", "tablet", "--json"]));
     pair_device(&env, "phone");
     in_declaration_order::<Vec<nudo_core::api::Device>>(&env.ok(&dir, &["device", "ls", "--json"]));
     let revoked = env.ok(&dir, &["device", "revoke", "phone", "--json"]);
     let phone_id = in_declaration_order::<Outcome>(&revoked).id.unwrap();
     let again = env.ok(&dir, &["device", "revoke", &phone_id, "--json"]);
     assert!(in_declaration_order::<Outcome>(&again).id.is_none());
+}
+
+/// What `nudo device add --json` prints.
+#[derive(Serialize, Deserialize)]
+struct Pairing {
+    device_name: String,
+    code: String,
+    expires_at: String,
+    link: String,
+}
+
+/// What `nudo login --json` prints.
+#[derive(Serialize, Deserialize)]
+struct LoggedIn {
+    server: String,
+    device: String,
 }
 
 /// A server that requires `NUDO_TOKEN`, which is this one.
@@ -2612,4 +2629,268 @@ fn a_due_date_may_carry_a_time() {
 
     let err = env.fails(&repo, &["add", "bad", "--due", "tomorrow 25:00"]);
     assert_ne!(err, "");
+}
+
+/// `nudo <args>` as a machine that has never logged in: no `NUDO_SERVER` and no
+/// `NUDO_TOKEN`, so that only what `nudo login` saved in `NUDO_CONFIG` tells where to go.
+fn fresh_machine(env: &Env, dir: &Path, args: &[&str]) -> std::process::Command {
+    let mut cmd = env.cmd(dir, args);
+    cmd.env_remove("NUDO_SERVER").env_remove("NUDO_TOKEN");
+    cmd
+}
+
+/// A code made by `nudo device add`, as the user would read it off the screen.
+fn device_code(env: &Env, dir: &Path, name: &str) -> String {
+    let added = env.json(dir, &["device", "add", name]);
+    added["code"].as_str().unwrap().to_string()
+}
+
+#[test]
+fn device_add_gives_a_code_and_the_link_that_carries_it() {
+    use nudo_core::api::{PairLink, normalize_pairing_code};
+
+    let env = guarded();
+    let dir = env.path("here");
+    let added = env.json(&dir, &["device", "add", " phone "]);
+    assert_eq!(added["device_name"], "phone");
+    let code = added["code"].as_str().unwrap();
+    assert_eq!(code.len(), 9, "{code}");
+    assert!(added["expires_at"].as_str().is_some(), "{added}");
+    let link = PairLink::parse(added["link"].as_str().unwrap()).unwrap();
+    assert_eq!(link.server, env.server);
+    assert_eq!(link.code, normalize_pairing_code(code));
+
+    // On loopback no other device can use the address, so there is no QR code.
+    let text = env.ok(&dir, &["device", "add", "tablet"]);
+    assert!(
+        text.starts_with("Pairing code for tablet, valid once until "),
+        "{text}"
+    );
+    assert!(
+        text.contains(&format!("nudo login {} ", env.server)),
+        "{text}"
+    );
+    assert!(text.contains("no other device can reach"), "{text}");
+    assert!(!text.contains(['█', '▀', '▄']), "{text}");
+}
+
+#[test]
+fn device_add_needs_a_server_that_requires_sessions() {
+    let env = Env::new();
+    let dir = env.path("here");
+    let out = env.run(&dir, &["device", "add", "phone", "--json"]);
+    assert!(!out.status.success());
+    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(err["code"], "auth_disabled");
+}
+
+#[test]
+fn login_pairs_this_machine_and_a_code_works_once() {
+    let env = guarded();
+    let dir = env.path("here");
+    let code = device_code(&env, &dir, "laptop");
+
+    // A trailing slash is not part of the server.
+    let url = format!("{}/", env.server);
+    let out = fresh_machine(&env, &dir, &["login", &url, &code, "--json"])
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{stderr}");
+    assert!(stderr.is_empty(), "{stderr}");
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    let logged_in = in_declaration_order::<LoggedIn>(&stdout);
+    assert_eq!(logged_in.server, env.server);
+    assert_eq!(logged_in.device, "laptop");
+    assert!(!stdout.contains("token"), "{stdout}");
+
+    // The file has the server and a device token, and is private to the user.
+    let config = env.tmp.path().join("no-config.toml");
+    let saved = std::fs::read_to_string(&config).unwrap();
+    assert!(
+        saved.contains(&format!("server = \"{}\"", env.server)),
+        "{saved}"
+    );
+    assert!(saved.contains("token = \"nudo_"), "{saved}");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&config).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+
+    // With nothing but that file, nudo is this device.
+    let listed = fresh_machine(&env, &dir, &["device", "ls", "--json"])
+        .output()
+        .unwrap();
+    assert!(
+        listed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&listed.stderr)
+    );
+    let devices: Value = serde_json::from_slice(&listed.stdout).unwrap();
+    let current = devices
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["current"] == true)
+        .unwrap();
+    assert_eq!(current["device_name"], "laptop");
+
+    // The same code a second time is refused.
+    let again = fresh_machine(&env, &dir, &["login", &env.server, &code, "--json"])
+        .output()
+        .unwrap();
+    assert!(!again.status.success());
+    let err: Value = serde_json::from_slice(&again.stderr).unwrap();
+    assert_eq!(err["code"], "invalid_code");
+    let human = fresh_machine(&env, &dir, &["login", &env.server, &code])
+        .output()
+        .unwrap();
+    let human = String::from_utf8(human.stderr).unwrap();
+    assert!(human.contains("nudo device add"), "{human}");
+}
+
+#[test]
+fn login_asks_for_the_code_on_standard_input() {
+    use std::io::Write;
+    use std::process::Stdio;
+
+    let env = guarded();
+    let dir = env.path("here");
+    let code = device_code(&env, &dir, "laptop");
+    let mut child = fresh_machine(&env, &dir, &["login", &env.server])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    // Lowercase and with a space, as somebody may type it.
+    let typed = format!("{}\n", code.to_lowercase().replace('-', " "));
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(typed.as_bytes())
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{stderr}");
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(stdout, format!("Logged in to {} as laptop\n", env.server));
+    // Not a terminal: no prompt.
+    assert!(stderr.is_empty(), "{stderr}");
+
+    // Nothing to read is a usage error, not a request.
+    let mut child = fresh_machine(&env, &dir, &["login", &env.server, "--json"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    drop(child.stdin.take());
+    let out = child.wait_with_output().unwrap();
+    assert!(!out.status.success());
+    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(err["code"], "usage");
+}
+
+#[test]
+fn login_warns_about_what_the_environment_will_override() {
+    let env = guarded();
+    let dir = env.path("here");
+    let code = device_code(&env, &dir, "laptop");
+    // `Env::cmd` sets both variables, which is what this needs.
+    let out = env.run(&dir, &["login", &env.server, &code]);
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(out.status.success(), "{stderr}");
+    assert!(stderr.contains("warning: NUDO_SERVER is set"), "{stderr}");
+    assert!(stderr.contains("warning: NUDO_TOKEN is set"), "{stderr}");
+    // It was saved all the same.
+    let saved = std::fs::read_to_string(env.tmp.path().join("no-config.toml")).unwrap();
+    assert!(saved.contains("token = \"nudo_"), "{saved}");
+}
+
+#[test]
+fn login_refuses_a_server_without_devices_before_spending_the_code() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::sync::{Arc, Mutex};
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let server = format!("http://{}", listener.local_addr().unwrap());
+    let requests = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&requests);
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut first = String::new();
+            reader.read_line(&mut first).unwrap();
+            seen.lock().unwrap().push(first.trim().to_string());
+            let body = r#"{"status":"ok","version":"0.0.1"}"#;
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    let env = Env::new();
+    let dir = env.path("here");
+    let out = fresh_machine(&env, &dir, &["login", &server, "ABCD-EFGH", "--json"])
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(err["code"], "server_too_old");
+    assert_eq!(*requests.lock().unwrap(), ["GET /health HTTP/1.1"]);
+    assert!(!env.tmp.path().join("no-config.toml").exists());
+}
+
+#[test]
+fn login_refuses_what_is_not_a_server_address() {
+    let env = Env::new();
+    let dir = env.path("here");
+    for url in [
+        "nudo.example",
+        "ftp://nudo.example",
+        "https://nudo.example/?x=1",
+        "https://",
+    ] {
+        let out = fresh_machine(&env, &dir, &["login", url, "ABCD-EFGH", "--json"])
+            .output()
+            .unwrap();
+        assert!(!out.status.success(), "{url}");
+        let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+        assert_eq!(err["code"], "usage", "{url}");
+    }
+    assert!(!env.tmp.path().join("no-config.toml").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn login_that_cannot_save_says_so_and_leaves_no_file() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let env = guarded();
+    let dir = env.path("here");
+    let code = device_code(&env, &dir, "laptop");
+    // A folder nobody can write to, so the config file cannot be created.
+    let locked = env.path("locked");
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let config = locked.join("config.toml");
+    let out = fresh_machine(&env, &dir, &["login", &env.server, &code])
+        .env("NUDO_CONFIG", &config)
+        .output()
+        .unwrap();
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+    // Running as root, a read-only folder is no obstacle.
+    if out.status.success() {
+        return;
+    }
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(
+        stderr.contains("the code is used up and nothing was saved"),
+        "{stderr}"
+    );
+    assert!(!config.exists());
 }

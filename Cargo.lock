@@ -1593,6 +1593,7 @@ dependencies = [
  "nudod",
  "percent-encoding",
  "pulldown-cmark",
+ "qrcode",
  "ratatui",
  "rusqlite",
  "rust-embed",
@@ -1619,6 +1620,7 @@ dependencies = [
  "chrono",
  "gethostname",
  "getrandom 0.4.3",
+ "percent-encoding",
  "refinery",
  "rusqlite",
  "serde",
@@ -1640,6 +1642,7 @@ dependencies = [
  "clap",
  "http-body-util",
  "nudo-core",
+ "qrcode",
  "rusqlite",
  "serde",
  "serde_json",
@@ -1951,6 +1954,12 @@ dependencies = [
  "memchr",
  "unicase",
 ]
+
+[[package]]
+name = "qrcode"
+version = "0.14.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d68782463e408eb1e668cf6152704bd856c78c5b6417adaee3203d8f4c1fc9ec"
 
 [[package]]
 name = "quote"

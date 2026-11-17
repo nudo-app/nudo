@@ -99,6 +99,22 @@ cli-device-revoked = Dispositivo { $name } revogado ({ $id })
 # Same, for a device that was not in the list, named as the user named it.
 cli-device-revoked-as-named = Dispositivo { $id } revogado
 cli-device-revoked-current = Era o dispositivo que você está usando. Para recuperar o acesso, crie um código no servidor com `nudod device add` e pareie este dispositivo.
+# `nudo device add`: `$name` is the device name and `$when` the local date and time the code stops working.
+cli-pairing-code = Código de pareamento para { $name }, válido uma vez até { $when }:
+cli-pairing-login = No novo dispositivo, execute:
+cli-pairing-scan = Ou escaneie este QR code com o app do nudo:
+# `$server` is the URL this client uses for the server.
+cli-pairing-loopback = Este servidor está em { $server }, que nenhum outro dispositivo alcança, então não há QR code. Aponte este cliente para o endereço público do servidor (`nudo config set server <url>`) e execute o comando de novo.
+# `nudo login`
+cli-login-code-prompt = Código de pareamento:
+cli-login-no-code = nenhum código de pareamento informado
+cli-login-bad-url = não é um endereço de servidor (deve começar com http:// ou https:// e não ter query nem fragmento): { $url }
+# `$device` is the name the device was given when its code was created.
+cli-login-done = Login feito em { $server } como { $device }
+# `$variable` is the name of an environment variable.
+cli-login-env-overrides = aviso: { $variable } está definida no ambiente e tem precedência sobre o que acabou de ser salvo no arquivo de configuração
+cli-hint-login-invalid-code = o código está errado, expirou ou já foi usado; crie um novo com `nudo device add` ou `nudod device add`
+cli-hint-login-unsaved = o código foi gasto e nada foi salvo; crie um novo e tente de novo
 # `$name` is what the user typed.
 cli-device-ambiguous = vários dispositivos correspondem a '{ $name }'
 # Hint: `$devices` is a list of devices, one per line, already indented.

@@ -77,6 +77,8 @@ pub(crate) enum Command {
     Remote(RemoteArgs),
     /// The devices with access to the server.
     Device(DeviceArgs),
+    /// Pair this machine with a server using a code from `nudo device add`.
+    Login(LoginArgs),
 }
 
 // The arguments of each command, which it takes whole. Their help is the doc comment on
@@ -318,6 +320,11 @@ pub(crate) struct DeviceArgs {
 
 #[derive(Subcommand)]
 pub(crate) enum DeviceAction {
+    /// Create a single-use code to pair a new device, and show it as text and as a QR code.
+    Add {
+        /// What the new device will be called.
+        name: String,
+    },
     /// List the devices that have access, and when each was last used.
     Ls,
     /// Cut a device's access: its next request is refused and its live connections end.
@@ -325,6 +332,14 @@ pub(crate) enum DeviceAction {
         /// The device: its name, or its ID or a fragment of it.
         device: String,
     },
+}
+
+#[derive(Args)]
+pub(crate) struct LoginArgs {
+    /// The server's URL, as the new device reaches it.
+    pub(crate) url: String,
+    /// The pairing code; asked for on standard input if it is missing.
+    pub(crate) code: Option<String>,
 }
 
 #[derive(Args)]

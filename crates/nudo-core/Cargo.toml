@@ -19,6 +19,7 @@ base64 = { version = "0.23.1", optional = true }
 chrono.workspace = true
 getrandom = { version = "0.4.3", optional = true }
 gethostname = "1.1.0"
+percent-encoding.workspace = true
 refinery = { version = "0.10.0", features = ["rusqlite"], optional = true }
 # `fallible_uint` reads counts as u64 with a range check instead of an `as` cast.
 rusqlite = { workspace = true, features = ["bundled", "chrono", "fallible_uint"], optional = true }

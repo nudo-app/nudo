@@ -2,6 +2,7 @@ pub(crate) mod backup;
 pub(crate) mod comments;
 pub(crate) mod config;
 pub(crate) mod devices;
+pub(crate) mod login;
 pub(crate) mod projects;
 pub(crate) mod remote;
 pub(crate) mod standup;

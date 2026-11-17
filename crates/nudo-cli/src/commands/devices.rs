@@ -1,9 +1,9 @@
-//! `nudo device ls|revoke`: the devices with access to the server (ADR 0048). A device is a
-//! session of the server, which a pairing code created; `ls` lists the ones that are not
-//! revoked and `revoke` cuts one off.
+//! `nudo device add|ls|revoke`: the devices with access to the server (ADR 0048). A device
+//! is a session of the server, which a pairing code created; `add` creates a code, `ls`
+//! lists the devices that are not revoked and `revoke` cuts one off.
 
 use chrono::{DateTime, Local, Utc};
-use nudo_core::api::{API_VERSION_DEVICES, Device};
+use nudo_core::api::{API_VERSION_DEVICES, Device, PairLink, normalize_pairing_code};
 use nudo_core::model::SHORT_ID_LEN;
 use nudo_core::text::escape_line;
 use serde::Serialize;
@@ -11,9 +11,24 @@ use uuid::Uuid;
 
 use super::Ctx;
 use crate::cli::{DeviceAction, DeviceArgs};
+use crate::client_settings::is_loopback;
 use crate::error::{Error, Result};
 use crate::output::{JsonOutput, Style};
+use crate::qr;
 use crate::width::{display_width, pad_to_width};
+
+/// `nudo device add`: a code that pairs a new device, and the link that carries it.
+#[derive(Serialize)]
+pub(crate) struct PairingOutput {
+    pub(crate) device_name: String,
+    /// As people read it, `ABCD-EFGH`.
+    pub(crate) code: String,
+    pub(crate) expires_at: DateTime<Utc>,
+    /// `nudo://pair?server=…&code=…`, what the QR code holds.
+    pub(crate) link: String,
+}
+
+impl JsonOutput for PairingOutput {}
 
 /// `nudo device revoke`: the device that was cut off. A revoke answers with nothing, so
 /// what is known of the device comes from the list read just before: nothing for one that
@@ -34,9 +49,23 @@ impl Ctx<'_> {
     pub(crate) fn device(&self, args: &DeviceArgs) -> Result<()> {
         self.client.require_api_version(API_VERSION_DEVICES)?;
         match &args.action {
+            DeviceAction::Add { name } => self.device_add(name),
             DeviceAction::Ls => self.device_ls(),
             DeviceAction::Revoke { device } => self.device_revoke(device),
         }
+    }
+
+    fn device_add(&self, name: &str) -> Result<()> {
+        let pairing = self.client.create_pairing(name)?;
+        let server = self.client.server();
+        let link = PairLink::new(server, &pairing.code).to_uri();
+        let out = PairingOutput {
+            device_name: name.trim().to_string(),
+            code: pairing.code,
+            expires_at: pairing.expires_at,
+            link,
+        };
+        self.emit(&out, || pairing_text(&out, server, &self.style))
     }
 
     fn device_ls(&self) -> Result<()> {
@@ -60,6 +89,32 @@ impl Ctx<'_> {
         };
         self.emit(&revoked, || device_revoked(&revoked, &self.style))
     }
+}
+
+/// `nudo device add`: the code, the line to run on the new device and the QR code of the
+/// link, or why there is none: a server on loopback cannot be reached from another device.
+fn pairing_text(pairing: &PairingOutput, server: &str, style: &Style) -> String {
+    let mut out = fl!(
+        "cli-pairing-code",
+        name = escape_line(&pairing.device_name).into_owned(),
+        when = when(pairing.expires_at)
+    );
+    out.push_str(&format!("\n\n    {}\n\n", style.bold(&pairing.code)));
+    out.push_str(&fl!("cli-pairing-login"));
+    let code = normalize_pairing_code(&pairing.code);
+    out.push_str(&format!("\n\n    nudo login {server} {code}\n\n"));
+    if is_loopback(server) {
+        out.push_str(&fl!("cli-pairing-loopback", server = server));
+    } else if let Some(qr) = qr::render(&pairing.link) {
+        out.push_str(&fl!("cli-pairing-scan"));
+        out.push_str("\n\n");
+        out.push_str(qr.trim_end());
+    } else {
+        // A link too long for a QR code still pairs by hand.
+        out.pop();
+        out.pop();
+    }
+    out
 }
 
 /// The device that `reference` names among `devices`, if it names one of them. An exact
@@ -227,6 +282,57 @@ mod tests {
             device("phone", B, false),
             device("phone", C, false),
         ]
+    }
+
+    fn pairing(server: &str) -> PairingOutput {
+        PairingOutput {
+            device_name: "phone".into(),
+            code: "ABCD-EFGH".into(),
+            expires_at: Utc.with_ymd_and_hms(2026, 11, 1, 12, 0, 0).unwrap(),
+            link: PairLink::new(server, "ABCD-EFGH").to_uri(),
+        }
+    }
+
+    #[test]
+    fn a_reachable_server_gets_the_login_line_and_a_qr_code() {
+        let server = "https://nudo.example/nudo";
+        let text = pairing_text(&pairing(server), server, &Style::plain());
+        assert!(
+            text.starts_with("Pairing code for phone, valid once until 2026-"),
+            "{text}"
+        );
+        assert!(text.contains("\n\n    ABCD-EFGH\n\n"), "{text}");
+        assert!(
+            text.contains("\n\n    nudo login https://nudo.example/nudo ABCDEFGH\n\n"),
+            "{text}"
+        );
+        let qr = qr::render(&pairing(server).link).unwrap();
+        assert!(
+            text.ends_with(&format!("app:\n\n{}", qr.trim_end())),
+            "{text}"
+        );
+        assert!(!text.contains("cannot reach"), "{text}");
+    }
+
+    #[test]
+    fn a_loopback_server_gets_a_warning_instead_of_a_qr_code() {
+        let server = "http://127.0.0.1:7878";
+        let text = pairing_text(&pairing(server), server, &Style::plain());
+        assert!(
+            text.contains("http://127.0.0.1:7878, which no other device can reach"),
+            "{text}"
+        );
+        assert!(!text.contains(['█', '▀', '▄']), "{text}");
+        assert!(!text.ends_with('\n'), "{text:?}");
+    }
+
+    #[test]
+    fn a_link_too_long_for_a_qr_code_still_pairs_by_hand() {
+        let server = format!("https://nudo.example/{}", "a".repeat(3000));
+        let text = pairing_text(&pairing(&server), &server, &Style::plain());
+        assert!(text.contains("nudo login https://nudo.example/"), "{text}");
+        assert!(!text.contains("QR"), "{text}");
+        assert!(!text.ends_with('\n'), "{text:?}");
     }
 
     #[test]

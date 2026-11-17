@@ -16,6 +16,7 @@ mod marks;
 mod output;
 mod output_comments;
 mod output_links;
+mod qr;
 mod report;
 mod theme;
 mod tui;
@@ -77,8 +78,8 @@ fn run(cli: &Cli) -> Result<()> {
 }
 
 /// Runs the command `cli` names, or the one nudo runs without any. `stop` and `config`
-/// get `client`, which never starts a server, and `theme` needs none; the others go
-/// through `ctx`.
+/// get `client`, which never starts a server, and `theme` needs none; `login` builds its
+/// own, without a token; the others go through `ctx`.
 fn dispatch(cli: &Cli, config: &Config, client: &Client, ctx: &Ctx) -> Result<()> {
     // `nudo -a` and `nudo --follow FILE` are for the TUI too.
     let tui = |args: &TuiArgs| {
@@ -94,6 +95,7 @@ fn dispatch(cli: &Cli, config: &Config, client: &Client, ctx: &Ctx) -> Result<()
         Some(Command::Stop) => commands::stop(config, client, cli.json),
         Some(Command::Config(args)) => commands::config::run(args, config, client, cli.json),
         Some(Command::Theme(args)) => commands::theme::run(args, cli.json),
+        Some(Command::Login(args)) => commands::login::run(args, config, cli.json),
         // In a terminal, no command opens the TUI; otherwise (pipes, scripts, --json) list.
         None if !cli.json && std::io::stdout().is_terminal() && std::io::stdin().is_terminal() => {
             tui(&TuiArgs::default())

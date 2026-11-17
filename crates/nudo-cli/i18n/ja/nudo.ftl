@@ -98,6 +98,22 @@ cli-device-revoked = デバイス { $name } を取り消しました ({ $id })
 # Same, for a device that was not in the list, named as the user named it.
 cli-device-revoked-as-named = デバイス { $id } を取り消しました
 cli-device-revoked-current = 使用中のデバイスでした。再びアクセスするには、サーバーで `nudod device add` によりコードを作成し、このデバイスをペアリングしてください。
+# `nudo device add`: `$name` is the device name and `$when` the local date and time the code stops working.
+cli-pairing-code = { $name } のペアリングコード（{ $when } まで 1 回だけ有効）：
+cli-pairing-login = 新しいデバイスで次を実行してください：
+cli-pairing-scan = または nudo アプリでこの QR コードを読み取ってください：
+# `$server` is the URL this client uses for the server.
+cli-pairing-loopback = このサーバーは { $server } にあり、他のデバイスからは届かないため、QR コードはありません。このクライアントをサーバーの公開アドレスに向け（`nudo config set server <url>`）、コマンドをもう一度実行してください。
+# `nudo login`
+cli-login-code-prompt = ペアリングコード：
+cli-login-no-code = ペアリングコードが指定されていません
+cli-login-bad-url = サーバーのアドレスではありません（http:// または https:// で始まり、クエリやフラグメントは付けられません）：{ $url }
+# `$device` is the name the device was given when its code was created.
+cli-login-done = { $server } に { $device } としてログインしました
+# `$variable` is the name of an environment variable.
+cli-login-env-overrides = 警告：環境に { $variable } が設定されており、設定ファイルに今保存した値より優先されます
+cli-hint-login-invalid-code = コードが誤っているか、期限切れか、使用済みです。`nudo device add` または `nudod device add` で新しく作成してください
+cli-hint-login-unsaved = コードは使用済みで、何も保存されませんでした。新しく作成してもう一度お試しください
 # `$name` is what the user typed.
 cli-device-ambiguous = '{ $name }' に複数のデバイスが一致します
 # Hint: `$devices` is a list of devices, one per line, already indented.

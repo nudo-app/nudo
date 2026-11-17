@@ -62,6 +62,16 @@ fn it_prints_a_code_that_pairs_a_device_and_never_a_token() {
         "{text}"
     );
     assert!(!text.contains("nudo_"), "no token is printed: {text}");
+    // The QR code holds the link with the server and the code.
+    let link = nudo_core::api::PairLink::new("https://nudo.example", &code).to_uri();
+    let qr = qrcode::QrCode::new(link.as_bytes())
+        .unwrap()
+        .render::<qrcode::render::unicode::Dense1x2>()
+        .dark_color(qrcode::render::unicode::Dense1x2::Light)
+        .light_color(qrcode::render::unicode::Dense1x2::Dark)
+        .quiet_zone(true)
+        .build();
+    assert!(text.contains(&qr), "{text}");
 
     let mut store = Store::open(&db).unwrap();
     let paired = store.redeem_pairing(&code, Utc::now()).unwrap().unwrap();
@@ -76,6 +86,8 @@ fn without_a_url_it_leaves_a_placeholder_for_the_server() {
     let text = stdout(&out);
     assert!(text.contains("\"tablet\""), "{text}");
     assert!(text.contains("nudo login <server-url> "), "{text}");
+    assert!(!text.contains("QR code"), "{text}");
+    assert!(!text.contains(['█', '▀', '▄']), "{text}");
 }
 
 #[test]
@@ -120,4 +132,35 @@ fn a_bad_name_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let out = device_add(&fresh_db(&dir), Some("secret"), &["  "]);
     assert!(!out.status.success());
+}
+
+#[test]
+fn a_url_that_nudo_login_would_refuse_is_refused_before_a_code_is_made() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = fresh_db(&dir);
+    for url in [
+        "",
+        "/",
+        "nudo.example",
+        "ftp://nudo.example",
+        "https://",
+        "https:///x",
+        "https://nudo.example/?x=1",
+        "https://nudo.example/#top",
+    ] {
+        let out = device_add(&db, Some("secret"), &["phone", "--url", url]);
+        assert!(!out.status.success(), "{url:?}");
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(err.contains("--url must be"), "{url:?}: {err}");
+        assert!(stdout(&out).is_empty(), "{url:?}");
+    }
+    // A trailing slash is fine, and is not part of the link.
+    let out = device_add(
+        &db,
+        Some("secret"),
+        &["phone", "--url", "https://nudo.example/"],
+    );
+    assert!(out.status.success());
+    let text = stdout(&out);
+    assert!(text.contains("nudo login https://nudo.example "), "{text}");
 }

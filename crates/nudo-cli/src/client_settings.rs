@@ -39,6 +39,30 @@ pub fn normalize_server_url(raw: &str) -> Result<String> {
     Ok(raw.trim_end_matches('/').to_string())
 }
 
+/// Whether `server` (a URL, with any scheme) is on this machine's loopback: `localhost`,
+/// or a loopback IP address, written as a host with or without brackets. Another device
+/// cannot reach it there.
+pub fn is_loopback(server: &str) -> bool {
+    let rest = server.split_once("://").map_or(server, |(_, rest)| rest);
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let authority = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
+    // A bare IPv6 address has colons of its own, so it is tried before a port is cut off.
+    if let Ok(ip) = authority.parse::<std::net::IpAddr>() {
+        return ip.is_loopback();
+    }
+    let host = match authority.strip_prefix('[') {
+        Some(inside) => inside.split(']').next().unwrap_or_default(),
+        None => authority.split(':').next().unwrap_or_default(),
+    };
+    if let Ok(ip) = host.parse::<std::net::IpAddr>() {
+        return ip.is_loopback();
+    }
+    let host = host.trim_end_matches('.');
+    host.eq_ignore_ascii_case("localhost") || host.to_ascii_lowercase().ends_with(".localhost")
+}
+
 impl Config {
     pub fn load() -> Result<Self> {
         let file = config::load().map_err(|e| Error::Config(e.to_string()))?;
@@ -249,6 +273,36 @@ mod tests {
             let err = normalize_server_url(raw).unwrap_err();
             assert_eq!(err.code(), "config", "{raw}");
             assert!(err.to_string().contains(raw), "{err}");
+        }
+    }
+
+    #[test]
+    fn a_loopback_server_is_one_another_device_cannot_reach() {
+        for loopback in [
+            "http://127.0.0.1:7878",
+            "http://127.0.0.2",
+            "https://localhost/nudo",
+            "http://LOCALHOST.:80",
+            "http://nudo.localhost",
+            "http://[::1]:7878/x",
+            "http://::1",
+            "::1",
+            "localhost:7878",
+            "http://user:pw@localhost:1/",
+        ] {
+            assert!(is_loopback(loopback), "{loopback}");
+        }
+        for beyond in [
+            "https://nudo.example",
+            "http://100.64.0.1:7878",
+            "http://192.168.1.5",
+            "http://[2001:db8::1]:80",
+            "https://localhost.example.com",
+            "http://0.0.0.0:7878",
+            "https://example.com/127.0.0.1",
+            "",
+        ] {
+            assert!(!is_loopback(beyond), "{beyond}");
         }
     }
 

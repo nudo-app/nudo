@@ -97,6 +97,22 @@ cli-device-revoked = Dispositivo { $name } revocado ({ $id })
 # Same, for a device that was not in the list, named as the user named it.
 cli-device-revoked-as-named = Dispositivo { $id } revocado
 cli-device-revoked-current = Era el dispositivo que estás usando. Para recuperar el acceso, crea un código en el servidor con `nudod device add` y empareja este dispositivo.
+# `nudo device add`: `$name` is the device name and `$when` the local date and time the code stops working.
+cli-pairing-code = Código de emparejamiento para { $name }, válido una vez hasta { $when }:
+cli-pairing-login = En el dispositivo nuevo, ejecuta:
+cli-pairing-scan = O escanea este código QR con la app de nudo:
+# `$server` is the URL this client uses for the server.
+cli-pairing-loopback = Este servidor está en { $server }, al que ningún otro dispositivo puede llegar, así que no hay código QR. Apunta este cliente a la dirección pública del servidor (`nudo config set server <url>`) y ejecuta el comando de nuevo.
+# `nudo login`
+cli-login-code-prompt = Código de emparejamiento:
+cli-login-no-code = no se ha dado ningún código de emparejamiento
+cli-login-bad-url = no es una dirección de servidor (debe empezar por http:// o https:// y no llevar query ni fragmento): { $url }
+# `$device` is the name the device was given when its code was created.
+cli-login-done = Sesión iniciada en { $server } como { $device }
+# `$variable` is the name of an environment variable.
+cli-login-env-overrides = aviso: { $variable } está definida en el entorno y tiene prioridad sobre lo que se acaba de guardar en el archivo de configuración
+cli-hint-login-invalid-code = el código es incorrecto, ha caducado o ya se usó; crea uno nuevo con `nudo device add` o `nudod device add`
+cli-hint-login-unsaved = el código ya se gastó y no se guardó nada; crea uno nuevo e inténtalo de nuevo
 # `$name` is what the user typed.
 cli-device-ambiguous = varios dispositivos coinciden con '{ $name }'
 # Hint: `$devices` is a list of devices, one per line, already indented.

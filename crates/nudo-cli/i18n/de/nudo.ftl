@@ -99,6 +99,22 @@ cli-device-revoked = Gerät { $name } widerrufen ({ $id })
 # Same, for a device that was not in the list, named as the user named it.
 cli-device-revoked-as-named = Gerät { $id } widerrufen
 cli-device-revoked-current = Das war das Gerät, das du gerade benutzt. Um wieder Zugriff zu bekommen, erstelle auf dem Server mit `nudod device add` einen Code und koppele dieses Gerät.
+# `nudo device add`: `$name` is the device name and `$when` the local date and time the code stops working.
+cli-pairing-code = Kopplungscode für { $name }, einmal gültig bis { $when }:
+cli-pairing-login = Führe auf dem neuen Gerät aus:
+cli-pairing-scan = Oder scanne diesen QR-Code mit der nudo-App:
+# `$server` is the URL this client uses for the server.
+cli-pairing-loopback = Dieser Server liegt unter { $server }, das kein anderes Gerät erreichen kann, daher gibt es keinen QR-Code. Richte diesen Client auf die öffentliche Adresse des Servers (`nudo config set server <url>`) und führe den Befehl erneut aus.
+# `nudo login`
+cli-login-code-prompt = Kopplungscode:
+cli-login-no-code = kein Kopplungscode angegeben
+cli-login-bad-url = keine Serveradresse (sie muss mit http:// oder https:// beginnen und darf keine Query und kein Fragment haben): { $url }
+# `$device` is the name the device was given when its code was created.
+cli-login-done = Bei { $server } als { $device } angemeldet
+# `$variable` is the name of an environment variable.
+cli-login-env-overrides = Warnung: { $variable } ist in der Umgebung gesetzt und hat Vorrang vor dem, was gerade in der Konfigurationsdatei gespeichert wurde
+cli-hint-login-invalid-code = der Code ist falsch, abgelaufen oder schon benutzt; erstelle einen neuen mit `nudo device add` oder `nudod device add`
+cli-hint-login-unsaved = der Code ist verbraucht und nichts wurde gespeichert; erstelle einen neuen und versuche es erneut
 # `$name` is what the user typed.
 cli-device-ambiguous = mehrere Geräte passen zu '{ $name }'
 # Hint: `$devices` is a list of devices, one per line, already indented.

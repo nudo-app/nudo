@@ -8,9 +8,10 @@ use std::time::Duration;
 
 use chrono::NaiveDate;
 use nudo_core::api::{
-    AddComment, AddLink, CLIENT_HEADER, Device, EditComment, ErrorBody, Health, LabelsQuery,
-    LinkPathRequest, LinkQuery, MoveProjectRequest, ProjectPathsQuery, ProjectsQuery,
-    RenameProjectRequest, ReorderRequest, ResolveRequest, SESSION_HEADER, SearchQuery,
+    AddComment, AddLink, CLIENT_HEADER, CreatePairing, Device, EditComment, ErrorBody, Health,
+    LabelsQuery, LinkPathRequest, LinkQuery, MoveProjectRequest, PairRequest, Paired, Pairing,
+    ProjectPathsQuery, ProjectsQuery, RenameProjectRequest, ReorderRequest, ResolveRequest,
+    SESSION_HEADER, SearchQuery,
 };
 use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::model::{
@@ -100,8 +101,14 @@ impl Client {
         }
     }
 
+    /// A client with no token, for `nudo login`: it asks for no session and never starts a
+    /// server. `server` must be normalized by the caller, because [`Client::with_timeout`]
+    /// keeps a URL it cannot normalize as it is.
+    pub(crate) fn anonymous(server: &str) -> Self {
+        Self::with_timeout(server.to_string(), None, DEFAULT_TIMEOUT)
+    }
+
     /// The server's URL.
-    #[cfg(test)]
     pub(crate) fn server(&self) -> &str {
         &self.server
     }
@@ -343,6 +350,28 @@ impl Client {
     /// one that already was is not an error.
     pub fn revoke_device(&self, device: &str) -> Result<()> {
         self.delete(&format!("/devices/{}", path_segment(device)))
+    }
+
+    /// A single-use code that pairs a new device called `device_name`. Needs a session:
+    /// 403 `auth_disabled` from a server that requires none.
+    pub fn create_pairing(&self, device_name: &str) -> Result<Pairing> {
+        self.post(
+            "/devices/pairings",
+            &CreatePairing {
+                device_name: device_name.to_string(),
+            },
+        )
+    }
+
+    /// Redeems a pairing code, which needs no session, for the token of a new device's
+    /// session. 400 `invalid_code` for a code that is wrong, expired or used.
+    pub fn pair(&self, code: &str) -> Result<Paired> {
+        self.post(
+            "/pair",
+            &PairRequest {
+                code: code.to_string(),
+            },
+        )
     }
 
     fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T> {

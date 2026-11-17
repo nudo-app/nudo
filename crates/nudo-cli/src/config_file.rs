@@ -108,7 +108,35 @@ pub fn get(key: &str) -> Result<Option<String>> {
 }
 
 pub fn set(key: &str, raw: &str) -> Result<()> {
-    let item = match kind(key)? {
+    set_many(&[(key, raw)])
+}
+
+/// Sets several keys in one read-modify-write of the file: either all of them are saved
+/// or, if a value is refused or the file cannot be written, none is.
+pub fn set_many(pairs: &[(&str, &str)]) -> Result<()> {
+    let items = pairs
+        .iter()
+        .map(|(key, raw)| Ok((*key, item_for(key, raw)?)))
+        .collect::<Result<Vec<_>>>()?;
+    let path = path()?;
+    let mut doc = read(&path)?;
+    for (key, item) in items {
+        match split(key) {
+            (Some(table), name) => {
+                if !doc.contains_table(table) {
+                    doc.insert(table, Item::Table(Table::new()));
+                }
+                doc[table][name] = item;
+            }
+            (None, name) => doc[name] = item,
+        }
+    }
+    write(&path, &doc)
+}
+
+/// The TOML value that `raw` is for `key`, or the error that says why it is not one.
+fn item_for(key: &str, raw: &str) -> Result<Item> {
+    Ok(match kind(key)? {
         Kind::Text if key == "tui.density" => {
             value(crate::client_settings::density(raw, key)?.as_str())
         }
@@ -134,19 +162,7 @@ pub fn set(key: &str, raw: &str) -> Result<()> {
                 )));
             }
         },
-    };
-    let path = path()?;
-    let mut doc = read(&path)?;
-    match split(key) {
-        (Some(table), name) => {
-            if !doc.contains_table(table) {
-                doc.insert(table, Item::Table(Table::new()));
-            }
-            doc[table][name] = item;
-        }
-        (None, name) => doc[name] = item,
-    }
-    write(&path, &doc)
+    })
 }
 
 /// Removes a key; returns whether it was there.

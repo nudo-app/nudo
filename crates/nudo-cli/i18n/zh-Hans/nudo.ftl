@@ -98,6 +98,22 @@ cli-device-revoked = 已撤销设备 { $name } ({ $id })
 # Same, for a device that was not in the list, named as the user named it.
 cli-device-revoked-as-named = 已撤销设备 { $id }
 cli-device-revoked-current = 这是你正在使用的设备。要重新获得访问权限，请在服务器上用 `nudod device add` 创建配对码，并配对此设备。
+# `nudo device add`: `$name` is the device name and `$when` the local date and time the code stops working.
+cli-pairing-code = { $name } 的配对码，一次有效，截止 { $when }：
+cli-pairing-login = 在新设备上运行：
+cli-pairing-scan = 或用 nudo 应用扫描此二维码：
+# `$server` is the URL this client uses for the server.
+cli-pairing-loopback = 此服务器位于 { $server }，其他设备无法访问，因此没有二维码。请让此客户端指向服务器的公开地址（`nudo config set server <url>`），然后再次运行该命令。
+# `nudo login`
+cli-login-code-prompt = 配对码：
+cli-login-no-code = 未提供配对码
+cli-login-bad-url = 不是服务器地址（必须以 http:// 或 https:// 开头，且不能带有查询或片段）：{ $url }
+# `$device` is the name the device was given when its code was created.
+cli-login-done = 已以 { $device } 登录 { $server }
+# `$variable` is the name of an environment variable.
+cli-login-env-overrides = 警告：环境中设置了 { $variable }，它优先于刚保存到配置文件的值
+cli-hint-login-invalid-code = 代码错误、已过期或已被使用；请用 `nudo device add` 或 `nudod device add` 创建新的
+cli-hint-login-unsaved = 代码已用掉，且未保存任何内容；请创建新的再试
 # `$name` is what the user typed.
 cli-device-ambiguous = 有多个设备匹配 '{ $name }'
 # Hint: `$devices` is a list of devices, one per line, already indented.
