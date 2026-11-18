@@ -9,7 +9,7 @@ use unicode_width::UnicodeWidthStr;
 
 use super::detail::{DetailLine, DetailPane, rule, selected_line};
 use super::panel::half_line;
-use super::row_layout::row_marks;
+use super::row_layout::{ids_width, row_marks};
 use super::task_row::{check_and_title, marks_style, title_spans};
 use super::{detail_comments, detail_labels};
 use crate::tui::app::DetailItem;
@@ -120,16 +120,29 @@ impl DetailPane<'_> {
         // The marks follow the title as in the list: on its first line if it fits in one,
         // else on its last.
         let marks = row_marks(sub, self.icons);
-        let rows = wrap_spans_spaced(title, width.saturating_sub(3 + marks.width()).max(1));
+        let ids = ids_width(self.ids);
+        let rows = wrap_spans_spaced(title, width.saturating_sub(3 + ids + marks.width()).max(1));
         let last = rows.len().saturating_sub(1);
         let title_rows = rows.into_iter().enumerate().map(|(i, (row, space))| {
             let (lead, join) = if i == 0 {
                 (check.clone(), Join::Break)
             } else {
-                (Span::raw("  "), Join::Wrap { space, indent: 3 })
+                (
+                    Span::raw(" ".repeat(2 + ids)),
+                    Join::Wrap {
+                        space,
+                        indent: 3 + ids,
+                    },
+                )
             };
             // The first column is left for the selection bar.
             let mut spans = vec![Span::raw(" "), lead];
+            if i == 0 && self.ids {
+                spans.push(Span::styled(
+                    format!("[{}] ", sub.short_id()),
+                    self.theme.dim(),
+                ));
+            }
             let faded = selected || sub.is_completed();
             spans.extend(title_spans(row, title_style, faded));
             if i == last {

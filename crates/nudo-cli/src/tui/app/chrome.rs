@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use nudo_core::config::Density;
 
+use super::App;
 use crate::tui::shared::anim;
 use crate::tui::shared::live::Offline;
 use crate::tui::shared::theme::Theme;
@@ -90,6 +91,8 @@ pub struct Chrome {
     clocks: Clocks,
     /// Whether the TUI runs over SSH, where the system's opener is on the wrong machine.
     over_ssh: bool,
+    /// Whether the tasks show their short id.
+    ids: bool,
 }
 
 impl Chrome {
@@ -113,6 +116,7 @@ impl Chrome {
             },
             clocks: Clocks::default(),
             over_ssh: false,
+            ids: false,
         }
     }
 
@@ -169,6 +173,11 @@ impl Chrome {
         self.sidebar.fits
     }
 
+    /// Whether the tasks show their short id.
+    pub fn ids(&self) -> bool {
+        self.ids
+    }
+
     /// The spinner frame to draw, if any.
     pub fn spinner(&self) -> Option<usize> {
         self.clocks.spinner
@@ -219,6 +228,10 @@ impl Chrome {
 
     pub(super) fn set_sidebar_fits(&mut self, fits: bool) {
         self.sidebar.fits = fits;
+    }
+
+    pub(super) fn set_ids(&mut self, ids: bool) {
+        self.ids = ids;
     }
 
     /// The live connection changed. Going offline forgets the server API level: it may
@@ -299,6 +312,14 @@ impl Chrome {
     #[cfg(test)]
     pub(super) fn set_slow_write(&mut self, slow: bool) {
         self.clocks.slow_write = slow;
+    }
+}
+
+impl App {
+    /// What `i` does: shows or hides the short id of the tasks.
+    pub(in crate::tui) fn toggle_ids(&mut self) {
+        let ids = !self.chrome.ids();
+        self.chrome.set_ids(ids);
     }
 }
 

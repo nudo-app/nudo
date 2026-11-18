@@ -276,6 +276,7 @@ fn draw_detail(app: &App, map: &mut FrameMap, area: Rect, panel: PanelProps, buf
         theme: app.chrome().theme(),
         icons: app.chrome().icons(),
         density: app.chrome().density(),
+        ids: app.chrome().ids(),
         panel,
     };
     let drawn = detail.render(area, buf);
@@ -358,6 +359,7 @@ pub(in crate::tui) fn row_context(app: &App) -> RowContext<'_> {
         icons: app.chrome().icons(),
         density: app.chrome().density(),
         global: app.is_global(),
+        ids: app.chrome().ids(),
     }
 }
 

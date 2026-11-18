@@ -78,6 +78,7 @@ pub fn run(
     app.set_over_ssh(opener::over_ssh(|var| std::env::var_os(var)));
     let remembered = state::load();
     app.set_sidebar(remembered.sidebar);
+    app.set_ids(remembered.ids);
     app.set_folded(remembered.folded);
 
     // Before `try_init`, which chains its own restoring hook onto this one.

@@ -8,7 +8,7 @@ use std::collections::HashMap;
 
 use chrono::{Days, NaiveDate, NaiveTime};
 use nudo_core::config::Density;
-use nudo_core::model::{ProjectId, Task, TaskId};
+use nudo_core::model::{ProjectId, SHORT_ID_LEN, Task, TaskId};
 use ratatui::style::Color;
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
@@ -46,6 +46,8 @@ pub(in crate::tui) struct RowContext<'a> {
     pub density: Density,
     /// The view mixes projects, so each task that is not a subtask shows its project.
     pub global: bool,
+    /// The rows show the short id of every task.
+    pub ids: bool,
 }
 
 /// The rows of one drawing of the list, `width` columns wide, and the pill labels they
@@ -169,7 +171,7 @@ impl<'a> ListRows<'a> {
         let Some(task) = self.task(*id) else {
             return 1;
         };
-        let left = left_width(*depth);
+        let left = title_left(*depth, self.context.ids);
         let pills = self.pills(task, *depth, section);
         let widths: Vec<usize> = pills
             .iter()
@@ -221,6 +223,7 @@ impl<'a> ListRows<'a> {
             today,
             theme,
             global,
+            ids,
             ..
         } = self.context;
         let section_date = match section {
@@ -239,7 +242,7 @@ impl<'a> ListRows<'a> {
             pills.push((self.project(task.project_id), bg, fg));
         }
         pills.extend(label_pills(task, theme));
-        let room = pill_room(self.width, left_width(depth));
+        let room = pill_room(self.width, title_left(depth, ids));
         if room > pill::width("…") {
             for (label, _, _) in &mut pills {
                 if label.width() > room - 2 {
@@ -269,6 +272,18 @@ pub(super) fn label_pills(task: &Task, theme: Theme) -> impl Iterator<Item = Pil
 /// Columns of a task row before its title: the indent of its depth and the check.
 pub(super) fn left_width(depth: u8) -> usize {
     3 * (1 + depth as usize) + 2
+}
+
+/// Columns the short id of a task takes before its title: the id in brackets and a space
+/// after it, or none when the ids are hidden.
+pub(super) fn ids_width(ids: bool) -> usize {
+    if ids { SHORT_ID_LEN + 3 } else { 0 }
+}
+
+/// Columns before the title of a task row: the indent and the check, and the short id
+/// when it shows.
+pub(super) fn title_left(depth: u8, ids: bool) -> usize {
+    left_width(depth) + ids_width(ids)
 }
 
 /// Columns for the title of a task row `width` wide, after `left_width` columns and
@@ -436,6 +451,7 @@ pub(super) mod testing {
                 icons: false,
                 density: Density::Compact,
                 global,
+                ids: false,
             }
         }
     }

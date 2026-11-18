@@ -137,6 +137,39 @@ fn the_title_and_the_fields_copy_without_their_layout() {
 }
 
 #[test]
+fn dragging_over_a_wrapped_subtask_copies_its_id_and_its_title() {
+    let mut f = fixture();
+    let mut tasks = f.app.data().tasks().to_vec();
+    let sub = tasks.iter_mut().find(|t| t.id == f.child).unwrap();
+    sub.title = "wrapped ".repeat(20);
+    set_tasks(&mut f.app, tasks);
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    f.app.handle_key(key(KeyCode::Char('i')));
+    // Narrower than the detail beside the list, so the subtask shows only here.
+    let s = render(&mut f.app, 79, 30);
+    let id = nudo_core::model::short_id(&f.child);
+    let tag = format!("[{id}]");
+    let rows: Vec<&str> = s.lines().filter(|l| l.contains("wrapped")).collect();
+    assert!(rows.len() > 1, "the title wraps: {s}");
+    let (last_row, last) = s
+        .lines()
+        .enumerate()
+        .filter(|(_, l)| l.contains("wrapped"))
+        .last()
+        .expect("the last row of the title");
+    let (start, row) = spot(&s, &tag);
+    let end = u16::try_from(last.chars().count() - 1).unwrap();
+    let last_row = u16::try_from(last_row).unwrap();
+
+    drag(&mut f.app, (start, row), &[(end, last_row)]);
+    let copied = f.app.take_clipboard().unwrap();
+    let title = "wrapped ".repeat(20);
+    let title = title.trim_end();
+    assert_eq!(copied, format!("{tag} {title}"), "{copied:?}");
+}
+
+#[test]
 fn a_click_alone_selects_and_copies_nothing() {
     let mut f = fixture();
     open_with_notes(&mut f, PARAGRAPH);

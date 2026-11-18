@@ -364,6 +364,11 @@ impl App {
         self.chrome.set_sidebar_fits(fits);
     }
 
+    /// Whether the tasks show their short id, as the last session left it.
+    pub fn set_ids(&mut self, ids: bool) {
+        self.chrome.set_ids(ids);
+    }
+
     /// The live connection changed. Going offline forgets the server's version.
     pub fn connection_changed(&mut self, live: Live) {
         self.chrome.connection_changed(live);

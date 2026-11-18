@@ -120,6 +120,16 @@ fn space_toggles_done_and_right_opens_detail() {
 }
 
 #[test]
+fn i_shows_and_hides_the_short_ids() {
+    let mut f = fixture();
+    assert!(!f.app.chrome().ids(), "hidden to begin with");
+    f.app.handle_key(key(KeyCode::Char('i')));
+    assert!(f.app.chrome().ids());
+    f.app.handle_key(key(KeyCode::Char('i')));
+    assert!(!f.app.chrome().ids());
+}
+
+#[test]
 fn removed_keys_do_nothing() {
     let mut f = fixture();
     select(&mut f.app, f.today);

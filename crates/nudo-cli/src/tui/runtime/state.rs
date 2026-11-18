@@ -11,6 +11,8 @@ use serde::{Deserialize, Serialize};
 #[serde(default)]
 pub struct State {
     pub sidebar: bool,
+    /// Whether the tasks show their short id.
+    pub ids: bool,
     /// The tasks whose subtasks are folded, sorted so that the file is stable.
     pub folded: Vec<TaskId>,
 }
@@ -19,6 +21,7 @@ impl Default for State {
     fn default() -> Self {
         Self {
             sidebar: true,
+            ids: false,
             folded: Vec::new(),
         }
     }
@@ -70,9 +73,21 @@ mod tests {
             state,
             State {
                 sidebar: false,
+                ids: false,
                 folded: Vec::new()
             }
         );
+    }
+
+    #[test]
+    fn a_file_without_the_ids_loads_with_them_hidden() {
+        let dir = std::env::temp_dir().join(format!("nudo-no-ids-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("tui.json");
+        std::fs::write(&file, r#"{"sidebar": true, "folded": []}"#).unwrap();
+        let state = load_from(&file);
+        let _ = std::fs::remove_dir_all(dir);
+        assert!(!state.ids, "the ids stay hidden");
     }
 
     #[test]
@@ -82,6 +97,7 @@ mod tests {
         assert_eq!(load_from(&file), State::default(), "no file yet");
         let state = State {
             sidebar: false,
+            ids: true,
             folded: vec![TaskId::default()],
         };
         save_to(&file, &state);

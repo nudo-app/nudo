@@ -60,6 +60,8 @@ pub(in crate::tui) struct DetailPane<'a> {
     pub icons: bool,
     /// The comfortable one spaces the subtasks like the list's tasks.
     pub density: Density,
+    /// The subtasks show their short id.
+    pub ids: bool,
     pub panel: PanelProps,
 }
 
@@ -454,6 +456,7 @@ mod tests {
             theme: Theme::default(),
             icons: false,
             density: Density::Compact,
+            ids: false,
             panel: PanelProps {
                 focused: true,
                 framed: false,
@@ -817,6 +820,28 @@ mod tests {
         let rows = subtask_rows(&map, &buf, &subtasks);
         assert_eq!(rows.len(), 1, "{:#?}", screen(&buf));
         assert!(rows[0].0.contains("short ≡ ❝"), "{rows:#?}");
+    }
+
+    #[test]
+    fn a_subtask_shows_its_short_id_when_they_are_shown() {
+        let parent = task(0xab_c100, "parent", None);
+        let sub = task(0xab_c101, "a subtask", None);
+        let area = Rect::new(0, 0, 40, 16);
+        let mut buf = Buffer::empty(area);
+        let mut pane = pane(&parent, vec![&sub]);
+        pane.ids = true;
+        let map = pane.render(area, &mut buf);
+        let rows = screen(&buf);
+        assert!(
+            rows.iter().any(|r| r.contains("[abc101] a subtask")),
+            "{rows:#?}"
+        );
+        // The subtask is still the one the map gives its lines to.
+        let items = map.items.unwrap().lines;
+        assert!(
+            items.contains(&Some(DetailItem::Subtask(sub.id))),
+            "{items:?}"
+        );
     }
 
     #[test]

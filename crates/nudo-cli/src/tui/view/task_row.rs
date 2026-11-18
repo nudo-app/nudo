@@ -8,7 +8,7 @@ use ratatui::style::Style;
 use ratatui::text::{Line, Span, Text};
 use unicode_width::UnicodeWidthStr;
 
-use super::row_layout::{ListRows, left_width, pill_lines, pill_room, row_marks, title_space};
+use super::row_layout::{ListRows, pill_lines, pill_room, row_marks, title_left, title_space};
 use crate::tui::app::{Row, SectionKey, Subtasks};
 use crate::tui::components::with_selection_bar;
 use crate::tui::shared::pill;
@@ -135,10 +135,11 @@ fn task_text(
     let pill_widths: Vec<usize> = pills.iter().map(|(l, _, _)| pill::width(l)).collect();
 
     let title = markdown_inline::inline(&task.title, context.theme);
-    let inline = rows.pills_inline(&task.title, left_width(depth), marks.width(), &pill_widths);
+    let left = title_left(depth, context.ids);
+    let inline = rows.pills_inline(&task.title, left, marks.width(), &pill_widths);
     let mut layout = task_row_layout(
         title,
-        left_width(depth),
+        left,
         if inline { &[] } else { &pill_widths },
         marks.width(),
         rows.width,
@@ -161,12 +162,18 @@ fn task_text(
             context.theme.dim(),
         ),
         check,
+        // The id is a span of its own, after the check: inside the title it would be read
+        // as a link.
+        id: context
+            .ids
+            .then(|| Span::styled(format!("[{}] ", task.short_id()), context.theme.dim())),
         marks,
         marks_style: marks_style(task, context.theme),
         pills: pills
             .iter()
             .map(|(label, bg, fg)| pill::pill(label, *bg, *fg, context.icons))
             .collect(),
+        left,
     };
     task_row_text(layout, parts)
 }
@@ -218,11 +225,15 @@ struct TaskRowParts {
     /// indent; a space when it has none in the list.
     marker: Span<'static>,
     check: Span<'static>,
+    /// Its short id in brackets, when the ids show.
+    id: Option<Span<'static>>,
     /// The marks of a task with notes, comments or remotes, and their style.
     marks: Cow<'static, str>,
     marks_style: Style,
     /// Each pill's spans, in the order of the layout's indices.
     pills: Vec<Vec<Span<'static>>>,
+    /// The columns before the title: the indent, the check and the id.
+    left: usize,
 }
 
 /// Builds a task row from its layout: the first title line after the indent and check,
@@ -233,11 +244,12 @@ fn task_row_text(layout: TaskRowLayout, parts: TaskRowParts) -> Text<'static> {
         indent,
         marker,
         check,
+        id,
         marks,
         marks_style,
         pills,
+        left,
     } = parts;
-    let left_width = indent.width() + 2;
     let mut title = layout.title.into_iter();
     let first = title.next().unwrap_or_default();
     let rest: Vec<Vec<Span<'static>>> = title.collect();
@@ -250,6 +262,7 @@ fn task_row_text(layout: TaskRowLayout, parts: TaskRowParts) -> Text<'static> {
     // A space first, which the selection bar takes.
     let after_marker = indent.get(2..).unwrap_or_default().to_string();
     let mut spans = vec![Span::raw(" "), marker, Span::raw(after_marker), check];
+    spans.extend(id);
     spans.extend(first);
     spans.push(Span::styled(first_marks, marks_style));
     if layout.pills_inline {
@@ -261,7 +274,7 @@ fn task_row_text(layout: TaskRowLayout, parts: TaskRowParts) -> Text<'static> {
     let mut lines = vec![Line::from(spans)];
     let last = rest.len();
     for (i, text) in rest.into_iter().enumerate() {
-        let mut spans = vec![Span::raw(" ".repeat(left_width))];
+        let mut spans = vec![Span::raw(" ".repeat(left))];
         spans.extend(text);
         if i + 1 == last {
             spans.push(Span::styled(marks.clone(), marks_style));
@@ -269,7 +282,7 @@ fn task_row_text(layout: TaskRowLayout, parts: TaskRowParts) -> Text<'static> {
         lines.push(Line::from(spans));
     }
     for line in layout.pills {
-        let mut spans = vec![Span::raw(" ".repeat(left_width))];
+        let mut spans = vec![Span::raw(" ".repeat(left))];
         for (n, i) in line.into_iter().enumerate() {
             if n > 0 {
                 spans.push(Span::raw(" "));
@@ -507,6 +520,75 @@ mod tests {
         let text = row_text(&mut rows, &row, None, false);
         assert_eq!(lines(&text), ["      ○ milk ≡  shop "]);
         assert_eq!(rows.height(&row, None), 1);
+    }
+
+    #[test]
+    fn the_short_id_takes_its_columns_before_the_title() {
+        let tasks = Tasks {
+            tasks: vec![task(1, "milk", None)],
+            ..Tasks::default()
+        };
+        let row = Row::Task {
+            id: TaskId::from_uuid(Uuid::from_u128(1)),
+            depth: 0,
+            subtasks: Subtasks::None,
+        };
+        let mut context = tasks.context(false);
+        context.ids = true;
+        let mut rows = ListRows::new(context, 40);
+        let text = row_text(&mut rows, &row, None, false);
+        assert_eq!(lines(&text), ["   ○ [000001] milk"]);
+        assert_eq!(
+            rows.height(&row, None),
+            text.height(),
+            "as tall as measured"
+        );
+        let id = text.lines[0]
+            .spans
+            .iter()
+            .find(|s| s.content.starts_with('['))
+            .expect("the id");
+        assert_eq!(id.style.fg, Some(Theme::default().dim_color()));
+    }
+
+    #[test]
+    fn the_ids_push_the_pills_under_the_title_when_they_no_longer_fit() {
+        let tasks = Tasks {
+            tasks: vec![task(1, "milk", Some("2026-10-19"))],
+            ..Tasks::default()
+        };
+        let row = Row::Task {
+            id: TaskId::from_uuid(Uuid::from_u128(1)),
+            depth: 0,
+            subtasks: Subtasks::None,
+        };
+        let drawn = |ids: bool, width| {
+            let mut context = tasks.context(true);
+            context.density = Density::Comfortable;
+            context.ids = ids;
+            let mut rows = ListRows::new(context, width);
+            let text = row_text(&mut rows, &row, None, false);
+            assert_eq!(
+                rows.height(&row, None),
+                text.height(),
+                "as tall as measured"
+            );
+            lines(&text)
+        };
+        // Without the ids the pills fit on the title line at 25 columns.
+        assert_eq!(drawn(false, 25), ["   ○ milk  today   nudo "]);
+        assert_eq!(
+            drawn(false, 24).len(),
+            2,
+            "one column short and they go below"
+        );
+        // With them they take nine more columns, so they go under the title.
+        assert_eq!(drawn(true, 34), ["   ○ [000001] milk  today   nudo "]);
+        assert_eq!(
+            drawn(true, 33),
+            ["   ○ [000001] milk", "               today   nudo "],
+            "the pills under the title, in line with it"
+        );
     }
 
     #[test]

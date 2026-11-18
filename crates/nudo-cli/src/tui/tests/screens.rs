@@ -445,8 +445,39 @@ fn detail_with_labels() {
 }
 
 #[test]
+fn list_with_ids() {
+    let mut f = standard(100, 16);
+    f.press(KeyCode::Char('i'));
+    assert!(f.app.chrome().ids());
+    assert_screen(
+        "list_with_ids",
+        "the list with the short id of every task, before its title",
+        &mut f,
+    );
+}
+
+#[test]
+fn list_with_ids_comfortable() {
+    use nudo_core::config::Density;
+
+    let mut f = standard(100, 20);
+    let mut tasks = f.app.data().tasks().to_vec();
+    tasks.iter_mut().find(|t| t.id == f.later).unwrap().title =
+        "next week, with a title long enough to wrap onto another line".into();
+    set_tasks(&mut f.app, tasks);
+    f.app.set_density(Density::Comfortable);
+    f.press(KeyCode::Char('i'));
+    assert_screen(
+        "list_with_ids_comfortable",
+        "the list in the comfortable density, with the short id of every task and a title that \
+         wraps under it",
+        &mut f,
+    );
+}
+
+#[test]
 fn help_popup() {
-    let mut f = standard(100, 33);
+    let mut f = standard(100, 36);
     f.press(KeyCode::Char('?'));
     assert!(matches!(f.app.modal(), Modal::Help(_)));
     assert_screen("help_popup", "the help popup over the list", &mut f);

@@ -566,6 +566,7 @@ tui-help-cycle-done = выполненные: все, нет, за сегодн�
 tui-help-search = поиск (esc сбрасывает)
 tui-help-reload = перезагрузить
 tui-help-sidebar = показать / скрыть боковую панель
+tui-help-ids = показать / скрыть короткие id
 tui-help-quit = выход
 
 theme-embedded = встроенная тема `{ $name }`

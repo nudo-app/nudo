@@ -516,6 +516,7 @@ tui-help-cycle-done = 完了済み：すべて、なし、今日…
 tui-help-search = 検索（esc で解除）
 tui-help-reload = 再読み込み
 tui-help-sidebar = サイドバーの表示 / 非表示
+tui-help-ids = 短縮 ID の表示 / 非表示
 tui-help-quit = 終了
 
 theme-embedded = 組み込みテーマ `{ $name }`

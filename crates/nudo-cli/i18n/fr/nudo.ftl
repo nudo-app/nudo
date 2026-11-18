@@ -557,6 +557,7 @@ tui-help-cycle-done = terminées : toutes, aucune, du jour…
 tui-help-search = chercher (esc efface)
 tui-help-reload = recharger
 tui-help-sidebar = afficher / masquer la barre latérale
+tui-help-ids = afficher / masquer les ids courts
 tui-help-quit = quitter
 
 theme-embedded = thème intégré `{ $name }`

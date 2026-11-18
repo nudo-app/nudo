@@ -1,21 +1,22 @@
 ---
 source: crates/nudo-cli/src/tui/tests/screens.rs
-description: "100x33: the help popup over the list"
+description: "100x36: the help popup over the list"
 ---
-| nudo [git] (/srv/code/nu┌ keys · any key closes ─────────────────────────┐             ● host:7878 |
-|                         │ ↑ ↓ j k   move (open task: subtasks, scroll)   │────────────────────────╮|
-|   ╭╮ ╷╷ ┌╮ ╭╮           │ ← →       move focus, open task or subtask     │                        │|
-|   ╵╵ ╰╯ └╯ ╰╯           │ home end  top / bottom                         │                        │|
-|   vx.y.z                │ tab ⇧tab  next / prev view                     │                        │|
-| ────────────────────────│ 1 2 3 4   Today Upcoming All Inbox             │                        │|
-|   Today                 │ 0         starting project                     │                        │|
-|   Upcoming              │ esc       close task, clear search             │                        │|
-|   All                   │ f F enter choose a link, follow or open it     │                        │|
-| ────────────────────────│ -         back after following a link          │                        │|
-|   Inbox                 │ space     done / not done, fold section        │                        │|
-| ────────────────────────│ z         fold / unfold subtasks (click ▸ ▾)   │                        │|
-| ▌ nudo                  │ a         add task or subtask (title @fri: due)│                        │|
-|   other                 │ e         edit title or comment (sidebar: name)│                        │|
+| nudo [git] (/srv/code/nudo)  [labels]                                                  ● host:7878 |
+|                         ┌ keys · any key closes ─────────────────────────┐────────────────────────╮|
+|   ╭╮ ╷╷ ┌╮ ╭╮           │ ↑ ↓ j k   move (open task: subtasks, scroll)   │                        │|
+|   ╵╵ ╰╯ └╯ ╰╯           │ ← →       move focus, open task or subtask     │                        │|
+|   vx.y.z                │ home end  top / bottom                         │                        │|
+| ────────────────────────│ tab ⇧tab  next / prev view                     │                        │|
+|   Today                 │ 1 2 3 4   Today Upcoming All Inbox             │                        │|
+|   Upcoming              │ 0         starting project                     │                        │|
+|   All                   │ esc       close task, clear search             │                        │|
+| ────────────────────────│ f F enter choose a link, follow or open it     │                        │|
+|   Inbox                 │ -         back after following a link          │                        │|
+| ────────────────────────│ space     done / not done, fold section        │                        │|
+| ▌ nudo                  │ z         fold / unfold subtasks (click ▸ ▾)   │                        │|
+|   other                 │ a         add task or subtask (title @fri: due)│                        │|
+|                         │ e         edit title or comment (sidebar: name)│                        │|
 |                         │ d         due: today, fri, +3d…                │                        │|
 |                         │ t         due today                            │                        │|
 |                         │ +         postpone one day                     │                        │|
@@ -32,6 +33,8 @@ description: "100x33: the help popup over the list"
 |                         │ c         done: all, none, today…              │                        │|
 |                         │ s /       search (esc clears)                  │                        │|
 |                         │ r         reload                               │                        │|
-|                         │ b         show / hide sidebar                  │────────────────────────╯|
-| a add space done d due e│ q         quit                                 │c completed              |
-| q quit                  └────────────────────────────────────────────────┘                  ? help |
+|                         │ b         show / hide sidebar                  │                        │|
+|                         │ i         show / hide short ids                │                        │|
+|                         │ q         quit                                 │────────────────────────╯|
+| a add space done d due e└────────────────────────────────────────────────┘c completed              |
+| q quit                                                                                      ? help |

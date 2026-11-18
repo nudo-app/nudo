@@ -549,6 +549,7 @@ tui-help-cycle-done = erledigt: alle, keine, heute…
 tui-help-search = suchen (esc leert)
 tui-help-reload = neu laden
 tui-help-sidebar = Seitenleiste ein- / ausblenden
+tui-help-ids = Kurz-IDs anzeigen / ausblenden
 tui-help-quit = beenden
 
 theme-embedded = eingebettetes Theme `{ $name }`

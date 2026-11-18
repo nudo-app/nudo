@@ -735,6 +735,7 @@ tui-help-cycle-done = done: all, none, today…
 tui-help-search = search (esc clears)
 tui-help-reload = reload
 tui-help-sidebar = show / hide sidebar
+tui-help-ids = show / hide short ids
 tui-help-quit = quit
 
 # How a load error names an embedded theme; `$name` is its name.

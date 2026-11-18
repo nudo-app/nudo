@@ -96,6 +96,8 @@ actions! {
     Search,
     Reload,
     ToggleSidebar,
+    /// Shows or hides the short id of the tasks.
+    ToggleIds,
     Help,
 }
 
@@ -281,6 +283,7 @@ pub const BINDINGS: &[Binding] = &[
         .hint("s", || fl!("tui-hint-search")),
     bind(&[Char('r')], Reload, Writes::No).help("r", || fl!("tui-help-reload")),
     bind(&[Char('b')], ToggleSidebar, Writes::No).help("b", || fl!("tui-help-sidebar")),
+    bind(&[Char('i')], ToggleIds, Writes::No).help("i", || fl!("tui-help-ids")),
     bind(&[Char('q')], Quit, Writes::Maybe)
         .help("q", || fl!("tui-help-quit"))
         .hint("q", || fl!("tui-hint-quit")),

@@ -244,6 +244,24 @@ fn the_sidebar_shown_or_hidden_is_saved() {
     assert!(ran.result.is_ok(), "{:?}", ran.result);
 }
 
+#[test]
+fn the_ids_shown_or_hidden_are_saved() {
+    let s = session(&["buy milk"]);
+    let ran = s.run(vec![
+        shows("buy milk"),
+        press('i'),
+        until("the ids saved", |io| {
+            io.states.len() == 1 && io.states[0].ids
+        }),
+        press('i'),
+        until("the ids saved again", |io| {
+            io.states.len() == 2 && !io.states[1].ids
+        }),
+        press('q'),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+}
+
 /// A session whose inbox has `parent` with the subtask `child`.
 fn with_a_subtask() -> (Session, TaskId) {
     let s = session(&[]);
