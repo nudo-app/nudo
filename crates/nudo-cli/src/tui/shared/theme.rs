@@ -267,9 +267,10 @@ impl Theme {
         self.styles.palette.glow.map(Color::Indexed)
     }
 
-    /// Code in the notes: the terminal's own text on a band a shade off its background.
+    /// Code in the notes: the style the theme gives it. The default theme gives it a
+    /// colour and no background.
     pub fn code_style(self) -> Style {
-        Style::new().bg(self.background_of(&self.styles.surfaces.code))
+        self.fit_style(self.styles.markdown.code)
     }
 }
 
@@ -380,7 +381,6 @@ mod tests {
             let surfaces = [
                 (theme.selection_bg(), 0.12..=0.16),
                 (theme.highlight().bg.unwrap(), 0.18..=0.22),
-                (theme.code_style().bg.unwrap(), 0.06..=0.10),
             ];
             for (surface, range) in surfaces {
                 for share in shares(light, bg, surface) {
@@ -423,7 +423,6 @@ mod tests {
             let selection = theme.selection_bg();
             assert_ne!(selection, Color::Reset);
             assert_ne!(selection, theme.done_pill().0);
-            assert_ne!(Some(selection), theme.code_style().bg);
         }
     }
 
@@ -500,7 +499,6 @@ mod tests {
         let (dark, light) = (Theme::new(false, false), Theme::new(true, false));
         assert_ne!(dark.highlight(), light.highlight());
         assert_ne!(dark.glow(), light.glow());
-        assert_ne!(dark.code_style(), light.code_style());
         assert_ne!(dark.done_pill(), light.done_pill());
     }
 

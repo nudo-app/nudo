@@ -87,7 +87,7 @@ What follows, good and bad, including what is not built yet.
 | [0042](0042-the-new-task-input-captures-the-mouse-for-its-date-buttons.md) | The new-task input captures the mouse for its date buttons | 2026-11-16 | Accepted, amended by 0043; refines 0036 |
 | [0043](0043-the-new-task-input-offers-the-project-labels-as-toggles.md) | The new-task input offers the project's labels as toggles | 2026-11-16 | Accepted, amended by 0044; amends 0042 |
 | [0044](0044-the-new-task-input-opens-the-labels-popup-from-a-more-button.md) | The new-task input opens the labels popup from a «more…» button | 2026-11-16 | Accepted; amends 0043 |
-| [0045](0045-the-tui-colours-come-from-an-embedded-theme.md) | Every colour of the TUI comes from a theme | 2026-11-16 | Accepted, amended by 0047 |
+| [0045](0045-the-tui-colours-come-from-an-embedded-theme.md) | Every colour of the TUI comes from a theme | 2026-11-16 | Accepted, amended by 0047 and 0055 |
 | [0046](0046-the-detail-shows-remote-links-as-short-references.md) | The detail shows remote links as short references | 2026-11-16 | Accepted; amends 0038 and 0039 |
 | [0047](0047-the-tui-reloads-its-theme-and-density-while-open.md) | The TUI reloads its theme and its density while it is open | 2026-11-17 | Accepted; amends 0045 |
 | [0048](0048-devices-pair-with-a-single-use-code.md) | Devices pair with a single-use code | 2026-11-17 | Accepted; amends 0012 |
@@ -97,3 +97,4 @@ What follows, good and bad, including what is not built yet.
 | [0052](0052-m-moves-a-task-under-another-task-or-to-another-project.md) | `m` moves a task under another task, to the top level or to another project | 2026-11-17 | Accepted |
 | [0053](0053-publish-the-image-to-ghcr-with-kaniko.md) | The nudod image is published to ghcr.io on a version tag, built with kaniko | 2026-11-17 | Accepted |
 | [0054](0054-a-due-date-with-a-time-is-a-local-wall-clock-time.md) | A due date with a time is a local wall-clock time | 2026-11-17 | Accepted |
+| [0055](0055-the-code-of-the-notes-has-a-colour-of-its-own.md) | The code of the notes has a colour of its own, with no background | 2026-11-18 | Accepted; amends 0045 |

@@ -3,7 +3,6 @@
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd, TextMergeStream};
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
-use unicode_width::UnicodeWidthStr;
 
 use super::hyperlink::{self, Hyperlink, Marks};
 use super::markdown_table::{self, Cell, Reading, Table};
@@ -425,7 +424,8 @@ impl Writer<'_> {
         self.marks.place(&source, &rows, first, &indents);
     }
 
-    /// Code as is, on a shaded band the width of the text; long lines are cut into rows.
+    /// Code as is, indented two columns and in the code colour; long lines are cut into
+    /// rows.
     fn code_block(&mut self, code: &str) {
         let available = self.available();
         let inner = available.saturating_sub(2).max(1);
@@ -435,10 +435,9 @@ impl Writer<'_> {
                 .into_iter()
                 .enumerate()
             {
-                let pad = available.saturating_sub(row.width() + 1);
                 let mut line = self.prefix(false);
-                // The prefix, and the space that starts the band.
-                let indent = line.iter().map(Span::width).sum::<usize>() + 1;
+                // The prefix and the two columns the code is indented by.
+                let indent = line.iter().map(Span::width).sum::<usize>() + 2;
                 let join = match i {
                     0 => Join::Break,
                     _ => Join::Wrap {
@@ -446,7 +445,7 @@ impl Writer<'_> {
                         indent,
                     },
                 };
-                line.push(Span::styled(format!(" {row}{}", " ".repeat(pad)), style));
+                line.push(Span::styled(format!("  {row}"), style));
                 self.lines.push((Line::from(line), join));
             }
         }
@@ -455,6 +454,8 @@ impl Writer<'_> {
 
 #[cfg(test)]
 mod tests {
+    use ratatui::style::Modifier;
+
     use super::*;
 
     fn md_styles() -> Markdown {
@@ -492,6 +493,9 @@ mod tests {
         assert_eq!(text(&lines), ["Set NUDO_TOKEN first."]);
         assert_eq!(span(&lines, "NUDO_TOKEN").style, theme.code_style());
         assert_eq!(span(&lines, "Set ").style, Style::new());
+        // The code has a colour of its own and no background.
+        assert!(theme.code_style().fg.is_some());
+        assert_eq!(theme.code_style().bg, None);
     }
 
     #[test]
@@ -565,9 +569,14 @@ mod tests {
         let spans: Vec<Span> = (rendered.rows.iter())
             .flat_map(|(line, _)| line.spans.clone())
             .collect();
+        // The code block keeps its own colour: the short id in it is not a link.
+        let code = spans
+            .iter()
+            .find(|s| s.content.contains("abc123") && s.style == md_styles().code)
+            .unwrap_or_else(|| panic!("no code span in {spans:?}"));
         assert!(
-            spans.iter().any(|s| s.content.contains(" abc123 ")),
-            "{spans:?}"
+            !code.style.add_modifier.contains(Modifier::UNDERLINED),
+            "{code:?}"
         );
         assert!(
             spans
@@ -779,14 +788,16 @@ mod tests {
     }
 
     #[test]
-    fn code_blocks_keep_their_spacing_on_a_band() {
+    fn code_blocks_are_indented_in_the_code_colour() {
         let theme = Theme::new(true, false);
         let lines = render("```sh\ncargo test\n  --workspace\n```\nafter", 20, theme);
         assert_eq!(
             text(&lines),
-            [" cargo test         ", "   --workspace      ", "", "after",]
+            ["  cargo test", "    --workspace", "", "after",]
         );
         assert_eq!(lines[0].spans[0].style, theme.code_style());
+        // The code ends where it ends: no band, no padding.
+        assert!(lines.iter().all(|l| !l.to_string().ends_with(' ')));
     }
 
     #[test]
@@ -819,12 +830,12 @@ mod tests {
                 ("│ quoted".into(), Join::Break),
                 ("│ words wrap".into(), wrap(2)),
                 (String::new(), Join::Break),
-                (" abcdefghij ".into(), Join::Break),
+                ("  abcdefghij".into(), Join::Break),
                 (
-                    " kl         ".into(),
+                    "  kl".into(),
                     Join::Wrap {
                         space: false,
-                        indent: 1
+                        indent: 2
                     }
                 ),
             ]

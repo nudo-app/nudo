@@ -20,7 +20,7 @@ description: "120x24: `due today` open beside the list, its notes naming `late o
 |                                ○ someday                                      │ Depends on abc100 (late one) and      │|
 |                                                                               │ #abc106, not on decade.               │|
 |                                                                               │                                       │|
-|                                                                               │  abc100 in a code block               │|
+|                                                                               │   abc100 in a code block              │|
 |                                                                               │                                       │|
 |                                                                               │ Comments  0                 + comment │|
 |                                                                               │ ───────────────────────────────────── │|

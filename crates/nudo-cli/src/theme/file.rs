@@ -199,7 +199,6 @@ pub(super) struct PaletteFile {
 pub(super) struct SurfacesFile {
     pub selection: Option<SurfaceFile>,
     pub highlight: Option<SurfaceFile>,
-    pub code: Option<SurfaceFile>,
     pub pill: Option<SurfaceFile>,
     pub pill_faint: Option<SurfaceFile>,
     pub pill_done: Option<SurfaceFile>,
@@ -230,6 +229,7 @@ pub(super) struct MarkdownFile {
     pub checklist_done: Option<Modal<StyleSpec>>,
     pub table_border: Option<Modal<StyleSpec>>,
     pub table_header: Option<Modal<StyleSpec>>,
+    pub code: Option<Modal<StyleSpec>>,
 }
 
 /// `child`'s value for every key it sets, `parent`'s for the rest.
@@ -274,14 +274,14 @@ impl ThemeFile {
                 html,
                 checklist_done,
                 table_border,
-                table_header
+                table_header,
+                code
             }
         );
         let (p, c) = (self.surfaces, child.surfaces);
         let surfaces = SurfacesFile {
             selection: SurfaceFile::under(p.selection, c.selection),
             highlight: SurfaceFile::under(p.highlight, c.highlight),
-            code: SurfaceFile::under(p.code, c.code),
             pill: SurfaceFile::under(p.pill, c.pill),
             pill_faint: SurfaceFile::under(p.pill_faint, c.pill_faint),
             pill_done: SurfaceFile::under(p.pill_done, c.pill_done),

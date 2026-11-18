@@ -69,7 +69,6 @@ pub struct Surface {
 pub struct Surfaces {
     pub selection: Surface,
     pub highlight: Surface,
-    pub code: Surface,
     pub pill: Surface,
     pub pill_faint: Surface,
     pub pill_done: Surface,
@@ -92,6 +91,9 @@ pub struct Markdown {
     pub checklist_done: Style,
     pub table_border: Style,
     pub table_header: Style,
+    /// The code of the notes, inline or in a block: a colour of its own, with no
+    /// background.
+    pub code: Style,
 }
 
 impl Markdown {
@@ -110,6 +112,7 @@ impl Markdown {
             checklist_done: f(self.checklist_done),
             table_border: f(self.table_border),
             table_header: f(self.table_header),
+            code: f(self.code),
         }
     }
 }
@@ -225,7 +228,6 @@ mod tests {
                     idx(23, 229),
                     None,
                 ),
-                code: surface(0.08, None, idx(236, 254), None),
                 pill: surface(0.34, None, Some(Color::Gray), Some(Color::Black)),
                 pill_faint: surface(0.26, None, Some(Color::DarkGray), Some(Color::White)),
                 pill_done: surface(0.08, None, idx(236, 254), idx(244, 245)),
@@ -244,6 +246,7 @@ mod tests {
                 checklist_done: Style::new().fg(Color::Green),
                 table_border: Style::new().fg(dim),
                 table_header: Style::new().add_modifier(Modifier::BOLD),
+                code: Style::new().fg(Color::Magenta),
             },
         }
     }
@@ -266,6 +269,14 @@ mod tests {
         let missing = parse("[palette]\naccent = \"cyan\"").unwrap();
         let error = resolve::resolve(&missing, false).unwrap_err();
         assert!(error.contains("palette.text"), "{error}");
+    }
+
+    #[test]
+    fn a_theme_with_the_old_code_band_does_not_load() {
+        // The band of the code is gone: the code has a colour of its own (ADR 0055).
+        let text = "extends = \"default\"\n[surfaces.code]\namount = 0.08\n";
+        let error = parse(text).unwrap_err().to_string();
+        assert!(error.contains("unknown field `code`"), "{error}");
     }
 
     #[test]

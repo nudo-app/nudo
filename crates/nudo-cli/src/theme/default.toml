@@ -40,11 +40,6 @@ amount = 0.20
 fallback = { dark = "#1c3e4e", light = "#fff0be" }
 fallback_256 = { dark = 23, light = 229 }
 
-# Code bands in the notes, never on a row.
-[surfaces.code]
-amount = 0.08
-fallback_256 = { dark = 236, light = 254 }
-
 # Pills that mark nothing urgent: well off every row background, the faint one less so.
 [surfaces.pill]
 amount = 0.34
@@ -81,3 +76,5 @@ html = { fg = "dim" }
 checklist_done = { fg = "success" }
 table_border = { fg = "dim" }
 table_header = { bold = true }
+# The code of the notes, inline or in a block: a colour of its own, with no background.
+code = { fg = "magenta" }

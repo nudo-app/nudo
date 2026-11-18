@@ -291,7 +291,10 @@ mod tests {
         assert_eq!(mono.light.palette.accent, Color::Black);
         assert_eq!(mono.dark.palette.success, Color::Reset);
         // What it does not set is the default's.
-        assert_eq!(mono.dark.surfaces.code, default_styles(false).surfaces.code);
+        assert_eq!(mono.dark.palette.text, default_styles(false).palette.text);
+        // The code of the notes is a gray, and not the default's colour.
+        assert_eq!(mono.dark.markdown.code, Style::new().fg(Color::Gray));
+        assert_ne!(mono.dark.markdown.code, default_styles(false).markdown.code);
     }
 
     /// A colour with no hue: the terminal's own, an ANSI gray, black or white, a gray of the
@@ -326,7 +329,6 @@ mod tests {
             for surface in [
                 s.selection,
                 s.highlight,
-                s.code,
                 s.pill,
                 s.pill_faint,
                 s.pill_done,
@@ -350,6 +352,7 @@ mod tests {
                 m.checklist_done,
                 m.table_border,
                 m.table_header,
+                m.code,
             ] {
                 colours.extend(style.fg.map(|c| ("markdown fg", c)));
                 colours.extend(style.bg.map(|c| ("markdown bg", c)));
@@ -394,7 +397,6 @@ mod tests {
             loaded.dark.surfaces.pill.fallback_fg,
             base.surfaces.pill.fallback_fg
         );
-        assert_eq!(loaded.dark.surfaces.code, base.surfaces.code);
     }
 
     #[test]

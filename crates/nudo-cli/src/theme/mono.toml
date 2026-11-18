@@ -21,3 +21,7 @@ fallback_256 = { dark = 237, light = 253 }
 [surfaces.highlight]
 fallback = { dark = "#585858", light = "#bcbcbc" }
 fallback_256 = { dark = 240, light = 250 }
+
+# The code of the notes: a gray, in each mode.
+[markdown]
+code = { dark = { fg = "gray" }, light = { fg = 240 } }

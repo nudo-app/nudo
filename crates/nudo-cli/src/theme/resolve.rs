@@ -57,7 +57,6 @@ fn surfaces(file: &SurfacesFile, light: bool) -> Result<Surfaces, String> {
     Ok(Surfaces {
         selection: get(&file.selection, "selection", false)?,
         highlight: get(&file.highlight, "highlight", false)?,
-        code: get(&file.code, "code", false)?,
         pill: get(&file.pill, "pill", true)?,
         pill_faint: get(&file.pill_faint, "pill_faint", true)?,
         pill_done: get(&file.pill_done, "pill_done", true)?,
@@ -130,6 +129,7 @@ fn markdown(file: &MarkdownFile, light: bool, palette: &Palette) -> Result<Markd
         checklist_done: style(&file.checklist_done, "checklist_done")?,
         table_border: style(&file.table_border, "table_border")?,
         table_header: style(&file.table_header, "table_header")?,
+        code: style(&file.code, "code")?,
     })
 }
 
