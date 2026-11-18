@@ -33,11 +33,11 @@ You want a task list tied to any directory or repo (to the repo root, never to a
 1. `nudo-core` + `nudod` + CLI + backups (`VACUUM INTO` copies on change, verified with `integrity_check`, in a configurable folder; see [0007](adr/0007-backups-on-change-to-a-folder.md)). Agent skill pointing at the CLI. *(Done.)*
 2. TUI (`nudo` in the terminal): Today/Overdue/project/global views, subtasks, notes and live SSE. *(Done.)*
 3. `nudod` ready for the internet: devices paired with a single-use code, listed and revoked, behind Tailscale Serve or a proxy ([0048](adr/0048-devices-pair-with-a-single-use-code.md), [0049](adr/0049-nudod-speaks-plain-http-behind-a-proxy.md)).
-4. The mobile app for one user (Flutter, iOS and Android).
+4. The mobile app for one user (Flutter, iOS and Android). It writes offline through an outbox ([0001](adr/0001-central-server-with-offline-outbox.md)) that sends its queued writes when the network returns; the client chooses the id of a new task, so that a create sent twice makes one task.
 5. Multi-user with shared projects ([0012](adr/0012-multi-user-within-an-instance.md)).
 6. Push notifications ([0013](adr/0013-push-notifications-through-own-gateway.md)).
 
-Then the Flutter desktop app (the same views, deep link with `nudo app`), the offline outbox and polish (global shortcut, FTS search, import/export).
+Then the Flutter desktop app (the same views, deep link with `nudo app`), the CLI's offline outbox and polish (global shortcut, FTS search, import/export).
 
 ## Verification
 - `nudo-core` tests: project resolution (repo root, subdirectory, worktree, no remote, moved repo).
