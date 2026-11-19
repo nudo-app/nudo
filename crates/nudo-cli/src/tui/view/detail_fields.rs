@@ -33,13 +33,19 @@ pub(super) fn field_lines(
         return vec![(Line::from(spans), Join::Break)];
     }
     let mut wrap = FieldWrap::new(label, width);
+    // A span that touches the one before it keeps to it, with no space between.
+    let mut touching = false;
     for span in value {
+        let glued = touching && !span.content.starts_with(char::is_whitespace);
         let pieces = wrap_spaced(&span.content, wrap.room);
         for (i, (piece, spaced)) in pieces.into_iter().enumerate() {
             // Parts of a value are apart, and so are the words of one, unless a word too
-            // long for a row was cut.
-            wrap.push_piece(piece, i == 0 || spaced, span.style);
+            // long for a row was cut. A glued piece touches the one before it: no space
+            // between them, and the row it starts follows the one above without one.
+            let space = if i == 0 { !glued } else { spaced };
+            wrap.push_piece(piece, space, span.style, glued && i == 0);
         }
+        touching = !span.content.ends_with(char::is_whitespace);
     }
     wrap.finish()
 }
@@ -80,9 +86,16 @@ impl FieldWrap {
 
     /// Adds `piece` to the line, or to a new one if it does not fit, after a space if the
     /// line has some value already. `space` says whether a line it starts follows the one
-    /// above with a space.
-    fn push_piece(&mut self, piece: String, space: bool, style: Style) {
-        if self.used > 0 && self.used + 1 + piece.width() > self.room {
+    /// above with a space. `glue` says the piece touches the one before it: it goes
+    /// without a space, and fits where a space would not.
+    fn push_piece(&mut self, piece: String, space: bool, style: Style, glue: bool) {
+        let width = piece.width();
+        let fits = if glue {
+            self.used + width <= self.room
+        } else {
+            self.used + 1 + width <= self.room
+        };
+        if self.used > 0 && !fits {
             self.lines
                 .push((Line::from(std::mem::take(&mut self.line)), self.join));
             self.used = 0;
@@ -90,7 +103,7 @@ impl FieldWrap {
         if self.line.is_empty() {
             self.start_line(space);
         }
-        let text = if self.used > 0 {
+        let text = if self.used > 0 && !glue {
             format!(" {piece}")
         } else {
             piece
@@ -199,5 +212,55 @@ mod tests {
         assert_eq!(relative("2026-10-21"), " · in 2 days");
         assert_eq!(relative("2026-10-17"), " · 2 days ago");
         assert_eq!(relative("2029-07-16"), " · in 1001 days");
+    }
+
+    /// The lines of a field, as text.
+    fn lines_of(label: &str, value: Vec<Span<'static>>, width: usize) -> Vec<String> {
+        field_lines(label, value, width, Theme::default())
+            .into_iter()
+            .map(|(line, _)| {
+                line.spans
+                    .iter()
+                    .map(|s| s.content.as_ref())
+                    .collect::<String>()
+                    .trim_end()
+                    .to_string()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_value_that_touches_its_parts_keeps_them_together() {
+        let value = vec![
+            Span::raw("["),
+            Span::raw("abc123"),
+            Span::raw("] "),
+            Span::raw("long title words"),
+        ];
+        assert_eq!(
+            lines_of("parent", value, 28),
+            ["parent   [abc123]", "         long title words"]
+        );
+    }
+
+    #[test]
+    fn two_spans_that_touch_keep_no_space_between_them() {
+        let value = vec![Span::raw("foo"), Span::raw("bar")];
+        assert_eq!(lines_of("x", value, 12), ["x", "  foobar"]);
+    }
+
+    #[test]
+    fn a_date_field_wraps_as_it_did() {
+        let value = date_value(
+            day("2026-10-19"),
+            None,
+            day("2026-10-19"),
+            Style::new(),
+            Theme::default(),
+        );
+        assert_eq!(
+            lines_of("due", value, 24),
+            ["due      Mon 19 Oct 2026", "         · today"]
+        );
     }
 }

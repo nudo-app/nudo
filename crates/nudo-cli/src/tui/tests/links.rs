@@ -6,6 +6,7 @@
 use nudo_core::model::short_id;
 use ratatui::style::Modifier;
 
+use crate::tui::app::DetailItem;
 use crate::tui::app::select::{LinkTo, Point};
 
 use super::*;
@@ -690,4 +691,55 @@ fn a_link_to_an_old_completed_subtask_shows_them_all_and_reloads() {
     assert_eq!(f.app.list().done(), CompletedFilter::All);
     assert!(opened(&f.app, f.today));
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(sub));
+}
+
+/// The subtask of `due today` open in the detail, as drawn.
+fn subtask_open() -> Fixture {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.press(KeyCode::Right);
+    f.press(KeyCode::Down);
+    f.press(KeyCode::Right);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
+    f.screen();
+    f
+}
+
+#[test]
+fn clicking_the_parents_id_in_a_subtask_opens_the_parent() {
+    let mut f = subtask_open();
+    let buffer = drawn(&mut f.app);
+    assert!(
+        underlined(&buffer, &short_id(&f.today), 0),
+        "the parent's id is a link"
+    );
+    assert_eq!(click_link(f.today, &mut f), None);
+    assert!(opened(&f.app, f.today));
+    assert_ne!(
+        f.app.open_task().map(|t| t.id),
+        Some(f.child),
+        "the subtask is not open any more"
+    );
+}
+
+#[test]
+fn going_back_from_the_parent_returns_to_the_subtask() {
+    let mut f = subtask_open();
+    let view = f.app.list().view();
+    assert_eq!(click_link(f.today, &mut f), None);
+    assert!(opened(&f.app, f.today));
+
+    assert_eq!(f.press(KeyCode::Char('-')), None);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
+    assert_eq!(f.app.list().view(), view);
+}
+
+#[test]
+fn f_chooses_the_parents_id_and_enter_follows_it() {
+    let mut f = subtask_open();
+    f.press(KeyCode::Char('f'));
+    assert_eq!(f.app.detail().item(), Some(DetailItem::Link(0)));
+    assert_eq!(f.press(KeyCode::Enter), None);
+    assert!(opened(&f.app, f.today));
+    assert_ne!(f.app.open_task().map(|t| t.id), Some(f.child));
 }

@@ -132,12 +132,8 @@ impl DetailPane<'_> {
             button,
             hyperlinks,
         } = self.lines(inner.width as usize);
-        let links = links_in(
-            &lines,
-            &self.refs,
-            &hyperlinks,
-            self.theme.markdown().task_link,
-        );
+        let refs = self.link_refs();
+        let links = links_in(&lines, &refs, &hyperlinks, self.theme.markdown().task_link);
         let rows: Vec<TextRow> = lines
             .iter()
             .map(|(line, join)| TextRow::new(line, *join))
@@ -209,6 +205,19 @@ impl DetailPane<'_> {
             nav,
             scrollbar,
         }
+    }
+
+    /// The short ids the detail draws as links: the ones written in the notes and the
+    /// comments, and the parent's, which the `parent` field shows. The parent's is only
+    /// here: the notes and the comments keep the refs they were drawn with, so a short id
+    /// of theirs that names no task stays plain text.
+    fn link_refs(&self) -> Cow<'_, TaskRefs> {
+        let Some(parent) = self.parent else {
+            return Cow::Borrowed(&self.refs);
+        };
+        let mut refs = self.refs.clone();
+        refs.insert(&parent.short_id(), parent.id);
+        Cow::Owned(refs)
     }
 
     /// Every line of the detail, `width` columns wide: the title, its labels and a rule, the
@@ -295,7 +304,8 @@ impl DetailPane<'_> {
             .collect()
     }
 
-    /// The id, the project, the parent, the due date and when it was created and done.
+    /// The id, the project, the parent with its short id, the due date and when it was
+    /// created and done.
     fn fields(&self, width: usize) -> Vec<DetailLine> {
         let task = self.task;
         let today = self.today;
@@ -314,10 +324,14 @@ impl DetailPane<'_> {
             )],
         ));
         if let Some(parent) = self.parent {
-            lines.extend(field(
-                fl!("tui-field-parent"),
-                markdown_inline::inline(&parent.title, self.theme),
-            ));
+            // The parent's short id is a link to it, like the ones in the notes.
+            let mut value = vec![
+                Span::styled("[", self.theme.dim()),
+                Span::styled(parent.short_id(), self.theme.markdown().task_link),
+                Span::styled("] ", self.theme.dim()),
+            ];
+            value.extend(markdown_inline::inline(&parent.title, self.theme));
+            lines.extend(field(fl!("tui-field-parent"), value));
         }
         if let Some(due) = task.due_date {
             let style = match (task.is_completed(), due.cmp(&today)) {
@@ -431,6 +445,7 @@ pub(super) fn rule(width: usize, theme: Theme) -> Line<'static> {
 mod tests {
     use super::super::row_layout::testing::task;
     use super::*;
+    use crate::tui::app::select::LinkTo;
     use crate::width::pad_to_width;
 
     fn day(s: &str) -> NaiveDate {
@@ -853,5 +868,81 @@ mod tests {
         let map = pane(&parent, vec![&sub]).render(area, &mut buf);
         assert!(map.text.is_none());
         assert!(map.items.is_none());
+    }
+
+    /// The detail of `child`, whose parent is `parent`, in an area `width` columns wide.
+    fn with_parent(parent: &Task, child: &Task, width: u16) -> (DetailMap, Buffer) {
+        let area = Rect::new(0, 0, width, 30);
+        let mut buf = Buffer::empty(area);
+        let mut pane = pane(child, vec![]);
+        pane.parent = Some(parent);
+        let map = pane.render(area, &mut buf);
+        (map, buf)
+    }
+
+    #[test]
+    fn the_parent_field_shows_the_parents_short_id_before_its_title() {
+        let parent = task(0xab_c100, "parent title", None);
+        let child = task(0xab_c101, "a subtask", None);
+        // The id shows whether the ids are shown or not.
+        for ids in [false, true] {
+            let area = Rect::new(0, 0, 40, 30);
+            let mut buf = Buffer::empty(area);
+            let mut pane = pane(&child, vec![]);
+            pane.parent = Some(&parent);
+            pane.ids = ids;
+            pane.render(area, &mut buf);
+            let rows = screen(&buf);
+            assert!(
+                rows.iter().any(|r| r.contains("[abc100] parent title")),
+                "{ids}: {rows:#?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_parents_short_id_is_a_link_to_it() {
+        let parent = task(0xab_c100, "parent title", None);
+        let child = task(0xab_c101, "a subtask", None);
+        let (map, _) = with_parent(&parent, &child, 40);
+        let text = map.text.expect("the text as laid out");
+        let to: Vec<&LinkTo> = text.links.iter().map(|l| &l.to).collect();
+        assert_eq!(
+            to,
+            [&LinkTo::Task(parent.id)],
+            "the parent, and nothing else"
+        );
+        let piece = text.links[0].first();
+        assert_eq!(piece.to - piece.from, 6, "the id alone");
+        let row = &text.rows[piece.row];
+        let cell = |col: usize| {
+            row.cells
+                .iter()
+                .find(|(at, _)| *at == col)
+                .map(|(_, s)| s.as_str())
+        };
+        assert_eq!(
+            cell(piece.from - 1),
+            Some("["),
+            "the bracket is not the link"
+        );
+        assert_eq!(cell(piece.to), Some("]"), "nor the one after it");
+        assert_eq!(cell(piece.to + 1), Some(" "), "nor the space after it");
+    }
+
+    #[test]
+    fn a_parent_field_that_wraps_keeps_its_id_whole_and_a_link() {
+        let parent = task(0xab_c100, "a parent title long enough to wrap", None);
+        let child = task(0xab_c101, "a subtask", None);
+        let (map, buf) = with_parent(&parent, &child, 40);
+        let rows = screen(&buf);
+        assert!(rows.iter().any(|r| r.contains("[abc100]")), "{rows:#?}");
+        assert!(
+            !rows.iter().any(|r| r.contains("[ abc100")),
+            "no space inside the brackets: {rows:#?}"
+        );
+        let text = map.text.expect("the text as laid out");
+        let to: Vec<&LinkTo> = text.links.iter().map(|l| &l.to).collect();
+        assert_eq!(to, [&LinkTo::Task(parent.id)]);
     }
 }
