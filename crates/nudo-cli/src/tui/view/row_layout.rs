@@ -96,8 +96,9 @@ impl<'a> ListRows<'a> {
         pill.clone()
     }
 
-    /// The due date of an open task: the day, with the time if it has one. When the section
-    /// header names the day already, only the time, in the colors of the day.
+    /// The due pill of a task: the day, with the time if it has one. A completed task has
+    /// none. When the section header names the day already, only the time, in the colors
+    /// of the day, and none when the task has no time.
     fn due_pill(&mut self, task: &Task, section_date: Option<NaiveDate>) -> Option<Pill> {
         let due = task.due_date.filter(|_| !task.is_completed())?;
         if Some(due) != section_date {
@@ -208,11 +209,11 @@ impl<'a> ListRows<'a> {
     }
 
     /// The pills of a task, below its title or, in the comfortable density, on its line
-    /// when they all fit (see [`ListRows::pills_inline`]), in this order. The due date, unless the section
-    /// header already says it; then the project, in mixed views, unless the parent just
-    /// above shows it; then its [labels](label_pills). The project is faded on a completed
-    /// task. A pill always shows whole, except one wider than the whole row, which is cut
-    /// to fit it; a row without room for even an empty pill shows none.
+    /// when they all fit (see [`ListRows::pills_inline`]), in this order: the due pill
+    /// (see [`ListRows::due_pill`]); then the project, in mixed views, unless the parent
+    /// just above shows it; then its [labels](label_pills). The project is faded on a
+    /// completed task. A pill always shows whole, except one wider than the whole row,
+    /// which is cut to fit it; a row without room for even an empty pill shows none.
     pub(super) fn pills(
         &mut self,
         task: &Task,
