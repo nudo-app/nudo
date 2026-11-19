@@ -264,6 +264,7 @@ cli-config-invalid-file = invalid { $path }: { $reason }
 cli-config-invalid-result = invalid result: { $reason }
 cli-config-cannot-create = cannot create { $path }: { $reason }
 cli-config-cannot-write = cannot write { $path }: { $reason }
+cli-config-tmp-left = { $message }; the temporary file { $path } may hold the token and could not be removed ({ $reason }): delete it by hand
 # `$key` is a setting name and `$value` what the user typed.
 cli-config-needs-bool = '{ $key }' takes true or false, not '{ $value }'
 cli-config-needs-one-of = '{ $key }' takes { $values }, not '{ $value }'

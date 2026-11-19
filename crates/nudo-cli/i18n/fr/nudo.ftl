@@ -214,6 +214,7 @@ cli-config-invalid-file = { $path } n'est pas valide : { $reason }
 cli-config-invalid-result = résultat non valide : { $reason }
 cli-config-cannot-create = impossible de créer { $path } : { $reason }
 cli-config-cannot-write = impossible d'écrire { $path } : { $reason }
+cli-config-tmp-left = { $message } ; le fichier temporaire { $path } peut contenir le jeton et n'a pas pu être supprimé ({ $reason }) : supprimez-le à la main
 cli-config-needs-bool = '{ $key }' accepte true ou false, pas '{ $value }'
 cli-config-needs-one-of = '{ $key }' accepte { $values }, pas '{ $value }'
 cli-config-needs-number = '{ $key }' accepte un nombre entier, pas '{ $value }'

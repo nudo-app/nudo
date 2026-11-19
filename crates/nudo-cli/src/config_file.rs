@@ -73,9 +73,13 @@ fn write(path: &Path, doc: &DocumentMut) -> Result<()> {
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     let mut file = options.open(&tmp).map_err(|e| cannot_write(&tmp, &e))?;
-    std::io::Write::write_all(&mut file, text.as_bytes()).map_err(|e| cannot_write(&tmp, &e))?;
+    if let Err(e) = std::io::Write::write_all(&mut file, text.as_bytes()) {
+        // The half-written file may hold the token: it must not be left behind.
+        drop(file);
+        return Err(discard(&tmp, cannot_write(&tmp, &e)));
+    }
     drop(file);
-    std::fs::rename(&tmp, path).map_err(|e| cannot_write(path, &e))
+    std::fs::rename(&tmp, path).map_err(|e| discard(&tmp, cannot_write(path, &e)))
 }
 
 fn cannot_write(path: &Path, reason: &std::io::Error) -> Error {
@@ -84,6 +88,21 @@ fn cannot_write(path: &Path, reason: &std::io::Error) -> Error {
         path = path.display().to_string(),
         reason = reason.to_string()
     ))
+}
+
+/// Removes the temporary file after a failed save, since it may hold the token.
+/// If it cannot be removed either, the returned error says so, so the user can delete it.
+fn discard(tmp: &Path, error: Error) -> Error {
+    match std::fs::remove_file(tmp) {
+        Ok(()) => error,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => error,
+        Err(e) => config_err(fl!(
+            "cli-config-tmp-left",
+            message = error.to_string(),
+            path = tmp.display().to_string(),
+            reason = e.to_string()
+        )),
+    }
 }
 
 /// `server` → (None, "server"); `backup.dir` → (Some("backup"), "dir").
@@ -203,4 +222,48 @@ pub fn show() -> Result<(PathBuf, String)> {
 /// Whether `key` is read by nudod (and so needs the server restarted to apply).
 pub fn is_server_key(key: &str) -> bool {
     config::key(key).is_some_and(|k| k.owner == Owner::Server)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A config path inside `dir`, with a directory where the file should be: the
+    /// rename over it fails, as it does over a directory on every platform.
+    fn blocked_config_path(dir: &Path) -> PathBuf {
+        let path = dir.join("config.toml");
+        std::fs::create_dir_all(&path).unwrap();
+        std::fs::write(path.join("inside"), "x").unwrap();
+        path
+    }
+
+    #[test]
+    fn a_failed_rename_removes_the_temporary_file() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let path = blocked_config_path(dir.path());
+        let mut doc = DocumentMut::new();
+        doc["lang"] = value("en");
+        let error = write(&path, &doc).unwrap_err();
+        assert_eq!(error.code(), "config");
+        assert!(!path.with_extension("toml.tmp").exists());
+    }
+
+    #[test]
+    fn a_temporary_file_that_cannot_be_removed_is_reported() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let path = blocked_config_path(dir.path());
+        let error = discard(&path, Error::Config("boom".into()));
+        let message = error.to_string();
+        assert_eq!(error.code(), "config");
+        assert!(message.starts_with("boom"), "{message}");
+        assert!(message.contains(&path.display().to_string()), "{message}");
+    }
+
+    #[test]
+    fn a_missing_temporary_file_keeps_the_error() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let path = dir.path().join("config.toml.tmp");
+        let error = discard(&path, Error::Config("boom".into()));
+        assert_eq!(error.to_string(), "boom");
+    }
 }

@@ -209,6 +209,7 @@ cli-config-invalid-file = { $path } 无效：{ $reason }
 cli-config-invalid-result = 结果无效：{ $reason }
 cli-config-cannot-create = 无法创建 { $path }：{ $reason }
 cli-config-cannot-write = 无法写入 { $path }：{ $reason }
+cli-config-tmp-left = { $message }；临时文件 { $path } 可能包含令牌，且无法删除（{ $reason }）：请手动删除
 cli-config-needs-bool = '{ $key }' 只能是 true 或 false，不能是 '{ $value }'
 cli-config-needs-one-of = '{ $key }' 只能是 { $values }，不能是 '{ $value }'
 cli-config-needs-number = '{ $key }' 需要整数，不能是 '{ $value }'

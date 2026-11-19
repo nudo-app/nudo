@@ -212,6 +212,7 @@ cli-config-invalid-file = { $path } no es válido: { $reason }
 cli-config-invalid-result = resultado no válido: { $reason }
 cli-config-cannot-create = no se puede crear { $path }: { $reason }
 cli-config-cannot-write = no se puede escribir { $path }: { $reason }
+cli-config-tmp-left = { $message }; el archivo temporal { $path } puede contener el token y no se ha podido eliminar ({ $reason }): bórralo a mano
 cli-config-needs-bool = '{ $key }' admite true o false, no '{ $value }'
 cli-config-needs-one-of = '{ $key }' admite { $values }, no '{ $value }'
 cli-config-needs-number = '{ $key }' admite un número entero, no '{ $value }'
