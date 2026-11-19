@@ -380,6 +380,7 @@ fn a_short_title_fits_on_one_line() {
             marks_on_first: true,
             pills: vec![],
             pills_inline: false,
+            column: 5,
         }
     );
 }

@@ -8,7 +8,9 @@ use ratatui::style::Style;
 use ratatui::text::{Line, Span, Text};
 use unicode_width::UnicodeWidthStr;
 
-use super::row_layout::{ListRows, TitleColumns, pill_lines, pill_room, row_marks, title_space};
+use super::row_layout::{
+    ListRows, TitleColumns, pill_column, pill_lines, pill_room, row_marks, title_space,
+};
 use crate::tui::app::{Row, SectionKey, Subtasks};
 use crate::tui::components::with_selection_bar;
 use crate::tui::shared::pill;
@@ -131,21 +133,19 @@ fn task_text(
     let context = rows.context;
     let (check, title_style) = check_and_title(task, context.theme);
     let marks = row_marks(task, context.icons);
-    let pills = rows.pills(task, depth, section);
-    let pill_widths: Vec<usize> = pills.iter().map(|(l, _, _)| pill::width(l)).collect();
+    // The lines of a title that wraps start under the id, not under the title, and the
+    // pills go on the last of them or below it.
+    let plan = rows.task_layout(task, depth, section);
 
     let title = markdown_inline::inline(&task.title, context.theme);
-    // The lines of a title that wraps start under the id, not under the title.
-    let columns = TitleColumns::of(depth, context.ids);
-    let inline = rows.pills_inline(&task.title, columns.first, marks.width(), &pill_widths);
     let mut layout = task_row_layout(
         title,
-        columns,
-        if inline { &[] } else { &pill_widths },
+        plan.columns,
+        if plan.inline { &[] } else { &plan.widths },
         marks.width(),
         rows.width,
     );
-    layout.pills_inline = inline;
+    layout.pills_inline = plan.inline;
     let plain = selected || task.is_completed();
     layout.title = layout
         .title
@@ -170,11 +170,12 @@ fn task_text(
             .then(|| Span::styled(format!("[{}] ", task.short_id()), context.theme.dim())),
         marks,
         marks_style: marks_style(task, context.theme),
-        pills: pills
+        pills: plan
+            .pills
             .iter()
             .map(|(label, bg, fg)| pill::pill(label, *bg, *fg, context.icons))
             .collect(),
-        columns,
+        columns: plan.columns,
     };
     task_row_text(layout, parts)
 }
@@ -189,19 +190,23 @@ pub(in crate::tui) struct TaskRowLayout {
     /// The pill lines below the title: the indices of the pills on each, in order.
     /// Empty when the task has no pills.
     pub pills: Vec<Vec<usize>>,
-    /// Whether the pills follow the marks on the first title line instead of going below
+    /// Whether the pills follow the marks on the last title line instead of going below
     /// it (all of them; `pills` is then empty).
     pub pills_inline: bool,
+    /// The column where the pills below the title start: the text of the title's last
+    /// line.
+    pub column: usize,
 }
 
 /// Lays out a task row `width` columns wide: `columns` for the indent, the check and the
 /// id, and `marks_width` for the marks, with one free column at the end. The title
 /// starts right after the check on the first line, and under the id on the lines after
 /// it. Below it go the pills, `pill_widths` columns each, left to right and a space
-/// apart; a pill that does not fit in the rest of a line starts the next one, so none is
-/// cut here. When the pills go on the title line ([`TaskRowLayout::pills_inline`], set by
-/// the caller after this), `pill_widths` must be empty and `marks_width` the marks
-/// alone: the caller has checked that all fit.
+/// apart, starting where the text of the title's last line starts; a pill that does not
+/// fit in the rest of a line starts the next one, so none is cut here. When the pills go
+/// on the title ([`TaskRowLayout::pills_inline`], set by the caller after this),
+/// `pill_widths` must be empty: the caller has checked that all of them fit after the
+/// marks of the last line.
 pub(in crate::tui) fn task_row_layout(
     title: Vec<Span<'static>>,
     columns: TitleColumns,
@@ -215,11 +220,14 @@ pub(in crate::tui) fn task_row_layout(
         title_space(width, columns.rest, marks_width),
     );
     let marks_on_first = title.len() <= 1;
+    // The pills below the title start where the text of its last line starts.
+    let column = pill_column(columns, title.len());
     TaskRowLayout {
         title,
         marks_on_first,
-        pills: pill_lines(pill_widths, pill_room(width, columns.first)),
+        pills: pill_lines(pill_widths, pill_room(width, column)),
         pills_inline: false,
+        column,
     }
 }
 
@@ -245,7 +253,8 @@ struct TaskRowParts {
 
 /// Builds a task row from its layout: the first title line after the indent and check,
 /// continuation lines under the id, and the pills, a space between them: after the marks
-/// on the first line when the layout has them inline, else on lines below the title.
+/// on the last title line when the layout has them inline, else on lines below the
+/// title.
 fn task_row_text(layout: TaskRowLayout, parts: TaskRowParts) -> Text<'static> {
     let TaskRowParts {
         indent,
@@ -257,6 +266,7 @@ fn task_row_text(layout: TaskRowLayout, parts: TaskRowParts) -> Text<'static> {
         pills,
         columns,
     } = parts;
+    let column = layout.column;
     let mut title = layout.title.into_iter();
     let first = title.next().unwrap_or_default();
     let rest: Vec<Vec<Span<'static>>> = title.collect();
@@ -272,12 +282,6 @@ fn task_row_text(layout: TaskRowLayout, parts: TaskRowParts) -> Text<'static> {
     spans.extend(id);
     spans.extend(first);
     spans.push(Span::styled(first_marks, marks_style));
-    if layout.pills_inline {
-        for pill in &pills {
-            spans.push(Span::raw(" "));
-            spans.extend(pill.iter().cloned());
-        }
-    }
     let mut lines = vec![Line::from(spans)];
     let last = rest.len();
     for (i, text) in rest.into_iter().enumerate() {
@@ -288,8 +292,16 @@ fn task_row_text(layout: TaskRowLayout, parts: TaskRowParts) -> Text<'static> {
         }
         lines.push(Line::from(spans));
     }
+    // The pills that go on the title follow the marks on its last line.
+    if layout.pills_inline {
+        let line = lines.last_mut().expect("the title's line");
+        for pill in &pills {
+            line.spans.push(Span::raw(" "));
+            line.spans.extend(pill.iter().cloned());
+        }
+    }
     for line in layout.pills {
-        let mut spans = vec![Span::raw(" ".repeat(columns.first))];
+        let mut spans = vec![Span::raw(" ".repeat(column))];
         for (n, i) in line.into_iter().enumerate() {
             if n > 0 {
                 spans.push(Span::raw(" "));
@@ -595,6 +607,136 @@ mod tests {
             drawn(true, 33),
             ["   ○ [000001] milk", "               today   nudo "],
             "the pills under the title, in line with it"
+        );
+    }
+
+    /// The row of a task with a title that wraps and a due pill, with the ids shown and
+    /// the comfortable density.
+    fn wrapped_task(title: &str) -> (Tasks, Row) {
+        let tasks = Tasks {
+            tasks: vec![task(1, title, Some("2026-10-19"))],
+            ..Tasks::default()
+        };
+        let row = Row::Task {
+            id: TaskId::from_uuid(Uuid::from_u128(1)),
+            depth: 0,
+            subtasks: Subtasks::None,
+        };
+        (tasks, row)
+    }
+
+    /// The row of a task, drawn `width` columns wide, with the ids shown and the density
+    /// given.
+    fn drawn_row(tasks: &Tasks, row: &Row, density: Density, width: usize) -> Vec<String> {
+        let mut context = tasks.context(false);
+        context.density = density;
+        context.ids = true;
+        let mut rows = ListRows::new(context, width);
+        let text = row_text(&mut rows, row, None, false);
+        assert_eq!(rows.height(row, None), text.height(), "as tall as measured");
+        lines(&text)
+    }
+
+    /// The row of a task with a title that wraps and a due pill, drawn `width` columns
+    /// wide, with the ids shown and the density given.
+    fn wrapped_row(title: &str, density: Density, width: usize) -> Vec<String> {
+        let (tasks, row) = wrapped_task(title);
+        drawn_row(&tasks, &row, density, width)
+    }
+
+    #[test]
+    fn the_pills_go_on_the_last_line_of_a_title_that_wraps() {
+        // The title takes two lines and the pill goes on the second, after the marks.
+        assert_eq!(
+            wrapped_row(
+                "buy milk and eggs for the breakfast",
+                Density::Comfortable,
+                40
+            ),
+            [
+                "   ○ [000001] buy milk and eggs for the",
+                "     breakfast  today "
+            ]
+        );
+    }
+
+    #[test]
+    fn the_pills_go_below_a_title_that_wraps_when_they_do_not_fit_on_it() {
+        // The pill does not fit on the last line of the title: all of them go below it,
+        // in the column of its text.
+        assert_eq!(
+            wrapped_row(
+                "buy milk and eggs for the breakfast",
+                Density::Comfortable,
+                31
+            ),
+            [
+                "   ○ [000001] buy milk and",
+                "     eggs for the breakfast",
+                "      today "
+            ]
+        );
+    }
+
+    #[test]
+    fn the_pills_go_on_the_last_line_of_a_title_that_wraps_only_when_they_all_fit() {
+        // The title takes the same two lines at 30 and at 31 columns: the pill goes on
+        // the last line at 31 and below it at 30.
+        let title = "milk and averyverylongword";
+        assert_eq!(
+            wrapped_row(title, Density::Comfortable, 31),
+            ["   ○ [000001] milk and", "     averyverylongword  today "]
+        );
+        assert_eq!(
+            wrapped_row(title, Density::Comfortable, 30),
+            [
+                "   ○ [000001] milk and",
+                "     averyverylongword",
+                "      today "
+            ]
+        );
+    }
+
+    #[test]
+    fn a_label_goes_on_the_last_line_of_a_title_that_wraps() {
+        let mut labelled = task(1, "buy milk and eggs for the breakfast", Some("2026-10-19"));
+        labelled.labels = vec![nudo_core::model::Label {
+            id: nudo_core::model::LabelId::now_v7(),
+            project_id: labelled.project_id,
+            name: "forgejo".into(),
+            color: nudo_core::model::Rgb::new(1, 2, 3),
+            description: String::new(),
+        }];
+        let tasks = Tasks {
+            tasks: vec![labelled],
+            ..Tasks::default()
+        };
+        let row = Row::Task {
+            id: TaskId::from_uuid(Uuid::from_u128(1)),
+            depth: 0,
+            subtasks: Subtasks::None,
+        };
+        // The date and the label go together on the last line of the title.
+        assert_eq!(
+            drawn_row(&tasks, &row, Density::Comfortable, 40),
+            [
+                "   ○ [000001] buy milk and eggs for the",
+                "     breakfast  today   forgejo "
+            ]
+        );
+    }
+
+    #[test]
+    fn the_compact_density_keeps_the_pills_below_a_title_that_wraps() {
+        // The pills never go up in the compact density, and they start where the text
+        // of the title does.
+        assert_eq!(
+            wrapped_row("buy milk and eggs for the breakfast", Density::Compact, 40),
+            [
+                "   ○ [000001] buy milk and eggs for the",
+                "     breakfast",
+                "      today "
+            ]
         );
     }
 

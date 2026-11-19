@@ -172,46 +172,67 @@ impl<'a> ListRows<'a> {
         let Some(task) = self.task(*id) else {
             return 1;
         };
-        let columns = TitleColumns::of(*depth, self.context.ids);
-        let pills = self.pills(task, *depth, section);
+        let layout = self.task_layout(task, *depth, section);
+        if layout.inline {
+            return layout.rows;
+        }
+        layout.rows + pill_lines(&layout.widths, pill_room(self.width, layout.column)).len()
+    }
+
+    /// The layout of a task's row: where its title starts, the lines it takes, its pills
+    /// and where they go. The measurement of a row and its drawing both read it, so the
+    /// two cannot drift apart.
+    pub(super) fn task_layout(
+        &mut self,
+        task: &Task,
+        depth: u8,
+        section: Option<SectionKey>,
+    ) -> TaskLayout {
+        let columns = TitleColumns::of(depth, self.context.ids);
+        let marks = row_marks(task, self.context.icons).width();
+        // The title is laid out as if it had no pills: they go on its last line or below
+        // it, never inside it.
+        let (rows, last) = title_layout(
+            &task.title,
+            self.context.theme,
+            title_space(self.width, columns.first, marks),
+            title_space(self.width, columns.rest, marks),
+        );
+        // The pills below the title start where the text of its last line starts.
+        let column = pill_column(columns, rows);
+        let pills = self.pills(task, depth, section, column);
         let widths: Vec<usize> = pills
             .iter()
             .map(|(label, _, _)| pill::width(label))
             .collect();
-        let marks = row_marks(task, self.context.icons).width();
-        if self.pills_inline(&task.title, columns.first, marks, &widths) {
-            return 1;
+        let inline = self.pills_inline(column, last, marks, &widths);
+        TaskLayout {
+            columns,
+            rows,
+            column,
+            pills,
+            widths,
+            inline,
         }
-        // The first line of the title has the room the id leaves it; the lines after it
-        // start at the id's own column, so they are wider.
-        let first = title_space(self.width, columns.first, marks);
-        let rest = title_space(self.width, columns.rest, marks);
-        title_rows(&task.title, self.context.theme, first, rest)
-            + pill_lines(&widths, pill_room(self.width, columns.first)).len()
     }
 
-    /// Whether a task's pills, `pill_widths` columns each, go on its title line, after the
-    /// marks, instead of below it: only in the comfortable density, and only when there
-    /// are some and the title, the marks and every pill (a space before each) fit on one
-    /// line, with the free column at the end. All or nothing.
-    pub(super) fn pills_inline(
+    /// Whether a task's pills, `widths` columns each, go on the last line of its title,
+    /// after the marks, instead of below it: only in the comfortable density, and only
+    /// when there are some and the line, the marks and every pill (a space before each)
+    /// fit on it, with the free column at the end. All or nothing.
+    fn pills_inline(
         &self,
-        title: &str,
-        left_width: usize,
+        column: usize,
+        last: usize,
         marks_width: usize,
-        pill_widths: &[usize],
+        widths: &[usize],
     ) -> bool {
-        if self.context.density != Density::Comfortable || pill_widths.is_empty() {
+        if self.context.density != Density::Comfortable || widths.is_empty() {
             return false;
         }
-        let after_title = marks_width + pill_widths.iter().map(|w| 1 + w).sum::<usize>();
-        let used = left_width + 1 + after_title;
-        if used >= self.width {
-            return false;
-        }
-        // The pills go on the title's only line, so the room is the same on it.
-        let room = self.width - used;
-        title_rows(title, self.context.theme, room, room) == 1
+        let used = column + last + marks_width + widths.iter().map(|w| 1 + w).sum::<usize>();
+        // The free column at the end of the row.
+        used < self.width
     }
 
     /// The pills of a task, below its title or, in the comfortable density, on its line
@@ -225,12 +246,12 @@ impl<'a> ListRows<'a> {
         task: &Task,
         depth: u8,
         section: Option<SectionKey>,
+        column: usize,
     ) -> Vec<Pill> {
         let RowContext {
             today,
             theme,
             global,
-            ids,
             ..
         } = self.context;
         let section_date = match section {
@@ -249,7 +270,7 @@ impl<'a> ListRows<'a> {
             pills.push((self.project(task.project_id), bg, fg));
         }
         pills.extend(label_pills(task, theme));
-        let room = pill_room(self.width, title_left(depth, ids));
+        let room = pill_room(self.width, column);
         if room > pill::width("…") {
             for (label, _, _) in &mut pills {
                 if label.width() > room - 2 {
@@ -261,6 +282,24 @@ impl<'a> ListRows<'a> {
         }
         pills
     }
+}
+
+/// How a task's row is laid out: the columns of its title, the lines it takes, its pills
+/// and where they go. The measurement of a row and its drawing both read it.
+pub(super) struct TaskLayout {
+    /// The columns where the title starts: the first line and the lines after it.
+    pub columns: TitleColumns,
+    /// The lines the title takes.
+    pub rows: usize,
+    /// The column where the pills below the title start: the text of the title's last
+    /// line.
+    pub column: usize,
+    /// The pills of the task, in the order they go.
+    pub pills: Vec<Pill>,
+    /// The columns each pill takes.
+    pub widths: Vec<usize>,
+    /// Whether the pills go on the last line of the title, after the marks.
+    pub inline: bool,
 }
 
 /// The pills of a task's labels, in the order the server sends them (by name), each in
@@ -312,6 +351,16 @@ impl TitleColumns {
             first: title_left(depth, ids),
             rest: left_width(depth),
         }
+    }
+}
+
+/// The column where the pills below a title start: the text of its last line, which is
+/// under the id when the title takes more than one line.
+pub(super) fn pill_column(columns: TitleColumns, rows: usize) -> usize {
+    if rows <= 1 {
+        columns.first
+    } else {
+        columns.rest
     }
 }
 
@@ -405,15 +454,25 @@ pub(super) fn wrapped_pills(pills: &[Pill], room: usize, rounded: bool) -> Vec<P
         .collect()
 }
 
-/// Lines a task title takes, as [`markdown_inline::inline`] and [`wrap_spans_hanging`]
-/// lay it out: the first line in `first_space` columns, the lines after it in `space`.
-/// A title without Markdown is its words a space apart in one style, whose lines are
-/// counted without a parse or building them.
-pub(super) fn title_rows(title: &str, theme: Theme, first_space: usize, space: usize) -> usize {
+/// Lines a task title takes and the width of its last one, as
+/// [`markdown_inline::inline`] and [`wrap_spans_hanging`] lay it out: the first line in
+/// `first_space` columns, the lines after it in `space`. A title without Markdown is its
+/// words a space apart in one style, whose lines are counted without a parse or
+/// building them.
+pub(super) fn title_layout(
+    title: &str,
+    theme: Theme,
+    first_space: usize,
+    space: usize,
+) -> (usize, usize) {
     if markdown_inline::is_plain(title) {
         wrap_count_hanging(title, first_space, space)
     } else {
-        wrap_spans_hanging(markdown_inline::inline(title, theme), first_space, space).len()
+        let rows = wrap_spans_hanging(markdown_inline::inline(title, theme), first_space, space);
+        let last = rows
+            .last()
+            .map_or(0, |row| row.iter().map(Span::width).sum());
+        (rows.len(), last)
     }
 }
 
@@ -568,19 +627,21 @@ mod tests {
         };
         let mut rows = ListRows::new(tasks.context(false), 40);
         let theme = Theme::default();
+        // The pills of a task that fits on one line start after the check.
+        let column = TitleColumns::of(0, false).first;
 
         // In its own section the pill is the time alone, in the colors of the day.
-        let in_today = rows.pills(&today, 0, Some(SectionKey::Today));
+        let in_today = rows.pills(&today, 0, Some(SectionKey::Today), column);
         assert_eq!(
             in_today,
             [("10:00".to_string(), theme.warning(), theme.on_alert())]
         );
-        let in_date = rows.pills(&soon, 0, Some(SectionKey::Date(day("2026-10-30"))));
+        let in_date = rows.pills(&soon, 0, Some(SectionKey::Date(day("2026-10-30"))), column);
         let (_, bg, fg) = due_label(day("2026-10-30"), None, day("2026-10-19"), theme);
         assert_eq!(in_date, [("10:00".to_string(), bg, fg)]);
         // An all-day task has no pill there, and elsewhere the pill has day and time.
-        assert_eq!(rows.pills(&all_day, 0, Some(SectionKey::Today)), []);
-        let elsewhere = rows.pills(&today, 0, None);
+        assert_eq!(rows.pills(&all_day, 0, Some(SectionKey::Today), column), []);
+        let elsewhere = rows.pills(&today, 0, None, column);
         assert_eq!(elsewhere[0].0, "today 10:00");
     }
 
@@ -685,19 +746,26 @@ mod tests {
     }
 
     #[test]
-    fn title_rows_count_the_lines_of_the_laid_out_title() {
+    fn title_layout_counts_the_lines_of_the_laid_out_title() {
         let theme = Theme::default();
         for title in TITLES {
             for space in 1..=40usize {
                 // The first line has the room the id leaves it, the rest the whole width.
                 for first in [space, space.saturating_sub(ids_width(true))] {
                     let laid_out =
-                        wrap_spans_hanging(markdown_inline::inline(title, theme), first, space)
-                            .len();
+                        wrap_spans_hanging(markdown_inline::inline(title, theme), first, space);
+                    let (rows, last) = title_layout(title, theme, first, space);
                     assert_eq!(
-                        title_rows(title, theme, first, space),
-                        laid_out,
+                        rows,
+                        laid_out.len(),
                         "{title:?} in {first} and {space} columns"
+                    );
+                    let drawn = laid_out
+                        .last()
+                        .map_or(0, |row| row.iter().map(Span::width).sum::<usize>());
+                    assert_eq!(
+                        last, drawn,
+                        "the last line of {title:?} in {first} and {space} columns"
                     );
                 }
             }
@@ -707,9 +775,9 @@ mod tests {
     #[test]
     fn a_plain_title_that_fits_takes_one_line_and_one_that_does_not_wraps() {
         let theme = Theme::default();
-        assert_eq!(title_rows("buy milk", theme, 8, 8), 1);
-        assert_eq!(title_rows("buy milk", theme, 7, 7), 2);
-        assert_eq!(title_rows("", theme, 1, 1), 1);
+        assert_eq!(title_layout("buy milk", theme, 8, 8), (1, 8));
+        assert_eq!(title_layout("buy milk", theme, 7, 7).0, 2);
+        assert_eq!(title_layout("", theme, 1, 1), (1, 0));
         let spans = vec![Span::raw("buy milk")];
         assert_eq!(wrap_spans_hanging(spans, 7, 7).len(), 2);
     }

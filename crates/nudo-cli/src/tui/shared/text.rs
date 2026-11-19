@@ -24,11 +24,16 @@ pub(in crate::tui) fn wrap(text: &str, width: usize) -> Vec<String> {
         .collect()
 }
 
-/// How many rows [`wrap_spans_hanging`] splits `text` into, counted without building
-/// them, with a first row of `first_width` columns and the rest `width`. It takes the
-/// same breaks as [`RowWrap`] with one style and words a space apart, and a test checks
-/// the two against each other. The list measures every title at every frame.
-pub(in crate::tui) fn wrap_count_hanging(text: &str, first_width: usize, width: usize) -> usize {
+/// How many rows [`wrap_spans_hanging`] splits `text` into and how wide the last one is,
+/// counted without building them, with a first row of `first_width` columns and the rest
+/// `width`. It takes the same breaks as [`RowWrap`] with one style and words a space
+/// apart, and a test checks the two against each other. The list measures every title at
+/// every frame.
+pub(in crate::tui) fn wrap_count_hanging(
+    text: &str,
+    first_width: usize,
+    width: usize,
+) -> (usize, usize) {
     let mut count = RowCount::new(first_width, width);
     for word in text.split_whitespace() {
         count.word(word);
@@ -118,12 +123,12 @@ impl RowCount {
         self.row_empty = false;
     }
 
-    /// The rows there are, the last one included.
-    fn finish(mut self) -> usize {
+    /// The rows there are, the last one included, and how wide the last one is.
+    fn finish(mut self) -> (usize, usize) {
         if !self.row_empty || self.rows == 0 {
             self.rows += 1;
         }
-        self.rows
+        (self.rows, self.row_width)
     }
 }
 
@@ -572,7 +577,7 @@ mod tests {
         for text in seeded_texts() {
             for width in 0..=14 {
                 assert_eq!(
-                    wrap_count_hanging(&text, width, width),
+                    wrap_count_hanging(&text, width, width).0,
                     wrap(&text, width).len(),
                     "{text:?} in {width} columns: {:?}",
                     wrap(&text, width)
@@ -589,8 +594,9 @@ mod tests {
             for first in 0..=14 {
                 for width in 0..=14 {
                     let rows = wrap_spans_hanging(vec![Span::raw(words.clone())], first, width);
+                    let (count, _) = wrap_count_hanging(&text, first, width);
                     assert_eq!(
-                        wrap_count_hanging(&text, first, width),
+                        count,
                         rows.len(),
                         "{text:?} in {first} and {width} columns: {rows:?}"
                     );
