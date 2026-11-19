@@ -31,6 +31,11 @@ fn day(s: &str) -> NaiveDate {
     s.parse().unwrap()
 }
 
+/// The time of the day, at the minute.
+fn time(hour: u32, minute: u32) -> NaiveTime {
+    NaiveTime::from_hms_opt(hour, minute, 0).unwrap()
+}
+
 /// What the tests hand the app, as the input queue does once it lets it through: each call
 /// is one [`Msg`] through [`update`].
 trait Drive {

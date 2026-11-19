@@ -43,6 +43,19 @@ fn every_effect_says_what_it_did() {
         "Due date cleared, u to undo"
     );
     assert_eq!(
+        says(&|app| Effect::set_due_at(app, task.id, Some(day("2026-10-31")), Some(time(9, 30)))),
+        "Due 2026-10-31 09:30, u to undo"
+    );
+    assert_eq!(
+        says(&|app| Effect::set_due_at(app, task.id, Some(day("2026-10-31")), Some(time(10, 0)))),
+        "Due 2026-10-31 10:00, u to undo"
+    );
+    // A date alone keeps the time the task has.
+    assert_eq!(
+        says(&|app| Effect::set_due(app, task.id, Some(day("2026-11-01")))),
+        "Due 2026-11-01 10:00, u to undo"
+    );
+    assert_eq!(
         says(&|_| Effect::SetNotes(task.id, "call Ana".into())),
         "Notes saved"
     );
@@ -155,8 +168,18 @@ fn every_feedback_has_its_words() {
         ),
         (Feedback::Added("a1b2c3".into()), "Added a1b2c3"),
         (
-            Feedback::DueSet(day("2026-10-30")),
+            Feedback::DueSet {
+                date: day("2026-10-30"),
+                time: None,
+            },
             "Due 2026-10-30, u to undo",
+        ),
+        (
+            Feedback::DueSet {
+                date: day("2026-10-30"),
+                time: Some(time(9, 30)),
+            },
+            "Due 2026-10-30 09:30, u to undo",
         ),
         (Feedback::DueCleared, "Due date cleared, u to undo"),
         (Feedback::NotesSaved, "Notes saved"),

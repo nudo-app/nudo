@@ -6,7 +6,7 @@
 //! it goes, and applies the result and puts it into words on the main thread. A reload
 //! works the same way, with [`Load`].
 
-use chrono::{DateTime, Local, NaiveDate, Utc};
+use chrono::{DateTime, Local, NaiveDate, NaiveTime, Utc};
 use nudo_core::api::{Anchor, RenameProjectRequest, ReorderRequest};
 use nudo_core::model::{
     Completion, NewTask, ProjectId, ProjectPath, ProjectSummary, Rgb, StatusFilter, Task,
@@ -60,7 +60,11 @@ pub enum Feedback {
     Reopened(String),
     /// A task was added, with this short id.
     Added(String),
-    DueSet(NaiveDate),
+    /// The task is due on this date, and at this time of the day when it has one.
+    DueSet {
+        date: NaiveDate,
+        time: Option<NaiveTime>,
+    },
     DueCleared,
     NotesSaved,
     Commented,
@@ -260,7 +264,14 @@ fn set_due(
             patch.due_time = Some(time);
         }
     })?;
-    let said = due.map_or(Feedback::DueCleared, Feedback::DueSet);
+    // What the task has now, as the server says it: a date kept or a time written is
+    // told as it is, not as it was asked for.
+    let said = task
+        .due_date
+        .map_or(Feedback::DueCleared, |date| Feedback::DueSet {
+            date,
+            time: task.due_time,
+        });
     let undo = undo(Field::Due, before, &task);
     // Only a change of the date or the time is told.
     Ok(EffectResult {

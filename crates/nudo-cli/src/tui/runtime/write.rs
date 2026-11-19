@@ -7,6 +7,7 @@
 //! result: what it did ([`feedback_text`]), why it failed ([`failure`]), and what is left
 //! untold when the session ends ([`parting_message`]). The worker builds none.
 
+use chrono::{NaiveDate, NaiveTime};
 use nudo_core::api::Anchor;
 use nudo_core::model::TaskId;
 
@@ -15,6 +16,7 @@ use crate::error::{Error, Result};
 use crate::tui::app::{App, Input, Modal, Viewpoint};
 use crate::tui::components::confirm::Confirm;
 use crate::tui::components::label_picker::LabelPicker;
+use crate::tui::shared::dates;
 use crate::tui::shared::effect::{Effect, InEditor};
 use crate::tui::shared::undo::Undo;
 use crate::tui::update::delete_question;
@@ -258,7 +260,9 @@ pub fn feedback_text(feedback: &Feedback) -> String {
         Feedback::Done(title) => undoable(fl!("tui-task-done", title = title.as_str())),
         Feedback::Reopened(title) => undoable(fl!("tui-task-reopened", title = title.as_str())),
         Feedback::Added(id) => fl!("tui-task-added", id = id.as_str()),
-        Feedback::DueSet(date) => undoable(fl!("tui-due-set", date = date.to_string())),
+        Feedback::DueSet { date, time } => {
+            undoable(fl!("tui-due-set", date = due_text(*date, *time)))
+        }
         Feedback::DueCleared => undoable(fl!("tui-due-cleared")),
         Feedback::NotesSaved => fl!("tui-notes-saved"),
         Feedback::Commented => fl!("tui-comment-added"),
@@ -280,6 +284,14 @@ pub fn feedback_text(feedback: &Feedback) -> String {
 /// Tells that the change can be taken back.
 fn undoable(message: String) -> String {
     fl!("tui-undoable", message = message)
+}
+
+/// The date of a task, with the time of the day when it has one.
+fn due_text(date: NaiveDate, time: Option<NaiveTime>) -> String {
+    match time {
+        Some(time) => dates::with_time(&date.to_string(), time),
+        None => date.to_string(),
+    }
 }
 
 /// The worker thread is gone. Like a request whose answer never came, a write on its way
