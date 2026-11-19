@@ -1,6 +1,6 @@
 # 0055. The code of the notes has a colour of its own, with no background
 
-- Status: Accepted; amends [0045](0045-the-tui-colours-come-from-an-embedded-theme.md)
+- Status: Accepted; amends [0045](0045-the-tui-colours-come-from-an-embedded-theme.md); amended by [0056](0056-code-blocks-are-highlighted-by-the-language-of-their-fence.md)
 - Date: 2026-11-18
 
 ## Context

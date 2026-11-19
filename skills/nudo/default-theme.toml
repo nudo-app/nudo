@@ -78,3 +78,15 @@ table_border = { fg = "dim" }
 table_header = { bold = true }
 # The code of the notes, inline or in a block: a colour of its own, with no background.
 code = { fg = "magenta" }
+
+# The tokens of a code block that names its language (```rust). A key left out is drawn as
+# `markdown.code`; a block with no language, or one that is not known, is all `markdown.code`.
+[syntax]
+comment = { fg = "dim" }
+keyword = { fg = "blue" }
+function = { fg = "accent" }
+string = { fg = "green" }
+number = { fg = "yellow" }
+type = { fg = "lightmagenta" }
+operator = { fg = "lightred" }
+# `variable` and `punctuation` are not set: they stay `markdown.code`.

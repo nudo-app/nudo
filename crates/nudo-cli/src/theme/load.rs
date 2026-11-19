@@ -357,6 +357,21 @@ mod tests {
                 colours.extend(style.fg.map(|c| ("markdown fg", c)));
                 colours.extend(style.bg.map(|c| ("markdown bg", c)));
             }
+            let y = styles.syntax;
+            for style in [
+                y.comment,
+                y.keyword,
+                y.function,
+                y.variable,
+                y.string,
+                y.number,
+                y.r#type,
+                y.operator,
+                y.punctuation,
+            ] {
+                colours.extend(style.fg.map(|c| ("syntax fg", c)));
+                colours.extend(style.bg.map(|c| ("syntax bg", c)));
+            }
             for (what, colour) in colours {
                 assert!(is_gray(colour), "{mode} {what}: {colour:?}");
             }

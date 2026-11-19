@@ -98,3 +98,4 @@ What follows, good and bad, including what is not built yet.
 | [0053](0053-publish-the-image-to-ghcr-with-kaniko.md) | The nudod image is published to ghcr.io on a version tag, built with kaniko | 2026-11-17 | Accepted |
 | [0054](0054-a-due-date-with-a-time-is-a-local-wall-clock-time.md) | A due date with a time is a local wall-clock time | 2026-11-17 | Accepted |
 | [0055](0055-the-code-of-the-notes-has-a-colour-of-its-own.md) | The code of the notes has a colour of its own, with no background | 2026-11-18 | Accepted; amends 0045 |
+| [0056](0056-code-blocks-are-highlighted-by-the-language-of-their-fence.md) | Code blocks are highlighted by the language of their fence | 2026-11-19 | Accepted; amends 0045, 0055 |

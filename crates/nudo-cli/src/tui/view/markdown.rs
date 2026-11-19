@@ -1,10 +1,11 @@
 //! Notes in the task detail: Markdown rendered as styled lines that fit the width.
 
-use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd, TextMergeStream};
+use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd, TextMergeStream};
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 
 use super::hyperlink::{self, Hyperlink, Marks};
+use super::markdown_code;
 use super::markdown_table::{self, Cell, Reading, Table};
 use crate::theme::Markdown;
 use crate::tui::shared::links::{Link, TaskRefs, link_ranges};
@@ -82,8 +83,8 @@ struct Writer<'a> {
     link: Option<(String, usize)>,
     /// The links the terminal can open.
     marks: Marks,
-    /// Text of the open code block.
-    code: Option<String>,
+    /// The info string of the fence of the open code block, and its text.
+    code: Option<(String, String)>,
     /// The table being read.
     table: Option<Reading>,
     /// A blank line is due before the next block.
@@ -96,7 +97,7 @@ impl Writer<'_> {
             Event::Start(tag) => self.start(tag),
             Event::End(tag) => self.end(tag),
             Event::Text(text) => match &mut self.code {
-                Some(code) => code.push_str(&text),
+                Some((_, code)) => code.push_str(&text),
                 None => self.text(&text),
             },
             Event::Code(code) => self.linked(&code, self.theme.code_style(), false),
@@ -149,9 +150,13 @@ impl Writer<'_> {
                 self.block_start();
                 self.containers.push(Container::Quote);
             }
-            Tag::CodeBlock(_) => {
+            Tag::CodeBlock(kind) => {
                 self.block_start();
-                self.code = Some(String::new());
+                let info = match kind {
+                    CodeBlockKind::Fenced(info) => info.to_string(),
+                    CodeBlockKind::Indented => String::new(),
+                };
+                self.code = Some((info, String::new()));
             }
             Tag::List(start) => {
                 // A list nested in an item follows the item's text without a gap.
@@ -207,8 +212,8 @@ impl Writer<'_> {
                 self.blank = true;
             }
             TagEnd::CodeBlock => {
-                let code = self.code.take().unwrap_or_default();
-                self.code_block(&code);
+                let (info, code) = self.code.take().unwrap_or_default();
+                self.code_block(&info, &code);
                 self.blank = true;
             }
             TagEnd::List(_) => {
@@ -424,30 +429,25 @@ impl Writer<'_> {
         self.marks.place(&source, &rows, first, &indents);
     }
 
-    /// Code as is, indented two columns and in the code colour; long lines are cut into
-    /// rows.
-    fn code_block(&mut self, code: &str) {
-        let available = self.available();
-        let inner = available.saturating_sub(2).max(1);
-        let style = self.theme.code_style();
-        for source in code.trim_end_matches('\n').split('\n') {
-            for (i, row) in text::split_width(&source.replace('\t', "    "), inner)
-                .into_iter()
-                .enumerate()
-            {
-                let mut line = self.prefix(false);
-                // The prefix and the two columns the code is indented by.
-                let indent = line.iter().map(Span::width).sum::<usize>() + 2;
-                let join = match i {
-                    0 => Join::Break,
-                    _ => Join::Wrap {
-                        space: false,
-                        indent,
-                    },
-                };
-                line.push(Span::styled(format!("  {row}"), style));
-                self.lines.push((Line::from(line), join));
-            }
+    /// Code as is, indented two columns, each token in the colour of its category when the
+    /// fence names a language that is known (ADR 0056) and in the code colour otherwise;
+    /// long lines are cut into rows.
+    fn code_block(&mut self, info: &str, code: &str) {
+        let inner = self.available().saturating_sub(2).max(1);
+        for row in markdown_code::rows(info, code, inner, self.theme) {
+            let mut line = self.prefix(false);
+            // The prefix and the two columns the code is indented by.
+            let indent = line.iter().map(Span::width).sum::<usize>() + 2;
+            let join = if row.continued {
+                Join::Wrap {
+                    space: false,
+                    indent,
+                }
+            } else {
+                Join::Break
+            };
+            line.extend(row.spans);
+            self.lines.push((Line::from(line), join));
         }
     }
 }
@@ -788,16 +788,56 @@ mod tests {
     }
 
     #[test]
-    fn code_blocks_are_indented_in_the_code_colour() {
+    fn code_blocks_without_a_language_are_indented_in_the_code_colour() {
         let theme = Theme::new(true, false);
-        let lines = render("```sh\ncargo test\n  --workspace\n```\nafter", 20, theme);
-        assert_eq!(
-            text(&lines),
-            ["  cargo test", "    --workspace", "", "after",]
+        for fence in ["```", "```nonesuch", "```toml"] {
+            let lines = render(
+                &format!("{fence}\ncargo test\n  --workspace\n```\nafter"),
+                20,
+                theme,
+            );
+            assert_eq!(
+                text(&lines),
+                ["  cargo test", "    --workspace", "", "after"]
+            );
+            assert_eq!(lines[0].spans.len(), 2, "{fence}");
+            assert!(
+                lines[..2]
+                    .iter()
+                    .flat_map(|l| &l.spans)
+                    .all(|s| s.style == theme.code_style())
+            );
+            // The code ends where it ends: no band, no padding.
+            assert!(lines.iter().all(|l| !l.to_string().ends_with(' ')));
+        }
+    }
+
+    #[test]
+    fn code_blocks_with_a_language_colour_each_token() {
+        let theme = Theme::new(true, false);
+        let lines = render("```rust\nfn s() { \"hi\" } // note\n```", 40, theme);
+        assert_eq!(text(&lines), ["  fn s() { \"hi\" } // note"]);
+        let syntax = theme.syntax();
+        assert_eq!(span(&lines, "fn").style, syntax.keyword);
+        assert_eq!(span(&lines, "// note").style, syntax.comment);
+        assert!(
+            lines[0]
+                .spans
+                .iter()
+                .any(|s| s.content.contains("hi") && s.style == syntax.string)
         );
-        assert_eq!(lines[0].spans[0].style, theme.code_style());
-        // The code ends where it ends: no band, no padding.
-        assert!(lines.iter().all(|l| !l.to_string().ends_with(' ')));
+        // Inline code is never highlighted.
+        let inline = render("`let`", 40, theme);
+        assert_eq!(span(&inline, "let").style, theme.code_style());
+    }
+
+    #[test]
+    fn a_long_line_of_a_block_with_a_language_is_cut_keeping_its_colours() {
+        let theme = Theme::new(true, false);
+        let lines = render("```rust\nfn abcdefghijklmnop() {}\n```", 12, theme);
+        assert!(lines.len() > 1);
+        assert_eq!(span(&lines, "fn").style, theme.syntax().keyword);
+        assert!(lines.iter().all(|l| l.width() <= 12));
     }
 
     #[test]

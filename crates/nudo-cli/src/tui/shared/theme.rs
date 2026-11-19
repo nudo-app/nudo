@@ -7,7 +7,7 @@ use nudo_core::color::text_color;
 use nudo_core::model::Rgb;
 use ratatui::style::{Color, Modifier, Style};
 
-use crate::theme::{Loaded, Markdown, Styles, Surface, default_styles, nearest_256};
+use crate::theme::{Loaded, Markdown, Styles, Surface, Syntax, default_styles, nearest_256};
 
 pub use crate::theme::GLOW_LEN;
 
@@ -262,6 +262,11 @@ impl Theme {
         )
     }
 
+    /// The styles of the tokens of the code blocks that name a language.
+    pub fn syntax(self) -> Syntax {
+        self.styles.syntax.map(|style| self.fit_style(style))
+    }
+
     /// The glow of the logo's pen, brightest first.
     pub fn glow(self) -> [Color; GLOW_LEN] {
         self.styles.palette.glow.map(Color::Indexed)
@@ -285,10 +290,12 @@ mod tests {
         let mut styles = *default_styles(false);
         styles.palette.accent = Color::Rgb(0, 0x5f, 0x87);
         styles.markdown.heading = Style::new().fg(Color::Rgb(0x80, 0x80, 0x80));
+        styles.syntax.keyword = Style::new().fg(Color::Rgb(0x80, 0x80, 0x80));
         let styles: &'static Styles = Box::leak(Box::new(styles));
         let plain = Theme::new(false, false).with_styles(styles);
         assert_eq!(plain.accent(), Color::Indexed(16 + 6 + 2));
         assert_eq!(plain.markdown().heading.fg, Some(Color::Indexed(244)));
+        assert_eq!(plain.syntax().keyword.fg, Some(Color::Indexed(244)));
         let truecolor = Theme::new(false, true).with_styles(styles);
         assert_eq!(truecolor.accent(), Color::Rgb(0, 0x5f, 0x87));
     }

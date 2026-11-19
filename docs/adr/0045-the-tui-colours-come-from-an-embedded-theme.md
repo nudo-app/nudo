@@ -1,6 +1,6 @@
 # 0045. Every colour of the TUI comes from a theme
 
-- Status: Accepted, amended by [0047](0047-the-tui-reloads-its-theme-and-density-while-open.md) and [0055](0055-the-code-of-the-notes-has-a-colour-of-its-own.md)
+- Status: Accepted, amended by [0047](0047-the-tui-reloads-its-theme-and-density-while-open.md), [0055](0055-the-code-of-the-notes-has-a-colour-of-its-own.md) and [0056](0056-code-blocks-are-highlighted-by-the-language-of-their-fence.md)
 - Date: 2026-11-16
 
 ## Context

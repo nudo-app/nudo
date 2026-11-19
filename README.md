@@ -206,6 +206,9 @@ dim = { dark = "darkgray", light = 244 }    # a value may differ with the termin
 
 [markdown]
 heading = { fg = "accent", bold = true }    # a style: fg, bg, bold, italic, underlined
+
+[syntax]                                    # the tokens of a fenced code block that names its language
+keyword = { fg = "blue", bold = true }
 ```
 
 A theme named like an embedded one replaces it, and its `extends` of that same name points to the embedded one. Names are letters, digits, `-` and `_`. The keys are those of [`default.toml`](crates/nudo-cli/src/theme/default.toml), which says what each is for; a typo, a missing theme or a loop of `extends` stops the TUI with the file and the reason, and how to get past it (`nudo config unset tui.theme`). `nudo theme check <file>` loads a theme file the way the TUI does (`extends` parents are found in the themes folder) and says whether it is valid, with `--json` too, without starting the TUI. Changes to `tui.theme`, `tui.density` and the files in the themes folder apply to the open TUI within a second; if the new one is invalid, the previous one stays and the footer says why. The other keys apply on restart. Colours given as `"#rrggbb"` become the nearest of the 256 colours on a terminal without 24-bit colour.

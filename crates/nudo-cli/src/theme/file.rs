@@ -179,6 +179,7 @@ pub(super) struct ThemeFile {
     pub palette: PaletteFile,
     pub surfaces: SurfacesFile,
     pub markdown: MarkdownFile,
+    pub syntax: SyntaxFile,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -232,6 +233,22 @@ pub(super) struct MarkdownFile {
     pub code: Option<Modal<StyleSpec>>,
 }
 
+/// The styles of the tokens of the code blocks that name a language; every key is optional.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SyntaxFile {
+    pub comment: Option<Modal<StyleSpec>>,
+    pub keyword: Option<Modal<StyleSpec>>,
+    pub function: Option<Modal<StyleSpec>>,
+    pub variable: Option<Modal<StyleSpec>>,
+    pub string: Option<Modal<StyleSpec>>,
+    pub number: Option<Modal<StyleSpec>>,
+    #[serde(rename = "type")]
+    pub r#type: Option<Modal<StyleSpec>>,
+    pub operator: Option<Modal<StyleSpec>>,
+    pub punctuation: Option<Modal<StyleSpec>>,
+}
+
 /// `child`'s value for every key it sets, `parent`'s for the rest.
 macro_rules! overlay {
     ($parent:ident, $child:ident, $table:ident { $($key:ident),* $(,)? }) => {
@@ -278,6 +295,22 @@ impl ThemeFile {
                 code
             }
         );
+        let (p, c) = (self.syntax, child.syntax);
+        let syntax = overlay!(
+            p,
+            c,
+            SyntaxFile {
+                comment,
+                keyword,
+                function,
+                variable,
+                string,
+                number,
+                r#type,
+                operator,
+                punctuation
+            }
+        );
         let (p, c) = (self.surfaces, child.surfaces);
         let surfaces = SurfacesFile {
             selection: SurfaceFile::under(p.selection, c.selection),
@@ -292,6 +325,7 @@ impl ThemeFile {
             palette,
             surfaces,
             markdown,
+            syntax,
         }
     }
 }

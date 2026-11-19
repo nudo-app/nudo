@@ -32,6 +32,7 @@ pub struct Styles {
     pub palette: Palette,
     pub surfaces: Surfaces,
     pub markdown: Markdown,
+    pub syntax: Syntax,
 }
 
 /// The colours the TUI is drawn with.
@@ -94,6 +95,38 @@ pub struct Markdown {
     /// The code of the notes, inline or in a block: a colour of its own, with no
     /// background.
     pub code: Style,
+}
+
+/// The styles of the tokens of the code blocks that name a language (ADR 0056). A key the
+/// theme leaves out is `markdown.code`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Syntax {
+    pub comment: Style,
+    pub keyword: Style,
+    pub function: Style,
+    pub variable: Style,
+    pub string: Style,
+    pub number: Style,
+    pub r#type: Style,
+    pub operator: Style,
+    pub punctuation: Style,
+}
+
+impl Syntax {
+    /// The same styles, each one changed by `f`.
+    pub fn map(self, f: impl Fn(Style) -> Style) -> Self {
+        Self {
+            comment: f(self.comment),
+            keyword: f(self.keyword),
+            function: f(self.function),
+            variable: f(self.variable),
+            string: f(self.string),
+            number: f(self.number),
+            r#type: f(self.r#type),
+            operator: f(self.operator),
+            punctuation: f(self.punctuation),
+        }
+    }
 }
 
 impl Markdown {
@@ -248,6 +281,17 @@ mod tests {
                 table_header: Style::new().add_modifier(Modifier::BOLD),
                 code: Style::new().fg(Color::Magenta),
             },
+            syntax: Syntax {
+                comment: Style::new().fg(dim),
+                keyword: Style::new().fg(Color::Blue),
+                function: Style::new().fg(accent),
+                variable: Style::new().fg(Color::Magenta),
+                string: Style::new().fg(Color::Green),
+                number: Style::new().fg(Color::Yellow),
+                r#type: Style::new().fg(Color::LightMagenta),
+                operator: Style::new().fg(Color::LightRed),
+                punctuation: Style::new().fg(Color::Magenta),
+            },
         }
     }
 
@@ -269,6 +313,22 @@ mod tests {
         let missing = parse("[palette]\naccent = \"cyan\"").unwrap();
         let error = resolve::resolve(&missing, false).unwrap_err();
         assert!(error.contains("palette.text"), "{error}");
+    }
+
+    #[test]
+    fn a_syntax_key_the_theme_leaves_out_is_the_code_style() {
+        let bare = DEFAULT.split("[syntax]").next().unwrap();
+        let styles = resolve::resolve(&parse(bare).unwrap(), false).unwrap();
+        assert_eq!(styles.syntax.keyword, styles.markdown.code);
+        assert_eq!(styles.syntax.comment, styles.markdown.code);
+    }
+
+    #[test]
+    fn the_syntax_table_is_closed() {
+        let error = parse("[syntax]\nkeyword = { fg = \"red\" }\nkeywrd = { fg = \"red\" }\n")
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("unknown field `keywrd`"), "{error}");
     }
 
     #[test]

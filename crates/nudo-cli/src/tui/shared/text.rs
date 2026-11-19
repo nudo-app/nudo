@@ -363,22 +363,6 @@ impl RowWrap {
     }
 }
 
-/// Cuts `text` into pieces of at most `width` columns.
-pub(in crate::tui) fn split_width(text: &str, width: usize) -> Vec<String> {
-    let mut rows = vec![String::new()];
-    let mut row_width = 0;
-    for c in text.chars() {
-        let w = char_width(c);
-        if row_width + w > width && row_width > 0 {
-            rows.push(String::new());
-            row_width = 0;
-        }
-        rows.last_mut().unwrap().push(c);
-        row_width += w;
-    }
-    rows
-}
-
 /// Cuts `text` to `width` columns, with an ellipsis if it does not fit.
 pub(in crate::tui) fn truncate(text: &str, width: usize) -> String {
     if text.width() <= width {
@@ -647,13 +631,6 @@ mod tests {
         // One too wide for any row is cut from the first row on.
         assert_eq!(hanging("abcdefghij", 2, 4), ["ab", "cdef", "ghij"]);
         assert_eq!(hanging("abcdef", 0, 4), ["", "abcd", "ef"]);
-    }
-
-    #[test]
-    fn split_width_cuts_by_columns() {
-        assert_eq!(split_width("", 3), [""]);
-        assert_eq!(split_width("abcdefg", 3), ["abc", "def", "g"]);
-        assert_eq!(split_width("日本語", 3), ["日", "本", "語"]);
     }
 
     fn layout(text: &str, start: usize, cursor: usize, width: usize) -> InputRows {

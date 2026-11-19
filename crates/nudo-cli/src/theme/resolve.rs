@@ -6,16 +6,18 @@ use ratatui::style::{Color, Modifier, Style};
 
 use super::file::{
     Colour, MarkdownFile, Modal, PaletteFile, PaletteKey, StyleSpec, SurfaceFile, SurfacesFile,
-    ThemeFile,
+    SyntaxFile, ThemeFile,
 };
-use super::{Markdown, Palette, Styles, Surface, Surfaces};
+use super::{Markdown, Palette, Styles, Surface, Surfaces, Syntax};
 
 pub(super) fn resolve(file: &ThemeFile, light: bool) -> Result<Styles, String> {
     let palette = palette(&file.palette, light)?;
+    let markdown = markdown(&file.markdown, light, &palette)?;
     Ok(Styles {
         palette,
         surfaces: surfaces(&file.surfaces, light)?,
-        markdown: markdown(&file.markdown, light, &palette)?,
+        markdown,
+        syntax: syntax(&file.syntax, light, &palette, markdown.code),
     })
 }
 
@@ -131,6 +133,26 @@ fn markdown(file: &MarkdownFile, light: bool, palette: &Palette) -> Result<Markd
         table_header: style(&file.table_header, "table_header")?,
         code: style(&file.code, "code")?,
     })
+}
+
+/// The styles of the code tokens: a key the file leaves out is the style of the code.
+fn syntax(file: &SyntaxFile, light: bool, palette: &Palette, code: Style) -> Syntax {
+    let pick = |value: &Option<Modal<StyleSpec>>| {
+        value
+            .as_ref()
+            .map_or(code, |v| style(v.pick(light), palette))
+    };
+    Syntax {
+        comment: pick(&file.comment),
+        keyword: pick(&file.keyword),
+        function: pick(&file.function),
+        variable: pick(&file.variable),
+        string: pick(&file.string),
+        number: pick(&file.number),
+        r#type: pick(&file.r#type),
+        operator: pick(&file.operator),
+        punctuation: pick(&file.punctuation),
+    }
 }
 
 fn style(spec: &StyleSpec, palette: &Palette) -> Style {

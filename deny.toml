@@ -18,6 +18,10 @@ ignore = [
     # "today", SQLite mapping via rusqlite's chrono feature). Revisit when a
     # maintained successor (e.g. jiff) is viable for serde and rusqlite.
     { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained (no vulnerability); direct dependency for dates and timestamps, migration is a separate effort" },
+    # 2026-11-19: bincode 1.x flagged unmaintained, not a vulnerability. It comes in
+    # through syntect, which loads its grammars from a bincode dump (ADR 0056). Revisit
+    # when syntect drops it.
+    { id = "RUSTSEC-2025-0141", reason = "bincode 1.x is unmaintained (no vulnerability); transitive via syntect, which reads its embedded grammars with it" },
 ]
 
 [licenses]
