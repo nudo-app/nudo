@@ -312,33 +312,48 @@ fn row_heights_match_the_rows_drawn() {
         (false, Density::Comfortable),
         (true, Density::Comfortable),
     ] {
-        let views = [
-            View::All,
-            View::Today,
-            View::Upcoming,
-            View::Project(project_id(0)),
-            View::Project(project_id(PROJECTS)),
-        ];
-        for view in views {
+        // With and without the ids, whose column the lines of a wrapped title start at.
+        for ids in [false, true] {
+            let views = [
+                View::All,
+                View::Today,
+                View::Upcoming,
+                View::Project(project_id(0)),
+                View::Project(project_id(PROJECTS)),
+            ];
+            for view in views {
+                let mut app = seeded(300);
+                app.set_icons(icons);
+                app.set_density(density);
+                if ids {
+                    app.toggle_ids();
+                }
+                app.open_view(view);
+                assert_eq!(app.list().done(), CompletedFilter::All);
+                assert!(app.rows().len() > 10, "{view:?}");
+                assert_rows_measured(
+                    &app,
+                    &format!("{view:?}, icons: {icons}, {density:?}, ids: {ids}"),
+                );
+            }
+            // The results of a search: not nested, and no section dates.
             let mut app = seeded(300);
             app.set_icons(icons);
             app.set_density(density);
-            app.open_view(view);
-            assert_eq!(app.list().done(), CompletedFilter::All);
-            assert!(app.rows().len() > 10, "{view:?}");
-            assert_rows_measured(&app, &format!("{view:?}, icons: {icons}, {density:?}"));
+            if ids {
+                app.toggle_ids();
+            }
+            app.handle_key(key(KeyCode::Char('s')));
+            type_text(&mut app, "task");
+            app.handle_key(key(KeyCode::Enter));
+            let hits = app.data().tasks().to_vec();
+            found_tasks(&mut app, hits);
+            assert!(app.searched());
+            assert_rows_measured(
+                &app,
+                &format!("search, icons: {icons}, {density:?}, ids: {ids}"),
+            );
         }
-        // The results of a search: not nested, and no section dates.
-        let mut app = seeded(300);
-        app.set_icons(icons);
-        app.set_density(density);
-        app.handle_key(key(KeyCode::Char('s')));
-        type_text(&mut app, "task");
-        app.handle_key(key(KeyCode::Enter));
-        let hits = app.data().tasks().to_vec();
-        found_tasks(&mut app, hits);
-        assert!(app.searched());
-        assert_rows_measured(&app, &format!("search, icons: {icons}, {density:?}"));
     }
 }
 

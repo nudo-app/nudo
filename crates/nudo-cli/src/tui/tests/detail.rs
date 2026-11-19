@@ -1,6 +1,42 @@
 use super::*;
 
 #[test]
+fn a_wrapped_subtask_continues_under_its_id() {
+    let mut f = fixture();
+    let mut tasks = f.app.data().tasks().to_vec();
+    let sub = tasks.iter_mut().find(|t| t.id == f.child).unwrap();
+    sub.title = "a subtask title that wraps over the line".into();
+    set_tasks(&mut f.app, tasks);
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    f.app.handle_key(key(KeyCode::Char('i')));
+    let screen = render(&mut f.app, 79, 30);
+    let lines: Vec<&str> = screen.lines().collect();
+    let row = lines
+        .iter()
+        .position(|l| l.contains("a subtask title"))
+        .unwrap_or_else(|| panic!("no subtask in:\n{screen}"));
+    // The panel's border, and the id of the subtask with the column it starts at.
+    let edge = lines[row]
+        .chars()
+        .position(|c| c == '│')
+        .expect("the panel")
+        + 1;
+    let id = lines[row].chars().position(|c| c == '[').expect("the id");
+    // The line below starts under the id, not under the title.
+    let below: Vec<char> = lines[row + 1].chars().collect();
+    assert_eq!(
+        below[edge..id].iter().collect::<String>(),
+        " ".repeat(id - edge),
+        "under the id, at column {id}"
+    );
+    assert!(
+        below[id..].iter().any(|c| c.is_alphanumeric()),
+        "the rest of the title: {below:?}"
+    );
+}
+
+#[test]
 fn moving_in_an_open_task_scrolls_it_and_keeps_the_selection() {
     let mut f = fixture();
     let mut tasks = f.app.data().tasks().to_vec();

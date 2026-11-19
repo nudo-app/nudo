@@ -24,49 +24,107 @@ pub(in crate::tui) fn wrap(text: &str, width: usize) -> Vec<String> {
         .collect()
 }
 
-/// How many rows [`wrap`] splits `text` into, counted without building them: the list
-/// measures every title at every frame. It takes the same breaks as [`wrap_rows`] with one
-/// style and words a space apart (each step is marked with the one it stands for), and a
-/// test checks the two against each other.
-pub(in crate::tui) fn wrap_count(text: &str, width: usize) -> usize {
-    let mut rows = 0;
-    let mut row_width = 0;
-    let mut row_empty = true;
+/// How many rows [`wrap_spans_hanging`] splits `text` into, counted without building
+/// them, with a first row of `first_width` columns and the rest `width`. It takes the
+/// same breaks as [`RowWrap`] with one style and words a space apart, and a test checks
+/// the two against each other. The list measures every title at every frame.
+pub(in crate::tui) fn wrap_count_hanging(text: &str, first_width: usize, width: usize) -> usize {
+    let mut count = RowCount::new(first_width, width);
     for word in text.split_whitespace() {
-        // The space before a word counts only after another word on its row.
-        let gap = usize::from(!row_empty);
+        count.word(word);
+    }
+    count.finish()
+}
+
+/// The rows of a plain text, counted: the same breaks [`RowWrap`] makes, without
+/// building the rows.
+struct RowCount {
+    /// The rows laid out so far.
+    rows: usize,
+    /// The width of the row being filled.
+    row_width: usize,
+    /// Whether the row being filled holds no word yet.
+    row_empty: bool,
+    first_width: usize,
+    width: usize,
+}
+
+impl RowCount {
+    fn new(first_width: usize, width: usize) -> Self {
+        Self {
+            rows: 0,
+            row_width: 0,
+            row_empty: true,
+            first_width,
+            width,
+        }
+    }
+
+    /// The width of the row being filled.
+    fn limit(&self) -> usize {
+        if self.rows == 0 {
+            self.first_width
+        } else {
+            self.width
+        }
+    }
+
+    /// A word, which may not fit on the row being filled.
+    fn word(&mut self, word: &str) {
         let word_width = word.width();
+        // The space before a word counts only after another word on its row.
+        let gap = usize::from(!self.row_empty);
         // The word fits, after the gap.
-        if row_width + gap + word_width <= width {
-            row_width += gap + word_width;
-            row_empty = false;
-            continue;
+        if self.row_width + gap + word_width <= self.limit() {
+            self.row_width += gap + word_width;
+            self.row_empty = false;
+            return;
         }
-        // Else it starts a row,
-        if !row_empty {
-            rows += 1;
-            row_width = 0;
+        self.break_row(word_width);
+        // The word starts a row,
+        if word_width <= self.limit() {
+            self.row_width = word_width;
+            self.row_empty = false;
+        } else {
+            // or is cut where it overflows.
+            self.cut_word(word);
         }
-        row_empty = false;
-        // whole if it fits one,
-        if word_width <= width {
-            row_width = word_width;
-            continue;
+    }
+
+    /// Ends the row before a word that does not fit on it.
+    fn break_row(&mut self, word_width: usize) {
+        // A first word too wide for a narrower first row moves to the next one whole,
+        // unless no row fits it and it is cut anyway.
+        let skip_first = self.rows == 0
+            && self.first_width < self.width
+            && (word_width <= self.width || self.first_width == 0);
+        if !self.row_empty || skip_first {
+            self.rows += 1;
+            self.row_width = 0;
+            self.row_empty = true;
         }
-        // or cut where it overflows.
+    }
+
+    /// Counts the rows of a word wider than a row, cut wherever the row is full.
+    fn cut_word(&mut self, word: &str) {
         for c in word.chars() {
             let w = char_width(c);
-            if row_width + w > width && row_width > 0 {
-                rows += 1;
-                row_width = 0;
+            if self.row_width + w > self.limit() && self.row_width > 0 {
+                self.rows += 1;
+                self.row_width = 0;
             }
-            row_width += w;
+            self.row_width += w;
         }
+        self.row_empty = false;
     }
-    if !row_empty || rows == 0 {
-        rows += 1;
+
+    /// The rows there are, the last one included.
+    fn finish(mut self) -> usize {
+        if !self.row_empty || self.rows == 0 {
+            self.rows += 1;
+        }
+        self.rows
     }
-    rows
 }
 
 /// [`wrap`], with whether each row starts after a break between words; see
@@ -127,6 +185,17 @@ pub(in crate::tui) fn wrap_spans_spaced(
     width: usize,
 ) -> Vec<(Vec<Span<'static>>, bool)> {
     wrap_rows(spans, width, width)
+}
+
+/// [`wrap_spans_spaced`] with a first row of only `first_width` columns, for text that
+/// shares its first row with something before it. A first word that does not fit there
+/// but fits a whole row starts on the second row, which leaves the first one empty.
+pub(in crate::tui) fn wrap_spans_spaced_hanging(
+    spans: Vec<Span<'static>>,
+    first_width: usize,
+    width: usize,
+) -> Vec<(Vec<Span<'static>>, bool)> {
+    wrap_rows(spans, first_width, width)
 }
 
 /// [`wrap_spans`] with a first row of only `first_width` columns, for text that shares
@@ -463,44 +532,69 @@ mod tests {
 
     use super::*;
 
-    #[test]
-    fn wrap_count_counts_the_rows_of_wrap() {
-        // Words of every kind: wide, zero-width, combining, an emoji that a variation
-        // selector widens, and long enough to be cut.
-        const PIECES: &[&str] = &[
-            "a",
-            "bb",
-            "ccc",
-            "dddddddd",
-            "日本",
-            "語",
-            "\u{200b}",
-            "e\u{301}",
-            "☺\u{fe0f}",
-            "🎉",
-            "x☺",
-            "\u{fe0f}",
-            " ",
-            " ",
-            "  ",
-            "\t",
-            "\u{3000}",
-        ];
-        // A fixed sequence, so that every run tries the same texts.
+    /// Words of every kind: wide, zero-width, combining, an emoji that a variation
+    /// selector widens, and long enough to be cut.
+    const PIECES: &[&str] = &[
+        "a",
+        "bb",
+        "ccc",
+        "dddddddd",
+        "日本",
+        "語",
+        "\u{200b}",
+        "e\u{301}",
+        "☺\u{fe0f}",
+        "🎉",
+        "x☺",
+        "\u{fe0f}",
+        " ",
+        " ",
+        "  ",
+        "\t",
+        "\u{3000}",
+    ];
+
+    /// The texts the wrapping tests use: a fixed sequence, so that every run tries the
+    /// same ones.
+    fn seeded_texts() -> Vec<String> {
         let mut seed: u64 = 0x5eed;
         let mut next = |n: usize| {
             seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
             (seed >> 33) as usize % n
         };
-        for _ in 0..3_000 {
-            let text: String = (0..next(14)).map(|_| PIECES[next(PIECES.len())]).collect();
+        (0..3_000)
+            .map(|_| (0..next(14)).map(|_| PIECES[next(PIECES.len())]).collect())
+            .collect()
+    }
+
+    #[test]
+    fn wrap_count_hanging_counts_the_rows_of_wrap() {
+        for text in seeded_texts() {
             for width in 0..=14 {
                 assert_eq!(
-                    wrap_count(&text, width),
+                    wrap_count_hanging(&text, width, width),
                     wrap(&text, width).len(),
                     "{text:?} in {width} columns: {:?}",
                     wrap(&text, width)
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn wrap_count_hanging_counts_the_rows_of_a_hanging_wrap() {
+        for text in seeded_texts() {
+            // The words of the text, a space apart, as the wrapper sees them.
+            let words: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            for first in 0..=14 {
+                for width in 0..=14 {
+                    let rows = wrap_spans_hanging(vec![Span::raw(words.clone())], first, width);
+                    assert_eq!(
+                        wrap_count_hanging(&text, first, width),
+                        rows.len(),
+                        "{text:?} in {first} and {width} columns: {rows:?}"
+                    );
+                }
             }
         }
     }

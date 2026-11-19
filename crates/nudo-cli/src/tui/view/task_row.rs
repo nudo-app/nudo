@@ -8,11 +8,11 @@ use ratatui::style::Style;
 use ratatui::text::{Line, Span, Text};
 use unicode_width::UnicodeWidthStr;
 
-use super::row_layout::{ListRows, pill_lines, pill_room, row_marks, title_left, title_space};
+use super::row_layout::{ListRows, TitleColumns, pill_lines, pill_room, row_marks, title_space};
 use crate::tui::app::{Row, SectionKey, Subtasks};
 use crate::tui::components::with_selection_bar;
 use crate::tui::shared::pill;
-use crate::tui::shared::text::wrap_spans;
+use crate::tui::shared::text::wrap_spans_hanging;
 use crate::tui::shared::theme::Theme;
 use crate::tui::view::icons;
 use crate::tui::view::markdown_inline;
@@ -135,11 +135,12 @@ fn task_text(
     let pill_widths: Vec<usize> = pills.iter().map(|(l, _, _)| pill::width(l)).collect();
 
     let title = markdown_inline::inline(&task.title, context.theme);
-    let left = title_left(depth, context.ids);
-    let inline = rows.pills_inline(&task.title, left, marks.width(), &pill_widths);
+    // The lines of a title that wraps start under the id, not under the title.
+    let columns = TitleColumns::of(depth, context.ids);
+    let inline = rows.pills_inline(&task.title, columns.first, marks.width(), &pill_widths);
     let mut layout = task_row_layout(
         title,
-        left,
+        columns,
         if inline { &[] } else { &pill_widths },
         marks.width(),
         rows.width,
@@ -173,7 +174,7 @@ fn task_text(
             .iter()
             .map(|(label, bg, fg)| pill::pill(label, *bg, *fg, context.icons))
             .collect(),
-        left,
+        columns,
     };
     task_row_text(layout, parts)
 }
@@ -181,7 +182,7 @@ fn task_text(
 /// Where the parts of a task row go, in columns.
 #[derive(Debug, PartialEq, Eq)]
 pub(in crate::tui) struct TaskRowLayout {
-    /// Title lines; the first sits after the check, the rest under the first.
+    /// Title lines; the first sits after the check, the rest under the id.
     pub title: Vec<Vec<Span<'static>>>,
     /// Whether the marks follow the first title line (else the last).
     pub marks_on_first: bool,
@@ -193,26 +194,31 @@ pub(in crate::tui) struct TaskRowLayout {
     pub pills_inline: bool,
 }
 
-/// Lays out a task row `width` columns wide: `left_width` for the indent and check and
-/// `marks_width` for the marks, with one free column at the end. The title starts
-/// right after the check on every line. Below it go the pills, `pill_widths` columns
-/// each, left to right and a space apart; a pill that does not fit in the rest of a line
-/// starts the next one, so none is cut here. When the pills go on the title line
-/// ([`TaskRowLayout::pills_inline`], set by the caller after this), `pill_widths` must be
-/// empty and `marks_width` the marks alone: the caller has checked that all fit.
+/// Lays out a task row `width` columns wide: `columns` for the indent, the check and the
+/// id, and `marks_width` for the marks, with one free column at the end. The title
+/// starts right after the check on the first line, and under the id on the lines after
+/// it. Below it go the pills, `pill_widths` columns each, left to right and a space
+/// apart; a pill that does not fit in the rest of a line starts the next one, so none is
+/// cut here. When the pills go on the title line ([`TaskRowLayout::pills_inline`], set by
+/// the caller after this), `pill_widths` must be empty and `marks_width` the marks
+/// alone: the caller has checked that all fit.
 pub(in crate::tui) fn task_row_layout(
     title: Vec<Span<'static>>,
-    left_width: usize,
+    columns: TitleColumns,
     pill_widths: &[usize],
     marks_width: usize,
     width: usize,
 ) -> TaskRowLayout {
-    let title = wrap_spans(title, title_space(width, left_width, marks_width));
+    let title = wrap_spans_hanging(
+        title,
+        title_space(width, columns.first, marks_width),
+        title_space(width, columns.rest, marks_width),
+    );
     let marks_on_first = title.len() <= 1;
     TaskRowLayout {
         title,
         marks_on_first,
-        pills: pill_lines(pill_widths, pill_room(width, left_width)),
+        pills: pill_lines(pill_widths, pill_room(width, columns.first)),
         pills_inline: false,
     }
 }
@@ -232,13 +238,14 @@ struct TaskRowParts {
     marks_style: Style,
     /// Each pill's spans, in the order of the layout's indices.
     pills: Vec<Vec<Span<'static>>>,
-    /// The columns before the title: the indent, the check and the id.
-    left: usize,
+    /// The columns where the title starts: the first line after the id, the lines after
+    /// it under it.
+    columns: TitleColumns,
 }
 
 /// Builds a task row from its layout: the first title line after the indent and check,
-/// continuation lines under it, and the pills, a space between them: after the marks on
-/// the first line when the layout has them inline, else on lines below the title.
+/// continuation lines under the id, and the pills, a space between them: after the marks
+/// on the first line when the layout has them inline, else on lines below the title.
 fn task_row_text(layout: TaskRowLayout, parts: TaskRowParts) -> Text<'static> {
     let TaskRowParts {
         indent,
@@ -248,7 +255,7 @@ fn task_row_text(layout: TaskRowLayout, parts: TaskRowParts) -> Text<'static> {
         marks,
         marks_style,
         pills,
-        left,
+        columns,
     } = parts;
     let mut title = layout.title.into_iter();
     let first = title.next().unwrap_or_default();
@@ -274,7 +281,7 @@ fn task_row_text(layout: TaskRowLayout, parts: TaskRowParts) -> Text<'static> {
     let mut lines = vec![Line::from(spans)];
     let last = rest.len();
     for (i, text) in rest.into_iter().enumerate() {
-        let mut spans = vec![Span::raw(" ".repeat(left))];
+        let mut spans = vec![Span::raw(" ".repeat(columns.rest))];
         spans.extend(text);
         if i + 1 == last {
             spans.push(Span::styled(marks.clone(), marks_style));
@@ -282,7 +289,7 @@ fn task_row_text(layout: TaskRowLayout, parts: TaskRowParts) -> Text<'static> {
         lines.push(Line::from(spans));
     }
     for line in layout.pills {
-        let mut spans = vec![Span::raw(" ".repeat(left))];
+        let mut spans = vec![Span::raw(" ".repeat(columns.first))];
         for (n, i) in line.into_iter().enumerate() {
             if n > 0 {
                 spans.push(Span::raw(" "));

@@ -343,17 +343,22 @@ fn wrap_breaks_between_words_and_splits_long_ones() {
 /// Lays out a plain title with no pills; see [`view::task_row::task_row_layout`].
 fn row_layout(
     title: &str,
-    left_width: usize,
+    columns: view::row_layout::TitleColumns,
     marks_width: usize,
     width: usize,
 ) -> view::task_row::TaskRowLayout {
     view::task_row::task_row_layout(
         vec![Span::raw(title.to_string())],
-        left_width,
+        columns,
         &[],
         marks_width,
         width,
     )
+}
+
+/// The columns of a task of the list at the top level, with the ids hidden.
+fn top_level() -> view::row_layout::TitleColumns {
+    view::row_layout::TitleColumns::of(0, false)
 }
 
 /// The title rows of a layout as plain text.
@@ -367,7 +372,7 @@ fn rows(layout: &view::task_row::TaskRowLayout) -> Vec<String> {
 
 #[test]
 fn a_short_title_fits_on_one_line() {
-    let layout = row_layout("milk", 5, 0, 30);
+    let layout = row_layout("milk", top_level(), 0, 30);
     assert_eq!(
         layout,
         view::task_row::TaskRowLayout {
@@ -381,29 +386,35 @@ fn a_short_title_fits_on_one_line() {
 
 #[test]
 fn a_long_title_wraps_over_the_row() {
-    let layout = row_layout("buy biscuits and doughnuts", 5, 0, 20);
+    let layout = row_layout("buy biscuits and doughnuts", top_level(), 0, 20);
     assert_eq!(rows(&layout), ["buy biscuits", "and doughnuts"]);
 }
 
 #[test]
 fn the_marks_follow_the_last_title_line() {
-    assert!(row_layout("milk", 5, 2, 30).marks_on_first);
+    assert!(row_layout("milk", top_level(), 2, 30).marks_on_first);
 
-    let wrapped = row_layout("buy biscuits and doughnuts", 5, 2, 20);
+    let wrapped = row_layout("buy biscuits and doughnuts", top_level(), 2, 20);
     assert!(!wrapped.marks_on_first);
     assert_eq!(rows(&wrapped), ["buy biscuits", "and", "doughnuts"]);
 }
 
 #[test]
 fn a_row_narrower_than_its_parts_still_lays_out() {
-    let layout = row_layout("milk", 5, 2, 6);
+    let layout = row_layout("milk", top_level(), 2, 6);
     assert_eq!(rows(&layout), ["m", "i", "l", "k"]);
 }
 
 /// Lays out the title "milk" with pills of the given widths, 30 columns wide with 5 on
 /// the left: 24 columns for the pills.
 fn pill_layout(pill_widths: &[usize]) -> view::task_row::TaskRowLayout {
-    view::task_row::task_row_layout(vec![Span::raw("milk".to_string())], 5, pill_widths, 0, 30)
+    view::task_row::task_row_layout(
+        vec![Span::raw("milk".to_string())],
+        top_level(),
+        pill_widths,
+        0,
+        30,
+    )
 }
 
 #[test]
@@ -446,13 +457,66 @@ fn a_pill_that_does_not_fit_goes_whole_to_the_next_line() {
 fn the_title_starts_after_the_check_on_every_line() {
     let layout = view::task_row::task_row_layout(
         vec![Span::raw("buy biscuits and doughnuts".to_string())],
-        5,
+        top_level(),
         &[9],
         0,
         30,
     );
     // 30 columns minus the left and the free column: 24, the same on every line.
+    // Without an id, the lines of a wrapped title start under the title.
     assert_eq!(rows(&layout), ["buy biscuits and", "doughnuts"]);
+}
+
+#[test]
+fn a_title_that_wraps_hangs_under_the_id() {
+    // The first line has the room the id leaves it, the lines after it the whole width.
+    let layout = view::task_row::task_row_layout(
+        vec![Span::raw("one two three four five six seven".to_string())],
+        view::row_layout::TitleColumns::of(0, true),
+        &[],
+        0,
+        30,
+    );
+    // 30 columns minus the 14 of the id and the free column: 15 on the first line; 30
+    // minus the 5 of the indent and the check, and the free column: 24 on the others.
+    assert_eq!(rows(&layout), ["one two three", "four five six seven"]);
+}
+
+/// The rendered row with this title and the line below it, `width` columns wide.
+fn row_and_below(app: &mut App, title: &str, width: u16) -> (String, String) {
+    let screen = render(app, width, 30);
+    let mut lines = screen.lines().skip_while(|line| !line.contains(title));
+    let row = lines.next().unwrap_or_else(|| panic!("no row for {title}"));
+    let below = lines.next().unwrap_or_default();
+    (row.to_string(), below.to_string())
+}
+
+#[test]
+fn a_title_that_wraps_continues_under_the_id() {
+    let mut f = fixture();
+    let mut tasks = f.app.data().tasks().to_vec();
+    let long = task("a task title that wraps over the line", f.nudo, None, None);
+    let child = tasks.iter_mut().find(|t| t.id == f.child).unwrap();
+    child.title = "a subtask title that wraps over the line".into();
+    tasks.push(long);
+    set_tasks(&mut f.app, tasks);
+    f.app.handle_key(key(KeyCode::Char('i')));
+    // The task of the list, and the subtask under another one.
+    for (title, below) in [
+        ("a task title", "     over the line"),
+        ("a subtask title", "        wraps over the line"),
+    ] {
+        let (row, next) = row_and_below(&mut f.app, title, 40);
+        // The id of the row, and the column it starts at.
+        let id = row.chars().position(|c| c == '[').expect("the id");
+        // The line below starts under the id, not under the title.
+        assert_eq!(next, below);
+        assert_eq!(
+            next.chars().take(id).collect::<String>(),
+            " ".repeat(id),
+            "under the id, at column {id}"
+        );
+    }
 }
 
 #[test]
@@ -1056,8 +1120,8 @@ fn a_subtask_without_its_parent_in_the_view_shows_the_project() {
 fn markers_in_a_title_do_not_count_as_width() {
     let bold = Style::new().bold();
     let marked = markdown_inline::inline("**milk** and more", Theme::default());
-    let styled = view::task_row::task_row_layout(marked, 5, &[], 0, 14);
-    let plain = row_layout("milk and more", 5, 0, 14);
+    let styled = view::task_row::task_row_layout(marked, top_level(), &[], 0, 14);
+    let plain = row_layout("milk and more", top_level(), 0, 14);
     assert_eq!(rows(&styled), rows(&plain));
     assert_eq!(styled.title[0][0], Span::styled("milk", bold));
 }
@@ -1066,7 +1130,7 @@ fn markers_in_a_title_do_not_count_as_width() {
 fn a_wrapped_marked_title_keeps_its_style_on_every_row() {
     let bold = Style::new().bold();
     let title = markdown_inline::inline("buy **biscuits and doughnuts** now", Theme::default());
-    let layout = view::task_row::task_row_layout(title, 5, &[], 0, 20);
+    let layout = view::task_row::task_row_layout(title, top_level(), &[], 0, 20);
     assert_eq!(rows(&layout), ["buy biscuits", "and doughnuts", "now"]);
     assert!(layout.title[0].contains(&Span::styled("biscuits", bold)));
     assert!(layout.title[1].iter().all(|span| span.style == bold));

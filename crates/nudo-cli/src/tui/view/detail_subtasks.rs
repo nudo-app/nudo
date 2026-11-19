@@ -14,7 +14,7 @@ use super::task_row::{check_and_title, marks_style, title_spans};
 use super::{detail_comments, detail_labels};
 use crate::tui::app::DetailItem;
 use crate::tui::shared::text::Join;
-use crate::tui::shared::text::wrap_spans_spaced;
+use crate::tui::shared::text::wrap_spans_spaced_hanging;
 use crate::tui::shared::theme::Theme;
 use crate::tui::view::markdown_inline;
 
@@ -109,9 +109,10 @@ impl DetailPane<'_> {
         wide
     }
 
-    /// A subtask's title, wrapped after its check, with its notes, comments and remote
-    /// marks after the last title line, and its labels' pills under it, every line with
-    /// the subtask; all marked when it is the highlighted one.
+    /// A subtask's title, wrapped after its check, the lines after the first under its id,
+    /// with its notes, comments and remote marks after the last title line, and its
+    /// labels' pills under it, every line with the subtask; all marked when it is the
+    /// highlighted one.
     fn subtask_rows(&self, sub: &Task, width: usize) -> Vec<(DetailLine, Option<DetailItem>)> {
         let item = Some(DetailItem::Subtask(sub.id));
         let selected = self.highlighted == item;
@@ -121,17 +122,27 @@ impl DetailPane<'_> {
         // else on its last.
         let marks = row_marks(sub, self.icons);
         let ids = ids_width(self.ids);
-        let rows = wrap_spans_spaced(title, width.saturating_sub(3 + ids + marks.width()).max(1));
+        // The first line of the title has the room the id leaves it; the lines after it
+        // start under the id, so they are wider.
+        let first = width.saturating_sub(3 + ids + marks.width()).max(1);
+        let rest = width.saturating_sub(3 + marks.width()).max(1);
+        let rows = wrap_spans_spaced_hanging(title, first, rest);
+        // The first word of the title may not fit after the id: then the first row holds
+        // only the check and the id, and the title starts whole on the second row.
+        let skipped = rows.first().is_some_and(|(row, _)| row.is_empty());
         let last = rows.len().saturating_sub(1);
         let title_rows = rows.into_iter().enumerate().map(|(i, (row, space))| {
             let (lead, join) = if i == 0 {
                 (check.clone(), Join::Break)
             } else {
+                // Two columns after the one the selection bar takes: where the id starts.
+                // A title that starts on the second row begins with a whole word, so a
+                // space belongs between the id and it.
                 (
-                    Span::raw(" ".repeat(2 + ids)),
+                    Span::raw("  "),
                     Join::Wrap {
-                        space,
-                        indent: 3 + ids,
+                        space: space || (skipped && i == 1),
+                        indent: 3,
                     },
                 )
             };

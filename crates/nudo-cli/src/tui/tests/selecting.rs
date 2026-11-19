@@ -170,6 +170,43 @@ fn dragging_over_a_wrapped_subtask_copies_its_id_and_its_title() {
 }
 
 #[test]
+fn dragging_over_a_subtask_whose_title_starts_after_its_id_copies_its_title() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    f.app.handle_key(key(KeyCode::Char('i')));
+    // The width of a line of the detail: the panel's frame and its margins take four
+    // columns of it.
+    render(&mut f.app, 70, 30);
+    let area = f.app.frame_map().detail.expect("the detail");
+    let line = usize::from(area.width) - 4;
+    // A first word that fits a whole line of the detail, but not the room the id leaves
+    // on the first one: the title then starts on the second row.
+    let word = "w".repeat(line - 3);
+    let title = format!("{word} and the rest of the title");
+    let mut tasks = f.app.data().tasks().to_vec();
+    let sub = tasks.iter_mut().find(|t| t.id == f.child).unwrap();
+    sub.title = title.clone();
+    set_tasks(&mut f.app, tasks);
+
+    let s = render(&mut f.app, 70, 30);
+    let id = nudo_core::model::short_id(&f.child);
+    let tag = format!("[{id}]");
+    let (start, row) = spot(&s, &tag);
+    let first = s.lines().nth(usize::from(row)).expect("the row of the id");
+    let after = first.split(&tag).nth(1).expect("the id");
+    assert!(
+        after.trim_end_matches('│').trim().is_empty(),
+        "the id is alone on its row: {first:?}"
+    );
+    let (end, last_row) = end_of(&s, "the rest of the title");
+
+    drag(&mut f.app, (start, row), &[(end, last_row)]);
+    let copied = f.app.take_clipboard().unwrap();
+    assert_eq!(copied, format!("{tag} {title}"), "{copied:?}");
+}
+
+#[test]
 fn a_click_alone_selects_and_copies_nothing() {
     let mut f = fixture();
     open_with_notes(&mut f, PARAGRAPH);
