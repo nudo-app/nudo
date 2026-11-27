@@ -64,6 +64,10 @@ impl BackupSettings {
 pub(crate) struct Backups {
     pub(crate) settings: BackupSettings,
     state: Mutex<State>,
+    /// Held for the whole of `backup_now`, prune included, so two snapshots never overlap.
+    /// Lock order: `running`, then the store; nothing takes `running` with the store or
+    /// `state` held.
+    running: Mutex<()>,
 }
 
 struct State {
@@ -82,6 +86,7 @@ impl Backups {
                 last_error: None,
                 search_index_rebuilt_at: None,
             }),
+            running: Mutex::new(()),
         }
     }
 
@@ -107,14 +112,20 @@ impl AppState {
         let backups = self.backups.as_ref().ok_or(BackupError::Disabled)?;
         let settings = &backups.settings;
 
-        let result = self.take_snapshot(&settings.dir);
-        let mut state = backups.state();
-        match result {
+        let _running = backups
+            .running
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+
+        match self.take_snapshot(&settings.dir) {
             Ok((snapshot, changes)) => {
-                state.saved_changes = changes;
-                state.last_error = None;
-                if snapshot.search_index_rebuilt {
-                    state.search_index_rebuilt_at = Some(snapshot.taken_at);
+                {
+                    let mut state = backups.state();
+                    state.saved_changes = changes;
+                    state.last_error = None;
+                    if snapshot.search_index_rebuilt {
+                        state.search_index_rebuilt_at = Some(snapshot.taken_at);
+                    }
                 }
                 tracing::info!(
                     "backup: {} ({} bytes)",
@@ -134,7 +145,7 @@ impl AppState {
                     source: Arc::new(err),
                 };
                 tracing::error!("backup: {err}");
-                state.last_error = Some(err.clone());
+                backups.state().last_error = Some(err.clone());
                 Err(err)
             }
         }
@@ -271,6 +282,37 @@ impl AppState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn concurrent_backups_each_finish_their_own_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = AppState::new(nudo_core::Store::open_in_memory().unwrap(), None).with_backups(
+            BackupSettings {
+                dir: dir.path().to_path_buf(),
+                keep: 100,
+                days: 30,
+                delay: Duration::from_secs(1),
+            },
+        );
+        std::thread::scope(|scope| {
+            let handles: Vec<_> = (0..8).map(|_| scope.spawn(|| state.backup_now())).collect();
+            for handle in handles {
+                handle.join().unwrap().unwrap();
+            }
+        });
+        let leftovers: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .filter(|n| n.to_string_lossy().ends_with(".partial"))
+            .collect();
+        assert!(leftovers.is_empty(), "{leftovers:?}");
+        let snapshots = backup::list(dir.path()).unwrap();
+        assert_ne!(snapshots.len(), 0);
+        for snapshot in &snapshots {
+            backup::verify(&snapshot.path).unwrap();
+        }
+        assert!(!state.backup_status().pending);
+    }
 
     #[test]
     fn the_cap_of_an_enormous_delay_saturates() {
