@@ -1357,6 +1357,47 @@ fn a_request_to_a_down_local_server_tries_to_start_it() {
 }
 
 #[test]
+fn concurrent_config_sets_keep_every_key() {
+    let env = Env::new();
+    let config = env.tmp.path().join("conf/config.toml");
+    let nudo = |args: &[&str]| {
+        let mut cmd = env.cmd(env.tmp.path(), args);
+        cmd.env("NUDO_CONFIG", &config)
+            .env_remove("NUDO_SERVER")
+            .env_remove("NUDO_AUTOSTART");
+        cmd
+    };
+    let pairs = [
+        ("lang", "en"),
+        ("author", "Someone"),
+        ("tui.theme", "mono"),
+        ("tui.icons", "false"),
+    ];
+    let children: Vec<_> = pairs
+        .iter()
+        .map(|(key, value)| nudo(&["config", "set", key, value]).spawn().unwrap())
+        .collect();
+    for mut child in children {
+        assert!(child.wait().unwrap().success());
+    }
+    let read: Vec<(String, String)> = pairs
+        .iter()
+        .map(|(key, _)| {
+            let out = nudo(&["config", "get", key]).output().unwrap();
+            (
+                key.to_string(),
+                String::from_utf8(out.stdout).unwrap().trim().to_string(),
+            )
+        })
+        .collect();
+    let expected: Vec<(String, String)> = pairs
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
+    assert_eq!(read, expected);
+}
+
+#[test]
 fn config_set_get_unset_keeps_comments() {
     let env = Env::new();
     let config = env.tmp.path().join("conf/config.toml");

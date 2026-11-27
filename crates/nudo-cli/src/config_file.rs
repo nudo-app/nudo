@@ -51,21 +51,62 @@ fn read(path: &Path) -> Result<DocumentMut> {
     })
 }
 
-/// Writes atomically, after checking the result is a valid config.
+/// Where a write to `path` must land: the file a symlink points to, so that saving keeps
+/// the link (a config linked from a dotfiles repo) instead of replacing it. A dangling
+/// link is refused rather than replaced.
+fn write_target(path: &Path) -> Result<PathBuf> {
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) if meta.file_type().is_symlink() => {
+            std::fs::canonicalize(path).map_err(|e| cannot_write(path, &e))
+        }
+        _ => Ok(path.to_path_buf()),
+    }
+}
+
+fn create_parent(path: &Path) -> Result<()> {
+    let Some(dir) = path.parent() else {
+        return Ok(());
+    };
+    std::fs::create_dir_all(dir).map_err(|e| {
+        config_err(fl!(
+            "cli-config-cannot-create",
+            path = dir.display().to_string(),
+            reason = e.to_string()
+        ))
+    })
+}
+
+/// Takes an exclusive lock on a sidecar file next to the config, held until the returned
+/// handle is dropped, so concurrent read-modify-write cycles run one after the other.
+fn lock(path: &Path) -> Result<std::fs::File> {
+    let target = write_target(path)?;
+    create_parent(&target)?;
+    let mut name = std::ffi::OsString::from(".");
+    name.push(target.file_name().unwrap_or_default());
+    name.push(".lock");
+    let lock_path = target.with_file_name(name);
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&lock_path)
+        .map_err(|e| cannot_write(&lock_path, &e))?;
+    file.lock().map_err(|e| cannot_write(&lock_path, &e))?;
+    Ok(file)
+}
+
+/// Writes atomically (temporary file, `fsync`, rename), through a symlink, after checking
+/// the result is a valid config. Callers hold [`lock`] so saves do not overlap.
 fn write(path: &Path, doc: &DocumentMut) -> Result<()> {
     let text = doc.to_string();
     config::parse(&text)
         .map_err(|e| config_err(fl!("cli-config-invalid-result", reason = e.to_string())))?;
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| {
-            config_err(fl!(
-                "cli-config-cannot-create",
-                path = dir.display().to_string(),
-                reason = e.to_string()
-            ))
-        })?;
-    }
-    let tmp = path.with_extension("toml.tmp");
+    let target = write_target(path)?;
+    create_parent(&target)?;
+    let mut name = target.file_name().unwrap_or_default().to_os_string();
+    name.push(format!(".{}.tmp", std::process::id()));
+    let tmp = target.with_file_name(name);
+    // Only a leftover of this same process id can be there.
     let _ = std::fs::remove_file(&tmp);
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create_new(true);
@@ -73,13 +114,15 @@ fn write(path: &Path, doc: &DocumentMut) -> Result<()> {
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     let mut file = options.open(&tmp).map_err(|e| cannot_write(&tmp, &e))?;
-    if let Err(e) = std::io::Write::write_all(&mut file, text.as_bytes()) {
+    let saved =
+        std::io::Write::write_all(&mut file, text.as_bytes()).and_then(|()| file.sync_all());
+    if let Err(e) = saved {
         // The half-written file may hold the token: it must not be left behind.
         drop(file);
         return Err(discard(&tmp, cannot_write(&tmp, &e)));
     }
     drop(file);
-    std::fs::rename(&tmp, path).map_err(|e| discard(&tmp, cannot_write(path, &e)))
+    std::fs::rename(&tmp, &target).map_err(|e| discard(&tmp, cannot_write(&target, &e)))
 }
 
 fn cannot_write(path: &Path, reason: &std::io::Error) -> Error {
@@ -138,6 +181,7 @@ pub fn set_many(pairs: &[(&str, &str)]) -> Result<()> {
         .map(|(key, raw)| Ok((*key, item_for(key, raw)?)))
         .collect::<Result<Vec<_>>>()?;
     let path = path()?;
+    let _lock = lock(&path)?;
     let mut doc = read(&path)?;
     for (key, item) in items {
         match split(key) {
@@ -193,6 +237,7 @@ fn item_for(key: &str, raw: &str) -> Result<Item> {
 pub fn unset(key: &str) -> Result<bool> {
     kind(key)?;
     let path = path()?;
+    let _lock = lock(&path)?;
     let mut doc = read(&path)?;
     let removed = match split(key) {
         (Some(table), name) => {
@@ -262,7 +307,40 @@ mod tests {
         doc["lang"] = value("en");
         let error = write(&path, &doc).unwrap_err();
         assert_eq!(error.code(), "config");
-        assert!(!path.with_extension("toml.tmp").exists());
+        let leftovers = std::fs::read_dir(dir.path())
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "tmp"))
+            .count();
+        assert_eq!(leftovers, 0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn writing_through_a_symlink_keeps_the_link() {
+        let dir = tempfile::TempDir::new().unwrap();
+        std::fs::create_dir(dir.path().join("dotfiles")).unwrap();
+        let real = dir.path().join("dotfiles/config.toml");
+        std::fs::write(&real, "").unwrap();
+        let link = dir.path().join("config.toml");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        let mut doc = DocumentMut::new();
+        doc["lang"] = value("en");
+        write(&link, &doc).unwrap();
+        assert!(std::fs::symlink_metadata(&link).unwrap().is_symlink());
+        assert_eq!(std::fs::read_to_string(&real).unwrap(), "lang = \"en\"\n");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_dangling_symlink_is_not_replaced() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let link = dir.path().join("config.toml");
+        std::os::unix::fs::symlink(dir.path().join("missing.toml"), &link).unwrap();
+        let mut doc = DocumentMut::new();
+        doc["lang"] = value("en");
+        assert_eq!(write(&link, &doc).unwrap_err().code(), "config");
+        assert!(std::fs::symlink_metadata(&link).unwrap().is_symlink());
     }
 
     #[test]
