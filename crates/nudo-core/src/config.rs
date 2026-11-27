@@ -241,6 +241,15 @@ pub struct ConfigFile {
     pub backup: BackupSection,
 }
 
+/// What the server reads of the config file: only `[backup]`. Every other key is skipped
+/// without looking at its value, so a bad client value cannot keep `nudod` from starting.
+#[derive(Debug, Default, Clone, Deserialize)]
+pub struct ServerFile {
+    /// Server: database snapshots.
+    #[serde(default)]
+    pub backup: BackupSection,
+}
+
 /// The `[tui]` table.
 #[derive(Debug, Default, Clone, Deserialize)]
 pub struct TuiSection {
@@ -326,19 +335,24 @@ pub fn themes_dir() -> Option<PathBuf> {
 
 /// A loaded config file and the keys in it that this version ignores.
 #[derive(Debug, Default, Clone)]
-pub struct Loaded {
-    pub file: ConfigFile,
+pub struct Loaded<T = ConfigFile> {
+    pub file: T,
     /// Dotted names, e.g. `tui.icon`; see [`unknown_keys`].
     pub unknown_keys: Vec<String>,
 }
 
 /// Reads the config file; a missing file is an empty config.
 pub fn load() -> Result<ConfigFile> {
-    load_checked().map(|loaded| loaded.file)
+    load_with(parse).map(|loaded| loaded.file)
 }
 
-/// Like [`load`], and also reports the keys that were ignored.
-pub fn load_checked() -> Result<Loaded> {
+/// Like [`load`] for the server: it reads only `[backup]` (see [`ServerFile`]) and also
+/// reports the keys that were ignored.
+pub fn load_server() -> Result<Loaded<ServerFile>> {
+    load_with(parse_server)
+}
+
+fn load_with<T: Default>(parse: fn(&str) -> Result<T>) -> Result<Loaded<T>> {
     let Some(path) = path() else {
         return Ok(Loaded::default());
     };
@@ -363,6 +377,11 @@ pub fn load_checked() -> Result<Loaded> {
 /// Parses config text. Unknown keys are ignored (a newer version may have written them);
 /// a wrong value for a known key is an error.
 pub fn parse(text: &str) -> Result<ConfigFile> {
+    toml::from_str(text).map_err(|e| Error::Config(e.to_string()))
+}
+
+/// Like [`parse`] for the server: a wrong value outside `[backup]` is not an error.
+pub fn parse_server(text: &str) -> Result<ServerFile> {
     toml::from_str(text).map_err(|e| Error::Config(e.to_string()))
 }
 
@@ -459,6 +478,20 @@ mod tests {
         assert_eq!(file.server.as_deref(), Some("http://127.0.0.1:7878"));
         assert_eq!(file.backup.dir.as_deref(), Some("~/Dropbox/nudo"));
         assert_eq!(file.backup.keep, Some(5));
+    }
+
+    #[test]
+    fn server_ignores_bad_client_values() {
+        let file = parse_server(
+            "autostart = 3\n[tui]\ndensity = \"dense\"\nicons = \"yes\"\n[backup]\nkeep = 3\n",
+        )
+        .unwrap();
+        assert_eq!(file.backup.keep, Some(3));
+    }
+
+    #[test]
+    fn server_still_refuses_bad_backup_values() {
+        assert!(parse_server("[backup]\nkeep = \"x\"").is_err());
     }
 
     #[test]

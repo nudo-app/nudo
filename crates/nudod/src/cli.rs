@@ -205,7 +205,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     reason = "false positive: clippy counts the desugaring of ? and .await in this async fn; SonarQube and rust-code-analysis rate it under 15"
 )]
 async fn serve(args: Args) -> Result<(), Box<dyn std::error::Error>> {
-    let config::Loaded { file, unknown_keys } = config::load_checked()?;
+    let config::Loaded { file, unknown_keys } = config::load_server()?;
     for key in &unknown_keys {
         tracing::warn!(key, "unknown config key ignored");
     }
