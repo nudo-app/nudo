@@ -69,7 +69,7 @@ pub fn draw(frame: &mut Frame, app: &App) -> FrameMap {
     let panels = Panels::new(app, screen.width);
     let header = Header::new(&header_props(app, panels.list()), screen.width);
     let footer = Footer::new(
-        &footer_props(app),
+        &footer_props(app, panels.room_beside),
         screen.width,
         footer::max_rows(screen.height),
     );
@@ -273,7 +273,7 @@ pub(in crate::tui) fn draw_detail(
         task,
         project: app.project_name(task.project_id),
         parent: task.parent_id.and_then(|id| app.task(id)),
-        subtasks: app.shown_subtasks(task.id),
+        subtasks: app.subtasks(task.id),
         subtask_counts: {
             let all = app.subtasks(task.id);
             (all.iter().filter(|t| t.is_completed()).count(), all.len())
@@ -390,7 +390,7 @@ impl TaskSource for App {
 }
 
 /// What the footer shows: the input or question that is open, a message, or the keys.
-fn footer_props(app: &App) -> FooterProps<'_> {
+fn footer_props(app: &App, beside: bool) -> FooterProps<'_> {
     let add_target = match app.modal() {
         Modal::Input(input) | Modal::AddLabels { input, .. } => app.add_target_name(input),
         _ => None,
@@ -400,7 +400,7 @@ fn footer_props(app: &App) -> FooterProps<'_> {
         status: app.chrome().status(),
         slow_write: app.chrome().slow_write(),
         ready: app.session().is_ready(),
-        hints: app.hint_context(),
+        hints: app.hint_context(beside),
         add_target,
         theme: app.chrome().theme(),
         icons: app.chrome().icons(),

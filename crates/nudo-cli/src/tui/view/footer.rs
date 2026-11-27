@@ -476,6 +476,7 @@ mod tests {
         task_open: false,
         project_deletable: false,
         to_parent: false,
+        beside: true,
     };
 
     fn props<'a>(modal: &'a Modal, status: Option<&'a Status>) -> FooterProps<'a> {

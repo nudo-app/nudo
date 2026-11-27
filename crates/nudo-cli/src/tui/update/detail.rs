@@ -92,7 +92,7 @@ impl Items {
         let dependencies = depends_on
             .chain(blocks)
             .map(|(task, depends_on)| DetailItem::Dependency { task, depends_on });
-        let subtasks = app.shown_subtasks(open.id);
+        let subtasks = app.subtasks(open.id);
         Self {
             leading: dependencies
                 .chain(subtasks.iter().map(|t| DetailItem::Subtask(t.id)))

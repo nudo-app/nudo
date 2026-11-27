@@ -60,7 +60,8 @@ pub struct Data {
     older_page_asked: bool,
     /// The latest answer to a search. It stays while the next one is on its way.
     results: Option<Results>,
-    /// Subtasks fetched for tasks opened from the results, which may not be loaded.
+    /// Subtasks fetched for the open task, which may not be loaded: a result's, or the
+    /// completed ones older than the load brings.
     found_subtasks: Vec<Task>,
     /// The tasks whose subtasks came since the last reload.
     fresh_subtasks: HashSet<TaskId>,
@@ -166,6 +167,11 @@ impl Data {
     /// The latest answer to a search, whatever view it was for.
     pub(super) fn results(&self) -> Option<&Results> {
         self.results.as_ref()
+    }
+
+    /// Whether subtasks of the task were fetched, which a reload may have made stale.
+    pub(super) fn has_found_subtasks(&self, id: TaskId) -> bool {
+        self.found_subtasks.iter().any(|t| t.parent_id == Some(id))
     }
 
     /// Whether the subtasks of a task came since the last reload.
@@ -309,15 +315,13 @@ impl Data {
         RowsStale(())
     }
 
-    /// Forgets what searches found.
+    /// Forgets what searches found, but not the subtasks fetched for the detail.
     pub(super) fn clear_search(&mut self) -> RowsStale {
         self.results = None;
-        self.found_subtasks.clear();
-        self.fresh_subtasks.clear();
         RowsStale(())
     }
 
-    /// Takes in the subtasks of a task opened from the results, or that they could not
+    /// Takes in the subtasks of the open task, or that they could not
     /// come: either way they are asked once per reload. The rows are not built from them.
     pub(super) fn subtasks_came(&mut self, id: TaskId, subtasks: Option<Vec<Task>>) {
         self.fresh_subtasks.insert(id);

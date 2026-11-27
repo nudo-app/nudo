@@ -259,7 +259,7 @@ pub(super) fn footer_keeps_help() {
         }
         // Some hint besides help fits, on the help's row or the one above it.
         let footer = last_rows(&render(&mut f.app, 60, 16), 2).join("\n");
-        let (key, what) = view::hints::footer_hints(f.app.hint_context()).remove(0);
+        let (key, what) = view::hints::footer_hints(f.app.hint_context(true)).remove(0);
         assert!(
             footer.contains(&format!("{key} {what}")),
             "{focus}: {footer}"

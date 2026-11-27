@@ -670,14 +670,13 @@ impl App {
     }
 
     /// Moves to the next way of showing completed tasks, skipping those that would not
-    /// change the list or, with a task open, the subtasks its detail lists. Returns
-    /// whether it moved to another one.
+    /// change the list. Returns whether it moved to another one. It does nothing while
+    /// the detail is alone: the filter is the list's, and the detail lists every subtask.
     pub fn cycle_done(&mut self) -> bool {
-        let cycled = match self.detail.task() {
-            Some(open) => self.cycle_done_for(open),
-            None => self.list.cycle_done(&self.data),
-        };
-        let Some((next, rows)) = cycled else {
+        if self.detail_open() && !self.frame_map().beside {
+            return false;
+        }
+        let Some((next, rows)) = self.list.cycle_done(&self.data) else {
             return false;
         };
         if next == CompletedFilter::All {

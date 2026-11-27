@@ -190,19 +190,23 @@ impl App {
         self.list.shown_results(&self.data).is_some()
     }
 
-    /// The open task, when a search shows and its subtasks have not come: a result need
-    /// not be loaded, and neither need its subtasks.
+    /// The open task, when its subtasks may not all be loaded and have not come since the
+    /// reload: a result need not be loaded, and neither need its subtasks, and a loaded
+    /// task misses its completed subtasks older than yesterday unless they are shown.
+    /// The detail lists every subtask, so it asks for them. A subtask has none.
     pub fn subtasks_wanted(&self) -> Option<TaskId> {
-        self.data.results()?;
-        let id = self.open_task()?.id;
-        (!self.data.subtasks_fresh(id)).then_some(id)
+        let task = self.open_task()?;
+        // Fetched subtasks are asked again after a reload even when nothing old is left,
+        // so one the server no longer has does not stay.
+        let may_miss = self.data.results().is_some()
+            || self.data.older().by_project.get(&task.project_id) > Some(&0)
+            || self.data.has_found_subtasks(task.id);
+        let wanted = task.parent_id.is_none() && may_miss;
+        (wanted && !self.data.subtasks_fresh(task.id)).then_some(task.id)
     }
 
-    /// Takes in the subtasks of a task opened from the results.
+    /// Takes in the subtasks of the open task.
     pub fn subtasks_ended(&mut self, id: TaskId, result: crate::error::Result<Vec<Task>>) {
-        if self.data.results().is_none() {
-            return;
-        }
         match result {
             Ok(subtasks) => {
                 self.data.subtasks_came(id, Some(subtasks));

@@ -13,8 +13,8 @@ pub enum View {
     Project(ProjectId),
 }
 
-/// `c` steps through them in declaration order. The detail applies the same date rule to
-/// the completed subtasks of the open task, without the view part.
+/// `c` steps through them in declaration order. The detail does not follow it: it lists
+/// every subtask of the open task.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CompletedFilter {
     /// Today's (at the end of the Today section) and yesterday's (in their own section).

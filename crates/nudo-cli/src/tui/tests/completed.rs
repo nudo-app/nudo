@@ -293,85 +293,59 @@ fn open_with_done_subtasks(f: &mut Fixture, parent: TaskId) {
     f.resize(100, 40);
     select(&mut f.app, parent);
     f.press(KeyCode::Right);
+    f.screen();
 }
 
-fn shown(f: &Fixture, parent: TaskId) -> Vec<String> {
-    let subs = f.app.shown_subtasks(parent);
+fn subtask_titles(f: &Fixture, parent: TaskId) -> Vec<String> {
+    let subs = f.app.subtasks(parent);
     subs.iter().map(|t| t.title.clone()).collect()
 }
 
-fn loaded(f: &Fixture, title: &str) -> TaskId {
-    f.app
-        .data()
-        .tasks()
-        .iter()
-        .find(|t| t.title == title)
-        .unwrap()
-        .id
+const EVERY_SUBTASK: [&str; 4] = ["a subtask", "sub today", "sub yesterday", "sub old"];
+
+#[test]
+fn the_detail_lists_every_subtask_under_any_filter() {
+    for done in [
+        CompletedFilter::Recent,
+        CompletedFilter::All,
+        CompletedFilter::Hidden,
+    ] {
+        let mut f = Fixture::standard().with_done(done).build();
+        let parent = f.today;
+        open_with_done_subtasks(&mut f, parent);
+        assert_eq!(f.app.list().done(), done);
+        assert_eq!(subtask_titles(&f, parent), EVERY_SUBTASK, "{done:?}");
+        let screen = f.screen();
+        assert!(screen.contains("3/4"), "{done:?}: {screen}");
+        for title in EVERY_SUBTASK {
+            assert!(screen.contains(title), "{done:?}, {title}: {screen}");
+        }
+    }
 }
 
 #[test]
-fn c_with_a_task_open_filters_its_completed_subtasks() {
+fn c_beside_the_list_still_changes_the_list() {
+    let mut f = fixture_with_recent_work();
+    let parent = f.today;
+    open_with_done_subtasks(&mut f, parent);
+    f.resize(120, 40);
+    f.screen();
+    assert!(f.app.cycle_done());
+    assert_eq!(f.app.list().done(), CompletedFilter::All);
+    assert_eq!(subtask_titles(&f, parent), EVERY_SUBTASK);
+}
+
+#[test]
+fn c_does_nothing_while_the_detail_is_alone() {
     let mut f = fixture();
     let parent = f.today;
     open_with_done_subtasks(&mut f, parent);
-    assert_eq!(
-        shown(&f, f.today),
-        ["a subtask", "sub today", "sub yesterday"]
-    );
-    let screen = f.screen();
-    assert!(screen.contains("3/4"), "the counter counts all: {screen}");
-
-    f.press(KeyCode::Char('c'));
-    assert_eq!(f.app.list().done(), CompletedFilter::All);
-    assert_eq!(shown(&f, f.today).len(), 4);
-
-    f.press(KeyCode::Char('c'));
-    assert_eq!(f.app.list().done(), CompletedFilter::Hidden);
-    assert_eq!(shown(&f, f.today), ["a subtask"]);
-    let screen = f.screen();
-    assert!(screen.contains("3/4"), "{screen}");
-    assert!(!screen.contains("sub today"), "{screen}");
-
-    f.press(KeyCode::Char('c'));
-    assert_eq!(f.app.list().done(), CompletedFilter::Today);
-    assert_eq!(shown(&f, f.today), ["a subtask", "sub today"]);
-}
-
-#[test]
-fn the_header_stays_when_the_filter_hides_every_subtask() {
-    let mut f = fixture();
-    let mut tasks = f.app.data().tasks().to_vec();
-    tasks.retain(|t| t.id != f.child);
-    let mut sub = task("sub old", f.nudo, None, Some(f.today));
-    sub.completed_at = Some(local_noon("2026-10-01"));
-    tasks.push(sub);
-    set_tasks(&mut f.app, tasks);
-    f.resize(100, 40);
-    select(&mut f.app, f.today);
-    f.press(KeyCode::Right);
-    assert_eq!(shown(&f, f.today).len(), 0);
-    let screen = f.screen();
-    assert!(
-        screen.contains("Subtasks") && screen.contains("1/1"),
-        "{screen}"
-    );
-}
-
-#[test]
-fn c_in_upcoming_changes_the_detail_of_the_open_task() {
-    let mut f = fixture();
-    f.press(KeyCode::Char('2'));
-    let parent = f.later;
-    open_with_done_subtasks(&mut f, parent);
-    assert_eq!(shown(&f, f.later).len(), 2);
-    // The view lists no completed task, but the detail's subtasks change.
-    assert!(f.app.cycle_done());
-    assert_eq!(f.app.list().done(), CompletedFilter::All);
-    assert_eq!(shown(&f, f.later).len(), 3);
-    assert!(f.app.cycle_done());
-    assert_eq!(f.app.list().done(), CompletedFilter::Hidden);
-    assert_eq!(shown(&f, f.later).len(), 0);
+    f.resize(60, 40);
+    f.screen();
+    assert_eq!(f.app.focus(), Focus::Detail);
+    assert!(!f.app.cycle_done());
+    assert_eq!(f.app.list().done(), CompletedFilter::Recent);
+    assert_eq!(subtask_titles(&f, parent), EVERY_SUBTASK);
 }
 
 #[test]
@@ -394,34 +368,17 @@ fn c_with_an_open_task_and_nothing_to_change_does_nothing() {
 }
 
 #[test]
-fn the_arrows_skip_the_subtasks_the_filter_hides() {
-    let mut f = fixture();
+fn the_arrows_reach_old_completed_subtasks() {
+    let mut f = Fixture::standard()
+        .with_done(CompletedFilter::Hidden)
+        .build();
     let parent = f.today;
     open_with_done_subtasks(&mut f, parent);
-    f.press(KeyCode::Char('c'));
-    f.press(KeyCode::Char('c'));
-    assert_eq!(f.app.list().done(), CompletedFilter::Hidden);
-    f.screen();
-    f.press(KeyCode::Down);
-    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
-    f.press(KeyCode::Down);
-    // The hidden subtasks are skipped: after the last shown one comes the add button.
-    assert_eq!(
-        f.app.detail().item(),
-        Some(crate::tui::app::DetailItem::CommentButton)
-    );
-}
-
-#[test]
-fn a_highlighted_subtask_the_filter_hides_loses_the_highlight() {
-    let mut f = fixture();
-    let parent = f.today;
-    open_with_done_subtasks(&mut f, parent);
-    let yesterday = loaded(&f, "sub yesterday");
-    f.app.highlight_subtask(Some(yesterday));
-    f.press(KeyCode::Char('c'));
-    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(yesterday));
-    f.press(KeyCode::Char('c'));
-    assert_eq!(f.app.list().done(), CompletedFilter::Hidden);
-    assert_eq!(f.app.detail_subtask(), None);
+    let mut reached = Vec::new();
+    for _ in 0..4 {
+        f.press(KeyCode::Down);
+        reached.push(f.app.detail_subtask().map(|t| t.title.clone()));
+    }
+    let expected = EVERY_SUBTASK.map(|t| Some(t.to_string()));
+    assert_eq!(reached, expected);
 }

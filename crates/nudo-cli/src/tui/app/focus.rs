@@ -50,11 +50,13 @@ pub struct HintContext {
     pub project_deletable: bool,
     /// The open task is a subtask whose parent the view lists.
     pub to_parent: bool,
+    /// The list is visible beside the detail, so the completed filter applies.
+    pub beside: bool,
 }
 
 impl App {
     /// The state of the keys, for the footer to offer only those that do something.
-    pub fn hint_context(&self) -> HintContext {
+    pub fn hint_context(&self, beside: bool) -> HintContext {
         let target = match self.list.selected_row() {
             Some(Row::Section { collapsed, .. }) if self.focus != Focus::Detail => {
                 Target::Section {
@@ -74,6 +76,7 @@ impl App {
             task_open: self.detail_open(),
             project_deletable: self.deletable_project().is_some(),
             to_parent: self.back_to_parent().is_some(),
+            beside,
         }
     }
 

@@ -659,7 +659,7 @@ fn f_and_enter_in_the_list_with_no_task_open_do_nothing() {
 }
 
 #[test]
-fn a_link_to_a_hidden_completed_subtask_shows_it_and_highlights_it() {
+fn a_link_to_a_completed_subtask_the_filter_hides_leaves_the_filter_and_highlights_it() {
     let built = Fixture::standard()
         .with_done(CompletedFilter::Hidden)
         .build();
@@ -672,13 +672,13 @@ fn a_link_to_a_hidden_completed_subtask_shows_it_and_highlights_it() {
     let sub = id_of(&f.app, "sub yesterday");
     open_naming(f.late, &[sub], &mut f);
     assert_eq!(click_link(sub, &mut f), None);
-    assert_eq!(f.app.list().done(), CompletedFilter::Recent);
+    assert_eq!(f.app.list().done(), CompletedFilter::Hidden);
     assert!(opened(&f.app, f.today));
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(sub));
 }
 
 #[test]
-fn a_link_to_an_old_completed_subtask_shows_them_all_and_reloads() {
+fn a_link_to_an_old_completed_subtask_changes_no_filter_and_reloads_nothing() {
     let mut f = fixture();
     let mut tasks = f.app.data().tasks().to_vec();
     let mut sub = task("sub old", f.nudo, None, Some(f.today));
@@ -687,8 +687,8 @@ fn a_link_to_an_old_completed_subtask_shows_them_all_and_reloads() {
     set_tasks(&mut f.app, tasks);
     let sub = id_of(&f.app, "sub old");
     open_naming(f.late, &[sub], &mut f);
-    assert_eq!(click_link(sub, &mut f), Some(Effect::Reload));
-    assert_eq!(f.app.list().done(), CompletedFilter::All);
+    assert_eq!(click_link(sub, &mut f), None);
+    assert_eq!(f.app.list().done(), CompletedFilter::Recent);
     assert!(opened(&f.app, f.today));
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(sub));
 }

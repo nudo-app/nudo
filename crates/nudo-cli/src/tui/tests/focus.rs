@@ -397,7 +397,7 @@ fn the_footer_follows_the_focus() {
 }
 
 fn hints(app: &App) -> Vec<String> {
-    view::hints::footer_hints(app.hint_context())
+    view::hints::footer_hints(app.hint_context(true))
         .into_iter()
         .map(|(key, what)| format!("{key} {what}"))
         .collect()
@@ -599,6 +599,23 @@ fn the_open_task_offers_its_keys_and_the_way_back() {
             .map(ToString::to_string),
     );
     assert_eq!(hints(&f.app), expected);
+}
+
+#[test]
+fn the_lone_detail_does_not_offer_the_completed_filter() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    press(&mut f, KeyCode::Right);
+    let completed = "c completed".to_string();
+    assert!(hints(&f.app).contains(&completed), "beside the list");
+    let alone = view::hints::footer_hints(f.app.hint_context(false));
+    assert!(alone.iter().all(|(key, _)| *key != "c"), "{alone:?}");
+    assert!(alone.iter().any(|(key, _)| *key == "q"));
+
+    // Drawn without room for both, the footer shows no `c` either.
+    let screen = render(&mut f.app, 60, 20);
+    assert!(screen.contains("Subtasks"), "{screen}");
+    assert!(!screen.contains("c completed"), "{screen}");
 }
 
 #[test]

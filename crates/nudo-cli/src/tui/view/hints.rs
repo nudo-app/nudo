@@ -24,7 +24,7 @@ pub(in crate::tui) fn footer_hints(context: HintContext) -> Vec<(&'static str, S
     } = context;
     let actions = match focus {
         Focus::List => list_actions(target, task_open, filtered),
-        Focus::Detail => detail_actions(),
+        Focus::Detail => detail_actions(context.beside),
         Focus::Sidebar => sidebar_actions(project_deletable),
     };
     actions
@@ -54,9 +54,10 @@ fn list_actions(target: Target, task_open: bool, filtered: bool) -> Vec<Action> 
 }
 
 /// The keys of the detail, with the ways back first.
-fn detail_actions() -> Vec<Action> {
+fn detail_actions(beside: bool) -> Vec<Action> {
     let mut actions = keymap::HINTS.to_vec();
-    actions.retain(|a| *a != Action::FocusRight);
+    // The completed filter is the list's: alone, the detail has nothing to apply it to.
+    actions.retain(|a| *a != Action::FocusRight && (beside || *a != Action::CycleDone));
     actions.splice(0..0, [Action::Back, Action::FocusLeft]);
     actions
 }

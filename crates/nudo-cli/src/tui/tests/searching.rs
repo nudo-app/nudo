@@ -640,7 +640,7 @@ fn a_filter_of_spaces_is_no_search() {
     f.app.handle_key(key(KeyCode::Char('c')));
     search(&mut f, " ");
     f.app.handle_key(key(KeyCode::Enter));
-    assert!(!f.app.hint_context().filtered, "nothing to clear");
+    assert!(!f.app.hint_context(true).filtered, "nothing to clear");
     let header = render(&mut f.app, 80, 24);
     assert!(!header.contains("/ "), "{header}");
     assert_eq!(
@@ -833,7 +833,7 @@ fn a_key_takes_back_the_selection_from_a_task_on_its_way() {
 }
 
 #[test]
-fn subtasks_that_arrive_after_clearing_leave_no_trace() {
+fn subtasks_that_arrive_after_clearing_the_search_are_kept_and_asked_once() {
     let mut f = fixture();
     search(&mut f, "due");
     f.app.handle_key(key(KeyCode::Enter));
@@ -845,13 +845,86 @@ fn subtasks_that_arrive_after_clearing_leave_no_trace() {
     f.app.handle_key(key(KeyCode::Esc));
     f.app.handle_key(key(KeyCode::Esc));
     assert_eq!(f.app.search().filter(), "");
-    f.app.subtasks_ended(f.today, Ok(Vec::new()));
+    let mut sub = task("late step", f.nudo, None, Some(f.today));
+    sub.completed_at = Some(local_noon("2026-10-01"));
+    f.app.subtasks_ended(f.today, Ok(vec![sub]));
+    assert!(
+        f.app
+            .subtasks(f.today)
+            .iter()
+            .any(|t| t.title == "late step")
+    );
+    assert_eq!(f.app.subtasks_wanted(), None, "it came once this reload");
 
     search(&mut f, "due");
     f.app.handle_key(key(KeyCode::Enter));
     found(&mut f.app, &["due today"]);
     f.app.handle_key(key(KeyCode::Right));
+    assert_eq!(f.app.subtasks_wanted(), None);
+}
+
+#[test]
+fn the_old_subtasks_of_an_open_task_are_fetched_once_per_reload() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    set_older(&mut f.app, older(0, &[]));
+    assert_eq!(f.app.subtasks_wanted(), None, "nothing old is completed");
+
+    set_older(&mut f.app, older(2, &[(f.nudo, 2)]));
     assert_eq!(f.app.subtasks_wanted(), Some(f.today));
+    let mut sub = task("old step", f.nudo, None, Some(f.today));
+    sub.completed_at = Some(local_noon("2026-10-01"));
+    f.app.subtasks_ended(f.today, Ok(vec![sub]));
+    assert_eq!(f.app.subtasks_wanted(), None);
+    assert!(
+        f.app
+            .subtasks(f.today)
+            .iter()
+            .any(|t| t.title == "old step")
+    );
+
+    let tasks = f.app.data().tasks().to_vec();
+    set_tasks(&mut f.app, tasks);
+    assert_eq!(f.app.subtasks_wanted(), Some(f.today), "asked again");
+}
+
+#[test]
+fn a_fetched_subtask_the_server_no_longer_has_does_not_stay() {
+    let mut f = fixture();
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    set_older(&mut f.app, older(1, &[(f.nudo, 1)]));
+    let child = task("fetched step", f.nudo, None, Some(f.today));
+    let mut old = task("old step", f.nudo, None, Some(f.today));
+    old.completed_at = Some(local_noon("2026-10-01"));
+    assert_eq!(f.app.subtasks_wanted(), Some(f.today));
+    f.app.subtasks_ended(f.today, Ok(vec![child.clone(), old]));
+
+    // Both are gone from the server and no old task is left to count.
+    let tasks = f.app.data().tasks().to_vec();
+    set_tasks(&mut f.app, tasks);
+    set_older(&mut f.app, older(0, &[]));
+    assert_eq!(f.app.subtasks_wanted(), Some(f.today));
+    f.app.subtasks_ended(f.today, Ok(Vec::new()));
+    let titles: Vec<String> = (f.app.subtasks(f.today).iter())
+        .map(|t| t.title.clone())
+        .collect();
+    assert_eq!(titles, ["a subtask"]);
+    assert!(f.app.task(child.id).is_none());
+    assert_eq!(f.app.subtasks_wanted(), None);
+}
+
+#[test]
+fn the_subtasks_of_a_subtask_are_not_fetched() {
+    let mut f = fixture();
+    set_older(&mut f.app, older(2, &[(f.nudo, 2)]));
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    f.app.handle_key(key(KeyCode::Down));
+    f.app.handle_key(key(KeyCode::Right));
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
+    assert_eq!(f.app.subtasks_wanted(), None);
 }
 
 #[test]
