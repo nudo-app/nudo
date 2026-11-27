@@ -117,7 +117,8 @@ fn get(key: &str, config: &Config, json: bool) -> Result<()> {
 fn saved(key: &str, config: &Config, client: &Client, json: bool) -> Result<()> {
     let changed = ConfigChanged {
         key,
-        note: restart_note(key, config, client)?,
+        note: restart_note(key, config, client)
+            .map_err(|err| err.with_hint(fl!("cli-config-saved-not-applied", key = key)))?,
     };
     output::emit(json, &changed, || {
         output::config_changed(key, changed.note.as_deref())
@@ -125,8 +126,9 @@ fn saved(key: &str, config: &Config, client: &Client, json: bool) -> Result<()> 
 }
 
 /// What a new value of `key` takes on the server, said in a note: none for a key only
-/// nudo reads; a running local nudod is restarted so it reads the new value; a remote one
-/// has to be set where it runs.
+/// nudo reads; a running local nudod is restarted so it reads the new value, unless
+/// autostart is off, when it is left running and the note asks for the restart; a remote
+/// one has to be set where it runs.
 fn restart_note(key: &str, config: &Config, client: &Client) -> Result<Option<String>> {
     if !config_file::is_server_key(key) {
         return Ok(None);
@@ -138,6 +140,13 @@ fn restart_note(key: &str, config: &Config, client: &Client) -> Result<Option<St
             key = key,
             server = server
         )));
+    }
+    if !config.autostart() {
+        // Nothing would start it again: stopping it would leave the server down.
+        return Ok(client
+            .health()
+            .is_ok()
+            .then(|| fl!("cli-config-note-restart-yourself", key = key)));
     }
     let was_running = autostart::stop_server(config, client)?;
     if !was_running {

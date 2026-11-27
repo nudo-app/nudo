@@ -14,7 +14,7 @@ use serde_json::Value;
 /// Set on the `nudo` commands under test; the nudod they spawn inherits it.
 const AS_NUDOD: &str = "NUDO_TEST_AS_NUDOD";
 
-const TESTS: [(&str, fn()); 2] = [
+const TESTS: [(&str, fn()); 4] = [
     (
         "local_server_is_started_on_demand",
         local_server_is_started_on_demand,
@@ -22,6 +22,14 @@ const TESTS: [(&str, fn()); 2] = [
     (
         "backup_suggests_cloud_folders_and_config_restarts_the_server",
         backup_suggests_cloud_folders_and_config_restarts_the_server,
+    ),
+    (
+        "config_with_autostart_off_leaves_the_server_running",
+        config_with_autostart_off_leaves_the_server_running,
+    ),
+    (
+        "config_with_autostart_off_and_no_server_prints_no_note",
+        config_with_autostart_off_and_no_server_prints_no_note,
     ),
 ];
 
@@ -275,4 +283,56 @@ fn backup_suggests_cloud_folders_and_config_restarts_the_server() {
     assert!(status["snapshot"].is_null());
     let latest = status["status"]["latest"]["path"].as_str().unwrap();
     assert_eq!(nudo_core::backup::verify(Path::new(latest)).unwrap(), 1);
+}
+
+/// Runs `nudo config set backup.keep 3` with autostart off and returns its stdout.
+fn config_set_without_autostart(env: &Env, repo: &Path, server: &LocalServer) -> String {
+    let out = server
+        .apply(&mut env.cmd(repo, &["config", "set", "backup.keep", "3"]))
+        .env("NUDO_AUTOSTART", "0")
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8(out.stdout).unwrap()
+}
+
+fn config_with_autostart_off_leaves_the_server_running() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let server = LocalServer::new();
+    let out = server
+        .apply(&mut env.cmd(&repo, &["add", "task"]))
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+
+    let out = config_set_without_autostart(&env, &repo, &server);
+    assert!(out.contains("restart the local nudod yourself"), "{out}");
+    assert!(!out.contains("Restarted"), "{out}");
+
+    // The server was not stopped, so a command that cannot start one still works.
+    let out = server
+        .apply(&mut env.cmd(&repo, &["ls", "--json"]))
+        .env("NUDO_AUTOSTART", "0")
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+fn config_with_autostart_off_and_no_server_prints_no_note() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let server = LocalServer::new();
+    let out = config_set_without_autostart(&env, &repo, &server);
+    assert!(!out.contains("restart"), "{out}");
+    assert!(!out.contains("Restarted"), "{out}");
+    assert!(std::net::TcpStream::connect(("127.0.0.1", server.port)).is_err());
 }
