@@ -70,6 +70,22 @@ pub(crate) struct Backups {
     running: Mutex<()>,
 }
 
+/// Prunes old snapshots and logs what happened: a `warn` per snapshot it could not delete.
+/// It never affects the result of the backup.
+fn prune_and_log(settings: &BackupSettings) {
+    match backup::prune(&settings.dir, settings.keep, settings.days, Utc::now()) {
+        Ok(pruned) => {
+            for err in &pruned.failed {
+                tracing::warn!("backup: pruning failed: {err}");
+            }
+            if !pruned.deleted.is_empty() {
+                tracing::info!("backup: pruned {} old snapshots", pruned.deleted.len());
+            }
+        }
+        Err(err) => tracing::warn!("backup: pruning {} failed: {err}", settings.dir.display()),
+    }
+}
+
 struct State {
     /// Store change counter covered by the last snapshot.
     saved_changes: u64,
@@ -132,11 +148,7 @@ impl AppState {
                     snapshot.path.display(),
                     snapshot.size
                 );
-                if let Err(err) =
-                    backup::prune(&settings.dir, settings.keep, settings.days, Utc::now())
-                {
-                    tracing::warn!("backup: pruning {} failed: {err}", settings.dir.display());
-                }
+                prune_and_log(settings);
                 Ok(snapshot)
             }
             Err(err) => {

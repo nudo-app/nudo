@@ -293,7 +293,9 @@ fn prune_keeps_recent_ones_and_one_per_day() {
     }
     std::fs::write(tmp.path().join("unrelated.db"), b"").unwrap();
 
-    let deleted = backup::prune(tmp.path(), 2, 7, at("2026-10-19T13:00:00Z")).unwrap();
+    let deleted = backup::prune(tmp.path(), 2, 7, at("2026-10-19T13:00:00Z"))
+        .unwrap()
+        .deleted;
     assert_eq!(deleted.len(), 3);
     // The 2 most recent, then the newest of each other day within 7 days.
     assert_eq!(

@@ -170,8 +170,17 @@ fn integrity_check(conn: &Connection, pragma: &str, path: &Path) -> Result<()> {
     )))
 }
 
-/// Snapshots in `dir`, newest first. Other files in the folder are ignored.
+/// Snapshots in `dir`, newest first. Other files in the folder are ignored, and so are
+/// snapshots that vanish while listing (a cloud sync, another prune).
 pub fn list(dir: &Path) -> Result<Vec<Snapshot>> {
+    list_with(dir, |entry| entry.metadata().map(|m| m.len()))
+}
+
+/// [`list`] with the way to read a snapshot's size as a parameter, so a test can make it fail.
+fn list_with(
+    dir: &Path,
+    size: impl Fn(&std::fs::DirEntry) -> std::io::Result<u64>,
+) -> Result<Vec<Snapshot>> {
     let entries = match std::fs::read_dir(dir) {
         Ok(entries) => entries,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -183,8 +192,13 @@ pub fn list(dir: &Path) -> Result<Vec<Snapshot>> {
         let Some(taken_at) = entry.file_name().to_str().and_then(parse_name) else {
             continue;
         };
+        let size = match size(&entry) {
+            Ok(size) => size,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(Error::io(entry.path())(e)),
+        };
         snapshots.push(Snapshot {
-            size: entry.metadata().map_err(Error::io(entry.path()))?.len(),
+            size,
             path: entry.path(),
             taken_at,
             search_index_rebuilt: false,
@@ -194,10 +208,32 @@ pub fn list(dir: &Path) -> Result<Vec<Snapshot>> {
     Ok(snapshots)
 }
 
+/// What [`prune`] did.
+#[derive(Debug)]
+pub struct Pruned {
+    /// Snapshots no longer there: deleted, or already gone when it tried.
+    pub deleted: Vec<PathBuf>,
+    /// Snapshots it could not delete. Pruning goes on after each.
+    pub failed: Vec<Error>,
+}
+
 /// Deletes old snapshots, keeping the `keep` most recent ones plus the newest one of each
 /// of the last `days` days (UTC). At least one snapshot is always kept.
-/// Returns the deleted paths.
-pub fn prune(dir: &Path, keep: usize, days: u32, now: DateTime<Utc>) -> Result<Vec<PathBuf>> {
+///
+/// Fails only if the folder cannot be listed. A snapshot that cannot be deleted is
+/// reported in [`Pruned::failed`] and the rest are still pruned.
+pub fn prune(dir: &Path, keep: usize, days: u32, now: DateTime<Utc>) -> Result<Pruned> {
+    prune_with(dir, keep, days, now, |path| std::fs::remove_file(path))
+}
+
+/// [`prune`] with the way to delete a snapshot as a parameter, so a test can make it fail.
+fn prune_with(
+    dir: &Path,
+    keep: usize,
+    days: u32,
+    now: DateTime<Utc>,
+    mut remove: impl FnMut(&Path) -> std::io::Result<()>,
+) -> Result<Pruned> {
     let snapshots = list(dir)?;
     let oldest_day = now
         .date_naive()
@@ -205,18 +241,27 @@ pub fn prune(dir: &Path, keep: usize, days: u32, now: DateTime<Utc>) -> Result<V
         .unwrap_or_default();
 
     let mut days_seen = HashSet::new();
-    let mut deleted = Vec::new();
+    let mut pruned = Pruned {
+        deleted: Vec::new(),
+        failed: Vec::new(),
+    };
     for (i, snapshot) in snapshots.iter().enumerate() {
         let day = snapshot.taken_at.date_naive();
         let newest_of_its_day = days_seen.insert(day);
         let recent = i < keep.max(1);
         let daily = newest_of_its_day && days > 0 && day > oldest_day;
-        if !recent && !daily {
-            std::fs::remove_file(&snapshot.path).map_err(Error::io(&snapshot.path))?;
-            deleted.push(snapshot.path.clone());
+        if recent || daily {
+            continue;
+        }
+        match remove(&snapshot.path) {
+            Ok(()) => pruned.deleted.push(snapshot.path.clone()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                pruned.deleted.push(snapshot.path.clone());
+            }
+            Err(e) => pruned.failed.push(Error::io(&snapshot.path)(e)),
         }
     }
-    Ok(deleted)
+    Ok(pruned)
 }
 
 /// The file name of a snapshot taken at `at`, to the millisecond. The inverse of
@@ -243,5 +288,84 @@ mod tests {
         assert_eq!(parse_name(&name), Some(at));
         assert_eq!(parse_name("notes.db"), None);
         assert_eq!(parse_name(".nudo-20261019T024553.123Z.db.partial"), None);
+    }
+
+    fn touch_snapshots(dir: &Path, stamps: &[&str]) {
+        for stamp in stamps {
+            let at = stamp.parse::<DateTime<Utc>>().unwrap();
+            std::fs::write(dir.join(file_name(at)), b"x").unwrap();
+        }
+    }
+
+    fn io_error(kind: std::io::ErrorKind) -> std::io::Error {
+        std::io::Error::new(kind, "injected")
+    }
+
+    const FOUR: [&str; 4] = [
+        "2026-10-19T12:00:00Z",
+        "2026-10-18T12:00:00Z",
+        "2026-10-17T12:00:00Z",
+        "2026-10-16T12:00:00Z",
+    ];
+
+    #[test]
+    fn list_skips_files_that_vanish() {
+        let tmp = tempfile::tempdir().unwrap();
+        touch_snapshots(tmp.path(), &FOUR);
+        let gone = file_name(FOUR[1].parse().unwrap());
+        let listed = list_with(tmp.path(), |entry| {
+            if entry.file_name().to_str() == Some(gone.as_str()) {
+                Err(io_error(std::io::ErrorKind::NotFound))
+            } else {
+                Ok(1)
+            }
+        })
+        .unwrap();
+        assert_eq!(listed.len(), 3);
+        assert!(listed.iter().all(|s| !s.path.ends_with(&gone)));
+    }
+
+    #[test]
+    fn list_reports_other_errors() {
+        let tmp = tempfile::tempdir().unwrap();
+        touch_snapshots(tmp.path(), &FOUR);
+        let err = list_with(tmp.path(), |_| {
+            Err(io_error(std::io::ErrorKind::PermissionDenied))
+        })
+        .unwrap_err();
+        assert!(matches!(err, Error::Io { .. }));
+    }
+
+    #[test]
+    fn prune_keeps_going_after_a_failure() {
+        let tmp = tempfile::tempdir().unwrap();
+        touch_snapshots(tmp.path(), &FOUR);
+        let now = "2026-10-19T13:00:00Z".parse().unwrap();
+        let mut calls = 0;
+        let pruned = prune_with(tmp.path(), 1, 0, now, |path| {
+            calls += 1;
+            if calls == 1 {
+                Err(io_error(std::io::ErrorKind::PermissionDenied))
+            } else {
+                std::fs::remove_file(path)
+            }
+        })
+        .unwrap();
+        assert_eq!(pruned.deleted.len(), 2);
+        assert_eq!(pruned.failed.len(), 1);
+        assert!(matches!(pruned.failed[0], Error::Io { .. }));
+    }
+
+    #[test]
+    fn prune_counts_a_vanished_file_as_gone() {
+        let tmp = tempfile::tempdir().unwrap();
+        touch_snapshots(tmp.path(), &FOUR);
+        let now = "2026-10-19T13:00:00Z".parse().unwrap();
+        let pruned = prune_with(tmp.path(), 1, 0, now, |_| {
+            Err(io_error(std::io::ErrorKind::NotFound))
+        })
+        .unwrap();
+        assert_eq!(pruned.deleted.len(), 3);
+        assert!(pruned.failed.is_empty());
     }
 }
