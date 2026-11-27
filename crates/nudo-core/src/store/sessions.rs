@@ -276,17 +276,7 @@ impl Store {
     /// knows. The revocation and the insert are one transaction.
     pub fn import_env_token(&mut self, token: &str) -> Result<Session> {
         let hash = hash_token(token);
-        self.conn.execute_batch("BEGIN IMMEDIATE")?;
-        let imported = self.import_env_token_in_transaction(&hash);
-        if imported.is_ok() {
-            self.conn.execute_batch("COMMIT")?;
-        } else {
-            // The import's own error is the one worth returning.
-            if let Err(err) = self.conn.execute_batch("ROLLBACK") {
-                tracing::warn!("rollback after a failed NUDO_TOKEN import: {err}");
-            }
-        }
-        imported
+        self.immediate(|store| store.import_env_token_in_transaction(&hash))
     }
 
     fn import_env_token_in_transaction(&mut self, hash: &TokenHash) -> Result<Session> {

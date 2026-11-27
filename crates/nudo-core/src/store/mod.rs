@@ -70,6 +70,26 @@ impl Store {
         embedded::migrations::runner().run(&mut conn)?;
         Ok(Self { conn })
     }
+
+    /// Runs `body` inside a `BEGIN IMMEDIATE` transaction, committing when it returns `Ok`.
+    ///
+    /// When this returns, the connection is never left inside a transaction: if `body` or
+    /// the `COMMIT` fails, the transaction is rolled back and that first error is returned
+    /// (a failed rollback is only logged). It exists because the bodies call `&mut self`
+    /// methods, which a `rusqlite::Transaction` borrowing the connection would not allow.
+    pub(crate) fn immediate<T>(&mut self, body: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
+        self.conn.execute_batch("BEGIN IMMEDIATE")?;
+        body(self)
+            .and_then(|value| {
+                self.conn.execute_batch("COMMIT")?;
+                Ok(value)
+            })
+            .inspect_err(|_| {
+                if let Err(err) = self.conn.execute_batch("ROLLBACK") {
+                    tracing::warn!("rollback of a failed transaction: {err}");
+                }
+            })
+    }
 }
 
 fn task_from_row(r: &Row) -> rusqlite::Result<Task> {
@@ -207,5 +227,44 @@ mod testing {
         };
         let id = store.add_task(&task).unwrap().id;
         (store, id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Store;
+    use crate::Error;
+
+    const ORPHAN_SESSION: &str =
+        "INSERT INTO sessions (id, user_id, token_hash, device_name, created_at)
+         VALUES ('s1', 'no-such-user', x'00', 'd', '2026-01-01T00:00:00Z')";
+
+    #[test]
+    fn immediate_leaves_no_transaction_open_when_the_commit_fails() {
+        let mut store = Store::open_in_memory().unwrap();
+        let result: Result<(), Error> = store.immediate(|store| {
+            store.conn.execute_batch("PRAGMA defer_foreign_keys = ON")?;
+            store.conn.execute_batch(ORPHAN_SESSION)?;
+            Ok(())
+        });
+        assert!(result.is_err());
+        assert!(store.conn.is_autocommit());
+    }
+
+    #[test]
+    fn immediate_rolls_back_the_body_when_it_fails() {
+        let mut store = Store::open_in_memory().unwrap();
+        let result: Result<(), Error> = store.immediate(|store| {
+            store.conn.execute_batch("PRAGMA defer_foreign_keys = ON")?;
+            store.conn.execute_batch(ORPHAN_SESSION)?;
+            Err(Error::from(rusqlite::Error::QueryReturnedNoRows))
+        });
+        assert!(result.is_err());
+        assert!(store.conn.is_autocommit());
+        let rows: i64 = store
+            .conn
+            .query_row("SELECT count(*) FROM sessions", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(rows, 0);
     }
 }

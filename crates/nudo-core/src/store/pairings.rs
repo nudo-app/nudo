@@ -86,23 +86,8 @@ impl Store {
         now: DateTime<Utc>,
     ) -> Result<Option<PairedSession>> {
         let hash = hash_code(&normalize_pairing_code(code));
-        self.conn.execute_batch("BEGIN IMMEDIATE")?;
-        let result = match self.redeem_in_transaction(&hash, now) {
-            Ok(Some(paired)) => self
-                .conn
-                .execute_batch("COMMIT")
-                .map(|()| Some(paired))
-                .map_err(Error::from),
-            other => other,
-        };
-        if !matches!(result, Ok(Some(_))) {
-            // Nothing was redeemed, or the commit failed: the caller gets that outcome, and
-            // a failed rollback is only logged.
-            if let Err(err) = self.conn.execute_batch("ROLLBACK") {
-                tracing::warn!("rollback after a pairing that was not redeemed: {err}");
-            }
-        }
-        result
+        // A code that does not redeem writes nothing, so committing it is harmless.
+        self.immediate(|store| store.redeem_in_transaction(&hash, now))
     }
 
     fn redeem_in_transaction(
