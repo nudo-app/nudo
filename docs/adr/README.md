@@ -62,7 +62,7 @@ What follows, good and bad, including what is not built yet.
 | [0017](0017-nested-directory-projects.md) | Directory projects can be nested | 2026-11-01 | Accepted |
 | [0018](0018-shared-api-types-no-client-crate.md) | Shared API types and no nudo-client crate, for now | 2026-11-01 | Accepted |
 | [0019](0019-manual-order-with-server-computed-positions.md) | Manual order with positions computed by the server | 2026-11-01 | Accepted |
-| [0020](0020-flutter-for-desktop-and-mobile.md) | Flutter for desktop and mobile | 2026-11-02 | Accepted (not implemented) |
+| [0020](0020-flutter-for-desktop-and-mobile.md) | Flutter for desktop and mobile | 2026-11-02 | Accepted (not implemented); amended by 0067 |
 | [0021](0021-languages-fluent-slang-none-in-nudod.md) | Languages: Fluent in the terminal, slang in Flutter, none in nudod | 2026-11-02 | Accepted |
 | [0022](0022-tui-worker-thread-without-optimistic-updates.md) | The TUI does not block on the server: one worker thread, no optimistic updates | 2026-11-02 | Accepted, amended by 0026 |
 | [0023](0023-identify-a-repo-by-all-its-remotes.md) | Identify a repo by all its remotes | 2026-11-02 | Accepted; amends 0010 |
@@ -109,3 +109,4 @@ What follows, good and bad, including what is not built yet.
 | [0064](0064-a-clean-shutdown-leaves-a-marker-in-the-backup-folder.md) | A clean shutdown leaves a marker in the backup folder | 2026-11-27 | Accepted; amends 0007 |
 | [0065](0065-comment-rm-checks-every-reference-first.md) | `nudo comment rm` checks every reference before deleting any | 2026-11-27 | Accepted; amends 0031 |
 | [0066](0066-nudo-token-has-at-least-32-characters.md) | `NUDO_TOKEN` has at least 32 characters | 2026-11-27 | Accepted; amends 0048 and 0050 |
+| [0067](0067-the-dart-wire-types-are-generated-from-nudo-core.md) | The Dart wire types are generated from `nudo_core` | 2026-11-28 | Accepted; amends 0020 |

@@ -1,6 +1,6 @@
 # 0020. Flutter for desktop and mobile
 
-- Status: Accepted; supersedes [0003](0003-tauri-for-the-apps.md)
+- Status: Accepted; supersedes [0003](0003-tauri-for-the-apps.md); amended by [0067](0067-the-dart-wire-types-are-generated-from-nudo-core.md)
 - Date: 2026-11-02
 
 ## Context
