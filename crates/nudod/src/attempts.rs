@@ -11,8 +11,11 @@ use crate::client_ip::Client;
 const LIMIT: u32 = 10;
 /// A window starts at the first failure and does not slide.
 const WINDOW: Duration = Duration::from_mins(10);
-/// Addresses kept; beyond it the oldest window makes room.
+/// Addresses kept; beyond it the windows that do not block are evicted first, the oldest
+/// of them.
 const MAX_ENTRIES: usize = 10_000;
+/// Windows evicted at once when the map is full, so the O(n) scan is paid once per batch.
+const EVICT_BATCH: usize = MAX_ENTRIES / 10;
 
 /// What can be guessed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -50,6 +53,10 @@ impl Window {
     fn is_over(&self, now: Instant) -> bool {
         now.duration_since(self.started) >= WINDOW
     }
+
+    fn is_blocking(&self) -> bool {
+        self.failures >= LIMIT
+    }
 }
 
 /// The failures of every address in its current window. Every method takes the time, so a
@@ -73,7 +80,8 @@ impl Attempts {
             self.windows.remove(&slot);
             return None;
         }
-        (window.failures >= LIMIT)
+        window
+            .is_blocking()
             .then(|| WINDOW.saturating_sub(now.duration_since(window.started)))
     }
 
@@ -97,16 +105,22 @@ impl Attempts {
         window.failures
     }
 
+    /// Drops the finished windows and, if the map is still full, a batch of the oldest ones:
+    /// those that do not block go first, so filling the map cannot lift a block.
     fn make_room(&mut self, now: Instant) {
         self.windows.retain(|_, w| !w.is_over(now));
-        if self.windows.len() >= MAX_ENTRIES
-            && let Some(oldest) = self
-                .windows
-                .iter()
-                .min_by_key(|(_, w)| w.started)
-                .map(|(slot, _)| *slot)
-        {
-            self.windows.remove(&oldest);
+        if self.windows.len() < MAX_ENTRIES {
+            return;
+        }
+        let mut order: Vec<_> = self
+            .windows
+            .iter()
+            .map(|(slot, w)| ((w.is_blocking(), w.started), *slot))
+            .collect();
+        let batch = EVICT_BATCH.min(order.len());
+        order.select_nth_unstable_by_key(batch - 1, |(rank, _)| *rank);
+        for (_, slot) in &order[..batch] {
+            self.windows.remove(slot);
         }
     }
 }
@@ -230,13 +244,65 @@ mod tests {
         assert_eq!(attempts.windows.len(), MAX_ENTRIES);
         let later = start + Duration::from_secs(1);
         attempts.record(Surface::Pair, ip("203.0.113.1"), later);
-        assert_eq!(attempts.windows.len(), MAX_ENTRIES, "the oldest made room");
-        let after = start + WINDOW;
-        attempts.record(Surface::Pair, ip("203.0.113.2"), after);
         assert_eq!(
             attempts.windows.len(),
-            2,
+            MAX_ENTRIES - EVICT_BATCH + 1,
+            "a batch made room"
+        );
+    }
+
+    #[test]
+    fn a_full_map_prunes_the_finished_windows_first() {
+        let mut attempts = Attempts::default();
+        let start = Instant::now();
+        fill(&mut attempts, 1, MAX_ENTRIES, start);
+        attempts.record(Surface::Pair, ip("203.0.113.2"), start + WINDOW);
+        assert_eq!(
+            attempts.windows.len(),
+            1,
             "the finished windows were pruned"
         );
+    }
+
+    fn fill(attempts: &mut Attempts, failures: u32, count: usize, now: Instant) {
+        for n in 0..count {
+            let who = IpAddr::from(std::net::Ipv4Addr::from(u32::try_from(n).unwrap() + 100));
+            fail(attempts, Surface::Pair, &who.to_string(), failures, now);
+        }
+    }
+
+    #[test]
+    fn a_full_map_keeps_the_blocked_windows() {
+        let mut attempts = Attempts::default();
+        let start = Instant::now();
+        fail(&mut attempts, Surface::Pair, "192.0.2.1", LIMIT, start);
+        let later = start + Duration::from_secs(1);
+        fill(&mut attempts, 1, MAX_ENTRIES - 1, later);
+        assert_eq!(attempts.windows.len(), MAX_ENTRIES);
+        attempts.record(Surface::Pair, ip("203.0.113.1"), later);
+        assert!(
+            attempts
+                .blocked(Surface::Pair, ip("192.0.2.1"), later)
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn a_full_map_evicts_a_batch_at_once() {
+        let mut attempts = Attempts::default();
+        let start = Instant::now();
+        fill(&mut attempts, 1, MAX_ENTRIES, start);
+        attempts.record(Surface::Pair, ip("203.0.113.1"), start);
+        assert_eq!(attempts.windows.len(), MAX_ENTRIES - EVICT_BATCH + 1);
+    }
+
+    #[test]
+    fn a_map_full_of_blocked_windows_still_makes_room() {
+        let mut attempts = Attempts::default();
+        let start = Instant::now();
+        fill(&mut attempts, LIMIT, MAX_ENTRIES, start);
+        attempts.record(Surface::Pair, ip("203.0.113.1"), start);
+        assert_eq!(attempts.windows.len(), MAX_ENTRIES - EVICT_BATCH + 1);
+        assert_eq!(attempts.record(Surface::Pair, ip("203.0.113.1"), start), 2);
     }
 }
