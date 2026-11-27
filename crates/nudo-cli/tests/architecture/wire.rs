@@ -25,6 +25,7 @@ use crate::{assert_no_violations, read};
 const WIRE_FILES: &[&str] = &[
     "crates/nudo-core/src/api.rs",
     "crates/nudo-core/src/model.rs",
+    "crates/nudo-core/src/model/link_kind.rs",
     "crates/nudo-core/src/backup.rs",
     "crates/nudo-core/src/project.rs",
 ];

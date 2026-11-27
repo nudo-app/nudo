@@ -12,6 +12,7 @@ pub fn link_line(link: &TaskLink, style: &Style) -> String {
     let kind = match link.kind {
         LinkKind::Issue => fl!("cli-link-kind-issue"),
         LinkKind::PullRequest => fl!("cli-link-kind-pull-request"),
+        LinkKind::Unknown => String::new(),
     };
     let state = match link.state {
         LinkState::Open => fl!("cli-link-state-open"),

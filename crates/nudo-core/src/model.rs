@@ -6,6 +6,10 @@ use chrono::{DateTime, NaiveDate, NaiveTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+mod link_kind;
+
+pub use link_kind::{LinkKind, LinkState};
+
 /// The id of a task: a `UUIDv7`, written as the hyphenated lowercase text of the UUID on the
 /// wire, in `--json` output and in the database. It is a different type from
 /// [`ProjectId`], so one can't be passed where the other is expected:
@@ -335,6 +339,10 @@ pub enum ProjectKind {
     Git,
     Dir,
     Inbox,
+    /// What a kind this build does not know reads as. Last: serde only takes `other` on
+    /// the last variant. `parse` never gives it, so in the database it stays corrupt.
+    #[serde(other)]
+    Unknown,
 }
 
 impl ProjectKind {
@@ -343,6 +351,7 @@ impl ProjectKind {
             Self::Git => "git",
             Self::Dir => "dir",
             Self::Inbox => "inbox",
+            Self::Unknown => "unknown",
         }
     }
 
@@ -578,71 +587,6 @@ impl Serialize for Comment {
             created_at: &self.created_at,
         }
         .serialize(serializer)
-    }
-}
-
-/// What a remote item is. GitHub and Forgejo number issues and pull requests in one
-/// sequence, Bitbucket does not, so the same number can be two items (ADR 0038).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum LinkKind {
-    Issue,
-    /// A pull request, or a GitLab merge request.
-    PullRequest,
-}
-
-impl LinkKind {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Issue => "issue",
-            Self::PullRequest => "pull_request",
-        }
-    }
-
-    pub fn parse(s: &str) -> Option<Self> {
-        match s {
-            "issue" => Some(Self::Issue),
-            "pull_request" => Some(Self::PullRequest),
-            _ => None,
-        }
-    }
-}
-
-/// The remote's state of a linked item, as the last sync heard it (ADR 0038, point 6).
-/// `Unknown`, written `""`, is the state of a link added by hand, and the one that a state
-/// this build does not know reads as.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum LinkState {
-    Open,
-    Closed,
-    Merged,
-    Deleted,
-    /// Last: serde only takes `other` on the last variant.
-    #[serde(rename = "", other)]
-    Unknown,
-}
-
-impl LinkState {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Open => "open",
-            Self::Closed => "closed",
-            Self::Merged => "merged",
-            Self::Deleted => "deleted",
-            Self::Unknown => "",
-        }
-    }
-
-    /// The state written `s`; anything else is `Unknown`.
-    pub fn parse(s: &str) -> Self {
-        match s {
-            "open" => Self::Open,
-            "closed" => Self::Closed,
-            "merged" => Self::Merged,
-            "deleted" => Self::Deleted,
-            _ => Self::Unknown,
-        }
     }
 }
 
@@ -1300,6 +1244,46 @@ mod tests {
         assert_eq!(id.to_string().parse::<LinkId>().unwrap(), id);
         assert_eq!(id.as_uuid(), Uuid::from_u128(6));
         assert_ne!(LinkId::now_v7(), LinkId::default());
+    }
+
+    #[test]
+    fn a_project_kind_of_a_newer_server_reads_as_unknown() {
+        let newer = serde_json::from_value::<ProjectKind>(json!("cloud")).unwrap();
+        assert_eq!(newer, ProjectKind::Unknown);
+        assert_eq!(serde_json::to_value(newer).unwrap(), json!("unknown"));
+        assert_eq!(ProjectKind::Unknown.as_str(), "unknown");
+        assert_eq!(ProjectKind::parse("unknown"), None);
+    }
+
+    #[test]
+    fn a_link_kind_of_a_newer_server_reads_as_unknown() {
+        let newer = serde_json::from_value::<LinkKind>(json!("commit")).unwrap();
+        assert_eq!(newer, LinkKind::Unknown);
+        assert_eq!(serde_json::to_value(newer).unwrap(), json!("unknown"));
+        assert_eq!(LinkKind::Unknown.as_str(), "unknown");
+        assert_eq!(LinkKind::parse("unknown"), None);
+    }
+
+    #[test]
+    fn a_whole_project_and_task_survive_a_kind_of_a_newer_server() {
+        let mut task = serde_json::to_value(fixed_task()).unwrap();
+        task["links"][0]["kind"] = json!("commit");
+        let task = serde_json::from_value::<Task>(task).unwrap();
+        assert_eq!(task.links[0].kind, LinkKind::Unknown);
+
+        let project = Project {
+            id: ProjectId::from_uuid(Uuid::from_u128(2)),
+            key: "k".into(),
+            name: "n".into(),
+            kind: ProjectKind::Git,
+            created_at: task.created_at,
+            updated_at: task.updated_at,
+            archived_at: None,
+        };
+        let mut json = serde_json::to_value(&project).unwrap();
+        json["kind"] = json!("cloud");
+        let read = serde_json::from_value::<Project>(json).unwrap();
+        assert_eq!(read.kind, ProjectKind::Unknown);
     }
 
     #[test]

@@ -166,6 +166,21 @@ fn moved_repo_without_remote_keeps_its_project_once_linked() {
 }
 
 #[test]
+fn an_unknown_project_kind_is_refused() {
+    let mut store = Store::open_in_memory().unwrap();
+    let mut identity = dir_identity("/src/cloud");
+    identity.kind = ProjectKind::Unknown;
+    assert!(matches!(
+        store.resolve_project(&identity, MACHINE),
+        Err(Error::Invalid(_))
+    ));
+    assert!(matches!(
+        store.init_project(&identity, MACHINE),
+        Err(Error::Invalid(_))
+    ));
+}
+
+#[test]
 fn linking_a_path_to_another_project_is_refused() {
     let mut store = Store::open_in_memory().unwrap();
     let a = store

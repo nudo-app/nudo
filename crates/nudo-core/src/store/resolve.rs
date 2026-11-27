@@ -53,6 +53,7 @@ impl Store {
         machine: &str,
         create: bool,
     ) -> Result<Project> {
+        refuse_unknown_kind(identity)?;
         let path = identity.root.to_string_lossy();
         if identity.kind != ProjectKind::Git {
             return match nearest_project_path(&self.conn, machine, &identity.root)? {
@@ -107,6 +108,7 @@ impl Store {
         identity: &ProjectIdentity,
         machine: &str,
     ) -> Result<InitOutcome> {
+        refuse_unknown_kind(identity)?;
         if identity.kind == ProjectKind::Git {
             let project = self.resolve_project(identity, machine)?;
             let nested_paths = paths_below(
@@ -306,6 +308,15 @@ fn upsert_path(conn: &Connection, machine: &str, path: &str, project_id: Project
          WHERE project_paths.project_id IS NOT excluded.project_id",
         params![machine, path, project_id],
     )?;
+    Ok(())
+}
+
+/// A client built after this server may send a kind this build does not know, which reads
+/// as [`ProjectKind::Unknown`]. It is neither a repo nor a directory, so it is refused.
+fn refuse_unknown_kind(identity: &ProjectIdentity) -> Result<()> {
+    if identity.kind == ProjectKind::Unknown {
+        return Err(Error::Invalid("unknown project kind".into()));
+    }
     Ok(())
 }
 

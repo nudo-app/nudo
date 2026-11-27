@@ -73,7 +73,7 @@ Each line comes from the module's own `//!` comment where it has one.
 ### `crates/nudo-core`
 
 - `lib.rs`: the crate root, the build `VERSION` and `machine_name()`.
-- `model.rs`: projects, tasks, labels, comments, remote links (`TaskLink`, `LinkKind`, `LinkState`), their ids (`TaskId`, `ProjectId`, `LabelId`, `CommentId`, `LinkId`), colors (`Rgb`) and their filters, patches, counts and search hits.
+- `model.rs`: projects, tasks, labels, comments, remote links (`TaskLink`; `LinkKind` and `LinkState` live in `model/link_kind.rs`), their ids (`TaskId`, `ProjectId`, `LabelId`, `CommentId`, `LinkId`), colors (`Rgb`) and their filters, patches, counts and search hits.
 - `color.rs`: label colors: the palette new labels take their color from, and the black or white text that reads on any color by WCAG contrast ([0029](docs/adr/0029-per-project-labels-with-rgb-colors.md)).
 - `api.rs`: types that exist only because of the HTTP API: requests, queries, `Event`, `ErrorBody`, `Health`.
 - `project.rs`: project identity, which project a directory belongs to. It runs on the client, the side that sees the file system.
