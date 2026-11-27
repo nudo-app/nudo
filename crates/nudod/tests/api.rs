@@ -3210,6 +3210,20 @@ fn guess(peer: &str, code: &str) -> Request<Body> {
 }
 
 #[tokio::test]
+async fn a_lowercase_bearer_scheme_is_accepted() {
+    let app = app(Some("secret"));
+    let (status, _) = call_with(
+        &app,
+        "GET",
+        "/tasks",
+        None,
+        &[("authorization", "bearer secret")],
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[tokio::test]
 async fn ten_failed_bearers_block_the_address_but_never_a_valid_one() {
     let app = app(Some("secret"));
     for _ in 0..10 {

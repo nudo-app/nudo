@@ -12,7 +12,7 @@ use crate::{ApiError, AppState, cross_site};
 
 /// When a session is required (a `NUDO_TOKEN` or any session in the database, ADR 0048),
 /// every existing route except `/health` needs `Authorization: Bearer <token>` with the token
-/// of a session that is not revoked, which the routes find in the request extensions.
+/// of a session that is not revoked (the `Bearer` scheme is case-insensitive, RFC 7235), which the routes find in the request extensions.
 /// Without one, the requests a web page could make are refused instead ([`cross_site`]).
 /// Unknown paths and wrong methods never reach this layer, so they answer 404/405 without it.
 pub(crate) async fn authorize(
@@ -35,7 +35,7 @@ fn refusal(state: &AppState, req: &mut Request) -> Option<Response> {
             .headers()
             .get(header::AUTHORIZATION)
             .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.strip_prefix("Bearer "));
+            .and_then(bearer_token);
         let session = match given.map_or(Err(ApiError::Unauthorized), |g| state.authenticate(g)) {
             Ok(session) => session,
             Err(ApiError::Unauthorized) => return Some(unauthorized(state, req).into_response()),
@@ -48,6 +48,16 @@ fn refusal(state: &AppState, req: &mut Request) -> Option<Response> {
     // Not logged above debug: a page that keeps trying would fill the log.
     tracing::debug!("refused {} {}: {refusal}", req.method(), req.uri());
     Some(ApiError::CrossSite(refusal.to_string()).into_response())
+}
+
+/// The token of an `Authorization` value of the `Bearer` scheme, which RFC 7235 says is
+/// case-insensitive and may be followed by several spaces.
+fn bearer_token(value: &str) -> Option<&str> {
+    let (scheme, rest) = value.split_once(' ')?;
+    scheme
+        .eq_ignore_ascii_case("bearer")
+        .then(|| rest.trim_start())
+        .filter(|t| !t.is_empty())
 }
 
 /// The answer to a token that is missing or unknown: 401, which counts as a failure of the
@@ -91,4 +101,28 @@ pub(crate) async fn guard_pair(
         return ApiError::TooManyAttempts(wait).into_response();
     }
     next.run(req).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::bearer_token;
+
+    #[test]
+    fn the_bearer_scheme_is_case_insensitive() {
+        assert_eq!(bearer_token("bearer t"), Some("t"));
+        assert_eq!(bearer_token("BEARER t"), Some("t"));
+        assert_eq!(bearer_token("Bearer t"), Some("t"));
+    }
+
+    #[test]
+    fn extra_spaces_before_the_token_are_skipped() {
+        assert_eq!(bearer_token("Bearer   t"), Some("t"));
+    }
+
+    #[test]
+    fn another_scheme_or_an_empty_token_is_none() {
+        assert_eq!(bearer_token("Basic t"), None);
+        assert_eq!(bearer_token("Bearer "), None);
+        assert_eq!(bearer_token("Bearer"), None);
+    }
 }
