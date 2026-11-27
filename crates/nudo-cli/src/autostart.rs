@@ -57,6 +57,16 @@ impl Starter {
         })
     }
 
+    /// A starter for a server that is listening, for tests.
+    #[cfg(test)]
+    pub(crate) fn for_server(server: &str) -> Option<Self> {
+        Some(Self {
+            listen: local_listen_addr(server)?,
+            server: server.to_string(),
+            token: None,
+        })
+    }
+
     /// Starts nudod and waits until `client` gets an answer, possibly from a server
     /// another nudo started at the same time.
     pub fn start(&self, client: &Client) -> Result<()> {

@@ -415,15 +415,19 @@ impl Client {
         self.send(|| self.prepare(self.agent.delete(self.url(path))).call())
     }
 
-    /// Sends the request built by `request`. If nobody is listening and this client may
-    /// start the server, starts it, at most once per client, and sends the request again.
-    /// Only a failed connection is retried, so the server never sees a request twice.
+    /// Sends the request built by `request`. If it could not even connect and this client
+    /// may start the server, starts it, at most once per client, and sends it again.
+    /// Only a request that never left is retried, so the server never sees one twice: a
+    /// connection reset after sending is returned as it is, because the server may have
+    /// acted on the request.
     fn send<T: DeserializeOwned>(
         &self,
         request: impl Fn() -> std::result::Result<Response<ureq::Body>, ureq::Error>,
     ) -> Result<T> {
-        let result = self.finish(request());
-        if let Err(Error::Unreachable(_)) = result
+        let response = request();
+        let retry = matches!(&response, Err(e) if failed_before_sending(e));
+        let result = self.finish(response);
+        if retry
             && let Some(starter) = &self.starter
             // Marked before starting: the start polls `health` on this same client.
             && !self.start_tried.replace(true)
@@ -526,6 +530,8 @@ fn query_string<Q: Serialize>(query: &Q) -> String {
 
 /// Whether the request failed before any connection was made, i.e. nothing is listening.
 /// A server that accepted the connection but answered late or badly is not unreachable.
+/// It does not decide retries: a reset may come after the request was sent, see
+/// [`failed_before_sending`].
 fn is_unreachable(err: &ureq::Error) -> bool {
     use std::io::ErrorKind;
     match err {
@@ -538,6 +544,27 @@ fn is_unreachable(err: &ureq::Error) -> bool {
                 | ErrorKind::HostUnreachable
                 | ErrorKind::NetworkUnreachable
                 | ErrorKind::NotConnected
+        ),
+        ureq::Error::HostNotFound | ureq::Error::ConnectionFailed => true,
+        ureq::Error::Timeout(timeout) => {
+            matches!(timeout, ureq::Timeout::Resolve | ureq::Timeout::Connect)
+        }
+        _ => false,
+    }
+}
+
+/// Whether the request certainly never reached a server, so sending it again cannot
+/// repeat it. Narrower than [`is_unreachable`]: a reset, an abort or a missing connection
+/// can happen after the request was written.
+fn failed_before_sending(err: &ureq::Error) -> bool {
+    use std::io::ErrorKind;
+    match err {
+        ureq::Error::Io(e) => matches!(
+            e.kind(),
+            ErrorKind::ConnectionRefused
+                | ErrorKind::AddrNotAvailable
+                | ErrorKind::HostUnreachable
+                | ErrorKind::NetworkUnreachable
         ),
         ureq::Error::HostNotFound | ureq::Error::ConnectionFailed => true,
         ureq::Error::Timeout(timeout) => {
@@ -569,7 +596,7 @@ pub(crate) mod tests {
     use serde_json::{Value, json};
     use ureq::{Error, Timeout};
 
-    use super::{Client, client_id, is_unreachable, query_string};
+    use super::{Client, client_id, failed_before_sending, is_unreachable, query_string};
     use crate::error::Error as ClientError;
 
     /// Serves `requests` connections, each answering `{}` after `delay`.
@@ -1234,5 +1261,50 @@ pub(crate) mod tests {
         assert!(!is_unreachable(&Error::Timeout(Timeout::Global)));
         assert!(!is_unreachable(&Error::Timeout(Timeout::RecvResponse)));
         assert!(!is_unreachable(&Error::StatusCode(500)));
+    }
+
+    #[test]
+    fn a_refused_connection_failed_before_sending() {
+        assert!(failed_before_sending(&Error::Io(
+            ErrorKind::ConnectionRefused.into()
+        )));
+        assert!(failed_before_sending(&Error::HostNotFound));
+        assert!(failed_before_sending(&Error::Timeout(Timeout::Connect)));
+    }
+
+    #[test]
+    fn a_reset_connection_may_have_been_sent() {
+        for kind in [
+            ErrorKind::ConnectionReset,
+            ErrorKind::ConnectionAborted,
+            ErrorKind::NotConnected,
+        ] {
+            assert!(!failed_before_sending(&Error::Io(kind.into())), "{kind:?}");
+            assert!(is_unreachable(&Error::Io(kind.into())), "{kind:?}");
+        }
+        assert!(!failed_before_sending(&Error::Timeout(
+            Timeout::RecvResponse
+        )));
+    }
+
+    #[test]
+    fn a_reset_after_sending_is_not_retried_nor_starts_the_server() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let server = format!("http://{}", listener.local_addr().unwrap());
+        thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 16];
+            let _ = stream.read(&mut buf);
+            // Closing with unread data resets the connection.
+        });
+        let mut client = Client::with_timeout(server.clone(), None, Duration::from_secs(5));
+        client.starter = crate::autostart::Starter::for_server(&server);
+        assert!(client.starter.is_some());
+        let task = NewTask {
+            title: "t".into(),
+            ..Default::default()
+        };
+        assert!(client.add_task(&task).is_err());
+        assert!(!client.start_tried());
     }
 }
