@@ -84,6 +84,8 @@ impl Ctx<'_> {
         let since = nudo_core::due::start_of_day(previous_workday(today), &Local);
         let tasks = self.client.tasks(&TaskFilter {
             status: StatusFilter::All,
+            // The filter takes one project; with several, they are filtered below.
+            project_id: (wanted.len() == 1).then(|| wanted[0]),
             completed_since: Some(since),
             ..Default::default()
         })?;
@@ -144,15 +146,14 @@ pub(crate) fn sections<Tz: TimeZone>(
         }
     }
 
-    let project = |t: &Task| {
-        names
-            .get(&t.project_id)
-            .map(|n| n.to_lowercase())
-            .unwrap_or_default()
-    };
+    let lower: HashMap<ProjectId, String> = names
+        .iter()
+        .map(|(id, n)| (*id, n.to_lowercase()))
+        .collect();
+    let project = |t: &Task| lower.get(&t.project_id).map_or("", String::as_str);
     let by_project = |a: &Task, b: &Task| {
         project(a)
-            .cmp(&project(b))
+            .cmp(project(b))
             .then(a.project_id.cmp(&b.project_id))
     };
     let by_position = |a: &Task, b: &Task| a.position.total_cmp(&b.position);
@@ -196,20 +197,30 @@ pub(crate) fn sections<Tz: TimeZone>(
 fn ordered(mut tasks: Vec<Task>, cmp: impl Fn(&Task, &Task) -> Ordering) -> Vec<Task> {
     tasks.sort_by(|a, b| cmp(a, b));
     let ids: HashSet<TaskId> = tasks.iter().map(|t| t.id).collect();
+    let mut children: HashMap<TaskId, Vec<usize>> = HashMap::new();
+    for (i, task) in tasks.iter().enumerate() {
+        if let Some(parent) = task.parent_id.filter(|p| ids.contains(p)) {
+            children.entry(parent).or_default().push(i);
+        }
+    }
     let mut out = Vec::with_capacity(tasks.len());
-    for task in tasks
-        .iter()
-        .filter(|t| t.parent_id.is_none_or(|p| !ids.contains(&p)))
-    {
-        push_with_children(task, &tasks, &mut out);
+    for (i, task) in tasks.iter().enumerate() {
+        if task.parent_id.is_none_or(|p| !ids.contains(&p)) {
+            push_with_children(i, &tasks, &children, &mut out);
+        }
     }
     out
 }
 
-fn push_with_children(task: &Task, all: &[Task], out: &mut Vec<Task>) {
-    out.push(task.clone());
-    for child in all.iter().filter(|t| t.parent_id == Some(task.id)) {
-        push_with_children(child, all, out);
+fn push_with_children(
+    i: usize,
+    all: &[Task],
+    children: &HashMap<TaskId, Vec<usize>>,
+    out: &mut Vec<Task>,
+) {
+    out.push(all[i].clone());
+    for &child in children.get(&all[i].id).into_iter().flatten() {
+        push_with_children(child, all, children, out);
     }
 }
 

@@ -29,9 +29,11 @@ use crate::i18n::project_name;
 use crate::width::{display_width, pad_to_width};
 
 mod due;
+mod group;
 mod standup;
 
 use due::{due_label, with_time};
+use group::group_lines;
 pub use standup::standup;
 
 /// How a value is printed with `--json`. Scripts and agents may compare the bytes, so
@@ -234,21 +236,6 @@ fn group_by_project(tasks: &[Task]) -> Vec<(ProjectId, Vec<&Task>)> {
 /// The name of a project in bold, with how many tasks it has in a listing.
 fn project_header(name: &str, len: usize, style: &Style) -> String {
     format!("{} {}", style.bold(name), style.dim(&len.to_string()))
-}
-
-/// Walks the tasks of a group in the order they are listed, each with its depth: a task,
-/// then its subtasks. A subtask whose parent is filtered out is shown at the top level.
-fn group_lines(group: &[&Task], each: &mut impl FnMut(&Task, usize)) {
-    let shown: Vec<TaskId> = group.iter().map(|t| t.id).collect();
-    let top = group
-        .iter()
-        .filter(|t| t.parent_id.is_none_or(|p| !shown.contains(&p)));
-    for task in top {
-        each(task, 0);
-        for child in group.iter().filter(|t| t.parent_id == Some(task.id)) {
-            each(child, 1);
-        }
-    }
 }
 
 /// `line` under the line of `task`, aligned with its title: past the indent, the check
