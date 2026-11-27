@@ -570,22 +570,21 @@ mod tests {
         "\u{3000}",
     ];
 
-    /// The texts the wrapping tests use: a fixed sequence, so that every run tries the
-    /// same ones.
-    fn seeded_texts() -> Vec<String> {
+    /// The first `count` texts of a fixed sequence, so that every run tries the same ones.
+    fn seeded_texts(count: usize) -> Vec<String> {
         let mut seed: u64 = 0x5eed;
         let mut next = |n: usize| {
             seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
             (seed >> 33) as usize % n
         };
-        (0..3_000)
+        (0..count)
             .map(|_| (0..next(14)).map(|_| PIECES[next(PIECES.len())]).collect())
             .collect()
     }
 
     #[test]
     fn wrap_count_hanging_counts_the_rows_of_wrap() {
-        for text in seeded_texts() {
+        for text in seeded_texts(3_000) {
             for width in 0..=14 {
                 assert_eq!(
                     wrap_count_hanging(&text, width, width).0,
@@ -599,7 +598,8 @@ mod tests {
 
     #[test]
     fn wrap_count_hanging_counts_the_rows_of_a_hanging_wrap() {
-        for text in seeded_texts() {
+        // The `first x width` grid makes each text cost 225 wraps, so fewer texts here.
+        for text in seeded_texts(300) {
             // The words of the text, a space apart, as the wrapper sees them.
             let words: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
             for first in 0..=14 {
