@@ -513,6 +513,7 @@ tui-error-worker = фоновый процесс остановился; пер�
 tui-write-unknown = Выход во время сохранения: оно могло дойти до сервера, а могло и нет.
 tui-write-no-answer = Ответ на сохранение не получен: оно могло дойти до сервера, а могло и нет.
 tui-error-terminal = не удаётся запустить интерфейс терминала: { $error }
+tui-background-panic = фоновый поток nudo завершился с ошибкой: { $message }
 tui-error-editor-exited = { $program } завершился с { $status }; ничего не сохранено
 tui-error-editor-run = не удаётся запустить { $program }: { $error }
 

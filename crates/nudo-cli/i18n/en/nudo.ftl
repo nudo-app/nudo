@@ -646,6 +646,8 @@ tui-write-unknown = Left while a save was still on its way: it may or may not ha
 tui-write-no-answer = The save got no answer: it may or may not have reached the server.
 # Shown when the terminal UI cannot start; `$error` is the system's explanation.
 tui-error-terminal = cannot start the terminal UI: { $error }
+# Printed after the screen is restored when a background thread panicked; `$message` is the panic.
+tui-background-panic = a background thread of nudo failed: { $message }
 # `$program` is the editor's command and `$status` how it ended.
 tui-error-editor-exited = { $program } exited with { $status }; nothing saved
 # `$error` is the system's explanation.

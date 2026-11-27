@@ -463,6 +463,7 @@ tui-error-worker = バックグラウンド処理が停止しました。nudo �
 tui-write-unknown = 保存の途中で終了しました。サーバーに届いたかどうかは不明です。
 tui-write-no-answer = 保存の応答がありませんでした。サーバーに届いたかどうかは不明です。
 tui-error-terminal = ターミナル画面を起動できません：{ $error }
+tui-background-panic = nudo のバックグラウンドスレッドが失敗しました：{ $message }
 tui-error-editor-exited = { $program } がステータス { $status } で終了しました。何も保存されていません
 tui-error-editor-run = { $program } を実行できません：{ $error }
 

@@ -504,6 +504,7 @@ tui-error-worker = o processo em segundo plano parou; reinicie o nudo
 tui-write-unknown = Você saiu com um salvamento em andamento: ele pode ou não ter chegado ao servidor.
 tui-write-no-answer = O salvamento ficou sem resposta: ele pode ou não ter chegado ao servidor.
 tui-error-terminal = não foi possível iniciar a interface do terminal: { $error }
+tui-background-panic = uma thread em segundo plano do nudo falhou: { $message }
 tui-error-editor-exited = { $program } terminou com { $status }; nada salvo
 tui-error-editor-run = não foi possível executar { $program }: { $error }
 

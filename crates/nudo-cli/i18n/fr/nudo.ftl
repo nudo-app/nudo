@@ -504,6 +504,7 @@ tui-error-worker = le processus d'arrière-plan s'est arrêté ; relancez nudo
 tui-write-unknown = Vous avez quitté pendant un enregistrement : il a pu atteindre le serveur ou non.
 tui-write-no-answer = L'enregistrement n'a pas reçu de réponse : il a pu atteindre le serveur ou non.
 tui-error-terminal = impossible de démarrer l'interface du terminal : { $error }
+tui-background-panic = un thread d'arrière-plan de nudo a échoué : { $message }
 tui-error-editor-exited = { $program } s'est terminé avec { $status } ; rien n'a été enregistré
 tui-error-editor-run = impossible d'exécuter { $program } : { $error }
 

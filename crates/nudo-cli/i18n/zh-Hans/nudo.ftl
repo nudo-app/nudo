@@ -463,6 +463,7 @@ tui-error-worker = 后台进程已停止；请重新启动 nudo
 tui-write-unknown = 退出时仍有保存在进行中：它可能已到达服务器，也可能没有。
 tui-write-no-answer = 保存未收到响应：它可能已到达服务器，也可能没有。
 tui-error-terminal = 无法启动终端界面：{ $error }
+tui-background-panic = nudo 的后台线程出错：{ $message }
 tui-error-editor-exited = { $program } 退出，状态为 { $status }；未保存任何内容
 tui-error-editor-run = 无法运行 { $program }：{ $error }
 

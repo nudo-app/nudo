@@ -7,13 +7,14 @@ mod shared;
 mod update;
 mod view;
 
+use std::backtrace::{Backtrace, BacktraceStatus};
 use std::io::Write;
 use std::net::Ipv4Addr;
 use std::panic::PanicHookInfo;
 use std::path::PathBuf;
 use std::process::Command as Process;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::thread::ThreadId;
 use std::time::Duration;
 
@@ -82,12 +83,13 @@ pub fn run(
     app.set_folded(remembered.folded);
 
     // Before `try_init`, which chains its own restoring hook onto this one.
-    let original = forward_panic_hook();
+    forward_panic_hook();
+    let noted = Arc::new(BackgroundPanic::default());
     let mut terminal = ratatui::try_init()
         .map_err(|e| Error::Terminal(fl!("tui-error-terminal", error = e.to_string())))?;
     let _paste = BracketedPaste::enable();
     let keyboard = KeyboardEnhancement::enable();
-    restore_only_on_main(original, std::thread::current().id());
+    restore_only_on_main(std::thread::current().id(), noted.clone());
     let background = Background::channel();
     let mut worker = Worker::spawn(client.clone(), background.sender());
     worker.start(find_home);
@@ -121,6 +123,14 @@ pub fn run(
     // screen is another one.
     drop(keyboard);
     ratatui::restore();
+    if let Some(message) = noted.take() {
+        // The main screen again: nothing is painted over the list.
+        let _ = writeln!(
+            std::io::stderr().lock(),
+            "{}",
+            fl!("tui-background-panic", message = message)
+        );
+    }
     result
 }
 
@@ -128,11 +138,9 @@ type PanicHook = Arc<dyn Fn(&PanicHookInfo<'_>) + Send + Sync>;
 
 /// Takes the current panic hook and installs one that only forwards to it, so that the
 /// hooks chained afterwards can be told apart from it.
-fn forward_panic_hook() -> PanicHook {
+fn forward_panic_hook() {
     let original: PanicHook = Arc::from(std::panic::take_hook());
-    let forward = original.clone();
-    std::panic::set_hook(Box::new(move |info| forward(info)));
-    original
+    std::panic::set_hook(Box::new(move |info| original(info)));
 }
 
 /// Whether the current thread is the one the TUI runs on.
@@ -140,10 +148,35 @@ fn on_main(main: ThreadId) -> bool {
     std::thread::current().id() == main
 }
 
+/// The first panic of a background thread, kept to be printed once the terminal is restored:
+/// the default hook would write it over the alternate screen, in raw mode.
+#[derive(Default)]
+struct BackgroundPanic(Mutex<Option<String>>);
+
+impl BackgroundPanic {
+    /// Keeps the first panic only. Never panics: if the lock is poisoned it does nothing.
+    fn note(&self, info: &PanicHookInfo<'_>) {
+        let Ok(mut slot) = self.0.lock() else { return };
+        if slot.is_none() {
+            let backtrace = Backtrace::capture();
+            *slot = Some(if backtrace.status() == BacktraceStatus::Captured {
+                format!("{info}\n{backtrace}")
+            } else {
+                info.to_string()
+            });
+        }
+    }
+
+    fn take(&self) -> Option<String> {
+        self.0.lock().ok()?.take()
+    }
+}
+
 /// A panic on a background thread (the worker, the live stream) is reported through the
 /// background channel while the TUI keeps running, so only the main thread's panic restores the
-/// terminal and pops the keyboard flags; the other threads just print their message.
-fn restore_only_on_main(original: PanicHook, main: ThreadId) {
+/// terminal and pops the keyboard flags; the other threads write nothing, since the screen is
+/// the TUI's, and `noted` keeps the message for `run` to print afterwards.
+fn restore_only_on_main(main: ThreadId, noted: Arc<BackgroundPanic>) {
     // The hooks chained since `forward_panic_hook`: ratatui's restore, then the original.
     let restoring = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
@@ -152,7 +185,7 @@ fn restore_only_on_main(original: PanicHook, main: ThreadId) {
             pop_keyboard();
             restoring(info);
         } else {
-            original(info);
+            noted.note(info);
         }
     }));
 }
@@ -556,13 +589,57 @@ mod theme_hint_tests {
 
 #[cfg(test)]
 mod panic_hook_tests {
-    use super::on_main;
+    use std::io::Write;
+    use std::process::Command;
+    use std::sync::Arc;
+
+    use super::{BackgroundPanic, on_main, restore_only_on_main};
+
+    const IN_CHILD: &str = "NUDO_TEST_BACKGROUND_PANIC";
 
     #[test]
     fn only_the_main_thread_restores_the_terminal() {
         let main = std::thread::current().id();
         assert!(on_main(main));
         assert!(!std::thread::spawn(move || on_main(main)).join().unwrap());
+    }
+
+    /// Only runs as the child of `a_background_panic_is_noted_not_printed`.
+    #[test]
+    #[ignore = "runs in a child process"]
+    fn background_panic_child() {
+        assert!(
+            std::env::var_os(IN_CHILD).is_some(),
+            "run through its parent"
+        );
+        let noted = Arc::new(BackgroundPanic::default());
+        restore_only_on_main(std::thread::current().id(), noted.clone());
+        let _ = std::thread::spawn(|| panic!("boom")).join();
+        let message = noted.take().expect("the panic was noted");
+        assert!(
+            message.contains("boom") && message.contains("mod.rs"),
+            "{message}"
+        );
+        writeln!(std::io::stdout().lock(), "{message}").unwrap();
+    }
+
+    #[test]
+    fn a_background_panic_is_noted_not_printed() {
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--ignored",
+                "--exact",
+                "tui::panic_hook_tests::background_panic_child",
+            ])
+            .arg("--nocapture")
+            .env(IN_CHILD, "1")
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{stdout}\n{stderr}");
+        assert!(stdout.contains("boom"), "{stdout}");
+        assert!(!stderr.contains("boom"), "{stderr}");
     }
 }
 

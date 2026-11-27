@@ -502,6 +502,7 @@ tui-error-worker = el proceso en segundo plano se ha detenido; reinicia nudo
 tui-write-unknown = Has salido con un guardado en curso: puede haber llegado al servidor o no.
 tui-write-no-answer = El guardado se ha quedado sin respuesta: puede haber llegado al servidor o no.
 tui-error-terminal = no se puede iniciar la interfaz de terminal: { $error }
+tui-background-panic = un hilo en segundo plano de nudo ha fallado: { $message }
 tui-error-editor-exited = { $program } ha terminado con { $status }; nada guardado
 tui-error-editor-run = no se puede ejecutar { $program }: { $error }
 

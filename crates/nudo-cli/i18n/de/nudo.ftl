@@ -496,6 +496,7 @@ tui-error-worker = der Hintergrundprozess wurde beendet; starte nudo neu
 tui-write-unknown = Beendet, während noch ein Speichern lief: Es ist möglicherweise nicht beim Server angekommen.
 tui-write-no-answer = Keine Antwort auf das Speichern: Es ist möglicherweise beim Server angekommen, vielleicht aber auch nicht.
 tui-error-terminal = Terminal-Oberfläche kann nicht gestartet werden: { $error }
+tui-background-panic = ein Hintergrund-Thread von nudo ist fehlgeschlagen: { $message }
 tui-error-editor-exited = { $program } beendet mit { $status }; nichts gespeichert
 tui-error-editor-run = { $program } kann nicht ausgeführt werden: { $error }
 
