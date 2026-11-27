@@ -1,5 +1,6 @@
-//! Nerd Font icons, shown with the `tui.icons` setting. Each one is followed by a space
-//! wherever it is drawn: terminals may let these glyphs spill into the next cell.
+//! Nerd Font icons, shown with the `tui.icons` setting. Each one is followed by a written
+//! space wherever it is drawn: terminals such as Ghostty and kitty draw these glyphs at two
+//! cells only when a space follows, and shrink them to one cell next to anything else.
 
 /// Branch (`nf-dev-git_branch`), for a project that is a git repo and for a task with
 /// remotes (links to issues or PRs) in the list.
@@ -24,11 +25,12 @@ pub const REMOTE: &str = "\u{f233}";
 pub const CONNECTING: &str = "\u{f021}";
 /// Broken link (`nf-fa-chain_broken`), offline.
 pub const OFFLINE: &str = "\u{f127}";
-/// Sticky note (`nf-fa-sticky_note_o`), a task with notes; the space sets it off the title.
-pub const NOTES: &str = " \u{f24a}";
-/// Speech bubble (`nf-fa-comment_o`), a task with comments; the space sets it off.
-pub const COMMENTS: &str = " \u{f0e5}";
+/// Sticky note (`nf-fa-sticky_note_o`), a task with notes; the space before sets it off the
+/// title and the one after lets the terminal draw it big.
+pub const NOTES: &str = " \u{f24a} ";
+/// Speech bubble (`nf-fa-comment_o`), a task with comments; spaces as in [`NOTES`].
+pub const COMMENTS: &str = " \u{f0e5} ";
 /// [`NOTES`] then [`COMMENTS`], a task with both.
-pub const NOTES_AND_COMMENTS: &str = " \u{f24a} \u{f0e5}";
+pub const NOTES_AND_COMMENTS: &str = " \u{f24a} \u{f0e5} ";
 /// Warning sign (`nf-fa-warning`), overdue.
 pub const OVERDUE: &str = "\u{f071}";

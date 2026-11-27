@@ -2098,3 +2098,55 @@ fn the_icons_setting_marks_a_task_with_remotes() {
     let screen = render(&mut f.app, 100, 30);
     assert!(row(&screen).ends_with('\u{e725}'), "{screen}");
 }
+
+/// Every glyph `glyph` on a screen `width` wide must be followed by a written space with
+/// the glyph's style: a cell nothing was drawn on may not count as a space to the terminal.
+fn assert_glyph_followed_by_a_written_space(app: &mut App, width: u16, glyph: char) {
+    let mut terminal = Terminal::new(TestBackend::new(width, 30)).unwrap();
+    draw(&mut terminal, app);
+    let buffer = terminal.backend().buffer();
+    let mut seen = 0;
+    for y in 0..30 {
+        for x in 0..width - 1 {
+            let cell = &buffer[(x, y)];
+            if cell.symbol().starts_with(glyph) {
+                seen += 1;
+                let next = &buffer[(x + 1, y)];
+                assert_eq!(
+                    next.symbol(),
+                    " ",
+                    "width {width}:\n{}",
+                    buffer_text(buffer)
+                );
+                assert_eq!(next.fg, cell.fg, "width {width}");
+                assert_ne!(next.fg, Color::Reset, "width {width}");
+            }
+        }
+    }
+    assert!(seen > 0, "no {glyph:?} at width {width}");
+}
+
+#[test]
+fn the_last_icon_keeps_a_written_space_before_the_scrollbar() {
+    let mut f = Fixture::standard().with_icons().build();
+    let mut tasks = f.app.data().tasks().to_vec();
+    tasks[1].notes_md = "notes".into();
+    tasks[1].comments = vec![Comment {
+        id: CommentId::from_uuid(Uuid::from_u128(7)),
+        task_id: tasks[1].id,
+        body_md: "seen".into(),
+        author: String::new(),
+        created_at: tasks[1].created_at,
+    }];
+    tasks[1].title = "a title that is long enough to fill the line and wrap".into();
+    set_tasks(&mut f.app, tasks);
+    f.app.handle_key(key(KeyCode::Char('b')));
+    for width in 30..=70 {
+        assert_glyph_followed_by_a_written_space(&mut f.app, width, '\u{f0e5}');
+    }
+    // The selected row draws its marks the same way.
+    f.app.handle_key(key(KeyCode::Down));
+    for width in 30..=70 {
+        assert_glyph_followed_by_a_written_space(&mut f.app, width, '\u{f0e5}');
+    }
+}

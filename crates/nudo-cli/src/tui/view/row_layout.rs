@@ -390,7 +390,13 @@ pub(super) fn row_marks(task: &Task, icons: bool) -> Cow<'static, str> {
         (plain, true) => plain,
     };
     if icons && !task.links.is_empty() {
-        Cow::Owned(format!("{notes_and_comments} {}", icons::GIT))
+        // Notes and comments already end with their space.
+        let gap = if notes_and_comments.is_empty() {
+            " "
+        } else {
+            ""
+        };
+        Cow::Owned(format!("{notes_and_comments}{gap}{} ", icons::GIT))
     } else {
         Cow::Borrowed(notes_and_comments)
     }
@@ -732,14 +738,30 @@ mod tests {
     #[test]
     fn a_task_with_only_a_link_is_marked_with_icons_alone() {
         let task = marked(1, false, 0);
-        assert_eq!(row_marks(&task, true), " \u{e725}");
+        assert_eq!(row_marks(&task, true), " \u{e725} ");
         assert_eq!(row_marks(&task, false), "");
     }
 
     #[test]
     fn the_remote_icon_follows_the_notes_and_comments_icons() {
         let task = marked(2, true, 1);
-        assert_eq!(row_marks(&task, true), " \u{f24a} \u{f0e5} \u{e725}");
+        assert_eq!(row_marks(&task, true), " \u{f24a} \u{f0e5} \u{e725} ");
+    }
+
+    #[test]
+    fn row_marks_end_each_icon_with_a_space() {
+        for (notes, comments, links, marks) in [
+            (true, 0, 0, " \u{f24a} "),
+            (false, 1, 0, " \u{f0e5} "),
+            (true, 1, 0, " \u{f24a} \u{f0e5} "),
+            (true, 1, 1, " \u{f24a} \u{f0e5} \u{e725} "),
+        ] {
+            let task = marked(links, notes, comments);
+            let got = row_marks(&task, true);
+            assert_eq!(got, marks);
+            assert!(got.ends_with(' '));
+            assert_eq!(got.width(), marks.chars().count());
+        }
     }
 
     #[test]
