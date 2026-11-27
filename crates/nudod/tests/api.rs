@@ -1998,6 +1998,33 @@ async fn backups_wait_for_quiet_time() {
 }
 
 #[tokio::test]
+async fn backups_do_not_wait_forever_for_quiet_time() {
+    let tmp = tempfile::TempDir::new().unwrap();
+    // A delay of 200 ms caps the wait at 1.2 s.
+    let (state, app) = backed_up_app(tmp.path(), 200);
+    let count = || nudo_core::backup::list(tmp.path()).unwrap().len();
+    tokio::spawn(state.clone().run_backups());
+
+    wait_until("the first snapshot", Duration::from_secs(5), || {
+        count() == 1
+    })
+    .await;
+
+    // Writes keep arriving closer together than the delay: the cap still forces a snapshot.
+    let project_id = project(&app).await;
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    let mut writes = 0;
+    while count() < 2 && tokio::time::Instant::now() < deadline {
+        add(&app, &project_id, &format!("task {writes}"), None).await;
+        writes += 1;
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(count(), 2, "no snapshot while the writes went on");
+    assert!(writes > 4, "the writes stopped too early: {writes}");
+    state.shutdown();
+}
+
+#[tokio::test]
 async fn backups_follow_writes_without_events() {
     let tmp = tempfile::TempDir::new().unwrap();
     let (state, app) = backed_up_app(tmp.path(), 100);

@@ -1,14 +1,22 @@
-//! Automatic snapshots: a while after the last change, and once more on shutdown.
+//! Automatic snapshots: a while after the last change (at most 6 times the delay after the
+//! first one), and once more on shutdown.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
+
+use tokio::sync::watch;
+use tokio::time::Instant;
 
 use chrono::{DateTime, Utc};
 use nudo_core::backup::{self, BackupStatus, Snapshot};
 use nudo_core::config;
 
 use crate::AppState;
+
+/// The debounce waits at most this many `delay`s after the first change, so a steady trickle of
+/// writes cannot postpone the snapshot forever.
+const MAX_WAIT_DELAYS: u32 = 6;
 
 #[derive(Debug, Clone, thiserror::Error)]
 pub enum BackupError {
@@ -42,7 +50,8 @@ pub struct BackupSettings {
     pub keep: usize,
     /// Also keep the newest snapshot of each of the last `days` days.
     pub days: u32,
-    /// Quiet time after the last change before taking a snapshot.
+    /// Quiet time after the last change before taking a snapshot. The wait never exceeds
+    /// `MAX_WAIT_DELAYS` times this after the first change.
     pub delay: Duration,
 }
 
@@ -187,7 +196,7 @@ impl AppState {
     }
 
     /// Runs until shutdown: snapshots once the database has been quiet for `delay` after a
-    /// change, and once more at the end if anything is still unsaved. Also takes a first
+    /// change (or `MAX_WAIT_DELAYS` times that after the first one, if writes never stop), and once more at the end if anything is still unsaved. Also takes a first
     /// snapshot when the folder has none. Sleeps until a store call changes something.
     pub async fn run_backups(self) {
         let Some(backups) = &self.backups else {
@@ -204,18 +213,13 @@ impl AppState {
         if self.has_pending_changes().await {
             changes.mark_changed();
         }
-        'run: loop {
+        loop {
             tokio::select! {
                 changed = changes.changed() => if changed.is_err() { break },
                 () = self.shutdown_requested() => break,
             }
-            // Debounce: wait until the store has been quiet for `delay`.
-            loop {
-                tokio::select! {
-                    () = tokio::time::sleep(delay) => break,
-                    changed = changes.changed() => if changed.is_err() { break 'run },
-                    () = self.shutdown_requested() => break 'run,
-                }
+            if !self.wait_for_quiet(&mut changes, delay).await {
+                break;
             }
             if self.has_pending_changes().await {
                 self.backup_blocking().await;
@@ -224,6 +228,23 @@ impl AppState {
 
         if self.has_pending_changes().await {
             self.backup_blocking().await;
+        }
+    }
+
+    /// Debounce: waits until the store has been quiet for `delay`, but never longer than
+    /// `MAX_WAIT_DELAYS` times `delay` from the call. Returns `false` when the loop must stop
+    /// (the channel closed or shutdown was requested). The arithmetic saturates because `delay`
+    /// comes from an unbounded number of seconds.
+    async fn wait_for_quiet(&self, changes: &mut watch::Receiver<u64>, delay: Duration) -> bool {
+        let started = Instant::now();
+        let cap = delay.saturating_mul(MAX_WAIT_DELAYS);
+        loop {
+            let wait = delay.min(cap.saturating_sub(started.elapsed()));
+            tokio::select! {
+                () = tokio::time::sleep(wait) => return true,
+                changed = changes.changed() => if changed.is_err() { return false },
+                () = self.shutdown_requested() => return false,
+            }
         }
     }
 
@@ -250,6 +271,11 @@ impl AppState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_cap_of_an_enormous_delay_saturates() {
+        assert_eq!(Duration::MAX.saturating_mul(MAX_WAIT_DELAYS), Duration::MAX);
+    }
 
     #[test]
     fn an_io_error_names_its_path_in_the_log_but_not_to_the_client() {

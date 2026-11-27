@@ -163,7 +163,7 @@ pub const KEYS: &[Key] = &[
         owner: Owner::Server,
         env: "NUDO_BACKUP_DELAY",
         default: Some("300"),
-        help: "seconds without changes before a snapshot",
+        help: "seconds without changes before a snapshot, at most 6 times that after the first change",
     },
 ];
 
