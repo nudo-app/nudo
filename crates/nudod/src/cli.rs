@@ -262,18 +262,28 @@ async fn serve(args: Args) -> Result<(), Box<dyn std::error::Error>> {
 
     tracing::info!("nudod listening on {addr}, database {}", db.display());
     let mut loops = JoinSet::new();
-    spawn_loop(&mut loops, "backup loop", state.clone().run_backups());
-    spawn_loop(&mut loops, "purge loop", state.clone().run_purge());
+    spawn_loop(
+        &mut loops,
+        "backup loop",
+        &state,
+        state.clone().run_backups(),
+    );
+    spawn_loop(&mut loops, "purge loop", &state, state.clone().run_purge());
     spawn_loop(
         &mut loops,
         "session flush",
+        &state,
         state.clone().run_session_flush(),
     );
     let app = router(state.clone()).into_make_service_with_connect_info::<SocketAddr>();
     let served = serve_until_shutdown(listener, app, state.clone(), DRAIN_TIMEOUT).await;
+    // Whatever ended the server, the loops must end too.
+    state.shutdown();
     // The loops end on shutdown, the session flush included; the last snapshot comes after
     // them, so it has every write. The marker only follows a drain that finished. Every loop
-    // is awaited even when the server failed or another loop fell.
+    // is awaited even when the server failed or another loop fell. A loop that panicked has
+    // already requested the shutdown, and `drained?` makes `nudod` exit with an error so
+    // that the autostart or the container's restart policy starts it again.
     let drained = drain_loops(loops).await;
     state
         .finish_backups(matches!(served, Ok(Drain::Finished)))
@@ -317,15 +327,19 @@ async fn serve_until_shutdown(
 }
 
 /// Runs a background loop so that a panic is logged when it happens, not at shutdown, and
-/// reported by [`drain_loops`].
+/// reported by [`drain_loops`]. A loop that panics shuts the server down; one that returns
+/// without a panic (no backups or purge configured) does not.
 fn spawn_loop(
     loops: &mut JoinSet<Result<(), String>>,
     name: &'static str,
+    state: &AppState,
     work: impl Future<Output = ()> + Send + 'static,
 ) {
+    let state = state.clone();
     loops.spawn(async move {
         tokio::spawn(work).await.map_err(|err| {
-            tracing::error!("{name} stopped: {err}");
+            tracing::error!("{name} stopped: {err}; shutting down");
+            state.shutdown();
             format!("{name} stopped: {err}")
         })
     });
@@ -848,16 +862,41 @@ mod tests {
         use std::sync::atomic::{AtomicBool, Ordering};
 
         let finished = Arc::new(AtomicBool::new(false));
+        let state = AppState::new(Store::open_in_memory().unwrap(), None);
         let mut loops = JoinSet::new();
-        spawn_loop(&mut loops, "failing loop", async { panic!("boom") });
+        spawn_loop(&mut loops, "failing loop", &state, async { panic!("boom") });
         let flag = finished.clone();
-        spawn_loop(&mut loops, "slow loop", async move {
+        spawn_loop(&mut loops, "slow loop", &state, async move {
             tokio::time::sleep(Duration::from_millis(100)).await;
             flag.store(true, Ordering::SeqCst);
         });
         let drained = drain_loops(loops).await;
         assert!(finished.load(Ordering::SeqCst));
         assert!(drained.unwrap_err().contains("failing loop stopped"));
+    }
+
+    #[tokio::test]
+    async fn a_panicking_loop_shuts_the_server_down() {
+        let state = AppState::new(Store::open_in_memory().unwrap(), None);
+        let mut loops = JoinSet::new();
+        spawn_loop(&mut loops, "failing loop", &state, async { panic!("boom") });
+        tokio::time::timeout(Duration::from_secs(1), state.shutdown_requested())
+            .await
+            .expect("the panic requests a shutdown");
+        assert!(drain_loops(loops).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_loop_that_returns_leaves_the_server_running() {
+        let state = AppState::new(Store::open_in_memory().unwrap(), None);
+        let mut loops = JoinSet::new();
+        spawn_loop(&mut loops, "idle loop", &state, async {});
+        assert!(drain_loops(loops).await.is_ok());
+        assert!(
+            tokio::time::timeout(Duration::from_millis(100), state.shutdown_requested())
+                .await
+                .is_err()
+        );
     }
 
     #[tokio::test]
