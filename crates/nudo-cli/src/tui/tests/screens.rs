@@ -8,6 +8,11 @@
 //! terminal's width, so the snapshot pins the width and the height and has no trailing
 //! spaces for an editor to strip.
 //!
+//! The rule: a snapshot says how a screen looks; `assert_eq!` or `contains` says a piece of
+//! data or a rule at a boundary (a width where a row changes, a colour, a pure function).
+//! Never a `contains` on the whole screen to test the drawing: it passes when the glyph
+//! lands in the wrong place. Pin the screen here instead.
+//!
 //! Nothing on screen may depend on when, where or how often the tests run: [`standard`]
 //! gives the tasks fixed ids and creation times (the detail shows both), "today" is the
 //! fixture's, and [`assert_screen`] masks our version under the logo, which carries the
@@ -27,7 +32,7 @@
 
 use std::collections::HashMap;
 
-use nudo_core::model::ProjectPath;
+use nudo_core::model::{Comment, CommentId, LinkState, ProjectPath};
 use unicode_width::UnicodeWidthStr;
 
 use super::*;
@@ -626,6 +631,125 @@ fn search_results() {
     assert_screen(
         "search_results",
         "the results of searching all projects for `to`, with the search open",
+        &mut f,
+    );
+}
+
+/// The standard fixture with the `tui.icons` setting on.
+fn standard_with_icons(width: u16, height: u16) -> Fixture {
+    let mut f = Fixture::standard()
+        .with_size(width, height)
+        .with_live(Live::Connected)
+        .with_icons()
+        .build();
+    f.app.set_paths(vec![ProjectPath {
+        project_id: f.nudo,
+        path: "/srv/code/nudo".into(),
+    }]);
+    pin_tasks(&mut f);
+    f
+}
+
+#[test]
+fn list_wide_icons() {
+    let mut f = standard_with_icons(100, 20);
+    let mut tasks = f.app.data().tasks().to_vec();
+    tasks[0].notes_md = "some notes".into();
+    tasks[1].comments = vec![Comment {
+        id: CommentId::from_uuid(Uuid::from_u128(7)),
+        task_id: tasks[1].id,
+        body_md: "seen".into(),
+        author: String::new(),
+        created_at: tasks[1].created_at,
+    }];
+    tasks[2].links = vec![fixture::remote_link(
+        "https://github.com/xleon/nudo/issues/1",
+        "Remote",
+        LinkState::Open,
+    )];
+    set_tasks(&mut f.app, tasks);
+    assert_screen(
+        "list_wide_icons",
+        "the list beside the sidebar with icons: the views, the sections, the project, \
+         the date pills and the marks of notes, comments and a remote",
+        &mut f,
+    );
+}
+
+#[test]
+fn list_narrow_icons() {
+    let mut f = standard_with_icons(40, 14);
+    assert_screen(
+        "list_narrow_icons",
+        "the narrow list with icons, the sidebar button as an icon",
+        &mut f,
+    );
+}
+
+#[test]
+fn detail_narrow_icons() {
+    let mut f = standard_with_icons(40, 20);
+    select(&mut f.app, f.today);
+    f.press(KeyCode::Right);
+    assert!(f.app.detail_open());
+    assert_screen(
+        "detail_narrow_icons",
+        "`due today` alone over the whole width with icons, the list button as an icon",
+        &mut f,
+    );
+}
+
+/// The height at which the sidebar shows the logo, the version, a separator and every
+/// view: the views with their separators and the logo's rows, plus the frame, the header
+/// and the footer.
+fn sidebar_logo_height(views: usize) -> u16 {
+    u16::try_from(2 + 1 + 1 + views + 2 + 2 + 1 + 2).unwrap()
+}
+
+#[test]
+fn sidebar_logo_short() {
+    let views = standard(100, 16).app.views().len();
+    // The views with their separators, plus the frame, the header and the footer.
+    let mut f = standard(100, u16::try_from(views + 2 + 2 + 2).unwrap());
+    assert_screen(
+        "sidebar_logo_short",
+        "too short for the logo: the sidebar keeps the views and drops the logo",
+        &mut f,
+    );
+}
+
+#[test]
+fn sidebar_logo_fits() {
+    let views = standard(100, 16).app.views().len();
+    // The logo's rows, one separator and the views, plus the frame, the header and the
+    // footer's two rows.
+    let mut f = standard(100, u16::try_from(2 + 1 + (views + 2) + 2 + 1 + 2).unwrap());
+    assert_screen(
+        "sidebar_logo_fits",
+        "the least height that shows the logo above the views, with the version in it",
+        &mut f,
+    );
+}
+
+#[test]
+fn sidebar_logo_tall() {
+    let views = standard(100, 16).app.views().len();
+    let mut f = standard(100, sidebar_logo_height(views));
+    assert_screen(
+        "sidebar_logo_tall",
+        "room for the logo, the version, a separator and every view",
+        &mut f,
+    );
+}
+
+#[test]
+fn sidebar_logo_narrow() {
+    let mut f = standard(40, 30);
+    f.press(KeyCode::Left);
+    assert_eq!(f.app.focus(), Focus::Sidebar);
+    assert_screen(
+        "sidebar_logo_narrow",
+        "the sidebar over the whole width, with the logo and the version",
         &mut f,
     );
 }

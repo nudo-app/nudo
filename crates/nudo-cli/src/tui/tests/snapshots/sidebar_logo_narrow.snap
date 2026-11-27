@@ -1,0 +1,34 @@
+---
+source: crates/nudo-cli/src/tui/tests/screens.rs
+description: "40x30: the sidebar over the whole width, with the logo and the version"
+---
+| ● host:7878                            |
+| nudo [git] (/srv/code/nudo)            |
+|                                        |
+|  ╭╮ ╷╷ ┌╮ ╭╮                           |
+|  ╵╵ ╰╯ └╯ ╰╯                           |
+|  vx.y.z                                |
+|──────────────────────────────────────  |
+|  Today                              3  |
+|  Upcoming                           2  |
+|  All                                7  |
+|──────────────────────────────────────  |
+|  Inbox                                 |
+|──────────────────────────────────────  |
+|▌ nudo                               5  |
+|  other                              2  |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+| → tasks a add e rename del delete      |
+| tab view s search c completed   ? help |

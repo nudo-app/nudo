@@ -61,41 +61,11 @@ fn b_hides_and_shows_the_sidebar() {
 }
 
 #[test]
-fn short_sidebar_drops_the_logo_but_keeps_the_views() {
-    let mut f = fixture();
-    // The views with their separators, plus the frame, the header and the footer.
-    let height = u16::try_from(f.app.views().len() + 2 + 2 + 2).unwrap();
-    let screen = render(&mut f.app, 100, height);
-    assert!(!screen.contains("└╯"), "{screen}");
-    assert!(screen.contains("Today"), "{screen}");
-    assert!(screen.contains("All"), "{screen}");
-}
-
-#[test]
 fn short_sidebar_has_no_blank_line_above_the_views() {
     let mut f = Fixture::standard().at_view(View::Today).build();
     let screen = render(&mut f.app, 100, 8);
     let lines: Vec<&str> = screen.lines().collect();
     assert!(lines[2].contains("▌ Today"), "{screen}");
-}
-
-#[test]
-fn the_logo_shows_as_soon_as_it_fits_with_the_views() {
-    let mut f = fixture();
-    let views = f.app.views();
-    // The views, a separator after the smart views and another after the inbox.
-    let view_lines = views.len() + 2;
-    // Logo rows, one separator and the views, plus the panel borders, the header and the
-    // footer's two rows at this width.
-    let fits = u16::try_from(2 + 1 + view_lines + 2 + 1 + 2).unwrap();
-    let screen = render(&mut f.app, 100, fits);
-    assert!(screen.contains("└╯"), "{screen}");
-    let lines: Vec<&str> = screen.lines().collect();
-    assert!(lines[3].contains("╵╵"), "{screen}");
-    assert!(lines[4].contains(nudo_core::VERSION), "{screen}");
-    let screen = render(&mut f.app, 100, fits - 1);
-    assert!(!screen.contains("└╯"), "{screen}");
-    assert!(screen.contains("Today"), "{screen}");
 }
 
 /// The sidebar's columns of a rendered screen, without the header's title.
@@ -648,37 +618,6 @@ fn completed_tasks_show_no_date_pill() {
 }
 
 #[test]
-fn the_icons_setting_swaps_the_git_tag_for_an_icon() {
-    let mut f = Fixture::standard().with_icons().build();
-    let screen = render(&mut f.app, 100, 30);
-    assert!(screen.starts_with(" nudo \u{e725}  "), "{screen}");
-    assert!(!screen.contains("[git]"), "{screen}");
-}
-
-#[test]
-fn the_icons_setting_marks_the_fixed_views_and_leaves_projects_as_they_are() {
-    let mut f = Fixture::standard().with_icons().build();
-    let screen = sidebar_of(&render(&mut f.app, 100, 30));
-    let row = |name: &str| {
-        screen
-            .lines()
-            .find(|line| line.contains(name))
-            .unwrap_or_else(|| panic!("no {name} in:\n{screen}"))
-    };
-    assert!(row("Today").contains("\u{f017} Today"), "{screen}");
-    assert!(row("Upcoming").contains("\u{f073} Upcoming"), "{screen}");
-    assert!(row("All").contains("\u{f03a} All"), "{screen}");
-    assert!(row("Inbox").contains("\u{f01c} Inbox"), "{screen}");
-    // No blank column for the icon a project does not have: its name starts there.
-    let column = |name: &str, first| row(name).chars().position(|c| c == first);
-    assert_eq!(
-        column("other", 'o'),
-        column("Inbox", '\u{f01c}'),
-        "{screen}"
-    );
-}
-
-#[test]
 fn the_icons_setting_tells_where_the_server_is_and_its_state() {
     let mut f = Fixture::standard().with_icons().build();
     let header = |app: &mut App| render(app, 100, 30).lines().next().unwrap().to_string();
@@ -691,52 +630,6 @@ fn the_icons_setting_tells_where_the_server_is_and_its_state() {
     assert!(header(&mut f.app).contains("\u{f021} connecting"));
     f.app.set_live(Live::Offline(Offline::Dropped));
     assert!(header(&mut f.app).contains('\u{f127}'));
-}
-
-#[test]
-fn the_icons_setting_changes_the_notes_mark() {
-    let mut f = fixture();
-    let mut tasks = f.app.data().tasks().to_vec();
-    tasks[0].notes_md = "some notes".into();
-    set_tasks(&mut f.app, tasks);
-    assert!(render(&mut f.app, 100, 30).contains('≡'));
-
-    f.app.set_icons(true);
-    let screen = render(&mut f.app, 100, 30);
-    assert!(screen.contains('\u{f24a}'), "{screen}");
-    assert!(!screen.contains('≡'), "{screen}");
-}
-
-#[test]
-fn a_task_with_comments_and_no_notes_shows_only_the_comments_mark() {
-    let mut f = fixture();
-    let mut tasks = f.app.data().tasks().to_vec();
-    tasks[0].comments = vec![Comment {
-        id: CommentId::from_uuid(Uuid::from_u128(7)),
-        task_id: tasks[0].id,
-        body_md: "seen".into(),
-        author: String::new(),
-        created_at: tasks[0].created_at,
-    }];
-    set_tasks(&mut f.app, tasks);
-    let screen = render(&mut f.app, 100, 30);
-    assert!(screen.contains('❝'), "{screen}");
-    assert!(!screen.contains('≡'), "{screen}");
-
-    f.app.set_icons(true);
-    let screen = render(&mut f.app, 100, 30);
-    assert!(screen.contains('\u{f0e5}'), "{screen}");
-    assert!(!screen.contains('❝'), "{screen}");
-    assert!(!screen.contains('\u{f24a}'), "{screen}");
-}
-
-#[test]
-fn the_icons_setting_marks_only_the_date_sections_that_matter() {
-    let mut f = Fixture::standard().with_icons().build();
-    let screen = render(&mut f.app, 100, 30);
-    assert!(screen.contains("▾ \u{f071} Overdue"), "{screen}");
-    assert!(screen.contains("▾ \u{f017} Today"), "{screen}");
-    assert!(screen.contains("\u{f073} Upcoming"), "{screen}");
 }
 
 #[test]
@@ -1458,19 +1351,6 @@ fn the_version_goes_below_the_logo_whenever_the_logo_shows() {
 }
 
 #[test]
-fn the_version_goes_below_the_logo_of_the_whole_width_sidebar() {
-    let mut f = Fixture::standard().with_size(40, 30).build();
-    f.app.handle_key(key(KeyCode::Left));
-    let screen = f.screen();
-    assert!(screen.contains("╰╯"), "{screen}");
-    let version = format!("  v{}", nudo_core::VERSION);
-    assert!(
-        screen.lines().any(|line| line.trim_end() == version),
-        "{screen}"
-    );
-}
-
-#[test]
 fn a_different_server_api_stays_in_the_header() {
     let mut f = Fixture::standard()
         .with_live(Live::Connected)
@@ -1850,17 +1730,6 @@ fn the_list_icon_shows_over_a_lone_detail_beside_the_sidebar() {
     assert!(row.starts_with("│ \u{f03a}"), "{screen}");
 }
 
-#[test]
-fn the_icons_setting_swaps_the_buttons_for_icons() {
-    let mut f = Fixture::standard().with_icons().build();
-    let screen = render(&mut f.app, 40, 14);
-    assert_eq!(screen.lines().nth(1), Some(" \u{f0c9}"), "{screen}");
-    select(&mut f.app, f.today);
-    f.app.handle_key(key(KeyCode::Right));
-    let screen = render(&mut f.app, 40, 20);
-    assert_eq!(screen.lines().nth(1), Some(" \u{f03a}"), "{screen}");
-}
-
 /// The footer of a screen whose list ends before it, so that a blank row sets them apart.
 fn footer_rows(screen: &str) -> Vec<&str> {
     let lines: Vec<&str> = screen.lines().collect();
@@ -2071,33 +1940,6 @@ fn a_list_scrolled_with_the_wheel_does_not_go_back_to_the_selection_on_the_next_
     assert_eq!(f.app.scroll().list, 9);
     assert!(!scrolled.contains("late one"), "{scrolled}");
     assert_eq!(render_text(&mut f.app, 60, 12), scrolled, "it stays");
-}
-
-#[test]
-fn the_icons_setting_marks_a_task_with_remotes() {
-    let mut f = fixture();
-    let mut tasks = f.app.data().tasks().to_vec();
-    let title = tasks[0].title.clone();
-    tasks[0].links = vec![fixture::remote_link(
-        "https://github.com/xleon/nudo/issues/1",
-        "Remote",
-        nudo_core::model::LinkState::Open,
-    )];
-    set_tasks(&mut f.app, tasks);
-    let row = |screen: &str| {
-        screen
-            .lines()
-            .find(|line| line.contains(&title))
-            .unwrap_or_else(|| panic!("no row for {title:?}\n{screen}"))
-            .trim_end_matches(|c: char| c == '│' || c.is_whitespace())
-            .to_string()
-    };
-    let screen = render(&mut f.app, 100, 30);
-    assert!(!row(&screen).contains('\u{e725}'), "{screen}");
-
-    f.app.set_icons(true);
-    let screen = render(&mut f.app, 100, 30);
-    assert!(row(&screen).ends_with('\u{e725}'), "{screen}");
 }
 
 /// Every glyph `glyph` on a screen `width` wide must be followed by a written space with

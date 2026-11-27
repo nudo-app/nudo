@@ -1,0 +1,18 @@
+---
+source: crates/nudo-cli/src/tui/tests/screens.rs
+description: "40x14: the narrow list with icons, the sidebar button as an icon"
+---
+|  host:7878                            |
+| nudo  (/srv/code/nudo)               |
+|                                       |
+| ▾  Overdue  1                        ▐|
+|▌  ○ late one                          ▐|
+|▌    15 Oct                          ▐|
+|                                       ▐|
+| ▾  Today  2                          ▐|
+| ▾ ○ due today                          |
+|      ○ a subtask                       |
+|                                        |
+| ▾  Upcoming  1                        |
+| a add space done d due e edit n notes  |
+| del delete → open tab view      ? help |
