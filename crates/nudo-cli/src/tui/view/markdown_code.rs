@@ -13,9 +13,10 @@ use std::sync::OnceLock;
 use ratatui::style::Style;
 use ratatui::text::Span;
 use syntect::parsing::{ParseState, Scope, ScopeStack, SyntaxSet};
+use unicode_segmentation::UnicodeSegmentation;
 
 use crate::theme::Syntax;
-use crate::tui::shared::text::char_width;
+use crate::tui::shared::text::grapheme_width;
 use crate::tui::shared::theme::Theme;
 
 /// What a token is, for the colour it is drawn in.
@@ -213,8 +214,8 @@ fn split_tokens(row: &[Token], width: usize) -> Vec<Vec<Token>> {
     let mut rows: Vec<Vec<Token>> = vec![Vec::new()];
     let mut used = 0;
     for (category, text) in row {
-        for c in text.chars() {
-            let w = char_width(c);
+        for g in text.graphemes(true) {
+            let w = grapheme_width(g);
             if used + w > width && used > 0 {
                 rows.push(Vec::new());
                 used = 0;
@@ -224,8 +225,8 @@ fn split_tokens(row: &[Token], width: usize) -> Vec<Vec<Token>> {
                 continue;
             };
             match current.last_mut() {
-                Some((last, content)) if last == category => content.push(c),
-                _ => current.push((*category, c.to_string())),
+                Some((last, content)) if last == category => content.push_str(g),
+                _ => current.push((*category, g.to_string())),
             }
         }
     }

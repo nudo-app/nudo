@@ -18,9 +18,10 @@ use ratatui::buffer::{Buffer, CellDiffOption, CellWidth};
 use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::text::Span;
+use unicode_segmentation::UnicodeSegmentation;
 
 use crate::tui::shared::links::OpenUrl;
-use crate::tui::shared::text::{char_width, to_u16};
+use crate::tui::shared::text::{grapheme_width, to_u16};
 
 /// A piece of a link on one row of the laid-out text.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -167,7 +168,8 @@ impl Marks {
 }
 
 /// Where each char of `source` is once wrapped into `rows`: its row, its column and its
-/// width; `None` for the whitespace the wrap dropped at a break. The rows hold the chars of
+/// width; `None` for the whitespace the wrap dropped at a break. The first char of a
+/// grapheme takes the grapheme's width and the rest none. The rows hold the chars of
 /// `source` in order, with every whitespace char as one space, less the whitespace at the
 /// start of a row and at the end of the text.
 fn positions(
@@ -178,15 +180,19 @@ fn positions(
     let mut at = Vec::new();
     for (row, (spans, _)) in rows.iter().enumerate() {
         let mut col = 0;
-        for c in spans.iter().flat_map(|span| span.content.chars()) {
-            if c != ' ' {
+        for g in spans.iter().flat_map(|span| span.content.graphemes(true)) {
+            if g != " " {
                 while source.next_if(|s| s.is_whitespace()).is_some() {
                     at.push(None);
                 }
             }
-            source.next();
-            let width = char_width(c);
+            let width = grapheme_width(g);
             at.push(Some((row, col, width)));
+            // The rest of its chars take no columns.
+            for _ in 1..g.chars().count() {
+                at.push(Some((row, col + width, 0)));
+            }
+            source.by_ref().take(g.chars().count()).for_each(drop);
             col += width;
         }
     }
@@ -266,6 +272,15 @@ mod tests {
             .into_iter()
             .map(|l| (l.row, l.cols, l.id))
             .collect()
+    }
+
+    #[test]
+    fn a_link_after_an_emoji_sequence_starts_at_its_drawn_column() {
+        // The family is five chars and two columns, then a space.
+        assert_eq!(
+            placed("👨\u{200d}👩\u{200d}👧 link", 40, &[(6, 10)], &[]),
+            [(0, 3..7, 0)]
+        );
     }
 
     #[test]

@@ -404,7 +404,7 @@ fn a_paste_is_cut_to_the_title_limit() {
     assert_eq!(input_text(&f.app), expected);
     // The cursor stays after what went in, before the `b`.
     match f.app.modal() {
-        Modal::Input(input) => assert_eq!(input.field.cursor(), MAX_TITLE_CHARS - 1),
+        Modal::Input(input) => assert_eq!(input.field.cursor(), 1 + 2 * (MAX_TITLE_CHARS - 2)),
         modal => panic!("not in an input: {modal:?}"),
     }
 }
@@ -719,7 +719,7 @@ fn a_paste_into_the_notes_keeps_its_line_breaks() {
     f.app.handle_paste("one\r\ntwo\rthree  four");
     let (input, _) = notes_input(&f.app);
     assert_eq!(input.field.text(), "one\ntwo\nthree  four");
-    assert_eq!(input.field.cursor(), input.field.text().chars().count());
+    assert_eq!(input.field.cursor(), input.field.text().len());
 }
 
 #[test]

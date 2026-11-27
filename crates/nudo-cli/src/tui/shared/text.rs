@@ -2,11 +2,12 @@
 
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+use unicode_segmentation::UnicodeSegmentation;
+use unicode_width::UnicodeWidthStr;
 
-/// Columns `c` takes in a terminal.
-pub(in crate::tui) fn char_width(c: char) -> usize {
-    UnicodeWidthChar::width(c).unwrap_or(0)
+/// Columns the grapheme `g` takes in a terminal, measured as ratatui does when it draws it.
+pub(in crate::tui) fn grapheme_width(g: &str) -> usize {
+    UnicodeWidthStr::width(g)
 }
 
 /// A count of columns or rows as a screen coordinate, saturating at `u16::MAX`: ratatui
@@ -112,8 +113,8 @@ impl RowCount {
 
     /// Counts the rows of a word wider than a row, cut wherever the row is full.
     fn cut_word(&mut self, word: &str) {
-        for c in word.chars() {
-            let w = char_width(c);
+        for g in word.graphemes(true) {
+            let w = grapheme_width(g);
             if self.row_width + w > self.limit() && self.row_width > 0 {
                 self.rows += 1;
                 self.row_width = 0;
@@ -238,23 +239,37 @@ fn wrap_rows(
 fn tokens(spans: Vec<Span<'static>>) -> Vec<(bool, Vec<Span<'static>>)> {
     let mut tokens: Vec<(bool, Vec<Span<'static>>)> = Vec::new();
     for span in spans {
-        for c in span.content.chars() {
-            let space = c.is_whitespace();
-            let c = if space { ' ' } else { c };
-            match tokens.last_mut() {
-                Some((kind, run)) if *kind == space => push_styled(run, c, span.style),
-                _ => tokens.push((space, vec![Span::styled(c.to_string(), span.style)])),
+        for g in span.content.graphemes(true) {
+            for (space, text) in split_blanks(g) {
+                match tokens.last_mut() {
+                    Some((kind, run)) if *kind == space => push_styled(run, &text, span.style),
+                    _ => tokens.push((space, vec![Span::styled(text, span.style)])),
+                }
             }
         }
     }
     tokens
 }
 
-/// Adds `c` to `run`, in its last span if that has the same style.
-fn push_styled(run: &mut Vec<Span<'static>>, c: char, style: Style) {
+/// A grapheme as the pieces [`tokens`] takes: if it starts with whitespace, a space for
+/// each of its whitespace chars and then a word for what is left of it.
+fn split_blanks(g: &str) -> Vec<(bool, String)> {
+    let at = g.find(|c: char| !c.is_whitespace()).unwrap_or(g.len());
+    let (blanks, rest) = g.split_at(at);
+    [
+        (true, " ".repeat(blanks.chars().count())),
+        (false, rest.to_string()),
+    ]
+    .into_iter()
+    .filter(|(_, text)| !text.is_empty())
+    .collect()
+}
+
+/// Adds `text` to `run`, in its last span if that has the same style.
+fn push_styled(run: &mut Vec<Span<'static>>, text: &str, style: Style) {
     match run.last_mut() {
-        Some(last) if last.style == style => last.content.to_mut().push(c),
-        _ => run.push(Span::styled(c.to_string(), style)),
+        Some(last) if last.style == style => last.content.to_mut().push_str(text),
+        _ => run.push(Span::styled(text.to_string(), style)),
     }
 }
 
@@ -342,14 +357,14 @@ impl RowWrap {
     /// Lays out a word wider than a row, cut wherever the row is full.
     fn cut_word(&mut self, run: Vec<Span<'static>>) {
         for span in run {
-            for c in span.content.chars() {
-                let w = char_width(c);
+            for g in span.content.graphemes(true) {
+                let w = grapheme_width(g);
                 if self.row_width + w > self.limit() && self.row_width > 0 {
                     self.rows.push((std::mem::take(&mut self.row), self.spaced));
                     self.spaced = false;
                     self.row_width = 0;
                 }
-                push_styled(&mut self.row, c, span.style);
+                push_styled(&mut self.row, g, span.style);
                 self.row_width += w;
             }
         }
@@ -370,12 +385,12 @@ pub(in crate::tui) fn truncate(text: &str, width: usize) -> String {
     }
     let mut out = String::new();
     let mut used = 0;
-    for c in text.chars() {
-        let w = char_width(c);
+    for g in text.graphemes(true) {
+        let w = grapheme_width(g);
         if used + w + 1 > width {
             break;
         }
-        out.push(c);
+        out.push_str(g);
         used += w;
     }
     if width > 0 {
@@ -394,11 +409,11 @@ pub(in crate::tui) struct InputRows {
 
 /// Lays out editable text in rows of at most `width` columns, the first of which
 /// starts at column `start`. Breaks between words like `wrap`, but keeps every
-/// character, so that the cursor (a position in `chars`) has a place in the rows: a
-/// space past the end hangs off its row, which keeps words aligned, and after a full
-/// row the cursor starts a new one.
+/// grapheme, so that the cursor (a byte offset on a grapheme boundary) has a place in
+/// the rows: a space past the end hangs off its row, which keeps words aligned, and
+/// after a full row the cursor starts a new one.
 pub(in crate::tui) fn input_rows(
-    chars: &[char],
+    text: &str,
     start: usize,
     cursor: usize,
     width: usize,
@@ -407,8 +422,11 @@ pub(in crate::tui) fn input_rows(
         mut rows,
         positions,
         ..
-    } = lay_out(chars, start, width);
-    let (cursor_row, cursor_column) = positions[cursor.min(chars.len())];
+    } = lay_out(text, start, width);
+    let at = positions
+        .partition_point(|p| p.0 <= cursor)
+        .saturating_sub(1);
+    let (_, cursor_row, cursor_column) = positions[at];
     // A cursor past a full last row starts a row of its own.
     if cursor_row == rows.len() {
         rows.push(String::new());
@@ -420,81 +438,89 @@ pub(in crate::tui) fn input_rows(
     }
 }
 
-/// Where [`input_rows`] draws the cursor at each position `0..=chars.len()` of the text,
-/// as (row, column). Columns count display width, the first row's from `start`.
+/// Where [`input_rows`] draws the cursor at each grapheme boundary of the text, the end
+/// included, as (byte offset, row, column). Columns count display width, the first row's
+/// from `start`.
 pub(in crate::tui) fn input_positions(
-    chars: &[char],
+    text: &str,
     start: usize,
     width: usize,
-) -> Vec<(usize, usize)> {
-    lay_out(chars, start, width).positions
+) -> Vec<(usize, usize, usize)> {
+    lay_out(text, start, width).positions
 }
 
-/// The rows of `chars` and where each cursor position falls on them. The position past
+/// Whether `g`, a grapheme, starts with whitespace.
+fn is_blank(g: &str) -> bool {
+    g.chars().next().is_some_and(char::is_whitespace)
+}
+
+/// The rows of `text` and where each cursor position falls on them. The position past
 /// the end may fall on a row of its own, after a full last row, which `rows` leaves out.
-fn lay_out(chars: &[char], start: usize, width: usize) -> InputLayout {
+fn lay_out(text: &str, start: usize, width: usize) -> InputLayout {
     let mut layout = InputLayout {
         rows: vec![String::new()],
         column: start,
-        positions: Vec::with_capacity(chars.len() + 1),
+        positions: Vec::new(),
         width,
     };
-    for (i, &c) in chars.iter().enumerate() {
-        if c == '\n' {
-            layout.hard_break();
+    let mut after_blank = true;
+    for (at, g) in text.grapheme_indices(true) {
+        if matches!(g, "\n" | "\r\n") {
+            layout.hard_break(at);
         } else {
-            layout.put(c, word_width_at(chars, i));
+            let word = if after_blank && !is_blank(g) {
+                word_width(&text[at..])
+            } else {
+                0
+            };
+            layout.put(at, g, word);
         }
+        after_blank = is_blank(g);
     }
-    layout.finish();
+    layout.finish(text.len());
     layout
 }
 
-/// The width of the word that starts at `chars[i]`, or 0 if none starts there.
-fn word_width_at(chars: &[char], i: usize) -> usize {
-    let starts_word = !chars[i].is_whitespace() && (i == 0 || chars[i - 1].is_whitespace());
-    if !starts_word {
-        return 0;
-    }
-    chars[i..]
-        .iter()
-        .take_while(|c| !c.is_whitespace())
-        .copied()
-        .map(char_width)
+/// The width of the word that `text` starts with.
+fn word_width(text: &str) -> usize {
+    text.graphemes(true)
+        .take_while(|g| !is_blank(g))
+        .map(grapheme_width)
         .sum()
 }
 
 /// The rows [`lay_out`] has laid out so far, and where each cursor position fell.
 struct InputLayout {
     rows: Vec<String>,
-    /// Where the next character goes on the last row.
+    /// Where the next grapheme goes on the last row.
     column: usize,
-    /// (row, column) of the cursor at each position laid out so far.
-    positions: Vec<(usize, usize)>,
+    /// (byte offset, row, column) of the cursor at each boundary laid out so far.
+    positions: Vec<(usize, usize, usize)>,
     width: usize,
 }
 
 impl InputLayout {
-    /// A line break, which is never part of a row itself. A cursor on it stays within
-    /// the row.
-    fn hard_break(&mut self) {
+    /// A line break at byte `at`, which is never part of a row itself. A cursor on it
+    /// stays within the row.
+    fn hard_break(&mut self, at: usize) {
         let column = self.column.min(self.width.saturating_sub(1));
-        self.positions.push((self.rows.len() - 1, column));
+        self.positions.push((at, self.rows.len() - 1, column));
         self.new_row();
     }
 
-    /// Puts `c` on the rows, on a new one if a word that starts with it (`word` columns
-    /// wide, 0 if none does) fits a whole row but not the rest of this one, or if `c`
-    /// itself does not fit. A space never breaks: it hangs off its row.
-    fn put(&mut self, c: char, word: usize) {
-        let w = char_width(c);
+    /// Puts the grapheme `g`, at byte `at`, on the rows, on a new one if a word that
+    /// starts with it (`word` columns wide, 0 if none does) fits a whole row but not the
+    /// rest of this one, or if `g` itself does not fit. A space never breaks: it hangs
+    /// off its row.
+    fn put(&mut self, at: usize, g: &str, word: usize) {
+        let w = grapheme_width(g);
         let word_moves = word > 0 && word <= self.width && self.column + word > self.width;
-        let char_overflows = self.column + w > self.width && !c.is_whitespace();
-        if self.column > 0 && (word_moves || char_overflows) {
+        let overflows = self.column + w > self.width && !is_blank(g);
+        if self.column > 0 && (word_moves || overflows) {
             self.new_row();
         }
-        self.positions.push((self.rows.len() - 1, self.column));
-        self.rows.last_mut().expect("a row").push(c);
+        self.positions.push((at, self.rows.len() - 1, self.column));
+        self.rows.last_mut().expect("a row").push_str(g);
         self.column += w;
     }
 
@@ -503,15 +529,15 @@ impl InputLayout {
         self.column = 0;
     }
 
-    /// Adds the position past the end of the text: after a full row, at the start of the
-    /// next one, which is left out of `rows`.
-    fn finish(&mut self) {
-        let end = if self.column >= self.width {
+    /// Adds the position at byte `end`, past the end of the text: after a full row, at
+    /// the start of the next one, which is left out of `rows`.
+    fn finish(&mut self, end: usize) {
+        let (row, column) = if self.column >= self.width {
             (self.rows.len(), 0)
         } else {
             (self.rows.len() - 1, self.column)
         };
-        self.positions.push(end);
+        self.positions.push((end, row, column));
     }
 }
 
@@ -534,6 +560,7 @@ mod tests {
         "e\u{301}",
         "☺\u{fe0f}",
         "🎉",
+        "👨\u{200d}👩\u{200d}👧",
         "x☺",
         "\u{fe0f}",
         " ",
@@ -634,8 +661,7 @@ mod tests {
     }
 
     fn layout(text: &str, start: usize, cursor: usize, width: usize) -> InputRows {
-        let chars: Vec<char> = text.chars().collect();
-        input_rows(&chars, start, cursor, width)
+        input_rows(text, start, cursor, width)
     }
 
     #[test]
@@ -680,7 +706,7 @@ mod tests {
 
     #[test]
     fn input_rows_count_columns_for_wide_characters() {
-        let at = layout("日本語", 0, 2, 4);
+        let at = layout("日本語", 0, 6, 4);
         assert_eq!(at.rows, ["日本", "語"]);
         assert_eq!((at.cursor_row, at.cursor_column), (1, 0));
     }
@@ -714,7 +740,7 @@ mod tests {
 
     #[test]
     fn input_rows_wrap_and_count_wide_characters_after_a_break() {
-        let at = layout("日\n日本語", 0, 6, 4);
+        let at = layout("日\n日本語", 0, 13, 4);
         assert_eq!(at.rows, ["日", "日本", "語"]);
         assert_eq!((at.cursor_row, at.cursor_column), (2, 2));
         // The first row's start only counts before the first break.
@@ -722,13 +748,26 @@ mod tests {
     }
 
     fn positions(text: &str, start: usize, width: usize) -> Vec<(usize, usize)> {
-        let chars: Vec<char> = text.chars().collect();
-        input_positions(&chars, start, width)
+        (input_positions(text, start, width).into_iter())
+            .map(|(_, row, column)| (row, column))
+            .collect()
     }
 
     #[test]
     fn input_positions_are_where_input_rows_draws_the_cursor() {
-        const PIECES: &[&str] = &["a", "bb", "dddddddd", "日本", "🎉", " ", "  ", "\n"];
+        const PIECES: &[&str] = &[
+            "a",
+            "bb",
+            "dddddddd",
+            "日本",
+            "🎉",
+            "👨\u{200d}👩\u{200d}👧",
+            "e\u{301}",
+            "☺\u{fe0f}",
+            " ",
+            "  ",
+            "\n",
+        ];
         let mut seed: u64 = 0x5eed;
         let mut next = |n: usize| {
             seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
@@ -736,15 +775,14 @@ mod tests {
         };
         for _ in 0..300 {
             let text: String = (0..next(10)).map(|_| PIECES[next(PIECES.len())]).collect();
-            let chars: Vec<char> = text.chars().collect();
             for start in [0, 3] {
                 for width in 1..=14 {
-                    let all = input_positions(&chars, start, width);
-                    assert_eq!(all.len(), chars.len() + 1, "{text:?}");
-                    for (cursor, &at) in all.iter().enumerate() {
-                        let rows = input_rows(&chars, start, cursor, width);
+                    let all = input_positions(&text, start, width);
+                    assert_eq!(all.len(), text.graphemes(true).count() + 1, "{text:?}");
+                    for &(cursor, row, column) in &all {
+                        let rows = input_rows(&text, start, cursor, width);
                         assert_eq!(
-                            at,
+                            (row, column),
                             (rows.cursor_row, rows.cursor_column),
                             "{text:?} at {cursor}, start {start}, {width} columns"
                         );
@@ -752,7 +790,7 @@ mod tests {
                     }
                     // Each position is on the row of the one before it or below.
                     assert!(
-                        all.windows(2).all(|w| w[0].0 <= w[1].0),
+                        all.windows(2).all(|w| w[0].1 <= w[1].1),
                         "{text:?}: {all:?}"
                     );
                 }
@@ -782,6 +820,31 @@ mod tests {
         // The prompt pushes the first row, and wide chars take two columns.
         assert_eq!(positions("日本", 3, 6), [(1, 0), (1, 2), (1, 4)]);
         assert_eq!(positions("a日", 3, 10), [(0, 3), (0, 4), (0, 6)]);
+    }
+
+    #[test]
+    fn wrap_measures_an_emoji_sequence_as_one_two_column_grapheme() {
+        let family = "👨\u{200d}👩\u{200d}👧";
+        assert_eq!(
+            wrap(&format!("{family}{family}"), 4),
+            [format!("{family}{family}")]
+        );
+    }
+
+    #[test]
+    fn input_rows_put_the_cursor_after_a_zwj_sequence_two_columns_on() {
+        let family = "👨\u{200d}👩\u{200d}👧";
+        let text = format!("{family}x");
+        assert_eq!(layout(&text, 0, family.len(), 10).cursor_column, 2);
+    }
+
+    #[test]
+    fn truncate_never_splits_a_grapheme() {
+        let family = "👨\u{200d}👩\u{200d}👧";
+        assert_eq!(
+            truncate(&format!("{family}{family}{family}"), 5),
+            format!("{family}{family}…")
+        );
     }
 
     #[test]

@@ -5,6 +5,7 @@
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::text::{Line, Span};
+use unicode_segmentation::{GraphemeCursor, UnicodeSegmentation};
 
 use super::Outcome;
 use crate::tui::shared::at_date;
@@ -27,7 +28,8 @@ pub struct TextInput {
     text: String,
     /// The text it opened with.
     initial: String,
-    /// Cursor position in characters.
+    /// Cursor position as a byte offset into `text`, always on a grapheme boundary, so
+    /// that it moves and deletes by what the terminal draws as one unit.
     cursor: usize,
     /// Whether the text may hold line breaks.
     multiline: bool,
@@ -70,7 +72,7 @@ impl TextInput {
         Self {
             text: text.to_string(),
             initial: text.to_string(),
-            cursor: text.chars().count(),
+            cursor: text.len(),
             multiline: false,
             limit: None,
             scroll: 0,
@@ -95,7 +97,7 @@ impl TextInput {
         &self.text
     }
 
-    /// Cursor position in characters.
+    /// Cursor position as a byte offset.
     #[cfg(test)]
     pub fn cursor(&self) -> usize {
         self.cursor
@@ -104,7 +106,7 @@ impl TextInput {
     /// Puts `text` in the field, with the cursor at its end. The text it opened with stays.
     pub fn set_text(&mut self, text: &str) {
         self.text = text.to_string();
-        self.cursor = self.text.chars().count();
+        self.cursor = self.text.len();
         self.scroll = 0;
         self.goal_column = None;
     }
@@ -213,8 +215,7 @@ impl TextInput {
         max_rows: usize,
         theme: Theme,
     ) -> InputLines {
-        let chars: Vec<char> = self.text.chars().collect();
-        let layout = input_rows(&chars, prompt_width, self.cursor, width);
+        let layout = input_rows(&self.text, prompt_width, self.cursor, width);
         let total = layout.rows.len();
         let visible = total.min(max_rows);
         let first = scroll_to_cursor(self.scroll, layout.cursor_row, total, visible);
@@ -274,25 +275,29 @@ impl TextInput {
         }
     }
 
-    /// Inserts `text` at the cursor.
+    /// Inserts `text` at the cursor, which ends up after it, or after the grapheme it
+    /// joins if it ends in the middle of one (a trailing zero-width joiner, say).
     fn insert(&mut self, text: &str) {
-        let at = self.byte_at(self.cursor);
-        self.text.insert_str(at, text);
-        self.cursor += text.chars().count();
+        self.text.insert_str(self.cursor, text);
+        self.cursor += text.len();
+        if !is_boundary(&self.text, self.cursor) {
+            self.cursor = next_boundary(&self.text, self.cursor);
+        }
     }
 
-    /// Cursor positions (in characters) where the cursor's line starts and ends.
+    /// Byte offsets where the cursor's line starts and ends. A line break of `\r\n` is
+    /// one grapheme, so the end is before its `\r`.
     fn line_bounds(&self) -> (usize, usize) {
-        let chars: Vec<char> = self.text.chars().collect();
-        let start = chars[..self.cursor]
-            .iter()
-            .rposition(|&c| c == '\n')
-            .map_or(0, |i| i + 1);
-        let end = chars[self.cursor..]
-            .iter()
-            .position(|&c| c == '\n')
-            .map_or(chars.len(), |i| self.cursor + i);
-        (start, end)
+        let start = self.text[..self.cursor].rfind('\n').map_or(0, |i| i + 1);
+        let end = self.text[self.cursor..]
+            .find('\n')
+            .map_or(self.text.len(), |i| self.cursor + i);
+        let end = if self.text[..end].ends_with('\r') && end < self.text.len() {
+            end - 1
+        } else {
+            end
+        };
+        (start, end.max(start))
     }
 
     /// Moves the cursor to the previous or next row, as the last frame wrapped the text,
@@ -300,23 +305,25 @@ impl TextInput {
     /// moves started), or to its first if none is. From the first row `Up` goes to the
     /// start of the text, and from the last `Down` to its end.
     fn move_row(&mut self, down: bool) {
-        let chars: Vec<char> = self.text.chars().collect();
         let (start, width) = self.wrap.unwrap_or((0, usize::MAX));
-        let positions = input_positions(&chars, start, width);
-        let (row, column) = positions[self.cursor];
+        let positions = input_positions(&self.text, start, width);
+        let here = positions
+            .partition_point(|p| p.0 <= self.cursor)
+            .saturating_sub(1);
+        let (_, row, column) = positions[here];
         let goal = *self.goal_column.get_or_insert(column);
-        let (first_row, last_row) = (positions[0].0, positions[chars.len()].0);
+        let (first_row, last_row) = (positions[0].1, positions[positions.len() - 1].1);
         self.cursor = if !down && row == first_row {
             0
         } else if down && row == last_row {
-            chars.len()
+            self.text.len()
         } else {
             let target = if down { row + 1 } else { row - 1 };
-            let on_row = || (0..positions.len()).filter(|&i| positions[i].0 == target);
+            let on_row = || positions.iter().filter(|p| p.1 == target);
             on_row()
-                .rfind(|&i| positions[i].1 <= goal)
+                .rfind(|p| p.2 <= goal)
                 .or_else(|| on_row().next())
-                .unwrap_or(self.cursor)
+                .map_or(self.cursor, |p| p.0)
         };
     }
 
@@ -330,46 +337,40 @@ impl TextInput {
             self.insert(text);
             return;
         };
-        let at = self.byte_at(self.cursor);
-        // Nothing typed into a title gets near this, and it keeps the scan short.
-        let chars: Vec<char> = text.chars().take(2 * limit).collect();
+        let at = self.cursor;
+        // Where each start of `text` that does not split a grapheme ends. Nothing typed
+        // into a title gets near `2 * limit` of them, and it keeps the scan short.
+        let ends: Vec<usize> = (text.grapheme_indices(true))
+            .map(|(i, g)| i + g.len())
+            .take(2 * limit)
+            .collect();
         let original = std::mem::take(&mut self.text);
         let mut fits = 0;
-        for n in (1..=chars.len()).rev() {
-            let inserted: String = chars[..n].iter().collect();
-            self.text = format!("{}{inserted}{}", &original[..at], &original[at..]);
+        for &end in ends.iter().rev() {
+            self.text = format!("{}{}{}", &original[..at], &text[..end], &original[at..]);
             let after = self.counted_chars().unwrap_or(0);
             if after <= limit || after <= before {
-                fits = n;
+                fits = end;
                 break;
             }
         }
         self.text = original;
-        let inserted: String = chars[..fits].iter().collect();
-        self.insert(&inserted);
+        self.insert(&text[..fits]);
     }
 
-    /// Byte offset of the cursor.
-    fn byte_at(&self, chars: usize) -> usize {
-        self.text
-            .char_indices()
-            .nth(chars)
-            .map_or(self.text.len(), |(i, _)| i)
-    }
-
-    /// Moves the cursor: `Left` and `Right` by a character, `Home` and `End` (and
+    /// Moves the cursor: `Left` and `Right` by a grapheme, `Home` and `End` (and
     /// Ctrl-A, Ctrl-E) to the start and end of its line, `Ctrl+Home` and `Ctrl+End` to
     /// the start and end of the text, and `Up` and `Down` by a row (see `move_row`).
     /// Returns false for keys that do not move it.
     fn navigate(&mut self, key: KeyEvent) -> bool {
-        let len = self.text.chars().count();
+        let len = self.text.len();
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         let alt = key.modifiers.contains(KeyModifiers::ALT);
         match key.code {
             KeyCode::Char('a') if ctrl && !alt => self.cursor = self.line_bounds().0,
             KeyCode::Char('e') if ctrl && !alt => self.cursor = self.line_bounds().1,
-            KeyCode::Left => self.cursor = self.cursor.saturating_sub(1),
-            KeyCode::Right => self.cursor = (self.cursor + 1).min(len),
+            KeyCode::Left => self.cursor = prev_boundary(&self.text, self.cursor),
+            KeyCode::Right => self.cursor = next_boundary(&self.text, self.cursor),
             KeyCode::Home if ctrl => self.cursor = 0,
             KeyCode::End if ctrl => self.cursor = len,
             KeyCode::Home => self.cursor = self.line_bounds().0,
@@ -388,7 +389,6 @@ impl TextInput {
         if self.navigate(key) {
             return true;
         }
-        let len = self.text.chars().count();
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         let alt = key.modifiers.contains(KeyModifiers::ALT);
         match key.code {
@@ -397,13 +397,12 @@ impl TextInput {
             KeyCode::Char(c) if ctrl && !alt => match c {
                 'u' => {
                     let (start, end) = self.line_bounds();
-                    let range = self.byte_at(start)..self.byte_at(end);
-                    self.text.replace_range(range, "");
+                    self.text.replace_range(start..end, "");
                     self.cursor = start;
                 }
                 'k' => {
-                    let range = self.byte_at(self.cursor)..self.byte_at(self.line_bounds().1);
-                    self.text.replace_range(range, "");
+                    let end = self.line_bounds().1;
+                    self.text.replace_range(self.cursor..end, "");
                 }
                 'j' if self.multiline => self.insert("\n"),
                 'w' => self.delete_word_before_cursor(),
@@ -412,13 +411,13 @@ impl TextInput {
             KeyCode::Char(_) if alt && !ctrl => {}
             KeyCode::Char(c) => self.insert_within_limit(c.encode_utf8(&mut [0; 4])),
             KeyCode::Backspace if self.cursor > 0 => {
-                let at = self.byte_at(self.cursor - 1);
-                self.text.remove(at);
-                self.cursor -= 1;
+                let start = prev_boundary(&self.text, self.cursor);
+                self.text.replace_range(start..self.cursor, "");
+                self.cursor = start;
             }
-            KeyCode::Delete if self.cursor < len => {
-                let at = self.byte_at(self.cursor);
-                self.text.remove(at);
+            KeyCode::Delete if self.cursor < self.text.len() => {
+                let end = next_boundary(&self.text, self.cursor);
+                self.text.replace_range(self.cursor..end, "");
             }
             KeyCode::Backspace | KeyCode::Delete => {}
             _ => return false,
@@ -428,18 +427,41 @@ impl TextInput {
 
     /// Deletes the whitespace before the cursor, then the word before that.
     fn delete_word_before_cursor(&mut self) {
-        let before: Vec<char> = self.text.chars().take(self.cursor).collect();
-        let mut start = self.cursor;
-        while start > 0 && before[start - 1].is_whitespace() {
-            start -= 1;
-        }
-        while start > 0 && !before[start - 1].is_whitespace() {
-            start -= 1;
-        }
-        let range = self.byte_at(start)..self.byte_at(self.cursor);
-        self.text.replace_range(range, "");
+        let before = self.text[..self.cursor].trim_end_matches(char::is_whitespace);
+        let word = before.trim_end_matches(|c: char| !c.is_whitespace());
+        let start = if is_boundary(&self.text, word.len()) {
+            word.len()
+        } else {
+            next_boundary(&self.text, word.len())
+        };
+        self.text.replace_range(start..self.cursor, "");
         self.cursor = start;
     }
+}
+
+/// Whether byte `at` of `text` is between two graphemes.
+fn is_boundary(text: &str, at: usize) -> bool {
+    GraphemeCursor::new(at, text.len(), true)
+        .is_boundary(text, 0)
+        .unwrap_or(true)
+}
+
+/// The grapheme boundary before byte `at` of `text`, or 0.
+fn prev_boundary(text: &str, at: usize) -> usize {
+    GraphemeCursor::new(at, text.len(), true)
+        .prev_boundary(text, 0)
+        .ok()
+        .flatten()
+        .unwrap_or(0)
+}
+
+/// The grapheme boundary after byte `at` of `text`, or its end.
+fn next_boundary(text: &str, at: usize) -> usize {
+    GraphemeCursor::new(at, text.len(), true)
+        .next_boundary(text, 0)
+        .ok()
+        .flatten()
+        .unwrap_or(text.len())
 }
 
 /// First row to show of an input with `visible` rows on screen. Starts from the
@@ -491,7 +513,7 @@ mod tests {
     #[test]
     fn opens_with_the_cursor_at_the_end_and_no_limit() {
         let field = TextInput::new("añ😀");
-        assert_eq!(shown(&field), ("añ😀", 3));
+        assert_eq!(shown(&field), ("añ😀", 7));
         assert_eq!((field.limit(), field.counted_chars()), (None, None));
         assert!(!field.over_limit());
     }
@@ -500,11 +522,11 @@ mod tests {
     fn typing_inserts_at_the_cursor_multibyte_chars_included() {
         let mut field = TextInput::new("");
         type_text(&mut field, "añ😀b");
-        assert_eq!(shown(&field), ("añ😀b", 4));
+        assert_eq!(shown(&field), ("añ😀b", 8));
         press(&mut field, KeyCode::Left);
         press(&mut field, KeyCode::Left);
         type_text(&mut field, "x");
-        assert_eq!(shown(&field), ("añx😀b", 3));
+        assert_eq!(shown(&field), ("añx😀b", 4));
     }
 
     #[test]
@@ -526,7 +548,7 @@ mod tests {
     fn backspace_and_delete_do_nothing_past_the_ends() {
         let mut field = TextInput::new("añ");
         assert_eq!(press(&mut field, KeyCode::Delete), Outcome::Consumed);
-        assert_eq!(shown(&field), ("añ", 2));
+        assert_eq!(shown(&field), ("añ", 3));
         assert_eq!(press(&mut field, KeyCode::Backspace), Outcome::Consumed);
         assert_eq!(shown(&field), ("a", 1));
         press(&mut field, KeyCode::Home);
@@ -670,6 +692,54 @@ mod tests {
         assert_eq!(field.cursor(), 24);
     }
 
+    const FAMILY: &str = "👨\u{200d}👩\u{200d}👧";
+
+    #[test]
+    fn backspace_deletes_a_whole_grapheme() {
+        let mut field = TextInput::new(&format!("a{FAMILY}"));
+        press(&mut field, KeyCode::Backspace);
+        assert_eq!(shown(&field), ("a", 1));
+    }
+
+    #[test]
+    fn delete_deletes_a_whole_grapheme() {
+        let mut field = TextInput::new(&format!("{FAMILY}a"));
+        press(&mut field, KeyCode::Home);
+        press(&mut field, KeyCode::Delete);
+        assert_eq!(shown(&field), ("a", 0));
+    }
+
+    #[test]
+    fn left_steps_over_a_combining_accent() {
+        let mut field = TextInput::new("e\u{301}x");
+        press(&mut field, KeyCode::Left);
+        press(&mut field, KeyCode::Left);
+        assert_eq!(field.cursor(), 0);
+    }
+
+    #[test]
+    fn right_steps_over_an_emoji_sequence() {
+        let mut field = TextInput::new(&format!("{FAMILY}a"));
+        press(&mut field, KeyCode::Home);
+        press(&mut field, KeyCode::Right);
+        assert_eq!(field.cursor(), FAMILY.len());
+    }
+
+    #[test]
+    fn a_paste_cut_at_the_limit_never_splits_a_grapheme() {
+        let mut field = TextInput::new("").limited(5, Count::All);
+        field.paste(&format!("ab{FAMILY}"));
+        assert_eq!(shown(&field), ("ab", 2));
+    }
+
+    #[test]
+    fn a_joiner_typed_before_an_emoji_leaves_the_cursor_after_the_joined_grapheme() {
+        let mut field = TextInput::new("👨👩");
+        press(&mut field, KeyCode::Left);
+        type_text(&mut field, "\u{200d}");
+        assert_eq!(field.cursor(), field.text().len());
+    }
+
     /// `field` as drawn after a three-column prompt, wrapped at ten columns.
     fn drawn(mut field: TextInput) -> TextInput {
         field.drawn(InputDrawn {
@@ -687,7 +757,7 @@ mod tests {
         for field in [TextInput::new(text), TextInput::new(text).multiline()] {
             let mut field = drawn(field);
             press(&mut field, KeyCode::Left);
-            assert_eq!(field.cursor(), 15);
+            assert_eq!(field.cursor(), 21);
             // Column 6 is past the end of "world ": the last position before it.
             press(&mut field, KeyCode::Up);
             assert_eq!(field.cursor(), 11);
@@ -697,7 +767,7 @@ mod tests {
             press(&mut field, KeyCode::Down);
             assert_eq!(field.cursor(), 11);
             press(&mut field, KeyCode::Down);
-            assert_eq!(field.cursor(), 15);
+            assert_eq!(field.cursor(), 21);
 
             // From "日" (column 0): nothing on the first row is that far left, as the
             // prompt takes it, so it goes to the first position.
