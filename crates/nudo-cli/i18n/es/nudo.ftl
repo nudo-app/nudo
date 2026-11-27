@@ -204,6 +204,7 @@ cli-config-saved = Guardada { $key }.
 cli-config-restarted = Reiniciado el nudod local para aplicarla.
 cli-config-note-restart-yourself = Nota: nudod lee { $key } y el autoinicio está desactivado: reinicia tú el nudod local para aplicarla.
 cli-config-saved-not-applied = { $key } está guardada en el fichero de configuración, pero el nudod local no la ha recogido.
+cli-config-unknown-keys-ignored = { $keys }: claves desconocidas, ignoradas (¿escritas por otra versión de nudo?)
 cli-config-note-remote = Nota: { $key } la lee nudod, que se ejecuta en { $server }; defínela allí.
 cli-config-no-location = no se encuentra la ubicación del archivo de configuración; define HOME o NUDO_CONFIG
 cli-config-unknown-key =

@@ -201,6 +201,7 @@ cli-config-saved = { $key } を保存しました。
 cli-config-restarted = 反映のため、ローカルの nudod を再起動しました。
 cli-config-note-restart-yourself = 注: { $key } は nudod が読み込みますが、自動起動はオフです。反映するにはローカルの nudod を自分で再起動してください。
 cli-config-saved-not-applied = { $key } は設定ファイルに保存されましたが、ローカルの nudod には反映されていません。
+cli-config-unknown-keys-ignored = { $keys }: 未知のキーは無視されました (別のバージョンの nudo が書き込んだものですか?)
 cli-config-note-remote = 注意：{ $key } は { $server } で動く nudod が読み取ります。そちらで設定してください。
 cli-config-no-location = 設定ファイルの場所が見つかりません。HOME または NUDO_CONFIG を設定してください
 cli-config-unknown-key =

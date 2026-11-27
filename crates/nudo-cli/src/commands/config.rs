@@ -1,3 +1,4 @@
+use std::io::Write;
 use std::path::PathBuf;
 
 use serde::Serialize;
@@ -16,6 +17,8 @@ use crate::output::{self, JsonLayout, JsonOutput};
 pub(crate) struct ConfigFile {
     pub(crate) content: String,
     pub(crate) path: PathBuf,
+    /// Keys of the file this version ignores, e.g. written by a newer `nudo`.
+    pub(crate) unknown_keys: Vec<String>,
 }
 
 /// `nudo config get`: a key's value in use and where it comes from.
@@ -96,8 +99,21 @@ fn saved_reloaded(key: &str, json: bool) -> Result<()> {
 /// `nudo config`: the file as it is.
 fn show_file(json: bool) -> Result<()> {
     let (path, content) = config_file::show()?;
-    let file = ConfigFile { content, path };
-    output::emit(json, &file, || output::config_contents(&file))
+    let unknown_keys = nudo_core::config::unknown_keys(&content);
+    let file = ConfigFile {
+        content,
+        path,
+        unknown_keys,
+    };
+    output::emit(json, &file, || output::config_contents(&file))?;
+    if !json && !file.unknown_keys.is_empty() {
+        let note = fl!(
+            "cli-config-unknown-keys-ignored",
+            keys = file.unknown_keys.join(", ")
+        );
+        let _ = writeln!(std::io::stderr().lock(), "{note}");
+    }
+    Ok(())
 }
 
 /// `nudo config get`: the value of `key` in use, and where it comes from.

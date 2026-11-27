@@ -1305,6 +1305,7 @@ pub(crate) mod tests {
         let file = |content: &str| ConfigFile {
             content: content.into(),
             path: "/home/me/.config/nudo/config.toml".into(),
+            unknown_keys: Vec::new(),
         };
         assert_eq!(
             config_contents(&file("server = \"x\"\n\n")),

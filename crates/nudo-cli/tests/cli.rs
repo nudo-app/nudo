@@ -1398,6 +1398,45 @@ fn concurrent_config_sets_keep_every_key() {
 }
 
 #[test]
+fn config_ignores_and_keeps_keys_written_by_another_version() {
+    let env = Env::new();
+    let config = env.tmp.path().join("conf/config.toml");
+    std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+    std::fs::write(&config, "future_key = 1\n[tui]\nicon = true\n").unwrap();
+    let nudo = |args: &[&str]| {
+        env.cmd(env.tmp.path(), args)
+            .env("NUDO_CONFIG", &config)
+            .env_remove("NUDO_SERVER")
+            .env_remove("NUDO_AUTOSTART")
+            .env_remove("NUDO_LANG")
+            .output()
+            .unwrap()
+    };
+
+    let set = nudo(&["config", "set", "lang", "es"]);
+    assert!(
+        set.status.success(),
+        "{}",
+        String::from_utf8_lossy(&set.stderr)
+    );
+    let text = std::fs::read_to_string(&config).unwrap();
+    assert!(
+        text.contains("future_key = 1") && text.contains("icon = true"),
+        "{text}"
+    );
+
+    let shown = nudo(&["config", "--json"]);
+    let json: serde_json::Value = serde_json::from_slice(&shown.stdout).unwrap();
+    assert_eq!(
+        json["unknown_keys"],
+        serde_json::json!(["future_key", "tui.icon"])
+    );
+    let plain = nudo(&["config"]);
+    let stderr = String::from_utf8_lossy(&plain.stderr);
+    assert!(stderr.contains("future_key, tui.icon"), "{stderr}");
+}
+
+#[test]
 fn config_set_get_unset_keeps_comments() {
     let env = Env::new();
     let config = env.tmp.path().join("conf/config.toml");

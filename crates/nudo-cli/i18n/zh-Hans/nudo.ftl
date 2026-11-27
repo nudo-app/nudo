@@ -201,6 +201,7 @@ cli-config-saved = 已保存 { $key }。
 cli-config-restarted = 已重启本地 nudod 使其生效。
 cli-config-note-restart-yourself = 注意:{ $key } 由 nudod 读取,且自动启动已关闭:请自行重启本地 nudod 使其生效。
 cli-config-saved-not-applied = { $key } 已保存到配置文件,但本地 nudod 尚未读取。
+cli-config-unknown-keys-ignored = { $keys }:未知的键,已忽略(是其他版本的 nudo 写入的吗?)
 cli-config-note-remote = 注意：{ $key } 由运行在 { $server } 的 nudod 读取；请在那里设置。
 cli-config-no-location = 找不到配置文件的位置；请设置 HOME 或 NUDO_CONFIG
 cli-config-unknown-key =

@@ -209,6 +209,7 @@ cli-config-saved = { $key } сохранён.
 cli-config-restarted = Локальный nudod перезапущен, чтобы применить изменение.
 cli-config-note-restart-yourself = Примечание: { $key } читает nudod, а автозапуск выключен: перезапустите локальный nudod сами, чтобы применить изменение.
 cli-config-saved-not-applied = { $key } сохранён в файле конфигурации, но локальный nudod его не подхватил.
+cli-config-unknown-keys-ignored = { $keys }: неизвестные ключи, игнорируются (записаны другой версией nudo?)
 cli-config-note-remote = Примечание: { $key } читает nudod, который работает на { $server }; задайте его там.
 cli-config-no-location = не найдено расположение файла конфигурации; задайте HOME или NUDO_CONFIG
 cli-config-unknown-key =

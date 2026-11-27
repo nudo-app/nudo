@@ -324,10 +324,11 @@ fn compact_outputs_keep_their_bytes() {
         "# mine\nserver = \"http://host:7878\"\n\n[backup]\nkeep = 5\n",
     ] {
         let path = PathBuf::from("/home/me/.config/nudo/config.toml");
-        let legacy = json!({ "path": path, "content": content }).to_string();
+        let legacy = json!({ "path": path, "content": content, "unknown_keys": [] }).to_string();
         let file = ConfigFile {
             content: content.into(),
             path,
+            unknown_keys: Vec::new(),
         };
         assert_eq!(render_json(&file), legacy);
     }
@@ -433,10 +434,11 @@ fn outputs_match_their_goldens() {
     let file = ConfigFile {
         content: "a = 1\n".into(),
         path: "/c/config.toml".into(),
+        unknown_keys: vec!["a".into()],
     };
     assert_eq!(
         render_json(&file),
-        r#"{"content":"a = 1\n","path":"/c/config.toml"}"#
+        r#"{"content":"a = 1\n","path":"/c/config.toml","unknown_keys":["a"]}"#
     );
     let err = Error::Refused {
         code: "not_found",

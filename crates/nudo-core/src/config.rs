@@ -4,6 +4,9 @@
 //! `~/.config/nudo/config.toml`. Each program reads its own keys; environment
 //! variables and command-line flags take precedence over the file.
 //!
+//! Keys this version does not know are ignored, so a file written by a newer `nudo` still
+//! loads; [`unknown_keys`] reports them.
+//!
 //! [`KEYS`] describes every key once; `nudo config` and the precedence helpers
 //! below derive from it.
 
@@ -219,7 +222,6 @@ pub fn resolve_opt<T>(over: Option<T>, file: Option<T>) -> Setting<Option<T>> {
 
 /// Contents of the config file; env vars, flags and defaults are applied by each program.
 #[derive(Debug, Default, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct ConfigFile {
     /// Client: server URL.
     pub server: Option<String>,
@@ -241,7 +243,6 @@ pub struct ConfigFile {
 
 /// The `[tui]` table.
 #[derive(Debug, Default, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct TuiSection {
     /// Show Nerd Font icons. On by default: a terminal cannot tell whether its font has them, so
     /// whoever sees boxes turns them off.
@@ -298,7 +299,6 @@ impl TryFrom<String> for Density {
 
 /// The `[backup]` table.
 #[derive(Debug, Default, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct BackupSection {
     pub enabled: Option<bool>,
     /// Folder for snapshots; `~` is expanded.
@@ -324,14 +324,27 @@ pub fn themes_dir() -> Option<PathBuf> {
     Some(path()?.parent()?.join("themes"))
 }
 
+/// A loaded config file and the keys in it that this version ignores.
+#[derive(Debug, Default, Clone)]
+pub struct Loaded {
+    pub file: ConfigFile,
+    /// Dotted names, e.g. `tui.icon`; see [`unknown_keys`].
+    pub unknown_keys: Vec<String>,
+}
+
 /// Reads the config file; a missing file is an empty config.
 pub fn load() -> Result<ConfigFile> {
+    load_checked().map(|loaded| loaded.file)
+}
+
+/// Like [`load`], and also reports the keys that were ignored.
+pub fn load_checked() -> Result<Loaded> {
     let Some(path) = path() else {
-        return Ok(ConfigFile::default());
+        return Ok(Loaded::default());
     };
     let text = match std::fs::read_to_string(&path) {
         Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(ConfigFile::default()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Loaded::default()),
         Err(e) => {
             return Err(Error::Config(format!(
                 "cannot read {}: {e}",
@@ -339,12 +352,42 @@ pub fn load() -> Result<ConfigFile> {
             )));
         }
     };
-    parse(&text).map_err(|e| Error::Config(format!("invalid {}: {e}", path.display())))
+    let invalid = |e: Error| Error::Config(format!("invalid {}: {e}", path.display()));
+    let file = parse(&text).map_err(invalid)?;
+    Ok(Loaded {
+        file,
+        unknown_keys: unknown_keys(&text),
+    })
 }
 
-/// Parses config text, rejecting unknown keys.
+/// Parses config text. Unknown keys are ignored (a newer version may have written them);
+/// a wrong value for a known key is an error.
 pub fn parse(text: &str) -> Result<ConfigFile> {
     toml::from_str(text).map_err(|e| Error::Config(e.to_string()))
+}
+
+/// The keys in `text` that are not in [`KEYS`], by dotted name, in file order. Text that
+/// is not a TOML table has none.
+pub fn unknown_keys(text: &str) -> Vec<String> {
+    let Ok(table) = text.parse::<toml::Table>() else {
+        return Vec::new();
+    };
+    let mut unknown = Vec::new();
+    for (name, value) in &table {
+        match (name.as_str(), value) {
+            ("tui" | "backup", toml::Value::Table(section)) => {
+                unknown.extend(
+                    section
+                        .keys()
+                        .map(|k| format!("{name}.{k}"))
+                        .filter(|dotted| key(dotted).is_none()),
+                );
+            }
+            _ if key(name).is_none() => unknown.push(name.clone()),
+            _ => {}
+        }
+    }
+    unknown
 }
 
 /// `$XDG_DATA_HOME/nudo`, usually `~/.local/share/nudo`.
@@ -419,17 +462,26 @@ mod tests {
     }
 
     #[test]
-    fn rejects_typos() {
-        assert!(matches!(parse("sever = \"x\""), Err(Error::Config(_))));
-        assert!(matches!(parse("[tui]\nicon = true"), Err(Error::Config(_))));
+    fn unknown_keys_are_ignored_and_reported() {
+        assert!(parse("sever = \"x\"").is_ok());
+        assert_eq!(unknown_keys("sever = \"x\""), ["sever"]);
+        assert_eq!(unknown_keys("[tui]\nicon = true"), ["tui.icon"]);
+        assert_eq!(
+            unknown_keys("[backup]\ndri = \"x\"\nkeep = 3"),
+            ["backup.dri"]
+        );
+        let none: [&str; 0] = [];
+        assert_eq!(unknown_keys("server = \"x\"\n[tui]\nicons = true"), none);
+        assert_eq!(unknown_keys("not toml ["), none);
+    }
+
+    #[test]
+    fn a_bad_value_of_a_known_key_is_refused() {
         assert!(matches!(
             parse("[tui]\ndensity = \"cozy\""),
             Err(Error::Config(_))
         ));
-        assert!(matches!(
-            parse("[backup]\ndri = \"x\""),
-            Err(Error::Config(_))
-        ));
+        assert!(matches!(parse("autostart = 3"), Err(Error::Config(_))));
     }
 
     /// Whether the field for `name` is set; panics on a key with no field.
