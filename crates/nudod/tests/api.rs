@@ -3794,3 +3794,113 @@ async fn a_failed_pairing_leaves_open_streams_alone() {
     let open = tokio::time::timeout(Duration::from_millis(300), events.frame()).await;
     assert!(open.is_err(), "the stream stays open");
 }
+
+#[tokio::test]
+async fn dependencies_are_added_refused_and_removed() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    let [a, b, c] = ["a", "b", "c"].map(|t| (t, add(&app, &project_id, t, None)));
+    let (a, b, c) = (a.1.await, b.1.await, c.1.await);
+    let id = |t: &Value| t["id"].as_str().unwrap().to_string();
+    let (a_id, b_id, c_id) = (id(&a), id(&b), id(&c));
+    let uri = |task: &str| format!("/tasks/{task}/dependencies");
+
+    // A fragment names the dependency too; 201, then 200 for the same one.
+    let body = json!({ "depends_on": b["short_id"] });
+    let (status, task) = call(&app, "POST", &uri(&a_id), Some(body.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{task}");
+    assert_eq!(task["id"], a["id"]);
+    assert_eq!(task["blocked"], true);
+    assert_eq!(task["depends_on"][0]["id"], b["id"]);
+    let (status, _) = call(&app, "POST", &uri(&a_id), Some(body)).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (_, read) = call(&app, "GET", &format!("/tasks/{b_id}"), None).await;
+    assert_eq!(read["blocks"][0]["id"], a["id"]);
+    let (_, open) = call(&app, "GET", "/tasks?unblocked=true", None).await;
+    let titles: Vec<&Value> = open
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| &t["title"])
+        .collect();
+    assert_eq!(titles, ["b", "c"]);
+
+    // B on C is fine, C on A closes a cycle, and nothing depends on itself.
+    let (status, _) = call(
+        &app,
+        "POST",
+        &uri(&b_id),
+        Some(json!({ "depends_on": c_id })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, err) = call(
+        &app,
+        "POST",
+        &uri(&c_id),
+        Some(json!({ "depends_on": a_id })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{err}");
+    assert_eq!(err["code"], "dependency_cycle");
+    let (status, err) = call(
+        &app,
+        "POST",
+        &uri(&a_id),
+        Some(json!({ "depends_on": a_id })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
+    assert_eq!(err["code"], "invalid");
+    let unknown = uuid::Uuid::now_v7();
+    let (status, _) = call(
+        &app,
+        "POST",
+        &uri(&a_id),
+        Some(json!({ "depends_on": unknown })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let one = format!("{}/{b_id}", uri(&a_id));
+    let (status, _) = call(&app, "DELETE", &one, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, err) = call(&app, "DELETE", &one, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{err}");
+    let (_, read) = call(&app, "GET", &format!("/tasks/{a_id}"), None).await;
+    assert_eq!(read["depends_on"], json!([]));
+    assert_eq!(read["blocked"], false);
+}
+
+#[tokio::test]
+async fn a_dependency_change_announces_both_tasks_with_the_session() {
+    let app = app(None);
+    let setup = WriteSetup::new(&app).await;
+    let mut events = EventReader::open(&app).await;
+    let session = uuid::Uuid::now_v7().to_string();
+    let headers = [(SESSION_HEADER, session.as_str())];
+    let uri = format!("/tasks/{}/dependencies", setup.short);
+    let body = json!({ "depends_on": setup.sibling });
+
+    let (status, _) = call_with(&app, "POST", &uri, Some(body), &headers).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let one = format!("{uri}/{}", setup.sibling);
+    let (status, _) = call_with(&app, "DELETE", &one, None, &headers).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let seen = events.until_sentinel(&app, &setup.inbox).await;
+    let subjects: Vec<(&str, &Value)> = seen
+        .iter()
+        .map(|(name, data)| (name.as_str(), event_subject(data)))
+        .collect();
+    let (task, sibling) = (json!(setup.task), json!(setup.sibling));
+    let expected = [&task, &sibling, &task, &sibling].map(|id| ("task_updated", id));
+    assert_eq!(subjects, expected);
+    for (_, data) in &seen {
+        assert_eq!(data["session_id"], json!(session));
+    }
+    // The first event already carries the change.
+    assert_eq!(seen[0].1["task"]["depends_on"][0]["id"], sibling);
+    assert_eq!(seen[1].1["task"]["blocks"][0]["id"], task);
+}

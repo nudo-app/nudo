@@ -8,10 +8,10 @@ use std::time::Duration;
 
 use chrono::NaiveDate;
 use nudo_core::api::{
-    AddComment, AddLink, CLIENT_HEADER, CreatePairing, Device, EditComment, ErrorBody, Health,
-    LabelsQuery, LinkPathRequest, LinkQuery, MoveProjectRequest, PairRequest, Paired, Pairing,
-    ProjectPathsQuery, ProjectsQuery, RenameProjectRequest, ReorderRequest, ResolveRequest,
-    SESSION_HEADER, SearchQuery,
+    AddComment, AddDependency, AddLink, CLIENT_HEADER, CreatePairing, Device, EditComment,
+    ErrorBody, Health, LabelsQuery, LinkPathRequest, LinkQuery, MoveProjectRequest, PairRequest,
+    Paired, Pairing, ProjectPathsQuery, ProjectsQuery, RenameProjectRequest, ReorderRequest,
+    ResolveRequest, SESSION_HEADER, SearchQuery,
 };
 use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::model::{
@@ -308,6 +308,32 @@ impl Client {
     /// and returns the link, which is the task's own if it already had the item.
     pub fn add_link(&self, task: &str, link: &AddLink) -> Result<TaskLink> {
         self.post(&format!("/tasks/{}/links", path_segment(task)), link)
+    }
+
+    /// Makes a task wait for another, both given as in [`Client::task`], and returns the
+    /// waiting task with the dependency, which it already had if the call changed nothing.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "`nudo dep` calls it from part 3 of #693")
+    )]
+    pub fn add_dependency(&self, task: &str, depends_on: &str) -> Result<Task> {
+        let body = AddDependency {
+            depends_on: depends_on.to_owned(),
+        };
+        self.post(
+            &format!("/tasks/{}/dependencies", path_segment(task)),
+            &body,
+        )
+    }
+
+    /// Stops a task waiting for another, both given as in [`Client::task`].
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "`nudo dep` calls it from part 3 of #693")
+    )]
+    pub fn remove_dependency(&self, task: &str, depends_on: &str) -> Result<()> {
+        let (task, depends_on) = (path_segment(task), path_segment(depends_on));
+        self.delete(&format!("/tasks/{task}/dependencies/{depends_on}"))
     }
 
     /// Unlinks a link of a task. `task` is given as in [`Client::task`] and `link` is a
@@ -1252,6 +1278,59 @@ pub(crate) mod tests {
         assert_eq!(err.unwrap_err().code(), "not_found");
         // References stay in their path segment.
         let err = client.detach_link("a/b", "c/d").unwrap_err();
+        assert_eq!(err.code(), "invalid");
+    }
+
+    #[test]
+    fn dependencies_round_trip_through_the_server() {
+        let client = nudod();
+        let project = client.init(&resolve_request("/tmp/deps")).unwrap().project;
+        let add = |title: &str| {
+            let task = NewTask {
+                project_id: project.id,
+                title: title.into(),
+                ..Default::default()
+            };
+            client.add_task(&task).unwrap()
+        };
+        let (task, first, second) = (add("t"), add("first"), add("second"));
+
+        let waiting = client
+            .add_dependency(&task.short_id(), &first.short_id())
+            .unwrap();
+        assert_eq!(waiting.depends_on[0].id, first.id);
+        // Again: the same task, nothing changed.
+        let again = client.add_dependency(&task.short_id(), &first.id.to_string());
+        assert_eq!(again.unwrap(), waiting);
+        client
+            .add_dependency(&first.short_id(), &second.short_id())
+            .unwrap();
+        let unblocked = TaskFilter {
+            unblocked: true,
+            ..Default::default()
+        };
+        let ids: Vec<_> = client
+            .tasks(&unblocked)
+            .unwrap()
+            .iter()
+            .map(|t| t.id)
+            .collect();
+        assert_eq!(ids, [second.id]);
+
+        // A cycle is refused.
+        let err = client
+            .add_dependency(&second.short_id(), &task.short_id())
+            .unwrap_err();
+        assert_eq!(err.code(), "dependency_cycle");
+
+        client
+            .remove_dependency(&task.short_id(), &first.short_id())
+            .unwrap();
+        assert_eq!(client.task(&task.short_id()).unwrap().depends_on, []);
+        let err = client.remove_dependency(&task.short_id(), &first.short_id());
+        assert_eq!(err.unwrap_err().code(), "not_found");
+        // References stay in their path segment.
+        let err = client.remove_dependency("a/b", "c/d").unwrap_err();
         assert_eq!(err.code(), "invalid");
     }
 

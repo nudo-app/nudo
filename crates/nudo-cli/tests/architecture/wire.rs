@@ -4,10 +4,10 @@
 use std::collections::BTreeSet;
 
 use nudo_core::api::{
-    AddComment, AddLink, CreatePairing, Device, EditComment, ErrorBody, Event, EventEnvelope,
-    Health, LabelsQuery, LinkPathRequest, LinkQuery, MoveProjectRequest, PairRequest, Paired,
-    Pairing, ProjectPathsQuery, ProjectsQuery, RenameProjectRequest, ReorderRequest,
-    ResolveRequest, SearchQuery,
+    AddComment, AddDependency, AddLink, CreatePairing, Device, EditComment, ErrorBody, Event,
+    EventEnvelope, Health, LabelsQuery, LinkPathRequest, LinkQuery, MoveProjectRequest,
+    PairRequest, Paired, Pairing, ProjectPathsQuery, ProjectsQuery, RenameProjectRequest,
+    ReorderRequest, ResolveRequest, SearchQuery,
 };
 use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::model::{
@@ -120,6 +120,7 @@ fn minimal_payloads() -> Vec<Payload> {
         from_json::<AddComment>(json!({})),
         from_json::<EditComment>(json!({})),
         from_json::<AddLink>(json!({})),
+        from_json::<AddDependency>(json!({})),
         from_json::<CreatePairing>(json!({ "device_name": "phone" })),
         from_json::<Pairing>(json!({ "code": "ABCD-EFGH", "expires_at": time })),
         from_json::<PairRequest>(json!({ "code": "ABCD-EFGH" })),

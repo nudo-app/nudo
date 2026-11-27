@@ -72,7 +72,9 @@ use nudo_core::Store;
 use tokio::sync::{broadcast, watch};
 use tower_http::compression::CompressionLayer;
 
-use crate::routes::{comments, devices, events, labels, links, projects, server, tasks};
+use crate::routes::{
+    comments, dependencies, devices, events, labels, links, projects, server, tasks,
+};
 
 #[derive(Clone)]
 pub struct AppState {
@@ -248,6 +250,14 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/tasks/{task}/links", post(links::add_link))
         .route("/tasks/{task}/links/{link}", delete(links::delete_link))
+        .route(
+            "/tasks/{task}/dependencies",
+            post(dependencies::add_dependency),
+        )
+        .route(
+            "/tasks/{task}/dependencies/{depends_on}",
+            delete(dependencies::remove_dependency),
+        )
         .route("/links", get(links::task_for_url))
         .route("/labels", get(labels::list_labels))
         .route("/search", get(tasks::search))

@@ -44,11 +44,16 @@ pub struct Health {
 ///
 /// - 0: before devices (also what a server that does not say reports).
 /// - 1: has devices and pairing.
-pub const API_VERSION: u32 = 1;
+/// - 2: has dependencies between tasks and the `unblocked` filter.
+pub const API_VERSION: u32 = 2;
 
 /// The API level that devices and pairing need: `nudo login` and `nudo device` refuse a
 /// server below it.
 pub const API_VERSION_DEVICES: u32 = 1;
+
+/// The API level that dependencies between tasks need: a server below it ignores the
+/// `unblocked` filter, so `nudo dep` and `nudo ls --unblocked` refuse it.
+pub const API_VERSION_DEPENDENCIES: u32 = 2;
 
 /// Body of every error response.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -240,6 +245,14 @@ pub struct AddComment {
 pub struct EditComment {
     #[serde(default)]
     pub body_md: String,
+}
+
+/// Body of `POST /tasks/{task}/dependencies`: the task that the one in the path waits for
+/// (ADR 0059), by its full ID or a fragment of it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AddDependency {
+    #[serde(default)]
+    pub depends_on: String,
 }
 
 /// Body of `POST /tasks/{task}/links`: the issue or pull request to link (ADR 0038).
