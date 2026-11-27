@@ -7,14 +7,17 @@
 use std::fs::OpenOptions;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 use crate::client::Client;
 use crate::client_settings::{Config, LoopbackHost, loopback_host};
 use crate::error::{Error, Result};
 
-const STARTUP_TIMEOUT: Duration = Duration::from_secs(5);
+/// How long a started nudod may take to answer; a long migration runs before it does.
+const START_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long a stopping nudod may take to stop answering.
+const STOP_TIMEOUT: Duration = Duration::from_secs(5);
 const POLL_INTERVAL: Duration = Duration::from_millis(50);
 
 /// Makes sure a server is reachable, starting a local one if needed.
@@ -130,14 +133,18 @@ impl Starter {
             })
         })?;
 
-        let deadline = Instant::now() + STARTUP_TIMEOUT;
+        let deadline = Instant::now() + START_TIMEOUT;
         loop {
             if client.health().is_ok() {
+                reap_in_background(child);
                 return Ok(());
             }
             // Exiting early is fine if another nudo started a server at the same time.
             let exited = matches!(child.try_wait(), Ok(Some(_)));
             if exited || Instant::now() >= deadline {
+                // Whatever happens next, the child is reaped when it exits, so a
+                // long-lived process (the TUI) leaves no zombie per restart.
+                reap_in_background(child);
                 if client.health().is_ok() {
                     return Ok(());
                 }
@@ -150,6 +157,15 @@ impl Starter {
             std::thread::sleep(POLL_INTERVAL);
         }
     }
+}
+
+/// Waits for `child` on a thread, so it does not stay a zombie once it exits. In a short
+/// command the thread dies with the process and init adopts nudod.
+fn reap_in_background(mut child: Child) -> std::thread::JoinHandle<Option<ExitStatus>> {
+    std::thread::Builder::new()
+        .name("nudod-reaper".into())
+        .spawn(move || child.wait().ok())
+        .expect("spawn the nudod-reaper thread")
 }
 
 /// Stops the local server. Returns `false` if it was not running.
@@ -171,7 +187,7 @@ pub fn stop_server(config: &Config, client: &Client) -> Result<bool> {
         }
         Err(err) => return Err(err),
     }
-    let deadline = Instant::now() + STARTUP_TIMEOUT;
+    let deadline = Instant::now() + STOP_TIMEOUT;
     while client.health().is_ok() {
         if Instant::now() >= deadline {
             return Err(Error::Stop(fl!(
@@ -238,8 +254,19 @@ pub fn log_path() -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
-    use super::local_listen_addr;
+    use super::{local_listen_addr, reap_in_background};
     use crate::client_settings::is_loopback;
+
+    #[test]
+    fn a_started_child_is_reaped_when_it_exits() {
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .arg("--list")
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let status = reap_in_background(child).join().unwrap();
+        assert!(status.is_some_and(|s| s.success()));
+    }
 
     #[test]
     fn only_local_http_servers_are_started() {
