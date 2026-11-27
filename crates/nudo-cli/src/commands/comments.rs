@@ -69,25 +69,22 @@ impl Ctx<'_> {
         })
     }
 
-    /// Deletes the comments named, up to one that fails. A typo stops the command after
-    /// the comments named before it are gone: a person sees them, and `--json` finds them
-    /// in the error's `deleted`.
+    /// Deletes the comments named. Every reference is looked up before any comment is
+    /// deleted, so a typo or an ambiguous fragment deletes nothing. Only a server failure
+    /// midway leaves some of them deleted: a person sees those, and `--json` finds them in
+    /// the error's `deleted`.
     fn comment_rm_to(&self, out: &mut impl Write, references: &[String]) -> Result<()> {
-        let (targets, mut failure) = self.resolve_comments(references);
+        let targets = self.resolve_comments(references)?;
         let mut deleted: Vec<String> = Vec::new();
         for (reference, id) in targets {
             if let Err(err) = self.client.delete_comment(&id.to_string()) {
-                failure = Some(comment_error(err, reference));
-                break;
+                if !self.json && !deleted.is_empty() {
+                    let lines = || output::comments_deleted(&deleted, &self.style);
+                    let _ = self.emit_to(out, &deleted, lines);
+                }
+                return Err(comment_error(err, reference).with_deleted_comments(deleted));
             }
             deleted.push(reference.clone());
-        }
-        if let Some(err) = failure {
-            if !self.json && !deleted.is_empty() {
-                let lines = || output::comments_deleted(&deleted, &self.style);
-                let _ = self.emit_to(out, &deleted, lines);
-            }
-            return Err(err.with_deleted_comments(deleted));
         }
         let deleted = CommentsDeleted { deleted };
         self.emit_to(out, &deleted, || {
@@ -95,22 +92,24 @@ impl Ctx<'_> {
         })
     }
 
-    /// The comment each reference names, looked up in turn, up to the first that can't
-    /// be, and why it can't. A comment named twice, in another case or once by its full ID
-    /// and once by its short one, comes once, with the first of its names.
+    /// The comment each reference names, looked up in turn, or the first reason one can't
+    /// be. A comment named twice, in another case or once by its full ID and once by its
+    /// short one, comes once, with the first of its names.
     fn resolve_comments<'r>(
         &self,
         references: &'r [String],
-    ) -> (Vec<(&'r String, CommentId)>, Option<Error>) {
+    ) -> Result<Vec<(&'r String, CommentId)>> {
         let mut targets: Vec<(&String, CommentId)> = Vec::new();
         for reference in references {
-            match self.client.comment(reference) {
-                Ok(comment) if targets.iter().any(|(_, id)| *id == comment.id) => {}
-                Ok(comment) => targets.push((reference, comment.id)),
-                Err(err) => return (targets, Some(comment_error(err, reference))),
+            let comment = self
+                .client
+                .comment(reference)
+                .map_err(|err| comment_error(err, reference))?;
+            if !targets.iter().any(|(_, id)| *id == comment.id) {
+                targets.push((reference, comment.id));
             }
         }
-        (targets, None)
+        Ok(targets)
     }
 }
 

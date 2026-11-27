@@ -864,7 +864,7 @@ fn a_comment_is_edited_by_its_id() {
 }
 
 #[test]
-fn comments_are_deleted_by_id_until_one_fails() {
+fn comments_are_all_found_before_any_is_deleted() {
     let env = Env::new();
     let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
     let task = short(&env.json(&repo, &["add", "ship it"]));
@@ -884,22 +884,31 @@ fn comments_are_deleted_by_id_until_one_fails() {
     let stderr = env.fails(&repo, &["comment", "rm", prefix]);
     assert!(stderr.contains("more than one comment"), "{stderr}");
 
-    // A comment named twice is deleted once; a missing one stops the rest.
+    // A missing one stops the command before any is deleted.
     let out = env.run(
         &repo,
         &["comment", "rm", &second, &second, "ffffff", "--json"],
     );
     let err: Value = serde_json::from_slice(&out.stderr).unwrap();
     assert_eq!(err["code"], "not_found");
-    assert_eq!(err["deleted"], json!([second]));
-    // A person sees the comments deleted before the failure too.
+    assert!(err.get("deleted").is_none(), "{err}");
+    let listed = env.json(&repo, &["comment", "ls", &task]);
+    assert!(
+        listed
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| short(c) == second)
+    );
     let third = short(&env.json(&repo, &["comment", "add", &task, "third"]));
     let out = env.run(&repo, &["comment", "rm", &third, "ffffff"]);
     assert!(!out.status.success());
-    let stdout = String::from_utf8(out.stdout).unwrap();
-    assert_eq!(stdout, format!("Deleted comment {third}\n"));
+    assert!(out.stdout.is_empty(), "{:?}", out.stdout);
     let stderr = String::from_utf8(out.stderr).unwrap();
     assert!(stderr.contains("not found: comment ffffff"), "{stderr}");
+    // A comment named twice is deleted once.
+    let deleted = env.json(&repo, &["comment", "rm", &second, &second, &third]);
+    assert_eq!(deleted["deleted"].as_array().unwrap().len(), 2);
 
     // After `--`, a comment may start with a hyphen, as a Markdown list does.
     let out = env.ok(
