@@ -184,17 +184,23 @@ pub fn set_many(pairs: &[(&str, &str)]) -> Result<()> {
     let _lock = lock(&path)?;
     let mut doc = read(&path)?;
     for (key, item) in items {
-        match split(key) {
-            (Some(table), name) => {
-                if !doc.contains_table(table) {
-                    doc.insert(table, Item::Table(Table::new()));
-                }
-                doc[table][name] = item;
-            }
-            (None, name) => doc[name] = item,
-        }
+        put(&mut doc, key, item);
     }
     write(&path, &doc)
+}
+
+/// Stores `item` under `key`, keeping the section it goes in however the user wrote it
+/// (a `[table]`, dotted keys or an inline table).
+fn put(doc: &mut DocumentMut, key: &str, item: Item) {
+    match split(key) {
+        (Some(table), name) => {
+            if !doc.get(table).is_some_and(Item::is_table_like) {
+                doc.insert(table, Item::Table(Table::new()));
+            }
+            doc[table][name] = item;
+        }
+        (None, name) => doc[name] = item,
+    }
 }
 
 /// The TOML value that `raw` is for `key`, or the error that says why it is not one.
@@ -275,6 +281,40 @@ mod tests {
         std::fs::create_dir_all(&path).unwrap();
         std::fs::write(path.join("inside"), "x").unwrap();
         path
+    }
+
+    fn put_into(text: &str, key: &str, item: Item) -> DocumentMut {
+        let mut doc: DocumentMut = text.parse().unwrap();
+        put(&mut doc, key, item);
+        config::parse(&doc.to_string()).unwrap();
+        doc
+    }
+
+    #[test]
+    fn setting_a_key_keeps_an_inline_table() {
+        let doc = put_into(
+            "tui = { theme = \"mono\", density = \"compact\" }\n",
+            "tui.icons",
+            value(true),
+        );
+        let text = doc.to_string();
+        assert!(!text.contains("[tui]"), "{text}");
+        assert_eq!(doc["tui"]["theme"].as_str(), Some("mono"));
+        assert_eq!(doc["tui"]["density"].as_str(), Some("compact"));
+        assert_eq!(doc["tui"]["icons"].as_bool(), Some(true));
+    }
+
+    #[test]
+    fn setting_a_key_keeps_dotted_keys() {
+        let doc = put_into("tui.theme = \"mono\"\n", "tui.icons", value(true));
+        assert_eq!(doc["tui"]["theme"].as_str(), Some("mono"));
+        assert_eq!(doc["tui"]["icons"].as_bool(), Some(true));
+    }
+
+    #[test]
+    fn setting_a_key_creates_its_table() {
+        let doc = put_into("", "tui.icons", value(true));
+        assert_eq!(doc.to_string(), "[tui]\nicons = true\n");
     }
 
     #[test]
