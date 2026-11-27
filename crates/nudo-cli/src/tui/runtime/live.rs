@@ -1,14 +1,16 @@
 //! Live updates: a background thread follows the server's `/events` stream and tells
-//! the TUI when something changed, through its one background channel, reconnecting when
-//! the connection drops.
+//! the TUI when something changed, through its one background channel, reconnecting with
+//! a growing pause when the connection drops and renewing the stream every
+//! [`STREAM_MAX_AGE`].
 //!
 //! Every event is a notice that the data is stale; the TUI reloads (ADR 0026). The events
 //! of this session's own writes are dropped here: the reload after the write shows them
 //! already.
 
+use std::hash::{BuildHasher, Hasher};
 use std::io::{BufRead, BufReader, Read};
 use std::sync::mpsc::{self, Sender};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use nudo_core::api;
 use ureq::Agent;
@@ -77,6 +79,8 @@ fn says_revoked(response: ureq::http::Response<ureq::Body>) -> bool {
 }
 
 const RETRY: Duration = Duration::from_secs(3);
+/// The longest pause between two attempts to connect, however many failed in a row.
+const MAX_RETRY: Duration = Duration::from_secs(60);
 /// Rejected requests are retried slowly: they keep failing until the token is fixed.
 const AUTH_RETRY: Duration = Duration::from_secs(30);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -84,6 +88,18 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// asleep) closes nothing, so a blocked read would wait forever: after this long without
 /// a single line the connection is taken as dead.
 const SILENCE_LIMIT: Duration = Duration::from_secs(40);
+/// How long a stream lives before it is closed and opened again. The thread that reads a
+/// dead stream is abandoned once it goes silent, and it stays blocked in its read; ureq
+/// has no idle timeout, only a budget for the whole body, so this is what ends it, with
+/// its socket.
+const STREAM_MAX_AGE: Duration = Duration::from_secs(600);
+
+/// What bounds a stream: how long it may be silent and how long it may live.
+#[derive(Debug, Clone, Copy)]
+struct Limits {
+    silence: Duration,
+    max_age: Duration,
+}
 
 /// The body of an open `/events` stream.
 type Stream = Box<dyn Read + Send>;
@@ -97,23 +113,47 @@ pub fn spawn<T: From<LiveEvent> + Send + 'static>(
     tx: Sender<T>,
 ) {
     std::thread::spawn(move || {
+        let limits = Limits {
+            silence: SILENCE_LIMIT,
+            max_age: STREAM_MAX_AGE,
+        };
+        // Clients that lost the network together would otherwise all come back together.
+        let pause = |time| {
+            let random = std::hash::RandomState::new().build_hasher().finish();
+            std::thread::sleep(jittered(time, random));
+        };
         follow(
-            connector(server, token),
+            connector(server, token, limits.max_age),
             own,
-            SILENCE_LIMIT,
-            std::thread::sleep,
+            limits,
+            pause,
             &tx,
         );
     });
 }
 
-/// Opens the `/events` stream of `server`, each time it is called.
-fn connector(server: String, token: Option<String>) -> impl FnMut() -> Result<Stream, Offline> {
-    // No timeout on the body: the stream stays open; silence is watched by `read_stream`.
+/// `pause` plus or minus up to a fifth of it, as `random` says.
+fn jittered(pause: Duration, random: u64) -> Duration {
+    // The top 32 bits make an `f64` in [0, 1).
+    let top = u32::try_from(random >> 32).unwrap_or(u32::MAX);
+    let unit = f64::from(top) / 4_294_967_296.0;
+    pause.mul_f64(0.8 + 0.4 * unit)
+}
+
+/// Opens the `/events` stream of `server`, each time it is called. The stream is cut
+/// `max_age` after the call.
+fn connector(
+    server: String,
+    token: Option<String>,
+    max_age: Duration,
+) -> impl FnMut() -> Result<Stream, Offline> {
+    // The body has no idle timeout (ureq has none): `read_stream` watches the silence, and
+    // `max_age` is what ends a read that stays blocked after it gave up.
     let agent: Agent = Agent::config_builder()
         .http_status_as_error(false)
         .timeout_connect(Some(CONNECT_TIMEOUT))
         .timeout_recv_response(Some(CONNECT_TIMEOUT))
+        .timeout_recv_body(Some(max_age))
         .build()
         .into();
     move || {
@@ -138,52 +178,105 @@ fn connector(server: String, token: Option<String>) -> impl FnMut() -> Result<St
     }
 }
 
+/// How long to wait before connecting again: [`RETRY`], doubled for each failure in a row
+/// up to [`MAX_RETRY`], or [`AUTH_RETRY`] when the token is refused.
+#[derive(Debug, Default)]
+struct Backoff {
+    failures: u32,
+}
+
+impl Backoff {
+    fn next(&mut self, reason: Offline) -> Duration {
+        if reason.is_auth() {
+            return AUTH_RETRY;
+        }
+        let pause = RETRY
+            .saturating_mul(2u32.saturating_pow(self.failures))
+            .min(MAX_RETRY);
+        self.failures = self.failures.saturating_add(1);
+        pause
+    }
+
+    fn reset(&mut self) {
+        self.failures = 0;
+    }
+}
+
 /// Follows the stream that `connect` opens, and opens it again whenever it fails or ends,
-/// after `pause`-ing for the [`backoff`] of the reason. The events of session `own` are
-/// dropped. A stream with no line for `silence` is taken as dead. Returns once nobody
-/// listens to `tx`, or the server says the session is revoked: that does not pass.
+/// after `pause`-ing for the [`Backoff`] of the reason. A stream that reaches
+/// `limits.max_age` is opened again at once, as if nothing had happened, but for a
+/// reload. The events of session `own` are dropped. A stream with no line for
+/// `limits.silence` is taken as dead. Returns once nobody listens to `tx`, or the server
+/// says the session is revoked: that does not pass.
 fn follow<T: From<LiveEvent>>(
     mut connect: impl FnMut() -> Result<Stream, Offline>,
     own: Uuid,
-    silence: Duration,
+    limits: Limits,
     mut pause: impl FnMut(Duration),
     tx: &Sender<T>,
 ) {
+    let mut backoff = Backoff::default();
+    // Whether the TUI still thinks it is connected: the last stream was only renewed.
+    let mut renewing = false;
     loop {
+        let opened = Instant::now();
         let reason = match connect() {
-            Err(reason) => reason,
+            Err(reason) => {
+                renewing = false;
+                reason
+            }
             Ok(stream) => {
-                if tx.send(LiveEvent::Connected.into()).is_err() {
+                if !renewing && tx.send(LiveEvent::Connected.into()).is_err() {
                     return;
                 }
-                // Changes made while we were offline are picked up by this reload.
+                renewing = false;
+                // Changes made while we were offline, or in the gap of a renewal, are
+                // picked up by this reload.
                 let _ = tx.send(LiveEvent::Changed.into());
-                if !read_stream(stream, own, silence, tx) {
-                    return;
+                let (end, brought_lines) = read_stream(stream, own, (limits, opened), tx);
+                if brought_lines {
+                    backoff.reset();
                 }
-                Offline::Dropped
+                match end {
+                    StreamEnd::Gone => return,
+                    StreamEnd::Aged => {
+                        renewing = true;
+                        continue;
+                    }
+                    StreamEnd::Silent | StreamEnd::Closed => Offline::Dropped,
+                }
             }
         };
         if tx.send(LiveEvent::Disconnected(reason).into()).is_err() || reason.is_final() {
             return;
         }
-        pause(backoff(reason));
+        pause(backoff.next(reason));
     }
 }
 
-/// How long to wait before connecting again.
-fn backoff(reason: Offline) -> Duration {
-    if reason.is_auth() { AUTH_RETRY } else { RETRY }
+/// How a stream ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum StreamEnd {
+    /// Nobody listens to the channel any more.
+    Gone,
+    /// No line for the silence limit.
+    Silent,
+    /// The server, or the network, closed it.
+    Closed,
+    /// It had lived as long as it may: not a failure.
+    Aged,
 }
 
 /// Sends the events of an open stream, but those of session `own`, until it closes or
-/// goes silent for `silence`. Returns false once nobody listens to `tx`.
+/// goes silent. `life` is the limits and when the stream was opened. Says how it ended
+/// and whether it brought at least one line.
 fn read_stream<T: From<LiveEvent>>(
     stream: Stream,
     own: Uuid,
-    silence: Duration,
+    life: (Limits, Instant),
     tx: &Sender<T>,
-) -> bool {
+) -> (StreamEnd, bool) {
+    let (limits, opened) = life;
     // Lines are read on their own thread so a read that never returns can be abandoned;
     // that thread ends once its read fails or it has nowhere to send.
     let (lines_tx, lines) = mpsc::channel();
@@ -196,14 +289,23 @@ fn read_stream<T: From<LiveEvent>>(
         }
     });
     let mut parser = Parser::new(own);
-    while let Ok(line) = lines.recv_timeout(silence) {
-        if let Some(event) = parser.line(&line)
-            && tx.send(event.into()).is_err()
-        {
-            return false;
+    let mut brought_lines = false;
+    let end = loop {
+        match lines.recv_timeout(limits.silence) {
+            Ok(line) => {
+                brought_lines = true;
+                if let Some(event) = parser.line(&line)
+                    && tx.send(event.into()).is_err()
+                {
+                    break StreamEnd::Gone;
+                }
+            }
+            Err(_) if opened.elapsed() >= limits.max_age => break StreamEnd::Aged,
+            Err(mpsc::RecvTimeoutError::Timeout) => break StreamEnd::Silent,
+            Err(mpsc::RecvTimeoutError::Disconnected) => break StreamEnd::Closed,
         }
-    }
-    true
+    };
+    (end, brought_lines)
 }
 
 /// Turns the lines of the stream into events. The `event:` line comes first and its
@@ -449,13 +551,14 @@ mod tests {
 
     #[test]
     fn rejected_tokens_are_retried_slowly() {
-        assert_eq!(backoff(Offline::Unauthorized), AUTH_RETRY);
-        assert_eq!(backoff(Offline::Forbidden), AUTH_RETRY);
-        assert_eq!(backoff(Offline::Blocked), AUTH_RETRY);
+        let mut backoff = Backoff::default();
+        for reason in [Offline::Unauthorized, Offline::Forbidden, Offline::Blocked] {
+            assert_eq!(backoff.next(reason), AUTH_RETRY, "{reason:?}");
+        }
         assert!(Offline::Revoked.is_final());
         assert!(!Offline::Unauthorized.is_final());
         for reason in [Offline::Unreachable, Offline::Status(502), Offline::Dropped] {
-            assert_eq!(backoff(reason), RETRY, "{reason:?}");
+            assert_eq!(Backoff::default().next(reason), RETRY, "{reason:?}");
         }
     }
 
@@ -503,6 +606,11 @@ mod tests {
     }
 
     fn following(script: Vec<Result<Stream, Offline>>, silence: Duration) -> Following {
+        let max_age = Duration::from_secs(3600);
+        following_within(script, Limits { silence, max_age })
+    }
+
+    fn following_within(script: Vec<Result<Stream, Offline>>, limits: Limits) -> Following {
         let (tx, events) = mpsc::channel();
         let (paused, pauses) = mpsc::channel();
         let (gate, closed) = mpsc::channel::<()>();
@@ -514,7 +622,7 @@ mod tests {
             })
         };
         let pause = move |time| paused.send(time).unwrap();
-        let thread = std::thread::spawn(move || follow(connect, own(), silence, pause, &tx));
+        let thread = std::thread::spawn(move || follow(connect, own(), limits, pause, &tx));
         Following {
             events,
             pauses,
@@ -559,7 +667,7 @@ mod tests {
         assert_eq!(f.pause(), RETRY);
         // With a reload for what changed while it was closed.
         assert_eq!(f.next(3), [Connected, Changed, dropped]);
-        assert_eq!(f.pause(), RETRY);
+        assert_eq!(f.pause(), 2 * RETRY);
         f.stop();
     }
 
@@ -574,12 +682,107 @@ mod tests {
         let f = following(reasons.iter().map(|&reason| Err(reason)).collect(), WAIT);
         for (reason, pause) in reasons
             .into_iter()
-            .zip([AUTH_RETRY, AUTH_RETRY, RETRY, RETRY])
+            .zip([AUTH_RETRY, AUTH_RETRY, RETRY, 2 * RETRY])
         {
             assert_eq!(f.next(1), [Disconnected(reason)]);
             assert_eq!(f.pause(), pause, "{reason:?}");
         }
         f.stop();
+    }
+
+    /// The pauses of `count` attempts that all fail the same way.
+    fn pauses_of_failures(count: usize) -> Vec<Duration> {
+        let script = (0..count).map(|_| Err(Offline::Unreachable)).collect();
+        let f = following(script, WAIT);
+        let pauses = (0..count)
+            .map(|_| {
+                f.next(1);
+                f.pause()
+            })
+            .collect();
+        f.stop();
+        pauses
+    }
+
+    #[test]
+    fn pauses_double_after_each_failed_connection_up_to_the_cap() {
+        let seconds: Vec<_> = pauses_of_failures(7)
+            .iter()
+            .map(Duration::as_secs)
+            .collect();
+        assert_eq!(seconds, [3, 6, 12, 24, 48, 60, 60]);
+    }
+
+    #[test]
+    fn the_pause_starts_again_after_a_stream_that_brought_a_line() {
+        let script = vec![
+            Err(Offline::Unreachable),
+            Err(Offline::Unreachable),
+            Ok(text("event: resync\n\n")),
+            Err(Offline::Unreachable),
+        ];
+        let f = following(script, WAIT);
+        f.next(1);
+        assert_eq!(f.pause(), RETRY);
+        f.next(1);
+        assert_eq!(f.pause(), 2 * RETRY);
+        assert_eq!(
+            f.next(4),
+            [Connected, Changed, Changed, Disconnected(Offline::Dropped)]
+        );
+        assert_eq!(f.pause(), RETRY);
+        f.next(1);
+        assert_eq!(f.pause(), 2 * RETRY);
+        f.stop();
+    }
+
+    #[test]
+    fn a_stream_that_drops_before_its_first_line_keeps_the_pause_growing() {
+        let f = following(vec![Ok(text("")), Ok(text("")), Ok(text(""))], WAIT);
+        for pause in [RETRY, 2 * RETRY, 4 * RETRY] {
+            assert_eq!(
+                f.next(3),
+                [Connected, Changed, Disconnected(Offline::Dropped)]
+            );
+            assert_eq!(f.pause(), pause);
+        }
+        f.stop();
+    }
+
+    /// A stream that ends, without a line, after `life`.
+    struct EndsAfter(Duration);
+
+    impl Read for EndsAfter {
+        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+            std::thread::sleep(self.0);
+            Ok(0)
+        }
+    }
+
+    #[test]
+    fn an_aged_stream_is_opened_again_without_going_offline() {
+        let old: Stream = Box::new(EndsAfter(Duration::from_millis(60)));
+        let limits = Limits {
+            silence: WAIT,
+            max_age: Duration::from_millis(20),
+        };
+        let f = following_within(vec![Ok(old), Ok(text(""))], limits);
+        // No `Connected` the second time, and no `Disconnected` or pause in between.
+        assert_eq!(f.next(3), [Connected, Changed, Changed]);
+        assert_eq!(f.next(1), [Disconnected(Offline::Dropped)]);
+        assert_eq!(f.pause(), RETRY);
+        f.stop();
+    }
+
+    #[test]
+    fn jitter_stays_within_a_fifth_of_the_pause() {
+        let pause = Duration::from_secs(10);
+        for random in [0, 1, u64::MAX / 3, u64::MAX / 2, u64::MAX] {
+            let jittered = jittered(pause, random);
+            assert!(jittered >= pause.mul_f64(0.8), "{random}: {jittered:?}");
+            assert!(jittered <= pause.mul_f64(1.2), "{random}: {jittered:?}");
+        }
+        assert_ne!(jittered(pause, 0), jittered(pause, u64::MAX));
     }
 
     #[test]
@@ -638,9 +841,13 @@ mod tests {
             opened += 1;
             Ok(text(""))
         };
-        follow(connect, own(), WAIT, no_pause, &tx);
+        let limits = Limits {
+            silence: WAIT,
+            max_age: WAIT,
+        };
+        follow(connect, own(), limits, no_pause, &tx);
         assert_eq!(opened, 1);
-        follow(|| Err(Offline::Unreachable), own(), WAIT, no_pause, &tx);
+        follow(|| Err(Offline::Unreachable), own(), limits, no_pause, &tx);
     }
 
     /// Answers one request with `reply`, and sends the head of the request, lowercased,
@@ -685,7 +892,11 @@ mod tests {
             ("502 Bad Gateway", Offline::Status(502)),
         ] {
             let (server, heads) = one_reply(status(line));
-            assert_eq!(connector(server, None)().err(), Some(reason), "{line}");
+            assert_eq!(
+                connector(server, None, STREAM_MAX_AGE)().err(),
+                Some(reason),
+                "{line}"
+            );
             let head = heads.recv_timeout(WAIT).unwrap();
             assert!(!head.contains("authorization:"), "no token: {head}");
         }
@@ -711,17 +922,24 @@ mod tests {
             ),
         ] {
             let (server, _heads) = one_reply(body.clone());
-            assert_eq!(connector(server, None)().err(), Some(reason), "{body}");
+            assert_eq!(
+                connector(server, None, STREAM_MAX_AGE)().err(),
+                Some(reason),
+                "{body}"
+            );
         }
     }
 
     #[test]
     fn the_connector_reaches_a_server_mounted_under_a_path() {
         let client = crate::client::tests::nudod_under("/nudo");
-        assert!(connector(client.server().to_string(), None)().is_ok());
+        assert!(connector(client.server().to_string(), None, STREAM_MAX_AGE)().is_ok());
         // Outside the prefix there is no stream.
         let bare = client.server().trim_end_matches("/nudo").to_string();
-        assert!(matches!(connector(bare, None)(), Err(Offline::Status(404))));
+        assert!(matches!(
+            connector(bare, None, STREAM_MAX_AGE)(),
+            Err(Offline::Status(404))
+        ));
     }
 
     #[test]
@@ -729,14 +947,17 @@ mod tests {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let server = format!("http://{}", listener.local_addr().unwrap());
         drop(listener);
-        assert_eq!(connector(server, None)().err(), Some(Offline::Unreachable));
+        assert_eq!(
+            connector(server, None, STREAM_MAX_AGE)().err(),
+            Some(Offline::Unreachable)
+        );
     }
 
     #[test]
     fn the_connector_opens_the_stream_with_the_token() {
         let body = "event: resync\ndata: {}\n\n";
         let (server, heads) = one_reply(stream_of(body));
-        let mut stream = connector(server, Some("secret".into()))().unwrap();
+        let mut stream = connector(server, Some("secret".into()), STREAM_MAX_AGE)().unwrap();
         let mut read = String::new();
         stream.read_to_string(&mut read).unwrap();
         assert_eq!(read, body);
@@ -744,6 +965,30 @@ mod tests {
         assert!(head.starts_with("get /events http/1.1\r\n"), "{head}");
         assert!(head.contains("accept: text/event-stream\r\n"), "{head}");
         assert!(head.contains("authorization: bearer secret\r\n"), "{head}");
+    }
+
+    #[test]
+    fn the_connector_ends_a_stream_past_its_age() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let server = format!("http://{}", listener.local_addr().unwrap());
+        let (release, held) = mpsc::channel::<()>();
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut line = String::new();
+            while reader.read_line(&mut line).unwrap() > 0 && line != "\r\n" {
+                line.clear();
+            }
+            let head = "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\n\r\n";
+            std::io::Write::write_all(&mut stream, head.as_bytes()).unwrap();
+            // The stream stays open, with nothing to read, until the test is over.
+            let _ = held.recv();
+        });
+        let mut stream = connector(server, None, Duration::from_millis(200))().unwrap();
+        let started = Instant::now();
+        assert!(stream.read_to_string(&mut String::new()).is_err());
+        assert!(started.elapsed() < WAIT, "{:?}", started.elapsed());
+        drop(release);
     }
 
     #[test]
