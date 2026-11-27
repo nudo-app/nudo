@@ -11,7 +11,7 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use nudo_core::Error;
 use nudo_core::api::Device;
-use nudo_core::store::{Session, hash_token};
+use nudo_core::store::{Session, TokenHash, hash_token};
 use tokio::sync::watch;
 use uuid::Uuid;
 
@@ -30,6 +30,11 @@ pub(crate) enum EnvToken {
     /// Its session was revoked, so every request with it is refused.
     Revoked,
 }
+
+/// Every session by the hash of its token, revoked ones included so that a revoked token is
+/// told from an unknown one (ADR 0048, R5). Only nudod writes to `sessions`, so keeping it
+/// in step with pairing and revocation is enough for it to match the database.
+pub(crate) type SessionCache = HashMap<TokenHash, Session>;
 
 /// When each session was last used and the database does not know yet.
 pub(crate) type SessionUse = HashMap<Uuid, DateTime<Utc>>;
@@ -57,11 +62,11 @@ impl AppState {
     ///
     /// Fails with 401 `unauthorized` for a token the database does not know and with 401
     /// `session_revoked` for one whose session was revoked.
-    pub(crate) async fn authenticate(&self, bearer: &str) -> Result<Session, ApiError> {
+    pub(crate) fn authenticate(&self, bearer: &str) -> Result<Session, ApiError> {
         let session = self
-            .store()
-            .await
-            .session_by_hash(&hash_token(bearer))?
+            .session_cache()
+            .get(&hash_token(bearer))
+            .cloned()
             .ok_or(ApiError::Unauthorized)?;
         if session.is_revoked() {
             return Err(ApiError::SessionRevoked);
@@ -96,6 +101,12 @@ impl AppState {
         self.write_unannounced(|store| {
             let session = store.find_session(reference)?;
             if store.revoke_session(session.id)? {
+                if let Some(revoked) = store.session(session.id)? {
+                    let mut cache = self.session_cache_mut();
+                    if let Some(cached) = cache.values_mut().find(|s| s.id == revoked.id) {
+                        *cached = revoked;
+                    }
+                }
                 tracing::info!("revoked the device {:?}", session.device_name);
                 // No stream open is not an error.
                 let _ = self.revoked.send(session.id);
@@ -103,6 +114,11 @@ impl AppState {
             Ok(())
         })
         .await
+    }
+
+    /// Notes in the cache the session a pairing created. Call it while the store is locked.
+    pub(crate) fn cache_session(&self, hash: TokenHash, session: Session) {
+        self.session_cache_mut().insert(hash, session);
     }
 
     /// Whether the session `id` is revoked. A session the database does not have counts as
@@ -122,6 +138,18 @@ impl AppState {
     /// What became of `NUDO_TOKEN` when the server started.
     pub(crate) const fn env_token(&self) -> EnvToken {
         self.env_token
+    }
+
+    fn session_cache(&self) -> std::sync::RwLockReadGuard<'_, SessionCache> {
+        self.sessions
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn session_cache_mut(&self) -> std::sync::RwLockWriteGuard<'_, SessionCache> {
+        self.sessions
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     fn session_use(&self) -> std::sync::MutexGuard<'_, SessionUse> {
@@ -213,7 +241,7 @@ mod tests {
         let changes = state.changes.subscribe();
         assert_eq!(flush(&state).await.unwrap(), 0);
 
-        state.authenticate(&token).await.unwrap();
+        state.authenticate(&token).unwrap();
         assert_eq!(last_used(&state).await, None, "it is only in memory so far");
         assert_eq!(flush(&state).await.unwrap(), 1);
         assert!(last_used(&state).await.is_some());
@@ -226,7 +254,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let db = dir.path().join("nudo.db");
         let state = AppState::new(Store::open(&db).unwrap(), Some("secret".into()));
-        state.authenticate("secret").await.unwrap();
+        state.authenticate("secret").unwrap();
         let other = rusqlite::Connection::open(&db).unwrap();
         other
             .execute_batch("ALTER TABLE sessions RENAME TO sessions_gone")
@@ -244,7 +272,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let db = dir.path().join("nudo.db");
         let state = AppState::new(Store::open(&db).unwrap(), Some("secret".into()));
-        let id = state.authenticate("secret").await.unwrap().id;
+        let id = state.authenticate("secret").unwrap().id;
         assert!(!state.is_revoked(id).await.unwrap());
         let other = rusqlite::Connection::open(&db).unwrap();
         other
@@ -262,7 +290,7 @@ mod tests {
     #[tokio::test]
     async fn the_loop_flushes_on_shutdown() {
         let (state, token) = state_with_session();
-        state.authenticate(&token).await.unwrap();
+        state.authenticate(&token).unwrap();
         let handle = tokio::spawn(state.clone().run_session_flush());
         state.shutdown();
         tokio::time::timeout(Duration::from_secs(5), handle)
@@ -270,5 +298,43 @@ mod tests {
             .unwrap()
             .unwrap();
         assert!(last_used(&state).await.is_some());
+    }
+
+    #[tokio::test]
+    async fn authenticate_works_while_the_store_is_locked() {
+        let (state, token) = state_with_session();
+        let _held = state.store().await;
+        assert!(state.authenticate(&token).is_ok());
+        assert!(matches!(
+            state.authenticate("nope"),
+            Err(ApiError::Unauthorized)
+        ));
+    }
+
+    #[tokio::test]
+    async fn a_revoked_session_is_refused_at_once() {
+        let (state, token) = state_with_session();
+        let id = state.authenticate(&token).unwrap().id;
+        state.revoke_device(&id.to_string()).await.unwrap();
+        assert!(matches!(
+            state.authenticate(&token),
+            Err(ApiError::SessionRevoked)
+        ));
+    }
+
+    #[tokio::test]
+    async fn sessions_of_a_previous_run_are_loaded() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("nudo.db");
+        let first = AppState::new(Store::open(&db).unwrap(), Some("secret".into()));
+        let id = first.authenticate("secret").unwrap().id;
+        first.revoke_device(&id.to_string()).await.unwrap();
+        drop(first);
+        let second = AppState::new(Store::open(&db).unwrap(), None);
+        assert!(second.session_required());
+        assert!(matches!(
+            second.authenticate("secret"),
+            Err(ApiError::SessionRevoked)
+        ));
     }
 }

@@ -90,6 +90,9 @@ pub struct AppState {
     /// while the server runs. A `watch`, so that the `/events` streams opened without a
     /// session hear of the change and end.
     session_required: watch::Sender<bool>,
+    /// Every session by token hash, so that authenticating does not wait for the store; see
+    /// [`sessions::SessionCache`].
+    sessions: Arc<std::sync::RwLock<sessions::SessionCache>>,
     /// What became of `NUDO_TOKEN` at startup.
     env_token: sessions::EnvToken,
     /// When each session was last used, until [`AppState::flush_session_use`] writes it.
@@ -141,13 +144,15 @@ impl AppState {
             Some(_) => sessions::EnvToken::Valid,
             None => sessions::EnvToken::Unset,
         };
-        let sessions = store.session_count()?;
+        let cache: sessions::SessionCache = store.sessions_by_hash()?.into_iter().collect();
+        let sessions = cache.len();
         let (events, _) = broadcast::channel(256);
         Ok(Self {
             changes: watch::Sender::new(store.change_counter()),
             store: Arc::new(tokio::sync::Mutex::new(store)),
             events,
             session_required: watch::Sender::new(token.is_some() || sessions > 0),
+            sessions: Arc::new(std::sync::RwLock::new(cache)),
             env_token,
             session_use: Arc::new(Mutex::new(HashMap::new())),
             revoked: broadcast::channel(64).0,

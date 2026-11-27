@@ -68,6 +68,11 @@ const SESSION_COLS: &str =
     "id, user_id, device_name, from_env, created_at, last_used_at, revoked_at";
 
 fn session_from_row(r: &Row) -> rusqlite::Result<Session> {
+    session_from_row_at(r, 0)
+}
+
+/// [`session_from_row`] for a row whose session columns start at `first`.
+fn session_from_row_at(r: &Row, first: usize) -> rusqlite::Result<Session> {
     let uuid = |i| -> rusqlite::Result<Uuid> {
         let text: String = r.get(i)?;
         text.parse().map_err(|e| {
@@ -75,13 +80,13 @@ fn session_from_row(r: &Row) -> rusqlite::Result<Session> {
         })
     };
     Ok(Session {
-        id: uuid(0)?,
-        user_id: uuid(1)?,
-        device_name: r.get(2)?,
-        from_env: r.get(3)?,
-        created_at: r.get(4)?,
-        last_used_at: r.get(5)?,
-        revoked_at: r.get(6)?,
+        id: uuid(first)?,
+        user_id: uuid(first + 1)?,
+        device_name: r.get(first + 2)?,
+        from_env: r.get(first + 3)?,
+        created_at: r.get(first + 4)?,
+        last_used_at: r.get(first + 5)?,
+        revoked_at: r.get(first + 6)?,
     })
 }
 
@@ -179,6 +184,26 @@ impl Store {
                 session_from_row,
             )
             .optional()?)
+    }
+
+    /// Every session with the hash of its token, revoked ones included.
+    pub fn sessions_by_hash(&self) -> Result<Vec<(TokenHash, Session)>> {
+        let mut stmt = self
+            .conn
+            .prepare(&format!("SELECT token_hash, {SESSION_COLS} FROM sessions"))?;
+        let rows = stmt.query_map([], |r| {
+            let raw: Vec<u8> = r.get(0)?;
+            let hash = TokenHash::try_from(raw.as_slice()).map_err(|_| {
+                rusqlite::Error::FromSqlConversionFailure(
+                    0,
+                    rusqlite::types::Type::Blob,
+                    "a token hash is not 32 bytes".into(),
+                )
+            })?;
+            // `session_from_row` reads columns from 0, so shift by one.
+            Ok((hash, session_from_row_at(r, 1)?))
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     /// The session with this ID, revoked or not, or `None` if there is none.

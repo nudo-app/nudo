@@ -20,7 +20,7 @@ pub(crate) async fn authorize(
     mut req: Request,
     next: Next,
 ) -> Response {
-    match refusal(&state, &mut req).await {
+    match refusal(&state, &mut req) {
         Some(refused) => refused,
         None => next.run(req).await,
     }
@@ -29,7 +29,7 @@ pub(crate) async fn authorize(
 /// Why `req` is refused, if it is: a missing, unknown or revoked token when a session is
 /// required, and otherwise what [`cross_site::refusal`] finds. A valid session is put in the
 /// request's extensions.
-async fn refusal(state: &AppState, req: &mut Request) -> Option<Response> {
+fn refusal(state: &AppState, req: &mut Request) -> Option<Response> {
     if state.session_required() {
         let given = req
             .headers()
@@ -37,7 +37,7 @@ async fn refusal(state: &AppState, req: &mut Request) -> Option<Response> {
             .and_then(|v| v.to_str().ok())
             .and_then(bearer_token);
         let authenticated = match given {
-            Some(given) => state.authenticate(given).await,
+            Some(given) => state.authenticate(given),
             None => Err(ApiError::Unauthorized),
         };
         let session = match authenticated {

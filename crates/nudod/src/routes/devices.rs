@@ -11,7 +11,7 @@ use axum::http::{StatusCode, header};
 use axum::response::IntoResponse;
 use chrono::Utc;
 use nudo_core::api::{CreatePairing, Device, PairRequest, Paired, Pairing};
-use nudo_core::store::Session;
+use nudo_core::store::{Session, hash_token};
 
 use crate::AppState;
 use crate::attempts::Surface;
@@ -75,7 +75,13 @@ pub(crate) async fn pair(
     ApiJson(body): ApiJson<PairRequest>,
 ) -> ApiResult<impl IntoResponse> {
     let Some(paired) = state
-        .write_unannounced(|store| store.redeem_pairing(&body.code, Utc::now()))
+        .write_unannounced(|store| {
+            let paired = store.redeem_pairing(&body.code, Utc::now())?;
+            if let Some(paired) = &paired {
+                state.cache_session(hash_token(&paired.token), paired.session.clone());
+            }
+            Ok::<_, nudo_core::Error>(paired)
+        })
         .await?
     else {
         state.note_failure(Surface::Pair, &client, "POST /pair: invalid_code");
