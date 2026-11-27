@@ -1,5 +1,6 @@
 //! The `nudod` command line, in the library so tests can run it from their own binary.
 
+use std::future::Future;
 use std::io::IsTerminal;
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
@@ -10,6 +11,7 @@ use clap::{Args as ClapArgs, Parser, Subcommand};
 use nudo_core::Store;
 use nudo_core::api::{CLIENT_HEADER, PAIRING_CODE_MINUTES, PairLink};
 use nudo_core::config::{self, resolve, resolve_opt};
+use tokio::task::JoinSet;
 
 use crate::sessions::EnvToken;
 use crate::{AppState, BackupSettings, Cidr, router};
@@ -253,20 +255,78 @@ async fn serve(args: Args) -> Result<(), Box<dyn std::error::Error>> {
     log_session_requirement(&state, addr).await?;
 
     tracing::info!("nudod listening on {addr}, database {}", db.display());
-    let backups = tokio::spawn(state.clone().run_backups());
-    let purge = tokio::spawn(state.clone().run_purge());
-    let session_use = tokio::spawn(state.clone().run_session_flush());
+    let mut loops = JoinSet::new();
+    spawn_loop(&mut loops, "backup loop", state.clone().run_backups());
+    spawn_loop(&mut loops, "purge loop", state.clone().run_purge());
+    spawn_loop(
+        &mut loops,
+        "session flush",
+        state.clone().run_session_flush(),
+    );
     let app = router(state.clone()).into_make_service_with_connect_info::<SocketAddr>();
-    axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal(state))
-        .await?;
+    let served = serve_until_shutdown(listener, app, state, DRAIN_TIMEOUT).await;
     // Both loops end on the shutdown signal, so this does not order the flush before the
     // backup loop's last snapshot: a `last_used_at` written after it waits for the next one.
-    session_use.await?;
-    // The backup loop takes a last snapshot of unsaved changes before ending.
-    backups.await?;
-    purge.await?;
+    // The backup loop takes a last snapshot of unsaved changes before ending, so every loop
+    // is awaited even when the server failed or another loop fell.
+    let drained = drain_loops(loops).await;
+    served?;
+    drained?;
     Ok(())
+}
+
+/// How long open connections get to finish once a shutdown is requested (ADR 0057).
+const DRAIN_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Serves until a shutdown is requested, then gives open connections `drain` to finish.
+/// Connections still open after that are not waited for: they close when the runtime
+/// shuts down as `nudod` exits.
+async fn serve_until_shutdown(
+    listener: tokio::net::TcpListener,
+    app: axum::extract::connect_info::IntoMakeServiceWithConnectInfo<axum::Router, SocketAddr>,
+    state: AppState,
+    drain: Duration,
+) -> std::io::Result<()> {
+    let watcher = state.clone();
+    let serving = axum::serve(listener, app).with_graceful_shutdown(shutdown_signal(state));
+    tokio::select! {
+        served = serving => served,
+        () = async {
+            watcher.shutdown_requested().await;
+            tokio::time::sleep(drain).await;
+        } => {
+            tracing::warn!("open connections did not finish in {drain:?}; closing them");
+            Ok(())
+        }
+    }
+}
+
+/// Runs a background loop so that a panic is logged when it happens, not at shutdown, and
+/// reported by [`drain_loops`].
+fn spawn_loop(
+    loops: &mut JoinSet<Result<(), String>>,
+    name: &'static str,
+    work: impl Future<Output = ()> + Send + 'static,
+) {
+    loops.spawn(async move {
+        tokio::spawn(work).await.map_err(|err| {
+            tracing::error!("{name} stopped: {err}");
+            format!("{name} stopped: {err}")
+        })
+    });
+}
+
+/// Waits for every loop, whatever the others did, and fails if any of them fell.
+async fn drain_loops(mut loops: JoinSet<Result<(), String>>) -> Result<(), String> {
+    let mut failure = None;
+    while let Some(joined) = loops.join_next().await {
+        match joined {
+            Ok(Ok(())) => {}
+            Ok(Err(reason)) => failure = Some(reason),
+            Err(err) => failure = Some(format!("a background task failed: {err}")),
+        }
+    }
+    failure.map_or(Ok(()), Err)
 }
 
 /// Says at startup whether sessions are required and why (ADR 0048, R1), or what an open
@@ -538,27 +598,45 @@ fn probe(addr: SocketAddr, timeout: Duration) -> bool {
 
 /// Waits for Ctrl-C, SIGTERM or `POST /shutdown`, then tells open streams to end.
 async fn shutdown_signal(state: AppState) {
-    let ctrl_c = async {
-        let _ = tokio::signal::ctrl_c().await;
-    };
-    #[cfg(unix)]
-    let terminate = async {
-        if let Ok(mut sig) =
-            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
-        {
-            sig.recv().await;
-        }
-    };
-    #[cfg(not(unix))]
-    let terminate = std::future::pending::<()>();
-
     tokio::select! {
-        () = ctrl_c => {},
-        () = terminate => {},
+        () = ctrl_c_or_never() => {},
+        () = terminate_or_never() => {},
         () = state.shutdown_requested() => {},
     }
     tracing::info!("shutting down");
     state.shutdown();
+}
+
+async fn ctrl_c_or_never() {
+    never_if_failed("Ctrl-C", tokio::signal::ctrl_c().await).await;
+}
+
+#[cfg(unix)]
+async fn terminate_or_never() {
+    use tokio::signal::unix::{SignalKind, signal};
+    match signal(SignalKind::terminate()) {
+        Ok(mut sig) => {
+            let received = sig.recv().await.ok_or_else(|| {
+                std::io::Error::new(std::io::ErrorKind::BrokenPipe, "the signal stream closed")
+            });
+            never_if_failed("SIGTERM", received).await;
+        }
+        Err(err) => never_if_failed::<()>("SIGTERM", Err(err)).await,
+    }
+}
+
+#[cfg(not(unix))]
+async fn terminate_or_never() {
+    std::future::pending::<()>().await;
+}
+
+/// Returns when `signal` arrived. A signal that cannot be watched is logged and never
+/// resolves, so it does not shut the server down; `POST /shutdown` still works.
+async fn never_if_failed<T>(name: &str, signal: std::io::Result<T>) {
+    if let Err(err) = signal {
+        tracing::error!("cannot wait for {name}: {err}; it will not stop the server");
+        std::future::pending::<()>().await;
+    }
 }
 
 #[cfg(test)]
@@ -703,5 +781,70 @@ mod tests {
             .unwrap();
         let down = tokio::task::spawn_blocking(move || probe(closed, Duration::from_secs(2)));
         assert!(!down.await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn a_failing_signal_never_ends_the_wait() {
+        let failed = never_if_failed::<()>("test", Err(std::io::Error::other("no signals")));
+        assert!(
+            tokio::time::timeout(Duration::from_millis(100), failed)
+                .await
+                .is_err()
+        );
+        let arrived = never_if_failed("test", Ok(()));
+        assert!(
+            tokio::time::timeout(Duration::from_millis(100), arrived)
+                .await
+                .is_ok()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_panicking_loop_is_logged_and_the_others_are_awaited() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let finished = Arc::new(AtomicBool::new(false));
+        let mut loops = JoinSet::new();
+        spawn_loop(&mut loops, "failing loop", async { panic!("boom") });
+        let flag = finished.clone();
+        spawn_loop(&mut loops, "slow loop", async move {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            flag.store(true, Ordering::SeqCst);
+        });
+        let drained = drain_loops(loops).await;
+        assert!(finished.load(Ordering::SeqCst));
+        assert!(drained.unwrap_err().contains("failing loop stopped"));
+    }
+
+    #[tokio::test]
+    async fn a_connection_that_never_finishes_cannot_hold_the_shutdown() {
+        use std::io::Write;
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let state = AppState::new(Store::open_in_memory().unwrap(), None);
+        let app = router(state.clone()).into_make_service_with_connect_info::<SocketAddr>();
+        let server = tokio::spawn(serve_until_shutdown(
+            listener,
+            app,
+            state.clone(),
+            Duration::from_millis(300),
+        ));
+
+        // Headers that never end keep the connection open.
+        let mut slow = std::net::TcpStream::connect(addr).unwrap();
+        slow.write_all(b"GET /health HTTP/1.1\r\nHost: localhost\r\n")
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+
+        let started = std::time::Instant::now();
+        state.shutdown();
+        let done = tokio::time::timeout(Duration::from_secs(5), server)
+            .await
+            .expect("the server did not stop")
+            .unwrap();
+        assert!(done.is_ok());
+        assert!(started.elapsed() >= Duration::from_millis(250));
     }
 }

@@ -1,6 +1,6 @@
 # 0050. nudod names the client by its trusted proxies
 
-- Status: Accepted; refines [0049](0049-nudod-speaks-plain-http-behind-a-proxy.md)
+- Status: Accepted; refines [0049](0049-nudod-speaks-plain-http-behind-a-proxy.md), amended by [0057](0057-the-shutdown-waits-ten-seconds-for-open-connections.md)
 - Date: 2026-11-17
 
 ## Context
