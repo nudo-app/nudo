@@ -32,7 +32,11 @@ pub(crate) fn run(args: &ThemeArgs, json: bool) -> Result<()> {
 fn list(dir: Option<&Path>, json: bool) -> Result<()> {
     let entries = theme::list(dir).map_err(|e| {
         let shown = dir.map_or_else(String::new, |d| d.display().to_string());
-        Error::Io(format!("{shown}: {e}"))
+        Error::Io(fl!(
+            "cli-err-themes-dir",
+            path = shown,
+            reason = e.to_string()
+        ))
     })?;
     output::emit(json, &entries, || {
         entries.iter().map(line).collect::<Vec<_>>().join("\n")

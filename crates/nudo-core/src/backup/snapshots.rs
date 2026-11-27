@@ -37,7 +37,7 @@ impl Store {
     /// it: [`PendingSnapshot::verify`], then [`Store::rebuild_search_index`] if that says
     /// so, then [`PendingSnapshot::finish`].
     pub fn start_snapshot(&self, dir: &Path) -> Result<PendingSnapshot> {
-        std::fs::create_dir_all(dir)?;
+        std::fs::create_dir_all(dir).map_err(Error::io(dir))?;
         // Truncated to what the file name stores, so `list` reads back the same value.
         let taken_at = Utc::now().trunc_subsecs(3);
         let name = file_name(taken_at);
@@ -104,10 +104,12 @@ impl PendingSnapshot {
 
     /// Puts the verified snapshot in place under its final name. Needs no store.
     pub fn finish(mut self, search_index_rebuilt: bool) -> Result<Snapshot> {
-        std::fs::rename(&self.partial, &self.path)?;
+        std::fs::rename(&self.partial, &self.path).map_err(Error::io(&self.path))?;
         self.finished = true;
         Ok(Snapshot {
-            size: std::fs::metadata(&self.path)?.len(),
+            size: std::fs::metadata(&self.path)
+                .map_err(Error::io(&self.path))?
+                .len(),
             path: self.path.clone(),
             taken_at: self.taken_at,
             search_index_rebuilt,
@@ -171,16 +173,16 @@ pub fn list(dir: &Path) -> Result<Vec<Snapshot>> {
     let entries = match std::fs::read_dir(dir) {
         Ok(entries) => entries,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(e.into()),
+        Err(e) => return Err(Error::io(dir)(e)),
     };
     let mut snapshots = Vec::new();
     for entry in entries {
-        let entry = entry?;
+        let entry = entry.map_err(Error::io(dir))?;
         let Some(taken_at) = entry.file_name().to_str().and_then(parse_name) else {
             continue;
         };
         snapshots.push(Snapshot {
-            size: entry.metadata()?.len(),
+            size: entry.metadata().map_err(Error::io(entry.path()))?.len(),
             path: entry.path(),
             taken_at,
             search_index_rebuilt: false,
@@ -208,7 +210,7 @@ pub fn prune(dir: &Path, keep: usize, days: u32, now: DateTime<Utc>) -> Result<V
         let recent = i < keep.max(1);
         let daily = newest_of_its_day && days > 0 && day > oldest_day;
         if !recent && !daily {
-            std::fs::remove_file(&snapshot.path)?;
+            std::fs::remove_file(&snapshot.path).map_err(Error::io(&snapshot.path))?;
             deleted.push(snapshot.path.clone());
         }
     }

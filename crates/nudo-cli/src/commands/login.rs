@@ -101,7 +101,7 @@ fn read_code(input: &mut impl BufRead, prompt: Option<&mut dyn Write>) -> Result
     let mut line = String::new();
     input
         .read_line(&mut line)
-        .map_err(|e| Error::Io(e.to_string()))?;
+        .map_err(|e| Error::Io(fl!("cli-err-read-code", reason = e.to_string())))?;
     let code = line.trim();
     if code.is_empty() {
         return Err(Error::Usage(fl!("cli-login-no-code")));

@@ -34,7 +34,7 @@ pub fn resolve_with(
     dir: &Path,
     ssh_host: impl Fn(&str) -> Option<String>,
 ) -> Result<ProjectIdentity> {
-    let dir = dir.canonicalize()?;
+    let dir = dir.canonicalize().map_err(crate::Error::io(dir))?;
 
     let Some(root) = git_main_root(&dir) else {
         return Ok(ProjectIdentity {

@@ -70,17 +70,31 @@ pub enum Error {
     #[error("{0}")]
     SearchIndex(String),
 
-    #[error("I/O: {0}")]
-    Io(#[from] std::io::Error),
+    /// A file operation failed. There is no `From<std::io::Error>`: every call site names
+    /// the file (or folder) it was working on.
+    #[error("I/O on {}: {source}", .path.display())]
+    Io {
+        path: std::path::PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
 }
 
 impl Error {
+    /// A `map_err` adapter that names `path` as the file the failed operation worked on.
+    pub fn io(path: impl Into<std::path::PathBuf>) -> impl FnOnce(std::io::Error) -> Self {
+        let path = path.into();
+        move |source| Self::Io { path, source }
+    }
+
     /// Stable machine-readable code, used in API error responses.
     pub fn code(&self) -> &'static str {
         match self {
             #[cfg(feature = "store")]
             Self::Db(_) | Self::Migration(_) => "internal",
-            Self::Config(_) | Self::Corrupt(_) | Self::SearchIndex(_) | Self::Io(_) => "internal",
+            Self::Config(_) | Self::Corrupt(_) | Self::SearchIndex(_) | Self::Io { .. } => {
+                "internal"
+            }
             Self::NotFound(_) => "not_found",
             Self::Ambiguous(_) => "ambiguous",
             Self::Invalid(_) => "invalid",

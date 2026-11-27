@@ -93,7 +93,10 @@ pub(crate) fn emit_to<T: JsonOutput + ?Sized>(
 ) -> Result<()> {
     let out = if json { render_json(value) } else { human() };
     match writeln!(w, "{out}").and_then(|()| w.flush()) {
-        Err(e) if e.kind() != io::ErrorKind::BrokenPipe => Err(Error::Io(e.to_string())),
+        Err(e) if e.kind() != io::ErrorKind::BrokenPipe => Err(Error::Io(fl!(
+            "cli-err-write-output",
+            reason = e.to_string()
+        ))),
         _ => Ok(()),
     }
 }

@@ -36,7 +36,7 @@ pub(in crate::tui) fn spawn(program: &str, url: &OpenUrl) -> Result<()> {
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|e| Error::Io(format!("{program}: {e}")))?;
+        .map_err(|e| Error::Io(fl!("cli-err-start", path = program, reason = e.to_string())))?;
     std::thread::spawn(move || {
         let _ = child.wait();
     });

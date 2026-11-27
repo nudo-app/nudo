@@ -252,6 +252,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn an_io_error_names_its_path_in_the_log_but_not_to_the_client() {
+        let io = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+        let err = BackupError::Snapshot {
+            dir: PathBuf::from("/secret/backups"),
+            source: Arc::new(nudo_core::Error::io("/secret/backups/x.db")(io)),
+        };
+        assert!(err.to_string().contains("/secret/backups/x.db"), "{err}");
+        assert!(!err.client_message().contains("/secret"));
+    }
+
+    #[test]
     fn the_client_message_of_a_snapshot_error_has_no_path() {
         let err = BackupError::Snapshot {
             dir: PathBuf::from("/secret/backups"),

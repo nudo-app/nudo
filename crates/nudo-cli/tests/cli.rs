@@ -1297,6 +1297,31 @@ fn bad_input_and_unreachable_server_fail_cleanly() {
 }
 
 #[test]
+#[cfg(unix)]
+fn a_deleted_current_directory_is_named_as_such() {
+    let env = Env::new();
+    let base = env.cmd(&env.path("."), &["ls"]);
+    // The shell enters a directory and deletes it from under itself, as a user would.
+    let mut cmd = std::process::Command::new("sh");
+    cmd.arg("-c")
+        .arg(r#"mkdir gone && cd gone && rmdir ../gone && exec "$0" "$@""#)
+        .arg(base.get_program())
+        // Everything but `-C <dir>`, which would hide the failure.
+        .args(base.get_args().skip(2))
+        .current_dir(env.path("."));
+    for (key, value) in base.get_envs() {
+        match value {
+            Some(value) => cmd.env(key, value),
+            None => cmd.env_remove(key),
+        };
+    }
+    let out = cmd.output().unwrap();
+    assert!(!out.status.success());
+    let err = String::from_utf8(out.stderr).unwrap();
+    assert!(err.contains("current directory does not exist"), "{err}");
+}
+
+#[test]
 fn autostart_does_not_spawn_over_a_foreign_server() {
     use std::io::{Read, Write};
 

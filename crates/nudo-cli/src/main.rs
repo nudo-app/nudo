@@ -66,7 +66,7 @@ fn run(cli: &Cli) -> Result<()> {
     }
     let dir = match &cli.dir {
         Some(dir) => dir.clone(),
-        None => std::env::current_dir().map_err(|e| Error::Io(e.to_string()))?,
+        None => current_dir()?,
     };
     if cli.all && !matches!(cli.command, None | Some(Command::Tui(_))) {
         return Err(Error::Usage(fl!("cli-usage-all-alone")));
@@ -84,6 +84,18 @@ fn run(cli: &Cli) -> Result<()> {
         server_is_local: autostart::is_local(config.server()),
     };
     dispatch(cli, &config, &client, &ctx)
+}
+
+/// The directory the command runs in. A directory deleted under the shell is the usual
+/// way to fail, so it gets its own text.
+fn current_dir() -> Result<std::path::PathBuf> {
+    std::env::current_dir().map_err(|e| {
+        Error::Io(if e.kind() == io::ErrorKind::NotFound {
+            fl!("cli-err-current-dir-gone")
+        } else {
+            fl!("cli-err-current-dir", reason = e.to_string())
+        })
+    })
 }
 
 /// Runs the command `cli` names, or the one nudo runs without any. `stop` and `config`

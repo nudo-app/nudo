@@ -153,7 +153,7 @@ impl IntoResponse for ApiError {
                     | Error::Config(_)
                     | Error::Corrupt(_)
                     | Error::SearchIndex(_)
-                    | Error::Io(_) => {
+                    | Error::Io { .. } => {
                         tracing::error!("{err}");
                         StatusCode::INTERNAL_SERVER_ERROR
                     }

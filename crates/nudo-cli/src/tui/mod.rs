@@ -424,7 +424,13 @@ fn edit_in_editor(
 
     // By path, not through a handle: many editors save by writing a new file and renaming
     // it over this one.
-    let text = std::fs::read_to_string(&path).map_err(|e| Error::Io(e.to_string()));
+    let text = std::fs::read_to_string(&path).map_err(|e| {
+        Error::Io(fl!(
+            "cli-err-notes-read",
+            path = path.display().to_string(),
+            reason = e.to_string()
+        ))
+    });
     match status {
         Ok(s) if s.success() => {}
         Ok(s) => {
@@ -459,7 +465,7 @@ fn notes_builder(prefix: &str) -> tempfile::Builder<'_, 'static> {
 /// named `prefix` followed by random characters, so that the editor shows which task it is.
 /// The file is closed, and removed when the returned path is dropped.
 fn notes_file(prefix: &str, text: &str) -> Result<tempfile::TempPath> {
-    let io = |e: std::io::Error| Error::Io(e.to_string());
+    let io = |e: std::io::Error| Error::Io(fl!("cli-err-notes-create", reason = e.to_string()));
     let mut file = notes_builder(prefix).tempfile().map_err(io)?;
     file.write_all(text.as_bytes()).map_err(io)?;
     Ok(file.into_temp_path())

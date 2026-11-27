@@ -319,7 +319,11 @@ fn snapshot_into_an_unwritable_place_fails_cleanly() {
     std::fs::write(&file, b"").unwrap();
     // A directory cannot be created under a regular file.
     let err = store.snapshot(&file.join("backups")).unwrap_err();
-    assert!(matches!(err, Error::Io(_)), "{err}");
+    let Error::Io { path, .. } = &err else {
+        panic!("{err}");
+    };
+    assert_eq!(path, &file.join("backups"));
+    assert!(err.to_string().contains("a-file"), "{err}");
 }
 
 #[test]
