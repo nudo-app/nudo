@@ -1625,6 +1625,41 @@ fn config_unset_repairs_a_server_url_written_by_hand() {
 }
 
 #[test]
+fn config_errors_follow_the_language() {
+    let env = Env::new();
+    let config = env.tmp.path().join("conf/config.toml");
+    std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+    std::fs::write(&config, "autostart = 3\n").unwrap();
+    let run = |lang: &str, args: &[&str]| {
+        let out = env
+            .cmd(env.tmp.path(), args)
+            .env("NUDO_CONFIG", &config)
+            .env("NUDO_LANG", lang)
+            .env_remove("NUDO_SERVER")
+            .env_remove("NUDO_AUTOSTART")
+            .output()
+            .unwrap();
+        assert!(!out.status.success());
+        String::from_utf8_lossy(&out.stderr).into_owned()
+    };
+
+    assert!(run("es", &["ls"]).contains("no es válido"));
+    assert!(run("es", &["config", "get", "autostart"]).contains("no es válido"));
+    let json = run("es", &["ls", "--json"]);
+    assert!(json.contains("invalid "), "{json}");
+
+    std::fs::write(&config, "").unwrap();
+    let out = env
+        .cmd(env.tmp.path(), &["ls"])
+        .env("NUDO_CONFIG", &config)
+        .env("NUDO_LANG", "es")
+        .env("NUDO_SERVER", "http://h/?x")
+        .output()
+        .unwrap();
+    assert!(String::from_utf8_lossy(&out.stderr).contains("no puede llevar query"));
+}
+
+#[test]
 fn config_shows_a_file_that_does_not_load() {
     let env = Env::new();
     let config = env.tmp.path().join("conf/config.toml");

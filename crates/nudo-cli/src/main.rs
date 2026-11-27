@@ -51,6 +51,11 @@ fn main() -> ExitCode {
 }
 
 fn run(cli: &Cli) -> Result<()> {
+    // `--json` is for scripts: it never depends on the language. Until the file's `lang`
+    // is known, errors in loading it use the environment's.
+    if !cli.json {
+        i18n::init(None);
+    }
     let config = match Config::load() {
         Ok(config) => config,
         // `nudo config` is how a setting that does not load gets fixed.
@@ -61,8 +66,7 @@ fn run(cli: &Cli) -> Result<()> {
             _ => return Err(err),
         },
     };
-    // `--json` is for scripts: it never depends on the language.
-    if !cli.json {
+    if !cli.json && config.lang().is_some() {
         i18n::init(config.lang());
     }
     let dir = match &cli.dir {

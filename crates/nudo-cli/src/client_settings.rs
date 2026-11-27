@@ -93,7 +93,7 @@ pub fn is_loopback(server: &str) -> bool {
 
 impl Config {
     pub fn load() -> Result<Self> {
-        let file = config::load().map_err(|e| Error::Config(e.to_string()))?;
+        let file = crate::config_file::load()?;
         let env = |name| {
             let key = config::key(name).expect("known key");
             std::env::var(key.env)

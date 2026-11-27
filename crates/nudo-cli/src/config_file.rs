@@ -30,19 +30,36 @@ fn kind(key: &str) -> Result<Kind> {
         .ok_or_else(|| config_err(fl!("cli-config-unknown-key", key = key, keys = key_list())))
 }
 
+/// The text of the file at `path`; a missing file is an empty one.
+fn read_text(path: &Path) -> Result<String> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => Ok(text),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Err(e) => Err(config_err(fl!(
+            "cli-config-cannot-read",
+            path = path.display().to_string(),
+            reason = e.to_string()
+        ))),
+    }
+}
+
 fn read(path: &Path) -> Result<DocumentMut> {
-    let text = match std::fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(e) => {
-            return Err(config_err(fl!(
-                "cli-config-cannot-read",
-                path = path.display().to_string(),
-                reason = e.to_string()
-            )));
-        }
+    read_text(path)?.parse().map_err(|e: toml_edit::TomlError| {
+        config_err(fl!(
+            "cli-config-invalid-file",
+            path = path.display().to_string(),
+            reason = e.to_string()
+        ))
+    })
+}
+
+/// Loads the config file with the CLI's own, translated, messages; a missing file or no
+/// location for it is the default configuration.
+pub(crate) fn load() -> Result<config::ConfigFile> {
+    let Some(path) = config::path() else {
+        return Ok(config::ConfigFile::default());
     };
-    text.parse().map_err(|e: toml_edit::TomlError| {
+    config::parse(&read_text(&path)?).map_err(|e| {
         config_err(fl!(
             "cli-config-invalid-file",
             path = path.display().to_string(),
@@ -122,7 +139,28 @@ fn write(path: &Path, doc: &DocumentMut) -> Result<()> {
         return Err(discard(&tmp, cannot_write(&tmp, &e)));
     }
     drop(file);
-    std::fs::rename(&tmp, &target).map_err(|e| discard(&tmp, cannot_write(&target, &e)))
+    std::fs::rename(&tmp, &target).map_err(|e| discard(&tmp, cannot_write(&target, &e)))?;
+    #[cfg(unix)]
+    sync_dir(&target);
+    Ok(())
+}
+
+/// The directory a file name lives in; `.` for a bare name.
+#[cfg(unix)]
+fn dir_of(file: &Path) -> &Path {
+    file.parent()
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .unwrap_or(Path::new("."))
+}
+
+/// Flushes the directory entry of a renamed file, so that a power cut right after a save
+/// does not bring the old file back. Best-effort: the file is already in place, and some
+/// file systems refuse to sync a directory (`EINVAL`).
+#[cfg(unix)]
+fn sync_dir(file: &Path) {
+    if let Ok(dir) = std::fs::File::open(dir_of(file)) {
+        let _ = dir.sync_all();
+    }
 }
 
 fn cannot_write(path: &Path, reason: &std::io::Error) -> Error {
@@ -273,6 +311,13 @@ pub fn is_server_key(key: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn the_directory_of_a_bare_file_name_is_the_current_one() {
+        assert_eq!(dir_of(Path::new("config.toml")), Path::new("."));
+        assert_eq!(dir_of(Path::new("a/config.toml")), Path::new("a"));
+    }
 
     /// A config path inside `dir`, with a directory where the file should be: the
     /// rename over it fails, as it does over a directory on every platform.

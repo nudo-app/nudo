@@ -9,7 +9,6 @@ use crate::client::Client;
 use crate::client_settings::Config;
 use crate::config_file;
 use crate::error::{Error, Result};
-use crate::i18n;
 use crate::output::{self, JsonLayout, JsonOutput};
 
 /// `nudo config`: the config file as it is.
@@ -71,10 +70,6 @@ pub(crate) fn run(args: &ConfigArgs, config: &Config, client: &Client, json: boo
 /// changed and unset, so a setting that does not load can be repaired. `get` needs a
 /// loaded configuration and returns `err`; so does a change that leaves the file unloadable.
 pub(crate) fn run_unloaded(args: &ConfigArgs, err: Error, json: bool) -> Result<()> {
-    // No usable `lang` without a configuration.
-    if !json {
-        i18n::init(None);
-    }
     match &args.action {
         None => show_file(json),
         Some(ConfigAction::Get { .. }) => Err(err),
