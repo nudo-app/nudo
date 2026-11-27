@@ -1124,11 +1124,10 @@ pub(crate) mod tests {
         client
             .reorder(other.id, &ReorderRequest::before(task.id))
             .unwrap();
-        assert!(
-            client
-                .reorder(other.id, &ReorderRequest::default())
-                .is_err()
-        );
+        let rejected = client
+            .reorder(other.id, &ReorderRequest::default())
+            .unwrap_err();
+        assert_eq!(rejected.code(), "invalid");
         client.delete_task(other.id).unwrap();
         client.backup_status().unwrap();
         client.delete_task(task.id).unwrap();
@@ -1475,7 +1474,7 @@ pub(crate) mod tests {
         let client = Client::with_timeout(server, None, Duration::from_millis(100));
         let filter = TaskFilter::default();
 
-        assert!(client.tasks(&filter).is_err());
+        assert_eq!(client.tasks(&filter).unwrap_err().code(), "transport");
         let tasks = client.export_tasks(&filter).unwrap();
         assert_eq!(tasks.len(), 0, "{tasks:?}");
     }
@@ -1534,7 +1533,7 @@ pub(crate) mod tests {
             title: "t".into(),
             ..Default::default()
         };
-        assert!(client.add_task(&task).is_err());
+        assert_eq!(client.add_task(&task).unwrap_err().code(), "transport");
         assert!(!client.start_tried());
     }
 }

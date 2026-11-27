@@ -163,7 +163,10 @@ fn undoing_a_delete_restores_the_task() {
     let s = server();
     let task = s.add("oops");
     s.client.delete_task(task.id).unwrap();
-    assert!(s.client.task(&task.id.to_string()).is_err());
+    assert_eq!(
+        s.client.task(&task.id.to_string()).unwrap_err().code(),
+        "not_found"
+    );
 
     let restored = reverted(&s.client, &entry(task.id)).unwrap();
     assert_eq!(restored.id, task.id);
@@ -530,22 +533,25 @@ fn reverting_fails_when_the_task_or_project_is_gone() {
         id: task.id,
         completed_at: None,
     };
-    assert!(reverted(&s.client, &done).is_err());
+    assert_eq!(reverted(&s.client, &done).unwrap_err().code(), "not_found");
     let due = Undo::Due {
         id: task.id,
         due: None,
         time: None,
     };
-    assert!(reverted(&s.client, &due).is_err());
+    assert_eq!(reverted(&s.client, &due).unwrap_err().code(), "not_found");
 
     // Deleted from another client with its project: nothing to restore.
     s.client.delete_project(s.project.id).unwrap();
-    assert!(reverted(&s.client, &entry(task.id)).is_err());
+    assert_eq!(
+        reverted(&s.client, &entry(task.id)).unwrap_err().code(),
+        "not_found"
+    );
     let moved = Undo::Moved {
         id: TaskId::now_v7(),
         project: s.other.id,
     };
-    assert!(reverted(&s.client, &moved).is_err());
+    assert_eq!(reverted(&s.client, &moved).unwrap_err().code(), "not_found");
 }
 
 /// What `u` puts back of a task: its completion, its due date, its project, and the task

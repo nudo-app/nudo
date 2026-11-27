@@ -549,17 +549,15 @@ fn subdirectories_belong_to_the_nearest_project_above() {
         .unwrap();
     assert_eq!(deep.id, notes.id);
     // Siblings with a common prefix are not inside it.
-    assert!(
-        store
-            .resolve_project(&dir_identity("/docs/notes-old"), MACHINE)
-            .is_err()
-    );
+    let sibling = store
+        .resolve_project(&dir_identity("/docs/notes-old"), MACHINE)
+        .unwrap_err();
+    assert_eq!(sibling.code(), "no_project");
     // Paths are per machine.
-    assert!(
-        store
-            .resolve_project(&dir_identity("/docs/notes/2026"), "server")
-            .is_err()
-    );
+    let other_machine = store
+        .resolve_project(&dir_identity("/docs/notes/2026"), "server")
+        .unwrap_err();
+    assert_eq!(other_machine.code(), "no_project");
 }
 
 #[test]
@@ -1087,7 +1085,7 @@ fn due_filter_without_today_is_an_error() {
         due: Some(DueFilter::Today),
         ..Default::default()
     };
-    assert!(store.list_tasks(&filter).is_err());
+    assert_eq!(store.list_tasks(&filter).unwrap_err().code(), "invalid");
 }
 
 #[test]
@@ -1348,7 +1346,7 @@ fn restoring_after_the_project_is_gone_is_an_error() {
     store.delete_task(id).unwrap();
     store.delete_project(project.id).unwrap();
 
-    assert!(store.restore_task(id).is_err());
+    assert_eq!(store.restore_task(id).unwrap_err().code(), "not_found");
 }
 
 #[test]

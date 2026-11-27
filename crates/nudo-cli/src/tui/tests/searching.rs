@@ -1,6 +1,6 @@
 //! Search over every task of the view on the server, whatever `c` shows.
 
-use std::sync::mpsc::Receiver;
+use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::{Duration, Instant};
 
 use chrono::Utc;
@@ -223,7 +223,10 @@ fn subtasks_of_a_result_go_through_the_worker_one_at_a_time() {
     assert!(f.app.chrome().status().is_none(), "it went");
 
     worker.poll(&mut f.app);
-    assert!(requests.try_recv().is_err(), "one at a time");
+    assert!(
+        matches!(requests.try_recv(), Err(TryRecvError::Empty)),
+        "one at a time"
+    );
     assert!(worker.pending(), "the spinner covers them");
 
     responses

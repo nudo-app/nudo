@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::time::{Duration, Instant};
 
 use super::*;
@@ -459,7 +459,7 @@ fn a_stale_reload_answer_is_discarded() {
     w.answer(answer_with(&w.worker, Ok(empty)));
     assert_eq!(w.f.app.data().tasks(), before, "the answer was not applied");
     assert!(
-        w.requests.try_recv().is_err(),
+        matches!(w.requests.try_recv(), Err(TryRecvError::Empty)),
         "not while the write is on its way"
     );
 
@@ -1493,7 +1493,10 @@ fn an_automatic_reload_keeps_the_reason_on_a_failed_start_or_first_load() {
     for stage in [Stage::Home, Stage::FirstLoad] {
         let mut w = Fake::starting_at(stage);
         w.fail_start("no server");
-        assert!(w.requests.try_recv().is_err(), "{stage:?} asks for nothing");
+        assert!(
+            matches!(w.requests.try_recv(), Err(TryRecvError::Empty)),
+            "{stage:?} asks for nothing"
+        );
 
         w.worker.reload();
         w.poll();
@@ -1564,7 +1567,7 @@ fn a_reload_asked_during_a_failed_start_or_first_load_does_not_try_again() {
         assert_eq!(*w.f.app.session().load_state(), failed, "{stage:?}");
         assert!(!w.worker.pending(), "{stage:?}");
         assert!(
-            w.requests.try_recv().is_err(),
+            matches!(w.requests.try_recv(), Err(TryRecvError::Empty)),
             "{stage:?}: only the first request"
         );
     }
@@ -1957,7 +1960,10 @@ fn nothing_to_undo_says_so_without_asking_the_worker() {
         Some("Nothing to undo")
     );
     assert!(!w.worker.pending());
-    assert!(w.requests.try_recv().is_err(), "nothing was sent");
+    assert!(
+        matches!(w.requests.try_recv(), Err(TryRecvError::Empty)),
+        "nothing was sent"
+    );
 }
 
 #[test]
@@ -2003,12 +2009,18 @@ fn the_editor_runs_on_the_main_thread() {
     // Unchanged: nothing goes, and nothing holds the keys.
     let (w, opened) = notes_in_the_editor(Ok(None));
     assert_eq!(opened, Some(InEditor::Notes(w.f.later)));
-    assert!(w.requests.try_recv().is_err(), "nothing was sent");
+    assert!(
+        matches!(w.requests.try_recv(), Err(TryRecvError::Empty)),
+        "nothing was sent"
+    );
     assert!(!w.worker.busy());
 
     // The editor failed: the footer says why, and nothing goes.
     let (w, _) = notes_in_the_editor(Err(Error::Io("vi: not found".into())));
-    assert!(w.requests.try_recv().is_err(), "nothing was sent");
+    assert!(
+        matches!(w.requests.try_recv(), Err(TryRecvError::Empty)),
+        "nothing was sent"
+    );
     let status = w.f.app.chrome().status().expect("a message");
     assert_eq!(
         (status.text.as_str(), status.error),

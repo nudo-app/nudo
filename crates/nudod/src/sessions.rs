@@ -261,7 +261,7 @@ mod tests {
         other
             .execute_batch("ALTER TABLE sessions RENAME TO sessions_gone")
             .unwrap();
-        assert!(flush(&state).await.is_err());
+        assert!(matches!(flush(&state).await, Err(Error::Db(_))));
         other
             .execute_batch("ALTER TABLE sessions_gone RENAME TO sessions")
             .unwrap();
@@ -280,7 +280,7 @@ mod tests {
         other
             .execute_batch("ALTER TABLE sessions RENAME TO sessions_gone")
             .unwrap();
-        assert!(state.is_revoked(id).await.is_err());
+        assert!(matches!(state.is_revoked(id).await, Err(Error::Db(_))));
     }
 
     #[tokio::test]

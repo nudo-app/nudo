@@ -615,7 +615,14 @@ mod tests {
              FROM task_links",
             [],
         );
-        assert!(duplicate.is_err(), "{duplicate:?}");
+        assert!(
+            matches!(
+                duplicate,
+                Err(rusqlite::Error::SqliteFailure(ref e, _))
+                    if e.code == rusqlite::ErrorCode::ConstraintViolation
+            ),
+            "{duplicate:?}"
+        );
     }
 
     #[test]
@@ -626,7 +633,12 @@ mod tests {
             .conn
             .execute("UPDATE task_links SET kind = 'commit'", [])
             .unwrap();
-        assert!(store.task(task).is_err());
+        assert!(matches!(
+            store.task(task),
+            Err(crate::Error::Db(rusqlite::Error::FromSqlConversionFailure(
+                ..
+            )))
+        ));
         // An unknown state is not an error: it reads as unknown.
         store
             .conn

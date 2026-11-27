@@ -268,7 +268,10 @@ fn an_answer_that_kept_the_parent_is_an_old_nudod() {
     let f = fixture();
     let child = f.app.task(f.child).unwrap();
     assert!(ensure_reparented(child.parent_id, child).is_ok());
-    assert!(ensure_reparented(None, child).is_err());
+    assert!(matches!(
+        ensure_reparented(None, child),
+        Err(crate::error::Error::Invalid(_))
+    ));
     let error = ensure_reparented(Some(f.late), child).unwrap_err();
     assert_eq!(
         error.to_string(),

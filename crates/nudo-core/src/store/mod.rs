@@ -359,7 +359,7 @@ mod tests {
             store.conn.execute_batch(ORPHAN_SESSION)?;
             Ok(())
         });
-        assert!(result.is_err());
+        assert!(matches!(result, Err(Error::Db(_))));
         assert!(store.conn.is_autocommit());
     }
 
@@ -371,7 +371,7 @@ mod tests {
             store.conn.execute_batch(ORPHAN_SESSION)?;
             Err(Error::from(rusqlite::Error::QueryReturnedNoRows))
         });
-        assert!(result.is_err());
+        assert!(matches!(result, Err(Error::Db(_))));
         assert!(store.conn.is_autocommit());
         let rows: i64 = store
             .conn
@@ -419,7 +419,7 @@ mod tests {
     fn open_existing_neither_creates_nor_migrates() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("nudo.db");
-        assert!(Store::open_existing(&path).is_err());
+        assert!(matches!(Store::open_existing(&path), Err(Error::Db(_))));
         assert!(!path.exists());
 
         let garbage = dir.path().join("garbage.db");

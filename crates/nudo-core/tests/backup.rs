@@ -109,7 +109,7 @@ fn verify_rejects_garbage() {
     let tmp = TempDir::new().unwrap();
     let bogus = tmp.path().join("nudo-bogus.db");
     std::fs::write(&bogus, b"this is not sqlite").unwrap();
-    assert!(backup::verify(&bogus).is_err());
+    assert!(matches!(backup::verify(&bogus), Err(Error::Db(_))));
 }
 
 #[test]

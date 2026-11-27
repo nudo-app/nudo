@@ -353,7 +353,12 @@ mod tests {
             .conn
             .execute_batch("PRAGMA ignore_check_constraints = ON; UPDATE labels SET color = -1")
             .unwrap();
-        assert!(store.task(id).is_err());
+        assert!(matches!(
+            store.task(id),
+            Err(crate::Error::Db(rusqlite::Error::IntegralValueOutOfRange(
+                ..
+            )))
+        ));
     }
 
     /// Listing tasks costs three statements, the tasks, their labels and their comments,

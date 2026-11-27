@@ -380,7 +380,7 @@ impl Parser {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::mpsc::Receiver;
+    use std::sync::mpsc::{Receiver, TryRecvError};
 
     use nudo_core::model::{ProjectId, TaskId};
 
@@ -877,10 +877,16 @@ mod tests {
         );
         assert_eq!(f.pause(), RETRY);
         assert_eq!(f.next(1), [Disconnected(Offline::Revoked)]);
-        // `follow` is over: it neither pauses nor connects again.
+        // `follow` is over, so the senders are gone: it neither pauses nor connects again.
         f.thread.join().unwrap();
-        assert!(f.pauses.try_recv().is_err());
-        assert!(f.events.try_recv().is_err());
+        assert!(matches!(
+            f.pauses.try_recv(),
+            Err(TryRecvError::Disconnected)
+        ));
+        assert!(matches!(
+            f.events.try_recv(),
+            Err(TryRecvError::Disconnected)
+        ));
     }
 
     #[test]

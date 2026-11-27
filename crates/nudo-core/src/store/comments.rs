@@ -290,6 +290,11 @@ mod tests {
             .conn
             .execute("UPDATE comments SET id = 'not-a-uuid'", [])
             .unwrap();
-        assert!(store.task(id).is_err());
+        assert!(matches!(
+            store.task(id),
+            Err(crate::Error::Db(rusqlite::Error::FromSqlConversionFailure(
+                ..
+            )))
+        ));
     }
 }

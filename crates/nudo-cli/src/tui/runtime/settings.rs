@@ -120,7 +120,7 @@ fn fingerprint(file: &Path, themes: Option<&Path>) -> Fingerprint {
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
-    use std::sync::mpsc::{self, Receiver};
+    use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 
     use super::{Density, Duration, Settings, Source, fingerprint, spawn};
     use crate::tui::runtime::msg::BgMsg;
@@ -194,7 +194,10 @@ mod tests {
         // Same density as the one the TUI started with, in a file that now exists.
         std::fs::write(&file, "[tui]\ndensity = \"compact\"\n").unwrap();
         std::fs::write(&file, "# touched\n[tui]\ndensity = \"compact\"\n").unwrap();
-        assert!(rx.recv_timeout(Duration::from_millis(1500)).is_err());
+        assert!(matches!(
+            rx.recv_timeout(Duration::from_millis(1500)),
+            Err(RecvTimeoutError::Timeout)
+        ));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -232,7 +235,10 @@ mod tests {
         let themes = dir.join("themes");
         std::fs::create_dir_all(&themes).unwrap();
         std::fs::write(themes.join("other.toml"), "not = [valid").unwrap();
-        assert!(rx.recv_timeout(Duration::from_millis(1500)).is_err());
+        assert!(matches!(
+            rx.recv_timeout(Duration::from_millis(1500)),
+            Err(RecvTimeoutError::Timeout)
+        ));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
