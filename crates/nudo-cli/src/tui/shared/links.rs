@@ -59,10 +59,10 @@ impl fmt::Display for OpenUrl {
 
 /// Byte range of the first http(s) URL in `text`, without trailing punctuation.
 pub(in crate::tui) fn find_url(text: &str) -> Option<(usize, usize)> {
-    let start = ["https://", "http://"]
+    let (start, scheme_len) = ["https://", "http://"]
         .iter()
-        .filter_map(|scheme| text.find(scheme))
-        .min()?;
+        .filter_map(|scheme| text.find(scheme).map(|at| (at, scheme.len())))
+        .min_by_key(|&(at, _)| at)?;
     let len = text[start..]
         .find(|c: char| c.is_whitespace() || matches!(c, '<' | '>' | '"'))
         .unwrap_or(text.len() - start);
@@ -80,7 +80,7 @@ pub(in crate::tui) fn find_url(text: &str) -> Option<(usize, usize)> {
         url = trimmed;
     }
     let end = start + url.len();
-    if url.len() <= "https://".len() {
+    if url.len() <= scheme_len {
         // Just a scheme: look past it.
         return find_url(&text[end..]).map(|(s, e)| (end + s, end + e));
     }
@@ -316,7 +316,26 @@ mod tests {
         let text = "See https://example.com/a_b, or http:// alone";
         let (start, end) = find_url(text).unwrap();
         assert_eq!(&text[start..end], "https://example.com/a_b");
+    }
+
+    #[test]
+    fn an_http_url_with_a_one_letter_host_is_a_url() {
+        let text = "see http://a now";
+        let (start, end) = find_url(text).unwrap();
+        assert_eq!(&text[start..end], "http://a");
+    }
+
+    #[test]
+    fn an_https_url_with_a_one_letter_host_is_a_url() {
+        let text = "see https://a now";
+        let (start, end) = find_url(text).unwrap();
+        assert_eq!(&text[start..end], "https://a");
+    }
+
+    #[test]
+    fn a_bare_http_scheme_is_still_skipped() {
         assert_eq!(find_url("just http:// here"), None);
+        assert_eq!(find_url("just https:// here"), None);
     }
 
     fn parse(dest: &str) -> Option<OpenUrl> {
