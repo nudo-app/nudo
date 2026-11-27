@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use axum::Router;
 use axum::body::Body;
 use axum::extract::ConnectInfo;
+use axum::extract::connect_info::MockConnectInfo;
 use axum::http::{Request, StatusCode, header};
 use http_body_util::BodyExt;
 use nudo_core::Store;
@@ -14,8 +15,13 @@ use nudod::{AppState, router};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
+/// The router as a loopback peer reaches it; a request that sets its own `ConnectInfo` wins.
+fn serve(state: AppState) -> Router {
+    router(state).layer(MockConnectInfo(SocketAddr::from(([127, 0, 0, 1], 0))))
+}
+
 fn app(token: Option<&str>) -> Router {
-    router(AppState::new(
+    serve(AppState::new(
         Store::open_in_memory().unwrap(),
         token.map(String::from),
     ))
@@ -143,7 +149,7 @@ async fn health_is_open() {
 #[tokio::test]
 async fn a_tokenless_server_refuses_foreign_origins() {
     let state = AppState::new(Store::open_in_memory().unwrap(), None);
-    let app = router(state.clone());
+    let app = serve(state.clone());
 
     // The audit's request: a web page posting text to /shutdown. The client header, which
     // a page could not send, leaves the Origin as the only thing wrong with it.
@@ -198,7 +204,7 @@ async fn a_tokenless_loopback_server_refuses_foreign_hosts() {
     // Beyond loopback (Tailscale, Docker, a LAN), clients use other names, but a web page
     // still cannot write or send its own Origin.
     let state = AppState::new(Store::open_in_memory().unwrap(), None).with_any_host();
-    let any = router(state);
+    let any = serve(state);
     let tailnet = ("host", "nudo.tailnet.example");
     let (status, _) = respond(&any, request("GET", "/tasks", &[tailnet])).await;
     assert_eq!(status, StatusCode::OK);
@@ -215,7 +221,7 @@ async fn a_tokenless_loopback_server_refuses_foreign_hosts() {
 #[tokio::test]
 async fn tokenless_writes_need_the_client_header() {
     let state = AppState::new(Store::open_in_memory().unwrap(), None);
-    let app = router(state.clone());
+    let app = serve(state.clone());
     let project_id = project(&app).await;
     let task = add(&app, &project_id, "keep me", None).await;
     let task_uri = format!("/tasks/{}", task["id"].as_str().unwrap());
@@ -1667,7 +1673,7 @@ async fn resolve_can_refuse_to_create_a_repo_project() {
 #[tokio::test]
 async fn shutdown_ends_open_event_streams() {
     let state = AppState::new(Store::open_in_memory().unwrap(), None);
-    let app = router(state.clone());
+    let app = serve(state.clone());
 
     let res = app
         .clone()
@@ -1706,7 +1712,7 @@ fn shutdown_from(peer: &str) -> Request<Body> {
 #[tokio::test]
 async fn shutdown_is_refused_from_another_machine() {
     let state = AppState::new(Store::open_in_memory().unwrap(), None);
-    let app = router(state.clone());
+    let app = serve(state.clone());
 
     let res = app
         .clone()
@@ -1740,7 +1746,7 @@ fn backed_up_app(dir: &std::path::Path, delay_ms: u64) -> (AppState, Router) {
             days: 30,
             delay: Duration::from_millis(delay_ms),
         });
-    let app = router(state.clone());
+    let app = serve(state.clone());
     (state, app)
 }
 
@@ -1835,7 +1841,7 @@ async fn backup_status_reports_a_rebuilt_search_index() {
             days: 30,
             delay: Duration::from_secs(60),
         });
-    let app = router(state);
+    let app = serve(state);
     let project_id = project(&app).await;
     add(&app, &project_id, "Deploy", None).await;
 
@@ -1867,7 +1873,7 @@ async fn backup_status_reports_a_rebuilt_search_index() {
 async fn an_internal_error_hides_the_database_text() {
     let tmp = tempfile::TempDir::new().unwrap();
     let db = tmp.path().join("nudo.db");
-    let app = router(AppState::new(Store::open(&db).unwrap(), None));
+    let app = serve(AppState::new(Store::open(&db).unwrap(), None));
     let project_id = project(&app).await;
     let task = add(&app, &project_id, "discuss", None).await;
 
@@ -2383,8 +2389,8 @@ async fn reorder_rejects_bad_requests() {
 async fn the_delay_holds_a_write_on_both_sides_of_the_handler() {
     let delay = Duration::from_secs(1);
     let state = AppState::new(Store::open_in_memory().unwrap(), None);
-    let fast = router(state.clone());
-    let slow = router(state.with_delay(delay));
+    let fast = serve(state.clone());
+    let slow = serve(state.with_delay(delay));
     let project_id = project(&fast).await;
 
     let start = Instant::now();
@@ -2408,14 +2414,14 @@ async fn the_delay_holds_a_write_on_both_sides_of_the_handler() {
 async fn the_delay_covers_errors_but_not_health() {
     let delay = Duration::from_millis(200);
     let state = AppState::new(Store::open_in_memory().unwrap(), None);
-    let app = router(state.with_delay(delay));
+    let app = serve(state.with_delay(delay));
     let start = Instant::now();
     let (status, _) = call(&app, "GET", "/nowhere", None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert!(start.elapsed() >= delay);
 
     let state = AppState::new(Store::open_in_memory().unwrap(), None);
-    let app = router(state.with_delay(Duration::from_secs(600)));
+    let app = serve(state.with_delay(Duration::from_secs(600)));
     let health = call(&app, "GET", "/health", None);
     let (status, _) = tokio::time::timeout(Duration::from_secs(5), health)
         .await
@@ -2933,7 +2939,7 @@ async fn a_revoked_session_gets_session_revoked_and_an_unknown_one_unauthorized(
     let session = store
         .add_session("laptop", &nudo_core::store::hash_token(&token), false)
         .unwrap();
-    let app = router(AppState::new(store, None));
+    let app = serve(AppState::new(store, None));
 
     assert_eq!(get_as(&app, "/projects", &token).await.0, StatusCode::OK);
     let (status, err) = get_as(&app, "/projects", "nudo_unknown").await;
@@ -2942,7 +2948,7 @@ async fn a_revoked_session_gets_session_revoked_and_an_unknown_one_unauthorized(
 
     let mut store = file_store(&dir);
     assert!(store.revoke_session(session.id).unwrap());
-    let app = router(AppState::new(store, None));
+    let app = serve(AppState::new(store, None));
     let (status, err) = get_as(&app, "/projects", &token).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     assert_eq!(err["code"], "session_revoked");
@@ -2953,10 +2959,10 @@ async fn a_revoked_session_gets_session_revoked_and_an_unknown_one_unauthorized(
 #[tokio::test]
 async fn rotating_nudo_token_revokes_the_previous_session() {
     let dir = tempfile::TempDir::new().unwrap();
-    let old = router(AppState::new(file_store(&dir), Some("old".into())));
+    let old = serve(AppState::new(file_store(&dir), Some("old".into())));
     assert_eq!(get_as(&old, "/projects", "old").await.0, StatusCode::OK);
 
-    let new = router(AppState::new(file_store(&dir), Some("new".into())));
+    let new = serve(AppState::new(file_store(&dir), Some("new".into())));
     assert_eq!(get_as(&new, "/projects", "new").await.0, StatusCode::OK);
     let (status, err) = get_as(&new, "/projects", "old").await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
@@ -2970,7 +2976,7 @@ async fn a_revoked_nudo_token_is_not_revived_by_starting_again() {
     let session = store.import_env_token("secret").unwrap();
     store.revoke_session(session.id).unwrap();
 
-    let app = router(AppState::new(file_store(&dir), Some("secret".into())));
+    let app = serve(AppState::new(file_store(&dir), Some("secret".into())));
     let (status, err) = get_as(&app, "/projects", "secret").await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     assert_eq!(err["code"], "session_revoked");
@@ -2983,7 +2989,7 @@ async fn sessions_in_the_database_require_a_session_without_nudo_token() {
     drop(AppState::new(file_store(&dir), Some("secret".into())));
 
     // The variable is gone, and the session it created still works and is still required.
-    let app = router(AppState::new(file_store(&dir), None));
+    let app = serve(AppState::new(file_store(&dir), None));
     let (status, err) = call(&app, "GET", "/projects", None).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     assert_eq!(err["code"], "unauthorized");
@@ -2991,28 +2997,21 @@ async fn sessions_in_the_database_require_a_session_without_nudo_token() {
 }
 
 #[tokio::test]
-async fn a_session_that_only_reads_leaves_nothing_to_back_up() {
-    let tmp = tempfile::TempDir::new().unwrap();
-    let state = AppState::new(Store::open_in_memory().unwrap(), Some("secret".into()))
-        .with_backups(nudod::BackupSettings {
-            dir: tmp.path().to_path_buf(),
-            keep: 10,
-            days: 30,
-            delay: Duration::from_secs(60),
-        });
+async fn a_request_without_connect_info_is_not_trusted() {
+    // The bare router, with no peer at all: not loopback, so `/shutdown` is refused, and an
+    // `X-Forwarded-For` is not believed.
+    let state = AppState::new(Store::open_in_memory().unwrap(), None);
     let app = router(state.clone());
-    let (_, status) = get_as(&app, "/backup", "secret").await;
-    assert_eq!(status["pending"], false);
-
-    assert_eq!(get_as(&app, "/projects", "secret").await.0, StatusCode::OK);
-    // Blocking: the flush takes the store with `blocking_lock`, so it runs off the runtime.
-    let flusher = state.clone();
-    let flushed = tokio::task::spawn_blocking(move || flusher.flush_session_use())
-        .await
-        .unwrap();
-    assert_eq!(flushed.unwrap(), 1);
-    let (_, status) = get_as(&app, "/backup", "secret").await;
-    assert_eq!(status["pending"], false, "the flush woke nobody");
+    let (status, err) = call_with(
+        &app,
+        "POST",
+        "/shutdown",
+        None,
+        &[("x-forwarded-for", "127.0.0.1")],
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{err}");
+    assert_eq!(err["code"], "forbidden");
 }
 
 /// A server in open mode whose database already holds a code for `device`, made `age_minutes`
@@ -3021,7 +3020,7 @@ fn app_with_code(device: &str, age_minutes: i64, token: Option<&str>) -> (Router
     let mut store = Store::open_in_memory().unwrap();
     let made = chrono::Utc::now() - chrono::TimeDelta::minutes(age_minutes);
     let code = store.create_pairing(device, made).unwrap().code;
-    (router(AppState::new(store, token.map(String::from))), code)
+    (serve(AppState::new(store, token.map(String::from))), code)
 }
 
 async fn pair(app: &Router, code: &str) -> (StatusCode, Value) {
@@ -3357,7 +3356,7 @@ async fn a_revoked_session_does_not_count_as_a_failure() {
         .add_session("laptop", &nudo_core::store::hash_token(&token), false)
         .unwrap();
     assert!(store.revoke_session(session.id).unwrap());
-    let app = router(AppState::new(store, None));
+    let app = serve(AppState::new(store, None));
     let bearer = format!("Bearer {token}");
     for _ in 0..25 {
         let headers = [("authorization", bearer.as_str())];
@@ -3388,7 +3387,7 @@ async fn forwarded_for_from_an_untrusted_peer_is_ignored() {
 async fn a_trusted_proxy_names_the_client_by_its_forwarded_for() {
     let state = AppState::new(Store::open_in_memory().unwrap(), Some("secret".into()))
         .with_trusted_proxies(vec!["10.0.0.0/8".parse().unwrap()]);
-    let app = router(state);
+    let app = serve(state);
     // A chain of proxies; the client forged the first entry, and the one to its right is
     // what the first proxy saw.
     let chain = "1.1.1.1, 198.51.100.9, 10.0.0.2";
@@ -3410,7 +3409,7 @@ async fn a_trusted_proxy_names_the_client_by_its_forwarded_for() {
 async fn clients_with_a_port_behind_the_same_proxy_do_not_share_a_counter() {
     let state = AppState::new(Store::open_in_memory().unwrap(), Some("secret".into()))
         .with_trusted_proxies(vec!["10.0.0.0/8".parse().unwrap()]);
-    let app = router(state);
+    let app = serve(state);
     for _ in 0..10 {
         let (status, _) = bad_bearer(&app, "10.0.0.1:4000", Some("198.51.100.9:5678")).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
@@ -3505,7 +3504,7 @@ async fn a_body_over_one_mebibyte_is_413_payload_too_large() {
 #[tokio::test]
 async fn shutdown_is_refused_to_anything_that_went_through_a_proxy() {
     let state = AppState::new(Store::open_in_memory().unwrap(), None);
-    let app = router(state.clone());
+    let app = serve(state.clone());
     let client = (CLIENT_HEADER, "test");
     // Tailscale Serve or a proxy on this machine: the peer is loopback, but it forwards.
     let req = from_peer(
@@ -3526,7 +3525,7 @@ async fn shutdown_is_refused_to_anything_that_went_through_a_proxy() {
     );
     assert_eq!(respond(&app, req).await.0, StatusCode::FORBIDDEN);
     // A trusted proxy beyond loopback, whether or not it forwards.
-    let behind = router(
+    let behind = serve(
         AppState::new(Store::open_in_memory().unwrap(), None)
             .with_trusted_proxies(vec!["10.0.0.0/8".parse().unwrap()]),
     );

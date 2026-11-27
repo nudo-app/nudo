@@ -163,7 +163,7 @@ impl AppState {
     ///
     /// It publishes no change, so it does not wake the backup loop. If the write fails the
     /// values are kept for the next flush.
-    pub fn flush_session_use(&self) -> Result<usize, Error> {
+    pub(crate) fn flush_session_use(&self) -> Result<usize, Error> {
         let used: Vec<_> = self.session_use().drain().collect();
         if used.is_empty() {
             return Ok(0);
@@ -298,6 +298,44 @@ mod tests {
             .unwrap()
             .unwrap();
         assert!(last_used(&state).await.is_some());
+    }
+
+    #[tokio::test]
+    async fn a_session_that_only_reads_leaves_nothing_to_back_up() {
+        use axum::body::Body;
+        use axum::extract::connect_info::MockConnectInfo;
+        use axum::http::{Request, StatusCode, header};
+        use tower::ServiceExt;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let (state, token) = state_with_session();
+        let state = state.with_backups(crate::BackupSettings {
+            dir: tmp.path().to_path_buf(),
+            keep: 10,
+            days: 30,
+            delay: Duration::from_secs(60),
+        });
+        let app = crate::router(state.clone()).layer(MockConnectInfo(std::net::SocketAddr::from(
+            ([127, 0, 0, 1], 0),
+        )));
+        let pending = |state: &AppState| {
+            let state = state.clone();
+            async move {
+                tokio::task::spawn_blocking(move || state.backup_status().pending)
+                    .await
+                    .unwrap()
+            }
+        };
+        assert!(!pending(&state).await);
+
+        let req = Request::get("/projects")
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .header(nudo_core::api::CLIENT_HEADER, "test")
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(app.oneshot(req).await.unwrap().status(), StatusCode::OK);
+        assert_eq!(flush(&state).await.unwrap(), 1);
+        assert!(!pending(&state).await, "the flush woke nobody");
     }
 
     #[tokio::test]

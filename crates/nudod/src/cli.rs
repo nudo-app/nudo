@@ -797,7 +797,13 @@ mod tests {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let state = AppState::new(Store::open_in_memory().unwrap(), Some("secret".into()));
-        tokio::spawn(axum::serve(listener, router(state)).into_future());
+        tokio::spawn(
+            axum::serve(
+                listener,
+                router(state).into_make_service_with_connect_info::<SocketAddr>(),
+            )
+            .into_future(),
+        );
 
         // /health needs no token, so a server with one is still healthy.
         let up = tokio::task::spawn_blocking(move || probe(addr, Duration::from_secs(2)));

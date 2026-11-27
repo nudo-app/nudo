@@ -127,7 +127,9 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
     async fn health_answers_while_a_long_store_call_holds_the_lock() {
         let state = AppState::new(Store::open_in_memory().unwrap(), None);
-        let app = crate::router(state.clone());
+        let app = crate::router(state.clone()).layer(axum::extract::connect_info::MockConnectInfo(
+            std::net::SocketAddr::from(([127, 0, 0, 1], 0)),
+        ));
 
         let (locked_tx, locked_rx) = tokio::sync::oneshot::channel();
         let holder = state.clone();

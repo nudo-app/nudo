@@ -108,7 +108,7 @@ impl Backups {
 
 impl AppState {
     /// Takes a snapshot now and prunes old ones. Blocking: call from a blocking context.
-    pub fn backup_now(&self) -> Result<Snapshot, BackupError> {
+    pub(crate) fn backup_now(&self) -> Result<Snapshot, BackupError> {
         let backups = self.backups.as_ref().ok_or(BackupError::Disabled)?;
         let settings = &backups.settings;
 
@@ -173,7 +173,7 @@ impl AppState {
     }
 
     /// The state of the backups. Blocking: call from a blocking context.
-    pub fn backup_status(&self) -> BackupStatus {
+    pub(crate) fn backup_status(&self) -> BackupStatus {
         let Some(backups) = &self.backups else {
             return BackupStatus::disabled();
         };

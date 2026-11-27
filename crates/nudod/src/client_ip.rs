@@ -4,6 +4,7 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::str::FromStr;
 
+use axum::RequestExt;
 use axum::extract::{ConnectInfo, Request, State};
 use axum::http::HeaderMap;
 use axum::middleware::Next;
@@ -81,6 +82,18 @@ impl FromStr for Cidr {
                 .filter(|p| *p <= max)
                 .ok_or_else(|| format!("{text:?} has a prefix length outside 0..={max}"))?,
         };
+        // An IPv4-mapped network is the IPv4 one, as `contains` reads the addresses.
+        if let IpAddr::V6(v6) = net
+            && let Some(v4) = v6.to_ipv4_mapped()
+        {
+            let prefix = prefix.checked_sub(96).ok_or_else(|| {
+                format!("{text:?} is an IPv4-mapped network with a prefix under 96")
+            })?;
+            return Ok(Self {
+                net: v4.into(),
+                prefix,
+            });
+        }
         Ok(Self { net, prefix })
     }
 }
@@ -163,26 +176,33 @@ pub(crate) struct Client {
     pub(crate) blind_proxy: bool,
 }
 
-/// Puts the [`Client`] of the request in its extensions. Without a `ConnectInfo`, which only
-/// a router called directly lacks (tests), the peer is loopback.
+/// Puts the [`Client`] of the request in its extensions. Without a `ConnectInfo` the peer is
+/// unknown, which only a router called directly lacks (tests do it with `MockConnectInfo`):
+/// the client is the unspecified address, trusted as nothing and not looked up in the
+/// proxies.
 pub(crate) async fn resolve(
     State(state): State<AppState>,
     mut req: Request,
     next: Next,
 ) -> Response {
-    let peer = req
-        .extensions()
-        .get::<ConnectInfo<SocketAddr>>()
-        .map_or_else(|| Ipv4Addr::LOCALHOST.into(), |c| c.0.ip().to_canonical());
     let forwarded = req.headers().contains_key(FORWARDED_FOR);
-    let proxies = state.trusted_proxies();
-    let ip = proxies.client(peer, req.headers());
-    let blind_proxy = !forwarded && !peer.is_loopback() && proxies.trusts(peer);
-    req.extensions_mut().insert(Client {
-        ip,
-        forwarded,
-        blind_proxy,
-    });
+    let client = match req.extract_parts::<ConnectInfo<SocketAddr>>().await {
+        Ok(ConnectInfo(peer)) => {
+            let peer = peer.ip().to_canonical();
+            let proxies = state.trusted_proxies();
+            Client {
+                ip: proxies.client(peer, req.headers()),
+                forwarded,
+                blind_proxy: !forwarded && !peer.is_loopback() && proxies.trusts(peer),
+            }
+        }
+        Err(_) => Client {
+            ip: Ipv4Addr::UNSPECIFIED.into(),
+            forwarded,
+            blind_proxy: false,
+        },
+    };
+    req.extensions_mut().insert(client);
     next.run(req).await
 }
 
@@ -228,6 +248,21 @@ mod tests {
         ] {
             assert!(bad.parse::<Cidr>().is_err(), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn an_ipv4_mapped_network_is_the_ipv4_one() {
+        let mapped: Cidr = "::ffff:10.0.0.0/104".parse().unwrap();
+        assert_eq!(mapped, "10.0.0.0/8".parse().unwrap());
+        assert!(mapped.contains(ip("10.1.2.3")) && !mapped.contains(ip("11.0.0.1")));
+        let host: Cidr = "::ffff:192.0.2.7".parse().unwrap();
+        assert_eq!(host, Cidr::host(ip("192.0.2.7")));
+    }
+
+    #[test]
+    fn a_mapped_network_under_96_is_refused() {
+        let err = "::ffff:10.0.0.0/95".parse::<Cidr>().unwrap_err();
+        assert!(err.contains("prefix under 96"), "{err}");
     }
 
     #[test]

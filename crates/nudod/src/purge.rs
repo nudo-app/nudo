@@ -25,7 +25,7 @@ impl AppState {
     ///
     /// The retention is elapsed time, not a calendar day, so the server's clock is fine.
     /// No event is sent: deleted tasks are already hidden from every client.
-    pub fn purge_once(&self) -> Result<usize, Error> {
+    pub(crate) fn purge_once(&self) -> Result<usize, Error> {
         let Some(retention) = self.purge else {
             return Ok(0);
         };

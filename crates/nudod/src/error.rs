@@ -38,6 +38,8 @@ pub enum ApiError {
     NoRoute,
     /// The path exists, but not for this method.
     MethodNotAllowed,
+    /// A handler panicked; the payload is only in the log.
+    Panicked,
 }
 
 impl From<Error> for ApiError {
@@ -177,6 +179,11 @@ impl IntoResponse for ApiError {
                 StatusCode::METHOD_NOT_ALLOWED,
                 "method_not_allowed",
                 "method not allowed".into(),
+            ),
+            Self::Panicked => (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "internal",
+                INTERNAL_MESSAGE.into(),
             ),
             Self::Core(err) => core_parts(&err),
         };

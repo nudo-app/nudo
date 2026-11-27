@@ -60,6 +60,7 @@ pub use error::ApiError;
 pub use nudo_core::api::{Event, EventEnvelope};
 pub use nudo_core::backup::BackupStatus;
 
+use std::any::Any;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -67,10 +68,11 @@ use std::time::Duration;
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Request, State};
 use axum::middleware::{self, Next};
-use axum::response::Response;
+use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, patch, post};
 use nudo_core::Store;
 use tokio::sync::{broadcast, watch};
+use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::compression::CompressionLayer;
 
 use crate::routes::{
@@ -302,6 +304,27 @@ pub fn router(state: AppState) -> Router {
         .layer(CompressionLayer::new())
         .layer(middleware::from_fn_with_state(state.clone(), slow_down))
         .layer(middleware::from_fn_with_state(state, client_ip::resolve))
+        .layer(catch_panics())
+}
+
+/// Answers a panic in a handler with a 500 `internal` instead of dropping the connection.
+pub(crate) fn catch_panics() -> CatchPanicLayer<fn(Box<dyn Any + Send>) -> Response> {
+    CatchPanicLayer::custom(panic_response as fn(_) -> _)
+}
+
+/// The panic's payload goes to the log, never to the client.
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "the layer's handler type takes it by value"
+)]
+fn panic_response(payload: Box<dyn Any + Send>) -> Response {
+    let message = payload
+        .downcast_ref::<&str>()
+        .copied()
+        .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
+        .unwrap_or("a non-text payload");
+    tracing::error!("a handler panicked: {message}");
+    error::ApiError::Panicked.into_response()
 }
 
 /// Waits half the delay on the way in and half on the way out, as a slow link does: a write
@@ -316,4 +339,34 @@ async fn slow_down(State(state): State<AppState>, req: Request, next: Next) -> R
     let response = next.run(req).await;
     tokio::time::sleep(state.delay / 2).await;
     response
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::body::Body;
+    use axum::http::{Request, StatusCode};
+    use http_body_util::BodyExt;
+    use tower::ServiceExt;
+
+    use super::*;
+
+    async fn boom() -> &'static str {
+        panic!("boom");
+    }
+
+    #[tokio::test]
+    async fn a_panicking_handler_answers_500_internal() {
+        let app = Router::new()
+            .route("/boom", get(boom))
+            .layer(catch_panics());
+        let response = app
+            .oneshot(Request::get("/boom").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        let body = String::from_utf8(body.to_vec()).unwrap();
+        assert!(body.contains("\"code\":\"internal\""), "{body}");
+        assert!(!body.contains("boom"), "{body}");
+    }
 }
