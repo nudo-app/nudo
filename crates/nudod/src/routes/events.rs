@@ -35,7 +35,10 @@ pub(crate) async fn events(
             Err(_) => Some(None),
         }
     });
-    let already = mine.is_some_and(|id| state.is_revoked(id)).then_some(None);
+    let already = match mine {
+        Some(id) => state.is_revoked(id).await.then_some(None),
+        None => None,
+    };
     let stream = events
         .merge(stop)
         .merge(revoked)

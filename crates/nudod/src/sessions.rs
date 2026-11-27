@@ -2,7 +2,7 @@
 //! keeping `last_used_at` in memory so that a read never writes.
 //!
 //! Every request a session makes only touches a map; every [`FLUSH_EVERY`] and on shutdown
-//! the map goes to the database through [`AppState::write_unpublished`], which does not wake
+//! the map goes to the database through [`AppState::write_unpublished_blocking`], which does not wake
 //! the backup loop. The next real write carries the values into the backup.
 
 use std::collections::HashMap;
@@ -51,9 +51,10 @@ impl AppState {
     ///
     /// Fails with 401 `unauthorized` for a token the database does not know and with 401
     /// `session_revoked` for one whose session was revoked.
-    pub(crate) fn authenticate(&self, bearer: &str) -> Result<Session, ApiError> {
+    pub(crate) async fn authenticate(&self, bearer: &str) -> Result<Session, ApiError> {
         let session = self
             .store()
+            .await
             .session_by_hash(&hash_token(bearer))?
             .ok_or(ApiError::Unauthorized)?;
         if session.is_revoked() {
@@ -66,8 +67,8 @@ impl AppState {
     /// The devices whose session is not revoked, oldest first, with `current` set on the one
     /// of `current`. Each `last_used_at` is the later of the one the database has and the
     /// one not yet flushed to it.
-    pub(crate) fn devices(&self, current: Option<Uuid>) -> Result<Vec<Device>, ApiError> {
-        let sessions = self.store().active_sessions()?;
+    pub(crate) async fn devices(&self, current: Option<Uuid>) -> Result<Vec<Device>, ApiError> {
+        let sessions = self.store().await.active_sessions()?;
         let pending = self.session_use();
         Ok(sessions
             .into_iter()
@@ -85,7 +86,7 @@ impl AppState {
     /// ends its `/events` streams. Revoking one that already was is not an error. The
     /// session's id goes out while the store is still locked, so a stream that opens
     /// concurrently either sees the revocation in the store or hears of it.
-    pub(crate) fn revoke_device(&self, reference: &str) -> Result<(), ApiError> {
+    pub(crate) async fn revoke_device(&self, reference: &str) -> Result<(), ApiError> {
         self.write_unannounced(|store| {
             let session = store.find_session(reference)?;
             if store.revoke_session(session.id)? {
@@ -95,11 +96,13 @@ impl AppState {
             }
             Ok(())
         })
+        .await
     }
 
     /// Whether the session `id` is revoked.
-    pub(crate) fn is_revoked(&self, id: Uuid) -> bool {
+    pub(crate) async fn is_revoked(&self, id: Uuid) -> bool {
         self.store()
+            .await
             .find_session(&id.to_string())
             .is_ok_and(|s| s.is_revoked())
     }
@@ -125,7 +128,7 @@ impl AppState {
         if used.is_empty() {
             return Ok(0);
         }
-        let result = self.write_unpublished(|store| store.record_session_use(&used));
+        let result = self.write_unpublished_blocking(|store| store.record_session_use(&used));
         if let Err(err) = result {
             let mut pending = self.session_use();
             for (id, at) in used {
@@ -174,61 +177,66 @@ mod tests {
         )
     }
 
-    fn last_used(state: &AppState) -> Option<DateTime<Utc>> {
+    /// Flushes on a blocking thread, as the loop does.
+    async fn flush(state: &AppState) -> Result<usize, Error> {
+        let state = state.clone();
+        tokio::task::spawn_blocking(move || state.flush_session_use())
+            .await
+            .unwrap()
+    }
+
+    async fn last_used(state: &AppState) -> Option<DateTime<Utc>> {
         state
             .store()
+            .await
             .session_by_hash(&hash_token("secret"))
             .unwrap()
             .unwrap()
             .last_used_at
     }
 
-    #[test]
-    fn a_flush_writes_the_use_without_publishing_a_change() {
+    #[tokio::test]
+    async fn a_flush_writes_the_use_without_publishing_a_change() {
         let (state, token) = state_with_session();
         let changes = state.changes.subscribe();
-        assert_eq!(state.flush_session_use().unwrap(), 0);
+        assert_eq!(flush(&state).await.unwrap(), 0);
 
-        state.authenticate(&token).unwrap();
-        assert_eq!(last_used(&state), None, "it is only in memory so far");
-        assert_eq!(state.flush_session_use().unwrap(), 1);
-        assert!(last_used(&state).is_some());
+        state.authenticate(&token).await.unwrap();
+        assert_eq!(last_used(&state).await, None, "it is only in memory so far");
+        assert_eq!(flush(&state).await.unwrap(), 1);
+        assert!(last_used(&state).await.is_some());
         assert!(!changes.has_changed().unwrap());
-        assert_eq!(
-            state.flush_session_use().unwrap(),
-            0,
-            "nothing new to write"
-        );
+        assert_eq!(flush(&state).await.unwrap(), 0, "nothing new to write");
     }
 
-    #[test]
-    fn a_failed_flush_keeps_the_values_for_the_next_one() {
+    #[tokio::test]
+    async fn a_failed_flush_keeps_the_values_for_the_next_one() {
         let dir = tempfile::tempdir().unwrap();
         let db = dir.path().join("nudo.db");
         let state = AppState::new(Store::open(&db).unwrap(), Some("secret".into()));
-        state.authenticate("secret").unwrap();
+        state.authenticate("secret").await.unwrap();
         let other = rusqlite::Connection::open(&db).unwrap();
         other
             .execute_batch("ALTER TABLE sessions RENAME TO sessions_gone")
             .unwrap();
-        assert!(state.flush_session_use().is_err());
+        assert!(flush(&state).await.is_err());
         other
             .execute_batch("ALTER TABLE sessions_gone RENAME TO sessions")
             .unwrap();
-        assert_eq!(state.flush_session_use().unwrap(), 1);
-        assert!(last_used(&state).is_some());
+        assert_eq!(flush(&state).await.unwrap(), 1);
+        assert!(last_used(&state).await.is_some());
     }
 
     #[tokio::test]
     async fn the_loop_flushes_on_shutdown() {
         let (state, token) = state_with_session();
-        state.authenticate(&token).unwrap();
+        state.authenticate(&token).await.unwrap();
         let handle = tokio::spawn(state.clone().run_session_flush());
         state.shutdown();
         tokio::time::timeout(Duration::from_secs(5), handle)
             .await
             .unwrap()
             .unwrap();
-        assert!(last_used(&state).is_some());
+        assert!(last_used(&state).await.is_some());
     }
 }

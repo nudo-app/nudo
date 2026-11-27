@@ -18,21 +18,21 @@ pub(crate) async fn list_tasks(
     State(state): State<AppState>,
     ApiQuery(filter): ApiQuery<TaskFilter>,
 ) -> ApiResult<Json<Vec<Task>>> {
-    Ok(Json(state.store().list_tasks(&filter)?))
+    Ok(Json(state.store().await.list_tasks(&filter)?))
 }
 
 pub(crate) async fn count_tasks(
     State(state): State<AppState>,
     ApiQuery(filter): ApiQuery<TaskFilter>,
 ) -> ApiResult<Json<TaskCount>> {
-    Ok(Json(state.store().count_tasks(&filter)?))
+    Ok(Json(state.store().await.count_tasks(&filter)?))
 }
 
 pub(crate) async fn add_task(
     writer: Writer,
     ApiJson(new): ApiJson<NewTask>,
 ) -> ApiResult<(StatusCode, Json<Task>)> {
-    let task = writer.create_task(|store| store.add_task(&new))?;
+    let task = writer.create_task(|store| store.add_task(&new)).await?;
     Ok((StatusCode::CREATED, Json(task)))
 }
 
@@ -40,7 +40,7 @@ pub(crate) async fn get_task(
     State(state): State<AppState>,
     ApiPath(reference): ApiPath<String>,
 ) -> ApiResult<Json<Task>> {
-    let store = state.store();
+    let store = state.store().await;
     let id = task_id(&store, &reference)?;
     Ok(Json(store.live_task(id)?))
 }
@@ -50,7 +50,9 @@ pub(crate) async fn update_task(
     ApiPath(reference): ApiPath<String>,
     ApiJson(patch): ApiJson<TaskPatch>,
 ) -> ApiResult<Json<Task>> {
-    let task = writer.write_task(&reference, |store, id| store.update_task(id, patch))?;
+    let task = writer
+        .write_task(&reference, |store, id| store.update_task(id, patch))
+        .await?;
     Ok(Json(task))
 }
 
@@ -61,10 +63,12 @@ pub(crate) async fn complete_task(
     body: Option<ApiJson<Completion>>,
 ) -> ApiResult<Json<Task>> {
     let at = body.and_then(|ApiJson(c)| c.completed_at);
-    let task = writer.write_task(&reference, |store, id| match at {
-        Some(at) => store.complete_task_at(id, at),
-        None => store.complete_task(id),
-    })?;
+    let task = writer
+        .write_task(&reference, |store, id| match at {
+            Some(at) => store.complete_task_at(id, at),
+            None => store.complete_task(id),
+        })
+        .await?;
     Ok(Json(task))
 }
 
@@ -72,7 +76,9 @@ pub(crate) async fn uncomplete_task(
     writer: Writer,
     ApiPath(reference): ApiPath<String>,
 ) -> ApiResult<Json<Task>> {
-    let task = writer.write_task(&reference, Store::uncomplete_task)?;
+    let task = writer
+        .write_task(&reference, Store::uncomplete_task)
+        .await?;
     Ok(Json(task))
 }
 
@@ -85,7 +91,9 @@ pub(crate) async fn reorder_task(
     ApiJson(request): ApiJson<ReorderRequest>,
 ) -> ApiResult<Json<Task>> {
     let anchor = request.anchor()?;
-    let task = writer.write_task(&reference, |store, id| store.reorder_task(id, anchor))?;
+    let task = writer
+        .write_task(&reference, |store, id| store.reorder_task(id, anchor))
+        .await?;
     Ok(Json(task))
 }
 
@@ -97,7 +105,7 @@ pub(crate) async fn restore_task(
     let id = reference
         .parse::<TaskId>()
         .map_err(|_| nudo_core::Error::Invalid(format!("invalid ID: '{reference}'")))?;
-    let task = writer.create_task(|store| store.restore_task(id))?;
+    let task = writer.create_task(|store| store.restore_task(id)).await?;
     Ok(Json(task))
 }
 
@@ -105,7 +113,7 @@ pub(crate) async fn delete_task(
     writer: Writer,
     ApiPath(reference): ApiPath<String>,
 ) -> ApiResult<StatusCode> {
-    writer.delete_task(&reference)?;
+    writer.delete_task(&reference).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -114,5 +122,5 @@ pub(crate) async fn search(
     ApiQuery(query): ApiQuery<SearchQuery>,
     ApiQuery(filter): ApiQuery<TaskFilter>,
 ) -> ApiResult<Json<Vec<SearchHit>>> {
-    Ok(Json(state.store().search(&query.q, &filter)?))
+    Ok(Json(state.store().await.search(&query.q, &filter)?))
 }

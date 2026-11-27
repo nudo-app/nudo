@@ -20,9 +20,11 @@ pub(crate) async fn add_link(
     ApiPath(reference): ApiPath<String>,
     ApiJson(body): ApiJson<AddLink>,
 ) -> ApiResult<(StatusCode, Json<TaskLink>)> {
-    let linked = writer.write_in_task(&reference, |store, id| {
-        store.link_task(id, &body.url, body.service.as_deref(), body.new_remote)
-    })?;
+    let linked = writer
+        .write_in_task(&reference, |store, id| {
+            store.link_task(id, &body.url, body.service.as_deref(), body.new_remote)
+        })
+        .await?;
     let status = if linked.created {
         StatusCode::CREATED
     } else {
@@ -37,7 +39,9 @@ pub(crate) async fn delete_link(
     writer: Writer,
     ApiPath((task, link)): ApiPath<(String, String)>,
 ) -> ApiResult<StatusCode> {
-    writer.write_in_task(&task, |store, id| store.detach_link(id, &link))?;
+    writer
+        .write_in_task(&task, |store, id| store.detach_link(id, &link))
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -48,6 +52,7 @@ pub(crate) async fn task_for_url(
 ) -> ApiResult<Json<Task>> {
     let task = state
         .store()
+        .await
         .task_for_url(&query.url, query.service.as_deref())?;
     task.map(Json)
         .ok_or_else(|| ApiError::from(nudo_core::Error::NotFound(format!("link to {}", query.url))))

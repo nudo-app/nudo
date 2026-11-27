@@ -39,7 +39,7 @@ nudo is a to-do list per repo or directory. One server process, `nudod`, owns a 
  Flutter apps (planned) ── their own Dart HTTP/SSE client ──► nudod
 ```
 
-- **One writer.** Only `nudod` opens the database (tests aside), behind an `Arc<Mutex<Store>>`. Agents use the `nudo` CLI. The CLI never writes SQLite, not even in local mode ([0001](docs/adr/0001-central-server-with-offline-outbox.md), [0009](docs/adr/0009-local-mode-autostarts-nudod.md)).
+- **One writer.** Only `nudod` opens the database (tests aside), behind an `Arc<tokio::sync::Mutex<Store>>`, locked with `.await` so a request that waits yields its worker thread, and with `blocking_lock` on blocking threads. Agents use the `nudo` CLI. The CLI never writes SQLite, not even in local mode ([0001](docs/adr/0001-central-server-with-offline-outbox.md), [0009](docs/adr/0009-local-mode-autostarts-nudod.md)).
 - **One typed client.** `nudo-cli/src/client.rs` has one blocking method per route, used by the CLI and the TUI. The only exception is the `/events` stream, which `tui/runtime/live.rs` follows on its own long-lived connection ([0018](docs/adr/0018-shared-api-types-no-client-crate.md)).
 - **Shared wire types** live in `nudo_core::{api, model, backup, project}`.
 - **Live refresh.** The handlers that change a task or a project broadcast a `nudo_core::api::Event` on `GET /events`. See [Sync and refresh](#sync-and-refresh).

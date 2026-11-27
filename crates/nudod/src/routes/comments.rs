@@ -20,9 +20,11 @@ pub(crate) async fn add_comment(
     ApiPath(reference): ApiPath<String>,
     ApiJson(body): ApiJson<AddComment>,
 ) -> ApiResult<(StatusCode, Json<Comment>)> {
-    let comment = writer.write_in_task(&reference, |store, id| {
-        store.add_comment(id, &body.author, &body.body_md)
-    })?;
+    let comment = writer
+        .write_in_task(&reference, |store, id| {
+            store.add_comment(id, &body.author, &body.body_md)
+        })
+        .await?;
     Ok((StatusCode::CREATED, Json(comment)))
 }
 
@@ -31,7 +33,7 @@ pub(crate) async fn get_comment(
     State(state): State<AppState>,
     ApiPath(reference): ApiPath<String>,
 ) -> ApiResult<Json<Comment>> {
-    Ok(Json(state.store().find_comment(&reference)?))
+    Ok(Json(state.store().await.find_comment(&reference)?))
 }
 
 /// Replaces the body of a comment, given by its full ID or a fragment of it, and returns
@@ -41,7 +43,7 @@ pub(crate) async fn edit_comment(
     ApiPath(reference): ApiPath<String>,
     ApiJson(body): ApiJson<EditComment>,
 ) -> ApiResult<Json<Comment>> {
-    Ok(Json(writer.edit_comment(&reference, &body.body_md)?))
+    Ok(Json(writer.edit_comment(&reference, &body.body_md).await?))
 }
 
 /// Deletes a comment for good, given by its full ID or a fragment of it.
@@ -49,6 +51,6 @@ pub(crate) async fn delete_comment(
     writer: Writer,
     ApiPath(reference): ApiPath<String>,
 ) -> ApiResult<StatusCode> {
-    writer.delete_comment(&reference)?;
+    writer.delete_comment(&reference).await?;
     Ok(StatusCode::NO_CONTENT)
 }

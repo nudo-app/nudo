@@ -35,8 +35,12 @@ pub(crate) async fn shutdown(
     Ok(StatusCode::ACCEPTED)
 }
 
-pub(crate) async fn backup_status(State(state): State<AppState>) -> Json<BackupStatus> {
-    Json(state.backup_status())
+pub(crate) async fn backup_status(State(state): State<AppState>) -> ApiResult<Json<BackupStatus>> {
+    // It reads the backup folder, so it runs on a blocking thread.
+    let status = tokio::task::spawn_blocking(move || state.backup_status())
+        .await
+        .map_err(|e| BackupError::Join(e.to_string()))?;
+    Ok(Json(status))
 }
 
 /// Takes a snapshot right away, whether or not there are changes.

@@ -250,7 +250,7 @@ async fn serve(args: Args) -> Result<(), Box<dyn std::error::Error>> {
         state = state.with_trusted_proxies(args.trusted_proxies.clone());
     }
     state = accept_hosts(state, addr);
-    log_session_requirement(&state, addr)?;
+    log_session_requirement(&state, addr).await?;
 
     tracing::info!("nudod listening on {addr}, database {}", db.display());
     let backups = tokio::spawn(state.clone().run_backups());
@@ -271,12 +271,12 @@ async fn serve(args: Args) -> Result<(), Box<dyn std::error::Error>> {
 
 /// Says at startup whether sessions are required and why (ADR 0048, R1), or what an open
 /// server refuses.
-fn log_session_requirement(
+async fn log_session_requirement(
     state: &AppState,
     addr: SocketAddr,
 ) -> Result<(), Box<dyn std::error::Error>> {
     if state.session_required() {
-        log_session_required(state)
+        log_session_required(state).await
     } else {
         log_open_mode(addr);
         Ok(())
@@ -292,8 +292,8 @@ fn log_open_mode(addr: SocketAddr) {
     tracing::info!("{}", tokenless_refusals(addr));
 }
 
-fn log_session_required(state: &AppState) -> Result<(), Box<dyn std::error::Error>> {
-    let store = state.store();
+async fn log_session_required(state: &AppState) -> Result<(), Box<dyn std::error::Error>> {
+    let store = state.store().await;
     let (info, warning) = session_requirement(
         state.env_token(),
         store.session_count()?,

@@ -60,10 +60,10 @@ fn session_id(headers: &HeaderMap) -> Option<Uuid> {
 impl Writer {
     /// Changes an existing task, given by its full ID or a short fragment of it, and
     /// announces the task that `write` returns as `task_updated`.
-    pub(crate) fn write_task(
+    pub(crate) async fn write_task(
         &self,
         reference: &str,
-        write: impl FnOnce(&mut Store, TaskId) -> nudo_core::Result<Task>,
+        write: impl FnOnce(&mut Store, TaskId) -> nudo_core::Result<Task> + Send,
     ) -> nudo_core::Result<Task> {
         self.write_announced(
             |store| {
@@ -72,31 +72,34 @@ impl Writer {
             },
             |task| Event::TaskUpdated { task: task.clone() },
         )
+        .await
     }
 
     /// Writes something that belongs to an existing task, given as in
     /// [`Writer::write_task`], such as a comment, and returns what `write` returns. The task
     /// is read again once `write` is done and announced as `task_updated`, so the event
     /// carries the change.
-    pub(crate) fn write_in_task<T>(
+    pub(crate) async fn write_in_task<T>(
         &self,
         reference: &str,
-        write: impl FnOnce(&mut Store, TaskId) -> nudo_core::Result<T>,
+        write: impl FnOnce(&mut Store, TaskId) -> nudo_core::Result<T> + Send,
     ) -> nudo_core::Result<T> {
-        let (_, written) = self.write_announced(
-            |store| {
-                let id = task_id(store, reference)?;
-                let written = write(store, id)?;
-                Ok((store.task(id)?, written))
-            },
-            |(task, _)| Event::TaskUpdated { task: task.clone() },
-        )?;
+        let (_, written) = self
+            .write_announced(
+                |store| {
+                    let id = task_id(store, reference)?;
+                    let written = write(store, id)?;
+                    Ok((store.task(id)?, written))
+                },
+                |(task, _)| Event::TaskUpdated { task: task.clone() },
+            )
+            .await?;
         Ok(written)
     }
 
     /// Deletes a comment, given by its full ID or a short fragment of it, for good, and
     /// announces its task as `task_updated`.
-    pub(crate) fn delete_comment(&self, reference: &str) -> nudo_core::Result<()> {
+    pub(crate) async fn delete_comment(&self, reference: &str) -> nudo_core::Result<()> {
         self.write_announced(
             |store| {
                 let id = comment_id(store, reference)?;
@@ -104,37 +107,45 @@ impl Writer {
                 store.task(task)
             },
             |task| Event::TaskUpdated { task: task.clone() },
-        )?;
+        )
+        .await?;
         Ok(())
     }
 
     /// Replaces the body of a comment, given by its full ID or a short fragment of it, and
     /// announces its task as `task_updated`.
-    pub(crate) fn edit_comment(&self, reference: &str, body: &str) -> nudo_core::Result<Comment> {
-        let (comment, _) = self.write_announced(
-            |store| {
-                let id = comment_id(store, reference)?;
-                let comment = store.edit_comment(id, body)?;
-                let task = store.task(comment.task_id)?;
-                Ok((comment, task))
-            },
-            |(_, task)| Event::TaskUpdated { task: task.clone() },
-        )?;
+    pub(crate) async fn edit_comment(
+        &self,
+        reference: &str,
+        body: &str,
+    ) -> nudo_core::Result<Comment> {
+        let (comment, _) = self
+            .write_announced(
+                |store| {
+                    let id = comment_id(store, reference)?;
+                    let comment = store.edit_comment(id, body)?;
+                    let task = store.task(comment.task_id)?;
+                    Ok((comment, task))
+                },
+                |(_, task)| Event::TaskUpdated { task: task.clone() },
+            )
+            .await?;
         Ok(comment)
     }
 
     /// Writes a task that clients don't have yet, a new one or one back from the trash,
     /// and announces it as `task_created`.
-    pub(crate) fn create_task(
+    pub(crate) async fn create_task(
         &self,
-        write: impl FnOnce(&mut Store) -> nudo_core::Result<Task>,
+        write: impl FnOnce(&mut Store) -> nudo_core::Result<Task> + Send,
     ) -> nudo_core::Result<Task> {
         self.write_announced(write, |task| Event::TaskCreated { task: task.clone() })
+            .await
     }
 
     /// Deletes a task, given as in [`Writer::write_task`], with its subtasks, and announces
     /// it as `task_deleted`.
-    pub(crate) fn delete_task(&self, reference: &str) -> nudo_core::Result<()> {
+    pub(crate) async fn delete_task(&self, reference: &str) -> nudo_core::Result<()> {
         self.write_announced(
             |store| {
                 let id = task_id(store, reference)?;
@@ -146,42 +157,47 @@ impl Writer {
                 id: task.id,
                 project_id: task.project_id,
             },
-        )?;
+        )
+        .await?;
         Ok(())
     }
 
     /// Changes a project and announces the project that `write` returns as
     /// `project_updated`.
-    pub(crate) fn write_project<T: WrittenProject>(
+    pub(crate) async fn write_project<T: WrittenProject>(
         &self,
-        write: impl FnOnce(&mut Store) -> nudo_core::Result<T>,
+        write: impl FnOnce(&mut Store) -> nudo_core::Result<T> + Send,
     ) -> nudo_core::Result<T> {
         self.write_announced(write, |written| Event::ProjectUpdated {
             project: written.project().clone(),
         })
+        .await
     }
 
     /// Deletes a project and all its tasks, and announces it as `project_deleted`.
-    pub(crate) fn delete_project(&self, id: ProjectId) -> nudo_core::Result<()> {
+    pub(crate) async fn delete_project(&self, id: ProjectId) -> nudo_core::Result<()> {
         self.write_announced(
             |store| store.delete_project(id),
             |()| Event::ProjectDeleted { id },
         )
+        .await
     }
 
     /// Runs `write` under the store lock and, if it succeeds, sends the event that
     /// `announce` makes of its result before the lock is released, so events go out in the
     /// order of their commits. A failed write sends nothing.
-    fn write_announced<T>(
+    async fn write_announced<T>(
         &self,
-        write: impl FnOnce(&mut Store) -> nudo_core::Result<T>,
-        announce: impl FnOnce(&T) -> Event,
+        write: impl FnOnce(&mut Store) -> nudo_core::Result<T> + Send,
+        announce: impl FnOnce(&T) -> Event + Send,
     ) -> nudo_core::Result<T> {
-        self.state.write_unannounced(|store| {
-            let written = write(store)?;
-            self.emit(announce(&written));
-            Ok(written)
-        })
+        self.state
+            .write_unannounced(|store| {
+                let written = write(store)?;
+                self.emit(announce(&written));
+                Ok(written)
+            })
+            .await
     }
 
     /// Sends `event` to every `/events` subscriber, with the session of the request. Only
@@ -252,8 +268,8 @@ mod tests {
         }
     }
 
-    #[test]
-    fn the_event_is_made_under_the_store_lock() {
+    #[tokio::test]
+    async fn the_event_is_made_under_the_store_lock() {
         let state = AppState::new(Store::open_in_memory().unwrap(), None);
         let mut events = state.events.subscribe();
         let writer = Writer {
@@ -267,6 +283,7 @@ mod tests {
                     project: store.inbox()?,
                 })
             })
+            .await
             .unwrap();
         assert!(events.try_recv().is_ok());
     }

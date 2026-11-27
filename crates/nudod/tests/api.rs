@@ -2947,7 +2947,12 @@ async fn a_session_that_only_reads_leaves_nothing_to_back_up() {
     assert_eq!(status["pending"], false);
 
     assert_eq!(get_as(&app, "/projects", "secret").await.0, StatusCode::OK);
-    assert_eq!(state.flush_session_use().unwrap(), 1);
+    // Blocking: the flush takes the store with `blocking_lock`, so it runs off the runtime.
+    let flusher = state.clone();
+    let flushed = tokio::task::spawn_blocking(move || flusher.flush_session_use())
+        .await
+        .unwrap();
+    assert_eq!(flushed.unwrap(), 1);
     let (_, status) = get_as(&app, "/backup", "secret").await;
     assert_eq!(status["pending"], false, "the flush woke nobody");
 }

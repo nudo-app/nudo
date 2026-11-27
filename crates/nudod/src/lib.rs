@@ -77,8 +77,9 @@ use crate::routes::{comments, devices, events, labels, links, projects, server, 
 
 #[derive(Clone)]
 pub struct AppState {
-    // SQLite calls take microseconds, so a plain mutex is enough for a single-user server.
-    store: Arc<Mutex<Store>>,
+    // One connection behind an async mutex: a request that waits for it yields its worker
+    // thread. The long calls (VACUUM, snapshots) run on blocking threads and hold it meanwhile.
+    store: Arc<tokio::sync::Mutex<Store>>,
     /// Store change counter, published whenever a store call changed something.
     changes: watch::Sender<u64>,
     events: broadcast::Sender<EventEnvelope>,
@@ -141,7 +142,7 @@ impl AppState {
         let (events, _) = broadcast::channel(256);
         Ok(Self {
             changes: watch::Sender::new(store.change_counter()),
-            store: Arc::new(Mutex::new(store)),
+            store: Arc::new(tokio::sync::Mutex::new(store)),
             events,
             session_required: Arc::new(AtomicBool::new(token.is_some() || sessions > 0)),
             env_token,
@@ -190,7 +191,9 @@ impl AppState {
     /// Enables automatic snapshots (see [`AppState::run_backups`]).
     #[must_use]
     pub fn with_backups(mut self, settings: BackupSettings) -> Self {
-        let saved_changes = self.store().change_counter();
+        // The watch holds the store counter, so the store is not locked here (this runs in async
+        // code, where a blocking lock panics).
+        let saved_changes = *self.changes.borrow();
         self.backups = Some(Arc::new(backup::Backups::new(settings, saved_changes)));
         self
     }

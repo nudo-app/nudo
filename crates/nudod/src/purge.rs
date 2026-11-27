@@ -30,7 +30,7 @@ impl AppState {
             return Ok(0);
         };
         // Through the store guard, so a purge that removes rows wakes the backup loop.
-        self.write_unannounced(|store| {
+        self.write_unannounced_blocking(|store| {
             let purged = store.purge_deleted_tasks(Utc::now() - retention)?;
             tracing::info!(
                 "purged {purged} deleted tasks older than {} days",
@@ -101,7 +101,10 @@ mod tests {
 
         assert_eq!(state.purge_once().unwrap(), 1);
         assert!(changes.has_changed().unwrap());
-        assert!(matches!(state.store().task(task), Err(Error::NotFound(_))));
+        assert!(matches!(
+            state.store_blocking().task(task),
+            Err(Error::NotFound(_))
+        ));
         assert_eq!(state.purge_once().unwrap(), 0);
     }
 
@@ -109,7 +112,7 @@ mod tests {
     fn purge_once_does_nothing_when_disabled() {
         let (state, task) = state_with_deleted_task();
         assert_eq!(state.purge_once().unwrap(), 0);
-        assert!(state.store().task(task).is_ok());
+        assert!(state.store_blocking().task(task).is_ok());
     }
 
     #[tokio::test]
@@ -131,7 +134,10 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-        assert!(matches!(state.store().task(task), Err(Error::NotFound(_))));
+        assert!(matches!(
+            state.store().await.task(task),
+            Err(Error::NotFound(_))
+        ));
         state.shutdown();
         tokio::time::timeout(Duration::from_secs(5), handle)
             .await

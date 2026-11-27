@@ -27,7 +27,7 @@ pub(crate) async fn list_devices(
     if !state.session_required() {
         return Err(ApiError::AuthDisabled);
     }
-    Ok(Json(state.devices(session.map(|Extension(s)| s.id))?))
+    Ok(Json(state.devices(session.map(|Extension(s)| s.id)).await?))
 }
 
 /// Revokes a device, given by its ID or a fragment of it, and cuts its `/events` streams.
@@ -40,7 +40,7 @@ pub(crate) async fn revoke_device(
     if !state.session_required() {
         return Err(ApiError::AuthDisabled);
     }
-    state.revoke_device(&reference)?;
+    state.revoke_device(&reference).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -53,8 +53,9 @@ pub(crate) async fn create_pairing(
     if !state.session_required() {
         return Err(ApiError::AuthDisabled);
     }
-    let pairing =
-        state.write_unannounced(|store| store.create_pairing(&body.device_name, Utc::now()))?;
+    let pairing = state
+        .write_unannounced(|store| store.create_pairing(&body.device_name, Utc::now()))
+        .await?;
     Ok((
         StatusCode::CREATED,
         Json(Pairing {
@@ -72,8 +73,9 @@ pub(crate) async fn pair(
     Extension(client): Extension<Client>,
     ApiJson(body): ApiJson<PairRequest>,
 ) -> ApiResult<impl IntoResponse> {
-    let Some(paired) =
-        state.write_unannounced(|store| store.redeem_pairing(&body.code, Utc::now()))?
+    let Some(paired) = state
+        .write_unannounced(|store| store.redeem_pairing(&body.code, Utc::now()))
+        .await?
     else {
         state.note_failure(Surface::Pair, &client, "POST /pair: invalid_code");
         return Err(ApiError::InvalidCode);

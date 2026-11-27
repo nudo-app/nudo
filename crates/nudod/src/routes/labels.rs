@@ -16,5 +16,5 @@ pub(crate) async fn list_labels(
     State(state): State<AppState>,
     ApiQuery(query): ApiQuery<LabelsQuery>,
 ) -> ApiResult<Json<Vec<LabelSummary>>> {
-    Ok(Json(state.store().list_labels(query.project)?))
+    Ok(Json(state.store().await.list_labels(query.project)?))
 }

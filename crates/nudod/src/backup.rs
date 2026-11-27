@@ -127,12 +127,12 @@ impl AppState {
     fn take_snapshot(&self, dir: &Path) -> nudo_core::Result<(Snapshot, u64)> {
         // The counter is read under the same lock as the copy, so it matches what was copied.
         let (pending, mut changes) = {
-            let store = self.store();
+            let store = self.store_blocking();
             (store.start_snapshot(dir)?, store.change_counter())
         };
         let search_index_rebuilt = pending.verify()?;
         if search_index_rebuilt {
-            let store = self.store();
+            let store = self.store_blocking();
             let before = store.change_counter();
             store.rebuild_search_index()?;
             // The rebuild isn't a change to back up; writes made since the copy still are.
@@ -141,13 +141,14 @@ impl AppState {
         Ok((pending.finish(search_index_rebuilt)?, changes))
     }
 
+    /// The state of the backups. Blocking: call from a blocking context.
     pub fn backup_status(&self) -> BackupStatus {
         let Some(backups) = &self.backups else {
             return BackupStatus::disabled();
         };
         let settings = &backups.settings;
         let snapshots = backup::list(&settings.dir).unwrap_or_default();
-        let changes = self.store().change_counter();
+        let changes = self.store_blocking().change_counter();
         let state = backups.state();
         BackupStatus {
             enabled: true,
@@ -163,11 +164,11 @@ impl AppState {
         }
     }
 
-    fn has_pending_changes(&self) -> bool {
+    async fn has_pending_changes(&self) -> bool {
         let Some(backups) = &self.backups else {
             return false;
         };
-        let changes = self.store().change_counter();
+        let changes = self.store().await.change_counter();
         changes != backups.state().saved_changes
     }
 
@@ -180,13 +181,13 @@ impl AppState {
         };
         let delay = backups.settings.delay;
 
-        if backup::list(&backups.settings.dir).map_or(true, |s| s.is_empty()) {
+        if self.dir_has_no_snapshots().await {
             self.backup_blocking().await;
         }
 
         let mut changes = self.changes.subscribe();
         // Writes made before the loop started.
-        if self.has_pending_changes() {
+        if self.has_pending_changes().await {
             changes.mark_changed();
         }
         'run: loop {
@@ -202,14 +203,25 @@ impl AppState {
                     () = self.shutdown_requested() => break 'run,
                 }
             }
-            if self.has_pending_changes() {
+            if self.has_pending_changes().await {
                 self.backup_blocking().await;
             }
         }
 
-        if self.has_pending_changes() {
+        if self.has_pending_changes().await {
             self.backup_blocking().await;
         }
+    }
+
+    /// Whether the backup folder has no snapshot. Reads the folder on a blocking thread.
+    async fn dir_has_no_snapshots(&self) -> bool {
+        let Some(backups) = &self.backups else {
+            return false;
+        };
+        let dir = backups.settings.dir.clone();
+        tokio::task::spawn_blocking(move || backup::list(&dir).map_or(true, |s| s.is_empty()))
+            .await
+            .unwrap_or(false)
     }
 
     async fn backup_blocking(&self) {

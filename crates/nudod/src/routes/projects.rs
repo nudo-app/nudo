@@ -19,7 +19,7 @@ pub(crate) async fn list_projects(
     State(state): State<AppState>,
     ApiQuery(query): ApiQuery<ProjectsQuery>,
 ) -> ApiResult<Json<Vec<ProjectSummary>>> {
-    Ok(Json(state.store().list_projects(query.today)?))
+    Ok(Json(state.store().await.list_projects(query.today)?))
 }
 
 /// Project for an identity resolved by a client. Git repos are created on demand, unless
@@ -30,13 +30,15 @@ pub(crate) async fn resolve_project(
     State(state): State<AppState>,
     ApiJson(req): ApiJson<ResolveRequest>,
 ) -> ApiResult<Json<Project>> {
-    let project = state.write_unannounced(|store| {
-        if req.create {
-            store.resolve_project(&req.identity, &req.machine)
-        } else {
-            store.resolve_existing_project(&req.identity, &req.machine)
-        }
-    })?;
+    let project = state
+        .write_unannounced(|store| {
+            if req.create {
+                store.resolve_project(&req.identity, &req.machine)
+            } else {
+                store.resolve_existing_project(&req.identity, &req.machine)
+            }
+        })
+        .await?;
     Ok(Json(project))
 }
 
@@ -46,14 +48,16 @@ pub(crate) async fn init_project(
     writer: Writer,
     ApiJson(req): ApiJson<ResolveRequest>,
 ) -> ApiResult<Json<InitOutcome>> {
-    let outcome = writer.write_project(|store| store.init_project(&req.identity, &req.machine))?;
+    let outcome = writer
+        .write_project(|store| store.init_project(&req.identity, &req.machine))
+        .await?;
     Ok(Json(outcome))
 }
 
 /// The inbox, created the first time it is asked for. That creation is not announced on
 /// `/events`.
 pub(crate) async fn inbox(State(state): State<AppState>) -> ApiResult<Json<Project>> {
-    Ok(Json(state.write_unannounced(Store::inbox)?))
+    Ok(Json(state.write_unannounced(Store::inbox).await?))
 }
 
 /// Adds a path to a project (409 `path_taken` if another project has it, `nested_project`
@@ -64,7 +68,9 @@ pub(crate) async fn link_path(
     ApiJson(req): ApiJson<LinkPathRequest>,
 ) -> ApiResult<StatusCode> {
     let path = req.path.to_string_lossy();
-    writer.write_project(|store| store.link_path(id, &req.machine, &path))?;
+    writer
+        .write_project(|store| store.link_path(id, &req.machine, &path))
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -76,7 +82,9 @@ pub(crate) async fn move_project(
     ApiJson(req): ApiJson<MoveProjectRequest>,
 ) -> ApiResult<Json<Project>> {
     let (from, to) = (req.from.to_string_lossy(), req.to.to_string_lossy());
-    let project = writer.write_project(|store| store.move_project(id, &req.machine, &from, &to))?;
+    let project = writer
+        .write_project(|store| store.move_project(id, &req.machine, &from, &to))
+        .await?;
     Ok(Json(project))
 }
 
@@ -86,7 +94,9 @@ pub(crate) async fn rename_project(
     ApiPath(id): ApiPath<ProjectId>,
     ApiJson(req): ApiJson<RenameProjectRequest>,
 ) -> ApiResult<Json<Project>> {
-    let project = writer.write_project(|store| store.rename_project(id, &req.name))?;
+    let project = writer
+        .write_project(|store| store.rename_project(id, &req.name))
+        .await?;
     Ok(Json(project))
 }
 
@@ -95,7 +105,7 @@ pub(crate) async fn delete_project(
     writer: Writer,
     ApiPath(id): ApiPath<ProjectId>,
 ) -> ApiResult<StatusCode> {
-    writer.delete_project(id)?;
+    writer.delete_project(id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -105,5 +115,5 @@ pub(crate) async fn project_paths(
     State(state): State<AppState>,
     ApiQuery(query): ApiQuery<ProjectPathsQuery>,
 ) -> ApiResult<Json<Vec<ProjectPath>>> {
-    Ok(Json(state.store().project_paths(&query.machine)?))
+    Ok(Json(state.store().await.project_paths(&query.machine)?))
 }
