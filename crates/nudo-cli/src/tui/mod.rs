@@ -405,6 +405,63 @@ impl EditorTarget {
     }
 }
 
+/// Keeps SIGINT and SIGQUIT from killing nudo while it waits for the editor.
+///
+/// Without raw mode the terminal turns Ctrl+C into SIGINT for the whole foreground process
+/// group. A terminal editor puts the terminal in raw mode itself, but a graphical one
+/// (`code --wait`) does not, so nudo would die, leave the notes file behind and lose what
+/// the editor saves later. The signals are not ignored (`SIG_IGN` would be inherited by the
+/// editor, which could then not be interrupted either): a handler is installed once, which
+/// `exec` resets to the default action in the child. While the guard lives, the handler does
+/// nothing; the rest of the time it emulates the default action. Best effort: if the handler
+/// cannot be installed, the guard does nothing. On other platforms it is empty.
+struct QuietInterrupts;
+
+#[cfg(unix)]
+static INTERRUPTS: std::sync::OnceLock<Option<Arc<AtomicBool>>> = std::sync::OnceLock::new();
+
+/// The flag of the handlers: `true` means "behave as the default action".
+#[cfg(unix)]
+fn interrupts_flag() -> Option<&'static Arc<AtomicBool>> {
+    use signal_hook::consts::{SIGINT, SIGQUIT};
+    use signal_hook::flag::register_conditional_default;
+
+    INTERRUPTS
+        .get_or_init(|| {
+            let flag = Arc::new(AtomicBool::new(true));
+            // `unregister` is never called: after it the signal would stay ignored.
+            for signal in [SIGINT, SIGQUIT] {
+                register_conditional_default(signal, Arc::clone(&flag)).ok()?;
+            }
+            Some(flag)
+        })
+        .as_ref()
+}
+
+impl QuietInterrupts {
+    #[cfg(unix)]
+    fn new() -> Self {
+        if let Some(flag) = interrupts_flag() {
+            flag.store(false, Ordering::SeqCst);
+        }
+        Self
+    }
+
+    #[cfg(not(unix))]
+    fn new() -> Self {
+        Self
+    }
+}
+
+#[cfg(unix)]
+impl Drop for QuietInterrupts {
+    fn drop(&mut self) {
+        if let Some(flag) = interrupts_flag() {
+            flag.store(true, Ordering::SeqCst);
+        }
+    }
+}
+
 /// Opens the notes or the comment in `$VISUAL`/`$EDITOR` (default `vi`) with the TUI
 /// suspended. Returns the text if it changed. It goes through a private temporary file (see
 /// [`notes_file`]) that is removed afterwards, whatever happens.
@@ -425,6 +482,7 @@ fn edit_in_editor(
     // Popped while still on the alternate screen, and pushed again once back on it.
     let enhanced = KEYBOARD_PUSHED.load(Ordering::SeqCst);
     pop_keyboard();
+    let quiet = QuietInterrupts::new();
     let _ = disable_raw_mode();
     let _ = execute!(
         std::io::stdout(),
@@ -440,6 +498,7 @@ fn edit_in_editor(
     let _ = writeln!(std::io::stdout().lock(), "{}", target.notice);
     let status = Process::new(program).args(words).arg(&path).status();
     let _ = enable_raw_mode();
+    drop(quiet);
     let _ = execute!(
         std::io::stdout(),
         EnterAlternateScreen,
@@ -728,5 +787,37 @@ mod notes_file_tests {
         drop(file);
         assert!(!path.exists());
         assert!(!new.exists());
+    }
+}
+
+#[cfg(all(test, unix))]
+mod interrupt_tests {
+    use std::os::unix::process::ExitStatusExt;
+    use std::process::Command;
+    use std::sync::atomic::Ordering;
+
+    use signal_hook::consts::SIGINT;
+
+    use super::{QuietInterrupts, interrupts_flag};
+
+    /// One test, so nothing else races on the global flag.
+    #[test]
+    fn nudo_survives_an_interrupt_the_editor_still_gets() {
+        let quiet = QuietInterrupts::new();
+        let flag = interrupts_flag().expect("the handlers are installed");
+        assert!(!flag.load(Ordering::SeqCst));
+
+        // Would kill this process without the guard.
+        signal_hook::low_level::raise(SIGINT).unwrap();
+
+        // The editor starts with the default action, so it does die.
+        let status = Command::new("sh")
+            .args(["-c", "kill -INT $$; exit 0"])
+            .status()
+            .unwrap();
+        assert_eq!(status.signal(), Some(SIGINT));
+
+        drop(quiet);
+        assert!(flag.load(Ordering::SeqCst));
     }
 }

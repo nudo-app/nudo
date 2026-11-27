@@ -1635,6 +1635,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_urlencoded",
+ "signal-hook",
  "syntect",
  "tempfile",
  "terminal-colorsaurus",

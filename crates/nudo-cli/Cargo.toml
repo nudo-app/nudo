@@ -39,6 +39,8 @@ uuid = { workspace = true, features = ["v7"] }
 # The system user's full name, for the default author of comments (ADR 0040).
 [target.'cfg(unix)'.dependencies]
 nix = { version = "0.31.3", features = ["user"] }
+# Handler for SIGINT/SIGQUIT while a graphical editor is awaited (see `QuietInterrupts`).
+signal-hook = "0.3.18"
 
 [[bin]]
 name = "nudo"
