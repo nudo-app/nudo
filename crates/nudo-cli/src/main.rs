@@ -43,9 +43,11 @@ fn main() -> ExitCode {
     match run(&cli) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
+            // The report consumes the error, so read the code first.
+            let code = err.exit_code();
             // A report that cannot be written must not change the exit code.
             let _ = writeln!(io::stderr().lock(), "{}", Report::from(err).render(json));
-            ExitCode::FAILURE
+            ExitCode::from(code)
         }
     }
 }

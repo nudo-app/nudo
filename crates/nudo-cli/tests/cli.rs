@@ -668,11 +668,24 @@ fn an_unknown_id_among_several_changes_nothing() {
 
     for command in ["done", "rm"] {
         let out = env.run(&repo, &[command, &id, "ffffff", "--json"]);
-        assert!(!out.status.success(), "{command} should have failed");
+        assert_eq!(out.status.code(), Some(1), "{command}");
         let err: Value = serde_json::from_slice(&out.stderr).unwrap();
         assert_eq!(err["code"], "not_found", "{command}");
         assert!(err.get("applied").is_none(), "{command}: {err}");
         assert_eq!(titles(&env.json(&repo, &["ls"])), ["keep me"], "{command}");
+    }
+}
+
+#[test]
+fn usage_errors_exit_with_2() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    for args in [
+        &["-a", "add", "x"][..],
+        &["add", "x", "--no-such-option"][..],
+    ] {
+        let out = env.run(&repo, args);
+        assert_eq!(out.status.code(), Some(2), "{args:?}");
     }
 }
 
@@ -874,6 +887,7 @@ fn comments_are_all_found_before_any_is_deleted() {
     // Made moments apart, both IDs start with the same time stamp.
     let prefix = &first["id"].as_str().unwrap()[..4];
     let out = env.run(&repo, &["comment", "rm", prefix, "--json"]);
+    assert_eq!(out.status.code(), Some(1));
     let err: Value = serde_json::from_slice(&out.stderr).unwrap();
     assert_eq!(err["code"], "ambiguous");
     assert_eq!(
@@ -889,6 +903,7 @@ fn comments_are_all_found_before_any_is_deleted() {
         &repo,
         &["comment", "rm", &second, &second, "ffffff", "--json"],
     );
+    assert_eq!(out.status.code(), Some(1));
     let err: Value = serde_json::from_slice(&out.stderr).unwrap();
     assert_eq!(err["code"], "not_found");
     assert!(err.get("deleted").is_none(), "{err}");

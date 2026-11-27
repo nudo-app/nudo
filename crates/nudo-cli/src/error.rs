@@ -76,7 +76,25 @@ pub enum Error {
     },
 }
 
+/// The exit code of a usage error (the same as clap's).
+pub const EXIT_USAGE: u8 = 2;
+/// The exit code of a failure after some changes were already applied.
+pub const EXIT_PARTIAL: u8 = 3;
+
 impl Error {
+    /// The process exit code: 3 if something was applied before the failure, 2 for a
+    /// usage error and 1 for any other failure (ADR 0062).
+    pub fn exit_code(&self) -> u8 {
+        match self {
+            Self::Partial { .. } | Self::PartialComments { .. } | Self::PartialLinks { .. } => {
+                EXIT_PARTIAL
+            }
+            Self::Hinted { error, .. } => error.exit_code(),
+            Self::Usage(_) => EXIT_USAGE,
+            _ => 1,
+        }
+    }
+
     pub fn code(&self) -> &str {
         match self {
             Self::Api { code, .. } => code,
@@ -342,6 +360,23 @@ mod tests {
         assert_eq!(Error::Invalid(text()).code(), "invalid");
         let core = Error::from(nudo_core::Error::NoProject("no project here".into()));
         assert_eq!(core.code(), "no_project");
+    }
+
+    #[test]
+    fn exit_codes_tell_usage_and_partial_failures_apart() {
+        let usage = Error::Usage("bad".into());
+        assert_eq!(usage.exit_code(), 2);
+        assert_eq!(usage.with_hint("try this").exit_code(), 2);
+        let invalid = || Error::Invalid("bad".into());
+        assert_eq!(invalid().exit_code(), 1);
+        assert_eq!(invalid().with_applied(&[]).exit_code(), 1);
+        let partial = invalid().with_applied(&[task("a")]);
+        assert_eq!(partial.exit_code(), 3);
+        assert_eq!(partial.with_hint("try this").exit_code(), 3);
+        let comments = invalid().with_deleted_comments(vec!["abc123".into()]);
+        assert_eq!(comments.exit_code(), 3);
+        let links = invalid().with_detached_links(vec!["def456".into()]);
+        assert_eq!(links.exit_code(), 3);
     }
 
     #[test]
