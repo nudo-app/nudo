@@ -43,7 +43,7 @@ What follows, good and bad, including what is not built yet.
 
 | # | Decision | Date | Status |
 |---|---|---|---|
-| [0001](0001-central-server-with-offline-outbox.md) | Central server with an offline outbox | 2026-10-19 | Accepted (outbox not implemented) |
+| [0001](0001-central-server-with-offline-outbox.md) | Central server with an offline outbox | 2026-10-19 | Accepted (outbox not implemented), amended by 0068 |
 | [0002](0002-rust-for-server-and-cli.md) | Rust for the server and the CLI | 2026-10-19 | Accepted |
 | [0003](0003-tauri-for-the-apps.md) | Tauri for the desktop and mobile apps | 2026-10-19 | Superseded by 0020 |
 | [0004](0004-linux-and-docker-reference-server.md) | Linux and Docker for the reference server | 2026-10-19 | Accepted |
@@ -110,3 +110,4 @@ What follows, good and bad, including what is not built yet.
 | [0065](0065-comment-rm-checks-every-reference-first.md) | `nudo comment rm` checks every reference before deleting any | 2026-11-27 | Accepted; amends 0031 |
 | [0066](0066-nudo-token-has-at-least-32-characters.md) | `NUDO_TOKEN` has at least 32 characters | 2026-11-27 | Accepted; amends 0048 and 0050 |
 | [0067](0067-the-dart-wire-types-are-generated-from-nudo-core.md) | The Dart wire types are generated from `nudo_core` | 2026-11-28 | Accepted; amends 0020 |
+| [0068](0068-client-chosen-task-id.md) | The client may choose the id of a new task | 2026-11-28 | Accepted; amends 0001 |

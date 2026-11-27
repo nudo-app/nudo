@@ -19,6 +19,7 @@ pub use self::sessions::{
     ENV_TOKEN_DEVICE, MAX_DEVICE_NAME_CHARS, Session, TOKEN_PREFIX, TokenHash, generate_token,
     hash_token,
 };
+pub use self::tasks::Added;
 use crate::model::{DueFilter, SearchHit, StatusFilter, Task, TaskFilter, TaskId, is_id_fragment};
 use crate::{Entity, Error, Result, TextField};
 

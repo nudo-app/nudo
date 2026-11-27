@@ -133,6 +133,7 @@ async fn health_is_open() {
     assert_eq!(body["status"], "ok");
     assert_eq!(body["version"], nudo_core::VERSION);
     assert_eq!(body["api_version"], nudo_core::api::API_VERSION);
+    assert_eq!(body["api_version"], 3);
 
     // Neither the token nor the checks of a server without one apply to it.
     let foreign = [
@@ -3986,4 +3987,52 @@ async fn errors_that_are_not_lookups_have_no_entity() {
     let (_, err) = call(&app, "GET", "/nope", None).await;
     assert!(err.get("entity").is_none(), "{err}");
     assert!(err.get("reference").is_none(), "{err}");
+}
+
+#[tokio::test]
+async fn a_repeated_client_id_answers_200_and_announces_one_task_created() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    let res = app
+        .clone()
+        .oneshot(Request::get("/events").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let mut body = res.into_body();
+
+    let id = uuid::Uuid::now_v7().to_string();
+    let new = json!({ "id": id, "project_id": project_id, "title": "once" });
+    let (status, first) = call(&app, "POST", "/tasks", Some(new.clone())).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(first["id"], id);
+    let (status, again) = call(&app, "POST", "/tasks", Some(new)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(again["id"], id);
+
+    let not_v7 = json!({
+        "id": "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b", "project_id": project_id, "title": "x",
+    });
+    let (status, err) = call(&app, "POST", "/tasks", Some(not_v7)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(err["code"], "invalid");
+    assert_eq!(err["reason"], "invalid_id");
+
+    // A sentinel after the repeat: the `task_created` events before it are the first
+    // task's and the sentinel's own.
+    add(&app, &project_id, "sentinel", None).await;
+    let mut seen = Vec::new();
+    while !seen.iter().any(|t: &String| t.contains("sentinel")) {
+        let frame = tokio::time::timeout(Duration::from_secs(2), body.frame())
+            .await
+            .expect("an event within 2s")
+            .unwrap()
+            .unwrap();
+        seen.push(String::from_utf8(frame.into_data().unwrap().to_vec()).unwrap());
+    }
+    let created: Vec<_> = seen
+        .iter()
+        .filter(|t| t.starts_with("event: task_created"))
+        .collect();
+    assert_eq!(created.len(), 2, "{seen:?}");
+    assert!(created[0].contains(&id));
 }

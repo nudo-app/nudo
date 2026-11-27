@@ -32,8 +32,13 @@ pub(crate) async fn add_task(
     writer: Writer,
     ApiJson(new): ApiJson<NewTask>,
 ) -> ApiResult<(StatusCode, Json<Task>)> {
-    let task = writer.create_task(|store| store.add_task(&new)).await?;
-    Ok((StatusCode::CREATED, Json(task)))
+    let added = writer.add_task(|store| store.create_task(&new)).await?;
+    let status = if added.created {
+        StatusCode::CREATED
+    } else {
+        StatusCode::OK
+    };
+    Ok((status, Json(added.task)))
 }
 
 pub(crate) async fn get_task(

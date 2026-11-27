@@ -19,6 +19,7 @@ use axum::http::request::Parts;
 use nudo_core::Store;
 use nudo_core::api::{EventEnvelope, SESSION_HEADER};
 use nudo_core::model::{Comment, CommentId, InitOutcome, Project, ProjectId, Task, TaskId};
+use nudo_core::store::Added;
 use uuid::Uuid;
 
 use crate::{AppState, Event};
@@ -173,6 +174,20 @@ impl Writer {
     ) -> nudo_core::Result<Task> {
         self.write_announced(write, |task| [Event::TaskCreated { task: task.clone() }])
             .await
+    }
+
+    /// Adds a task, possibly with a client-chosen id (ADR 0068), and announces it as
+    /// `task_created` only when it was created: a repeated id announces nothing.
+    pub(crate) async fn add_task(
+        &self,
+        write: impl FnOnce(&mut Store) -> nudo_core::Result<Added> + Send,
+    ) -> nudo_core::Result<Added> {
+        self.write_announced(write, |added| {
+            added.created.then(|| Event::TaskCreated {
+                task: added.task.clone(),
+            })
+        })
+        .await
     }
 
     /// Deletes a task, given as in [`Writer::write_task`], with its subtasks, and announces

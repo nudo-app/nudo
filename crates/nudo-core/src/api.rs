@@ -46,7 +46,8 @@ pub struct Health {
 /// - 0: before devices (also what a server that does not say reports).
 /// - 1: has devices and pairing.
 /// - 2: has dependencies between tasks and the `unblocked` filter.
-pub const API_VERSION: u32 = 2;
+/// - 3: `POST /tasks` honours a client-chosen id (ADR 0068).
+pub const API_VERSION: u32 = 3;
 
 /// The API level that devices and pairing need: `nudo login` and `nudo device` refuse a
 /// server below it.
@@ -55,6 +56,10 @@ pub const API_VERSION_DEVICES: u32 = 1;
 /// The API level that dependencies between tasks need: a server below it ignores the
 /// `unblocked` filter, so `nudo dep` and `nudo ls --unblocked` refuse it.
 pub const API_VERSION_DEPENDENCIES: u32 = 2;
+
+/// The API level that a client-chosen task id needs: a server below it ignores the `id` of a
+/// new task silently, so a client that retries a creation requires it (ADR 0068).
+pub const API_VERSION_CLIENT_IDS: u32 = 3;
 
 /// Body of every error response.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

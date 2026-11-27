@@ -537,6 +537,7 @@ fn a_real_worker_loads_and_reads_the_version() {
     let project = client.inbox().unwrap();
     client
         .add_task(&nudo_core::model::NewTask {
+            id: None,
             project_id: project.id,
             parent_id: None,
             title: "from the worker".into(),
@@ -581,6 +582,7 @@ fn session(titles: &[&str]) -> Session {
     for title in titles {
         client
             .add_task(&NewTask {
+                id: None,
                 project_id: project.id,
                 parent_id: None,
                 title: (*title).into(),
@@ -670,6 +672,7 @@ fn other_project(s: &Session) -> ProjectId {
         .unwrap();
     s.client
         .add_task(&NewTask {
+            id: None,
             project_id: project.id,
             parent_id: None,
             title: "t".into(),
@@ -2319,6 +2322,7 @@ fn with_subtasks() -> (Session, TaskId) {
         let subtask = s
             .client
             .add_task(&NewTask {
+                id: None,
                 project_id: parent.project_id,
                 parent_id: Some(parent.id),
                 title: title.into(),

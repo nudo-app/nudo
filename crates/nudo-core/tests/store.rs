@@ -9,6 +9,7 @@ use nudo_core::model::{
 };
 use nudo_core::project::ProjectIdentity;
 use nudo_core::{Error, Rejection, Store, TextField};
+use uuid::Uuid;
 
 mod common;
 use common::{MACHINE, dir_identity, git_identity};
@@ -3479,4 +3480,84 @@ fn vacuum_after_a_purge_shrinks_the_file() {
 fn vacuum_works_on_an_in_memory_store() {
     let (store, _) = store_with_project();
     store.vacuum().unwrap();
+}
+
+fn new_with_id(project: &Project, id: Uuid, title: &str) -> NewTask {
+    NewTask {
+        id: Some(TaskId::from_uuid(id)),
+        project_id: project.id,
+        title: title.into(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_task_is_created_with_the_id_the_client_chose() {
+    let (mut store, project) = store_with_project();
+    let id = Uuid::now_v7();
+    let added = store
+        .create_task(&new_with_id(&project, id, "mine"))
+        .unwrap();
+    assert!(added.created);
+    assert_eq!(added.task.id.as_uuid(), id);
+}
+
+#[test]
+fn repeating_a_chosen_id_returns_the_original_without_a_second_row() {
+    let (mut store, project) = store_with_project();
+    let id = Uuid::now_v7();
+    store
+        .create_task(&new_with_id(&project, id, "first"))
+        .unwrap();
+    let again = store
+        .create_task(&new_with_id(&project, id, "another title"))
+        .unwrap();
+    assert!(!again.created);
+    assert_eq!(again.task.title, "first");
+    assert_eq!(store.list_tasks(&TaskFilter::default()).unwrap().len(), 1);
+}
+
+#[test]
+fn repeating_the_id_of_a_deleted_task_returns_it_with_its_deleted_at() {
+    let (mut store, project) = store_with_project();
+    let id = Uuid::now_v7();
+    store
+        .create_task(&new_with_id(&project, id, "gone"))
+        .unwrap();
+    store.delete_task(TaskId::from_uuid(id)).unwrap();
+    let again = store
+        .create_task(&new_with_id(&project, id, "gone"))
+        .unwrap();
+    assert!(!again.created);
+    assert!(again.task.deleted_at.is_some());
+}
+
+#[test]
+fn a_repeated_id_is_looked_up_before_anything_is_validated() {
+    let (mut store, project) = store_with_project();
+    let id = Uuid::now_v7();
+    store.create_task(&new_with_id(&project, id, "ok")).unwrap();
+    let mut invalid = new_with_id(&project, id, "");
+    invalid.project_id = ProjectId::now_v7();
+    let again = store.create_task(&invalid).unwrap();
+    assert!(!again.created);
+    assert_eq!(again.task.title, "ok");
+}
+
+#[test]
+fn an_id_that_is_not_a_uuid_v7_is_invalid() {
+    let (mut store, project) = store_with_project();
+    for id in [
+        Uuid::from_u128(0x6f1c_2a3b_4d5e_4f60_8a7b_9c0d_1e2f_3a4b),
+        Uuid::nil(),
+    ] {
+        let err = store
+            .create_task(&new_with_id(&project, id, "t"))
+            .unwrap_err();
+        assert!(
+            matches!(err, Error::Rejected(Rejection::InvalidId { .. })),
+            "{err:?}"
+        );
+    }
+    assert_eq!(store.list_tasks(&TaskFilter::default()).unwrap().len(), 0);
 }

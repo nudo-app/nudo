@@ -67,6 +67,7 @@ impl Ctx<'_> {
         };
 
         let task = self.client.add_task(&NewTask {
+            id: None,
             project_id,
             parent_id,
             title: args.title.join(" "),

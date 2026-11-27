@@ -441,6 +441,7 @@ fn a_real_worker_finds_a_completed_task_and_its_subtasks() {
     let add = |title: &str, parent| {
         client
             .add_task(&NewTask {
+                id: None,
                 project_id: project.id,
                 parent_id: parent,
                 title: title.into(),

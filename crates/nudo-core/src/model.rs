@@ -685,6 +685,10 @@ pub struct SearchHit {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct NewTask {
+    /// An id chosen by the client, a UUID v7, so that repeating the request does not create
+    /// a second task (ADR 0068). Absent: the server generates it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<TaskId>,
     pub project_id: ProjectId,
     pub parent_id: Option<TaskId>,
     pub title: String,

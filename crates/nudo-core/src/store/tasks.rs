@@ -27,8 +27,40 @@ const MIN_POSITION_GAP: f64 = 1e-6;
 /// between client and server. Times within it are clamped to the server's now.
 const COMPLETION_CLOCK_SKEW: TimeDelta = TimeDelta::minutes(5);
 
+/// The outcome of [`Store::create_task`].
+#[derive(Debug, Clone)]
+pub struct Added {
+    pub task: Task,
+    /// False when the id already existed and nothing was written.
+    pub created: bool,
+}
+
 impl Store {
+    /// Adds a task and returns it. See [`Self::create_task`] for the client-chosen id.
     pub fn add_task(&mut self, new: &NewTask) -> Result<Task> {
+        Ok(self.create_task(new)?.task)
+    }
+
+    /// Adds a task, honouring a client-chosen id (ADR 0068). With an id, the first step is
+    /// to look it up: a task that exists, alive or in the trash, is returned as it is
+    /// (`created: false`), without comparing content, validating or writing. A task already
+    /// purged is created again. An id that is not a UUID v7 is rejected with `invalid_id`.
+    pub fn create_task(&mut self, new: &NewTask) -> Result<Added> {
+        if let Some(id) = new.id {
+            match self.task(id) {
+                Ok(task) => {
+                    return Ok(Added {
+                        task,
+                        created: false,
+                    });
+                }
+                Err(Error::NotFound { .. }) => {}
+                Err(e) => return Err(e),
+            }
+            if id.as_uuid().get_version_num() != 7 {
+                return Err(Error::Rejected(Rejection::InvalidId { id: id.to_string() }));
+            }
+        }
         let title = clean_title(&new.title)?;
         let notes = clean_notes(&new.notes_md)?;
         let labels = clean_label_names(&new.labels)?;
@@ -37,7 +69,7 @@ impl Store {
             self.check_parent(new.project_id, parent)?;
         }
 
-        let id = TaskId::now_v7();
+        let id = new.id.unwrap_or_else(TaskId::now_v7);
         let now = Utc::now();
         check_due_time(new.due_date, new.due_time)?;
         let tx = self.conn.transaction()?;
@@ -61,7 +93,10 @@ impl Store {
         let labels = label_ids(&tx, new.project_id, &labels, true, now)?;
         set_task_labels(&tx, id, &labels, &[])?;
         tx.commit()?;
-        self.task(id)
+        Ok(Added {
+            task: self.task(id)?,
+            created: true,
+        })
     }
 
     /// Task by ID (deleted ones included; see [`Self::live_task`] to exclude them).

@@ -1,6 +1,6 @@
 # 0001. Central server with an offline outbox
 
-- Status: Accepted
+- Status: Accepted; amended by [0068](0068-client-chosen-task-id.md)
 - Date: 2026-10-19
 
 ## Context
