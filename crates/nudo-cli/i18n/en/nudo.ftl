@@ -453,6 +453,12 @@ tui-field-created = created
 tui-field-done = done
 # Label of a field in the task detail: the task's links to issues and pull requests on a forge.
 tui-field-remote = remote
+# Label of a field in the task detail: the tasks this one depends on.
+tui-field-depends-on = depends
+# Label of a field in the task detail: the tasks that depend on this one.
+tui-field-blocks = blocks
+# Pill of a task row that waits for another task.
+tui-pill-blocked = blocked
 # State of a remote link in the task detail, shown after its title.
 tui-link-state-open = open
 tui-link-state-closed = closed
@@ -486,6 +492,10 @@ tui-project-tasks =
 tui-confirm-delete-task = Delete task { $name }? y/n
 # Asked before deleting the highlighted comment; `$name` is the start of its first line.
 tui-confirm-delete-comment = Delete comment { $name }? y/n
+# Asked before removing a dependency of the open task; `$name` is the title of the task it depends on.
+tui-confirm-delete-dependency = Remove the dependency on { $name }? y/n
+# Asked before removing a task that depends on the open one; `$name` is its title.
+tui-confirm-delete-dependent = Stop { $name } depending on this task? y/n
 # The same question for a task with subtasks; `$subtasks` is the `tui-task-subtasks`
 # message.
 tui-confirm-delete-task-subtasks = Delete task { $name } and { $subtasks }? y/n
@@ -601,6 +611,8 @@ tui-notes-saved = Notes saved
 tui-comment-added = Comment added
 tui-comment-edited = Comment edited
 tui-comment-deleted = Comment deleted
+tui-dependency-added = Dependency added
+tui-dependency-removed = Dependency removed
 # Footer notice after saving a task's labels in the label picker.
 tui-labels-saved = Labels saved
 # Footer notice after clicking a label's pill in the task detail, which takes
@@ -614,6 +626,7 @@ tui-label-filter-cleared = Label filter cleared
 tui-error-inbox-rename = The inbox can't be renamed
 tui-error-inbox-delete = The inbox can't be deleted
 tui-error-no-move-target = There is nowhere to move it to
+tui-error-no-depend-target = There is no other open task to depend on
 tui-error-parent-unsupported = This nudod does not support changing the parent; update it
 tui-error-has-subtasks = That task has subtasks, so it cannot become one
 tui-error-title-empty = the title is empty
@@ -661,6 +674,9 @@ tui-picker-parent = Under: { $title }
 tui-picker-project = Project: { $name }
 tui-picker-goto-title = Go to project
 tui-picker-goto-hint = enter open · esc cancel
+# Title of the picker that adds a dependency; `$title` is the task that will depend on the one chosen.
+tui-picker-depend-title = Make “{ $title }” depend on
+tui-picker-depend-hint = enter add · esc cancel
 # Title of the picker that chooses a task's labels; `$title` is the task's title.
 tui-labels-title = Labels of “{ $title }”
 # Label picker: `space` (or `tab`) checks a label, `enter` saves.
@@ -757,6 +773,7 @@ tui-help-notes = quick notes (several lines: $EDITOR)
 tui-help-notes-editor = notes in $EDITOR
 tui-help-comment = add a comment
 tui-help-move-task = move to a task or project
+tui-help-depend = depend on another task
 tui-help-labels = add or remove labels
 tui-help-label-filter = filter by labels (esc clears)
 tui-help-goto = go to a project

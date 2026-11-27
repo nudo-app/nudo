@@ -250,6 +250,7 @@ mod completed;
 mod control_chars;
 mod date_buttons;
 mod deleting;
+mod dependencies;
 mod detail;
 mod effects;
 mod event_loop;

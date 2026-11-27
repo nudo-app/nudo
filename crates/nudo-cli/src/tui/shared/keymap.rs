@@ -81,6 +81,8 @@ actions! {
     Comment,
     /// Asks which project to move the task to.
     Move,
+    /// Asks which task the task depends on.
+    Depend,
     /// Opens the picker of the task's labels.
     EditLabels,
     /// Opens the picker of the labels to filter the list by.
@@ -260,6 +262,9 @@ pub const BINDINGS: &[Binding] = &[
     bind(&[Char('m')], Move, Writes::Maybe)
         .help("m", || fl!("tui-help-move-task"))
         .on_subtask(),
+    bind(&[Char('D')], Depend, Writes::Maybe)
+        .help("D", || fl!("tui-help-depend"))
+        .on_subtask(),
     bind(&[Char('l')], EditLabels, Writes::Maybe)
         .help("l", || fl!("tui-help-labels"))
         .on_subtask(),
@@ -382,6 +387,7 @@ mod tests {
                 EditNotesExternal,
                 Comment,
                 Move,
+                Depend,
                 EditLabels,
                 Goto,
                 Delete,
@@ -410,6 +416,7 @@ mod tests {
                 Char('N'),
                 Char('C'),
                 Char('m'),
+                Char('D'),
                 Char('l'),
                 Char('J'),
                 Char('K'),

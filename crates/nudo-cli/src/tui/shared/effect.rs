@@ -121,6 +121,16 @@ pub enum Effect {
     },
     /// Deletes a comment for good, after asking.
     DeleteComment(CommentId),
+    /// Makes `task` depend on `depends_on`. `u` does not take it back.
+    AddDependency {
+        task: TaskId,
+        depends_on: TaskId,
+    },
+    /// Stops `task` depending on `depends_on`, after asking. `u` does not take it back.
+    RemoveDependency {
+        task: TaskId,
+        depends_on: TaskId,
+    },
     /// Places the task right next to a sibling.
     Reorder(TaskId, Anchor),
     /// Reverts `entry`, already taken off what `u` can revert ([`crate::tui::app::Session::undo`]).
@@ -169,6 +179,8 @@ impl Effect {
             | Self::AddComment { .. }
             | Self::EditComment { .. }
             | Self::DeleteComment(_)
+            | Self::AddDependency { .. }
+            | Self::RemoveDependency { .. }
             | Self::Reorder(..)
             | Self::Undo { .. }
             | Self::RenameProject(..)

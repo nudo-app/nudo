@@ -268,6 +268,8 @@ pub fn feedback_text(feedback: &Feedback) -> String {
         Feedback::Commented => fl!("tui-comment-added"),
         Feedback::CommentEdited => fl!("tui-comment-edited"),
         Feedback::CommentDeleted => fl!("tui-comment-deleted"),
+        Feedback::DependencyAdded => fl!("tui-dependency-added"),
+        Feedback::DependencyRemoved => fl!("tui-dependency-removed"),
         Feedback::LabelsSaved => undoable(fl!("tui-labels-saved")),
         Feedback::LabelRemoved(name) => undoable(fl!("tui-label-removed", name = name.as_str())),
         Feedback::Moved(project) => undoable(fl!("tui-task-moved", project = project.as_str())),

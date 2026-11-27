@@ -165,15 +165,19 @@ fn press(app: &mut App, map: &FrameMap, at: Position, now: Instant) -> Option<Ef
     }
 }
 
-/// A press anywhere but on the highlighted comment or subtask of the open task takes the
-/// highlight off it; one on another comment or subtask then highlights that.
+/// A press anywhere but on the highlighted comment, dependency or subtask of the open task
+/// takes the highlight off it; one on another comment or subtask then highlights that.
 fn let_go_of_the_highlight(app: &mut App, map: &FrameMap, at: Position) {
     let under = map
         .detail_items
         .as_ref()
         .and_then(|items| items.line_at(at));
     match app.detail().item() {
-        Some(item @ DetailItem::Comment(_)) if under != Some(item) => app.highlight_comment(None),
+        Some(item @ (DetailItem::Comment(_) | DetailItem::Dependency { .. }))
+            if under != Some(item) =>
+        {
+            app.highlight_item(None);
+        }
         // A press on a task link keeps the subtask until the release: if it follows the
         // link, going back highlights the subtask again; if not, `release` lets go of it.
         Some(item @ DetailItem::Subtask(_))
@@ -322,8 +326,8 @@ fn press_detail(
         return;
     }
     let item = map.detail_items.as_ref().and_then(|s| s.line_at(at));
-    if let Some(DetailItem::Comment(id)) = item {
-        app.highlight_comment(Some(id));
+    if let Some(item @ (DetailItem::Comment(_) | DetailItem::Dependency { .. })) = item {
+        app.highlight_item(Some(item));
     }
     let subtask = match item {
         Some(DetailItem::Subtask(id)) => Some(id),

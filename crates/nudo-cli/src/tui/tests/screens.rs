@@ -210,6 +210,31 @@ fn detail_beside_list() {
 }
 
 #[test]
+fn detail_with_dependencies() {
+    let mut f = standard(120, 24);
+    super::dependencies::open_with_dependencies(&mut f);
+    assert_screen(
+        "detail_with_dependencies",
+        "`due today` open beside the list, depending on two tasks and blocking one, with its pill",
+        &mut f,
+    );
+}
+
+#[test]
+fn list_with_a_blocked_task() {
+    let mut f = standard(100, 20);
+    super::dependencies::open_with_dependencies(&mut f);
+    f.press(KeyCode::Left);
+    f.press(KeyCode::Char('3'));
+    assert_eq!(f.app.list().view(), View::All);
+    assert_screen(
+        "list_with_a_blocked_task",
+        "the All view with the pill of `due today`, which waits for two open tasks",
+        &mut f,
+    );
+}
+
+#[test]
 fn detail_with_task_links() {
     let mut f = standard(120, 24);
     let mut tasks = f.app.data().tasks().to_vec();

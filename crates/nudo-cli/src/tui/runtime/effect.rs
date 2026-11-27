@@ -70,6 +70,8 @@ pub enum Feedback {
     Commented,
     CommentEdited,
     CommentDeleted,
+    DependencyAdded,
+    DependencyRemoved,
     LabelsSaved,
     /// The label of this name was taken off the task, and nothing else changed.
     LabelRemoved(String),
@@ -204,12 +206,37 @@ impl Effect {
                 client.delete_comment(&id.to_string())?;
                 Ok(feedback(Feedback::CommentDeleted))
             }
+            Self::AddDependency { task, depends_on } => {
+                client
+                    .add_dependency(&task.to_string(), &depends_on.to_string())
+                    .map_err(|err| cycle_error(err, task, depends_on))?;
+                Ok(feedback(Feedback::DependencyAdded))
+            }
+            Self::RemoveDependency { task, depends_on } => {
+                client.remove_dependency(&task.to_string(), &depends_on.to_string())?;
+                Ok(feedback(Feedback::DependencyRemoved))
+            }
             Self::Reorder(id, anchor) => reorder(client, id, anchor),
             Self::Undo { entry, last } => revert(client, entry, last),
             Self::RenameProject(id, name) => rename_project(client, id, name),
             Self::AskDeleteProject { id, name } => ask_delete(client, Deleting::Project(id), name),
             Self::DeleteProject { id, name } => delete_project(client, id, name),
         }
+    }
+}
+
+/// `err`, in the user's language when it is a cycle: the server's text is English.
+fn cycle_error(err: Error, task: TaskId, depends_on: TaskId) -> Error {
+    if err.code() != "dependency_cycle" {
+        return err;
+    }
+    Error::Refused {
+        code: "dependency_cycle",
+        message: fl!(
+            "error-dependency-cycle",
+            task = short_id(&task),
+            on = short_id(&depends_on)
+        ),
     }
 }
 

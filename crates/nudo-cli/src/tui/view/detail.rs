@@ -13,6 +13,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Widget, Wrap};
 
 use super::detail_comments::{self, ButtonSpot, CommentsProps, LaidComments};
+use super::detail_deps::Unloaded;
 use super::detail_fields::{date_value, field_lines};
 use super::detail_labels::{self, LabelSpot};
 use super::detail_links::{self, links_in};
@@ -50,6 +51,8 @@ pub(in crate::tui) struct DetailPane<'a> {
     pub reveal: bool,
     /// The short ids in its notes and comments that name another task, drawn as links.
     pub refs: TaskRefs,
+    /// The tasks at the other end of its dependencies that are not loaded.
+    pub unloaded: Unloaded,
     /// Text dragged over with the mouse in it.
     pub selection: Option<&'a Selection>,
     /// First visible line, as the state has it.
@@ -151,6 +154,9 @@ impl DetailPane<'_> {
             (Some(item @ (DetailItem::Comment(_) | DetailItem::Subtask(_))), _) if self.reveal => {
                 self.reveal(&ids, item, height)
             }
+            (Some(item @ DetailItem::Dependency { .. }), _) if self.reveal => {
+                self.reveal(&ids, item, height)
+            }
             (_, Some(link)) if self.reveal => detail_links::reveal(self.scroll, link, height),
             _ => self.scroll,
         }
@@ -208,15 +214,20 @@ impl DetailPane<'_> {
     }
 
     /// The short ids the detail draws as links: the ones written in the notes and the
-    /// comments, and the parent's, which the `parent` field shows. The parent's is only
-    /// here: the notes and the comments keep the refs they were drawn with, so a short id
-    /// of theirs that names no task stays plain text.
+    /// comments, the parent's, which the `parent` field shows, and those of the tasks at
+    /// the other end of a dependency. The last two are only here: the notes and the
+    /// comments keep the refs they were drawn with, so a short id of theirs that names no
+    /// task stays plain text.
     fn link_refs(&self) -> Cow<'_, TaskRefs> {
-        let Some(parent) = self.parent else {
+        let task = self.task;
+        if self.parent.is_none() && task.depends_on.is_empty() && task.blocks.is_empty() {
             return Cow::Borrowed(&self.refs);
-        };
+        }
         let mut refs = self.refs.clone();
-        refs.insert(&parent.short_id(), parent.id);
+        if let Some(parent) = self.parent {
+            refs.insert(&parent.short_id(), parent.id);
+        }
+        self.add_dependency_refs(&mut refs);
         Cow::Owned(refs)
     }
 
@@ -228,10 +239,16 @@ impl DetailPane<'_> {
             detail_labels::label_lines(self.task, self.theme, self.icons, width, lines.len());
         lines.extend(label_lines);
         lines.push((rule(width, self.theme), Join::Break));
-        lines.extend(self.fields(width));
+        let (identity, dates) = self.fields(width);
+        lines.extend(identity);
+        let mut ids = vec![None; lines.len()];
+        let (dependencies, dependency_ids) = self.dependency_lines(width);
+        lines.extend(dependencies);
+        ids.extend(dependency_ids);
+        lines.extend(dates);
         let (remotes, mut hyperlinks) = remote_lines(self.task, width, lines.len(), self.theme);
         lines.extend(remotes);
-        let mut ids = vec![None; lines.len()];
+        ids.resize(lines.len(), None);
         if self.subtask_counts.1 > 0 {
             let (sub_lines, sub_ids): (Vec<_>, Vec<_>) =
                 self.subtask_lines(width).into_iter().unzip();
@@ -304,9 +321,9 @@ impl DetailPane<'_> {
             .collect()
     }
 
-    /// The id, the project, the parent with its short id, the due date and when it was
-    /// created and done.
-    fn fields(&self, width: usize) -> Vec<DetailLine> {
+    /// The id, the project and the parent with its short id; then the due date and when it
+    /// was created and done, which come after the dependencies.
+    fn fields(&self, width: usize) -> (Vec<DetailLine>, Vec<DetailLine>) {
         let task = self.task;
         let today = self.today;
         let field = |label: String, value: Vec<Span<'static>>| {
@@ -333,6 +350,7 @@ impl DetailPane<'_> {
             value.extend(markdown_inline::inline(&parent.title, self.theme));
             lines.extend(field(fl!("tui-field-parent"), value));
         }
+        let dates = lines.len();
         if let Some(due) = task.due_date {
             let style = match (task.is_completed(), due.cmp(&today)) {
                 (true, _) => Style::new(),
@@ -363,7 +381,8 @@ impl DetailPane<'_> {
                 ),
             ));
         }
-        lines
+        let dates = lines.split_off(dates);
+        (lines, dates)
     }
 
     /// The notes under their header, rendered from Markdown, or a line that says there are
@@ -465,6 +484,7 @@ mod tests {
             highlighted: None,
             reveal: false,
             refs: TaskRefs::default(),
+            unloaded: Vec::new(),
             selection: None,
             scroll: 0,
             today: day("2026-10-19"),

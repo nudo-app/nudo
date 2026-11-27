@@ -165,6 +165,8 @@ fn the_footer_tells_what_an_effect_did_in_spanish() {
         (Feedback::Commented, "Comentario añadido"),
         (Feedback::CommentEdited, "Comentario editado"),
         (Feedback::CommentDeleted, "Comentario borrado"),
+        (Feedback::DependencyAdded, "Dependencia añadida"),
+        (Feedback::DependencyRemoved, "Dependencia quitada"),
         (
             Feedback::Undone {
                 what: Undo::Deleted { id },
@@ -175,4 +177,35 @@ fn the_footer_tells_what_an_effect_did_in_spanish() {
     ] {
         assert_eq!(feedback_text(&feedback), text, "{feedback:?}");
     }
+}
+
+#[test]
+#[ignore = "run by run_in_child, in a process that speaks the language"]
+fn a_dependency_cycle_is_refused_in_spanish() {
+    use super::undo::{run, server, session, status};
+
+    speak("es");
+    let s = server();
+    let (first, second) = (s.add("primera"), s.add("segunda"));
+    let mut app = session(&s);
+    app.handle_key(key(KeyCode::Char('3')));
+    let (a, b) = (first.id, second.id);
+    run(&s, &mut app, |_| Effect::AddDependency {
+        task: a,
+        depends_on: b,
+    });
+    run(&s, &mut app, |_| Effect::AddDependency {
+        task: b,
+        depends_on: a,
+    });
+    let (text, error) = status(&app);
+    assert!(error, "{text}");
+    assert_eq!(
+        text,
+        format!(
+            "la tarea {} no puede depender de la tarea {}: sería un ciclo",
+            nudo_core::model::short_id(&b),
+            nudo_core::model::short_id(&a)
+        )
+    );
 }

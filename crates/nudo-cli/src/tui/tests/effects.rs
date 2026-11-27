@@ -186,6 +186,8 @@ fn every_feedback_has_its_words() {
         (Feedback::Commented, "Comment added"),
         (Feedback::CommentEdited, "Comment edited"),
         (Feedback::CommentDeleted, "Comment deleted"),
+        (Feedback::DependencyAdded, "Dependency added"),
+        (Feedback::DependencyRemoved, "Dependency removed"),
         (Feedback::Moved("two".into()), "Moved to two, u to undo"),
         (
             Feedback::Nested("big one".into()),

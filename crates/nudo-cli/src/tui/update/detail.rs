@@ -1,9 +1,9 @@
-//! Keys in the open task: the arrows go through its subtasks and its comments and scroll
-//! it, `f`/`F` choose a link to another task and `enter` follows it, `del` deletes the
-//! highlighted comment, `e` edits it, and the other keys for a task act on the highlighted
-//! subtask, or else on the open task.
+//! Keys in the open task: the arrows go through its dependencies, its subtasks and its
+//! comments and scroll it, `f`/`F` choose a link to another task and `enter` follows it,
+//! `del` deletes the highlighted comment or dependency, `e` edits the comment, and the other
+//! keys for a task act on the highlighted subtask, or else on the open task.
 
-use nudo_core::model::{CommentId, Task, TaskId};
+use nudo_core::model::{CommentId, Task};
 
 use super::Selected;
 use crate::tui::app::{App, DetailItem, Focus, Input, InputKind, Modal};
@@ -11,8 +11,8 @@ use crate::tui::shared::effect::{Effect, InEditor};
 use crate::tui::shared::keymap::{Action, PAGE_LINES};
 use crate::tui::update::delete_question;
 
-/// A key in the open task: the arrows go through its subtasks and its comments, then
-/// scroll it.
+/// A key in the open task: the arrows go through its dependencies, its subtasks and its
+/// comments, then scroll it.
 pub(super) fn key(app: &mut App, action: Action, open: Task) -> Option<Effect> {
     let line = app.detail_scroll()?;
     if let_go_of_the_link(app, action) {
@@ -65,7 +65,8 @@ fn let_go_of_the_link(app: &mut App, action: Action) -> bool {
 
 /// What the arrows go through in the open task, and what of it the last frame showed.
 struct Items {
-    subtasks: Vec<TaskId>,
+    /// The dependencies and then the subtasks, which come before the comments.
+    leading: Vec<DetailItem>,
     comments: Vec<CommentId>,
     /// What the last frame drew a line of, top to bottom.
     on_screen: Vec<DetailItem>,
@@ -82,8 +83,16 @@ impl Items {
             .detail_items
             .as_ref()
             .map_or(&[][..], |map| &map.lines);
+        let depends_on = (open.depends_on.iter()).map(|d| (open.id, d.id));
+        let blocks = (open.blocks.iter()).map(|b| (b.id, open.id));
+        let dependencies = depends_on
+            .chain(blocks)
+            .map(|(task, depends_on)| DetailItem::Dependency { task, depends_on });
+        let subtasks = app.shown_subtasks(open.id);
         Self {
-            subtasks: app.shown_subtasks(open.id).iter().map(|t| t.id).collect(),
+            leading: dependencies
+                .chain(subtasks.iter().map(|t| DetailItem::Subtask(t.id)))
+                .collect(),
             comments: open.comments.iter().map(|c| c.id).collect(),
             on_screen: lines.iter().flatten().copied().collect(),
             top: lines.first().copied().flatten(),
@@ -110,50 +119,44 @@ impl Items {
     }
 }
 
-/// `↓`: the next subtask; past the last one, the first comment, if it is on screen; from a
-/// comment, the next one, if it is on screen. Otherwise it scrolls a line, so that long
-/// notes or a long comment are read before the highlight moves past them.
+/// `↓`: the next dependency or subtask; past the last one, the first comment, if it is on
+/// screen; from a comment, the next one, if it is on screen. Otherwise it scrolls a line,
+/// so that long notes or a long comment are read before the highlight moves past them.
 fn down(app: &mut App, line: usize, items: &Items) {
-    let subtask_at = match items.cursor {
-        Some(DetailItem::Subtask(id)) => items.subtasks.iter().position(|s| *s == id),
-        _ => None,
-    };
-    let next = match (items.cursor, subtask_at) {
+    let leading_at = items
+        .cursor
+        .and_then(|cursor| items.leading.iter().position(|i| *i == cursor));
+    let next = match (items.cursor, leading_at) {
         (Some(DetailItem::Comment(id)), _) => items.comment_from(id, 1).map(DetailItem::Comment),
-        (_, Some(i)) if i + 1 < items.subtasks.len() => {
-            Some(DetailItem::Subtask(items.subtasks[i + 1]))
-        }
+        (_, Some(i)) if i + 1 < items.leading.len() => Some(items.leading[i + 1]),
         (_, Some(_)) => items.comments.first().copied().map(DetailItem::Comment),
         (_, None) => first_from_the_top(items),
     };
     match next {
-        Some(DetailItem::Subtask(id)) => app.highlight_subtask(Some(id)),
-        Some(DetailItem::Comment(id)) if items.shows(DetailItem::Comment(id)) => {
-            app.highlight_comment(Some(id));
+        Some(DetailItem::Comment(id)) if !items.shows(DetailItem::Comment(id)) => {
+            app.set_detail_scroll(line.saturating_add(1));
         }
-        _ => app.set_detail_scroll(line.saturating_add(1)),
+        Some(item) => app.highlight_item(Some(item)),
+        None => app.set_detail_scroll(line.saturating_add(1)),
     }
 }
 
-/// What `↓` highlights with nothing highlighted: the first subtask, unless the task is
-/// scrolled down to its comments and shows none of its subtasks; then the first comment
-/// on screen.
+/// What `↓` highlights with nothing highlighted: the first dependency or subtask, unless
+/// the task is scrolled down to its comments and shows none of them; then the first
+/// comment on screen.
 fn first_from_the_top(items: &Items) -> Option<DetailItem> {
     let comment = items.first_comment_on_screen();
-    let subtask_shown = items
-        .subtasks
-        .iter()
-        .any(|s| items.shows(DetailItem::Subtask(*s)));
-    match items.subtasks.first() {
-        Some(first) if subtask_shown || comment.is_none() => Some(DetailItem::Subtask(*first)),
+    let leading_shown = items.leading.iter().any(|i| items.shows(*i));
+    match items.leading.first() {
+        Some(first) if leading_shown || comment.is_none() => Some(*first),
         _ => comment.map(DetailItem::Comment),
     }
 }
 
-/// `↑`: from a comment, the comment before it, or else the last subtask if it is on
-/// screen, or else nothing; it scrolls first while the comment's top may be above the
-/// screen. From a subtask or nothing, it scrolls up to the top, then goes back through
-/// the subtasks.
+/// `↑`: from a comment, the comment before it, or else the last dependency or subtask if
+/// it is on screen, or else nothing; it scrolls first while the comment's top may be above
+/// the screen. From a dependency, a subtask or nothing, it scrolls up to the top, then
+/// goes back through them.
 fn up(app: &mut App, line: usize, items: &Items) {
     match items.cursor {
         Some(DetailItem::Comment(id)) => {
@@ -162,23 +165,36 @@ fn up(app: &mut App, line: usize, items: &Items) {
             } else if let Some(previous) = items.comment_from(id, -1) {
                 app.highlight_comment(Some(previous));
             } else {
-                let last = items.subtasks.last().copied();
-                app.highlight_subtask(last.filter(|s| items.shows(DetailItem::Subtask(*s))));
+                let last = items.leading.last().copied();
+                app.highlight_item(last.filter(|i| items.shows(*i)));
             }
         }
         cursor => {
-            let at = match cursor {
-                Some(DetailItem::Subtask(id)) => items.subtasks.iter().position(|s| *s == id),
-                _ => None,
-            };
+            let at = cursor.and_then(|c| items.leading.iter().position(|i| *i == c));
             match at {
                 _ if line > 0 => app.set_detail_scroll(line - 1),
-                Some(0) => app.highlight_subtask(None),
-                Some(i) => app.highlight_subtask(Some(items.subtasks[i - 1])),
+                Some(0) => app.highlight_item(None),
+                Some(i) => app.highlight_item(Some(items.leading[i - 1])),
                 None => {}
             }
         }
     }
+}
+
+/// What `del` does with a dependency highlighted: it asks before removing it. It gives the
+/// action back when it did nothing: for any other key, or with no dependency highlighted.
+fn dependency_key(app: &mut App, action: Action, open: &Task) -> Result<(), Action> {
+    let (Some((task, depends_on)), Action::Delete) = (app.detail().dependency(), action) else {
+        return Err(action);
+    };
+    // The open task is one end of the dependency; the question names the other.
+    let waits = open.id == task;
+    let other = if waits { depends_on } else { task };
+    let title = (open.depends_on.iter().chain(&open.blocks))
+        .find(|r| r.id == other)
+        .map_or_else(String::new, |r| r.title.clone());
+    app.ask(delete_question::dependency(task, depends_on, title, waits));
+    Ok(())
 }
 
 /// What a key does with a comment highlighted: `e` opens its body for editing, in the
@@ -206,6 +222,9 @@ fn comment_key(app: &mut App, action: Action) -> Result<Option<Effect>, Action> 
 /// subtask if there is one and the key acts on subtasks, or else on the open task. With a
 /// comment highlighted, `e` edits it and `del` asks before deleting it instead.
 fn task_key(app: &mut App, action: Action, open: Task) -> Option<Effect> {
+    if dependency_key(app, action, &open).is_ok() {
+        return None;
+    }
     if let Ok(effect) = comment_key(app, action) {
         return effect;
     }

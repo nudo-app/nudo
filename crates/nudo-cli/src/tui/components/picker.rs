@@ -4,7 +4,7 @@
 //! of `App`: `App` hands it the names when it opens it and again when they change, and
 //! decides what choosing one does.
 
-use nudo_core::model::{ProjectId, TaskId};
+use nudo_core::model::{ProjectId, TaskId, short_id};
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -27,6 +27,8 @@ pub enum Destination {
     Parent(TaskId),
     /// To this project.
     Project(ProjectId),
+    /// The task the chosen one depends on, which is no place to move to.
+    Task(TaskId),
 }
 
 impl Destination {
@@ -36,6 +38,7 @@ impl Destination {
             Self::TopLevel => 0,
             Self::Parent(_) => 1,
             Self::Project(_) => 2,
+            Self::Task(_) => 3,
         }
     }
 }
@@ -47,6 +50,8 @@ pub enum Purpose {
     Move { id: TaskId, title: String },
     /// Open the project as the view.
     Goto,
+    /// Make the task depend on the task chosen.
+    DependOn { id: TaskId, title: String },
 }
 
 /// A candidate with the text it shows and that text folded, both worked out when the
@@ -87,6 +92,9 @@ impl Entry {
             }
             (Purpose::Move { .. }, Destination::Project(_)) => {
                 fl!("tui-picker-project", name = name)
+            }
+            (Purpose::DependOn { .. }, Destination::Task(id)) => {
+                format!("{} {name}", short_id(&id))
             }
             _ => name.to_string(),
         };
@@ -276,6 +284,16 @@ impl Picker {
             Purpose::Goto => (
                 format!(" {} ", fl!("tui-picker-goto-title")),
                 format!(" {} ", fl!("tui-picker-goto-hint")),
+            ),
+            Purpose::DependOn { title, .. } => (
+                format!(
+                    " {} ",
+                    fl!(
+                        "tui-picker-depend-title",
+                        title = truncate(title, room.saturating_sub(7))
+                    )
+                ),
+                format!(" {} ", fl!("tui-picker-depend-hint")),
             ),
         }
     }
@@ -717,6 +735,7 @@ mod tests {
             Destination::TopLevel => "No parent task".into(),
             Destination::Parent(_) => "gone".into(),
             Destination::Project(_) => "renamed".into(),
+            Destination::Task(_) => "task".into(),
         });
         assert_eq!(
             names(&p),

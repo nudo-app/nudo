@@ -9,12 +9,18 @@ use crate::tui::app::select::Selection;
 use crate::tui::shared::links::OpenUrl;
 
 /// What the highlight in the open task is on: a subtask, which the keys for a task act on
-/// instead of the open task, a comment, which `del` deletes, or a link to another task,
-/// which `enter` follows.
+/// instead of the open task, a comment or a dependency, which `del` deletes, or a link to
+/// another task, which `enter` follows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DetailItem {
     Subtask(TaskId),
     Comment(CommentId),
+    /// A dependency of the open task, or a task that depends on it: `task` depends on
+    /// `depends_on`.
+    Dependency {
+        task: TaskId,
+        depends_on: TaskId,
+    },
     /// A link by its place among those the last frame drew in the open task, top to
     /// bottom; the keys for a task act on the open task while it is chosen.
     Link(usize),
@@ -60,7 +66,7 @@ impl Detail {
     pub fn subtask(&self) -> Option<TaskId> {
         match self.item()? {
             DetailItem::Subtask(id) => Some(id),
-            DetailItem::Comment(_) | DetailItem::Link(_) => None,
+            DetailItem::Comment(_) | DetailItem::Dependency { .. } | DetailItem::Link(_) => None,
         }
     }
 
@@ -68,11 +74,19 @@ impl Detail {
     pub fn comment(&self) -> Option<CommentId> {
         match self.item()? {
             DetailItem::Comment(id) => Some(id),
-            DetailItem::Subtask(_) | DetailItem::Link(_) => None,
+            DetailItem::Subtask(_) | DetailItem::Dependency { .. } | DetailItem::Link(_) => None,
         }
     }
 
-    /// The highlighted subtask or comment, if any.
+    /// The highlighted dependency, as the task that depends and the one it depends on.
+    pub fn dependency(&self) -> Option<(TaskId, TaskId)> {
+        match self.item()? {
+            DetailItem::Dependency { task, depends_on } => Some((task, depends_on)),
+            _ => None,
+        }
+    }
+
+    /// The highlighted subtask, comment or dependency, if any.
     pub fn item(&self) -> Option<DetailItem> {
         self.open.as_ref()?.item
     }
@@ -81,7 +95,7 @@ impl Detail {
     pub fn link(&self) -> Option<usize> {
         match self.item()? {
             DetailItem::Link(at) => Some(at),
-            DetailItem::Subtask(_) | DetailItem::Comment(_) => None,
+            _ => None,
         }
     }
 
@@ -198,6 +212,11 @@ impl App {
         self.detail.highlight(id.map(DetailItem::Subtask));
     }
 
+    /// Highlights an item of the open task, or nothing.
+    pub(in crate::tui) fn highlight_item(&mut self, item: Option<DetailItem>) {
+        self.detail.highlight(item);
+    }
+
     /// Highlights a comment of the open task, or nothing.
     pub(in crate::tui) fn highlight_comment(&mut self, id: Option<CommentId>) {
         self.detail.highlight(id.map(DetailItem::Comment));
@@ -224,12 +243,32 @@ impl App {
                         .is_some_and(|open| self.shown_subtasks(open).iter().all(|t| t.id != id))
             }
             Some(DetailItem::Comment(_)) => self.detail_comment().is_none(),
+            Some(DetailItem::Dependency { task, depends_on }) => {
+                !self.open_task().is_some_and(|open| {
+                    let (own, other) = if open.id == task {
+                        (&open.depends_on, depends_on)
+                    } else {
+                        (&open.blocks, task)
+                    };
+                    own.iter().any(|d| d.id == other)
+                })
+            }
             // Its place is checked against the links each frame draws.
             Some(DetailItem::Link(_)) | None => false,
         };
         if gone {
             self.detail.highlight(None);
         }
+    }
+
+    /// The loaded open tasks that `task` can be made to depend on: not itself and not one
+    /// it depends on already. The server refuses the ones that would close a cycle.
+    pub fn dependency_candidates(&self, task: &Task) -> Vec<&Task> {
+        let mut found: Vec<&Task> = self.data.tasks().iter().collect();
+        found.retain(|t| {
+            !t.is_completed() && t.id != task.id && task.depends_on.iter().all(|d| d.id != t.id)
+        });
+        found
     }
 
     /// Whether the detail lists a subtask under `done`: open ones always, completed ones by

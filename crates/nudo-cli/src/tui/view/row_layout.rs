@@ -237,7 +237,7 @@ impl<'a> ListRows<'a> {
 
     /// The pills of a task, below its title or, in the comfortable density, on its line
     /// when they all fit (see [`ListRows::pills_inline`]), in this order: the due pill
-    /// (see [`ListRows::due_pill`]); then the project, in mixed views, unless the parent
+    /// (see [`ListRows::due_pill`]); the pill of a blocked task; then the project, in mixed views, unless the parent
     /// just above shows it; then its [labels](label_pills). The project is faded on a
     /// completed task. A pill always shows whole, except one wider than the whole row,
     /// which is cut to fit it; a row without room for even an empty pill shows none.
@@ -261,6 +261,9 @@ impl<'a> ListRows<'a> {
         };
         let mut pills = Vec::new();
         pills.extend(self.due_pill(task, section_date));
+        if task.is_blocked() {
+            pills.push((fl!("tui-pill-blocked"), theme.warning(), theme.on_alert()));
+        }
         if global && depth == 0 {
             let (bg, fg) = if task.is_completed() {
                 theme.done_pill()

@@ -47,6 +47,10 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
             start_move(app, task?);
             None
         }
+        Depend => {
+            start_depend(app, task?);
+            None
+        }
         EditLabels => task.map(|task| Effect::AskLabels {
             id: task.id,
             project: task.project_id,
@@ -295,6 +299,23 @@ fn start_move(app: &mut App, task: Task) {
         return;
     }
     let purpose = Purpose::Move {
+        id: task.id,
+        title: task.title,
+    };
+    app.open(Modal::Pick(Picker::new(purpose, targets)));
+}
+
+/// Opens the popup that chooses the task `task` depends on, among the open tasks loaded, or
+/// says there is none.
+fn start_depend(app: &mut App, task: Task) {
+    let targets: Vec<_> = (app.dependency_candidates(&task).into_iter())
+        .map(|t| (Destination::Task(t.id), t.title.clone()))
+        .collect();
+    if targets.is_empty() {
+        app.set_status(fl!("tui-error-no-depend-target"), true);
+        return;
+    }
+    let purpose = Purpose::DependOn {
         id: task.id,
         title: task.title,
     };

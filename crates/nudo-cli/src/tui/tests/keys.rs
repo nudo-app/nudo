@@ -134,7 +134,7 @@ fn removed_keys_do_nothing() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     let selected = f.app.list().selected();
-    for c in ['h', 'G', 'x', 'D'] {
+    for c in ['h', 'G', 'x', 'X'] {
         assert_eq!(f.app.handle_key(key(KeyCode::Char(c))), None, "{c}");
         assert_eq!(*f.app.modal(), Modal::None, "{c}");
         assert_eq!(f.app.list().selected(), selected, "{c}");

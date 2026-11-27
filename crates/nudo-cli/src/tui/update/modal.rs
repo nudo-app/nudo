@@ -114,18 +114,28 @@ fn confirm_key(app: &mut App, mut confirm: Confirm<Effect>, key: KeyEvent) -> Op
 fn pick_key(app: &mut App, mut picker: Picker, key: KeyEvent) -> Option<Effect> {
     match picker.handle_key(key) {
         Outcome::Submit(target) => match picker.purpose() {
-            Purpose::Move { id, .. } => Some(match target {
-                Destination::Project(project) => Effect::move_to(app, *id, project),
-                Destination::Parent(parent) => Effect::reparent(app, *id, Some(parent)),
-                Destination::TopLevel => Effect::reparent(app, *id, None),
-            }),
+            Purpose::Move { id, .. } => match target {
+                Destination::Project(project) => Some(Effect::move_to(app, *id, project)),
+                Destination::Parent(parent) => Some(Effect::reparent(app, *id, Some(parent))),
+                Destination::TopLevel => Some(Effect::reparent(app, *id, None)),
+                // Moving only offers places.
+                Destination::Task(_) => None,
+            },
+            Purpose::DependOn { id, .. } => match target {
+                Destination::Task(depends_on) => Some(Effect::AddDependency {
+                    task: *id,
+                    depends_on,
+                }),
+                // Depending only offers tasks.
+                _ => None,
+            },
             Purpose::Goto => match target {
                 Destination::Project(project) => {
                     let changed = app.set_view(View::Project(project));
                     app.view_changed(changed)
                 }
                 // Goto only offers projects.
-                Destination::Parent(_) | Destination::TopLevel => None,
+                Destination::Parent(_) | Destination::TopLevel | Destination::Task(_) => None,
             },
         },
         Outcome::Cancel => None,

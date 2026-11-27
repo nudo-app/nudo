@@ -55,6 +55,23 @@ pub fn comment(comment: &Comment) -> Confirm<Effect> {
     )
 }
 
+/// Whether `task` should stop depending on `depends_on`, named by the title of the other
+/// end: `other` is the one that is not the open task, and `waits` says whether that is the
+/// task depended on (the open task is the one that waits) or the one that waits.
+pub fn dependency(task: TaskId, depends_on: TaskId, other: String, waits: bool) -> Confirm<Effect> {
+    Confirm::new(
+        other,
+        move |name| {
+            if waits {
+                fl!("tui-confirm-delete-dependency", name = name)
+            } else {
+                fl!("tui-confirm-delete-dependent", name = name)
+            }
+        },
+        Effect::RemoveDependency { task, depends_on },
+    )
+}
+
 /// What goes with a project: `its 12 tasks (3 open, 9 completed)`.
 fn project_tasks(open: u64, completed: u64) -> String {
     let total = open + completed;

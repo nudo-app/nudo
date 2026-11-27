@@ -218,7 +218,7 @@ impl App {
         if let Modal::Pick(picker) = &mut self.modal {
             picker.rename(|target| match target {
                 Destination::Project(id) => self.data.project_name(id).into_owned(),
-                Destination::Parent(id) => self
+                Destination::Parent(id) | Destination::Task(id) => self
                     .data
                     .task(id)
                     .map_or_else(|| short_id(&id), |t| t.title.clone()),

@@ -1862,6 +1862,14 @@ fn all_effects() -> Vec<Effect> {
             body: "x".into(),
         },
         Effect::DeleteComment(CommentId::now_v7()),
+        Effect::AddDependency {
+            task: id,
+            depends_on: id,
+        },
+        Effect::RemoveDependency {
+            task: id,
+            depends_on: id,
+        },
         Effect::Reorder(id, Anchor::After(id)),
         Effect::Undo {
             entry: crate::tui::shared::undo::Undo::Deleted { id },
@@ -1896,6 +1904,8 @@ fn all_effects() -> Vec<Effect> {
             | Effect::AddComment { .. }
             | Effect::EditComment { .. }
             | Effect::DeleteComment(_)
+            | Effect::AddDependency { .. }
+            | Effect::RemoveDependency { .. }
             | Effect::Reorder(..)
             | Effect::Undo { .. }
             | Effect::RenameProject(..)
