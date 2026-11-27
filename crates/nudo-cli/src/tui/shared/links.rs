@@ -135,16 +135,31 @@ pub(in crate::tui) fn short_ids(text: &str) -> impl Iterator<Item = &str> {
     short_id_ranges(text).map(move |range| &text[range])
 }
 
+/// The bytes a short id stands for: the key of the index of short ids. `None` when `short`
+/// does not read as a short id.
+pub(in crate::tui) fn short_key(short: &str) -> Option<[u8; SHORT_ID_LEN / 2]> {
+    if !is_short_id(short) {
+        return None;
+    }
+    let mut key = [0; SHORT_ID_LEN / 2];
+    for (i, byte) in key.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&short[2 * i..2 * i + 2], 16).ok()?;
+    }
+    Some(key)
+}
+
+/// The short id of `id` as [`short_key`] gives it: the last bytes of the UUID.
+pub(in crate::tui) fn short_key_of(id: TaskId) -> [u8; SHORT_ID_LEN / 2] {
+    let bytes = *id.as_uuid().as_bytes();
+    let mut key = [0; SHORT_ID_LEN / 2];
+    key.copy_from_slice(&bytes[16 - SHORT_ID_LEN / 2..]);
+    key
+}
+
 /// Whether `short` is the short id of `id`, without formatting the id: the last
 /// [`SHORT_ID_LEN`] hex digits of a UUID are its last bytes.
 pub(in crate::tui) fn has_short_id(id: TaskId, short: &str) -> bool {
-    const BYTES: usize = SHORT_ID_LEN / 2;
-    if !is_short_id(short) {
-        return false;
-    }
-    let bytes = *id.as_uuid().as_bytes();
-    let tail = &bytes[16 - BYTES..];
-    (0..BYTES).all(|i| u8::from_str_radix(&short[2 * i..2 * i + 2], 16) == Ok(tail[i]))
+    short_key(short) == Some(short_key_of(id))
 }
 
 /// What a piece of text links to.

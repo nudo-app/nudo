@@ -49,13 +49,25 @@ pub enum Purpose {
     Goto,
 }
 
-/// The popup that chooses a destination: `targets` are all the candidates in the order to
-/// list them, with the name of each, and `query` narrows them down.
+/// A candidate with the text it shows and that text folded, both worked out when the
+/// picker is made or renamed, not on every key and frame.
+#[derive(Debug, Clone, PartialEq)]
+struct Entry {
+    target: Destination,
+    shown: String,
+    folded: String,
+}
+
+/// The popup that chooses a destination: the candidates in the order to list them, with
+/// the name of each, and `query` narrows them down.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Picker {
     purpose: Purpose,
-    targets: Vec<(Destination, String)>,
+    entries: Vec<Entry>,
     query: String,
+    /// The candidates that match the query, as [`Picker::matches`] says; worked out again
+    /// only when the query or a name changes.
+    matched: Vec<(Destination, String)>,
     /// Position of the selection among the matches. It can be past the last one when
     /// fewer match after a rename; every use clamps it.
     selected: usize,
@@ -65,17 +77,45 @@ pub struct Picker {
     scroll: usize,
 }
 
+impl Entry {
+    /// The entry of a target named `name`: for a move, its name after a short prefix that
+    /// tells a task from a project; the query is matched against all of it.
+    fn new(purpose: &Purpose, target: Destination, name: &str) -> Self {
+        let shown = match (purpose, target) {
+            (Purpose::Move { .. }, Destination::Parent(_)) => {
+                fl!("tui-picker-parent", title = name)
+            }
+            (Purpose::Move { .. }, Destination::Project(_)) => {
+                fl!("tui-picker-project", name = name)
+            }
+            _ => name.to_string(),
+        };
+        Self {
+            target,
+            folded: fold(&shown),
+            shown,
+        }
+    }
+}
+
 impl Picker {
     /// A picker over `targets` (destinations and names, in the order to list them), with
     /// nothing typed and the first one selected.
     pub fn new(purpose: Purpose, targets: Vec<(Destination, String)>) -> Self {
-        Self {
+        let entries = targets
+            .into_iter()
+            .map(|(target, name)| Entry::new(&purpose, target, &name))
+            .collect();
+        let mut picker = Self {
             purpose,
-            targets,
+            entries,
             query: String::new(),
+            matched: Vec::new(),
             selected: 0,
             scroll: 0,
-        }
+        };
+        picker.rematch();
+        picker
     }
 
     pub fn purpose(&self) -> &Purpose {
@@ -87,52 +127,43 @@ impl Picker {
         &self.query
     }
 
-    /// The text a candidate shows: for a move, its name after a short prefix that tells a
-    /// task from a project; the query is matched against all of it.
-    fn shown(&self, target: Destination, name: &str) -> String {
-        match (&self.purpose, target) {
-            (Purpose::Move { .. }, Destination::Parent(_)) => {
-                fl!("tui-picker-parent", title = name)
-            }
-            (Purpose::Move { .. }, Destination::Project(_)) => {
-                fl!("tui-picker-project", name = name)
-            }
-            _ => name.to_string(),
-        }
+    /// The candidates that match the query, with the text shown for each: by group, and
+    /// best first within each; ties keep the order of the entries.
+    fn rematch(&mut self) {
+        let query = fold(&self.query);
+        let mut ranked: Vec<(u8, usize, &Entry)> = self
+            .entries
+            .iter()
+            .filter_map(|e| Some((e.target.group(), rank_folded(&e.folded, &query)?, e)))
+            .collect();
+        ranked.sort_by_key(|(group, score, _)| (*group, *score));
+        self.matched = ranked
+            .into_iter()
+            .map(|(.., e)| (e.target, e.shown.clone()))
+            .collect();
     }
 
     /// The candidates that match the query, with the text shown for each: by group, and
     /// best first within each; ties keep the order of the targets.
+    #[cfg(test)]
     pub fn matches(&self) -> Vec<(Destination, String)> {
-        let mut ranked: Vec<(u8, usize, Destination, String)> = self
-            .targets
-            .iter()
-            .filter_map(|(target, name)| {
-                let shown = self.shown(*target, name);
-                Some((target.group(), rank(&shown, &self.query)?, *target, shown))
-            })
-            .collect();
-        ranked.sort_by_key(|(group, score, ..)| (*group, *score));
-        ranked
-            .into_iter()
-            .map(|(.., target, shown)| (target, shown))
-            .collect()
+        self.matched.clone()
     }
 
     /// The selected match, `None` when nothing matches.
     #[cfg(test)]
     pub fn selected(&self) -> Option<Destination> {
-        let matches = self.matches();
-        let at = self.selected.min(matches.len().saturating_sub(1));
-        matches.get(at).map(|(target, _)| *target)
+        let at = self.selected.min(self.matched.len().saturating_sub(1));
+        self.matched.get(at).map(|(target, _)| *target)
     }
 
     /// Names every target again, as `name` says, so that a project or a task renamed or
     /// deleted while the picker is open shows as it is now.
     pub fn rename(&mut self, name: impl Fn(Destination) -> String) {
-        for (target, shown) in &mut self.targets {
-            *shown = name(*target);
+        for entry in &mut self.entries {
+            *entry = Entry::new(&self.purpose, entry.target, &name(entry.target));
         }
+        self.rematch();
     }
 
     /// Enter submits the selected destination (and does nothing when none matches), Esc
@@ -140,20 +171,16 @@ impl Picker {
     /// character without Ctrl or Alt is typed into the query, so `j`, `k` and `q` are
     /// text here. Typing goes back to the first match.
     pub fn handle_key(&mut self, key: KeyEvent) -> Outcome<Destination> {
-        let matches: Vec<Destination> = self
-            .matches()
-            .into_iter()
-            .map(|(target, _)| target)
-            .collect();
-        let last = matches.len().saturating_sub(1);
+        let last = self.matched.len().saturating_sub(1);
         let selected = self.selected.min(last);
         self.selected = selected;
         match key.code {
             KeyCode::Esc => return Outcome::Cancel,
             KeyCode::Enter => {
-                return matches
+                return self
+                    .matched
                     .get(selected)
-                    .map_or(Outcome::Consumed, |&target| Outcome::Submit(target));
+                    .map_or(Outcome::Consumed, |&(target, _)| Outcome::Submit(target));
             }
             KeyCode::Down => self.selected = (selected + 1).min(last),
             KeyCode::Up => self.selected = selected.saturating_sub(1),
@@ -187,7 +214,7 @@ impl Picker {
     /// terminal cursor after it, and the matches under it, scrolled to keep the selection
     /// in view. Returns the first row it showed.
     pub fn render(&self, frame: &mut Frame, area: Rect, theme: Theme) -> usize {
-        let matches = self.matches();
+        let matches = &self.matched;
         let selected = self.selected.min(matches.len().saturating_sub(1));
         let popup = popup_area(area, matches.len().max(1) + 1);
         let room = (popup.width as usize).saturating_sub(4);
@@ -255,6 +282,7 @@ impl Picker {
 
     /// The query changed: back to the first match, at the top.
     fn restart(&mut self) {
+        self.rematch();
         self.selected = 0;
         self.scroll = 0;
     }
@@ -264,8 +292,13 @@ impl Picker {
 /// is a subsequence of the name, 0 when the match starts at the start of a word, and
 /// otherwise one more than where it starts.
 pub(super) fn rank(name: &str, query: &str) -> Option<usize> {
-    let name: Vec<char> = fold(name).chars().collect();
-    let query: Vec<char> = fold(query).chars().collect();
+    rank_folded(&fold(name), &fold(query))
+}
+
+/// [`rank`] of a name and a query that are already folded.
+fn rank_folded(name: &str, query: &str) -> Option<usize> {
+    let name: Vec<char> = name.chars().collect();
+    let query: Vec<char> = query.chars().collect();
     let Some(first) = query.first() else {
         return Some(0);
     };
@@ -764,5 +797,34 @@ mod tests {
                 draw(&mut p, width, height);
             }
         }
+    }
+
+    #[test]
+    fn matches_are_the_same_before_and_after_a_frame() {
+        let (mut p, _) = numbered(30);
+        type_text(&mut p, "pr 1");
+        let before = p.matches();
+        draw(&mut p, 40, 12);
+        assert_eq!(p.matches(), before);
+    }
+
+    #[test]
+    fn a_rename_updates_the_matches() {
+        let (mut p, ids) = picker(&["alpha", "beta"]);
+        type_text(&mut p, "gam");
+        assert_eq!(p.matches().len(), 0);
+        p.rename(|t| if t == ids[1] { "gamma" } else { "alpha" }.to_string());
+        assert_eq!(p.matches(), [(ids[1], "gamma".to_string())]);
+    }
+
+    #[test]
+    fn typing_ranks_the_targets_again() {
+        let (mut p, ids) = picker(&["bound", "nudo"]);
+        type_text(&mut p, "nd");
+        assert_eq!(p.matches().len(), 2);
+        assert_eq!(p.matches()[0].0, ids[1]);
+        press(&mut p, KeyCode::Backspace);
+        type_text(&mut p, "x");
+        assert_eq!(p.matches().len(), 0);
     }
 }

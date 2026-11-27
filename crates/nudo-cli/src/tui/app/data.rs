@@ -18,9 +18,9 @@ use nudo_core::model::{
 use nudo_core::project::ProjectIdentity;
 
 use super::View;
-use crate::tui::app::task_index::{TaskIndex, move_in, place_in};
+use crate::tui::app::task_index::{ShortHit, TaskIndex, move_in, place_in};
 use crate::tui::shared::effect::Search;
-use crate::tui::shared::links::has_short_id;
+use crate::tui::shared::links::{has_short_id, short_key};
 
 /// Older completed tasks loaded per page of the Completed section.
 const DONE_PAGE: u64 = 100;
@@ -116,11 +116,20 @@ impl Data {
     /// The one loaded or found task whose short id is `short`; `None` when there is none,
     /// or more than one.
     pub(super) fn with_short_id(&self, short: &str) -> Option<&Task> {
-        let mut matching = (self.tasks.iter())
-            .chain(self.found_tasks())
-            .filter(|t| has_short_id(t.id, short));
-        let first = matching.next()?;
-        matching.all(|t| t.id == first.id).then_some(first)
+        let key = short_key(short)?;
+        let mut found = match self.task_index.short(key) {
+            Some(ShortHit::Many) => return None,
+            Some(ShortHit::One(id)) => self.loaded(id),
+            None => None,
+        };
+        for task in self.found_tasks().filter(|t| has_short_id(t.id, short)) {
+            match found {
+                Some(first) if first.id != task.id => return None,
+                Some(_) => {}
+                None => found = Some(task),
+            }
+        }
+        found
     }
 
     /// Tasks known only through a search.

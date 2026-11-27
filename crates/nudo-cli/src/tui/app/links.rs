@@ -369,6 +369,73 @@ mod tests {
         assert_eq!(history.pop(), Some(place(HISTORY_CAP - 1)));
     }
 
+    fn app_with(tasks: Vec<Task>, p: ProjectId) -> App {
+        let mut app = App::new(
+            Some(p),
+            local_noon("2026-10-19").date_naive(),
+            "test".into(),
+        );
+        app.set_data(
+            vec![project("here", nudo_core::model::ProjectKind::Git)],
+            tasks,
+            TaskCount::default(),
+        );
+        app
+    }
+
+    #[test]
+    fn a_short_id_shared_by_two_tasks_names_none() {
+        let p = ProjectId::now_v7();
+        let app = app_with(
+            vec![
+                with_id("one", p, 0x1_00dd_d004),
+                with_id("two", p, 0x2_00dd_d004),
+            ],
+            p,
+        );
+        assert!(app.data.with_short_id("ddd004").is_none());
+    }
+
+    #[test]
+    fn a_short_id_of_a_found_task_is_a_ref() {
+        let p = ProjectId::now_v7();
+        let mut app = app_with(vec![with_id("loaded", p, 0x1_00aa_a001)], p);
+        let found = with_id("found", p, 0x1_00bb_b002);
+        app.data.subtasks_came(
+            found.parent_id.unwrap_or(found.id),
+            Some(vec![found.clone()]),
+        );
+        assert_eq!(
+            app.data.with_short_id("bbb002").map(|t| t.id),
+            Some(found.id)
+        );
+    }
+
+    #[test]
+    fn a_short_id_of_a_loaded_and_another_found_task_names_none() {
+        let p = ProjectId::now_v7();
+        let mut app = app_with(vec![with_id("loaded", p, 0x1_00aa_a001)], p);
+        let found = with_id("found", p, 0x2_00aa_a001);
+        app.data.subtasks_came(found.id, Some(vec![found]));
+        assert!(app.data.with_short_id("aaa001").is_none());
+    }
+
+    #[test]
+    fn task_refs_find_a_task_by_its_short_id_among_thousands() {
+        let p = ProjectId::now_v7();
+        let tasks: Vec<Task> = (0..5000u128)
+            .map(|n| with_id(&format!("task {n}"), p, (n << 24) | n))
+            .collect();
+        let wanted = tasks[1234].id;
+        let short = nudo_core::model::short_id(&wanted);
+        let mut open = with_id("open", p, u128::MAX);
+        open.notes_md = format!("See {short}.");
+        let app = app_with(tasks, p);
+        let mut expected = TaskRefs::default();
+        expected.insert(&short, wanted);
+        assert_eq!(app.task_refs(&open), expected);
+    }
+
     #[test]
     fn a_task_with_no_short_ids_has_no_links() {
         let app = App::new(None, local_noon("2026-10-19").date_naive(), "test".into());

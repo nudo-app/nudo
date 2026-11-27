@@ -6,13 +6,26 @@
 use std::collections::HashMap;
 
 use nudo_core::api::Anchor;
-use nudo_core::model::{Task, TaskId};
+use nudo_core::model::{SHORT_ID_LEN, Task, TaskId};
+
+use crate::tui::shared::links::short_key_of;
+
+/// Who has a short id among the tasks of a slice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShortHit {
+    /// One task id has it (a repeated id counts once).
+    One(TaskId),
+    /// Two or more different task ids have it.
+    Many,
+}
 
 /// Where each task of a slice is, by id. It is built from the slice and holds no
 /// reference to it, so whoever owns the slice rebuilds it whenever the slice changes.
 #[derive(Debug, Default)]
 pub struct TaskIndex {
     positions: HashMap<TaskId, usize>,
+    /// Who has each short id, by its bytes.
+    by_short: HashMap<[u8; SHORT_ID_LEN / 2], ShortHit>,
     /// How many tasks the slice had, to catch a slice that changed without a rebuild.
     len: usize,
 }
@@ -22,11 +35,21 @@ impl TaskIndex {
     /// start would find it.
     pub fn of(tasks: &[Task]) -> Self {
         let mut positions = HashMap::with_capacity(tasks.len());
+        let mut by_short = HashMap::with_capacity(tasks.len());
         for (at, task) in tasks.iter().enumerate() {
             positions.entry(task.id).or_insert(at);
+            by_short
+                .entry(short_key_of(task.id))
+                .and_modify(|hit| {
+                    if *hit != ShortHit::One(task.id) {
+                        *hit = ShortHit::Many;
+                    }
+                })
+                .or_insert(ShortHit::One(task.id));
         }
         Self {
             positions,
+            by_short,
             len: tasks.len(),
         }
     }
@@ -38,6 +61,11 @@ impl TaskIndex {
         debug_assert_eq!(tasks.len(), self.len, "the tasks changed under their index");
         let task = tasks.get(*self.positions.get(&id)?)?;
         (task.id == id).then_some(task)
+    }
+
+    /// Who has the short id with these bytes.
+    pub fn short(&self, key: [u8; SHORT_ID_LEN / 2]) -> Option<ShortHit> {
+        self.by_short.get(&key).copied()
     }
 
     /// Whether a task of the slice has this id.
@@ -171,5 +199,23 @@ mod tests {
             index.get(&tasks, TaskId::from_uuid(Uuid::from_u128(2))),
             None
         );
+    }
+
+    #[test]
+    fn a_short_id_is_one_task_unless_two_ids_share_it() {
+        let tasks = vec![
+            task(1, "a"),
+            task(2, "b"),
+            task(1, "a again"),
+            task(0x1_0000_0002, "c"),
+        ];
+        let index = TaskIndex::of(&tasks);
+        let key = |n: u128| short_key_of(TaskId::from_uuid(Uuid::from_u128(n)));
+        assert_eq!(
+            index.short(key(1)),
+            Some(ShortHit::One(TaskId::from_uuid(Uuid::from_u128(1))))
+        );
+        assert_eq!(index.short(key(2)), Some(ShortHit::Many));
+        assert_eq!(index.short(key(3)), None);
     }
 }
