@@ -209,17 +209,7 @@ fn item_for(key: &str, raw: &str) -> Result<Item> {
             value(raw)
         }
         Kind::Text => value(raw),
-        Kind::Bool => match raw.to_lowercase().as_str() {
-            "true" | "yes" | "on" | "1" => value(true),
-            "false" | "no" | "off" | "0" => value(false),
-            _ => {
-                return Err(config_err(fl!(
-                    "cli-config-needs-bool",
-                    key = key,
-                    value = raw
-                )));
-            }
-        },
+        Kind::Bool => value(crate::client_settings::flag(raw, key)?),
         Kind::Number => match raw.parse::<u32>() {
             Ok(n) => value(i64::from(n)),
             Err(_) => {

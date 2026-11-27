@@ -79,13 +79,24 @@ impl Config {
             config::DEFAULT_SERVER.to_string(),
         );
         server.value = normalize_server_url(&server.value)?;
-        let flag = |name| env(name).map(|v| !matches!(v.as_str(), "0" | "false" | "no"));
+        let flag = |name| {
+            let key = config::key(name).expect("known key");
+            env(name).map(|v| flag(&v, key.env)).transpose()
+        };
         Ok(Self {
             server,
             token: resolve_opt(env("token"), file.token),
-            autostart: resolve(flag("autostart"), file.autostart, config::DEFAULT_AUTOSTART),
+            autostart: resolve(
+                flag("autostart")?,
+                file.autostart,
+                config::DEFAULT_AUTOSTART,
+            ),
             lang: resolve_opt(env("lang"), file.lang),
-            tui_icons: resolve(flag("tui.icons"), file.tui.icons, config::DEFAULT_TUI_ICONS),
+            tui_icons: resolve(
+                flag("tui.icons")?,
+                file.tui.icons,
+                config::DEFAULT_TUI_ICONS,
+            ),
             tui_theme: resolve(
                 env("tui.theme"),
                 file.tui.theme,
@@ -193,6 +204,25 @@ pub fn density(value: &str, key: &str) -> Result<Density> {
     })
 }
 
+/// The yes/no word `value` (`true|yes|on|1|false|no|off|0`, in any case), or an error
+/// naming `key` (a config key or an environment variable).
+pub fn flag(value: &str, key: &str) -> Result<bool> {
+    const YES: [&str; 4] = ["true", "yes", "on", "1"];
+    const NO: [&str; 4] = ["false", "no", "off", "0"];
+    let is = |words: &[&str]| words.iter().any(|w| value.eq_ignore_ascii_case(w));
+    if is(&YES) {
+        Ok(true)
+    } else if is(&NO) {
+        Ok(false)
+    } else {
+        Err(Error::Config(fl!(
+            "cli-config-needs-bool",
+            key = key,
+            value = value
+        )))
+    }
+}
+
 /// The author setting: a blank `NUDO_AUTHOR` counts as unset, so the file's `author`
 /// still applies (ADR 0040).
 fn author_setting(env: Option<String>, file: Option<String>) -> Setting<Option<String>> {
@@ -202,6 +232,21 @@ fn author_setting(env: Option<String>, file: Option<String>) -> Setting<Option<S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn flags_take_the_words_of_the_config_file() {
+        for yes in ["TRUE", "Yes", "on", "1"] {
+            assert!(flag(yes, "k").unwrap(), "{yes}");
+        }
+        for no in ["OFF", "False", "no", "0"] {
+            assert!(!flag(no, "k").unwrap(), "{no}");
+        }
+        for bad in ["maybe", " true", "2"] {
+            let err = flag(bad, "NUDO_X").unwrap_err();
+            assert_eq!(err.code(), "config", "{bad}");
+            assert!(err.to_string().contains("NUDO_X"), "{err}");
+        }
+    }
 
     #[test]
     fn a_blank_author_in_the_environment_leaves_the_files_one_in_use() {

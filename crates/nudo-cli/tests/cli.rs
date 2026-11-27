@@ -1738,6 +1738,31 @@ fn config_tui_density_takes_only_its_words_from_the_file_and_the_environment() {
     assert!(ok, "{err}");
 }
 
+#[test]
+fn yes_no_variables_take_the_config_words() {
+    let env = Env::new();
+    let config = env.tmp.path().join("config.toml");
+    let out = env
+        .cmd(env.tmp.path(), &["config", "get", "autostart"])
+        .env("NUDO_CONFIG", &config)
+        .env("NUDO_AUTOSTART", "OFF")
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert!(String::from_utf8_lossy(&out.stdout).starts_with("false"));
+
+    let out = env
+        .cmd(env.tmp.path(), &["--json", "ls"])
+        .env("NUDO_CONFIG", &config)
+        .env("NUDO_TUI_ICONS", "maybe")
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(err["code"], "config");
+    assert!(err["error"].to_string().contains("NUDO_TUI_ICONS"), "{err}");
+}
+
 /// `--json` is for scripts: stdout and stderr are the same bytes in every language.
 #[test]
 fn json_output_does_not_depend_on_the_language() {
