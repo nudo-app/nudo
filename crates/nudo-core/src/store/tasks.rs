@@ -19,7 +19,7 @@ use crate::model::{
     MAX_NOTES_CHARS, MAX_TITLE_CHARS, NewTask, ProjectId, StatusFilter, Task, TaskCount,
     TaskFilter, TaskId, TaskPatch,
 };
-use crate::text::{forbidden_in_line, forbidden_in_notes};
+use crate::text::{forbidden_in_line, forbidden_in_notes, normalize_line_breaks};
 use crate::{Error, Result, TextField};
 
 /// Below this gap between two neighbours, a new position would lose precision: the siblings
@@ -632,11 +632,7 @@ fn clean_title(title: &str) -> Result<&str> {
 /// text copied from elsewhere often has them, and a raw `\r` would let text overwrite its
 /// own line in a terminal.
 fn clean_notes(notes: &str) -> Result<Cow<'_, str>> {
-    let notes = if notes.contains('\r') {
-        Cow::Owned(notes.replace("\r\n", "\n").replace('\r', "\n"))
-    } else {
-        Cow::Borrowed(notes)
-    };
+    let notes = normalize_line_breaks(notes);
     let chars = notes.chars().count();
     if chars > MAX_NOTES_CHARS {
         return Err(Error::Invalid(format!(

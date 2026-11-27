@@ -99,6 +99,40 @@ fn a_blank_or_controlled_body_is_refused() {
 }
 
 #[test]
+fn a_comment_with_crlf_is_stored_with_line_feeds() {
+    let (mut store, project) = store_with_project();
+    let task = add(&mut store, &project, "t");
+    let comment = store.add_comment(task.id, "", "a\r\nb\rc").unwrap();
+    assert_eq!(comment.body_md, "a\nb\nc");
+}
+
+#[test]
+fn a_stored_comment_with_crlf_has_line_feeds() {
+    let (mut store, project) = store_with_project();
+    let task = add(&mut store, &project, "t");
+    store.add_comment(task.id, "", "a\r\nb\rc").unwrap();
+    assert_eq!(store.task(task.id).unwrap().comments[0].body_md, "a\nb\nc");
+}
+
+#[test]
+fn an_edited_comment_with_crlf_is_stored_with_line_feeds() {
+    let (mut store, project) = store_with_project();
+    let task = add(&mut store, &project, "t");
+    let comment = store.add_comment(task.id, "", "old").unwrap();
+    let edited = store.edit_comment(comment.id, "a\r\nb\rc").unwrap();
+    assert_eq!(edited.body_md, "a\nb\nc");
+    assert_eq!(store.task(task.id).unwrap().comments[0].body_md, "a\nb\nc");
+}
+
+#[test]
+fn a_comment_of_only_carriage_returns_is_blank() {
+    let (mut store, project) = store_with_project();
+    let task = add(&mut store, &project, "t");
+    let error = store.add_comment(task.id, "", "\r\n\r").unwrap_err();
+    assert_eq!(error.code(), "invalid", "{error}");
+}
+
+#[test]
 fn a_comment_over_the_limit_is_refused() {
     let (mut store, project) = store_with_project();
     let task = add(&mut store, &project, "t");

@@ -6,8 +6,8 @@
 //!   bidi embedding, override and isolate controls ([`is_bidi_control`]), which make the
 //!   text on screen differ from the stored one. The bidi marks (LRM, RLM, ALM) stay
 //!   allowed: they cannot reorder text around them.
-//! - **Notes** are free text. They refuse `Cc` except line breaks and tabs. Before checking,
-//!   the store rewrites `\r\n` and a lone `\r` as `\n`, so text copied with CRLF line ends
+//! - **Notes and comments** are free text. They refuse `Cc` except line breaks and tabs. Before checking,
+//!   the store rewrites `\r\n` and a lone `\r` as `\n` ([`normalize_line_breaks`]), so text copied with CRLF line ends
 //!   still goes in. Bidi controls stay allowed there, for right-to-left writing.
 //! - **Clients escape** what these rules refuse when they print text for a person, as
 //!   `\u{1b}` (like [`char::escape_unicode`]), field by field. So rows stored before the rules
@@ -30,6 +30,16 @@ pub fn forbidden_in_line(c: char) -> bool {
 /// Whether task notes may not contain `c`: a control character other than `\n` and `\t`.
 pub fn forbidden_in_notes(c: char) -> bool {
     c.is_control() && c != '\n' && c != '\t'
+}
+
+/// `text` with `\r\n` and a lone `\r` rewritten as `\n` (ADR 0028, point 2). Borrowed when
+/// there is no `\r`.
+pub fn normalize_line_breaks(text: &str) -> Cow<'_, str> {
+    if text.contains('\r') {
+        Cow::Owned(text.replace("\r\n", "\n").replace('\r', "\n"))
+    } else {
+        Cow::Borrowed(text)
+    }
 }
 
 /// `text` with every character that [`forbidden_in_line`] refuses written as `\u{…}`, for
@@ -64,6 +74,19 @@ fn escape(text: &str, forbidden: fn(char) -> bool) -> Cow<'_, str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn text_without_carriage_returns_is_borrowed() {
+        assert!(matches!(
+            normalize_line_breaks("a\nb"),
+            Cow::Borrowed("a\nb")
+        ));
+    }
+
+    #[test]
+    fn crlf_and_lone_cr_become_line_feeds() {
+        assert_eq!(normalize_line_breaks("a\r\nb\rc"), "a\nb\nc");
+    }
 
     #[test]
     fn lines_refuse_c0_del_c1_and_bidi_controls() {

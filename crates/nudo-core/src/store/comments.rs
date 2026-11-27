@@ -4,6 +4,7 @@
 //! deleting one, or editing its body (ADR 0041), leaves the task's `updated_at` alone: a
 //! comment is not an edit of it.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 use chrono::Utc;
@@ -13,7 +14,7 @@ use super::{Store, check_text, is_id_fragment, json_ids};
 use crate::model::{
     Comment, CommentId, MAX_AUTHOR_CHARS, MAX_COMMENT_CHARS, SearchHit, Task, TaskId,
 };
-use crate::text::{forbidden_in_line, forbidden_in_notes};
+use crate::text::{forbidden_in_line, forbidden_in_notes, normalize_line_breaks};
 use crate::{Error, Result, TextField};
 
 /// Qualified with `c.`, so queries select them `FROM comments c`.
@@ -33,12 +34,12 @@ impl Store {
             )));
         }
         check_text(author, TextField::Author, forbidden_in_line)?;
-        check_comment_body(body)?;
+        let body = clean_comment_body(body)?;
         self.live_task(task)?;
         let comment = Comment {
             id: CommentId::now_v7(),
             task_id: task,
-            body_md: body.to_string(),
+            body_md: body.into_owned(),
             author: author.to_string(),
             created_at: Utc::now(),
         };
@@ -98,12 +99,12 @@ impl Store {
     /// [`Self::find_comment`], it doesn't reach comments of deleted tasks.
     pub fn edit_comment(&mut self, id: CommentId, body: &str) -> Result<Comment> {
         let mut comment = self.find_comment(&id.to_string())?;
-        check_comment_body(body)?;
+        let body = clean_comment_body(body)?;
         self.conn.execute(
             "UPDATE comments SET body_md = ?2 WHERE id = ?1",
-            params![id, body],
+            params![id, body.as_ref()],
         )?;
-        comment.body_md = body.to_string();
+        comment.body_md = body.into_owned();
         Ok(comment)
     }
 
@@ -117,9 +118,11 @@ impl Store {
     }
 }
 
-/// The rules for the body of a comment: not blank, at most [`MAX_COMMENT_CHARS`]
-/// characters, and no control character but line breaks and tabs.
-fn check_comment_body(body: &str) -> Result<()> {
+/// The body of a comment as it is stored: line breaks normalized like notes, then not
+/// blank, at most [`MAX_COMMENT_CHARS`] characters, and no control character but line
+/// breaks and tabs.
+fn clean_comment_body(body: &str) -> Result<Cow<'_, str>> {
+    let body = normalize_line_breaks(body);
     if body.trim().is_empty() {
         return Err(Error::Invalid("a comment can't be empty".into()));
     }
@@ -129,7 +132,8 @@ fn check_comment_body(body: &str) -> Result<()> {
             "a comment can have at most {MAX_COMMENT_CHARS} characters (this one has {chars})"
         )));
     }
-    check_text(body, TextField::Comment, forbidden_in_notes)
+    check_text(&body, TextField::Comment, forbidden_in_notes)?;
+    Ok(body)
 }
 
 /// Fills in the comments of `tasks`, with one query.
