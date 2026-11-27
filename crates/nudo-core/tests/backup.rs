@@ -326,6 +326,24 @@ fn snapshot_into_an_unwritable_place_fails_cleanly() {
     assert!(err.to_string().contains("a-file"), "{err}");
 }
 
+#[cfg(unix)]
+#[test]
+fn start_snapshot_refuses_a_non_utf8_dir() {
+    use std::os::unix::ffi::OsStrExt;
+
+    let tmp = TempDir::new().unwrap();
+    let store = store_with_tasks(tmp.path(), 1);
+    let dir = tmp
+        .path()
+        .join(std::ffi::OsStr::from_bytes(b"backups-\xff"));
+    let err = store.start_snapshot(&dir).unwrap_err();
+    assert!(
+        matches!(&err, Error::Io { path, .. } if path == &dir),
+        "{err}"
+    );
+    assert!(!dir.exists());
+}
+
 #[test]
 fn backup_status_round_trips_through_json() {
     let status = backup::BackupStatus {

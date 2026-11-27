@@ -43,6 +43,19 @@ impl std::fmt::Display for Entity {
     }
 }
 
+/// `path` as text, or an [`Error::Io`] naming it when it is not valid UTF-8. For the places
+/// that hand a path to something that only takes text (SQLite, JSON), where a lossy
+/// conversion would name a different file.
+pub fn utf8_path(path: &std::path::Path) -> Result<&str> {
+    path.to_str().ok_or_else(|| Error::Io {
+        path: path.to_path_buf(),
+        source: std::io::Error::new(
+            std::io::ErrorKind::InvalidFilename,
+            "the path is not valid UTF-8",
+        ),
+    })
+}
+
 #[derive(Debug, Error)]
 pub enum Error {
     #[cfg(feature = "store")]
@@ -325,5 +338,21 @@ mod tests {
             "a comment can't contain control characters other than line breaks and tabs \
              (found U+001B)"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn utf8_path_names_the_path() {
+        use std::os::unix::ffi::OsStrExt;
+
+        let ok = std::path::Path::new("/tmp/nudo");
+        assert_eq!(utf8_path(ok).unwrap(), "/tmp/nudo");
+
+        let bad = std::path::Path::new(std::ffi::OsStr::from_bytes(b"/tmp/\xff"));
+        let Error::Io { path, source } = utf8_path(bad).unwrap_err() else {
+            panic!("not an I/O error");
+        };
+        assert_eq!(path, bad);
+        assert_eq!(source.kind(), std::io::ErrorKind::InvalidFilename);
     }
 }

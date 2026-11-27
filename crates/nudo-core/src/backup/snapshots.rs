@@ -37,6 +37,8 @@ impl Store {
     /// it: [`PendingSnapshot::verify`], then [`Store::rebuild_search_index`] if that says
     /// so, then [`PendingSnapshot::finish`].
     pub fn start_snapshot(&self, dir: &Path) -> Result<PendingSnapshot> {
+        // Before creating anything: SQLite takes the target as text.
+        crate::utf8_path(dir)?;
         std::fs::create_dir_all(dir).map_err(Error::io(dir))?;
         // Truncated to what the file name stores, so `list` reads back the same value.
         let taken_at = Utc::now().trunc_subsecs(3);
@@ -50,7 +52,7 @@ impl Store {
         // VACUUM INTO refuses to overwrite; a leftover from a crash is safe to drop.
         let _ = std::fs::remove_file(&pending.partial);
         self.conn
-            .execute("VACUUM INTO ?1", [pending.partial.to_string_lossy()])?;
+            .execute("VACUUM INTO ?1", [crate::utf8_path(&pending.partial)?])?;
         Ok(pending)
     }
 

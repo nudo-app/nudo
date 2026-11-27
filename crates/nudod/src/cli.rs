@@ -136,14 +136,14 @@ fn backup_settings(
     args: &Args,
     file: &config::BackupSection,
     db: &std::path::Path,
-) -> Option<BackupSettings> {
+) -> Result<Option<BackupSettings>, String> {
     let enabled = resolve(
         args.backup_enabled,
         file.enabled,
         config::DEFAULT_BACKUP_ENABLED,
     );
     if !enabled.value {
-        return None;
+        return Ok(None);
     }
     let dir = match resolve_opt(args.backup_dir.as_deref(), file.dir.as_deref()).value {
         Some(dir) => config::expand_tilde(dir),
@@ -152,7 +152,10 @@ fn backup_settings(
             .unwrap_or(std::path::Path::new("."))
             .join("backups"),
     };
-    Some(BackupSettings {
+    if dir.to_str().is_none() {
+        return Err(format!("backup.dir is not valid UTF-8: {}", dir.display()));
+    }
+    Ok(Some(BackupSettings {
         dir,
         keep: resolve(args.backup_keep, file.keep, BackupSettings::DEFAULT_KEEP).value,
         days: resolve(args.backup_days, file.days, BackupSettings::DEFAULT_DAYS).value,
@@ -164,7 +167,7 @@ fn backup_settings(
             )
             .value,
         ),
-    })
+    }))
 }
 
 /// Parses the flags and runs the server until it is asked to stop: the whole of `nudod`.
@@ -222,7 +225,7 @@ async fn serve(args: Args) -> Result<(), Box<dyn std::error::Error>> {
     // Log the absolute path so it is always clear which database is in use.
     let db = db.canonicalize()?;
     let mut state = AppState::try_new(store, args.token.clone())?;
-    match backup_settings(&args, &file.backup, &db) {
+    match backup_settings(&args, &file.backup, &db)? {
         Some(settings) => {
             tracing::info!(
                 "backups in {} (keep {}, one a day for {} days, {}s after the last change)",
@@ -658,6 +661,17 @@ mod tests {
                 .any(|arg| arg.get_env() == Some(std::ffi::OsStr::new(key.env)));
             assert!(found, "{} has no flag reading {}", key.name, key.env);
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn backup_settings_rejects_a_dir_that_is_not_utf8() {
+        use std::os::unix::ffi::OsStrExt;
+
+        let args = Args::parse_from(["nudod"]);
+        let db = std::path::Path::new(std::ffi::OsStr::from_bytes(b"/data-\xff/nudo.db"));
+        let err = backup_settings(&args, &config::BackupSection::default(), db).unwrap_err();
+        assert!(err.contains("backup.dir"), "{err}");
     }
 
     #[test]

@@ -35,6 +35,8 @@ pub fn resolve_with(
     ssh_host: impl Fn(&str) -> Option<String>,
 ) -> Result<ProjectIdentity> {
     let dir = dir.canonicalize().map_err(crate::Error::io(dir))?;
+    // The key and `root` travel as JSON, which cannot hold anything else.
+    crate::utf8_path(&dir)?;
 
     let Some(root) = git_main_root(&dir) else {
         return Ok(ProjectIdentity {
@@ -209,6 +211,18 @@ mod tests {
 
     fn remote(url: &str) -> Option<(String, String, bool)> {
         parse_remote(url).map(|r| (r.host, r.path, r.ssh))
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn resolve_refuses_a_non_utf8_dir() {
+        use std::os::unix::ffi::OsStrExt;
+
+        let tmp = tempfile::TempDir::new().unwrap();
+        let dir = tmp.path().join(std::ffi::OsStr::from_bytes(b"proj-\xff"));
+        std::fs::create_dir(&dir).unwrap();
+        let err = resolve_with(&dir, |_| None).unwrap_err();
+        assert!(matches!(err, crate::Error::Io { .. }), "{err}");
     }
 
     #[test]
