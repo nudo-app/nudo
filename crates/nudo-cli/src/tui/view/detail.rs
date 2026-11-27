@@ -8,7 +8,7 @@ use nudo_core::config::Density;
 use nudo_core::model::Task;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Margin, Rect};
-use ratatui::style::{Modifier, Style};
+use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Widget, Wrap};
 
@@ -21,6 +21,7 @@ use super::detail_remotes::remote_lines;
 use super::hyperlink::{self, Hyperlink};
 use super::panel::{PanelProps, PanelScrollbar, button_on_top, panel};
 use super::task_row::title_spans;
+use super::text_selection;
 use crate::tui::app::DetailItem;
 use crate::tui::app::frame_map::{Nav, PanelMap, PanelScroll, ScrollPanel};
 use crate::tui::app::select::{DetailText, Selection, TextRow};
@@ -180,7 +181,9 @@ impl DetailPane<'_> {
             Vec::new()
         };
         let text = in_step.then(|| {
-            self.highlight_selection(inner, scroll, &rows, buf);
+            if let Some(selection) = self.selection {
+                text_selection::reverse(selection, &rows, scroll, inner, buf);
+            }
             hyperlink::apply(buf, inner, scroll, &hyperlinks);
             if let Some(link) = &chosen {
                 detail_links::reverse(link, inner, scroll, buf);
@@ -420,28 +423,6 @@ impl DetailPane<'_> {
             .collect();
         lines.extend(rendered.rows);
         (lines, links)
-    }
-
-    /// Shows the text selected in the detail reversed, up to the end of each row's text. A
-    /// selection made at another width means nothing once the text is laid out again.
-    fn highlight_selection(&self, inner: Rect, scroll: usize, rows: &[TextRow], buf: &mut Buffer) {
-        let Some(selection) = self.selection.filter(|s| s.width == inner.width) else {
-            return;
-        };
-        for y in 0..inner.height {
-            let row = scroll + usize::from(y);
-            let (Some(text), Some((from, to))) = (rows.get(row), selection.columns(row)) else {
-                continue;
-            };
-            let end = to.min(text.width().saturating_sub(1));
-            if text.width() == 0 || from > end {
-                continue;
-            }
-            for col in from..=end.min(usize::from(inner.width) - 1) {
-                let cell = &mut buf[(inner.x + to_u16(col), inner.y + y)];
-                cell.set_style(cell.style().add_modifier(Modifier::REVERSED));
-            }
-        }
     }
 }
 

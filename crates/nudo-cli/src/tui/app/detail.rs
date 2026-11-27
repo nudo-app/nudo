@@ -5,7 +5,7 @@
 use nudo_core::model::{Comment, CommentId, Task, TaskId};
 
 use super::{App, focus::Focus, list::RowsChanged, views::CompletedFilter};
-use crate::tui::app::select::Selection;
+use crate::tui::app::select::{Selection, TextPanel};
 use crate::tui::shared::links::OpenUrl;
 
 /// What the highlight in the open task is on: a subtask, which the keys for a task act on
@@ -159,7 +159,14 @@ impl Detail {
     pub(super) fn selection_of(&self, task: TaskId) -> Option<&Selection> {
         self.selection
             .as_ref()
-            .filter(|s| s.task == task && s.dragged)
+            .filter(|s| s.panel == TextPanel::Detail && s.task == task && s.dragged)
+    }
+
+    /// The text dragged over in a task of the list, if that is the selection.
+    pub fn list_selection(&self) -> Option<&Selection> {
+        self.selection
+            .as_ref()
+            .filter(|s| s.panel == TextPanel::List && s.dragged)
     }
 
     /// Leaves `text` for the event loop to put on the clipboard.
@@ -402,6 +409,7 @@ mod tests {
         let task = TaskId::now_v7();
         let point = Point { row: 0, col: 0 };
         let pressed = Selection {
+            panel: TextPanel::Detail,
             task,
             width: 40,
             anchor: point,
@@ -419,6 +427,14 @@ mod tests {
         assert_eq!(detail.selection_of(task), Some(&dragged));
         assert_eq!(detail.selection_of(TaskId::now_v7()), None);
         assert_eq!(detail.selection(), Some(dragged));
+        assert_eq!(detail.list_selection(), None, "not the list's");
+        let listed = Selection {
+            panel: TextPanel::List,
+            ..dragged
+        };
+        detail.set_selection(Some(listed));
+        assert_eq!(detail.selection_of(task), None, "not the detail's");
+        assert_eq!(detail.list_selection(), Some(&listed));
     }
 
     #[test]

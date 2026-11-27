@@ -218,12 +218,174 @@ fn a_click_alone_selects_and_copies_nothing() {
 }
 
 #[test]
-fn a_drag_that_starts_in_the_list_selects_nothing() {
+fn a_drag_that_starts_in_the_list_off_its_text_selects_nothing() {
     let mut f = fixture();
     open_with_notes(&mut f, PARAGRAPH);
     let s = render(&mut f.app, W, H);
-    drag(&mut f.app, spot(&s, "late one"), &[spot(&s, "bravo")]);
+    // On the check, which is layout, not text.
+    let (x, y) = spot(&s, "late one");
+    drag(&mut f.app, (x - 2, y), &[spot(&s, "bravo")]);
     assert_eq!(f.app.take_clipboard(), None);
+}
+
+/// The short id of a task, in brackets as the list shows it.
+fn tag(f: &Fixture, id: nudo_core::model::TaskId) -> String {
+    let task = f.app.data().tasks().iter().find(|t| t.id == id).unwrap();
+    format!("[{}]", task.short_id())
+}
+
+/// The screen without what is right of the list, when the detail is open beside it.
+fn list_only(screen: &str) -> String {
+    let rows: Vec<String> = screen
+        .lines()
+        .map(|line| line.chars().take(79).collect())
+        .collect();
+    rows.join("\n")
+}
+
+fn copied(f: &mut Fixture) -> Option<String> {
+    f.app.take_clipboard()
+}
+
+#[test]
+fn dragging_over_a_list_task_copies_its_id() {
+    let mut f = fixture();
+    f.app.set_ids(true);
+    let s = render(&mut f.app, W, H);
+    let tag = tag(&f, f.late);
+    drag(&mut f.app, spot(&s, &tag), &[end_of(&s, &tag)]);
+    assert_eq!(copied(&mut f).as_deref(), Some(tag.as_str()));
+    assert_eq!(
+        f.app.chrome().status().map(|s| s.text.as_str()),
+        Some("Copied")
+    );
+
+    // Through the title too.
+    let s = list_only(&render(&mut f.app, W, H));
+    drag(&mut f.app, spot(&s, &tag), &[end_of(&s, "late one")]);
+    assert_eq!(copied(&mut f), Some(format!("{tag} late one")));
+}
+
+#[test]
+fn dragging_over_a_wrapped_list_title_copies_it_as_one_line() {
+    let mut f = fixture();
+    f.app.set_ids(true);
+    let title = "alpha bravo charlie delta echo foxtrot golf hotel india juliett";
+    let mut tasks = f.app.data().tasks().to_vec();
+    tasks.iter_mut().find(|t| t.id == f.late).unwrap().title = title.into();
+    set_tasks(&mut f.app, tasks);
+    // No room for the detail: the list takes the whole width.
+    let s = render(&mut f.app, 40, H);
+    let (_, first) = spot(&s, "alpha");
+    let (_, last) = spot(&s, "juliett");
+    assert!(last > first, "the title wraps: {s}");
+    let tag = tag(&f, f.late);
+    let mut terminal = Terminal::new(TestBackend::new(40, H)).unwrap();
+    draw(&mut terminal, &mut f.app);
+    drag(&mut f.app, spot(&s, &tag), &[end_of(&s, "juliett")]);
+    assert_eq!(copied(&mut f), Some(format!("{tag} {title}")));
+}
+
+#[test]
+fn dragging_over_a_list_title_that_starts_after_its_id_copies_a_space_between() {
+    let mut f = fixture();
+    f.app.set_ids(true);
+    let mut tasks = f.app.data().tasks().to_vec();
+    tasks.iter_mut().find(|t| t.id == f.late).unwrap().title = "abcdefghijklm nop".into();
+    set_tasks(&mut f.app, tasks);
+    let s = render(&mut f.app, 26, H);
+    let tag = tag(&f, f.late);
+    let (_, id_row) = spot(&s, &tag);
+    assert_eq!(
+        id_row + 1,
+        spot(&s, "abcdefghijklm").1,
+        "the title wraps: {s}"
+    );
+    drag(&mut f.app, spot(&s, &tag), &[end_of(&s, "nop")]);
+    assert_eq!(copied(&mut f), Some(format!("{tag} abcdefghijklm nop")));
+}
+
+#[test]
+fn dragging_past_a_list_task_stays_within_it() {
+    let mut f = fixture();
+    let s = render(&mut f.app, W, H);
+    drag(
+        &mut f.app,
+        spot(&s, "late one"),
+        &[spot(&s, "someday"), (W - 1, H - 1)],
+    );
+    assert_eq!(copied(&mut f).as_deref(), Some("late one"));
+    // And above it.
+    let s = list_only(&render(&mut f.app, W, H));
+    drag(&mut f.app, end_of(&s, "someday"), &[(0, 0)]);
+    assert_eq!(copied(&mut f).as_deref(), Some("someday"));
+}
+
+#[test]
+fn with_the_ids_hidden_a_list_drag_copies_only_the_title() {
+    let mut f = fixture();
+    assert!(!f.app.chrome().ids());
+    let s = render(&mut f.app, W, H);
+    let (x, y) = spot(&s, "late one");
+    // From the check, which is layout, nothing is selected.
+    drag(&mut f.app, (x - 2, y), &[end_of(&s, "late one")]);
+    assert_eq!(copied(&mut f), None);
+    drag(&mut f.app, (x, y), &[end_of(&s, "late one")]);
+    assert_eq!(copied(&mut f).as_deref(), Some("late one"));
+}
+
+#[test]
+fn a_click_on_a_list_task_still_selects_and_opens_it() {
+    let mut f = fixture();
+    let s = render(&mut f.app, W, H);
+    let (x, y) = spot(&s, "next week");
+    drag(&mut f.app, (x + 1, y), &[]);
+    assert_eq!(copied(&mut f), None);
+    assert_eq!(f.app.focus(), Focus::List);
+    assert_eq!(f.app.detail().task(), Some(f.later));
+    assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.later));
+}
+
+#[test]
+fn a_list_selection_is_not_drawn_in_the_detail() {
+    let mut f = fixture();
+    let s = render(&mut f.app, W, H);
+    // `due today` is in the list and, once selected, open beside it.
+    let list = spot(&s, "due today");
+    tap(&mut f.app, list, Instant::now());
+    let s = render(&mut f.app, W, H);
+    let list_screen = list_only(&s);
+    let in_list = spot(&list_screen, "due today");
+    let beside: Vec<String> = (s.lines())
+        .map(|line| {
+            format!(
+                "{}{}",
+                " ".repeat(79),
+                line.chars().skip(79).collect::<String>()
+            )
+        })
+        .collect();
+    let in_detail = spot(&beside.join("\n"), "due today");
+    assert_ne!(in_list, in_detail);
+    drag(&mut f.app, in_list, &[end_of(&list_screen, "due today")]);
+    assert!(!reversed(&mut f.app, in_detail), "the detail's title");
+    assert!(reversed(&mut f.app, in_list), "the list's title");
+}
+
+#[test]
+fn a_list_drag_does_not_scroll_the_list() {
+    let mut f = fixture();
+    let before = list_only(&render(&mut f.app, W, 12));
+    press(
+        &mut f.app,
+        MouseEventKind::Down(MouseButton::Left),
+        spot(&before, "late one"),
+    );
+    for y in [11, 11, 0, 0] {
+        press(&mut f.app, MouseEventKind::Drag(MouseButton::Left), (60, y));
+    }
+    let during = list_only(&render(&mut f.app, W, 12));
+    assert_eq!(spot(&during, "late one"), spot(&before, "late one"));
 }
 
 #[test]

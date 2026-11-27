@@ -381,6 +381,7 @@ fn a_short_title_fits_on_one_line() {
             pills: vec![],
             pills_inline: false,
             column: 5,
+            spaced: vec![false],
         }
     );
 }

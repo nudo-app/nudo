@@ -25,6 +25,7 @@ mod detail;
 mod list;
 mod modal;
 mod mouse;
+mod mouse_list;
 mod sidebar;
 
 /// Hands a message to the app, as the input queue does once it can go through.

@@ -20,12 +20,22 @@ pub struct Point {
     pub col: usize,
 }
 
-/// Text selected with the mouse in the detail, from where the button went down
-/// (`anchor`) to where the pointer is (`head`).
+/// The panel a selection was made in. There is one selection at a time, so that a task
+/// that is both selected in the list and open beside it does not paint the list's in the
+/// detail too.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextPanel {
+    Detail,
+    List,
+}
+
+/// Text selected with the mouse, from where the button went down (`anchor`) to where the
+/// pointer is (`head`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Selection {
-    /// The open task and the detail's width when it started: it means nothing for
-    /// another task or once the text is laid out again.
+    pub panel: TextPanel,
+    /// The task (the open one, or the one in the list) and the panel's width when it
+    /// started: it means nothing for another task or once the text is laid out again.
     pub task: TaskId,
     pub width: u16,
     pub anchor: Point,
@@ -77,6 +87,16 @@ impl TextRow {
             }
         }
         Self { text, cells, join }
+    }
+
+    /// Whether column `col` is on the text, not on its indent or past its end.
+    pub fn on_text(&self, col: usize) -> bool {
+        col >= start_of(self.join, 0) && col < self.width()
+    }
+
+    /// The first column of its text, past the indent of a row that wraps another.
+    pub fn text_start(&self) -> usize {
+        start_of(self.join, 0)
     }
 
     /// The grapheme at `i`.
@@ -200,7 +220,7 @@ impl Link {
 /// A grapheme of the detail's text: its row and its index in that row.
 type Grapheme = (usize, usize);
 
-/// The detail as the last frame laid it out, for the mouse.
+/// A text as it was drawn, for the mouse: the detail's, or the title of a task of the list.
 #[derive(Debug, Clone, Default)]
 pub struct DetailText {
     pub task: TaskId,
@@ -211,6 +231,59 @@ pub struct DetailText {
     pub rows: Vec<TextRow>,
     /// The links in it, in reading order.
     pub links: Vec<Link>,
+}
+
+/// The title of a task of the list as the last frame drew it: the id and the title, to
+/// select them. `text.inner` is where its visible rows are on screen.
+#[derive(Debug, Clone, Default)]
+pub struct ListText {
+    pub text: DetailText,
+    /// How many of its rows the top of the list hides.
+    pub top: usize,
+}
+
+impl ListText {
+    /// The cell of the text at screen row `y` and column `x`, which `x` clamps to the
+    /// text. Above its rows it stands for the start of the text, and below them for the
+    /// end of it, so that a drag that leaves the task stays in it.
+    pub fn point_at(&self, x: u16, y: u16) -> Point {
+        let inner = self.text.inner;
+        let last = self.text.rows.len().saturating_sub(1);
+        if y < inner.y {
+            return Point {
+                row: 0,
+                col: self.text.rows.first().map_or(0, TextRow::text_start),
+            };
+        }
+        if y >= inner.bottom() {
+            return Point {
+                row: last,
+                col: usize::MAX,
+            };
+        }
+        let row = (self.top + usize::from(y - inner.y)).min(last);
+        let x = x.clamp(inner.x, inner.right().saturating_sub(1));
+        let start = self.text.rows.get(row).map_or(0, TextRow::text_start);
+        Point {
+            row,
+            col: usize::from(x - inner.x).max(start),
+        }
+    }
+
+    /// The cell at screen column `x` and row `y` when it is on the id or the title.
+    pub fn text_at(&self, x: u16, y: u16) -> Option<Point> {
+        let inner = self.text.inner;
+        if !inner.contains(ratatui::layout::Position::new(x, y)) {
+            return None;
+        }
+        let row = self.top + usize::from(y - inner.y);
+        let col = usize::from(x - inner.x);
+        self.text
+            .rows
+            .get(row)?
+            .on_text(col)
+            .then_some(Point { row, col })
+    }
 }
 
 impl DetailText {
@@ -558,6 +631,7 @@ mod tests {
     #[test]
     fn the_range_reads_forwards_whichever_way_it_was_dragged() {
         let selection = Selection {
+            panel: TextPanel::Detail,
             task: TaskId::from_uuid(uuid::Uuid::nil()),
             width: 10,
             anchor: at(3, 2),

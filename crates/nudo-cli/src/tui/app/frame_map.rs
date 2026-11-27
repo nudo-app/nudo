@@ -8,7 +8,7 @@ use std::sync::Arc;
 use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
 
-use super::select::DetailText;
+use super::select::{DetailText, ListText};
 use super::{App, Chip, DetailItem, Modal, View};
 use crate::tui::components::help::HelpScroll;
 use crate::tui::components::text_input::InputDrawn;
@@ -24,6 +24,9 @@ pub struct FrameMap {
     pub sidebar: Option<PanelMap<View>>,
     /// The row each line of the list shows.
     pub list: Option<PanelMap<usize>>,
+    /// The id and the title of each task of the list on screen, to select them. Shared like
+    /// `detail_text`.
+    pub list_text: Arc<Vec<ListText>>,
     pub detail: Option<Rect>,
     /// The detail's text as laid out, to select it. Shared, so that the copy each mouse
     /// event takes of the map does not copy the text.

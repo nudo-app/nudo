@@ -30,9 +30,9 @@ use std::time::Instant;
 use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::Position;
 
-use super::modal;
+use super::{modal, mouse_list};
 use crate::tui::app::frame_map::{FrameMap, HeaderButton, Nav, PanelMap, PanelScroll, ScrollPanel};
-use crate::tui::app::select::{DetailText, LinkTo, Point, Selection};
+use crate::tui::app::select::{DetailText, LinkTo, Point, Selection, TextPanel};
 use crate::tui::app::{
     App, ClickTarget, DetailItem, Focus, Input, InputKind, Modal, Row, Subtasks, View,
 };
@@ -52,9 +52,7 @@ pub(super) fn mouse(app: &mut App, event: MouseEvent, now: Instant) -> Option<Ef
             app.end_drag();
             None
         }
-        MouseEventKind::Up(MouseButton::Left) => {
-            release(app, map.detail_text.as_deref(), at, event.modifiers)
-        }
+        MouseEventKind::Up(MouseButton::Left) => release(app, &map, at, event.modifiers),
         MouseEventKind::Moved => {
             app.end_drag();
             None
@@ -153,6 +151,7 @@ fn press(app: &mut App, map: &FrameMap, at: Position, now: Instant) -> Option<Ef
         Under::Sidebar(sidebar) => press_sidebar(app, sidebar, at),
         Under::List(list) => {
             press_list(app, list, at, now, last_click, map.beside);
+            mouse_list::anchor_in_list(app, map, at);
             None
         }
         Under::Detail => {
@@ -393,6 +392,7 @@ fn press_text(
 /// down; `dragged` when it already covers them.
 fn select_from(app: &mut App, text: &DetailText, (anchor, head): (Point, Point), dragged: bool) {
     app.select_text(Selection {
+        panel: TextPanel::Detail,
         task: text.task,
         width: text.inner.width,
         anchor,
@@ -423,7 +423,10 @@ fn press_track(app: &mut App, bar: PanelScroll, row: u16) -> Option<Effect> {
 /// press on the open task's text, it selects up to the pointer.
 fn drag(app: &mut App, map: &FrameMap, at: Position) -> Option<Effect> {
     let Some(held) = app.dragging() else {
-        select_to(app, map.detail_text.as_deref(), at);
+        match app.detail().selection().map(|s| s.panel) {
+            Some(TextPanel::List) => mouse_list::select_in_list(app, map, at),
+            _ => select_to(app, map.detail_text.as_deref(), at),
+        }
         return None;
     };
     let Some(bar) = map.scrollbar(held.panel) else {
@@ -451,7 +454,9 @@ fn select_to(app: &mut App, text: Option<&DetailText>, at: Position) {
         return;
     };
     let selected = app.detail().selection();
-    let Some(selection) = selected.filter(|s| s.held && s.task == text.task) else {
+    let Some(selection) =
+        selected.filter(|s| s.held && s.panel == TextPanel::Detail && s.task == text.task)
+    else {
         return;
     };
     if let Some(head) = detail_point(app, text, at) {
@@ -469,16 +474,18 @@ fn select_to(app: &mut App, text: Option<&DetailText>, at: Position) {
 /// opens with no modifier held: with one, the click is the terminal's, which opens the
 /// link itself. A subtask kept highlighted by a press on a task link is let go of unless
 /// the release follows that link.
-fn release(
-    app: &mut App,
-    text: Option<&DetailText>,
-    at: Position,
-    modifiers: KeyModifiers,
-) -> Option<Effect> {
+fn release(app: &mut App, map: &FrameMap, at: Position, modifiers: KeyModifiers) -> Option<Effect> {
     let selection = app.detail().selection().filter(|s| s.held);
     app.clear_text_selection();
     let selection = selection?;
-    let text = text.filter(|t| t.task == selection.task)?;
+    if selection.panel == TextPanel::List {
+        mouse_list::release_in_list(app, map, selection);
+        return None;
+    }
+    let text = map
+        .detail_text
+        .as_deref()
+        .filter(|t| t.task == selection.task)?;
     // The press kept the highlighted subtask only because it was on a task link; unless
     // the release follows that link, the subtask lets go now.
     let anchored_on_task = matches!(text.link_at(selection.anchor), Some(LinkTo::Task(_)));

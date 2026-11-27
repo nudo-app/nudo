@@ -55,6 +55,7 @@ pub(in crate::tui) mod panel;
 pub(in crate::tui) mod row_layout;
 mod sidebar;
 pub(in crate::tui) mod task_row;
+mod text_selection;
 
 pub const SIDEBAR_WIDTH: u16 = 28;
 const DETAIL_SIDE_MIN_WIDTH: u16 = 80;
@@ -245,10 +246,12 @@ fn draw_list(app: &App, map: &mut FrameMap, area: Rect, panel: PanelProps, buf: 
         show_selection: app.has_selection(),
         searching: app.search_active(),
         free: app.scroll().list_free,
+        selection: app.detail().list_selection(),
         panel,
     };
     let drawn = list.render(area, buf, &mut map.scroll.list);
     map.list = Some(drawn.rows);
+    map.list_text = Arc::new(drawn.texts);
     map.scrollbars.extend(drawn.scrollbar);
     if drawn.nav.is_some() {
         map.nav = drawn.nav;

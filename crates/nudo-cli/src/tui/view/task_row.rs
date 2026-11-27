@@ -9,10 +9,11 @@ use ratatui::text::{Line, Span, Text};
 use unicode_width::UnicodeWidthStr;
 
 use super::row_layout::{ListRows, TitleColumns, pill_lines, pill_room, row_marks, title_space};
+use crate::tui::app::select::TextRow;
 use crate::tui::app::{Row, SectionKey, Subtasks};
 use crate::tui::components::with_selection_bar;
 use crate::tui::shared::pill;
-use crate::tui::shared::text::wrap_spans_hanging;
+use crate::tui::shared::text::{Join, wrap_spans_spaced_hanging};
 use crate::tui::shared::theme::Theme;
 use crate::tui::view::icons;
 use crate::tui::view::markdown_inline;
@@ -28,18 +29,30 @@ pub(super) fn marks_style(task: &Task, theme: Theme) -> Style {
 }
 
 /// A list row, with the selection bar when it is the selected one.
+#[cfg(test)]
 pub(in crate::tui) fn row_text(
     rows: &mut ListRows,
     row: &Row,
     section: Option<SectionKey>,
     selected: bool,
 ) -> Text<'static> {
-    let text = unmarked_row_text(rows, row, section, selected);
-    if selected {
+    row_text_and_title(rows, row, section, selected).0
+}
+
+/// [`row_text`], and for a task the rows of its id and title as text, to select them.
+pub(in crate::tui) fn row_text_and_title(
+    rows: &mut ListRows,
+    row: &Row,
+    section: Option<SectionKey>,
+    selected: bool,
+) -> (Text<'static>, Option<Vec<TextRow>>) {
+    let (text, title) = unmarked_row_text(rows, row, section, selected);
+    let text = if selected {
         with_selection_bar(text, rows.context.theme)
     } else {
         text
-    }
+    };
+    (text, title)
 }
 
 /// A list row without the selection bar: a section header, or a task (see [`task_text`]).
@@ -48,7 +61,7 @@ fn unmarked_row_text(
     row: &Row,
     section: Option<SectionKey>,
     selected: bool,
-) -> Text<'static> {
+) -> (Text<'static>, Option<Vec<TextRow>>) {
     let (key, title, count, more, collapsed) = match row {
         Row::Section {
             key,
@@ -64,8 +77,12 @@ fn unmarked_row_text(
             subtasks,
         } => {
             return match rows.task(*id) {
-                Some(task) => task_text(rows, task, (*depth, *subtasks), section, selected),
-                None => Text::raw(""),
+                Some(task) => {
+                    let (text, title) =
+                        task_text(rows, task, (*depth, *subtasks), section, selected);
+                    (text, Some(title))
+                }
+                None => (Text::raw(""), None),
             };
         }
     };
@@ -97,7 +114,7 @@ fn unmarked_row_text(
             dim,
         ));
     }
-    Line::from(spans).into()
+    (Line::from(spans).into(), None)
 }
 
 /// The count of a section header, `(count, done)`, after two spaces: `open / done` when
@@ -127,7 +144,7 @@ fn task_text(
     (depth, subtasks): (u8, Subtasks),
     section: Option<SectionKey>,
     selected: bool,
-) -> Text<'static> {
+) -> (Text<'static>, Vec<TextRow>) {
     let context = rows.context;
     let (check, title_style) = check_and_title(task, context.theme);
     let marks = row_marks(task, context.icons);
@@ -193,6 +210,9 @@ pub(in crate::tui) struct TaskRowLayout {
     pub pills_inline: bool,
     /// The column where the pills below the title start: under the id, in both densities.
     pub column: usize,
+    /// For each title line, whether it starts after a break between words rather than
+    /// inside a word that was cut; `false` for the first.
+    pub spaced: Vec<bool>,
 }
 
 /// Lays out a task row `width` columns wide: `columns` for the indent, the check and the
@@ -211,11 +231,13 @@ pub(in crate::tui) fn task_row_layout(
     marks_width: usize,
     width: usize,
 ) -> TaskRowLayout {
-    let title = wrap_spans_hanging(
+    let (title, spaced): (Vec<_>, Vec<_>) = wrap_spans_spaced_hanging(
         title,
         title_space(width, columns.first, marks_width),
         title_space(width, columns.rest, marks_width),
-    );
+    )
+    .into_iter()
+    .unzip();
     let marks_on_first = title.len() <= 1;
     // The pills below the title start under the id.
     let column = columns.rest;
@@ -225,6 +247,7 @@ pub(in crate::tui) fn task_row_layout(
         pills: pill_lines(pill_widths, pill_room(width, column)),
         pills_inline: false,
         column,
+        spaced,
     }
 }
 
@@ -252,7 +275,7 @@ struct TaskRowParts {
 /// continuation lines under the id, and the pills, a space between them: after the marks
 /// on the last title line when the layout has them inline, else on lines below the
 /// title.
-fn task_row_text(layout: TaskRowLayout, parts: TaskRowParts) -> Text<'static> {
+fn task_row_text(layout: TaskRowLayout, parts: TaskRowParts) -> (Text<'static>, Vec<TextRow>) {
     let TaskRowParts {
         indent,
         marker,
@@ -264,6 +287,7 @@ fn task_row_text(layout: TaskRowLayout, parts: TaskRowParts) -> Text<'static> {
         columns,
     } = parts;
     let column = layout.column;
+    let spaced = layout.spaced;
     let mut title = layout.title.into_iter();
     let first = title.next().unwrap_or_default();
     let rest: Vec<Vec<Span<'static>>> = title.collect();
@@ -276,6 +300,8 @@ fn task_row_text(layout: TaskRowLayout, parts: TaskRowParts) -> Text<'static> {
     // A space first, which the selection bar takes.
     let after_marker = indent.get(2..).unwrap_or_default().to_string();
     let mut spans = vec![Span::raw(" "), marker, Span::raw(after_marker), check];
+    let left: usize = spans.iter().map(Span::width).sum();
+    let text_rows = selectable_rows(left, id.as_ref(), &first, &rest, &spaced, columns.rest);
     spans.extend(id);
     spans.extend(first);
     spans.push(Span::styled(first_marks, marks_style));
@@ -307,7 +333,38 @@ fn task_row_text(layout: TaskRowLayout, parts: TaskRowParts) -> Text<'static> {
         }
         lines.push(Line::from(spans));
     }
-    Text::from(lines)
+    (Text::from(lines), text_rows)
+}
+
+/// The id and the title of a task as the rows a drag selects: what comes before them (the
+/// `left` columns of the first row, the `rest_column` of the others) is layout. `spaced`
+/// tells, for each title line, a break between words from a word cut in two.
+fn selectable_rows(
+    left: usize,
+    id: Option<&Span<'static>>,
+    first: &[Span<'static>],
+    rest: &[Vec<Span<'static>>],
+    spaced: &[bool],
+    rest_column: usize,
+) -> Vec<TextRow> {
+    let mut spans = vec![Span::raw(" ".repeat(left))];
+    spans.extend(id.cloned());
+    spans.extend(first.iter().cloned());
+    let line = Line::from(spans);
+    let mut rows = vec![TextRow::new(&line, Join::Indented { indent: left })];
+    // A title that starts on its second line begins with a whole word, so a space belongs
+    // between the id and it.
+    let skipped = first.is_empty() && spaced.len() > 1;
+    for (i, text) in rest.iter().enumerate() {
+        let mut spans = vec![Span::raw(" ".repeat(rest_column))];
+        spans.extend(text.iter().cloned());
+        let join = Join::Wrap {
+            space: spaced.get(i + 1).copied().unwrap_or(false) || (skipped && i == 0),
+            indent: rest_column,
+        };
+        rows.push(TextRow::new(&Line::from(spans), join));
+    }
+    rows
 }
 
 /// Puts the row's style under the Markdown styles of a title. With `plain`, the title

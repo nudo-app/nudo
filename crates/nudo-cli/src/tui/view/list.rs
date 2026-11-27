@@ -12,8 +12,10 @@ use super::panel::{
     PanelProps, PanelScrollbar, bar_against_frame, button_on_top, half_line, panel,
 };
 use super::row_layout::{ListItem, ListRows, RowContext};
-use super::task_row::row_text;
+use super::task_row::row_text_and_title;
+use super::text_selection;
 use crate::tui::app::frame_map::{Nav, PanelMap, PanelScroll, ScrollPanel};
+use crate::tui::app::select::{DetailText, ListText, Selection, TextRow};
 use crate::tui::app::{LoadState, Row};
 use crate::tui::shared::text::to_u16;
 
@@ -32,6 +34,8 @@ pub(in crate::tui) struct TaskList<'a> {
     /// The mouse scrolled the list: it stays where it is, only kept from passing the end,
     /// instead of scrolling to the selection.
     pub free: bool,
+    /// The text dragged over in the title of a task of the list, shown reversed.
+    pub selection: Option<&'a Selection>,
     pub panel: PanelProps,
 }
 
@@ -42,6 +46,8 @@ pub(in crate::tui) struct ListMap {
     pub nav: Option<(Rect, Nav)>,
     /// Its scrollbar, when the rows do not fit.
     pub scrollbar: Option<PanelScroll>,
+    /// The id and the title of each task on screen, to select them.
+    pub texts: Vec<ListText>,
 }
 
 impl<'a> TaskList<'a> {
@@ -61,10 +67,10 @@ impl<'a> TaskList<'a> {
             buf,
             self.context.theme,
         );
-        let (lines, scrollbar) = match self.message(area) {
+        let (lines, scrollbar, texts) = match self.message(area) {
             Some((message, at)) => {
                 message.render(at, buf);
-                (Vec::new(), None)
+                (Vec::new(), None, Vec::new())
             }
             None => self.render_rows(outer, area, buf, top),
         };
@@ -76,6 +82,7 @@ impl<'a> TaskList<'a> {
             },
             nav,
             scrollbar,
+            texts,
         }
     }
 
@@ -123,7 +130,7 @@ impl<'a> TaskList<'a> {
         area: Rect,
         buf: &mut Buffer,
         top: &mut usize,
-    ) -> (Vec<Option<usize>>, Option<PanelScroll>) {
+    ) -> (Vec<Option<usize>>, Option<PanelScroll>, Vec<ListText>) {
         let mut rows = ListRows::new(self.context, area.width as usize);
         let (items, selected) = rows.items(self.rows, self.selected);
         let heights: Vec<usize> = items.iter().map(|item| item.height).collect();
@@ -142,6 +149,7 @@ impl<'a> TaskList<'a> {
         };
         let top = *top;
         let mut lines = Vec::with_capacity(height);
+        let mut texts = Vec::new();
         let mut y = 0;
         for (k, item) in items.iter().enumerate() {
             let (start, end) = (y, y + item.height);
@@ -153,7 +161,7 @@ impl<'a> TaskList<'a> {
                 break;
             }
             let padded = self.padded(&items, k, selected);
-            let (text, style) = self.item_text(&mut rows, item, padded);
+            let (text, style, title) = self.item_text(&mut rows, item, padded);
             let skip = top.saturating_sub(start);
             let shown_rows = to_u16(end.min(top + height) - start - skip);
             let rect = Rect {
@@ -166,6 +174,14 @@ impl<'a> TaskList<'a> {
                 .scroll((to_u16(skip), 0))
                 .render(rect, buf);
             lines.extend(std::iter::repeat_n(item.row, shown_rows as usize));
+            let visible = (skip, usize::from(shown_rows));
+            if let Some(text) = self.title_text(item, title, rect, visible) {
+                if let Some(selection) = self.selection.filter(|s| s.task == text.text.task) {
+                    let (inner, rows) = (text.text.inner, &text.text.rows);
+                    text_selection::reverse(selection, rows, text.top, inner, buf);
+                }
+                texts.push(text);
+            }
         }
         self.half_line_below_last(&items, selected, (content_rows, top), area, buf);
         let PanelProps {
@@ -187,7 +203,39 @@ impl<'a> TaskList<'a> {
             }
             .render(outer, area, buf, self.context.theme)
         });
-        (lines, scrollbar.flatten())
+        (lines, scrollbar.flatten(), texts)
+    }
+
+    /// Where the id and the title of the task of `item` are on screen: its first `title`
+    /// rows, of which the first `skip` are hidden above and `shown` lines of the item are
+    /// drawn from `rect`.
+    fn title_text(
+        &self,
+        item: &ListItem,
+        title: Option<Vec<TextRow>>,
+        rect: Rect,
+        (skip, shown): (usize, usize),
+    ) -> Option<ListText> {
+        let Some(Row::Task { id, .. }) = item.row.map(|i| &self.rows[i]) else {
+            return None;
+        };
+        let rows = title?;
+        let visible = rows.len().min(skip + shown).saturating_sub(skip);
+        if visible == 0 {
+            return None;
+        }
+        Some(ListText {
+            text: DetailText {
+                task: *id,
+                inner: Rect {
+                    height: to_u16(visible),
+                    ..rect
+                },
+                rows,
+                ..DetailText::default()
+            },
+            top: skip,
+        })
     }
 
     /// The heights `list_scroll` keeps in sight whole, and the one of item `selected`: the
@@ -270,12 +318,13 @@ impl<'a> TaskList<'a> {
         rows: &mut ListRows,
         item: &ListItem,
         padded: Option<bool>,
-    ) -> (Text<'static>, Style) {
+    ) -> (Text<'static>, Style, Option<Vec<TextRow>>) {
         let theme = self.context.theme;
         if let (None, Some(above)) = (item.row, padded) {
             return (
                 Text::from(half_line(rows.width, above, theme)),
                 Style::new(),
+                None,
             );
         }
         let Some(i) = item.row else {
@@ -288,11 +337,11 @@ impl<'a> TaskList<'a> {
                 }
                 None => Line::raw(""),
             };
-            return (Text::from(line), Style::new());
+            return (Text::from(line), Style::new(), None);
         };
         let row = &self.rows[i];
         let selected = self.show_selection && self.selected == i;
-        let text = row_text(rows, row, item.section, selected);
+        let (text, title) = row_text_and_title(rows, row, item.section, selected);
         debug_assert_eq!(text.height(), item.height, "row {i} was measured wrong");
         // The selection has its own background, which wins. Both are the item's style,
         // under the spans, so a pill keeps its own.
@@ -302,7 +351,7 @@ impl<'a> TaskList<'a> {
             Row::Task { id, .. } if source.is_highlighted(*id) => theme.highlight(),
             _ => Style::new(),
         };
-        (text, style)
+        (text, style, title)
     }
 }
 
@@ -376,6 +425,7 @@ mod tests {
             show_selection: true,
             searching: false,
             free: false,
+            selection: None,
             panel: PanelProps {
                 focused: true,
                 framed: false,
