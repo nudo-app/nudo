@@ -16,9 +16,10 @@ on:
 jobs:
   check:
     if: github.event_name != 'schedule'
-    # Instance runner: default image node:22-bookworm, two jobs at a time. The
-    # image is kept (not `container: rust:1`) because actions/checkout and
-    # actions/cache need node; Rust comes from rustup below.
+    # Instance runners: default image node:22-bookworm, on x86_64 (host) or
+    # aarch64 (a Mac), so every downloaded tool has a checksum per
+    # architecture. The image is kept (not `container: rust:1`) because
+    # actions/checkout and actions/cache need node; Rust comes from rustup below.
     runs-on: docker
     # A hung test must not hold the only runner slot.
     timeout-minutes: 60
@@ -30,13 +31,24 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_PROFILE_TEST_DEBUG: line-tables-only
       CARGO_LLVM_COV_VERSION: 0.9.1
-      CARGO_LLVM_COV_SHA256: b3f68e625481fed9b16444174f3fa5ebcdbde4a1878803a35eabe2dcefcdc41a
+      CARGO_LLVM_COV_SHA256_X86_64: b3f68e625481fed9b16444174f3fa5ebcdbde4a1878803a35eabe2dcefcdc41a
+      CARGO_LLVM_COV_SHA256_AARCH64: abf5f13c1520f8756d2192bfaaeadb0208f5b7eaa8cadc15bf847befa42b7360
+      # Mozilla publishes no aarch64 build: there it is compiled once and cached.
       RUST_CODE_ANALYSIS_VERSION: 0.0.25
-      RUST_CODE_ANALYSIS_SHA256: 9ec2a217b8ff191e02dab5d5f2eee6158b63fd975c532b2c5d67c2e6c7249894
+      RUST_CODE_ANALYSIS_SHA256_X86_64: 9ec2a217b8ff191e02dab5d5f2eee6158b63fd975c532b2c5d67c2e6c7249894
       COMPOSE_VERSION: 5.8.0
-      COMPOSE_SHA256: b8840f5008c447f41fce0a57ae3adeab42c89b1eb6e6012524bcabbfb4ffbaf6
+      COMPOSE_SHA256_X86_64: b8840f5008c447f41fce0a57ae3adeab42c89b1eb6e6012524bcabbfb4ffbaf6
+      COMPOSE_SHA256_AARCH64: 1a9c918b2fb49b9c87f0018c64b5abd0d30715155e98dc939779fbaee6c414d3
     steps:
       - uses: actions/checkout@v4
+      # The machine's architecture, not the runner's: a runner may run its jobs
+      # under emulation. ARCH is x86_64 or aarch64; anything else stops here.
+      - name: Architecture
+        run: |
+          set -eu
+          arch=$(uname -m)
+          case $arch in x86_64 | aarch64) ;; *) echo "error: unsupported architecture $arch" >&2; exit 1 ;; esac
+          echo "ARCH=$arch" >> "$GITHUB_ENV"
       # The toolchain developers use: rust-toolchain.toml (stable, rustfmt,
       # clippy), plus llvm-tools for coverage, which only CI needs.
       - name: Rust toolchain from rust-toolchain.toml
@@ -68,29 +80,58 @@ jobs:
         run: |
           set -eu
           archive=/tmp/cargo-llvm-cov.tar.gz
-          curl -fsSLo "$archive" "https://github.com/taiki-e/cargo-llvm-cov/releases/download/v${CARGO_LLVM_COV_VERSION}/cargo-llvm-cov-x86_64-unknown-linux-gnu.tar.gz"
-          echo "${CARGO_LLVM_COV_SHA256}  $archive" | sha256sum -c -
+          case $ARCH in
+            x86_64) sha=$CARGO_LLVM_COV_SHA256_X86_64 ;;
+            aarch64) sha=$CARGO_LLVM_COV_SHA256_AARCH64 ;;
+          esac
+          curl -fsSLo "$archive" "https://github.com/taiki-e/cargo-llvm-cov/releases/download/v${CARGO_LLVM_COV_VERSION}/cargo-llvm-cov-${ARCH}-unknown-linux-gnu.tar.gz"
+          echo "${sha}  $archive" | sha256sum -c -
           tar -xzf "$archive" -C "$HOME/.cargo/bin"
           cargo llvm-cov --version
       # The architecture test tests/architecture/complexity.rs runs it to hold
       # the cognitive complexity budget of 15. Prebuilt and checksum-verified,
       # like cargo-llvm-cov.
       - name: Install rust-code-analysis-cli
+        if: env.ARCH == 'x86_64'
         run: |
           set -eu
           archive=/tmp/rust-code-analysis.tar.gz
           curl -fsSLo "$archive" "https://github.com/mozilla/rust-code-analysis/releases/download/v${RUST_CODE_ANALYSIS_VERSION}/rust-code-analysis-linux-cli-x86_64.tar.gz"
-          echo "${RUST_CODE_ANALYSIS_SHA256}  $archive" | sha256sum -c -
+          echo "${RUST_CODE_ANALYSIS_SHA256_X86_64}  $archive" | sha256sum -c -
           tar -xzf "$archive" -C "$HOME/.cargo/bin"
           rust-code-analysis-cli --version
+      # On aarch64 it is built from crates.io with its own Cargo.lock (--locked)
+      # into a root of its own, cached by version, so only the first run pays
+      # for the build.
+      - name: Cache rust-code-analysis-cli (aarch64)
+        if: env.ARCH == 'aarch64'
+        id: rca-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.rust-code-analysis
+          key: rust-code-analysis-cli-${{ env.RUST_CODE_ANALYSIS_VERSION }}-aarch64
+      - name: Build rust-code-analysis-cli (aarch64)
+        if: env.ARCH == 'aarch64'
+        run: |
+          set -eu
+          root="$HOME/.rust-code-analysis"
+          if [ "${{ steps.rca-cache.outputs.cache-hit }}" != true ]; then
+            cargo install rust-code-analysis-cli --version "$RUST_CODE_ANALYSIS_VERSION" --locked --root "$root"
+          fi
+          echo "$root/bin" >> "$GITHUB_PATH"
+          "$root/bin/rust-code-analysis-cli" --version
       # `docker compose config` needs no daemon, only the Compose binary, so
       # the standalone one is installed (the runner has no Docker CLI), prebuilt
       # and checksum-verified like the tools above.
       - name: Install docker-compose
         run: |
           set -eu
-          curl -fsSLo /tmp/docker-compose "https://github.com/docker/compose/releases/download/v${COMPOSE_VERSION}/docker-compose-linux-x86_64"
-          echo "${COMPOSE_SHA256}  /tmp/docker-compose" | sha256sum -c -
+          case $ARCH in
+            x86_64) sha=$COMPOSE_SHA256_X86_64 ;;
+            aarch64) sha=$COMPOSE_SHA256_AARCH64 ;;
+          esac
+          curl -fsSLo /tmp/docker-compose "https://github.com/docker/compose/releases/download/v${COMPOSE_VERSION}/docker-compose-linux-${ARCH}"
+          echo "${sha}  /tmp/docker-compose" | sha256sum -c -
           install -m 0755 /tmp/docker-compose "$HOME/.cargo/bin/docker-compose"
           docker-compose version
       # Cheapest first: a formatting slip fails in seconds.
@@ -130,7 +171,8 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
       CARGO_DENY_VERSION: 0.20.2
-      CARGO_DENY_SHA256: 9f12ed4c49936e09b48bf862b595cde2fe64fcbd9d74dfacac6131ca824c8d5f
+      CARGO_DENY_SHA256_X86_64: 9f12ed4c49936e09b48bf862b595cde2fe64fcbd9d74dfacac6131ca824c8d5f
+      CARGO_DENY_SHA256_AARCH64: 995c82be0defc7a025cae49a2aa2644ce8245c9a3318fc4103907c6a285e8c7d
     steps:
       - uses: actions/checkout@v4
       # cargo-deny only calls `cargo metadata`, but cargo is still the
@@ -141,14 +183,20 @@ jobs:
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           "$HOME/.cargo/bin/rustup" toolchain install
-      # Prebuilt and checksum-verified, like cargo-llvm-cov above.
+      # Prebuilt and checksum-verified per architecture, like cargo-llvm-cov above.
       - name: Install cargo-deny
         run: |
           set -eu
-          name="cargo-deny-${CARGO_DENY_VERSION}-x86_64-unknown-linux-musl"
+          arch=$(uname -m)
+          case $arch in
+            x86_64) sha=$CARGO_DENY_SHA256_X86_64 ;;
+            aarch64) sha=$CARGO_DENY_SHA256_AARCH64 ;;
+            *) echo "error: unsupported architecture $arch" >&2; exit 1 ;;
+          esac
+          name="cargo-deny-${CARGO_DENY_VERSION}-${arch}-unknown-linux-musl"
           archive=/tmp/cargo-deny.tar.gz
           curl -fsSLo "$archive" "https://github.com/EmbarkStudios/cargo-deny/releases/download/${CARGO_DENY_VERSION}/${name}.tar.gz"
-          echo "${CARGO_DENY_SHA256}  $archive" | sha256sum -c -
+          echo "${sha}  $archive" | sha256sum -c -
           tar -xzf "$archive" -C /tmp
           install -m 0755 "/tmp/${name}/cargo-deny" "$HOME/.cargo/bin/cargo-deny"
           cargo deny --version
