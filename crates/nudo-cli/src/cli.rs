@@ -49,6 +49,8 @@ pub(crate) enum Command {
     Undo(IdsArgs),
     /// Change a task.
     Edit(EditArgs),
+    /// Place a task right before or after a sibling (J/K in the TUI).
+    Reorder(ReorderArgs),
     /// Delete tasks (and their subtasks).
     Rm(IdsArgs),
     /// Show yesterday's, today's and tomorrow's tasks, for a standup (on Mondays: Friday, the weekend and today).
@@ -153,6 +155,19 @@ pub(crate) struct DoneArgs {
 pub(crate) struct IdsArgs {
     #[arg(required = true)]
     pub(crate) ids: Vec<String>,
+}
+
+#[derive(Args)]
+#[command(group(ArgGroup::new("anchor").args(["before", "after"]).required(true)))]
+pub(crate) struct ReorderArgs {
+    /// The task to place.
+    pub(crate) task: String,
+    /// Place it right before this sibling (same project and same parent).
+    #[arg(long, value_name = "ID")]
+    pub(crate) before: Option<String>,
+    /// Place it right after this sibling (same project and same parent).
+    #[arg(long, value_name = "ID")]
+    pub(crate) after: Option<String>,
 }
 
 #[derive(Args)]

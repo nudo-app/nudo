@@ -31,6 +31,7 @@ nudo show <id> --json                 # task (with its comments, links and depen
 nudo done <id>... --json [--at <when>] # undo <id>... reopens; --at: yesterday, 2026-10-18, "2026-10-18 21:30", RFC 3339
 nudo edit <id> --json [--title "…"] [--due <date> | --no-due] [--notes "…"] [--parent <id> | --no-parent]
                                       # [-l <label>]... [--unlabel <label>]...
+nudo reorder <id> (--before <id> | --after <id>) --json  # among siblings only; returns the task with its new position
 nudo rm <id>... --json                # soft delete (subtasks too); returns the deleted tasks
 nudo comment add <id> --json [--author "<model> · <role>"] -- "…"   # comment on a task (Markdown); returns the comment
 nudo comment ls <id> --json           # its comments, oldest first
@@ -62,6 +63,8 @@ Subtasks are one level deep: `--parent` (in `add` and `edit`) must be a top-leve
 Labels belong to a project. `-l` (repeatable) adds a label, creating it in the task's project if none has that name; names match ignoring case and keep their first spelling, and may hold spaces, `/`, `:` or commas (`-l "type/bug" -l "priority: high"`). `--unlabel` (repeatable) removes one, and a name the project has no label for fails with `not_found`, so check `nudo labels` for the spelling. Adding a label the task has, or removing one it lacks, changes nothing. Use labels the project already has before inventing new ones, and add labels only when the user asks for them.
 
 Links record which issue or pull request on a forge (GitHub, GitLab, Bitbucket, Codeberg; another host needs `--service`) a task is about. They are not synchronised. Linking an item the task already has returns the same link; an item another task has fails with `link_taken`, naming that task. `--new-remote` also registers the item's repo as a remote of the task's project: use it only when the user asks. The task's `links` are `[{"id", "short_id", "source", "kind", "remote_id", "url", "title", "state"}]`, `[]` when there are none.
+
+`reorder` sets the order that `nudo ls` shows (the TUI's "No date" section shows it reversed). To order N subtasks, chain `--after` with the previous one. Tasks that are not siblings (different project or parent), or a task against itself, fail with `invalid`.
 
 Dependencies say which task waits for which: `dep add A B` makes A depend on B (B blocks A). A task is `blocked` while any live dependency is still open, and is unblocked by itself when that one is completed; the `blocked` label is for what is external and means nothing to `--unblocked`. A task's `depends_on` and `blocks` are `[{"id", "short_id", "project_id", "title", "completed_at"}]` (live tasks only), and `blocked` is a boolean. Use `nudo ls --unblocked --json` (not with `--done`) to pick the tasks that can be started now, in the right order, and also leave out those with the `blocked` label. Adding a dependency twice changes nothing (it says so, and `--json` has `created: false`); one that would close a cycle fails with `dependency_cycle`, and a task on itself with `invalid`. They may cross projects. Against a server too old to know them, `dep` and `--unblocked` fail with `server_too_old`.
 

@@ -6,6 +6,7 @@ pub(crate) mod devices;
 pub(crate) mod login;
 pub(crate) mod projects;
 pub(crate) mod remote;
+pub(crate) mod reorder;
 pub(crate) mod standup;
 pub(crate) mod tasks;
 pub(crate) mod theme;

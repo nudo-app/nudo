@@ -96,9 +96,13 @@ cli-blocked-mark = (bloqueada)
 cli-dep-added = { $task } { $title } agora depende de { $on } { $on_title }
 cli-dep-exists = { $task } { $title } já depende de { $on } { $on_title }
 cli-dep-removed = { $task } { $title } não depende mais de { $on } { $on_title }
+cli-reordered-before = { $task } { $title } movida para antes de { $other } { $other_title }
+cli-reordered-after = { $task } { $title } movida para depois de { $other } { $other_title }
 error-dependency-self = a tarefa { $task } não pode depender de si mesma
 error-dependency-cycle = a tarefa { $task } não pode depender da tarefa { $on }: isso seria um ciclo
 error-dependency-missing = a tarefa { $task } não depende da tarefa { $on }
+error-reorder-self = a tarefa { $task } não pode ser colocada ao lado de si mesma
+error-reorder-not-sibling = as tarefas { $task } e { $other } não são irmãs: precisam do mesmo projeto e da mesma tarefa pai
 
 ## CLI: devices
 

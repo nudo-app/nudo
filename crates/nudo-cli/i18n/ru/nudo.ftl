@@ -97,9 +97,13 @@ cli-blocked-mark = (заблокирована)
 cli-dep-added = { $task } { $title } теперь зависит от { $on } { $on_title }
 cli-dep-exists = { $task } { $title } уже зависит от { $on } { $on_title }
 cli-dep-removed = { $task } { $title } больше не зависит от { $on } { $on_title }
+cli-reordered-before = { $task } { $title } перемещена перед { $other } { $other_title }
+cli-reordered-after = { $task } { $title } перемещена после { $other } { $other_title }
 error-dependency-self = задача { $task } не может зависеть от самой себя
 error-dependency-cycle = задача { $task } не может зависеть от задачи { $on }: это был бы цикл
 error-dependency-missing = задача { $task } не зависит от задачи { $on }
+error-reorder-self = задачу { $task } нельзя поставить рядом с ней самой
+error-reorder-not-sibling = задачи { $task } и { $other } не являются соседними: нужны один проект и один родитель
 
 ## CLI: devices
 

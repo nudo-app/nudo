@@ -141,6 +141,7 @@ fn dispatch(cli: &Cli, config: &Config, client: &Client, ctx: &Ctx) -> Result<()
         Some(Command::Done(args)) => ctx.complete(args),
         Some(Command::Undo(args)) => ctx.uncomplete(args),
         Some(Command::Edit(args)) => ctx.edit(args),
+        Some(Command::Reorder(args)) => ctx.reorder(args),
         Some(Command::Rm(args)) => ctx.rm(args),
         Some(Command::Standup(args)) => ctx.standup(args),
         Some(Command::Projects(args)) => ctx.projects(args),

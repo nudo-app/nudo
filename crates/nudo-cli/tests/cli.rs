@@ -1937,6 +1937,9 @@ fn json_output_keeps_its_layout() {
     let id = in_declaration_order::<Task>(&added).short_id();
     let child = json(&repo, &["add", "child", "--parent", &id]);
     let child = in_declaration_order::<Task>(&child).short_id();
+    let child2 = json(&repo, &["add", "child 2", "--parent", &id]);
+    let child2 = in_declaration_order::<Task>(&child2).short_id();
+    in_declaration_order::<Task>(&json(&repo, &["reorder", &child2, "--before", &child]));
     in_declaration_order::<Task>(&json(&repo, &["edit", &id, "--title", "the parent"]));
     in_declaration_order::<Vec<Task>>(&json(&repo, &["ls"]));
     in_declaration_order::<Vec<Task>>(&json(&repo, &[]));
@@ -3284,4 +3287,66 @@ fn dependencies_need_a_server_that_knows_them() {
             .iter()
             .all(|r| r == "GET /health HTTP/1.1")
     );
+}
+
+#[test]
+fn reorder_places_a_subtask_before_and_after_a_sibling() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let parent = short(&env.json(&repo, &["add", "release"]));
+    let a = short(&env.json(&repo, &["add", "a", "--parent", &parent]));
+    let b = short(&env.json(&repo, &["add", "b", "--parent", &parent]));
+    let c = short(&env.json(&repo, &["add", "c", "--parent", &parent]));
+    let order = || {
+        let shown = env.json(&repo, &["show", &parent]);
+        titles(&shown["subtasks"])
+            .into_iter()
+            .map(str::to_string)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(order(), ["a", "b", "c"]);
+
+    let moved = env.json(&repo, &["reorder", &c, "--before", &a]);
+    assert_eq!(moved["title"], "c");
+    assert_eq!(order(), ["c", "a", "b"]);
+    env.json(&repo, &["reorder", &c, "--after", &b]);
+    assert_eq!(order(), ["a", "b", "c"]);
+    let text = env.ok(&repo, &["reorder", &a, "--after", &b]);
+    assert!(text.contains("after"), "{text}");
+    assert_eq!(order(), ["b", "a", "c"]);
+}
+
+#[test]
+fn reorder_refuses_the_task_itself_and_a_task_that_is_not_a_sibling() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let parent = short(&env.json(&repo, &["add", "release"]));
+    let child = short(&env.json(&repo, &["add", "child", "--parent", &parent]));
+    let other = short(&env.json(&repo, &["add", "other"]));
+
+    let err = env.fails(&repo, &["reorder", &child, "--before", &child]);
+    assert!(err.contains("cannot be placed next to itself"), "{err}");
+    let out = env.run(&repo, &["reorder", &child, "--after", &other, "--json"]);
+    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(err["code"], "invalid");
+    assert!(
+        err["error"].as_str().unwrap().contains("not siblings"),
+        "{err}"
+    );
+    let out = env.run(&repo, &["reorder", &child, "--after", &child, "--json"]);
+    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(err["code"], "invalid");
+}
+
+#[test]
+fn reorder_needs_exactly_one_of_before_and_after() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let a = short(&env.json(&repo, &["add", "a"]));
+    let b = short(&env.json(&repo, &["add", "b"]));
+
+    let err = env.fails(&repo, &["reorder", &a]);
+    assert!(err.contains("required"), "{err}");
+    let err = env.fails(&repo, &["reorder", &a, "--before", &b, "--after", &b]);
+    assert!(err.contains("cannot be used with"), "{err}");
 }

@@ -95,9 +95,13 @@ cli-blocked-mark = (ブロック中)
 cli-dep-added = { $task } { $title } は { $on } { $on_title } に依存するようになりました
 cli-dep-exists = { $task } { $title } は既に { $on } { $on_title } に依存しています
 cli-dep-removed = { $task } { $title } は { $on } { $on_title } に依存しなくなりました
+cli-reordered-before = { $task } { $title } を { $other } { $other_title } の前に移動しました
+cli-reordered-after = { $task } { $title } を { $other } { $other_title } の後ろに移動しました
 error-dependency-self = タスク { $task } 自身には依存できません
 error-dependency-cycle = タスク { $task } はタスク { $on } に依存できません: 循環になります
 error-dependency-missing = タスク { $task } はタスク { $on } に依存していません
+error-reorder-self = タスク { $task } を自分自身の隣に置くことはできません
+error-reorder-not-sibling = タスク { $task } と { $other } は兄弟ではありません。同じプロジェクトと同じ親が必要です
 
 ## CLI: devices
 

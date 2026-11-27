@@ -95,9 +95,13 @@ cli-blocked-mark = (已阻塞)
 cli-dep-added = { $task } { $title } 现在依赖于 { $on } { $on_title }
 cli-dep-exists = { $task } { $title } 已经依赖于 { $on } { $on_title }
 cli-dep-removed = { $task } { $title } 不再依赖于 { $on } { $on_title }
+cli-reordered-before = 已将 { $task } { $title } 移到 { $other } { $other_title } 之前
+cli-reordered-after = 已将 { $task } { $title } 移到 { $other } { $other_title } 之后
 error-dependency-self = 任务 { $task } 不能依赖自身
 error-dependency-cycle = 任务 { $task } 不能依赖任务 { $on }:这会形成循环
 error-dependency-missing = 任务 { $task } 不依赖任务 { $on }
+error-reorder-self = 任务 { $task } 不能放在自己旁边
+error-reorder-not-sibling = 任务 { $task } 和 { $other } 不是同级：需要相同的项目和相同的父任务
 
 ## CLI: devices
 

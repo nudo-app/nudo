@@ -130,9 +130,13 @@ cli-blocked-mark = (blocked)
 cli-dep-added = { $task } { $title } now depends on { $on } { $on_title }
 cli-dep-exists = { $task } { $title } already depends on { $on } { $on_title }
 cli-dep-removed = { $task } { $title } no longer depends on { $on } { $on_title }
+cli-reordered-before = Moved { $task } { $title } before { $other } { $other_title }
+cli-reordered-after = Moved { $task } { $title } after { $other } { $other_title }
 error-dependency-self = task { $task } cannot depend on itself
 error-dependency-cycle = task { $task } cannot depend on task { $on }: that would be a cycle
 error-dependency-missing = task { $task } does not depend on task { $on }
+error-reorder-self = task { $task } cannot be placed next to itself
+error-reorder-not-sibling = tasks { $task } and { $other } are not siblings: they need the same project and the same parent
 
 ## CLI: devices
 

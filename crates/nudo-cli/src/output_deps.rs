@@ -8,7 +8,7 @@ use nudo_core::text::escape_line;
 use crate::output::Style;
 
 /// A task on one line for a message: its short ID and its title.
-fn named(task: &Task, style: &Style) -> (String, String) {
+pub(crate) fn named(task: &Task, style: &Style) -> (String, String) {
     (
         style.dim(&task.short_id()),
         escape_line(&task.title).into_owned(),
