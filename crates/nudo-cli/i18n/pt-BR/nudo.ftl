@@ -54,6 +54,7 @@ cli-project-took-over = O repositório assumiu estes projetos; as tarefas deles 
 cli-project-keeps-nested = Estes projetos dentro dele mantêm suas próprias tarefas:
 cli-project-moved = '{ $path }' parece um projeto que foi movido
 cli-project-has-remote = '{ $path }' tem um remoto: ele encontra seu projeto sozinho
+cli-project-link-inbox = a caixa de entrada não tem diretório e não pode ser vinculada a um
 cli-project-not-found = nenhum projeto chamado '{ $name }'
 cli-project-ambiguous = vários projetos se chamam '{ $name }'
 cli-hint-see-projects = veja `nudo projects`

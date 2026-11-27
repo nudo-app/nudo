@@ -98,6 +98,9 @@ impl Ctx<'_> {
             return Err(Error::Invalid(message));
         }
         let project = self.find_project(&args.project)?;
+        if project.kind == ProjectKind::Inbox {
+            return Err(Error::Invalid(fl!("cli-project-link-inbox")));
+        }
         let machine = nudo_core::machine_name();
         let own: Vec<String> = self
             .project_paths()?

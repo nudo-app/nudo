@@ -79,6 +79,7 @@ cli-project-took-over = The repo took over these projects; their tasks only show
 cli-project-keeps-nested = These projects inside it keep their own tasks:
 cli-project-moved = '{ $path }' looks like a project that moved
 cli-project-has-remote = '{ $path }' has a remote: it finds its project on its own
+cli-project-link-inbox = the inbox has no directory and can't be linked to one
 cli-project-not-found = no project named '{ $name }'
 cli-project-ambiguous = several projects are named '{ $name }'
 cli-hint-see-projects = see `nudo projects`

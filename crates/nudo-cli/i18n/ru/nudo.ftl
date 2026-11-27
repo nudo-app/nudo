@@ -55,6 +55,7 @@ cli-project-took-over = Репозиторий принял эти проект�
 cli-project-keeps-nested = Эти вложенные проекты сохраняют собственные задачи:
 cli-project-moved = '{ $path }' похож на перемещённый проект
 cli-project-has-remote = у '{ $path }' есть удалённый репозиторий: он находит свой проект сам
+cli-project-link-inbox = у входящих нет каталога, и их нельзя привязать к каталогу
 cli-project-not-found = нет проекта с именем '{ $name }'
 cli-project-ambiguous = несколько проектов называются '{ $name }'
 cli-hint-see-projects = см. `nudo projects`

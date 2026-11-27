@@ -7,7 +7,7 @@ use chrono::Utc;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use super::projects::{get_project_in, insert_project, query_project, truncate_name};
-use super::{Store, check_text};
+use super::{INBOX_KEY, Store, check_text};
 use crate::model::{InitOutcome, Project, ProjectId, ProjectKind, ProjectPath};
 use crate::project::ProjectIdentity;
 use crate::text::forbidden_in_line;
@@ -54,6 +54,7 @@ impl Store {
         create: bool,
     ) -> Result<Project> {
         refuse_unknown_kind(identity)?;
+        refuse_inbox_keys(identity)?;
         let path = identity.root.to_string_lossy();
         if identity.kind != ProjectKind::Git {
             return match nearest_project_path(&self.conn, machine, &identity.root)? {
@@ -69,12 +70,13 @@ impl Store {
         let project = match owner_by_keys(&tx, identity, here)? {
             // A directory project that became a repo without a remote keeps its key.
             Some(project) if project.kind != identity.kind => {
-                set_kind(&tx, project.id, identity.kind)?
+                set_kind(&tx, &project, identity.kind)?
             }
             Some(project) => project,
             // The name stays: the directory is the same, and it may have been renamed.
             None => match here {
                 Some(id) => {
+                    refuse_inbox(&get_project_in(&tx, id)?, "become a repo")?;
                     tx.execute(
                         "UPDATE projects SET key = ?2, kind = ?3, updated_at = ?4
                          WHERE id = ?1",
@@ -109,6 +111,7 @@ impl Store {
         machine: &str,
     ) -> Result<InitOutcome> {
         refuse_unknown_kind(identity)?;
+        refuse_inbox_keys(identity)?;
         if identity.kind == ProjectKind::Git {
             let project = self.resolve_project(identity, machine)?;
             let nested_paths = paths_below(
@@ -134,7 +137,7 @@ impl Store {
                 let project = get_project_in(&tx, id)?;
                 // A repo keyed by this path is gone if the directory no longer is one.
                 if project.kind == ProjectKind::Git && project.key == path {
-                    set_kind(&tx, id, identity.kind)?
+                    set_kind(&tx, &project, identity.kind)?
                 } else {
                     project
                 }
@@ -189,6 +192,7 @@ impl Store {
         path: &str,
     ) -> Result<Project> {
         let project = self.project(project_id)?;
+        refuse_inbox(&project, "have paths")?;
         if let Some(owner) = project_at_path(&self.conn, machine, path)?
             && owner != project_id
         {
@@ -220,6 +224,7 @@ impl Store {
     ) -> Result<Project> {
         let tx = self.conn.transaction()?;
         let project = get_project_in(&tx, project_id)?;
+        refuse_inbox(&project, "have paths")?;
 
         if from == to {
             return Err(Error::Invalid(format!("project is already at '{to}'")));
@@ -246,6 +251,9 @@ impl Store {
         upsert_path(&tx, machine, to, project_id)?;
 
         let key_moves = project.key == from;
+        if key_moves {
+            refuse_inbox_key(to)?;
+        }
         if key_moves
             && let Some(owner) = query_project(&tx, "WHERE key = ?1", params![to])?
             && owner.id != project_id
@@ -317,6 +325,26 @@ fn refuse_unknown_kind(identity: &ProjectIdentity) -> Result<()> {
     Ok(())
 }
 
+/// The key `inbox` belongs to the inbox: a project that took it would be mistaken for it.
+fn refuse_inbox_key(key: &str) -> Result<()> {
+    if key == INBOX_KEY {
+        return Err(Error::Invalid("'inbox' is reserved for the inbox".into()));
+    }
+    Ok(())
+}
+
+fn refuse_inbox_keys(identity: &ProjectIdentity) -> Result<()> {
+    identity_keys(identity).try_for_each(|key| refuse_inbox_key(key))
+}
+
+/// The inbox has no directory and is not a repo: `what` is refused for it.
+fn refuse_inbox(project: &Project, what: &str) -> Result<()> {
+    if project.kind == ProjectKind::Inbox {
+        return Err(Error::Invalid(format!("the inbox can't {what}")));
+    }
+    Ok(())
+}
+
 fn project_at_path(conn: &Connection, machine: &str, path: &str) -> Result<Option<ProjectId>> {
     Ok(conn
         .query_row(
@@ -342,12 +370,13 @@ fn nearest_project_path(
     Ok(None)
 }
 
-fn set_kind(conn: &Connection, id: ProjectId, kind: ProjectKind) -> Result<Project> {
+fn set_kind(conn: &Connection, project: &Project, kind: ProjectKind) -> Result<Project> {
+    refuse_inbox(project, "change its type")?;
     conn.execute(
         "UPDATE projects SET kind = ?2, updated_at = ?3 WHERE id = ?1",
-        params![id, kind.as_str(), Utc::now()],
+        params![project.id, kind.as_str(), Utc::now()],
     )?;
-    get_project_in(conn, id)
+    get_project_in(conn, project.id)
 }
 
 /// Paths below `root` that belong to other projects, optionally of one kind only.

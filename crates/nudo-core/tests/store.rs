@@ -837,6 +837,77 @@ fn inbox_is_created_once_and_listed_first() {
 }
 
 #[test]
+fn a_repo_keyed_or_aliased_inbox_is_refused() {
+    let (mut store, _) = store_with_project();
+    let inbox = store.inbox().unwrap();
+
+    let keyed = git_identity("inbox", "/src/inbox");
+    assert!(matches!(
+        store.resolve_project(&keyed, MACHINE),
+        Err(Error::Invalid(_))
+    ));
+    let mut aliased = git_identity("forgejo/xleon/other", "/src/other");
+    aliased.aliases.push("inbox".into());
+    assert!(matches!(
+        store.resolve_project(&aliased, MACHINE),
+        Err(Error::Invalid(_))
+    ));
+    assert!(matches!(
+        store.init_project(&keyed, MACHINE),
+        Err(Error::Invalid(_))
+    ));
+
+    assert_eq!(store.inbox().unwrap().id, inbox.id);
+    assert_eq!(store.project(inbox.id).unwrap().kind, ProjectKind::Inbox);
+}
+
+#[test]
+fn init_with_the_inbox_key_is_refused_before_the_inbox_exists() {
+    let mut store = Store::open_in_memory().unwrap();
+    let mut identity = dir_identity("/docs/inbox");
+    identity.key = "inbox".into();
+
+    assert!(matches!(
+        store.init_project(&identity, MACHINE),
+        Err(Error::Invalid(_))
+    ));
+
+    assert_eq!(store.inbox().unwrap().kind, ProjectKind::Inbox);
+}
+
+#[test]
+fn the_inbox_cannot_be_linked_or_moved() {
+    let (mut store, _) = store_with_project();
+    let inbox = store.inbox().unwrap();
+
+    assert!(matches!(
+        store.link_path(inbox.id, MACHINE, "/src/here"),
+        Err(Error::Invalid(_))
+    ));
+    assert!(matches!(
+        store.move_project(inbox.id, MACHINE, "/src/here", "/src/there"),
+        Err(Error::Invalid(_))
+    ));
+    let paths = store.project_paths(MACHINE).unwrap();
+    assert!(paths.iter().all(|p| p.project_id != inbox.id));
+}
+
+#[test]
+fn a_project_cannot_move_to_the_inbox_key() {
+    let mut store = Store::open_in_memory().unwrap();
+    let project = store
+        .init_project(&dir_identity("/docs/notes"), MACHINE)
+        .unwrap()
+        .project;
+
+    let result = store.move_project(project.id, MACHINE, "/docs/notes", "inbox");
+
+    assert!(matches!(result, Err(Error::Invalid(_))));
+    assert_eq!(store.project(project.id).unwrap().key, "/docs/notes");
+    assert_eq!(store.inbox().unwrap().kind, ProjectKind::Inbox);
+}
+
+#[test]
 fn add_and_list_in_manual_order() {
     let (mut store, project) = store_with_project();
     add(&mut store, &project, "first", None);

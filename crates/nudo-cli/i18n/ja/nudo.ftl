@@ -53,6 +53,7 @@ cli-project-took-over = このリポジトリがプロジェクトを引き継�
 cli-project-keeps-nested = 内側にある次のプロジェクトは、それぞれのタスクを保持します：
 cli-project-moved = '{ $path }' は移動されたプロジェクトのようです
 cli-project-has-remote = '{ $path }' にはリモートがあります。どのプロジェクトか自動で判別できます
+cli-project-link-inbox = 受信箱にはディレクトリがないため、ディレクトリにリンクできません
 cli-project-not-found = '{ $name }' というプロジェクトはありません
 cli-project-ambiguous = '{ $name }' というプロジェクトが複数あります
 cli-hint-see-projects = `nudo projects` を参照してください

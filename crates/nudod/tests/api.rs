@@ -1414,6 +1414,29 @@ async fn the_inbox_cannot_be_deleted() {
 }
 
 #[tokio::test]
+async fn resolve_cannot_turn_the_inbox_into_a_repo() {
+    let app = app(None);
+    call(&app, "GET", "/projects/inbox", None).await;
+
+    let (status, err) = call(
+        &app,
+        "POST",
+        "/projects/resolve",
+        Some(json!({
+            "key": "inbox",
+            "name": "inbox",
+            "kind": "git",
+            "root": "/src/inbox",
+            "machine": "laptop",
+        })),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(err["code"], "invalid");
+}
+
+#[tokio::test]
 async fn renaming_a_project_returns_it_and_tells_subscribers() {
     let app = app(None);
     let project_id = project(&app).await;

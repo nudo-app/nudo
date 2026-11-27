@@ -521,6 +521,20 @@ fn link_needs_one_project_and_one_missing_path() {
 }
 
 #[test]
+fn link_refuses_the_inbox() {
+    let env = Env::new();
+    let here = env.path("here");
+    env.ok(
+        &env.repo("foo", "https://forgejo.example.com/xleon/foo.git"),
+        &["add", "--inbox", "idea"],
+    );
+
+    let err = env.fails(&here, &["link", "inbox"]);
+
+    assert!(err.contains("can't be linked"), "{err}");
+}
+
+#[test]
 fn link_asks_which_path_when_several_are_gone() {
     let env = Env::new();
     let remote = "https://forgejo.example.com/xleon/foo.git";

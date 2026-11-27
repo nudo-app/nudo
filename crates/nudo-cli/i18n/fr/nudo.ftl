@@ -54,6 +54,7 @@ cli-project-took-over = Le dépôt a repris ces projets ; leurs tâches n'appara
 cli-project-keeps-nested = Ces projets qu'il contient gardent leurs propres tâches :
 cli-project-moved = '{ $path }' ressemble à un projet qui a été déplacé
 cli-project-has-remote = '{ $path }' a un dépôt distant : il retrouve son projet tout seul
+cli-project-link-inbox = la boîte de réception n'a pas de répertoire et ne peut pas être liée à un
 cli-project-not-found = aucun projet nommé '{ $name }'
 cli-project-ambiguous = plusieurs projets s'appellent '{ $name }'
 cli-hint-see-projects = voir `nudo projects`

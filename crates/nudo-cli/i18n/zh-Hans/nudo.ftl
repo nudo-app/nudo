@@ -53,6 +53,7 @@ cli-project-took-over = 该仓库接管了这些项目；它们的任务只显�
 cli-project-keeps-nested = 其中包含的这些项目保留各自的任务：
 cli-project-moved = '{ $path }' 看起来是一个被移动过的项目
 cli-project-has-remote = '{ $path }' 有远程仓库：它能自行找到所属项目
+cli-project-link-inbox = 收件箱没有目录，无法链接到目录
 cli-project-not-found = 没有名为 '{ $name }' 的项目
 cli-project-ambiguous = 有多个项目名为 '{ $name }'
 cli-hint-see-projects = 参见 `nudo projects`
