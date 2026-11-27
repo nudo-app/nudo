@@ -60,7 +60,6 @@ pub use nudo_core::api::{Event, EventEnvelope};
 pub use nudo_core::backup::BackupStatus;
 
 use std::collections::HashMap;
-use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -85,8 +84,9 @@ pub struct AppState {
     events: broadcast::Sender<EventEnvelope>,
     /// Requests need a session; see [`AppState::session_required`]. Set at startup, and
     /// by the first redemption of a pairing (`POST /pair`), which makes sessions required
-    /// while the server runs.
-    session_required: Arc<AtomicBool>,
+    /// while the server runs. A `watch`, so that the `/events` streams opened without a
+    /// session hear of the change and end.
+    session_required: watch::Sender<bool>,
     /// What became of `NUDO_TOKEN` at startup.
     env_token: sessions::EnvToken,
     /// When each session was last used, until [`AppState::flush_session_use`] writes it.
@@ -144,7 +144,7 @@ impl AppState {
             changes: watch::Sender::new(store.change_counter()),
             store: Arc::new(tokio::sync::Mutex::new(store)),
             events,
-            session_required: Arc::new(AtomicBool::new(token.is_some() || sessions > 0)),
+            session_required: watch::Sender::new(token.is_some() || sessions > 0),
             env_token,
             session_use: Arc::new(Mutex::new(HashMap::new())),
             revoked: broadcast::channel(64).0,

@@ -6,13 +6,13 @@
 //! the backup loop. The next real write carries the values into the backup.
 
 use std::collections::HashMap;
-use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use nudo_core::Error;
 use nudo_core::api::Device;
 use nudo_core::store::{Session, hash_token};
+use tokio::sync::watch;
 use uuid::Uuid;
 
 use crate::{ApiError, AppState};
@@ -39,12 +39,18 @@ impl AppState {
     /// `NUDO_TOKEN`, or the database has a session, revoked ones included. Otherwise the
     /// server is in open mode and `cross_site` protects it.
     pub(crate) fn session_required(&self) -> bool {
-        self.session_required.load(Ordering::Acquire)
+        *self.session_required.borrow()
     }
 
-    /// From now on requests need a session: the first pairing was redeemed (R1).
+    /// From now on requests need a session: the first pairing was redeemed (R1). The
+    /// `/events` streams opened without a session end.
     pub(crate) fn require_sessions(&self) {
-        self.session_required.store(true, Ordering::Release);
+        self.session_required.send_replace(true);
+    }
+
+    /// Changes of [`AppState::session_required`], for the streams that opened in open mode.
+    pub(crate) fn session_required_changes(&self) -> watch::Receiver<bool> {
+        self.session_required.subscribe()
     }
 
     /// The session that `bearer` is the token of, noting that it was used just now.

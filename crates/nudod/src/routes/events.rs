@@ -1,5 +1,6 @@
-//! `GET /events`: the server-sent events stream of changes, which ends on shutdown and
-//! when the session that opened it is revoked. The `data` of each message is an
+//! `GET /events`: the server-sent events stream of changes, which ends on shutdown, when
+//! the session that opened it is revoked, and, for a stream opened without a session, when
+//! the server starts requiring sessions (the first pairing). The `data` of each message is an
 //! [`EventEnvelope`], with the session of the write that caused it when that write sent one.
 
 use std::convert::Infallible;
@@ -35,6 +36,11 @@ pub(crate) async fn events(
             Err(_) => Some(None),
         }
     });
+    // A stream opened in open mode has no session to revoke; it ends when sessions become
+    // required. Subscribed here, before anything is awaited, so the change is not missed.
+    let sessions_on = WatchStream::new(state.session_required_changes())
+        .filter(move |on| mine.is_none() && *on)
+        .map(|_| None);
     let already = match mine {
         Some(id) => state.is_revoked(id).await.then_some(None),
         None => None,
@@ -42,6 +48,7 @@ pub(crate) async fn events(
     let stream = events
         .merge(stop)
         .merge(revoked)
+        .merge(sessions_on)
         .merge(tokio_stream::iter(already))
         .map_while(|envelope| envelope)
         .map(|envelope| Ok(sse_event(&envelope)));

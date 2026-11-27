@@ -3754,3 +3754,42 @@ async fn a_due_time_travels_with_the_due_date() {
     assert_eq!(status, StatusCode::CREATED);
     assert_eq!(task["due_time"], "18:30:00");
 }
+
+// Event streams opened without a session end when the first pairing turns sessions on.
+
+#[tokio::test]
+async fn the_first_pairing_ends_the_event_streams_opened_without_a_session() {
+    let (app, code) = app_with_code("phone", 0, None);
+    let res = app
+        .clone()
+        .oneshot(Request::get("/events").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let mut events = res.into_body();
+
+    let (status, _) = pair(&app, &code).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let end = tokio::time::timeout(Duration::from_secs(2), events.frame())
+        .await
+        .expect("the stream ends within 2s");
+    assert!(end.is_none(), "{end:?}");
+}
+
+#[tokio::test]
+async fn a_failed_pairing_leaves_open_streams_alone() {
+    let (app, _code) = app_with_code("phone", 0, None);
+    let res = app
+        .clone()
+        .oneshot(Request::get("/events").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let mut events = res.into_body();
+
+    let (status, _) = pair(&app, "wrong-code").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let open = tokio::time::timeout(Duration::from_millis(300), events.frame()).await;
+    assert!(open.is_err(), "the stream stays open");
+}

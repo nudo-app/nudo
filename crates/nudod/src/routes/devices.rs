@@ -2,7 +2,8 @@
 //! redeeming one for a session.
 //!
 //! None announces anything on `/events`: a pairing, a new session or a revocation is not
-//! something a client shows. A revocation ends the event streams of the session instead.
+//! something a client shows. A revocation ends the event streams of the session instead,
+//! and the first pairing ends those opened without a session.
 
 use axum::Json;
 use axum::extract::{Extension, State};
