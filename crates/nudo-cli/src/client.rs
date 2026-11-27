@@ -544,13 +544,13 @@ impl Client {
             });
         }
         let text = text.map_err(|e| bad_response(&e))?;
-        let value: Value = if text.is_empty() {
-            Value::Null
-        } else {
-            serde_json::from_str(&text).map_err(|e| bad_response(&e))?
-        };
-        serde_json::from_value(value).map_err(|e| {
-            Error::Transport(fl!("cli-err-unexpected-response", reason = e.to_string()))
+        // An empty body (a 204, or `delete()`) reads as `null`, so `()` deserializes from it.
+        if text.is_empty() {
+            return serde_json::from_value(Value::Null).map_err(|e| unexpected_response(&e));
+        }
+        serde_json::from_str(&text).map_err(|e| match e.classify() {
+            serde_json::error::Category::Data => unexpected_response(&e),
+            _ => bad_response(&e),
         })
     }
 }
@@ -562,6 +562,13 @@ fn client_id(version: &str) -> String {
         .chars()
         .filter(char::is_ascii_graphic)
         .collect()
+}
+
+fn unexpected_response(reason: &dyn std::fmt::Display) -> Error {
+    Error::Transport(fl!(
+        "cli-err-unexpected-response",
+        reason = reason.to_string()
+    ))
 }
 
 fn bad_response(reason: &dyn std::fmt::Display) -> Error {
@@ -1420,6 +1427,39 @@ pub(crate) mod tests {
             Some(items),
             "{result:?}"
         );
+    }
+
+    #[test]
+    fn a_body_of_another_shape_is_an_unexpected_response() {
+        let server = body_server(Duration::ZERO, 1, r#"{"x":1}"#.to_string());
+        let client = Client::with_timeout(server, None, Duration::from_secs(5));
+
+        let err = client.get::<nudo_core::model::Task>("/x").unwrap_err();
+        let crate::error::Error::Transport(message) = &err else {
+            panic!("{err:?}");
+        };
+        assert!(message.contains("unexpected response"), "{message}");
+        assert!(message.contains("line 1 column"), "{message}");
+    }
+
+    #[test]
+    fn a_body_that_is_not_json_is_a_bad_response() {
+        let server = body_server(Duration::ZERO, 1, "nope".to_string());
+        let client = Client::with_timeout(server, None, Duration::from_secs(5));
+
+        let err = client.get::<Value>("/x").unwrap_err();
+        let crate::error::Error::Transport(message) = &err else {
+            panic!("{err:?}");
+        };
+        assert!(message.contains("bad response"), "{message}");
+    }
+
+    #[test]
+    fn an_empty_body_reads_as_null() {
+        let server = body_server(Duration::ZERO, 1, String::new());
+        let client = Client::with_timeout(server, None, Duration::from_secs(5));
+
+        client.get::<()>("/x").unwrap();
     }
 
     #[test]
