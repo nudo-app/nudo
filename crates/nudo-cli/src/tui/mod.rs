@@ -11,7 +11,7 @@ use std::backtrace::{Backtrace, BacktraceStatus};
 use std::io::Write;
 use std::net::Ipv4Addr;
 use std::panic::PanicHookInfo;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command as Process;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -480,6 +480,40 @@ impl Drop for QuietInterrupts {
     }
 }
 
+/// The editor to run: `$VISUAL`, else `$EDITOR`, skipping one that is empty or only
+/// spaces, else `vi`.
+fn editor_from(visual: Option<String>, editor: Option<String>) -> String {
+    [visual, editor]
+        .into_iter()
+        .flatten()
+        .find(|e| !e.trim().is_empty())
+        .unwrap_or_else(|| "vi".into())
+}
+
+/// The command that opens `path` in `editor`. On unix the editor goes through a shell, as
+/// git does (`sh -c '<editor> "$@"' <editor> <path>`), so that quoting, such as a path
+/// with spaces, and arguments work and the path reaches the editor as one argument.
+#[cfg(unix)]
+fn editor_command(editor: &str, path: &Path) -> Process {
+    let mut command = Process::new("sh");
+    command
+        .arg("-c")
+        .arg(format!("{editor} \"$@\""))
+        .arg(editor)
+        .arg(path);
+    command
+}
+
+/// The command that opens `path` in `editor`: the editor split on whitespace, with the
+/// path as its last argument.
+#[cfg(not(unix))]
+fn editor_command(editor: &str, path: &Path) -> Process {
+    let mut words = editor.split_whitespace();
+    let mut command = Process::new(words.next().unwrap_or("vi"));
+    command.args(words).arg(path);
+    command
+}
+
 /// Opens the notes or the comment in `$VISUAL`/`$EDITOR` (default `vi`) with the TUI
 /// suspended. Returns the text if it changed. It goes through a private temporary file (see
 /// [`notes_file`]) that is removed afterwards, whatever happens.
@@ -488,14 +522,9 @@ fn edit_in_editor(
     app: &App,
     what: InEditor,
 ) -> Result<Option<String>> {
-    let editor = std::env::var("VISUAL")
-        .or_else(|_| std::env::var("EDITOR"))
-        .unwrap_or_else(|_| "vi".into());
+    let editor = editor_from(std::env::var("VISUAL").ok(), std::env::var("EDITOR").ok());
     let target = EditorTarget::of(app, what, &editor)?;
     let path = notes_file(&target.prefix, &target.text)?;
-
-    let mut words = editor.split_whitespace();
-    let program = words.next().unwrap_or("vi");
 
     // Popped while still on the alternate screen, and pushed again once back on it.
     let enhanced = KEYBOARD_PUSHED.load(Ordering::SeqCst);
@@ -514,7 +543,7 @@ fn edit_in_editor(
     // not through ratatui, so the title's control characters are escaped here.
     // Only a notice: one that cannot be printed must not keep the editor from opening.
     let _ = writeln!(std::io::stdout().lock(), "{}", target.notice);
-    let status = Process::new(program).args(words).arg(&path).status();
+    let status = editor_command(&editor, &path).status();
     let _ = enable_raw_mode();
     drop(quiet);
     let _ = execute!(
@@ -546,14 +575,14 @@ fn edit_in_editor(
         Ok(s) => {
             return Err(Error::Io(fl!(
                 "tui-error-editor-exited",
-                program = program,
+                program = editor.as_str(),
                 status = s.to_string()
             )));
         }
         Err(e) => {
             return Err(Error::Io(fl!(
                 "tui-error-editor-run",
-                program = program,
+                program = editor.as_str(),
                 error = e.to_string()
             )));
         }
@@ -755,7 +784,9 @@ mod panic_hook_tests {
 mod notes_file_tests {
     use std::path::Path;
 
-    use super::{notes_builder, notes_file};
+    #[cfg(unix)]
+    use super::editor_command;
+    use super::{editor_from, notes_builder, notes_file};
 
     fn name(path: &Path) -> &str {
         path.file_name().unwrap().to_str().unwrap()
@@ -812,22 +843,38 @@ mod notes_file_tests {
         assert_eq!(std::fs::read_to_string(&target).unwrap(), "secret");
     }
 
-    /// Runs a program on the file as `edit_in_editor` runs `$EDITOR`, with the path as its
-    /// last argument. This one saves the way vim and many editors do, by renaming a new
-    /// file over the old one.
+    /// Writes an executable script `dir/<name>` and returns its path.
+    #[cfg(unix)]
+    fn script(dir: &Path, name: &str, body: &str) -> std::path::PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+
+        let path = dir.join(name);
+        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        path
+    }
+
+    #[test]
+    fn the_editor_falls_back_to_vi_when_unset_or_blank() {
+        let some = |s: &str| Some(s.to_string());
+        assert_eq!(editor_from(None, None), "vi");
+        assert_eq!(editor_from(some(""), some("  ")), "vi");
+        assert_eq!(editor_from(some(""), some("nano")), "nano");
+        assert_eq!(editor_from(some("code -w"), some("nano")), "code -w");
+    }
+
+    /// Runs the editor on the file as `edit_in_editor` does. This one saves the way vim and
+    /// many editors do, by renaming a new file over the old one.
     #[cfg(unix)]
     #[test]
     fn an_editor_that_replaces_the_file_is_read_back_and_cleaned_up() {
         let file = notes_file("nudo-abc123-", "original").unwrap();
-        let status = std::process::Command::new("sh")
-            .args([
-                "-c",
-                r#"printf edited > "$1.new" && mv "$1.new" "$1""#,
-                "sh",
-            ])
-            .arg(&file)
-            .status()
-            .unwrap();
+        let status = editor_command(
+            r#"sh -c 'printf edited > "$1.new" && mv "$1.new" "$1"' sh"#,
+            &file,
+        )
+        .status()
+        .unwrap();
         assert!(status.success());
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "edited");
 
@@ -836,6 +883,39 @@ mod notes_file_tests {
         drop(file);
         assert!(!path.exists());
         assert!(!new.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_editor_with_spaces_in_its_path_and_an_argument_runs() {
+        let dir = tempfile::tempdir().unwrap();
+        let bin = dir.path().join("dir with space");
+        std::fs::create_dir(&bin).unwrap();
+        let ed = script(&bin, "ed", r#"printf %s "$1" > "$2""#);
+        let file = notes_file("nudo-abc123-", "original").unwrap();
+
+        let editor = format!("\"{}\" -w", ed.display());
+        assert!(editor_command(&editor, &file).status().unwrap().success());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "-w");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_path_with_spaces_and_quotes_reaches_the_editor_whole() {
+        let dir = tempfile::tempdir().unwrap();
+        let ed = script(dir.path(), "ed", r#"printf %s "$#:$1" > "$1.out""#);
+        let odd = dir.path().join("a b 'c' \"d\".md");
+        std::fs::write(&odd, "").unwrap();
+
+        let status = editor_command(&ed.display().to_string(), &odd)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let out = odd.with_file_name("a b 'c' \"d\".md.out");
+        assert_eq!(
+            std::fs::read_to_string(out).unwrap(),
+            format!("1:{}", odd.display())
+        );
     }
 }
 
