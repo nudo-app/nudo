@@ -77,7 +77,7 @@ impl Ctx<'_> {
         })?;
         if lost_labels(&args.labels, &task) {
             let err = Error::Invalid(fl!("cli-labels-unsupported"));
-            return Err(err.with_applied(&[task]));
+            return Err(self.failed_after_saving(&mut io::stdout().lock(), &task, err));
         }
         self.emit(&task, || {
             output::task_line(&task, self.today, 0, &self.style)
@@ -225,14 +225,40 @@ impl Ctx<'_> {
             ..Default::default()
         };
         let task = self.client.edit_task(&args.id, &patch)?;
-        // An older nudod ignores `parent_id` and still answers with success.
-        if parent_id.is_some_and(|parent| parent != task.parent_id) {
-            return Err(Error::Invalid(fl!("cli-parent-unsupported")));
+        if let Err(err) = self.check_edit_applied(args, parent_id, &task) {
+            return Err(self.failed_after_saving(&mut io::stdout().lock(), &task, err));
         }
-        self.check_labels_applied(args, &task)?;
         self.emit(&task, || {
             output::task_line(&task, self.today, 0, &self.style)
         })
+    }
+
+    /// Fails when the server that answered `edit` with `task` did not apply all of it: first
+    /// the parent, then the labels.
+    #[allow(clippy::option_option)]
+    fn check_edit_applied(
+        &self,
+        args: &EditArgs,
+        parent_asked: Option<Option<TaskId>>,
+        task: &Task,
+    ) -> Result<()> {
+        // An older nudod ignores `parent_id` and still answers with success.
+        if parent_asked.is_some_and(|parent| parent != task.parent_id) {
+            return Err(Error::Invalid(fl!("cli-parent-unsupported")));
+        }
+        self.check_labels_applied(args, task)
+    }
+
+    /// The error of a command that failed after saving `task`. A person sees the saved
+    /// task on `out` (otherwise a retry would save it twice); `--json` finds it in the
+    /// error's `applied`, which a failed write never replaces.
+    fn failed_after_saving(&self, out: &mut impl Write, task: &Task, err: Error) -> Error {
+        if !self.json {
+            let _ = self.emit_to(out, task, || {
+                output::task_line(task, self.today, 0, &self.style)
+            });
+        }
+        err.with_applied(std::slice::from_ref(task))
     }
 
     /// Fails with `cli-labels-unsupported` when the server that answered `edit` with
@@ -496,7 +522,10 @@ mod tests {
             for stream in listener.incoming() {
                 let mut stream = stream.unwrap();
                 let head = read_request(&mut stream);
-                let response = if head.starts_with("PATCH /tasks/") {
+                let response = if head.starts_with("PATCH /tasks/")
+                    || head.starts_with("POST /tasks")
+                    || head.starts_with("GET /tasks/")
+                {
                     format!(
                         "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\n\
                          content-length: {}\r\nconnection: close\r\n\r\n{body}",
@@ -526,14 +555,51 @@ mod tests {
         let (client, requests) = old_nudod(&task);
         let result = ctx(&client, true).edit(&unlabel(&task.id.to_string(), &["bug"]));
         match result {
-            Err(Error::Invalid(message)) => {
-                assert_eq!(message, fl!("cli-labels-unsupported"));
+            Err(Error::Partial { error, applied }) => {
+                assert_eq!(error.code(), "invalid");
+                assert_eq!(applied[0].id, task.id);
             }
             other => panic!("{other:?}"),
         }
         let asked: Vec<String> = requests.try_iter().collect();
         assert!(asked[0].starts_with("PATCH /tasks/"), "{asked:?}");
         assert!(asked[1].starts_with("GET /labels?project="), "{asked:?}");
+    }
+
+    #[test]
+    fn an_add_with_labels_on_an_old_server_reports_the_saved_task() {
+        let task = task("old");
+        let (client, _requests) = old_nudod(&task);
+        let args = AddArgs {
+            title: vec!["new".into()],
+            due: None,
+            notes: None,
+            parent: Some(task.id.to_string()),
+            inbox: false,
+            labels: vec!["bug".into()],
+        };
+        match ctx(&client, true).add(&args) {
+            Err(Error::Partial { error, applied }) => {
+                assert_eq!(error.code(), "invalid");
+                assert_eq!(applied[0].id, task.id);
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn failed_after_saving_shows_the_task_in_text_mode() {
+        let client = crate::client::tests::nudod();
+        let saved = task("saved title");
+        let mut out = Vec::new();
+        let err =
+            ctx(&client, false).failed_after_saving(&mut out, &saved, Error::Invalid("x".into()));
+        assert!(String::from_utf8(out).unwrap().contains("saved title"));
+        assert!(matches!(err, Error::Partial { .. }), "{err:?}");
+
+        let mut out = Vec::new();
+        ctx(&client, true).failed_after_saving(&mut out, &saved, Error::Invalid("x".into()));
+        assert_eq!(out.len(), 0);
     }
 
     #[test]
