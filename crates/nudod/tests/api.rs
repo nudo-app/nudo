@@ -1946,9 +1946,13 @@ async fn backups_follow_changes_and_shutdown() {
 const MARKER: &str = ".nudo-clean-shutdown";
 
 /// Runs the backup loop of `state` until its first snapshot is settled, then stops it.
-async fn start_and_stop(state: &AppState) {
+async fn start_and_stop(state: &AppState, dir: &std::path::Path) {
     let runner = tokio::spawn(state.clone().run_backups());
-    tokio::time::sleep(Duration::from_millis(300)).await;
+    // The folder may not exist until the first snapshot creates it.
+    wait_until("the first snapshot", Duration::from_secs(5), || {
+        nudo_core::backup::list(dir).map_or(0, |snapshots| snapshots.len()) == 1
+    })
+    .await;
     state.shutdown();
     tokio::time::timeout(Duration::from_secs(5), runner)
         .await
@@ -1960,7 +1964,7 @@ async fn start_and_stop(state: &AppState) {
 async fn a_clean_shutdown_leaves_nothing_pending_at_the_next_start() {
     let tmp = tempfile::TempDir::new().unwrap();
     let (first, app) = backed_up_app(tmp.path(), 100);
-    start_and_stop(&first).await;
+    start_and_stop(&first, tmp.path()).await;
     let project_id = project(&app).await;
     add(&app, &project_id, "last", None).await;
     first.finish_backups(true).await;
@@ -1986,7 +1990,7 @@ async fn a_clean_shutdown_leaves_nothing_pending_at_the_next_start() {
 async fn a_start_after_an_unclean_stop_backs_up() {
     let tmp = tempfile::TempDir::new().unwrap();
     let (first, _) = backed_up_app(tmp.path(), 100);
-    start_and_stop(&first).await;
+    start_and_stop(&first, tmp.path()).await;
     assert!(!tmp.path().join(MARKER).exists());
     let count = || nudo_core::backup::list(tmp.path()).unwrap().len();
     let before = count();
@@ -2007,7 +2011,7 @@ async fn a_start_after_an_unclean_stop_backs_up() {
 async fn a_drain_that_timed_out_leaves_no_clean_marker() {
     let tmp = tempfile::TempDir::new().unwrap();
     let (state, app) = backed_up_app(tmp.path(), 100);
-    start_and_stop(&state).await;
+    start_and_stop(&state, tmp.path()).await;
     let project_id = project(&app).await;
     add(&app, &project_id, "last", None).await;
     let before = nudo_core::backup::list(tmp.path()).unwrap().len();
@@ -2024,7 +2028,7 @@ async fn a_failed_final_snapshot_leaves_no_clean_marker() {
     let tmp = tempfile::TempDir::new().unwrap();
     let dir = tmp.path().join("backups");
     let (state, app) = backed_up_app(&dir, 100);
-    start_and_stop(&state).await;
+    start_and_stop(&state, &dir).await;
     let project_id = project(&app).await;
     add(&app, &project_id, "last", None).await;
     // The folder is replaced by a file, so the snapshot fails whoever runs the test (a
@@ -2042,7 +2046,7 @@ async fn a_failed_final_snapshot_leaves_no_clean_marker() {
 #[tokio::test]
 async fn backups_wait_for_quiet_time() {
     let tmp = tempfile::TempDir::new().unwrap();
-    let (state, app) = backed_up_app(tmp.path(), 200);
+    let (state, app) = backed_up_app(tmp.path(), 500);
     let count = || nudo_core::backup::list(tmp.path()).unwrap().len();
     tokio::spawn(state.clone().run_backups());
 
