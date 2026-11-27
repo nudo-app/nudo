@@ -90,6 +90,7 @@ fn core_parts(err: &Error) -> (StatusCode, &'static str, String) {
         | Error::Config(_)
         | Error::Corrupt(_)
         | Error::SearchIndex(_)
+        | Error::SchemaVersion { .. }
         | Error::Io { .. } => {
             tracing::error!("{err}");
             StatusCode::INTERNAL_SERVER_ERROR

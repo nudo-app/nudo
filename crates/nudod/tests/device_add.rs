@@ -164,3 +164,47 @@ fn a_url_that_nudo_login_would_refuse_is_refused_before_a_code_is_made() {
     let text = stdout(&out);
     assert!(text.contains("nudo login https://nudo.example "), "{text}");
 }
+
+fn history_rows(db: &Path) -> i64 {
+    rusqlite::Connection::open(db)
+        .unwrap()
+        .query_row("SELECT count(*) FROM refinery_schema_history", [], |r| {
+            r.get(0)
+        })
+        .unwrap()
+}
+
+#[test]
+fn it_refuses_a_database_with_pending_migrations() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = fresh_db(&dir);
+    let conn = rusqlite::Connection::open(&db).unwrap();
+    conn.execute(
+        "DELETE FROM refinery_schema_history WHERE version = (SELECT max(version) FROM refinery_schema_history)",
+        [],
+    )
+    .unwrap();
+    let before = history_rows(&db);
+    let out = device_add(&db, Some("secret"), &["phone"]);
+    assert!(!out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("migrates the database"), "{stderr}");
+    assert_eq!(history_rows(&db), before);
+}
+
+#[test]
+fn it_refuses_a_database_newer_than_itself() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = fresh_db(&dir);
+    rusqlite::Connection::open(&db)
+        .unwrap()
+        .execute(
+            "INSERT INTO refinery_schema_history VALUES (9999, 'future', '2026-01-01T00:00:00Z', '1')",
+            [],
+        )
+        .unwrap();
+    let out = device_add(&db, Some("secret"), &["phone"]);
+    assert!(!out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("server's version"), "{stderr}");
+}

@@ -82,7 +82,7 @@ Each line comes from the module's own `//!` comment where it has one.
 - `config.rs`: the config file shared by `nudo` and `nudod`, the standard locations and the `KEYS` table that `nudo config` derives from.
 - `backup.rs`: snapshot types. `backup/snapshots.rs` (store feature) takes, verifies, lists and prunes them.
 - `store/` (store feature): database access for projects, tasks, labels, comments, remote links and sessions, used only by `nudod`. `Store` has one `impl` block per file:
-  - `mod.rs`: opening the database and applying the migrations, and what the other files share (`TASK_COLS`, `task_from_row`, `task_conditions`, `check_text`, `json_ids`).
+  - `mod.rs`: opening the database and applying the migrations (`open`), or only checking that it is at this version and never migrating it (`open_existing`, for `nudod device add`); the connection settings (every `.transaction()` begins `IMMEDIATE`); and what the other files share (`TASK_COLS`, `task_from_row`, `task_conditions`, `check_text`, `json_ids`).
   - `resolve.rs`: project identity on the server side: which project a resolved directory belongs to, and the paths and keys that lead to each project.
   - `projects.rs`: projects: the inbox, listing, renaming and deleting them.
   - `tasks.rs`: tasks: adding, finding, listing, changing, completing, reordering, deleting and restoring them.
@@ -98,13 +98,13 @@ Each line comes from the module's own `//!` comment where it has one.
   - `ids.rs`: task, project, label, comment and link ids as SQLite text, the hyphenated UUID, link kinds and states as text, and colors as an integer.
 - `text.rs`: control characters in user text, which ones the store refuses and how clients escape the ones stored before that rule ([0028](docs/adr/0028-control-characters-refused-in-text-and-escaped-on-output.md)).
 - `error.rs`: the crate's `Error` and `Result`.
-- `migrations/`: `V1__init.sql`, `V2__project_keys.sql`, `V3__labels.sql`, `V4__comments.sql`, `V5__remote_links.sql`, `V6__comment_author.sql`, `V7__users_and_sessions.sql`, `V8__pairings.sql`, `V9__due_time.sql`, `V10__task_dependencies.sql`, embedded with `refinery` and applied by `Store::open`.
+- `migrations/`: `V1__init.sql`, `V2__project_keys.sql`, `V3__labels.sql`, `V4__comments.sql`, `V5__remote_links.sql`, `V6__comment_author.sql`, `V7__users_and_sessions.sql`, `V8__pairings.sql`, `V9__due_time.sql`, `V10__task_dependencies.sql`, embedded with `refinery` and applied by `Store::open`; `Store::open_existing` never migrates.
 - `build.rs`: the version string with the commit hash.
 
 ### `crates/nudod`
 
 - `main.rs`: calls `cli`.
-- `cli.rs`: the command line (database, listen address, token, backups, purge, and `device add`, which creates a pairing code in the database without starting the server), in the library so tests can run it from their own binary.
+- `cli.rs`: the command line (database, listen address, token, backups, purge, and `device add`, which creates a pairing code in the database without starting the server and never migrates it), in the library so tests can run it from their own binary.
 - `lib.rs`: `AppState`, `router()` with every route in one table and the status-code rules for new routes.
 - `writes.rs`: `Writer`, the extractor every write route writes through. Its helpers (`write_task`, `write_in_task`, `edit_comment`, `delete_comment`, `write_dependency` (announces both tasks of the pair), `create_task`, `delete_task`, `write_project`, `delete_project`) lock the store, run the route's store call and send the event that fits before releasing the lock; `Writer::emit` is where every event leaves the server.
 - `routes/`: the handlers, one module per area: `projects.rs`, `tasks.rs`, `labels.rs`, `comments.rs`, `devices.rs` (listing and revoking devices, creating a pairing code and redeeming it for a session, [0048](docs/adr/0048-devices-pair-with-a-single-use-code.md)), `links.rs` (a task's remote links: linking, unlinking and finding the task that has an item by its URL; 201 for a new link and 200 for one the task already had), `dependencies.rs` (making a task depend on another and stopping it, [0059](docs/adr/0059-tasks-depend-on-other-tasks-and-blocked-is-derived.md); 201 for a new dependency and 200 for one the task already had; each write announces both tasks as `task_updated`), `events.rs` (the `/events` stream, which ends on shutdown and when its session is revoked) and `server.rs` (health, shutdown and backups).

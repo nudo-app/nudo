@@ -66,6 +66,17 @@ pub enum Error {
     #[error("migrations: {0}")]
     Migration(#[from] refinery::Error),
 
+    /// The database is not at the schema version of this build, and the process that found
+    /// it must not migrate it. `database` is `None` when it holds no migration history.
+    #[error(
+        "the database is at schema version {}, this build expects {expected}",
+        .database.map_or_else(|| "none".to_string(), |v| v.to_string())
+    )]
+    SchemaVersion {
+        database: Option<i32>,
+        expected: i32,
+    },
+
     /// No `entity` is called `reference`: an ID, an ID fragment, a name or a URL, as it was
     /// looked up.
     #[error("not found: {entity} {reference}")]
@@ -176,9 +187,11 @@ impl Error {
         match self {
             #[cfg(feature = "store")]
             Self::Db(_) | Self::Migration(_) => "internal",
-            Self::Config(_) | Self::Corrupt(_) | Self::SearchIndex(_) | Self::Io { .. } => {
-                "internal"
-            }
+            Self::Config(_)
+            | Self::Corrupt(_)
+            | Self::SearchIndex(_)
+            | Self::Io { .. }
+            | Self::SchemaVersion { .. } => "internal",
             Self::NotFound { .. } => "not_found",
             Self::Ambiguous { .. } => "ambiguous",
             Self::Invalid(_) => "invalid",
@@ -249,6 +262,11 @@ mod tests {
         assert_eq!(Error::Config("x".into()).code(), "internal");
         assert_eq!(Error::Corrupt("x".into()).code(), "internal");
         assert_eq!(Error::SearchIndex("x".into()).code(), "internal");
+        let schema = Error::SchemaVersion {
+            database: None,
+            expected: 3,
+        };
+        assert_eq!(schema.code(), "internal");
     }
 
     #[test]

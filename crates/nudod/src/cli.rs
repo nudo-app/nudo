@@ -453,7 +453,7 @@ fn device_add(
         )
         .into());
     }
-    let mut store = Store::open(db).map_err(|e| open_failure(db, &e))?;
+    let mut store = Store::open_existing(db).map_err(|e| open_failure(db, &e))?;
     if !has_token && store.session_count()? == 0 {
         return Err(
             "this server requires no session (no NUDO_TOKEN and no devices), so there \
@@ -516,7 +516,18 @@ fn qr(link: &str) -> Option<String> {
 /// Why the database could not be opened, in words: a locked one is usually a migration of
 /// the running server.
 fn open_failure(db: &std::path::Path, err: &nudo_core::Error) -> String {
-    if is_locked(err) {
+    if let nudo_core::Error::SchemaVersion { database, expected } = err {
+        let older = database.is_none_or(|v| v < *expected);
+        let advice = if older {
+            "start this version of nudod once so that it migrates the database, then try again"
+        } else {
+            "run the `nudod device add` of the server's version"
+        };
+        format!(
+            "the database {} is not at this version's schema ({err}); {advice}",
+            db.display()
+        )
+    } else if is_locked(err) {
         format!(
             "the database {} is locked by another process, perhaps the server while it \
              migrates; try again in a moment",

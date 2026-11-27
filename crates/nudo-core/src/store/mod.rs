@@ -11,7 +11,7 @@ use std::fmt::Write;
 use std::path::Path;
 
 use chrono::NaiveDate;
-use rusqlite::{Connection, Row};
+use rusqlite::{Connection, OpenFlags, Row, TransactionBehavior};
 
 pub use self::links::Linked;
 pub use self::pairings::{NewPairing, PairedSession};
@@ -48,6 +48,10 @@ type SqlArgs = Vec<Box<dyn rusqlite::ToSql>>;
 const TASK_COLS: &str = "t.id, t.project_id, t.parent_id, t.title, t.notes_md, t.due_date, \
                          t.completed_at, t.position, t.created_at, t.updated_at, t.deleted_at, t.due_time";
 
+/// The database. Its connection starts every `Connection::transaction` as `IMMEDIATE`
+/// (see [`Store::init`]), so a transaction that reads and then writes takes the write lock
+/// first and waits for `busy_timeout` instead of failing with `SQLITE_BUSY_SNAPSHOT` when
+/// another process (such as `nudod device add`) commits in between.
 pub struct Store {
     pub(crate) conn: Connection,
 }
@@ -61,15 +65,64 @@ impl Store {
         Self::init(conn)
     }
 
+    /// Opens a database that must already exist and be at the schema version of this build:
+    /// it neither creates nor migrates it. For a process that runs next to a server, such as
+    /// `nudod device add`, which must not migrate the database from under it.
+    ///
+    /// Fails with [`Error::SchemaVersion`] when the version differs.
+    pub fn open_existing(path: impl AsRef<Path>) -> Result<Self> {
+        let mut conn = Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_WRITE
+                | OpenFlags::SQLITE_OPEN_URI
+                | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
+        conn.pragma_update(None, "synchronous", "NORMAL")?;
+        Self::configure(&mut conn)?;
+        let runner = embedded::migrations::runner();
+        let expected = runner
+            .get_migrations()
+            .iter()
+            .map(refinery::Migration::version)
+            .max()
+            .unwrap_or(0);
+        // A database that was never migrated has no history table: version `None`.
+        let has_history: bool = conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'refinery_schema_history')",
+            [],
+            |r| r.get(0),
+        )?;
+        let database = if has_history {
+            runner
+                .get_last_applied_migration(&mut conn)?
+                .map(|m| m.version())
+        } else {
+            None
+        };
+        if database != Some(expected) {
+            return Err(Error::SchemaVersion { database, expected });
+        }
+        Ok(Self { conn })
+    }
+
     pub fn open_in_memory() -> Result<Self> {
         Self::init(Connection::open_in_memory()?)
     }
 
     fn init(mut conn: Connection) -> Result<Self> {
-        conn.pragma_update(None, "foreign_keys", true)?;
-        conn.busy_timeout(std::time::Duration::from_secs(5))?;
+        Self::configure(&mut conn)?;
         embedded::migrations::runner().run(&mut conn)?;
         Ok(Self { conn })
+    }
+
+    /// The settings of every connection. `IMMEDIATE` goes first so that the migrations'
+    /// transaction and every `Connection::transaction` of the store take the write lock
+    /// when they begin, those added in the future included.
+    fn configure(conn: &mut Connection) -> Result<()> {
+        conn.pragma_update(None, "foreign_keys", true)?;
+        conn.busy_timeout(std::time::Duration::from_secs(5))?;
+        conn.set_transaction_behavior(TransactionBehavior::Immediate);
+        Ok(())
     }
 
     /// Runs `body` inside a `BEGIN IMMEDIATE` transaction, committing when it returns `Ok`.
@@ -307,5 +360,57 @@ mod tests {
             .unwrap();
         assert_eq!(rows, 0);
         store.immediate(|_| Ok(())).unwrap();
+    }
+
+    #[test]
+    fn transactions_take_the_write_lock_when_they_begin() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("nudo.db");
+        let mut store = Store::open(&path).unwrap();
+        let other = rusqlite::Connection::open(&path).unwrap();
+        other.execute_batch("BEGIN IMMEDIATE").unwrap();
+        store.conn.busy_timeout(std::time::Duration::ZERO).unwrap();
+        let err = store.conn.transaction().unwrap_err();
+        assert_eq!(
+            err.sqlite_error_code(),
+            Some(rusqlite::ErrorCode::DatabaseBusy)
+        );
+    }
+
+    #[test]
+    fn open_existing_neither_creates_nor_migrates() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("nudo.db");
+        assert!(Store::open_existing(&path).is_err());
+        assert!(!path.exists());
+
+        let garbage = dir.path().join("garbage.db");
+        std::fs::write(&garbage, vec![b'x'; 4096]).unwrap();
+        let err = Store::open_existing(&garbage).err().unwrap();
+        assert!(!matches!(err, Error::SchemaVersion { .. }), "{err}");
+
+        drop(Store::open(&path).unwrap());
+        drop(Store::open_existing(&path).unwrap());
+
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        conn.execute(
+            "DELETE FROM refinery_schema_history WHERE version = (SELECT max(version) FROM refinery_schema_history)",
+            [],
+        )
+        .unwrap();
+        let Err(Error::SchemaVersion { database, expected }) = Store::open_existing(&path) else {
+            panic!("an older database was expected to be refused");
+        };
+        assert_eq!(database, Some(expected - 1));
+
+        conn.execute(
+            "INSERT INTO refinery_schema_history VALUES (9999, 'future', '2026-01-01T00:00:00Z', '1')",
+            [],
+        )
+        .unwrap();
+        let Err(Error::SchemaVersion { database, .. }) = Store::open_existing(&path) else {
+            panic!("a newer database was expected to be refused");
+        };
+        assert_eq!(database, Some(9999));
     }
 }
