@@ -13,7 +13,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use super::{Store, TaskSlot, check_text, is_id_fragment, json_ids, single};
 use crate::model::{Comment, CommentId, MAX_AUTHOR_CHARS, MAX_COMMENT_CHARS, TaskId};
 use crate::text::{forbidden_in_line, forbidden_in_notes, normalize_line_breaks};
-use crate::{Entity, Error, Result, TextField};
+use crate::{Entity, Error, Rejection, Result, TextField};
 
 /// Qualified with `c.`, so queries select them `FROM comments c`.
 const COMMENT_COLS: &str = "c.id, c.task_id, c.body_md, c.created_at, c.author";
@@ -118,7 +118,7 @@ impl Store {
 fn clean_comment_body(body: &str) -> Result<Cow<'_, str>> {
     let body = normalize_line_breaks(body);
     if body.trim().is_empty() {
-        return Err(Error::Invalid("a comment can't be empty".into()));
+        return Err(Error::Rejected(Rejection::CommentEmpty));
     }
     let chars = body.chars().count();
     if chars > MAX_COMMENT_CHARS {
@@ -251,7 +251,10 @@ mod tests {
         let too_long = "x".repeat(crate::model::MAX_COMMENT_CHARS + 1);
         for body in ["", " \n ", &too_long] {
             let err = store.edit_comment(comment.id, body).unwrap_err();
-            assert!(matches!(err, crate::Error::Invalid(_)), "{err}");
+            assert!(
+                matches!(err, crate::Error::Invalid(_) | crate::Error::Rejected(_)),
+                "{err}"
+            );
         }
         let err = store.edit_comment(comment.id, "a\u{1b}[31m").unwrap_err();
         assert!(

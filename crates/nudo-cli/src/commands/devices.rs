@@ -431,6 +431,7 @@ mod tests {
             code: code.into(),
             message: "prefix 'ab' matches more than one task".into(),
             subject: None,
+            reason: None,
         };
         let err = device_error(api("ambiguous"), " AB ");
         assert_eq!(err.code(), "ambiguous");
@@ -455,6 +456,7 @@ mod tests {
                 entity: "comment".into(),
                 reference: "ab".into(),
             }),
+            reason: None,
         };
         let err = device_error(api, "AB");
         assert!(matches!(err, Error::Api { .. }), "{err:?}");

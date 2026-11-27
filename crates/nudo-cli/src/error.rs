@@ -2,8 +2,10 @@
 //! variant carries the stable `code` reported by `--json`; `main` turns it into a
 //! [`Report`](crate::report::Report).
 
-use nudo_core::TextField;
+use std::collections::BTreeMap;
+
 use nudo_core::model::Task;
+use nudo_core::{Rejection, TextField};
 
 /// What a `not_found` or `ambiguous` answer was about, as nudod reports it apart from the
 /// text: the kind of thing (`task`, `comment`, ...) and what the lookup named.
@@ -13,15 +15,37 @@ pub struct Subject {
     pub reference: String,
 }
 
+/// Why nudod refused an `invalid` request, as it reports it apart from the text: a stable
+/// name (`title_empty`, ...) and the values its wording needs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reason {
+    pub name: String,
+    pub args: BTreeMap<String, String>,
+}
+
+impl From<&Rejection> for Reason {
+    fn from(rejection: &Rejection) -> Self {
+        Self {
+            name: rejection.reason().to_string(),
+            args: rejection
+                .args()
+                .into_iter()
+                .map(|(name, value)| (name.to_string(), value))
+                .collect(),
+        }
+    }
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// nudod answered with an error. `subject` is there for `not_found` and `ambiguous`
-    /// answers from a server that reports it.
+    /// answers from a server that reports it, and `reason` for `invalid` ones.
     #[error("{message}")]
     Api {
         code: String,
         message: String,
         subject: Option<Subject>,
+        reason: Option<Box<Reason>>,
     },
     /// Nothing answers at the server address: the connection itself failed.
     #[error("{0}")]
@@ -119,12 +143,18 @@ impl Error {
     ///
     /// `Display` stays the server's English text, which `--json` reports.
     pub fn localized(&self) -> String {
-        let (code, text, subject) = match self {
+        let (code, text, subject, reason) = match self {
             Self::Api {
                 code,
                 message,
                 subject,
-            } => (code.as_str(), message.clone(), subject.clone()),
+                reason,
+            } => (
+                code.as_str(),
+                message.clone(),
+                subject.clone(),
+                reason.clone(),
+            ),
             Self::Core(err) => (
                 err.code(),
                 err.to_string(),
@@ -132,6 +162,7 @@ impl Error {
                     entity: entity.as_str().into(),
                     reference: reference.into(),
                 }),
+                err.reason().map(|r| Box::new(Reason::from(r))),
             ),
             Self::Hinted { error, .. }
             | Self::Partial { error, .. }
@@ -141,7 +172,7 @@ impl Error {
             }
             _ => return self.to_string(),
         };
-        localize(code, &text, subject.as_ref()).unwrap_or(text)
+        localize(code, &text, subject.as_ref(), reason.as_deref()).unwrap_or(text)
     }
 
     /// What a `not_found` or `ambiguous` error was about, if the server or the store said.
@@ -231,7 +262,12 @@ impl Error {
 ///
 /// A `subject` that names a known entity picks the message for it; without one (an older
 /// server, or an entity this build does not know) the argument is cut from the text.
-fn localize(code: &str, text: &str, subject: Option<&Subject>) -> Option<String> {
+fn localize(
+    code: &str,
+    text: &str,
+    subject: Option<&Subject>,
+    reason: Option<&Reason>,
+) -> Option<String> {
     match code {
         "not_found" => {
             if let Some(message) = subject.and_then(not_found) {
@@ -252,6 +288,10 @@ fn localize(code: &str, text: &str, subject: Option<&Subject>) -> Option<String>
             Some(fl!("error-no-project", path = path))
         }
         "invalid" => {
+            if let Some(message) = reason.and_then(reasoned) {
+                return Some(message);
+            }
+            // An older server only sent the text.
             if text.starts_with("ID '") && text.contains(nudo_core::Error::ID_TOO_SHORT_MARK) {
                 let id = quoted(text)?;
                 return Some(fl!(
@@ -292,6 +332,31 @@ fn localize(code: &str, text: &str, subject: Option<&Subject>) -> Option<String>
         }
         _ => None,
     }
+}
+
+/// The message for a known `reason` an `invalid` error was refused for, or `None` for a
+/// reason this build does not know or one without the values its wording needs.
+fn reasoned(reason: &Reason) -> Option<String> {
+    let arg = |name: &str| reason.args.get(name).map(String::as_str);
+    Some(match reason.name.as_str() {
+        "id_too_short" => fl!("error-id-too-short", id = arg("id")?, min = arg("min")?),
+        "invalid_id" => fl!("error-invalid-id", id = arg("id")?),
+        "title_empty" => fl!("error-title-empty"),
+        "title_too_long" => fl!(
+            "error-title-too-long",
+            max = arg("max")?,
+            chars = arg("chars")?
+        ),
+        "parent_in_other_project" => fl!("error-parent-other-project"),
+        "subtask_too_deep" => fl!("error-subtask-too-deep"),
+        "own_parent" => fl!("error-own-parent"),
+        "parent_has_subtasks" => fl!("error-parent-has-subtasks"),
+        "comment_empty" => fl!("error-comment-empty"),
+        "label_added_and_removed" => fl!("error-label-added-and-removed"),
+        "unrecognized_date" => fl!("error-unrecognized-date", input = arg("input")?),
+        "unrecognized_time" => fl!("error-unrecognized-time", input = arg("input")?),
+        _ => return None,
+    })
 }
 
 /// The message for something of a known entity that was not found.
@@ -339,7 +404,7 @@ mod tests {
     use nudo_core::model::{ProjectId, TaskId};
     use nudo_core::{Entity, TextField};
 
-    use super::{Error, Subject};
+    use super::{Error, Reason, Subject};
 
     #[test]
     fn each_variant_keeps_its_code() {
@@ -348,6 +413,7 @@ mod tests {
             code: "not_found".into(),
             message: text(),
             subject: None,
+            reason: None,
         };
         assert_eq!(api.code(), "not_found");
         assert_eq!(Error::Unreachable(text()).code(), "transport");
@@ -385,6 +451,7 @@ mod tests {
             code: "forbidden".into(),
             message: "not allowed".into(),
             subject: None,
+            reason: None,
         };
         assert_eq!(api.to_string(), "not allowed");
         assert_eq!(
@@ -401,6 +468,7 @@ mod tests {
             code: code.into(),
             message: message.into(),
             subject: None,
+            reason: None,
         }
     }
 
@@ -412,6 +480,7 @@ mod tests {
                 entity: entity.into(),
                 reference: reference.into(),
             }),
+            reason: None,
         }
     }
 
@@ -499,6 +568,99 @@ mod tests {
         assert_eq!(
             api("invalid", "something else").localized(),
             "something else"
+        );
+    }
+
+    fn invalid_with(name: &str, args: &[(&str, &str)]) -> Error {
+        Error::Api {
+            code: "invalid".into(),
+            message: "the server's English text".into(),
+            subject: None,
+            reason: Some(Box::new(Reason {
+                name: name.into(),
+                args: args
+                    .iter()
+                    .map(|(k, v)| (k.to_string(), v.to_string()))
+                    .collect(),
+            })),
+        }
+    }
+
+    #[test]
+    fn invalid_errors_are_worded_by_their_reason() {
+        let cases = [
+            (
+                "id_too_short",
+                vec![("id", "d9"), ("min", "4")],
+                "ID 'd9' is too short: use at least 4 characters",
+            ),
+            ("invalid_id", vec![("id", "xyz9")], "invalid ID: 'xyz9'"),
+            ("title_empty", vec![], "a task needs a title"),
+            (
+                "title_too_long",
+                vec![("max", "230"), ("chars", "231")],
+                "a task title can have at most 230 characters (this one has 231); put the details in the notes",
+            ),
+            (
+                "parent_in_other_project",
+                vec![],
+                "a subtask must be in the same project as its parent",
+            ),
+            (
+                "subtask_too_deep",
+                vec![],
+                "only one level of subtasks is supported",
+            ),
+            ("own_parent", vec![], "a task cannot be its own parent"),
+            (
+                "parent_has_subtasks",
+                vec![],
+                "a task with subtasks cannot become a subtask",
+            ),
+            ("comment_empty", vec![], "a comment can't be empty"),
+            (
+                "label_added_and_removed",
+                vec![],
+                "a label can't be added and removed at once",
+            ),
+            (
+                "unrecognized_date",
+                vec![("input", "soon")],
+                "unrecognized date: 'soon'",
+            ),
+            (
+                "unrecognized_time",
+                vec![("input", "late")],
+                "unrecognized time: 'late'",
+            ),
+        ];
+        for (name, args, shown) in cases {
+            assert_eq!(invalid_with(name, &args).localized(), shown, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_core_rejection_is_worded_by_its_reason() {
+        let err = Error::from(Core::Rejected(nudo_core::Rejection::TitleEmpty));
+        assert_eq!(err.localized(), "a task needs a title");
+        assert_eq!(err.code(), "invalid");
+    }
+
+    #[test]
+    fn an_invalid_error_without_reason_falls_back_to_the_text() {
+        // A reason this build does not know, or one missing a value its wording needs.
+        assert_eq!(
+            invalid_with("from_the_future", &[]).localized(),
+            "the server's English text"
+        );
+        assert_eq!(
+            invalid_with("title_too_long", &[("max", "230")]).localized(),
+            "the server's English text"
+        );
+        // An old server's marker text still works.
+        assert_eq!(
+            api("invalid", "invalid ID: 'xyz9'").localized(),
+            "invalid ID: 'xyz9'"
         );
     }
 

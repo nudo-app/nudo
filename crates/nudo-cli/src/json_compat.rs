@@ -370,6 +370,7 @@ fn error_objects_keep_their_bytes() {
         code: "not_found".into(),
         message: "not found: task 1a2b".into(),
         subject: None,
+        reason: None,
     };
     let refused = || Error::Refused {
         code: "no_project",

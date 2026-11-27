@@ -170,9 +170,9 @@ fn a_session_is_found_by_its_id_or_a_fragment_of_it() {
     ));
     assert!(matches!(
         store.find_session("zzzzzz"),
-        Err(Error::Invalid(_))
+        Err(Error::Rejected(_))
     ));
-    assert!(matches!(store.find_session("ab"), Err(Error::Invalid(_))));
+    assert!(matches!(store.find_session("ab"), Err(Error::Rejected(_))));
 }
 
 #[test]

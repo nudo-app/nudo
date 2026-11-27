@@ -146,6 +146,7 @@ mod tests {
                 entity: entity.into(),
                 reference: "full-uuid -> other-uuid".into(),
             }),
+            reason: None,
         };
         let err = dep_error(api("dependency_cycle", None), &task(1), &task(2));
         assert_eq!(err.code(), "dependency_cycle");

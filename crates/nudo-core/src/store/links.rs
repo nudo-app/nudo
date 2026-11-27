@@ -500,7 +500,7 @@ mod tests {
             "{not_mine:?}"
         );
         let junk = store.detach_link(task, "xyz!");
-        assert!(matches!(junk, Err(Error::Invalid(_))), "{junk:?}");
+        assert!(matches!(junk, Err(Error::Rejected(_))), "{junk:?}");
 
         // By its full ID, in upper case, and then it is gone.
         let id = mine.id.to_string().to_uppercase();

@@ -10,7 +10,7 @@ use chrono::{
     Weekday,
 };
 
-use crate::{Error, Result};
+use crate::{Error, Rejection, Result};
 
 /// Parses a date relative to `today`. Accepts English, Spanish, French, German, Portuguese, Russian, Chinese and
 /// Japanese, with or without accents.
@@ -23,7 +23,11 @@ use crate::{Error, Result};
 /// is 7 days ahead (use "today" for today).
 pub fn parse_due(input: &str, today: NaiveDate) -> Result<NaiveDate> {
     let s = normalize(input);
-    let invalid = || Error::Invalid(format!("unrecognized date: '{}'", input.trim()));
+    let invalid = || {
+        Error::Rejected(Rejection::UnrecognizedDate {
+            input: input.trim().to_string(),
+        })
+    };
 
     if let Ok(date) = NaiveDate::parse_from_str(&s, "%Y-%m-%d") {
         return Ok(date);
@@ -134,7 +138,11 @@ pub fn start_of_day<Tz: TimeZone>(day: NaiveDate, tz: &Tz) -> DateTime<Utc> {
 /// small tolerance for clock skew.
 pub fn parse_done_at<Tz: TimeZone>(input: &str, now: &DateTime<Tz>) -> Result<DateTime<Utc>> {
     let s = normalize(input);
-    let invalid = || Error::Invalid(format!("unrecognized time: '{}'", input.trim()));
+    let invalid = || {
+        Error::Rejected(Rejection::UnrecognizedTime {
+            input: input.trim().to_string(),
+        })
+    };
 
     if let Ok(at) = DateTime::parse_from_rfc3339(input.trim()) {
         return Ok(at.with_timezone(&Utc));

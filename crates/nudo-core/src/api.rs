@@ -1,6 +1,7 @@
 //! Types that exist only because of the HTTP API, shared by nudod and its clients. Tasks,
 //! projects and backups keep their own types in [`crate::model`] and [`crate::backup`].
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use chrono::{DateTime, NaiveDate, Utc};
@@ -70,6 +71,15 @@ pub struct ErrorBody {
     /// What the lookup named: the ID or fragment, the label name or the URL. Goes with `entity`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reference: Option<String>,
+    /// Why an `invalid` error was refused, when the reason has a name (`title_empty`,
+    /// `id_too_short`, ...), so that a client words it itself. A text, not an enum: a
+    /// client that does not know a reason falls back to `error`. Absent in other errors and
+    /// in older servers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// The values the wording of `reason` needs, by name. Empty without a `reason`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub args: BTreeMap<String, String>,
 }
 
 /// How long a pairing code works, in minutes (ADR 0048).
@@ -368,6 +378,27 @@ mod tests {
 
     use super::*;
     use crate::model::ProjectKind;
+
+    #[test]
+    fn an_error_body_carries_its_reason_only_when_it_has_one() {
+        let old: ErrorBody = serde_json::from_value(json!({ "error": "e", "code": "c" })).unwrap();
+        assert_eq!(old.reason, None);
+        assert!(old.args.is_empty());
+        assert_eq!(
+            serde_json::to_value(&old).unwrap(),
+            json!({ "error": "e", "code": "c" })
+        );
+
+        let body = ErrorBody {
+            reason: Some("title_too_long".into()),
+            args: BTreeMap::from([("max".to_string(), "230".to_string())]),
+            ..old
+        };
+        let value = serde_json::to_value(&body).unwrap();
+        assert_eq!(value["reason"], "title_too_long");
+        assert_eq!(value["args"], json!({ "max": "230" }));
+        assert_eq!(serde_json::from_value::<ErrorBody>(value).unwrap(), body);
+    }
 
     fn task() -> Task {
         Task {

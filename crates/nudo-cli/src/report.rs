@@ -165,6 +165,7 @@ mod tests {
             code: "not_found".into(),
             message: "not found: task 1a2b".into(),
             subject: None,
+            reason: None,
         };
         let report = Report::from(err);
         assert_eq!(report.shown, "not found: task 1a2b");

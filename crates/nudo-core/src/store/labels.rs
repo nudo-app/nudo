@@ -12,7 +12,7 @@ use super::{Store, TaskSlot, check_text, json_ids};
 use crate::color::pick_color;
 use crate::model::{Label, LabelId, LabelSummary, MAX_LABEL_CHARS, ProjectId, Rgb, Task, TaskId};
 use crate::text::forbidden_in_line;
-use crate::{Entity, Error, Result, TextField};
+use crate::{Entity, Error, Rejection, Result, TextField};
 
 /// Qualified with `l.`, so queries select them `FROM labels l`.
 const LABEL_COLS: &str = "l.id, l.project_id, l.name, l.color, l.description";
@@ -111,9 +111,7 @@ pub(super) fn set_task_labels(
     remove: &[LabelId],
 ) -> Result<()> {
     if add.iter().any(|id| remove.contains(id)) {
-        return Err(Error::Invalid(
-            "a label can't be added and removed at once".into(),
-        ));
+        return Err(Error::Rejected(Rejection::LabelAddedAndRemoved));
     }
     for label in add {
         conn.execute(

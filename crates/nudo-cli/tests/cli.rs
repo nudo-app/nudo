@@ -1684,6 +1684,23 @@ fn config_errors_follow_the_language() {
 }
 
 #[test]
+fn invalid_errors_follow_the_language() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+
+    let spanish = run_in(&env, "es", &repo, &["add", " "]);
+    assert!(!spanish.status.success());
+    let stderr = String::from_utf8_lossy(&spanish.stderr);
+    assert!(stderr.contains("una tarea necesita un título"), "{stderr}");
+
+    let english = run_in(&env, "es", &repo, &["add", " ", "--json"]);
+    let stderr = String::from_utf8_lossy(&english.stderr);
+    assert!(stderr.contains("\"code\":\"invalid\""), "{stderr}");
+    assert!(stderr.contains("a task needs a title"), "{stderr}");
+    assert!(!stderr.contains("reason"), "{stderr}");
+}
+
+#[test]
 fn config_shows_a_file_that_does_not_load() {
     let env = Env::new();
     let config = env.tmp.path().join("conf/config.toml");

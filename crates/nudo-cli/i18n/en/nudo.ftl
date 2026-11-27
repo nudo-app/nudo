@@ -202,6 +202,17 @@ error-not-found-dependency = not found: dependency { $reference }
 error-ambiguous = prefix '{ $prefix }' matches more than one task
 error-id-too-short = ID '{ $id }' is too short: use at least { $min } characters
 error-invalid-id = invalid ID: '{ $id }'
+# Why an `invalid` request was refused; `nudod` names the reason (ADR 0063).
+error-title-empty = a task needs a title
+error-title-too-long = a task title can have at most { $max } characters (this one has { $chars }); put the details in the notes
+error-parent-other-project = a subtask must be in the same project as its parent
+error-subtask-too-deep = only one level of subtasks is supported
+error-own-parent = a task cannot be its own parent
+error-parent-has-subtasks = a task with subtasks cannot become a subtask
+error-comment-empty = a comment can't be empty
+error-label-added-and-removed = a label can't be added and removed at once
+error-unrecognized-date = unrecognized date: '{ $input }'
+error-unrecognized-time = unrecognized time: '{ $input }'
 # Same, for a comment ID prefix (`nudo comment rm`).
 error-ambiguous-comment = prefix '{ $prefix }' matches more than one comment
 # `$path` is the directory that is in no project.

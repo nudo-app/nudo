@@ -8,7 +8,7 @@ use nudo_core::model::{
     short_id,
 };
 use nudo_core::project::ProjectIdentity;
-use nudo_core::{Error, Store, TextField};
+use nudo_core::{Error, Rejection, Store, TextField};
 
 mod common;
 use common::{MACHINE, dir_identity, git_identity};
@@ -953,7 +953,7 @@ fn empty_titles_are_rejected() {
             ..Default::default()
         })
         .unwrap_err();
-    assert!(matches!(err, Error::Invalid(_)));
+    assert!(matches!(err, Error::Rejected(_)));
 
     let id = add(&mut store, &project, "kept", None);
     let err = store
@@ -965,7 +965,7 @@ fn empty_titles_are_rejected() {
             },
         )
         .unwrap_err();
-    assert!(matches!(err, Error::Invalid(_)));
+    assert!(matches!(err, Error::Rejected(_)));
     assert_eq!(store.task(id).unwrap().title, "kept");
 }
 
@@ -987,14 +987,14 @@ fn titles_over_the_limit_are_rejected() {
 
     let too_long = "ñ".repeat(MAX_TITLE_CHARS + 1);
     let err = store.add_task(&new_task(too_long.clone())).unwrap_err();
-    assert!(matches!(err, Error::Invalid(_)));
+    assert!(matches!(err, Error::Rejected(_)));
 
     let title = |title: String| TaskPatch {
         title: Some(title),
         ..Default::default()
     };
     let err = store.update_task(id, title(too_long)).unwrap_err();
-    assert!(matches!(err, Error::Invalid(_)));
+    assert!(matches!(err, Error::Rejected(_)));
     assert_eq!(store.task(id).unwrap().title, longest);
 }
 
@@ -1267,7 +1267,7 @@ fn subtasks_are_one_level_and_same_project() {
         title: "grandchild".into(),
         ..Default::default()
     });
-    assert!(matches!(grandchild, Err(Error::Invalid(_))));
+    assert!(matches!(grandchild, Err(Error::Rejected(_))));
 
     let inbox = store.inbox().unwrap();
     let elsewhere = store.add_task(&NewTask {
@@ -1276,7 +1276,7 @@ fn subtasks_are_one_level_and_same_project() {
         title: "elsewhere".into(),
         ..Default::default()
     });
-    assert!(matches!(elsewhere, Err(Error::Invalid(_))));
+    assert!(matches!(elsewhere, Err(Error::Rejected(_))));
 }
 
 fn add_subtask(store: &mut Store, project: &Project, parent: TaskId, title: &str) -> TaskId {
@@ -1450,6 +1450,9 @@ fn reparenting_follows_the_subtask_rules() {
     store.delete_task(gone).unwrap();
     let invalid = |r: nudo_core::Result<Task>, what: &str| match r {
         Err(Error::Invalid(msg)) => assert!(msg.contains(what), "{msg}"),
+        Err(Error::Rejected(rejection)) => {
+            assert!(rejection.to_string().contains(what), "{rejection}");
+        }
         other => panic!("expected Invalid({what}), got {other:?}"),
     };
 
@@ -1949,15 +1952,18 @@ fn find_task_by_id_fragment() {
     let shortest = &full[full.len() - MIN_ID_FRAGMENT_LEN..];
     assert_eq!(store.find_task(shortest).unwrap().id, id);
     let too_short = &full[full.len() - (MIN_ID_FRAGMENT_LEN - 1)..];
-    let Err(Error::Invalid(text)) = store.find_task(too_short) else {
+    let Err(Error::Rejected(rejection)) = store.find_task(too_short) else {
         panic!("a short fragment is invalid");
     };
-    assert!(text.contains("too short"), "{text}");
+    assert!(
+        matches!(rejection, Rejection::IdTooShort { .. }),
+        "{rejection}"
+    );
     assert!(matches!(
         store.find_task("ffffffff"),
         Err(Error::NotFound { .. })
     ));
-    assert!(matches!(store.find_task("xyz"), Err(Error::Invalid(_))));
+    assert!(matches!(store.find_task("xyz"), Err(Error::Rejected(_))));
 }
 
 #[test]

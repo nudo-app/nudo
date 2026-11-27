@@ -187,7 +187,7 @@ fn removing_a_label_the_project_lacks_is_not_found_and_changes_nothing() {
     assert_eq!(listed(&store, &alpha), [("bug".into(), 1)]);
 
     let error = relabel(&mut store, task.id, &["ui"], &["UI"]).unwrap_err();
-    assert!(matches!(error, Error::Invalid(_)), "{error:?}");
+    assert!(matches!(error, Error::Rejected(_)), "{error:?}");
     assert_eq!(listed(&store, &alpha), [("bug".into(), 1)]);
 }
 

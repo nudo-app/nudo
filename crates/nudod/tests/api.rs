@@ -468,6 +468,42 @@ async fn task_lifecycle_with_short_ids() {
 }
 
 #[tokio::test]
+async fn an_invalid_request_reports_its_reason_and_args() {
+    let app = app(None);
+    let project = project(&app).await;
+    let post = |title: String| {
+        let app = app.clone();
+        let project = project.clone();
+        async move {
+            call(
+                &app,
+                "POST",
+                "/tasks",
+                Some(json!({ "project_id": project, "title": title })),
+            )
+            .await
+        }
+    };
+
+    let (status, err) = post(" ".into()).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(err["code"], "invalid");
+    assert_eq!(err["reason"], "title_empty");
+    assert_eq!(err["error"], "a task needs a title");
+    assert!(err.get("args").is_none(), "{err}");
+
+    let (status, err) = post("x".repeat(231)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(err["reason"], "title_too_long");
+    assert_eq!(err["args"], json!({ "max": "230", "chars": "231" }));
+
+    let (status, err) = call(&app, "POST", "/tasks/ab/complete", None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(err["reason"], "id_too_short");
+    assert_eq!(err["args"], json!({ "id": "ab", "min": "4" }));
+}
+
+#[tokio::test]
 async fn filters_by_project_and_due_date() {
     let app = app(None);
     let project_id = project(&app).await;

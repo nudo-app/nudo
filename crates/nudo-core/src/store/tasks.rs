@@ -17,7 +17,7 @@ use crate::model::{
     TaskFilter, TaskId, TaskPatch,
 };
 use crate::text::{forbidden_in_line, forbidden_in_notes, normalize_line_breaks};
-use crate::{Entity, Error, Result, TextField};
+use crate::{Entity, Error, Rejection, Result, TextField};
 
 /// Below this gap between two neighbours, a new position would lose precision: the siblings
 /// are renumbered instead.
@@ -156,14 +156,10 @@ impl Store {
     fn check_parent(&self, project: ProjectId, parent: TaskId) -> Result<()> {
         let parent = self.live_task(parent)?;
         if parent.project_id != project {
-            return Err(Error::Invalid(
-                "a subtask must be in the same project as its parent".into(),
-            ));
+            return Err(Error::Rejected(Rejection::ParentInOtherProject));
         }
         if parent.parent_id.is_some() {
-            return Err(Error::Invalid(
-                "only one level of subtasks is supported".into(),
-            ));
+            return Err(Error::Rejected(Rejection::SubtaskTooDeep));
         }
         Ok(())
     }
@@ -172,7 +168,7 @@ impl Store {
     /// take a subtask in the task's project, and no live subtasks of its own.
     fn check_new_parent(&self, task: &Task, parent: TaskId) -> Result<()> {
         if parent == task.id {
-            return Err(Error::Invalid("a task cannot be its own parent".into()));
+            return Err(Error::Rejected(Rejection::OwnParent));
         }
         self.check_parent(task.project_id, parent)?;
         let has_subtasks: bool = self.conn.query_row(
@@ -181,9 +177,7 @@ impl Store {
             |r| r.get(0),
         )?;
         if has_subtasks {
-            return Err(Error::Invalid(
-                "a task with subtasks cannot become a subtask".into(),
-            ));
+            return Err(Error::Rejected(Rejection::ParentHasSubtasks));
         }
         Ok(())
     }
@@ -600,14 +594,11 @@ fn completion_time(at: DateTime<Utc>, now: DateTime<Utc>) -> Result<DateTime<Utc
 fn clean_title(title: &str) -> Result<&str> {
     let title = title.trim();
     if title.is_empty() {
-        return Err(Error::Invalid("a task needs a title".into()));
+        return Err(Error::Rejected(Rejection::TitleEmpty));
     }
     let chars = title.chars().count();
     if chars > MAX_TITLE_CHARS {
-        return Err(Error::Invalid(format!(
-            "a task title can have at most {MAX_TITLE_CHARS} characters (this one has {chars}); \
-             put the details in the notes"
-        )));
+        return Err(Error::Rejected(Rejection::TitleTooLong { chars }));
     }
     check_text(title, TextField::Title, forbidden_in_line)?;
     Ok(title)
@@ -701,7 +692,7 @@ mod tests {
         };
         assert!(matches!(
             store.update_task(id, longer),
-            Err(Error::Invalid(_))
+            Err(Error::Rejected(_))
         ));
     }
 

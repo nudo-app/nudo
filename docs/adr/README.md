@@ -105,5 +105,6 @@ What follows, good and bad, including what is not built yet.
 | [0060](0060-dragging-over-a-list-task-selects-its-id-and-title.md) | Dragging over a task of the list selects its id and title | 2026-11-27 | Accepted; completes 0036 |
 | [0061](0061-a-highlighted-comment-is-marked-by-a-thin-bar.md) | A highlighted comment is marked by a thin bar, its byline sits on a band, and the comments have mouse buttons | 2026-11-27 | Accepted; amends 0045 |
 | [0062](0062-exit-codes-tell-usage-errors-and-partial-failures-apart.md) | Exit codes tell usage errors and partial failures apart | 2026-11-27 | Accepted |
+| [0063](0063-invalid-input-carries-a-stable-reason.md) | Invalid input carries a stable reason | 2026-11-27 | Accepted; amends 0021 |
 | [0064](0064-a-clean-shutdown-leaves-a-marker-in-the-backup-folder.md) | A clean shutdown leaves a marker in the backup folder | 2026-11-27 | Accepted; amends 0007 |
 | [0065](0065-comment-rm-checks-every-reference-first.md) | `nudo comment rm` checks every reference before deleting any | 2026-11-27 | Accepted; amends 0031 |

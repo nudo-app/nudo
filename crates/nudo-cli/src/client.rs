@@ -28,7 +28,7 @@ use uuid::Uuid;
 
 use crate::autostart::Starter;
 use crate::client_settings::{Config, normalize_server_url};
-use crate::error::{Error, Result, Subject};
+use crate::error::{Error, Reason, Result, Subject};
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -535,11 +535,18 @@ impl Client {
                         .entity
                         .zip(body.reference)
                         .map(|(entity, reference)| Subject { entity, reference }),
+                    reason: body.reason.map(|name| {
+                        Box::new(Reason {
+                            name,
+                            args: body.args,
+                        })
+                    }),
                 },
                 None => Error::Api {
                     code: status.as_u16().to_string(),
                     message: fl!("cli-err-answered", status = status.to_string()),
                     subject: None,
+                    reason: None,
                 },
             });
         }

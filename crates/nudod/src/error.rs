@@ -1,6 +1,8 @@
 //! `ApiError`: every failure as a status and a JSON `{"error", "code"}` body with a stable
 //! code, including the 404/405 fallbacks.
 
+use std::collections::BTreeMap;
+
 use axum::Json;
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::http::{HeaderValue, StatusCode, header};
@@ -86,7 +88,9 @@ fn core_parts(err: &Error) -> (StatusCode, &'static str, String) {
         | Error::ProjectExists { .. }
         | Error::LinkTaken { .. }
         | Error::DependencyCycle { .. } => StatusCode::CONFLICT,
-        Error::Invalid(_) | Error::ControlCharacter { .. } => StatusCode::BAD_REQUEST,
+        Error::Invalid(_) | Error::Rejected(_) | Error::ControlCharacter { .. } => {
+            StatusCode::BAD_REQUEST
+        }
         Error::Db(_)
         | Error::Migration(_)
         | Error::Config(_)
@@ -107,6 +111,23 @@ fn core_parts(err: &Error) -> (StatusCode, &'static str, String) {
     (status, err.code(), message)
 }
 
+/// The `reason` and `args` of an `invalid` error that has a named reason, for the client to
+/// word it.
+fn reason_parts(err: &ApiError) -> (Option<String>, BTreeMap<String, String>) {
+    let ApiError::Core(err) = err else {
+        return (None, BTreeMap::new());
+    };
+    let Some(rejection) = err.reason() else {
+        return (None, BTreeMap::new());
+    };
+    let args = rejection
+        .args()
+        .into_iter()
+        .map(|(name, value)| (name.to_string(), value))
+        .collect();
+    (Some(rejection.reason().to_string()), args)
+}
+
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         // What a `not_found` or `ambiguous` error was about, for the client to word it.
@@ -116,6 +137,7 @@ impl IntoResponse for ApiError {
                 .map(|(entity, reference)| (entity.as_str().to_string(), reference.to_string())),
             _ => None,
         };
+        let (reason, args) = reason_parts(&self);
         let (status, code, message) = match self {
             Self::Unauthorized => (
                 StatusCode::UNAUTHORIZED,
@@ -144,6 +166,8 @@ impl IntoResponse for ApiError {
                     code: "too_many_attempts".into(),
                     entity: None,
                     reference: None,
+                    reason: None,
+                    args: BTreeMap::new(),
                 };
                 let mut response = (StatusCode::TOO_MANY_REQUESTS, Json(body)).into_response();
                 // Rounded up, so that a client that waits that long is not refused again.
@@ -193,6 +217,8 @@ impl IntoResponse for ApiError {
             code: code.to_string(),
             entity,
             reference,
+            reason,
+            args,
         };
         (status, Json(body)).into_response()
     }

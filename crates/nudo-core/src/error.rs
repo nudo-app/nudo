@@ -1,6 +1,6 @@
 use thiserror::Error;
 
-use crate::model::{MIN_ID_FRAGMENT_LEN, is_id_char};
+use crate::model::{MAX_TITLE_CHARS, MIN_ID_FRAGMENT_LEN, is_id_char};
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
@@ -58,6 +58,77 @@ pub fn utf8_path(path: &std::path::Path) -> Result<&str> {
     })
 }
 
+/// An invalid input that has a stable `reason` (ADR 0063), so that a client words it in
+/// its own language. The `Display` text is the English one the API reports in `error`.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum Rejection {
+    #[error("ID '{id}' is too short: it needs at least {MIN_ID_FRAGMENT_LEN} characters")]
+    IdTooShort { id: String },
+    #[error("invalid ID: '{id}'")]
+    InvalidId { id: String },
+    #[error("a task needs a title")]
+    TitleEmpty,
+    #[error(
+        "a task title can have at most {MAX_TITLE_CHARS} characters (this one has {chars}); \
+         put the details in the notes"
+    )]
+    TitleTooLong { chars: usize },
+    #[error("a subtask must be in the same project as its parent")]
+    ParentInOtherProject,
+    #[error("only one level of subtasks is supported")]
+    SubtaskTooDeep,
+    #[error("a task cannot be its own parent")]
+    OwnParent,
+    #[error("a task with subtasks cannot become a subtask")]
+    ParentHasSubtasks,
+    #[error("a comment can't be empty")]
+    CommentEmpty,
+    #[error("a label can't be added and removed at once")]
+    LabelAddedAndRemoved,
+    #[error("unrecognized date: '{input}'")]
+    UnrecognizedDate { input: String },
+    #[error("unrecognized time: '{input}'")]
+    UnrecognizedTime { input: String },
+}
+
+impl Rejection {
+    /// The name the API reports in `reason`; it never changes.
+    pub fn reason(&self) -> &'static str {
+        match self {
+            Self::IdTooShort { .. } => "id_too_short",
+            Self::InvalidId { .. } => "invalid_id",
+            Self::TitleEmpty => "title_empty",
+            Self::TitleTooLong { .. } => "title_too_long",
+            Self::ParentInOtherProject => "parent_in_other_project",
+            Self::SubtaskTooDeep => "subtask_too_deep",
+            Self::OwnParent => "own_parent",
+            Self::ParentHasSubtasks => "parent_has_subtasks",
+            Self::CommentEmpty => "comment_empty",
+            Self::LabelAddedAndRemoved => "label_added_and_removed",
+            Self::UnrecognizedDate { .. } => "unrecognized_date",
+            Self::UnrecognizedTime { .. } => "unrecognized_time",
+        }
+    }
+
+    /// The values the wording of the reason needs, by name, as the API reports them in `args`.
+    pub fn args(&self) -> Vec<(&'static str, String)> {
+        match self {
+            Self::IdTooShort { id } => {
+                vec![("id", id.clone()), ("min", MIN_ID_FRAGMENT_LEN.to_string())]
+            }
+            Self::InvalidId { id } => vec![("id", id.clone())],
+            Self::TitleTooLong { chars } => vec![
+                ("max", MAX_TITLE_CHARS.to_string()),
+                ("chars", chars.to_string()),
+            ],
+            Self::UnrecognizedDate { input } | Self::UnrecognizedTime { input } => {
+                vec![("input", input.clone())]
+            }
+            _ => Vec::new(),
+        }
+    }
+}
+
 #[derive(Debug, Error)]
 pub enum Error {
     #[cfg(feature = "store")]
@@ -90,6 +161,10 @@ pub enum Error {
 
     #[error("{0}")]
     Invalid(String),
+
+    /// Invalid input with a stable reason. Its code is `invalid`, like [`Self::Invalid`].
+    #[error(transparent)]
+    Rejected(Rejection),
 
     /// A title, notes, a project name, a label name or a comment with a character that
     /// [`crate::text`] refuses there.
@@ -167,17 +242,14 @@ impl Error {
 
     /// An [`Self::Invalid`] for `fragment`, which is not an ID nor a fragment of one. It
     /// says so when the fragment is only too short; an invalid character wins over the
-    /// length. Clients recognise the two texts by [`Self::ID_TOO_SHORT_MARK`] and
-    /// [`Self::INVALID_ID_PREFIX`].
+    /// length. Older servers only sent the text, which clients recognise by
+    /// [`Self::ID_TOO_SHORT_MARK`] and [`Self::INVALID_ID_PREFIX`].
     pub fn invalid_id(fragment: impl std::fmt::Display) -> Self {
-        let fragment = fragment.to_string();
-        if fragment.chars().all(is_id_char) && fragment.len() < MIN_ID_FRAGMENT_LEN {
-            Self::Invalid(format!(
-                "ID '{fragment}'{}: it needs at least {MIN_ID_FRAGMENT_LEN} characters",
-                Self::ID_TOO_SHORT_MARK
-            ))
+        let id = fragment.to_string();
+        if id.chars().all(is_id_char) && id.len() < MIN_ID_FRAGMENT_LEN {
+            Self::Rejected(Rejection::IdTooShort { id })
         } else {
-            Self::Invalid(format!("{}'{fragment}'", Self::INVALID_ID_PREFIX))
+            Self::Rejected(Rejection::InvalidId { id })
         }
     }
 
@@ -206,6 +278,14 @@ impl Error {
         }
     }
 
+    /// The [`Rejection`] behind an `invalid` error that has a stable reason.
+    pub fn reason(&self) -> Option<&Rejection> {
+        match self {
+            Self::Rejected(rejection) => Some(rejection),
+            _ => None,
+        }
+    }
+
     /// Stable machine-readable code, used in API error responses.
     pub fn code(&self) -> &'static str {
         match self {
@@ -218,7 +298,7 @@ impl Error {
             | Self::SchemaVersion { .. } => "internal",
             Self::NotFound { .. } => "not_found",
             Self::Ambiguous { .. } => "ambiguous",
-            Self::Invalid(_) => "invalid",
+            Self::Invalid(_) | Self::Rejected(_) => "invalid",
             Self::ControlCharacter { .. } => "control_character",
             Self::NoProject(_) => "no_project",
             Self::NestedProject { .. } => "nested_project",
@@ -308,6 +388,98 @@ mod tests {
         assert_eq!(Error::invalid_id("xyz9").code(), "invalid");
         assert_eq!(Error::invalid_id("xyz9").to_string(), "invalid ID: 'xyz9'");
         assert_eq!(Error::invalid_id("d9").code(), "invalid");
+    }
+
+    #[test]
+    fn every_rejection_keeps_its_text_and_reason() {
+        let id = || "ab".to_string();
+        let cases = [
+            (
+                Rejection::IdTooShort { id: id() },
+                "id_too_short",
+                "ID 'ab' is too short: it needs at least 4 characters",
+                vec![("id", "ab"), ("min", "4")],
+            ),
+            (
+                Rejection::InvalidId { id: id() },
+                "invalid_id",
+                "invalid ID: 'ab'",
+                vec![("id", "ab")],
+            ),
+            (
+                Rejection::TitleEmpty,
+                "title_empty",
+                "a task needs a title",
+                vec![],
+            ),
+            (
+                Rejection::TitleTooLong { chars: 231 },
+                "title_too_long",
+                "a task title can have at most 230 characters (this one has 231); \
+                 put the details in the notes",
+                vec![("max", "230"), ("chars", "231")],
+            ),
+            (
+                Rejection::ParentInOtherProject,
+                "parent_in_other_project",
+                "a subtask must be in the same project as its parent",
+                vec![],
+            ),
+            (
+                Rejection::SubtaskTooDeep,
+                "subtask_too_deep",
+                "only one level of subtasks is supported",
+                vec![],
+            ),
+            (
+                Rejection::OwnParent,
+                "own_parent",
+                "a task cannot be its own parent",
+                vec![],
+            ),
+            (
+                Rejection::ParentHasSubtasks,
+                "parent_has_subtasks",
+                "a task with subtasks cannot become a subtask",
+                vec![],
+            ),
+            (
+                Rejection::CommentEmpty,
+                "comment_empty",
+                "a comment can't be empty",
+                vec![],
+            ),
+            (
+                Rejection::LabelAddedAndRemoved,
+                "label_added_and_removed",
+                "a label can't be added and removed at once",
+                vec![],
+            ),
+            (
+                Rejection::UnrecognizedDate { input: "x".into() },
+                "unrecognized_date",
+                "unrecognized date: 'x'",
+                vec![("input", "x")],
+            ),
+            (
+                Rejection::UnrecognizedTime { input: "x".into() },
+                "unrecognized_time",
+                "unrecognized time: 'x'",
+                vec![("input", "x")],
+            ),
+        ];
+        for (rejection, reason, text, args) in cases {
+            assert_eq!(rejection.reason(), reason);
+            assert_eq!(rejection.to_string(), text);
+            let args: Vec<(&str, String)> =
+                args.into_iter().map(|(k, v)| (k, v.to_string())).collect();
+            assert_eq!(rejection.args(), args, "{reason}");
+            let error = Error::Rejected(rejection.clone());
+            assert_eq!(error.code(), "invalid");
+            assert_eq!(error.to_string(), text);
+            assert_eq!(error.reason(), Some(&rejection));
+        }
+        assert_eq!(Error::Invalid("x".into()).reason(), None);
     }
 
     #[test]
