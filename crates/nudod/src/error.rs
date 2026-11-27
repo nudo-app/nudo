@@ -233,3 +233,119 @@ pub(crate) async fn wrong_method() -> ApiError {
 }
 
 pub(crate) type ApiResult<T> = Result<T, ApiError>;
+
+#[cfg(test)]
+mod tests {
+    use nudo_core::model::TaskId;
+    use nudo_core::{Entity, Rejection, Store, TextField};
+
+    use super::*;
+
+    /// A store error whose variant is `Migration`: a database whose history disagrees with
+    /// the migrations of this build.
+    fn migration_error() -> Error {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("nudo.db");
+        let conn = rusqlite::Connection::open(&path).expect("open");
+        conn.execute_batch(
+            "CREATE TABLE refinery_schema_history (version INT4 PRIMARY KEY, name VARCHAR(255), \
+             applied_on VARCHAR(255), checksum VARCHAR(255)); \
+             INSERT INTO refinery_schema_history VALUES (1, 'other', '2026-01-01T00:00:00Z', '1');",
+        )
+        .expect("history");
+        drop(conn);
+        match Store::open(&path) {
+            Err(err @ Error::Migration(_)) => err,
+            other => panic!("expected a migration error, got {:?}", other.err()),
+        }
+    }
+
+    /// The status and code each variant of `Error` must get. The `match` has no wildcard, so
+    /// a new variant breaks the build here until it is added.
+    fn expected(err: &Error) -> (StatusCode, &'static str) {
+        match err {
+            Error::NotFound { .. } => (StatusCode::NOT_FOUND, "not_found"),
+            Error::NoProject(_) => (StatusCode::NOT_FOUND, "no_project"),
+            Error::Ambiguous { .. } => (StatusCode::CONFLICT, "ambiguous"),
+            Error::NestedProject { .. } => (StatusCode::CONFLICT, "nested_project"),
+            Error::PathTaken { .. } => (StatusCode::CONFLICT, "path_taken"),
+            Error::ProjectExists { .. } => (StatusCode::CONFLICT, "project_exists"),
+            Error::LinkTaken { .. } => (StatusCode::CONFLICT, "link_taken"),
+            Error::DependencyCycle { .. } => (StatusCode::CONFLICT, "dependency_cycle"),
+            Error::Invalid(_) | Error::Rejected(_) => (StatusCode::BAD_REQUEST, "invalid"),
+            Error::ControlCharacter { .. } => (StatusCode::BAD_REQUEST, "control_character"),
+            Error::Db(_)
+            | Error::Migration(_)
+            | Error::Config(_)
+            | Error::Corrupt(_)
+            | Error::SearchIndex(_)
+            | Error::SchemaVersion { .. }
+            | Error::Io { .. } => (StatusCode::INTERNAL_SERVER_ERROR, "internal"),
+        }
+    }
+
+    /// One error of every variant of `Error`.
+    fn every_variant() -> Vec<Error> {
+        vec![
+            Error::Db(rusqlite::Error::QueryReturnedNoRows),
+            migration_error(),
+            Error::SchemaVersion {
+                database: Some(1),
+                expected: 2,
+            },
+            Error::not_found(Entity::Task, "abc"),
+            Error::ambiguous(Entity::Project, "ab"),
+            Error::Invalid("bad".into()),
+            Error::Rejected(Rejection::TitleEmpty),
+            Error::ControlCharacter {
+                field: TextField::Title,
+                found: '\u{7}',
+            },
+            Error::NoProject("/tmp".into()),
+            Error::NestedProject {
+                path: "/a/b".into(),
+                ancestor: "/a".into(),
+                name: "a".into(),
+            },
+            Error::PathTaken {
+                path: "/a".into(),
+                name: "a".into(),
+            },
+            Error::ProjectExists {
+                key: "k".into(),
+                name: "n".into(),
+            },
+            Error::LinkTaken {
+                task: TaskId::now_v7(),
+            },
+            Error::DependencyCycle {
+                task: TaskId::now_v7(),
+                depends_on: TaskId::now_v7(),
+            },
+            Error::Config("bad".into()),
+            Error::Corrupt("bad".into()),
+            Error::SearchIndex("bad".into()),
+            Error::io("/x")(std::io::Error::other("disk")),
+        ]
+    }
+
+    #[test]
+    fn every_store_error_gets_its_status_and_code() {
+        for err in every_variant() {
+            let (status, code, _) = core_parts(&err);
+            assert_eq!((status, code), expected(&err), "{err:?}");
+        }
+    }
+
+    #[test]
+    fn an_internal_error_keeps_its_text_out_of_the_response() {
+        let (status, code, message) = core_parts(&Error::Corrupt("/secret/path".into()));
+        assert_eq!(
+            (status, code),
+            (StatusCode::INTERNAL_SERVER_ERROR, "internal")
+        );
+        assert_eq!(message, INTERNAL_MESSAGE);
+        let (_, _, message) = core_parts(&Error::Invalid("visible".into()));
+        assert_eq!(message, "visible");
+    }
+}

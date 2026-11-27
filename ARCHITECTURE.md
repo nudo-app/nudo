@@ -324,6 +324,7 @@ The milestone issues that move the code there:
 - **Budgets**: a file ≤ 600 lines of code; a function ≤ 60 lines (warning) and ≤ 100 (error); cognitive complexity ≤ 15; ≤ 5 parameters.
 - **SonarQube's strict rules**: an `if … else if` chain ends in `else` (rust:S126), and output goes through a locked handle with `write!`, never `println!`/`eprintln!` (rust:S106).
 - **Tests** drive logic through a `Fixture` and views through snapshots, never through private fields.
+- **Each validation is tested in the layer that holds it**: the matrix of cases goes in the store or in `nudo_core::api`; in the API (`nudod/tests/api.rs`), the happy path and one rejection per route; in the CLI, only its own checks and the translated text.
 - **Every rule that can be mechanised becomes a lint or a test.**
 
 What enforces each rule (lints in the root `Cargo.toml`, thresholds in `clippy.toml`, architecture tests in `crates/nudo-cli/tests/architecture/`):

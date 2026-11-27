@@ -588,24 +588,6 @@ async fn tasks_filter_by_parent() {
 }
 
 #[tokio::test]
-async fn errors_map_to_http_statuses() {
-    let app = app(None);
-    let project_id = project(&app).await;
-
-    let (status, _) = call(
-        &app,
-        "POST",
-        "/tasks",
-        Some(json!({ "project_id": project_id, "title": " " })),
-    )
-    .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-
-    let (status, _) = call(&app, "GET", "/tasks/abcdef12", None).await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-}
-
-#[tokio::test]
 async fn ambiguous_short_id_is_a_conflict() {
     let app = app(None);
     let project_id = project(&app).await;
@@ -633,24 +615,6 @@ async fn ambiguous_short_id_is_a_conflict() {
     assert_eq!(err["code"], "ambiguous");
     let (_, open) = call(&app, "GET", "/tasks", None).await;
     assert_eq!(open.as_array().unwrap().len(), 2);
-}
-
-#[tokio::test]
-async fn over_long_notes_and_comments_are_invalid() {
-    let app = app(None);
-    let project_id = project(&app).await;
-    let notes = "a".repeat(nudo_core::model::MAX_NOTES_CHARS + 1);
-    let body = json!({ "project_id": project_id, "title": "t", "notes_md": notes });
-    let (status, err) = call(&app, "POST", "/tasks", Some(body)).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(err["code"], "invalid");
-
-    let task = add(&app, &project_id, "t", None).await;
-    let uri = format!("/tasks/{}/comments", task["id"].as_str().unwrap());
-    let comment = "a".repeat(nudo_core::model::MAX_COMMENT_CHARS + 1);
-    let (status, err) = call(&app, "POST", &uri, Some(json!({ "body_md": comment }))).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(err["code"], "invalid");
 }
 
 #[tokio::test]
@@ -723,15 +687,9 @@ async fn comment_errors_map_to_http_statuses() {
     let task = add(&app, &project_id, "t", None).await;
     let uri = format!("/tasks/{}/comments", task["id"].as_str().unwrap());
 
-    for body in [
-        json!({}),
-        json!({ "body_md": "" }),
-        json!({ "body_md": " \n " }),
-    ] {
-        let (status, err) = call(&app, "POST", &uri, Some(body.clone())).await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-        assert_eq!(err["code"], "invalid", "{body}");
-    }
+    let (status, err) = call(&app, "POST", &uri, Some(json!({}))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(err["code"], "invalid");
     let body = json!({ "body_md": "escape \u{1b}[31m" });
     assert_control_character(
         call(&app, "POST", &uri, Some(body)).await,
@@ -790,11 +748,6 @@ async fn comment_errors_map_to_http_statuses() {
     assert_eq!(err["code"], "invalid");
     let one_id = one["id"].as_str().unwrap();
     let edit_uri = format!("/comments/{one_id}");
-    for body in [json!({}), json!({ "body_md": " \n " })] {
-        let (status, err) = call(&app, "PATCH", &edit_uri, Some(body.clone())).await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-        assert_eq!(err["code"], "invalid", "{body}");
-    }
     let body = json!({ "body_md": "escape \u{1b}[31m" });
     assert_control_character(
         call(&app, "PATCH", &edit_uri, Some(body)).await,
@@ -884,16 +837,10 @@ async fn link_errors_map_to_http_statuses() {
     let task = add(&app, &project_id, "t", None).await;
     let uri = format!("/tasks/{}/links", task["id"].as_str().unwrap());
 
-    for body in [
-        json!({}),
-        json!({ "url": "ftp://github.com/a/b/issues/1" }),
-        json!({ "url": "https://example.com/a/b/issues/1" }),
-        json!({ "url": "https://github.com/a/b/issues/1", "service": "gitlab" }),
-    ] {
-        let (status, err) = call(&app, "POST", &uri, Some(body.clone())).await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}: {err}");
-        assert_eq!(err["code"], "invalid", "{body}");
-    }
+    let body = json!({ "url": "https://example.com/a/b/issues/1" });
+    let (status, err) = call(&app, "POST", &uri, Some(body)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
+    assert_eq!(err["code"], "invalid");
     // An unknown host with its service.
     let body = json!({ "url": "https://git.example.com/a/b/issues/1", "service": "forgejo" });
     let (status, link) = call(&app, "POST", &uri, Some(body)).await;
@@ -955,20 +902,6 @@ async fn patch_rejects_an_empty_title() {
     }
     let (_, unchanged) = call(&app, "GET", &uri, None).await;
     assert_eq!(unchanged["title"], "keep me");
-}
-
-#[tokio::test]
-async fn patch_rejects_a_title_over_the_limit() {
-    let app = app(None);
-    let project_id = project(&app).await;
-    let task = add(&app, &project_id, "keep me", None).await;
-    let uri = format!("/tasks/{}", task["id"].as_str().unwrap());
-
-    let title = "a".repeat(nudo_core::model::MAX_TITLE_CHARS + 1);
-    let (status, err) = call(&app, "PATCH", &uri, Some(json!({ "title": title }))).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(err["code"], "invalid");
-    assert!(err["error"].as_str().unwrap().contains("notes"), "{err}");
 }
 
 #[track_caller]
@@ -2329,8 +2262,6 @@ async fn patch_refuses_a_parent_that_breaks_the_subtask_rules() {
     let project_id = project(&app).await;
     let (_, inbox) = call(&app, "GET", "/projects/inbox", None).await;
     let inbox_id = inbox["id"].as_str().unwrap();
-    let parent = add(&app, &project_id, "parent", None).await;
-    let child = add_subtask(&app, &project_id, &parent, "child").await;
     let task = add(&app, &project_id, "task", None).await;
     let elsewhere = add(&app, inbox_id, "elsewhere", None).await;
     let gone = add(&app, &project_id, "gone", None).await;
@@ -2347,21 +2278,7 @@ async fn patch_refuses_a_parent_that_breaks_the_subtask_rules() {
         patch_parent(&app, &task, elsewhere["id"].clone()).await,
         "same project",
     );
-    invalid(
-        patch_parent(&app, &task, child["id"].clone()).await,
-        "one level",
-    );
-    invalid(
-        patch_parent(&app, &parent, task["id"].clone()).await,
-        "with subtasks",
-    );
-    invalid(
-        patch_parent(&app, &task, task["id"].clone()).await,
-        "its own parent",
-    );
     let uri = format!("/tasks/{}", task["id"].as_str().unwrap());
-    let both = json!({ "project_id": inbox_id, "parent_id": parent["id"] });
-    invalid(call(&app, "PATCH", &uri, Some(both)).await, "separately");
 
     let not_found = |(status, err): (StatusCode, Value)| {
         assert_eq!(status, StatusCode::NOT_FOUND, "{err}");
@@ -2383,30 +2300,6 @@ async fn patch_refuses_a_parent_that_breaks_the_subtask_rules() {
 
     let (_, unchanged) = call(&app, "GET", &uri, None).await;
     assert!(unchanged["parent_id"].is_null());
-}
-
-#[tokio::test]
-async fn restoring_a_subtask_whose_parent_became_a_subtask_is_refused() {
-    let app = app(None);
-    let project_id = project(&app).await;
-    let parent = add(&app, &project_id, "parent", None).await;
-    let task = add(&app, &project_id, "task", None).await;
-    let child = add_subtask(&app, &project_id, &task, "child").await;
-    let child_uri = format!("/tasks/{}", child["id"].as_str().unwrap());
-    call(&app, "DELETE", &child_uri, None).await;
-
-    // Its only subtask is deleted, so the task can become a subtask.
-    let (status, moved) = patch_parent(&app, &task, parent["id"].clone()).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(moved["parent_id"], parent["id"]);
-
-    let (status, err) = call(&app, "POST", &format!("{child_uri}/restore"), None).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(err["code"], "invalid");
-    assert!(
-        err["error"].as_str().unwrap().contains("now a subtask"),
-        "{err}"
-    );
 }
 
 #[tokio::test]
@@ -2479,34 +2372,11 @@ async fn reorder_rejects_bad_requests() {
         .as_str()
         .unwrap()
         .to_string();
-    let (_, other) = call(
-        &app,
-        "POST",
-        "/projects/resolve",
-        Some(json!({
-            "key": "forgejo/xleon/bar",
-            "name": "bar",
-            "kind": "git",
-            "root": "/src/bar",
-            "machine": "laptop",
-        })),
-    )
-    .await;
-    let elsewhere = add(&app, other["id"].as_str().unwrap(), "x", None).await["id"]
-        .as_str()
-        .unwrap()
-        .to_string();
     let uri = format!("/tasks/{a}/reorder");
 
-    for body in [
-        json!({}),
-        json!({ "after": b, "before": b }),
-        json!({ "after": elsewhere }),
-        json!({ "after": a }),
-    ] {
-        let (status, error) = call(&app, "POST", &uri, Some(body)).await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{error}");
-    }
+    let (status, error) = call(&app, "POST", &uri, Some(json!({ "after": a }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{error}");
+    assert_eq!(error["code"], "invalid");
     let missing = "00000000-0000-7000-8000-000000000000";
     let (status, _) = call(&app, "POST", &uri, Some(json!({ "after": missing }))).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
