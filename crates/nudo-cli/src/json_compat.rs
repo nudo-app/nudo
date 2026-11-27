@@ -22,7 +22,7 @@ use crate::cloud::CloudFolder;
 use crate::commands::Stopped;
 use crate::commands::backup::BackupReport;
 use crate::commands::config::{ConfigChanged, ConfigFile, ConfigValue};
-use crate::commands::deps::DependencyRemoved;
+use crate::commands::deps::{DependencyAdded, DependencyRemoved};
 use crate::commands::projects::{Export, ProjectRow};
 use crate::commands::standup::{Standup, Today, Tomorrow, Weekend, Yesterday};
 use crate::commands::tasks::{Deleted, Shown};
@@ -557,4 +557,24 @@ fn a_task_that_waits_is_blocked_and_a_removed_dependency_names_both_ids() {
   "task": "01910000-0000-7000-8000-000000000001"
 }"#
     );
+}
+
+#[test]
+fn an_added_dependency_is_the_task_with_created() {
+    let task = task(1, "release");
+    let plain: Value = serde_json::from_str(&render_json(&task)).unwrap();
+    for created in [false, true] {
+        let body = render_json(&DependencyAdded {
+            task: &task,
+            created,
+        });
+        let added: Value = serde_json::from_str(&body).unwrap();
+        let mut expected = plain.as_object().unwrap().clone();
+        expected.insert("created".into(), json!(created));
+        assert_eq!(added, Value::Object(expected));
+        assert!(
+            body.ends_with(&format!("\"created\": {created}\n}}")),
+            "{body}"
+        );
+    }
 }

@@ -15,16 +15,26 @@ fn named(task: &Task, style: &Style) -> (String, String) {
     )
 }
 
-/// `nudo dep add`: `waiting` now depends on `awaited`.
-pub fn dependency_added(waiting: &Task, awaited: &Task, style: &Style) -> String {
+/// `nudo dep add`: `waiting` now depends on `awaited`, or already did when `created` is false.
+pub fn dependency_added(waiting: &Task, awaited: &Task, created: bool, style: &Style) -> String {
     let ((task, title), (on, on_title)) = (named(waiting, style), named(awaited, style));
-    fl!(
-        "cli-dep-added",
-        task = task,
-        title = title,
-        on = on,
-        on_title = on_title
-    )
+    if created {
+        fl!(
+            "cli-dep-added",
+            task = task,
+            title = title,
+            on = on,
+            on_title = on_title
+        )
+    } else {
+        fl!(
+            "cli-dep-exists",
+            task = task,
+            title = title,
+            on = on,
+            on_title = on_title
+        )
+    }
 }
 
 /// `nudo dep rm`: `waiting` does not depend on `awaited` any more.
@@ -185,8 +195,12 @@ mod tests {
         );
         let style = Style::plain();
         assert_eq!(
-            dependency_added(&a, &b, &style),
+            dependency_added(&a, &b, true, &style),
             "abc123 t now depends on def456 t"
+        );
+        assert_eq!(
+            dependency_added(&a, &b, false, &style),
+            "abc123 t already depends on def456 t"
         );
         assert_eq!(
             dependency_removed(&a, &b, &style),

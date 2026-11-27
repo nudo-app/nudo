@@ -93,6 +93,7 @@ cli-blocks-heading = 阻塞
 cli-blocked-mark = (已阻塞)
 # `nudo dep add` and `nudo dep rm`: `$task`/`$title` wait for `$on`/`$on_title`.
 cli-dep-added = { $task } { $title } 现在依赖于 { $on } { $on_title }
+cli-dep-exists = { $task } { $title } 已经依赖于 { $on } { $on_title }
 cli-dep-removed = { $task } { $title } 不再依赖于 { $on } { $on_title }
 error-dependency-self = 任务 { $task } 不能依赖自身
 error-dependency-cycle = 任务 { $task } 不能依赖任务 { $on }:这会形成循环

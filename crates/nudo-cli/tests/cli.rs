@@ -3124,8 +3124,14 @@ fn dependencies_are_added_shown_filtered_and_removed() {
         out,
         format!("{second} second now depends on {first} first\n")
     );
-    // Adding it again is not an error.
+    // Adding it again is not an error, and says so.
+    let again = env.ok(&repo, &["dep", "add", &second, &first]);
+    assert_eq!(
+        again,
+        format!("{second} second already depends on {first} first\n")
+    );
     let updated = env.json(&repo, &["dep", "add", &second, &first]);
+    assert_eq!(updated["created"], false);
     assert_eq!(updated["blocked"], true);
     assert_eq!(short(&updated["depends_on"][0]), first);
 
@@ -3151,8 +3157,9 @@ fn dependencies_are_added_shown_filtered_and_removed() {
 
     let removed = env.json(&repo, &["dep", "rm", &second, &first]);
     assert_eq!(removed["task"], updated["id"]);
-    let out = env.ok(&repo, &["dep", "add", &second, &first]);
-    let out = format!("{out}{}", env.ok(&repo, &["dep", "rm", &second, &first]));
+    let added = env.json(&repo, &["dep", "add", &second, &first]);
+    assert_eq!(added["created"], true);
+    let out = env.ok(&repo, &["dep", "rm", &second, &first]);
     assert!(out.contains("no longer depends on"), "{out}");
     let stderr = env.fails(&repo, &["dep", "rm", &second, &first]);
     assert!(

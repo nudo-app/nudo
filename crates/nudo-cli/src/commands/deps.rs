@@ -12,6 +12,17 @@ use crate::error::{Error, Result};
 use crate::output::{JsonLayout, JsonOutput};
 use crate::output_deps;
 
+/// `nudo dep add`: the task that waits, as `--json` prints any task, plus whether the
+/// dependency is new.
+#[derive(Serialize)]
+pub(crate) struct DependencyAdded<'a> {
+    #[serde(flatten)]
+    pub(crate) task: &'a Task,
+    pub(crate) created: bool,
+}
+
+impl JsonOutput for DependencyAdded<'_> {}
+
 /// `nudo dep rm`: the task that stopped waiting and the one it no longer waits for.
 #[derive(Serialize)]
 pub(crate) struct DependencyRemoved {
@@ -37,12 +48,19 @@ impl Ctx<'_> {
     fn dep_add(&self, task: &str, depends_on: &str) -> Result<()> {
         // Asked for first, for their titles, and so that a task is never its own dependency.
         let (waiting, awaited) = self.dep_pair(task, depends_on)?;
+        // Known from the task asked for first; a race with another client only changes
+        // the text, not the data.
+        let created = !waiting.depends_on.iter().any(|d| d.id == awaited.id);
         let updated = self
             .client
             .add_dependency(&waiting.id.to_string(), &awaited.id.to_string())
             .map_err(|err| dep_error(err, &waiting, &awaited))?;
-        self.emit(&updated, || {
-            output_deps::dependency_added(&waiting, &awaited, &self.style)
+        let added = DependencyAdded {
+            task: &updated,
+            created,
+        };
+        self.emit(&added, || {
+            output_deps::dependency_added(&waiting, &awaited, created, &self.style)
         })
     }
 

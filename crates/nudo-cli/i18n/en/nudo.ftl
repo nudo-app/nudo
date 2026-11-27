@@ -128,6 +128,7 @@ cli-blocks-heading = Blocks
 cli-blocked-mark = (blocked)
 # `nudo dep add` and `nudo dep rm`: `$task`/`$title` wait for `$on`/`$on_title`.
 cli-dep-added = { $task } { $title } now depends on { $on } { $on_title }
+cli-dep-exists = { $task } { $title } already depends on { $on } { $on_title }
 cli-dep-removed = { $task } { $title } no longer depends on { $on } { $on_title }
 error-dependency-self = task { $task } cannot depend on itself
 error-dependency-cycle = task { $task } cannot depend on task { $on }: that would be a cycle

@@ -94,6 +94,7 @@ cli-blocks-heading = Bloque
 cli-blocked-mark = (bloquée)
 # `nudo dep add` and `nudo dep rm`: `$task`/`$title` wait for `$on`/`$on_title`.
 cli-dep-added = { $task } { $title } dépend maintenant de { $on } { $on_title }
+cli-dep-exists = { $task } { $title } dépend déjà de { $on } { $on_title }
 cli-dep-removed = { $task } { $title } ne dépend plus de { $on } { $on_title }
 error-dependency-self = la tâche { $task } ne peut pas dépendre d'elle-même
 error-dependency-cycle = la tâche { $task } ne peut pas dépendre de la tâche { $on } : ce serait un cycle
