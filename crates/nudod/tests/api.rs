@@ -3344,6 +3344,23 @@ async fn a_trusted_proxy_names_the_client_by_its_forwarded_for() {
 }
 
 #[tokio::test]
+async fn clients_with_a_port_behind_the_same_proxy_do_not_share_a_counter() {
+    let state = AppState::new(Store::open_in_memory().unwrap(), Some("secret".into()))
+        .with_trusted_proxies(vec!["10.0.0.0/8".parse().unwrap()]);
+    let app = router(state);
+    for _ in 0..10 {
+        let (status, _) = bad_bearer(&app, "10.0.0.1:4000", Some("198.51.100.9:5678")).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+    let (status, _) = bad_bearer(&app, "10.0.0.1:4000", Some("198.51.100.9:6000")).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    let (status, _) = bad_bearer(&app, "10.0.0.1:4000", Some("[2001:db8::1]:443")).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _) = bad_bearer(&app, "10.0.0.1:4000", Some("198.51.100.10:5678")).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
 async fn failures_of_an_ipv6_address_count_for_its_64() {
     let app = app(Some("secret"));
     for host in 0..10 {

@@ -112,8 +112,9 @@ impl TrustedProxies {
     /// The client behind `peer`. If `peer` is trusted, the entries of `X-Forwarded-For` are
     /// walked from right to left, skipping trusted proxies: the first one that is not one is
     /// the client, because everything to its left was written by it. When every entry is a
-    /// proxy, the leftmost is the client. An entry that is not an address ends the walk at
-    /// the hop before it, which is the last one that can be vouched for.
+    /// proxy, the leftmost is the client. An entry may carry a port, which is ignored. An
+    /// entry that is not an address ends the walk at the hop before it, which is the last one
+    /// that can be vouched for.
     fn client(&self, peer: IpAddr, headers: &HeaderMap) -> IpAddr {
         if !self.trusts(peer) {
             return peer;
@@ -127,7 +128,8 @@ impl TrustedProxies {
             .collect();
         let mut client = peer;
         for entry in entries.into_iter().rev() {
-            let Ok(ip) = entry.parse::<IpAddr>() else {
+            let Some(ip) = parse_entry(entry) else {
+                tracing::debug!(entry, "X-Forwarded-For entry is not an address");
                 return client;
             };
             client = ip.to_canonical();
@@ -137,6 +139,16 @@ impl TrustedProxies {
         }
         client
     }
+}
+
+/// The address of an `X-Forwarded-For` entry: a bare address, an address with a port
+/// (`1.2.3.4:5678`, `[2001:db8::1]:443`) or a bracketed IPv6 address without one.
+fn parse_entry(entry: &str) -> Option<IpAddr> {
+    entry
+        .parse::<IpAddr>()
+        .ok()
+        .or_else(|| entry.parse::<SocketAddr>().ok().map(|s| s.ip()))
+        .or_else(|| entry.strip_prefix('[')?.strip_suffix(']')?.parse().ok())
 }
 
 /// Where a request comes from, in the request's extensions.
@@ -243,5 +255,28 @@ mod tests {
         assert_eq!(proxies.client(ip("10.0.0.1"), &garbage), ip("10.0.0.2"));
         let mapped = headers(&["::ffff:198.51.100.9"]);
         assert_eq!(proxies.client(ip("10.0.0.1"), &mapped), ip("198.51.100.9"));
+    }
+
+    #[test]
+    fn an_ipv4_entry_with_a_port_names_the_client() {
+        let proxies = TrustedProxies::new(vec!["10.0.0.0/8".parse().unwrap()]);
+        let h = headers(&["198.51.100.9:5678"]);
+        assert_eq!(proxies.client(ip("10.0.0.1"), &h), ip("198.51.100.9"));
+    }
+
+    #[test]
+    fn a_bracketed_ipv6_entry_with_or_without_a_port_names_the_client() {
+        let proxies = TrustedProxies::new(vec!["10.0.0.0/8".parse().unwrap()]);
+        for entry in ["[2001:db8::1]:443", "[2001:db8::1]"] {
+            let h = headers(&[entry]);
+            assert_eq!(proxies.client(ip("10.0.0.1"), &h), ip("2001:db8::1"));
+        }
+    }
+
+    #[test]
+    fn a_trusted_proxy_with_a_port_is_skipped() {
+        let proxies = TrustedProxies::new(vec!["10.0.0.0/8".parse().unwrap()]);
+        let h = headers(&["198.51.100.9, 10.0.0.2:80"]);
+        assert_eq!(proxies.client(ip("10.0.0.1"), &h), ip("198.51.100.9"));
     }
 }
