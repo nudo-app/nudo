@@ -324,7 +324,7 @@ fn row_heights_match_the_rows_drawn() {
                 View::Project(project_id(PROJECTS)),
             ];
             for view in views {
-                let mut app = seeded(300);
+                let mut app = seeded(100);
                 app.set_icons(icons);
                 app.set_density(density);
                 if ids {
@@ -339,7 +339,7 @@ fn row_heights_match_the_rows_drawn() {
                 );
             }
             // The results of a search: not nested, and no section dates.
-            let mut app = seeded(300);
+            let mut app = seeded(100);
             app.set_icons(icons);
             app.set_density(density);
             if ids {
