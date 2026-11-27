@@ -55,6 +55,8 @@ impl AppState {
         }
         // The first tick completes immediately: that is the run at startup.
         let mut interval = tokio::time::interval(PURGE_EVERY);
+        // After a stall, run once and wait a full period for the next.
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             tokio::select! {
                 _ = interval.tick() => {}

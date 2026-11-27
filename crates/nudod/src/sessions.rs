@@ -184,6 +184,8 @@ impl AppState {
     /// server is asked to stop. Errors are logged and the next flush tries again.
     pub async fn run_session_flush(self) {
         let mut interval = tokio::time::interval(FLUSH_EVERY);
+        // After a stall, run once and wait a full period for the next.
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         // The first tick completes at once, and there is nothing to write at startup.
         interval.tick().await;
         loop {
