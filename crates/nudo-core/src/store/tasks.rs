@@ -7,6 +7,7 @@ use chrono::{DateTime, NaiveDate, NaiveTime, TimeDelta, Timelike, Utc};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use super::comments::attach_comments;
+use super::dependencies::attach_dependencies;
 use super::labels::{
     attach_labels, carry_labels, clean_label_names, label_ids, labels_change, set_task_labels,
 };
@@ -81,6 +82,7 @@ impl Store {
         attach_labels(&self.conn, std::slice::from_mut(&mut task))?;
         attach_comments(&self.conn, std::slice::from_mut(&mut task))?;
         attach_links(&self.conn, std::slice::from_mut(&mut task))?;
+        attach_dependencies(&self.conn, std::slice::from_mut(&mut task))?;
         Ok(task)
     }
 
@@ -114,6 +116,7 @@ impl Store {
                 attach_labels(&self.conn, &mut found)?;
                 attach_comments(&self.conn, &mut found)?;
                 attach_links(&self.conn, &mut found)?;
+                attach_dependencies(&self.conn, &mut found)?;
                 Ok(found.remove(0))
             }
             _ => Err(Error::Ambiguous(fragment)),
@@ -142,6 +145,7 @@ impl Store {
         attach_labels(&self.conn, &mut tasks)?;
         attach_comments(&self.conn, &mut tasks)?;
         attach_links(&self.conn, &mut tasks)?;
+        attach_dependencies(&self.conn, &mut tasks)?;
         Ok(tasks)
     }
 

@@ -51,6 +51,8 @@ mod tests {
                 })
                 .collect(),
             links: Vec::new(),
+            depends_on: Vec::new(),
+            blocks: Vec::new(),
         }
     }
 

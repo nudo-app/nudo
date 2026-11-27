@@ -1,6 +1,7 @@
 //! Full-text search over task titles and notes, and search by task ID.
 
 use super::comments::attach_hit_comments;
+use super::dependencies::attach_hit_dependencies;
 use super::labels::attach_hit_labels;
 use super::links::attach_hit_links;
 use super::{SqlArgs, Store, TASK_COLS, is_id_fragment, task_conditions, task_from_row};
@@ -68,6 +69,7 @@ impl Store {
         attach_hit_labels(&self.conn, &mut hits)?;
         attach_hit_comments(&self.conn, &mut hits)?;
         attach_hit_links(&self.conn, &mut hits)?;
+        attach_hit_dependencies(&self.conn, &mut hits)?;
         Ok(hits)
     }
 

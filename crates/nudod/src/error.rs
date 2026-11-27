@@ -145,7 +145,8 @@ impl IntoResponse for ApiError {
                     | Error::NestedProject { .. }
                     | Error::PathTaken { .. }
                     | Error::ProjectExists { .. }
-                    | Error::LinkTaken { .. } => StatusCode::CONFLICT,
+                    | Error::LinkTaken { .. }
+                    | Error::DependencyCycle { .. } => StatusCode::CONFLICT,
                     Error::Invalid(_) | Error::ControlCharacter { .. } => StatusCode::BAD_REQUEST,
                     Error::Db(_)
                     | Error::Migration(_)

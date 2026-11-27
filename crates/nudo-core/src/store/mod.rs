@@ -23,6 +23,7 @@ use crate::model::{DueFilter, MIN_ID_FRAGMENT_LEN, StatusFilter, Task, TaskFilte
 use crate::{Error, Result, TextField};
 
 mod comments;
+mod dependencies;
 mod ids;
 mod labels;
 mod link_sync;
@@ -109,6 +110,8 @@ fn task_from_row(r: &Row) -> rusqlite::Result<Task> {
         labels: Vec::new(),
         comments: Vec::new(),
         links: Vec::new(),
+        depends_on: Vec::new(),
+        blocks: Vec::new(),
     })
 }
 
@@ -182,6 +185,11 @@ fn task_conditions(filter: &TaskFilter, args: &mut SqlArgs) -> Result<String> {
                 sql += &format!(" AND t.due_date {op} ?{}", args.len());
             }
         }
+    }
+    if filter.unblocked {
+        sql += " AND t.completed_at IS NULL AND NOT EXISTS (
+                 SELECT 1 FROM task_dependencies d JOIN tasks b ON b.id = d.depends_on_id
+                 WHERE d.task_id = t.id AND b.completed_at IS NULL AND b.deleted_at IS NULL)";
     }
     Ok(sql)
 }

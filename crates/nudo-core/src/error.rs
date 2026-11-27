@@ -46,6 +46,18 @@ pub enum Error {
     #[error("the item is already linked to task {}", crate::model::short_id(.task))]
     LinkTaken { task: crate::model::TaskId },
 
+    /// The dependency would close a cycle: `depends_on` already waits for `task`, directly
+    /// or through other tasks, deleted ones included (ADR 0059, point 4).
+    #[error(
+        "task {} cannot depend on task {}: that would be a cycle",
+        crate::model::short_id(.task),
+        crate::model::short_id(.depends_on)
+    )]
+    DependencyCycle {
+        task: crate::model::TaskId,
+        depends_on: crate::model::TaskId,
+    },
+
     /// The config file cannot be read or parsed.
     #[error("{0}")]
     Config(String),
@@ -78,6 +90,7 @@ impl Error {
             Self::PathTaken { .. } => "path_taken",
             Self::ProjectExists { .. } => "project_exists",
             Self::LinkTaken { .. } => "link_taken",
+            Self::DependencyCycle { .. } => "dependency_cycle",
         }
     }
 }
@@ -146,6 +159,20 @@ mod tests {
         let err = Error::LinkTaken { task };
         assert_eq!(err.code(), "link_taken");
         assert_eq!(err.to_string(), "the item is already linked to task abc123");
+    }
+
+    #[test]
+    fn a_dependency_cycle_names_both_tasks() {
+        let id = |n| crate::model::TaskId::from_uuid(uuid::Uuid::from_u128(n));
+        let err = Error::DependencyCycle {
+            task: id(0xab_c123),
+            depends_on: id(0xde_f456),
+        };
+        assert_eq!(err.code(), "dependency_cycle");
+        assert_eq!(
+            err.to_string(),
+            "task abc123 cannot depend on task def456: that would be a cycle"
+        );
     }
 
     #[test]

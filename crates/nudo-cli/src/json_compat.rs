@@ -100,6 +100,8 @@ fn task(n: u128, title: &str) -> Task {
         labels: Vec::new(),
         comments: Vec::new(),
         links: Vec::new(),
+        depends_on: Vec::new(),
+        blocks: Vec::new(),
     }
 }
 
@@ -466,17 +468,23 @@ fn outputs_match_their_goldens() {
   "deleted_at": null,
   "labels": [],
   "comments": [],
-  "links": []
+  "links": [],
+  "depends_on": [],
+  "blocks": [],
+  "blocked": false
 }"#;
     assert_eq!(render_json(&task), pretty);
     // Sorted, the task inside too.
     let sorted = r#"{
   "deleted": [
     {
+      "blocked": false,
+      "blocks": [],
       "comments": [],
       "completed_at": null,
       "created_at": "2026-11-08T10:00:00Z",
       "deleted_at": null,
+      "depends_on": [],
       "due_date": "2026-11-09",
       "due_time": null,
       "id": "01910000-0000-7000-8000-000000000001",
@@ -498,7 +506,9 @@ fn outputs_match_their_goldens() {
     let err = Error::Invalid("bad".into()).with_applied(&[self::task(2, "t")]);
     let body = Report::from(err).render(true);
     assert!(
-        body.starts_with(r#"{"applied":[{"comments":[],"completed_at":null,"#),
+        body.starts_with(
+            r#"{"applied":[{"blocked":false,"blocks":[],"comments":[],"completed_at":null,"#
+        ),
         "{body}"
     );
     assert!(

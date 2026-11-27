@@ -101,3 +101,4 @@ What follows, good and bad, including what is not built yet.
 | [0056](0056-code-blocks-are-highlighted-by-the-language-of-their-fence.md) | Code blocks are highlighted by the language of their fence | 2026-11-19 | Accepted; amends 0045, 0055; amended by 0058 |
 | [0057](0057-the-shutdown-waits-ten-seconds-for-open-connections.md) | The shutdown waits ten seconds for open connections | 2026-11-27 | Accepted; amends 0050 |
 | [0058](0058-the-highlight-cache-is-least-recently-used.md) | The highlight cache keeps 256 blocks, least recently used out first | 2026-11-27 | Accepted; amends 0056 |
+| [0059](0059-tasks-depend-on-other-tasks-and-blocked-is-derived.md) | Tasks depend on other tasks, and "blocked" is derived | 2026-11-27 | Accepted |

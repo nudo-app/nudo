@@ -144,6 +144,8 @@ mod tests {
             labels: Vec::new(),
             comments: Vec::new(),
             links: Vec::new(),
+            depends_on: Vec::new(),
+            blocks: Vec::new(),
         }
     }
 

@@ -19,6 +19,7 @@ const MIGRATIONS: &[(&str, &str)] = &[
     ("V7__users_and_sessions.sql", "854cfe14304c7a16"),
     ("V8__pairings.sql", "6169cc9ad29817ed"),
     ("V9__due_time.sql", "6ec6ef008547f32b"),
+    ("V10__task_dependencies.sql", "d5bb515f2bb9f93d"),
 ];
 
 /// FNV-1a, 64 bits, in hex, of `bytes` without `\r`, so that a checkout with CRLF line

@@ -404,8 +404,8 @@ mod tests {
             .unwrap();
         let tasks = store.list_tasks(&TaskFilter::default()).unwrap();
         assert_eq!(tasks.len(), 1001);
-        // The tasks, their labels, their comments and their links.
-        assert_eq!(statements.load(Ordering::Relaxed), 4);
+        // The tasks, their labels, their comments, their links and their dependencies.
+        assert_eq!(statements.load(Ordering::Relaxed), 5);
         let labelled = tasks.iter().filter(|t| !t.labels.is_empty()).count();
         assert_eq!(labelled, 334);
         assert!(tasks.iter().all(|t| t.labels.len() != 1));

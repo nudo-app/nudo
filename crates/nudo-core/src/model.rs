@@ -6,8 +6,10 @@ use chrono::{DateTime, NaiveDate, NaiveTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+mod dependencies;
 mod link_kind;
 
+pub use dependencies::{DependencyAdded, TaskRef};
 pub use link_kind::{LinkKind, LinkState};
 
 /// The id of a task: a `UUIDv7`, written as the hyphenated lowercase text of the UUID on the
@@ -489,6 +491,13 @@ pub struct Task {
     /// missing from an older server's tasks (ADR 0038). Detached links are never sent.
     #[serde(default)]
     pub links: Vec<TaskLink>,
+    /// The live tasks it depends on, oldest dependency first. Always sent, as `[]` when it
+    /// has none; missing from an older server's tasks (ADR 0059).
+    #[serde(default)]
+    pub depends_on: Vec<TaskRef>,
+    /// The live tasks that depend on it, oldest dependency first (ADR 0059).
+    #[serde(default)]
+    pub blocks: Vec<TaskRef>,
 }
 
 impl Task {
@@ -498,6 +507,11 @@ impl Task {
 
     pub fn short_id(&self) -> String {
         short_id(&self.id)
+    }
+
+    /// Whether it is open and waits for a live task that is still open (ADR 0059).
+    pub fn is_blocked(&self) -> bool {
+        !self.is_completed() && self.depends_on.iter().any(|d| !d.is_completed())
     }
 }
 
@@ -522,6 +536,9 @@ impl Serialize for Task {
             labels: &'a [Label],
             comments: &'a [Comment],
             links: &'a [TaskLink],
+            depends_on: &'a [TaskRef],
+            blocks: &'a [TaskRef],
+            blocked: bool,
         }
         TaskWire {
             id: &self.id,
@@ -540,6 +557,9 @@ impl Serialize for Task {
             labels: &self.labels,
             comments: &self.comments,
             links: &self.links,
+            depends_on: &self.depends_on,
+            blocks: &self.blocks,
+            blocked: self.is_blocked(),
         }
         .serialize(serializer)
     }
@@ -771,6 +791,9 @@ pub struct TaskFilter {
     /// first, so a growing limit pages back in time.
     #[serde(default)]
     pub limit: Option<u64>,
+    /// Only open tasks with no open dependency (ADR 0059).
+    #[serde(default)]
+    pub unblocked: bool,
 }
 
 /// How many tasks match a filter, in total and per project.
@@ -915,7 +938,35 @@ mod tests {
                 title: String::new(),
                 state: LinkState::Unknown,
             }],
+            depends_on: vec![TaskRef {
+                id: TaskId::from_uuid(Uuid::from_u128(7)),
+                project_id: ProjectId::from_uuid(Uuid::from_u128(2)),
+                title: "first".into(),
+                completed_at: None,
+            }],
+            blocks: Vec::new(),
         }
+    }
+
+    #[test]
+    fn only_an_open_task_with_an_open_dependency_is_blocked() {
+        let open = Task {
+            completed_at: None,
+            ..fixed_task()
+        };
+        let mut done_dependency = open.clone();
+        done_dependency.depends_on[0].completed_at = Some(at("2026-11-09T07:15:00Z"));
+        let blocked = [&open, &done_dependency, &fixed_task()].map(Task::is_blocked);
+        assert_eq!(blocked, [true, false, false]);
+    }
+
+    #[test]
+    fn a_blocked_task_says_so_on_the_wire() {
+        let open = Task {
+            completed_at: None,
+            ..fixed_task()
+        };
+        assert_eq!(serde_json::to_value(&open).unwrap()["blocked"], true);
     }
 
     #[test]
@@ -963,6 +1014,15 @@ mod tests {
                     "title": "",
                     "state": "",
                 }],
+                "depends_on": [{
+                    "id": "00000000-0000-0000-0000-000000000007",
+                    "short_id": "000007",
+                    "project_id": "00000000-0000-0000-0000-000000000002",
+                    "title": "first",
+                    "completed_at": null,
+                }],
+                "blocks": [],
+                "blocked": false,
             })
         );
         assert_eq!(serde_json::from_value::<Task>(json).unwrap(), task);
@@ -971,6 +1031,8 @@ mod tests {
             labels: Vec::new(),
             comments: Vec::new(),
             links: Vec::new(),
+            depends_on: Vec::new(),
+            blocks: Vec::new(),
             ..fixed_task()
         };
         let mut json = serde_json::to_value(&bare).unwrap();
@@ -1097,6 +1159,8 @@ mod tests {
             labels: Vec::new(),
             comments: Vec::new(),
             links: Vec::new(),
+            depends_on: Vec::new(),
+            blocks: Vec::new(),
         };
         let json = serde_json::to_value(&task).unwrap();
         let short = json["short_id"].as_str().unwrap();
