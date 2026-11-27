@@ -22,7 +22,7 @@ pub struct RemoteItem {
     /// `<service>:<host>/<owner>/<repo>`, lowercase.
     pub source: String,
     pub kind: LinkKind,
-    /// The remote's own number for the item, as text.
+    /// The remote's own number for the item, as text, without leading zeros.
     pub remote_id: String,
 }
 
@@ -70,7 +70,8 @@ pub fn validate_url(url: &str) -> Result<()> {
 /// The item that `url` names: an issue (`/issues/N`, GitLab's `/-/issues/N`) or a pull
 /// request (`/pull/N`, `/pulls/N`, GitLab's `/-/merge_requests/N`, Bitbucket's
 /// `/pull-requests/N`) of `<owner>/<repo>`. On GitLab the owner may have subgroups. The
-/// user, the port, the query, the fragment and a trailing `/` are ignored.
+/// user, the port, the query, the fragment and a trailing `/` are ignored. The number is
+/// the one without leading zeros.
 ///
 /// The service comes from the host when it is a known one, and from `service` otherwise;
 /// a `service` that contradicts a known host is an error. A `service` must be lowercase
@@ -108,8 +109,15 @@ pub fn parse_item_url(url: &str, service: Option<&str>) -> Result<RemoteItem> {
     Ok(RemoteItem {
         source: source_of(&service, &host, &owner.join("/"), name),
         kind,
-        remote_id: remote_id.to_string(),
+        remote_id: canonical_number(remote_id).to_string(),
     })
+}
+
+/// `number` without leading zeros (`"0"` if it is all zeros): two writings of the same
+/// number would otherwise be two identities for one item.
+fn canonical_number(number: &str) -> &str {
+    let trimmed = number.trim_start_matches('0');
+    if trimmed.is_empty() { "0" } else { trimmed }
 }
 
 /// The part of `url` between its scheme and its path, and the path, without the query or
@@ -227,6 +235,19 @@ mod tests {
 
     fn expected(source: &str, kind: LinkKind, id: &str) -> (String, LinkKind, String) {
         (source.to_string(), kind, id.to_string())
+    }
+
+    #[test]
+    fn a_number_with_leading_zeros_is_the_same_item() {
+        let plain = parse_item_url("https://github.com/xleon/nudo/issues/12", None).unwrap();
+        let padded = parse_item_url("https://github.com/xleon/nudo/issues/012", None).unwrap();
+        assert_eq!(plain, padded);
+    }
+
+    #[test]
+    fn an_all_zero_number_is_zero() {
+        let item = parse_item_url("https://github.com/xleon/nudo/issues/000", None).unwrap();
+        assert_eq!(item.remote_id, "0");
     }
 
     #[test]

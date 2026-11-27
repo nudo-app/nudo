@@ -34,8 +34,9 @@ impl Store {
     /// - An item that the task already has gives back its link, unchanged.
     /// - An item that another task holds fails with [`Error::LinkTaken`], even if that
     ///   task is in the trash: restoring it brings its links back.
-    /// - An item whose link was detached is linked again in the same row, with the
-    ///   remote's state forgotten: the tombstone has heard no events.
+    /// - An item whose link was detached is linked again in the same row, as if new: the
+    ///   remote's state is forgotten (the tombstone has heard no events) and its time is
+    ///   now.
     ///
     /// The item's source is registered for the task's project, so that a sync imports
     /// from it, only if it is not registered yet and its repo is a key of the project or
@@ -68,7 +69,8 @@ impl Store {
                 tx.execute(
                     "UPDATE task_links
                      SET task_id = ?2, url = ?3, title = '', state = '', state_at = NULL,
-                         completed_task_at = NULL, updated_at = ?4, detached_at = NULL
+                         completed_task_at = NULL, created_at = ?4, updated_at = ?4,
+                         detached_at = NULL
                      WHERE id = ?1",
                     params![id, task, url, now],
                 )?;
@@ -419,6 +421,41 @@ mod tests {
         let taken = store.link_task(other, OWN, Some("forgejo"), false);
         assert!(matches!(taken, Err(Error::LinkTaken { .. })), "{taken:?}");
         assert_eq!(store.task(other).unwrap().links, []);
+    }
+
+    #[test]
+    fn an_item_written_with_leading_zeros_is_taken_by_its_task() {
+        let (mut store, holder) = store_with_task("holder");
+        let project = store.task(holder).unwrap().project_id;
+        let other = add_task(&mut store, project, "other");
+        link(&mut store, holder, "https://forgejo/xleon/foo/issues/12");
+        let taken = store.link_task(
+            other,
+            "https://forgejo/xleon/foo/issues/012",
+            Some("forgejo"),
+            false,
+        );
+        assert!(
+            matches!(taken, Err(Error::LinkTaken { task }) if task == holder),
+            "{taken:?}"
+        );
+    }
+
+    #[test]
+    fn a_relinked_item_sorts_after_newer_links() {
+        let (mut store, task) = store_with_task("t");
+        let x = link(&mut store, task, OWN);
+        let y = link(&mut store, task, "https://forgejo/xleon/foo/issues/2");
+        store.detach_link(task, &x.id.to_string()).unwrap();
+        link(&mut store, task, OWN);
+        let ids: Vec<_> = store
+            .task(task)
+            .unwrap()
+            .links
+            .iter()
+            .map(|l| l.id)
+            .collect();
+        assert_eq!(ids, [y.id, x.id]);
     }
 
     #[test]
