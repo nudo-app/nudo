@@ -3155,7 +3155,13 @@ fn dependencies_are_added_shown_filtered_and_removed() {
     let out = format!("{out}{}", env.ok(&repo, &["dep", "rm", &second, &first]));
     assert!(out.contains("no longer depends on"), "{out}");
     let stderr = env.fails(&repo, &["dep", "rm", &second, &first]);
-    assert!(stderr.contains("not found"), "{stderr}");
+    assert!(
+        stderr.contains(&format!("task {second} does not depend on task {first}")),
+        "{stderr}"
+    );
+    let stderr = env.fails(&repo, &["--json", "dep", "rm", &second, &first]);
+    let err: Value = serde_json::from_str(&stderr).unwrap();
+    assert_eq!(err["code"], "not_found");
 }
 
 #[test]

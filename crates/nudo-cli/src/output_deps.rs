@@ -53,6 +53,15 @@ pub fn dependency_cycle(waiting: &Task, awaited: &Task) -> String {
     )
 }
 
+/// `nudo dep rm`, when `waiting` does not depend on `awaited`.
+pub fn dependency_missing(waiting: &Task, awaited: &Task) -> String {
+    fl!(
+        "error-dependency-missing",
+        task = waiting.short_id(),
+        on = awaited.short_id()
+    )
+}
+
 /// The mark after the title of a blocked task in a list, led by a space; empty otherwise.
 pub fn blocked_mark(task: &Task, style: &Style) -> String {
     if task.is_blocked() {

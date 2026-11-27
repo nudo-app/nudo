@@ -40,7 +40,7 @@ impl Ctx<'_> {
         let updated = self
             .client
             .add_dependency(&waiting.id.to_string(), &awaited.id.to_string())
-            .map_err(|err| cycle_error(err, &waiting, &awaited))?;
+            .map_err(|err| dep_error(err, &waiting, &awaited))?;
         self.emit(&updated, || {
             output_deps::dependency_added(&waiting, &awaited, &self.style)
         })
@@ -49,7 +49,8 @@ impl Ctx<'_> {
     fn dep_rm(&self, task: &str, depends_on: &str) -> Result<()> {
         let (waiting, awaited) = self.dep_pair(task, depends_on)?;
         self.client
-            .remove_dependency(&waiting.id.to_string(), &awaited.id.to_string())?;
+            .remove_dependency(&waiting.id.to_string(), &awaited.id.to_string())
+            .map_err(|err| dep_error(err, &waiting, &awaited))?;
         let removed = DependencyRemoved {
             task: waiting.id,
             depends_on: awaited.id,
@@ -72,14 +73,19 @@ impl Ctx<'_> {
     }
 }
 
-/// `err`, in the user's language when it is a cycle: the server's text is English.
-fn cycle_error(err: Error, waiting: &Task, awaited: &Task) -> Error {
-    if err.code() != "dependency_cycle" {
-        return err;
-    }
-    Error::Refused {
-        code: "dependency_cycle",
-        message: output_deps::dependency_cycle(waiting, awaited),
+/// `err`, in the user's language when it is a cycle or a dependency that does not exist:
+/// the server's text is English and names full IDs.
+fn dep_error(err: Error, waiting: &Task, awaited: &Task) -> Error {
+    match err.code() {
+        "dependency_cycle" => Error::Refused {
+            code: "dependency_cycle",
+            message: output_deps::dependency_cycle(waiting, awaited),
+        },
+        "not_found" if err.subject().is_some_and(|s| s.entity == "dependency") => Error::Refused {
+            code: "not_found",
+            message: output_deps::dependency_missing(waiting, awaited),
+        },
+        _ => err,
     }
 }
 
@@ -114,16 +120,24 @@ mod tests {
     }
 
     #[test]
-    fn a_cycle_is_told_in_the_catalog_and_other_errors_pass() {
-        let api = |code: &str| Error::Api {
+    fn dep_errors_are_told_in_the_catalog_and_others_pass() {
+        let api = |code: &str, entity: Option<&str>| Error::Api {
             code: code.into(),
             message: "server text".into(),
-            subject: None,
+            subject: entity.map(|entity| crate::error::Subject {
+                entity: entity.into(),
+                reference: "full-uuid -> other-uuid".into(),
+            }),
         };
-        let err = cycle_error(api("dependency_cycle"), &task(1), &task(2));
+        let err = dep_error(api("dependency_cycle", None), &task(1), &task(2));
         assert_eq!(err.code(), "dependency_cycle");
         assert!(!err.to_string().contains("server text"), "{err}");
-        let other = cycle_error(api("not_found"), &task(1), &task(2));
+        let missing = dep_error(api("not_found", Some("dependency")), &task(1), &task(2));
+        assert_eq!(missing.code(), "not_found");
+        let text = missing.to_string();
+        assert!(text.contains(&task(1).short_id()), "{text}");
+        assert!(!text.contains("full-uuid"), "{text}");
+        let other = dep_error(api("not_found", Some("task")), &task(1), &task(2));
         assert_eq!(other.to_string(), "server text");
     }
 }

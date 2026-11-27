@@ -131,6 +131,7 @@ cli-dep-added = { $task } { $title } now depends on { $on } { $on_title }
 cli-dep-removed = { $task } { $title } no longer depends on { $on } { $on_title }
 error-dependency-self = task { $task } cannot depend on itself
 error-dependency-cycle = task { $task } cannot depend on task { $on }: that would be a cycle
+error-dependency-missing = task { $task } does not depend on task { $on }
 
 ## CLI: devices
 
