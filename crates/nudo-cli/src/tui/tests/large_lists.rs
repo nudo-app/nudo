@@ -30,8 +30,8 @@ use crate::tui::view::row_layout::ListRows;
 use crate::tui::view::task_row::row_text;
 
 /// The terminal the benchmark draws on.
-const WIDTH: u16 = 120;
-const HEIGHT: u16 = 40;
+pub(super) const WIDTH: u16 = 120;
+pub(super) const HEIGHT: u16 = 40;
 
 /// Projects besides the inbox.
 const PROJECTS: usize = 8;
@@ -167,7 +167,7 @@ fn seeded_tasks(n: usize) -> Vec<Task> {
 /// An app with `n` tasks over [`PROJECTS`] projects and the inbox, on a terminal wide
 /// enough for the sidebar, in the All view with every completed task shown: every task
 /// is a row. The same `n` always gives the same app.
-fn seeded(n: usize) -> App {
+pub(super) fn seeded(n: usize) -> App {
     let mut app = App::new(None, day(TODAY), "bench:7878".into());
     app.set_sidebar_fits(WIDTH >= SIDEBAR_MIN_WIDTH);
     load(&mut app, seeded_projects(), seeded_tasks(n));
@@ -408,18 +408,18 @@ fn the_end_of_a_long_list_shows_the_last_task_and_the_thumb_at_the_bottom() {
 }
 
 /// Draws one frame and says how long it took.
-fn timed_frame(terminal: &mut Terminal<TestBackend>, app: &mut App) -> Duration {
+pub(super) fn timed_frame(terminal: &mut Terminal<TestBackend>, app: &mut App) -> Duration {
     let start = Instant::now();
     draw(terminal, app);
     start.elapsed()
 }
 
 /// Frames drawn before timing any, and frames timed per measurement.
-const WARM_UP: usize = 3;
-const FRAMES: usize = 30;
+pub(super) const WARM_UP: usize = 3;
+pub(super) const FRAMES: usize = 30;
 
 /// Median and maximum, in milliseconds.
-fn stats(mut times: Vec<Duration>) -> (f64, f64) {
+pub(super) fn stats(mut times: Vec<Duration>) -> (f64, f64) {
     times.sort();
     let ms = |d: Duration| d.as_secs_f64() * 1000.0;
     (ms(times[times.len() / 2]), ms(times[times.len() - 1]))

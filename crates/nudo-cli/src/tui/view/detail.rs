@@ -935,12 +935,7 @@ mod tests {
         let piece = text.links[0].first();
         assert_eq!(piece.to - piece.from, 6, "the id alone");
         let row = &text.rows[piece.row];
-        let cell = |col: usize| {
-            row.cells
-                .iter()
-                .find(|(at, _)| *at == col)
-                .map(|(_, s)| s.as_str())
-        };
+        let cell = |col: usize| row.symbol_at(col);
         assert_eq!(
             cell(piece.from - 1),
             Some("["),

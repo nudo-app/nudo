@@ -1,6 +1,8 @@
 //! Selecting text in the task detail with the mouse: the rows the detail laid out, which
 //! of their cells a drag covers, and the text that copies.
 
+use std::ops::Range;
+
 use nudo_core::model::TaskId;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
@@ -52,53 +54,67 @@ impl Selection {
     }
 }
 
-/// A row of the detail as plain text.
+/// A row of the detail as plain text: one `String`, and where each grapheme is in it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TextRow {
-    /// Each grapheme with the column it starts at.
-    pub cells: Vec<(usize, String)>,
+    text: String,
+    /// Each grapheme with the column it starts at and its byte range in `text`.
+    cells: Vec<(usize, Range<usize>)>,
     pub join: Join,
 }
 
 impl TextRow {
     pub fn new(line: &Line, join: Join) -> Self {
         let mut col = 0;
+        let mut text = String::new();
         let mut cells = Vec::new();
         for span in &line.spans {
             for grapheme in span.styled_graphemes(Style::new()) {
-                cells.push((col, grapheme.symbol.to_string()));
+                let start = text.len();
+                text.push_str(grapheme.symbol);
+                cells.push((col, start..text.len()));
                 col += grapheme.symbol.width();
             }
         }
-        Self { cells, join }
+        Self { text, cells, join }
+    }
+
+    /// The grapheme at `i`.
+    fn cell(&self, i: usize) -> &str {
+        &self.text[self.cells[i].1.clone()]
+    }
+
+    /// The column the grapheme at `i` starts at.
+    fn col(&self, i: usize) -> usize {
+        self.cells[i].0
+    }
+
+    /// The grapheme that covers column `col`; a wide one covers all of its columns.
+    #[cfg(test)]
+    pub fn symbol_at(&self, col: usize) -> Option<&str> {
+        self.index_at(col).map(|i| self.cell(i))
     }
 
     /// Columns up to the end of its text, without the spaces that pad it.
     pub fn width(&self) -> usize {
-        self.cells
-            .iter()
-            .rev()
-            .find(|(_, s)| !s.trim().is_empty())
-            .map_or(0, |(col, s)| col + s.width())
+        self.last_index()
+            .map_or(0, |i| self.col(i) + self.cell(i).width())
     }
 
     /// The graphemes from column `from` to `to`, both included; a wide one counts if
     /// any of its columns is in. Without the spaces that pad it at the end.
     fn slice(&self, from: usize, to: usize) -> String {
-        let text: String = self
-            .cells
-            .iter()
-            .filter(|(col, s)| *col <= to && col + s.width().max(1) > from)
-            .map(|(_, s)| s.as_str())
+        let text: String = (0..self.cells.len())
+            .filter(|&i| self.col(i) <= to && self.col(i) + self.cell(i).width().max(1) > from)
+            .map(|i| self.cell(i))
             .collect();
         text.trim_end().to_string()
     }
 
     /// The grapheme that covers column `col`; a wide one covers all of its columns.
     fn index_at(&self, col: usize) -> Option<usize> {
-        self.cells
-            .iter()
-            .position(|(start, s)| *start <= col && col < start + s.width().max(1))
+        (0..self.cells.len())
+            .find(|&i| self.col(i) <= col && col < self.col(i) + self.cell(i).width().max(1))
     }
 
     /// The first grapheme of its text, past the indent of a row that wraps another.
@@ -112,12 +128,14 @@ impl TextRow {
 
     /// The last grapheme of its text, without the spaces that pad it.
     fn last_index(&self) -> Option<usize> {
-        self.cells.iter().rposition(|(_, s)| !s.trim().is_empty())
+        (0..self.cells.len())
+            .rev()
+            .find(|&i| !self.cell(i).trim().is_empty())
     }
 
     /// Whether the grapheme at `i` is part of a word.
     fn is_word(&self, i: usize) -> bool {
-        self.cells.get(i).is_some_and(|(_, s)| is_word(s))
+        i < self.cells.len() && is_word(self.cell(i))
     }
 
     /// Whether it is the rest of a word the row above it cut in two.
@@ -294,7 +312,7 @@ impl DetailText {
 
     /// `end` without the trailing `.`, `:` or `?` of a sentence, never before `clicked`.
     fn trim_end(&self, mut end: Grapheme, clicked: Grapheme) -> Grapheme {
-        while end > clicked && is_trailing(&self.rows[end.0].cells[end.1].1) {
+        while end > clicked && is_trailing(self.rows[end.0].cell(end.1)) {
             let Some(before) = self.before(end) else {
                 break;
             };
@@ -315,7 +333,7 @@ impl DetailText {
     fn point(&self, (row, i): Grapheme) -> Point {
         Point {
             row,
-            col: self.rows[row].cells[i].0,
+            col: self.rows[row].col(i),
         }
     }
 }
@@ -521,6 +539,20 @@ mod tests {
         let text = rows(&[("日本語", Join::Break)]);
         assert_eq!(text.copy(at(0, 1), at(0, 2)), "日本");
         assert_eq!(text.row_width(0), 6);
+    }
+
+    #[test]
+    fn a_row_slices_combined_and_wide_graphemes_whole() {
+        // `e` with a combining accent is one grapheme of one column; each CJK one, two.
+        let text = rows(&[("e\u{301}a 日本 b", Join::Break)]);
+        assert_eq!(text.row_width(0), 9);
+        assert_eq!(text.copy(at(0, 0), at(0, 0)), "e\u{301}");
+        assert_eq!(text.copy(at(0, 0), at(0, 1)), "e\u{301}a");
+        assert_eq!(text.copy(at(0, 3), at(0, 3)), "日");
+        assert_eq!(text.copy(at(0, 4), at(0, 5)), "日本");
+        assert_eq!(text.copy(at(0, 5), at(0, 8)), "本 b");
+        assert_eq!(text.rows[0].symbol_at(1), Some("a"));
+        assert_eq!(text.rows[0].symbol_at(4), Some("日"));
     }
 
     #[test]

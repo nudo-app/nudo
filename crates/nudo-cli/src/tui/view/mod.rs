@@ -256,7 +256,13 @@ fn draw_list(app: &App, map: &mut FrameMap, area: Rect, panel: PanelProps, buf: 
 }
 
 /// The open task in `area`, if there is one, and where it drew it and how far it scrolled.
-fn draw_detail(app: &App, map: &mut FrameMap, area: Rect, panel: PanelProps, buf: &mut Buffer) {
+pub(in crate::tui) fn draw_detail(
+    app: &App,
+    map: &mut FrameMap,
+    area: Rect,
+    panel: PanelProps,
+    buf: &mut Buffer,
+) {
     let Some(task) = app.open_task() else {
         return;
     };

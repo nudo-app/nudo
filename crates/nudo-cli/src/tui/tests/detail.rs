@@ -1,4 +1,17 @@
+//! The task detail: how it lays out, and how long a frame of it takes.
+//!
+//! [`detail_frame_time`] is a benchmark, ignored by default. Run it in a release build only:
+//!
+//! ```text
+//! cargo test -p nudo-cli --release --all-features -- --ignored detail_frame_time --nocapture
+//! ```
+
+use ratatui::buffer::Buffer;
+
+use super::large_lists::{FRAMES, HEIGHT, WARM_UP, WIDTH, seeded, stats};
 use super::*;
+use crate::tui::app::frame_map::FrameMap;
+use crate::tui::view::{self, panel::PanelProps};
 
 #[test]
 fn a_wrapped_subtask_continues_under_its_id() {
@@ -521,4 +534,95 @@ fn coming_back_to_a_subtask_from_the_list_forgets_where_it_was_opened_from() {
     f.app.handle_key(key(KeyCode::Left));
     assert_eq!(f.app.focus(), Focus::List);
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
+}
+
+/// What a frame of a large detail may take in a release build, in milliseconds.
+const DETAIL_FRAME_BUDGET_MS: f64 = 2.0;
+
+/// A Markdown block of notes: a heading, a paragraph with inline styles, a list and code.
+fn notes_block(i: usize) -> String {
+    format!(
+        "## Part {i}\n\nA paragraph with **bold**, `code` and a [link](https://example.com/{i}) \
+         that goes on long enough to wrap in the detail more than once.\n\n- first item of {i}\n\
+         - second item of {i}\n\n```\nlet x = {i};\n```\n\n"
+    )
+}
+
+#[test]
+#[ignore = "a benchmark: run it in release, see the module docs"]
+#[expect(
+    clippy::print_stdout,
+    clippy::print_stderr,
+    reason = "a benchmark whose output is its timing"
+)]
+fn detail_frame_time() {
+    if cfg!(debug_assertions) {
+        eprintln!(
+            "warning: this is a debug build, about 11 times slower than a release one; \
+             this number means nothing. Run it with --release."
+        );
+    }
+    let mut app = seeded(5_000);
+    let mut tasks = app.data().tasks().to_vec();
+    let sub = tasks
+        .iter()
+        .position(|t| t.title == "Task 9 of the seeded list")
+        .expect("a subtask, with its parent");
+    let id = tasks[sub].id;
+    tasks[sub].notes_md = (0..12).map(notes_block).collect();
+    let now = chrono::Utc::now();
+    tasks[sub].comments = (0..30)
+        .map(|i| {
+            super::fixture::comment(
+                id,
+                &format!(
+                    "Comment {i} with **bold** and `code`, long enough to wrap in the detail."
+                ),
+                now,
+            )
+        })
+        .collect();
+    tasks[sub].depends_on = tasks
+        .iter()
+        .skip(20)
+        .take(10)
+        .map(|t| nudo_core::model::TaskRef {
+            id: t.id,
+            project_id: t.project_id,
+            title: t.title.clone(),
+            completed_at: t.completed_at,
+        })
+        .collect();
+    set_tasks(&mut app, tasks);
+    select(&mut app, id);
+    app.handle_key(key(KeyCode::Right));
+    assert_eq!(app.open_task().map(|t| t.id), Some(id));
+
+    // The detail alone, beside nothing: the 5,000 tasks cost a frame of the list, not this.
+    let area = Rect::new(0, 0, WIDTH, HEIGHT);
+    let panel = PanelProps {
+        focused: true,
+        framed: true,
+        nav: None,
+    };
+    let mut buf = Buffer::empty(area);
+    let mut render = || {
+        let start = std::time::Instant::now();
+        view::draw_detail(&app, &mut FrameMap::default(), area, panel, &mut buf);
+        start.elapsed()
+    };
+    for _ in 0..WARM_UP {
+        render();
+    }
+    let (median, max) = stats((0..FRAMES).map(|_| render()).collect());
+    println!(
+        "detail_frame_time: {WIDTH}x{HEIGHT}, 5000 tasks, an open one with 12 notes blocks, 30 \
+         comments, a parent and 10 dependencies; median / max of {FRAMES}: {median:.3} / {max:.3} ms"
+    );
+    if !cfg!(debug_assertions) {
+        assert!(
+            median < DETAIL_FRAME_BUDGET_MS,
+            "a frame of the detail takes {median:.3} ms, over {DETAIL_FRAME_BUDGET_MS} ms"
+        );
+    }
 }
