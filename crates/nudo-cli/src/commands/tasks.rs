@@ -510,7 +510,7 @@ mod tests {
     /// A server that answers as a nudod from before labels: a `PATCH` with `task` as it
     /// was, without labels, and for `GET /labels`, a route it lacks, the `not_found` its
     /// fallback for unknown routes answers.
-    /// Each request it gets is sent to the channel.
+    /// Each request it gets is sent to the channel before the response is written.
     fn old_nudod(task: &Task) -> (Client, mpsc::Receiver<String>) {
         let mut json = serde_json::to_value(task).unwrap();
         json.as_object_mut().unwrap().remove("labels");
@@ -539,8 +539,10 @@ mod tests {
                         body.len()
                     )
                 };
-                stream.write_all(response.as_bytes()).unwrap();
+                // Report the request before answering, so that the client, once it has its
+                // response, finds the request already in the channel.
                 let _ = sent.send(head.lines().next().unwrap_or_default().to_string());
+                stream.write_all(response.as_bytes()).unwrap();
             }
         });
         (
