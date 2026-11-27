@@ -317,6 +317,34 @@ fn the_detail_shows_a_subtasks_labels_under_its_title() {
     assert_eq!(style.bg, Some(Color::Rgb(0xc5, 0xde, 0xf5)));
 }
 
+/// The detail's rows from the subtask `a subtask` on, comfortable, on a screen `width`x30.
+fn comfortable_subtask_rows(labels: &[(&str, &str)], width: u16) -> Vec<String> {
+    let mut f = subtask_with_labels(truecolor(), labels);
+    f.app.set_density(nudo_core::config::Density::Comfortable);
+    let screen = render(&mut f.app, width, 30);
+    let rows: Vec<String> = screen.lines().map(str::to_string).collect();
+    let at = (rows.iter())
+        .position(|r| r.contains("a subtask"))
+        .unwrap_or_else(|| panic!("no subtask:\n{screen}"));
+    rows[at..].to_vec()
+}
+
+#[test]
+fn a_comfortable_subtask_s_labels_follow_its_title_when_they_all_fit() {
+    let rows = comfortable_subtask_rows(&[("waiting", "c5def5"), ("ui", "fbca04")], 120);
+    assert!(rows[0].contains("a subtask  waiting   ui"), "{rows:#?}");
+    assert!(!rows[1].contains("waiting"), "{rows:#?}");
+}
+
+#[test]
+fn a_comfortable_subtask_s_labels_go_below_when_one_does_not_fit() {
+    // "waiting" fits after the title, "needs review" does not: both go below it.
+    let labels = [("waiting", "c5def5"), ("needs review", "0e8a16")];
+    let rows = comfortable_subtask_rows(&labels, 32);
+    assert!(!rows[0].contains("waiting"), "{rows:#?}");
+    assert!(rows[1].contains("waiting   needs review"), "{rows:#?}");
+}
+
 #[test]
 fn clicking_a_subtasks_label_line_highlights_the_subtask() {
     let mut f = subtask_with_labels(truecolor(), &[("waiting", "c5def5")]);

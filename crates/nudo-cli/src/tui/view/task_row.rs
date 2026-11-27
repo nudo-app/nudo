@@ -8,9 +8,7 @@ use ratatui::style::Style;
 use ratatui::text::{Line, Span, Text};
 use unicode_width::UnicodeWidthStr;
 
-use super::row_layout::{
-    ListRows, TitleColumns, pill_column, pill_lines, pill_room, row_marks, title_space,
-};
+use super::row_layout::{ListRows, TitleColumns, pill_lines, pill_room, row_marks, title_space};
 use crate::tui::app::{Row, SectionKey, Subtasks};
 use crate::tui::components::with_selection_bar;
 use crate::tui::shared::pill;
@@ -193,8 +191,7 @@ pub(in crate::tui) struct TaskRowLayout {
     /// Whether the pills follow the marks on the last title line instead of going below
     /// it (all of them; `pills` is then empty).
     pub pills_inline: bool,
-    /// The column where the pills below the title start: the text of the title's last
-    /// line.
+    /// The column where the pills below the title start: under the id, in both densities.
     pub column: usize,
 }
 
@@ -202,11 +199,11 @@ pub(in crate::tui) struct TaskRowLayout {
 /// id, and `marks_width` for the marks, with one free column at the end. The title
 /// starts right after the check on the first line, and under the id on the lines after
 /// it. Below it go the pills, `pill_widths` columns each, left to right and a space
-/// apart, starting where the text of the title's last line starts; a pill that does not
-/// fit in the rest of a line starts the next one, so none is cut here. When the pills go
-/// on the title ([`TaskRowLayout::pills_inline`], set by the caller after this),
-/// `pill_widths` must be empty: the caller has checked that all of them fit after the
-/// marks of the last line.
+/// apart, starting under the id; a pill that does not fit in the rest of a line starts
+/// the next one, so none is cut here. When the pills go on the title
+/// ([`TaskRowLayout::pills_inline`], set by the caller after this), `pill_widths` must
+/// be empty: the caller has checked that all of them fit after the marks of the last
+/// line.
 pub(in crate::tui) fn task_row_layout(
     title: Vec<Span<'static>>,
     columns: TitleColumns,
@@ -220,8 +217,8 @@ pub(in crate::tui) fn task_row_layout(
         title_space(width, columns.rest, marks_width),
     );
     let marks_on_first = title.len() <= 1;
-    // The pills below the title start where the text of its last line starts.
-    let column = pill_column(columns, title.len());
+    // The pills below the title start under the id.
+    let column = columns.rest;
     TaskRowLayout {
         title,
         marks_on_first,
@@ -542,6 +539,60 @@ mod tests {
     }
 
     #[test]
+    fn an_inline_pill_keeps_a_blank_after_the_icons() {
+        let mut noted = task(1, "milk", Some("2026-10-19"));
+        noted.notes_md = "2%".into();
+        let tasks = Tasks {
+            tasks: vec![noted],
+            ..Tasks::default()
+        };
+        let row = Row::Task {
+            id: TaskId::from_uuid(Uuid::from_u128(1)),
+            depth: 0,
+            subtasks: Subtasks::None,
+        };
+        let mut context = tasks.context(false);
+        context.density = Density::Comfortable;
+        context.icons = true;
+        let mut rows = ListRows::new(context, 40);
+        let drawn = lines(&row_text(&mut rows, &row, None, false));
+        // The marks end in a space of their own, and one more goes before the pill.
+        assert_eq!(
+            drawn,
+            [format!(
+                "   ○ milk{}\u{20}\u{e0b6}today\u{e0b4}",
+                icons::NOTES
+            )]
+        );
+    }
+
+    #[test]
+    fn a_pill_below_a_one_line_title_starts_under_the_id() {
+        let tasks = Tasks {
+            tasks: vec![task(1, "milk", Some("2026-10-19"))],
+            ..Tasks::default()
+        };
+        let row = Row::Task {
+            id: TaskId::from_uuid(Uuid::from_u128(1)),
+            depth: 0,
+            subtasks: Subtasks::None,
+        };
+        // Too narrow for the pills after the title, in both densities.
+        for density in [Density::Comfortable, Density::Compact] {
+            let mut context = tasks.context(true);
+            context.density = density;
+            context.ids = true;
+            let mut rows = ListRows::new(context, 20);
+            let text = row_text(&mut rows, &row, None, false);
+            assert_eq!(
+                lines(&text),
+                ["   ○ [000001] milk", "      today   nudo "],
+                "{density:?}"
+            );
+        }
+    }
+
+    #[test]
     fn the_short_id_takes_its_columns_before_the_title() {
         let tasks = Tasks {
             tasks: vec![task(1, "milk", None)],
@@ -605,8 +656,8 @@ mod tests {
         assert_eq!(drawn(true, 34), ["   ○ [000001] milk  today   nudo "]);
         assert_eq!(
             drawn(true, 33),
-            ["   ○ [000001] milk", "               today   nudo "],
-            "the pills under the title, in line with it"
+            ["   ○ [000001] milk", "      today   nudo "],
+            "the pills under the id"
         );
     }
 
@@ -728,8 +779,7 @@ mod tests {
 
     #[test]
     fn the_compact_density_keeps_the_pills_below_a_title_that_wraps() {
-        // The pills never go up in the compact density, and they start where the text
-        // of the title does.
+        // The pills never go up in the compact density, and they start under the id.
         assert_eq!(
             wrapped_row("buy milk and eggs for the breakfast", Density::Compact, 40),
             [

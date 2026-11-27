@@ -109,6 +109,23 @@ impl DetailPane<'_> {
         wide
     }
 
+    /// The labels of a subtask as pills after its title, in `room` columns: only in the
+    /// comfortable density, and only when they all fit.
+    fn inline_labels(&self, sub: &Task, room: usize) -> Option<Vec<Span<'static>>> {
+        if self.density != Density::Comfortable {
+            return None;
+        }
+        detail_labels::subtask_inline_pills(sub, self.theme, self.icons, room)
+    }
+
+    /// The lines of a subtask's labels under its title: none when they `follow` it.
+    fn labels_below(&self, sub: &Task, width: usize, follow: bool) -> Vec<DetailLine> {
+        if follow {
+            return Vec::new();
+        }
+        detail_labels::subtask_label_lines(sub, self.theme, self.icons, width)
+    }
+
     /// A subtask's title, wrapped after its check, the lines after the first under its id,
     /// with its notes, comments and remote marks after the last title line, and its
     /// labels' pills under it, every line with the subtask; all marked when it is the
@@ -131,6 +148,10 @@ impl DetailPane<'_> {
         // only the check and the id, and the title starts whole on the second row.
         let skipped = rows.first().is_some_and(|(row, _)| row.is_empty());
         let last = rows.len().saturating_sub(1);
+        // In the comfortable density the labels follow the title when they all fit after
+        // its last line and the marks; else they go below it, under the id.
+        let used = last_row_end(&rows, ids, skipped) + marks.width();
+        let inline = self.inline_labels(sub, width.saturating_sub(used));
         let title_rows = rows.into_iter().enumerate().map(|(i, (row, space))| {
             let (lead, join) = if i == 0 {
                 (check.clone(), Join::Break)
@@ -158,10 +179,11 @@ impl DetailPane<'_> {
             spans.extend(title_spans(row, title_style, faded));
             if i == last {
                 spans.push(Span::styled(marks.clone(), marks_style(sub, self.theme)));
+                spans.extend(inline.iter().flatten().cloned());
             }
             (Line::from(spans), join)
         });
-        let labels = detail_labels::subtask_label_lines(sub, self.theme, self.icons, width);
+        let labels = self.labels_below(sub, width, inline.is_some());
         title_rows
             .chain(labels)
             .map(|(line, join)| {
@@ -181,4 +203,21 @@ impl DetailPane<'_> {
 fn dashed_rule(width: usize, theme: Theme) -> Line<'static> {
     let rule = format!(" {}", "╌".repeat(width.saturating_sub(2)));
     Line::styled(rule, Style::new().fg(theme.separator()))
+}
+
+/// The columns a row of a subtask's title takes.
+fn row_width(row: &[Span<'_>]) -> usize {
+    row.iter().map(Span::width).sum()
+}
+
+/// The column where the last of a subtask's title `rows` ends, before its marks: after the
+/// selection bar's column, the check and, when it is also the first row and holds the
+/// title, the `ids` columns.
+fn last_row_end(rows: &[(Vec<Span<'_>>, bool)], ids: usize, skipped: bool) -> usize {
+    let start = if rows.len() == 1 && !skipped {
+        3 + ids
+    } else {
+        3
+    };
+    start + rows.last().map_or(0, |(row, _)| row_width(row))
 }

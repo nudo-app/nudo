@@ -7,6 +7,7 @@ use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 
 use super::row_layout::{PillLine, label_pills, wrapped_pills};
+use crate::tui::shared::pill;
 use crate::tui::shared::text::{Join, to_u16};
 use crate::tui::shared::theme::Theme;
 
@@ -66,6 +67,30 @@ pub(super) fn subtask_label_lines(
         .into_iter()
         .map(|(line, _)| (line, Join::Break))
         .collect()
+}
+
+/// A subtask's labels as pills to follow its title on its last line, a space before each,
+/// when all of them fit in `room` columns; `None` when it has none or one does not fit,
+/// so that they all go below the title.
+pub(super) fn subtask_inline_pills(
+    task: &Task,
+    theme: Theme,
+    icons: bool,
+    room: usize,
+) -> Option<Vec<Span<'static>>> {
+    let pills: Vec<Vec<Span<'static>>> = label_pills(task, theme)
+        .map(|(label, bg, fg)| pill::pill(&label, bg, fg, icons))
+        .collect();
+    let used: usize = pills.len() + pills.iter().flatten().map(Span::width).sum::<usize>();
+    if pills.is_empty() || used > room {
+        return None;
+    }
+    let mut spans = Vec::new();
+    for pill in pills {
+        spans.push(Span::raw(" "));
+        spans.extend(pill);
+    }
+    Some(spans)
 }
 
 /// The task's labels as pills on lines `width` columns wide, each line starting with

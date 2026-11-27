@@ -198,14 +198,14 @@ impl<'a> ListRows<'a> {
             title_space(self.width, columns.first, marks),
             title_space(self.width, columns.rest, marks),
         );
-        // The pills below the title start where the text of its last line starts.
-        let column = pill_column(columns, rows);
+        // The pills below the title start under the id, whatever the density.
+        let column = columns.rest;
         let pills = self.pills(task, depth, section, column);
         let widths: Vec<usize> = pills
             .iter()
             .map(|(label, _, _)| pill::width(label))
             .collect();
-        let inline = self.pills_inline(column, last, marks, &widths);
+        let inline = self.pills_inline(last_line_column(columns, rows), last, marks, &widths);
         TaskLayout {
             columns,
             rows,
@@ -294,8 +294,7 @@ pub(super) struct TaskLayout {
     pub columns: TitleColumns,
     /// The lines the title takes.
     pub rows: usize,
-    /// The column where the pills below the title start: the text of the title's last
-    /// line.
+    /// The column where the pills below the title start: under the id, in both densities.
     pub column: usize,
     /// The pills of the task, in the order they go.
     pub pills: Vec<Pill>,
@@ -357,9 +356,9 @@ impl TitleColumns {
     }
 }
 
-/// The column where the pills below a title start: the text of its last line, which is
-/// under the id when the title takes more than one line.
-pub(super) fn pill_column(columns: TitleColumns, rows: usize) -> usize {
+/// The column where the text of the last line of a title starts: after the id when the
+/// title takes one line, under it otherwise.
+pub(super) fn last_line_column(columns: TitleColumns, rows: usize) -> usize {
     if rows <= 1 {
         columns.first
     } else {
