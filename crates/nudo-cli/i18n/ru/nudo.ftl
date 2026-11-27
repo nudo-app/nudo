@@ -388,6 +388,8 @@ tui-notes = Заметки
 tui-notes-empty = Пока нет. Нажмите n, чтобы написать.
 tui-comments = Комментарии
 tui-comment-button = + комментарий
+tui-comment-edit = изменить
+tui-comment-delete = удалить
 
 ## TUI: footer, prompts and notices
 

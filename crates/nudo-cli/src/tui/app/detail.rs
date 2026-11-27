@@ -24,6 +24,9 @@ pub enum DetailItem {
     /// A link by its place among those the last frame drew in the open task, top to
     /// bottom; the keys for a task act on the open task while it is chosen.
     Link(usize),
+    /// The button that adds a comment, in the header of the comments: `enter` opens the
+    /// input of a new one.
+    CommentButton,
 }
 
 /// The open task. It outlives the focus: moving to the list leaves it on screen.
@@ -66,7 +69,7 @@ impl Detail {
     pub fn subtask(&self) -> Option<TaskId> {
         match self.item()? {
             DetailItem::Subtask(id) => Some(id),
-            DetailItem::Comment(_) | DetailItem::Dependency { .. } | DetailItem::Link(_) => None,
+            _ => None,
         }
     }
 
@@ -74,7 +77,7 @@ impl Detail {
     pub fn comment(&self) -> Option<CommentId> {
         match self.item()? {
             DetailItem::Comment(id) => Some(id),
-            DetailItem::Subtask(_) | DetailItem::Dependency { .. } | DetailItem::Link(_) => None,
+            _ => None,
         }
     }
 
@@ -260,8 +263,10 @@ impl App {
                     own.iter().any(|d| d.id == other)
                 })
             }
-            // Its place is checked against the links each frame draws.
-            Some(DetailItem::Link(_)) | None => false,
+            // Its place is checked against the links each frame draws. The button stays
+            // highlighted even when a narrow detail has no room to draw it (it is not a
+            // stop of `↑`/`↓` then, but `enter` still opens the input).
+            Some(DetailItem::Link(_) | DetailItem::CommentButton) | None => false,
         };
         if gone {
             self.detail.highlight(None);

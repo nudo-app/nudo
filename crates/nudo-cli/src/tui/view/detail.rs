@@ -23,7 +23,7 @@ use super::panel::{PanelProps, PanelScrollbar, button_on_top, panel};
 use super::task_row::title_spans;
 use super::text_selection;
 use crate::tui::app::DetailItem;
-use crate::tui::app::frame_map::{Nav, PanelMap, PanelScroll, ScrollPanel};
+use crate::tui::app::frame_map::{DetailButton, Nav, PanelMap, PanelScroll, ScrollPanel};
 use crate::tui::app::select::{DetailText, Selection, TextRow};
 use crate::tui::components::with_selection_bar;
 use crate::tui::shared::links::TaskRefs;
@@ -83,8 +83,8 @@ pub(in crate::tui) struct DetailMap {
     pub items: Option<PanelMap<DetailItem>>,
     /// Where each label's pill is, with its name, to click it off the task.
     pub labels: Vec<(Rect, String)>,
-    /// Where the button that adds a comment is.
-    pub comment_button: Option<Rect>,
+    /// Where the buttons of the comments are, those on screen.
+    pub detail_buttons: Vec<(Rect, DetailButton)>,
     pub nav: Option<(Rect, Nav)>,
     /// Its scrollbar, when the text does not fit.
     pub scrollbar: Option<PanelScroll>,
@@ -94,13 +94,13 @@ pub(in crate::tui) struct DetailMap {
 pub(super) type DetailLine = (Line<'static>, Join);
 
 /// The detail laid out: its lines, the subtask or comment each one shows, if any, where the
-/// labels' pills are, where the button that adds a comment is and where the links the
+/// labels' pills are, where the buttons of the comments are and where the links the
 /// terminal can open are.
 struct Laid {
     lines: Vec<DetailLine>,
     items: Vec<Option<DetailItem>>,
     labels: Vec<LabelSpot>,
-    button: Option<ButtonSpot>,
+    buttons: Vec<ButtonSpot>,
     hyperlinks: Vec<Hyperlink>,
 }
 
@@ -133,7 +133,7 @@ impl DetailPane<'_> {
             lines,
             items: ids,
             labels,
-            button,
+            buttons,
             hyperlinks,
         } = self.lines(inner.width as usize);
         let refs = self.link_refs();
@@ -152,13 +152,9 @@ impl DetailPane<'_> {
             _ => None,
         };
         let scroll = match (self.highlighted, &chosen) {
-            (Some(item @ (DetailItem::Comment(_) | DetailItem::Subtask(_))), _) if self.reveal => {
-                self.reveal(&ids, item, height)
-            }
-            (Some(item @ DetailItem::Dependency { .. }), _) if self.reveal => {
-                self.reveal(&ids, item, height)
-            }
             (_, Some(link)) if self.reveal => detail_links::reveal(self.scroll, link, height),
+            // A link has no lines among the items: nothing moves.
+            (Some(item), None) if self.reveal => self.reveal(&ids, item, height),
             _ => self.scroll,
         }
         .min(last);
@@ -167,9 +163,11 @@ impl DetailPane<'_> {
         // detail too narrow for a field's label) would put the rows out of step with the
         // screen, so then nothing can be selected or clicked.
         let in_step = total == rows.len();
-        let comment_button = button
+        let detail_buttons: Vec<_> = buttons
+            .into_iter()
             .filter(|_| in_step)
-            .and_then(|button| button.on_screen(inner, scroll));
+            .filter_map(|button| button.on_screen(inner, scroll))
+            .collect();
         let items = in_step.then(|| PanelMap {
             area,
             inner,
@@ -210,7 +208,7 @@ impl DetailPane<'_> {
             text,
             items,
             labels,
-            comment_button,
+            detail_buttons,
             nav,
             scrollbar,
         }
@@ -279,7 +277,7 @@ impl DetailPane<'_> {
         };
         let LaidComments {
             lines: comment_lines,
-            button,
+            buttons,
             links,
         } = detail_comments::comment_lines(&comments, width, rule(width, self.theme), lines.len());
         let (comment_lines, comment_ids): (Vec<_>, Vec<_>) = comment_lines.into_iter().unzip();
@@ -291,7 +289,7 @@ impl DetailPane<'_> {
             lines,
             items: ids,
             labels,
-            button,
+            buttons,
             hyperlinks,
         }
     }

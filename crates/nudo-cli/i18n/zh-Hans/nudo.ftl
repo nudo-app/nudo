@@ -362,6 +362,8 @@ tui-notes = 备注
 tui-notes-empty = 还没有。按 n 来写。
 tui-comments = 评论
 tui-comment-button = + 评论
+tui-comment-edit = 编辑
+tui-comment-delete = 删除
 
 ## TUI: footer, prompts and notices
 

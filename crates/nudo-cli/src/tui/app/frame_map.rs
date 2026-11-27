@@ -5,6 +5,7 @@
 
 use std::sync::Arc;
 
+use nudo_core::model::CommentId;
 use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
 
@@ -35,8 +36,8 @@ pub struct FrameMap {
     pub detail_items: Option<PanelMap<DetailItem>>,
     /// Where each label's pill is in the detail, with its name, to click it off the task.
     pub detail_labels: Vec<(Rect, String)>,
-    /// Where the button that adds a comment is in the detail, when it is on screen.
-    pub comment_button: Option<Rect>,
+    /// Where the buttons of the comments are in the detail, those on screen.
+    pub detail_buttons: Vec<(Rect, DetailButton)>,
     /// The button at the top that shows the sidebar or goes back to the list.
     pub nav: Option<(Rect, Nav)>,
     /// The buttons of the header: the one that opens the label filter and the one that
@@ -232,6 +233,17 @@ pub enum Nav {
     Sidebar,
     /// The list, from a detail that took its place.
     List,
+}
+
+/// What a button among the comments of the open task does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DetailButton {
+    /// Opens the input of a new comment, as `C` does.
+    Add,
+    /// Opens a comment for editing, as `e` does.
+    Edit(CommentId),
+    /// Asks before deleting a comment, as `del` does.
+    Delete(CommentId),
 }
 
 /// What a button of the header does.

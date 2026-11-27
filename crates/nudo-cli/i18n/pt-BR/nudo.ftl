@@ -379,6 +379,8 @@ tui-notes = Notas
 tui-notes-empty = Ainda não há. Pressione n para escrever.
 tui-comments = Comentários
 tui-comment-button = + comentário
+tui-comment-edit = editar
+tui-comment-delete = excluir
 
 ## TUI: footer, prompts and notices
 

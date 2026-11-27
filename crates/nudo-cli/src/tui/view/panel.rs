@@ -52,6 +52,13 @@ pub(super) fn panel(area: Rect, buf: &mut Buffer, focused: bool, theme: Theme) -
     inner
 }
 
+/// The faint dashed rule between two subtasks or two comments, from the column of their
+/// checks to one short of the end, like the list's.
+pub(super) fn dashed_rule(width: usize, theme: Theme) -> Line<'static> {
+    let rule = format!(" {}", "╌".repeat(width.saturating_sub(2)));
+    Line::styled(rule, Style::new().fg(theme.separator()))
+}
+
 /// A line of which the selection takes the upper (`above`) or lower half, in the
 /// selection's colour and without the bar. The first column takes only the bar's right
 /// half, so the background never reaches past the bar.

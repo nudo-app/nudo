@@ -87,7 +87,7 @@ What follows, good and bad, including what is not built yet.
 | [0042](0042-the-new-task-input-captures-the-mouse-for-its-date-buttons.md) | The new-task input captures the mouse for its date buttons | 2026-11-16 | Accepted, amended by 0043; refines 0036 |
 | [0043](0043-the-new-task-input-offers-the-project-labels-as-toggles.md) | The new-task input offers the project's labels as toggles | 2026-11-16 | Accepted, amended by 0044; amends 0042 |
 | [0044](0044-the-new-task-input-opens-the-labels-popup-from-a-more-button.md) | The new-task input opens the labels popup from a «more…» button | 2026-11-16 | Accepted; amends 0043 |
-| [0045](0045-the-tui-colours-come-from-an-embedded-theme.md) | Every colour of the TUI comes from a theme | 2026-11-16 | Accepted, amended by 0047 and 0055 |
+| [0045](0045-the-tui-colours-come-from-an-embedded-theme.md) | Every colour of the TUI comes from a theme | 2026-11-16 | Accepted, amended by 0047, 0055 and 0061 |
 | [0046](0046-the-detail-shows-remote-links-as-short-references.md) | The detail shows remote links as short references | 2026-11-16 | Accepted; amends 0038 and 0039 |
 | [0047](0047-the-tui-reloads-its-theme-and-density-while-open.md) | The TUI reloads its theme and its density while it is open | 2026-11-17 | Accepted; amends 0045 |
 | [0048](0048-devices-pair-with-a-single-use-code.md) | Devices pair with a single-use code | 2026-11-17 | Accepted; amends 0012 |
@@ -103,5 +103,6 @@ What follows, good and bad, including what is not built yet.
 | [0058](0058-the-highlight-cache-is-least-recently-used.md) | The highlight cache keeps 256 blocks, least recently used out first | 2026-11-27 | Accepted; amends 0056 |
 | [0059](0059-tasks-depend-on-other-tasks-and-blocked-is-derived.md) | Tasks depend on other tasks, and "blocked" is derived | 2026-11-27 | Accepted |
 | [0060](0060-dragging-over-a-list-task-selects-its-id-and-title.md) | Dragging over a task of the list selects its id and title | 2026-11-27 | Accepted; completes 0036 |
+| [0061](0061-a-highlighted-comment-is-marked-by-a-thin-bar.md) | A highlighted comment is marked by a thin bar, its byline sits on a band, and the comments have mouse buttons | 2026-11-27 | Accepted; amends 0045 |
 | [0064](0064-a-clean-shutdown-leaves-a-marker-in-the-backup-folder.md) | A clean shutdown leaves a marker in the backup folder | 2026-11-27 | Accepted; amends 0007 |
 | [0065](0065-comment-rm-checks-every-reference-first.md) | `nudo comment rm` checks every reference before deleting any | 2026-11-27 | Accepted; amends 0031 |

@@ -33,9 +33,7 @@ use ratatui::layout::Position;
 use super::{modal, mouse_list};
 use crate::tui::app::frame_map::{FrameMap, HeaderButton, Nav, PanelMap, PanelScroll, ScrollPanel};
 use crate::tui::app::select::{DetailText, LinkTo, Point, Selection, TextPanel};
-use crate::tui::app::{
-    App, ClickTarget, DetailItem, Focus, Input, InputKind, Modal, Row, Subtasks, View,
-};
+use crate::tui::app::{App, ClickTarget, DetailItem, Focus, Row, Subtasks, View};
 use crate::tui::shared::effect::Effect;
 
 /// A click, a drag or the wheel. `now` is when it came, to tell a double click.
@@ -155,11 +153,7 @@ fn press(app: &mut App, map: &FrameMap, at: Position, now: Instant) -> Option<Ef
             None
         }
         Under::Detail => {
-            let removed = remove_label(app, map, at);
-            if removed.is_none() {
-                press_detail(app, map, at, now, last_click);
-            }
-            removed
+            remove_label(app, map, at).or_else(|| press_detail(app, map, at, now, last_click))
         }
     }
 }
@@ -172,9 +166,11 @@ fn let_go_of_the_highlight(app: &mut App, map: &FrameMap, at: Position) {
         .as_ref()
         .and_then(|items| items.line_at(at));
     match app.detail().item() {
-        Some(item @ (DetailItem::Comment(_) | DetailItem::Dependency { .. }))
-            if under != Some(item) =>
-        {
+        Some(
+            item @ (DetailItem::Comment(_)
+            | DetailItem::Dependency { .. }
+            | DetailItem::CommentButton),
+        ) if under != Some(item) => {
             app.highlight_item(None);
         }
         // A press on a task link keeps the subtask until the release: if it follows the
@@ -305,24 +301,25 @@ fn marker_at(
 
 /// A click on the open task at `now`, `last` being the click before it, moves the focus
 /// there. On a subtask it highlights it, as `↑`/`↓` do, and a double click opens it, as
-/// `→` does; a third click starts over. On a comment it highlights it, and on the button
-/// of the comments it opens the input of a new one, as `C` does. On its text, a click
-/// that opens nothing marks where a drag would start selecting, and a double click
-/// selects the word under it.
+/// `→` does; a third click starts over. On a comment it highlights it, and on a button of
+/// the comments it does what the button says (`press_button`), without starting a text
+/// selection. On its text, a click that opens nothing marks where a drag would start
+/// selecting, and a double click selects the word under it.
 fn press_detail(
     app: &mut App,
     map: &FrameMap,
     at: Position,
     now: Instant,
     last: Option<(Instant, ClickTarget)>,
-) {
-    let Some(task) = app.detail().task() else {
-        return;
-    };
+) -> Option<Effect> {
+    let task = app.detail().task()?;
     app.enter_open_detail();
-    if map.comment_button.is_some_and(|button| button.contains(at)) {
-        app.open(Modal::Input(Input::new(InputKind::Comment(task), "")));
-        return;
+    if let Some((_, button)) = map
+        .detail_buttons
+        .iter()
+        .find(|(area, _)| area.contains(at))
+    {
+        return super::detail::press_button(app, task, *button);
     }
     let item = map.detail_items.as_ref().and_then(|s| s.line_at(at));
     if let Some(item @ (DetailItem::Comment(_) | DetailItem::Dependency { .. })) = item {
@@ -337,23 +334,20 @@ fn press_detail(
         let target = ClickTarget::Subtask(id);
         if App::is_double_click(target, now, last) {
             super::detail::open_highlighted_subtask(app);
-            return;
+            return None;
         }
         app.remember_click(target, now);
     }
     let text = map.detail_text.as_deref();
-    let Some(text) = text.filter(|text| text.inner.contains(at)) else {
-        return;
-    };
-    let Some(point) = detail_point(app, text, at) else {
-        return;
-    };
+    let text = text.filter(|text| text.inner.contains(at))?;
+    let point = detail_point(app, text, at)?;
     if subtask.is_some() {
         // The subtask's click stays the one remembered.
         select_from(app, text, (point, point), false);
     } else {
         press_text(app, text, at, point, now, last);
     }
+    None
 }
 
 /// A press at `point` of the open task's text (`at` on screen), at `now` with `last` the

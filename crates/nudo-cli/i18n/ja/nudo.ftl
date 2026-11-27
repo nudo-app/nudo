@@ -362,6 +362,8 @@ tui-notes = メモ
 tui-notes-empty = まだありません。n で書けます。
 tui-comments = コメント
 tui-comment-button = + コメント
+tui-comment-edit = 編集
+tui-comment-delete = 削除
 
 ## TUI: footer, prompts and notices
 

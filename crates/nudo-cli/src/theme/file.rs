@@ -204,6 +204,7 @@ pub(super) struct SurfacesFile {
     pub pill_faint: Option<SurfaceFile>,
     pub pill_done: Option<SurfaceFile>,
     pub separator: Option<SurfaceFile>,
+    pub comment_header: Option<SurfaceFile>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -319,6 +320,7 @@ impl ThemeFile {
             pill_faint: SurfaceFile::under(p.pill_faint, c.pill_faint),
             pill_done: SurfaceFile::under(p.pill_done, c.pill_done),
             separator: SurfaceFile::under(p.separator, c.separator),
+            comment_header: SurfaceFile::under(p.comment_header, c.comment_header),
         };
         Self {
             extends: None,

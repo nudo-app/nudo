@@ -403,10 +403,13 @@ fn the_arrows_skip_the_subtasks_the_filter_hides() {
     assert_eq!(f.app.list().done(), CompletedFilter::Hidden);
     f.screen();
     f.press(KeyCode::Down);
-    f.press(KeyCode::Down);
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
     f.press(KeyCode::Down);
-    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
+    // The hidden subtasks are skipped: after the last shown one comes the add button.
+    assert_eq!(
+        f.app.detail().item(),
+        Some(crate::tui::app::DetailItem::CommentButton)
+    );
 }
 
 #[test]

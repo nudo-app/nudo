@@ -200,6 +200,14 @@ impl Theme {
         Style::new().bg(self.background_of(&self.styles.surfaces.highlight))
     }
 
+    /// Background and text of the band behind a comment's byline, as a `(bg, fg)` pair.
+    pub fn comment_header(self) -> (Color, Color) {
+        self.pill_on(
+            &self.styles.surfaces.comment_header,
+            self.styles.palette.text,
+        )
+    }
+
     /// Background and text of a pill on `surface`, as a `(bg, fg)` pair: a shade off the
     /// terminal's background under `text` when it told its background, else the theme's
     /// fixed colors.

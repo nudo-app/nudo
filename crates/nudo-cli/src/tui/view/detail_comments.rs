@@ -1,7 +1,10 @@
 //! The comments of the open task, after its notes: a header that counts them, with the
-//! button that adds one at its right end, then each comment's local date and time, with
-//! its body rendered from Markdown under it, aligned with it after an empty line. The highlighted comment is marked like a
-//! highlighted subtask, and comes into sight when the highlight has just moved to it.
+//! button that adds one at its right end, then each comment under a dashed rule: its author
+//! and its local date and time on a band, with the buttons that edit and delete it at the
+//! band's right end, and its body rendered from Markdown under it, aligned with it after an
+//! empty line. A last button that adds a comment closes the section. The highlighted comment
+//! is marked by a thin bar on each of its lines, and comes into sight when the highlight has
+//! just moved to it.
 
 use chrono::{Local, NaiveDate};
 use nudo_core::model::{Comment, Task};
@@ -10,9 +13,10 @@ use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
-use super::detail::selected_line;
 use super::hyperlink::{self, Hyperlink};
+use super::panel::dashed_rule;
 use crate::tui::app::DetailItem;
+use crate::tui::app::frame_map::DetailButton;
 use crate::tui::shared::dates;
 use crate::tui::shared::links::TaskRefs;
 use crate::tui::shared::text::{Join, to_u16, truncate};
@@ -28,23 +32,29 @@ const SEPARATOR: &str = " · ";
 /// Lines of the section before its header.
 const HEADER: usize = 1;
 
-/// Where the button that adds a comment is among the lines of the detail.
+/// Columns between two buttons on a line, and the least before the first one.
+const GAP: usize = 2;
+
+/// Where a button of the comments is among the lines of the detail.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct ButtonSpot {
-    /// The line of the header it is on.
+    /// The line of the detail it is on.
     line: usize,
-    /// The columns it takes, at the right end of the line.
+    /// The columns between its end and the right edge of the line.
+    right: usize,
+    /// The columns it takes.
     width: usize,
+    pub kind: DetailButton,
 }
 
 /// A line of the comments, with how it follows the one above and the comment it shows.
 type CommentLine = ((Line<'static>, Join), Option<DetailItem>);
 
-/// The comments laid out: their lines, where the button that adds one is, and the links
-/// in them the terminal can open, numbered from 0.
+/// The comments laid out: their lines, where their buttons are, and the links in them the
+/// terminal can open, numbered from 0.
 pub(super) struct LaidComments {
     pub lines: Vec<CommentLine>,
-    pub button: Option<ButtonSpot>,
+    pub buttons: Vec<ButtonSpot>,
     pub links: Vec<Hyperlink>,
 }
 
@@ -60,9 +70,10 @@ pub(super) struct CommentsProps<'a> {
 }
 
 /// The task's comments, oldest first, on lines `width` columns wide, under a header and
-/// `rule`, with an empty line between two of them, to go from the detail's line `first`
-/// on. Each line comes with the comment it shows, if any. The header always shows, with
-/// the button that adds a comment when it fits; where it is comes back with them.
+/// `rule`, each one under a dashed rule, then a button that adds a comment, to go from the
+/// detail's line `first` on. Each line comes with the comment it shows, if any; the header
+/// line shows the button that adds a comment when it fits. Where the buttons are comes
+/// back with them.
 pub(super) fn comment_lines(
     props: &CommentsProps,
     width: usize,
@@ -70,46 +81,99 @@ pub(super) fn comment_lines(
     first: usize,
 ) -> LaidComments {
     let comments = &props.task.comments;
-    let (header, button) = header_line(comments.len(), width, props.theme);
+    let on_button = props.highlighted == Some(DetailItem::CommentButton);
+    let (header, button) = header_line(comments.len(), width, props.theme, on_button);
     let mut lines = vec![
         ((Line::raw(""), Join::Break), None),
-        ((header, Join::Break), None),
+        (
+            (header, Join::Break),
+            button.map(|_| DetailItem::CommentButton),
+        ),
         ((rule, Join::Break), None),
     ];
+    let mut buttons: Vec<ButtonSpot> = button
+        .map(|width| ButtonSpot {
+            line: first + HEADER,
+            right: 0,
+            width,
+            kind: DetailButton::Add,
+        })
+        .into_iter()
+        .collect();
     let mut links = Vec::new();
     for (i, comment) in comments.iter().enumerate() {
         if i > 0 {
-            lines.push(((Line::raw(""), Join::Break), None));
+            lines.push(((dashed_rule(width, props.theme), Join::Break), None));
         }
         let item = Some(DetailItem::Comment(comment.id));
         let selected = props.highlighted == item;
-        let (rows, comment_links) = one_comment(props, comment, width);
+        let (rows, comment_links, spots) = one_comment(props, comment, width);
         let ids = hyperlink::count(&links);
         let row = first + lines.len();
         links.extend(comment_links.into_iter().map(|l| l.shifted(row, 0, ids)));
+        buttons.extend(spots.into_iter().map(|(kind, right, width)| ButtonSpot {
+            line: row,
+            right,
+            width,
+            kind,
+        }));
         lines.extend(rows.into_iter().map(|(line, join)| {
             let line = if selected {
-                selected_line(line, width, props.theme)
+                with_thin_bar(line, props.theme)
             } else {
                 line
             };
             ((line, join), item)
         }));
     }
-    let button = button.map(|width| ButtonSpot {
-        line: first + HEADER,
-        width,
-    });
+    if !comments.is_empty()
+        && let Some((blank, line, width)) = closing_button(width, props.theme)
+    {
+        lines.push(((blank, Join::Break), None));
+        buttons.push(ButtonSpot {
+            line: first + lines.len(),
+            right: 0,
+            width,
+            kind: DetailButton::Add,
+        });
+        lines.push(((line, Join::Break), None));
+    }
     LaidComments {
         lines,
-        button,
+        buttons,
         links,
     }
 }
 
+/// An empty line and the button that adds a comment at the right end of the next one,
+/// closing the section; and the columns the button takes. `None` when it does not fit.
+fn closing_button(width: usize, theme: Theme) -> Option<(Line<'static>, Line<'static>, usize)> {
+    let button = fl!("tui-comment-button");
+    let room = width.checked_sub(button.width()).filter(|room| *room > 0)?;
+    let line = Line::from(vec![
+        Span::raw(" ".repeat(room)),
+        Span::styled(button.clone(), Style::new().fg(theme.accent())),
+    ]);
+    Some((Line::raw(""), line, button.width()))
+}
+
+/// The thin bar that marks the highlighted comment: it takes the margin's cell on a line of
+/// it, with no background and no other change.
+fn with_thin_bar(mut line: Line<'static>, theme: Theme) -> Line<'static> {
+    if let Some(first) = line.spans.first_mut() {
+        *first = Span::styled("▏", Style::new().fg(theme.accent()));
+    }
+    line
+}
+
 /// The header: the count of comments, then the button that adds one at the right end, if
-/// both fit; and the columns the button takes.
-fn header_line(count: usize, width: usize, theme: Theme) -> (Line<'static>, Option<usize>) {
+/// both fit, shown highlighted when `on_button`; and the columns the button takes.
+fn header_line(
+    count: usize,
+    width: usize,
+    theme: Theme,
+    on_button: bool,
+) -> (Line<'static>, Option<usize>) {
     let mut spans = vec![
         Span::styled(fl!("tui-comments"), Style::new().bold()),
         Span::styled(format!("  {count}"), theme.dim()),
@@ -119,45 +183,95 @@ fn header_line(count: usize, width: usize, theme: Theme) -> (Line<'static>, Opti
     let room = width.saturating_sub(used);
     let fits = room > button.width();
     if fits {
+        let style = if on_button {
+            theme.selection().fg(theme.accent())
+        } else {
+            Style::new().fg(theme.accent())
+        };
         spans.push(Span::raw(" ".repeat(room - button.width())));
-        spans.push(Span::styled(
-            button.clone(),
-            Style::new().fg(theme.accent()),
-        ));
+        spans.push(Span::styled(button.clone(), style));
     }
     (Line::from(spans), fits.then(|| button.width()))
 }
 
-/// What heads a comment: `author · date`, or just the date when it has no author or there
-/// is no room for a column of it. The author is cut with an ellipsis to fit `width`, and
-/// leaves out any control character (ADR 0040).
-fn byline(author: &str, date: &str, width: usize) -> String {
+/// What heads a comment: its author, cut with an ellipsis to fit `width` and without any
+/// control character (ADR 0040), and its date. The author is left out when it is empty or
+/// there is no room for a column of it.
+fn byline(author: &str, date: &str, width: usize) -> (String, String) {
     let author: String = author.chars().filter(|c| !c.is_control()).collect();
     let author = author.trim();
     let room = width.saturating_sub(MARGIN + date.width() + SEPARATOR.width());
     if author.is_empty() || room == 0 {
-        return date.to_string();
+        return (String::new(), date.to_string());
     }
-    format!("{}{SEPARATOR}{date}", truncate(author, room))
+    (truncate(author, room), format!("{SEPARATOR}{date}"))
 }
 
-/// A comment: its author if it has one and its date and time, dim, then an empty line and
-/// its body, aligned with it; and the links in it the terminal can open.
-fn one_comment(
-    props: &CommentsProps,
+/// The line that heads a comment, `width` columns wide: the margin, then a band with the
+/// author in bold and the date, and the buttons that edit and delete it at its right end
+/// when they fit with the whole date. The band's colours come from the theme. The columns
+/// of the buttons come back as `(button, columns to the right edge, width)`.
+fn byline_line(
     comment: &Comment,
+    at: &str,
     width: usize,
-) -> (Vec<(Line<'static>, Join)>, Vec<Hyperlink>) {
+    theme: Theme,
+) -> (Line<'static>, Vec<(DetailButton, usize, usize)>) {
+    let (bg, fg) = theme.comment_header();
+    let band = Style::new().fg(fg).bg(bg);
+    let edit = fl!("tui-comment-edit");
+    let delete = fl!("tui-comment-delete");
+    let buttons = edit.width() + GAP + delete.width();
+    let fits = width.saturating_sub(MARGIN) >= at.width() + GAP + buttons;
+    let (author, date) = byline(
+        &comment.author,
+        at,
+        if fits { width - buttons - GAP } else { width },
+    );
+    let mut spans = vec![
+        Span::raw(" ".repeat(MARGIN)),
+        Span::styled(author, band.bold()),
+        Span::styled(date, band),
+    ];
+    let used: usize = spans.iter().map(|s| s.content.width()).sum();
+    let mut spots = Vec::new();
+    if fits {
+        spans.push(Span::styled(" ".repeat(width - used - buttons), band));
+        spans.push(Span::styled(edit.clone(), band.fg(theme.accent())));
+        spans.push(Span::styled(" ".repeat(GAP), band));
+        spans.push(Span::styled(delete.clone(), band.fg(theme.accent())));
+        spots.push((
+            DetailButton::Edit(comment.id),
+            delete.width() + GAP,
+            edit.width(),
+        ));
+        spots.push((DetailButton::Delete(comment.id), 0, delete.width()));
+    } else {
+        spans.push(Span::styled(" ".repeat(width.saturating_sub(used)), band));
+    }
+    (Line::from(spans), spots)
+}
+
+/// What one comment is made of: its lines, the links in them the terminal can open and
+/// where its buttons are.
+type OneComment = (
+    Vec<(Line<'static>, Join)>,
+    Vec<Hyperlink>,
+    Vec<(DetailButton, usize, usize)>,
+);
+
+/// A comment: its author if it has one and its date and time on a band, then an empty line
+/// and its body, aligned with it.
+fn one_comment(props: &CommentsProps, comment: &Comment, width: usize) -> OneComment {
     let at = dates::moment(comment.created_at.with_timezone(&Local), props.today);
-    let margin = Span::raw(" ".repeat(MARGIN));
-    let date = Line::from(vec![
-        margin,
-        Span::styled(byline(&comment.author, &at, width), props.theme.dim()),
-    ]);
+    let (date, spots) = byline_line(comment, &at, width, props.theme);
     let mut lines = vec![
         (date, Join::Indented { indent: MARGIN }),
-        // The margin gives the selection bar a cell to go on.
-        (Line::raw(" ".repeat(MARGIN)), Join::Break),
+        // The margin gives the thin bar a cell to go on. It is layout, not text.
+        (
+            Line::raw(" ".repeat(MARGIN)),
+            Join::Indented { indent: MARGIN },
+        ),
     ];
     let body = markdown::render_rows(
         &comment.body_md,
@@ -183,19 +297,19 @@ fn one_comment(
         };
         (line, join)
     }));
-    (lines, links)
+    (lines, links, spots)
 }
 
 impl ButtonSpot {
     /// Where it is on screen, with the detail's lines in `inner` from `scroll` on; `None`
     /// when it is scrolled out of it.
-    pub(super) fn on_screen(self, inner: Rect, scroll: usize) -> Option<Rect> {
+    pub(super) fn on_screen(self, inner: Rect, scroll: usize) -> Option<(Rect, DetailButton)> {
         let width = to_u16(self.width);
         let row = (self.line)
             .checked_sub(scroll)
             .filter(|row| *row < usize::from(inner.height))?;
-        let x = inner.right().checked_sub(width)?;
-        Some(Rect::new(x, inner.y + to_u16(row), width, 1))
+        let x = inner.right().checked_sub(to_u16(self.right) + width)?;
+        Some((Rect::new(x, inner.y + to_u16(row), width, 1), self.kind))
     }
 }
 
@@ -252,7 +366,7 @@ mod tests {
         };
         let laid = comment_lines(&props, 40, Line::raw("-"), 10);
         // Blank line, header and rule come first.
-        let rows = &laid.lines[3..];
+        let rows = &laid.lines[3..6];
         assert_eq!(rows.len(), 3, "byline, empty line and body");
         let [byline, gap, body] = [0, 1, 2].map(|i| &rows[i]);
         assert!(text(&byline.0.0).starts_with(" ana"));
@@ -300,10 +414,137 @@ mod tests {
     #[test]
     fn the_button_is_where_the_header_is_on_screen() {
         let inner = Rect::new(2, 1, 30, 10);
-        let button = ButtonSpot { line: 21, width: 9 };
+        let button = ButtonSpot {
+            line: 21,
+            right: 3,
+            width: 9,
+            kind: DetailButton::Add,
+        };
         let at = button.on_screen(inner, 15);
-        assert_eq!(at, Some(Rect::new(23, 7, 9, 1)));
+        assert_eq!(at, Some((Rect::new(20, 7, 9, 1), DetailButton::Add)));
         assert_eq!(button.on_screen(inner, 22), None, "scrolled past");
         assert_eq!(button.on_screen(inner, 5), None, "below");
+    }
+
+    fn commented(authors: &[&str], bodies: &[&str]) -> Task {
+        let mut t = task(1, "task", None);
+        t.comments = authors
+            .iter()
+            .zip(bodies)
+            .map(|(author, body)| Comment {
+                id: CommentId::now_v7(),
+                task_id: t.id,
+                body_md: (*body).into(),
+                author: (*author).into(),
+                created_at: t.created_at,
+            })
+            .collect();
+        t
+    }
+
+    fn laid(t: &Task, width: usize, highlighted: Option<DetailItem>) -> LaidComments {
+        let props = CommentsProps {
+            task: t,
+            today: "2026-10-19".parse().unwrap(),
+            theme: Theme::default(),
+            highlighted,
+            refs: &TaskRefs::default(),
+        };
+        comment_lines(&props, width, Line::raw("-"), 0)
+    }
+
+    fn moment_of(t: &Task) -> String {
+        let at = t.comments[0].created_at.with_timezone(&Local);
+        dates::moment(at, "2026-10-19".parse().unwrap())
+    }
+
+    #[test]
+    fn a_highlighted_comment_has_only_a_thin_bar() {
+        let t = commented(&["ana", "bo"], &["one", "two"]);
+        let id = DetailItem::Comment(t.comments[0].id);
+        let plain = laid(&t, 40, None);
+        let marked = laid(&t, 40, Some(id));
+        assert_eq!(plain.lines.len(), marked.lines.len());
+        let mut bars = 0;
+        for (((a, _), _), ((b, _), item)) in plain.lines.iter().zip(&marked.lines) {
+            if *item != Some(id) {
+                assert_eq!(a, b, "other lines do not change");
+                continue;
+            }
+            bars += 1;
+            let mut expected = a.clone();
+            expected.spans[0] = Span::styled("▏", Style::new().fg(Theme::default().accent()));
+            assert_eq!(b, &expected, "only the margin changes");
+            assert_eq!(b.spans[0].content, "▏", "in column 0");
+        }
+        assert_eq!(bars, 3, "byline, empty line and body");
+    }
+
+    #[test]
+    fn the_byline_sits_on_the_header_band_after_the_margin() {
+        let t = commented(&["ana"], &["one"]);
+        let laid = laid(&t, 40, None);
+        let byline = &laid.lines[3].0.0;
+        let (bg, fg) = Theme::default().comment_header();
+        assert_eq!(byline.spans[0].content, " ");
+        assert_eq!(byline.spans[0].style.bg, None, "the margin has no band");
+        assert_eq!(byline.width(), 40, "the band reaches the right edge");
+        assert!(byline.spans[1..].iter().all(|s| s.style.bg == Some(bg)));
+        assert_eq!(byline.spans[1].style.fg, Some(fg));
+        assert_eq!(byline.spans[1].content, "ana");
+        let body = &laid.lines[5].0.0;
+        assert!(body.spans.iter().all(|s| s.style.bg.is_none()), "no band");
+    }
+
+    #[test]
+    fn buttons_cut_the_author_first_and_go_when_the_date_does_not_fit() {
+        let author = "a very long author name that cannot fit";
+        let t = commented(&[author], &["one"]);
+        let date = moment_of(&t);
+        let wide = laid(&t, 40, None);
+        let byline = text(&wide.lines[3].0.0);
+        assert!(byline.contains('…'), "{byline:?}");
+        assert!(byline.contains(&date), "the whole date stays: {byline:?}");
+        assert!(byline.ends_with("edit  delete"), "{byline:?}");
+        assert_eq!(byline.width(), 40);
+        let kinds: Vec<_> = wide.buttons.iter().map(|b| b.kind).collect();
+        let id = t.comments[0].id;
+        assert!(kinds.contains(&DetailButton::Edit(id)));
+        assert!(kinds.contains(&DetailButton::Delete(id)));
+        // Too narrow for the buttons beside the date: the byline is as it was.
+        let narrow = laid(&t, date.width() + MARGIN + 3, None);
+        let byline = text(&narrow.lines[3].0.0);
+        assert!(!byline.contains("edit"), "{byline:?}");
+        assert!(narrow.buttons.iter().all(|b| b.kind == DetailButton::Add));
+    }
+
+    #[test]
+    fn comments_are_split_by_a_dashed_rule_in_both_densities() {
+        let t = commented(&["ana", "bo"], &["one", "two"]);
+        let laid = laid(&t, 20, None);
+        let rules: Vec<_> = laid
+            .lines
+            .iter()
+            .filter(|((line, _), _)| text(line).starts_with(" ╌"))
+            .collect();
+        assert_eq!(rules.len(), 1, "between the two, not before the first");
+        assert_eq!(rules[0].1, None);
+        assert_eq!(text(&rules[0].0.0), format!(" {}", "╌".repeat(18)));
+    }
+
+    #[test]
+    fn the_add_button_closes_the_comments_only_when_there_are_some() {
+        let t = commented(&["ana"], &["one"]);
+        let with = laid(&t, 30, None);
+        let (last, item) = with.lines.last().unwrap();
+        assert!(text(&last.0).ends_with("+ comment"));
+        assert_eq!(*item, None);
+        assert_eq!(text(&with.lines[with.lines.len() - 2].0.0).trim(), "");
+        let closing = with.buttons.last().unwrap();
+        assert_eq!(closing.line, with.lines.len() - 1);
+        assert_eq!(closing.kind, DetailButton::Add);
+        let none = laid(&commented(&[], &[]), 30, None);
+        assert_eq!(none.lines.len(), 3, "blank, header and rule");
+        assert_eq!(none.buttons.len(), 1, "the header's");
     }
 }

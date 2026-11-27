@@ -380,8 +380,8 @@ fn detail_with_comments() {
 #[test]
 fn detail_with_a_highlighted_comment() {
     let mut f = with_comments();
-    // Past the subtask, to the first comment, as the user sees each step.
-    for _ in 0..2 {
+    // Past the subtask and the add button, to the first comment, as the user sees each step.
+    for _ in 0..3 {
         f.screen();
         f.press(KeyCode::Down);
     }

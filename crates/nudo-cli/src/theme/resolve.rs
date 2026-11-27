@@ -63,6 +63,7 @@ fn surfaces(file: &SurfacesFile, light: bool) -> Result<Surfaces, String> {
         pill_faint: get(&file.pill_faint, "pill_faint", true)?,
         pill_done: get(&file.pill_done, "pill_done", true)?,
         separator: get(&file.separator, "separator", false)?,
+        comment_header: get(&file.comment_header, "comment_header", true)?,
     })
 }
 

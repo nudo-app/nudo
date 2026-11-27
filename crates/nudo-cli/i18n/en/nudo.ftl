@@ -483,6 +483,8 @@ tui-comments = Comments
 # Button at the right end of the comments' heading in the task detail; a click opens
 # the input of a new comment, as `C` does.
 tui-comment-button = + comment
+tui-comment-edit = edit
+tui-comment-delete = delete
 
 ## TUI: footer, prompts and notices
 

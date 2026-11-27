@@ -8,14 +8,13 @@ use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::detail::{DetailLine, DetailPane, rule, selected_line};
-use super::panel::half_line;
+use super::panel::{dashed_rule, half_line};
 use super::row_layout::{ids_width, row_marks};
 use super::task_row::{check_and_title, marks_style, title_spans};
 use super::{detail_comments, detail_labels};
 use crate::tui::app::DetailItem;
 use crate::tui::shared::text::Join;
 use crate::tui::shared::text::wrap_spans_spaced_hanging;
-use crate::tui::shared::theme::Theme;
 use crate::tui::view::markdown_inline;
 
 impl DetailPane<'_> {
@@ -196,13 +195,6 @@ impl DetailPane<'_> {
             })
             .collect()
     }
-}
-
-/// The faint dashed rule between two subtasks in the comfortable density, from the column
-/// of their checks to one short of the end, like the list's.
-fn dashed_rule(width: usize, theme: Theme) -> Line<'static> {
-    let rule = format!(" {}", "╌".repeat(width.saturating_sub(2)));
-    Line::styled(rule, Style::new().fg(theme.separator()))
 }
 
 /// The columns a row of a subtask's title takes.

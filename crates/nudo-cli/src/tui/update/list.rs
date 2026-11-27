@@ -38,8 +38,7 @@ pub(super) fn key(app: &mut App, action: Action, selected: Selected) -> Option<E
         Add => Some(add(app, task)),
         EditTitle | EditDue | EditNotes | EditNotesExternal => edit(app, action, &task?),
         Comment => {
-            let input = Input::new(InputKind::Comment(task?.id), "");
-            app.open(Modal::Input(input));
+            super::detail::open_comment_input(app, task?.id);
             None
         }
         DueToday | PostponeDue => reschedule(app, action, &task?),

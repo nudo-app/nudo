@@ -297,7 +297,7 @@ pub(in crate::tui) fn draw_detail(
     map.detail_text = drawn.text.map(Arc::new);
     map.detail_items = drawn.items;
     map.detail_labels = drawn.labels;
-    map.comment_button = drawn.comment_button;
+    map.detail_buttons = drawn.detail_buttons;
     map.scrollbars.extend(drawn.scrollbar);
     if drawn.nav.is_some() {
         map.nav = drawn.nav;

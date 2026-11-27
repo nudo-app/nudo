@@ -75,6 +75,8 @@ pub struct Surfaces {
     pub pill_done: Surface,
     /// The dashed rule between tasks in the comfortable density: a colour, not a background.
     pub separator: Surface,
+    /// The band behind a comment's byline in the detail.
+    pub comment_header: Surface,
 }
 
 /// The styles of the markdown of notes and comments, and of its tables.
@@ -265,6 +267,12 @@ mod tests {
                 pill_faint: surface(0.26, None, Some(Color::DarkGray), Some(Color::White)),
                 pill_done: surface(0.08, None, idx(236, 254), idx(244, 245)),
                 separator: surface(0.18, None, idx(238, 252), None),
+                comment_header: surface(
+                    0.20,
+                    None,
+                    idx(239, 251),
+                    Some(pick(light, Color::White, Color::Black)),
+                ),
             },
             markdown: Markdown {
                 heading: Style::new().fg(accent).add_modifier(Modifier::BOLD),
