@@ -6,7 +6,7 @@ use std::path::Path;
 use chrono::Utc;
 use rusqlite::{Connection, OptionalExtension, params};
 
-use super::projects::{get_project_in, insert_project, query_project};
+use super::projects::{get_project_in, insert_project, query_project, truncate_name};
 use super::{Store, check_text};
 use crate::model::{InitOutcome, Project, ProjectId, ProjectKind, ProjectPath};
 use crate::project::ProjectIdentity;
@@ -204,7 +204,8 @@ impl Store {
 
     /// Moves a project from `from` to `to` on `machine`: unlike [`Store::link_path`], the old
     /// path stops belonging to it. What was derived from the old path follows: a key equal
-    /// to `from`, and a name equal to its last component.
+    /// to `from`, and a name equal to its last component (cut to `MAX_PROJECT_NAME_CHARS`
+    /// like a new project's).
     ///
     /// Fails, changing nothing, if `from` is not a path of the project, if `to` already
     /// belongs to another project, or if a directory project would end up inside a git repo.
@@ -261,9 +262,10 @@ impl Store {
                 .map(|n| n.to_string_lossy().into_owned())
         };
         let name = match (basename(from), basename(to)) {
-            (Some(old), Some(new)) if old == project.name => {
-                check_text(&new, TextField::ProjectName, forbidden_in_line)?;
-                new
+            (Some(old), Some(new)) if truncate_name(&old) == project.name => {
+                let new = truncate_name(&new);
+                check_text(new, TextField::ProjectName, forbidden_in_line)?;
+                new.to_string()
             }
             _ => project.name,
         };

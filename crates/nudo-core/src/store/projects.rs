@@ -130,7 +130,7 @@ pub(super) fn insert_project(
 
 /// `name` cut to its first [`MAX_PROJECT_NAME_CHARS`] characters, without the spaces the
 /// cut may leave at its end.
-fn truncate_name(name: &str) -> &str {
+pub(super) fn truncate_name(name: &str) -> &str {
     match name.char_indices().nth(MAX_PROJECT_NAME_CHARS) {
         Some((end, _)) => name[..end].trim_end(),
         None => name,

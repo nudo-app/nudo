@@ -3042,6 +3042,37 @@ fn a_long_directory_name_is_cut_on_resolve_and_init() {
     assert_eq!(refused(result, TextField::ProjectName), '\u{1b}');
 }
 
+#[test]
+fn moving_to_a_long_directory_name_cuts_the_name() {
+    let mut store = Store::open_in_memory().unwrap();
+    let project = store
+        .init_project(&dir_identity("/docs/notes"), MACHINE)
+        .unwrap()
+        .project;
+    let long = "a".repeat(200);
+    let moved = store
+        .move_project(project.id, MACHINE, "/docs/notes", &format!("/docs/{long}"))
+        .unwrap();
+    assert_eq!(moved.name.chars().count(), MAX_PROJECT_NAME_CHARS);
+    assert_eq!(moved.key, format!("/docs/{long}"));
+}
+
+#[test]
+fn a_cut_name_keeps_following_its_directory_on_a_move() {
+    let mut store = Store::open_in_memory().unwrap();
+    let long = "a".repeat(200);
+    let from = format!("/docs/{long}");
+    let project = store
+        .init_project(&dir_identity(&from), MACHINE)
+        .unwrap()
+        .project;
+    assert_eq!(project.name.chars().count(), MAX_PROJECT_NAME_CHARS);
+    let moved = store
+        .move_project(project.id, MACHINE, &from, "/docs/short")
+        .unwrap();
+    assert_eq!(moved.name, "short");
+}
+
 // ---- Control characters ----
 
 /// The character a `ControlCharacter` error is about; panics if it is not one for `field`.
