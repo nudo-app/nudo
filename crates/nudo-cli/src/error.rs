@@ -233,6 +233,20 @@ fn localize(code: &str, text: &str, subject: Option<&Subject>) -> Option<String>
             let path = quoted(text)?;
             Some(fl!("error-no-project", path = path))
         }
+        "invalid" => {
+            if text.starts_with("ID '") && text.contains(nudo_core::Error::ID_TOO_SHORT_MARK) {
+                let id = quoted(text)?;
+                return Some(fl!(
+                    "error-id-too-short",
+                    id = id,
+                    min = nudo_core::model::MIN_ID_FRAGMENT_LEN
+                ));
+            }
+            if text.starts_with(nudo_core::Error::INVALID_ID_PREFIX) {
+                return Some(fl!("error-invalid-id", id = quoted(text)?));
+            }
+            None
+        }
         "unauthorized" => Some(fl!("error-unauthorized")),
         "session_revoked" => Some(fl!("error-session-revoked")),
         "invalid_code" => Some(fl!("error-invalid-code")),
@@ -431,6 +445,26 @@ mod tests {
         for (code, text, shown) in cases {
             assert_eq!(api(code, text).localized(), shown, "{code}");
         }
+    }
+
+    #[test]
+    fn an_invalid_id_is_told_too_short_or_invalid() {
+        let too_short = api(
+            "invalid",
+            "ID 'd9' is too short: it needs at least 4 characters",
+        );
+        assert_eq!(
+            too_short.localized(),
+            "ID 'd9' is too short: use at least 4 characters"
+        );
+        assert_eq!(
+            api("invalid", "invalid ID: 'xyz9'").localized(),
+            "invalid ID: 'xyz9'"
+        );
+        assert_eq!(
+            api("invalid", "something else").localized(),
+            "something else"
+        );
     }
 
     #[test]

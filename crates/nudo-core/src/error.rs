@@ -1,5 +1,7 @@
 use thiserror::Error;
 
+use crate::model::{MIN_ID_FRAGMENT_LEN, is_id_char};
+
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 /// The kind of thing a lookup that found nothing, or too much, was after.
@@ -163,10 +165,27 @@ impl Error {
         }
     }
 
-    /// An [`Self::Invalid`] for `fragment`, which is not an ID nor a fragment of one.
+    /// An [`Self::Invalid`] for `fragment`, which is not an ID nor a fragment of one. It
+    /// says so when the fragment is only too short; an invalid character wins over the
+    /// length. Clients recognise the two texts by [`Self::ID_TOO_SHORT_MARK`] and
+    /// [`Self::INVALID_ID_PREFIX`].
     pub fn invalid_id(fragment: impl std::fmt::Display) -> Self {
-        Self::Invalid(format!("invalid ID: '{fragment}'"))
+        let fragment = fragment.to_string();
+        if fragment.chars().all(is_id_char) && fragment.len() < MIN_ID_FRAGMENT_LEN {
+            Self::Invalid(format!(
+                "ID '{fragment}'{}: it needs at least {MIN_ID_FRAGMENT_LEN} characters",
+                Self::ID_TOO_SHORT_MARK
+            ))
+        } else {
+            Self::Invalid(format!("{}'{fragment}'", Self::INVALID_ID_PREFIX))
+        }
     }
+
+    /// Where the text of [`Self::invalid_id`] says the fragment is too short.
+    pub const ID_TOO_SHORT_MARK: &str = " is too short";
+
+    /// How the text of [`Self::invalid_id`] starts when the fragment has an invalid character.
+    pub const INVALID_ID_PREFIX: &str = "invalid ID: ";
 
     /// An [`Self::Ambiguous`] for the `entity` whose ID fragment is `prefix`.
     pub fn ambiguous(entity: Entity, prefix: impl Into<String>) -> Self {
@@ -272,6 +291,23 @@ mod tests {
             expected: 3,
         };
         assert_eq!(schema.code(), "internal");
+    }
+
+    #[test]
+    fn an_invalid_id_says_when_it_is_only_too_short() {
+        for short in ["d9", "zz", "xyz9", "a-"] {
+            let text = Error::invalid_id(short).to_string();
+            let too_short = text.contains("is too short");
+            // An invalid character wins over the length.
+            assert_eq!(too_short, short == "d9" || short == "a-", "{short}: {text}");
+        }
+        assert_eq!(
+            Error::invalid_id("d9").to_string(),
+            "ID 'd9' is too short: it needs at least 4 characters"
+        );
+        assert_eq!(Error::invalid_id("xyz9").code(), "invalid");
+        assert_eq!(Error::invalid_id("xyz9").to_string(), "invalid ID: 'xyz9'");
+        assert_eq!(Error::invalid_id("d9").code(), "invalid");
     }
 
     #[test]

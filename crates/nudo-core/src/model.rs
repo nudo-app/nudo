@@ -417,8 +417,12 @@ pub const MIN_ID_FRAGMENT_LEN: usize = 4;
 /// Whether `fragment`, already trimmed and lowercased, can be part of an ID: at least
 /// [`MIN_ID_FRAGMENT_LEN`] characters, all hex digits or `-`.
 pub fn is_id_fragment(fragment: &str) -> bool {
-    fragment.len() >= MIN_ID_FRAGMENT_LEN
-        && fragment.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
+    fragment.len() >= MIN_ID_FRAGMENT_LEN && fragment.chars().all(is_id_char)
+}
+
+/// Whether `c`, lowercased, can be part of an ID: a hex digit or `-`.
+pub fn is_id_char(c: char) -> bool {
+    c.is_ascii_hexdigit() || c == '-'
 }
 
 /// Longest title a task can be given, in characters; details belong in the notes.

@@ -3226,6 +3226,22 @@ fn a_dependency_on_itself_or_in_a_cycle_is_refused() {
 }
 
 #[test]
+fn a_short_id_fragment_names_the_minimum() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let first = short(&env.json(&repo, &["add", "first"]));
+
+    let stderr = env.fails(&repo, &["dep", "add", &first, "d9"]);
+    assert!(stderr.contains("'d9' is too short"), "{stderr}");
+    assert!(stderr.contains("at least 4 characters"), "{stderr}");
+    let stderr = env.fails(&repo, &["dep", "add", &first, "zz99"]);
+    assert!(stderr.contains("invalid ID: 'zz99'"), "{stderr}");
+    let stderr = env.fails(&repo, &["--json", "dep", "add", &first, "d9"]);
+    let err: Value = serde_json::from_str(&stderr).unwrap();
+    assert_eq!(err["code"], "invalid");
+}
+
+#[test]
 fn dependencies_need_a_server_that_knows_them() {
     use std::io::{BufRead, BufReader, Write};
     use std::sync::{Arc, Mutex};

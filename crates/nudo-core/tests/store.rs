@@ -1949,7 +1949,10 @@ fn find_task_by_id_fragment() {
     let shortest = &full[full.len() - MIN_ID_FRAGMENT_LEN..];
     assert_eq!(store.find_task(shortest).unwrap().id, id);
     let too_short = &full[full.len() - (MIN_ID_FRAGMENT_LEN - 1)..];
-    assert!(matches!(store.find_task(too_short), Err(Error::Invalid(_))));
+    let Err(Error::Invalid(text)) = store.find_task(too_short) else {
+        panic!("a short fragment is invalid");
+    };
+    assert!(text.contains("too short"), "{text}");
     assert!(matches!(
         store.find_task("ffffffff"),
         Err(Error::NotFound { .. })

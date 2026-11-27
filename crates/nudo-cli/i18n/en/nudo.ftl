@@ -196,6 +196,8 @@ error-not-found-project-path = not found: project path '{ $reference }'
 error-not-found-dependency = not found: dependency { $reference }
 # `$prefix` is the ID prefix the user typed.
 error-ambiguous = prefix '{ $prefix }' matches more than one task
+error-id-too-short = ID '{ $id }' is too short: use at least { $min } characters
+error-invalid-id = invalid ID: '{ $id }'
 # Same, for a comment ID prefix (`nudo comment rm`).
 error-ambiguous-comment = prefix '{ $prefix }' matches more than one comment
 # `$path` is the directory that is in no project.
