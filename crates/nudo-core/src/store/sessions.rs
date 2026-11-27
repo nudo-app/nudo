@@ -181,6 +181,18 @@ impl Store {
             .optional()?)
     }
 
+    /// The session with this ID, revoked or not, or `None` if there is none.
+    pub fn session(&self, id: Uuid) -> Result<Option<Session>> {
+        Ok(self
+            .conn
+            .query_row(
+                &format!("SELECT {SESSION_COLS} FROM sessions WHERE id = ?1"),
+                [id.to_string()],
+                session_from_row,
+            )
+            .optional()?)
+    }
+
     /// The session whose full ID is `reference`, or whose ID starts or ends with it, as
     /// [`Self::find_task`] finds tasks, revoked or not: revoking one twice is not an error.
     /// A fragment that matches several sessions is [`Error::Ambiguous`].
@@ -188,13 +200,7 @@ impl Store {
         let fragment = reference.trim().to_lowercase();
         if let Ok(id) = fragment.parse::<Uuid>() {
             return self
-                .conn
-                .query_row(
-                    &format!("SELECT {SESSION_COLS} FROM sessions WHERE id = ?1"),
-                    [id.to_string()],
-                    session_from_row,
-                )
-                .optional()?
+                .session(id)?
                 .ok_or_else(|| Error::NotFound(format!("device {id}")));
         }
         if !super::is_id_fragment(&fragment) {

@@ -41,8 +41,14 @@ pub(crate) async fn events(
     let sessions_on = WatchStream::new(state.session_required_changes())
         .filter(move |on| mine.is_none() && *on)
         .map(|_| None);
+    // If the store cannot say, the stream ends: the client reconnects and is authorized again.
     let already = match mine {
-        Some(id) => state.is_revoked(id).await.then_some(None),
+        Some(id) => state
+            .is_revoked(id)
+            .await
+            .inspect_err(|err| tracing::error!("events: cannot check the session: {err}"))
+            .unwrap_or(true)
+            .then_some(None),
         None => None,
     };
     let stream = events

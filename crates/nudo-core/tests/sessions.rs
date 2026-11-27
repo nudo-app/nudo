@@ -199,3 +199,20 @@ fn a_fragment_of_several_sessions_is_ambiguous() {
         Err(Error::Ambiguous(_))
     ));
 }
+
+#[test]
+fn session_by_id_returns_none_for_an_unknown_id() {
+    let store = Store::open_in_memory().unwrap();
+    assert_eq!(store.session(Uuid::now_v7()).unwrap(), None);
+}
+
+#[test]
+fn session_by_id_returns_the_revoked_session() {
+    let mut store = Store::open_in_memory().unwrap();
+    let session = store
+        .add_session("laptop", &hash_token(&generate_token()), false)
+        .unwrap();
+    assert_eq!(store.session(session.id).unwrap(), Some(session.clone()));
+    store.revoke_session(session.id).unwrap();
+    assert!(store.session(session.id).unwrap().unwrap().is_revoked());
+}

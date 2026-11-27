@@ -105,12 +105,18 @@ impl AppState {
         .await
     }
 
-    /// Whether the session `id` is revoked.
-    pub(crate) async fn is_revoked(&self, id: Uuid) -> bool {
-        self.store()
+    /// Whether the session `id` is revoked. A session the database does not have counts as
+    /// revoked, so a doubtful answer closes the stream instead of opening it.
+    ///
+    /// # Errors
+    ///
+    /// If the database cannot be read.
+    pub(crate) async fn is_revoked(&self, id: Uuid) -> Result<bool, Error> {
+        Ok(self
+            .store()
             .await
-            .find_session(&id.to_string())
-            .is_ok_and(|s| s.is_revoked())
+            .session(id)?
+            .is_none_or(|s| s.is_revoked()))
     }
 
     /// What became of `NUDO_TOKEN` when the server started.
@@ -231,6 +237,26 @@ mod tests {
             .unwrap();
         assert_eq!(flush(&state).await.unwrap(), 1);
         assert!(last_used(&state).await.is_some());
+    }
+
+    #[tokio::test]
+    async fn is_revoked_fails_when_the_sessions_table_is_gone() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("nudo.db");
+        let state = AppState::new(Store::open(&db).unwrap(), Some("secret".into()));
+        let id = state.authenticate("secret").await.unwrap().id;
+        assert!(!state.is_revoked(id).await.unwrap());
+        let other = rusqlite::Connection::open(&db).unwrap();
+        other
+            .execute_batch("ALTER TABLE sessions RENAME TO sessions_gone")
+            .unwrap();
+        assert!(state.is_revoked(id).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn is_revoked_treats_an_unknown_session_as_revoked() {
+        let (state, _) = state_with_session();
+        assert!(state.is_revoked(Uuid::from_u128(1)).await.unwrap());
     }
 
     #[tokio::test]
