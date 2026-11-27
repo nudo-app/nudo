@@ -137,7 +137,11 @@ fn git(dir: &Path, args: &[&str]) -> Option<String> {
 
 /// Real host of an SSH alias, from `ssh -G` (only reads the config, never connects).
 fn ssh_hostname(alias: &str) -> Option<String> {
-    let out = Command::new("ssh").arg("-G").arg(alias).output().ok()?;
+    let out = Command::new("ssh")
+        .args(["-G", "--"])
+        .arg(alias)
+        .output()
+        .ok()?;
     if !out.status.success() {
         return None;
     }
@@ -195,7 +199,8 @@ fn parse_remote(url: &str) -> Option<Remote> {
         .strip_suffix(".git")
         .unwrap_or(path)
         .trim_end_matches('/');
-    if host.is_empty() || path.is_empty() {
+    // A host that looks like an option is never valid (git refuses it too).
+    if host.is_empty() || host.starts_with('-') || path.is_empty() {
         return None;
     }
     Some(Remote {
@@ -244,6 +249,14 @@ mod tests {
             remote("https://gitlab.com/group/sub/repo.git"),
             Some(("gitlab.com".into(), "group/sub/repo".into(), false))
         );
+    }
+
+    #[test]
+    fn option_like_hosts_are_ignored() {
+        assert_eq!(remote("-Fx:o/r"), None);
+        assert_eq!(remote("git@-oProxyCommand=x:o/r"), None);
+        assert_eq!(remote("ssh://git@-oX/o/r"), None);
+        assert_eq!(remote("https://-x/o/r"), None);
     }
 
     #[test]
