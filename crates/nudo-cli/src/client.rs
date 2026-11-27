@@ -474,29 +474,30 @@ impl Client {
             }
         })?;
         let status = response.status();
-        let text = response
-            .body_mut()
-            .read_to_string()
-            .map_err(|e| bad_response(&e))?;
-        let value: Value = if text.is_empty() {
-            Value::Null
-        } else {
-            serde_json::from_str(&text).map_err(|e| bad_response(&e))?
-        };
-
+        let text = response.body_mut().read_to_string();
         if !status.is_success() {
-            // Something in between, such as a proxy, may answer with JSON of its own.
-            return Err(match serde_json::from_value::<ErrorBody>(value) {
-                Ok(body) => Error::Api {
+            // Something in between, such as a proxy, may answer with a page of its own, or
+            // with a body that cannot be read: any of them falls back to the status.
+            let body = text
+                .ok()
+                .and_then(|t| serde_json::from_str::<ErrorBody>(&t).ok());
+            return Err(match body {
+                Some(body) => Error::Api {
                     code: body.code,
                     message: body.error,
                 },
-                Err(_) => Error::Api {
+                None => Error::Api {
                     code: status.as_u16().to_string(),
                     message: fl!("cli-err-answered", status = status.to_string()),
                 },
             });
         }
+        let text = text.map_err(|e| bad_response(&e))?;
+        let value: Value = if text.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_str(&text).map_err(|e| bad_response(&e))?
+        };
         serde_json::from_value(value).map_err(|e| {
             Error::Transport(fl!("cli-err-unexpected-response", reason = e.to_string()))
         })
@@ -1233,6 +1234,48 @@ pub(crate) mod tests {
         let err = client.projects(None).unwrap_err();
         assert!(
             matches!(&err, ClientError::Api { code, .. } if code == "502"),
+            "{err:?}"
+        );
+    }
+
+    #[test]
+    fn an_html_error_page_reports_the_status() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let server = format!("http://{}", listener.local_addr().unwrap());
+        thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buf = [0; 1024];
+            let _ = stream.read(&mut buf);
+            let _ = stream.write_all(
+                b"HTTP/1.1 502 Bad Gateway\r\ncontent-type: text/html\r\ncontent-length: 28\r\nconnection: close\r\n\r\n<html>502 Bad Gateway</html>",
+            );
+        });
+        let client = Client::with_timeout(server, None, Duration::from_secs(5));
+
+        let err = client.projects(None).unwrap_err();
+        assert!(
+            matches!(&err, ClientError::Api { code, .. } if code == "502"),
+            "{err:?}"
+        );
+    }
+
+    #[test]
+    fn an_error_with_an_empty_body_reports_the_status() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let server = format!("http://{}", listener.local_addr().unwrap());
+        thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buf = [0; 1024];
+            let _ = stream.read(&mut buf);
+            let _ = stream.write_all(
+                b"HTTP/1.1 503 Service Unavailable\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
+            );
+        });
+        let client = Client::with_timeout(server, None, Duration::from_secs(5));
+
+        let err = client.projects(None).unwrap_err();
+        assert!(
+            matches!(&err, ClientError::Api { code, .. } if code == "503"),
             "{err:?}"
         );
     }
