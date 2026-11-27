@@ -8,11 +8,9 @@ use std::collections::HashMap;
 use chrono::{DateTime, Utc};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
-use super::{Store, check_text, json_ids};
+use super::{Store, TaskSlot, check_text, json_ids};
 use crate::color::pick_color;
-use crate::model::{
-    Label, LabelId, LabelSummary, MAX_LABEL_CHARS, ProjectId, Rgb, SearchHit, Task, TaskId,
-};
+use crate::model::{Label, LabelId, LabelSummary, MAX_LABEL_CHARS, ProjectId, Rgb, Task, TaskId};
 use crate::text::forbidden_in_line;
 use crate::{Entity, Error, Result, TextField};
 
@@ -172,19 +170,11 @@ pub(super) fn carry_labels(
 }
 
 /// Fills in the labels of `tasks`, with one query.
-pub(super) fn attach_labels(conn: &Connection, tasks: &mut [Task]) -> Result<()> {
-    let mut labels = labels_by_task(conn, tasks.iter().map(|t| t.id))?;
-    for task in tasks {
+pub(super) fn attach_labels(conn: &Connection, tasks: &mut [impl TaskSlot]) -> Result<()> {
+    let mut labels = labels_by_task(conn, tasks.iter().map(|t| t.task().id))?;
+    for slot in tasks {
+        let task = slot.task_mut();
         task.labels = labels.remove(&task.id).unwrap_or_default();
-    }
-    Ok(())
-}
-
-/// Fills in the labels of the tasks of `hits`, with one query.
-pub(super) fn attach_hit_labels(conn: &Connection, hits: &mut [SearchHit]) -> Result<()> {
-    let mut labels = labels_by_task(conn, hits.iter().map(|h| h.task.id))?;
-    for hit in hits {
-        hit.task.labels = labels.remove(&hit.task.id).unwrap_or_default();
     }
     Ok(())
 }

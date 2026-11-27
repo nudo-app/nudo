@@ -19,8 +19,8 @@ pub use self::sessions::{
     ENV_TOKEN_DEVICE, MAX_DEVICE_NAME_CHARS, Session, TOKEN_PREFIX, TokenHash, generate_token,
     hash_token,
 };
-use crate::model::{DueFilter, StatusFilter, Task, TaskFilter, TaskId, is_id_fragment};
-use crate::{Error, Result, TextField};
+use crate::model::{DueFilter, SearchHit, StatusFilter, Task, TaskFilter, TaskId, is_id_fragment};
+use crate::{Entity, Error, Result, TextField};
 
 mod comments;
 mod dependencies;
@@ -41,6 +41,51 @@ mod embedded {
 }
 
 pub const INBOX_KEY: &str = "inbox";
+
+/// A task the details of which (labels, comments, links, dependencies) are loaded with
+/// [`attach_details`]: a task itself or a search hit.
+pub(super) trait TaskSlot {
+    fn task(&self) -> &Task;
+    fn task_mut(&mut self) -> &mut Task;
+}
+
+impl TaskSlot for Task {
+    fn task(&self) -> &Task {
+        self
+    }
+
+    fn task_mut(&mut self) -> &mut Task {
+        self
+    }
+}
+
+impl TaskSlot for SearchHit {
+    fn task(&self) -> &Task {
+        &self.task
+    }
+
+    fn task_mut(&mut self) -> &mut Task {
+        &mut self.task
+    }
+}
+
+/// Fills in the labels, comments, links and dependencies of `tasks`, one query each.
+pub(super) fn attach_details(conn: &Connection, tasks: &mut [impl TaskSlot]) -> Result<()> {
+    labels::attach_labels(conn, tasks)?;
+    comments::attach_comments(conn, tasks)?;
+    links::attach_links(conn, tasks)?;
+    dependencies::attach_dependencies(conn, tasks)
+}
+
+/// The only element of the rows a lookup by ID fragment found (at most two are fetched):
+/// none is `NotFound` and several are `Ambiguous`.
+pub(super) fn single<T>(mut found: Vec<T>, entity: Entity, fragment: &str) -> Result<T> {
+    match found.len() {
+        0 => Err(Error::not_found(entity, fragment)),
+        1 => Ok(found.remove(0)),
+        _ => Err(Error::ambiguous(entity, fragment)),
+    }
+}
 
 type SqlArgs = Vec<Box<dyn rusqlite::ToSql>>;
 

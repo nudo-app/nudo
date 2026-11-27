@@ -9,8 +9,8 @@ use std::collections::HashMap;
 use chrono::Utc;
 use rusqlite::{Connection, params};
 
-use super::{Store, json_ids};
-use crate::model::{DependencyAdded, SearchHit, Task, TaskId, TaskRef};
+use super::{Store, TaskSlot, json_ids};
+use crate::model::{DependencyAdded, TaskId, TaskRef};
 use crate::{Entity, Error, Result};
 
 impl Store {
@@ -84,23 +84,13 @@ struct Sides {
 }
 
 /// Fills in the live dependencies of `tasks`, in both directions, with one query.
-pub(super) fn attach_dependencies(conn: &Connection, tasks: &mut [Task]) -> Result<()> {
-    let mut found = dependencies_by_task(conn, tasks.iter().map(|t| t.id))?;
-    for task in tasks {
+pub(super) fn attach_dependencies(conn: &Connection, tasks: &mut [impl TaskSlot]) -> Result<()> {
+    let mut found = dependencies_by_task(conn, tasks.iter().map(|t| t.task().id))?;
+    for slot in tasks {
+        let task = slot.task_mut();
         let sides = found.remove(&task.id).unwrap_or_default();
         task.depends_on = sides.depends_on;
         task.blocks = sides.blocks;
-    }
-    Ok(())
-}
-
-/// Fills in the live dependencies of the tasks of `hits`, with one query.
-pub(super) fn attach_hit_dependencies(conn: &Connection, hits: &mut [SearchHit]) -> Result<()> {
-    let mut found = dependencies_by_task(conn, hits.iter().map(|h| h.task.id))?;
-    for hit in hits {
-        let sides = found.remove(&hit.task.id).unwrap_or_default();
-        hit.task.depends_on = sides.depends_on;
-        hit.task.blocks = sides.blocks;
     }
     Ok(())
 }

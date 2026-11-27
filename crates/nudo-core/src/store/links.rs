@@ -11,8 +11,8 @@ use chrono::Utc;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use super::resolve::project_by_any_key;
-use super::{Store, is_id_fragment, json_ids};
-use crate::model::{LinkId, ProjectId, SearchHit, Task, TaskId, TaskLink};
+use super::{Store, TaskSlot, is_id_fragment, json_ids, single};
+use crate::model::{LinkId, ProjectId, Task, TaskId, TaskLink};
 use crate::remote::{RemoteItem, parse_item_url};
 use crate::{Entity, Error, Result};
 
@@ -146,14 +146,10 @@ impl Store {
              WHERE k.task_id = ?1 AND k.detached_at IS NULL AND {condition}
              LIMIT 2"
         ))?;
-        let mut found = stmt
+        let found = stmt
             .query_map(params![task, value], |r| link_from_row(r, 0))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        match found.len() {
-            0 => Err(Error::not_found(Entity::Link, fragment)),
-            1 => Ok(found.remove(0)),
-            _ => Err(Error::ambiguous(Entity::Link, fragment)),
-        }
+        single(found, Entity::Link, &fragment)
     }
 }
 
@@ -177,19 +173,11 @@ fn register_source(
 }
 
 /// Fills in the live links of `tasks`, with one query.
-pub(super) fn attach_links(conn: &Connection, tasks: &mut [Task]) -> Result<()> {
-    let mut links = links_by_task(conn, tasks.iter().map(|t| t.id))?;
-    for task in tasks {
+pub(super) fn attach_links(conn: &Connection, tasks: &mut [impl TaskSlot]) -> Result<()> {
+    let mut links = links_by_task(conn, tasks.iter().map(|t| t.task().id))?;
+    for slot in tasks {
+        let task = slot.task_mut();
         task.links = links.remove(&task.id).unwrap_or_default();
-    }
-    Ok(())
-}
-
-/// Fills in the live links of the tasks of `hits`, with one query.
-pub(super) fn attach_hit_links(conn: &Connection, hits: &mut [SearchHit]) -> Result<()> {
-    let mut links = links_by_task(conn, hits.iter().map(|h| h.task.id))?;
-    for hit in hits {
-        hit.task.links = links.remove(&hit.task.id).unwrap_or_default();
     }
     Ok(())
 }

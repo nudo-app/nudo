@@ -236,14 +236,10 @@ impl Store {
             "SELECT {SESSION_COLS} FROM sessions WHERE id LIKE ?1 || '%' OR id LIKE '%' || ?1
              LIMIT 2"
         ))?;
-        let mut found = stmt
+        let found = stmt
             .query_map([&fragment], session_from_row)?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        match found.len() {
-            0 => Err(Error::not_found(Entity::Device, fragment)),
-            1 => Ok(found.remove(0)),
-            _ => Err(Error::ambiguous(Entity::Device, fragment)),
-        }
+        super::single(found, Entity::Device, &fragment)
     }
 
     /// The sessions that are not revoked, oldest first.

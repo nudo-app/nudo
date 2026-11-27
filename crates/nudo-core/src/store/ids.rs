@@ -7,80 +7,27 @@ use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ToSql, ToSqlOutput, 
 
 use crate::model::{CommentId, LabelId, LinkId, LinkKind, LinkState, ProjectId, Rgb, TaskId};
 
-impl ToSql for TaskId {
-    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
-        Ok(ToSqlOutput::from(self.to_string()))
-    }
+/// `ToSql` and `FromSql` for an id type that is a UUID: its hyphenated text.
+macro_rules! uuid_text_sql {
+    ($($id:ty),* $(,)?) => {$(
+        impl ToSql for $id {
+            fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
+                Ok(ToSqlOutput::from(self.to_string()))
+            }
+        }
+
+        impl FromSql for $id {
+            fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+                value
+                    .as_str()?
+                    .parse()
+                    .map_err(|e| FromSqlError::Other(Box::new(e)))
+            }
+        }
+    )*};
 }
 
-impl FromSql for TaskId {
-    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
-        value
-            .as_str()?
-            .parse()
-            .map_err(|e| FromSqlError::Other(Box::new(e)))
-    }
-}
-
-impl ToSql for ProjectId {
-    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
-        Ok(ToSqlOutput::from(self.to_string()))
-    }
-}
-
-impl FromSql for ProjectId {
-    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
-        value
-            .as_str()?
-            .parse()
-            .map_err(|e| FromSqlError::Other(Box::new(e)))
-    }
-}
-
-impl ToSql for LabelId {
-    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
-        Ok(ToSqlOutput::from(self.to_string()))
-    }
-}
-
-impl FromSql for LabelId {
-    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
-        value
-            .as_str()?
-            .parse()
-            .map_err(|e| FromSqlError::Other(Box::new(e)))
-    }
-}
-
-impl ToSql for CommentId {
-    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
-        Ok(ToSqlOutput::from(self.to_string()))
-    }
-}
-
-impl FromSql for CommentId {
-    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
-        value
-            .as_str()?
-            .parse()
-            .map_err(|e| FromSqlError::Other(Box::new(e)))
-    }
-}
-
-impl ToSql for LinkId {
-    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
-        Ok(ToSqlOutput::from(self.to_string()))
-    }
-}
-
-impl FromSql for LinkId {
-    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
-        value
-            .as_str()?
-            .parse()
-            .map_err(|e| FromSqlError::Other(Box::new(e)))
-    }
-}
+uuid_text_sql!(TaskId, ProjectId, LabelId, CommentId, LinkId);
 
 impl ToSql for LinkKind {
     fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
@@ -178,6 +125,29 @@ mod tests {
         );
         // Read back through the same impl.
         assert_eq!(store.task(child.id).unwrap().parent_id, Some(parent));
+    }
+
+    #[test]
+    fn every_id_type_round_trips_through_sql() {
+        use crate::model::{CommentId, LabelId, LinkId, ProjectId, TaskId};
+        use rusqlite::Connection;
+
+        fn round_trip<T>(id: T)
+        where
+            T: rusqlite::ToSql + rusqlite::types::FromSql + PartialEq + std::fmt::Debug + Copy,
+        {
+            let conn = Connection::open_in_memory().unwrap();
+            let (text, back): (String, T) = conn
+                .query_row("SELECT ?1, ?1", [id], |r| Ok((r.get(0)?, r.get(1)?)))
+                .unwrap();
+            assert_eq!(text.len(), 36, "hyphenated text: {text}");
+            assert_eq!(back, id);
+        }
+        round_trip(TaskId::now_v7());
+        round_trip(ProjectId::now_v7());
+        round_trip(LabelId::now_v7());
+        round_trip(CommentId::now_v7());
+        round_trip(LinkId::now_v7());
     }
 
     #[test]

@@ -10,10 +10,8 @@ use std::collections::HashMap;
 use chrono::Utc;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
-use super::{Store, check_text, is_id_fragment, json_ids};
-use crate::model::{
-    Comment, CommentId, MAX_AUTHOR_CHARS, MAX_COMMENT_CHARS, SearchHit, Task, TaskId,
-};
+use super::{Store, TaskSlot, check_text, is_id_fragment, json_ids, single};
+use crate::model::{Comment, CommentId, MAX_AUTHOR_CHARS, MAX_COMMENT_CHARS, TaskId};
 use crate::text::{forbidden_in_line, forbidden_in_notes, normalize_line_breaks};
 use crate::{Entity, Error, Result, TextField};
 
@@ -84,14 +82,10 @@ impl Store {
              WHERE t.deleted_at IS NULL AND (c.id LIKE ?1 || '%' OR c.id LIKE '%' || ?1)
              LIMIT 2"
         ))?;
-        let mut found = stmt
+        let found = stmt
             .query_map(params![fragment], comment_from_row)?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        match found.len() {
-            0 => Err(Error::not_found(Entity::Comment, fragment)),
-            1 => Ok(found.remove(0)),
-            _ => Err(Error::ambiguous(Entity::Comment, fragment)),
-        }
+        single(found, Entity::Comment, &fragment)
     }
 
     /// Replaces the body of a comment, which follows the same rules as when it is added.
@@ -137,19 +131,11 @@ fn clean_comment_body(body: &str) -> Result<Cow<'_, str>> {
 }
 
 /// Fills in the comments of `tasks`, with one query.
-pub(super) fn attach_comments(conn: &Connection, tasks: &mut [Task]) -> Result<()> {
-    let mut comments = comments_by_task(conn, tasks.iter().map(|t| t.id))?;
-    for task in tasks {
+pub(super) fn attach_comments(conn: &Connection, tasks: &mut [impl TaskSlot]) -> Result<()> {
+    let mut comments = comments_by_task(conn, tasks.iter().map(|t| t.task().id))?;
+    for slot in tasks {
+        let task = slot.task_mut();
         task.comments = comments.remove(&task.id).unwrap_or_default();
-    }
-    Ok(())
-}
-
-/// Fills in the comments of the tasks of `hits`, with one query.
-pub(super) fn attach_hit_comments(conn: &Connection, hits: &mut [SearchHit]) -> Result<()> {
-    let mut comments = comments_by_task(conn, hits.iter().map(|h| h.task.id))?;
-    for hit in hits {
-        hit.task.comments = comments.remove(&hit.task.id).unwrap_or_default();
     }
     Ok(())
 }
