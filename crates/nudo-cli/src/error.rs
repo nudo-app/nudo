@@ -26,7 +26,7 @@ pub enum Error {
     /// Nothing answers at the server address: the connection itself failed.
     #[error("{0}")]
     Unreachable(String),
-    /// nudod cannot be started, or was reached but its answer was missing, late or unexpected.
+    /// nudod was reached but its answer was missing, late or unexpected, or it did not answer after being started.
     #[error("{0}")]
     Transport(String),
     /// The config file: its location, reading, parsing, unknown keys, bad values, writing.
@@ -38,7 +38,7 @@ pub enum Error {
     /// The terminal UI could not start or draw.
     #[error("{0}")]
     Terminal(String),
-    /// Other local I/O: the current directory, the notes temp file, the editor.
+    /// Other local I/O: the current directory, the notes temp file, the editor, the log folder and the launch of nudod.
     #[error("{0}")]
     Io(String),
     #[error("{0}")]

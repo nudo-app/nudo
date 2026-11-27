@@ -5,12 +5,13 @@
 //! nobody listening (see [`Client::with_autostart`]).
 
 use std::fs::OpenOptions;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use crate::client::Client;
-use crate::client_settings::Config;
+use crate::client_settings::{Config, LoopbackHost, loopback_host};
 use crate::error::{Error, Result};
 
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(5);
@@ -70,10 +71,10 @@ impl Starter {
     /// Starts nudod and waits until `client` gets an answer, possibly from a server
     /// another nudo started at the same time.
     pub fn start(&self, client: &Client) -> Result<()> {
-        let log_path = log_path().ok_or_else(|| Error::Transport(fl!("cli-err-no-log-dir")))?;
+        let log_path = log_path().ok_or_else(|| Error::Io(fl!("cli-err-no-log-dir")))?;
         if let Some(dir) = log_path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| {
-                Error::Transport(fl!(
+                Error::Io(fl!(
                     "cli-err-create",
                     path = dir.display().to_string(),
                     reason = e.to_string()
@@ -85,15 +86,19 @@ impl Starter {
             .append(true)
             .open(&log_path)
             .map_err(|e| {
-                Error::Transport(fl!(
+                Error::Io(fl!(
                     "cli-err-open",
                     path = log_path.display().to_string(),
                     reason = e.to_string()
                 ))
             })?;
-        let log_err = log
-            .try_clone()
-            .map_err(|e| Error::Transport(e.to_string()))?;
+        let log_err = log.try_clone().map_err(|e| {
+            Error::Io(fl!(
+                "cli-err-open",
+                path = log_path.display().to_string(),
+                reason = e.to_string()
+            ))
+        })?;
 
         let nudod = nudod_path();
         let mut command = Command::new(&nudod);
@@ -110,7 +115,7 @@ impl Starter {
         std::os::unix::process::CommandExt::process_group(&mut command, 0);
 
         let mut child = command.spawn().map_err(|e| {
-            Error::Transport(if e.kind() == std::io::ErrorKind::NotFound {
+            Error::Io(if e.kind() == std::io::ErrorKind::NotFound {
                 fl!(
                     "cli-err-start-not-found",
                     server = self.server.as_str(),
@@ -186,21 +191,31 @@ pub fn is_local(server: &str) -> bool {
 
 /// `host:port` to bind if `server` is a plain-HTTP URL on this machine. A URL with a path
 /// is a server behind a proxy that strips it, which is not one nudo may start or stop.
+///
+/// Local is a subset of loopback: `localhost.` and `*.localhost` are loopback, but nudod
+/// rejects them as `Host` without a token (`nudod::cross_site::is_local_host`), so a server
+/// started for them would answer 403 to everything.
 fn local_listen_addr(server: &str) -> Option<String> {
-    let rest = server.strip_prefix("http://")?;
-    let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
-    if !path.is_empty() {
+    let (scheme, rest) = server.split_once("://")?;
+    if !scheme.eq_ignore_ascii_case("http") {
         return None;
     }
-    let (host, port) = match authority.rsplit_once(':') {
-        Some((host, port)) if !host.ends_with(':') => (host, port.parse::<u16>().ok()?),
-        _ => (authority, 80),
+    let authority = match rest.split_once('/') {
+        Some((authority, "")) => authority,
+        Some(_) => return None,
+        None => rest,
     };
-    match host {
-        "127.0.0.1" | "localhost" => Some(format!("127.0.0.1:{port}")),
-        "[::1]" => Some(format!("[::1]:{port}")),
-        _ => None,
-    }
+    let (host, port) = loopback_host(authority)?;
+    let ip = match host {
+        LoopbackHost::Ip(ip) => ip,
+        LoopbackHost::Localhost => IpAddr::V4(Ipv4Addr::LOCALHOST),
+        LoopbackHost::LocalhostAlias => return None,
+    };
+    let port = match port {
+        Some(port) => port.parse::<u16>().ok()?,
+        None => 80,
+    };
+    Some(SocketAddr::new(ip, port).to_string())
 }
 
 /// `$NUDO_NUDOD`, else `nudod` next to this executable, else `nudod` from PATH.
@@ -224,6 +239,7 @@ pub fn log_path() -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::local_listen_addr;
+    use crate::client_settings::is_loopback;
 
     #[test]
     fn only_local_http_servers_are_started() {
@@ -243,8 +259,53 @@ mod tests {
             local_listen_addr("http://localhost"),
             Some("127.0.0.1:80".into())
         );
+        assert_eq!(
+            local_listen_addr("http://LOCALHOST:7878"),
+            Some("127.0.0.1:7878".into())
+        );
+        assert_eq!(
+            local_listen_addr("http://127.0.0.2:7878"),
+            Some("127.0.0.2:7878".into())
+        );
+        assert_eq!(
+            local_listen_addr("HTTP://127.0.0.1:7878"),
+            Some("127.0.0.1:7878".into())
+        );
         assert_eq!(local_listen_addr("http://host.example.ts.net:7878"), None);
         assert_eq!(local_listen_addr("https://127.0.0.1:7878"), None);
+    }
+
+    #[test]
+    fn aliases_of_localhost_are_loopback_but_not_local() {
+        for url in [
+            "http://localhost.:7878",
+            "http://nudo.localhost:7878",
+            "http://[::ffff:127.0.0.1]:7878",
+        ] {
+            assert_eq!(local_listen_addr(url), None, "{url}");
+        }
+    }
+
+    #[test]
+    fn every_local_server_is_a_loopback_one() {
+        for url in [
+            "http://127.0.0.1:7878",
+            "http://LOCALHOST:7878",
+            "http://127.0.0.2:7878",
+            "http://[::1]:7878",
+            "http://localhost",
+            "http://localhost.:7878",
+            "http://nudo.localhost:7878",
+            "http://[::ffff:127.0.0.1]:7878",
+            "http://host.example.ts.net:7878",
+            "https://127.0.0.1:7878",
+            "http://127.0.0.1:7878/nudo",
+        ] {
+            assert!(
+                local_listen_addr(url).is_none() || is_loopback(url),
+                "{url}"
+            );
+        }
     }
 
     #[test]

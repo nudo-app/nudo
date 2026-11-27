@@ -39,10 +39,22 @@ pub fn normalize_server_url(raw: &str) -> Result<String> {
     Ok(raw.trim_end_matches('/').to_string())
 }
 
-/// Whether `server` (a URL, with any scheme) is on this machine's loopback: `localhost`,
-/// or a loopback IP address, written as a host with or without brackets. Another device
-/// cannot reach it there.
-pub fn is_loopback(server: &str) -> bool {
+/// How a loopback host is written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LoopbackHost {
+    /// A loopback IP address.
+    Ip(std::net::IpAddr),
+    /// Exactly `localhost` (any case).
+    Localhost,
+    /// `localhost.` or `*.localhost`: loopback for the resolver, but not for nudod's `Host`
+    /// check without a token.
+    LocalhostAlias,
+}
+
+/// The loopback host of `server` (a URL, with any scheme) and its port as written, if the
+/// host is on this machine's loopback: `localhost`, or a loopback IP address, written with
+/// or without brackets. Another device cannot reach it there.
+pub(crate) fn loopback_host(server: &str) -> Option<(LoopbackHost, Option<&str>)> {
     let rest = server.split_once("://").map_or(server, |(_, rest)| rest);
     let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
     let authority = authority
@@ -50,17 +62,33 @@ pub fn is_loopback(server: &str) -> bool {
         .map_or(authority, |(_, host)| host);
     // A bare IPv6 address has colons of its own, so it is tried before a port is cut off.
     if let Ok(ip) = authority.parse::<std::net::IpAddr>() {
-        return ip.is_loopback();
+        return ip.is_loopback().then_some((LoopbackHost::Ip(ip), None));
     }
-    let host = match authority.strip_prefix('[') {
-        Some(inside) => inside.split(']').next().unwrap_or_default(),
-        None => authority.split(':').next().unwrap_or_default(),
+    let (host, port) = match authority.strip_prefix('[') {
+        Some(inside) => {
+            let (host, after) = inside.split_once(']').unwrap_or((inside, ""));
+            (host, after.strip_prefix(':'))
+        }
+        None => match authority.split_once(':') {
+            Some((host, port)) => (host, Some(port)),
+            None => (authority, None),
+        },
     };
     if let Ok(ip) = host.parse::<std::net::IpAddr>() {
-        return ip.is_loopback();
+        return ip.is_loopback().then_some((LoopbackHost::Ip(ip), port));
     }
-    let host = host.trim_end_matches('.');
-    host.eq_ignore_ascii_case("localhost") || host.to_ascii_lowercase().ends_with(".localhost")
+    if host.eq_ignore_ascii_case("localhost") {
+        return Some((LoopbackHost::Localhost, port));
+    }
+    let lower = host.trim_end_matches('.').to_ascii_lowercase();
+    (lower == "localhost" || lower.ends_with(".localhost"))
+        .then_some((LoopbackHost::LocalhostAlias, port))
+}
+
+/// Whether `server` (a URL, with any scheme) is on this machine's loopback. See
+/// [`loopback_host`].
+pub fn is_loopback(server: &str) -> bool {
+    loopback_host(server).is_some()
 }
 
 impl Config {

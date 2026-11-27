@@ -1400,7 +1400,7 @@ fn a_request_to_a_down_local_server_tries_to_start_it() {
         .unwrap();
     assert!(!out.status.success());
     let err: Value = serde_json::from_slice(&out.stderr).unwrap();
-    assert_eq!(err["code"], "transport");
+    assert_eq!(err["code"], "io");
     let message = err["error"].as_str().unwrap();
     assert!(message.contains("could not be started"), "{message}");
 }
