@@ -24,6 +24,17 @@ pub enum BackupError {
     Join(String),
 }
 
+impl BackupError {
+    /// The text a client gets: no path, no SQLite or I/O message. The detail stays in the log.
+    #[must_use]
+    pub fn client_message(&self) -> &'static str {
+        match self {
+            Self::Disabled => "backups are disabled",
+            Self::Snapshot { .. } | Self::Join(_) => "the snapshot failed; see the server log",
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct BackupSettings {
     pub dir: PathBuf,
@@ -159,7 +170,10 @@ impl AppState {
             count: snapshots.len(),
             latest: snapshots.into_iter().next(),
             pending: changes != state.saved_changes,
-            last_error: state.last_error.as_ref().map(ToString::to_string),
+            last_error: state
+                .last_error
+                .as_ref()
+                .map(|e| e.client_message().to_owned()),
             search_index_rebuilt_at: state.search_index_rebuilt_at,
         }
     }
@@ -230,5 +244,27 @@ impl AppState {
         if let Err(err) = tokio::task::spawn_blocking(move || state.backup_now()).await {
             tracing::error!("backup: {}", BackupError::Join(err.to_string()));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_client_message_of_a_snapshot_error_has_no_path() {
+        let err = BackupError::Snapshot {
+            dir: PathBuf::from("/secret/backups"),
+            source: Arc::new(nudo_core::Error::Invalid("disk full".into())),
+        };
+        assert!(err.to_string().contains("/secret/backups"));
+        let message = err.client_message();
+        assert!(!message.contains("/secret") && !message.contains("disk full"));
+        let join = BackupError::Join("panicked at /x".into());
+        assert_eq!(join.client_message(), message);
+        assert_eq!(
+            BackupError::Disabled.client_message(),
+            "backups are disabled"
+        );
     }
 }

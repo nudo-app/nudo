@@ -118,7 +118,7 @@ impl IntoResponse for ApiError {
             ),
             Self::CrossSite(message) => (StatusCode::FORBIDDEN, "cross_site", message),
             Self::Backup(err @ BackupError::Disabled) => {
-                (StatusCode::BAD_REQUEST, "invalid", err.to_string())
+                (StatusCode::BAD_REQUEST, "invalid", err.client_message().into())
             }
             Self::Backup(err) => {
                 // `backup_now` already logs snapshot failures.
@@ -128,7 +128,7 @@ impl IntoResponse for ApiError {
                 (
                     StatusCode::INTERNAL_SERVER_ERROR,
                     "backup_failed",
-                    err.to_string(),
+                    err.client_message().into(),
                 )
             }
             Self::BadRequest(message) => (StatusCode::BAD_REQUEST, "invalid", message),

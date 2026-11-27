@@ -1778,7 +1778,7 @@ async fn backup_disabled() {
 }
 
 #[tokio::test]
-async fn backup_failure_is_reported() {
+async fn a_failed_backup_reports_no_server_path() {
     let tmp = tempfile::TempDir::new().unwrap();
     let file = tmp.path().join("not-a-dir");
     std::fs::write(&file, "").unwrap();
@@ -1788,7 +1788,8 @@ async fn backup_failure_is_reported() {
     assert_eq!(code, StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(body["code"], "backup_failed");
     let message = body["error"].as_str().unwrap();
-    assert!(message.starts_with("snapshot into"), "{message}");
+    assert_eq!(message, "the snapshot failed; see the server log");
+    assert!(!message.contains(tmp.path().to_str().unwrap()), "{message}");
 
     let (_, status) = call(&app, "GET", "/backup", None).await;
     assert_eq!(status["last_error"], message);
