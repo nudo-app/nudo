@@ -1966,9 +1966,108 @@ async fn backups_follow_changes_and_shutdown() {
         .await
         .expect("the backup loop ends on shutdown")
         .unwrap();
+    // The loop no longer takes the last snapshot: that is `finish_backups`, after every loop.
+    assert_eq!(count(), 2);
+    state.finish_backups(true).await;
     assert_eq!(count(), 3);
     let latest = &nudo_core::backup::list(tmp.path()).unwrap()[0];
     assert_eq!(nudo_core::backup::verify(&latest.path).unwrap(), 2);
+}
+
+const MARKER: &str = ".nudo-clean-shutdown";
+
+/// Runs the backup loop of `state` until its first snapshot is settled, then stops it.
+async fn start_and_stop(state: &AppState) {
+    let runner = tokio::spawn(state.clone().run_backups());
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    state.shutdown();
+    tokio::time::timeout(Duration::from_secs(5), runner)
+        .await
+        .expect("the backup loop ends on shutdown")
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_clean_shutdown_leaves_nothing_pending_at_the_next_start() {
+    let tmp = tempfile::TempDir::new().unwrap();
+    let (first, app) = backed_up_app(tmp.path(), 100);
+    start_and_stop(&first).await;
+    let project_id = project(&app).await;
+    add(&app, &project_id, "last", None).await;
+    first.finish_backups(true).await;
+    assert!(tmp.path().join(MARKER).exists());
+    let count = nudo_core::backup::list(tmp.path()).unwrap().len();
+
+    let (second, second_app) = backed_up_app(tmp.path(), 100);
+    let runner = tokio::spawn(second.clone().run_backups());
+    wait_until("the marker to go", Duration::from_secs(5), || {
+        !tmp.path().join(MARKER).exists()
+    })
+    .await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let (_, status) = call(&second_app, "GET", "/backup", None).await;
+    let pending = status["pending"].as_bool().unwrap();
+    assert!(!pending);
+    assert_eq!(nudo_core::backup::list(tmp.path()).unwrap().len(), count);
+    second.shutdown();
+    runner.await.unwrap();
+}
+
+#[tokio::test]
+async fn a_start_after_an_unclean_stop_backs_up() {
+    let tmp = tempfile::TempDir::new().unwrap();
+    let (first, _) = backed_up_app(tmp.path(), 100);
+    start_and_stop(&first).await;
+    assert!(!tmp.path().join(MARKER).exists());
+    let count = || nudo_core::backup::list(tmp.path()).unwrap().len();
+    let before = count();
+
+    let (second, _) = backed_up_app(tmp.path(), 100);
+    let runner = tokio::spawn(second.clone().run_backups());
+    wait_until(
+        "a backup after the unclean stop",
+        Duration::from_secs(5),
+        || count() == before + 1,
+    )
+    .await;
+    second.shutdown();
+    runner.await.unwrap();
+}
+
+#[tokio::test]
+async fn a_drain_that_timed_out_leaves_no_clean_marker() {
+    let tmp = tempfile::TempDir::new().unwrap();
+    let (state, app) = backed_up_app(tmp.path(), 100);
+    start_and_stop(&state).await;
+    let project_id = project(&app).await;
+    add(&app, &project_id, "last", None).await;
+    let before = nudo_core::backup::list(tmp.path()).unwrap().len();
+    state.finish_backups(false).await;
+    assert_eq!(
+        nudo_core::backup::list(tmp.path()).unwrap().len(),
+        before + 1
+    );
+    assert!(!tmp.path().join(MARKER).exists());
+}
+
+#[tokio::test]
+async fn a_failed_final_snapshot_leaves_no_clean_marker() {
+    let tmp = tempfile::TempDir::new().unwrap();
+    let dir = tmp.path().join("backups");
+    let (state, app) = backed_up_app(&dir, 100);
+    start_and_stop(&state).await;
+    let project_id = project(&app).await;
+    add(&app, &project_id, "last", None).await;
+    // The folder is replaced by a file, so the snapshot fails whoever runs the test (a
+    // read-only folder would not stop root).
+    std::fs::remove_dir_all(&dir).unwrap();
+    std::fs::write(&dir, b"not a folder").unwrap();
+    state.finish_backups(true).await;
+    assert!(dir.is_file());
+    assert!(!dir.join(MARKER).exists());
+    let (_, status) = call(&app, "GET", "/backup", None).await;
+    assert!(status["last_error"].is_string(), "{status}");
+    assert_eq!(status["pending"], true);
 }
 
 #[tokio::test]

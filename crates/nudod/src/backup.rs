@@ -1,5 +1,7 @@
 //! Automatic snapshots: a while after the last change (at most 6 times the delay after the
-//! first one), and once more on shutdown.
+//! first one), and once more on shutdown, after the loops have ended
+//! ([`AppState::finish_backups`]). A shutdown that finished cleanly leaves a marker in the
+//! backup folder, which the next start removes (ADR 0064).
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -17,6 +19,10 @@ use crate::AppState;
 /// The debounce waits at most this many `delay`s after the first change, so a steady trickle of
 /// writes cannot postpone the snapshot forever.
 const MAX_WAIT_DELAYS: u32 = 6;
+
+/// The file a clean shutdown leaves in the backup folder. It does not start with `nudo-`, so
+/// listing and pruning snapshots ignore it.
+const CLEAN_SHUTDOWN_MARKER: &str = ".nudo-clean-shutdown";
 
 #[derive(Debug, Clone, thiserror::Error)]
 pub enum BackupError {
@@ -87,8 +93,9 @@ fn prune_and_log(settings: &BackupSettings) {
 }
 
 struct State {
-    /// Store change counter covered by the last snapshot.
-    saved_changes: u64,
+    /// Store change counter covered by the last snapshot. `None`: the last run did not stop
+    /// cleanly, so the database may hold changes no snapshot has, and one is needed.
+    saved_changes: Option<u64>,
     last_error: Option<BackupError>,
     search_index_rebuilt_at: Option<DateTime<Utc>>,
 }
@@ -98,7 +105,7 @@ impl Backups {
         Self {
             settings,
             state: Mutex::new(State {
-                saved_changes,
+                saved_changes: Some(saved_changes),
                 last_error: None,
                 search_index_rebuilt_at: None,
             }),
@@ -116,8 +123,8 @@ impl Backups {
     /// changes were pending, the next snapshot has it anyway.
     pub(crate) fn absorb(&self, before: u64, after: u64) {
         let mut state = self.state();
-        if state.saved_changes == before {
-            state.saved_changes = after;
+        if state.saved_changes == Some(before) {
+            state.saved_changes = Some(after);
         }
     }
 }
@@ -137,7 +144,7 @@ impl AppState {
             Ok((snapshot, changes)) => {
                 {
                     let mut state = backups.state();
-                    state.saved_changes = changes;
+                    state.saved_changes = Some(changes);
                     state.last_error = None;
                     if snapshot.search_index_rebuilt {
                         state.search_index_rebuilt_at = Some(snapshot.taken_at);
@@ -201,7 +208,7 @@ impl AppState {
             delay_secs: settings.delay.as_secs(),
             count: snapshots.len(),
             latest: snapshots.into_iter().next(),
-            pending: changes != state.saved_changes,
+            pending: state.saved_changes != Some(changes),
             last_error: state
                 .last_error
                 .as_ref()
@@ -215,18 +222,66 @@ impl AppState {
             return false;
         };
         let changes = self.store().await.change_counter();
-        changes != backups.state().saved_changes
+        backups.state().saved_changes != Some(changes)
+    }
+
+    /// Removes the marker of the last clean shutdown. A marker that was there means the last
+    /// run stopped cleanly, so its snapshot is current; without one (or if it cannot be
+    /// removed) a snapshot is needed.
+    async fn forget_clean_shutdown(&self) {
+        let Some(backups) = &self.backups else {
+            return;
+        };
+        let marker = backups.settings.dir.join(CLEAN_SHUTDOWN_MARKER);
+        let removed = tokio::task::spawn_blocking(move || std::fs::remove_file(marker))
+            .await
+            .map_err(std::io::Error::other)
+            .and_then(|removed| removed);
+        match removed {
+            Ok(()) => {}
+            Err(err) => {
+                if err.kind() != std::io::ErrorKind::NotFound {
+                    tracing::warn!("backup: removing the clean-shutdown marker failed: {err}");
+                }
+                backups.state().saved_changes = None;
+            }
+        }
+    }
+
+    /// Takes the last snapshot if anything is unsaved, and, when `drained` (the server
+    /// stopped with every connection finished) and nothing is unsaved any more, leaves the
+    /// clean-shutdown marker. Call it after [`AppState::run_backups`] has returned and the
+    /// other loops have ended, so the snapshot has every write.
+    pub async fn finish_backups(&self, drained: bool) {
+        let Some(backups) = &self.backups else {
+            return;
+        };
+        if self.has_pending_changes().await {
+            self.backup_blocking().await;
+        }
+        if drained && !self.has_pending_changes().await {
+            let marker = backups.settings.dir.join(CLEAN_SHUTDOWN_MARKER);
+            let written = tokio::task::spawn_blocking(move || std::fs::write(marker, b""))
+                .await
+                .map_err(std::io::Error::other)
+                .and_then(|written| written);
+            if let Err(err) = written {
+                tracing::warn!("backup: leaving the clean-shutdown marker failed: {err}");
+            }
+        }
     }
 
     /// Runs until shutdown: snapshots once the database has been quiet for `delay` after a
-    /// change (or `MAX_WAIT_DELAYS` times that after the first one, if writes never stop), and once more at the end if anything is still unsaved. Also takes a first
-    /// snapshot when the folder has none. Sleeps until a store call changes something.
+    /// change (or `MAX_WAIT_DELAYS` times that after the first one, if writes never stop). Also
+    /// takes a first snapshot when the folder has none. Sleeps until a store call changes
+    /// something. The last snapshot is [`AppState::finish_backups`], not part of this loop.
     pub async fn run_backups(self) {
         let Some(backups) = &self.backups else {
             return;
         };
         let delay = backups.settings.delay;
 
+        self.forget_clean_shutdown().await;
         if self.dir_has_no_snapshots().await {
             self.backup_blocking().await;
         }
@@ -247,10 +302,6 @@ impl AppState {
             if self.has_pending_changes().await {
                 self.backup_blocking().await;
             }
-        }
-
-        if self.has_pending_changes().await {
-            self.backup_blocking().await;
         }
     }
 

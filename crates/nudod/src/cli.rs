@@ -270,12 +270,14 @@ async fn serve(args: Args) -> Result<(), Box<dyn std::error::Error>> {
         state.clone().run_session_flush(),
     );
     let app = router(state.clone()).into_make_service_with_connect_info::<SocketAddr>();
-    let served = serve_until_shutdown(listener, app, state, DRAIN_TIMEOUT).await;
-    // Both loops end on the shutdown signal, so this does not order the flush before the
-    // backup loop's last snapshot: a `last_used_at` written after it waits for the next one.
-    // The backup loop takes a last snapshot of unsaved changes before ending, so every loop
+    let served = serve_until_shutdown(listener, app, state.clone(), DRAIN_TIMEOUT).await;
+    // The loops end on shutdown, the session flush included; the last snapshot comes after
+    // them, so it has every write. The marker only follows a drain that finished. Every loop
     // is awaited even when the server failed or another loop fell.
     let drained = drain_loops(loops).await;
+    state
+        .finish_backups(matches!(served, Ok(Drain::Finished)))
+        .await;
     served?;
     drained?;
     Ok(())
@@ -283,6 +285,13 @@ async fn serve(args: Args) -> Result<(), Box<dyn std::error::Error>> {
 
 /// How long open connections get to finish once a shutdown is requested (ADR 0057).
 const DRAIN_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// How the server stopped: every connection finished, or the drain timed out.
+#[derive(Debug, PartialEq, Eq)]
+enum Drain {
+    Finished,
+    TimedOut,
+}
 
 /// Serves until a shutdown is requested, then gives open connections `drain` to finish.
 /// Connections still open after that are not waited for: they close when the runtime
@@ -292,17 +301,17 @@ async fn serve_until_shutdown(
     app: axum::extract::connect_info::IntoMakeServiceWithConnectInfo<axum::Router, SocketAddr>,
     state: AppState,
     drain: Duration,
-) -> std::io::Result<()> {
+) -> std::io::Result<Drain> {
     let watcher = state.clone();
     let serving = axum::serve(listener, app).with_graceful_shutdown(shutdown_signal(state));
     tokio::select! {
-        served = serving => served,
+        served = serving => served.map(|()| Drain::Finished),
         () = async {
             watcher.shutdown_requested().await;
             tokio::time::sleep(drain).await;
         } => {
             tracing::warn!("open connections did not finish in {drain:?}; closing them");
-            Ok(())
+            Ok(Drain::TimedOut)
         }
     }
 }
@@ -852,6 +861,25 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_shutdown_without_open_connections_finishes_the_drain() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let state = AppState::new(Store::open_in_memory().unwrap(), None);
+        let app = router(state.clone()).into_make_service_with_connect_info::<SocketAddr>();
+        let server = tokio::spawn(serve_until_shutdown(
+            listener,
+            app,
+            state.clone(),
+            Duration::from_secs(5),
+        ));
+        state.shutdown();
+        let done = tokio::time::timeout(Duration::from_secs(4), server)
+            .await
+            .expect("the server did not stop")
+            .unwrap();
+        assert_eq!(done.unwrap(), Drain::Finished);
+    }
+
+    #[tokio::test]
     async fn a_connection_that_never_finishes_cannot_hold_the_shutdown() {
         use std::io::Write;
 
@@ -878,7 +906,7 @@ mod tests {
             .await
             .expect("the server did not stop")
             .unwrap();
-        assert!(done.is_ok());
+        assert_eq!(done.unwrap(), Drain::TimedOut);
         assert!(started.elapsed() >= Duration::from_millis(250));
     }
 }

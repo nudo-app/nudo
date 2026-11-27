@@ -49,7 +49,7 @@ What follows, good and bad, including what is not built yet.
 | [0004](0004-linux-and-docker-reference-server.md) | Linux and Docker for the reference server | 2026-10-19 | Accepted |
 | [0005](0005-litestream-snapshots-and-restore-test.md) | Litestream, daily snapshots and a weekly restore test | 2026-10-19 | Superseded by 0006 |
 | [0006](0006-configurable-backups.md) | Configurable backups | 2026-10-19 | Superseded by 0007 |
-| [0007](0007-backups-on-change-to-a-folder.md) | Backups on change, to a folder | 2026-10-19 | Accepted |
+| [0007](0007-backups-on-change-to-a-folder.md) | Backups on change, to a folder | 2026-10-19 | Accepted, amended by 0064 |
 | [0008](0008-tui-before-desktop-app.md) | A TUI before the desktop app | 2026-10-19 | Accepted |
 | [0009](0009-local-mode-autostarts-nudod.md) | Local mode starts nudod on demand | 2026-10-19 | Accepted |
 | [0010](0010-project-identity-from-repo-root-and-remote.md) | Project identity from the repo root and its remote | 2026-10-19 | Accepted, amended by 0023 |
@@ -103,4 +103,5 @@ What follows, good and bad, including what is not built yet.
 | [0058](0058-the-highlight-cache-is-least-recently-used.md) | The highlight cache keeps 256 blocks, least recently used out first | 2026-11-27 | Accepted; amends 0056 |
 | [0059](0059-tasks-depend-on-other-tasks-and-blocked-is-derived.md) | Tasks depend on other tasks, and "blocked" is derived | 2026-11-27 | Accepted |
 | [0060](0060-dragging-over-a-list-task-selects-its-id-and-title.md) | Dragging over a task of the list selects its id and title | 2026-11-27 | Accepted; completes 0036 |
+| [0064](0064-a-clean-shutdown-leaves-a-marker-in-the-backup-folder.md) | A clean shutdown leaves a marker in the backup folder | 2026-11-27 | Accepted; amends 0007 |
 | [0065](0065-comment-rm-checks-every-reference-first.md) | `nudo comment rm` checks every reference before deleting any | 2026-11-27 | Accepted; amends 0031 |
