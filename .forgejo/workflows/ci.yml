@@ -153,7 +153,9 @@ jobs:
         run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       # Runs the same tests as `cargo test --workspace --all-features` but the
       # doctests, which the next step runs, and fails on a failing test or on
-      # line coverage below 90 %.
+      # line coverage below 90 %. The figure includes the inline `#[cfg(test)]`
+      # modules (cargo-llvm-cov only leaves out `tests/` directories and
+      # `*_tests.rs` files), so it is about 80 % of the production code.
       - name: Tests with coverage (at least 90 % of lines)
         run: cargo llvm-cov --workspace --all-features --locked --summary-only --fail-under-lines 90
       # `cargo llvm-cov` leaves the doctests out. Those of `TaskId` and

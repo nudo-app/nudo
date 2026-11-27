@@ -44,11 +44,13 @@ CI (`.forgejo/workflows/ci.yml`) runs these checks on every pull request and on 
 ```sh
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features -- -D warnings
-cargo llvm-cov --workspace --all-features --fail-under-lines 90   # the tests, with at least 90 % line coverage
+cargo llvm-cov --workspace --all-features --fail-under-lines 90   # the tests, with at least 90 % line coverage (see below)
 cargo deny --locked check advisories licenses bans sources        # dependencies, against deny.toml
 NUDO_TOKEN=ci docker compose --env-file deploy/vps/.env.example -f deploy/vps/compose.yaml config --quiet   # the VPS compose file
 NUDO_TOKEN=ci docker compose --env-file .env.example -f compose.yaml config --quiet                         # the root compose file
 ```
+
+The 90 % counts the inline `#[cfg(test)]` modules too (`cargo llvm-cov` only leaves out `tests/` directories and `*_tests.rs` files), and they are almost as many lines as the production code, so it is about 80 % of the production code.
 
 `cargo llvm-cov` needs `cargo install cargo-llvm-cov` and `rustup component add llvm-tools-preview` once; `cargo test` runs the same tests without measuring coverage. `cargo deny` needs `cargo install --locked cargo-deny` once. The compose checks need Docker Compose v2 (no daemon is used). `cargo test` (and `cargo llvm-cov`) needs `rust-code-analysis-cli` on the `PATH`, which the cognitive complexity test runs: `cargo install rust-code-analysis-cli --locked` once. On macOS it only builds with `CXXFLAGS="-isystem $(xcrun --show-sdk-path)/usr/include/c++/v1" cargo install rust-code-analysis-cli --locked`.
 
