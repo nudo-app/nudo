@@ -76,7 +76,7 @@ impl Store {
                 .ok_or_else(|| Error::not_found(Entity::Comment, id));
         }
         if !is_id_fragment(&fragment) {
-            return Err(Error::Invalid(format!("invalid ID: '{fragment}'")));
+            return Err(Error::invalid_id(fragment));
         }
         // Only hex digits and `-` get here, so `LIKE` sees no `%` or `_` from the user.
         let mut stmt = self.conn.prepare(&format!(

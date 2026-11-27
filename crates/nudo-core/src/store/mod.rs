@@ -19,7 +19,7 @@ pub use self::sessions::{
     ENV_TOKEN_DEVICE, MAX_DEVICE_NAME_CHARS, Session, TOKEN_PREFIX, TokenHash, generate_token,
     hash_token,
 };
-use crate::model::{DueFilter, MIN_ID_FRAGMENT_LEN, StatusFilter, Task, TaskFilter, TaskId};
+use crate::model::{DueFilter, StatusFilter, Task, TaskFilter, TaskId, is_id_fragment};
 use crate::{Error, Result, TextField};
 
 mod comments;
@@ -191,13 +191,6 @@ fn json_ids(ids: impl Iterator<Item = TaskId>) -> String {
     }
     json.push(']');
     json
-}
-
-/// Whether `fragment`, already trimmed and lowercased, can be part of a task or comment ID: at least
-/// [`MIN_ID_FRAGMENT_LEN`] characters, all hex digits or `-`.
-fn is_id_fragment(fragment: &str) -> bool {
-    fragment.len() >= MIN_ID_FRAGMENT_LEN
-        && fragment.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
 }
 
 /// Fails with [`Error::ControlCharacter`] on the first character of `text` that

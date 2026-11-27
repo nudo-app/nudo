@@ -139,7 +139,7 @@ impl Store {
                 fragment.clone(),
             )
         } else {
-            return Err(Error::Invalid(format!("invalid ID: '{fragment}'")));
+            return Err(Error::invalid_id(fragment));
         };
         let mut stmt = self.conn.prepare(&format!(
             "SELECT {LINK_COLS} FROM task_links k

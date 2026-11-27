@@ -4,8 +4,9 @@
 
 use std::io::{self, Write};
 
+use nudo_core::Entity;
 use nudo_core::api::AddLink;
-use nudo_core::model::TaskLink;
+use nudo_core::model::{LinkId, TaskLink, is_id_fragment};
 use serde::Serialize;
 
 use super::Ctx;
@@ -72,20 +73,24 @@ impl Ctx<'_> {
         })
     }
 
-    /// Unlinks the links named, up to one that fails. A typo stops the command after the
-    /// links named before it are gone, which a person sees.
+    /// Unlinks the links named. Every reference is resolved against the task's links before
+    /// any is unlinked, so a typo or an ambiguous fragment changes nothing; a link named
+    /// twice, by whatever text, is unlinked once. Only a server failure midway leaves some
+    /// of them unlinked, and the error carries those.
     fn remote_rm_to(&self, out: &mut impl Write, task: &str, references: &[String]) -> Result<()> {
-        let task = self.client.task(task)?.id.to_string();
-        let mut detached: Vec<String> = Vec::new();
-        let mut seen: Vec<String> = Vec::new();
+        let task = self.client.task(task)?;
+        let mut found: Vec<(&String, LinkId)> = Vec::new();
         for reference in references {
-            // A link named twice, in another case, is unlinked once.
-            let key = reference.trim().to_lowercase();
-            if seen.contains(&key) {
-                continue;
+            let link =
+                find_link(&task.links, reference).map_err(|err| link_error(err, reference))?;
+            if !found.iter().any(|(_, id)| *id == link.id) {
+                found.push((reference, link.id));
             }
-            seen.push(key);
-            if let Err(err) = self.client.detach_link(&task, reference) {
+        }
+        let task = task.id.to_string();
+        let mut detached: Vec<String> = Vec::new();
+        for (reference, id) in found {
+            if let Err(err) = self.client.detach_link(&task, &id.to_string()) {
                 if !self.json && !detached.is_empty() {
                     let lines = || output_links::links_detached(&detached, &self.style);
                     let _ = self.emit_to(out, &detached, lines);
@@ -98,6 +103,30 @@ impl Ctx<'_> {
         self.emit_to(out, &detached, || {
             output_links::links_detached(&detached.detached, &self.style)
         })
+    }
+}
+
+/// The link among `links` that `reference` names, by the rule of the server: a full ID, or
+/// a fragment that starts or ends the ID of exactly one.
+fn find_link<'a>(links: &'a [TaskLink], reference: &str) -> Result<&'a TaskLink> {
+    let fragment = reference.trim().to_lowercase();
+    if let Ok(id) = fragment.parse::<LinkId>() {
+        return links
+            .iter()
+            .find(|link| link.id == id)
+            .ok_or_else(|| nudo_core::Error::not_found(Entity::Link, fragment).into());
+    }
+    if !is_id_fragment(&fragment) {
+        return Err(nudo_core::Error::invalid_id(fragment).into());
+    }
+    let mut matches = links.iter().filter(|link| {
+        let id = link.id.to_string();
+        id.starts_with(&fragment) || id.ends_with(&fragment)
+    });
+    match (matches.next(), matches.next()) {
+        (Some(link), None) => Ok(link),
+        (None, _) => Err(nudo_core::Error::not_found(Entity::Link, fragment).into()),
+        _ => Err(nudo_core::Error::ambiguous(Entity::Link, fragment).into()),
     }
 }
 
@@ -119,8 +148,59 @@ fn link_error(err: Error, reference: &str) -> Error {
 
 #[cfg(test)]
 mod tests {
-    use super::link_error;
+    use nudo_core::model::{LinkId, LinkKind, LinkState, TaskLink};
+
+    use super::{find_link, link_error};
     use crate::error::Error;
+
+    fn link(id: &str) -> TaskLink {
+        TaskLink {
+            id: id.parse::<LinkId>().unwrap(),
+            source: "github:acme/app".into(),
+            kind: LinkKind::Issue,
+            remote_id: "1".into(),
+            url: "https://github.com/acme/app/issues/1".into(),
+            title: String::new(),
+            state: LinkState::Open,
+        }
+    }
+
+    const FIRST: &str = "0193a000-0000-7000-8000-00000000aaaa";
+    const SECOND: &str = "0193a000-0000-7000-8000-00000000bbbb";
+
+    #[test]
+    fn a_link_is_found_by_its_full_id_its_prefix_or_its_suffix() {
+        let links = [link(FIRST), link(SECOND)];
+        for reference in [
+            FIRST,
+            "0193a000-0000-7000-8000-00000000AAAA",
+            " aaaa ",
+            "00000000aaaa",
+        ] {
+            assert_eq!(find_link(&links, reference).unwrap().id, links[0].id);
+        }
+        assert_eq!(find_link(&links, "bbbb").unwrap().id, links[1].id);
+    }
+
+    #[test]
+    fn a_fragment_of_two_links_is_ambiguous_and_of_none_not_found() {
+        let links = [link(FIRST), link(SECOND)];
+        for (reference, code) in [("0193a000", "ambiguous"), ("cccc", "not_found")] {
+            let err = find_link(&links, reference).unwrap_err();
+            assert_eq!(err.code(), code);
+            assert_eq!(err.subject().unwrap().entity, "link");
+        }
+        let missing = "0193a000-0000-7000-8000-00000000cccc";
+        assert_eq!(find_link(&links, missing).unwrap_err().code(), "not_found");
+    }
+
+    #[test]
+    fn a_reference_that_is_not_an_id_is_invalid() {
+        let links = [link(FIRST)];
+        for reference in ["abc", "zzzz", ""] {
+            assert_eq!(find_link(&links, reference).unwrap_err().code(), "invalid");
+        }
+    }
 
     #[test]
     fn an_ambiguous_link_is_named_a_link() {

@@ -990,17 +990,18 @@ fn remote_links_are_added_listed_shown_found_and_removed() {
 }
 
 #[test]
-fn links_are_removed_by_id_until_one_fails() {
+fn links_are_all_found_before_any_is_unlinked() {
     let env = Env::new();
     let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
     let task = short(&env.json(&repo, &["add", "ship it"]));
     let add = |n: u32| {
         let url = format!("https://github.com/acme/app/issues/{n}");
-        short(&env.json(&repo, &["remote", "add", &task, &url]))
+        env.json(&repo, &["remote", "add", &task, &url])
     };
-    let (first, second) = (add(1), add(2));
+    let (first_link, second_link) = (add(1), add(2));
+    let (first, second) = (short(&first_link), short(&second_link));
 
-    // A link named twice, in another case, goes once; a missing one stops the rest.
+    // A missing one stops everything: nothing is unlinked, not even what came before.
     let upper = second.to_uppercase();
     let out = env.run(
         &repo,
@@ -1011,15 +1012,24 @@ fn links_are_removed_by_id_until_one_fails() {
     assert!(!out.status.success());
     let err: Value = serde_json::from_slice(&out.stderr).unwrap();
     assert_eq!(err["code"], "not_found");
-    assert_eq!(err["detached"], json!([second]));
-    // A person sees the links unlinked before the failure too.
-    let out = env.run(&repo, &["remote", "rm", &task, &first, "ffffff"]);
-    assert!(!out.status.success());
-    let stdout = String::from_utf8(out.stdout).unwrap();
-    assert_eq!(stdout, format!("Unlinked {first}\n"));
-    let stderr = String::from_utf8(out.stderr).unwrap();
-    assert!(stderr.contains("not found: link ffffff"), "{stderr}");
-    assert_eq!(env.json(&repo, &["remote", "ls", &task]), json!([]));
+    assert!(err.get("detached").is_none(), "{err}");
+    let listed = env.json(&repo, &["remote", "ls", &task]);
+    assert_eq!(listed.as_array().unwrap().len(), 2);
+
+    // An ambiguous prefix next to a valid reference removes nothing either.
+    let prefix = &first_link["id"].as_str().unwrap()[..4];
+    let out = env.run(&repo, &["remote", "rm", &task, &first, prefix, "--json"]);
+    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(err["code"], "ambiguous");
+    assert_eq!(env.json(&repo, &["remote", "ls", &task]), listed);
+
+    // A link named by its ID and by a fragment of it is unlinked once, without error.
+    let id = first_link["id"].as_str().unwrap();
+    let removed = env.json(&repo, &["remote", "rm", &task, id, &first]);
+    assert_eq!(removed, json!({ "detached": [id] }));
+    let left = env.json(&repo, &["remote", "ls", &task]);
+    assert_eq!(left.as_array().unwrap().len(), 1);
+    assert_eq!(left[0]["id"], second_link["id"]);
 }
 
 #[test]

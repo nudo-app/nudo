@@ -104,7 +104,7 @@ pub(crate) async fn restore_task(
 ) -> ApiResult<Json<Task>> {
     let id = reference
         .parse::<TaskId>()
-        .map_err(|_| nudo_core::Error::Invalid(format!("invalid ID: '{reference}'")))?;
+        .map_err(|_| nudo_core::Error::invalid_id(&reference))?;
     let task = writer.create_task(|store| store.restore_task(id)).await?;
     Ok(Json(task))
 }

@@ -163,6 +163,11 @@ impl Error {
         }
     }
 
+    /// An [`Self::Invalid`] for `fragment`, which is not an ID nor a fragment of one.
+    pub fn invalid_id(fragment: impl std::fmt::Display) -> Self {
+        Self::Invalid(format!("invalid ID: '{fragment}'"))
+    }
+
     /// An [`Self::Ambiguous`] for the `entity` whose ID fragment is `prefix`.
     pub fn ambiguous(entity: Entity, prefix: impl Into<String>) -> Self {
         Self::Ambiguous {

@@ -100,7 +100,7 @@ impl Store {
     pub fn find_task(&self, fragment: &str) -> Result<Task> {
         let fragment = fragment.trim().to_lowercase();
         if !is_id_fragment(&fragment) {
-            return Err(Error::Invalid(format!("invalid ID: '{fragment}'")));
+            return Err(Error::invalid_id(fragment));
         }
         let mut stmt = self.conn.prepare(&format!(
             "SELECT {TASK_COLS} FROM tasks t
