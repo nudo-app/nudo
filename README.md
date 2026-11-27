@@ -97,7 +97,7 @@ nudod --listen tailscale:7878 --token <secret>    # reachable over Tailscale
 |---|---|---|---|
 | `--db` | `NUDO_DB` | `$XDG_DATA_HOME/nudo/nudo.db` (usually `~/.local/share/nudo/nudo.db`) | SQLite file; created and migrated on start. The full path is logged at startup |
 | `--listen` | `NUDO_LISTEN` | `127.0.0.1:7878` | Address to bind. `tailscale:<port>` binds only to this machine's Tailscale IP |
-| `--token` | `NUDO_TOKEN` | none | If set, every existing route except `/health` requires `Authorization: Bearer <token>`. Unknown paths and wrong methods answer 404/405 without it. Without a token, requests a web page could make are refused (see below) |
+| `--token` | `NUDO_TOKEN` | none | If set (at least 32 characters, e.g. `openssl rand -hex 24`), every existing route except `/health` requires `Authorization: Bearer <token>`. Unknown paths and wrong methods answer 404/405 without it. Without a token, requests a web page could make are refused (see below) |
 | `--backup-enabled` | `NUDO_BACKUP_ENABLED` | `true` | Take automatic backups |
 | `--backup-dir` | `NUDO_BACKUP_DIR` | `backups/` next to the database | Folder for backups |
 | `--backup-keep` | `NUDO_BACKUP_KEEP` | `10` | Most recent backups to keep |
@@ -168,7 +168,7 @@ Point `nudo` at your server, either with environment variables or in `~/.config/
 
 ```toml
 server = "http://my-server.tailnet.ts.net:7878"   # env: NUDO_SERVER (default http://127.0.0.1:7878)
-token = "secret"                                  # env: NUDO_TOKEN
+token = "<at least 32 characters>"                  # env: NUDO_TOKEN
 autostart = true                                  # env: NUDO_AUTOSTART (local servers only)
 lang = "es"                                       # env: NUDO_LANG (default: from the locale)
 author = "Diego"                                  # env: NUDO_AUTHOR (name of your comments; default: the system user's full name)

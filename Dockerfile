@@ -1,7 +1,7 @@
 # nudod: the nudo server, as a static binary in an otherwise empty image.
 #
 #   docker build -t nudod --build-arg NUDO_COMMIT=$(git rev-parse --short HEAD) .
-#   docker run -d -p 127.0.0.1:7878:7878 -e NUDO_TOKEN=secret -v nudo-data:/data nudod
+#   docker run -d -p 127.0.0.1:7878:7878 -e NUDO_TOKEN=$(openssl rand -hex 24) -v nudo-data:/data nudod
 
 # Compiler used for the image. Pinned for reproducible builds; must be >= the
 # workspace `rust-version` (MSRV) in Cargo.toml. Bump it on purpose, not by drift.

@@ -17,6 +17,22 @@ use uuid::Uuid;
 
 use crate::{ApiError, AppState};
 
+/// The shortest `NUDO_TOKEN` `serve` accepts (ADR 0066): ADR 0050 relies on the token being
+/// unguessable, and a short one is not.
+pub(crate) const MIN_ENV_TOKEN_CHARS: usize = 32;
+
+/// Refuses a `NUDO_TOKEN` shorter than [`MIN_ENV_TOKEN_CHARS`]. An empty or missing token is
+/// fine: it means there is no token. It is not checked in `AppState::try_new`, where tests
+/// use short tokens.
+pub(crate) fn check_env_token(token: Option<&str>) -> Result<(), String> {
+    match token {
+        Some(t) if !t.is_empty() && t.chars().count() < MIN_ENV_TOKEN_CHARS => Err(format!(
+            "NUDO_TOKEN is too short: use at least {MIN_ENV_TOKEN_CHARS} characters, e.g. openssl rand -hex 24"
+        )),
+        _ => Ok(()),
+    }
+}
+
 /// Time between two flushes of `last_used_at`.
 const FLUSH_EVERY: Duration = Duration::from_mins(10);
 
@@ -211,6 +227,15 @@ mod tests {
     use nudo_core::Store;
 
     use super::*;
+
+    #[test]
+    fn a_short_env_token_is_refused() {
+        let err = check_env_token(Some(&"a".repeat(31))).unwrap_err();
+        assert!(err.contains("NUDO_TOKEN"), "{err}");
+        assert!(check_env_token(Some(&"a".repeat(32))).is_ok());
+        assert!(check_env_token(Some("")).is_ok());
+        assert!(check_env_token(None).is_ok());
+    }
 
     fn state_with_session() -> (AppState, String) {
         (

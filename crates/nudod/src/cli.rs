@@ -30,7 +30,8 @@ struct Args {
     #[arg(long, env = "NUDO_LISTEN", default_value = "127.0.0.1:7878")]
     listen: String,
 
-    /// Optional bearer token required by every existing route except `/health`.
+    /// Optional bearer token required by every existing route except `/health`. At least 32
+    /// characters, e.g. `openssl rand -hex 24`.
     #[arg(long, env = "NUDO_TOKEN", hide_env_values = true)]
     token: Option<String>,
 
@@ -210,6 +211,7 @@ async fn serve(args: Args) -> Result<(), Box<dyn std::error::Error>> {
         tracing::warn!(key, "unknown config key ignored");
     }
 
+    crate::sessions::check_env_token(args.token.as_deref())?;
     let addr = listen_addr(&args.listen)?;
     // Bind before touching the database: if two servers start at once (e.g. two `nudo`
     // commands auto-starting one), the loser fails here and never opens the file.
