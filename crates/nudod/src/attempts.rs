@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv6Addr};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::AppState;
@@ -16,6 +17,9 @@ const WINDOW: Duration = Duration::from_mins(10);
 const MAX_ENTRIES: usize = 10_000;
 /// Windows evicted at once when the map is full, so the O(n) scan is paid once per batch.
 const EVICT_BATCH: usize = MAX_ENTRIES / 10;
+
+/// What a request refused only because of attempts in progress is told to wait.
+const IN_FLIGHT_WAIT: Duration = Duration::from_secs(1);
 
 /// What can be guessed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -64,6 +68,9 @@ impl Window {
 #[derive(Debug, Default)]
 pub(crate) struct Attempts {
     windows: HashMap<(Surface, IpAddr), Window>,
+    /// Attempts reserved and not yet settled. Apart from `windows` so that evicting or ending
+    /// a window never forgets one.
+    in_flight: HashMap<(Surface, IpAddr), u32>,
 }
 
 impl Attempts {
@@ -83,6 +90,45 @@ impl Attempts {
         window
             .is_blocking()
             .then(|| WINDOW.saturating_sub(now.duration_since(window.started)))
+    }
+
+    /// Reserves an attempt: refused when the failures of the live window plus the attempts in
+    /// flight already reach the limit, with how long to wait. A reservation is not a failure;
+    /// [`Attempts::release`] gives it back.
+    pub(crate) fn reserve(
+        &mut self,
+        surface: Surface,
+        ip: IpAddr,
+        now: Instant,
+    ) -> Result<(), Duration> {
+        let slot = (surface, key(ip));
+        let (failures, remaining) = match self.windows.get(&slot) {
+            Some(window) if !window.is_over(now) => (
+                window.failures,
+                WINDOW.saturating_sub(now.duration_since(window.started)),
+            ),
+            _ => (0, Duration::ZERO),
+        };
+        let in_flight = self.in_flight.get(&slot).copied().unwrap_or(0);
+        if failures >= LIMIT {
+            return Err(remaining);
+        }
+        if failures + in_flight >= LIMIT {
+            return Err(IN_FLIGHT_WAIT);
+        }
+        *self.in_flight.entry(slot).or_insert(0) += 1;
+        Ok(())
+    }
+
+    /// Gives back an attempt reserved with [`Attempts::reserve`].
+    pub(crate) fn release(&mut self, surface: Surface, ip: IpAddr) {
+        let slot = (surface, key(ip));
+        if let Some(count) = self.in_flight.get_mut(&slot) {
+            *count = count.saturating_sub(1);
+            if *count == 0 {
+                self.in_flight.remove(&slot);
+            }
+        }
     }
 
     /// Counts a failure and returns how many `ip` has in its window.
@@ -125,7 +171,42 @@ impl Attempts {
     }
 }
 
+/// An attempt reserved with [`AppState::reserve_attempt`]; it is given back on drop, even if
+/// the connection is cut.
+#[derive(Debug)]
+pub(crate) struct AttemptPermit {
+    attempts: Arc<Mutex<Attempts>>,
+    surface: Surface,
+    ip: IpAddr,
+}
+
+impl Drop for AttemptPermit {
+    fn drop(&mut self) {
+        self.attempts
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .release(self.surface, self.ip);
+    }
+}
+
 impl AppState {
+    /// Reserves an attempt of the client on `surface`, or says how long it must wait. A
+    /// failure recorded with [`AppState::note_failure`] while the permit is alive is counted
+    /// once, not twice.
+    pub(crate) fn reserve_attempt(
+        &self,
+        surface: Surface,
+        client: &Client,
+    ) -> Result<AttemptPermit, Duration> {
+        self.attempts()
+            .reserve(surface, client.ip, Instant::now())?;
+        Ok(AttemptPermit {
+            attempts: Arc::clone(&self.attempts),
+            surface,
+            ip: client.ip,
+        })
+    }
+
     /// How long the client is blocked on `surface`, if it is.
     pub(crate) fn blocked(&self, surface: Surface, client: &Client) -> Option<Duration> {
         self.attempts().blocked(surface, client.ip, Instant::now())
@@ -195,6 +276,42 @@ mod tests {
         let over = start + WINDOW;
         assert_eq!(attempts.blocked(Surface::Pair, ip("192.0.2.1"), over), None);
         assert_eq!(attempts.record(Surface::Pair, ip("192.0.2.1"), over), 1);
+    }
+
+    #[test]
+    fn attempts_in_flight_count_toward_the_limit() {
+        let mut attempts = Attempts::default();
+        let now = Instant::now();
+        let who = ip("192.0.2.1");
+        fail(&mut attempts, Surface::Pair, "192.0.2.1", 9, now);
+        assert_eq!(attempts.reserve(Surface::Pair, who, now), Ok(()));
+        assert_eq!(
+            attempts.reserve(Surface::Pair, who, now),
+            Err(IN_FLIGHT_WAIT)
+        );
+        attempts.release(Surface::Pair, who);
+        assert_eq!(attempts.reserve(Surface::Pair, who, now), Ok(()));
+        // A window that blocks by itself says what remains of it.
+        attempts.record(Surface::Pair, who, now);
+        let later = now + Duration::from_mins(4);
+        assert_eq!(
+            attempts.reserve(Surface::Pair, who, later),
+            Err(Duration::from_mins(6))
+        );
+        // Once it is over, only the attempts in flight count.
+        assert_eq!(attempts.reserve(Surface::Pair, who, now + WINDOW), Ok(()));
+    }
+
+    #[test]
+    fn a_released_attempt_leaves_nothing() {
+        let mut attempts = Attempts::default();
+        let now = Instant::now();
+        let who = ip("192.0.2.1");
+        attempts.reserve(Surface::Pair, who, now).unwrap();
+        attempts.release(Surface::Pair, who);
+        attempts.release(Surface::Pair, who);
+        assert!(attempts.in_flight.is_empty());
+        assert_eq!(attempts.blocked(Surface::Pair, who, now), None);
     }
 
     #[test]

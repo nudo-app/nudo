@@ -23,8 +23,9 @@
 //! Without either, requests a web page could make are refused with 403 `cross_site`
 //! (see [`cross_site`]). A client that fails 10 times in 10 minutes to give a valid token or
 //! pairing code is refused with 429 `too_many_attempts` and `Retry-After` until the window
-//! ends, and a body over 1 MiB is 413 `payload_too_large` (ADR 0050). `POST /pair`, which turns a single-use code into a session, is
-//! the one route that needs no session; it has its own guard.
+//! ends (the pairing attempts in progress count toward the limit), and a body over 1 MiB is
+//! 413 `payload_too_large` (ADR 0050). `POST /pair`, which turns a single-use code into a
+//! session, is the one route that needs no session; it has its own guard.
 //!
 //! # Writes and events
 //!

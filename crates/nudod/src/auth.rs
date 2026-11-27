@@ -84,10 +84,11 @@ fn unauthorized(state: &AppState, req: &Request) -> ApiError {
 /// The guard of `POST /pair`, which needs no session: a foreign `Origin` and a missing
 /// [`CLIENT_HEADER`](nudo_core::api::CLIENT_HEADER) are refused first with 403 `cross_site`,
 /// whether or not the server requires sessions, and those do not count as failures. Then a
-/// client blocked for guessing codes is refused with 429 `too_many_attempts`, before the
-/// body is read. `Host` is not checked: the server is
-/// reached by whatever name a proxy or a tailnet gives it. A page cannot send the header
-/// without a preflight, which nudod never answers.
+/// client blocked for guessing codes, or whose attempts in progress already reach the limit,
+/// is refused with 429 `too_many_attempts`, before the body is read; otherwise the attempt is
+/// reserved until the request ends, so parallel connections cannot exceed the limit. `Host` is not
+/// checked: the server is reached by whatever name a proxy or a tailnet gives it. A page
+/// cannot send the header without a preflight, which nudod never answers.
 pub(crate) async fn guard_pair(
     State(state): State<AppState>,
     req: Request,
@@ -99,17 +100,85 @@ pub(crate) async fn guard_pair(
     }
     // Before the body is read and the database is touched: a client that keeps guessing
     // codes must not cost a write lock each time.
-    if let Some(client) = req.extensions().get::<Client>()
-        && let Some(wait) = state.blocked(Surface::Pair, client)
-    {
-        return ApiError::TooManyAttempts(wait).into_response();
-    }
+    let _permit = match req.extensions().get::<Client>() {
+        Some(client) => match state.reserve_attempt(Surface::Pair, client) {
+            Ok(permit) => Some(permit),
+            Err(wait) => return ApiError::TooManyAttempts(wait).into_response(),
+        },
+        None => None,
+    };
     next.run(req).await
 }
 
 #[cfg(test)]
 mod tests {
+    use axum::body::Body;
+    use axum::http::{Request, StatusCode, header};
+    use nudo_core::api::CLIENT_HEADER;
+    use nudo_core::store::Store;
+    use tower::ServiceExt;
+
     use super::bearer_token;
+    use crate::AppState;
+
+    async fn post_pair(app: axum::Router, code: String) -> (StatusCode, serde_json::Value) {
+        let req = Request::post("/pair")
+            .header(CLIENT_HEADER, "test")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(serde_json::json!({ "code": code }).to_string()))
+            .unwrap();
+        let res = app.oneshot(req).await.unwrap();
+        let status = res.status();
+        let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        (status, serde_json::from_slice(&bytes).unwrap_or_default())
+    }
+
+    #[tokio::test]
+    async fn concurrent_pairs_cannot_pass_the_limit() {
+        let state = AppState::new(Store::open_in_memory().unwrap(), None);
+        let app = crate::router(state.clone());
+        let lock = state.store().await;
+        let tasks: Vec<_> = (0..30)
+            .map(|n| tokio::spawn(post_pair(app.clone(), format!("0000-{n:04}"))))
+            .collect();
+        // Ten wait for the lock; the other twenty are refused without it.
+        while tasks.iter().filter(|t| t.is_finished()).count() < 20 {
+            tokio::task::yield_now().await;
+        }
+        drop(lock);
+        let mut invalid = 0;
+        let mut refused = 0;
+        for task in tasks {
+            let (status, body) = task.await.unwrap();
+            match (status, body["code"].as_str()) {
+                (StatusCode::BAD_REQUEST, Some("invalid_code")) => invalid += 1,
+                (StatusCode::TOO_MANY_REQUESTS, _) => refused += 1,
+                other => panic!("unexpected answer {other:?}"),
+            }
+        }
+        assert_eq!((invalid, refused), (10, 20));
+    }
+
+    #[tokio::test]
+    async fn a_redeemed_code_gives_its_attempt_back() {
+        let mut store = Store::open_in_memory().unwrap();
+        let code = store
+            .create_pairing("phone", chrono::Utc::now())
+            .unwrap()
+            .code;
+        let app = crate::router(AppState::new(store, None));
+        for n in 0..9 {
+            let (status, _) = post_pair(app.clone(), format!("0000-{n:04}")).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST);
+        }
+        let (status, _) = post_pair(app.clone(), code).await;
+        assert_eq!(status, StatusCode::OK);
+        let (status, body) = post_pair(app, "9999-9999".into()).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "invalid_code");
+    }
 
     #[test]
     fn the_bearer_scheme_is_case_insensitive() {
