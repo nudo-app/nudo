@@ -7,7 +7,8 @@ use crate::cli::{ConfigAction, ConfigArgs};
 use crate::client::Client;
 use crate::client_settings::Config;
 use crate::config_file;
-use crate::error::Result;
+use crate::error::{Error, Result};
+use crate::i18n;
 use crate::output::{self, JsonLayout, JsonOutput};
 
 /// `nudo config`: the config file as it is.
@@ -46,7 +47,8 @@ impl JsonOutput for ConfigChanged<'_> {
 }
 
 /// Not a `Ctx` method: settings must be readable and fixable even when the server
-/// cannot start (e.g. because of a bad setting).
+/// cannot start (e.g. because of a bad setting). See `run_unloaded` for a configuration
+/// that does not load at all.
 pub(crate) fn run(args: &ConfigArgs, config: &Config, client: &Client, json: bool) -> Result<()> {
     match &args.action {
         None => show_file(json),
@@ -60,6 +62,35 @@ pub(crate) fn run(args: &ConfigArgs, config: &Config, client: &Client, json: boo
             saved(key, config, client, json)
         }
     }
+}
+
+/// `nudo config` when `Config::load` failed with `err`: the file can still be shown,
+/// changed and unset, so a setting that does not load can be repaired. `get` needs a
+/// loaded configuration and returns `err`; so does a change that leaves the file unloadable.
+pub(crate) fn run_unloaded(args: &ConfigArgs, err: Error, json: bool) -> Result<()> {
+    // No usable `lang` without a configuration.
+    if !json {
+        i18n::init(None);
+    }
+    match &args.action {
+        None => show_file(json),
+        Some(ConfigAction::Get { .. }) => Err(err),
+        Some(ConfigAction::Set { key, value }) => {
+            config_file::set(key, value)?;
+            saved_reloaded(key, json)
+        }
+        Some(ConfigAction::Unset { key }) => {
+            config_file::unset(key)?;
+            saved_reloaded(key, json)
+        }
+    }
+}
+
+/// Reports `key` as saved once the configuration loads again; otherwise says what is
+/// still wrong.
+fn saved_reloaded(key: &str, json: bool) -> Result<()> {
+    let config = Config::load()?;
+    saved(key, &config, &Client::new(&config), json)
 }
 
 /// `nudo config`: the file as it is.

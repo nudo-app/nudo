@@ -159,6 +159,11 @@ fn item_for(key: &str, raw: &str) -> Result<Item> {
         Kind::Text if key == "tui.density" => {
             value(crate::client_settings::density(raw, key)?.as_str())
         }
+        Kind::Text if key == "server" => {
+            // Only checked: the URL is normalized where it is read, not where it is saved.
+            crate::client_settings::normalize_server_url(raw)?;
+            value(raw)
+        }
         Kind::Text => value(raw),
         Kind::Bool => match raw.to_lowercase().as_str() {
             "true" | "yes" | "on" | "1" => value(true),
@@ -235,6 +240,18 @@ mod tests {
         std::fs::create_dir_all(&path).unwrap();
         std::fs::write(path.join("inside"), "x").unwrap();
         path
+    }
+
+    #[test]
+    fn item_for_refuses_a_server_url_with_a_query() {
+        let error = item_for("server", "https://h/x?y").unwrap_err();
+        assert_eq!(error.code(), "config");
+    }
+
+    #[test]
+    fn item_for_keeps_a_server_url_as_written() {
+        let item = item_for("server", "https://h/nudo/").unwrap();
+        assert_eq!(item.as_str(), Some("https://h/nudo/"));
     }
 
     #[test]

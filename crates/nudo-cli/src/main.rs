@@ -50,7 +50,16 @@ fn main() -> ExitCode {
 }
 
 fn run(cli: &Cli) -> Result<()> {
-    let config = Config::load()?;
+    let config = match Config::load() {
+        Ok(config) => config,
+        // `nudo config` is how a setting that does not load gets fixed.
+        Err(err) => match &cli.command {
+            Some(Command::Config(args)) => {
+                return commands::config::run_unloaded(args, err, cli.json);
+            }
+            _ => return Err(err),
+        },
+    };
     // `--json` is for scripts: it never depends on the language.
     if !cli.json {
         i18n::init(config.lang());

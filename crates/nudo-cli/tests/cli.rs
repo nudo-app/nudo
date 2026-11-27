@@ -1448,6 +1448,69 @@ fn config_set_get_unset_keeps_comments() {
     assert_eq!(err["code"], "config");
 }
 
+/// Runs `nudo` against the config file at `config`, with no server in the environment.
+fn nudo_with_config(env: &Env, config: &std::path::Path, args: &[&str]) -> std::process::Output {
+    env.cmd(env.tmp.path(), args)
+        .env("NUDO_CONFIG", config)
+        .env_remove("NUDO_SERVER")
+        .env_remove("NUDO_AUTOSTART")
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn config_set_refuses_a_server_url_with_a_query() {
+    let env = Env::new();
+    let config = env.tmp.path().join("conf/config.toml");
+    std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+    std::fs::write(&config, "autostart = true\n").unwrap();
+
+    let out = nudo_with_config(
+        &env,
+        &config,
+        &["config", "set", "server", "https://h/x?y", "--json"],
+    );
+    assert!(!out.status.success());
+    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(err["code"], "config");
+    assert_eq!(
+        std::fs::read_to_string(&config).unwrap(),
+        "autostart = true\n"
+    );
+}
+
+#[test]
+fn config_unset_repairs_a_server_url_written_by_hand() {
+    let env = Env::new();
+    let config = env.tmp.path().join("conf/config.toml");
+    std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+    std::fs::write(&config, "server = \"https://h/x?y\"\n").unwrap();
+
+    let out = nudo_with_config(&env, &config, &["config", "unset", "server"]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(!std::fs::read_to_string(&config).unwrap().contains("server"));
+}
+
+#[test]
+fn config_shows_a_file_that_does_not_load() {
+    let env = Env::new();
+    let config = env.tmp.path().join("conf/config.toml");
+    std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+    std::fs::write(&config, "server = \"https://h/x?y\"\n").unwrap();
+
+    let out = nudo_with_config(&env, &config, &["config"]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(String::from_utf8_lossy(&out.stdout).contains("https://h/x?y"));
+}
+
 #[test]
 fn config_get_reports_the_server_in_use_and_its_source() {
     let env = Env::new();
