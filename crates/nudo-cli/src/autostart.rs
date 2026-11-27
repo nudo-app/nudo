@@ -158,7 +158,7 @@ pub fn stop_server(config: &Config, client: &Client) -> Result<bool> {
     match client.shutdown() {
         Ok(()) => {}
         Err(Error::Unreachable(_)) => return Ok(false),
-        Err(Error::Api { code, message }) if code == "forbidden" => {
+        Err(Error::Api { code, message, .. }) if code == "forbidden" => {
             return Err(Error::Stop(fl!(
                 "cli-err-stop-container",
                 message = message

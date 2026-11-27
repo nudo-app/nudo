@@ -103,7 +103,7 @@ mod tests {
         assert!(changes.has_changed().unwrap());
         assert!(matches!(
             state.store_blocking().task(task),
-            Err(Error::NotFound(_))
+            Err(Error::NotFound { .. })
         ));
         assert_eq!(state.purge_once().unwrap(), 0);
     }
@@ -136,7 +136,7 @@ mod tests {
             .unwrap();
         assert!(matches!(
             state.store().await.task(task),
-            Err(Error::NotFound(_))
+            Err(Error::NotFound { .. })
         ));
         state.shutdown();
         tokio::time::timeout(Duration::from_secs(5), handle)

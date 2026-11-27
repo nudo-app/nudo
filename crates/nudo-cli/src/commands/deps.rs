@@ -118,6 +118,7 @@ mod tests {
         let api = |code: &str| Error::Api {
             code: code.into(),
             message: "server text".into(),
+            subject: None,
         };
         let err = cycle_error(api("dependency_cycle"), &task(1), &task(2));
         assert_eq!(err.code(), "dependency_cycle");

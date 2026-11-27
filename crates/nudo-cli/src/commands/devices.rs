@@ -162,11 +162,12 @@ fn pick<'a>(devices: &'a [Device], reference: &str, style: &Style) -> Result<Opt
 }
 
 /// `err`, from naming a device by `reference`, in words about devices: the server's
-/// `ambiguous` text speaks of tasks, as it does for every ID fragment, and what it calls
-/// an invalid ID is a name that no active device has.
+/// `ambiguous` text of a server that predates `entity` speaks of tasks, as it does for every
+/// ID fragment (one that reports the entity says it right), and what it calls an invalid ID
+/// is a name that no active device has.
 fn device_error(err: Error, reference: &str) -> Error {
     match err.code() {
-        "ambiguous" => Error::Refused {
+        "ambiguous" if err.subject().is_none() => Error::Refused {
             code: "ambiguous",
             message: fl!(
                 "error-ambiguous-device",
@@ -429,6 +430,7 @@ mod tests {
         let api = |code: &str| Error::Api {
             code: code.into(),
             message: "prefix 'ab' matches more than one task".into(),
+            subject: None,
         };
         let err = device_error(api("ambiguous"), " AB ");
         assert_eq!(err.code(), "ambiguous");
@@ -442,5 +444,19 @@ mod tests {
             typo.to_string(),
             "no active device is named or has the ID 'nobody'"
         );
+    }
+
+    #[test]
+    fn a_server_that_names_the_entity_is_not_reworded() {
+        let api = Error::Api {
+            code: "ambiguous".into(),
+            message: "prefix 'ab' matches more than one comment".into(),
+            subject: Some(crate::error::Subject {
+                entity: "comment".into(),
+                reference: "ab".into(),
+            }),
+        };
+        let err = device_error(api, "AB");
+        assert!(matches!(err, Error::Api { .. }), "{err:?}");
     }
 }

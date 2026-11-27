@@ -15,7 +15,7 @@ pub mod remote;
 pub mod store;
 pub mod text;
 
-pub use error::{Error, Result, TextField};
+pub use error::{Entity, Error, Result, TextField};
 #[cfg(feature = "store")]
 pub use store::Store;
 

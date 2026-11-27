@@ -147,6 +147,14 @@ cli-usage-all-alone = --all используется отдельно или с 
 cli-no-project-at = нет проекта в '{ $path }'
 ## Errors nudod reports by code
 error-not-found = не найдено: { $what }
+error-not-found-task = задача не найдена: { $reference }
+error-not-found-project = проект не найден: { $reference }
+error-not-found-comment = комментарий не найден: { $reference }
+error-not-found-link = ссылка не найдена: { $reference }
+error-not-found-device = устройство не найдено: { $reference }
+error-not-found-label = метка не найдена: '{ $reference }'
+error-not-found-project-path = путь проекта не найден: '{ $reference }'
+error-not-found-dependency = зависимость не найдена: { $reference }
 error-ambiguous = префикс '{ $prefix }' подходит более чем одной задаче
 error-ambiguous-comment = префикс '{ $prefix }' подходит более чем одному комментарию
 error-no-project = '{ $path }' не находится ни в git-репозитории, ни в инициализированном проекте

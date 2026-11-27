@@ -227,6 +227,7 @@ fn the_refusal_of_a_task_with_subtasks_is_translated() {
     let api = |message: &str| Error::Api {
         code: "invalid".into(),
         message: message.into(),
+        subject: None,
     };
     let refused = api("a task with subtasks cannot become a subtask");
     let parent = Some(TaskId::now_v7());
@@ -237,6 +238,7 @@ fn the_refusal_of_a_task_with_subtasks_is_translated() {
     let wrong_code = Error::Api {
         code: "not_found".into(),
         message: "a task with subtasks cannot become a subtask".into(),
+        subject: None,
     };
     assert_eq!(
         translated_reparent_error(wrong_code, parent).to_string(),

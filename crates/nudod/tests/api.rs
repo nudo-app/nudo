@@ -582,6 +582,8 @@ async fn ambiguous_short_id_is_a_conflict() {
     let (status, err) = call(&app, "GET", &format!("/tasks/{prefix}"), None).await;
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(err["code"], "ambiguous");
+    assert_eq!(err["entity"], "task");
+    assert_eq!(err["reference"], prefix);
 
     let complete = format!("/tasks/{prefix}/complete");
     let (status, err) = call(&app, "POST", &complete, None).await;
@@ -668,6 +670,8 @@ async fn comments_are_added_read_with_their_task_and_deleted() {
     let (status, err) = call(&app, "GET", &format!("/comments/{first_id}"), None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(err["code"], "not_found");
+    assert_eq!(err["entity"], "comment");
+    assert_eq!(err["reference"], first_id);
 }
 
 #[tokio::test]
@@ -713,6 +717,8 @@ async fn comment_errors_map_to_http_statuses() {
     let (status, err) = call(&app, "DELETE", &format!("/comments/{prefix}"), None).await;
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(err["code"], "ambiguous");
+    assert_eq!(err["entity"], "comment");
+    assert_eq!(err["reference"], prefix);
     let (status, err) = call(&app, "DELETE", "/comments/xyz", None).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(err["code"], "invalid");
@@ -2832,7 +2838,8 @@ async fn a_label_change_is_one_write_and_one_event() {
     let (status, err) = call(&app, "PATCH", &uri, Some(patch)).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(err["code"], "not_found");
-    assert!(err["error"].as_str().unwrap().contains("'typo'"), "{err}");
+    assert_eq!(err["entity"], "label");
+    assert_eq!(err["reference"], "typo");
     let patch = json!({ "add_labels": ["a\u{1b}b"] });
     let (status, err) = call(&app, "PATCH", &uri, Some(patch)).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
@@ -3903,4 +3910,22 @@ async fn a_dependency_change_announces_both_tasks_with_the_session() {
     // The first event already carries the change.
     assert_eq!(seen[0].1["task"]["depends_on"][0]["id"], sibling);
     assert_eq!(seen[1].1["task"]["blocks"][0]["id"], task);
+}
+
+#[tokio::test]
+async fn a_missing_task_is_reported_with_its_entity_and_reference() {
+    let app = app(None);
+    let (status, err) = call(&app, "GET", "/tasks/ffffff", None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(err["code"], "not_found");
+    assert_eq!(err["entity"], "task");
+    assert_eq!(err["reference"], "ffffff");
+}
+
+#[tokio::test]
+async fn errors_that_are_not_lookups_have_no_entity() {
+    let app = app(None);
+    let (_, err) = call(&app, "GET", "/nope", None).await;
+    assert!(err.get("entity").is_none(), "{err}");
+    assert!(err.get("reference").is_none(), "{err}");
 }

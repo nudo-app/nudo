@@ -21,7 +21,7 @@ use crate::model::{
     TaskFilter, TaskId, TaskPatch,
 };
 use crate::text::{forbidden_in_line, forbidden_in_notes, normalize_line_breaks};
-use crate::{Error, Result, TextField};
+use crate::{Entity, Error, Result, TextField};
 
 /// Below this gap between two neighbours, a new position would lose precision: the siblings
 /// are renumbered instead.
@@ -78,7 +78,7 @@ impl Store {
                 task_from_row,
             )
             .optional()?
-            .ok_or_else(|| Error::NotFound(format!("task {id}")))?;
+            .ok_or_else(|| Error::not_found(Entity::Task, id))?;
         attach_labels(&self.conn, std::slice::from_mut(&mut task))?;
         attach_comments(&self.conn, std::slice::from_mut(&mut task))?;
         attach_links(&self.conn, std::slice::from_mut(&mut task))?;
@@ -90,7 +90,7 @@ impl Store {
     pub fn live_task(&self, id: TaskId) -> Result<Task> {
         let task = self.task(id)?;
         if task.deleted_at.is_some() {
-            return Err(Error::NotFound(format!("task {id}")));
+            return Err(Error::not_found(Entity::Task, id));
         }
         Ok(task)
     }
@@ -111,7 +111,7 @@ impl Store {
             .query_map(params![fragment], task_from_row)?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         match found.len() {
-            0 => Err(Error::NotFound(format!("task {fragment}"))),
+            0 => Err(Error::not_found(Entity::Task, fragment)),
             1 => {
                 attach_labels(&self.conn, &mut found)?;
                 attach_comments(&self.conn, &mut found)?;
@@ -119,7 +119,7 @@ impl Store {
                 attach_dependencies(&self.conn, &mut found)?;
                 Ok(found.remove(0))
             }
-            _ => Err(Error::Ambiguous(fragment)),
+            _ => Err(Error::ambiguous(Entity::Task, fragment)),
         }
     }
 
@@ -387,7 +387,7 @@ impl Store {
         let at = siblings
             .iter()
             .position(|(sibling, _)| *sibling == neighbour_id)
-            .ok_or_else(|| Error::NotFound(format!("task {neighbour_id}")))?;
+            .ok_or_else(|| Error::not_found(Entity::Task, neighbour_id))?;
         // Index in `siblings` where the moved task goes.
         let slot = if after { at + 1 } else { at };
         let lo = slot.checked_sub(1).map(|i| siblings[i].1);

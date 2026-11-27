@@ -2,6 +2,47 @@ use thiserror::Error;
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
+/// The kind of thing a lookup that found nothing, or too much, was after.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Entity {
+    Task,
+    Project,
+    Comment,
+    Link,
+    Device,
+    Label,
+    /// A path a project has on a machine.
+    ProjectPath,
+    /// A task's dependency on another task.
+    Dependency,
+}
+
+impl Entity {
+    /// The name the API reports in `entity`; it never changes.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Task => "task",
+            Self::Project => "project",
+            Self::Comment => "comment",
+            Self::Link => "link",
+            Self::Device => "device",
+            Self::Label => "label",
+            Self::ProjectPath => "project_path",
+            Self::Dependency => "dependency",
+        }
+    }
+}
+
+impl std::fmt::Display for Entity {
+    /// The English noun, which is what the error texts use.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::ProjectPath => "project path",
+            other => other.as_str(),
+        })
+    }
+}
+
 #[derive(Debug, Error)]
 pub enum Error {
     #[cfg(feature = "store")]
@@ -12,11 +53,14 @@ pub enum Error {
     #[error("migrations: {0}")]
     Migration(#[from] refinery::Error),
 
-    #[error("not found: {0}")]
-    NotFound(String),
+    /// No `entity` is called `reference`: an ID, an ID fragment, a name or a URL, as it was
+    /// looked up.
+    #[error("not found: {entity} {reference}")]
+    NotFound { entity: Entity, reference: String },
 
-    #[error("prefix '{0}' matches more than one task")]
-    Ambiguous(String),
+    /// The ID fragment `prefix` matches more than one `entity`.
+    #[error("prefix '{prefix}' matches more than one {entity}")]
+    Ambiguous { entity: Entity, prefix: String },
 
     #[error("{0}")]
     Invalid(String),
@@ -87,6 +131,33 @@ impl Error {
         move |source| Self::Io { path, source }
     }
 
+    /// A [`Self::NotFound`] for the `entity` looked up as `reference`.
+    pub fn not_found(entity: Entity, reference: impl std::fmt::Display) -> Self {
+        Self::NotFound {
+            entity,
+            reference: reference.to_string(),
+        }
+    }
+
+    /// An [`Self::Ambiguous`] for the `entity` whose ID fragment is `prefix`.
+    pub fn ambiguous(entity: Entity, prefix: impl Into<String>) -> Self {
+        Self::Ambiguous {
+            entity,
+            prefix: prefix.into(),
+        }
+    }
+
+    /// What a lookup was about, for [`Self::NotFound`] and [`Self::Ambiguous`]: the kind of
+    /// thing and the text the caller named it by. It is what the API reports apart from
+    /// the message, so that clients word the error in their own language.
+    pub fn subject(&self) -> Option<(Entity, &str)> {
+        match self {
+            Self::NotFound { entity, reference } => Some((*entity, reference)),
+            Self::Ambiguous { entity, prefix } => Some((*entity, prefix)),
+            _ => None,
+        }
+    }
+
     /// Stable machine-readable code, used in API error responses.
     pub fn code(&self) -> &'static str {
         match self {
@@ -95,8 +166,8 @@ impl Error {
             Self::Config(_) | Self::Corrupt(_) | Self::SearchIndex(_) | Self::Io { .. } => {
                 "internal"
             }
-            Self::NotFound(_) => "not_found",
-            Self::Ambiguous(_) => "ambiguous",
+            Self::NotFound { .. } => "not_found",
+            Self::Ambiguous { .. } => "ambiguous",
             Self::Invalid(_) => "invalid",
             Self::ControlCharacter { .. } => "control_character",
             Self::NoProject(_) => "no_project",
@@ -165,6 +236,45 @@ mod tests {
         assert_eq!(Error::Config("x".into()).code(), "internal");
         assert_eq!(Error::Corrupt("x".into()).code(), "internal");
         assert_eq!(Error::SearchIndex("x".into()).code(), "internal");
+    }
+
+    #[test]
+    fn not_found_keeps_its_english_text() {
+        let err = Error::not_found(Entity::Task, "1a2b");
+        assert_eq!(err.to_string(), "not found: task 1a2b");
+        assert_eq!(err.code(), "not_found");
+        assert_eq!(err.subject(), Some((Entity::Task, "1a2b")));
+    }
+
+    #[test]
+    fn an_ambiguous_comment_prefix_names_comments() {
+        let err = Error::ambiguous(Entity::Comment, "ab");
+        assert_eq!(err.to_string(), "prefix 'ab' matches more than one comment");
+        assert_eq!(err.code(), "ambiguous");
+        assert_eq!(err.subject(), Some((Entity::Comment, "ab")));
+    }
+
+    #[test]
+    fn other_errors_have_no_subject() {
+        assert_eq!(Error::Invalid("x".into()).subject(), None);
+    }
+
+    #[test]
+    fn entities_have_stable_wire_names() {
+        let names = [
+            (Entity::Task, "task"),
+            (Entity::Project, "project"),
+            (Entity::Comment, "comment"),
+            (Entity::Link, "link"),
+            (Entity::Device, "device"),
+            (Entity::Label, "label"),
+            (Entity::ProjectPath, "project_path"),
+            (Entity::Dependency, "dependency"),
+        ];
+        for (entity, name) in names {
+            assert_eq!(entity.as_str(), name);
+        }
+        assert_eq!(Entity::ProjectPath.to_string(), "project path");
     }
 
     #[test]

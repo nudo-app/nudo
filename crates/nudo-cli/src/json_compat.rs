@@ -369,6 +369,7 @@ fn error_objects_keep_their_bytes() {
     let api = || Error::Api {
         code: "not_found".into(),
         message: "not found: task 1a2b".into(),
+        subject: None,
     };
     let refused = || Error::Refused {
         code: "no_project",

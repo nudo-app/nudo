@@ -63,7 +63,7 @@ fn comments_are_added_read_in_order_and_deleted() {
     );
     // Deleted for good: it can't be found or deleted again.
     let again = store.delete_comment(second.id).unwrap_err();
-    assert!(matches!(again, Error::NotFound(_)), "{again:?}");
+    assert!(matches!(again, Error::NotFound { .. }), "{again:?}");
 }
 
 #[test]
@@ -157,15 +157,15 @@ fn a_deleted_or_missing_task_takes_no_comment_and_hides_its_own() {
     store.delete_task(task.id).unwrap();
 
     let error = store.add_comment(task.id, "", "after").unwrap_err();
-    assert!(matches!(error, Error::NotFound(_)), "{error:?}");
+    assert!(matches!(error, Error::NotFound { .. }), "{error:?}");
     let error = store.find_comment(&comment.id.to_string()).unwrap_err();
-    assert!(matches!(error, Error::NotFound(_)), "{error:?}");
+    assert!(matches!(error, Error::NotFound { .. }), "{error:?}");
     let error = store.delete_comment(comment.id).unwrap_err();
-    assert!(matches!(error, Error::NotFound(_)), "{error:?}");
+    assert!(matches!(error, Error::NotFound { .. }), "{error:?}");
 
     let missing = nudo_core::model::TaskId::now_v7();
     let error = store.add_comment(missing, "", "nobody").unwrap_err();
-    assert!(matches!(error, Error::NotFound(_)), "{error:?}");
+    assert!(matches!(error, Error::NotFound { .. }), "{error:?}");
 
     // Restored, the task has its comment back.
     store.restore_task(task.id).unwrap();
@@ -193,22 +193,22 @@ fn a_comment_is_found_by_its_id_or_a_fragment_of_it() {
     // Both start with the same timestamp, so a short prefix names both.
     let prefix = &full[..MIN_ID_FRAGMENT_LEN];
     let error = store.find_comment(prefix).unwrap_err();
-    assert!(matches!(error, Error::Ambiguous(_)), "{error:?}");
+    assert!(matches!(error, Error::Ambiguous { .. }), "{error:?}");
     assert_eq!(error.code(), "ambiguous");
 
     let error = store.find_comment("ffffff").unwrap_err();
-    assert!(matches!(error, Error::NotFound(_)), "{error:?}");
+    assert!(matches!(error, Error::NotFound { .. }), "{error:?}");
     let error = store
         .find_comment(&CommentId::now_v7().to_string())
         .unwrap_err();
-    assert!(matches!(error, Error::NotFound(_)), "{error:?}");
+    assert!(matches!(error, Error::NotFound { .. }), "{error:?}");
     for junk in ["abc", "xyz123", "%%%%"] {
         let error = store.find_comment(junk).unwrap_err();
         assert_eq!(error.code(), "invalid", "{junk}: {error}");
     }
     // A task ID is not a comment's.
     let error = store.find_comment(&task.id.to_string()).unwrap_err();
-    assert!(matches!(error, Error::NotFound(_)), "{error:?}");
+    assert!(matches!(error, Error::NotFound { .. }), "{error:?}");
 }
 
 #[test]

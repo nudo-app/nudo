@@ -146,6 +146,14 @@ cli-usage-all-alone = --all steht allein oder mit `tui`; für eine Liste verwend
 cli-no-project-at = kein Projekt in '{ $path }'
 ## Errors nudod reports by code
 error-not-found = nicht gefunden: { $what }
+error-not-found-task = Aufgabe nicht gefunden: { $reference }
+error-not-found-project = Projekt nicht gefunden: { $reference }
+error-not-found-comment = Kommentar nicht gefunden: { $reference }
+error-not-found-link = Verknüpfung nicht gefunden: { $reference }
+error-not-found-device = Gerät nicht gefunden: { $reference }
+error-not-found-label = Label nicht gefunden: '{ $reference }'
+error-not-found-project-path = Projektpfad nicht gefunden: '{ $reference }'
+error-not-found-dependency = Abhängigkeit nicht gefunden: { $reference }
 error-ambiguous = das Präfix '{ $prefix }' passt zu mehr als einer Aufgabe
 error-ambiguous-comment = das Präfix '{ $prefix }' passt zu mehr als einem Kommentar
 error-no-project = '{ $path }' liegt weder in einem Git-Repository noch in einem initialisierten Projekt

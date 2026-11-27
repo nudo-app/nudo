@@ -145,6 +145,14 @@ cli-usage-all-alone = --all 只能单独使用或与 `tui` 一起使用；要列
 cli-no-project-at = '{ $path }' 中没有项目
 ## Errors nudod reports by code
 error-not-found = 未找到：{ $what }
+error-not-found-task = 未找到任务：{ $reference }
+error-not-found-project = 未找到项目：{ $reference }
+error-not-found-comment = 未找到评论：{ $reference }
+error-not-found-link = 未找到链接：{ $reference }
+error-not-found-device = 未找到设备：{ $reference }
+error-not-found-label = 未找到标签：'{ $reference }'
+error-not-found-project-path = 未找到项目路径：'{ $reference }'
+error-not-found-dependency = 未找到依赖：{ $reference }
 error-ambiguous = 前缀 '{ $prefix }' 匹配多个任务
 error-ambiguous-comment = 前缀 '{ $prefix }' 匹配多条评论
 error-no-project = '{ $path }' 不在 git 仓库内，也不在已初始化的项目内

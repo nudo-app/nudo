@@ -14,7 +14,7 @@ use super::resolve::project_by_any_key;
 use super::{Store, is_id_fragment, json_ids};
 use crate::model::{LinkId, ProjectId, SearchHit, Task, TaskId, TaskLink};
 use crate::remote::{RemoteItem, parse_item_url};
-use crate::{Error, Result};
+use crate::{Entity, Error, Result};
 
 /// Qualified with `k.`, so queries select them `FROM task_links k`.
 const LINK_COLS: &str = "k.id, k.source, k.kind, k.remote_id, k.url, k.title, k.state";
@@ -150,9 +150,9 @@ impl Store {
             .query_map(params![task, value], |r| link_from_row(r, 0))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         match found.len() {
-            0 => Err(Error::NotFound(format!("link {fragment}"))),
+            0 => Err(Error::not_found(Entity::Link, fragment)),
             1 => Ok(found.remove(0)),
-            _ => Err(Error::Ambiguous(fragment)),
+            _ => Err(Error::ambiguous(Entity::Link, fragment)),
         }
     }
 }
@@ -327,7 +327,7 @@ mod tests {
         assert!(matches!(bad, Err(Error::Invalid(_))), "{bad:?}");
         store.delete_task(task).unwrap();
         let gone = store.link_task(task, OWN, Some("forgejo"), false);
-        assert!(matches!(gone, Err(Error::NotFound(_))), "{gone:?}");
+        assert!(matches!(gone, Err(Error::NotFound { .. })), "{gone:?}");
         assert_eq!(rows(&store), 0);
     }
 
@@ -507,7 +507,10 @@ mod tests {
         let theirs = link(&mut store, other, "https://forgejo/xleon/foo/issues/2");
 
         let not_mine = store.detach_link(task, &theirs.id.to_string());
-        assert!(matches!(not_mine, Err(Error::NotFound(_))), "{not_mine:?}");
+        assert!(
+            matches!(not_mine, Err(Error::NotFound { .. })),
+            "{not_mine:?}"
+        );
         let junk = store.detach_link(task, "xyz!");
         assert!(matches!(junk, Err(Error::Invalid(_))), "{junk:?}");
 
@@ -515,7 +518,7 @@ mod tests {
         let id = mine.id.to_string().to_uppercase();
         assert_eq!(store.detach_link(task, &id).unwrap().id, mine.id);
         let again = store.detach_link(task, &mine.short_id());
-        assert!(matches!(again, Err(Error::NotFound(_))), "{again:?}");
+        assert!(matches!(again, Err(Error::NotFound { .. })), "{again:?}");
         assert_eq!(store.task(other).unwrap().links, vec![theirs]);
         // Detaching is not an edit of the task.
         let before = store.task(task).unwrap().updated_at;
@@ -536,7 +539,7 @@ mod tests {
             )
             .unwrap();
         let result = store.detach_link(task, "0190a8a0");
-        assert!(matches!(result, Err(Error::Ambiguous(_))), "{result:?}");
+        assert!(matches!(result, Err(Error::Ambiguous { .. })), "{result:?}");
         let one = store.detach_link(task, "000000000002").unwrap();
         assert_eq!(one.remote_id, "2");
     }

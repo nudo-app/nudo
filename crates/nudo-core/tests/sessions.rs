@@ -166,7 +166,7 @@ fn a_session_is_found_by_its_id_or_a_fragment_of_it() {
 
     assert!(matches!(
         store.find_session(&Uuid::now_v7().to_string()),
-        Err(Error::NotFound(_))
+        Err(Error::NotFound { .. })
     ));
     assert!(matches!(
         store.find_session("zzzzzz"),
@@ -196,7 +196,7 @@ fn a_fragment_of_several_sessions_is_ambiguous() {
     assert!(common.len() >= 4, "the two ids start alike: {common}");
     assert!(matches!(
         store.find_session(&common),
-        Err(Error::Ambiguous(_))
+        Err(Error::Ambiguous { .. })
     ));
 }
 

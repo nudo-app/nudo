@@ -13,7 +13,7 @@ use uuid::Uuid;
 
 use super::{Store, check_text};
 use crate::text::forbidden_in_line;
-use crate::{Error, Result, TextField};
+use crate::{Entity, Error, Result, TextField};
 
 /// What every token starts with.
 pub const TOKEN_PREFIX: &str = "nudo_";
@@ -201,7 +201,7 @@ impl Store {
         if let Ok(id) = fragment.parse::<Uuid>() {
             return self
                 .session(id)?
-                .ok_or_else(|| Error::NotFound(format!("device {id}")));
+                .ok_or_else(|| Error::not_found(Entity::Device, id));
         }
         if !super::is_id_fragment(&fragment) {
             return Err(Error::Invalid(format!("invalid ID: '{fragment}'")));
@@ -215,9 +215,9 @@ impl Store {
             .query_map([&fragment], session_from_row)?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         match found.len() {
-            0 => Err(Error::NotFound(format!("device {fragment}"))),
+            0 => Err(Error::not_found(Entity::Device, fragment)),
             1 => Ok(found.remove(0)),
-            _ => Err(Error::Ambiguous(fragment)),
+            _ => Err(Error::ambiguous(Entity::Device, fragment)),
         }
     }
 

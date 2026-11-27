@@ -181,6 +181,16 @@ cli-no-project-at = no project at '{ $path }'
 ## Errors nudod reports by code
 # Same wording as nudod's English text. `$what` is the missing thing, such as `task 1a2b`.
 error-not-found = not found: { $what }
+# `$reference` is what the lookup named: an ID or a prefix of one, a label name, a URL, a path.
+# A message per entity, as the noun's gender and the grammar around it change by language.
+error-not-found-task = not found: task { $reference }
+error-not-found-project = not found: project { $reference }
+error-not-found-comment = not found: comment { $reference }
+error-not-found-link = not found: link { $reference }
+error-not-found-device = not found: device { $reference }
+error-not-found-label = not found: label '{ $reference }'
+error-not-found-project-path = not found: project path '{ $reference }'
+error-not-found-dependency = not found: dependency { $reference }
 # `$prefix` is the ID prefix the user typed.
 error-ambiguous = prefix '{ $prefix }' matches more than one task
 # Same, for a comment ID prefix (`nudo comment rm`).

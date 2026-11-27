@@ -145,6 +145,14 @@ cli-usage-all-alone = --all は単独か `tui` と一緒にのみ使えます。
 cli-no-project-at = '{ $path }' にプロジェクトはありません
 ## Errors nudod reports by code
 error-not-found = 見つかりません：{ $what }
+error-not-found-task = タスクが見つかりません：{ $reference }
+error-not-found-project = プロジェクトが見つかりません：{ $reference }
+error-not-found-comment = コメントが見つかりません：{ $reference }
+error-not-found-link = リンクが見つかりません：{ $reference }
+error-not-found-device = デバイスが見つかりません：{ $reference }
+error-not-found-label = ラベルが見つかりません：'{ $reference }'
+error-not-found-project-path = プロジェクトのパスが見つかりません：'{ $reference }'
+error-not-found-dependency = 依存関係が見つかりません：{ $reference }
 error-ambiguous = 接頭辞 '{ $prefix }' に複数のタスクが一致します
 error-ambiguous-comment = 接頭辞 '{ $prefix }' に複数のコメントが一致します
 error-no-project = '{ $path }' は git リポジトリの中でも、初期化済みのプロジェクトの中でもありません

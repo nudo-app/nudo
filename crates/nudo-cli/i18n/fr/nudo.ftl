@@ -146,6 +146,14 @@ cli-usage-all-alone = --all s'utilise seul ou avec `tui` ; pour une liste, utili
 cli-no-project-at = aucun projet dans '{ $path }'
 ## Errors nudod reports by code
 error-not-found = introuvable : { $what }
+error-not-found-task = tâche introuvable : { $reference }
+error-not-found-project = projet introuvable : { $reference }
+error-not-found-comment = commentaire introuvable : { $reference }
+error-not-found-link = lien introuvable : { $reference }
+error-not-found-device = appareil introuvable : { $reference }
+error-not-found-label = étiquette introuvable : '{ $reference }'
+error-not-found-project-path = chemin de projet introuvable : '{ $reference }'
+error-not-found-dependency = dépendance introuvable : { $reference }
 error-ambiguous = le préfixe '{ $prefix }' correspond à plus d'une tâche
 error-ambiguous-comment = le préfixe '{ $prefix }' correspond à plus d'un commentaire
 error-no-project = '{ $path }' n'est ni dans un dépôt git ni dans un projet initialisé

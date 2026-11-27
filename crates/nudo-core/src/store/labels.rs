@@ -14,7 +14,7 @@ use crate::model::{
     Label, LabelId, LabelSummary, MAX_LABEL_CHARS, ProjectId, Rgb, SearchHit, Task, TaskId,
 };
 use crate::text::forbidden_in_line;
-use crate::{Error, Result, TextField};
+use crate::{Entity, Error, Result, TextField};
 
 /// Qualified with `l.`, so queries select them `FROM labels l`.
 const LABEL_COLS: &str = "l.id, l.project_id, l.name, l.color, l.description";
@@ -83,7 +83,7 @@ pub(super) fn label_ids(
                 let color = pick_color(&project_colors(conn, project)?);
                 insert_label(conn, project, name, color, "", now)?
             }
-            None => return Err(Error::NotFound(format!("label '{name}'"))),
+            None => return Err(Error::not_found(Entity::Label, name)),
         };
         if !ids.contains(&id) {
             ids.push(id);

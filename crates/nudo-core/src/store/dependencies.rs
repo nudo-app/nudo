@@ -11,7 +11,7 @@ use rusqlite::{Connection, params};
 
 use super::{Store, json_ids};
 use crate::model::{DependencyAdded, SearchHit, Task, TaskId, TaskRef};
-use crate::{Error, Result};
+use crate::{Entity, Error, Result};
 
 impl Store {
     /// Makes `task` depend on `depends_on`, both not deleted and in any project.
@@ -51,9 +51,10 @@ impl Store {
             params![task, depends_on],
         )?;
         if removed == 0 {
-            return Err(Error::NotFound(format!(
-                "dependency of task {task} on task {depends_on}"
-            )));
+            return Err(Error::not_found(
+                Entity::Dependency,
+                format_args!("{task} -> {depends_on}"),
+            ));
         }
         Ok(())
     }
@@ -313,7 +314,7 @@ mod tests {
         let b = add_task(&mut store, "b");
         store.delete_task(b).unwrap();
         let result = store.add_dependency(a, b);
-        assert!(matches!(result, Err(Error::NotFound(_))), "{result:?}");
+        assert!(matches!(result, Err(Error::NotFound { .. })), "{result:?}");
     }
 
     #[test]
@@ -330,7 +331,7 @@ mod tests {
         let (mut store, a) = store_with_task("a");
         let b = add_task(&mut store, "b");
         let result = store.remove_dependency(a, b);
-        assert!(matches!(result, Err(Error::NotFound(_))), "{result:?}");
+        assert!(matches!(result, Err(Error::NotFound { .. })), "{result:?}");
     }
 
     #[test]

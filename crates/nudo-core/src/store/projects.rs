@@ -6,7 +6,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use super::{INBOX_KEY, Store, check_text, conversion_error};
 use crate::model::{MAX_PROJECT_NAME_CHARS, Project, ProjectId, ProjectKind, ProjectSummary};
 use crate::text::forbidden_in_line;
-use crate::{Error, Result, TextField};
+use crate::{Entity, Error, Result, TextField};
 
 const PROJECT_COLS: &str = "id, key, name, kind, created_at, updated_at, archived_at";
 
@@ -139,7 +139,7 @@ pub(super) fn truncate_name(name: &str) -> &str {
 
 pub(super) fn get_project_in(conn: &Connection, id: ProjectId) -> Result<Project> {
     query_project(conn, "WHERE id = ?1", params![id])?
-        .ok_or_else(|| Error::NotFound(format!("project {id}")))
+        .ok_or_else(|| Error::not_found(Entity::Project, id))
 }
 
 pub(super) fn query_project(

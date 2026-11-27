@@ -74,8 +74,45 @@ impl From<PathRejection> for ApiError {
     }
 }
 
+/// The status, code and text of an error of the store.
+fn core_parts(err: &Error) -> (StatusCode, &'static str, String) {
+    let status = match err {
+        Error::NotFound { .. } | Error::NoProject(_) => StatusCode::NOT_FOUND,
+        Error::Ambiguous { .. }
+        | Error::NestedProject { .. }
+        | Error::PathTaken { .. }
+        | Error::ProjectExists { .. }
+        | Error::LinkTaken { .. }
+        | Error::DependencyCycle { .. } => StatusCode::CONFLICT,
+        Error::Invalid(_) | Error::ControlCharacter { .. } => StatusCode::BAD_REQUEST,
+        Error::Db(_)
+        | Error::Migration(_)
+        | Error::Config(_)
+        | Error::Corrupt(_)
+        | Error::SearchIndex(_)
+        | Error::Io { .. } => {
+            tracing::error!("{err}");
+            StatusCode::INTERNAL_SERVER_ERROR
+        }
+    };
+    // An internal error's text (SQLite's, a path) stays in the log.
+    let message = if status == StatusCode::INTERNAL_SERVER_ERROR {
+        INTERNAL_MESSAGE.to_string()
+    } else {
+        err.to_string()
+    };
+    (status, err.code(), message)
+}
+
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
+        // What a `not_found` or `ambiguous` error was about, for the client to word it.
+        let subject = match &self {
+            Self::Core(err) => err
+                .subject()
+                .map(|(entity, reference)| (entity.as_str().to_string(), reference.to_string())),
+            _ => None,
+        };
         let (status, code, message) = match self {
             Self::Unauthorized => (
                 StatusCode::UNAUTHORIZED,
@@ -102,6 +139,8 @@ impl IntoResponse for ApiError {
                 let body = ErrorBody {
                     error: "too many failed attempts; try again later".into(),
                     code: "too_many_attempts".into(),
+                    entity: None,
+                    reference: None,
                 };
                 let mut response = (StatusCode::TOO_MANY_REQUESTS, Json(body)).into_response();
                 // Rounded up, so that a client that waits that long is not refused again.
@@ -138,38 +177,14 @@ impl IntoResponse for ApiError {
                 "method_not_allowed",
                 "method not allowed".into(),
             ),
-            Self::Core(err) => {
-                let status = match &err {
-                    Error::NotFound(_) | Error::NoProject(_) => StatusCode::NOT_FOUND,
-                    Error::Ambiguous(_)
-                    | Error::NestedProject { .. }
-                    | Error::PathTaken { .. }
-                    | Error::ProjectExists { .. }
-                    | Error::LinkTaken { .. }
-                    | Error::DependencyCycle { .. } => StatusCode::CONFLICT,
-                    Error::Invalid(_) | Error::ControlCharacter { .. } => StatusCode::BAD_REQUEST,
-                    Error::Db(_)
-                    | Error::Migration(_)
-                    | Error::Config(_)
-                    | Error::Corrupt(_)
-                    | Error::SearchIndex(_)
-                    | Error::Io { .. } => {
-                        tracing::error!("{err}");
-                        StatusCode::INTERNAL_SERVER_ERROR
-                    }
-                };
-                // An internal error's text (SQLite's, a path) stays in the log.
-                let message = if status == StatusCode::INTERNAL_SERVER_ERROR {
-                    INTERNAL_MESSAGE.to_string()
-                } else {
-                    err.to_string()
-                };
-                (status, err.code(), message)
-            }
+            Self::Core(err) => core_parts(&err),
         };
+        let (entity, reference) = subject.unzip();
         let body = ErrorBody {
             error: message,
             code: code.to_string(),
+            entity,
+            reference,
         };
         (status, Json(body)).into_response()
     }

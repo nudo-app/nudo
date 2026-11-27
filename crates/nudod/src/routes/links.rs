@@ -54,6 +54,10 @@ pub(crate) async fn task_for_url(
         .store()
         .await
         .task_for_url(&query.url, query.service.as_deref())?;
-    task.map(Json)
-        .ok_or_else(|| ApiError::from(nudo_core::Error::NotFound(format!("link to {}", query.url))))
+    task.map(Json).ok_or_else(|| {
+        ApiError::from(nudo_core::Error::not_found(
+            nudo_core::Entity::Link,
+            &query.url,
+        ))
+    })
 }

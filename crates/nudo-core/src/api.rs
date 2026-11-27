@@ -62,6 +62,14 @@ pub struct ErrorBody {
     pub error: String,
     /// For programs: it doesn't change when the wording does.
     pub code: String,
+    /// What a `not_found` or `ambiguous` error was about (`task`, `comment`, `link`, ...), so
+    /// that a client words the error itself. A text, not an enum: a client that does not
+    /// know an entity keeps working. Absent in other errors and in older servers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entity: Option<String>,
+    /// What the lookup named: the ID or fragment, the label name or the URL. Goes with `entity`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference: Option<String>,
 }
 
 /// How long a pairing code works, in minutes (ADR 0048).

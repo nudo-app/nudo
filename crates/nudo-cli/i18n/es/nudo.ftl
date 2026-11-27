@@ -144,6 +144,14 @@ cli-usage-all-alone = --all va solo o con `tui`; para un listado usa `nudo ls --
 cli-no-project-at = no hay ningún proyecto en '{ $path }'
 ## Errors nudod reports by code
 error-not-found = no encontrado: { $what }
+error-not-found-task = tarea no encontrada: { $reference }
+error-not-found-project = proyecto no encontrado: { $reference }
+error-not-found-comment = comentario no encontrado: { $reference }
+error-not-found-link = enlace no encontrado: { $reference }
+error-not-found-device = dispositivo no encontrado: { $reference }
+error-not-found-label = etiqueta no encontrada: '{ $reference }'
+error-not-found-project-path = ruta de proyecto no encontrada: '{ $reference }'
+error-not-found-dependency = dependencia no encontrada: { $reference }
 error-ambiguous = el prefijo '{ $prefix }' coincide con más de una tarea
 error-ambiguous-comment = el prefijo '{ $prefix }' coincide con más de un comentario
 error-no-project = '{ $path }' no está dentro de un repositorio git ni de un proyecto inicializado

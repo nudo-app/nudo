@@ -102,9 +102,10 @@ impl Ctx<'_> {
 }
 
 /// `err`, from naming a link by `reference`, in words about links: the server's
-/// `ambiguous` text speaks of tasks, as it does for every ID fragment.
+/// `ambiguous` text of a server that predates `entity` speaks of tasks, as it does for every
+/// ID fragment; one that reports the entity already says it right.
 fn link_error(err: Error, reference: &str) -> Error {
-    if err.code() != "ambiguous" {
+    if err.code() != "ambiguous" || err.subject().is_some() {
         return err;
     }
     Error::Refused {
@@ -126,11 +127,26 @@ mod tests {
         let api = |code: &str| Error::Api {
             code: code.into(),
             message: "prefix 'ab' matches more than one task".into(),
+            subject: None,
         };
         let err = link_error(api("ambiguous"), " AB ");
         assert_eq!(err.code(), "ambiguous");
         assert_eq!(err.to_string(), "prefix 'ab' matches more than one link");
         let other = link_error(api("not_found"), "ab");
         assert_eq!(other.to_string(), "prefix 'ab' matches more than one task");
+    }
+
+    #[test]
+    fn a_server_that_names_the_entity_is_not_reworded() {
+        let api = Error::Api {
+            code: "ambiguous".into(),
+            message: "prefix 'ab' matches more than one comment".into(),
+            subject: Some(crate::error::Subject {
+                entity: "comment".into(),
+                reference: "ab".into(),
+            }),
+        };
+        let err = link_error(api, "AB");
+        assert!(matches!(err, Error::Api { .. }), "{err:?}");
     }
 }

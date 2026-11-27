@@ -11,7 +11,7 @@ use super::{Store, check_text};
 use crate::model::{InitOutcome, Project, ProjectId, ProjectKind, ProjectPath};
 use crate::project::ProjectIdentity;
 use crate::text::forbidden_in_line;
-use crate::{Error, Result, TextField};
+use crate::{Entity, Error, Result, TextField};
 
 impl Store {
     /// Returns the project that `identity` belongs to on `machine`.
@@ -225,10 +225,7 @@ impl Store {
             return Err(Error::Invalid(format!("project is already at '{to}'")));
         }
         if project_at_path(&tx, machine, from)? != Some(project_id) {
-            return Err(Error::NotFound(format!(
-                "path '{from}' of project '{}'",
-                project.name
-            )));
+            return Err(Error::not_found(Entity::ProjectPath, from));
         }
         tx.execute(
             "DELETE FROM project_paths WHERE machine = ?1 AND path = ?2",

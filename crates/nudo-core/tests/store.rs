@@ -205,7 +205,7 @@ fn link_path_to_unknown_project_is_not_found() {
     let mut store = Store::open_in_memory().unwrap();
     assert!(matches!(
         store.link_path(ProjectId::now_v7(), MACHINE, "/src/ghost"),
-        Err(Error::NotFound(_))
+        Err(Error::NotFound { .. })
     ));
     assert!(matches!(
         store.resolve_project(&dir_identity("/src/ghost"), MACHINE),
@@ -319,11 +319,11 @@ fn moving_a_project_fails_without_changing_anything() {
         "{result:?}"
     );
     let result = store.move_project(project.id, MACHINE, "/docs/ghost", "/x");
-    assert!(matches!(result, Err(Error::NotFound(_))), "{result:?}");
+    assert!(matches!(result, Err(Error::NotFound { .. })), "{result:?}");
     let result = store.move_project(project.id, "server", "/docs/notes", "/x");
-    assert!(matches!(result, Err(Error::NotFound(_))), "{result:?}");
+    assert!(matches!(result, Err(Error::NotFound { .. })), "{result:?}");
     let result = store.move_project(other.id, MACHINE, "/docs/notes", "/x");
-    assert!(matches!(result, Err(Error::NotFound(_))), "{result:?}");
+    assert!(matches!(result, Err(Error::NotFound { .. })), "{result:?}");
     let result = store.move_project(project.id, MACHINE, "/docs/notes", "/docs/notes");
     assert!(matches!(result, Err(Error::Invalid(_))), "{result:?}");
 
@@ -1252,7 +1252,7 @@ fn restoring_a_live_or_unknown_task_is_an_error() {
     assert!(matches!(store.restore_task(id), Err(Error::Invalid(_))));
     assert!(matches!(
         store.restore_task(TaskId::from_uuid(uuid::Uuid::from_u128(1))),
-        Err(Error::NotFound(_))
+        Err(Error::NotFound { .. })
     ));
 }
 
@@ -1293,7 +1293,7 @@ fn deleted_task_cannot_be_a_parent() {
         title: "orphan".into(),
         ..Default::default()
     });
-    assert!(matches!(child, Err(Error::NotFound(_))));
+    assert!(matches!(child, Err(Error::NotFound { .. })));
     let after = store.list_tasks(&TaskFilter::default()).unwrap().len();
     assert_eq!(before, after);
 }
@@ -1394,12 +1394,12 @@ fn reparenting_follows_the_subtask_rules() {
     invalid(store.update_task(task, both), "separately");
     assert!(matches!(
         reparent(&mut store, task, Some(gone)),
-        Err(Error::NotFound(_))
+        Err(Error::NotFound { .. })
     ));
     let unknown = TaskId::from_uuid(uuid::Uuid::from_u128(1));
     assert!(matches!(
         reparent(&mut store, task, Some(unknown)),
-        Err(Error::NotFound(_))
+        Err(Error::NotFound { .. })
     ));
     assert_eq!(store.task(task).unwrap().parent_id, None);
 
@@ -1508,10 +1508,13 @@ fn delete_is_soft_and_cascades_to_subtasks() {
     store.delete_task(parent).unwrap();
     assert_eq!(store.list_tasks(&TaskFilter::default()).unwrap(), []);
     assert!(store.task(child.id).unwrap().deleted_at.is_some());
-    assert!(matches!(store.live_task(child.id), Err(Error::NotFound(_))));
+    assert!(matches!(
+        store.live_task(child.id),
+        Err(Error::NotFound { .. })
+    ));
     assert!(matches!(
         store.complete_task(parent),
-        Err(Error::NotFound(_))
+        Err(Error::NotFound { .. })
     ));
 }
 
@@ -1528,13 +1531,16 @@ fn deleted_tasks_cannot_be_changed() {
     };
     assert!(matches!(
         store.update_task(id, patch),
-        Err(Error::NotFound(_))
+        Err(Error::NotFound { .. })
     ));
-    assert!(matches!(store.uncomplete_task(id), Err(Error::NotFound(_))));
+    assert!(matches!(
+        store.uncomplete_task(id),
+        Err(Error::NotFound { .. })
+    ));
     let past = Utc::now() - TimeDelta::days(1);
     assert!(matches!(
         store.complete_task_at(id, past),
-        Err(Error::NotFound(_))
+        Err(Error::NotFound { .. })
     ));
 
     let task = store.task(id).unwrap();
@@ -1823,7 +1829,7 @@ fn a_patch_that_removes_a_label_the_task_lacks_fails_as_it_did() {
                 ..Default::default()
             },
         ),
-        Err(Error::NotFound(_))
+        Err(Error::NotFound { .. })
     ));
 
     // The project has the label, but the task doesn't: nothing changes, and nothing is
@@ -1875,7 +1881,7 @@ fn find_task_by_id_fragment() {
     assert!(matches!(store.find_task(too_short), Err(Error::Invalid(_))));
     assert!(matches!(
         store.find_task("ffffffff"),
-        Err(Error::NotFound(_))
+        Err(Error::NotFound { .. })
     ));
     assert!(matches!(store.find_task("xyz"), Err(Error::Invalid(_))));
 }
@@ -2582,7 +2588,7 @@ fn a_task_cannot_move_to_a_project_that_does_not_exist() {
 
     assert!(matches!(
         store.update_task(id, patch),
-        Err(Error::NotFound(_))
+        Err(Error::NotFound { .. })
     ));
     assert_eq!(store.task(id).unwrap().title, "stays");
 }
@@ -2611,9 +2617,12 @@ fn deleting_a_project_removes_its_tasks_and_paths_and_nothing_else() {
 
     store.delete_project(project.id).unwrap();
 
-    assert!(matches!(store.project(project.id), Err(Error::NotFound(_))));
+    assert!(matches!(
+        store.project(project.id),
+        Err(Error::NotFound { .. })
+    ));
     for id in [parent, child, done, gone] {
-        assert!(matches!(store.task(id), Err(Error::NotFound(_))));
+        assert!(matches!(store.task(id), Err(Error::NotFound { .. })));
     }
     let all = TaskFilter {
         status: StatusFilter::All,
@@ -2662,7 +2671,7 @@ fn deleting_an_unknown_project_is_not_found() {
     let (mut store, _) = store_with_project();
     assert!(matches!(
         store.delete_project(ProjectId::now_v7()),
-        Err(Error::NotFound(_))
+        Err(Error::NotFound { .. })
     ));
 }
 
@@ -2902,11 +2911,11 @@ fn reorder_rejects_what_is_not_a_sibling() {
     ));
     assert!(matches!(
         store.reorder_task(a, Anchor::After(gone)),
-        Err(Error::NotFound(_))
+        Err(Error::NotFound { .. })
     ));
     assert!(matches!(
         store.reorder_task(gone, Anchor::After(a)),
-        Err(Error::NotFound(_))
+        Err(Error::NotFound { .. })
     ));
 }
 
@@ -3024,7 +3033,7 @@ fn renaming_refuses_the_inbox_and_bad_names() {
 
     assert!(matches!(
         store.rename_project(ProjectId::now_v7(), "x"),
-        Err(Error::NotFound(_))
+        Err(Error::NotFound { .. })
     ));
 }
 
@@ -3295,7 +3304,7 @@ fn purge_removes_only_tasks_deleted_before_the_cutoff() {
     store.delete_task(recent).unwrap();
 
     assert_eq!(store.purge_deleted_tasks(cutoff).unwrap(), 1);
-    assert!(matches!(store.task(old), Err(Error::NotFound(_))));
+    assert!(matches!(store.task(old), Err(Error::NotFound { .. })));
     assert!(store.task(recent).unwrap().deleted_at.is_some());
     assert!(store.task(open).unwrap().deleted_at.is_none());
     assert!(store.task(done).unwrap().completed_at.is_some());
@@ -3316,7 +3325,7 @@ fn purge_removes_a_deleted_parent_with_its_subtasks() {
         .unwrap();
     assert_eq!(purged, 3);
     for id in [parent, first, second] {
-        assert!(matches!(store.task(id), Err(Error::NotFound(_))));
+        assert!(matches!(store.task(id), Err(Error::NotFound { .. })));
     }
 }
 
@@ -3331,7 +3340,7 @@ fn purge_removes_a_deleted_subtask_and_keeps_its_live_parent() {
         .purge_deleted_tasks(Utc::now() + TimeDelta::seconds(1))
         .unwrap();
     assert_eq!(purged, 1);
-    assert!(matches!(store.task(child), Err(Error::NotFound(_))));
+    assert!(matches!(store.task(child), Err(Error::NotFound { .. })));
     assert!(store.task(parent).unwrap().deleted_at.is_none());
 }
 

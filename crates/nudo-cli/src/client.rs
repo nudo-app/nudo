@@ -28,7 +28,7 @@ use uuid::Uuid;
 
 use crate::autostart::Starter;
 use crate::client_settings::{Config, normalize_server_url};
-use crate::error::{Error, Result};
+use crate::error::{Error, Result, Subject};
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -531,10 +531,15 @@ impl Client {
                 Some(body) => Error::Api {
                     code: body.code,
                     message: body.error,
+                    subject: body
+                        .entity
+                        .zip(body.reference)
+                        .map(|(entity, reference)| Subject { entity, reference }),
                 },
                 None => Error::Api {
                     code: status.as_u16().to_string(),
                     message: fl!("cli-err-answered", status = status.to_string()),
+                    subject: None,
                 },
             });
         }
@@ -1169,7 +1174,7 @@ pub(crate) mod tests {
         let client = nudod();
         for reference in ["a/b", "a b", "a?b", "..", "%zz"] {
             match client.task(reference).unwrap_err() {
-                ClientError::Api { code, message } => {
+                ClientError::Api { code, message, .. } => {
                     assert_eq!(code, "invalid", "{reference}");
                     assert!(message.contains(reference), "{message}");
                 }

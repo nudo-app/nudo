@@ -6,7 +6,7 @@ use nudo_core::color::PALETTE;
 use nudo_core::model::{
     Label, MAX_LABEL_CHARS, NewTask, Project, StatusFilter, Task, TaskFilter, TaskId, TaskPatch,
 };
-use nudo_core::{Error, Store, TextField};
+use nudo_core::{Entity, Error, Store, TextField};
 
 mod common;
 use common::{MACHINE, git_identity};
@@ -178,7 +178,7 @@ fn removing_a_label_the_project_lacks_is_not_found_and_changes_nothing() {
     let task = add(&mut store, &alpha, "t", &["bug"]);
     let error = relabel(&mut store, task.id, &["new"], &["typo"]).unwrap_err();
     assert!(
-        matches!(&error, Error::NotFound(what) if what == "label 'typo'"),
+        matches!(&error, Error::NotFound { entity: Entity::Label, reference } if reference == "typo"),
         "{error:?}"
     );
     assert_eq!(error.code(), "not_found");
@@ -352,7 +352,7 @@ fn label_listings_count_only_open_tasks() {
     assert_eq!(names(&store.task(open.id).unwrap().labels), ["bug", "ui"]);
 
     let error = store.list_labels(nudo_core::model::ProjectId::now_v7());
-    assert!(matches!(error, Err(Error::NotFound(_))));
+    assert!(matches!(error, Err(Error::NotFound { .. })));
 }
 
 #[test]
@@ -369,7 +369,7 @@ fn purging_and_deleting_a_project_take_their_labels_along() {
     store.delete_project(alpha.id).unwrap();
     assert!(matches!(
         store.list_labels(alpha.id),
-        Err(Error::NotFound(_))
+        Err(Error::NotFound { .. })
     ));
     assert_eq!(listed(&store, &beta), [("bug".into(), 1)]);
     // The same key gets a new, empty project, with no labels.

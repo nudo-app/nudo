@@ -5,11 +5,24 @@
 use nudo_core::TextField;
 use nudo_core::model::Task;
 
+/// What a `not_found` or `ambiguous` answer was about, as nudod reports it apart from the
+/// text: the kind of thing (`task`, `comment`, ...) and what the lookup named.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Subject {
+    pub entity: String,
+    pub reference: String,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// nudod answered with an error.
+    /// nudod answered with an error. `subject` is there for `not_found` and `ambiguous`
+    /// answers from a server that reports it.
     #[error("{message}")]
-    Api { code: String, message: String },
+    Api {
+        code: String,
+        message: String,
+        subject: Option<Subject>,
+    },
     /// Nothing answers at the server address: the connection itself failed.
     #[error("{0}")]
     Unreachable(String),
@@ -88,9 +101,20 @@ impl Error {
     ///
     /// `Display` stays the server's English text, which `--json` reports.
     pub fn localized(&self) -> String {
-        let (code, text) = match self {
-            Self::Api { code, message } => (code.as_str(), message.clone()),
-            Self::Core(err) => (err.code(), err.to_string()),
+        let (code, text, subject) = match self {
+            Self::Api {
+                code,
+                message,
+                subject,
+            } => (code.as_str(), message.clone(), subject.clone()),
+            Self::Core(err) => (
+                err.code(),
+                err.to_string(),
+                err.subject().map(|(entity, reference)| Subject {
+                    entity: entity.as_str().into(),
+                    reference: reference.into(),
+                }),
+            ),
             Self::Hinted { error, .. }
             | Self::Partial { error, .. }
             | Self::PartialComments { error, .. }
@@ -99,7 +123,23 @@ impl Error {
             }
             _ => return self.to_string(),
         };
-        localize(code, &text).unwrap_or(text)
+        localize(code, &text, subject.as_ref()).unwrap_or(text)
+    }
+
+    /// What a `not_found` or `ambiguous` error was about, if the server or the store said.
+    pub fn subject(&self) -> Option<Subject> {
+        match self {
+            Self::Api { subject, .. } => subject.clone(),
+            Self::Core(err) => err.subject().map(|(entity, reference)| Subject {
+                entity: entity.as_str().into(),
+                reference: reference.into(),
+            }),
+            Self::Hinted { error, .. }
+            | Self::Partial { error, .. }
+            | Self::PartialComments { error, .. }
+            | Self::PartialLinks { error, .. } => error.subject(),
+            _ => None,
+        }
     }
 
     /// The advice on how to get past the error, if it has any.
@@ -170,13 +210,22 @@ impl Error {
 
 /// The catalog message for a known `code`, or `None` when the code has no message or
 /// `text` does not have the shape the server gives it (the argument cannot be found).
-fn localize(code: &str, text: &str) -> Option<String> {
+///
+/// A `subject` that names a known entity picks the message for it; without one (an older
+/// server, or an entity this build does not know) the argument is cut from the text.
+fn localize(code: &str, text: &str, subject: Option<&Subject>) -> Option<String> {
     match code {
         "not_found" => {
+            if let Some(message) = subject.and_then(not_found) {
+                return Some(message);
+            }
             let what = text.strip_prefix("not found: ")?;
             Some(fl!("error-not-found", what = what))
         }
         "ambiguous" => {
+            if let Some(message) = subject.and_then(ambiguous) {
+                return Some(message);
+            }
             let prefix = quoted(text)?;
             Some(fl!("error-ambiguous", prefix = prefix))
         }
@@ -213,6 +262,34 @@ fn localize(code: &str, text: &str) -> Option<String> {
     }
 }
 
+/// The message for something of a known entity that was not found.
+fn not_found(subject: &Subject) -> Option<String> {
+    let reference = subject.reference.as_str();
+    Some(match subject.entity.as_str() {
+        "task" => fl!("error-not-found-task", reference = reference),
+        "project" => fl!("error-not-found-project", reference = reference),
+        "comment" => fl!("error-not-found-comment", reference = reference),
+        "link" => fl!("error-not-found-link", reference = reference),
+        "device" => fl!("error-not-found-device", reference = reference),
+        "label" => fl!("error-not-found-label", reference = reference),
+        "project_path" => fl!("error-not-found-project-path", reference = reference),
+        "dependency" => fl!("error-not-found-dependency", reference = reference),
+        _ => return None,
+    })
+}
+
+/// The message for an ID prefix that matches several things of a known entity.
+fn ambiguous(subject: &Subject) -> Option<String> {
+    let prefix = subject.reference.as_str();
+    Some(match subject.entity.as_str() {
+        "task" => fl!("error-ambiguous", prefix = prefix),
+        "comment" => fl!("error-ambiguous-comment", prefix = prefix),
+        "link" => fl!("error-ambiguous-link", prefix = prefix),
+        "device" => fl!("error-ambiguous-device", prefix = prefix),
+        _ => return None,
+    })
+}
+
 /// The text between the first and the last `'`.
 fn quoted(text: &str) -> Option<&str> {
     let start = text.find('\'')? + 1;
@@ -226,11 +303,11 @@ pub type Result<T, E = Error> = std::result::Result<T, E>;
 mod tests {
     use chrono::Utc;
     use nudo_core::Error as Core;
-    use nudo_core::TextField;
     use nudo_core::model::Task;
     use nudo_core::model::{ProjectId, TaskId};
+    use nudo_core::{Entity, TextField};
 
-    use super::Error;
+    use super::{Error, Subject};
 
     #[test]
     fn each_variant_keeps_its_code() {
@@ -238,6 +315,7 @@ mod tests {
         let api = Error::Api {
             code: "not_found".into(),
             message: text(),
+            subject: None,
         };
         assert_eq!(api.code(), "not_found");
         assert_eq!(Error::Unreachable(text()).code(), "transport");
@@ -257,6 +335,7 @@ mod tests {
         let api = Error::Api {
             code: "forbidden".into(),
             message: "not allowed".into(),
+            subject: None,
         };
         assert_eq!(api.to_string(), "not allowed");
         assert_eq!(
@@ -272,6 +351,18 @@ mod tests {
         Error::Api {
             code: code.into(),
             message: message.into(),
+            subject: None,
+        }
+    }
+
+    fn api_about(code: &str, message: &str, entity: &str, reference: &str) -> Error {
+        Error::Api {
+            code: code.into(),
+            message: message.into(),
+            subject: Some(Subject {
+                entity: entity.into(),
+                reference: reference.into(),
+            }),
         }
     }
 
@@ -346,8 +437,8 @@ mod tests {
     fn real_core_errors_yield_their_arguments() {
         use nudo_core::Error as Core;
         let cases = [
-            Core::NotFound("task 1a2b".into()),
-            Core::Ambiguous("1a".into()),
+            Core::not_found(Entity::Task, "1a2b"),
+            Core::ambiguous(Entity::Task, "1a"),
             Core::NoProject("/tmp/x".into()),
             Core::ControlCharacter {
                 field: TextField::Title,
@@ -380,8 +471,8 @@ mod tests {
         ];
         for core in cases {
             let argument = match &core {
-                Core::NotFound(what) => what.clone(),
-                Core::Ambiguous(prefix) => prefix.clone(),
+                Core::NotFound { reference, .. } => reference.clone(),
+                Core::Ambiguous { prefix, .. } => prefix.clone(),
                 Core::NoProject(path) => path.clone(),
                 Core::ControlCharacter { found, .. } => format!("U+{:04X}", u32::from(*found)),
                 _ => unreachable!(),
@@ -389,6 +480,55 @@ mod tests {
             // The lookup found the argument: the catalog text carries it.
             assert!(Error::Core(core).localized().contains(&argument));
         }
+    }
+
+    #[test]
+    fn a_not_found_entity_names_its_own_noun() {
+        let cases = [
+            ("task", "1a2b", "not found: task 1a2b"),
+            ("project", "p1", "not found: project p1"),
+            ("comment", "c1", "not found: comment c1"),
+            ("link", "ab", "not found: link ab"),
+            ("device", "d1", "not found: device d1"),
+            ("label", "bug", "not found: label 'bug'"),
+            ("project_path", "/x", "not found: project path '/x'"),
+            ("dependency", "a -> b", "not found: dependency a -> b"),
+        ];
+        for (entity, reference, shown) in cases {
+            let err = api_about(
+                "not_found",
+                "text the catalog does not use",
+                entity,
+                reference,
+            );
+            assert_eq!(err.localized(), shown, "{entity}");
+        }
+    }
+
+    #[test]
+    fn an_ambiguous_entity_names_its_own_noun() {
+        let cases = [
+            ("task", "prefix 'ab' matches more than one task"),
+            ("comment", "prefix 'ab' matches more than one comment"),
+            ("link", "prefix 'ab' matches more than one link"),
+            ("device", "prefix 'ab' matches more than one device"),
+        ];
+        for (entity, shown) in cases {
+            let err = api_about("ambiguous", "unused", entity, "ab");
+            assert_eq!(err.localized(), shown, "{entity}");
+        }
+    }
+
+    #[test]
+    fn an_entity_the_build_does_not_know_falls_back_to_the_text() {
+        let err = api_about("not_found", "not found: gadget 7", "gadget", "7");
+        assert_eq!(err.localized(), "not found: gadget 7");
+    }
+
+    #[test]
+    fn a_core_error_names_its_entity_too() {
+        let err = Error::from(Core::ambiguous(Entity::Comment, "ab"));
+        assert_eq!(err.localized(), "prefix 'ab' matches more than one comment");
     }
 
     #[test]
@@ -445,7 +585,8 @@ mod tests {
             // The wrappers add no text of their own, to `--json` or to a person.
             assert_eq!(err.localized(), alone.localized());
         }
-        let core = Error::from(Core::Ambiguous("1a".into())).with_hint("use more characters");
+        let core =
+            Error::from(Core::ambiguous(Entity::Task, "1a")).with_hint("use more characters");
         assert_eq!(core.code(), "ambiguous");
         assert_eq!(core.hint(), Some("use more characters"));
         assert!(core.localized().contains("'1a'"), "{}", core.localized());

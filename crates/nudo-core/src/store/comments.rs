@@ -15,7 +15,7 @@ use crate::model::{
     Comment, CommentId, MAX_AUTHOR_CHARS, MAX_COMMENT_CHARS, SearchHit, Task, TaskId,
 };
 use crate::text::{forbidden_in_line, forbidden_in_notes, normalize_line_breaks};
-use crate::{Error, Result, TextField};
+use crate::{Entity, Error, Result, TextField};
 
 /// Qualified with `c.`, so queries select them `FROM comments c`.
 const COMMENT_COLS: &str = "c.id, c.task_id, c.body_md, c.created_at, c.author";
@@ -73,7 +73,7 @@ impl Store {
                     comment_from_row,
                 )
                 .optional()?
-                .ok_or_else(|| Error::NotFound(format!("comment {id}")));
+                .ok_or_else(|| Error::not_found(Entity::Comment, id));
         }
         if !is_id_fragment(&fragment) {
             return Err(Error::Invalid(format!("invalid ID: '{fragment}'")));
@@ -88,9 +88,9 @@ impl Store {
             .query_map(params![fragment], comment_from_row)?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         match found.len() {
-            0 => Err(Error::NotFound(format!("comment {fragment}"))),
+            0 => Err(Error::not_found(Entity::Comment, fragment)),
             1 => Ok(found.remove(0)),
-            _ => Err(Error::Ambiguous(fragment)),
+            _ => Err(Error::ambiguous(Entity::Comment, fragment)),
         }
     }
 
@@ -281,7 +281,7 @@ mod tests {
         let err = store
             .edit_comment(crate::model::CommentId::now_v7(), " ")
             .unwrap_err();
-        assert!(matches!(err, crate::Error::NotFound(_)), "{err}");
+        assert!(matches!(err, crate::Error::NotFound { .. }), "{err}");
     }
 
     #[test]
@@ -290,7 +290,7 @@ mod tests {
         let comment = store.add_comment(task, "", "c").unwrap();
         store.delete_task(task).unwrap();
         let err = store.edit_comment(comment.id, "d").unwrap_err();
-        assert!(matches!(err, crate::Error::NotFound(_)), "{err}");
+        assert!(matches!(err, crate::Error::NotFound { .. }), "{err}");
     }
 
     #[test]
