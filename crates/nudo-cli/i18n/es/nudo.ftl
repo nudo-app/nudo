@@ -83,6 +83,18 @@ cli-linked = { $task } { $title } enlazada a { $url }
 cli-link-detached = Enlace { $id } quitado
 error-ambiguous-link = el prefijo '{ $prefix }' coincide con más de un enlace
 
+## CLI: dependencies
+
+cli-depends-on-heading = Depende de
+cli-blocks-heading = Bloquea a
+# After the title of a blocked task in `nudo ls`.
+cli-blocked-mark = (bloqueada)
+# `nudo dep add` and `nudo dep rm`: `$task`/`$title` wait for `$on`/`$on_title`.
+cli-dep-added = { $task } { $title } ahora depende de { $on } { $on_title }
+cli-dep-removed = { $task } { $title } ya no depende de { $on } { $on_title }
+error-dependency-self = la tarea { $task } no puede depender de sí misma
+error-dependency-cycle = la tarea { $task } no puede depender de la tarea { $on }: sería un ciclo
+
 ## CLI: devices
 
 cli-no-devices = No hay dispositivos activos.

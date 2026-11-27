@@ -75,6 +75,8 @@ pub(crate) enum Command {
     Comment(CommentArgs),
     /// A task's links to issues and pull requests.
     Remote(RemoteArgs),
+    /// What a task waits for: `nudo dep add A B` makes A depend on B.
+    Dep(DepArgs),
     /// The devices with access to the server.
     Device(DeviceArgs),
     /// Pair this machine with a server using a code from `nudo device add`.
@@ -343,6 +345,30 @@ pub(crate) struct LoginArgs {
 }
 
 #[derive(Args)]
+pub(crate) struct DepArgs {
+    #[command(subcommand)]
+    pub(crate) action: DepAction,
+}
+
+#[derive(Subcommand)]
+pub(crate) enum DepAction {
+    /// Make a task depend on another: it is blocked until the other is completed.
+    Add {
+        /// The task that waits: its ID or a fragment of it.
+        task: String,
+        /// The task it waits for: its ID or a fragment of it.
+        depends_on: String,
+    },
+    /// Stop a task depending on another.
+    Rm {
+        /// The task that waited: its ID or a fragment of it.
+        task: String,
+        /// The task it waited for: its ID or a fragment of it.
+        depends_on: String,
+    },
+}
+
+#[derive(Args)]
 pub(crate) struct RemoteArgs {
     #[command(subcommand)]
     pub(crate) action: RemoteAction,
@@ -411,6 +437,9 @@ pub(crate) struct LsArgs {
     /// Completed tasks instead of open ones.
     #[arg(long)]
     pub(crate) done: bool,
+    /// Only open tasks that wait for no open task.
+    #[arg(long, conflicts_with = "done")]
+    pub(crate) unblocked: bool,
 }
 
 #[cfg(test)]

@@ -1,6 +1,7 @@
 use std::io::{self, Write};
 
 use chrono::Local;
+use nudo_core::api::API_VERSION_DEPENDENCIES;
 use nudo_core::model::{
     Completion, DueFilter, NewTask, StatusFilter, Task, TaskFilter, TaskId, TaskPatch,
 };
@@ -92,7 +93,12 @@ impl Ctx<'_> {
         ]
         .into_iter()
         .find_map(|(on, due)| on.then_some(due));
+        if args.unblocked {
+            // An older server would ignore the filter and list blocked tasks.
+            self.client.require_api_version(API_VERSION_DEPENDENCIES)?;
+        }
         let mut filter = TaskFilter {
+            unblocked: args.unblocked,
             status: if args.done {
                 StatusFilter::Completed
             } else {

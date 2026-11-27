@@ -84,6 +84,18 @@ cli-linked = 已将 { $task } { $title } 链接到 { $url }
 cli-link-detached = 已取消链接 { $id }
 error-ambiguous-link = 前缀 '{ $prefix }' 匹配多个链接
 
+## CLI: dependencies
+
+cli-depends-on-heading = 依赖于
+cli-blocks-heading = 阻塞
+# After the title of a blocked task in `nudo ls`.
+cli-blocked-mark = (已阻塞)
+# `nudo dep add` and `nudo dep rm`: `$task`/`$title` wait for `$on`/`$on_title`.
+cli-dep-added = { $task } { $title } 现在依赖于 { $on } { $on_title }
+cli-dep-removed = { $task } { $title } 不再依赖于 { $on } { $on_title }
+error-dependency-self = 任务 { $task } 不能依赖自身
+error-dependency-cycle = 任务 { $task } 不能依赖任务 { $on }:这会形成循环
+
 ## CLI: devices
 
 cli-no-devices = 没有活动的设备。

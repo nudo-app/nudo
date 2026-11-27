@@ -119,6 +119,18 @@ cli-link-detached = Unlinked { $id }
 # Same, for a link ID prefix (`nudo remote rm`).
 error-ambiguous-link = prefix '{ $prefix }' matches more than one link
 
+## CLI: dependencies
+
+cli-depends-on-heading = Depends on
+cli-blocks-heading = Blocks
+# After the title of a blocked task in `nudo ls`.
+cli-blocked-mark = (blocked)
+# `nudo dep add` and `nudo dep rm`: `$task`/`$title` wait for `$on`/`$on_title`.
+cli-dep-added = { $task } { $title } now depends on { $on } { $on_title }
+cli-dep-removed = { $task } { $title } no longer depends on { $on } { $on_title }
+error-dependency-self = task { $task } cannot depend on itself
+error-dependency-cycle = task { $task } cannot depend on task { $on }: that would be a cycle
+
 ## CLI: devices
 
 cli-no-devices = No active devices.

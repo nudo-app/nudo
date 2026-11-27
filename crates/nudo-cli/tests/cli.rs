@@ -3062,3 +3062,113 @@ fn login_that_cannot_save_says_so_and_leaves_no_file() {
     );
     assert!(!config.exists());
 }
+
+#[test]
+fn dependencies_are_added_shown_filtered_and_removed() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let first = short(&env.json(&repo, &["add", "first"]));
+    let second = short(&env.json(&repo, &["add", "second"]));
+
+    let out = env.ok(&repo, &["dep", "add", &second, &first]);
+    assert_eq!(
+        out,
+        format!("{second} second now depends on {first} first\n")
+    );
+    // Adding it again is not an error.
+    let updated = env.json(&repo, &["dep", "add", &second, &first]);
+    assert_eq!(updated["blocked"], true);
+    assert_eq!(short(&updated["depends_on"][0]), first);
+
+    let shown = env.ok(&repo, &["show", &second]);
+    assert!(
+        shown.contains(&format!("\n\nDepends on\n  ○ {first} first")),
+        "{shown}"
+    );
+    let shown = env.ok(&repo, &["show", &first]);
+    assert!(
+        shown.contains(&format!("\n\nBlocks\n  ○ {second} second")),
+        "{shown}"
+    );
+    assert!(env.ok(&repo, &["ls"]).contains("second (blocked)"));
+
+    let free = env.json(&repo, &["ls", "--unblocked"]);
+    let ids: Vec<String> = free.as_array().unwrap().iter().map(short).collect();
+    assert_eq!(ids, std::slice::from_ref(&first));
+    env.ok(&repo, &["done", &first]);
+    let free = env.json(&repo, &["ls", "--unblocked"]);
+    assert_eq!(short(&free[0]), second);
+    assert_eq!(free[0]["blocked"], false);
+
+    let removed = env.json(&repo, &["dep", "rm", &second, &first]);
+    assert_eq!(removed["task"], updated["id"]);
+    let out = env.ok(&repo, &["dep", "add", &second, &first]);
+    let out = format!("{out}{}", env.ok(&repo, &["dep", "rm", &second, &first]));
+    assert!(out.contains("no longer depends on"), "{out}");
+    let stderr = env.fails(&repo, &["dep", "rm", &second, &first]);
+    assert!(stderr.contains("not found"), "{stderr}");
+}
+
+#[test]
+fn a_dependency_on_itself_or_in_a_cycle_is_refused() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let first = short(&env.json(&repo, &["add", "first"]));
+    let second = short(&env.json(&repo, &["add", "second"]));
+    env.ok(&repo, &["dep", "add", &second, &first]);
+
+    let stderr = env.fails(&repo, &["dep", "add", &first, &first]);
+    assert!(stderr.contains("cannot depend on itself"), "{stderr}");
+    let stderr = env.fails(&repo, &["dep", "add", &first, &second]);
+    assert!(stderr.contains("that would be a cycle"), "{stderr}");
+    let stderr = env.fails(&repo, &["--json", "dep", "add", &first, &second]);
+    let err: Value = serde_json::from_str(&stderr).unwrap();
+    assert_eq!(err["code"], "dependency_cycle");
+    let stderr = env.fails(&repo, &["ls", "--unblocked", "--done"]);
+    assert!(stderr.contains("cannot be used with"), "{stderr}");
+}
+
+#[test]
+fn dependencies_need_a_server_that_knows_them() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::sync::{Arc, Mutex};
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let server = format!("http://{}", listener.local_addr().unwrap());
+    let requests = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&requests);
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut first = String::new();
+            reader.read_line(&mut first).unwrap();
+            seen.lock().unwrap().push(first.trim().to_string());
+            let body = r#"{"status":"ok","version":"0.0.1","api_version":1}"#;
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    let env = Env::new();
+    let dir = env.path("here");
+    for args in [
+        &["dep", "add", "aaa", "bbb"][..],
+        &["dep", "rm", "aaa", "bbb"],
+        &["ls", "--all", "--unblocked"],
+    ] {
+        let mut cmd = env.cmd(&dir, &[&["--json"], args].concat());
+        let out = cmd.env("NUDO_SERVER", &server).output().unwrap();
+        assert!(!out.status.success());
+        let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+        assert_eq!(err["code"], "server_too_old", "{args:?}");
+    }
+    assert!(
+        requests
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|r| r == "GET /health HTTP/1.1")
+    );
+}

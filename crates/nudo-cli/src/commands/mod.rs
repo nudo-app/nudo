@@ -1,6 +1,7 @@
 pub(crate) mod backup;
 pub(crate) mod comments;
 pub(crate) mod config;
+pub(crate) mod deps;
 pub(crate) mod devices;
 pub(crate) mod login;
 pub(crate) mod projects;

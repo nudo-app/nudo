@@ -138,7 +138,7 @@ impl Style {
         self.paint("31", text)
     }
 
-    fn green(&self, text: &str) -> String {
+    pub(crate) fn green(&self, text: &str) -> String {
         self.paint("32", text)
     }
 
@@ -308,6 +308,7 @@ fn task_line_under(
     for label in &task.labels {
         title = format!("{title} {}", style.label(label));
     }
+    title.push_str(&crate::output_deps::blocked_mark(task, style));
     // Unstyled when empty: dimming nothing would still print escape codes.
     let marks = match crate::marks::marks(task) {
         "" => String::new(),
@@ -360,6 +361,7 @@ pub fn task_detail(
     if let Some(done) = task.completed_at {
         out.push(field(&labels[3], &done_label(done, &Local)));
     }
+    out.extend(crate::output_deps::detail_dependencies(task, style));
     out.extend(crate::output_links::detail_links(task, style));
     if !task.notes_md.trim().is_empty() {
         out.push(String::new());

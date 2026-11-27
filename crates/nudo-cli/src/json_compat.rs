@@ -12,7 +12,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::config::Source;
 use nudo_core::model::{
-    InitOutcome, Project, ProjectId, ProjectKind, ProjectSummary, SearchHit, Task, TaskId,
+    InitOutcome, Project, ProjectId, ProjectKind, ProjectSummary, SearchHit, Task, TaskId, TaskRef,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -22,6 +22,7 @@ use crate::cloud::CloudFolder;
 use crate::commands::Stopped;
 use crate::commands::backup::BackupReport;
 use crate::commands::config::{ConfigChanged, ConfigFile, ConfigValue};
+use crate::commands::deps::DependencyRemoved;
 use crate::commands::projects::{Export, ProjectRow};
 use crate::commands::standup::{Standup, Today, Tomorrow, Weekend, Yesterday};
 use crate::commands::tasks::{Deleted, Shown};
@@ -518,4 +519,41 @@ fn outputs_match_their_goldens() {
         "{body}"
     );
     let _: Value = serde_json::from_str(&body).unwrap();
+}
+
+#[test]
+fn a_task_that_waits_is_blocked_and_a_removed_dependency_names_both_ids() {
+    let awaited = task(2, "build");
+    let waiting = Task {
+        depends_on: vec![TaskRef {
+            id: awaited.id,
+            project_id: awaited.project_id,
+            title: awaited.title.clone(),
+            completed_at: None,
+        }],
+        ..task(1, "release")
+    };
+    let value: Value = serde_json::from_str(&render_json(&waiting)).unwrap();
+    assert_eq!(value["blocked"], true);
+    assert_eq!(
+        value["depends_on"],
+        json!([{
+            "id": "01910000-0000-7000-8000-000000000002",
+            "short_id": "000002",
+            "project_id": "01900000-0000-7000-8000-000000000001",
+            "title": "build",
+            "completed_at": null,
+        }])
+    );
+    let removed = DependencyRemoved {
+        task: waiting.id,
+        depends_on: awaited.id,
+    };
+    assert_eq!(
+        render_json(&removed),
+        r#"{
+  "depends_on": "01910000-0000-7000-8000-000000000002",
+  "task": "01910000-0000-7000-8000-000000000001"
+}"#
+    );
 }

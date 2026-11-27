@@ -15,6 +15,7 @@ mod json_compat;
 mod marks;
 mod output;
 mod output_comments;
+mod output_deps;
 mod output_links;
 mod qr;
 mod report;
@@ -145,6 +146,7 @@ fn dispatch(cli: &Cli, config: &Config, client: &Client, ctx: &Ctx) -> Result<()
         Some(Command::Backup(args)) => ctx.backup(args),
         Some(Command::Comment(args)) => ctx.comment(args, config),
         Some(Command::Remote(args)) => ctx.remote(args),
+        Some(Command::Dep(args)) => ctx.dep(args),
         Some(Command::Device(args)) => ctx.device(args),
     }
 }

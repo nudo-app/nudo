@@ -84,6 +84,18 @@ cli-linked = { $task } { $title } を { $url } にリンクしました
 cli-link-detached = { $id } のリンクを解除しました
 error-ambiguous-link = 接頭辞 '{ $prefix }' に複数のリンクが一致します
 
+## CLI: dependencies
+
+cli-depends-on-heading = 依存先
+cli-blocks-heading = ブロック先
+# After the title of a blocked task in `nudo ls`.
+cli-blocked-mark = (ブロック中)
+# `nudo dep add` and `nudo dep rm`: `$task`/`$title` wait for `$on`/`$on_title`.
+cli-dep-added = { $task } { $title } は { $on } { $on_title } に依存するようになりました
+cli-dep-removed = { $task } { $title } は { $on } { $on_title } に依存しなくなりました
+error-dependency-self = タスク { $task } 自身には依存できません
+error-dependency-cycle = タスク { $task } はタスク { $on } に依存できません: 循環になります
+
 ## CLI: devices
 
 cli-no-devices = 有効なデバイスはありません。

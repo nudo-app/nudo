@@ -312,10 +312,6 @@ impl Client {
 
     /// Makes a task wait for another, both given as in [`Client::task`], and returns the
     /// waiting task with the dependency, which it already had if the call changed nothing.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "`nudo dep` calls it from part 3 of #693")
-    )]
     pub fn add_dependency(&self, task: &str, depends_on: &str) -> Result<Task> {
         let body = AddDependency {
             depends_on: depends_on.to_owned(),
@@ -327,10 +323,6 @@ impl Client {
     }
 
     /// Stops a task waiting for another, both given as in [`Client::task`].
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "`nudo dep` calls it from part 3 of #693")
-    )]
     pub fn remove_dependency(&self, task: &str, depends_on: &str) -> Result<()> {
         let (task, depends_on) = (path_segment(task), path_segment(depends_on));
         self.delete(&format!("/tasks/{task}/dependencies/{depends_on}"))
