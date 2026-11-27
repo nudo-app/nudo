@@ -290,7 +290,7 @@ impl Ctx<'_> {
 
     pub(crate) fn export(&self) -> Result<()> {
         let projects = self.client.projects(None)?;
-        let tasks = self.client.tasks(&TaskFilter {
+        let tasks = self.client.export_tasks(&TaskFilter {
             status: StatusFilter::All,
             ..Default::default()
         })?;

@@ -36,6 +36,14 @@ const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
 /// can take well beyond the default timeout.
 const BACKUP_TIMEOUT: Duration = Duration::from_secs(600);
 
+/// `nudo export` reads every task of a large database in one response, which can take
+/// well beyond the default timeout.
+const EXPORT_TIMEOUT: Duration = Duration::from_secs(600);
+
+/// The most of a response that is read. ureq stops at 10 MiB by default, which cuts a large
+/// export short; the server is our own nudod, so the cap only guards against a runaway body.
+const MAX_RESPONSE_BYTES: u64 = 1 << 30;
+
 /// The session of this process: one per run of `nudo`, a TUI or a CLI command. It goes
 /// with every request, and nudod echoes it in the events the request causes, so that the
 /// TUI can tell its own writes from the others' (ADR 0026).
@@ -217,6 +225,11 @@ impl Client {
         self.get(&format!("/tasks?{}", query_string(filter)))
     }
 
+    /// Like [`Client::tasks`], but waiting up to [`EXPORT_TIMEOUT`] for a large answer.
+    pub fn export_tasks(&self, filter: &TaskFilter) -> Result<Vec<Task>> {
+        self.get_with_timeout(&format!("/tasks?{}", query_string(filter)), EXPORT_TIMEOUT)
+    }
+
     pub fn count_tasks(&self, filter: &TaskFilter) -> Result<TaskCount> {
         self.get(&format!("/tasks/count?{}", query_string(filter)))
     }
@@ -378,6 +391,17 @@ impl Client {
         self.send(|| self.prepare(self.agent.get(self.url(path))).call())
     }
 
+    /// Like [`Client::get`], but waiting up to `timeout` instead of the default.
+    fn get_with_timeout<T: DeserializeOwned>(&self, path: &str, timeout: Duration) -> Result<T> {
+        self.send(|| {
+            self.prepare(self.agent.get(self.url(path)))
+                .config()
+                .timeout_global(Some(timeout))
+                .build()
+                .call()
+        })
+    }
+
     fn post<B: Serialize, T: DeserializeOwned>(&self, path: &str, body: &B) -> Result<T> {
         self.send(|| {
             self.prepare(self.agent.post(self.url(path)))
@@ -474,7 +498,11 @@ impl Client {
             }
         })?;
         let status = response.status();
-        let text = response.body_mut().read_to_string();
+        let text = response
+            .body_mut()
+            .with_config()
+            .limit(MAX_RESPONSE_BYTES)
+            .read_to_string();
         if !status.is_success() {
             // Something in between, such as a proxy, may answer with a page of its own, or
             // with a body that cannot be read: any of them falls back to the status.
@@ -602,6 +630,11 @@ pub(crate) mod tests {
 
     /// Serves `requests` connections, each answering `{}` after `delay`.
     fn slow_server(delay: Duration, requests: usize) -> String {
+        body_server(delay, requests, "{}".to_string())
+    }
+
+    /// Serves `requests` connections, each answering `body` after `delay`.
+    fn body_server(delay: Duration, requests: usize, body: String) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
         thread::spawn(move || {
@@ -610,9 +643,12 @@ pub(crate) mod tests {
                 let mut buf = [0; 1024];
                 let _ = stream.read(&mut buf);
                 thread::sleep(delay);
-                let _ = stream.write_all(
-                    b"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}",
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                    body.len()
                 );
+                let _ = stream.write_all(head.as_bytes());
+                let _ = stream.write_all(body.as_bytes());
             }
         });
         format!("http://{addr}")
@@ -1291,6 +1327,32 @@ pub(crate) mod tests {
         client
             .post_empty_with_timeout::<Value>("/backup", Duration::from_secs(5))
             .unwrap();
+    }
+
+    #[test]
+    fn a_response_over_ten_megabytes_is_read_whole() {
+        let items = 11 * 1024 * 1024 / 4;
+        let body = format!("[{}]", vec!["\"a\""; items].join(","));
+        let server = body_server(Duration::ZERO, 1, body);
+        let client = Client::with_timeout(server, None, Duration::from_secs(30));
+
+        let result = client.get::<Vec<String>>("/x");
+        assert_eq!(
+            result.as_ref().map(Vec::len).ok(),
+            Some(items),
+            "{result:?}"
+        );
+    }
+
+    #[test]
+    fn export_tasks_waits_beyond_the_default_timeout() {
+        let server = body_server(Duration::from_millis(300), 2, "[]".to_string());
+        let client = Client::with_timeout(server, None, Duration::from_millis(100));
+        let filter = TaskFilter::default();
+
+        assert!(client.tasks(&filter).is_err());
+        let tasks = client.export_tasks(&filter).unwrap();
+        assert_eq!(tasks.len(), 0, "{tasks:?}");
     }
 
     #[test]
