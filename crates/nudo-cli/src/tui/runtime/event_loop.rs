@@ -260,6 +260,16 @@ fn remembered(app: &App) -> State {
     }
 }
 
+/// Whether `saved` is what [`remembered`] would give now, without building it: this runs on
+/// every turn of the loop.
+fn unchanged(saved: &State, app: &App) -> bool {
+    let folded = app.list().folded();
+    saved.sidebar == app.chrome().sidebar()
+        && saved.ids == app.chrome().ids()
+        && saved.folded.len() == folded.len()
+        && saved.folded.iter().all(|id| folded.contains(id))
+}
+
 /// What the loop keeps from one turn to the next.
 struct LoopState<F> {
     /// Opens the live stream, until it has.
@@ -276,8 +286,8 @@ struct LoopState<F> {
 impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
     /// Saved as soon as it changes, so that it survives the UI being killed.
     fn save_state(&mut self, io: &mut impl Io, app: &App) {
-        let now = remembered(app);
-        if now != self.saved {
+        if !unchanged(&self.saved, app) {
+            let now = remembered(app);
             io.save_state(&now);
             self.saved = now;
         }
@@ -415,5 +425,47 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
             io.set_mouse(false);
             io.edit_in_editor(app, what)
         })
+    }
+}
+
+#[cfg(test)]
+mod unchanged_tests {
+    use uuid::Uuid;
+
+    use super::*;
+
+    fn id(n: u128) -> TaskId {
+        TaskId::from_uuid(Uuid::from_u128(n))
+    }
+
+    fn app_with(folded: &[TaskId]) -> App {
+        let mut app = App::new(
+            None,
+            NaiveDate::from_ymd_opt(2026, 11, 27).unwrap(),
+            "t".into(),
+        );
+        app.set_folded(folded.iter().copied());
+        app
+    }
+
+    #[test]
+    fn the_saved_state_is_unchanged_in_any_order_and_changed_by_any_difference() {
+        let mut app = app_with(&[id(2), id(1)]);
+        let saved = remembered(&app);
+        assert!(unchanged(&saved, &app));
+        app.set_folded([id(1), id(2)]);
+        assert!(unchanged(&saved, &app), "the same set in another order");
+        app.set_folded([id(1)]);
+        assert!(!unchanged(&saved, &app), "unfolded");
+        app.set_folded([id(1), id(2), id(3)]);
+        assert!(!unchanged(&saved, &app), "folded");
+        app.set_folded([id(1), id(3)]);
+        assert!(!unchanged(&saved, &app), "another task, as many");
+        app.set_folded([id(2), id(1)]);
+        app.set_ids(!saved.ids);
+        assert!(!unchanged(&saved, &app), "ids");
+        app.set_ids(saved.ids);
+        app.set_sidebar(!saved.sidebar);
+        assert!(!unchanged(&saved, &app), "sidebar");
     }
 }

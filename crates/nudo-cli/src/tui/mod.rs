@@ -83,10 +83,18 @@ pub fn run(
     app.set_folded(remembered.folded);
 
     // Before `try_init`, which chains its own restoring hook onto this one.
-    forward_panic_hook();
+    let original = forward_panic_hook();
     let noted = Arc::new(BackgroundPanic::default());
-    let mut terminal = ratatui::try_init()
-        .map_err(|e| Error::Terminal(fl!("tui-error-terminal", error = e.to_string())))?;
+    let mut terminal = match ratatui::try_init() {
+        Ok(terminal) => terminal,
+        Err(e) => {
+            put_back(original);
+            return Err(Error::Terminal(fl!(
+                "tui-error-terminal",
+                error = e.to_string()
+            )));
+        }
+    };
     let _paste = BracketedPaste::enable();
     let keyboard = KeyboardEnhancement::enable();
     restore_only_on_main(std::thread::current().id(), noted.clone());
@@ -131,15 +139,25 @@ pub fn run(
             fl!("tui-background-panic", message = message)
         );
     }
+    put_back(original);
     result
 }
 
 type PanicHook = Arc<dyn Fn(&PanicHookInfo<'_>) + Send + Sync>;
 
 /// Takes the current panic hook and installs one that only forwards to it, so that the
-/// hooks chained afterwards can be told apart from it.
-fn forward_panic_hook() {
+/// hooks chained afterwards can be told apart from it. Returns the original, for
+/// [`put_back`].
+fn forward_panic_hook() -> PanicHook {
     let original: PanicHook = Arc::from(std::panic::take_hook());
+    let forwarded = original.clone();
+    std::panic::set_hook(Box::new(move |info| forwarded(info)));
+    original
+}
+
+/// Leaves the original panic hook in place of the ones `run` chained, so that a panic after
+/// the TUI is gone is reported as it would be without it.
+fn put_back(original: PanicHook) {
     std::panic::set_hook(Box::new(move |info| original(info)));
 }
 
@@ -652,7 +670,7 @@ mod panic_hook_tests {
     use std::process::Command;
     use std::sync::Arc;
 
-    use super::{BackgroundPanic, on_main, restore_only_on_main};
+    use super::{BackgroundPanic, forward_panic_hook, on_main, put_back, restore_only_on_main};
 
     const IN_CHILD: &str = "NUDO_TEST_BACKGROUND_PANIC";
 
@@ -680,6 +698,37 @@ mod panic_hook_tests {
             "{message}"
         );
         writeln!(std::io::stdout().lock(), "{message}").unwrap();
+    }
+
+    /// Only runs as the child of `a_panic_after_run_reaches_the_original_hook`.
+    #[test]
+    #[ignore = "runs in a child process"]
+    fn put_back_child() {
+        assert!(
+            std::env::var_os(IN_CHILD).is_some(),
+            "run through its parent"
+        );
+        let original = forward_panic_hook();
+        restore_only_on_main(std::thread::current().id(), Arc::default());
+        put_back(original);
+        let _ = std::thread::spawn(|| panic!("boom")).join();
+    }
+
+    #[test]
+    fn a_panic_after_run_reaches_the_original_hook() {
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--ignored",
+                "--exact",
+                "tui::panic_hook_tests::put_back_child",
+            ])
+            .arg("--nocapture")
+            .env(IN_CHILD, "1")
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{stderr}");
+        assert!(stderr.contains("boom"), "{stderr}");
     }
 
     #[test]

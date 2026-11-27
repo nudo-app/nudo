@@ -280,14 +280,7 @@ fn read_stream<T: From<LiveEvent>>(
     // Lines are read on their own thread so a read that never returns can be abandoned;
     // that thread ends once its read fails or it has nowhere to send.
     let (lines_tx, lines) = mpsc::channel();
-    std::thread::spawn(move || {
-        for line in BufReader::new(stream).lines() {
-            let Ok(line) = line else { break };
-            if lines_tx.send(line).is_err() {
-                break;
-            }
-        }
-    });
+    std::thread::spawn(move || read_lines(stream, MAX_LINE, &lines_tx));
     let mut parser = Parser::new(own);
     let mut brought_lines = false;
     let end = loop {
@@ -306,6 +299,51 @@ fn read_stream<T: From<LiveEvent>>(
         }
     };
     (end, brought_lines)
+}
+
+/// Longest line of the stream that is kept: 4 times the largest body the server takes, with
+/// room for the escaping of JSON. A longer one is dropped, so that a peer that never sends a
+/// newline cannot make a line grow without limit.
+const MAX_LINE: usize = 4 << 20;
+
+/// Sends the lines of `stream`, without their end, until it fails, ends or has nowhere to
+/// send. A line of more than `max` bytes is dropped: the parser reads the empty line that
+/// ends its event as a change.
+fn read_lines(stream: Stream, max: usize, tx: &Sender<String>) {
+    let mut reader = BufReader::new(stream);
+    let mut buf = Vec::new();
+    loop {
+        buf.clear();
+        let Ok(read) = reader
+            .by_ref()
+            .take(max as u64 + 1)
+            .read_until(b'\n', &mut buf)
+        else {
+            return;
+        };
+        if read == 0 {
+            return;
+        }
+        if buf.last() == Some(&b'\n') {
+            buf.pop();
+            if buf.last() == Some(&b'\r') {
+                buf.pop();
+            }
+        } else if buf.len() > max {
+            if reader.skip_until(b'\n').is_err() {
+                return;
+            }
+            continue;
+        } else {
+            // The end of the stream, in the middle of a line.
+        }
+        let Ok(line) = String::from_utf8(std::mem::take(&mut buf)) else {
+            return;
+        };
+        if tx.send(line).is_err() {
+            return;
+        }
+    }
 }
 
 /// Turns the lines of the stream into events. The `event:` line comes first and its
@@ -549,6 +587,48 @@ mod tests {
         assert_eq!(parser.line("event: resync"), None);
         assert_eq!(parser.line(": keep-alive"), None);
         assert_eq!(parser.line("data: {}"), Some(LiveEvent::Changed));
+    }
+
+    fn lines_of(text: &str, max: usize) -> Vec<String> {
+        let (tx, rx) = mpsc::channel();
+        read_lines(
+            Box::new(std::io::Cursor::new(text.as_bytes().to_vec())),
+            max,
+            &tx,
+        );
+        drop(tx);
+        rx.iter().collect()
+    }
+
+    #[test]
+    fn an_overlong_line_is_skipped_and_reads_as_a_change() {
+        let long = "x".repeat(40);
+        let text = format!("event: task_updated\ndata: {long}\n\nevent: resync\n");
+        let lines = lines_of(&text, 24);
+        assert_eq!(lines, ["event: task_updated", "", "event: resync"]);
+        let mut parser = Parser::new(Uuid::nil());
+        let events: Vec<_> = lines.iter().filter_map(|l| parser.line(l)).collect();
+        assert_eq!(events, [LiveEvent::Changed]);
+    }
+
+    #[test]
+    fn a_line_at_the_limit_is_kept() {
+        let line = "y".repeat(16);
+        assert_eq!(
+            lines_of(&format!("{line}\n{line}\n"), 16),
+            [line.clone(), line.clone()]
+        );
+        let short = "z".repeat(15);
+        assert_eq!(lines_of(&format!("{short}\r\n"), 16), [short]);
+        assert_eq!(lines_of(&line, 16), [line]);
+    }
+
+    #[test]
+    fn a_line_that_is_not_utf8_ends_the_stream() {
+        let (tx, rx) = mpsc::channel();
+        read_lines(Box::new(&b"a\n\xff\nb\n"[..]), 16, &tx);
+        drop(tx);
+        assert_eq!(rx.iter().collect::<Vec<_>>(), ["a"]);
     }
 
     #[test]
