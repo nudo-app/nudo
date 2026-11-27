@@ -76,20 +76,33 @@ impl Store {
     ///
     /// When this returns, the connection is never left inside a transaction: if `body` or
     /// the `COMMIT` fails, the transaction is rolled back and that first error is returned
-    /// (a failed rollback is only logged). It exists because the bodies call `&mut self`
-    /// methods, which a `rusqlite::Transaction` borrowing the connection would not allow.
+    /// (a failed rollback is only logged). The same happens when `body` panics: the
+    /// transaction is rolled back and the panic then goes on. It exists because the bodies
+    /// call `&mut self` methods, which a `rusqlite::Transaction` borrowing the connection
+    /// would not allow.
     pub(crate) fn immediate<T>(&mut self, body: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
         self.conn.execute_batch("BEGIN IMMEDIATE")?;
-        body(self)
-            .and_then(|value| {
-                self.conn.execute_batch("COMMIT")?;
-                Ok(value)
-            })
-            .inspect_err(|_| {
-                if let Err(err) = self.conn.execute_batch("ROLLBACK") {
-                    tracing::warn!("rollback of a failed transaction: {err}");
-                }
-            })
+        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| body(self)));
+        match outcome {
+            Ok(result) => result
+                .and_then(|value| {
+                    self.conn.execute_batch("COMMIT")?;
+                    Ok(value)
+                })
+                .inspect_err(|_| self.rollback_quietly()),
+            Err(payload) => {
+                self.rollback_quietly();
+                std::panic::resume_unwind(payload)
+            }
+        }
+    }
+
+    /// Rolls back the open transaction, only logging a failure so that the caller keeps
+    /// the error (or panic) that made the rollback necessary.
+    fn rollback_quietly(&self) {
+        if let Err(err) = self.conn.execute_batch("ROLLBACK") {
+            tracing::warn!("rollback of a failed transaction: {err}");
+        }
     }
 }
 
@@ -274,5 +287,25 @@ mod tests {
             .query_row("SELECT count(*) FROM sessions", [], |r| r.get(0))
             .unwrap();
         assert_eq!(rows, 0);
+    }
+
+    #[test]
+    fn immediate_rolls_back_when_the_body_panics() {
+        let mut store = Store::open_in_memory().unwrap();
+        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            store.immediate(|store| -> Result<(), Error> {
+                store.conn.execute_batch("PRAGMA defer_foreign_keys = ON")?;
+                store.conn.execute_batch(ORPHAN_SESSION)?;
+                panic!("boom")
+            })
+        }));
+        assert!(outcome.is_err());
+        assert!(store.conn.is_autocommit());
+        let rows: i64 = store
+            .conn
+            .query_row("SELECT count(*) FROM sessions", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(rows, 0);
+        store.immediate(|_| Ok(())).unwrap();
     }
 }
