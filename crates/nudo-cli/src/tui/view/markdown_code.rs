@@ -6,7 +6,8 @@
 //! reloading the theme or resizing the panel does not tokenize again.
 
 use std::cell::RefCell;
-use std::collections::{HashMap, VecDeque};
+use std::collections::hash_map::RandomState;
+use std::hash::BuildHasher;
 use std::rc::Rc;
 use std::sync::OnceLock;
 
@@ -107,15 +108,65 @@ type Token = (Category, String);
 /// The tokens of each line of a block.
 type Tokens = Vec<Vec<Token>>;
 
-/// Blocks kept: the notes and comments of the open task, and a few more.
-const CACHE_LEN: usize = 64;
+/// Blocks kept: more than one frame draws, so a long task fits whole and a frame that walks
+/// its blocks in order does not evict the next one it needs.
+const CACHE_LEN: usize = 256;
 
-/// Tokenized blocks by `(language, code)`, the oldest first out. The whole code is the
-/// key: a hash alone could draw a block with the categories of another.
+/// A tokenized block and when it was last used.
+struct Entry {
+    hash: u64,
+    language: String,
+    code: String,
+    tokens: Rc<Tokens>,
+    used: u64,
+}
+
+/// Tokenized blocks by `(language, code)`, the least recently used first out. The whole code
+/// is compared after the hash: a hash alone could draw a block with the categories of another.
 #[derive(Default)]
 struct Cache {
-    blocks: HashMap<(String, String), Rc<Tokens>>,
-    order: VecDeque<(String, String)>,
+    entries: Vec<Entry>,
+    clock: u64,
+    hasher: RandomState,
+}
+
+impl Cache {
+    fn hash(&self, language: &str, code: &str) -> u64 {
+        self.hasher.hash_one((language, code))
+    }
+
+    /// The cached tokens of a block, now the most recently used, without copying its text.
+    fn get(&mut self, hash: u64, language: &str, code: &str) -> Option<Rc<Tokens>> {
+        let entry = self
+            .entries
+            .iter_mut()
+            .find(|e| e.hash == hash && e.language == language && e.code == code)?;
+        self.clock += 1;
+        entry.used = self.clock;
+        Some(Rc::clone(&entry.tokens))
+    }
+
+    /// Keeps a block, dropping the least recently used one when the cache is full.
+    fn insert(&mut self, hash: u64, language: &str, code: &str, tokens: Rc<Tokens>) {
+        if self.entries.len() >= CACHE_LEN
+            && let Some(oldest) = self
+                .entries
+                .iter()
+                .enumerate()
+                .min_by_key(|(_, e)| e.used)
+                .map(|(i, _)| i)
+        {
+            self.entries.swap_remove(oldest);
+        }
+        self.clock += 1;
+        self.entries.push(Entry {
+            hash,
+            language: language.to_string(),
+            code: code.to_string(),
+            tokens,
+            used: self.clock,
+        });
+    }
 }
 
 thread_local! {
@@ -129,20 +180,15 @@ fn tokens(info: &str, code: &str) -> Rc<Tokens> {
         .split(|c: char| c.is_whitespace() || c == ',' || c == '{')
         .next()
         .unwrap_or_default();
-    let key = (language.to_string(), code.to_string());
-    if let Some(hit) = CACHE.with(|cache| cache.borrow().blocks.get(&key).cloned()) {
+    let hash = CACHE.with(|cache| cache.borrow().hash(language, code));
+    if let Some(hit) = CACHE.with(|cache| cache.borrow_mut().get(hash, language, code)) {
         return hit;
     }
     let block = Rc::new(tokenize(language, code));
     CACHE.with(|cache| {
-        let mut cache = cache.borrow_mut();
-        if cache.order.len() >= CACHE_LEN
-            && let Some(oldest) = cache.order.pop_front()
-        {
-            cache.blocks.remove(&oldest);
-        }
-        cache.order.push_back(key.clone());
-        cache.blocks.insert(key, Rc::clone(&block));
+        cache
+            .borrow_mut()
+            .insert(hash, language, code, Rc::clone(&block));
     });
     block
 }
@@ -400,15 +446,46 @@ mod tests {
     }
 
     #[test]
-    fn the_cache_returns_the_same_block_and_is_bounded() {
+    fn a_block_seen_before_comes_from_the_cache() {
         let first = tokens("rust", "let a = 1;");
         assert!(Rc::ptr_eq(&first, &tokens("rust", "let a = 1;")));
-        // The same code in another language is another block.
+    }
+
+    #[test]
+    fn the_same_code_in_another_language_is_another_block() {
+        let first = tokens("rust", "let a = 1;");
         assert!(!Rc::ptr_eq(&first, &tokens("json", "let a = 1;")));
+    }
+
+    #[test]
+    fn the_cache_never_holds_more_than_its_length() {
         for i in 0..CACHE_LEN * 2 {
             tokens("rust", &format!("let a = {i};"));
         }
-        assert!(CACHE.with(|cache| cache.borrow().blocks.len()) <= CACHE_LEN);
+        assert_eq!(CACHE.with(|cache| cache.borrow().entries.len()), CACHE_LEN);
+    }
+
+    #[test]
+    fn a_block_used_again_outlives_older_ones() {
+        let first = tokens("rust", "let first = 0;");
+        for i in 1..CACHE_LEN {
+            tokens("rust", &format!("let a = {i};"));
+        }
+        tokens("rust", "let first = 0;");
+        tokens("rust", "let new = 0;");
+        assert!(Rc::ptr_eq(&first, &tokens("rust", "let first = 0;")));
+    }
+
+    #[test]
+    fn the_least_recently_used_block_is_the_one_evicted() {
+        tokens("rust", "let first = 0;");
+        let second = tokens("rust", "let second = 0;");
+        for i in 2..CACHE_LEN {
+            tokens("rust", &format!("let a = {i};"));
+        }
+        tokens("rust", "let first = 0;");
+        tokens("rust", "let new = 0;");
+        assert!(!Rc::ptr_eq(&second, &tokens("rust", "let second = 0;")));
     }
 
     #[test]

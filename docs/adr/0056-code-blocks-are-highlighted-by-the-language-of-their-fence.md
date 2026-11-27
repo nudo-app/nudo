@@ -1,6 +1,6 @@
 # 0056. Code blocks are highlighted by the language of their fence
 
-- Status: Accepted; amends [0045](0045-the-tui-colours-come-from-an-embedded-theme.md) and [0055](0055-the-code-of-the-notes-has-a-colour-of-its-own.md)
+- Status: Accepted; amends [0045](0045-the-tui-colours-come-from-an-embedded-theme.md) and [0055](0055-the-code-of-the-notes-has-a-colour-of-its-own.md); amended by [0058](0058-the-highlight-cache-is-least-recently-used.md)
 - Date: 2026-11-19
 
 ## Context
