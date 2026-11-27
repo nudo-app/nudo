@@ -166,6 +166,8 @@ pub(super) struct FakeIo {
     mouse: bool,
     /// Every time mouse capture went on or off.
     pub(super) mouse_changes: Vec<bool>,
+    /// Whether mouse capture was on each time the editor was opened.
+    pub(super) mouse_in_the_editor: Vec<bool>,
     pub(super) copied: Vec<String>,
     /// Every address given to the opener.
     pub(super) opened: Vec<String>,
@@ -203,6 +205,7 @@ impl FakeIo {
             since: None,
             mouse: false,
             mouse_changes: Vec::new(),
+            mouse_in_the_editor: Vec::new(),
             copied: Vec::new(),
             opened: Vec::new(),
             opener_fails: false,
@@ -305,6 +308,7 @@ impl Io for FakeIo {
 
     fn edit_in_editor(&mut self, _: &App, what: InEditor) -> Result<Option<String>> {
         self.edited.push(what);
+        self.mouse_in_the_editor.push(self.mouse);
         // The editor has the terminal: what comes in while it is open goes to it.
         self.typed_in_the_editor = (self.script.iter())
             .map_while(|step| match step {

@@ -447,6 +447,36 @@ fn notes_from_the_editor_are_saved_and_shown() {
 }
 
 #[test]
+fn the_mouse_is_not_captured_while_the_editor_runs() {
+    let s = session(&["buy milk"]);
+    let ran = s.run(vec![
+        shows("buy milk"),
+        press_key(KeyCode::Right),
+        act(|io| io.notes = Some("from the editor".into())),
+        press('N'),
+        shows("from the editor"),
+        interrupt(),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+    assert_eq!(ran.io.mouse_in_the_editor, [false]);
+}
+
+#[test]
+fn the_mouse_is_captured_again_once_back_from_the_editor() {
+    let s = session(&["buy milk"]);
+    let ran = s.run(vec![
+        shows("buy milk"),
+        press_key(KeyCode::Right),
+        act(|io| io.notes = Some("from the editor".into())),
+        press('N'),
+        shows("from the editor"),
+        interrupt(),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+    assert_eq!(ran.io.mouse_changes, [true, false, true]);
+}
+
+#[test]
 fn a_comment_from_the_editor_is_saved_and_shown() {
     let s = session(&[]);
     let task = add(&s.client, s.inbox, "buy milk", "");

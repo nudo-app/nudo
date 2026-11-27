@@ -408,7 +408,12 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
     /// Handles the input that can go through. Returns whether any did, which may have
     /// changed the screen.
     fn drain(&mut self, io: &mut impl Io, app: &mut App, worker: &mut Worker) -> bool {
-        self.queue
-            .drain(worker, app, |app, what| io.edit_in_editor(app, what))
+        self.queue.drain(worker, app, |app, what| {
+            // The editor must not receive mouse reports. Nothing turns capture back on
+            // here: the next frame asks for it again through `set_mouse`, which only
+            // writes when the state changes, so it returns to what the app wants.
+            io.set_mouse(false);
+            io.edit_in_editor(app, what)
+        })
     }
 }
