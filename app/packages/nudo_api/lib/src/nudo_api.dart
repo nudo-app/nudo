@@ -1,0 +1,77 @@
+import 'package:dio/dio.dart';
+import 'package:retrofit/retrofit.dart' show ParseErrorLogger;
+
+import 'api_version.dart';
+import 'nudo_routes.dart';
+import 'wire/wire.dart';
+
+/// One method per route of nudod that the app uses (the twin of `nudo-cli/src/client.rs`).
+///
+/// A failure is a `NudoApiException` when the [Dio] comes from `createNudoDio`. A task or
+/// comment that a route takes "by reference" (a full id or a fragment of it) is a `String`,
+/// and goes through the path percent-encoded.
+class NudoApi {
+  NudoApi(Dio dio, {ParseErrorLogger? errorLogger})
+    : _routes = NudoRoutes(dio, errorLogger: errorLogger);
+
+  final NudoRoutes _routes;
+
+  /// `GET /health`.
+  Future<Health> health() => _routes.health();
+
+  /// `POST /pair`: redeems a pairing code, which needs no session, for the token of a new
+  /// device's session.
+  Future<Paired> pair(PairRequest request) => _routes.pair(request);
+
+  /// `GET /projects`: the projects with their counts; given `today`, with the overdue ones
+  /// too.
+  Future<List<ProjectSummary>> projects([ProjectsQuery query = const ProjectsQuery()]) =>
+      _routes.projects(query.toQueryParameters());
+
+  /// `GET /projects/inbox`.
+  Future<Project> inbox() => _routes.inbox();
+
+  /// `GET /tasks`.
+  Future<List<Task>> tasks(TaskFilter filter) => _routes.tasks(filter.toQueryParameters());
+
+  /// `GET /tasks/count`.
+  Future<TaskCount> countTasks(TaskFilter filter) => _routes.countTasks(filter.toQueryParameters());
+
+  /// `GET /tasks/{reference}`.
+  Future<Task> task(String reference) => _routes.task(Uri.encodeComponent(reference));
+
+  /// `POST /tasks`. A `NewTask.id` chosen by the client needs [apiVersionClientIds].
+  Future<Task> addTask(NewTask task) => _routes.addTask(task);
+
+  /// `PATCH /tasks/{reference}`.
+  Future<Task> editTask(String reference, TaskPatch patch) =>
+      _routes.editTask(Uri.encodeComponent(reference), patch);
+
+  /// `DELETE /tasks/{id}`: moves the task to the trash.
+  Future<void> deleteTask(TaskId id) => _routes.deleteTask(id);
+
+  /// `POST /tasks/{id}/complete`, completed now unless [completion] says when.
+  Future<Task> complete(TaskId id, [Completion completion = const Completion()]) =>
+      _routes.complete(id, completion);
+
+  /// `POST /tasks/{id}/uncomplete`.
+  Future<Task> uncomplete(TaskId id) => _routes.uncomplete(id);
+
+  /// `POST /tasks/{id}/reorder`.
+  Future<Task> reorder(TaskId id, ReorderRequest request) => _routes.reorder(id, request);
+
+  /// `POST /tasks/{id}/restore`: takes the task out of the trash.
+  Future<Task> restore(TaskId id) => _routes.restore(id);
+
+  /// `POST /tasks/{reference}/comments`.
+  Future<Comment> addComment(String reference, AddComment comment) =>
+      _routes.addComment(Uri.encodeComponent(reference), comment);
+
+  /// `GET /labels`: the labels of a project, with their counts.
+  Future<List<LabelSummary>> labels(ProjectId project) =>
+      _routes.labels(LabelsQuery(project: project).toQueryParameters());
+
+  /// `GET /search`: the text [query] within the tasks that [filter] keeps.
+  Future<List<SearchHit>> search(String query, [TaskFilter filter = const TaskFilter()]) =>
+      _routes.search({...filter.toQueryParameters(), ...SearchQuery(q: query).toQueryParameters()});
+}

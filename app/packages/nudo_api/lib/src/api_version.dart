@@ -1,0 +1,9 @@
+/// The API levels a client may need (ADR 0051): twins of `API_VERSION_*` in `nudo_core::api`.
+/// A server that does not say its level is level 0.
+const apiVersionDevices = 1;
+
+/// Task dependencies.
+const apiVersionDependencies = 2;
+
+/// A client-chosen id for a new task (ADR 0068).
+const apiVersionClientIds = 3;

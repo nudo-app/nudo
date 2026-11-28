@@ -1,0 +1,65 @@
+import 'package:dio/dio.dart';
+import 'package:retrofit/retrofit.dart';
+
+import 'wire/wire.dart';
+
+part 'nudo_routes.g.dart';
+
+/// The routes of nudod that the app uses, as Retrofit writes them. Not for the app: `NudoApi`
+/// wraps it with typed arguments, because Retrofit can only send a query as a map, and
+/// percent-encodes the references that go in a path.
+@RestApi()
+abstract class NudoRoutes {
+  factory NudoRoutes(Dio dio, {String? baseUrl, ParseErrorLogger? errorLogger}) = _NudoRoutes;
+
+  @GET('/health')
+  Future<Health> health();
+
+  @POST('/pair')
+  Future<Paired> pair(@Body() PairRequest request);
+
+  @GET('/projects')
+  Future<List<ProjectSummary>> projects(@Queries() Map<String, dynamic> query);
+
+  @GET('/projects/inbox')
+  Future<Project> inbox();
+
+  @GET('/tasks')
+  Future<List<Task>> tasks(@Queries() Map<String, dynamic> query);
+
+  @GET('/tasks/count')
+  Future<TaskCount> countTasks(@Queries() Map<String, dynamic> query);
+
+  @GET('/tasks/{reference}')
+  Future<Task> task(@Path('reference') String reference);
+
+  @POST('/tasks')
+  Future<Task> addTask(@Body() NewTask task);
+
+  @PATCH('/tasks/{reference}')
+  Future<Task> editTask(@Path('reference') String reference, @Body() TaskPatch patch);
+
+  @DELETE('/tasks/{id}')
+  Future<void> deleteTask(@Path('id') TaskId id);
+
+  @POST('/tasks/{id}/complete')
+  Future<Task> complete(@Path('id') TaskId id, @Body() Completion completion);
+
+  @POST('/tasks/{id}/uncomplete')
+  Future<Task> uncomplete(@Path('id') TaskId id);
+
+  @POST('/tasks/{id}/reorder')
+  Future<Task> reorder(@Path('id') TaskId id, @Body() ReorderRequest request);
+
+  @POST('/tasks/{id}/restore')
+  Future<Task> restore(@Path('id') TaskId id);
+
+  @POST('/tasks/{reference}/comments')
+  Future<Comment> addComment(@Path('reference') String reference, @Body() AddComment comment);
+
+  @GET('/labels')
+  Future<List<LabelSummary>> labels(@Queries() Map<String, dynamic> query);
+
+  @GET('/search')
+  Future<List<SearchHit>> search(@Queries() Map<String, dynamic> query);
+}

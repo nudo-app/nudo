@@ -1,9 +1,261 @@
-// ignore: unused_import
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:nudo_api/nudo_api.dart';
 import 'package:test/test.dart';
 
+import 'support/fake_adapter.dart';
+
+/// The JSON the server writes, from the fixtures of the contract (ADR 0067).
+Object fixture(String name) =>
+    (jsonDecode(File('test/fixtures/wire/$name.json').readAsStringSync()) as Map)['json']!
+        as Object;
+
+const task = '0190a8a0-0000-7000-8000-000000000010';
+const project = '0190a8a0-0000-7000-8000-000000000001';
+
 void main() {
-  test('the package library loads', () {
-    expect(true, isTrue);
+  group('every request', () {
+    test('carries the client, the session and the token', () async {
+      final adapter = FakeAdapter.json(fixture('health'));
+      await clientOver(adapter).api.health();
+      final request = adapter.seen.single;
+      expect(request.method, 'GET');
+      expect(request.uri.toString(), 'https://nudo.test/health');
+      expect(request.header('nudo-client'), 'nudo-app/1.2.3');
+      expect(request.header('nudo-session-id'), '00000000-0000-7000-8000-000000000001');
+      expect(request.header('Authorization'), 'Bearer secret');
+    });
+
+    test('has no Authorization without a token', () async {
+      final adapter = FakeAdapter.json(fixture('health'));
+      await clientOver(adapter, token: null).api.health();
+      expect(adapter.seen.single.options.headers.containsKey('Authorization'), isFalse);
+    });
+
+    test('keeps the path of a server under one, with or without a trailing slash', () async {
+      for (final base in ['https://h/nudo', 'https://h/nudo/', 'https://h/nudo//']) {
+        final adapter = FakeAdapter((request) {
+          return FakeResponse(200, json: request.uri.path == '/nudo/tasks' ? [] : null);
+        });
+        await clientOver(adapter, baseUrl: base).api.tasks(const TaskFilter());
+        expect(
+          adapter.seen.single.uri.toString(),
+          startsWith('https://h/nudo/tasks?'),
+          reason: base,
+        );
+      }
+    });
+  });
+
+  group('the routes', () {
+    test('health, pair and inbox', () async {
+      final adapter = FakeAdapter((request) {
+        return FakeResponse(
+          200,
+          json: switch (request.uri.path) {
+            '/health' => fixture('health'),
+            '/pair' => fixture('paired'),
+            _ => fixture('project_inbox'),
+          },
+        );
+      });
+      final api = clientOver(adapter).api;
+      expect((await api.health()).apiVersion, 3);
+      final paired = await api.pair(const PairRequest(code: 'ABCD-1234'));
+      expect(paired.token, 'nudo_x');
+      expect((await api.inbox()).kind, ProjectKind.inbox);
+      expect(adapter.seen[1].method, 'POST');
+      expect(jsonDecode(adapter.seen[1].body), {'code': 'ABCD-1234'});
+      expect(adapter.seen[2].uri.path, '/projects/inbox');
+    });
+
+    test('projects sends today only when given', () async {
+      final adapter = FakeAdapter.json([fixture('project_summary')]);
+      final api = clientOver(adapter).api;
+      final projects = await api.projects();
+      await api.projects(ProjectsQuery(today: LocalDate(2026, 11, 28)));
+      expect(projects.single.openTasks, 4);
+      expect(adapter.seen[0].uri.query, '');
+      expect(adapter.seen[1].uri.queryParameters, {'today': '2026-11-28'});
+    });
+
+    test('tasks and countTasks send the filter', () async {
+      final adapter = FakeAdapter((request) {
+        return FakeResponse(
+          200,
+          json: request.uri.path == '/tasks/count' ? fixture('task_count') : [fixture('task_bare')],
+        );
+      });
+      final api = clientOver(adapter).api;
+      final filter = TaskFilter(
+        projectId: const ProjectId(project),
+        status: StatusFilter.completed,
+        limit: 20,
+        unblocked: true,
+        today: LocalDate(2026, 11, 28),
+      );
+      expect((await api.tasks(filter)).single.title, 'Write it');
+      expect((await api.countTasks(filter)).total, 5);
+      expect(adapter.seen[0].uri.path, '/tasks');
+      expect(adapter.seen[1].uri.path, '/tasks/count');
+      for (final request in adapter.seen) {
+        expect(request.uri.queryParameters, {
+          'project_id': project,
+          'status': 'completed',
+          'limit': '20',
+          'unblocked': 'true',
+          'today': '2026-11-28',
+        });
+      }
+    });
+
+    test('a task reference stays in its path segment', () async {
+      final adapter = FakeAdapter.json(fixture('task_bare'));
+      final api = clientOver(adapter).api;
+      await api.task('00/..?x=1#y');
+      await api.task('0190a8a0');
+      expect(adapter.seen[0].uri.path, '/tasks/00%2F..%3Fx%3D1%23y');
+      expect(adapter.seen[0].uri.hasQuery, isFalse);
+      expect(adapter.seen[1].uri.path, '/tasks/0190a8a0');
+    });
+
+    test('addTask and editTask send their bodies', () async {
+      final adapter = FakeAdapter.json(fixture('task_bare'));
+      final api = clientOver(adapter).api;
+      await api.addTask(
+        const NewTask(title: 'Write it', id: TaskId(task), projectId: ProjectId(project)),
+      );
+      await api.editTask(
+        'abc',
+        TaskPatch(title: 'New', dueDate: const Patch.clear(), addLabels: ['bug']),
+      );
+      expect(adapter.seen[0].method, 'POST');
+      expect(adapter.seen[0].uri.path, '/tasks');
+      expect(jsonDecode(adapter.seen[0].body), containsPair('id', task));
+      expect(adapter.seen[1].method, 'PATCH');
+      expect(adapter.seen[1].uri.path, '/tasks/abc');
+      expect(
+        jsonDecode(adapter.seen[1].body),
+        allOf(
+          containsPair('title', 'New'),
+          containsPair('due_date', null),
+          containsPair('add_labels', ['bug']),
+          isNot(contains('due_time')),
+        ),
+      );
+    });
+
+    test('the task actions use their verbs and paths', () async {
+      final adapter = FakeAdapter((request) {
+        return request.method == 'DELETE'
+            ? FakeResponse(204)
+            : FakeResponse(200, json: fixture('task_bare'));
+      });
+      final api = clientOver(adapter).api;
+      await api.deleteTask(const TaskId(task));
+      await api.complete(const TaskId(task));
+      await api.complete(const TaskId(task), Completion(completedAt: DateTime.utc(2026, 11, 1)));
+      await api.uncomplete(const TaskId(task));
+      await api.reorder(const TaskId(task), const ReorderRequest(after: TaskId(task)));
+      await api.restore(const TaskId(task));
+      expect(
+        [for (final r in adapter.seen) '${r.method} ${r.uri.path}'],
+        [
+          'DELETE /tasks/$task',
+          'POST /tasks/$task/complete',
+          'POST /tasks/$task/complete',
+          'POST /tasks/$task/uncomplete',
+          'POST /tasks/$task/reorder',
+          'POST /tasks/$task/restore',
+        ],
+      );
+      expect(jsonDecode(adapter.seen[1].body), isEmpty);
+      expect(jsonDecode(adapter.seen[2].body), {'completed_at': '2026-11-01T00:00:00Z'});
+      expect(jsonDecode(adapter.seen[4].body), {'after': task});
+    });
+
+    test('addComment, labels and search', () async {
+      final adapter = FakeAdapter((request) {
+        return FakeResponse(
+          200,
+          json: switch (request.uri.path) {
+            '/labels' => [fixture('label_summary')],
+            '/search' => [fixture('search_hit')],
+            _ => fixture('comment'),
+          },
+        );
+      });
+      final api = clientOver(adapter).api;
+      final comment = await api.addComment('abc', const AddComment(author: 'me', bodyMd: 'Seen'));
+      final labels = await api.labels(const ProjectId(project));
+      final hits = await api.search('write & it', const TaskFilter(limit: 5));
+      expect(comment.bodyMd, 'Seen **twice**');
+      expect(labels.single.name, 'bug');
+      expect(hits.single.snippet, '…write <b>it</b>…');
+      expect(adapter.seen[0].uri.path, '/tasks/abc/comments');
+      expect(jsonDecode(adapter.seen[0].body), {'author': 'me', 'body_md': 'Seen'});
+      expect(adapter.seen[1].uri.queryParameters, {'project': project});
+      expect(adapter.seen[2].uri.queryParameters, containsPair('q', 'write & it'));
+      expect(adapter.seen[2].uri.queryParameters, containsPair('limit', '5'));
+    });
+
+    test('a body that is not what the API says is a bad response', () async {
+      final adapter = FakeAdapter.json({'unexpected': true});
+      final error = await clientOver(adapter).api
+          .task('abc')
+          .then<Object>((_) => 0, onError: (Object e) => e);
+      expect(error, isA<NudoApiException>());
+      expect((error as NudoApiException).kind, NudoApiExceptionKind.badResponse);
+    });
+  });
+
+  group('requireApiVersion', () {
+    test('accepts a server at or above the level, and asks /health once', () async {
+      final adapter = FakeAdapter.json(fixture('health'));
+      final client = clientOver(adapter);
+      await client.requireApiVersion(apiVersionClientIds);
+      await client.requireApiVersion(apiVersionDevices);
+      expect(adapter.seen, hasLength(1));
+    });
+
+    test('refuses an older server with both levels', () async {
+      final adapter = FakeAdapter.json({'status': 'ok', 'version': '0.0.1', 'api_version': 1});
+      final client = clientOver(adapter);
+      for (var i = 0; i < 2; i++) {
+        final error = await client
+            .requireApiVersion(apiVersionClientIds)
+            .then<Object>((_) => 0, onError: (Object e) => e);
+        expect(error, isA<NudoApiException>());
+        final exception = error as NudoApiException;
+        expect(exception.kind, NudoApiExceptionKind.serverTooOld);
+        expect((exception.have, exception.need), (1, 3));
+      }
+      expect(adapter.seen, hasLength(1));
+    });
+
+    test('a server that does not say its level is level 0', () async {
+      final adapter = FakeAdapter.json({'status': 'ok', 'version': '0.0.1'});
+      await expectLater(
+        clientOver(adapter).requireApiVersion(apiVersionDevices),
+        throwsA(isA<NudoApiException>().having((e) => e.have, 'have', 0)),
+      );
+    });
+
+    test('a failure of /health is not cached', () async {
+      var up = false;
+      final adapter = FakeAdapter((_) {
+        return up
+            ? FakeResponse(200, json: fixture('health'))
+            : FakeResponse.error(500, 'internal');
+      });
+      final client = clientOver(adapter);
+      await expectLater(
+        client.requireApiVersion(1),
+        throwsA(isA<NudoApiException>().having((e) => e.kind, 'kind', NudoApiExceptionKind.server)),
+      );
+      up = true;
+      await client.requireApiVersion(1);
+    });
   });
 }
