@@ -70,7 +70,7 @@ final class TaskWriterProvider extends $NotifierProvider<TaskWriter, void> {
   }
 }
 
-String _$taskWriterHash() => r'05794e15a5f382ed0c169c3415042b421b358e62';
+String _$taskWriterHash() => r'b0b53794dba9826af3679bfb7f3b5fc1a13027fc';
 
 /// The single point through which the app writes tasks. Every write (add and complete today;
 /// edit and delete in the next tasks) is a method here, so that the offline outbox can

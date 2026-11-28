@@ -68,7 +68,7 @@ final class TaskDetailControllerProvider
   }
 }
 
-String _$taskDetailControllerHash() => r'c523eaaef2643af4918f944631463fc7e16a5238';
+String _$taskDetailControllerHash() => r'da6b014f3877f794cfaa9641d886e55361009147';
 
 /// The task [id] as the server has it (`GET /tasks/{id}`, so a task that the views do not
 /// list, such as an old completed one, opens too), read again whenever the snapshot reloads:

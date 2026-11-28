@@ -47,6 +47,13 @@ class TaskWriter extends _$TaskWriter {
   Future<void> edit(TaskId id, TaskPatch patch) =>
       _write(id, (api) => api.editTask(id.value, patch));
 
+  /// Moves the task [id] to the trash; the server deletes its subtasks with it (ADR 0025).
+  Future<void> delete(TaskId id) => _write(id, (api) => api.deleteTask(id));
+
+  /// Takes the task [id] out of the trash. [id] must be the full id, not an abbreviation. It
+  /// fails with `not_found` if the task was purged meanwhile.
+  Future<void> restore(TaskId id) => _write(id, (api) => api.restore(id));
+
   /// The inbox, where a task goes when the view has no project of its own.
   Future<ProjectId> inbox() async {
     final snapshot = ref.read(tasksSnapshotProvider).value;

@@ -28,11 +28,15 @@ class TaskDetailController extends _$TaskDetailController {
     return ref.watch(nudoClientProvider).api.task(id.value);
   }
 
+  /// Set while the task is being deleted: the edits that the sections save when they lose the
+  /// focus (the page closing does it) belong to a task that is going away, and are dropped.
+  bool deleting = false;
+
   /// Saves the fields that differ from the task: the patch carries only those. A title that
   /// is empty once trimmed is not saved. Throws what the write throws (for `errorMessage`).
   Future<void> save({String? title, String? notes}) async {
     final task = state.value;
-    if (task == null) return;
+    if (task == null || deleting) return;
     final newTitle = title?.trim();
     final patch = TaskPatch(
       title: newTitle != null && newTitle.isNotEmpty && newTitle != task.title ? newTitle : null,
@@ -50,7 +54,7 @@ class TaskDetailController extends _$TaskDetailController {
     required LocalTime? time,
   }) async {
     final patch = dueDiff(change, date: date, time: time);
-    if (patch == null) return;
+    if (patch == null || deleting) return;
     await ref.read(taskWriterProvider.notifier).edit(id, patch);
   }
 }

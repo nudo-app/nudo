@@ -1,7 +1,12 @@
+import 'dart:async';
+
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nudo/domain/tasks/pending_writes_provider.dart';
+import 'package:nudo/domain/tasks/task_writer.dart';
 import 'package:nudo/i18n/strings.g.dart';
+import 'package:nudo/presentation/features/tasks/detail/delete_action.dart';
 import 'package:nudo/presentation/features/tasks/detail/labels_section.dart';
 import 'package:nudo/presentation/features/tasks/detail/notes_section.dart';
 import 'package:nudo/presentation/features/tasks/detail/subtasks_section.dart';
@@ -15,25 +20,66 @@ import 'package:nudo_api/nudo_api.dart';
 /// what it edits through [TaskDetailController]; a new section is one more entry in the list
 /// below. If the task disappears (another session deleted it) the page closes with a notice.
 @RoutePage()
-class TaskDetailPage extends ConsumerWidget {
+class TaskDetailPage extends ConsumerStatefulWidget {
   const TaskDetailPage({super.key, @PathParam('taskId') required this.taskId});
 
   final String taskId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final id = TaskId(taskId);
+  ConsumerState<TaskDetailPage> createState() => _TaskDetailPageState();
+}
+
+class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
+  /// A delete is on its way. The reload that follows it makes the task disappear, which is
+  /// not "another session deleted it": the page closes with the deleted notice instead.
+  var _deleting = false;
+
+  void _closeAsGone() {
+    final messenger = ScaffoldMessenger.of(context);
+    final text = context.t.tasks.gone;
+    context.maybePop();
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  /// Deletes the task and closes the page, leaving the notice with its Undo on the page that
+  /// remains (the messenger belongs to the app, not to this route).
+  Future<void> _delete(Task task) async {
+    if (_deleting) return;
+    final writer = ref.read(taskWriterProvider.notifier);
+    final messenger = ScaffoldMessenger.of(context);
+    final t = context.t;
+    final controller = ref.read(taskDetailControllerProvider(TaskId(widget.taskId)).notifier);
+    setState(() => _deleting = true);
+    controller.deleting = true;
+    try {
+      await writer.delete(task.id);
+    } on Object catch (error) {
+      controller.deleting = false;
+      if (!mounted) return;
+      setState(() => _deleting = false);
+      if (isTaskGone(error)) {
+        _closeAsGone();
+      } else {
+        showUndoNotice(messenger, errorMessage(t, error));
+      }
+      return;
+    }
+    if (mounted) unawaited(context.maybePop());
+    showDeletedNotice(messenger, t, writer, task);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final id = TaskId(widget.taskId);
     final provider = taskDetailControllerProvider(id);
     final task = ref.watch(provider);
+    final busy = _deleting || ref.watch(pendingWritesProvider).contains(id);
 
     ref.listen(provider, (previous, next) {
-      if (next.hasError && !next.isLoading && isTaskGone(next.error!)) {
-        final messenger = ScaffoldMessenger.of(context);
-        final text = context.t.tasks.gone;
-        context.maybePop();
-        messenger
-          ..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(content: Text(text)));
+      if (!_deleting && next.hasError && !next.isLoading && isTaskGone(next.error!)) {
+        _closeAsGone();
       }
     });
 
@@ -62,10 +108,27 @@ class TaskDetailPage extends ConsumerWidget {
     }
 
     return PopScope(
-      // Leaving the page saves the field being edited: dropping the focus does it.
-      onPopInvokedWithResult: (didPop, result) => FocusManager.instance.primaryFocus?.unfocus(),
+      // Leaving the page saves the field being edited: dropping the focus does it. Not after a
+      // delete: the edit belongs to a task that is gone, and saving it would fail.
+      onPopInvokedWithResult: (didPop, result) {
+        if (!_deleting) FocusManager.instance.primaryFocus?.unfocus();
+      },
       child: Scaffold(
-        appBar: AppBar(),
+        appBar: AppBar(
+          actions: [
+            if (value != null)
+              // Without focus of its own, so that tapping it leaves the focus (and the edit in
+              // progress) in the field: the delete drops that edit instead of saving it.
+              ExcludeFocus(
+                child: IconButton(
+                  key: const Key('task-delete'),
+                  icon: const Icon(Icons.delete_outline),
+                  tooltip: context.t.tasks.delete,
+                  onPressed: busy ? null : () => _delete(value),
+                ),
+              ),
+          ],
+        ),
         body: SafeArea(child: body),
       ),
     );

@@ -26,5 +26,7 @@
   "createLabel": "Create \"{name}\"",
   "subtasks": "Subtasks",
   "addSubtask": "Add a subtask",
-  "addSibling": "Add another subtask to the same task"
+  "addSibling": "Add another subtask to the same task",
+  "delete": "Delete",
+  "deleted": "Deleted"
 }

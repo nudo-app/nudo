@@ -167,6 +167,8 @@ class _Translations$tasks$es extends Translations$tasks$en {
 	@override String get subtasks => 'Subtareas';
 	@override String get addSubtask => 'Añadir una subtarea';
 	@override String get addSibling => 'Añadir otra subtarea a la misma tarea';
+	@override String get delete => 'Eliminar';
+	@override String get deleted => 'Eliminada';
 }
 
 // Path: views
@@ -321,6 +323,8 @@ extension on TranslationsEs {
 			'tasks.subtasks' => 'Subtareas',
 			'tasks.addSubtask' => 'Añadir una subtarea',
 			'tasks.addSibling' => 'Añadir otra subtarea a la misma tarea',
+			'tasks.delete' => 'Eliminar',
+			'tasks.deleted' => 'Eliminada',
 			'views.lists' => 'Listas',
 			'views.all' => 'Todas',
 			'views.sectionOverdue' => 'Vencidas',

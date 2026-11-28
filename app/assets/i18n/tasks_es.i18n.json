@@ -26,5 +26,7 @@
   "createLabel": "Crear «{name}»",
   "subtasks": "Subtareas",
   "addSubtask": "Añadir una subtarea",
-  "addSibling": "Añadir otra subtarea a la misma tarea"
+  "addSibling": "Añadir otra subtarea a la misma tarea",
+  "delete": "Eliminar",
+  "deleted": "Eliminada"
 }

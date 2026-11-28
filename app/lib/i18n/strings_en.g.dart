@@ -342,6 +342,12 @@ class Translations$tasks$en {
 
 	/// en: 'Add another subtask to the same task'
 	String get addSibling => 'Add another subtask to the same task';
+
+	/// en: 'Delete'
+	String get delete => 'Delete';
+
+	/// en: 'Deleted'
+	String get deleted => 'Deleted';
 }
 
 // Path: views
@@ -552,6 +558,8 @@ extension on Translations {
 			'tasks.subtasks' => 'Subtasks',
 			'tasks.addSubtask' => 'Add a subtask',
 			'tasks.addSibling' => 'Add another subtask to the same task',
+			'tasks.delete' => 'Delete',
+			'tasks.deleted' => 'Deleted',
 			'views.lists' => 'Lists',
 			'views.all' => 'All',
 			'views.sectionOverdue' => 'Overdue',
