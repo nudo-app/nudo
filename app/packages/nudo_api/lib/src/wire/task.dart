@@ -1,0 +1,44 @@
+// GENERATED: do not edit. Written by crates/nudo-core/tests/dart_types.rs;
+// regenerate with `UPDATE_DART_TYPES=1 cargo test -p nudo-core --features json-schema --test dart_types`.
+
+import 'package:freezed_annotation/freezed_annotation.dart';
+
+import '../local_date.dart';
+import '../local_time.dart';
+import '../wire_time.dart';
+import 'comment.dart';
+import 'ids.dart';
+import 'label.dart';
+import 'task_link.dart';
+import 'task_ref.dart';
+
+part 'task.freezed.dart';
+part 'task.g.dart';
+
+/// Wire form of `Task`: keep its fields in sync.
+@freezed
+abstract class Task with _$Task {
+  const factory Task({
+    @TaskIdConverter() required TaskId id,
+    @JsonKey(name: 'short_id') required String shortId,
+    @JsonKey(name: 'project_id') @ProjectIdConverter() required ProjectId projectId,
+    required String title,
+    @JsonKey(name: 'notes_md') required String notesMd,
+    required double position,
+    @JsonKey(name: 'created_at') @UtcConverter() required DateTime createdAt,
+    @JsonKey(name: 'updated_at') @UtcConverter() required DateTime updatedAt,
+    required List<Label> labels,
+    required List<Comment> comments,
+    required List<TaskLink> links,
+    @JsonKey(name: 'depends_on') required List<TaskRef> dependsOn,
+    required List<TaskRef> blocks,
+    required bool blocked,
+    @JsonKey(name: 'completed_at') @NullableUtcConverter() DateTime? completedAt,
+    @JsonKey(name: 'deleted_at') @NullableUtcConverter() DateTime? deletedAt,
+    @JsonKey(name: 'due_date') LocalDate? dueDate,
+    @JsonKey(name: 'due_time') LocalTime? dueTime,
+    @JsonKey(name: 'parent_id') @NullableTaskIdConverter() TaskId? parentId,
+  }) = _Task;
+
+  factory Task.fromJson(Map<String, dynamic> json) => _$TaskFromJson(json);
+}

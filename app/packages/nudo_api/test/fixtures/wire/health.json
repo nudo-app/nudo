@@ -1,0 +1,9 @@
+{
+  "json": {
+    "api_version": 3,
+    "status": "ok",
+    "version": "0.1.0"
+  },
+  "type": "Health",
+  "unknown": false
+}

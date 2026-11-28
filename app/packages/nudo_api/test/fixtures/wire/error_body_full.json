@@ -1,0 +1,14 @@
+{
+  "json": {
+    "args": {
+      "max": "230"
+    },
+    "code": "invalid",
+    "entity": "task",
+    "error": "e",
+    "reason": "title_too_long",
+    "reference": "abcd"
+  },
+  "type": "ErrorBody",
+  "unknown": false
+}

@@ -1,0 +1,7 @@
+{
+  "json": {
+    "device_name": "phone"
+  },
+  "type": "CreatePairing",
+  "unknown": false
+}

@@ -31,6 +31,7 @@ pub const SESSION_HEADER: &str = "nudo-session-id";
 
 /// Answer of `GET /health`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct Health {
     pub status: String,
     pub version: String,
@@ -63,6 +64,7 @@ pub const API_VERSION_CLIENT_IDS: u32 = 3;
 
 /// Body of every error response.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct ErrorBody {
     /// For people.
     pub error: String,
@@ -115,6 +117,7 @@ pub fn display_pairing_code(code: &str) -> String {
 
 /// Body of `POST /devices/pairings`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct CreatePairing {
     /// What the new device will be called.
     pub device_name: String,
@@ -122,6 +125,7 @@ pub struct CreatePairing {
 
 /// Answer of `POST /devices/pairings`: a code that works once until `expires_at`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct Pairing {
     /// As people read it, `ABCD-EFGH`.
     pub code: String,
@@ -130,6 +134,7 @@ pub struct Pairing {
 
 /// Body of `POST /pair`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct PairRequest {
     /// As typed: it is normalised before it is looked up.
     pub code: String,
@@ -137,6 +142,7 @@ pub struct PairRequest {
 
 /// Answer of `POST /pair`: the token of the new device's session, which is shown only here.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct Paired {
     pub token: String,
     /// The name the device was given when its code was created.
@@ -145,6 +151,7 @@ pub struct Paired {
 
 /// One element of the answer of `GET /devices`: a device whose session is not revoked.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct Device {
     pub id: Uuid,
     pub device_name: String,
@@ -190,6 +197,7 @@ pub struct MoveProjectRequest {
 
 /// Body of `PATCH /projects/{id}`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct RenameProjectRequest {
     pub name: String,
 }
@@ -204,6 +212,7 @@ pub enum Anchor {
 /// Body of `POST /tasks/{task}/reorder`: the sibling to sit next to. Exactly one of the two
 /// must be set.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct ReorderRequest {
     /// Place the task right after this sibling.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -242,6 +251,7 @@ impl ReorderRequest {
 
 /// Query of `GET /projects`: the client's "today", for the overdue counts.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct ProjectsQuery {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub today: Option<NaiveDate>,
@@ -256,6 +266,7 @@ pub struct ProjectPathsQuery {
 /// Body of `POST /tasks/{task}/comments`: the comment, in Markdown (ADR 0030), and who
 /// writes it, which the client resolved (ADR 0040); empty for none.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct AddComment {
     #[serde(default)]
     pub body_md: String,
@@ -265,6 +276,7 @@ pub struct AddComment {
 
 /// Body of `PATCH /comments/{comment}`: the comment's new body, in Markdown (ADR 0041).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct EditComment {
     #[serde(default)]
     pub body_md: String,
@@ -273,6 +285,7 @@ pub struct EditComment {
 /// Body of `POST /tasks/{task}/dependencies`: the task that the one in the path waits for
 /// (ADR 0059), by its full ID or a fragment of it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct AddDependency {
     #[serde(default)]
     pub depends_on: String,
@@ -282,6 +295,7 @@ pub struct AddDependency {
 /// `service` names the forge of a host that is not a known one (ADR 0039); `new_remote`
 /// asks for registering the item's repo as a remote of the task's project.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct AddLink {
     #[serde(default)]
     pub url: String,
@@ -294,6 +308,7 @@ pub struct AddLink {
 /// Query of `GET /links`: the item whose task to find, by its URL and, for a host that is
 /// not a known one, its service.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct LinkQuery {
     pub url: String,
     #[serde(default)]
@@ -302,12 +317,14 @@ pub struct LinkQuery {
 
 /// Query of `GET /labels`: the project whose labels to list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct LabelsQuery {
     pub project: ProjectId,
 }
 
 /// Query of `GET /search`, next to a [`TaskFilter`](crate::model::TaskFilter).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct SearchQuery {
     pub q: String,
 }
@@ -315,6 +332,7 @@ pub struct SearchQuery {
 /// A change pushed to `/events` subscribers so clients can refresh live.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub enum Event {
     TaskCreated {
         task: Task,
@@ -360,6 +378,7 @@ impl Event {
 /// An older client reads it as a plain [`Event`], which ignores the extra key; an older
 /// server's data reads as an envelope without a session.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct EventEnvelope {
     #[serde(flatten)]
     pub event: Event,

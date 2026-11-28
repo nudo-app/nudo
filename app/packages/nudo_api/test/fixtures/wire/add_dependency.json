@@ -1,0 +1,7 @@
+{
+  "json": {
+    "depends_on": "abcd12"
+  },
+  "type": "AddDependency",
+  "unknown": false
+}

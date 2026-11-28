@@ -1,0 +1,62 @@
+// GENERATED: do not edit. Written by crates/nudo-core/tests/dart_types.rs;
+// regenerate with `UPDATE_DART_TYPES=1 cargo test -p nudo-core --features json-schema --test dart_types`.
+
+import 'package:freezed_annotation/freezed_annotation.dart';
+
+import '../local_date.dart';
+import '../local_time.dart';
+import '../patch.dart';
+import 'ids.dart';
+
+part 'task_patch.freezed.dart';
+part 'task_patch.g.dart';
+
+/// Partial update of a task. `None` leaves a field unchanged;
+/// for `due_date`, `Some(None)` clears the date. A new `project_id` moves the task to the
+/// end of that project, with its subtasks; a subtask cannot leave its parent's project.
+/// A new `parent_id` moves the task to the end of that parent's subtasks, and
+/// `Some(None)` moves it to the end of the top level; the parent must be a top-level
+/// task of the same project, and a task with subtasks cannot become a subtask.
+@Freezed(toJson: false)
+abstract class TaskPatch with _$TaskPatch {
+  const TaskPatch._();
+
+  @JsonSerializable(createToJson: true)
+  const factory TaskPatch({
+    @JsonKey(name: 'add_labels') @Default(<String>[]) List<String> addLabels,
+    @JsonKey(name: 'due_date', includeFromJson: false, includeToJson: false)
+    @Default(Patch<LocalDate>.keep())
+    Patch<LocalDate> dueDate,
+
+    /// Absent leaves the time alone, even when `due_date` changes; `null` clears it
+    /// (ADR 0054). Clearing the date clears the time.
+    @JsonKey(name: 'due_time', includeFromJson: false, includeToJson: false)
+    @Default(Patch<LocalTime>.keep())
+    Patch<LocalTime> dueTime,
+    @JsonKey(name: 'notes_md', includeIfNull: false) String? notesMd,
+    @JsonKey(name: 'parent_id', includeFromJson: false, includeToJson: false)
+    @Default(Patch<TaskId>.keep())
+    Patch<TaskId> parentId,
+    @JsonKey(name: 'project_id', includeIfNull: false)
+    @NullableProjectIdConverter()
+    ProjectId? projectId,
+    @JsonKey(name: 'remove_labels') @Default(<String>[]) List<String> removeLabels,
+    @JsonKey(includeIfNull: false) String? title,
+  }) = _TaskPatch;
+
+  /// A key that is absent is [Patch.keep], `null` is [Patch.clear], a value is [Patch.set].
+  factory TaskPatch.fromJson(Map<String, dynamic> json) => _$TaskPatchFromJson(json).copyWith(
+    dueDate: Patch.read<LocalDate, String>(json, 'due_date', LocalDate.fromJson),
+    dueTime: Patch.read<LocalTime, String>(json, 'due_time', LocalTime.fromJson),
+    parentId: Patch.read<TaskId, String>(json, 'parent_id', TaskId.fromJson),
+  );
+
+  /// A [Patch.keep] field is left out of the JSON.
+  Map<String, dynamic> toJson() {
+    final json = _$TaskPatchToJson(this as _TaskPatch);
+    dueDate.writeTo<String>(json, 'due_date', (v) => v.toJson());
+    dueTime.writeTo<String>(json, 'due_time', (v) => v.toJson());
+    parentId.writeTo<String>(json, 'parent_id', (v) => v.toJson());
+    return json;
+  }
+}

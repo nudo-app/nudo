@@ -1,0 +1,8 @@
+{
+  "json": {
+    "author": "a",
+    "body_md": "b"
+  },
+  "type": "AddComment",
+  "unknown": false
+}

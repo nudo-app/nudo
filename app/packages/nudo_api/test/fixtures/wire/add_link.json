@@ -1,0 +1,9 @@
+{
+  "json": {
+    "new_remote": true,
+    "service": "forgejo",
+    "url": "https://x/1"
+  },
+  "type": "AddLink",
+  "unknown": false
+}

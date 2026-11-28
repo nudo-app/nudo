@@ -1,0 +1,28 @@
+{
+  "json": {
+    "task": {
+      "blocked": false,
+      "blocks": [],
+      "comments": [],
+      "completed_at": null,
+      "created_at": "2026-11-09T00:00:00Z",
+      "deleted_at": null,
+      "depends_on": [],
+      "due_date": null,
+      "due_time": null,
+      "id": "0190a8a0-0000-7000-8000-000000000010",
+      "labels": [],
+      "links": [],
+      "notes_md": "",
+      "parent_id": null,
+      "position": 1.0,
+      "project_id": "0190a8a0-0000-7000-8000-000000000001",
+      "short_id": "000010",
+      "title": "Write it",
+      "updated_at": "2026-11-09T00:00:00Z"
+    },
+    "type": "task_updated"
+  },
+  "type": "Event",
+  "unknown": false
+}

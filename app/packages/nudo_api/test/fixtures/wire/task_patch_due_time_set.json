@@ -1,0 +1,7 @@
+{
+  "json": {
+    "due_time": "09:30:00"
+  },
+  "type": "TaskPatch",
+  "unknown": false
+}

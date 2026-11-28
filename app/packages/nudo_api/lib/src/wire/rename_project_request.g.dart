@@ -1,0 +1,13 @@
+// GENERATED CODE - DO NOT MODIFY BY HAND
+
+part of 'rename_project_request.dart';
+
+// **************************************************************************
+// JsonSerializableGenerator
+// **************************************************************************
+
+_RenameProjectRequest _$RenameProjectRequestFromJson(Map<String, dynamic> json) =>
+    _RenameProjectRequest(name: json['name'] as String);
+
+Map<String, dynamic> _$RenameProjectRequestToJson(_RenameProjectRequest instance) =>
+    <String, dynamic>{'name': instance.name};

@@ -1,0 +1,7 @@
+{
+  "json": {
+    "type": "resync"
+  },
+  "type": "EventEnvelope",
+  "unknown": false
+}

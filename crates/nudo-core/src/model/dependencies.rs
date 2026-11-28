@@ -27,17 +27,23 @@ impl TaskRef {
     }
 }
 
+/// Wire form of `TaskRef`: keep its fields in sync.
+#[derive(Serialize)]
+#[cfg_attr(
+    feature = "json-schema",
+    derive(schemars::JsonSchema),
+    schemars(rename = "TaskRef")
+)]
+struct TaskRefWire<'a> {
+    id: &'a TaskId,
+    short_id: String,
+    project_id: &'a ProjectId,
+    title: &'a str,
+    completed_at: &'a Option<DateTime<Utc>>,
+}
+
 impl Serialize for TaskRef {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        /// Wire form of `TaskRef`: keep its fields in sync.
-        #[derive(Serialize)]
-        struct TaskRefWire<'a> {
-            id: &'a TaskId,
-            short_id: String,
-            project_id: &'a ProjectId,
-            title: &'a str,
-            completed_at: &'a Option<DateTime<Utc>>,
-        }
         TaskRefWire {
             id: &self.id,
             short_id: self.short_id(),
@@ -48,6 +54,9 @@ impl Serialize for TaskRef {
         .serialize(serializer)
     }
 }
+
+#[cfg(feature = "json-schema")]
+crate::schema::delegate_json_schema!(TaskRef => TaskRefWire<'static>);
 
 /// What [`crate::store::Store::add_dependency`] did: whether the dependency is new (`false`
 /// when the task already had it).

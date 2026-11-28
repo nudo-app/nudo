@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 /// sequence, Bitbucket does not, so the same number can be two items (ADR 0038).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "json-schema", schemars(extend("x-nudo-unknown" = "unknown")))]
 pub enum LinkKind {
     Issue,
     /// A pull request, or a GitLab merge request.
@@ -39,6 +41,8 @@ impl LinkKind {
 /// this build does not know reads as.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "json-schema", schemars(extend("x-nudo-unknown" = "")))]
 pub enum LinkState {
     Open,
     Closed,

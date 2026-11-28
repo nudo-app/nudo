@@ -11,6 +11,8 @@ mod error;
 pub mod model;
 pub mod project;
 pub mod remote;
+#[cfg(feature = "json-schema")]
+mod schema;
 #[cfg(feature = "store")]
 pub mod store;
 pub mod text;

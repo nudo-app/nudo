@@ -1,0 +1,317 @@
+// GENERATED CODE - DO NOT MODIFY BY HAND
+// coverage:ignore-file
+// ignore_for_file: type=lint, type=warning, deprecated_member_use, deprecated_member_use_from_same_package
+// ignore_for_file: unused_element, deprecated_member_use, deprecated_member_use_from_same_package, use_function_type_syntax_for_parameters, unnecessary_const, avoid_init_to_null, invalid_override_different_default_values_named, prefer_expression_function_bodies, annotate_overrides, invalid_annotation_target, unnecessary_question_mark
+
+part of 'task_patch.dart';
+
+// **************************************************************************
+// FreezedGenerator
+// **************************************************************************
+
+// GENERATED CODE - DO NOT MODIFY BY HAND
+// dart format off
+T _$identity<T>(T value) => value;
+
+/// @nodoc
+mixin _$TaskPatch {
+
+@JsonKey(name: 'add_labels') List<String> get addLabels;@JsonKey(name: 'due_date', includeFromJson: false, includeToJson: false) Patch<LocalDate> get dueDate;/// Absent leaves the time alone, even when `due_date` changes; `null` clears it
+/// (ADR 0054). Clearing the date clears the time.
+@JsonKey(name: 'due_time', includeFromJson: false, includeToJson: false) Patch<LocalTime> get dueTime;@JsonKey(name: 'notes_md', includeIfNull: false) String? get notesMd;@JsonKey(name: 'parent_id', includeFromJson: false, includeToJson: false) Patch<TaskId> get parentId;@JsonKey(name: 'project_id', includeIfNull: false)@NullableProjectIdConverter() ProjectId? get projectId;@JsonKey(name: 'remove_labels') List<String> get removeLabels;@JsonKey(includeIfNull: false) String? get title;
+/// Create a copy of TaskPatch
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$TaskPatchCopyWith<TaskPatch> get copyWith => _$TaskPatchCopyWithImpl<TaskPatch>(this as TaskPatch, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+  final _this = this as TaskPatch;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is TaskPatch&&const DeepCollectionEquality().equals(other.addLabels, _this.addLabels)&&(identical(other.dueDate, _this.dueDate) || other.dueDate == _this.dueDate)&&(identical(other.dueTime, _this.dueTime) || other.dueTime == _this.dueTime)&&(identical(other.notesMd, _this.notesMd) || other.notesMd == _this.notesMd)&&(identical(other.parentId, _this.parentId) || other.parentId == _this.parentId)&&(identical(other.projectId, _this.projectId) || other.projectId == _this.projectId)&&const DeepCollectionEquality().equals(other.removeLabels, _this.removeLabels)&&(identical(other.title, _this.title) || other.title == _this.title));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+  final _this = this as TaskPatch;
+  return Object.hash(runtimeType,const DeepCollectionEquality().hash(_this.addLabels),_this.dueDate,_this.dueTime,_this.notesMd,_this.parentId,_this.projectId,const DeepCollectionEquality().hash(_this.removeLabels),_this.title);
+}
+
+@override
+String toString() {
+  final _this = this as TaskPatch;
+  return 'TaskPatch(addLabels: ${_this.addLabels}, dueDate: ${_this.dueDate}, dueTime: ${_this.dueTime}, notesMd: ${_this.notesMd}, parentId: ${_this.parentId}, projectId: ${_this.projectId}, removeLabels: ${_this.removeLabels}, title: ${_this.title})';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $TaskPatchCopyWith<$Res>  {
+  factory $TaskPatchCopyWith(TaskPatch value, $Res Function(TaskPatch) _then) = _$TaskPatchCopyWithImpl;
+@useResult
+$Res call({
+@JsonKey(name: 'add_labels') List<String> addLabels,@JsonKey(name: 'due_date', includeFromJson: false, includeToJson: false) Patch<LocalDate> dueDate,@JsonKey(name: 'due_time', includeFromJson: false, includeToJson: false) Patch<LocalTime> dueTime,@JsonKey(name: 'notes_md', includeIfNull: false) String? notesMd,@JsonKey(name: 'parent_id', includeFromJson: false, includeToJson: false) Patch<TaskId> parentId,@JsonKey(name: 'project_id', includeIfNull: false)@NullableProjectIdConverter() ProjectId? projectId,@JsonKey(name: 'remove_labels') List<String> removeLabels,@JsonKey(includeIfNull: false) String? title
+});
+
+
+
+
+}
+/// @nodoc
+class _$TaskPatchCopyWithImpl<$Res>
+    implements $TaskPatchCopyWith<$Res> {
+  _$TaskPatchCopyWithImpl(this._self, this._then);
+
+  final TaskPatch _self;
+  final $Res Function(TaskPatch) _then;
+
+/// Create a copy of TaskPatch
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? addLabels = null,Object? dueDate = null,Object? dueTime = null,Object? notesMd = freezed,Object? parentId = null,Object? projectId = freezed,Object? removeLabels = null,Object? title = freezed,}) {
+  return _then(TaskPatch(
+addLabels: null == addLabels ? _self.addLabels : addLabels // ignore: cast_nullable_to_non_nullable
+as List<String>,dueDate: null == dueDate ? _self.dueDate : dueDate // ignore: cast_nullable_to_non_nullable
+as Patch<LocalDate>,dueTime: null == dueTime ? _self.dueTime : dueTime // ignore: cast_nullable_to_non_nullable
+as Patch<LocalTime>,notesMd: freezed == notesMd ? _self.notesMd : notesMd // ignore: cast_nullable_to_non_nullable
+as String?,parentId: null == parentId ? _self.parentId : parentId // ignore: cast_nullable_to_non_nullable
+as Patch<TaskId>,projectId: freezed == projectId ? _self.projectId : projectId // ignore: cast_nullable_to_non_nullable
+as ProjectId?,removeLabels: null == removeLabels ? _self.removeLabels : removeLabels // ignore: cast_nullable_to_non_nullable
+as List<String>,title: freezed == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
+as String?,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [TaskPatch].
+extension TaskPatchPatterns on TaskPatch {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _TaskPatch value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _TaskPatch() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _TaskPatch value)  $default,){
+final _that = this;
+switch (_that) {
+case _TaskPatch():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _TaskPatch value)?  $default,){
+final _that = this;
+switch (_that) {
+case _TaskPatch() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'add_labels')  List<String> addLabels, @JsonKey(name: 'due_date', includeFromJson: false, includeToJson: false)  Patch<LocalDate> dueDate, @JsonKey(name: 'due_time', includeFromJson: false, includeToJson: false)  Patch<LocalTime> dueTime, @JsonKey(name: 'notes_md', includeIfNull: false)  String? notesMd, @JsonKey(name: 'parent_id', includeFromJson: false, includeToJson: false)  Patch<TaskId> parentId, @JsonKey(name: 'project_id', includeIfNull: false)@NullableProjectIdConverter()  ProjectId? projectId, @JsonKey(name: 'remove_labels')  List<String> removeLabels, @JsonKey(includeIfNull: false)  String? title)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _TaskPatch() when $default != null:
+return $default(_that.addLabels,_that.dueDate,_that.dueTime,_that.notesMd,_that.parentId,_that.projectId,_that.removeLabels,_that.title);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'add_labels')  List<String> addLabels, @JsonKey(name: 'due_date', includeFromJson: false, includeToJson: false)  Patch<LocalDate> dueDate, @JsonKey(name: 'due_time', includeFromJson: false, includeToJson: false)  Patch<LocalTime> dueTime, @JsonKey(name: 'notes_md', includeIfNull: false)  String? notesMd, @JsonKey(name: 'parent_id', includeFromJson: false, includeToJson: false)  Patch<TaskId> parentId, @JsonKey(name: 'project_id', includeIfNull: false)@NullableProjectIdConverter()  ProjectId? projectId, @JsonKey(name: 'remove_labels')  List<String> removeLabels, @JsonKey(includeIfNull: false)  String? title)  $default,) {final _that = this;
+switch (_that) {
+case _TaskPatch():
+return $default(_that.addLabels,_that.dueDate,_that.dueTime,_that.notesMd,_that.parentId,_that.projectId,_that.removeLabels,_that.title);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'add_labels')  List<String> addLabels, @JsonKey(name: 'due_date', includeFromJson: false, includeToJson: false)  Patch<LocalDate> dueDate, @JsonKey(name: 'due_time', includeFromJson: false, includeToJson: false)  Patch<LocalTime> dueTime, @JsonKey(name: 'notes_md', includeIfNull: false)  String? notesMd, @JsonKey(name: 'parent_id', includeFromJson: false, includeToJson: false)  Patch<TaskId> parentId, @JsonKey(name: 'project_id', includeIfNull: false)@NullableProjectIdConverter()  ProjectId? projectId, @JsonKey(name: 'remove_labels')  List<String> removeLabels, @JsonKey(includeIfNull: false)  String? title)?  $default,) {final _that = this;
+switch (_that) {
+case _TaskPatch() when $default != null:
+return $default(_that.addLabels,_that.dueDate,_that.dueTime,_that.notesMd,_that.parentId,_that.projectId,_that.removeLabels,_that.title);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+
+@JsonSerializable(createToJson: true)
+class _TaskPatch extends TaskPatch {
+  const _TaskPatch({@JsonKey(name: 'add_labels')  List<String> addLabels = const <String>[], @JsonKey(name: 'due_date', includeFromJson: false, includeToJson: false) this.dueDate = const Patch<LocalDate>.keep(), @JsonKey(name: 'due_time', includeFromJson: false, includeToJson: false) this.dueTime = const Patch<LocalTime>.keep(), @JsonKey(name: 'notes_md', includeIfNull: false) this.notesMd, @JsonKey(name: 'parent_id', includeFromJson: false, includeToJson: false) this.parentId = const Patch<TaskId>.keep(), @JsonKey(name: 'project_id', includeIfNull: false)@NullableProjectIdConverter() this.projectId, @JsonKey(name: 'remove_labels')  List<String> removeLabels = const <String>[], @JsonKey(includeIfNull: false) this.title}): _addLabels = addLabels,_removeLabels = removeLabels,super._();
+  factory _TaskPatch.fromJson(Map<String, dynamic> json) => _$TaskPatchFromJson(json);
+
+ final  List<String> _addLabels;
+@override@JsonKey(name: 'add_labels') List<String> get addLabels {
+  if (_addLabels is EqualUnmodifiableListView) return _addLabels;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_addLabels);
+}
+
+@override@JsonKey(name: 'due_date', includeFromJson: false, includeToJson: false) final  Patch<LocalDate> dueDate;
+/// Absent leaves the time alone, even when `due_date` changes; `null` clears it
+/// (ADR 0054). Clearing the date clears the time.
+@override@JsonKey(name: 'due_time', includeFromJson: false, includeToJson: false) final  Patch<LocalTime> dueTime;
+@override@JsonKey(name: 'notes_md', includeIfNull: false) final  String? notesMd;
+@override@JsonKey(name: 'parent_id', includeFromJson: false, includeToJson: false) final  Patch<TaskId> parentId;
+@override@JsonKey(name: 'project_id', includeIfNull: false)@NullableProjectIdConverter() final  ProjectId? projectId;
+ final  List<String> _removeLabels;
+@override@JsonKey(name: 'remove_labels') List<String> get removeLabels {
+  if (_removeLabels is EqualUnmodifiableListView) return _removeLabels;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_removeLabels);
+}
+
+@override@JsonKey(includeIfNull: false) final  String? title;
+
+/// Create a copy of TaskPatch
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$TaskPatchCopyWith<_TaskPatch> get copyWith => __$TaskPatchCopyWithImpl<_TaskPatch>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _TaskPatch&&const DeepCollectionEquality().equals(other.addLabels, _addLabels)&&(identical(other.dueDate, dueDate) || other.dueDate == dueDate)&&(identical(other.dueTime, dueTime) || other.dueTime == dueTime)&&(identical(other.notesMd, notesMd) || other.notesMd == notesMd)&&(identical(other.parentId, parentId) || other.parentId == parentId)&&(identical(other.projectId, projectId) || other.projectId == projectId)&&const DeepCollectionEquality().equals(other.removeLabels, _removeLabels)&&(identical(other.title, title) || other.title == title));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+    return Object.hash(runtimeType,const DeepCollectionEquality().hash(_addLabels),dueDate,dueTime,notesMd,parentId,projectId,const DeepCollectionEquality().hash(_removeLabels),title);
+}
+
+@override
+String toString() {
+    return 'TaskPatch(addLabels: $addLabels, dueDate: $dueDate, dueTime: $dueTime, notesMd: $notesMd, parentId: $parentId, projectId: $projectId, removeLabels: $removeLabels, title: $title)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$TaskPatchCopyWith<$Res> implements $TaskPatchCopyWith<$Res> {
+  factory _$TaskPatchCopyWith(_TaskPatch value, $Res Function(_TaskPatch) _then) = __$TaskPatchCopyWithImpl;
+@override @useResult
+$Res call({
+@JsonKey(name: 'add_labels') List<String> addLabels,@JsonKey(name: 'due_date', includeFromJson: false, includeToJson: false) Patch<LocalDate> dueDate,@JsonKey(name: 'due_time', includeFromJson: false, includeToJson: false) Patch<LocalTime> dueTime,@JsonKey(name: 'notes_md', includeIfNull: false) String? notesMd,@JsonKey(name: 'parent_id', includeFromJson: false, includeToJson: false) Patch<TaskId> parentId,@JsonKey(name: 'project_id', includeIfNull: false)@NullableProjectIdConverter() ProjectId? projectId,@JsonKey(name: 'remove_labels') List<String> removeLabels,@JsonKey(includeIfNull: false) String? title
+});
+
+
+
+
+}
+/// @nodoc
+class __$TaskPatchCopyWithImpl<$Res>
+    implements _$TaskPatchCopyWith<$Res> {
+  __$TaskPatchCopyWithImpl(this._self, this._then);
+
+  final _TaskPatch _self;
+  final $Res Function(_TaskPatch) _then;
+
+/// Create a copy of TaskPatch
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? addLabels = null,Object? dueDate = null,Object? dueTime = null,Object? notesMd = freezed,Object? parentId = null,Object? projectId = freezed,Object? removeLabels = null,Object? title = freezed,}) {
+  return _then(_TaskPatch(
+addLabels: null == addLabels ? _self._addLabels : addLabels // ignore: cast_nullable_to_non_nullable
+as List<String>,dueDate: null == dueDate ? _self.dueDate : dueDate // ignore: cast_nullable_to_non_nullable
+as Patch<LocalDate>,dueTime: null == dueTime ? _self.dueTime : dueTime // ignore: cast_nullable_to_non_nullable
+as Patch<LocalTime>,notesMd: freezed == notesMd ? _self.notesMd : notesMd // ignore: cast_nullable_to_non_nullable
+as String?,parentId: null == parentId ? _self.parentId : parentId // ignore: cast_nullable_to_non_nullable
+as Patch<TaskId>,projectId: freezed == projectId ? _self.projectId : projectId // ignore: cast_nullable_to_non_nullable
+as ProjectId?,removeLabels: null == removeLabels ? _self._removeLabels : removeLabels // ignore: cast_nullable_to_non_nullable
+as List<String>,title: freezed == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
+as String?,
+  ));
+}
+
+
+}
+
+// dart format on

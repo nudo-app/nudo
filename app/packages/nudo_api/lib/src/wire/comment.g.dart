@@ -1,0 +1,25 @@
+// GENERATED CODE - DO NOT MODIFY BY HAND
+
+part of 'comment.dart';
+
+// **************************************************************************
+// JsonSerializableGenerator
+// **************************************************************************
+
+_Comment _$CommentFromJson(Map<String, dynamic> json) => _Comment(
+  id: const CommentIdConverter().fromJson(json['id'] as String),
+  shortId: json['short_id'] as String,
+  taskId: const TaskIdConverter().fromJson(json['task_id'] as String),
+  bodyMd: json['body_md'] as String,
+  author: json['author'] as String,
+  createdAt: const UtcConverter().fromJson(json['created_at'] as String),
+);
+
+Map<String, dynamic> _$CommentToJson(_Comment instance) => <String, dynamic>{
+  'id': const CommentIdConverter().toJson(instance.id),
+  'short_id': instance.shortId,
+  'task_id': const TaskIdConverter().toJson(instance.taskId),
+  'body_md': instance.bodyMd,
+  'author': instance.author,
+  'created_at': const UtcConverter().toJson(instance.createdAt),
+};

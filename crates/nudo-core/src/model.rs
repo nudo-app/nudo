@@ -8,9 +8,11 @@ use uuid::Uuid;
 
 mod dependencies;
 mod link_kind;
+mod rgb;
 
 pub use dependencies::{DependencyAdded, TaskRef};
 pub use link_kind::{LinkKind, LinkState};
+pub use rgb::{InvalidColor, Rgb};
 
 /// The id of a task: a `UUIDv7`, written as the hyphenated lowercase text of the UUID on the
 /// wire, in `--json` output and in the database. It is a different type from
@@ -35,6 +37,7 @@ pub use link_kind::{LinkKind, LinkState};
     Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
 )]
 #[serde(transparent)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct TaskId(Uuid);
 
 impl TaskId {
@@ -90,6 +93,7 @@ impl FromStr for TaskId {
     Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
 )]
 #[serde(transparent)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct ProjectId(Uuid);
 
 impl ProjectId {
@@ -129,6 +133,7 @@ impl FromStr for ProjectId {
     Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
 )]
 #[serde(transparent)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct LabelId(Uuid);
 
 impl LabelId {
@@ -168,6 +173,7 @@ impl FromStr for LabelId {
     Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
 )]
 #[serde(transparent)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct CommentId(Uuid);
 
 impl CommentId {
@@ -207,6 +213,7 @@ impl FromStr for CommentId {
     Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
 )]
 #[serde(transparent)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct LinkId(Uuid);
 
 impl LinkId {
@@ -240,83 +247,11 @@ impl FromStr for LinkId {
     }
 }
 
-/// A 24-bit color, `0xRRGGBB`. On the wire and in `--json` it is six lowercase hex digits
-/// such as `"d93f0b"`, the form Forgejo and GitHub use for label colors. Parsing also
-/// takes a leading `#` and uppercase digits. The palette and the text color that goes on
-/// it are in [`crate::color`].
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct Rgb(u32);
-
-impl Rgb {
-    pub const BLACK: Self = Self(0x00_0000);
-    pub const WHITE: Self = Self(0xff_ffff);
-
-    pub const fn new(r: u8, g: u8, b: u8) -> Self {
-        Self((r as u32) << 16 | (g as u32) << 8 | b as u32)
-    }
-
-    /// The color `0xRRGGBB`, or `None` above `0xffffff`.
-    pub const fn from_u32(value: u32) -> Option<Self> {
-        if value <= 0xff_ffff {
-            Some(Self(value))
-        } else {
-            None
-        }
-    }
-
-    pub const fn as_u32(self) -> u32 {
-        self.0
-    }
-
-    /// Red, green and blue, each 0–255.
-    pub const fn channels(self) -> [u8; 3] {
-        let [_, r, g, b] = self.0.to_be_bytes();
-        [r, g, b]
-    }
-}
-
-impl fmt::Display for Rgb {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{:06x}", self.0)
-    }
-}
-
-/// A color that is not `rrggbb` or `#rrggbb` in hex digits.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("invalid color '{0}': expected six hex digits such as d93f0b")]
-pub struct InvalidColor(pub String);
-
-impl FromStr for Rgb {
-    type Err = InvalidColor;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let hex = s.strip_prefix('#').unwrap_or(s);
-        if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return Err(InvalidColor(s.to_string()));
-        }
-        u32::from_str_radix(hex, 16)
-            .map(Self)
-            .map_err(|_| InvalidColor(s.to_string()))
-    }
-}
-
-impl Serialize for Rgb {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.collect_str(self)
-    }
-}
-
-impl<'de> Deserialize<'de> for Rgb {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let text = <std::borrow::Cow<'de, str>>::deserialize(deserializer)?;
-        text.parse().map_err(serde::de::Error::custom)
-    }
-}
-
 /// A label of a project. Names are unique in their project, ignoring ASCII case, and keep
 /// the spelling they were created with. Two projects can each have a label with the same
 /// name, with their own colors (ADR 0029).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct Label {
     pub id: LabelId,
     pub project_id: ProjectId,
@@ -329,6 +264,7 @@ pub struct Label {
 
 /// A label with its number of open tasks, for listings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct LabelSummary {
     #[serde(flatten)]
     pub label: Label,
@@ -337,6 +273,8 @@ pub struct LabelSummary {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "json-schema", schemars(extend("x-nudo-unknown" = "unknown")))]
 pub enum ProjectKind {
     Git,
     Dir,
@@ -368,6 +306,7 @@ impl ProjectKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct Project {
     pub id: ProjectId,
     pub key: String,
@@ -381,6 +320,7 @@ pub struct Project {
 /// A project with its number of open tasks, for listings. `overdue_tasks` counts the open
 /// ones due before the `today` the listing was asked for, and is 0 when none was given.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct ProjectSummary {
     #[serde(flatten)]
     pub project: Project,
@@ -526,31 +466,37 @@ impl Task {
     }
 }
 
+/// Wire form of `Task`: keep its fields in sync.
+#[derive(Serialize)]
+#[cfg_attr(
+    feature = "json-schema",
+    derive(schemars::JsonSchema),
+    schemars(rename = "Task")
+)]
+struct TaskWire<'a> {
+    id: &'a TaskId,
+    short_id: String,
+    project_id: &'a ProjectId,
+    parent_id: &'a Option<TaskId>,
+    title: &'a str,
+    notes_md: &'a str,
+    due_date: &'a Option<NaiveDate>,
+    due_time: &'a Option<NaiveTime>,
+    completed_at: &'a Option<DateTime<Utc>>,
+    position: f64,
+    created_at: &'a DateTime<Utc>,
+    updated_at: &'a DateTime<Utc>,
+    deleted_at: &'a Option<DateTime<Utc>>,
+    labels: &'a [Label],
+    comments: &'a [Comment],
+    links: &'a [TaskLink],
+    depends_on: &'a [TaskRef],
+    blocks: &'a [TaskRef],
+    blocked: bool,
+}
+
 impl Serialize for Task {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        /// Wire form of `Task`: keep its fields in sync.
-        #[derive(Serialize)]
-        struct TaskWire<'a> {
-            id: &'a TaskId,
-            short_id: String,
-            project_id: &'a ProjectId,
-            parent_id: &'a Option<TaskId>,
-            title: &'a str,
-            notes_md: &'a str,
-            due_date: &'a Option<NaiveDate>,
-            due_time: &'a Option<NaiveTime>,
-            completed_at: &'a Option<DateTime<Utc>>,
-            position: f64,
-            created_at: &'a DateTime<Utc>,
-            updated_at: &'a DateTime<Utc>,
-            deleted_at: &'a Option<DateTime<Utc>>,
-            labels: &'a [Label],
-            comments: &'a [Comment],
-            links: &'a [TaskLink],
-            depends_on: &'a [TaskRef],
-            blocks: &'a [TaskRef],
-            blocked: bool,
-        }
         TaskWire {
             id: &self.id,
             short_id: self.short_id(),
@@ -576,6 +522,9 @@ impl Serialize for Task {
     }
 }
 
+#[cfg(feature = "json-schema")]
+crate::schema::delegate_json_schema!(Task => TaskWire<'static>);
+
 /// A comment on a task: Markdown, like the notes, and kept apart from them (ADR 0030).
 /// Serializes with an extra `short_id` after `id`, as [`Task`] does; deserializing
 /// ignores it.
@@ -597,18 +546,24 @@ impl Comment {
     }
 }
 
+/// Wire form of `Comment`: keep its fields in sync.
+#[derive(Serialize)]
+#[cfg_attr(
+    feature = "json-schema",
+    derive(schemars::JsonSchema),
+    schemars(rename = "Comment")
+)]
+struct CommentWire<'a> {
+    id: &'a CommentId,
+    short_id: String,
+    task_id: &'a TaskId,
+    body_md: &'a str,
+    author: &'a str,
+    created_at: &'a DateTime<Utc>,
+}
+
 impl Serialize for Comment {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        /// Wire form of `Comment`: keep its fields in sync.
-        #[derive(Serialize)]
-        struct CommentWire<'a> {
-            id: &'a CommentId,
-            short_id: String,
-            task_id: &'a TaskId,
-            body_md: &'a str,
-            author: &'a str,
-            created_at: &'a DateTime<Utc>,
-        }
         CommentWire {
             id: &self.id,
             short_id: self.short_id(),
@@ -620,6 +575,9 @@ impl Serialize for Comment {
         .serialize(serializer)
     }
 }
+
+#[cfg(feature = "json-schema")]
+crate::schema::delegate_json_schema!(Comment => CommentWire<'static>);
 
 /// A live link of a task to an issue or pull request of a forge (ADR 0038). `source`
 /// (`<service>:<host>/<owner>/<repo>`, lowercase), `kind` and `remote_id` name the item,
@@ -643,20 +601,26 @@ impl TaskLink {
     }
 }
 
+/// Wire form of `TaskLink`: keep its fields in sync.
+#[derive(Serialize)]
+#[cfg_attr(
+    feature = "json-schema",
+    derive(schemars::JsonSchema),
+    schemars(rename = "TaskLink")
+)]
+struct TaskLinkWire<'a> {
+    id: &'a LinkId,
+    short_id: String,
+    source: &'a str,
+    kind: LinkKind,
+    remote_id: &'a str,
+    url: &'a str,
+    title: &'a str,
+    state: LinkState,
+}
+
 impl Serialize for TaskLink {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        /// Wire form of `TaskLink`: keep its fields in sync.
-        #[derive(Serialize)]
-        struct TaskLinkWire<'a> {
-            id: &'a LinkId,
-            short_id: String,
-            source: &'a str,
-            kind: LinkKind,
-            remote_id: &'a str,
-            url: &'a str,
-            title: &'a str,
-            state: LinkState,
-        }
         TaskLinkWire {
             id: &self.id,
             short_id: self.short_id(),
@@ -671,8 +635,12 @@ impl Serialize for TaskLink {
     }
 }
 
+#[cfg(feature = "json-schema")]
+crate::schema::delegate_json_schema!(TaskLink => TaskLinkWire<'static>);
+
 /// A search result: the task, plus an excerpt of its notes when the match is there.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct SearchHit {
     #[serde(flatten)]
     pub task: Task,
@@ -684,6 +652,7 @@ pub struct SearchHit {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct NewTask {
     /// An id chosen by the client, a UUID v7, so that repeating the request does not create
     /// a second task (ADR 0068). Absent: the server generates it.
@@ -718,6 +687,7 @@ pub struct NewTask {
 /// Unchanged fields are left out of the JSON: for `due_date` and `parent_id`, `null`
 /// means "clear".
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct TaskPatch {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
@@ -728,6 +698,10 @@ pub struct TaskPatch {
         skip_serializing_if = "Option::is_none",
         with = "double_option"
     )]
+    #[cfg_attr(
+        feature = "json-schema",
+        schemars(with = "Option<NaiveDate>", extend("x-nudo-patch" = true))
+    )]
     pub due_date: Option<Option<NaiveDate>>,
     /// Absent leaves the time alone, even when `due_date` changes; `null` clears it
     /// (ADR 0054). Clearing the date clears the time.
@@ -736,6 +710,10 @@ pub struct TaskPatch {
         skip_serializing_if = "Option::is_none",
         with = "double_option"
     )]
+    #[cfg_attr(
+        feature = "json-schema",
+        schemars(with = "Option<NaiveTime>", extend("x-nudo-patch" = true))
+    )]
     pub due_time: Option<Option<NaiveTime>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_id: Option<ProjectId>,
@@ -743,6 +721,10 @@ pub struct TaskPatch {
         default,
         skip_serializing_if = "Option::is_none",
         with = "double_option"
+    )]
+    #[cfg_attr(
+        feature = "json-schema",
+        schemars(with = "Option<TaskId>", extend("x-nudo-patch" = true))
     )]
     pub parent_id: Option<Option<TaskId>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -753,6 +735,7 @@ pub struct TaskPatch {
 
 /// Body of a completion. Without `completed_at`, the task is completed now.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct Completion {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub completed_at: Option<DateTime<Utc>>,
@@ -760,6 +743,7 @@ pub struct Completion {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub enum StatusFilter {
     #[default]
     Open,
@@ -769,6 +753,7 @@ pub enum StatusFilter {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub enum DueFilter {
     /// Due today.
     Today,
@@ -783,6 +768,7 @@ pub enum DueFilter {
 /// Listing filter. `today` comes from the client: "today" depends on its time zone,
 /// not the server's.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct TaskFilter {
     /// `None` means every project (global view).
     #[serde(default)]
@@ -813,6 +799,7 @@ pub struct TaskFilter {
 
 /// How many tasks match a filter, in total and per project.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct TaskCount {
     pub total: u64,
     pub by_project: BTreeMap<ProjectId, u64>,

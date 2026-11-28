@@ -1,0 +1,15 @@
+{
+  "json": {
+    "add_labels": [
+      "a"
+    ],
+    "notes_md": "n",
+    "project_id": "0190a8a0-0000-7000-8000-000000000002",
+    "remove_labels": [
+      "b"
+    ],
+    "title": "t"
+  },
+  "type": "TaskPatch",
+  "unknown": false
+}
