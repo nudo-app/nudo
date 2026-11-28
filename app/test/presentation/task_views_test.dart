@@ -170,7 +170,8 @@ void main() {
     expect($('One'), findsOneWidget);
     expect($('Two'), findsOneWidget);
     expect($('Zeta'), findsOneWidget);
-    expect($('No date'), findsOneWidget);
+    // The row of the task with no date, and the chip under the quick add field.
+    expect($('No date'), findsNWidgets(2));
     expect($('Today'), findsWidgets);
   });
 }

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nudo/domain/providers/today_provider.dart';
 import 'package:nudo/domain/tasks/task_writer.dart';
 import 'package:nudo/i18n/strings.g.dart';
+import 'package:nudo/presentation/features/tasks/due/due_chips.dart';
 import 'package:nudo/presentation/l10n/error_message.dart';
 import 'package:nudo_api/nudo_api.dart';
 
@@ -33,6 +34,12 @@ class _QuickAddFieldState extends ConsumerState<QuickAddField> {
   final _focus = FocusNode();
   var _sending = false;
 
+  /// The date chosen with the chips; until one is chosen, the view's own default.
+  LocalDate? _picked;
+  var _hasPicked = false;
+
+  LocalDate? _due(LocalDate today) => _hasPicked ? _picked : (widget.dueToday ? today : null);
+
   @override
   void dispose() {
     _controller.dispose();
@@ -44,7 +51,9 @@ class _QuickAddFieldState extends ConsumerState<QuickAddField> {
     final title = _controller.text.trim();
     if (title.isEmpty || _sending) return;
     final writer = ref.read(taskWriterProvider.notifier);
-    final due = widget.dueToday ? ref.read(todayProvider) : null;
+    final due = _due(ref.read(todayProvider));
+    final sentHasPicked = _hasPicked;
+    final sentPicked = _picked;
     final messenger = ScaffoldMessenger.of(context);
     final t = context.t;
     setState(() => _sending = true);
@@ -54,6 +63,12 @@ class _QuickAddFieldState extends ConsumerState<QuickAddField> {
     try {
       final project = widget.project ?? await writer.inbox();
       await writer.add(NewTask(projectId: project, title: title, dueDate: due));
+      // The chips applied to that task alone: the next one starts from the view's default,
+      // unless another chip was tapped while this one was on its way.
+      if (mounted && _hasPicked == sentHasPicked && _picked == sentPicked) {
+        _hasPicked = false;
+        _picked = null;
+      }
     } on Object catch (error) {
       // Text typed while it was on its way is never overwritten: the failed title is then
       // offered back by the notice.
@@ -83,23 +98,43 @@ class _QuickAddFieldState extends ConsumerState<QuickAddField> {
 
   @override
   Widget build(BuildContext context) {
+    final today = ref.watch(todayProvider);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-      child: TextField(
-        key: const Key('quick-add'),
-        controller: _controller,
-        focusNode: _focus,
-        textInputAction: TextInputAction.done,
-        // Overriding this keeps the field focused after the keyboard's action.
-        onEditingComplete: _submit,
-        decoration: InputDecoration(
-          hintText: context.t.tasks.placeholder,
-          suffixIcon: IconButton(
-            key: const Key('quick-add-send'),
-            tooltip: context.t.tasks.add,
-            icon: const Icon(Icons.add),
-            onPressed: _sending ? null : _submit,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _field(context),
+          const SizedBox(height: 4),
+          DueChips(
+            today: today,
+            selected: _due(today),
+            onSelected: (date) => setState(() {
+              _picked = date;
+              _hasPicked = true;
+            }),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _field(BuildContext context) {
+    return TextField(
+      key: const Key('quick-add'),
+      controller: _controller,
+      focusNode: _focus,
+      textInputAction: TextInputAction.done,
+      // Overriding this keeps the field focused after the keyboard's action.
+      onEditingComplete: _submit,
+      decoration: InputDecoration(
+        hintText: context.t.tasks.placeholder,
+        suffixIcon: IconButton(
+          key: const Key('quick-add-send'),
+          tooltip: context.t.tasks.add,
+          icon: const Icon(Icons.add),
+          onPressed: _sending ? null : _submit,
         ),
       ),
     );

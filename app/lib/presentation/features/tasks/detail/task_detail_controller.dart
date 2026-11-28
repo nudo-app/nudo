@@ -1,6 +1,7 @@
 import 'package:nudo/domain/providers/no_retry.dart';
 import 'package:nudo/domain/providers/nudo_client_provider.dart';
 import 'package:nudo/domain/providers/tasks_snapshot.dart';
+import 'package:nudo/domain/tasks/due_patch.dart';
 import 'package:nudo/domain/tasks/task_writer.dart';
 import 'package:nudo/services/error_wire.dart';
 import 'package:nudo_api/nudo_api.dart';
@@ -38,6 +39,18 @@ class TaskDetailController extends _$TaskDetailController {
       notesMd: notes != null && notes != task.notesMd ? notes : null,
     );
     if (patch.title == null && patch.notesMd == null) return;
+    await ref.read(taskWriterProvider.notifier).edit(id, patch);
+  }
+
+  /// Saves [change] of the due date or time, unless it changes nothing from [date] and [time],
+  /// what the task had when the person opened the due sheet. Throws what the write throws.
+  Future<void> saveDue(
+    DueChange change, {
+    required LocalDate? date,
+    required LocalTime? time,
+  }) async {
+    final patch = dueDiff(change, date: date, time: time);
+    if (patch == null) return;
     await ref.read(taskWriterProvider.notifier).edit(id, patch);
   }
 }

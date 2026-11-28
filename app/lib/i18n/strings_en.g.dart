@@ -294,6 +294,30 @@ class Translations$tasks$en {
 
 	/// en: 'This task no longer exists'
 	String get gone => 'This task no longer exists';
+
+	/// en: 'Due'
+	String get due => 'Due';
+
+	/// en: 'Due date'
+	String get dueSheet => 'Due date';
+
+	/// en: 'No date'
+	String get noDate => 'No date';
+
+	/// en: 'Next Monday'
+	String get nextMonday => 'Next Monday';
+
+	/// en: 'Pick a date'
+	String get pickDate => 'Pick a date';
+
+	/// en: 'Set a time'
+	String get setTime => 'Set a time';
+
+	/// en: 'Change time'
+	String get changeTime => 'Change time';
+
+	/// en: 'Remove time'
+	String get removeTime => 'Remove time';
 }
 
 // Path: views
@@ -488,6 +512,14 @@ extension on Translations {
 			'tasks.editNotes' => 'Edit notes',
 			'tasks.doneEditing' => 'Done',
 			'tasks.gone' => 'This task no longer exists',
+			'tasks.due' => 'Due',
+			'tasks.dueSheet' => 'Due date',
+			'tasks.noDate' => 'No date',
+			'tasks.nextMonday' => 'Next Monday',
+			'tasks.pickDate' => 'Pick a date',
+			'tasks.setTime' => 'Set a time',
+			'tasks.changeTime' => 'Change time',
+			'tasks.removeTime' => 'Remove time',
 			'views.lists' => 'Lists',
 			'views.all' => 'All',
 			'views.sectionOverdue' => 'Overdue',

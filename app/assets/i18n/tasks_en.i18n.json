@@ -10,5 +10,13 @@
   "notesPlaceholder": "Add notes",
   "editNotes": "Edit notes",
   "doneEditing": "Done",
-  "gone": "This task no longer exists"
+  "gone": "This task no longer exists",
+  "due": "Due",
+  "dueSheet": "Due date",
+  "noDate": "No date",
+  "nextMonday": "Next Monday",
+  "pickDate": "Pick a date",
+  "setTime": "Set a time",
+  "changeTime": "Change time",
+  "removeTime": "Remove time"
 }

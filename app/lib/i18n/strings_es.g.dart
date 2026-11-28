@@ -151,6 +151,14 @@ class _Translations$tasks$es extends Translations$tasks$en {
 	@override String get editNotes => 'Editar notas';
 	@override String get doneEditing => 'Hecho';
 	@override String get gone => 'Esta tarea ya no existe';
+	@override String get due => 'Vence';
+	@override String get dueSheet => 'Fecha de vencimiento';
+	@override String get noDate => 'Sin fecha';
+	@override String get nextMonday => 'Próximo lunes';
+	@override String get pickDate => 'Elegir fecha';
+	@override String get setTime => 'Poner hora';
+	@override String get changeTime => 'Cambiar hora';
+	@override String get removeTime => 'Quitar hora';
 }
 
 // Path: views
@@ -289,6 +297,14 @@ extension on TranslationsEs {
 			'tasks.editNotes' => 'Editar notas',
 			'tasks.doneEditing' => 'Hecho',
 			'tasks.gone' => 'Esta tarea ya no existe',
+			'tasks.due' => 'Vence',
+			'tasks.dueSheet' => 'Fecha de vencimiento',
+			'tasks.noDate' => 'Sin fecha',
+			'tasks.nextMonday' => 'Próximo lunes',
+			'tasks.pickDate' => 'Elegir fecha',
+			'tasks.setTime' => 'Poner hora',
+			'tasks.changeTime' => 'Cambiar hora',
+			'tasks.removeTime' => 'Quitar hora',
 			'views.lists' => 'Listas',
 			'views.all' => 'Todas',
 			'views.sectionOverdue' => 'Vencidas',

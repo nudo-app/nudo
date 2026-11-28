@@ -146,6 +146,68 @@ void main() {
     expect(task.dueDate, isNull);
   });
 
+  patrolWidgetTest('the chips set the date of the next task only', ($) async {
+    final harness = makeHarness();
+    await harness.pump($);
+
+    // Today is the default in the Today view.
+    expect($.tester.widget<ChoiceChip>(find.byKey(const Key('due-today'))).selected, isTrue);
+    await $(const Key('due-nextMonday')).tap();
+    await $(field).enterText('Monday thing');
+    await $(send).tap();
+    expect(sent(harness).dueDate, const LocalDate(2026, 11, 30));
+
+    expect($.tester.widget<ChoiceChip>(find.byKey(const Key('due-today'))).selected, isTrue);
+    clearInteractions(harness.api);
+    await $(field).enterText('Today thing');
+    await $(send).tap();
+    expect(sent(harness).dueDate, const LocalDate(2026, 11, 28));
+  });
+
+  patrolWidgetTest('a failed add keeps the chosen date for the resend', ($) async {
+    final harness = makeHarness();
+    await harness.pump($);
+    when(() => harness.api.addTask(any()))
+        .thenAnswer((_) async => throw apiFailure(NudoApiExceptionKind.unreachable));
+
+    await $(const Key('due-nextMonday')).tap();
+    await $(field).enterText('Retry me');
+    await $(send).tap();
+    expect($.tester.widget<ChoiceChip>(find.byKey(const Key('due-nextMonday'))).selected, isTrue);
+
+    when(() => harness.api.addTask(any())).thenAnswer((_) async => aTask('new'));
+    clearInteractions(harness.api);
+    await $(send).tap();
+
+    expect(sent(harness).dueDate, const LocalDate(2026, 11, 30));
+  });
+
+  patrolWidgetTest('a chip tapped while the add is on its way is kept', ($) async {
+    final harness = makeHarness();
+    await harness.pump($);
+    final answer = Completer<Task>();
+    when(() => harness.api.addTask(any())).thenAnswer((_) => answer.future);
+
+    await $(field).enterText('Slow');
+    await $(send).tap();
+    await $(const Key('due-tomorrow')).tap();
+    answer.complete(aTask('new'));
+    await $.pumpAndSettle();
+
+    expect($.tester.widget<ChoiceChip>(find.byKey(const Key('due-tomorrow'))).selected, isTrue);
+  });
+
+  patrolWidgetTest('No date adds a task with no date even in Today', ($) async {
+    final harness = makeHarness();
+    await harness.pump($);
+
+    await $(const Key('due-none')).tap();
+    await $(field).enterText('Someday');
+    await $(send).tap();
+
+    expect(sent(harness).dueDate, isNull);
+  });
+
   patrolWidgetTest('a project adds to that project with no date', ($) async {
     final harness = makeHarness();
     await harness.pump($);

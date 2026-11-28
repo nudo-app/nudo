@@ -5,6 +5,7 @@ import 'package:nudo/i18n/strings.g.dart';
 import 'package:nudo/presentation/features/tasks/detail/notes_section.dart';
 import 'package:nudo/presentation/features/tasks/detail/task_detail_controller.dart';
 import 'package:nudo/presentation/features/tasks/detail/title_field.dart';
+import 'package:nudo/presentation/features/tasks/due/due_section.dart';
 import 'package:nudo/presentation/l10n/error_message.dart';
 import 'package:nudo_api/nudo_api.dart';
 
@@ -43,6 +44,7 @@ class TaskDetailPage extends ConsumerWidget {
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         children: [
           TitleField(task: value),
+          DueSection(task: value),
           NotesSection(task: value),
         ],
       );
