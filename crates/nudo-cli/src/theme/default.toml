@@ -15,7 +15,8 @@ dim = "darkgray"
 danger = "red"
 # What draws attention: due today, saving, search, a new version.
 warning = "yellow"
-success = "green"
+# Done: the mark of a completed task, connected, a message that went well.
+success = { dark = "#00d75f", light = "#00af00" }
 # Text on the date pills, over `danger` and `warning`.
 on_alert = "black"
 # Glow of the logo's pen and of the cells it just drew, brightest first, as indices of the

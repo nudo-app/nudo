@@ -299,7 +299,7 @@ impl DetailPane<'_> {
         let task = self.task;
         let (check, title_style) = if task.is_completed() {
             (
-                Span::styled("✓ ", Style::new().fg(self.theme.success()).bold()),
+                Span::styled("◉ ", Style::new().fg(self.theme.success()).bold()),
                 Style::new().bold().fg(self.theme.dim_color()),
             )
         } else {
@@ -631,7 +631,7 @@ mod tests {
         assert!(rows[4].starts_with(&format!("{}nudo", label("project"))));
         assert!(rows[5].starts_with(&format!("{}Mon 19 Oct", label("due"))));
         assert_eq!(rows[8], " Subtasks  1/2");
-        assert_eq!(rows[10..12], ["  ○ the first", "  ✓ the second"]);
+        assert_eq!(rows[10..12], ["  ○ the first", "  ◉ the second"]);
         assert_eq!(map.area, area);
         assert_eq!(map.scroll, 0);
         // Every line of the text, laid out row for row, can be selected.

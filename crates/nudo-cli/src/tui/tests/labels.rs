@@ -376,7 +376,7 @@ fn a_completed_subtask_fades_its_labels_in_the_detail() {
     set_tasks(&mut f.app, tasks);
     let screen = render(&mut f.app, 120, 24);
     let title = (screen.lines())
-        .position(|r| r.contains("│  ✓ a subtask"))
+        .position(|r| r.contains("│  ◉ a subtask"))
         .unwrap_or_else(|| panic!("{screen}"));
     let row: &str = screen.lines().nth(title + 1).unwrap();
     let x = u16::try_from(row[..row.rfind("waiting").unwrap()].chars().count()).unwrap();

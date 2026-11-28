@@ -84,7 +84,7 @@ pub fn blocked_mark(task: &Task, style: &Style) -> String {
 fn dependency_line(task: &TaskRef, style: &Style) -> String {
     let title = escape_line(&task.title);
     let (check, title) = if task.is_completed() {
-        (style.green("✓"), style.dim(&title))
+        (style.done("◉"), style.dim(&title))
     } else {
         ("○".to_string(), title.into_owned())
     };
@@ -170,7 +170,7 @@ mod tests {
                 "",
                 "Depends on",
                 "  ○ abc123 a\\u{1b}[2J",
-                "  ✓ 000002 b",
+                "  ◉ 000002 b",
                 "",
                 "Blocks",
                 "  ○ 000003 c",

@@ -238,7 +238,7 @@ mod tests {
                 dim,
                 danger: Color::Red,
                 warning: Color::Yellow,
-                success: Color::Green,
+                success: pick(light, Color::Rgb(0, 0xd7, 0x5f), Color::Rgb(0, 0xaf, 0)),
                 on_alert: Color::Black,
                 glow: pick(light, [231, 195, 159, 123, 87], [17, 19, 21, 27, 33]),
             },
@@ -284,7 +284,11 @@ mod tests {
                 quote: Style::new().fg(dim),
                 list_marker: Style::new().fg(dim),
                 html: Style::new().fg(dim),
-                checklist_done: Style::new().fg(Color::Green),
+                checklist_done: Style::new().fg(pick(
+                    light,
+                    Color::Rgb(0, 0xd7, 0x5f),
+                    Color::Rgb(0, 0xaf, 0),
+                )),
                 table_border: Style::new().fg(dim),
                 table_header: Style::new().add_modifier(Modifier::BOLD),
                 code: Style::new().fg(Color::Magenta),
@@ -367,7 +371,10 @@ mod tests {
 
     #[test]
     fn a_palette_entry_cannot_name_another() {
-        let text = DEFAULT.replace("success = \"green\"", "success = \"dim\"");
+        let text = DEFAULT.replace(
+            "success = { dark = \"#00d75f\", light = \"#00af00\" }",
+            "success = \"dim\"",
+        );
         let error = resolve::resolve(&parse(&text).unwrap(), false).unwrap_err();
         assert!(error.contains("palette.success"), "{error}");
     }

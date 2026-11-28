@@ -140,8 +140,9 @@ impl Style {
         self.paint("31", text)
     }
 
-    pub(crate) fn green(&self, text: &str) -> String {
-        self.paint("32", text)
+    /// The mark of a completed task: the 256-colour green the TUI theme's `success` falls back to.
+    pub(crate) fn done(&self, text: &str) -> String {
+        self.paint("38;5;41", text)
     }
 
     fn yellow(&self, text: &str) -> String {
@@ -284,7 +285,7 @@ fn task_line_under(
     let indent = "    ".repeat(depth);
     let title = escape_line(&task.title);
     let (check, mut title) = if task.is_completed() {
-        (style.green("✓"), style.dim(&title))
+        (style.done("◉"), style.dim(&title))
     } else {
         ("○".to_string(), title.into_owned())
     };

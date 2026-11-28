@@ -11,7 +11,7 @@ description: "100x28: every completed task, done today, yesterday and before"
 |   Today                 3  │ ▾ Today  2 / 1                                                       │|
 |   Upcoming              2  │ ▾ ○ due today                                                        │|
 |   All                   7  │      ○ a subtask                                                     │|
-| ─────────────────────────  │   ✓ done here today                                                  │|
+| ─────────────────────────  │   ◉ done here today                                                  │|
 |   Inbox                    │                                                                      │|
 | ─────────────────────────  │ ▾ Upcoming  1                                                        │|
 | ▌ nudo                  5  │   ○ next week                                                        │|
@@ -21,10 +21,10 @@ description: "100x28: every completed task, done today, yesterday and before"
 |                            │   ○ someday                                                          │|
 |                            │                                                                      │|
 |                            │ ▾ Yesterday  1                                                       │|
-|                            │   ✓ done here yesterday                                              │|
+|                            │   ◉ done here yesterday                                              │|
 |                            │                                                                      │|
 |                            │ ▾ Completed  1                                                       │|
-|                            │   ✓ finished                                                         │|
+|                            │   ◉ finished                                                         │|
 |                            │                                                                      │|
 |                            │                                                                      │|
 |                            ╰──────────────────────────────────────────────────────────────────────╯|

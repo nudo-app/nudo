@@ -387,12 +387,13 @@ pub(super) fn title_spans(row: Vec<Span<'static>>, base: Style, plain: bool) -> 
         .collect()
 }
 
-/// The check of a task and the style of its title, in the list or among the subtasks
+/// The mark of a task (`○` open, `◉` completed) and the style of its title, in the list or
+/// among the subtasks
 /// of the open task. A selected row only adds the selection's background and weight.
 pub(super) fn check_and_title(task: &Task, theme: Theme) -> (Span<'static>, Style) {
     if task.is_completed() {
         (
-            Span::styled("✓ ", Style::new().fg(theme.success())),
+            Span::styled("◉ ", Style::new().fg(theme.success())),
             theme.dim(),
         )
     } else {

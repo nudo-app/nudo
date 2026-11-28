@@ -350,6 +350,13 @@ mod tests {
     }
 
     #[test]
+    fn success_is_a_fixed_green_of_the_256_without_truecolor() {
+        assert_eq!(Theme::new(false, false).success(), Color::Indexed(41));
+        assert_eq!(Theme::new(true, false).success(), Color::Indexed(34));
+        assert_eq!(Theme::new(false, true).success(), Color::Rgb(0, 0xd7, 0x5f));
+    }
+
+    #[test]
     fn without_truecolor_the_selection_keeps_the_fixed_palette() {
         for light in [false, true] {
             let fixed = Color::Indexed(if light { 252 } else { 238 });

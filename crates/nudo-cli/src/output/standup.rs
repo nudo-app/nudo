@@ -126,7 +126,7 @@ mod tests {
         let text = standup(&s, today, Some(&names), &plain());
         let expected = format!(
             "Yesterday 2026-11-07\n\
-             [api] ✓ {} shipped\n\
+             [api] ◉ {} shipped\n\
              \n\
              Today 2026-11-08\n\
              [api] [overdue] ○ {} late | overdue 2026-11-01\n\
