@@ -164,6 +164,9 @@ class _Translations$tasks$es extends Translations$tasks$en {
 	@override String get noLabels => 'Sin etiquetas';
 	@override String get labelSearch => 'Buscar o crear una etiqueta';
 	@override String createLabel({required Object name}) => 'Crear «${name}»';
+	@override String get subtasks => 'Subtareas';
+	@override String get addSubtask => 'Añadir una subtarea';
+	@override String get addSibling => 'Añadir otra subtarea a la misma tarea';
 }
 
 // Path: views
@@ -315,6 +318,9 @@ extension on TranslationsEs {
 			'tasks.noLabels' => 'Sin etiquetas',
 			'tasks.labelSearch' => 'Buscar o crear una etiqueta',
 			'tasks.createLabel' => ({required Object name}) => 'Crear «${name}»',
+			'tasks.subtasks' => 'Subtareas',
+			'tasks.addSubtask' => 'Añadir una subtarea',
+			'tasks.addSibling' => 'Añadir otra subtarea a la misma tarea',
 			'views.lists' => 'Listas',
 			'views.all' => 'Todas',
 			'views.sectionOverdue' => 'Vencidas',

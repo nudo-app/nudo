@@ -95,7 +95,9 @@ void main() {
     final patch = sentPatch(harness);
     expect(patch.title, 'Buy oat milk');
     expect(patch.notesMd, isNull);
-    verify(() => harness.api.tasks(any())).called(1);
+    // The subtask list reads again too; only the snapshot reload has no parent.
+    final loads = verify(() => harness.api.tasks(captureAny())).captured.cast<TaskFilter>();
+    expect(loads.where((filter) => filter.parentId == null), hasLength(1));
   });
 
   patrolWidgetTest('editing the notes saves only the notes, raw', ($) async {

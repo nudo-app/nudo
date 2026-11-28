@@ -23,5 +23,8 @@
   "editLabels": "Editar etiquetas",
   "noLabels": "Sin etiquetas",
   "labelSearch": "Buscar o crear una etiqueta",
-  "createLabel": "Crear «{name}»"
+  "createLabel": "Crear «{name}»",
+  "subtasks": "Subtareas",
+  "addSubtask": "Añadir una subtarea",
+  "addSibling": "Añadir otra subtarea a la misma tarea"
 }

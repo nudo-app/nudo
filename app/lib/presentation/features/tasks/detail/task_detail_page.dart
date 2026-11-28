@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nudo/i18n/strings.g.dart';
 import 'package:nudo/presentation/features/tasks/detail/labels_section.dart';
 import 'package:nudo/presentation/features/tasks/detail/notes_section.dart';
+import 'package:nudo/presentation/features/tasks/detail/subtasks_section.dart';
 import 'package:nudo/presentation/features/tasks/detail/task_detail_controller.dart';
 import 'package:nudo/presentation/features/tasks/detail/title_field.dart';
 import 'package:nudo/presentation/features/tasks/due/due_section.dart';
@@ -48,6 +49,7 @@ class TaskDetailPage extends ConsumerWidget {
           DueSection(task: value),
           NotesSection(task: value),
           LabelsSection(task: value),
+          SubtasksSection(task: value),
         ],
       );
     } else if (task.hasError && !isTaskGone(task.error!)) {

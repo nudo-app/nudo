@@ -64,7 +64,9 @@ void main() {
     final json = sentJson(harness);
     expect(json['due_date'], '2026-11-29');
     expect(json.containsKey('due_time'), isFalse);
-    verify(() => harness.api.tasks(any())).called(1);
+    // The subtask list reads again too; only the snapshot reload has no parent.
+    final loads = verify(() => harness.api.tasks(captureAny())).captured.cast<TaskFilter>();
+    expect(loads.where((filter) => filter.parentId == null), hasLength(1));
   });
 
   patrolWidgetTest('Next Monday on a Saturday is the 30th', ($) async {

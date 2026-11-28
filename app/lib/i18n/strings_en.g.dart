@@ -333,6 +333,15 @@ class Translations$tasks$en {
 
 	/// en: 'Create "{name}"'
 	String createLabel({required Object name}) => 'Create "${name}"';
+
+	/// en: 'Subtasks'
+	String get subtasks => 'Subtasks';
+
+	/// en: 'Add a subtask'
+	String get addSubtask => 'Add a subtask';
+
+	/// en: 'Add another subtask to the same task'
+	String get addSibling => 'Add another subtask to the same task';
 }
 
 // Path: views
@@ -540,6 +549,9 @@ extension on Translations {
 			'tasks.noLabels' => 'No labels',
 			'tasks.labelSearch' => 'Search or create a label',
 			'tasks.createLabel' => ({required Object name}) => 'Create "${name}"',
+			'tasks.subtasks' => 'Subtasks',
+			'tasks.addSubtask' => 'Add a subtask',
+			'tasks.addSibling' => 'Add another subtask to the same task',
 			'views.lists' => 'Lists',
 			'views.all' => 'All',
 			'views.sectionOverdue' => 'Overdue',
