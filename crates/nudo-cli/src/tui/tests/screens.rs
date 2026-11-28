@@ -835,6 +835,21 @@ fn subtasks_hang_from_their_parent_in_compact() {
 }
 
 #[test]
+fn the_tree_lines_go_through_the_selected_subtask_in_comfortable() {
+    let mut f = parent_with_subtasks(nudo_core::config::Density::Comfortable);
+    // Today, its parent, "a subtask" and then "Bump version".
+    for _ in 0..4 {
+        f.press(KeyCode::Down);
+    }
+    assert_screen(
+        "subtask_tree_comfortable_selected",
+        "`due today` with four subtasks, the first one selected, comfortable: the tree line \
+         goes through the half lines of the selection",
+        &mut f,
+    );
+}
+
+#[test]
 fn subtasks_hang_from_their_parent_in_comfortable() {
     let mut f = parent_with_subtasks(nudo_core::config::Density::Comfortable);
     assert_screen(

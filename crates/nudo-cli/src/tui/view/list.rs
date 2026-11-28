@@ -18,6 +18,7 @@ use crate::tui::app::frame_map::{Nav, PanelMap, PanelScroll, ScrollPanel};
 use crate::tui::app::select::{DetailText, ListText, Selection, TextRow};
 use crate::tui::app::{LoadState, Row};
 use crate::tui::shared::text::to_u16;
+use crate::tui::shared::theme::Theme;
 
 /// The rows of the view and how the list sits on screen.
 pub(in crate::tui) struct TaskList<'a> {
@@ -299,6 +300,7 @@ impl<'a> TaskList<'a> {
         {
             return;
         }
+        // Never carries the trunk: the last row cannot be a fork or a trunk.
         let line = half_line(area.width as usize, false, self.context.theme);
         let rect = Rect {
             y: area.y + to_u16(content_rows - top),
@@ -322,7 +324,7 @@ impl<'a> TaskList<'a> {
         let theme = self.context.theme;
         if let (None, Some(above)) = (item.row, padded) {
             return (
-                Text::from(half_line(rows.width, above, theme)),
+                Text::from(selection_half_line(rows.width, above, item.trunk, theme)),
                 Style::new(),
                 None,
             );
@@ -369,6 +371,26 @@ impl<'a> TaskList<'a> {
         };
         (text, style, title)
     }
+}
+
+/// The half line the selection takes above or below its row. Where the gap carries the
+/// trunk of a subtask tree (`trunk`), the line goes through the fourth column in the dim
+/// colour over the normal background, so the selection band has a notch there.
+fn selection_half_line(width: usize, above: bool, trunk: bool, theme: Theme) -> Line<'static> {
+    if !(trunk && width > 4) {
+        return half_line(width, above, theme);
+    }
+    let (first, half) = if above {
+        ("▗", "▄")
+    } else {
+        ("▝", "▀")
+    };
+    let band = Style::new().fg(theme.selection_bg());
+    Line::from(vec![
+        Span::styled(format!("{first}{}", half.repeat(2)), band),
+        Span::styled("│", theme.dim()),
+        Span::styled(half.repeat(width - 4), band),
+    ])
 }
 
 /// First line of the list to show: the previous one, moved only as far as it takes to
@@ -499,8 +521,8 @@ mod tests {
         assert_eq!(buf[(5, 4)].bg, theme.selection().bg.unwrap());
     }
 
-    #[test]
-    fn the_comfortable_density_leaves_a_line_under_headers_and_a_rule_between_siblings() {
+    /// A task with a parent of two subtasks between two plain tasks.
+    fn subtask_tree() -> (Tasks, [Row; 6]) {
         let tasks = Tasks {
             tasks: vec![
                 task(1, "milk", None),
@@ -528,6 +550,12 @@ mod tests {
             subtask(4),
             task_row(5),
         ];
+        (tasks, rows)
+    }
+
+    #[test]
+    fn the_comfortable_density_leaves_a_line_under_headers_and_a_rule_between_siblings() {
+        let (tasks, rows) = subtask_tree();
         let area = Rect::new(0, 0, 20, 12);
         let draw = |show_selection: bool| {
             let mut buf = Buffer::empty(area);
@@ -579,12 +607,62 @@ mod tests {
         // up to where the rules run, and the bar only its own row.
         let (buf, _) = draw(true);
         let lines = screen(&buf);
-        assert_eq!(lines[5], format!("▗{}", "▄".repeat(19)));
+        let band =
+            |first: &str, half: &str| format!("{first}{}│{}", half.repeat(2), half.repeat(16));
+        assert_eq!(
+            lines[5],
+            band("▗", "▄"),
+            "the trunk goes through the selection"
+        );
         assert_eq!(lines[6], "▌  ├──○ rye");
-        assert_eq!(lines[7], format!("▝{}", "▀".repeat(19)));
+        assert_eq!(lines[7], band("▝", "▀"));
         assert_eq!(lines[3], "   ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌", "only the selected task's");
         assert_eq!(buf[(4, 5)].fg, theme.selection_bg());
         assert_eq!(buf[(4, 5)].bg, Color::Reset);
+        assert_eq!(buf[(3, 5)].fg, theme.dim_color());
+        assert_eq!(buf[(3, 5)].bg, Color::Reset);
+    }
+
+    #[test]
+    fn the_trunk_goes_through_the_selection_only_where_the_gap_has_it() {
+        let (tasks, rows) = subtask_tree();
+        let area = Rect::new(0, 0, 20, 12);
+        let band =
+            |first: &str, half: &str| format!("{first}{}│{}", half.repeat(2), half.repeat(16));
+        // The parent has the trunk only below; the last subtask only above.
+        let select = |selected: usize| {
+            let mut buf = Buffer::empty(area);
+            let mut view = list(&tasks, &rows, &LoadState::Ready);
+            view.context.density = Density::Comfortable;
+            view.selected = selected;
+            view.render(area, &mut buf, &mut 0);
+            screen(&buf)
+        };
+        let lines = select(2);
+        assert_eq!(lines[3], format!("▗{}", "▄".repeat(19)));
+        assert_eq!(lines[5], band("▝", "▀"));
+        let lines = select(4);
+        assert_eq!(lines[7], band("▗", "▄"));
+        assert_eq!(
+            lines[9],
+            format!("▝{}", "▀".repeat(19)),
+            "no trunk after the last"
+        );
+    }
+
+    #[test]
+    fn the_trunk_goes_through_the_selection_inside_a_frame() {
+        let (tasks, rows) = subtask_tree();
+        let area = Rect::new(0, 0, 22, 14);
+        let mut buf = Buffer::empty(area);
+        let mut view = list(&tasks, &rows, &LoadState::Ready);
+        view.context.density = Density::Comfortable;
+        view.panel.framed = true;
+        view.render(area, &mut buf, &mut 0);
+        let lines = screen(&buf);
+        let at = lines.iter().position(|l| l.contains("rye")).unwrap();
+        assert!(lines[at - 1].contains("▄│▄"), "{lines:?}");
+        assert!(lines[at + 1].contains("▀│▀"), "{lines:?}");
     }
 
     fn last_task_rows() -> [Row; 4] {
