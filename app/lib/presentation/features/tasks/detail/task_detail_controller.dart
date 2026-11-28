@@ -33,29 +33,36 @@ class TaskDetailController extends _$TaskDetailController {
   bool deleting = false;
 
   /// Saves the fields that differ from the task: the patch carries only those. A title that
-  /// is empty once trimmed is not saved. Throws what the write throws (for `errorMessage`).
-  Future<void> save({String? title, String? notes}) async {
+  /// is empty once trimmed is not saved. Returns false if the edit was discarded because the
+  /// task is being deleted, so the caller can show what the task has. Throws what the write
+  /// throws (for `errorMessage`).
+  Future<bool> save({String? title, String? notes}) async {
     final task = state.value;
-    if (task == null || deleting) return;
+    if (deleting) return false;
+    if (task == null) return true;
     final newTitle = title?.trim();
     final patch = TaskPatch(
       title: newTitle != null && newTitle.isNotEmpty && newTitle != task.title ? newTitle : null,
       notesMd: notes != null && notes != task.notesMd ? notes : null,
     );
-    if (patch.title == null && patch.notesMd == null) return;
+    if (patch.title == null && patch.notesMd == null) return true;
     await ref.read(taskWriterProvider.notifier).edit(id, patch);
+    return true;
   }
 
   /// Saves [change] of the due date or time, unless it changes nothing from [date] and [time],
-  /// what the task had when the person opened the due sheet. Throws what the write throws.
-  Future<void> saveDue(
+  /// what the task had when the person opened the due sheet. Returns false if the edit was
+  /// discarded because the task is being deleted. Throws what the write throws.
+  Future<bool> saveDue(
     DueChange change, {
     required LocalDate? date,
     required LocalTime? time,
   }) async {
     final patch = dueDiff(change, date: date, time: time);
-    if (patch == null || deleting) return;
+    if (deleting) return false;
+    if (patch == null) return true;
     await ref.read(taskWriterProvider.notifier).edit(id, patch);
+    return true;
   }
 }
 

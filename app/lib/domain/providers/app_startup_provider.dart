@@ -26,9 +26,11 @@ class AppStartup extends _$AppStartup {
   }
 
   /// The server stopped accepting the token: the pairing is deleted and the user pairs
-  /// again, told why. Many requests fail at once, so only the first one counts.
-  Future<void> lose(SessionLoss loss) async {
-    if (state.value?.pairing == null) return;
+  /// again, told why. Many requests fail at once, so only the first one counts. [token] is
+  /// the one the failed request carried: a late answer to an old token must not delete a
+  /// newer pairing.
+  Future<void> lose(SessionLoss loss, {required String token}) async {
+    if (state.value?.pairing?.token != token) return;
     state = AsyncData(AppSession(loss: loss));
     try {
       await ref.read(storageServiceProvider).delete();

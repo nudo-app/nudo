@@ -63,7 +63,9 @@ void main() {
     final container = containerWith(storage);
     await container.read(appStartupProvider.future);
 
-    await container.read(appStartupProvider.notifier).lose(SessionLoss.revoked);
+    await container
+        .read(appStartupProvider.notifier)
+        .lose(SessionLoss.revoked, token: aPairing.token);
 
     expect(storage.pairing, isNull);
     final session = container.read(appStartupProvider).value!;
@@ -77,11 +79,26 @@ void main() {
     await container.read(appStartupProvider.future);
     final notifier = container.read(appStartupProvider.notifier);
 
-    await notifier.lose(SessionLoss.revoked);
-    await notifier.lose(SessionLoss.unknown);
+    await notifier.lose(SessionLoss.revoked, token: aPairing.token);
+    await notifier.lose(SessionLoss.unknown, token: aPairing.token);
 
     expect(storage.deletes, 1);
     expect(container.read(appStartupProvider).value?.loss, SessionLoss.revoked);
+  });
+
+  test('a late loss with the token of an old pairing leaves the new pairing alone', () async {
+    final storage = FakeStorage(aPairing);
+    final container = containerWith(storage);
+    await container.read(appStartupProvider.future);
+    final notifier = container.read(appStartupProvider.notifier);
+    final newer = Pairing(server: aPairing.server, token: 'newer-secret', device: 'phone');
+    await notifier.pair(newer);
+
+    await notifier.lose(SessionLoss.revoked, token: aPairing.token);
+
+    expect(storage.pairing, newer);
+    expect(storage.deletes, 0);
+    expect(container.read(appStartupProvider).value?.pairing, newer);
   });
 
   group('the client of a paired device', () {

@@ -56,7 +56,14 @@ class _TitleFieldState extends ConsumerState<TitleField> {
       return;
     }
     final notifier = ref.read(taskDetailControllerProvider(widget.task.id).notifier);
-    await saveOrShow(context, () => notifier.save(title: _text.text));
+    var discarded = false;
+    await saveOrShow(context, () async {
+      discarded = !await notifier.save(title: _text.text);
+      return !discarded;
+    });
+    // A discarded edit (the task is being deleted) leaves the field with the saved title; a
+    // failed write keeps the typed text, which the person can retry.
+    if (discarded && mounted) _text.text = widget.task.title;
   }
 
   @override

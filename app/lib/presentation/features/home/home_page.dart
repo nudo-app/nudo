@@ -23,9 +23,7 @@ class HomePage extends ConsumerWidget {
     return ViewFrame(
       builder: (context, data) {
         final t = context.t;
-        final overdue = todayView(data, today)
-            .where((section) => section.kind == SectionKind.overdue)
-            .fold(0, (sum, section) => sum + section.rows.length);
+        final todayTotals = todayCounts(data, today);
         return ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.only(bottom: 32),
@@ -38,8 +36,8 @@ class HomePage extends ConsumerWidget {
               key: const Key('list-today'),
               icon: Icons.today_outlined,
               title: t.common.today,
-              open: todayCount(data, today),
-              overdue: overdue,
+              open: todayTotals.open,
+              overdue: todayTotals.overdue,
               onTap: () => context.router.push(const TodayRoute()),
             ),
             _ListTile(
@@ -71,6 +69,7 @@ class HomePage extends ConsumerWidget {
     );
   }
 
+  /// The server counts the open tasks of every level, subtasks included, like the TUI.
   int _openTasks(TasksData data) =>
       data.projects.fold(0, (sum, project) => sum + project.openTasks);
 }

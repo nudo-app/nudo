@@ -28,6 +28,7 @@ void main() {
         aTask('a', project: 'inbox', due: const LocalDate(2026, 11, 28)),
         aTask('b', project: 'zeta', due: const LocalDate(2026, 11, 20)),
         aTask('c', project: 'alpha'),
+        aTask('s', project: 'alpha', parent: 'c', due: const LocalDate(2026, 11, 20)),
       ],
     );
     await harness.pump($);
@@ -42,8 +43,8 @@ void main() {
     expect(titles, [
       'Lists',
       'Today',
-      '1', // overdue of Today, in red
-      '2', // open tasks of Today
+      '2', // overdue of Today, in red: a task and a subtask
+      '3', // open tasks of Today, subtasks included
       'All',
       '8',
       'Inbox',

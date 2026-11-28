@@ -54,4 +54,4 @@ final class NudoClientProvider extends $FunctionalProvider<NudoClient, NudoClien
   }
 }
 
-String _$nudoClientHash() => r'b3108a6df7d0ba201832fd1ccee98c6d738d2e39';
+String _$nudoClientHash() => r'92499b736357ef9b94ee68ff4d8c15ca1847a1be';

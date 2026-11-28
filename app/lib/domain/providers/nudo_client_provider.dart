@@ -20,6 +20,7 @@ NudoClient nudoClient(Ref ref) {
       tokenProvider: () => pairing.token,
       onSessionRevoked: (kind) => notifier.lose(
         kind == NudoApiExceptionKind.sessionRevoked ? SessionLoss.revoked : SessionLoss.unknown,
+        token: pairing.token,
       ),
     ),
   );

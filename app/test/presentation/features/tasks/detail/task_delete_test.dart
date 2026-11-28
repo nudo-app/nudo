@@ -1,5 +1,7 @@
-import 'package:flutter/widgets.dart';
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:nudo_api/nudo_api.dart' hide Pairing;
 import 'package:patrol_finders/patrol_finders.dart';
@@ -132,5 +134,28 @@ void main() {
     verifyNever(() => harness.api.editTask(any(), any()));
     expect($('Deleted'), findsOneWidget);
     expect($('Undo'), findsOneWidget);
+  });
+
+  patrolWidgetTest('a failed delete with an edit discarded shows the saved title, with no notice', (
+    $,
+  ) async {
+    final harness = setup();
+    final deletion = Completer<void>();
+    when(() => harness.api.deleteTask(any())).thenAnswer((_) => deletion.future);
+    await open($, harness);
+    clearInteractions(harness.api);
+
+    await $.tester.enterText(find.byKey(title), 'Half typed');
+    await $.pump();
+    await $(const Key('task-delete')).tap();
+    await $.pump();
+    FocusManager.instance.primaryFocus?.unfocus();
+    await $.pump();
+    deletion.completeError(apiFailure(NudoApiExceptionKind.unreachable));
+    await $.pumpAndSettle();
+
+    verifyNever(() => harness.api.editTask(any(), any()));
+    expect($.tester.widget<TextField>(find.byKey(title)).controller!.text, 'Buy milk');
+    expect($('Deleted'), findsNothing);
   });
 }

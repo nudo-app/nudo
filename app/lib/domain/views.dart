@@ -50,11 +50,21 @@ List<TaskSection> projectView(TasksData data, ProjectId project, LocalDate today
 List<TaskSection> allView(TasksData data, LocalDate today) =>
     _sections(data.tasks, today, (_) => true);
 
-/// How many tasks Today shows as open (the overdue ones and those due today).
-int todayCount(TasksData data, LocalDate today) => todayView(
-  data,
-  today,
-).where((section) => !section.kind.completed).fold(0, (sum, section) => sum + section.rows.length);
+/// The counters of Today: every open task due today or before, subtasks included (like the
+/// TUI and the server counters of the projects), and how many of them are overdue.
+({int open, int overdue}) todayCounts(TasksData data, LocalDate today) {
+  var open = 0;
+  var overdue = 0;
+  for (final task in data.tasks) {
+    final due = task.dueDate;
+    if (task.completedAt != null || due == null) continue;
+    final order = due.compareTo(today);
+    if (order > 0) continue;
+    open++;
+    if (order < 0) overdue++;
+  }
+  return (open: open, overdue: overdue);
+}
 
 List<TaskSection> _sections(
   Iterable<Task> tasks,

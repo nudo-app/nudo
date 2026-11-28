@@ -138,17 +138,27 @@ void main() {
     });
   });
 
-  test('todayCount counts the open rows only', () {
-    final count = todayCount(
+  test('todayCounts counts the open tasks of every level', () {
+    final counts = todayCounts(
       data([
         aTask('a', due: yesterday),
         aTask('b', due: today),
-        aTask('c', completedAt: DateTime(2026, 11, 28, 9).toUtc()),
+        aTask('parent'),
+        aTask('late-sub', parent: 'parent', due: yesterday),
+        aTask('now-sub', parent: 'parent', due: today),
+        aTask('later', due: const LocalDate(2026, 11, 29)),
+        aTask('c', due: yesterday, completedAt: DateTime(2026, 11, 28, 9).toUtc()),
+        aTask(
+          'done-sub',
+          parent: 'parent',
+          due: today,
+          completedAt: DateTime(2026, 11, 28, 9).toUtc(),
+        ),
       ]),
       today,
     );
 
-    expect(count, 2);
+    expect(counts, (open: 4, overdue: 2));
   });
 
   test('an empty reload has no sections', () {

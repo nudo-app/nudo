@@ -311,7 +311,7 @@ void main() {
         await pumpApp($, container);
         expect($(TodayPage), findsOneWidget);
 
-        await container.read(appStartupProvider.notifier).lose(loss);
+        await container.read(appStartupProvider.notifier).lose(loss, token: aPairing.token);
         await $.pumpAndSettle();
 
         expect($(PairPage), findsOneWidget);
@@ -325,7 +325,9 @@ void main() {
       storage.pairing = aPairing;
       final container = newContainer();
       await pumpApp($, container);
-      await container.read(appStartupProvider.notifier).lose(SessionLoss.revoked);
+      await container
+          .read(appStartupProvider.notifier)
+          .lose(SessionLoss.revoked, token: aPairing.token);
       await $.pumpAndSettle();
 
       await fillAndSubmit($, url: 'https://nudo.example', code: 'abcd-efgh');

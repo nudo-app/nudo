@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The preferences hold the pairing in encrypted secure storage; the key does
+     not travel, so a restored copy would be unreadable. Keep them out of cloud
+     backup and device-to-device transfer (Android 12+ ignores allowBackup for
+     the latter). -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="."/>
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="."/>
+    </device-transfer>
+</data-extraction-rules>
