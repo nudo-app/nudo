@@ -42,6 +42,7 @@ class TranslationsEs extends Translations with BaseTranslations<AppLocale, Trans
 	@override late final _Translations$common$es common = _Translations$common$es._(_root);
 	@override late final _Translations$errors$es errors = _Translations$errors$es._(_root);
 	@override late final _Translations$pairing$es pairing = _Translations$pairing$es._(_root);
+	@override late final _Translations$tasks$es tasks = _Translations$tasks$es._(_root);
 	@override late final _Translations$views$es views = _Translations$views$es._(_root);
 }
 
@@ -129,6 +130,18 @@ class _Translations$pairing$es extends Translations$pairing$en {
 	@override String get insecureUrl => 'La dirección debe empezar por https://.';
 	@override String get emptyCode => 'Escribe el código de vinculación.';
 	@override String get invalidCode => 'El código no es válido, ha caducado o ya se usó: pide otro con `nudo device add`.';
+}
+
+// Path: tasks
+class _Translations$tasks$es extends Translations$tasks$en {
+	_Translations$tasks$es._(TranslationsEs root) : this._root = root, super.internal(root);
+
+	final TranslationsEs _root; // ignore: unused_field
+
+	// Translations
+	@override String get placeholder => 'Añadir una tarea';
+	@override String get restore => 'Recuperar texto';
+	@override String get add => 'Añadir';
 }
 
 // Path: views
@@ -255,6 +268,9 @@ extension on TranslationsEs {
 			'pairing.insecureUrl' => 'La dirección debe empezar por https://.',
 			'pairing.emptyCode' => 'Escribe el código de vinculación.',
 			'pairing.invalidCode' => 'El código no es válido, ha caducado o ya se usó: pide otro con `nudo device add`.',
+			'tasks.placeholder' => 'Añadir una tarea',
+			'tasks.restore' => 'Recuperar texto',
+			'tasks.add' => 'Añadir',
 			'views.lists' => 'Listas',
 			'views.all' => 'Todas',
 			'views.sectionOverdue' => 'Vencidas',

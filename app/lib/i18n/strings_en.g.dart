@@ -44,6 +44,7 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	late final Translations$common$en common = Translations$common$en.internal(_root);
 	late final Translations$errors$en errors = Translations$errors$en.internal(_root);
 	late final Translations$pairing$en pairing = Translations$pairing$en.internal(_root);
+	late final Translations$tasks$en tasks = Translations$tasks$en.internal(_root);
 	late final Translations$views$en views = Translations$views$en.internal(_root);
 }
 
@@ -250,6 +251,24 @@ class Translations$pairing$en {
 	String get invalidCode => 'This code is invalid, expired or already used: ask for another with `nudo device add`.';
 }
 
+// Path: tasks
+class Translations$tasks$en {
+	Translations$tasks$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Add a task'
+	String get placeholder => 'Add a task';
+
+	/// en: 'Restore text'
+	String get restore => 'Restore text';
+
+	/// en: 'Add'
+	String get add => 'Add';
+}
+
 // Path: views
 class Translations$views$en {
 	Translations$views$en.internal(this._root);
@@ -430,6 +449,9 @@ extension on Translations {
 			'pairing.insecureUrl' => 'The address must start with https://.',
 			'pairing.emptyCode' => 'Type the pairing code.',
 			'pairing.invalidCode' => 'This code is invalid, expired or already used: ask for another with `nudo device add`.',
+			'tasks.placeholder' => 'Add a task',
+			'tasks.restore' => 'Restore text',
+			'tasks.add' => 'Add',
 			'views.lists' => 'Lists',
 			'views.all' => 'All',
 			'views.sectionOverdue' => 'Overdue',

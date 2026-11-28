@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nudo/domain/providers/today_provider.dart';
 import 'package:nudo/domain/views.dart';
 import 'package:nudo/i18n/strings.g.dart';
+import 'package:nudo/presentation/features/tasks/quick_add/quick_add_field.dart';
 import 'package:nudo/presentation/widgets/task_sections.dart';
 import 'package:nudo/presentation/widgets/view_frame.dart';
 
@@ -19,6 +20,7 @@ class TodayPage extends ConsumerWidget {
     final locale = Localizations.localeOf(context).toString();
     final date = DateFormat.MMMMEEEEd(locale).format(DateTime(today.year, today.month, today.day));
     return ViewFrame(
+      bottom: const QuickAddField(dueToday: true),
       builder: (context, data) => TaskSections(
         title: context.t.common.today,
         subtitle: date,

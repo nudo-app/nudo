@@ -5,6 +5,7 @@ import 'package:nudo/domain/providers/today_provider.dart';
 import 'package:nudo/domain/views.dart';
 import 'package:nudo/i18n/strings.g.dart';
 import 'package:nudo/presentation/l10n/project_name.dart';
+import 'package:nudo/presentation/features/tasks/quick_add/quick_add_field.dart';
 import 'package:nudo/presentation/widgets/task_sections.dart';
 import 'package:nudo/presentation/widgets/view_frame.dart';
 import 'package:nudo_api/nudo_api.dart';
@@ -21,6 +22,7 @@ class ProjectPage extends ConsumerWidget {
     final today = ref.watch(todayProvider);
     final id = ProjectId(projectId);
     return ViewFrame(
+      bottom: QuickAddField(project: id),
       builder: (context, data) {
         final project = data.project(id);
         return TaskSections(

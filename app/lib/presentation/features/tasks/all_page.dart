@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nudo/domain/providers/today_provider.dart';
 import 'package:nudo/domain/views.dart';
 import 'package:nudo/i18n/strings.g.dart';
+import 'package:nudo/presentation/features/tasks/quick_add/quick_add_field.dart';
 import 'package:nudo/presentation/widgets/task_sections.dart';
 import 'package:nudo/presentation/widgets/view_frame.dart';
 
@@ -16,6 +17,7 @@ class AllPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final today = ref.watch(todayProvider);
     return ViewFrame(
+      bottom: const QuickAddField(),
       builder: (context, data) => TaskSections(
         title: context.t.views.all,
         sections: allView(data, today),

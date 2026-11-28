@@ -1,0 +1,53 @@
+import 'package:nudo/domain/providers/nudo_client_provider.dart';
+import 'package:nudo/domain/providers/tasks_snapshot.dart';
+import 'package:nudo/domain/tasks/pending_writes_provider.dart';
+import 'package:nudo_api/nudo_api.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:uuid/uuid.dart';
+
+part 'task_writer.g.dart';
+
+/// The single point through which the app writes tasks. Every write (add today; complete,
+/// edit and delete in the next tasks) is a method here, so that the offline outbox can
+/// replace the implementation and nothing else.
+///
+/// A write waits for the server (ADR 0026): it keeps the id of the task in
+/// [pendingWritesProvider] while the request is on its way, applies nothing from the response
+/// and, once the server has accepted it, reloads the snapshot with `reloadTasks()`. A failure
+/// is thrown as it came (a `NudoApiException`, for `errorMessage`) and reloads nothing.
+@Riverpod(keepAlive: true)
+class TaskWriter extends _$TaskWriter {
+  @override
+  void build() {}
+
+  /// Creates [task] with an id chosen here, a UUID v7, whatever `task.id` held, so that
+  /// repeating the request cannot create a second task (ADR 0068). The server answers 201,
+  /// or 200 if it already has that id; both are a success. Returns the id.
+  Future<TaskId> add(NewTask task) async {
+    final id = TaskId(const Uuid().v7());
+    await _write(id, (api) => api.addTask(task.copyWith(id: id)));
+    return id;
+  }
+
+  /// The inbox, where a task goes when the view has no project of its own.
+  Future<ProjectId> inbox() async {
+    final snapshot = ref.read(tasksSnapshotProvider).value;
+    for (final project in snapshot?.projects ?? const <ProjectSummary>[]) {
+      if (project.kind == ProjectKind.inbox) return project.id;
+    }
+    return (await ref.read(nudoClientProvider).api.inbox()).id;
+  }
+
+  /// Runs [request] for the task [id]: marks it pending, and reloads when the request
+  /// succeeds. The next writes use this.
+  Future<void> _write(TaskId id, Future<Object?> Function(NudoApi api) request) async {
+    final pending = ref.read(pendingWritesProvider.notifier);
+    pending.begin(id);
+    try {
+      await request(ref.read(nudoClientProvider).api);
+    } finally {
+      pending.end(id);
+    }
+    await ref.read(tasksSnapshotProvider.notifier).reloadTasks();
+  }
+}
