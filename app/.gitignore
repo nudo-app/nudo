@@ -44,5 +44,8 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
+# Written by `dart run slang analyze`
+/assets/i18n/_*_translations.json
+
 # Widget Preview related
 .widget_preview/

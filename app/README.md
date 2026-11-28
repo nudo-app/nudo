@@ -15,6 +15,7 @@ Run them in `app/` and, with `dart` instead of `flutter`, in `app/packages/nudo_
 
 ```sh
 dart run build_runner build --delete-conflicting-outputs   # generated code is committed
+dart run slang                                              # translations (app/ only), committed too
 dart format .
 flutter analyze --fatal-infos
 flutter test

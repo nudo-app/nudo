@@ -294,9 +294,15 @@ jobs:
           for dir in app/packages/nudo_api app; do
             (cd "$dir" && dart run build_runner build --delete-conflicting-outputs)
           done
+          (cd app && dart run slang)
           dart format app/packages/nudo_api app/lib app/test
           git status --short
           test -z "$(git status --porcelain)"
+      # Missing or extra keys in a language, against the English base.
+      - name: Translations are complete
+        run: |
+          set -eu
+          (cd app && dart run slang analyze --exit-if-changed)
       - name: Analyze
         run: |
           set -eu

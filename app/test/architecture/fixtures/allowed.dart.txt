@@ -1,0 +1,18 @@
+import 'package:flutter/widgets.dart';
+export 'package:flutter/material.dart';
+
+part 'allowed.g.dart';
+
+@RoutePage(name: 'HomeRoute')
+class Home extends StatelessWidget {
+  const Home({super.key});
+
+  Widget build(BuildContext context) {
+    final a = Column(key: const ValueKey('home-column'));
+    final b = Column(key: ValueKey('home-$id'));
+    final c = Text(t.common.today);
+    final d = Text('12:30 / 45');
+    final e = Text('Debug only'); // i18n-ignore: developer-only label
+    return a;
+  }
+}
