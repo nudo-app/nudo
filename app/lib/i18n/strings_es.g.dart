@@ -40,6 +40,7 @@ class TranslationsEs extends Translations with BaseTranslations<AppLocale, Trans
 
 	// Translations
 	@override late final _Translations$common$es common = _Translations$common$es._(_root);
+	@override late final _Translations$errors$es errors = _Translations$errors$es._(_root);
 }
 
 // Path: common
@@ -55,6 +56,70 @@ class _Translations$common$es extends Translations$common$en {
 	@override String get inbox => 'Bandeja de entrada';
 }
 
+// Path: errors
+class _Translations$errors$es extends Translations$errors$en {
+	_Translations$errors$es._(TranslationsEs root) : this._root = root, super.internal(root);
+
+	final TranslationsEs _root; // ignore: unused_field
+
+	// Translations
+	@override String get generic => 'Algo ha ido mal';
+	@override String get unreachable => 'No se puede llegar al servidor: revisa la dirección y tu conexión';
+	@override String get timeout => 'El servidor no ha respondido a tiempo';
+	@override String serverTooOld({required Object have, required Object need}) => 'Este servidor es demasiado antiguo para la app (habla el nivel de API ${have} y la app necesita ${need}): actualiza nudod';
+	@override String get badResponse => 'El servidor ha respondido algo que la app no entiende: revisa la dirección';
+	@override String tooManyAttemptsWait({required Object minutes}) => 'Demasiados intentos fallidos desde esta dirección: vuelve a intentarlo en ${minutes} min';
+	@override String get tooManyAttempts => 'Demasiados intentos fallidos desde esta dirección: espera unos minutos y vuelve a intentarlo';
+	@override String get unauthorized => 'Este dispositivo no tiene una sesión válida: falta el token o es desconocido';
+	@override String get sessionRevoked => 'La sesión de este dispositivo fue revocada: vuelve a emparejarlo';
+	@override String get invalidCode => 'Este código de emparejamiento no es válido: puede ser incorrecto, haber caducado o estar ya usado';
+	@override String get authDisabled => 'Este servidor no exige sesión, así que no tiene dispositivos que emparejar ni listar';
+	@override String get payloadTooLarge => 'La petición es demasiado grande para el servidor (el límite es 1 MiB)';
+	@override String noProject({required Object path}) => '\'${path}\' no está dentro de un repositorio git ni de un proyecto inicializado';
+	@override String notFound({required Object what}) => 'No encontrado: ${what}';
+	@override String notFoundTask({required Object reference}) => 'Tarea no encontrada: ${reference}';
+	@override String notFoundProject({required Object reference}) => 'Proyecto no encontrado: ${reference}';
+	@override String notFoundComment({required Object reference}) => 'Comentario no encontrado: ${reference}';
+	@override String notFoundLink({required Object reference}) => 'Enlace no encontrado: ${reference}';
+	@override String notFoundDevice({required Object reference}) => 'Dispositivo no encontrado: ${reference}';
+	@override String notFoundLabel({required Object reference}) => 'Etiqueta no encontrada: \'${reference}\'';
+	@override String notFoundProjectPath({required Object reference}) => 'Ruta de proyecto no encontrada: \'${reference}\'';
+	@override String notFoundDependency({required Object reference}) => 'Dependencia no encontrada: ${reference}';
+	@override String ambiguous({required Object prefix}) => 'El prefijo \'${prefix}\' coincide con más de una tarea';
+	@override String ambiguousComment({required Object prefix}) => 'El prefijo \'${prefix}\' coincide con más de un comentario';
+	@override String ambiguousLink({required Object prefix}) => 'El prefijo \'${prefix}\' coincide con más de un enlace';
+	@override String ambiguousDevice({required Object prefix}) => 'El prefijo \'${prefix}\' coincide con más de un dispositivo';
+	@override String controlCharacterTitle({required Object char}) => 'El título de una tarea no puede contener caracteres de control (se encontró ${char})';
+	@override String controlCharacterNotes({required Object char}) => 'Las notas de una tarea no pueden contener caracteres de control, salvo saltos de línea y tabuladores (se encontró ${char})';
+	@override String controlCharacterProjectName({required Object char}) => 'El nombre de un proyecto no puede contener caracteres de control (se encontró ${char})';
+	@override String controlCharacterLabel({required Object char}) => 'El nombre de una etiqueta no puede contener caracteres de control (se encontró ${char})';
+	@override String controlCharacterComment({required Object char}) => 'Un comentario no puede contener caracteres de control, salvo saltos de línea y tabuladores (se encontró ${char})';
+	@override String controlCharacterAuthor({required Object char}) => 'El autor de un comentario no puede contener caracteres de control (se encontró ${char})';
+	@override String controlCharacterDeviceName({required Object char}) => 'El nombre de un dispositivo no puede contener caracteres de control (se encontró ${char})';
+	@override late final _Translations$errors$reason$es reason = _Translations$errors$reason$es._(_root);
+}
+
+// Path: errors.reason
+class _Translations$errors$reason$es extends Translations$errors$reason$en {
+	_Translations$errors$reason$es._(TranslationsEs root) : this._root = root, super.internal(root);
+
+	final TranslationsEs _root; // ignore: unused_field
+
+	// Translations
+	@override String idTooShort({required Object id, required Object min}) => 'El ID \'${id}\' es demasiado corto: usa al menos ${min} caracteres';
+	@override String invalidId({required Object id}) => 'ID no válido: \'${id}\'';
+	@override String get titleEmpty => 'Una tarea necesita un título';
+	@override String titleTooLong({required Object max, required Object chars}) => 'El título de una tarea puede tener como máximo ${max} caracteres (este tiene ${chars}); pon los detalles en las notas';
+	@override String get parentInOtherProject => 'Una subtarea debe estar en el mismo proyecto que su tarea padre';
+	@override String get subtaskTooDeep => 'Solo se admite un nivel de subtareas';
+	@override String get ownParent => 'Una tarea no puede ser su propia tarea padre';
+	@override String get parentHasSubtasks => 'Una tarea con subtareas no puede pasar a ser subtarea';
+	@override String get commentEmpty => 'Un comentario no puede estar vacío';
+	@override String get labelAddedAndRemoved => 'Una etiqueta no puede añadirse y quitarse a la vez';
+	@override String unrecognizedDate({required Object input}) => 'Fecha no reconocida: \'${input}\'';
+	@override String unrecognizedTime({required Object input}) => 'Hora no reconocida: \'${input}\'';
+}
+
 /// The flat map containing all translations for locale <es>.
 /// Only for edge cases! For simple maps, use the map function of this library.
 ///
@@ -67,6 +132,51 @@ extension on TranslationsEs {
 			'common.tomorrow' => 'Mañana',
 			'common.yesterday' => 'Ayer',
 			'common.inbox' => 'Bandeja de entrada',
+			'errors.generic' => 'Algo ha ido mal',
+			'errors.unreachable' => 'No se puede llegar al servidor: revisa la dirección y tu conexión',
+			'errors.timeout' => 'El servidor no ha respondido a tiempo',
+			'errors.serverTooOld' => ({required Object have, required Object need}) => 'Este servidor es demasiado antiguo para la app (habla el nivel de API ${have} y la app necesita ${need}): actualiza nudod',
+			'errors.badResponse' => 'El servidor ha respondido algo que la app no entiende: revisa la dirección',
+			'errors.tooManyAttemptsWait' => ({required Object minutes}) => 'Demasiados intentos fallidos desde esta dirección: vuelve a intentarlo en ${minutes} min',
+			'errors.tooManyAttempts' => 'Demasiados intentos fallidos desde esta dirección: espera unos minutos y vuelve a intentarlo',
+			'errors.unauthorized' => 'Este dispositivo no tiene una sesión válida: falta el token o es desconocido',
+			'errors.sessionRevoked' => 'La sesión de este dispositivo fue revocada: vuelve a emparejarlo',
+			'errors.invalidCode' => 'Este código de emparejamiento no es válido: puede ser incorrecto, haber caducado o estar ya usado',
+			'errors.authDisabled' => 'Este servidor no exige sesión, así que no tiene dispositivos que emparejar ni listar',
+			'errors.payloadTooLarge' => 'La petición es demasiado grande para el servidor (el límite es 1 MiB)',
+			'errors.noProject' => ({required Object path}) => '\'${path}\' no está dentro de un repositorio git ni de un proyecto inicializado',
+			'errors.notFound' => ({required Object what}) => 'No encontrado: ${what}',
+			'errors.notFoundTask' => ({required Object reference}) => 'Tarea no encontrada: ${reference}',
+			'errors.notFoundProject' => ({required Object reference}) => 'Proyecto no encontrado: ${reference}',
+			'errors.notFoundComment' => ({required Object reference}) => 'Comentario no encontrado: ${reference}',
+			'errors.notFoundLink' => ({required Object reference}) => 'Enlace no encontrado: ${reference}',
+			'errors.notFoundDevice' => ({required Object reference}) => 'Dispositivo no encontrado: ${reference}',
+			'errors.notFoundLabel' => ({required Object reference}) => 'Etiqueta no encontrada: \'${reference}\'',
+			'errors.notFoundProjectPath' => ({required Object reference}) => 'Ruta de proyecto no encontrada: \'${reference}\'',
+			'errors.notFoundDependency' => ({required Object reference}) => 'Dependencia no encontrada: ${reference}',
+			'errors.ambiguous' => ({required Object prefix}) => 'El prefijo \'${prefix}\' coincide con más de una tarea',
+			'errors.ambiguousComment' => ({required Object prefix}) => 'El prefijo \'${prefix}\' coincide con más de un comentario',
+			'errors.ambiguousLink' => ({required Object prefix}) => 'El prefijo \'${prefix}\' coincide con más de un enlace',
+			'errors.ambiguousDevice' => ({required Object prefix}) => 'El prefijo \'${prefix}\' coincide con más de un dispositivo',
+			'errors.controlCharacterTitle' => ({required Object char}) => 'El título de una tarea no puede contener caracteres de control (se encontró ${char})',
+			'errors.controlCharacterNotes' => ({required Object char}) => 'Las notas de una tarea no pueden contener caracteres de control, salvo saltos de línea y tabuladores (se encontró ${char})',
+			'errors.controlCharacterProjectName' => ({required Object char}) => 'El nombre de un proyecto no puede contener caracteres de control (se encontró ${char})',
+			'errors.controlCharacterLabel' => ({required Object char}) => 'El nombre de una etiqueta no puede contener caracteres de control (se encontró ${char})',
+			'errors.controlCharacterComment' => ({required Object char}) => 'Un comentario no puede contener caracteres de control, salvo saltos de línea y tabuladores (se encontró ${char})',
+			'errors.controlCharacterAuthor' => ({required Object char}) => 'El autor de un comentario no puede contener caracteres de control (se encontró ${char})',
+			'errors.controlCharacterDeviceName' => ({required Object char}) => 'El nombre de un dispositivo no puede contener caracteres de control (se encontró ${char})',
+			'errors.reason.idTooShort' => ({required Object id, required Object min}) => 'El ID \'${id}\' es demasiado corto: usa al menos ${min} caracteres',
+			'errors.reason.invalidId' => ({required Object id}) => 'ID no válido: \'${id}\'',
+			'errors.reason.titleEmpty' => 'Una tarea necesita un título',
+			'errors.reason.titleTooLong' => ({required Object max, required Object chars}) => 'El título de una tarea puede tener como máximo ${max} caracteres (este tiene ${chars}); pon los detalles en las notas',
+			'errors.reason.parentInOtherProject' => 'Una subtarea debe estar en el mismo proyecto que su tarea padre',
+			'errors.reason.subtaskTooDeep' => 'Solo se admite un nivel de subtareas',
+			'errors.reason.ownParent' => 'Una tarea no puede ser su propia tarea padre',
+			'errors.reason.parentHasSubtasks' => 'Una tarea con subtareas no puede pasar a ser subtarea',
+			'errors.reason.commentEmpty' => 'Un comentario no puede estar vacío',
+			'errors.reason.labelAddedAndRemoved' => 'Una etiqueta no puede añadirse y quitarse a la vez',
+			'errors.reason.unrecognizedDate' => ({required Object input}) => 'Fecha no reconocida: \'${input}\'',
+			'errors.reason.unrecognizedTime' => ({required Object input}) => 'Hora no reconocida: \'${input}\'',
 			_ => null,
 		};
 	}

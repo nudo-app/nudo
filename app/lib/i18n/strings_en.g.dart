@@ -42,6 +42,7 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 
 	// Translations
 	late final Translations$common$en common = Translations$common$en.internal(_root);
+	late final Translations$errors$en errors = Translations$errors$en.internal(_root);
 }
 
 // Path: common
@@ -65,6 +66,161 @@ class Translations$common$en {
 	String get inbox => 'Inbox';
 }
 
+// Path: errors
+class Translations$errors$en {
+	Translations$errors$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Something went wrong'
+	String get generic => 'Something went wrong';
+
+	/// en: 'Can't reach the server: check the address and your connection'
+	String get unreachable => 'Can\'t reach the server: check the address and your connection';
+
+	/// en: 'The server did not answer in time'
+	String get timeout => 'The server did not answer in time';
+
+	/// en: 'This server is too old for the app (it speaks API level {have}, the app needs {need}): update nudod'
+	String serverTooOld({required Object have, required Object need}) => 'This server is too old for the app (it speaks API level ${have}, the app needs ${need}): update nudod';
+
+	/// en: 'The server answered something the app doesn't understand: check the address'
+	String get badResponse => 'The server answered something the app doesn\'t understand: check the address';
+
+	/// en: 'Too many failed attempts from this address: try again in {minutes} min'
+	String tooManyAttemptsWait({required Object minutes}) => 'Too many failed attempts from this address: try again in ${minutes} min';
+
+	/// en: 'Too many failed attempts from this address: wait a few minutes and try again'
+	String get tooManyAttempts => 'Too many failed attempts from this address: wait a few minutes and try again';
+
+	/// en: 'This device has no valid session: the token is missing or unknown'
+	String get unauthorized => 'This device has no valid session: the token is missing or unknown';
+
+	/// en: 'This device's session was revoked: pair it again'
+	String get sessionRevoked => 'This device\'s session was revoked: pair it again';
+
+	/// en: 'This pairing code is not valid: it may be wrong, expired or already used'
+	String get invalidCode => 'This pairing code is not valid: it may be wrong, expired or already used';
+
+	/// en: 'This server requires no session, so it has no devices to pair or list'
+	String get authDisabled => 'This server requires no session, so it has no devices to pair or list';
+
+	/// en: 'The request is too large for the server (the limit is 1 MiB)'
+	String get payloadTooLarge => 'The request is too large for the server (the limit is 1 MiB)';
+
+	/// en: ''{path}' is not inside a git repo or an initialized project'
+	String noProject({required Object path}) => '\'${path}\' is not inside a git repo or an initialized project';
+
+	/// en: 'Not found: {what}'
+	String notFound({required Object what}) => 'Not found: ${what}';
+
+	/// en: 'Task not found: {reference}'
+	String notFoundTask({required Object reference}) => 'Task not found: ${reference}';
+
+	/// en: 'Project not found: {reference}'
+	String notFoundProject({required Object reference}) => 'Project not found: ${reference}';
+
+	/// en: 'Comment not found: {reference}'
+	String notFoundComment({required Object reference}) => 'Comment not found: ${reference}';
+
+	/// en: 'Link not found: {reference}'
+	String notFoundLink({required Object reference}) => 'Link not found: ${reference}';
+
+	/// en: 'Device not found: {reference}'
+	String notFoundDevice({required Object reference}) => 'Device not found: ${reference}';
+
+	/// en: 'Label not found: '{reference}''
+	String notFoundLabel({required Object reference}) => 'Label not found: \'${reference}\'';
+
+	/// en: 'Project path not found: '{reference}''
+	String notFoundProjectPath({required Object reference}) => 'Project path not found: \'${reference}\'';
+
+	/// en: 'Dependency not found: {reference}'
+	String notFoundDependency({required Object reference}) => 'Dependency not found: ${reference}';
+
+	/// en: 'The prefix '{prefix}' matches more than one task'
+	String ambiguous({required Object prefix}) => 'The prefix \'${prefix}\' matches more than one task';
+
+	/// en: 'The prefix '{prefix}' matches more than one comment'
+	String ambiguousComment({required Object prefix}) => 'The prefix \'${prefix}\' matches more than one comment';
+
+	/// en: 'The prefix '{prefix}' matches more than one link'
+	String ambiguousLink({required Object prefix}) => 'The prefix \'${prefix}\' matches more than one link';
+
+	/// en: 'The prefix '{prefix}' matches more than one device'
+	String ambiguousDevice({required Object prefix}) => 'The prefix \'${prefix}\' matches more than one device';
+
+	/// en: 'A task title can't contain control characters (found {char})'
+	String controlCharacterTitle({required Object char}) => 'A task title can\'t contain control characters (found ${char})';
+
+	/// en: 'Task notes can't contain control characters other than line breaks and tabs (found {char})'
+	String controlCharacterNotes({required Object char}) => 'Task notes can\'t contain control characters other than line breaks and tabs (found ${char})';
+
+	/// en: 'A project name can't contain control characters (found {char})'
+	String controlCharacterProjectName({required Object char}) => 'A project name can\'t contain control characters (found ${char})';
+
+	/// en: 'A label name can't contain control characters (found {char})'
+	String controlCharacterLabel({required Object char}) => 'A label name can\'t contain control characters (found ${char})';
+
+	/// en: 'A comment can't contain control characters other than line breaks and tabs (found {char})'
+	String controlCharacterComment({required Object char}) => 'A comment can\'t contain control characters other than line breaks and tabs (found ${char})';
+
+	/// en: 'A comment author can't contain control characters (found {char})'
+	String controlCharacterAuthor({required Object char}) => 'A comment author can\'t contain control characters (found ${char})';
+
+	/// en: 'A device name can't contain control characters (found {char})'
+	String controlCharacterDeviceName({required Object char}) => 'A device name can\'t contain control characters (found ${char})';
+
+	late final Translations$errors$reason$en reason = Translations$errors$reason$en.internal(_root);
+}
+
+// Path: errors.reason
+class Translations$errors$reason$en {
+	Translations$errors$reason$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'ID '{id}' is too short: use at least {min} characters'
+	String idTooShort({required Object id, required Object min}) => 'ID \'${id}\' is too short: use at least ${min} characters';
+
+	/// en: 'Invalid ID: '{id}''
+	String invalidId({required Object id}) => 'Invalid ID: \'${id}\'';
+
+	/// en: 'A task needs a title'
+	String get titleEmpty => 'A task needs a title';
+
+	/// en: 'A task title can have at most {max} characters (this one has {chars}); put the details in the notes'
+	String titleTooLong({required Object max, required Object chars}) => 'A task title can have at most ${max} characters (this one has ${chars}); put the details in the notes';
+
+	/// en: 'A subtask must be in the same project as its parent'
+	String get parentInOtherProject => 'A subtask must be in the same project as its parent';
+
+	/// en: 'Only one level of subtasks is supported'
+	String get subtaskTooDeep => 'Only one level of subtasks is supported';
+
+	/// en: 'A task cannot be its own parent'
+	String get ownParent => 'A task cannot be its own parent';
+
+	/// en: 'A task with subtasks cannot become a subtask'
+	String get parentHasSubtasks => 'A task with subtasks cannot become a subtask';
+
+	/// en: 'A comment can't be empty'
+	String get commentEmpty => 'A comment can\'t be empty';
+
+	/// en: 'A label can't be added and removed at once'
+	String get labelAddedAndRemoved => 'A label can\'t be added and removed at once';
+
+	/// en: 'Unrecognized date: '{input}''
+	String unrecognizedDate({required Object input}) => 'Unrecognized date: \'${input}\'';
+
+	/// en: 'Unrecognized time: '{input}''
+	String unrecognizedTime({required Object input}) => 'Unrecognized time: \'${input}\'';
+}
+
 /// The flat map containing all translations for locale <en>.
 /// Only for edge cases! For simple maps, use the map function of this library.
 ///
@@ -77,6 +233,51 @@ extension on Translations {
 			'common.tomorrow' => 'Tomorrow',
 			'common.yesterday' => 'Yesterday',
 			'common.inbox' => 'Inbox',
+			'errors.generic' => 'Something went wrong',
+			'errors.unreachable' => 'Can\'t reach the server: check the address and your connection',
+			'errors.timeout' => 'The server did not answer in time',
+			'errors.serverTooOld' => ({required Object have, required Object need}) => 'This server is too old for the app (it speaks API level ${have}, the app needs ${need}): update nudod',
+			'errors.badResponse' => 'The server answered something the app doesn\'t understand: check the address',
+			'errors.tooManyAttemptsWait' => ({required Object minutes}) => 'Too many failed attempts from this address: try again in ${minutes} min',
+			'errors.tooManyAttempts' => 'Too many failed attempts from this address: wait a few minutes and try again',
+			'errors.unauthorized' => 'This device has no valid session: the token is missing or unknown',
+			'errors.sessionRevoked' => 'This device\'s session was revoked: pair it again',
+			'errors.invalidCode' => 'This pairing code is not valid: it may be wrong, expired or already used',
+			'errors.authDisabled' => 'This server requires no session, so it has no devices to pair or list',
+			'errors.payloadTooLarge' => 'The request is too large for the server (the limit is 1 MiB)',
+			'errors.noProject' => ({required Object path}) => '\'${path}\' is not inside a git repo or an initialized project',
+			'errors.notFound' => ({required Object what}) => 'Not found: ${what}',
+			'errors.notFoundTask' => ({required Object reference}) => 'Task not found: ${reference}',
+			'errors.notFoundProject' => ({required Object reference}) => 'Project not found: ${reference}',
+			'errors.notFoundComment' => ({required Object reference}) => 'Comment not found: ${reference}',
+			'errors.notFoundLink' => ({required Object reference}) => 'Link not found: ${reference}',
+			'errors.notFoundDevice' => ({required Object reference}) => 'Device not found: ${reference}',
+			'errors.notFoundLabel' => ({required Object reference}) => 'Label not found: \'${reference}\'',
+			'errors.notFoundProjectPath' => ({required Object reference}) => 'Project path not found: \'${reference}\'',
+			'errors.notFoundDependency' => ({required Object reference}) => 'Dependency not found: ${reference}',
+			'errors.ambiguous' => ({required Object prefix}) => 'The prefix \'${prefix}\' matches more than one task',
+			'errors.ambiguousComment' => ({required Object prefix}) => 'The prefix \'${prefix}\' matches more than one comment',
+			'errors.ambiguousLink' => ({required Object prefix}) => 'The prefix \'${prefix}\' matches more than one link',
+			'errors.ambiguousDevice' => ({required Object prefix}) => 'The prefix \'${prefix}\' matches more than one device',
+			'errors.controlCharacterTitle' => ({required Object char}) => 'A task title can\'t contain control characters (found ${char})',
+			'errors.controlCharacterNotes' => ({required Object char}) => 'Task notes can\'t contain control characters other than line breaks and tabs (found ${char})',
+			'errors.controlCharacterProjectName' => ({required Object char}) => 'A project name can\'t contain control characters (found ${char})',
+			'errors.controlCharacterLabel' => ({required Object char}) => 'A label name can\'t contain control characters (found ${char})',
+			'errors.controlCharacterComment' => ({required Object char}) => 'A comment can\'t contain control characters other than line breaks and tabs (found ${char})',
+			'errors.controlCharacterAuthor' => ({required Object char}) => 'A comment author can\'t contain control characters (found ${char})',
+			'errors.controlCharacterDeviceName' => ({required Object char}) => 'A device name can\'t contain control characters (found ${char})',
+			'errors.reason.idTooShort' => ({required Object id, required Object min}) => 'ID \'${id}\' is too short: use at least ${min} characters',
+			'errors.reason.invalidId' => ({required Object id}) => 'Invalid ID: \'${id}\'',
+			'errors.reason.titleEmpty' => 'A task needs a title',
+			'errors.reason.titleTooLong' => ({required Object max, required Object chars}) => 'A task title can have at most ${max} characters (this one has ${chars}); put the details in the notes',
+			'errors.reason.parentInOtherProject' => 'A subtask must be in the same project as its parent',
+			'errors.reason.subtaskTooDeep' => 'Only one level of subtasks is supported',
+			'errors.reason.ownParent' => 'A task cannot be its own parent',
+			'errors.reason.parentHasSubtasks' => 'A task with subtasks cannot become a subtask',
+			'errors.reason.commentEmpty' => 'A comment can\'t be empty',
+			'errors.reason.labelAddedAndRemoved' => 'A label can\'t be added and removed at once',
+			'errors.reason.unrecognizedDate' => ({required Object input}) => 'Unrecognized date: \'${input}\'',
+			'errors.reason.unrecognizedTime' => ({required Object input}) => 'Unrecognized time: \'${input}\'',
 			_ => null,
 		};
 	}
