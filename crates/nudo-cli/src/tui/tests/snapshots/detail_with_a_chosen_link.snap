@@ -18,7 +18,7 @@ description: "120x20: `due today` open beside the list, scrolled down to the las
 |   other                 2                                                     │ Line 7 of the notes.                  ▐|
 |                              ▾ No date  1                                     │                                       ▐|
 |                                ○ someday                                      │ Line 8 of the notes.                  ▐|
-|                                                                               │                                       ▐|
+|                                                                               │                                       │|
 |                                                                               │ Blocked by abc100 and #abc106.        │|
 |                                                                               ╰───────────────────────────────────────╯|
 | esc close ← tasks a add space done d due e edit n notes del delete tab view s search c completed q quit         ? help |

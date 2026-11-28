@@ -400,7 +400,7 @@ fn detail_with_a_highlighted_comment() {
 
 /// `due today` with short notes and two comments, one in Markdown, open beside the list.
 fn with_comments() -> Fixture {
-    let mut f = standard(120, 30);
+    let mut f = standard(120, 42);
     let mut tasks = f.app.data().tasks().to_vec();
     let task = tasks.iter_mut().find(|t| t.id == f.today).unwrap();
     task.notes_md = "Short notes.".into();

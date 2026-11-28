@@ -13,7 +13,7 @@ use super::*;
 
 /// Room for the detail beside the list.
 const W: u16 = 120;
-const H: u16 = 30;
+const H: u16 = 40;
 
 /// The id of the loaded task with this title.
 fn id_of(app: &App, title: &str) -> TaskId {

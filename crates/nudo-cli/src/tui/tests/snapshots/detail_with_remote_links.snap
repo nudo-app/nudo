@@ -4,25 +4,25 @@ description: "120x24: `due today` open beside the list, with two remote links af
 ---
 | nudo [git] (/srv/code/nudo)  [labels]                                                                      ● host:7878 |
 |                                                                               ╭───────────────────────────────────────╮|
-|   ╭╮ ╷╷ ┌╮ ╭╮                ▾ Overdue  1                                     │ ○ due today                           │|
-|   ╵╵ ╰╯ └╯ ╰╯                  ○ late one                                     │ ───────────────────────────────────── │|
-|   vx.y.z                          15 Oct                                      │ id       abc101                       │|
-| ─────────────────────────                                                     │ project  nudo                         │|
-|   Today                 3    ▾ Today  2                                       │ due      Mon 19 Oct 2026 · today      │|
-|   Upcoming              2   ▌▾ ○ due today ≡                                  │ created  Mon 12 Oct 2026 · 7 days ago │|
-|   All                   7      ╰──○ a subtask                                 │ remote   • issues/552 · closed        │|
-| ─────────────────────────                                                     │          • pull/560                   │|
-|   Inbox                      ▾ Upcoming  1                                    │                                       │|
-| ─────────────────────────      ○ next week                                    │ Subtasks  0/1                         │|
-| ▌ nudo                  5         Sat                                         │ ───────────────────────────────────── │|
-|   other                 2                                                     │  ○ a subtask                          │|
-|                              ▾ No date  1                                     │                                       │|
-|                                ○ someday                                      │ Notes                                 │|
-|                                                                               │ ───────────────────────────────────── │|
+|   ╭╮ ╷╷ ┌╮ ╭╮                ▾ Overdue  1                                     │ ○ due today                           ▐|
+|   ╵╵ ╰╯ └╯ ╰╯                  ○ late one                                     │ ───────────────────────────────────── ▐|
+|   vx.y.z                          15 Oct                                      │ id       abc101                       ▐|
+| ─────────────────────────                                                     │ project  nudo                         ▐|
+|   Today                 3    ▾ Today  2                                       │ due      Mon 19 Oct 2026 · today      ▐|
+|   Upcoming              2   ▌▾ ○ due today ≡                                  │ created  Mon 12 Oct 2026 · 7 days ago ▐|
+|   All                   7      ╰──○ a subtask                                 │ remote   • issues/552 · closed        ▐|
+| ─────────────────────────                                                     │          • pull/560                   ▐|
+|   Inbox                      ▾ Upcoming  1                                    │                                       ▐|
+| ─────────────────────────      ○ next week                                    │                                       ▐|
+| ▌ nudo                  5         Sat                                         │ ╭───────────────────────────────────╮ ▐|
+|   other                 2                                                     │ │ SUBTASKS  0/1                     │ ▐|
+|                              ▾ No date  1                                     │ ╰───────────────────────────────────╯ ▐|
+|                                ○ someday                                      │  ○ a subtask                          ▐|
+|                                                                               │                                       ▐|
+|                                                                               │                                       ▐|
+|                                                                               │ ╭───────────────────────────────────╮ │|
+|                                                                               │ │ NOTES                             │ │|
+|                                                                               │ ╰───────────────────────────────────╯ │|
 |                                                                               │ Short notes.                          │|
-|                                                                               │                                       │|
-|                                                                               │ Comments  0                 + comment │|
-|                                                                               │ ───────────────────────────────────── │|
-|                                                                               │                                       │|
 |                                                                               ╰───────────────────────────────────────╯|
 | esc close ← tasks a add space done d due e edit n notes del delete tab view s search c completed q quit         ? help |

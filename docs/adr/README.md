@@ -103,7 +103,7 @@ What follows, good and bad, including what is not built yet.
 | [0058](0058-the-highlight-cache-is-least-recently-used.md) | The highlight cache keeps 256 blocks, least recently used out first | 2026-11-27 | Accepted; amends 0056 |
 | [0059](0059-tasks-depend-on-other-tasks-and-blocked-is-derived.md) | Tasks depend on other tasks, and "blocked" is derived | 2026-11-27 | Accepted |
 | [0060](0060-dragging-over-a-list-task-selects-its-id-and-title.md) | Dragging over a task of the list selects its id and title | 2026-11-27 | Accepted; completes 0036 |
-| [0061](0061-a-highlighted-comment-is-marked-by-a-thin-bar.md) | A highlighted comment is marked by a thin bar, its byline sits on a band, and the comments have mouse buttons | 2026-11-27 | Accepted; amends 0045 |
+| [0061](0061-a-highlighted-comment-is-marked-by-a-thin-bar.md) | A highlighted comment is marked by a thin bar, its byline sits on a band, and the comments have mouse buttons | 2026-11-27 | Accepted; amends 0045, amended by 0070 |
 | [0062](0062-exit-codes-tell-usage-errors-and-partial-failures-apart.md) | Exit codes tell usage errors and partial failures apart | 2026-11-27 | Accepted |
 | [0063](0063-invalid-input-carries-a-stable-reason.md) | Invalid input carries a stable reason | 2026-11-27 | Accepted; amends 0021 |
 | [0064](0064-a-clean-shutdown-leaves-a-marker-in-the-backup-folder.md) | A clean shutdown leaves a marker in the backup folder | 2026-11-27 | Accepted; amends 0007 |
@@ -112,3 +112,4 @@ What follows, good and bad, including what is not built yet.
 | [0067](0067-the-dart-wire-types-are-generated-from-nudo-core.md) | The Dart wire types are generated from `nudo_core` | 2026-11-28 | Accepted; amends 0020 |
 | [0068](0068-client-chosen-task-id.md) | The client may choose the id of a new task | 2026-11-28 | Accepted; amends 0001 |
 | [0069](0069-app-stack.md) | The stack of the Flutter app | 2026-11-28 | Accepted; builds on 0020 |
+| [0070](0070-layout-rows-are-not-copied.md) | Layout rows of the detail are not copied | 2026-11-28 | Accepted; amends 0061 |

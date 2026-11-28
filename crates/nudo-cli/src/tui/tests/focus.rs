@@ -303,7 +303,7 @@ fn a_section_header_keeps_the_last_task_open() {
     press(&mut f, KeyCode::Up);
     assert!(f.app.selected_task().is_none(), "on the Today header");
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
-    assert!(render(&mut f.app, 120, 20).contains("Subtasks  0/1"));
+    assert!(render(&mut f.app, 120, 20).contains("SUBTASKS  0/1"));
 
     // The keys of the panel reach that task even with a header selected.
     press(&mut f, KeyCode::Right);
@@ -351,12 +351,12 @@ fn without_room_for_both_only_the_focused_panel_shows() {
     select(&mut f.app, f.today);
     press(&mut f, KeyCode::Right);
     let screen = render(&mut f.app, 60, 20);
-    assert!(screen.contains("Subtasks"), "{screen}");
+    assert!(screen.contains("SUBTASKS"), "{screen}");
     assert!(!screen.contains("▾ Overdue"), "{screen}");
 
     press(&mut f, KeyCode::Left);
     let screen = render(&mut f.app, 60, 20);
-    assert!(!screen.contains("Subtasks"), "{screen}");
+    assert!(!screen.contains("SUBTASKS"), "{screen}");
     assert!(screen.contains("▾ Overdue"), "{screen}");
 
     // The sidebar pushes the list and the detail out of side by side: the list stays.
@@ -364,12 +364,12 @@ fn without_room_for_both_only_the_focused_panel_shows() {
     select(&mut f.app, f.today);
     press(&mut f, KeyCode::Right);
     let screen = render(&mut f.app, 100, 20);
-    assert!(screen.contains("Subtasks") && screen.contains("▾ Overdue"));
+    assert!(screen.contains("SUBTASKS") && screen.contains("▾ Overdue"));
     press(&mut f, KeyCode::Left);
     press(&mut f, KeyCode::Left);
     assert_eq!(f.app.focus(), Focus::Sidebar);
     let screen = render(&mut f.app, 100, 20);
-    assert!(!screen.contains("Subtasks"), "{screen}");
+    assert!(!screen.contains("SUBTASKS"), "{screen}");
     assert!(screen.contains("▾ Overdue"), "{screen}");
 }
 
@@ -614,7 +614,7 @@ fn the_lone_detail_does_not_offer_the_completed_filter() {
 
     // Drawn without room for both, the footer shows no `c` either.
     let screen = render(&mut f.app, 60, 20);
-    assert!(screen.contains("Subtasks"), "{screen}");
+    assert!(screen.contains("SUBTASKS"), "{screen}");
     assert!(!screen.contains("c completed"), "{screen}");
 }
 

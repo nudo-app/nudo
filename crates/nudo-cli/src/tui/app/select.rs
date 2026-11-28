@@ -78,7 +78,13 @@ impl TextRow {
         let mut col = 0;
         let mut text = String::new();
         let mut cells = Vec::new();
-        for span in &line.spans {
+        // A layout row has no text: nothing of it is selected, reversed or copied.
+        let spans = if join == Join::Layout {
+            &[][..]
+        } else {
+            &line.spans[..]
+        };
+        for span in spans {
             for grapheme in span.styled_graphemes(Style::new()) {
                 let start = text.len();
                 text.push_str(grapheme.symbol);
@@ -416,6 +422,7 @@ impl DetailText {
 fn start_of(join: Join, col: usize) -> usize {
     match join {
         Join::Break => col,
+        Join::Layout => usize::MAX,
         Join::Indented { indent } | Join::Wrap { indent, .. } => col.max(indent),
     }
 }
@@ -425,6 +432,7 @@ fn start_of(join: Join, col: usize) -> usize {
 fn join_to(out: &mut String, join: Join) {
     match join {
         Join::Break | Join::Indented { .. } => out.push('\n'),
+        Join::Layout => {}
         Join::Wrap { space, .. } => {
             if space && !out.is_empty() && !out.ends_with('\n') {
                 out.push(' ');
@@ -475,6 +483,23 @@ mod tests {
         assert_eq!(text.copy(at(0, 4), at(1, 6)), "title that wraps");
         // Starting on a wrapped row leaves its indent out.
         assert_eq!(text.copy(at(1, 0), at(1, usize::MAX)), "wraps twice");
+    }
+
+    #[test]
+    fn layout_rows_add_nothing_to_the_copy_and_have_no_text() {
+        let text = rows(&[
+            ("above", Join::Break),
+            ("", Join::Layout),
+            ("╭───╮", Join::Layout),
+            ("│ A │", Join::Layout),
+            ("╰───╯", Join::Layout),
+            ("below", Join::Break),
+        ]);
+        assert_eq!(text.copy(at(0, 0), at(5, usize::MAX)), "above\nbelow");
+        assert_eq!(text.copy(at(2, 0), at(3, usize::MAX)), "");
+        assert_eq!(text.rows[3].width(), 0, "nothing to select or reverse");
+        assert!(!text.rows[3].on_text(2));
+        assert_eq!(text.word_at(at(3, 2)), None);
     }
 
     #[test]

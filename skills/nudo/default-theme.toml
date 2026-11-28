@@ -66,8 +66,8 @@ fallback_256 = { dark = 238, light = 252 }
 
 # The band behind a comment's byline in the detail, with its own readable text.
 [surfaces.comment_header]
-amount = 0.20
-fallback_256 = { dark = 239, light = 251 }
+amount = 0.10
+fallback_256 = { dark = 236, light = 254 }
 fallback_fg = { dark = "white", light = "black" }
 
 [markdown]

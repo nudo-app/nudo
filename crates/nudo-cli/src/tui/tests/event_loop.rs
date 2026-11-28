@@ -308,7 +308,7 @@ fn selecting_a_folded_subtask_saves_the_unfold() {
         shows("child"),
         press('z'),
         press_key(KeyCode::Right),
-        shows("Subtasks"),
+        shows("SUBTASKS"),
         press_key(KeyCode::Down),
         press_key(KeyCode::Right),
         until("the unfold saved", |io| io.states.len() == 2),

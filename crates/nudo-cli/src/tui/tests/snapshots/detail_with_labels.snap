@@ -4,25 +4,25 @@ description: "120x24: `due today` open beside the list, with its labels under th
 ---
 | nudo [git] (/srv/code/nudo)  [labels]                                                                      ● host:7878 |
 |                                                                               ╭───────────────────────────────────────╮|
-|   ╭╮ ╷╷ ┌╮ ╭╮                ▾ Overdue  1                                     │ ○ due today                           │|
-|   ╵╵ ╰╯ └╯ ╰╯                  ○ late one                                     │    type/feature   ui                  │|
-|   vx.y.z                          15 Oct   bug   priority: high               │ ───────────────────────────────────── │|
-| ─────────────────────────                                                     │ id       abc101                       │|
-|   Today                 3    ▾ Today  2                                       │ project  nudo                         │|
-|   Upcoming              2   ▌▾ ○ due today                                    │ due      Mon 19 Oct 2026 · today      │|
-|   All                   7   ▌  │  type/feature   ui                           │ created  Mon 12 Oct 2026 · 7 days ago │|
-| ─────────────────────────      ╰──○ a subtask                                 │                                       │|
-|   Inbox                              waiting                                  │ Subtasks  0/1                         │|
-| ─────────────────────────                                                     │ ───────────────────────────────────── │|
-| ▌ nudo                  5    ▾ Upcoming  1                                    │  ○ a subtask                          │|
-|   other                 2      ○ next week                                    │     waiting                           │|
-|                                   Sat                                         │                                       │|
-|                                                                               │ Notes                                 │|
-|                              ▾ No date  1                                     │ ───────────────────────────────────── │|
-|                                ○ someday                                      │ None yet. Press n to write some.      │|
-|                                                                               │                                       │|
-|                                                                               │ Comments  0                 + comment │|
-|                                                                               │ ───────────────────────────────────── │|
-|                                                                               │                                       │|
+|   ╭╮ ╷╷ ┌╮ ╭╮                ▾ Overdue  1                                     │ ○ due today                           ▐|
+|   ╵╵ ╰╯ └╯ ╰╯                  ○ late one                                     │    type/feature   ui                  ▐|
+|   vx.y.z                          15 Oct   bug   priority: high               │ ───────────────────────────────────── ▐|
+| ─────────────────────────                                                     │ id       abc101                       ▐|
+|   Today                 3    ▾ Today  2                                       │ project  nudo                         ▐|
+|   Upcoming              2   ▌▾ ○ due today                                    │ due      Mon 19 Oct 2026 · today      ▐|
+|   All                   7   ▌  │  type/feature   ui                           │ created  Mon 12 Oct 2026 · 7 days ago ▐|
+| ─────────────────────────      ╰──○ a subtask                                 │                                       ▐|
+|   Inbox                              waiting                                  │                                       ▐|
+| ─────────────────────────                                                     │ ╭───────────────────────────────────╮ ▐|
+| ▌ nudo                  5    ▾ Upcoming  1                                    │ │ SUBTASKS  0/1                     │ ▐|
+|   other                 2      ○ next week                                    │ ╰───────────────────────────────────╯ ▐|
+|                                   Sat                                         │  ○ a subtask                          ▐|
+|                                                                               │     waiting                           ▐|
+|                              ▾ No date  1                                     │                                       ▐|
+|                                ○ someday                                      │                                       ▐|
+|                                                                               │ ╭───────────────────────────────────╮ │|
+|                                                                               │ │ NOTES                             │ │|
+|                                                                               │ ╰───────────────────────────────────╯ │|
+|                                                                               │ None yet. Press n to write some.      │|
 |                                                                               ╰───────────────────────────────────────╯|
 | esc close ← tasks a add space done d due e edit n notes del delete tab view s search c completed q quit         ? help |

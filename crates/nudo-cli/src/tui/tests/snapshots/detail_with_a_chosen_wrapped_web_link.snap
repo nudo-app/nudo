@@ -4,21 +4,21 @@ description: "120x20: `due today` open beside the list, its notes naming a task 
 ---
 | nudo [git] (/srv/code/nudo)  [labels]                                                                      ● host:7878 |
 |                                                                               ╭───────────────────────────────────────╮|
-|   ╭╮ ╷╷ ┌╮ ╭╮                ▾ Overdue  1                                     │ ○ due today                           ▐|
-|   ╵╵ ╰╯ └╯ ╰╯                  ○ late one                                     │ ───────────────────────────────────── ▐|
-|   vx.y.z                          15 Oct                                      │ id       abc101                       ▐|
-| ─────────────────────────                                                     │ project  nudo                         ▐|
-|   Today                 3    ▾ Today  2                                       │ due      Mon 19 Oct 2026 · today      ▐|
-|   Upcoming              2   ▌▾ ○ due today ≡                                  │ created  Mon 12 Oct 2026 · 7 days ago ▐|
-|   All                   7      ╰──○ a subtask                                 │                                       ▐|
-| ─────────────────────────                                                     │ Subtasks  0/1                         ▐|
-|   Inbox                      ▾ Upcoming  1                                    │ ───────────────────────────────────── ▐|
+|   ╭╮ ╷╷ ┌╮ ╭╮                ▾ Overdue  1                                     │ id       abc101                       │|
+|   ╵╵ ╰╯ └╯ ╰╯                  ○ late one                                     │ project  nudo                         ▐|
+|   vx.y.z                          15 Oct                                      │ due      Mon 19 Oct 2026 · today      ▐|
+| ─────────────────────────                                                     │ created  Mon 12 Oct 2026 · 7 days ago ▐|
+|   Today                 3    ▾ Today  2                                       │                                       ▐|
+|   Upcoming              2   ▌▾ ○ due today ≡                                  │                                       ▐|
+|   All                   7      ╰──○ a subtask                                 │ ╭───────────────────────────────────╮ ▐|
+| ─────────────────────────                                                     │ │ SUBTASKS  0/1                     │ ▐|
+|   Inbox                      ▾ Upcoming  1                                    │ ╰───────────────────────────────────╯ ▐|
 | ─────────────────────────      ○ next week                                    │  ○ a subtask                          ▐|
 | ▌ nudo                  5         Sat                                         │                                       ▐|
-|   other                 2                                                     │ Notes                                 ▐|
-|                              ▾ No date  1                                     │ ───────────────────────────────────── ▐|
-|                                ○ someday                                      │ Before abc100, a web link with text   │|
-|                                                                               │ long enough to wrap onto the next row │|
-|                                                                               │ of the detail, then the rest.         │|
+|   other                 2                                                     │                                       │|
+|                              ▾ No date  1                                     │ ╭───────────────────────────────────╮ │|
+|                                ○ someday                                      │ │ NOTES                             │ │|
+|                                                                               │ ╰───────────────────────────────────╯ │|
+|                                                                               │ Before abc100, a web link with text   │|
 |                                                                               ╰───────────────────────────────────────╯|
 | esc close ← tasks a add space done d due e edit n notes del delete tab view s search c completed q quit         ? help |

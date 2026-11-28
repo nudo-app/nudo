@@ -268,9 +268,9 @@ mod tests {
                 pill_done: surface(0.08, None, idx(236, 254), idx(244, 245)),
                 separator: surface(0.18, None, idx(238, 252), None),
                 comment_header: surface(
-                    0.20,
+                    0.10,
                     None,
-                    idx(239, 251),
+                    idx(236, 254),
                     Some(pick(light, Color::White, Color::Black)),
                 ),
             },

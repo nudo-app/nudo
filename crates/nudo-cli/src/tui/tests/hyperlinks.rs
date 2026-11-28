@@ -14,7 +14,7 @@ use crate::tui::view::hyperlink::visible;
 use nudo_core::model::LinkState;
 
 const W: u16 = 120;
-const H: u16 = 30;
+const H: u16 = 40;
 
 /// Opens `due today` beside the list with these notes and one comment.
 fn opened(notes: &str, comment_body: &str) -> Fixture {

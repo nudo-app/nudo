@@ -1,6 +1,6 @@
 # 0061. A highlighted comment is marked by a thin bar, its byline sits on a band, and the comments have mouse buttons
 
-- Status: Accepted; amends [0045](0045-the-tui-colours-come-from-an-embedded-theme.md)
+- Status: Accepted; amends [0045](0045-the-tui-colours-come-from-an-embedded-theme.md); amended by [0070](0070-layout-rows-are-not-copied.md)
 - Date: 2026-11-27
 
 ## Context

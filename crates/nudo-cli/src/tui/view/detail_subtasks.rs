@@ -3,11 +3,11 @@
 
 use nudo_core::config::Density;
 use nudo_core::model::Task;
-use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
-use super::detail::{DetailLine, DetailPane, rule, selected_line};
+use super::detail::{DetailLine, DetailPane, selected_line};
+use super::detail_section::{SECTION_LEAD, section_header};
 use super::panel::{dashed_rule, half_line};
 use super::row_layout::{ids_width, row_marks};
 use super::task_row::{check_and_title, marks_style, title_spans};
@@ -25,20 +25,17 @@ impl DetailPane<'_> {
     /// rule between subtasks, and the highlighted one takes half of the lines around it.
     pub(super) fn subtask_lines(&self, width: usize) -> Vec<(DetailLine, Option<DetailItem>)> {
         let (done, total) = self.subtask_counts;
-        let mut lines = vec![
-            ((Line::raw(""), Join::Break), None),
-            (
-                (
-                    Line::from(vec![
-                        Span::styled(fl!("tui-subtasks"), Style::new().bold()),
-                        Span::styled(format!("  {done}/{total}"), self.theme.dim()),
-                    ]),
-                    Join::Break,
-                ),
-                None,
-            ),
-            ((rule(width, self.theme), Join::Break), None),
-        ];
+        let header = section_header(
+            &fl!("tui-subtasks"),
+            &format!("{done}/{total}"),
+            None,
+            width,
+            self.theme,
+        );
+        let mut lines: Vec<(DetailLine, Option<DetailItem>)> = (0..SECTION_LEAD)
+            .map(|_| ((Line::raw(""), Join::Layout), None))
+            .chain(header.lines.into_iter().map(|line| (line, None)))
+            .collect();
         let comfortable = self.density == Density::Comfortable;
         let highlighted = |sub: Option<&&Task>| {
             sub.is_some_and(|sub| self.highlighted == Some(DetailItem::Subtask(sub.id)))

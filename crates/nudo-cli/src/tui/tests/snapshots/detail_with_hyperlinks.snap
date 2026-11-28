@@ -11,18 +11,18 @@ description: "120x24: `due today` open beside the list, its notes with links the
 |   Today                 3    ▾ Today  2                                       │ due      Mon 19 Oct 2026 · today      ▐|
 |   Upcoming              2   ▌▾ ○ due today ≡                                  │ created  Mon 12 Oct 2026 · 7 days ago ▐|
 |   All                   7      ╰──○ a subtask                                 │                                       ▐|
-| ─────────────────────────                                                     │ Subtasks  0/1                         ▐|
-|   Inbox                      ▾ Upcoming  1                                    │ ───────────────────────────────────── ▐|
-| ─────────────────────────      ○ next week                                    │  ○ a subtask                          ▐|
-| ▌ nudo                  5         Sat                                         │                                       ▐|
-|   other                 2                                                     │ Notes                                 ▐|
-|                              ▾ No date  1                                     │ ───────────────────────────────────── ▐|
-|                                ○ someday                                      │ See the docs,                         ▐|
-|                                                                               │ https://example.com/bare and          ▐|
-|                                                                               │ the plan ./plan.md.                   ▐|
-|                                                                               │                                       ▐|
-|                                                                               │ a picture and a link text long enough │|
-|                                                                               │ to wrap onto the next row of the      │|
-|                                                                               │ detail.                               │|
+| ─────────────────────────                                                     │                                       ▐|
+|   Inbox                      ▾ Upcoming  1                                    │ ╭───────────────────────────────────╮ ▐|
+| ─────────────────────────      ○ next week                                    │ │ SUBTASKS  0/1                     │ ▐|
+| ▌ nudo                  5         Sat                                         │ ╰───────────────────────────────────╯ ▐|
+|   other                 2                                                     │  ○ a subtask                          ▐|
+|                              ▾ No date  1                                     │                                       ▐|
+|                                ○ someday                                      │                                       ▐|
+|                                                                               │ ╭───────────────────────────────────╮ │|
+|                                                                               │ │ NOTES                             │ │|
+|                                                                               │ ╰───────────────────────────────────╯ │|
+|                                                                               │ See the docs,                         │|
+|                                                                               │ https://example.com/bare and          │|
+|                                                                               │ the plan ./plan.md.                   │|
 |                                                                               ╰───────────────────────────────────────╯|
 | esc close ← tasks a add space done d due e edit n notes del delete tab view s search c completed q quit         ? help |

@@ -42,10 +42,10 @@ fn the_detail_is_in_spanish() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
-    let screen = render(&mut f.app, 100, 24);
+    let screen = render(&mut f.app, 100, 34);
     assert!(screen.contains("proyecto"), "{screen}");
     assert!(screen.contains("vence"), "{screen}");
-    assert!(screen.contains("Subtareas"), "{screen}");
+    assert!(screen.contains("SUBTAREAS"), "{screen}");
     assert!(
         screen.contains("Aún no hay. Pulsa n para escribir."),
         "{screen}"

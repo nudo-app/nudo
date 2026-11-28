@@ -1,4 +1,4 @@
-//! The comments of the open task, after its notes: a header that counts them, with the
+//! The comments of the open task, after its notes: a boxed header that counts them, with the
 //! button that adds one at its right end, then each comment under a dashed rule: its author
 //! and its local date and time on a band, with the buttons that edit and delete it at the
 //! band's right end, and its body rendered from Markdown under it, aligned with it after an
@@ -13,6 +13,7 @@ use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
+use super::detail_section::{BUTTON_RIGHT, SECTION_LEAD, section_header};
 use super::hyperlink::{self, Hyperlink};
 use super::panel::dashed_rule;
 use crate::tui::app::DetailItem;
@@ -29,8 +30,9 @@ const MARGIN: usize = 1;
 /// Between a comment's author and its date.
 const SEPARATOR: &str = " · ";
 
-/// Lines of the section before its header.
-const HEADER: usize = 1;
+/// Columns of band before a byline's author and after its last button, and lines of band
+/// above and below it.
+const PAD: usize = 1;
 
 /// Columns between two buttons on a line, and the least before the first one.
 const GAP: usize = 2;
@@ -69,36 +71,39 @@ pub(super) struct CommentsProps<'a> {
     pub refs: &'a TaskRefs,
 }
 
-/// The task's comments, oldest first, on lines `width` columns wide, under a header and
-/// `rule`, each one under a dashed rule, then a button that adds a comment, to go from the
-/// detail's line `first` on. Each line comes with the comment it shows, if any; the header
-/// line shows the button that adds a comment when it fits. Where the buttons are comes
-/// back with them.
-pub(super) fn comment_lines(
-    props: &CommentsProps,
-    width: usize,
-    rule: Line<'static>,
-    first: usize,
-) -> LaidComments {
+/// The task's comments, oldest first, on lines `width` columns wide, under a boxed
+/// header, each one under a dashed rule, then a button that adds a comment, to go from the
+/// detail's line `first` on. Each line comes with the comment it shows, if any; the header's
+/// lines show the button that adds a comment when it fits. Where the buttons are comes back
+/// with them.
+pub(super) fn comment_lines(props: &CommentsProps, width: usize, first: usize) -> LaidComments {
     let comments = &props.task.comments;
     let on_button = props.highlighted == Some(DetailItem::CommentButton);
-    let (header, button) = header_line(comments.len(), width, props.theme, on_button);
-    let mut lines = vec![
-        ((Line::raw(""), Join::Break), None),
-        (
-            (header, Join::Break),
-            button.map(|_| DetailItem::CommentButton),
-        ),
-        ((rule, Join::Break), None),
-    ];
-    let mut buttons: Vec<ButtonSpot> = button
-        .map(|width| ButtonSpot {
-            line: first + HEADER,
-            right: 0,
+    let style = if on_button {
+        props.theme.selection().fg(props.theme.accent())
+    } else {
+        Style::new().fg(props.theme.accent())
+    };
+    let header = section_header(
+        &fl!("tui-comments"),
+        &comments.len().to_string(),
+        Some((fl!("tui-comment-button"), style)),
+        width,
+        props.theme,
+    );
+    let item = header.button.map(|_| DetailItem::CommentButton);
+    let mut lines: Vec<CommentLine> = (0..SECTION_LEAD)
+        .map(|_| ((Line::raw(""), Join::Layout), None))
+        .collect();
+    let at = lines.len();
+    lines.extend(header.lines.into_iter().map(|line| (line, item)));
+    let mut buttons: Vec<ButtonSpot> = (header.button.into_iter())
+        .map(|(line, width)| ButtonSpot {
+            line: first + at + line,
+            right: BUTTON_RIGHT,
             width,
             kind: DetailButton::Add,
         })
-        .into_iter()
         .collect();
     let mut links = Vec::new();
     for (i, comment) in comments.iter().enumerate() {
@@ -112,7 +117,7 @@ pub(super) fn comment_lines(
         let row = first + lines.len();
         links.extend(comment_links.into_iter().map(|l| l.shifted(row, 0, ids)));
         buttons.extend(spots.into_iter().map(|(kind, right, width)| ButtonSpot {
-            line: row,
+            line: row + 1,
             right,
             width,
             kind,
@@ -166,34 +171,6 @@ fn with_thin_bar(mut line: Line<'static>, theme: Theme) -> Line<'static> {
     line
 }
 
-/// The header: the count of comments, then the button that adds one at the right end, if
-/// both fit, shown highlighted when `on_button`; and the columns the button takes.
-fn header_line(
-    count: usize,
-    width: usize,
-    theme: Theme,
-    on_button: bool,
-) -> (Line<'static>, Option<usize>) {
-    let mut spans = vec![
-        Span::styled(fl!("tui-comments"), Style::new().bold()),
-        Span::styled(format!("  {count}"), theme.dim()),
-    ];
-    let used: usize = spans.iter().map(|s| s.content.width()).sum();
-    let button = fl!("tui-comment-button");
-    let room = width.saturating_sub(used);
-    let fits = room > button.width();
-    if fits {
-        let style = if on_button {
-            theme.selection().fg(theme.accent())
-        } else {
-            Style::new().fg(theme.accent())
-        };
-        spans.push(Span::raw(" ".repeat(room - button.width())));
-        spans.push(Span::styled(button.clone(), style));
-    }
-    (Line::from(spans), fits.then(|| button.width()))
-}
-
 /// What heads a comment: its author, cut with an ellipsis to fit `width` and without any
 /// control character (ADR 0040), and its date. The author is left out when it is empty or
 /// there is no room for a column of it.
@@ -222,30 +199,33 @@ fn byline_line(
     let edit = fl!("tui-comment-edit");
     let delete = fl!("tui-comment-delete");
     let buttons = edit.width() + GAP + delete.width();
-    let fits = width.saturating_sub(MARGIN) >= at.width() + GAP + buttons;
+    let fits = width.saturating_sub(MARGIN + 2 * PAD) >= at.width() + GAP + buttons;
+    let inside = width.saturating_sub(2 * PAD);
     let (author, date) = byline(
         &comment.author,
         at,
-        if fits { width - buttons - GAP } else { width },
+        if fits { inside - buttons - GAP } else { inside },
     );
     let mut spans = vec![
         Span::raw(" ".repeat(MARGIN)),
+        Span::styled(" ".repeat(PAD), band),
         Span::styled(author, band.bold()),
         Span::styled(date, band),
     ];
     let used: usize = spans.iter().map(|s| s.content.width()).sum();
     let mut spots = Vec::new();
     if fits {
-        spans.push(Span::styled(" ".repeat(width - used - buttons), band));
+        spans.push(Span::styled(" ".repeat(width - used - buttons - PAD), band));
         spans.push(Span::styled(edit.clone(), band.fg(theme.accent())));
         spans.push(Span::styled(" ".repeat(GAP), band));
         spans.push(Span::styled(delete.clone(), band.fg(theme.accent())));
+        spans.push(Span::styled(" ".repeat(PAD), band));
         spots.push((
             DetailButton::Edit(comment.id),
-            delete.width() + GAP,
+            PAD + delete.width() + GAP,
             edit.width(),
         ));
-        spots.push((DetailButton::Delete(comment.id), 0, delete.width()));
+        spots.push((DetailButton::Delete(comment.id), PAD, delete.width()));
     } else {
         spans.push(Span::styled(" ".repeat(width.saturating_sub(used)), band));
     }
@@ -260,13 +240,31 @@ type OneComment = (
     Vec<(DetailButton, usize, usize)>,
 );
 
-/// A comment: its author if it has one and its date and time on a band, then an empty line
-/// and its body, aligned with it.
+/// A comment: its author if it has one and its date and time on a band with a line of band
+/// above and below, then an empty line and its body, aligned with the author.
 fn one_comment(props: &CommentsProps, comment: &Comment, width: usize) -> OneComment {
     let at = dates::moment(comment.created_at.with_timezone(&Local), props.today);
     let (date, spots) = byline_line(comment, &at, width, props.theme);
+    let (bg, fg) = props.theme.comment_header();
+    let pad_row = || {
+        Line::from(vec![
+            Span::raw(" ".repeat(MARGIN)),
+            Span::styled(
+                " ".repeat(width.saturating_sub(MARGIN)),
+                Style::new().fg(fg).bg(bg),
+            ),
+        ])
+    };
     let mut lines = vec![
-        (date, Join::Indented { indent: MARGIN }),
+        // The padding is layout, not text.
+        (pad_row(), Join::Layout),
+        (
+            date,
+            Join::Indented {
+                indent: MARGIN + PAD,
+            },
+        ),
+        (pad_row(), Join::Layout),
         // The margin gives the thin bar a cell to go on. It is layout, not text.
         (
             Line::raw(" ".repeat(MARGIN)),
@@ -287,6 +285,7 @@ fn one_comment(props: &CommentsProps, comment: &Comment, width: usize) -> OneCom
         // The indent is layout: copying several paragraphs leaves it out.
         let join = match join {
             Join::Break => Join::Indented { indent: MARGIN },
+            Join::Layout => Join::Layout,
             Join::Indented { indent } => Join::Indented {
                 indent: indent + MARGIN,
             },
@@ -364,12 +363,25 @@ mod tests {
             highlighted: None,
             refs: &TaskRefs::default(),
         };
-        let laid = comment_lines(&props, 40, Line::raw("-"), 10);
-        // Blank line, header and rule come first.
-        let rows = &laid.lines[3..6];
-        assert_eq!(rows.len(), 3, "byline, empty line and body");
-        let [byline, gap, body] = [0, 1, 2].map(|i| &rows[i]);
-        assert!(text(&byline.0.0).starts_with(" ana"));
+        let laid = comment_lines(&props, 40, 10);
+        // Two blank lines and the box of the header come first.
+        let rows = &laid.lines[5..10];
+        assert_eq!(
+            rows.len(),
+            5,
+            "padding, byline, padding, empty line and body"
+        );
+        let [above, byline, below, gap, body] = [0, 1, 2, 3, 4].map(|i| &rows[i]);
+        assert_eq!(above.0.1, Join::Layout);
+        assert_eq!(below.0.1, Join::Layout);
+        assert_eq!(text(&above.0.0).trim(), "");
+        assert!(text(&byline.0.0).starts_with(&format!(" {}ana", " ".repeat(PAD))));
+        assert_eq!(
+            byline.0.1,
+            Join::Indented {
+                indent: MARGIN + PAD
+            }
+        );
         assert_eq!(text(&gap.0.0).trim(), "");
         assert!(text(&body.0.0).starts_with(" see"), "{:?}", text(&body.0.0));
         let item = Some(DetailItem::Comment(id));
@@ -378,7 +390,7 @@ mod tests {
             "all tagged with the comment"
         );
         let link = &laid.links[0];
-        assert_eq!(link.row, 10 + 3 + 2);
+        assert_eq!(link.row, 10 + 5 + 4);
         assert_eq!(link.cols.start, MARGIN + "see ".len());
     }
 
@@ -450,7 +462,7 @@ mod tests {
             highlighted,
             refs: &TaskRefs::default(),
         };
-        comment_lines(&props, width, Line::raw("-"), 0)
+        comment_lines(&props, width, 0)
     }
 
     fn moment_of(t: &Task) -> String {
@@ -477,22 +489,35 @@ mod tests {
             assert_eq!(b, &expected, "only the margin changes");
             assert_eq!(b.spans[0].content, "▏", "in column 0");
         }
-        assert_eq!(bars, 3, "byline, empty line and body");
+        assert_eq!(bars, 5, "padding, byline, padding, empty line and body");
     }
 
     #[test]
     fn the_byline_sits_on_the_header_band_after_the_margin() {
         let t = commented(&["ana"], &["one"]);
         let laid = laid(&t, 40, None);
-        let byline = &laid.lines[3].0.0;
+        let byline = &laid.lines[6].0.0;
         let (bg, fg) = Theme::default().comment_header();
         assert_eq!(byline.spans[0].content, " ");
         assert_eq!(byline.spans[0].style.bg, None, "the margin has no band");
         assert_eq!(byline.width(), 40, "the band reaches the right edge");
         assert!(byline.spans[1..].iter().all(|s| s.style.bg == Some(bg)));
-        assert_eq!(byline.spans[1].style.fg, Some(fg));
-        assert_eq!(byline.spans[1].content, "ana");
-        let body = &laid.lines[5].0.0;
+        assert_eq!(
+            byline.spans[1].content, " ",
+            "a column of band before the author"
+        );
+        assert_eq!(byline.spans[2].style.fg, Some(fg));
+        assert_eq!(byline.spans[2].content, "ana");
+        let last = byline.spans.last().unwrap();
+        assert_eq!(last.content, " ", "and one after the last button");
+        // A line of band above and one below, as wide as the byline.
+        for row in [5, 7] {
+            let pad = &laid.lines[row].0.0;
+            assert_eq!(pad.spans[0].style.bg, None, "the margin has no band");
+            assert!(pad.spans[1..].iter().all(|s| s.style.bg == Some(bg)));
+            assert_eq!(pad.width(), 40);
+        }
+        let body = &laid.lines[9].0.0;
         assert!(body.spans.iter().all(|s| s.style.bg.is_none()), "no band");
     }
 
@@ -502,10 +527,10 @@ mod tests {
         let t = commented(&[author], &["one"]);
         let date = moment_of(&t);
         let wide = laid(&t, 40, None);
-        let byline = text(&wide.lines[3].0.0);
+        let byline = text(&wide.lines[6].0.0);
         assert!(byline.contains('…'), "{byline:?}");
         assert!(byline.contains(&date), "the whole date stays: {byline:?}");
-        assert!(byline.ends_with("edit  delete"), "{byline:?}");
+        assert!(byline.ends_with("edit  delete "), "{byline:?}");
         assert_eq!(byline.width(), 40);
         let kinds: Vec<_> = wide.buttons.iter().map(|b| b.kind).collect();
         let id = t.comments[0].id;
@@ -513,8 +538,17 @@ mod tests {
         assert!(kinds.contains(&DetailButton::Delete(id)));
         // Too narrow for the buttons beside the date: the byline is as it was.
         let narrow = laid(&t, date.width() + MARGIN + 3, None);
-        let byline = text(&narrow.lines[3].0.0);
+        let byline = text(&narrow.lines[6].0.0);
         assert!(!byline.contains("edit"), "{byline:?}");
+        let buttons: Vec<_> = wide
+            .buttons
+            .iter()
+            .filter(|b| b.kind != DetailButton::Add)
+            .collect();
+        // The buttons are on the byline's row, the delete one a column from the edge.
+        assert!(buttons.iter().all(|b| b.line == 6));
+        assert_eq!(buttons[1].right, PAD);
+        assert_eq!(buttons[0].right, PAD + "delete".width() + GAP);
         assert!(narrow.buttons.iter().all(|b| b.kind == DetailButton::Add));
     }
 
@@ -544,7 +578,7 @@ mod tests {
         assert_eq!(closing.line, with.lines.len() - 1);
         assert_eq!(closing.kind, DetailButton::Add);
         let none = laid(&commented(&[], &[]), 30, None);
-        assert_eq!(none.lines.len(), 3, "blank, header and rule");
+        assert_eq!(none.lines.len(), 5, "two blank lines and the box");
         assert_eq!(none.buttons.len(), 1, "the header's");
     }
 }

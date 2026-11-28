@@ -92,8 +92,8 @@ fn arrows_in_an_open_task_go_through_its_subtasks() {
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
     let selected = f.app.list().selected();
-    let screen = render(&mut f.app, 120, 20);
-    assert!(screen.contains("Subtasks  0/1"), "{screen}");
+    let screen = render(&mut f.app, 120, 30);
+    assert!(screen.contains("SUBTASKS  0/1"), "{screen}");
 
     f.app.handle_key(key(KeyCode::Down));
     assert_eq!(f.app.list().selected(), selected);
@@ -336,11 +336,11 @@ fn help_and_detail_render() {
 
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
-    let screen = render(&mut f.app, 120, 20);
+    let screen = render(&mut f.app, 120, 34);
     assert!(screen.contains("project  nudo"), "{screen}");
     assert!(screen.contains("○ a subtask"), "{screen}");
     assert!(screen.contains("None yet"), "{screen}");
-    assert!(screen.contains("Subtasks  0/1"), "{screen}");
+    assert!(screen.contains("SUBTASKS  0/1"), "{screen}");
     let id = nudo_core::model::short_id(&f.today);
     assert!(screen.contains(&format!("id       {id}")), "{screen}");
     assert!(
@@ -423,9 +423,9 @@ fn comments_follow_the_notes_oldest_first() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
-    let screen = render(&mut f.app, 120, 30);
+    let screen = render(&mut f.app, 120, 40);
     assert!(
-        screen.contains("Comments  0") && screen.contains("+ comment"),
+        screen.contains("COMMENTS  0") && screen.contains("+ comment"),
         "no comments, a header with its button: {screen}"
     );
 
@@ -437,10 +437,10 @@ fn comments_follow_the_notes_oldest_first() {
         comment(f.today, "a **second** one", local(TODAY, "09:05")),
     ];
     set_tasks(&mut f.app, tasks);
-    let screen = render(&mut f.app, 120, 30);
+    let screen = render(&mut f.app, 120, 40);
     let order = [
         "the notes",
-        "Comments  2",
+        "COMMENTS  2",
         "15 Oct 12:00",
         "the first comment",
         "today 09:05",
@@ -448,10 +448,10 @@ fn comments_follow_the_notes_oldest_first() {
     ]
     .map(|text| spot(&screen, text).1);
     assert!(order.is_sorted(), "{order:?}: {screen}");
-    // The body sits under its date, in the same column.
+    // The author starts a column of band in from the body, which keeps the margin.
     let (date_col, _) = spot(&screen, "15 Oct 12:00");
     let (body_col, _) = spot(&screen, "the first comment");
-    assert_eq!(body_col, date_col, "{screen}");
+    assert_eq!(body_col + 1, date_col, "{screen}");
 }
 
 /// Opens `due today`, goes down to its subtask and returns the fixture.

@@ -5,7 +5,7 @@ use crate::tui::app::DetailItem;
 use crate::tui::app::frame_map::ScrollPanel;
 
 /// Room for the sidebar, and for the detail beside the list.
-const WIDE: (u16, u16) = (120, 20);
+const WIDE: (u16, u16) = (120, 30);
 const NARROW: (u16, u16) = (50, 20);
 
 fn screen(app: &mut App, (width, height): (u16, u16)) -> String {

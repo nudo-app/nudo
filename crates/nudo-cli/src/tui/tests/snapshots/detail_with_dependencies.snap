@@ -4,25 +4,25 @@ description: "120x24: `due today` open beside the list, depending on two tasks a
 ---
 | nudo [git] (/srv/code/nudo)  [labels]                                                                      ● host:7878 |
 |                                                                               ╭───────────────────────────────────────╮|
-|   ╭╮ ╷╷ ┌╮ ╭╮                ▾ Overdue  1                                     │ ○ due today                           │|
-|   ╵╵ ╰╯ └╯ ╰╯                  ○ late one                                     │ ───────────────────────────────────── │|
-|   vx.y.z                          15 Oct                                      │ id       abc101                       │|
-| ─────────────────────────                                                     │ project  nudo                         │|
-|   Today                 3    ▾ Today  2                                       │ depends  [abc100] late one            │|
-|   Upcoming              2   ▌▾ ○ due today                                    │          [abc103] next week           │|
-|   All                   7   ▌  │  blocked                                     │ blocks   [abc106] other today         │|
-| ─────────────────────────      ╰──○ a subtask                                 │ due      Mon 19 Oct 2026 · today      │|
-|   Inbox                                                                       │ created  Mon 12 Oct 2026 · 7 days ago │|
-| ─────────────────────────    ▾ Upcoming  1                                    │                                       │|
-| ▌ nudo                  5      ○ next week                                    │ Subtasks  0/1                         │|
-|   other                 2         Sat                                         │ ───────────────────────────────────── │|
-|                                                                               │  ○ a subtask                          │|
-|                              ▾ No date  1                                     │                                       │|
-|                                ○ someday                                      │ Notes                                 │|
-|                                                                               │ ───────────────────────────────────── │|
-|                                                                               │ None yet. Press n to write some.      │|
+|   ╭╮ ╷╷ ┌╮ ╭╮                ▾ Overdue  1                                     │ ○ due today                           ▐|
+|   ╵╵ ╰╯ └╯ ╰╯                  ○ late one                                     │ ───────────────────────────────────── ▐|
+|   vx.y.z                          15 Oct                                      │ id       abc101                       ▐|
+| ─────────────────────────                                                     │ project  nudo                         ▐|
+|   Today                 3    ▾ Today  2                                       │ depends  [abc100] late one            ▐|
+|   Upcoming              2   ▌▾ ○ due today                                    │          [abc103] next week           ▐|
+|   All                   7   ▌  │  blocked                                     │ blocks   [abc106] other today         ▐|
+| ─────────────────────────      ╰──○ a subtask                                 │ due      Mon 19 Oct 2026 · today      ▐|
+|   Inbox                                                                       │ created  Mon 12 Oct 2026 · 7 days ago ▐|
+| ─────────────────────────    ▾ Upcoming  1                                    │                                       ▐|
+| ▌ nudo                  5      ○ next week                                    │                                       ▐|
+|   other                 2         Sat                                         │ ╭───────────────────────────────────╮ ▐|
+|                                                                               │ │ SUBTASKS  0/1                     │ ▐|
+|                              ▾ No date  1                                     │ ╰───────────────────────────────────╯ ▐|
+|                                ○ someday                                      │  ○ a subtask                          ▐|
 |                                                                               │                                       │|
-|                                                                               │ Comments  0                 + comment │|
-|                                                                               │ ───────────────────────────────────── │|
+|                                                                               │                                       │|
+|                                                                               │ ╭───────────────────────────────────╮ │|
+|                                                                               │ │ NOTES                             │ │|
+|                                                                               │ ╰───────────────────────────────────╯ │|
 |                                                                               ╰───────────────────────────────────────╯|
 | esc close ← tasks a add space done d due e edit n notes del delete tab view s search c completed q quit         ? help |

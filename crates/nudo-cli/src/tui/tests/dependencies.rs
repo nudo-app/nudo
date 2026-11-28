@@ -322,7 +322,7 @@ fn a_click_on_a_dependency_highlights_it_and_a_click_elsewhere_lets_go() {
     click(&mut f.app, spot(&screen, "next week"));
     assert_eq!(f.app.detail().item(), Some(dependency(f.today, f.later)));
     let screen = render(&mut f.app, W, H);
-    click(&mut f.app, spot(&screen, "Notes"));
+    click(&mut f.app, spot(&screen, "NOTES"));
     assert_eq!(f.app.detail().item(), None);
 }
 

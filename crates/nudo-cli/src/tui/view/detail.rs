@@ -18,6 +18,7 @@ use super::detail_fields::{date_value, field_lines};
 use super::detail_labels::{self, LabelSpot};
 use super::detail_links::{self, links_in};
 use super::detail_remotes::remote_lines;
+use super::detail_section::{SECTION_LEAD, section_header};
 use super::hyperlink::{self, Hyperlink};
 use super::panel::{PanelProps, PanelScrollbar, button_on_top, panel};
 use super::task_row::title_spans;
@@ -258,7 +259,11 @@ impl DetailPane<'_> {
         }
         // The comfortable subtasks end on a line of their own, which stands for the
         // notes' blank line above their header.
-        let lead = self.subtask_counts.1 == 0 || self.density == Density::Compact;
+        let lead = if self.subtask_counts.1 == 0 || self.density == Density::Compact {
+            SECTION_LEAD
+        } else {
+            SECTION_LEAD - 1
+        };
         let (notes, note_links) = self.notes_lines(width, lines.len(), lead);
         let remote_links = hyperlink::count(&hyperlinks);
         hyperlinks.extend(
@@ -279,7 +284,7 @@ impl DetailPane<'_> {
             lines: comment_lines,
             buttons,
             links,
-        } = detail_comments::comment_lines(&comments, width, rule(width, self.theme), lines.len());
+        } = detail_comments::comment_lines(&comments, width, lines.len());
         let (comment_lines, comment_ids): (Vec<_>, Vec<_>) = comment_lines.into_iter().unzip();
         lines.extend(comment_lines);
         ids.extend(comment_ids);
@@ -388,24 +393,16 @@ impl DetailPane<'_> {
 
     /// The notes under their header, rendered from Markdown, or a line that says there are
     /// none; with the links in them the terminal can open, the notes going from the
-    /// detail's line `first` on. With `lead`, a blank line above the header.
+    /// detail's line `first` on. With `lead`, that many blank lines above the header.
     fn notes_lines(
         &self,
         width: usize,
         first: usize,
-        lead: bool,
+        lead: usize,
     ) -> (Vec<DetailLine>, Vec<Hyperlink>) {
-        let mut lines = Vec::with_capacity(4);
-        if lead {
-            lines.push((Line::raw(""), Join::Break));
-        }
-        lines.extend([
-            (
-                Line::styled(fl!("tui-notes"), Style::new().bold()),
-                Join::Break,
-            ),
-            (rule(width, self.theme), Join::Break),
-        ]);
+        let mut lines = Vec::with_capacity(6);
+        lines.extend((0..lead).map(|_| (Line::raw(""), Join::Layout)));
+        lines.extend(section_header(&fl!("tui-notes"), "", None, width, self.theme).lines);
         let notes = &self.task.notes_md;
         if notes.trim().is_empty() {
             lines.push((
@@ -505,7 +502,7 @@ mod tests {
             let mut buf = Buffer::empty(area);
             let map = detail.render(area, &mut buf);
             let rows = screen(&buf);
-            let header = rows.iter().position(|r| r.contains("Subtasks")).unwrap();
+            let header = rows.iter().position(|r| r.contains("SUBTASKS")).unwrap();
             let lines = rows[header + 2..header + 9].to_vec();
             (lines, map, header)
         };
@@ -548,7 +545,7 @@ mod tests {
         let tall = Rect::new(0, 0, 40, 60);
         let notes = |highlighted| {
             let (rows, _) = draw(tall, highlighted, 0);
-            rows.iter().position(|r| r.contains("Notes")).unwrap()
+            rows.iter().position(|r| r.contains("NOTES")).unwrap()
         };
         assert_eq!(notes(None), notes(Some(7)), "the last one highlighted");
         assert_eq!(notes(None), notes(Some(0)));
@@ -595,21 +592,21 @@ mod tests {
     fn the_counter_counts_every_subtask_even_if_the_listed_ones_are_filtered() {
         let parent = task(0xab_c100, "due today", Some("2026-10-19"));
         let open = task(0xab_c101, "the first", None);
-        let area = Rect::new(0, 0, 40, 20);
+        let area = Rect::new(0, 0, 40, 32);
         let mut buf = Buffer::empty(area);
         let mut shown = pane(&parent, vec![&open]);
         shown.subtask_counts = (3, 4);
         shown.render(area, &mut buf);
         let rows = screen(&buf);
-        assert_eq!(rows[8], " Subtasks  3/4");
-        assert_eq!(rows[10], "  ○ the first");
+        assert!(rows[10].starts_with(" │ SUBTASKS  3/4"), "{rows:#?}");
+        assert_eq!(rows[12], "  ○ the first");
 
         // With every subtask hidden the header stays.
         let mut buf = Buffer::empty(area);
         let mut none = pane(&parent, vec![]);
         none.subtask_counts = (3, 4);
         none.render(area, &mut buf);
-        assert_eq!(screen(&buf)[8], " Subtasks  3/4");
+        assert!(screen(&buf)[10].starts_with(" │ SUBTASKS  3/4"));
     }
 
     #[test]
@@ -618,7 +615,7 @@ mod tests {
         let mut done = task(0xab_c102, "the second", None);
         done.completed_at = Some("2026-10-18T12:00:00Z".parse().unwrap());
         let open = task(0xab_c101, "the first", None);
-        let area = Rect::new(0, 0, 40, 20);
+        let area = Rect::new(0, 0, 40, 32);
         let mut buf = Buffer::empty(area);
         let map = pane(&parent, vec![&open, &done]).render(area, &mut buf);
         let rows = screen(&buf);
@@ -630,14 +627,14 @@ mod tests {
         );
         assert!(rows[4].starts_with(&format!("{}nudo", label("project"))));
         assert!(rows[5].starts_with(&format!("{}Mon 19 Oct", label("due"))));
-        assert_eq!(rows[8], " Subtasks  1/2");
-        assert_eq!(rows[10..12], ["  ○ the first", "  ◉ the second"]);
+        assert!(rows[10].starts_with(" │ SUBTASKS  1/2"), "{rows:#?}");
+        assert_eq!(rows[12..14], ["  ○ the first", "  ◉ the second"]);
         assert_eq!(map.area, area);
         assert_eq!(map.scroll, 0);
         // Every line of the text, laid out row for row, can be selected.
         let text = map.text.expect("the text as laid out");
-        assert_eq!(text.inner, Rect::new(1, 1, 37, 18));
-        assert_eq!(text.rows.len(), 18, "{rows:#?}");
+        assert_eq!(text.inner, Rect::new(1, 1, 37, 30));
+        assert_eq!(text.rows.len(), 24, "{rows:#?}");
         assert_eq!(text.last, 0);
     }
 
@@ -667,13 +664,13 @@ mod tests {
             None,
         );
         let subtasks = [&short, &long];
-        let area = Rect::new(0, 0, 40, 14);
+        let area = Rect::new(0, 0, 40, 18);
         let mut buf = Buffer::empty(area);
         let map = pane(&parent, subtasks.to_vec()).render(area, &mut buf);
-        let inner = Rect::new(1, 1, 37, 12);
+        let inner = Rect::new(1, 1, 37, 16);
         let sub_map = map.items.as_ref().unwrap();
         assert_eq!((sub_map.area, sub_map.inner), (area, inner));
-        assert_eq!(sub_map.lines.len(), 12);
+        assert_eq!(sub_map.lines.len(), 16);
         let rows = subtask_rows(&map, &buf, &subtasks);
         assert_eq!(rows.len(), 3, "{:#?}", screen(&buf));
         assert!(rows[0].0.starts_with("○ short"), "{rows:#?}");
@@ -711,7 +708,7 @@ mod tests {
             description: String::new(),
         }];
         let subtasks = [&sub];
-        let area = Rect::new(0, 0, 40, 16);
+        let area = Rect::new(0, 0, 40, 20);
         let mut buf = Buffer::empty(area);
         let map = pane(&parent, subtasks.to_vec()).render(area, &mut buf);
         let rows = subtask_rows(&map, &buf, &subtasks);
@@ -756,7 +753,7 @@ mod tests {
         let parent = task(0xab_c100, "due today", None);
         let sub = marked_subtask("short");
         let subtasks = [&sub];
-        let area = Rect::new(0, 0, 40, 16);
+        let area = Rect::new(0, 0, 40, 20);
         for (icons, marks) in [(false, " ≡ ❝"), (true, " \u{f24a} \u{f0e5} \u{e725} ")] {
             let mut buf = Buffer::empty(area);
             let mut pane = pane(&parent, subtasks.to_vec());

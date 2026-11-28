@@ -6,7 +6,7 @@ use super::*;
 
 /// Room for the detail beside the list, and for its notes below the fields.
 const W: u16 = 120;
-const H: u16 = 30;
+const H: u16 = 40;
 
 /// Opens `due today` with `notes`, beside the list.
 fn open_with_notes(f: &mut Fixture, notes: &str) {
@@ -177,7 +177,7 @@ fn dragging_over_a_subtask_whose_title_starts_after_its_id_copies_its_title() {
     f.app.handle_key(key(KeyCode::Char('i')));
     // The width of a line of the detail: the panel's frame and its margins take four
     // columns of it.
-    render(&mut f.app, 70, 30);
+    render(&mut f.app, 70, 40);
     let area = f.app.frame_map().detail.expect("the detail");
     let line = usize::from(area.width) - 4;
     // A first word that fits a whole line of the detail, but not the room the id leaves
@@ -189,7 +189,7 @@ fn dragging_over_a_subtask_whose_title_starts_after_its_id_copies_its_title() {
     sub.title = title.clone();
     set_tasks(&mut f.app, tasks);
 
-    let s = render(&mut f.app, 70, 30);
+    let s = render(&mut f.app, 70, 40);
     let id = nudo_core::model::short_id(&f.child);
     let tag = format!("[{id}]");
     let (start, row) = spot(&s, &tag);
@@ -422,12 +422,10 @@ fn dragging_past_the_bottom_scrolls_the_detail_and_keeps_selecting() {
     }
     press(&mut f.app, MouseEventKind::Up(MouseButton::Left), below);
     assert!(render(&mut f.app, W, H).contains("line 30"));
-    // Down to the end of the text, the comments' header after the notes.
+    // Down to the end of the text: the box of the comments' header after the notes is
+    // layout and adds nothing.
     let copied = f.app.take_clipboard().unwrap();
-    assert!(
-        copied.starts_with(&format!("{}\n\nComments", notes.join("\n"))),
-        "{copied:?}"
-    );
+    assert_eq!(copied, notes.join("\n"), "{copied:?}");
 }
 
 #[test]

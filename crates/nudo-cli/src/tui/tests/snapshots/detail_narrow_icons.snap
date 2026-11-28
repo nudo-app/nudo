@@ -12,13 +12,13 @@ description: "40x20: `due today` alone over the whole width with icons, the list
 | due      Mon 19 Oct 2026 · today      ▐|
 | created  Mon 12 Oct 2026 · 7 days ago ▐|
 |                                       ▐|
-| Subtasks  0/1                         ▐|
-| ───────────────────────────────────── ▐|
-|  ○ a subtask                          ▐|
 |                                       ▐|
-| Notes                                 ▐|
-| ─────────────────────────────────────  |
-| None yet. Press n to write some.       |
+| ╭───────────────────────────────────╮ ▐|
+| │ SUBTASKS  0/1                     │  |
+| ╰───────────────────────────────────╯  |
+|  ○ a subtask                           |
+|                                        |
+|                                        |
 |                                        |
 | esc close ← tasks a add space done     |
 | d due e edit n notes del delete ? help |

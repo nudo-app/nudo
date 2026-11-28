@@ -12,7 +12,7 @@ use super::*;
 
 /// Room for the detail beside the list.
 const W: u16 = 120;
-const H: u16 = 30;
+const H: u16 = 40;
 
 /// Gives `due today` comments with these bodies, oldest first, and opens it beside the
 /// list. Returns their ids.
@@ -90,7 +90,7 @@ fn the_button_of_the_comments_opens_the_same_input() {
     open_with_comments(&mut f, &[]);
     f.app.handle_key(key(KeyCode::Left));
     let screen = render(&mut f.app, W, H);
-    assert!(screen.contains("Comments  0"), "{screen}");
+    assert!(screen.contains("COMMENTS  0"), "{screen}");
     let (col, row) = spot(&screen, "+ comment");
     assert_eq!(click(&mut f.app, (col + 2, row)), None);
     assert!(commenting_on(&f.app, f.today));
@@ -748,5 +748,5 @@ fn the_highlight_scrolls_to_the_add_button() {
     }
     assert_eq!(f.app.detail().item(), Some(DetailItem::CommentButton));
     let screen = render(&mut f.app, W, H);
-    assert!(screen.contains("Comments  1"), "in sight: {screen}");
+    assert!(screen.contains("COMMENTS  1"), "in sight: {screen}");
 }

@@ -38,6 +38,7 @@ mod detail_fields;
 mod detail_labels;
 mod detail_links;
 mod detail_remotes;
+mod detail_section;
 mod detail_subtasks;
 mod footer;
 mod header;

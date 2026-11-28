@@ -229,7 +229,7 @@ fn the_detail_shows_the_labels_under_the_title() {
         f.today,
         &[("bug", "d93f0b"), ("type/ui", "fbca04")],
     );
-    let rows = render(&mut f.app, 120, 24);
+    let rows = render(&mut f.app, 120, 34);
     let rows: Vec<&str> = rows.lines().collect();
     let title = rows
         .iter()
@@ -247,7 +247,7 @@ fn the_detail_shows_the_labels_under_the_title() {
 
 #[test]
 fn a_narrow_detail_wraps_its_labels_and_keeps_the_subtasks_clickable() {
-    let mut f = Fixture::standard().with_size(40, 30).build();
+    let mut f = Fixture::standard().with_size(40, 40).build();
     give_labels(
         &mut f.app,
         f.today,
@@ -261,7 +261,7 @@ fn a_narrow_detail_wraps_its_labels_and_keeps_the_subtasks_clickable() {
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
     assert!(f.app.detail_open());
-    let screen = render(&mut f.app, 40, 30);
+    let screen = render(&mut f.app, 40, 40);
     let rows: Vec<&str> = screen.lines().collect();
     let title = rows.iter().position(|r| r.contains("○ due today")).unwrap();
     assert_eq!(
@@ -289,7 +289,7 @@ fn subtask_with_labels(theme: Theme, labels: &[(&str, &str)]) -> Fixture {
 /// The detail's row under its subtask's title on a screen `width`×24, with where the
 /// last `text` is on it, as (column, row).
 fn under_the_subtask(app: &mut App, text: &str, width: u16) -> (String, (u16, u16)) {
-    let screen = render(app, width, 24);
+    let screen = render(app, width, 34);
     let rows: Vec<&str> = screen.lines().collect();
     let title = (rows.iter())
         .position(|r| r.contains("│  ○ a subtask") || r.contains("│ ▌○ a subtask"))
@@ -311,7 +311,7 @@ fn the_detail_shows_a_subtasks_labels_under_its_title() {
         row.ends_with("│     waiting                           │"),
         "{row}"
     );
-    let mut terminal = Terminal::new(TestBackend::new(120, 24)).unwrap();
+    let mut terminal = Terminal::new(TestBackend::new(120, 34)).unwrap();
     draw(&mut terminal, &mut f.app);
     let style = terminal.backend().buffer()[(x, y)].style();
     assert_eq!(style.bg, Some(Color::Rgb(0xc5, 0xde, 0xf5)));
@@ -321,7 +321,7 @@ fn the_detail_shows_a_subtasks_labels_under_its_title() {
 fn comfortable_subtask_rows(labels: &[(&str, &str)], width: u16) -> Vec<String> {
     let mut f = subtask_with_labels(truecolor(), labels);
     f.app.set_density(nudo_core::config::Density::Comfortable);
-    let screen = render(&mut f.app, width, 30);
+    let screen = render(&mut f.app, width, 40);
     let rows: Vec<String> = screen.lines().map(str::to_string).collect();
     let at = (rows.iter())
         .position(|r| r.contains("a subtask"))
@@ -374,13 +374,13 @@ fn a_completed_subtask_fades_its_labels_in_the_detail() {
     let child = tasks.iter_mut().find(|t| t.id == f.child).unwrap();
     child.completed_at = Some(chrono::Utc::now());
     set_tasks(&mut f.app, tasks);
-    let screen = render(&mut f.app, 120, 24);
+    let screen = render(&mut f.app, 120, 34);
     let title = (screen.lines())
         .position(|r| r.contains("│  ◉ a subtask"))
         .unwrap_or_else(|| panic!("{screen}"));
     let row: &str = screen.lines().nth(title + 1).unwrap();
     let x = u16::try_from(row[..row.rfind("waiting").unwrap()].chars().count()).unwrap();
-    let mut terminal = Terminal::new(TestBackend::new(120, 24)).unwrap();
+    let mut terminal = Terminal::new(TestBackend::new(120, 34)).unwrap();
     draw(&mut terminal, &mut f.app);
     let style = terminal.backend().buffer()[(x, u16::try_from(title + 1).unwrap())].style();
     let (bg, fg) = f.app.chrome().theme().done_pill();
@@ -390,7 +390,7 @@ fn a_completed_subtask_fades_its_labels_in_the_detail() {
 #[test]
 fn a_narrow_detail_wraps_a_subtasks_labels_and_each_line_is_the_subtasks() {
     for text in ["priority", "needs review"] {
-        let mut f = Fixture::standard().with_size(40, 30).build();
+        let mut f = Fixture::standard().with_size(40, 40).build();
         give_labels(
             &mut f.app,
             f.child,
@@ -402,7 +402,7 @@ fn a_narrow_detail_wraps_a_subtasks_labels_and_each_line_is_the_subtasks() {
         );
         select(&mut f.app, f.today);
         f.app.handle_key(key(KeyCode::Right));
-        let screen = render(&mut f.app, 40, 30);
+        let screen = render(&mut f.app, 40, 40);
         let rows: Vec<&str> = screen.lines().collect();
         let title = rows.iter().position(|r| r.contains("○ a subtask")).unwrap();
         assert_eq!(

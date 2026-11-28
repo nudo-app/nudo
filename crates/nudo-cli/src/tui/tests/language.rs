@@ -288,11 +288,11 @@ pub(super) fn detail_labels_fit() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
-    let screen = render(&mut f.app, 100, 24);
+    let screen = render(&mut f.app, 100, 34);
     for text in [
         fl!("tui-field-project"),
         fl!("tui-field-due"),
-        fl!("tui-subtasks"),
+        fl!("tui-subtasks").to_uppercase(),
         fl!("tui-notes-empty"),
     ] {
         assert!(screen.contains(&text), "{text} in:\n{screen}");

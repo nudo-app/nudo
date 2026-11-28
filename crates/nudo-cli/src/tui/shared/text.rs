@@ -158,6 +158,10 @@ pub enum Join {
     /// A line of its own whose first `indent` columns are layout, as the margin that sets
     /// a comment's body under its date.
     Indented { indent: usize },
+    /// A row that is drawing or spacing (a box around a title, a band of padding, a blank
+    /// line between sections) and contributes nothing to the copied text: it adds no line
+    /// break and has no text to select.
+    Layout,
     /// The same line, wrapped. `indent` columns at the start of the row are layout (a
     /// hanging indent, a quote bar), not text; `space` tells a break between words from
     /// a word cut in two.
