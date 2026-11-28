@@ -14,8 +14,63 @@ on:
   workflow_dispatch:
 
 jobs:
-  check:
+  # Which of the two stacks a pull request touches. Everything Flutter lives
+  # under app/, so the rule is "is it under app/ or not". Rust runs unless the
+  # change is entirely under app/, with one exception: the generated Dart wire
+  # types and their fixtures (ADR 0067) are checked by a Rust test, so a hand
+  # edit of them still runs Rust. Flutter runs if app/ or this file changes (a
+  # change of a type in crates/ regenerates files under app/, so it runs too).
+  # Anything that is not a pull request runs both.
+  changes:
     if: github.event_name != 'schedule'
+    runs-on: docker
+    timeout-minutes: 5
+    outputs:
+      rust: ${{ steps.filter.outputs.rust }}
+      flutter: ${{ steps.filter.outputs.flutter }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Changed paths
+        id: filter
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -eu
+          both() {
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+            echo "flutter=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+          [ "$EVENT" = pull_request ] || both
+          # If the diff can't be computed, run everything.
+          files=$(git diff --name-only --no-renames "$BASE_SHA...HEAD") || both
+          echo "Changed files:"
+          echo "$files"
+          rust=false
+          flutter=false
+          for f in $files; do
+            case $f in
+              app/packages/nudo_api/lib/src/wire/* | app/packages/nudo_api/test/fixtures/wire/*)
+                rust=true
+                flutter=true
+                ;;
+              app/*) flutter=true ;;
+              .forgejo/workflows/ci.yml)
+                rust=true
+                flutter=true
+                ;;
+              *) rust=true ;;
+            esac
+          done
+          echo "rust=$rust" >> "$GITHUB_OUTPUT"
+          echo "flutter=$flutter" >> "$GITHUB_OUTPUT"
+
+  rust:
+    needs: changes
+    if: github.event_name != 'schedule' && needs.changes.outputs.rust == 'true'
     # Instance runners: default image node:22-bookworm, on x86_64 (host) or
     # aarch64 (a Mac), so every downloaded tool has a checksum per
     # architecture. The image is kept (not `container: rust:1`) because
@@ -163,6 +218,115 @@ jobs:
       - name: Doctests
         run: cargo test --workspace --all-features --locked --doc
 
+  # The Flutter app (ADR 0069): format, generated code up to date, analysis and
+  # tests, for the app and for the nudo_api package. iOS and Android are not
+  # built here. Flutter is cloned at the tag of app/flutter_version.txt (the
+  # Linux tarball is x86_64 only and the runners may be aarch64) and the commit
+  # is checked against FLUTTER_COMMIT, so a moved tag fails; the SDK, with the
+  # engine artifacts it downloads on first use, is cached by version and
+  # architecture. Bumping Flutter means changing both the file and the commit.
+  flutter:
+    needs: changes
+    if: github.event_name != 'schedule' && needs.changes.outputs.flutter == 'true'
+    runs-on: docker
+    timeout-minutes: 30
+    env:
+      FLUTTER_COMMIT: ae9b586f34a8443573f82ef57c3bf914a908cbf7
+      CI: "true"
+      # Flutter unpacks its engine artifacts with tar; as root, tar tries to
+      # keep the archive's owner and some runner filesystems refuse that.
+      TAR_OPTIONS: --no-same-owner
+    steps:
+      - uses: actions/checkout@v4
+      - name: Architecture
+        run: |
+          set -eu
+          arch=$(uname -m)
+          case $arch in x86_64 | aarch64) ;; *) echo "error: unsupported architecture $arch" >&2; exit 1 ;; esac
+          echo "ARCH=$arch" >> "$GITHUB_ENV"
+          echo "FLUTTER_VERSION=$(cat app/flutter_version.txt)" >> "$GITHUB_ENV"
+      - name: Cache Flutter SDK
+        id: flutter-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/flutter
+          key: flutter-${{ hashFiles('app/flutter_version.txt') }}-${{ env.ARCH }}-${{ env.FLUTTER_COMMIT }}
+      - name: Install Flutter
+        run: |
+          set -eu
+          if [ ! -d "$HOME/flutter/.git" ]; then
+            rm -rf "$HOME/flutter"
+            git clone --depth 1 -b "$FLUTTER_VERSION" https://github.com/flutter/flutter "$HOME/flutter"
+          fi
+          actual=$(git -C "$HOME/flutter" rev-parse HEAD)
+          if [ "$actual" != "$FLUTTER_COMMIT" ]; then
+            echo "error: Flutter $FLUTTER_VERSION is $actual, expected $FLUTTER_COMMIT" >&2
+            exit 1
+          fi
+          # A cached SDK must also have no modified tracked files.
+          if ! git -C "$HOME/flutter" diff --quiet HEAD; then
+            echo "error: the cached Flutter SDK has modified files" >&2
+            exit 1
+          fi
+          echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
+          "$HOME/flutter/bin/flutter" --version
+      - name: Cache pub packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.pub-cache
+          key: pub-${{ env.ARCH }}-${{ hashFiles('app/pubspec.lock', 'app/packages/nudo_api/pubspec.lock') }}
+          restore-keys: pub-${{ env.ARCH }}-
+      - name: Dependencies
+        run: |
+          set -eu
+          cd app/packages/nudo_api && flutter pub get --enforce-lockfile
+          cd ../.. && flutter pub get --enforce-lockfile
+      # Cheapest first. The generated files are committed already formatted.
+      - name: Format
+        run: |
+          set -eu
+          dart format --set-exit-if-changed app/packages/nudo_api app/lib app/test
+      # build_runner writes unformatted output, so it is formatted again before
+      # comparing with what is committed.
+      - name: Generated code is up to date
+        run: |
+          set -eu
+          for dir in app/packages/nudo_api app; do
+            (cd "$dir" && dart run build_runner build --delete-conflicting-outputs)
+          done
+          dart format app/packages/nudo_api app/lib app/test
+          git status --short
+          test -z "$(git status --porcelain)"
+      - name: Analyze
+        run: |
+          set -eu
+          (cd app/packages/nudo_api && dart analyze --fatal-infos)
+          (cd app && flutter analyze --fatal-infos)
+      - name: Tests
+        run: |
+          set -eu
+          (cd app/packages/nudo_api && dart test)
+          (cd app && flutter test)
+
+  # The gate. Main's protection requires the status "ci / check", and a job
+  # that is skipped reports no status, so this one always runs and decides:
+  # skipped is fine (that stack did not change), failed or cancelled is not.
+  check:
+    needs: [changes, rust, flutter]
+    if: always() && github.event_name != 'schedule'
+    runs-on: docker
+    timeout-minutes: 5
+    steps:
+      - name: Every job that ran passed
+        env:
+          RESULTS: ${{ needs.changes.result }} ${{ needs.rust.result }} ${{ needs.flutter.result }}
+        run: |
+          set -eu
+          echo "changes rust flutter: $RESULTS"
+          for r in $RESULTS; do
+            case $r in failure | cancelled) exit 1 ;; esac
+          done
+
   # Supply chain (deny.toml): advisories, licences, bans and sources. A job of
   # its own: a new RustSec advisory can turn it red with no code change, and it
   # must not hide the result of the checks above, or the other way round. It
@@ -178,7 +342,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # cargo-deny only calls `cargo metadata`, but cargo is still the
-      # rust-toolchain.toml one, as in the check job.
+      # rust-toolchain.toml one, as in the rust job.
       - name: Rust toolchain from rust-toolchain.toml
         run: |
           set -eu

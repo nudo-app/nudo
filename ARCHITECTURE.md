@@ -36,7 +36,7 @@ nudo is a to-do list per repo or directory. One server process, `nudod`, owns a 
               ▼
    nudo_core::Store (store feature) ──► SQLite, WAL mode
 
- Flutter apps (planned) ── their own Dart HTTP/SSE client ──► nudod
+ Flutter app (app/, skeleton) ── its own Dart HTTP/SSE client ──► nudod
 ```
 
 - **One writer.** Only `nudod` opens the database (tests aside), behind an `Arc<tokio::sync::Mutex<Store>>`, locked with `.await` so a request that waits yields its worker thread, and with `blocking_lock` on blocking threads. Agents use the `nudo` CLI. The CLI never writes SQLite, not even in local mode ([0001](docs/adr/0001-central-server-with-offline-outbox.md), [0009](docs/adr/0009-local-mode-autostarts-nudod.md)).
@@ -246,7 +246,7 @@ From the migrations in `crates/nudo-core/migrations/`:
 - **Languages in `nudod`** ([0021](docs/adr/0021-languages-fluent-slang-none-in-nudod.md)).
 - **A normalized client cache** patched by responses or events: the TUI reloads in full ([0026](docs/adr/0026-full-reloads-with-sse-notices.md)).
 
-Decided but not built yet: the offline outbox ([0001](docs/adr/0001-central-server-with-offline-outbox.md)), multi-user ([0012](docs/adr/0012-multi-user-within-an-instance.md)), push notifications ([0013](docs/adr/0013-push-notifications-through-own-gateway.md)) and the Flutter apps ([0020](docs/adr/0020-flutter-for-desktop-and-mobile.md)).
+Decided but not built yet: the offline outbox ([0001](docs/adr/0001-central-server-with-offline-outbox.md)), multi-user ([0012](docs/adr/0012-multi-user-within-an-instance.md)), push notifications ([0013](docs/adr/0013-push-notifications-through-own-gateway.md)) and the Flutter desktop app ([0020](docs/adr/0020-flutter-for-desktop-and-mobile.md)). The mobile app exists as a skeleton ([0069](docs/adr/0069-app-stack.md)): `app/` (Flutter, layers `presentation` / `domain` / `services` / `infrastructure`, Riverpod, auto_route) and `app/packages/nudo_api/` (pure Dart: wire types, client and SSE, empty for now); CI runs Rust or Flutter only when their files change, with `check` as the gate.
 
 ## TUI: today and target
 
