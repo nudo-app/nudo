@@ -43,6 +43,7 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	// Translations
 	late final Translations$common$en common = Translations$common$en.internal(_root);
 	late final Translations$errors$en errors = Translations$errors$en.internal(_root);
+	late final Translations$pairing$en pairing = Translations$pairing$en.internal(_root);
 }
 
 // Path: common
@@ -176,6 +177,78 @@ class Translations$errors$en {
 	late final Translations$errors$reason$en reason = Translations$errors$reason$en.internal(_root);
 }
 
+// Path: pairing
+class Translations$pairing$en {
+	Translations$pairing$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Pair this device'
+	String get title => 'Pair this device';
+
+	/// en: 'Create a pairing code on your computer with `nudo device add`.'
+	String get intro => 'Create a pairing code on your computer with `nudo device add`.';
+
+	/// en: 'Scan'
+	String get tabScan => 'Scan';
+
+	/// en: 'By hand'
+	String get tabManual => 'By hand';
+
+	/// en: 'Point the camera at the QR code that `nudo device add` shows.'
+	String get scanHint => 'Point the camera at the QR code that `nudo device add` shows.';
+
+	/// en: 'That QR code is not a nudo pairing code.'
+	String get notNudoQr => 'That QR code is not a nudo pairing code.';
+
+	/// en: 'The camera is not available: allow it in the system settings, or type the pairing by hand.'
+	String get cameraUnavailable => 'The camera is not available: allow it in the system settings, or type the pairing by hand.';
+
+	/// en: 'Type it by hand'
+	String get typeByHand => 'Type it by hand';
+
+	/// en: 'Scan again'
+	String get scanAgain => 'Scan again';
+
+	/// en: 'Server address'
+	String get serverLabel => 'Server address';
+
+	/// en: 'https://nudo.example'
+	String get serverHint => 'https://nudo.example';
+
+	/// en: 'Pairing code'
+	String get codeLabel => 'Pairing code';
+
+	/// en: 'ABCD-EFGH'
+	String get codeHint => 'ABCD-EFGH';
+
+	/// en: 'Pair'
+	String get pair => 'Pair';
+
+	/// en: 'Pairing…'
+	String get pairing => 'Pairing…';
+
+	/// en: 'This device was revoked from another one. Pair it again.'
+	String get lostRevoked => 'This device was revoked from another one. Pair it again.';
+
+	/// en: 'The server no longer knows this device. Pair it again.'
+	String get lostUnknown => 'The server no longer knows this device. Pair it again.';
+
+	/// en: 'The address must be a URL such as https://nudo.example.'
+	String get invalidUrl => 'The address must be a URL such as https://nudo.example.';
+
+	/// en: 'The address must start with https://.'
+	String get insecureUrl => 'The address must start with https://.';
+
+	/// en: 'Type the pairing code.'
+	String get emptyCode => 'Type the pairing code.';
+
+	/// en: 'This code is invalid, expired or already used: ask for another with `nudo device add`.'
+	String get invalidCode => 'This code is invalid, expired or already used: ask for another with `nudo device add`.';
+}
+
 // Path: errors.reason
 class Translations$errors$reason$en {
 	Translations$errors$reason$en.internal(this._root);
@@ -278,6 +351,27 @@ extension on Translations {
 			'errors.reason.labelAddedAndRemoved' => 'A label can\'t be added and removed at once',
 			'errors.reason.unrecognizedDate' => ({required Object input}) => 'Unrecognized date: \'${input}\'',
 			'errors.reason.unrecognizedTime' => ({required Object input}) => 'Unrecognized time: \'${input}\'',
+			'pairing.title' => 'Pair this device',
+			'pairing.intro' => 'Create a pairing code on your computer with `nudo device add`.',
+			'pairing.tabScan' => 'Scan',
+			'pairing.tabManual' => 'By hand',
+			'pairing.scanHint' => 'Point the camera at the QR code that `nudo device add` shows.',
+			'pairing.notNudoQr' => 'That QR code is not a nudo pairing code.',
+			'pairing.cameraUnavailable' => 'The camera is not available: allow it in the system settings, or type the pairing by hand.',
+			'pairing.typeByHand' => 'Type it by hand',
+			'pairing.scanAgain' => 'Scan again',
+			'pairing.serverLabel' => 'Server address',
+			'pairing.serverHint' => 'https://nudo.example',
+			'pairing.codeLabel' => 'Pairing code',
+			'pairing.codeHint' => 'ABCD-EFGH',
+			'pairing.pair' => 'Pair',
+			'pairing.pairing' => 'Pairing…',
+			'pairing.lostRevoked' => 'This device was revoked from another one. Pair it again.',
+			'pairing.lostUnknown' => 'The server no longer knows this device. Pair it again.',
+			'pairing.invalidUrl' => 'The address must be a URL such as https://nudo.example.',
+			'pairing.insecureUrl' => 'The address must start with https://.',
+			'pairing.emptyCode' => 'Type the pairing code.',
+			'pairing.invalidCode' => 'This code is invalid, expired or already used: ask for another with `nudo device add`.',
 			_ => null,
 		};
 	}

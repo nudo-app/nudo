@@ -43,6 +43,7 @@ dependencies:
   native_dio_adapter: ^1.8.0
   flutter_secure_storage: ^11.2.0
   shared_preferences: ^2.5.6
+  mobile_scanner: ^7.5.0
   nudo_api:
     path: packages/nudo_api
   slang: ^4.19.2

@@ -25,3 +25,49 @@ class HomeRoute extends PageRouteInfo<void> {
     },
   );
 }
+
+/// generated route for
+/// [PairPage]
+class PairRoute extends PageRouteInfo<PairRouteArgs> {
+  PairRoute({Key? key, SessionLoss? reason, List<PageRouteInfo>? children})
+    : super(
+        PairRoute.name,
+        args: PairRouteArgs(key: key, reason: reason),
+        initialChildren: children,
+      );
+
+  static const String name = 'PairRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      final args = data.argsAs<PairRouteArgs>(
+        orElse: () => const PairRouteArgs(),
+      );
+      return PairPage(key: args.key, reason: args.reason);
+    },
+  );
+}
+
+class PairRouteArgs {
+  const PairRouteArgs({this.key, this.reason});
+
+  final Key? key;
+
+  final SessionLoss? reason;
+
+  @override
+  String toString() {
+    return 'PairRouteArgs{key: $key, reason: $reason}';
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! PairRouteArgs) return false;
+    return key == other.key && reason == other.reason;
+  }
+
+  @override
+  int get hashCode => key.hashCode ^ reason.hashCode;
+}

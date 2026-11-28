@@ -1,5 +1,8 @@
 import 'package:auto_route/auto_route.dart';
+import 'package:flutter/widgets.dart';
+import 'package:nudo/domain/pairing.dart';
 import 'package:nudo/presentation/features/home/home_page.dart';
+import 'package:nudo/presentation/features/pairing/pair_page.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'app_router.gr.dart';
@@ -8,7 +11,10 @@ part 'app_router.g.dart';
 @AutoRouterConfig()
 class AppRouter extends RootStackRouter {
   @override
-  List<AutoRoute> get routes => [AutoRoute(page: HomeRoute.page, path: '/', initial: true)];
+  List<AutoRoute> get routes => [
+    AutoRoute(page: HomeRoute.page, path: '/', initial: true),
+    AutoRoute(page: PairRoute.page, path: '/pair'), // i18n-ignore: a route path, not text
+  ];
 }
 
 @Riverpod(keepAlive: true)

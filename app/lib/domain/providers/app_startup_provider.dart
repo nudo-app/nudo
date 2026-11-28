@@ -1,0 +1,39 @@
+import 'package:nudo/domain/pairing.dart';
+import 'package:nudo/services/storage.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
+
+part 'app_startup_provider.g.dart';
+
+/// Where the app stands with its server: it starts by reading the stored pairing, and the
+/// router goes to pairing or to the home page by it. The session changes in two places: the
+/// pairing screen ([pair]) and any request that the server stops accepting ([lose]).
+@Riverpod(keepAlive: true)
+class AppStartup extends _$AppStartup {
+  @override
+  Future<AppSession> build() async {
+    // A storage that cannot be read is a device without a pairing: it pairs again.
+    final pairing = await ref
+        .watch(storageServiceProvider)
+        .read()
+        .then<Pairing?>((p) => p, onError: (Object _) => null);
+    return AppSession(pairing: pairing);
+  }
+
+  /// Stores [pairing] in one write and enters.
+  Future<void> pair(Pairing pairing) async {
+    await ref.read(storageServiceProvider).write(pairing);
+    state = AsyncData(AppSession(pairing: pairing));
+  }
+
+  /// The server stopped accepting the token: the pairing is deleted and the user pairs
+  /// again, told why. Many requests fail at once, so only the first one counts.
+  Future<void> lose(SessionLoss loss) async {
+    if (state.value?.pairing == null) return;
+    state = AsyncData(AppSession(loss: loss));
+    try {
+      await ref.read(storageServiceProvider).delete();
+    } on Object {
+      // The token stays in the Keychain but is useless; it is replaced when pairing.
+    }
+  }
+}

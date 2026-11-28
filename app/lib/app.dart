@@ -1,23 +1,52 @@
+import 'package:auto_route/auto_route.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nudo/domain/providers/app_startup_provider.dart';
 import 'package:nudo/i18n/strings.g.dart';
 import 'package:nudo/presentation/navigation/app_router.dart';
 
 /// Root widget: the theme, the language and the router, which is a provider.
 /// It must sit under a [TranslationProvider].
+///
+/// The app starts by reading the stored pairing (the first screen is blank for that moment):
+/// it opens the home page when there is one and the pairing page when there is none. Then
+/// the session leads: pairing enters the home page, and losing the session goes back to
+/// pairing with the reason.
 class NudoApp extends ConsumerWidget {
   const NudoApp({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(appRouterProvider);
+    final locale = TranslationProvider.of(context).flutterLocale;
+    final theme = ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo));
+
+    ref.listen(appStartupProvider, (previous, next) {
+      final before = previous?.value;
+      final now = next.value;
+      if (before == null || now == null) return;
+      if (before.pairing == null && now.pairing != null) {
+        router.replaceAll([const HomeRoute()]);
+      } else if (before.pairing != null && now.pairing == null) {
+        router.replaceAll([PairRoute(reason: now.loss)]);
+      }
+    });
+
+    final session = ref.watch(appStartupProvider).value;
+    if (session == null) {
+      return MaterialApp(title: 'nudo', theme: theme, home: const Scaffold());
+    }
     return MaterialApp.router(
       title: 'nudo',
-      theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo)),
-      locale: TranslationProvider.of(context).flutterLocale,
+      theme: theme,
+      locale: locale,
       supportedLocales: AppLocaleUtils.supportedLocales,
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      routerConfig: router.config(),
+      routerConfig: router.config(
+        // Built once, with the first session: later changes go through the listener above.
+        deepLinkBuilder: (_) =>
+            session.pairing == null ? DeepLink([PairRoute()]) : DeepLink([const HomeRoute()]),
+      ),
     );
   }
 }

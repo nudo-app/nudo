@@ -1,0 +1,2 @@
+/* Shown when the app asks for the camera: it reads the pairing QR code. */
+"NSCameraUsageDescription" = "The camera reads the QR code that pairs this device with your nudo server.";

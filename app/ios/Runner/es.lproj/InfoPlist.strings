@@ -1,0 +1,2 @@
+/* Se muestra cuando la app pide la cámara: lee el código QR de vinculación. */
+"NSCameraUsageDescription" = "La cámara lee el código QR que vincula este dispositivo con tu servidor de nudo.";

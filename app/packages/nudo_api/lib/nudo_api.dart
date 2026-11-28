@@ -20,6 +20,7 @@ export 'src/local_time.dart';
 export 'src/nudo_api.dart';
 export 'src/nudo_api_exception.dart';
 export 'src/nudo_client.dart';
+export 'src/pair_link.dart';
 export 'src/patch.dart';
 export 'src/server_url.dart';
 export 'src/settings.dart';

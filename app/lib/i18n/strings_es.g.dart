@@ -41,6 +41,7 @@ class TranslationsEs extends Translations with BaseTranslations<AppLocale, Trans
 	// Translations
 	@override late final _Translations$common$es common = _Translations$common$es._(_root);
 	@override late final _Translations$errors$es errors = _Translations$errors$es._(_root);
+	@override late final _Translations$pairing$es pairing = _Translations$pairing$es._(_root);
 }
 
 // Path: common
@@ -97,6 +98,36 @@ class _Translations$errors$es extends Translations$errors$en {
 	@override String controlCharacterAuthor({required Object char}) => 'El autor de un comentario no puede contener caracteres de control (se encontró ${char})';
 	@override String controlCharacterDeviceName({required Object char}) => 'El nombre de un dispositivo no puede contener caracteres de control (se encontró ${char})';
 	@override late final _Translations$errors$reason$es reason = _Translations$errors$reason$es._(_root);
+}
+
+// Path: pairing
+class _Translations$pairing$es extends Translations$pairing$en {
+	_Translations$pairing$es._(TranslationsEs root) : this._root = root, super.internal(root);
+
+	final TranslationsEs _root; // ignore: unused_field
+
+	// Translations
+	@override String get title => 'Vincular este dispositivo';
+	@override String get intro => 'Crea un código de vinculación en tu ordenador con `nudo device add`.';
+	@override String get tabScan => 'Escanear';
+	@override String get tabManual => 'A mano';
+	@override String get scanHint => 'Apunta la cámara al código QR que muestra `nudo device add`.';
+	@override String get notNudoQr => 'Ese código QR no es un código de vinculación de nudo.';
+	@override String get cameraUnavailable => 'La cámara no está disponible: permítela en los ajustes del sistema o escribe la vinculación a mano.';
+	@override String get typeByHand => 'Escribirlo a mano';
+	@override String get scanAgain => 'Escanear de nuevo';
+	@override String get serverLabel => 'Dirección del servidor';
+	@override String get serverHint => 'https://nudo.example';
+	@override String get codeLabel => 'Código de vinculación';
+	@override String get codeHint => 'ABCD-EFGH';
+	@override String get pair => 'Vincular';
+	@override String get pairing => 'Vinculando…';
+	@override String get lostRevoked => 'Este dispositivo se revocó desde otro. Vincúlalo de nuevo.';
+	@override String get lostUnknown => 'El servidor ya no conoce este dispositivo. Vincúlalo de nuevo.';
+	@override String get invalidUrl => 'La dirección debe ser una URL como https://nudo.example.';
+	@override String get insecureUrl => 'La dirección debe empezar por https://.';
+	@override String get emptyCode => 'Escribe el código de vinculación.';
+	@override String get invalidCode => 'El código no es válido, ha caducado o ya se usó: pide otro con `nudo device add`.';
 }
 
 // Path: errors.reason
@@ -177,6 +208,27 @@ extension on TranslationsEs {
 			'errors.reason.labelAddedAndRemoved' => 'Una etiqueta no puede añadirse y quitarse a la vez',
 			'errors.reason.unrecognizedDate' => ({required Object input}) => 'Fecha no reconocida: \'${input}\'',
 			'errors.reason.unrecognizedTime' => ({required Object input}) => 'Hora no reconocida: \'${input}\'',
+			'pairing.title' => 'Vincular este dispositivo',
+			'pairing.intro' => 'Crea un código de vinculación en tu ordenador con `nudo device add`.',
+			'pairing.tabScan' => 'Escanear',
+			'pairing.tabManual' => 'A mano',
+			'pairing.scanHint' => 'Apunta la cámara al código QR que muestra `nudo device add`.',
+			'pairing.notNudoQr' => 'Ese código QR no es un código de vinculación de nudo.',
+			'pairing.cameraUnavailable' => 'La cámara no está disponible: permítela en los ajustes del sistema o escribe la vinculación a mano.',
+			'pairing.typeByHand' => 'Escribirlo a mano',
+			'pairing.scanAgain' => 'Escanear de nuevo',
+			'pairing.serverLabel' => 'Dirección del servidor',
+			'pairing.serverHint' => 'https://nudo.example',
+			'pairing.codeLabel' => 'Código de vinculación',
+			'pairing.codeHint' => 'ABCD-EFGH',
+			'pairing.pair' => 'Vincular',
+			'pairing.pairing' => 'Vinculando…',
+			'pairing.lostRevoked' => 'Este dispositivo se revocó desde otro. Vincúlalo de nuevo.',
+			'pairing.lostUnknown' => 'El servidor ya no conoce este dispositivo. Vincúlalo de nuevo.',
+			'pairing.invalidUrl' => 'La dirección debe ser una URL como https://nudo.example.',
+			'pairing.insecureUrl' => 'La dirección debe empezar por https://.',
+			'pairing.emptyCode' => 'Escribe el código de vinculación.',
+			'pairing.invalidCode' => 'El código no es válido, ha caducado o ya se usó: pide otro con `nudo device add`.',
 			_ => null,
 		};
 	}
