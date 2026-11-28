@@ -10,8 +10,8 @@ description: "120x24: `due today` open beside the list, depending on two tasks a
 | ─────────────────────────                                                     │ project  nudo                         │|
 |   Today                 3    ▾ Today  2                                       │ depends  [abc100] late one            │|
 |   Upcoming              2   ▌▾ ○ due today                                    │          [abc103] next week           │|
-|   All                   7   ▌     blocked                                     │ blocks   [abc106] other today         │|
-| ─────────────────────────         ○ a subtask                                 │ due      Mon 19 Oct 2026 · today      │|
+|   All                   7   ▌  │  blocked                                     │ blocks   [abc106] other today         │|
+| ─────────────────────────      ╰──○ a subtask                                 │ due      Mon 19 Oct 2026 · today      │|
 |   Inbox                                                                       │ created  Mon 12 Oct 2026 · 7 days ago │|
 | ─────────────────────────    ▾ Upcoming  1                                    │                                       │|
 | ▌ nudo                  5      ○ next week                                    │ Subtasks  0/1                         │|

@@ -10,7 +10,7 @@ description: "100x28: every completed task, done today, yesterday and before"
 | ─────────────────────────  │                                                                      │|
 |   Today                 3  │ ▾ Today  2 / 1                                                       │|
 |   Upcoming              2  │ ▾ ○ due today                                                        │|
-|   All                   7  │      ○ a subtask                                                     │|
+|   All                   7  │   ╰──○ a subtask                                                     │|
 | ─────────────────────────  │   ◉ done here today                                                  │|
 |   Inbox                    │                                                                      │|
 | ─────────────────────────  │ ▾ Upcoming  1                                                        │|

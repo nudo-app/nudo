@@ -11,8 +11,8 @@ description: "100x20: the list in the comfortable density, with the short id of 
 |   Today                 3  │ ▾ Today  2                                                           ▐|
 |   Upcoming              2  │                                                                      ▐|
 |   All                   7  │ ▾ ○ [abc101] due today                                               ▐|
-| ─────────────────────────  │                                                                      ▐|
-|   Inbox                    │      ○ [abc102] a subtask                                            ▐|
+| ─────────────────────────  │   │                                                                  ▐|
+|   Inbox                    │   ╰──○ [abc102] a subtask                                            ▐|
 | ─────────────────────────  │                                                                      ▐|
 | ▌ nudo                  5  │ ▾ Upcoming  1                                                        ▐|
 |   other                 2  │                                                                      ▐|

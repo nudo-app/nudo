@@ -11,7 +11,7 @@ description: "40x16: a new task's title that wraps over the footer, cut inside a
 |                                       ▐|
 | ▾ Today  2                            ▐|
 | ▾ ○ due today                          |
-|      ○ a subtask                       |
+|   ╰──○ a subtask                       |
 |                                        |
 | ▾ Upcoming  1                          |
 | New task (61/230): Read https://example|

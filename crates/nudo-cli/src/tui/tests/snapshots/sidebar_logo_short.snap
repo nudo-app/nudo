@@ -10,7 +10,7 @@ description: "100x12: too short for the logo: the sidebar keeps the views and dr
 | ───────────────────────── ││                                                                      │|
 |   Inbox                   ││ ▾ Today  2                                                           │|
 | ───────────────────────── ││ ▾ ○ due today                                                        │|
-| ▌ nudo                  5  │      ○ a subtask                                                     │|
+| ▌ nudo                  5  │   ╰──○ a subtask                                                     │|
 |                            ╰──────────────────────────────────────────────────────────────────────╯|
 | a add space done d due e edit n notes del delete → open tab view s search c completed              |
 | q quit                                                                                      ? help |

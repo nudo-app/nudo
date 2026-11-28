@@ -800,3 +800,46 @@ mod ja {
         );
     }
 }
+
+/// `due today` with four subtasks, one with a title that wraps and a due date pill, in the
+/// list at the given density.
+fn parent_with_subtasks(density: nudo_core::config::Density) -> Fixture {
+    let mut f = standard(56, 22);
+    let mut tasks = f.app.data().tasks().to_vec();
+    let project = tasks.iter().find(|t| t.id == f.today).unwrap().project_id;
+    let mut first = task("Bump version", project, None, Some(f.today));
+    first.position = 2.0;
+    let mut wrapped = task(
+        "Test the release on the host and check that the update comes through",
+        project,
+        Some("2026-10-22"),
+        Some(f.today),
+    );
+    wrapped.position = 3.0;
+    let mut last = task("Announce", project, None, Some(f.today));
+    last.position = 4.0;
+    tasks.extend([first, wrapped, last]);
+    set_tasks(&mut f.app, tasks);
+    f.app.set_density(density);
+    f
+}
+
+#[test]
+fn subtasks_hang_from_their_parent_in_compact() {
+    let mut f = parent_with_subtasks(nudo_core::config::Density::Compact);
+    assert_screen(
+        "subtask_tree_compact",
+        "`due today` with four subtasks joined to it by tree lines, compact",
+        &mut f,
+    );
+}
+
+#[test]
+fn subtasks_hang_from_their_parent_in_comfortable() {
+    let mut f = parent_with_subtasks(nudo_core::config::Density::Comfortable);
+    assert_screen(
+        "subtask_tree_comfortable",
+        "`due today` with four subtasks joined to it by tree lines, comfortable",
+        &mut f,
+    );
+}

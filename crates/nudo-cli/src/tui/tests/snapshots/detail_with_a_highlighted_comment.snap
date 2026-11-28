@@ -10,7 +10,7 @@ description: "120x30: `due today` open beside the list, its first comment highli
 | ─────────────────────────                                                     │ project  nudo                         ▐|
 |   Today                 3    ▾ Today  2                                       │ due      Mon 19 Oct 2026 · today      ▐|
 |   Upcoming              2   ▌▾ ○ due today ≡ ❝                                │ created  Mon 12 Oct 2026 · 7 days ago ▐|
-|   All                   7         ○ a subtask                                 │                                       ▐|
+|   All                   7      ╰──○ a subtask                                 │                                       ▐|
 | ─────────────────────────                                                     │ Subtasks  0/1                         ▐|
 |   Inbox                      ▾ Upcoming  1                                    │ ───────────────────────────────────── ▐|
 | ─────────────────────────      ○ next week                                    │  ○ a subtask                          ▐|

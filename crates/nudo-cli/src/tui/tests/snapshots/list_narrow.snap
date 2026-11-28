@@ -11,7 +11,7 @@ description: "40x16: the list alone, too narrow for the sidebar, and the header 
 |                                       ▐|
 | ▾ Today  2                            ▐|
 | ▾ ○ due today                         ▐|
-|      ○ a subtask                      ▐|
+|   ╰──○ a subtask                      ▐|
 |                                       ▐|
 | ▾ Upcoming  1                          |
 |   ○ next week                          |

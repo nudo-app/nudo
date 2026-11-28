@@ -125,7 +125,7 @@ fn in_a_global_view_labels_follow_the_project() {
     f.app.handle_key(key(KeyCode::Char('3')));
     assert_eq!(f.app.list().view(), View::All);
     let rows = rows_from(&mut f.app, "due today", 50);
-    assert_eq!(rows[1], "      nudo   bug", "{rows:#?}");
+    assert_eq!(rows[1], "   │  nudo   bug", "{rows:#?}");
 }
 
 #[test]

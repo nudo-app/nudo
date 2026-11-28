@@ -10,7 +10,7 @@ description: "100x17: room for the logo, the version, a separator and every view
 | ─────────────────────────  │                                                                      ▐|
 |   Today                 3  │ ▾ Today  2                                                           ▐|
 |   Upcoming              2  │ ▾ ○ due today                                                        ▐|
-|   All                   7  │      ○ a subtask                                                     ▐|
+|   All                   7  │   ╰──○ a subtask                                                     ▐|
 | ─────────────────────────  │                                                                      ▐|
 |   Inbox                    │ ▾ Upcoming  1                                                        ▐|
 | ─────────────────────────  │   ○ next week                                                        ▐|

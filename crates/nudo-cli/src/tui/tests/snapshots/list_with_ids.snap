@@ -10,7 +10,7 @@ description: "100x16: the list with the short id of every task, before its title
 | ───────────────────────── ││                                                                      ▐|
 |   Today                 3 ││ ▾ Today  2                                                           ▐|
 |   Upcoming              2 ││ ▾ ○ [abc101] due today                                               ▐|
-|   All                   7 ││      ○ [abc102] a subtask                                            ▐|
+|   All                   7 ││   ╰──○ [abc102] a subtask                                            ▐|
 | ───────────────────────── ││                                                                      ▐|
 |   Inbox                   ││ ▾ Upcoming  1                                                        │|
 | ───────────────────────── ││   ○ [abc103] next week                                               │|

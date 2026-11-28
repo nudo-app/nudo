@@ -11,7 +11,7 @@ description: "40x16: the narrow list in Japanese, two cells per character"
 |                                       ▐|
 | ▾ 今日  2                             ▐|
 | ▾ ○ due today                         ▐|
-|      ○ a subtask                      ▐|
+|   ╰──○ a subtask                      ▐|
 |                                       ▐|
 | ▾ 今後  1                              |
 |   ○ next week                          |

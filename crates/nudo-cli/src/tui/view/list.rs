@@ -5,14 +5,14 @@ use nudo_core::config::Density;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Margin, Rect};
 use ratatui::style::Style;
-use ratatui::text::{Line, Text};
+use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{Paragraph, Widget, Wrap};
 
 use super::panel::{
     PanelProps, PanelScrollbar, bar_against_frame, button_on_top, half_line, panel,
 };
 use super::row_layout::{ListItem, ListRows, RowContext};
-use super::task_row::row_text_and_title;
+use super::task_row::{Branch, row_text_and_title};
 use super::text_selection;
 use crate::tui::app::frame_map::{Nav, PanelMap, PanelScroll, ScrollPanel};
 use crate::tui::app::select::{DetailText, ListText, Selection, TextRow};
@@ -328,20 +328,36 @@ impl<'a> TaskList<'a> {
             );
         }
         let Some(i) = item.row else {
-            let line = match item.rule {
-                // To one column short of the end, like the titles.
-                Some(start) => {
-                    let width = rows.width.saturating_sub(start + 1);
-                    let rule = format!("{}{}", " ".repeat(start), "╌".repeat(width));
-                    Line::styled(rule, Style::new().fg(theme.separator()))
-                }
-                None => Line::raw(""),
-            };
+            // The line of the tree in the fourth column, when it goes through the gap.
+            let mut spans = Vec::new();
+            if item.trunk {
+                spans.push(Span::raw("   "));
+                spans.push(Span::styled("│", theme.dim()));
+            }
+            // To one column short of the end, like the titles.
+            if let Some(start) = item.rule {
+                let width = rows.width.saturating_sub(start + 1);
+                let drawn = if item.trunk { 4 } else { 0 };
+                spans.push(Span::styled(
+                    format!(
+                        "{}{}",
+                        " ".repeat(start.saturating_sub(drawn)),
+                        "╌".repeat(width)
+                    ),
+                    Style::new().fg(theme.separator()),
+                ));
+            }
+            let line = Line::from(spans);
             return (Text::from(line), Style::new(), None);
         };
         let row = &self.rows[i];
         let selected = self.show_selection && self.selected == i;
-        let (text, title) = row_text_and_title(rows, row, item.section, selected);
+        let (text, title) = row_text_and_title(
+            rows,
+            row,
+            item.section,
+            (selected, Branch::of(self.rows, i)),
+        );
         debug_assert_eq!(text.height(), item.height, "row {i} was measured wrong");
         // The selection has its own background, which wins. Both are the item's style,
         // under the spans, so a pill keeps its own.
@@ -503,7 +519,11 @@ mod tests {
         let rows = [
             section(SectionKey::NoDate, "No date"),
             task_row(1),
-            task_row(2),
+            Row::Task {
+                id: TaskId::from_uuid(Uuid::from_u128(2)),
+                depth: 0,
+                subtasks: crate::tui::app::Subtasks::Shown,
+            },
             subtask(3),
             subtask(4),
             task_row(5),
@@ -525,11 +545,11 @@ mod tests {
                 "",
                 "   ○ milk",
                 "   ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌",
-                "   ○ bread",
-                "",
-                "      ○ rye",
-                "      ╌╌╌╌╌╌╌╌╌╌╌╌╌",
-                "      ○ oat",
+                " ▾ ○ bread",
+                "   │",
+                "   ├──○ rye",
+                "   │  ╌╌╌╌╌╌╌╌╌╌╌╌╌",
+                "   ╰──○ oat",
                 "",
                 "   ○ eggs",
                 ""
@@ -560,7 +580,7 @@ mod tests {
         let (buf, _) = draw(true);
         let lines = screen(&buf);
         assert_eq!(lines[5], format!("▗{}", "▄".repeat(19)));
-        assert_eq!(lines[6], "▌     ○ rye");
+        assert_eq!(lines[6], "▌  ├──○ rye");
         assert_eq!(lines[7], format!("▝{}", "▀".repeat(19)));
         assert_eq!(lines[3], "   ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌", "only the selected task's");
         assert_eq!(buf[(4, 5)].fg, theme.selection_bg());

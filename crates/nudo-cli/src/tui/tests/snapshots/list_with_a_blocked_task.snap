@@ -10,8 +10,8 @@ description: "100x20: the All view with the pill of `due today`, which waits for
 | ─────────────────────────  │                                                                      ▐|
 |   Today                 3  │ ▾ Today  3                                                           ▐|
 |   Upcoming              2  │ ▾ ○ due today                                                        ▐|
-| ▌ All                   7  │      blocked   nudo                                                  ▐|
-| ─────────────────────────  │      ○ a subtask                                                     ▐|
+| ▌ All                   7  │   │  blocked   nudo                                                  ▐|
+| ─────────────────────────  │   ╰──○ a subtask                                                     ▐|
 |   Inbox                    │   ○ other today                                                      ▐|
 | ─────────────────────────  │      blocked   other                                                 ▐|
 | ▸ nudo                  5  │                                                                      ▐|

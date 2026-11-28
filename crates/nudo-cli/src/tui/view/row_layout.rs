@@ -71,6 +71,9 @@ pub(super) struct ListItem {
     /// On a blank line between two sibling tasks, the column the faint dashed rule across
     /// it starts at: theirs, so the rule between subtasks is indented like them.
     pub rule: Option<usize>,
+    /// Whether the blank line is between a parent and its subtasks, or between two of them:
+    /// the line of the tree goes through it.
+    pub trunk: bool,
 }
 
 impl<'a> ListRows<'a> {
@@ -145,6 +148,7 @@ impl<'a> ListRows<'a> {
                     section,
                     height: 1,
                     rule,
+                    trunk: matches!(row, Row::Task { depth: 1, .. }),
                 });
                 if i <= selected {
                     shifted += 1;
@@ -156,6 +160,7 @@ impl<'a> ListRows<'a> {
                 section,
                 height,
                 rule: None,
+                trunk: false,
             });
         }
         (items, shifted)

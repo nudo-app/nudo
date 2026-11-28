@@ -10,7 +10,7 @@ description: "120x24: `due today` open beside the list, with two remote links af
 | ─────────────────────────                                                     │ project  nudo                         │|
 |   Today                 3    ▾ Today  2                                       │ due      Mon 19 Oct 2026 · today      │|
 |   Upcoming              2   ▌▾ ○ due today ≡                                  │ created  Mon 12 Oct 2026 · 7 days ago │|
-|   All                   7         ○ a subtask                                 │ remote   • issues/552 · closed        │|
+|   All                   7      ╰──○ a subtask                                 │ remote   • issues/552 · closed        │|
 | ─────────────────────────                                                     │          • pull/560                   │|
 |   Inbox                      ▾ Upcoming  1                                    │                                       │|
 | ─────────────────────────      ○ next week                                    │ Subtasks  0/1                         │|

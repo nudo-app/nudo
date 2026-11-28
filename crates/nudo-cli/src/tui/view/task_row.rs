@@ -28,6 +28,69 @@ pub(super) fn marks_style(task: &Task, theme: Theme) -> Style {
     }
 }
 
+/// Where a task row sits in the tree of a parent and its subtasks, for the connectors in
+/// the three columns of indent that are already there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::tui) enum Branch {
+    /// Not in a tree: a task with no subtasks shown, or a subtask apart from its parent.
+    None,
+    /// A parent with its subtasks shown right below: the line goes down from its mark.
+    Trunk,
+    /// A subtask with another one after it: `├──`.
+    Fork,
+    /// The last subtask of its parent: `╰──`.
+    Last,
+}
+
+impl Branch {
+    /// The branch of row `i` of `rows`. A subtask is only at `depth` 1 right below its
+    /// parent, so that is all it takes to be in the tree.
+    pub(in crate::tui) fn of(rows: &[Row], i: usize) -> Self {
+        let depth_at = |i: usize| match rows.get(i) {
+            Some(Row::Task { depth, .. }) => Some(*depth),
+            _ => None,
+        };
+        match rows.get(i) {
+            Some(Row::Task {
+                depth: 0,
+                subtasks: Subtasks::Shown,
+                ..
+            }) if depth_at(i + 1) == Some(1) => Self::Trunk,
+            Some(Row::Task { depth: 1, .. }) if depth_at(i + 1) == Some(1) => Self::Fork,
+            Some(Row::Task { depth: 1, .. }) => Self::Last,
+            _ => Self::None,
+        }
+    }
+
+    /// Whether the line continues down through the rows of the task below its first one.
+    fn continues(self) -> bool {
+        matches!(self, Self::Trunk | Self::Fork)
+    }
+
+    /// The elbow before the check of a subtask.
+    fn elbow(self) -> Option<&'static str> {
+        match self {
+            Self::Fork => Some("├──"),
+            Self::Last => Some("╰──"),
+            _ => None,
+        }
+    }
+}
+
+/// The start of a row that continues a task's: `column` columns, with the line of its
+/// `branch` in the fourth when it goes on.
+fn gutter(column: usize, branch: Branch, dim: Style) -> Vec<Span<'static>> {
+    if branch.continues() && column > 3 {
+        vec![
+            Span::raw("   "),
+            Span::styled("│", dim),
+            Span::raw(" ".repeat(column - 4)),
+        ]
+    } else {
+        vec![Span::raw(" ".repeat(column))]
+    }
+}
+
 /// A list row, with the selection bar when it is the selected one.
 #[cfg(test)]
 pub(in crate::tui) fn row_text(
@@ -36,7 +99,7 @@ pub(in crate::tui) fn row_text(
     section: Option<SectionKey>,
     selected: bool,
 ) -> Text<'static> {
-    row_text_and_title(rows, row, section, selected).0
+    row_text_and_title(rows, row, section, (selected, Branch::None)).0
 }
 
 /// [`row_text`], and for a task the rows of its id and title as text, to select them.
@@ -44,9 +107,9 @@ pub(in crate::tui) fn row_text_and_title(
     rows: &mut ListRows,
     row: &Row,
     section: Option<SectionKey>,
-    selected: bool,
+    (selected, branch): (bool, Branch),
 ) -> (Text<'static>, Option<Vec<TextRow>>) {
-    let (text, title) = unmarked_row_text(rows, row, section, selected);
+    let (text, title) = unmarked_row_text(rows, row, section, (selected, branch));
     let text = if selected {
         with_selection_bar(text, rows.context.theme)
     } else {
@@ -60,7 +123,7 @@ fn unmarked_row_text(
     rows: &mut ListRows,
     row: &Row,
     section: Option<SectionKey>,
-    selected: bool,
+    (selected, branch): (bool, Branch),
 ) -> (Text<'static>, Option<Vec<TextRow>>) {
     let (key, title, count, more, collapsed) = match row {
         Row::Section {
@@ -79,7 +142,7 @@ fn unmarked_row_text(
             return match rows.task(*id) {
                 Some(task) => {
                     let (text, title) =
-                        task_text(rows, task, (*depth, *subtasks), section, selected);
+                        task_text(rows, task, (*depth, *subtasks), section, (selected, branch));
                     (text, Some(title))
                 }
                 None => (Text::raw(""), None),
@@ -143,7 +206,7 @@ fn task_text(
     task: &Task,
     (depth, subtasks): (u8, Subtasks),
     section: Option<SectionKey>,
-    selected: bool,
+    (selected, branch): (bool, Branch),
 ) -> (Text<'static>, Vec<TextRow>) {
     let context = rows.context;
     let (check, title_style) = check_and_title(task, context.theme);
@@ -191,6 +254,8 @@ fn task_text(
             .map(|(label, bg, fg)| pill::pill(label, *bg, *fg, context.icons))
             .collect(),
         columns: plan.columns,
+        branch,
+        line: context.theme.dim(),
     };
     task_row_text(layout, parts)
 }
@@ -269,6 +334,9 @@ struct TaskRowParts {
     /// The columns where the title starts: the first line after the id, the lines after
     /// it under it.
     columns: TitleColumns,
+    /// Its place in the tree of a parent and its subtasks, and the style of the lines.
+    branch: Branch,
+    line: Style,
 }
 
 /// Builds a task row from its layout: the first title line after the indent and check,
@@ -285,6 +353,8 @@ fn task_row_text(layout: TaskRowLayout, parts: TaskRowParts) -> (Text<'static>, 
         marks_style,
         pills,
         columns,
+        branch,
+        line,
     } = parts;
     let column = layout.column;
     let spaced = layout.spaced;
@@ -298,8 +368,18 @@ fn task_row_text(layout: TaskRowLayout, parts: TaskRowParts) -> (Text<'static>, 
     };
 
     // A space first, which the selection bar takes.
-    let after_marker = indent.get(2..).unwrap_or_default().to_string();
-    let mut spans = vec![Span::raw(" "), marker, Span::raw(after_marker), check];
+    let after_marker = indent.get(2..).unwrap_or_default();
+    // The elbow of a subtask takes the last three columns of its indent, up to the check.
+    let (after_marker, elbow) = match branch.elbow() {
+        Some(elbow) if after_marker.len() >= 3 => {
+            let (before, _) = after_marker.split_at(after_marker.len() - 3);
+            (before, Some(Span::styled(elbow, line)))
+        }
+        _ => (after_marker, None),
+    };
+    let mut spans = vec![Span::raw(" "), marker, Span::raw(after_marker.to_string())];
+    spans.extend(elbow);
+    spans.push(check);
     let left: usize = spans.iter().map(Span::width).sum();
     let text_rows = selectable_rows(left, id.as_ref(), &first, &rest, &spaced, columns.rest);
     spans.extend(id);
@@ -308,7 +388,7 @@ fn task_row_text(layout: TaskRowLayout, parts: TaskRowParts) -> (Text<'static>, 
     let mut lines = vec![Line::from(spans)];
     let last = rest.len();
     for (i, text) in rest.into_iter().enumerate() {
-        let mut spans = vec![Span::raw(" ".repeat(columns.rest))];
+        let mut spans = gutter(columns.rest, branch, line);
         spans.extend(text);
         if i + 1 == last {
             spans.push(Span::styled(marks.clone(), marks_style));
@@ -323,9 +403,9 @@ fn task_row_text(layout: TaskRowLayout, parts: TaskRowParts) -> (Text<'static>, 
             line.spans.extend(pill.iter().cloned());
         }
     }
-    for line in layout.pills {
-        let mut spans = vec![Span::raw(" ".repeat(column))];
-        for (n, i) in line.into_iter().enumerate() {
+    for indices in layout.pills {
+        let mut spans = gutter(column, branch, line);
+        for (n, i) in indices.into_iter().enumerate() {
             if n > 0 {
                 spans.push(Span::raw(" "));
             }
@@ -388,8 +468,8 @@ pub(super) fn title_spans(row: Vec<Span<'static>>, base: Style, plain: bool) -> 
 }
 
 /// The mark of a task (`○` open, `◉` completed) and the style of its title, in the list or
-/// among the subtasks
-/// of the open task. A selected row only adds the selection's background and weight.
+/// among the subtasks of the open task. A selected row only adds the selection's background
+/// and weight.
 pub(super) fn check_and_title(task: &Task, theme: Theme) -> (Span<'static>, Style) {
     if task.is_completed() {
         (
@@ -868,5 +948,143 @@ mod tests {
         );
         let folded = row_text(&mut rows, &row(Subtasks::Folded), None, true);
         assert_eq!(lines(&folded), ["▌▸ ○ milk"]);
+    }
+
+    fn branch_rows(depth: u8, subtasks: Subtasks, branch: Branch, selected: bool) -> Vec<String> {
+        let tasks = Tasks {
+            tasks: vec![task(
+                1,
+                "buy milk and eggs for the breakfast",
+                Some("2026-10-19"),
+            )],
+            ..Tasks::default()
+        };
+        let row = Row::Task {
+            id: TaskId::from_uuid(Uuid::from_u128(1)),
+            depth,
+            subtasks,
+        };
+        let mut rows = ListRows::new(tasks.context(true), 24);
+        let (text, _) = row_text_and_title(&mut rows, &row, None, (selected, branch));
+        lines(&text)
+    }
+
+    #[test]
+    fn a_subtask_hangs_from_the_line_down_to_its_check_and_the_line_goes_on_below_it() {
+        assert_eq!(
+            branch_rows(1, Subtasks::None, Branch::Fork, false),
+            [
+                "   ├──○ buy milk and",
+                "   │    eggs for the",
+                "   │    breakfast",
+                "   │     today "
+            ]
+        );
+        assert_eq!(
+            branch_rows(1, Subtasks::None, Branch::Last, false),
+            [
+                "   ╰──○ buy milk and",
+                "        eggs for the",
+                "        breakfast",
+                "         today "
+            ]
+        );
+    }
+
+    #[test]
+    fn a_parent_with_its_subtasks_shown_starts_the_line_under_its_check() {
+        assert_eq!(
+            branch_rows(0, Subtasks::Shown, Branch::Trunk, false),
+            [
+                " ▾ ○ buy milk and eggs",
+                "   │ for the breakfast",
+                "   │  today   nudo "
+            ]
+        );
+        // Without subtasks right below it, nothing is drawn.
+        assert_eq!(
+            branch_rows(0, Subtasks::Shown, Branch::None, false)[1],
+            "     for the breakfast"
+        );
+    }
+
+    #[test]
+    fn the_selected_row_keeps_its_lines_and_they_are_dim() {
+        let rows = branch_rows(1, Subtasks::None, Branch::Fork, true);
+        assert_eq!(rows[0], "▌  ├──○ buy milk and");
+        assert_eq!(rows[1], "▌  │    eggs for the");
+        let tasks = Tasks {
+            tasks: vec![task(1, "milk", None)],
+            ..Tasks::default()
+        };
+        let row = Row::Task {
+            id: TaskId::from_uuid(Uuid::from_u128(1)),
+            depth: 1,
+            subtasks: Subtasks::None,
+        };
+        let mut rows = ListRows::new(tasks.context(false), 30);
+        let text = row_text(&mut rows, &row, None, false);
+        assert_eq!(lines(&text), ["      ○ milk"], "no elbow without a branch");
+        let (text, _) = row_text_and_title(&mut rows, &row, None, (false, Branch::Last));
+        let elbow = text.lines[0].spans.iter().find(|s| s.content == "╰──");
+        assert_eq!(elbow.unwrap().style, Theme::default().dim());
+    }
+
+    #[test]
+    fn the_lines_of_the_tree_are_not_part_of_the_selectable_text() {
+        let tasks = Tasks {
+            tasks: vec![task(1, "buy milk and eggs for the breakfast", None)],
+            ..Tasks::default()
+        };
+        let row = Row::Task {
+            id: TaskId::from_uuid(Uuid::from_u128(1)),
+            depth: 1,
+            subtasks: Subtasks::None,
+        };
+        let mut rows = ListRows::new(tasks.context(false), 24);
+        let plain = row_text_and_title(&mut rows, &row, None, (false, Branch::None)).1;
+        let fork = row_text_and_title(&mut rows, &row, None, (false, Branch::Fork)).1;
+        assert!(plain.as_ref().is_some_and(|rows| rows.len() > 1));
+        assert_eq!(fork, plain);
+    }
+
+    #[test]
+    fn the_branch_of_a_row_follows_its_parent_and_the_subtask_after_it() {
+        let task = |depth, subtasks| Row::Task {
+            id: TaskId::from_uuid(Uuid::from_u128(1)),
+            depth,
+            subtasks,
+        };
+        let rows = [
+            task(0, Subtasks::Shown),
+            task(1, Subtasks::None),
+            task(1, Subtasks::None),
+            task(0, Subtasks::Folded),
+        ];
+        let branches: Vec<_> = (0..rows.len()).map(|i| Branch::of(&rows, i)).collect();
+        assert_eq!(
+            branches,
+            [Branch::Trunk, Branch::Fork, Branch::Last, Branch::None]
+        );
+    }
+
+    #[test]
+    fn the_elbow_of_a_completed_subtask_sticks_to_its_mark() {
+        let mut done = task(1, "bump version", None);
+        done.completed_at = Some("2026-10-12T12:00:00Z".parse().unwrap());
+        let tasks = Tasks {
+            tasks: vec![done],
+            ..Tasks::default()
+        };
+        let row = Row::Task {
+            id: TaskId::from_uuid(Uuid::from_u128(1)),
+            depth: 1,
+            subtasks: Subtasks::None,
+        };
+        let mut rows = ListRows::new(tasks.context(false), 30);
+        for (branch, elbow) in [(Branch::Fork, "├──"), (Branch::Last, "╰──")] {
+            let (text, _) = row_text_and_title(&mut rows, &row, None, (false, branch));
+            assert_eq!(lines(&text), [format!("   {elbow}◉ bump version")]);
+        }
     }
 }

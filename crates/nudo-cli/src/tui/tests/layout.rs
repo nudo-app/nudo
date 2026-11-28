@@ -847,7 +847,7 @@ fn a_global_view_shows_the_project_as_a_pill_below_the_title() {
     assert!(!row_of(&mut f.app, "due today").contains("nudo"));
     assert_eq!(
         line_below(&mut f.app, "due today", 50).trim_end(),
-        "      nudo"
+        "   │  nudo"
     );
     let (bg, fg) = f.app.chrome().theme().quiet_pill(true);
     let style = style_below(&mut f.app, "due today", "nudo");
@@ -884,7 +884,7 @@ fn with_icons_the_project_pill_has_round_caps() {
     f.app.handle_key(key(KeyCode::Char('3')));
     assert_eq!(
         line_below(&mut f.app, "due today", 50).trim_end(),
-        "     \u{e0b6}nudo\u{e0b4}"
+        "   │ \u{e0b6}nudo\u{e0b4}"
     );
 }
 
@@ -1009,6 +1009,9 @@ fn a_subtask_without_its_parent_in_the_view_shows_the_project() {
     f.app.handle_key(key(KeyCode::Char('1')));
 
     assert!(line_below(&mut f.app, "a subtask", 50).contains("nudo"));
+    // Apart from its parent it hangs from nothing.
+    let row = row_of(&mut f.app, "a subtask");
+    assert!(!row.contains(['├', '╰', '│']), "{row}");
 }
 
 #[test]
