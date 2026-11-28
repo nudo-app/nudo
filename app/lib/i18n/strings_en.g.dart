@@ -276,6 +276,24 @@ class Translations$tasks$en {
 
 	/// en: 'Undo'
 	String get undo => 'Undo';
+
+	/// en: 'Title'
+	String get title => 'Title';
+
+	/// en: 'Notes'
+	String get notes => 'Notes';
+
+	/// en: 'Add notes'
+	String get notesPlaceholder => 'Add notes';
+
+	/// en: 'Edit notes'
+	String get editNotes => 'Edit notes';
+
+	/// en: 'Done'
+	String get doneEditing => 'Done';
+
+	/// en: 'This task no longer exists'
+	String get gone => 'This task no longer exists';
 }
 
 // Path: views
@@ -464,6 +482,12 @@ extension on Translations {
 			'tasks.completed' => 'Completed',
 			'tasks.reopened' => 'Reopened',
 			'tasks.undo' => 'Undo',
+			'tasks.title' => 'Title',
+			'tasks.notes' => 'Notes',
+			'tasks.notesPlaceholder' => 'Add notes',
+			'tasks.editNotes' => 'Edit notes',
+			'tasks.doneEditing' => 'Done',
+			'tasks.gone' => 'This task no longer exists',
 			'views.lists' => 'Lists',
 			'views.all' => 'All',
 			'views.sectionOverdue' => 'Overdue',

@@ -145,6 +145,12 @@ class _Translations$tasks$es extends Translations$tasks$en {
 	@override String get completed => 'Completada';
 	@override String get reopened => 'Reabierta';
 	@override String get undo => 'Deshacer';
+	@override String get title => 'Título';
+	@override String get notes => 'Notas';
+	@override String get notesPlaceholder => 'Añadir notas';
+	@override String get editNotes => 'Editar notas';
+	@override String get doneEditing => 'Hecho';
+	@override String get gone => 'Esta tarea ya no existe';
 }
 
 // Path: views
@@ -277,6 +283,12 @@ extension on TranslationsEs {
 			'tasks.completed' => 'Completada',
 			'tasks.reopened' => 'Reabierta',
 			'tasks.undo' => 'Deshacer',
+			'tasks.title' => 'Título',
+			'tasks.notes' => 'Notas',
+			'tasks.notesPlaceholder' => 'Añadir notas',
+			'tasks.editNotes' => 'Editar notas',
+			'tasks.doneEditing' => 'Hecho',
+			'tasks.gone' => 'Esta tarea ya no existe',
 			'views.lists' => 'Listas',
 			'views.all' => 'Todas',
 			'views.sectionOverdue' => 'Vencidas',

@@ -42,6 +42,11 @@ class TaskWriter extends _$TaskWriter {
   /// Reopens the task [id].
   Future<void> uncomplete(TaskId id) => _write(id, (api) => api.uncomplete(id));
 
+  /// Applies [patch] to the task [id]. The patch carries only what changes; the server
+  /// leaves every other field as it is, so the last writer of a field wins.
+  Future<void> edit(TaskId id, TaskPatch patch) =>
+      _write(id, (api) => api.editTask(id.value, patch));
+
   /// The inbox, where a task goes when the view has no project of its own.
   Future<ProjectId> inbox() async {
     final snapshot = ref.read(tasksSnapshotProvider).value;

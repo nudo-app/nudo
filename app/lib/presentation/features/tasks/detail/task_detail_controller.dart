@@ -1,0 +1,47 @@
+import 'package:nudo/domain/providers/no_retry.dart';
+import 'package:nudo/domain/providers/nudo_client_provider.dart';
+import 'package:nudo/domain/providers/tasks_snapshot.dart';
+import 'package:nudo/domain/tasks/task_writer.dart';
+import 'package:nudo/services/error_wire.dart';
+import 'package:nudo_api/nudo_api.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
+
+part 'task_detail_controller.g.dart';
+
+/// The task [id] as the server has it (`GET /tasks/{id}`, so a task that the views do not
+/// list, such as an old completed one, opens too), read again whenever the snapshot reloads:
+/// after every write and when the live stream reports a change. Writes go through
+/// [TaskWriter], never from here.
+///
+/// If the task is gone the state is a `not_found` failure (see [isTaskGone]).
+@Riverpod(retry: noRetry)
+class TaskDetailController extends _$TaskDetailController {
+  @override
+  Future<Task> build(TaskId id) {
+    ref.listen(tasksSnapshotProvider, (previous, next) {
+      // A reload goes loading, then data (a new object); only the data is a reason to read.
+      if (next.hasValue && !next.isLoading && !identical(previous?.value, next.value)) {
+        ref.invalidateSelf();
+      }
+    });
+    return ref.watch(nudoClientProvider).api.task(id.value);
+  }
+
+  /// Saves the fields that differ from the task: the patch carries only those. A title that
+  /// is empty once trimmed is not saved. Throws what the write throws (for `errorMessage`).
+  Future<void> save({String? title, String? notes}) async {
+    final task = state.value;
+    if (task == null) return;
+    final newTitle = title?.trim();
+    final patch = TaskPatch(
+      title: newTitle != null && newTitle.isNotEmpty && newTitle != task.title ? newTitle : null,
+      notesMd: notes != null && notes != task.notesMd ? notes : null,
+    );
+    if (patch.title == null && patch.notesMd == null) return;
+    await ref.read(taskWriterProvider.notifier).edit(id, patch);
+  }
+}
+
+/// Whether [error] says that the task does not exist (another session deleted it).
+bool isTaskGone(Object error) =>
+    error is NudoApiException && ErrorCode.parse(error.body?.code) == ErrorCode.notFound;

@@ -1,3 +1,4 @@
+import 'package:auto_route/auto_route.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudo/domain/tasks/pending_writes_provider.dart';
@@ -7,6 +8,7 @@ import 'package:nudo/i18n/strings.g.dart';
 import 'package:nudo/presentation/features/tasks/complete/complete_action.dart';
 import 'package:nudo/presentation/l10n/dates.dart';
 import 'package:nudo/presentation/l10n/project_name.dart';
+import 'package:nudo/presentation/navigation/app_router.dart';
 import 'package:nudo/presentation/theme/app_theme.dart';
 import 'package:nudo/presentation/widgets/round_checkbox.dart';
 import 'package:nudo_api/nudo_api.dart';
@@ -216,24 +218,28 @@ class _TaskTile extends ConsumerWidget {
           ),
           const SizedBox(width: 14),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  task.title,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    color: done ? muted : null,
-                    decoration: done ? TextDecoration.lineThrough : null,
-                  ),
-                ),
-                if (meta.isNotEmpty)
+            child: InkWell(
+              key: Key('task-${task.id.value}'),
+              onTap: () => context.router.push(TaskDetailRoute(taskId: task.id.value)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Text(
-                    meta.join(' · '),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: kind == SectionKind.overdue ? overdueColor : muted,
+                    task.title,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: done ? muted : null,
+                      decoration: done ? TextDecoration.lineThrough : null,
                     ),
                   ),
-              ],
+                  if (meta.isNotEmpty)
+                    Text(
+                      meta.join(' · '),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: kind == SectionKind.overdue ? overdueColor : muted,
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ],

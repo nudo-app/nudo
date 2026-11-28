@@ -141,6 +141,58 @@ class ProjectRouteArgs {
 }
 
 /// generated route for
+/// [TaskDetailPage]
+class TaskDetailRoute extends PageRouteInfo<TaskDetailRouteArgs> {
+  TaskDetailRoute({
+    Key? key,
+    required String taskId,
+    List<PageRouteInfo>? children,
+  }) : super(
+         TaskDetailRoute.name,
+         args: TaskDetailRouteArgs(key: key, taskId: taskId),
+         rawPathParams: {'taskId': taskId},
+         initialChildren: children,
+       );
+
+  static const String name = 'TaskDetailRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      final pathParams = data.inheritedPathParams;
+      final args = data.argsAs<TaskDetailRouteArgs>(
+        orElse: () =>
+            TaskDetailRouteArgs(taskId: pathParams.getString('taskId')),
+      );
+      return TaskDetailPage(key: args.key, taskId: args.taskId);
+    },
+  );
+}
+
+class TaskDetailRouteArgs {
+  const TaskDetailRouteArgs({this.key, required this.taskId});
+
+  final Key? key;
+
+  final String taskId;
+
+  @override
+  String toString() {
+    return 'TaskDetailRouteArgs{key: $key, taskId: $taskId}';
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! TaskDetailRouteArgs) return false;
+    return key == other.key && taskId == other.taskId;
+  }
+
+  @override
+  int get hashCode => key.hashCode ^ taskId.hashCode;
+}
+
+/// generated route for
 /// [TodayPage]
 class TodayRoute extends PageRouteInfo<void> {
   const TodayRoute({List<PageRouteInfo>? children})

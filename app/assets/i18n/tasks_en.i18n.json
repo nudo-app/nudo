@@ -4,5 +4,11 @@
   "add": "Add",
   "completed": "Completed",
   "reopened": "Reopened",
-  "undo": "Undo"
+  "undo": "Undo",
+  "title": "Title",
+  "notes": "Notes",
+  "notesPlaceholder": "Add notes",
+  "editNotes": "Edit notes",
+  "doneEditing": "Done",
+  "gone": "This task no longer exists"
 }

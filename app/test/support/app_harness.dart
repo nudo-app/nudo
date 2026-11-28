@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:mocktail/mocktail.dart';
 import 'package:nudo/app.dart';
 import 'package:nudo/domain/providers/today_provider.dart';
@@ -18,12 +19,15 @@ final testNow = DateTime(2026, 11, 28, 10);
 
 /// A paired app over a fake server: [projects] and [tasks] are what a reload brings.
 class AppHarness {
-  AppHarness({List<ProjectSummary>? projects, List<Task>? tasks}) {
+  AppHarness({List<ProjectSummary>? projects, List<Task>? tasks, this.overrides = const []}) {
     registerFallbackValue(const TaskFilter());
     registerFallbackValue(const ProjectsQuery());
     when(() => api.projects(any())).thenAnswer((_) async => projects ?? _defaultProjects);
     when(() => api.tasks(any())).thenAnswer((_) async => tasks ?? const []);
   }
+
+  /// More overrides for the app, such as a provider that reaches the platform.
+  final List<Override> overrides;
 
   final api = MockNudoApi();
   final events = StreamController<LiveEvent>.broadcast();
@@ -37,6 +41,7 @@ class AppHarness {
         storageServiceProvider.overrideWithValue(FakeStorage(aPairing)),
         nudoClientFactoryProvider.overrideWithValue((_) => client),
         clockProvider.overrideWithValue(() => testNow),
+        ...overrides,
       ],
       child: const NudoApp(),
     ),

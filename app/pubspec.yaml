@@ -50,6 +50,8 @@ dependencies:
   slang_flutter: ^4.19.0
   intl: ^0.20.3
   uuid: ^4.6.0
+  flutter_markdown_plus: ^1.0.12
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:

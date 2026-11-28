@@ -4,5 +4,11 @@
   "add": "Añadir",
   "completed": "Completada",
   "reopened": "Reabierta",
-  "undo": "Deshacer"
+  "undo": "Deshacer",
+  "title": "Título",
+  "notes": "Notas",
+  "notesPlaceholder": "Añadir notas",
+  "editNotes": "Editar notas",
+  "doneEditing": "Hecho",
+  "gone": "Esta tarea ya no existe"
 }
