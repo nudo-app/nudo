@@ -87,9 +87,13 @@ impl TextRow {
         for span in spans {
             for grapheme in span.styled_graphemes(Style::new()) {
                 let start = text.len();
-                text.push_str(grapheme.symbol);
-                cells.push((col, start..text.len()));
-                col += grapheme.symbol.width();
+                let width = grapheme.symbol.width();
+                // The borders of a table are drawing: they are not part of the text.
+                if !drawn(join, col) {
+                    text.push_str(grapheme.symbol);
+                    cells.push((col, start..start + grapheme.symbol.len()));
+                }
+                col += width;
             }
         }
         Self { text, cells, join }
@@ -97,7 +101,7 @@ impl TextRow {
 
     /// Whether column `col` is on the text, not on its indent or past its end.
     pub fn on_text(&self, col: usize) -> bool {
-        col >= start_of(self.join, 0) && col < self.width()
+        col >= start_of(self.join, 0) && col < self.width() && !self.is_drawn(col)
     }
 
     /// The first column of its text, past the indent of a row that wraps another.
@@ -166,7 +170,19 @@ impl TextRow {
 
     /// Whether it is the rest of a word the row above it cut in two.
     fn continues_word(&self) -> bool {
-        matches!(self.join, Join::Wrap { space: false, .. })
+        matches!(
+            self.join,
+            Join::Wrap { space: false, .. }
+                | Join::Table {
+                    wrap: Some(false),
+                    ..
+                }
+        )
+    }
+
+    /// Whether column `col` of the row is drawing, not text: the borders of a table.
+    pub fn is_drawn(&self, col: usize) -> bool {
+        drawn(self.join, col)
     }
 }
 
@@ -305,6 +321,8 @@ impl DetailText {
     /// above it is joined to it, without its indent, as the text it was laid out from.
     pub fn copy(&self, start: Point, end: Point) -> String {
         let mut out = String::new();
+        // Whether a row with text has been copied: layout rows before it add no break.
+        let mut started = false;
         for (row, text) in self
             .rows
             .iter()
@@ -314,9 +332,13 @@ impl DetailText {
         {
             let from = if row == start.row { start.col } else { 0 };
             let to = if row == end.row { end.col } else { usize::MAX };
-            if row > start.row {
+            if text.join == Join::Layout {
+                continue;
+            }
+            if row > start.row && started {
                 join_to(&mut out, text.join);
             }
+            started = true;
             out.push_str(&text.slice(start_of(text.join, from), to));
         }
         out
@@ -423,7 +445,20 @@ fn start_of(join: Join, col: usize) -> usize {
     match join {
         Join::Break => col,
         Join::Layout => usize::MAX,
-        Join::Indented { indent } | Join::Wrap { indent, .. } => col.max(indent),
+        Join::Indented { indent } | Join::Wrap { indent, .. } | Join::Table { indent, .. } => {
+            col.max(indent)
+        }
+    }
+}
+
+/// Whether column `col` of a row joined with `join` is drawing: the border of a table, or
+/// what comes before the text of its cell.
+fn drawn(join: Join, col: usize) -> bool {
+    match join {
+        Join::Table {
+            indent, sep, end, ..
+        } => col < indent || col >= end || sep.is_some_and(|sep| (sep..sep + 2).contains(&col)),
+        _ => false,
     }
 }
 
@@ -431,9 +466,12 @@ fn start_of(join: Join, col: usize) -> usize {
 /// a line break, or for a wrapped row the space it was cut at, if any.
 fn join_to(out: &mut String, join: Join) {
     match join {
-        Join::Break | Join::Indented { .. } => out.push('\n'),
+        Join::Break | Join::Indented { .. } | Join::Table { wrap: None, .. } => out.push('\n'),
         Join::Layout => {}
-        Join::Wrap { space, .. } => {
+        Join::Wrap { space, .. }
+        | Join::Table {
+            wrap: Some(space), ..
+        } => {
             if space && !out.is_empty() && !out.ends_with('\n') {
                 out.push(' ');
             }
@@ -703,5 +741,87 @@ mod tests {
         fn row_width(&self, row: usize) -> usize {
             self.rows[row].width()
         }
+    }
+
+    /// A table 18 columns wide: the label up to column 5, a separator at 5 and 6, the
+    /// value from 7 and the right border in column 17.
+    const FIRST: Join = Join::Table {
+        indent: 2,
+        sep: Some(5),
+        end: 17,
+        wrap: None,
+    };
+    const NEXT: Join = Join::Table {
+        indent: 7,
+        sep: None,
+        end: 17,
+        wrap: None,
+    };
+    const CONTINUED: Join = Join::Table {
+        indent: 7,
+        sep: None,
+        end: 17,
+        wrap: Some(true),
+    };
+
+    fn table() -> DetailText {
+        rows(&[
+            ("╭────┬───────────╮", Join::Layout),
+            ("│ id │ abc123    │", FIRST),
+            ("├────┼───────────┤", Join::Layout),
+            ("│ to │ one two   │", FIRST),
+            ("│    │ three     │", CONTINUED),
+            ("│    │ four      │", NEXT),
+            ("╰────┴───────────╯", Join::Layout),
+        ])
+    }
+
+    #[test]
+    fn a_layout_row_is_not_copied() {
+        let text = table();
+        assert_eq!(
+            text.copy(at(0, 0), at(6, usize::MAX)),
+            "id abc123\nto one two three\nfour"
+        );
+        assert_eq!(text.copy(at(2, 0), at(2, usize::MAX)), "");
+    }
+
+    #[test]
+    fn a_cell_row_copies_without_its_borders() {
+        let text = table();
+        assert_eq!(text.copy(at(1, 0), at(1, usize::MAX)), "id abc123");
+        // From the middle of the label to the middle of the value.
+        assert_eq!(text.copy(at(1, 3), at(1, 8)), "d ab");
+        assert!(!text.rows[1].on_text(0));
+        assert!(!text.rows[1].on_text(5));
+        assert!(!text.rows[1].on_text(17));
+        assert!(text.rows[1].on_text(7));
+    }
+
+    #[test]
+    fn a_wrapped_cell_row_joins_with_or_without_a_space() {
+        let cut = Join::Table {
+            indent: 7,
+            sep: None,
+            end: 17,
+            wrap: Some(false),
+        };
+        let text = rows(&[("│ id │ abc", FIRST), ("│    │ def", cut)]);
+        assert_eq!(
+            text.copy(at(0, 0), at(1, usize::MAX)),
+            "id abc".to_string() + "def"
+        );
+        assert_eq!(
+            table().copy(at(3, 0), at(4, usize::MAX)),
+            "to one two three"
+        );
+    }
+
+    #[test]
+    fn a_double_click_on_a_border_selects_nothing() {
+        let text = table();
+        assert_eq!(text.word_at(at(1, 5)), None);
+        assert_eq!(text.word_at(at(1, 0)), None);
+        assert_eq!(text.word_at(at(1, 9)), Some((at(1, 7), at(1, 12))));
     }
 }

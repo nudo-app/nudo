@@ -6,7 +6,7 @@ use super::*;
 
 /// Room for the detail beside the list, and for its notes below the fields.
 const W: u16 = 120;
-const H: u16 = 40;
+const H: u16 = 50;
 
 /// Opens `due today` with `notes`, beside the list.
 fn open_with_notes(f: &mut Fixture, notes: &str) {
@@ -131,9 +131,32 @@ fn the_title_and_the_fields_copy_without_their_layout() {
     let copied = f.app.take_clipboard().unwrap();
     let lines: Vec<&str> = copied.lines().collect();
     assert_eq!(lines[0], "○ due today");
-    assert!(lines[1].chars().all(|c| c == '─'), "{copied:?}");
-    assert!(lines[2].starts_with("id"), "{copied:?}");
-    assert_eq!(lines[3], "project  nudo");
+    // The borders of the table are drawing: nothing of them is copied.
+    assert!(lines[1].starts_with("id       "), "{copied:?}");
+    assert_eq!(lines[2], "project  nudo");
+    assert!(!copied.contains(['│', '─', '╭', '├']), "{copied:?}");
+}
+
+#[test]
+fn a_dependency_with_a_wrapped_title_copies_as_its_id_and_its_whole_title() {
+    let mut f = fixture();
+    let title = "A dependency whose title is long enough to wrap inside its own cell of the table";
+    let mut tasks = f.app.data().tasks().to_vec();
+    tasks.iter_mut().find(|t| t.id == f.late).unwrap().title = title.into();
+    set_tasks(&mut f.app, tasks);
+    super::dependencies::open_with_dependencies(&mut f);
+    let s = render(&mut f.app, W, H);
+    let tag = format!("[{}]", nudo_core::model::short_id(&f.late));
+    drag(
+        &mut f.app,
+        spot(&s, &tag),
+        &[end_of(&s, "│          │          of the table")],
+    );
+    assert_eq!(
+        f.app.take_clipboard().unwrap(),
+        format!("{tag} {title}"),
+        "no border and no hang in the copy"
+    );
 }
 
 #[test]

@@ -1,0 +1,460 @@
+//! The header of the open task as a table: each field in a row, its label in one column and
+//! its value in another, in a rounded frame.
+//!
+//! ```text
+//! ╭──────────┬───────────────────────────────────╮
+//! │ id       │ 1d0a51                            │
+//! ├──────────┼───────────────────────────────────┤
+//! │ depends  │ [0d2bbd] Detalle de tarea: título │
+//! │          │          y notas en Markdown      │
+//! │          │ [a1b2c3] Otra dependencia         │
+//! ├──────────┼───────────────────────────────────┤
+//! │ due      │ 30 nov · en 2 días                │
+//! ╰──────────┴───────────────────────────────────╯
+//! ```
+//!
+//! A rule between fields and none between the entries of one. The borders are drawing: the
+//! rows are [`Join::Table`] and [`Join::Layout`], so copying gives `depends  [0d2bbd] title`
+//! (ADR 0070). A header too narrow for the frame is drawn without it, a rule under the
+//! title's labels and each field as [`field_lines`] lays it out.
+
+use chrono::Local;
+use ratatui::style::Style;
+use ratatui::text::{Line, Span};
+use unicode_width::UnicodeWidthStr;
+
+use super::detail::{DetailLine, DetailPane, LABEL_WIDTH, rule, selected_line};
+use super::detail_fields::{
+    CellRow, MIN_VALUE, cell_rows, date_value, field_lines, link_rows, wrap_value,
+};
+use super::detail_remotes::remote_cell;
+use super::hyperlink::Hyperlink;
+use super::markdown_inline;
+use crate::tui::app::DetailItem;
+use crate::tui::shared::text::Join;
+use crate::tui::shared::theme::Theme;
+use crate::width::pad_to_width;
+
+/// The column where a value starts in the frame: its border, a space, the label column, the
+/// separator and a space.
+pub(super) const VALUE_COL: usize = LABEL_WIDTH + 4;
+
+/// Columns the frame takes after the value: a space and the border.
+const RIGHT: usize = 2;
+
+/// The narrowest a header can be to have the frame: [`MIN_VALUE`] columns for the value.
+const MIN_BOX: usize = VALUE_COL + MIN_VALUE + RIGHT;
+
+/// What an entry of a field shows.
+pub(super) enum Value {
+    /// Spans that wrap keeping their parts together.
+    Parts(Vec<Span<'static>>),
+    /// `[id] title`: the title wraps aligned with where it starts, not under the id.
+    Linked {
+        lead: Vec<Span<'static>>,
+        title: Vec<Span<'static>>,
+    },
+    /// Rows already laid out, with whether each follows the one above with a space.
+    Rows(Vec<(Vec<Span<'static>>, bool)>),
+}
+
+/// One of the values of a field; the item says what a click on it selects.
+pub(super) struct Entry {
+    pub value: Value,
+    pub item: Option<DetailItem>,
+    pub selected: bool,
+}
+
+impl Entry {
+    pub(super) fn parts(value: Vec<Span<'static>>) -> Self {
+        Self {
+            value: Value::Parts(value),
+            item: None,
+            selected: false,
+        }
+    }
+
+    /// The rows of its value in `room` columns.
+    fn rows(&self, room: usize) -> Vec<CellRow> {
+        match &self.value {
+            Value::Parts(value) => cell_rows(wrap_value(value.clone(), room)),
+            Value::Linked { lead, title } => link_rows(lead, title, room),
+            Value::Rows(rows) => cell_rows(rows.clone()),
+        }
+    }
+
+    /// Its value on one line of spans, as a header without the frame wraps it.
+    fn flat(&self) -> Vec<Span<'static>> {
+        match &self.value {
+            Value::Parts(value) => value.clone(),
+            Value::Linked { lead, title } => lead.iter().chain(title).cloned().collect(),
+            Value::Rows(rows) => rows.iter().flat_map(|(row, _)| row.clone()).collect(),
+        }
+    }
+}
+
+/// A field of the header: its label, with one entry or more.
+pub(super) struct FieldCell {
+    pub label: String,
+    pub entries: Vec<Entry>,
+}
+
+/// The header drawn: its lines, the item each one shows, and the line each entry of each
+/// field starts at.
+pub(super) struct Table {
+    pub lines: Vec<DetailLine>,
+    pub items: Vec<Option<DetailItem>>,
+    pub starts: Vec<Vec<usize>>,
+}
+
+impl Table {
+    fn push(&mut self, line: Line<'static>, join: Join, item: Option<DetailItem>) {
+        self.lines.push((line, join));
+        self.items.push(item);
+    }
+}
+
+/// The columns a value has on a line, drawn with the frame or without it.
+pub(super) fn value_room(width: usize) -> usize {
+    if width >= MIN_BOX {
+        width - VALUE_COL - RIGHT
+    } else {
+        width.saturating_sub(LABEL_WIDTH).max(1)
+    }
+}
+
+/// A horizontal border `width` columns wide, with `left`, `cross` and `right` as its ends
+/// and where the label column ends.
+fn frame(width: usize, [left, cross, right]: [char; 3]) -> String {
+    let label = VALUE_COL - 3;
+    let value = width - VALUE_COL;
+    format!(
+        "{left}{}{cross}{}{right}",
+        "─".repeat(label),
+        "─".repeat(value)
+    )
+}
+
+/// The fields `width` columns wide, with the frame when `boxed`.
+pub(super) fn draw(fields: &[FieldCell], width: usize, boxed: bool, theme: Theme) -> Table {
+    let mut table = Table {
+        lines: Vec::new(),
+        items: Vec::new(),
+        starts: Vec::new(),
+    };
+    let border = theme.markdown().table_border;
+    let layout = |text: String| (Line::styled(text, border), Join::Layout);
+    if boxed {
+        let (line, join) = layout(frame(width, ['╭', '┬', '╮']));
+        table.push(line, join, None);
+    }
+    for (f, field) in fields.iter().enumerate() {
+        if boxed && f > 0 {
+            let (line, join) = layout(frame(width, ['├', '┼', '┤']));
+            table.push(line, join, None);
+        }
+        let starts = field_rows(&mut table, field, width, boxed, theme);
+        table.starts.push(starts);
+    }
+    if boxed {
+        let (line, join) = layout(frame(width, ['╰', '┴', '╯']));
+        table.push(line, join, None);
+    }
+    table
+}
+
+/// The rows of `field`, with the line each of its entries starts at.
+fn field_rows(
+    table: &mut Table,
+    field: &FieldCell,
+    width: usize,
+    boxed: bool,
+    theme: Theme,
+) -> Vec<usize> {
+    let mut starts = Vec::new();
+    for (e, entry) in field.entries.iter().enumerate() {
+        starts.push(table.lines.len());
+        let label = if e == 0 { field.label.as_str() } else { "" };
+        if boxed {
+            entry_rows(table, label, entry, width, theme);
+        } else {
+            loose_rows(table, label, entry, width, theme);
+        }
+    }
+    starts
+}
+
+/// The rows of `entry` inside the frame. `label` is empty past a field's first entry.
+fn entry_rows(table: &mut Table, label: &str, entry: &Entry, width: usize, theme: Theme) {
+    let border = theme.markdown().table_border;
+    let room = value_room(width);
+    let end = width - 1;
+    for (i, row) in entry.rows(room).into_iter().enumerate() {
+        let join = match (label.is_empty(), i) {
+            (false, 0) => Join::Table {
+                indent: 2,
+                sep: Some(VALUE_COL - 2),
+                end,
+                wrap: None,
+            },
+            (true, 0) => Join::Table {
+                indent: VALUE_COL,
+                sep: None,
+                end,
+                wrap: None,
+            },
+            _ => Join::Table {
+                indent: VALUE_COL + row.hang,
+                sep: None,
+                end,
+                wrap: row.wrap,
+            },
+        };
+        let label = if i == 0 && !label.is_empty() {
+            pad_to_width(label, LABEL_WIDTH)
+        } else {
+            " ".repeat(LABEL_WIDTH)
+        };
+        let used = row.hang + row.spans.iter().map(|s| s.content.width()).sum::<usize>();
+        // The value cell: the selection bar in the column after the separator, then the
+        // value, then blank up to the space before the border.
+        let bar = if entry.selected {
+            Span::styled("▌", Style::new().fg(theme.accent()))
+        } else {
+            Span::raw(" ")
+        };
+        let mut cell = vec![bar, Span::raw(" ".repeat(row.hang))];
+        cell.extend(row.spans);
+        cell.push(Span::raw(" ".repeat((room + 1).saturating_sub(used))));
+        if entry.selected {
+            for span in &mut cell {
+                span.style = theme.selection().patch(span.style);
+            }
+        }
+        let mut spans = vec![
+            Span::styled("│", border),
+            Span::raw(" "),
+            Span::styled(label, theme.dim()),
+            Span::styled("│", border),
+        ];
+        spans.extend(cell);
+        spans.push(Span::styled("│", border));
+        table.push(Line::from(spans), join, entry.item);
+    }
+}
+
+/// The rows of `entry` in a header without the frame, as the fields were laid out before it.
+fn loose_rows(table: &mut Table, label: &str, entry: &Entry, width: usize, theme: Theme) {
+    let Value::Rows(rows) = &entry.value else {
+        for (line, join) in field_lines(label, entry.flat(), width, theme) {
+            let line = if entry.selected {
+                selected_line(line, width, theme)
+            } else {
+                line
+            };
+            table.push(line, join, entry.item);
+        }
+        return;
+    };
+    for (i, (row, space)) in rows.iter().enumerate() {
+        let (lead, join) = match (label.is_empty(), i) {
+            (false, 0) => (pad_to_width(label, LABEL_WIDTH), Join::Break),
+            (true, 0) => (" ".repeat(LABEL_WIDTH), Join::Break),
+            _ => (
+                " ".repeat(LABEL_WIDTH),
+                Join::Wrap {
+                    space: *space,
+                    indent: LABEL_WIDTH,
+                },
+            ),
+        };
+        let mut line = vec![Span::styled(lead, theme.dim())];
+        line.extend(row.iter().cloned());
+        table.push(Line::from(line), join, entry.item);
+    }
+}
+
+impl DetailPane<'_> {
+    /// The header `width` columns wide: the fields of the task, the dependencies and the
+    /// links in a table, or under a rule when there is no room for the frame. The detail's
+    /// line `first` is its first; the lines come with the item each one shows and where the
+    /// terminal can open the links.
+    pub(super) fn header_table(
+        &self,
+        width: usize,
+        first: usize,
+    ) -> (Vec<DetailLine>, Vec<Option<DetailItem>>, Vec<Hyperlink>) {
+        let mut fields = self.header_fields();
+        let (remote, pending) = match remote_cell(self.task, value_room(width), self.theme) {
+            Some((cell, pending)) => (Some(cell), Some(pending)),
+            None => (None, None),
+        };
+        let boxed = width >= MIN_BOX;
+        fields.extend(remote);
+        let table = draw(&fields, width, boxed, self.theme);
+        let (mut lines, mut items) = (Vec::new(), Vec::new());
+        if !boxed {
+            lines.push((rule(width, self.theme), Join::Break));
+            items.push(None);
+        }
+        let offset = first + lines.len();
+        let links = pending.map_or_else(Vec::new, |pending| {
+            let starts = table.starts.last().map_or(&[][..], Vec::as_slice);
+            let col = if boxed { VALUE_COL } else { LABEL_WIDTH };
+            pending.place(starts, offset, col)
+        });
+        lines.extend(table.lines);
+        items.extend(table.items);
+        (lines, items, links)
+    }
+
+    /// The id, the project and the parent, the dependencies, and the due date and when it
+    /// was created and done.
+    fn header_fields(&self) -> Vec<FieldCell> {
+        let task = self.task;
+        let today = self.today;
+        let theme = self.theme;
+        let field = |label: String, value: Vec<Span<'static>>| FieldCell {
+            label,
+            entries: vec![Entry::parts(value)],
+        };
+        let mut fields = vec![
+            field(
+                fl!("tui-field-id"),
+                vec![Span::styled(task.short_id(), theme.dim())],
+            ),
+            field(
+                fl!("tui-field-project"),
+                vec![Span::styled(
+                    self.project.to_string(),
+                    Style::new().fg(theme.accent()),
+                )],
+            ),
+        ];
+        if let Some(parent) = self.parent {
+            // The parent's short id is a link to it, like the ones in the notes.
+            let lead = vec![
+                Span::styled("[", theme.dim()),
+                Span::styled(parent.short_id(), theme.markdown().task_link),
+                Span::styled("] ", theme.dim()),
+            ];
+            fields.push(FieldCell {
+                label: fl!("tui-field-parent"),
+                entries: vec![Entry {
+                    value: Value::Linked {
+                        lead,
+                        title: markdown_inline::inline(&parent.title, theme),
+                    },
+                    item: None,
+                    selected: false,
+                }],
+            });
+        }
+        fields.extend(self.dependency_cells());
+        if let Some(due) = task.due_date {
+            let style = match (task.is_completed(), due.cmp(&today)) {
+                (true, _) => Style::new(),
+                (false, std::cmp::Ordering::Less) => Style::new().fg(theme.danger()),
+                (false, std::cmp::Ordering::Equal) => Style::new().fg(theme.warning()),
+                (false, std::cmp::Ordering::Greater) => Style::new(),
+            };
+            fields.push(field(
+                fl!("tui-field-due"),
+                date_value(due, task.due_time, today, style, theme),
+            ));
+        }
+        let created = task.created_at.with_timezone(&Local).date_naive();
+        fields.push(field(
+            fl!("tui-field-created"),
+            date_value(created, None, today, Style::new(), theme),
+        ));
+        if let Some(done) = task.completed_at {
+            let done = done.with_timezone(&Local).date_naive();
+            let style = Style::new().fg(theme.success());
+            fields.push(field(
+                fl!("tui-field-done"),
+                date_value(done, None, today, style, theme),
+            ));
+        }
+        fields
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn text(line: &DetailLine) -> String {
+        line.0.spans.iter().map(|s| s.content.as_ref()).collect()
+    }
+
+    fn field(label: &str, values: &[&str]) -> FieldCell {
+        FieldCell {
+            label: label.into(),
+            entries: values
+                .iter()
+                .map(|v| Entry::parts(vec![Span::raw((*v).to_string())]))
+                .collect(),
+        }
+    }
+
+    fn fields() -> Vec<FieldCell> {
+        vec![
+            field("id", &["abc123"]),
+            field("depends", &["one", "two"]),
+            field("due", &["Mon 19 Oct 2026 · today"]),
+        ]
+    }
+
+    #[test]
+    fn the_frame_has_rounded_corners_and_the_crossings_of_a_grid() {
+        let table = draw(&fields(), 40, true, Theme::default());
+        let rows: Vec<String> = table.lines.iter().map(text).collect();
+        assert_eq!(rows[0], format!("╭{}┬{}╮", "─".repeat(10), "─".repeat(27)));
+        assert!(rows[2].starts_with("├─") && rows[2].contains('┼') && rows[2].ends_with('┤'));
+        let last = rows.last().unwrap();
+        assert!(last.starts_with('╰') && last.contains('┴') && last.ends_with('╯'));
+        assert!(rows[1].starts_with("│ id       │ abc123"), "{rows:#?}");
+    }
+
+    #[test]
+    fn no_line_is_wider_than_the_table() {
+        for width in [MIN_BOX, 30, 40, 80] {
+            let table = draw(&fields(), width, true, Theme::default());
+            for line in &table.lines {
+                assert_eq!(line.0.width(), width, "{}", text(line));
+            }
+        }
+    }
+
+    #[test]
+    fn the_entries_of_a_field_have_no_rule_between_them() {
+        let table = draw(&fields(), 40, true, Theme::default());
+        let rows: Vec<String> = table.lines.iter().map(text).collect();
+        let two = rows.iter().position(|r| r.contains("two")).unwrap();
+        assert!(rows[two - 1].contains("one"), "{rows:#?}");
+        // The rows of the frame are layout; the entries are cells.
+        let cell = Join::Table {
+            indent: VALUE_COL,
+            sep: None,
+            end: 39,
+            wrap: None,
+        };
+        assert_eq!(table.lines[two].1, cell);
+        assert_eq!(table.lines[0].1, Join::Layout);
+        assert_eq!(table.starts, [vec![1], vec![3, 4], vec![6]]);
+    }
+
+    #[test]
+    fn without_room_for_the_value_there_is_no_frame() {
+        let table = draw(&fields(), MIN_BOX - 1, false, Theme::default());
+        let rows: Vec<String> = table.lines.iter().map(text).collect();
+        assert!(
+            rows.iter().all(|r| !r.contains(['│', '╭', '─'])),
+            "{rows:#?}"
+        );
+        assert!(rows[0].starts_with("id       abc123"), "{rows:#?}");
+        assert_eq!(value_room(MIN_BOX - 1), MIN_BOX - 1 - LABEL_WIDTH);
+        assert_eq!(value_room(MIN_BOX), MIN_VALUE);
+    }
+}

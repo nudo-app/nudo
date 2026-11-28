@@ -40,6 +40,7 @@ mod detail_links;
 mod detail_remotes;
 mod detail_section;
 mod detail_subtasks;
+mod detail_table;
 mod footer;
 mod header;
 mod header_filter;

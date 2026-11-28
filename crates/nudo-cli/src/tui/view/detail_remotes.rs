@@ -6,27 +6,23 @@
 use nudo_core::model::{LinkState, Task, TaskLink};
 use nudo_core::remote::item_reference;
 use ratatui::style::Style;
-use ratatui::text::{Line, Span};
+use ratatui::text::Span;
 
-use super::detail::LABEL_WIDTH;
-use super::hyperlink::{Hyperlink, Marks};
-use crate::tui::shared::text::{Join, wrap_spans_spaced};
+use super::detail_table::{Entry, FieldCell, Value};
+use super::hyperlink::{Hyperlink, Marks, OpenLinks};
+use crate::tui::shared::text::wrap_spans_spaced;
 use crate::tui::shared::theme::Theme;
-use crate::width::pad_to_width;
 
-/// A line of the detail, with how it follows the one above, for copying a selection.
-type DetailLine = (Line<'static>, Join);
-
-/// The lines of `task`'s links, `width` columns wide, and where the terminal can open them,
-/// the first line being the detail's row `first_row`. Nothing when it has none.
-pub(super) fn remote_lines(
+/// The links as the cell of the "remote" field, `room` columns wide, with what is needed to
+/// place the links the terminal can open once the cell is drawn. Nothing when it has none.
+pub(super) fn remote_cell(
     task: &Task,
-    width: usize,
-    first_row: usize,
+    room: usize,
     theme: Theme,
-) -> (Vec<DetailLine>, Vec<Hyperlink>) {
-    let mut lines: Vec<DetailLine> = Vec::new();
-    let mut marks = Marks::default();
+) -> Option<(FieldCell, PendingLinks)> {
+    if task.links.is_empty() {
+        return None;
+    }
     let state_style = if disagrees(task) {
         Style::new().fg(theme.warning())
     } else {
@@ -34,7 +30,7 @@ pub(super) fn remote_lines(
     };
     let link_style = theme.markdown().url;
     let bullet = task.links.len() > 1;
-    let room = width.saturating_sub(LABEL_WIDTH).max(1);
+    let (mut entries, mut placed) = (Vec::new(), Vec::new());
     for link in &task.links {
         let text = reference(link);
         let mut spans = Vec::new();
@@ -44,6 +40,7 @@ pub(super) fn remote_lines(
             source.push_str("• ");
         }
         spans.push(Span::styled(text.clone(), link_style));
+        let mut marks = Marks::default();
         let url_ok = marks.mark(&mut spans, usize::from(bullet), &link.url, Style::new());
         source.push_str(&text);
         if let Some(state) = state_text(link.state) {
@@ -51,31 +48,43 @@ pub(super) fn remote_lines(
             spans.push(Span::styled(state, state_style));
         }
         let rows = wrap_spans_spaced(spans, room);
-        let first = first_row + lines.len();
-        if url_ok {
-            marks.place(&source, &rows, first, &vec![LABEL_WIDTH; rows.len()]);
-        }
-        for (i, (row, space)) in rows.into_iter().enumerate() {
-            let (lead, join) = match (lines.is_empty(), i) {
-                (true, 0) => (
-                    pad_to_width(&fl!("tui-field-remote"), LABEL_WIDTH),
-                    Join::Break,
-                ),
-                (false, 0) => (" ".repeat(LABEL_WIDTH), Join::Break),
-                _ => (
-                    " ".repeat(LABEL_WIDTH),
-                    Join::Wrap {
-                        space,
-                        indent: LABEL_WIDTH,
-                    },
-                ),
-            };
-            let mut line = vec![Span::styled(lead, theme.dim())];
-            line.extend(row);
-            lines.push((Line::from(line), join));
-        }
+        placed.push(url_ok.then(|| (source, rows.clone(), marks.take_open())));
+        entries.push(Entry {
+            value: Value::Rows(rows),
+            item: None,
+            selected: false,
+        });
     }
-    (lines, marks.links)
+    let cell = FieldCell {
+        label: fl!("tui-field-remote"),
+        entries,
+    };
+    Some((cell, PendingLinks { placed }))
+}
+
+/// A link the terminal can open: the source text of its entry, the rows it wrapped into and
+/// the link in them.
+type Placed = (String, Vec<(Vec<Span<'static>>, bool)>, OpenLinks);
+
+/// The links of [`remote_cell`] that the terminal can open, waiting to be placed.
+pub(super) struct PendingLinks {
+    /// Each entry's source text, rows and the link in them, if the terminal can open it.
+    placed: Vec<Option<Placed>>,
+}
+
+impl PendingLinks {
+    /// Where the links are, once the entries start at the detail's lines `first + starts[i]`
+    /// and their values at column `col`.
+    pub(super) fn place(self, starts: &[usize], first: usize, col: usize) -> Vec<Hyperlink> {
+        let mut marks = Marks::default();
+        for (entry, start) in self.placed.into_iter().zip(starts) {
+            if let Some((source, rows, open)) = entry {
+                marks.restore_open(open, 0);
+                marks.place(&source, &rows, first + start, &vec![col; rows.len()]);
+            }
+        }
+        marks.links
+    }
 }
 
 /// The short reference of the link's item, or its address when the URL names no item.
@@ -110,11 +119,33 @@ fn disagrees(task: &Task) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use super::super::detail::LABEL_WIDTH;
+    use super::super::detail_table::draw;
     use super::super::row_layout::testing::task;
     use super::*;
+    use crate::tui::shared::text::Join;
     use crate::tui::tests::fixture::remote_link;
     use ratatui::style::Modifier;
+    use ratatui::text::Line;
 
+    type DetailLine = (Line<'static>, Join);
+
+    /// The links drawn without a frame, `width` columns wide, and where the terminal can
+    /// open them, the first line being the detail's row `first_row`.
+    fn remote_lines(
+        task: &Task,
+        width: usize,
+        first_row: usize,
+        theme: Theme,
+    ) -> (Vec<DetailLine>, Vec<Hyperlink>) {
+        let room = width.saturating_sub(LABEL_WIDTH).max(1);
+        let Some((cell, pending)) = remote_cell(task, room, theme) else {
+            return (Vec::new(), Vec::new());
+        };
+        let table = draw(&[cell], width, false, theme);
+        let links = pending.place(&table.starts[0], first_row, LABEL_WIDTH);
+        (table.lines, links)
+    }
     fn with(task_links: Vec<TaskLink>, done: bool) -> Task {
         let mut t = task(0xab_c100, "t", None);
         t.links = task_links;

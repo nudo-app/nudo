@@ -12,7 +12,7 @@ use super::*;
 
 /// Room for the detail beside the list.
 const W: u16 = 120;
-const H: u16 = 40;
+const H: u16 = 50;
 
 /// Gives `due today` comments with these bodies, oldest first, and opens it beside the
 /// list. Returns their ids.

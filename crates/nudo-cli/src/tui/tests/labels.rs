@@ -220,7 +220,7 @@ fn the_detail_shows_the_labels_under_the_title() {
         .position(|r| r.contains("│ ○ due today"))
         .unwrap();
     assert!(
-        rows[title + 1].contains("│ ───"),
+        rows[title + 1].contains("│ ╭──────────┬"),
         "no labels, no line: {rows:#?}"
     );
 
@@ -239,7 +239,7 @@ fn the_detail_shows_the_labels_under_the_title() {
         rows[title + 1].ends_with("│    bug   type/ui                      │"),
         "{rows:#?}"
     );
-    assert!(rows[title + 2].contains("│ ───"), "{rows:#?}");
+    assert!(rows[title + 2].contains("│ ╭──────────┬"), "{rows:#?}");
     // In the detail as in the list, a label has its own colors.
     let style = style_of(&mut f.app, "│ ○ due today", "type/ui", 120);
     assert_eq!(style.bg, Some(Color::Rgb(0xfb, 0xca, 0x04)));

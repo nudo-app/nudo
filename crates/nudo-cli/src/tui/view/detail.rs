@@ -3,7 +3,7 @@
 
 use std::borrow::Cow;
 
-use chrono::{Local, NaiveDate};
+use chrono::NaiveDate;
 use nudo_core::config::Density;
 use nudo_core::model::Task;
 use ratatui::buffer::Buffer;
@@ -14,10 +14,8 @@ use ratatui::widgets::{Paragraph, Widget, Wrap};
 
 use super::detail_comments::{self, ButtonSpot, CommentsProps, LaidComments};
 use super::detail_deps::Unloaded;
-use super::detail_fields::{date_value, field_lines};
 use super::detail_labels::{self, LabelSpot};
 use super::detail_links::{self, links_in};
-use super::detail_remotes::remote_lines;
 use super::detail_section::{SECTION_LEAD, section_header};
 use super::hyperlink::{self, Hyperlink};
 use super::panel::{PanelProps, PanelScrollbar, button_on_top, panel};
@@ -233,23 +231,17 @@ impl DetailPane<'_> {
         Cow::Owned(refs)
     }
 
-    /// Every line of the detail, `width` columns wide: the title, its labels and a rule, the
-    /// fields, the subtasks if it has any, the notes and the comments.
+    /// Every line of the detail, `width` columns wide: the title, its labels and the table of
+    /// its fields, the subtasks if it has any, the notes and the comments.
     fn lines(&self, width: usize) -> Laid {
         let mut lines = self.title_lines(width);
         let (label_lines, labels) =
             detail_labels::label_lines(self.task, self.theme, self.icons, width, lines.len());
         lines.extend(label_lines);
-        lines.push((rule(width, self.theme), Join::Break));
-        let (identity, dates) = self.fields(width);
-        lines.extend(identity);
         let mut ids = vec![None; lines.len()];
-        let (dependencies, dependency_ids) = self.dependency_lines(width);
-        lines.extend(dependencies);
-        ids.extend(dependency_ids);
-        lines.extend(dates);
-        let (remotes, mut hyperlinks) = remote_lines(self.task, width, lines.len(), self.theme);
-        lines.extend(remotes);
+        let (header, header_ids, mut hyperlinks) = self.header_table(width, lines.len());
+        lines.extend(header);
+        ids.extend(header_ids);
         ids.resize(lines.len(), None);
         if self.subtask_counts.1 > 0 {
             let (sub_lines, sub_ids): (Vec<_>, Vec<_>) =
@@ -325,70 +317,6 @@ impl DetailPane<'_> {
                 (Line::from(spans), join)
             })
             .collect()
-    }
-
-    /// The id, the project and the parent with its short id; then the due date and when it
-    /// was created and done, which come after the dependencies.
-    fn fields(&self, width: usize) -> (Vec<DetailLine>, Vec<DetailLine>) {
-        let task = self.task;
-        let today = self.today;
-        let field = |label: String, value: Vec<Span<'static>>| {
-            field_lines(&label, value, width, self.theme)
-        };
-        let mut lines = field(
-            fl!("tui-field-id"),
-            vec![Span::styled(task.short_id(), self.theme.dim())],
-        );
-        lines.extend(field(
-            fl!("tui-field-project"),
-            vec![Span::styled(
-                self.project.to_string(),
-                Style::new().fg(self.theme.accent()),
-            )],
-        ));
-        if let Some(parent) = self.parent {
-            // The parent's short id is a link to it, like the ones in the notes.
-            let mut value = vec![
-                Span::styled("[", self.theme.dim()),
-                Span::styled(parent.short_id(), self.theme.markdown().task_link),
-                Span::styled("] ", self.theme.dim()),
-            ];
-            value.extend(markdown_inline::inline(&parent.title, self.theme));
-            lines.extend(field(fl!("tui-field-parent"), value));
-        }
-        let dates = lines.len();
-        if let Some(due) = task.due_date {
-            let style = match (task.is_completed(), due.cmp(&today)) {
-                (true, _) => Style::new(),
-                (false, std::cmp::Ordering::Less) => Style::new().fg(self.theme.danger()),
-                (false, std::cmp::Ordering::Equal) => Style::new().fg(self.theme.warning()),
-                (false, std::cmp::Ordering::Greater) => Style::new(),
-            };
-            lines.extend(field(
-                fl!("tui-field-due"),
-                date_value(due, task.due_time, today, style, self.theme),
-            ));
-        }
-        let created = task.created_at.with_timezone(&Local).date_naive();
-        lines.extend(field(
-            fl!("tui-field-created"),
-            date_value(created, None, today, Style::new(), self.theme),
-        ));
-        if let Some(done) = task.completed_at {
-            let done = done.with_timezone(&Local).date_naive();
-            lines.extend(field(
-                fl!("tui-field-done"),
-                date_value(
-                    done,
-                    None,
-                    today,
-                    Style::new().fg(self.theme.success()),
-                    self.theme,
-                ),
-            ));
-        }
-        let dates = lines.split_off(dates);
-        (lines, dates)
     }
 
     /// The notes under their header, rendered from Markdown, or a line that says there are
@@ -494,7 +422,7 @@ mod tests {
             task(0xab_c102, "b", None),
             task(0xab_c103, "c", None),
         ];
-        let area = Rect::new(0, 0, 40, 30);
+        let area = Rect::new(0, 0, 40, 40);
         let draw = |highlighted: Option<usize>| {
             let mut detail = pane(&parent, subs.iter().collect());
             detail.density = Density::Comfortable;
@@ -592,21 +520,26 @@ mod tests {
     fn the_counter_counts_every_subtask_even_if_the_listed_ones_are_filtered() {
         let parent = task(0xab_c100, "due today", Some("2026-10-19"));
         let open = task(0xab_c101, "the first", None);
-        let area = Rect::new(0, 0, 40, 32);
+        let area = Rect::new(0, 0, 40, 40);
         let mut buf = Buffer::empty(area);
         let mut shown = pane(&parent, vec![&open]);
         shown.subtask_counts = (3, 4);
         shown.render(area, &mut buf);
         let rows = screen(&buf);
-        assert!(rows[10].starts_with(" │ SUBTASKS  3/4"), "{rows:#?}");
-        assert_eq!(rows[12], "  ○ the first");
+        let header = rows.iter().position(|r| r.contains("SUBTASKS")).unwrap();
+        assert!(rows[header].starts_with(" │ SUBTASKS  3/4"), "{rows:#?}");
+        assert_eq!(rows[header + 2], "  ○ the first");
 
         // With every subtask hidden the header stays.
         let mut buf = Buffer::empty(area);
         let mut none = pane(&parent, vec![]);
         none.subtask_counts = (3, 4);
         none.render(area, &mut buf);
-        assert!(screen(&buf)[10].starts_with(" │ SUBTASKS  3/4"));
+        assert!(
+            screen(&buf)
+                .iter()
+                .any(|r| r.starts_with(" │ SUBTASKS  3/4"))
+        );
     }
 
     #[test]
@@ -615,26 +548,31 @@ mod tests {
         let mut done = task(0xab_c102, "the second", None);
         done.completed_at = Some("2026-10-18T12:00:00Z".parse().unwrap());
         let open = task(0xab_c101, "the first", None);
-        let area = Rect::new(0, 0, 40, 32);
+        let area = Rect::new(0, 0, 40, 40);
         let mut buf = Buffer::empty(area);
         let map = pane(&parent, vec![&open, &done]).render(area, &mut buf);
         let rows = screen(&buf);
         assert_eq!(rows[1], " ○ due today");
-        let label = |label: &str| format!(" {}", pad_to_width(label, LABEL_WIDTH));
-        assert!(
-            rows[3].starts_with(&format!("{}abc100", label("id"))),
-            "{rows:#?}"
+        let cell =
+            |label: &str, value: &str| format!(" │ {}│ {value}", pad_to_width(label, LABEL_WIDTH));
+        assert!(rows[2].starts_with(" ╭──────────┬"), "{rows:#?}");
+        assert!(rows[3].starts_with(&cell("id", "abc100")), "{rows:#?}");
+        assert!(rows[4].starts_with(" ├──────────┼"), "{rows:#?}");
+        assert!(rows[5].starts_with(&cell("project", "nudo")));
+        assert!(rows[7].starts_with(&cell("due", "Mon 19 Oct")));
+        assert!(rows[12].starts_with(" ╰──────────┴"), "{rows:#?}");
+        let header = rows.iter().position(|r| r.contains("SUBTASKS")).unwrap();
+        assert!(rows[header].starts_with(" │ SUBTASKS  1/2"), "{rows:#?}");
+        assert_eq!(
+            rows[header + 2..header + 4],
+            ["  ○ the first", "  ◉ the second"]
         );
-        assert!(rows[4].starts_with(&format!("{}nudo", label("project"))));
-        assert!(rows[5].starts_with(&format!("{}Mon 19 Oct", label("due"))));
-        assert!(rows[10].starts_with(" │ SUBTASKS  1/2"), "{rows:#?}");
-        assert_eq!(rows[12..14], ["  ○ the first", "  ◉ the second"]);
         assert_eq!(map.area, area);
         assert_eq!(map.scroll, 0);
         // Every line of the text, laid out row for row, can be selected.
         let text = map.text.expect("the text as laid out");
-        assert_eq!(text.inner, Rect::new(1, 1, 37, 30));
-        assert_eq!(text.rows.len(), 24, "{rows:#?}");
+        assert_eq!(text.inner, Rect::new(1, 1, 37, 38));
+        assert_eq!(text.rows.len(), 30, "{rows:#?}");
         assert_eq!(text.last, 0);
     }
 
@@ -664,13 +602,13 @@ mod tests {
             None,
         );
         let subtasks = [&short, &long];
-        let area = Rect::new(0, 0, 40, 18);
+        let area = Rect::new(0, 0, 40, 24);
         let mut buf = Buffer::empty(area);
         let map = pane(&parent, subtasks.to_vec()).render(area, &mut buf);
-        let inner = Rect::new(1, 1, 37, 16);
+        let inner = Rect::new(1, 1, 37, 22);
         let sub_map = map.items.as_ref().unwrap();
         assert_eq!((sub_map.area, sub_map.inner), (area, inner));
-        assert_eq!(sub_map.lines.len(), 16);
+        assert_eq!(sub_map.lines.len(), 22);
         let rows = subtask_rows(&map, &buf, &subtasks);
         assert_eq!(rows.len(), 3, "{:#?}", screen(&buf));
         assert!(rows[0].0.starts_with("○ short"), "{rows:#?}");
@@ -708,17 +646,17 @@ mod tests {
             description: String::new(),
         }];
         let subtasks = [&sub];
-        let area = Rect::new(0, 0, 40, 20);
+        let area = Rect::new(0, 0, 40, 30);
         let mut buf = Buffer::empty(area);
         let map = pane(&parent, subtasks.to_vec()).render(area, &mut buf);
         let rows = subtask_rows(&map, &buf, &subtasks);
         assert_eq!(rows.len(), 2, "{:#?}", screen(&buf));
         assert!(rows[0].0.starts_with("○ short"), "{rows:#?}");
-        assert!(rows[1].0.starts_with("waiting "), "{rows:#?}");
+        assert!(rows[1].0.starts_with("waiting"), "{rows:#?}");
         let at = screen(&buf).iter().position(|r| r.contains("waiting"));
         // Lined up with the title (the detail's margin, the selection bar's column and the
         // check), the pill starting a column before its name.
-        assert!(screen(&buf)[at.unwrap()].starts_with("     waiting "));
+        assert!(screen(&buf)[at.unwrap()].starts_with("     waiting"));
         // A subtask's pill is not one to click off.
         assert_eq!(map.labels, Vec::<(Rect, String)>::new());
     }
@@ -753,7 +691,7 @@ mod tests {
         let parent = task(0xab_c100, "due today", None);
         let sub = marked_subtask("short");
         let subtasks = [&sub];
-        let area = Rect::new(0, 0, 40, 20);
+        let area = Rect::new(0, 0, 40, 30);
         for (icons, marks) in [(false, " ≡ ❝"), (true, " \u{f24a} \u{f0e5} \u{e725} ")] {
             let mut buf = Buffer::empty(area);
             let mut pane = pane(&parent, subtasks.to_vec());
@@ -762,7 +700,9 @@ mod tests {
             let rows = subtask_rows(&map, &buf, &subtasks);
             assert_eq!(rows.len(), 1, "{:#?}", screen(&buf));
             assert!(
-                rows[0].0.starts_with(&format!("○ short{marks}")),
+                rows[0]
+                    .0
+                    .starts_with(&format!("○ short{}", marks.trim_end())),
                 "{rows:#?}"
             );
         }
@@ -773,7 +713,7 @@ mod tests {
         let parent = task(0xab_c100, "due today", None);
         let sub = marked_subtask("a title long enough to wrap onto a second line of the detail");
         let subtasks = [&sub];
-        let area = Rect::new(0, 0, 40, 16);
+        let area = Rect::new(0, 0, 40, 30);
         let mut buf = Buffer::empty(area);
         let map = pane(&parent, subtasks.to_vec()).render(area, &mut buf);
         let rows = subtask_rows(&map, &buf, &subtasks);
@@ -787,7 +727,7 @@ mod tests {
     fn a_subtasks_marks_are_accent_when_open_and_dimmed_when_done() {
         let parent = task(0xab_c100, "due today", None);
         let theme = Theme::default();
-        let area = Rect::new(0, 0, 40, 16);
+        let area = Rect::new(0, 0, 40, 30);
         let open = marked_subtask("short");
         let mut done = open.clone();
         done.completed_at = Some(done.created_at);
@@ -810,7 +750,7 @@ mod tests {
         let parent = task(0xab_c100, "due today", None);
         let sub = task(0xab_c101, "short", None);
         let subtasks = [&sub];
-        let area = Rect::new(0, 0, 40, 16);
+        let area = Rect::new(0, 0, 40, 30);
         let mut buf = Buffer::empty(area);
         let map = pane(&parent, subtasks.to_vec()).render(area, &mut buf);
         let rows = subtask_rows(&map, &buf, &subtasks);
@@ -823,7 +763,7 @@ mod tests {
         let parent = task(0xab_c100, "due today", None);
         let sub = marked_subtask("short");
         let subtasks = [&sub];
-        let area = Rect::new(0, 0, 40, 16);
+        let area = Rect::new(0, 0, 40, 30);
         let mut buf = Buffer::empty(area);
         let mut pane = pane(&parent, subtasks.to_vec());
         pane.highlighted = Some(DetailItem::Subtask(sub.id));
@@ -837,7 +777,7 @@ mod tests {
     fn a_subtask_shows_its_short_id_when_they_are_shown() {
         let parent = task(0xab_c100, "parent", None);
         let sub = task(0xab_c101, "a subtask", None);
-        let area = Rect::new(0, 0, 40, 16);
+        let area = Rect::new(0, 0, 40, 30);
         let mut buf = Buffer::empty(area);
         let mut pane = pane(&parent, vec![&sub]);
         pane.ids = true;

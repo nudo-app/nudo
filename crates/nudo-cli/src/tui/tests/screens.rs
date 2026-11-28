@@ -192,7 +192,7 @@ fn sidebar_narrow() {
 
 #[test]
 fn detail_beside_list() {
-    let mut f = standard(120, 24);
+    let mut f = standard(120, 34);
     let mut tasks = f.app.data().tasks().to_vec();
     let notes = [
         "Notes with **bold** and `code` in them.",
@@ -216,11 +216,37 @@ fn detail_beside_list() {
 
 #[test]
 fn detail_with_dependencies() {
-    let mut f = standard(120, 24);
+    let mut f = standard(120, 36);
     super::dependencies::open_with_dependencies(&mut f);
     assert_screen(
         "detail_with_dependencies",
         "`due today` open beside the list, depending on two tasks and blocking one, with its pill",
+        &mut f,
+    );
+}
+
+#[test]
+fn detail_with_long_dependency_titles() {
+    let mut f = standard(120, 36);
+    let mut tasks = f.app.data().tasks().to_vec();
+    tasks.iter_mut().find(|t| t.id == f.late).unwrap().title =
+        "A dependency whose title is long enough to wrap inside its own cell of the table".into();
+    set_tasks(&mut f.app, tasks);
+    super::dependencies::open_with_dependencies(&mut f);
+    assert_screen(
+        "detail_with_long_dependency_titles",
+        "`due today` open beside the list, one dependency with a title that wraps aligned with its start",
+        &mut f,
+    );
+}
+
+#[test]
+fn detail_too_narrow_for_the_table() {
+    let mut f = standard(28, 34);
+    super::dependencies::open_with_dependencies(&mut f);
+    assert_screen(
+        "detail_too_narrow_for_the_table",
+        "`due today` alone in 25 columns: the fields under a rule, with no box",
         &mut f,
     );
 }
@@ -241,7 +267,7 @@ fn list_with_a_blocked_task() {
 
 #[test]
 fn detail_with_task_links() {
-    let mut f = standard(120, 24);
+    let mut f = standard(120, 34);
     let mut tasks = f.app.data().tasks().to_vec();
     let notes = [
         "Depends on abc100 (`late one`) and #abc106, not on decade.",
@@ -269,7 +295,7 @@ fn detail_with_task_links() {
 
 #[test]
 fn detail_with_a_chosen_link() {
-    let mut f = standard(120, 20);
+    let mut f = standard(120, 30);
     let mut tasks = f.app.data().tasks().to_vec();
     let mut notes: Vec<String> = (1..=8).map(|n| format!("Line {n} of the notes.")).collect();
     notes.push("Blocked by abc100 and #abc106.".into());
@@ -292,7 +318,7 @@ fn detail_with_a_chosen_link() {
 
 #[test]
 fn detail_with_a_chosen_wrapped_web_link() {
-    let mut f = standard(120, 20);
+    let mut f = standard(120, 30);
     let mut tasks = f.app.data().tasks().to_vec();
     let notes = "Before abc100, [a web link with text long enough to wrap onto the next row \
                  of the detail](https://example.com/long), then the rest.";
@@ -314,7 +340,7 @@ fn detail_with_a_chosen_wrapped_web_link() {
 
 #[test]
 fn detail_with_hyperlinks() {
-    let mut f = standard(120, 24);
+    let mut f = standard(120, 34);
     let mut tasks = f.app.data().tasks().to_vec();
     let notes = [
         "See [the docs](https://example.com/docs), https://example.com/bare and",
@@ -343,7 +369,7 @@ fn detail_with_remote_links() {
 
     use crate::tui::tests::fixture::remote_link;
 
-    let mut f = standard(120, 24);
+    let mut f = standard(120, 34);
     let mut tasks = f.app.data().tasks().to_vec();
     let task = tasks.iter_mut().find(|t| t.id == f.today).unwrap();
     task.notes_md = "Short notes.".into();
@@ -400,7 +426,7 @@ fn detail_with_a_highlighted_comment() {
 
 /// `due today` with short notes and two comments, one in Markdown, open beside the list.
 fn with_comments() -> Fixture {
-    let mut f = standard(120, 42);
+    let mut f = standard(120, 52);
     let mut tasks = f.app.data().tasks().to_vec();
     let task = tasks.iter_mut().find(|t| t.id == f.today).unwrap();
     task.notes_md = "Short notes.".into();
@@ -463,7 +489,7 @@ fn list_with_labels() {
 
 #[test]
 fn detail_with_labels() {
-    let mut f = with_labels(120, 24);
+    let mut f = with_labels(120, 34);
     select(&mut f.app, f.today);
     f.press(KeyCode::Right);
     assert!(f.app.detail_open());
@@ -554,7 +580,7 @@ fn goto_picker() {
 
 #[test]
 fn confirm_delete_subtask() {
-    let mut f = standard(100, 16);
+    let mut f = standard(100, 30);
     select(&mut f.app, f.today);
     f.press(KeyCode::Right);
     f.press(KeyCode::Char('j'));
@@ -688,7 +714,7 @@ fn list_narrow_icons() {
 
 #[test]
 fn detail_narrow_icons() {
-    let mut f = standard_with_icons(40, 20);
+    let mut f = standard_with_icons(40, 30);
     select(&mut f.app, f.today);
     f.press(KeyCode::Right);
     assert!(f.app.detail_open());

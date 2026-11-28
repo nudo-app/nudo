@@ -166,6 +166,17 @@ pub enum Join {
     /// hanging indent, a quote bar), not text; `space` tells a break between words from
     /// a word cut in two.
     Wrap { space: bool, indent: usize },
+    /// A row inside a table whose borders are drawing: the text starts at column `indent`
+    /// and ends before column `end`, and the two columns from `sep` on (a separator's
+    /// `│ ` between two cells of the row) are drawing too. `wrap` is `None` for a row that
+    /// is a line of its own, and `Some(space)` for one that wraps the cell above it, as
+    /// [`Join::Wrap`] says.
+    Table {
+        indent: usize,
+        sep: Option<usize>,
+        end: usize,
+        wrap: Option<bool>,
+    },
 }
 
 /// Splits styled text into rows of at most `width` columns, breaking between words;

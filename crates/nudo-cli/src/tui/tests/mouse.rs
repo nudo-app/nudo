@@ -5,7 +5,7 @@ use crate::tui::app::DetailItem;
 use crate::tui::app::frame_map::ScrollPanel;
 
 /// Room for the sidebar, and for the detail beside the list.
-const WIDE: (u16, u16) = (120, 30);
+const WIDE: (u16, u16) = (120, 40);
 const NARROW: (u16, u16) = (50, 20);
 
 fn screen(app: &mut App, (width, height): (u16, u16)) -> String {
@@ -740,10 +740,12 @@ fn a_click_on_the_list_then_on_a_subtask_is_not_a_double_click() {
 
 #[test]
 fn double_clicking_a_subtask_over_the_whole_width_opens_it() {
-    let mut f = narrow();
-    let s = screen(&mut f.app, NARROW);
+    // Tall enough for the header's table above the subtasks.
+    let size = (NARROW.0, 40);
+    let mut f = Fixture::standard().with_size(size.0, size.1).build();
+    let s = screen(&mut f.app, size);
     double_click(&mut f.app, spot(&s, "due today"));
-    let s = screen(&mut f.app, NARROW);
+    let s = screen(&mut f.app, size);
     assert!(!s.contains("late one"), "the detail alone: {s}");
     let at = in_detail(&f.app, &s, "a subtask");
     double_click(&mut f.app, at);

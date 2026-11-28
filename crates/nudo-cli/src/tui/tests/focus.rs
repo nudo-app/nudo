@@ -350,12 +350,12 @@ fn without_room_for_both_only_the_focused_panel_shows() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     press(&mut f, KeyCode::Right);
-    let screen = render(&mut f.app, 60, 20);
+    let screen = render(&mut f.app, 60, 40);
     assert!(screen.contains("SUBTASKS"), "{screen}");
     assert!(!screen.contains("▾ Overdue"), "{screen}");
 
     press(&mut f, KeyCode::Left);
-    let screen = render(&mut f.app, 60, 20);
+    let screen = render(&mut f.app, 60, 40);
     assert!(!screen.contains("SUBTASKS"), "{screen}");
     assert!(screen.contains("▾ Overdue"), "{screen}");
 
@@ -613,7 +613,7 @@ fn the_lone_detail_does_not_offer_the_completed_filter() {
     assert!(alone.iter().any(|(key, _)| *key == "q"));
 
     // Drawn without room for both, the footer shows no `c` either.
-    let screen = render(&mut f.app, 60, 20);
+    let screen = render(&mut f.app, 60, 40);
     assert!(screen.contains("SUBTASKS"), "{screen}");
     assert!(!screen.contains("c completed"), "{screen}");
 }
@@ -733,8 +733,12 @@ fn a_lone_panel_has_no_frame() {
     let screen = render(&mut f.app, 40, 12);
     assert!(!screen.contains('╭'), "{screen}");
     press(&mut f, KeyCode::Right);
-    let screen = render(&mut f.app, 40, 12);
-    assert!(!screen.contains('╭'), "{screen}");
+    // The header's table has corners of its own, one column in from the edge.
+    let screen = render(&mut f.app, 40, 30);
+    assert!(
+        !screen.lines().any(|l| l.starts_with(['╭', '│'])),
+        "{screen}"
+    );
     // The sidebar over the whole width, too.
     press(&mut f, KeyCode::Esc);
     press(&mut f, KeyCode::Left);

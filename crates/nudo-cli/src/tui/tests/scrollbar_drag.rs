@@ -144,7 +144,7 @@ fn dragging_the_sidebar_scrollbar_scrolls_its_views_and_keeps_the_view() {
 /// `due today` open beside the list, with five more subtasks and long notes below them, the
 /// focus on the list.
 fn long_task() -> Fixture {
-    let mut f = Fixture::standard().with_size(120, 16).build();
+    let mut f = Fixture::standard().with_size(120, 24).build();
     let mut tasks = f.app.data().tasks().to_vec();
     let open = tasks.iter_mut().find(|t| t.id == f.today).unwrap();
     open.notes_md = (0..20)

@@ -285,7 +285,7 @@ fn one_comment(props: &CommentsProps, comment: &Comment, width: usize) -> OneCom
         // The indent is layout: copying several paragraphs leaves it out.
         let join = match join {
             Join::Break => Join::Indented { indent: MARGIN },
-            Join::Layout => Join::Layout,
+            Join::Layout | Join::Table { .. } => join,
             Join::Indented { indent } => Join::Indented {
                 indent: indent + MARGIN,
             },

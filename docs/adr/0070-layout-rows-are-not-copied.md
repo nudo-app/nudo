@@ -17,6 +17,8 @@ Copying the detail therefore no longer includes the titles of the subtasks, the 
 
 It amends 0061 only in that: the header of the comments is not copied, and the layout of a section is not text.
 
+The same holds inside a row. `Join::Table { indent, sep, end, wrap }` is a row of a table whose borders are drawing, as the header of the task: its text starts at `indent` and ends before `end`, the two columns from `sep` (the `│ ` between a label and its value) are drawing, and `wrap` says, as `Join::Wrap` does, whether the row continues the cell above it. Nothing before `indent`, at `sep` or from `end` on is selected, reversed, taken as a word or copied, and the rules of the table are `Join::Layout`. Copying the header gives `depends  [0d2bbd] the whole title`, with no borders and no hanging indent.
+
 ## Consequences
 
 - A row that is drawing and not text is marked `Join::Layout` where it is laid out; the copy needs no special case.

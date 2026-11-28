@@ -351,3 +351,30 @@ fn a_link_in_a_table_cell_carries_its_address_and_opens() {
     assert_eq!(click_url(&mut f, url, KeyModifiers::NONE), None);
     assert_eq!(f.app.take_link_to_open(), Some(open_url(url)));
 }
+
+#[test]
+fn a_remote_link_in_the_framed_table_carries_its_address_on_its_own_cells() {
+    let remote = "https://github.com/xleon/nudo/issues/552";
+    let other = "https://github.com/xleon/nudo/issues/553";
+    let mut f = opened("", "");
+    let mut tasks = f.app.data().tasks().to_vec();
+    let task = tasks.iter_mut().find(|t| t.id == f.today).unwrap();
+    task.links = vec![
+        remote_link(remote, "Remote links", LinkState::Open),
+        remote_link(other, "Another", LinkState::Unknown),
+    ];
+    set_tasks(&mut f.app, tasks);
+    f.resize(W, H);
+    f.screen();
+    let buffer = drawn(&mut f.app);
+    let screen = buffer_text(&buffer);
+    // Past the frame's separator, a column after the bullet; the state is not the link.
+    let (x, y) = spot(&screen, "│ • issues/552");
+    assert_eq!(
+        linked(&buffer, y, remote),
+        (x + 4..x + 4 + 10).collect::<Vec<_>>()
+    );
+    let (x, y) = spot(&screen, "│ • issues/553");
+    assert_eq!(linked(&buffer, y, other).first().copied(), Some(x + 4));
+    assert_eq!(linked(&buffer, y, remote), Vec::<u16>::new());
+}

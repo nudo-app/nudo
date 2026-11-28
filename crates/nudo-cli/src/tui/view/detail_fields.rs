@@ -15,6 +15,9 @@ use crate::width::pad_to_width;
 /// A line of the detail, with how it follows the one above, for copying a selection.
 type DetailLine = (Line<'static>, Join);
 
+/// The columns a value needs beside its label to wrap there; with less room it goes below.
+pub(super) const MIN_VALUE: usize = 12;
+
 /// A field of the task detail: its label, then the value beside it. A value too long for
 /// the line wraps under itself, keeping its parts (a date, how far it is) whole where it
 /// can; when even that leaves too little room, the value goes below the label.
@@ -32,76 +35,80 @@ pub(super) fn field_lines(
         spans.extend(value);
         return vec![(Line::from(spans), Join::Break)];
     }
-    let mut wrap = FieldWrap::new(label, width);
-    // A span that touches the one before it keeps to it, with no space between.
+    let beside = width >= LABEL_WIDTH + MIN_VALUE;
+    let indent = if beside { LABEL_WIDTH } else { 2 };
+    let mut lines = Vec::new();
+    if !beside {
+        lines.push((Line::from(label.clone()), Join::Break));
+    }
+    for (row, space) in wrap_value(value, width.saturating_sub(indent)) {
+        let (lead, join) = if lines.is_empty() {
+            (label.clone(), Join::Break)
+        } else {
+            (Span::raw(" ".repeat(indent)), Join::Wrap { space, indent })
+        };
+        let mut spans = vec![lead];
+        spans.extend(row);
+        lines.push((Line::from(spans), join));
+    }
+    lines
+}
+
+/// `value` wrapped into rows of `room` columns, each with whether it follows the one above
+/// with a space. A value's parts (its spans) are apart, and so are the words of one, unless a
+/// word too long for a row was cut; a span that touches the one before it keeps to it, with
+/// no space between them, and the row it starts follows the one above without one.
+pub(super) fn wrap_value(
+    value: Vec<Span<'static>>,
+    room: usize,
+) -> Vec<(Vec<Span<'static>>, bool)> {
+    let mut wrap = ValueRows {
+        rows: Vec::new(),
+        row: Vec::new(),
+        used: 0,
+        space: true,
+        room: room.max(1),
+    };
     let mut touching = false;
     for span in value {
         let glued = touching && !span.content.starts_with(char::is_whitespace);
-        let pieces = wrap_spaced(&span.content, wrap.room);
-        for (i, (piece, spaced)) in pieces.into_iter().enumerate() {
-            // Parts of a value are apart, and so are the words of one, unless a word too
-            // long for a row was cut. A glued piece touches the one before it: no space
-            // between them, and the row it starts follows the one above without one.
-            let space = if i == 0 { !glued } else { spaced };
-            wrap.push_piece(piece, space, span.style, glued && i == 0);
+        for (i, (piece, spaced)) in wrap_spaced(&span.content, wrap.room)
+            .into_iter()
+            .enumerate()
+        {
+            let glue = glued && i == 0;
+            let space = if i == 0 { !glue } else { spaced };
+            wrap.push(piece, space, glue, span.style);
         }
         touching = !span.content.ends_with(char::is_whitespace);
     }
     wrap.finish()
 }
 
-/// The lines of a field whose value wraps, as [`field_lines`] lays them out.
-struct FieldWrap {
-    lines: Vec<DetailLine>,
-    line: Vec<Span<'static>>,
-    /// How `line` follows the one above.
-    join: Join,
-    /// The columns of `line` taken by the value.
+/// The rows of [`wrap_value`] as they are laid out.
+struct ValueRows {
+    rows: Vec<(Vec<Span<'static>>, bool)>,
+    row: Vec<Span<'static>>,
+    /// The columns of `row` taken by the value.
     used: usize,
-    /// The columns before the value on every line but the first.
-    indent: usize,
-    /// The columns the value has on a line.
+    /// Whether `row` follows the one above with a space.
+    space: bool,
     room: usize,
-    label: Span<'static>,
 }
 
-impl FieldWrap {
-    /// The value goes beside the label when it leaves it some room, or else below it.
-    fn new(label: Span<'static>, width: usize) -> Self {
-        let (lines, indent) = if width >= LABEL_WIDTH + 12 {
-            (Vec::new(), LABEL_WIDTH)
-        } else {
-            (vec![(Line::from(label.clone()), Join::Break)], 2)
-        };
-        Self {
-            lines,
-            line: Vec::new(),
-            join: Join::Break,
-            used: 0,
-            indent,
-            room: width.saturating_sub(indent).max(1),
-            label,
-        }
-    }
-
-    /// Adds `piece` to the line, or to a new one if it does not fit, after a space if the
-    /// line has some value already. `space` says whether a line it starts follows the one
-    /// above with a space. `glue` says the piece touches the one before it: it goes
-    /// without a space, and fits where a space would not.
-    fn push_piece(&mut self, piece: String, space: bool, style: Style, glue: bool) {
-        let width = piece.width();
-        let fits = if glue {
-            self.used + width <= self.room
-        } else {
-            self.used + 1 + width <= self.room
-        };
+impl ValueRows {
+    /// Adds `piece` to the row, or to a new one if it does not fit, after a space if the row
+    /// has some value already. `space` says whether a row it starts follows the one above
+    /// with a space. `glue` says the piece touches the one before it: it goes without a
+    /// space, and fits where a space would not.
+    fn push(&mut self, piece: String, space: bool, glue: bool, style: Style) {
+        let fits = self.used + piece.width() + usize::from(!glue) <= self.room;
         if self.used > 0 && !fits {
-            self.lines
-                .push((Line::from(std::mem::take(&mut self.line)), self.join));
+            self.rows.push((std::mem::take(&mut self.row), self.space));
             self.used = 0;
         }
-        if self.line.is_empty() {
-            self.start_line(space);
+        if self.row.is_empty() {
+            self.space = space;
         }
         let text = if self.used > 0 && !glue {
             format!(" {piece}")
@@ -109,29 +116,65 @@ impl FieldWrap {
             piece
         };
         self.used += text.width();
-        self.line.push(Span::styled(text, style));
+        self.row.push(Span::styled(text, style));
     }
 
-    /// Starts a line with the label, if it is the first one, or else with the indent.
-    fn start_line(&mut self, space: bool) {
-        if self.lines.is_empty() {
-            self.join = Join::Break;
-            self.line.push(self.label.clone());
-        } else {
-            self.join = Join::Wrap {
-                space,
-                indent: self.indent,
-            };
-            self.line.push(Span::raw(" ".repeat(self.indent)));
+    fn finish(mut self) -> Vec<(Vec<Span<'static>>, bool)> {
+        if !self.row.is_empty() {
+            self.rows.push((self.row, self.space));
         }
+        self.rows
     }
+}
 
-    fn finish(mut self) -> Vec<DetailLine> {
-        if !self.line.is_empty() {
-            self.lines.push((Line::from(self.line), self.join));
-        }
-        self.lines
+/// A row of a value in a table's cell: after `hang` blank columns, and how it follows the
+/// row above (`None` for the first of an entry).
+pub(super) struct CellRow {
+    pub spans: Vec<Span<'static>>,
+    pub hang: usize,
+    pub wrap: Option<bool>,
+}
+
+/// `rows`, as [`wrap_value`] gives them, as the rows of a cell: never none.
+pub(super) fn cell_rows(rows: Vec<(Vec<Span<'static>>, bool)>) -> Vec<CellRow> {
+    let mut cell: Vec<CellRow> = (rows.into_iter().enumerate())
+        .map(|(i, (spans, space))| CellRow {
+            spans,
+            hang: 0,
+            wrap: (i > 0).then_some(space),
+        })
+        .collect();
+    if cell.is_empty() {
+        cell.push(CellRow {
+            spans: Vec::new(),
+            hang: 0,
+            wrap: None,
+        });
     }
+    cell
+}
+
+/// The rows of `[id] title` in `room` columns: the title goes beside the id, and wraps
+/// under itself, aligned with where it starts. Where the title would have fewer than
+/// [`MIN_VALUE`] columns, the whole value wraps as [`wrap_value`] does.
+pub(super) fn link_rows(
+    lead: &[Span<'static>],
+    title: &[Span<'static>],
+    room: usize,
+) -> Vec<CellRow> {
+    let hang: usize = lead.iter().map(|s| s.content.width()).sum();
+    if room < hang + MIN_VALUE {
+        let value = lead.iter().chain(title).cloned().collect();
+        return cell_rows(wrap_value(value, room));
+    }
+    let mut rows = cell_rows(wrap_value(title.to_vec(), room - hang));
+    for row in &mut rows {
+        if row.wrap.is_some() {
+            row.hang = hang;
+        }
+    }
+    rows[0].spans.splice(0..0, lead.iter().cloned());
+    rows
 }
 
 /// A date in full, followed by how far it is from today.
@@ -240,6 +283,43 @@ mod tests {
         assert_eq!(
             lines_of("parent", value, 28),
             ["parent   [abc123]", "         long title words"]
+        );
+    }
+
+    fn lead() -> Vec<Span<'static>> {
+        vec![Span::raw("["), Span::raw("abc123"), Span::raw("] ")]
+    }
+
+    fn text_of(rows: &[CellRow]) -> Vec<(usize, String)> {
+        rows.iter()
+            .map(|r| (r.hang, r.spans.iter().map(|s| s.content.as_ref()).collect()))
+            .collect()
+    }
+
+    #[test]
+    fn a_title_goes_beside_its_id_and_wraps_aligned_with_itself() {
+        let title = vec![Span::raw("long title words that wrap")];
+        let rows = link_rows(&lead(), &title, 30);
+        assert_eq!(
+            text_of(&rows),
+            [
+                (0, "[abc123] long title words that".to_string()),
+                (9, "wrap".to_string())
+            ]
+        );
+        assert_eq!(rows[1].wrap, Some(true));
+    }
+
+    #[test]
+    fn a_title_with_no_room_beside_its_id_wraps_with_the_whole_value() {
+        let title = vec![Span::raw("long title words")];
+        let rows = link_rows(&lead(), &title, 20);
+        assert_eq!(
+            text_of(&rows),
+            [
+                (0, "[abc123]".to_string()),
+                (0, "long title words".to_string())
+            ]
         );
     }
 

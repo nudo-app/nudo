@@ -336,13 +336,13 @@ fn help_and_detail_render() {
 
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
-    let screen = render(&mut f.app, 120, 34);
-    assert!(screen.contains("project  nudo"), "{screen}");
+    let screen = render(&mut f.app, 120, 44);
+    assert!(screen.contains("project  │ nudo"), "{screen}");
     assert!(screen.contains("○ a subtask"), "{screen}");
     assert!(screen.contains("None yet"), "{screen}");
     assert!(screen.contains("SUBTASKS  0/1"), "{screen}");
     let id = nudo_core::model::short_id(&f.today);
-    assert!(screen.contains(&format!("id       {id}")), "{screen}");
+    assert!(screen.contains(&format!("id       │ {id}")), "{screen}");
     assert!(
         screen.contains("○ due today\n") || screen.contains("○ due today "),
         "{screen}"
@@ -423,7 +423,7 @@ fn comments_follow_the_notes_oldest_first() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     f.app.handle_key(key(KeyCode::Right));
-    let screen = render(&mut f.app, 120, 40);
+    let screen = render(&mut f.app, 120, 50);
     assert!(
         screen.contains("COMMENTS  0") && screen.contains("+ comment"),
         "no comments, a header with its button: {screen}"
@@ -437,7 +437,7 @@ fn comments_follow_the_notes_oldest_first() {
         comment(f.today, "a **second** one", local(TODAY, "09:05")),
     ];
     set_tasks(&mut f.app, tasks);
-    let screen = render(&mut f.app, 120, 40);
+    let screen = render(&mut f.app, 120, 50);
     let order = [
         "the notes",
         "COMMENTS  2",

@@ -30,6 +30,9 @@ pub(super) fn reverse(
             continue;
         }
         for col in from..=end.min(usize::from(inner.width) - 1) {
+            if text.is_drawn(col) {
+                continue;
+            }
             let cell = &mut buf[(inner.x + to_u16(col), inner.y + y)];
             cell.set_style(cell.style().add_modifier(Modifier::REVERSED));
         }

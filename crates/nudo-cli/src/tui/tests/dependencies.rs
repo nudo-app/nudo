@@ -6,6 +6,7 @@
 use nudo_core::model::{TaskRef, short_id};
 
 use crate::tui::app::DetailItem;
+use crate::tui::app::select::LinkTo;
 use crate::tui::components::picker::{Destination, Purpose};
 
 use super::undo::{run, server, session, status};
@@ -13,7 +14,7 @@ use super::*;
 
 /// Room for the detail beside the list.
 const W: u16 = 120;
-const H: u16 = 30;
+const H: u16 = 40;
 
 /// The reference to a task, as the server sends it in `depends_on` and `blocks`.
 fn reference(task: &Task) -> TaskRef {
@@ -74,16 +75,16 @@ fn the_detail_lists_what_the_task_depends_on_and_what_it_blocks() {
     let screen = render(&mut f.app, W, H);
     let id = |task| short_id(&task);
     assert!(
-        screen.contains(&format!("depends  [{}] late one", id(f.late))),
+        screen.contains(&format!("depends  │ [{}] late one", id(f.late))),
         "{screen}"
     );
     assert!(
-        screen.contains(&format!("         [{}] next week", id(f.later))),
+        screen.contains(&format!("│          │ [{}] next week", id(f.later))),
         "{screen}"
     );
     let blocked = id_of(&f.app, "other today");
     assert!(
-        screen.contains(&format!("blocks   [{}] other today", id(blocked))),
+        screen.contains(&format!("blocks   │ [{}] other today", id(blocked))),
         "{screen}"
     );
 }
@@ -104,8 +105,14 @@ fn a_task_that_is_not_loaded_shows_as_text_with_its_project() {
     select(&mut f.app, f.today);
     f.press(KeyCode::Right);
     let screen = render(&mut f.app, W, H);
+    // The project belongs to the entry: it wraps under the title, in the same cell.
+    let rows: Vec<&str> = screen.lines().collect();
+    let at = rows
+        .iter()
+        .position(|r| r.contains(&format!("[{}] far away", short_id(&far.id))))
+        .unwrap_or_else(|| panic!("{screen}"));
     assert!(
-        screen.contains(&format!("[{}] far away (other)", short_id(&far.id))),
+        rows[at + 1].contains("│          │          (other)"),
         "{screen}"
     );
     let links = &f.app.frame_map().detail_text.as_ref().unwrap().links;
@@ -324,6 +331,43 @@ fn a_click_on_a_dependency_highlights_it_and_a_click_elsewhere_lets_go() {
     let screen = render(&mut f.app, W, H);
     click(&mut f.app, spot(&screen, "NOTES"));
     assert_eq!(f.app.detail().item(), None);
+}
+
+/// `due today` with a dependency, `late one`, whose title wraps in its cell, open beside the
+/// list.
+fn open_with_a_long_title() -> Fixture {
+    let mut f = fixture();
+    let mut tasks = f.app.data().tasks().to_vec();
+    tasks.iter_mut().find(|t| t.id == f.late).unwrap().title =
+        "A dependency whose title is long enough to wrap inside its own cell of the table".into();
+    set_tasks(&mut f.app, tasks);
+    open_with_dependencies(&mut f);
+    f
+}
+
+#[test]
+fn a_title_that_wraps_stays_beside_its_id_and_is_one_dependency() {
+    let mut f = open_with_a_long_title();
+    f.app.handle_key(key(KeyCode::Left));
+    let screen = render(&mut f.app, W, H);
+    let id = short_id(&f.late);
+    assert!(
+        screen.contains(&format!("│ [{id}] A dependency")),
+        "the title beside the id: {screen}"
+    );
+    let links = &f.app.frame_map().detail_text.as_ref().unwrap().links;
+    assert!(
+        links.iter().any(|l| l.to == LinkTo::Task(f.late)),
+        "the id is still a link: {links:?}"
+    );
+    // A click on the second row of the title highlights the dependency, with the bar in the
+    // column after the separator.
+    let (x, y) = spot(&screen, "│          │          whose");
+    click(&mut f.app, (x + 13, y));
+    assert_eq!(f.app.detail().item(), Some(dependency(f.today, f.late)));
+    let screen = render(&mut f.app, W, H);
+    let row = screen.lines().nth(usize::from(y)).unwrap();
+    assert!(row.contains("│▌         whose"), "{row}");
 }
 
 #[test]
