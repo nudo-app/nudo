@@ -3,6 +3,9 @@ import 'package:flutter/widgets.dart';
 import 'package:nudo/domain/pairing.dart';
 import 'package:nudo/presentation/features/home/home_page.dart';
 import 'package:nudo/presentation/features/pairing/pair_page.dart';
+import 'package:nudo/presentation/features/tasks/all_page.dart';
+import 'package:nudo/presentation/features/tasks/project_page.dart';
+import 'package:nudo/presentation/features/tasks/today_page.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'app_router.gr.dart';
@@ -13,6 +16,12 @@ class AppRouter extends RootStackRouter {
   @override
   List<AutoRoute> get routes => [
     AutoRoute(page: HomeRoute.page, path: '/', initial: true),
+    AutoRoute(page: TodayRoute.page, path: '/today'), // i18n-ignore: a route path, not text
+    AutoRoute(page: AllRoute.page, path: '/all'), // i18n-ignore: a route path, not text
+    AutoRoute(
+      page: ProjectRoute.page,
+      path: '/project/:projectId', // i18n-ignore: a route path, not text
+    ),
     AutoRoute(page: PairRoute.page, path: '/pair'), // i18n-ignore: a route path, not text
   ];
 }

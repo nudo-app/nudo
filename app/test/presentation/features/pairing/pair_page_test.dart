@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,7 +9,7 @@ import 'package:nudo/domain/pairing.dart';
 import 'package:nudo/domain/providers/app_startup_provider.dart';
 import 'package:nudo/i18n/strings.g.dart';
 import 'package:nudo/infrastructure/nudo_client_factory.dart';
-import 'package:nudo/presentation/features/home/home_page.dart';
+import 'package:nudo/presentation/features/tasks/today_page.dart';
 import 'package:nudo/presentation/features/pairing/handle_scan.dart';
 import 'package:nudo/presentation/features/pairing/pair_controller.dart';
 import 'package:nudo/presentation/features/pairing/pair_page.dart';
@@ -52,6 +54,10 @@ void main() {
 
   setUpAll(() async {
     registerFallbackValue(const PairRequest(code: ''));
+    registerFallbackValue(const TaskFilter());
+    registerFallbackValue(const ProjectsQuery());
+    registerFallbackValue(const EventsPolicy());
+    registerFallbackValue(Random());
     await AppLocale.en.build();
     await AppLocale.es.build();
   });
@@ -63,6 +69,25 @@ void main() {
     storage = FakeStorage();
     when(() => client.api).thenReturn(api);
     when(() => client.requireApiVersion(any())).thenAnswer((_) async {});
+    // Entering the app opens Today, which loads the tasks and follows the live stream.
+    when(() => api.projects(any())).thenAnswer((_) async => []);
+    when(() => api.inbox()).thenAnswer(
+      (_) async => Project(
+        id: const ProjectId('inbox'),
+        key: 'inbox',
+        name: 'Inbox',
+        kind: ProjectKind.inbox,
+        createdAt: DateTime.utc(2026),
+        updatedAt: DateTime.utc(2026),
+      ),
+    );
+    when(() => api.tasks(any())).thenAnswer((_) async => []);
+    when(
+      () => client.events(
+        policy: any(named: 'policy'),
+        random: any(named: 'random'),
+      ),
+    ).thenAnswer((_) => const Stream.empty());
     when(() => api.pair(any()))
         .thenAnswer((_) async => const Paired(token: 'secret', device: 'phone'));
   });
@@ -98,7 +123,7 @@ void main() {
       await pumpApp($, newContainer());
 
       expect($(PairPage), findsOneWidget);
-      expect($(HomePage), findsNothing);
+      expect($(TodayPage), findsNothing);
       expect($(const Key('session-loss')), findsNothing);
     });
 
@@ -107,7 +132,7 @@ void main() {
 
       await pumpApp($, newContainer());
 
-      expect($(HomePage), findsOneWidget);
+      expect($(TodayPage), findsOneWidget);
       expect($(PairPage), findsNothing);
     });
   });
@@ -120,7 +145,7 @@ void main() {
       await fillAndSubmit($, url: 'https://nudo.example/', code: 'abcdefgh');
       await $.pumpAndSettle();
 
-      expect($(HomePage), findsOneWidget);
+      expect($(TodayPage), findsOneWidget);
       expect(storage.pairing, aPairing);
       final request = verify(() => api.pair(captureAny())).captured.single as PairRequest;
       expect(request.code, 'ABCDEFGH');
@@ -220,7 +245,7 @@ void main() {
       await $(const Key('read-valid')).tap();
       await $.pumpAndSettle();
 
-      expect($(HomePage), findsOneWidget);
+      expect($(TodayPage), findsOneWidget);
       expect(storage.pairing, aPairing);
     });
 
@@ -284,13 +309,13 @@ void main() {
         storage.pairing = aPairing;
         final container = newContainer();
         await pumpApp($, container);
-        expect($(HomePage), findsOneWidget);
+        expect($(TodayPage), findsOneWidget);
 
         await container.read(appStartupProvider.notifier).lose(loss);
         await $.pumpAndSettle();
 
         expect($(PairPage), findsOneWidget);
-        expect($(HomePage), findsNothing);
+        expect($(TodayPage), findsNothing);
         expect($(text()), findsOneWidget);
         expect(storage.pairing, isNull);
       });
@@ -306,7 +331,7 @@ void main() {
       await fillAndSubmit($, url: 'https://nudo.example', code: 'abcd-efgh');
       await $.pumpAndSettle();
 
-      expect($(HomePage), findsOneWidget);
+      expect($(TodayPage), findsOneWidget);
       expect(storage.pairing, aPairing);
     });
   });

@@ -1,0 +1,80 @@
+import 'dart:async' as core;
+
+import 'package:nudo/domain/providers/no_retry.dart';
+import 'package:nudo/domain/providers/nudo_client_provider.dart';
+import 'package:nudo/domain/providers/today_provider.dart';
+import 'package:nudo/domain/tasks_data.dart';
+import 'package:nudo_api/nudo_api.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
+
+part 'tasks_snapshot.g.dart';
+
+/// The one snapshot of the server that every view reads (ADR 0026): a full reload, the same
+/// as the TUI's, and no optimistic updates. Writes call [reloadTasks] after the server
+/// answers, and so does the live stream when someone else changes something.
+@Riverpod(keepAlive: true, retry: noRetry)
+class TasksSnapshot extends _$TasksSnapshot {
+  var _generation = 0;
+
+  @override
+  Future<TasksData> build() {
+    final api = ref.watch(nudoClientProvider).api;
+    final today = ref.watch(todayProvider);
+    _generation++;
+    return _fetch(api, today);
+  }
+
+  /// Loads everything again, keeping what is shown until the answer comes. When reloads
+  /// overlap only the last one counts. A failure keeps the previous data and is in the
+  /// state; it does not throw.
+  Future<void> reloadTasks() async {
+    final mine = ++_generation;
+    final api = ref.read(nudoClientProvider).api;
+    final today = ref.read(todayProvider);
+    if (state.hasValue) state = const AsyncLoading<TasksData>();
+    try {
+      final data = await _fetch(api, today);
+      if (mine == _generation) state = AsyncData(data);
+    } on Object catch (error, stack) {
+      if (mine == _generation) state = AsyncError<TasksData>(error, stack);
+    }
+  }
+
+  /// What the TUI reloads: the projects with their counters, the inbox if it is missing, and
+  /// the tasks, open or completed since the start of yesterday (so that what was completed at
+  /// 23:59 can still be undone after midnight).
+  Future<TasksData> _fetch(NudoApi api, LocalDate today) async {
+    final now = ref.read(clockProvider)();
+    final since = DateTime(now.year, now.month, now.day - 1).toUtc();
+    final (List<ProjectSummary> projects, List<Task> tasks) = await _both(
+      api.projects(ProjectsQuery(today: today)),
+      api.tasks(TaskFilter(status: StatusFilter.all, completedSince: since)),
+    );
+    if (projects.any((project) => project.kind == ProjectKind.inbox)) {
+      return TasksData(projects: projects, tasks: tasks);
+    }
+    final inbox = await api.inbox();
+    final summary = ProjectSummary(
+      id: inbox.id,
+      key: inbox.key,
+      name: inbox.name,
+      kind: inbox.kind,
+      createdAt: inbox.createdAt,
+      updatedAt: inbox.updatedAt,
+      openTasks: 0,
+    );
+    return TasksData(projects: [summary, ...projects], tasks: tasks);
+  }
+}
+
+/// Both answers at once. A failure is the original error, not the `ParallelWaitError` that
+/// wraps it, as `errorMessage` needs to see the `NudoApiException`.
+Future<(A, B)> _both<A, B>(Future<A> a, Future<B> b) async {
+  try {
+    return await (a, b).wait;
+  } on ParallelWaitError<dynamic, dynamic> catch (failure) {
+    final errors = failure.errors as (core.AsyncError?, core.AsyncError?);
+    final first = errors.$1 ?? errors.$2!;
+    Error.throwWithStackTrace(first.error, first.stackTrace);
+  }
+}

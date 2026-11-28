@@ -2,8 +2,11 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudo/domain/providers/app_startup_provider.dart';
+import 'package:nudo/domain/providers/live_sync.dart';
+import 'package:nudo/domain/providers/today_provider.dart';
 import 'package:nudo/i18n/strings.g.dart';
 import 'package:nudo/presentation/navigation/app_router.dart';
+import 'package:nudo/presentation/theme/app_theme.dart';
 
 /// Root widget: the theme, the language and the router, which is a provider.
 /// It must sit under a [TranslationProvider].
@@ -12,21 +15,49 @@ import 'package:nudo/presentation/navigation/app_router.dart';
 /// it opens the home page when there is one and the pairing page when there is none. Then
 /// the session leads: pairing enters the home page, and losing the session goes back to
 /// pairing with the reason.
-class NudoApp extends ConsumerWidget {
+class NudoApp extends ConsumerStatefulWidget {
   const NudoApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<NudoApp> createState() => _NudoAppState();
+}
+
+class _NudoAppState extends ConsumerState<NudoApp> {
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    // The live stream is closed in the background and opened again on return, which
+    // reloads. Today may have changed meanwhile, as a timer does not run suspended.
+    _lifecycle = AppLifecycleListener(
+      onPause: () => ref.read(liveActiveProvider.notifier).set(false),
+      onResume: () {
+        ref.invalidate(todayProvider);
+        ref.read(liveActiveProvider.notifier).set(true);
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final router = ref.watch(appRouterProvider);
     final locale = TranslationProvider.of(context).flutterLocale;
-    final theme = ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo));
+    // Keeps the live stream following: it reloads the snapshot when the server changes.
+    ref.listen(connectionStateProvider, (_, _) {});
 
     ref.listen(appStartupProvider, (previous, next) {
       final before = previous?.value;
       final now = next.value;
       if (before == null || now == null) return;
       if (before.pairing == null && now.pairing != null) {
-        router.replaceAll([const HomeRoute()]);
+        router.replaceAll(_signedIn);
       } else if (before.pairing != null && now.pairing == null) {
         router.replaceAll([PairRoute(reason: now.loss)]);
       }
@@ -34,19 +65,28 @@ class NudoApp extends ConsumerWidget {
 
     final session = ref.watch(appStartupProvider).value;
     if (session == null) {
-      return MaterialApp(title: 'nudo', theme: theme, home: const Scaffold());
+      return MaterialApp(
+        title: 'nudo',
+        theme: nudoDarkTheme,
+        themeMode: ThemeMode.dark,
+        home: const Scaffold(),
+      );
     }
     return MaterialApp.router(
       title: 'nudo',
-      theme: theme,
+      theme: nudoDarkTheme,
+      themeMode: ThemeMode.dark,
       locale: locale,
       supportedLocales: AppLocaleUtils.supportedLocales,
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       routerConfig: router.config(
         // Built once, with the first session: later changes go through the listener above.
         deepLinkBuilder: (_) =>
-            session.pairing == null ? DeepLink([PairRoute()]) : DeepLink([const HomeRoute()]),
+            session.pairing == null ? DeepLink([PairRoute()]) : DeepLink(_signedIn),
       ),
     );
   }
 }
+
+/// The stack of a signed-in app: Today on top of the list of lists.
+const List<PageRouteInfo> _signedIn = [HomeRoute(), TodayRoute()];

@@ -44,6 +44,7 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	late final Translations$common$en common = Translations$common$en.internal(_root);
 	late final Translations$errors$en errors = Translations$errors$en.internal(_root);
 	late final Translations$pairing$en pairing = Translations$pairing$en.internal(_root);
+	late final Translations$views$en views = Translations$views$en.internal(_root);
 }
 
 // Path: common
@@ -249,6 +250,63 @@ class Translations$pairing$en {
 	String get invalidCode => 'This code is invalid, expired or already used: ask for another with `nudo device add`.';
 }
 
+// Path: views
+class Translations$views$en {
+	Translations$views$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Lists'
+	String get lists => 'Lists';
+
+	/// en: 'All'
+	String get all => 'All';
+
+	/// en: 'Overdue'
+	String get sectionOverdue => 'Overdue';
+
+	/// en: 'Today'
+	String get sectionToday => 'Today';
+
+	/// en: 'Upcoming'
+	String get sectionUpcoming => 'Upcoming';
+
+	/// en: 'No date'
+	String get sectionNoDate => 'No date';
+
+	/// en: 'Completed today'
+	String get sectionCompletedToday => 'Completed today';
+
+	/// en: 'Completed yesterday'
+	String get sectionCompletedYesterday => 'Completed yesterday';
+
+	/// en: 'Nothing for today'
+	String get emptyToday => 'Nothing for today';
+
+	/// en: 'No tasks here'
+	String get emptyProject => 'No tasks here';
+
+	/// en: 'No tasks yet'
+	String get emptyAll => 'No tasks yet';
+
+	/// en: 'Subtasks: {count}'
+	String subtasks({required Object count}) => 'Subtasks: ${count}';
+
+	/// en: 'Try again'
+	String get retry => 'Try again';
+
+	/// en: 'Offline: showing the last data'
+	String get offline => 'Offline: showing the last data';
+
+	/// en: 'Completed'
+	String get completedTask => 'Completed';
+
+	/// en: 'Not completed'
+	String get openTask => 'Not completed';
+}
+
 // Path: errors.reason
 class Translations$errors$reason$en {
 	Translations$errors$reason$en.internal(this._root);
@@ -372,6 +430,22 @@ extension on Translations {
 			'pairing.insecureUrl' => 'The address must start with https://.',
 			'pairing.emptyCode' => 'Type the pairing code.',
 			'pairing.invalidCode' => 'This code is invalid, expired or already used: ask for another with `nudo device add`.',
+			'views.lists' => 'Lists',
+			'views.all' => 'All',
+			'views.sectionOverdue' => 'Overdue',
+			'views.sectionToday' => 'Today',
+			'views.sectionUpcoming' => 'Upcoming',
+			'views.sectionNoDate' => 'No date',
+			'views.sectionCompletedToday' => 'Completed today',
+			'views.sectionCompletedYesterday' => 'Completed yesterday',
+			'views.emptyToday' => 'Nothing for today',
+			'views.emptyProject' => 'No tasks here',
+			'views.emptyAll' => 'No tasks yet',
+			'views.subtasks' => ({required Object count}) => 'Subtasks: ${count}',
+			'views.retry' => 'Try again',
+			'views.offline' => 'Offline: showing the last data',
+			'views.completedTask' => 'Completed',
+			'views.openTask' => 'Not completed',
 			_ => null,
 		};
 	}

@@ -1,0 +1,33 @@
+import 'package:auto_route/auto_route.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:nudo/domain/providers/today_provider.dart';
+import 'package:nudo/domain/views.dart';
+import 'package:nudo/i18n/strings.g.dart';
+import 'package:nudo/presentation/widgets/task_sections.dart';
+import 'package:nudo/presentation/widgets/view_frame.dart';
+
+/// Today: what is overdue and due today, and what was completed today and yesterday.
+@RoutePage()
+class TodayPage extends ConsumerWidget {
+  const TodayPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final today = ref.watch(todayProvider);
+    final locale = Localizations.localeOf(context).toString();
+    final date = DateFormat.MMMMEEEEd(locale).format(DateTime(today.year, today.month, today.day));
+    return ViewFrame(
+      builder: (context, data) => TaskSections(
+        title: context.t.common.today,
+        subtitle: date,
+        sections: todayView(data, today),
+        data: data,
+        today: today,
+        empty: context.t.views.emptyToday,
+        showProject: true,
+      ),
+    );
+  }
+}

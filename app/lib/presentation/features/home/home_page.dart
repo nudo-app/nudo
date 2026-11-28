@@ -1,12 +1,122 @@
 import 'package:auto_route/auto_route.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nudo/domain/providers/today_provider.dart';
+import 'package:nudo/domain/tasks_data.dart';
+import 'package:nudo/domain/views.dart';
+import 'package:nudo/i18n/strings.g.dart';
+import 'package:nudo/presentation/l10n/project_name.dart';
+import 'package:nudo/presentation/navigation/app_router.dart';
+import 'package:nudo/presentation/theme/app_theme.dart';
+import 'package:nudo/presentation/widgets/view_frame.dart';
+import 'package:nudo_api/nudo_api.dart';
 
+/// The list of lists: Today, All and the projects in the server order (the inbox first),
+/// each with its counter, and the overdue ones in red.
 @RoutePage()
-class HomePage extends StatelessWidget {
+class HomePage extends ConsumerWidget {
   const HomePage({super.key});
 
   @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final today = ref.watch(todayProvider);
+    return ViewFrame(
+      builder: (context, data) {
+        final t = context.t;
+        final overdue = todayView(data, today)
+            .where((section) => section.kind == SectionKind.overdue)
+            .fold(0, (sum, section) => sum + section.rows.length);
+        return ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.only(bottom: 32),
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+              child: Text(t.views.lists, style: Theme.of(context).textTheme.displaySmall),
+            ),
+            _ListTile(
+              key: const Key('list-today'),
+              icon: Icons.today_outlined,
+              title: t.common.today,
+              open: todayCount(data, today),
+              overdue: overdue,
+              onTap: () => context.router.push(const TodayRoute()),
+            ),
+            _ListTile(
+              key: const Key('list-all'),
+              icon: Icons.all_inbox_outlined,
+              title: t.views.all,
+              open: _openTasks(data),
+              onTap: () => context.router.push(const AllRoute()),
+            ),
+            const Divider(height: 24),
+            for (final project in data.projects)
+              _ListTile(
+                key: ValueKey(project.id.value),
+                icon: project.kind == ProjectKind.inbox
+                    ? Icons.inbox_outlined
+                    : Icons.folder_outlined,
+                title: projectName(
+                  t,
+                  isInbox: project.kind == ProjectKind.inbox,
+                  name: project.name,
+                ),
+                open: project.openTasks,
+                overdue: project.overdueTasks,
+                onTap: () => context.router.push(ProjectRoute(projectId: project.id.value)),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  int _openTasks(TasksData data) =>
+      data.projects.fold(0, (sum, project) => sum + project.openTasks);
+}
+
+class _ListTile extends StatelessWidget {
+  const _ListTile({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.open,
+    this.overdue = 0,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final int open;
+  final int overdue;
+  final VoidCallback onTap;
+
+  @override
   Widget build(BuildContext context) {
-    return const Scaffold(body: SizedBox.shrink());
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+        child: Row(
+          children: [
+            Icon(icon, color: muted),
+            const SizedBox(width: 16),
+            Expanded(child: Text(title, style: theme.textTheme.titleMedium)),
+            if (overdue > 0)
+              Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: Text(
+                  '$overdue',
+                  key: const Key('overdue-count'),
+                  style: theme.textTheme.titleMedium?.copyWith(color: overdueColor),
+                ),
+              ),
+            Text('$open', style: theme.textTheme.titleMedium?.copyWith(color: muted)),
+          ],
+        ),
+      ),
+    );
   }
 }

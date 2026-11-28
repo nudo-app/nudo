@@ -42,6 +42,7 @@ class TranslationsEs extends Translations with BaseTranslations<AppLocale, Trans
 	@override late final _Translations$common$es common = _Translations$common$es._(_root);
 	@override late final _Translations$errors$es errors = _Translations$errors$es._(_root);
 	@override late final _Translations$pairing$es pairing = _Translations$pairing$es._(_root);
+	@override late final _Translations$views$es views = _Translations$views$es._(_root);
 }
 
 // Path: common
@@ -128,6 +129,31 @@ class _Translations$pairing$es extends Translations$pairing$en {
 	@override String get insecureUrl => 'La dirección debe empezar por https://.';
 	@override String get emptyCode => 'Escribe el código de vinculación.';
 	@override String get invalidCode => 'El código no es válido, ha caducado o ya se usó: pide otro con `nudo device add`.';
+}
+
+// Path: views
+class _Translations$views$es extends Translations$views$en {
+	_Translations$views$es._(TranslationsEs root) : this._root = root, super.internal(root);
+
+	final TranslationsEs _root; // ignore: unused_field
+
+	// Translations
+	@override String get lists => 'Listas';
+	@override String get all => 'Todas';
+	@override String get sectionOverdue => 'Vencidas';
+	@override String get sectionToday => 'Hoy';
+	@override String get sectionUpcoming => 'Próximas';
+	@override String get sectionNoDate => 'Sin fecha';
+	@override String get sectionCompletedToday => 'Completadas hoy';
+	@override String get sectionCompletedYesterday => 'Completadas ayer';
+	@override String get emptyToday => 'Nada para hoy';
+	@override String get emptyProject => 'No hay tareas aquí';
+	@override String get emptyAll => 'Aún no hay tareas';
+	@override String subtasks({required Object count}) => 'Subtareas: ${count}';
+	@override String get retry => 'Reintentar';
+	@override String get offline => 'Sin conexión: se muestran los últimos datos';
+	@override String get completedTask => 'Completada';
+	@override String get openTask => 'Sin completar';
 }
 
 // Path: errors.reason
@@ -229,6 +255,22 @@ extension on TranslationsEs {
 			'pairing.insecureUrl' => 'La dirección debe empezar por https://.',
 			'pairing.emptyCode' => 'Escribe el código de vinculación.',
 			'pairing.invalidCode' => 'El código no es válido, ha caducado o ya se usó: pide otro con `nudo device add`.',
+			'views.lists' => 'Listas',
+			'views.all' => 'Todas',
+			'views.sectionOverdue' => 'Vencidas',
+			'views.sectionToday' => 'Hoy',
+			'views.sectionUpcoming' => 'Próximas',
+			'views.sectionNoDate' => 'Sin fecha',
+			'views.sectionCompletedToday' => 'Completadas hoy',
+			'views.sectionCompletedYesterday' => 'Completadas ayer',
+			'views.emptyToday' => 'Nada para hoy',
+			'views.emptyProject' => 'No hay tareas aquí',
+			'views.emptyAll' => 'Aún no hay tareas',
+			'views.subtasks' => ({required Object count}) => 'Subtareas: ${count}',
+			'views.retry' => 'Reintentar',
+			'views.offline' => 'Sin conexión: se muestran los últimos datos',
+			'views.completedTask' => 'Completada',
+			'views.openTask' => 'Sin completar',
 			_ => null,
 		};
 	}

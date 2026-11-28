@@ -1,0 +1,18 @@
+{
+  "lists": "Lists",
+  "all": "All",
+  "sectionOverdue": "Overdue",
+  "sectionToday": "Today",
+  "sectionUpcoming": "Upcoming",
+  "sectionNoDate": "No date",
+  "sectionCompletedToday": "Completed today",
+  "sectionCompletedYesterday": "Completed yesterday",
+  "emptyToday": "Nothing for today",
+  "emptyProject": "No tasks here",
+  "emptyAll": "No tasks yet",
+  "subtasks": "Subtasks: {count}",
+  "retry": "Try again",
+  "offline": "Offline: showing the last data",
+  "completedTask": "Completed",
+  "openTask": "Not completed"
+}

@@ -11,6 +11,22 @@
 part of 'app_router.dart';
 
 /// generated route for
+/// [AllPage]
+class AllRoute extends PageRouteInfo<void> {
+  const AllRoute({List<PageRouteInfo>? children})
+    : super(AllRoute.name, initialChildren: children);
+
+  static const String name = 'AllRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      return const AllPage();
+    },
+  );
+}
+
+/// generated route for
 /// [HomePage]
 class HomeRoute extends PageRouteInfo<void> {
   const HomeRoute({List<PageRouteInfo>? children})
@@ -70,4 +86,72 @@ class PairRouteArgs {
 
   @override
   int get hashCode => key.hashCode ^ reason.hashCode;
+}
+
+/// generated route for
+/// [ProjectPage]
+class ProjectRoute extends PageRouteInfo<ProjectRouteArgs> {
+  ProjectRoute({
+    Key? key,
+    required String projectId,
+    List<PageRouteInfo>? children,
+  }) : super(
+         ProjectRoute.name,
+         args: ProjectRouteArgs(key: key, projectId: projectId),
+         rawPathParams: {'projectId': projectId},
+         initialChildren: children,
+       );
+
+  static const String name = 'ProjectRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      final pathParams = data.inheritedPathParams;
+      final args = data.argsAs<ProjectRouteArgs>(
+        orElse: () =>
+            ProjectRouteArgs(projectId: pathParams.getString('projectId')),
+      );
+      return ProjectPage(key: args.key, projectId: args.projectId);
+    },
+  );
+}
+
+class ProjectRouteArgs {
+  const ProjectRouteArgs({this.key, required this.projectId});
+
+  final Key? key;
+
+  final String projectId;
+
+  @override
+  String toString() {
+    return 'ProjectRouteArgs{key: $key, projectId: $projectId}';
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! ProjectRouteArgs) return false;
+    return key == other.key && projectId == other.projectId;
+  }
+
+  @override
+  int get hashCode => key.hashCode ^ projectId.hashCode;
+}
+
+/// generated route for
+/// [TodayPage]
+class TodayRoute extends PageRouteInfo<void> {
+  const TodayRoute({List<PageRouteInfo>? children})
+    : super(TodayRoute.name, initialChildren: children);
+
+  static const String name = 'TodayRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      return const TodayPage();
+    },
+  );
 }

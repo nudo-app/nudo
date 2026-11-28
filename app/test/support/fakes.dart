@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:dio/dio.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:nudo/domain/pairing.dart';
@@ -38,6 +40,71 @@ class FakeStorage extends Fake implements StorageService {
 }
 
 const aPairing = Pairing(server: 'https://nudo.example', token: 'secret', device: 'phone');
+
+final _epoch = DateTime.utc(2026, 11, 1);
+
+/// A task for the views; [id] and [project] are short names that become ids.
+Task aTask(
+  String id, {
+  String project = 'p1',
+  String? title,
+  LocalDate? due,
+  LocalTime? time,
+  DateTime? completedAt,
+  String? parent,
+}) => Task(
+  id: TaskId(id),
+  shortId: id,
+  projectId: ProjectId(project),
+  title: title ?? 'Task $id',
+  notesMd: '',
+  position: 1,
+  createdAt: _epoch,
+  updatedAt: _epoch,
+  labels: const [],
+  comments: const [],
+  links: const [],
+  dependsOn: const [],
+  blocks: const [],
+  blocked: false,
+  dueDate: due,
+  dueTime: time,
+  completedAt: completedAt,
+  parentId: parent == null ? null : TaskId(parent),
+);
+
+ProjectSummary aProject(
+  String id, {
+  String? name,
+  ProjectKind kind = ProjectKind.dir,
+  int open = 0,
+  int overdue = 0,
+}) => ProjectSummary(
+  id: ProjectId(id),
+  key: id,
+  name: name ?? 'Project $id',
+  kind: kind,
+  createdAt: _epoch,
+  updatedAt: _epoch,
+  openTasks: open,
+  overdueTasks: overdue,
+);
+
+/// A client that answers with [api] and whose `/events` is [events].
+class FakeClient extends Fake implements NudoClient {
+  FakeClient(this.api, {this.stream});
+
+  @override
+  final NudoApi api;
+  final Stream<LiveEvent> Function()? stream;
+  int opened = 0;
+
+  @override
+  Stream<LiveEvent> events({EventsPolicy policy = const EventsPolicy(), Random? random}) {
+    opened++;
+    return stream?.call() ?? const Stream.empty();
+  }
+}
 
 NudoApiException apiFailure(
   NudoApiExceptionKind kind, {
