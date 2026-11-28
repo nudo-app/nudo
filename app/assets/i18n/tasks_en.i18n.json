@@ -1,5 +1,8 @@
 {
   "placeholder": "Add a task",
   "restore": "Restore text",
-  "add": "Add"
+  "add": "Add",
+  "completed": "Completed",
+  "reopened": "Reopened",
+  "undo": "Undo"
 }

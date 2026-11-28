@@ -8,35 +8,44 @@ part of 'task_writer.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
-/// The single point through which the app writes tasks. Every write (add today; complete,
+/// The single point through which the app writes tasks. Every write (add and complete today;
 /// edit and delete in the next tasks) is a method here, so that the offline outbox can
-/// replace the implementation and nothing else.
+/// replace the implementation and nothing else. A new write is a method that calls `_write`
+/// with its request, never a second path to the server.
 ///
 /// A write waits for the server (ADR 0026): it keeps the id of the task in
 /// [pendingWritesProvider] while the request is on its way, applies nothing from the response
 /// and, once the server has accepted it, reloads the snapshot with `reloadTasks()`. A failure
-/// is thrown as it came (a `NudoApiException`, for `errorMessage`) and reloads nothing.
+/// is thrown as it came (a `NudoApiException`, for `errorMessage`) and reloads nothing, except
+/// when the server says the task does not exist (another session deleted it): then the
+/// snapshot is reloaded so that the view stops showing it, and the failure is still thrown.
 
 @ProviderFor(TaskWriter)
 final taskWriterProvider = TaskWriterProvider._();
 
-/// The single point through which the app writes tasks. Every write (add today; complete,
+/// The single point through which the app writes tasks. Every write (add and complete today;
 /// edit and delete in the next tasks) is a method here, so that the offline outbox can
-/// replace the implementation and nothing else.
+/// replace the implementation and nothing else. A new write is a method that calls `_write`
+/// with its request, never a second path to the server.
 ///
 /// A write waits for the server (ADR 0026): it keeps the id of the task in
 /// [pendingWritesProvider] while the request is on its way, applies nothing from the response
 /// and, once the server has accepted it, reloads the snapshot with `reloadTasks()`. A failure
-/// is thrown as it came (a `NudoApiException`, for `errorMessage`) and reloads nothing.
+/// is thrown as it came (a `NudoApiException`, for `errorMessage`) and reloads nothing, except
+/// when the server says the task does not exist (another session deleted it): then the
+/// snapshot is reloaded so that the view stops showing it, and the failure is still thrown.
 final class TaskWriterProvider extends $NotifierProvider<TaskWriter, void> {
-  /// The single point through which the app writes tasks. Every write (add today; complete,
+  /// The single point through which the app writes tasks. Every write (add and complete today;
   /// edit and delete in the next tasks) is a method here, so that the offline outbox can
-  /// replace the implementation and nothing else.
+  /// replace the implementation and nothing else. A new write is a method that calls `_write`
+  /// with its request, never a second path to the server.
   ///
   /// A write waits for the server (ADR 0026): it keeps the id of the task in
   /// [pendingWritesProvider] while the request is on its way, applies nothing from the response
   /// and, once the server has accepted it, reloads the snapshot with `reloadTasks()`. A failure
-  /// is thrown as it came (a `NudoApiException`, for `errorMessage`) and reloads nothing.
+  /// is thrown as it came (a `NudoApiException`, for `errorMessage`) and reloads nothing, except
+  /// when the server says the task does not exist (another session deleted it): then the
+  /// snapshot is reloaded so that the view stops showing it, and the failure is still thrown.
   TaskWriterProvider._()
     : super(
         from: null,
@@ -61,16 +70,19 @@ final class TaskWriterProvider extends $NotifierProvider<TaskWriter, void> {
   }
 }
 
-String _$taskWriterHash() => r'9ac6193f845a67102f28c6e604cbd613c7c283c0';
+String _$taskWriterHash() => r'c9109d70529bcb3f568f465c4469f5b715d1c7da';
 
-/// The single point through which the app writes tasks. Every write (add today; complete,
+/// The single point through which the app writes tasks. Every write (add and complete today;
 /// edit and delete in the next tasks) is a method here, so that the offline outbox can
-/// replace the implementation and nothing else.
+/// replace the implementation and nothing else. A new write is a method that calls `_write`
+/// with its request, never a second path to the server.
 ///
 /// A write waits for the server (ADR 0026): it keeps the id of the task in
 /// [pendingWritesProvider] while the request is on its way, applies nothing from the response
 /// and, once the server has accepted it, reloads the snapshot with `reloadTasks()`. A failure
-/// is thrown as it came (a `NudoApiException`, for `errorMessage`) and reloads nothing.
+/// is thrown as it came (a `NudoApiException`, for `errorMessage`) and reloads nothing, except
+/// when the server says the task does not exist (another session deleted it): then the
+/// snapshot is reloaded so that the view stops showing it, and the failure is still thrown.
 
 abstract class _$TaskWriter extends $Notifier<void> {
   void build();

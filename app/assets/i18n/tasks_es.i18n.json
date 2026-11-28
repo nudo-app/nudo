@@ -1,5 +1,8 @@
 {
   "placeholder": "Añadir una tarea",
   "restore": "Recuperar texto",
-  "add": "Añadir"
+  "add": "Añadir",
+  "completed": "Completada",
+  "reopened": "Reabierta",
+  "undo": "Deshacer"
 }

@@ -1,20 +1,24 @@
 import 'package:nudo/domain/providers/nudo_client_provider.dart';
 import 'package:nudo/domain/providers/tasks_snapshot.dart';
 import 'package:nudo/domain/tasks/pending_writes_provider.dart';
+import 'package:nudo/services/error_wire.dart';
 import 'package:nudo_api/nudo_api.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:uuid/uuid.dart';
 
 part 'task_writer.g.dart';
 
-/// The single point through which the app writes tasks. Every write (add today; complete,
+/// The single point through which the app writes tasks. Every write (add and complete today;
 /// edit and delete in the next tasks) is a method here, so that the offline outbox can
-/// replace the implementation and nothing else.
+/// replace the implementation and nothing else. A new write is a method that calls `_write`
+/// with its request, never a second path to the server.
 ///
 /// A write waits for the server (ADR 0026): it keeps the id of the task in
 /// [pendingWritesProvider] while the request is on its way, applies nothing from the response
 /// and, once the server has accepted it, reloads the snapshot with `reloadTasks()`. A failure
-/// is thrown as it came (a `NudoApiException`, for `errorMessage`) and reloads nothing.
+/// is thrown as it came (a `NudoApiException`, for `errorMessage`) and reloads nothing, except
+/// when the server says the task does not exist (another session deleted it): then the
+/// snapshot is reloaded so that the view stops showing it, and the failure is still thrown.
 @Riverpod(keepAlive: true)
 class TaskWriter extends _$TaskWriter {
   @override
@@ -29,6 +33,15 @@ class TaskWriter extends _$TaskWriter {
     return id;
   }
 
+  /// Completes the task [id]: now, or at [at] when given (what undoing a reopen uses, to
+  /// restore the time the task had). The server keeps the first time if the task was already
+  /// completed, and leaves its subtasks as they are.
+  Future<void> complete(TaskId id, {DateTime? at}) =>
+      _write(id, (api) => api.complete(id, Completion(completedAt: at)));
+
+  /// Reopens the task [id].
+  Future<void> uncomplete(TaskId id) => _write(id, (api) => api.uncomplete(id));
+
   /// The inbox, where a task goes when the view has no project of its own.
   Future<ProjectId> inbox() async {
     final snapshot = ref.read(tasksSnapshotProvider).value;
@@ -39,12 +52,17 @@ class TaskWriter extends _$TaskWriter {
   }
 
   /// Runs [request] for the task [id]: marks it pending, and reloads when the request
-  /// succeeds. The next writes use this.
+  /// succeeds (or fails with `not_found`). The writes use this.
   Future<void> _write(TaskId id, Future<Object?> Function(NudoApi api) request) async {
     final pending = ref.read(pendingWritesProvider.notifier);
     pending.begin(id);
     try {
       await request(ref.read(nudoClientProvider).api);
+    } on NudoApiException catch (error) {
+      if (ErrorCode.parse(error.body?.code) == ErrorCode.notFound) {
+        await ref.read(tasksSnapshotProvider.notifier).reloadTasks();
+      }
+      rethrow;
     } finally {
       pending.end(id);
     }

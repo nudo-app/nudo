@@ -1,7 +1,10 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nudo/domain/tasks/pending_writes_provider.dart';
 import 'package:nudo/domain/tasks_data.dart';
 import 'package:nudo/domain/views.dart';
 import 'package:nudo/i18n/strings.g.dart';
+import 'package:nudo/presentation/features/tasks/complete/complete_action.dart';
 import 'package:nudo/presentation/l10n/dates.dart';
 import 'package:nudo/presentation/l10n/project_name.dart';
 import 'package:nudo/presentation/theme/app_theme.dart';
@@ -152,7 +155,7 @@ class _SectionHeader extends StatelessWidget {
   }
 }
 
-class _TaskTile extends StatelessWidget {
+class _TaskTile extends ConsumerWidget {
   const _TaskTile({
     super.key,
     required this.row,
@@ -171,10 +174,11 @@ class _TaskTile extends StatelessWidget {
   final bool showProject;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final t = context.t;
     final theme = Theme.of(context);
     final task = row.task;
+    final busy = ref.watch(pendingWritesProvider.select((pending) => pending.contains(task.id)));
     final done = task.completedAt != null;
     final muted = theme.colorScheme.onSurfaceVariant;
 
@@ -205,7 +209,11 @@ class _TaskTile extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          RoundCheckbox(checked: done),
+          RoundCheckbox(
+            checked: done,
+            busy: busy,
+            onChanged: (_) => toggleTask(context, ref, task),
+          ),
           const SizedBox(width: 14),
           Expanded(
             child: Column(

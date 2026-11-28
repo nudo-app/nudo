@@ -267,6 +267,15 @@ class Translations$tasks$en {
 
 	/// en: 'Add'
 	String get add => 'Add';
+
+	/// en: 'Completed'
+	String get completed => 'Completed';
+
+	/// en: 'Reopened'
+	String get reopened => 'Reopened';
+
+	/// en: 'Undo'
+	String get undo => 'Undo';
 }
 
 // Path: views
@@ -452,6 +461,9 @@ extension on Translations {
 			'tasks.placeholder' => 'Add a task',
 			'tasks.restore' => 'Restore text',
 			'tasks.add' => 'Add',
+			'tasks.completed' => 'Completed',
+			'tasks.reopened' => 'Reopened',
+			'tasks.undo' => 'Undo',
 			'views.lists' => 'Lists',
 			'views.all' => 'All',
 			'views.sectionOverdue' => 'Overdue',
