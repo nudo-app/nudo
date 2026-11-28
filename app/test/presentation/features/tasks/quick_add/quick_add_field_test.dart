@@ -221,4 +221,111 @@ void main() {
     expect(task.projectId, const ProjectId('work'));
     expect(task.dueDate, isNull);
   });
+
+  patrolWidgetTest('chosen labels go with the task by name and are cleared after', ($) async {
+    final harness = makeHarness();
+    when(() => harness.api.labels(const ProjectId('work'))).thenAnswer(
+      (_) async => [
+        LabelSummary(
+          id: const LabelId('l1'),
+          projectId: const ProjectId('work'),
+          name: 'bug',
+          color: 'b60205',
+          openTasks: 1,
+        ),
+      ],
+    );
+    await harness.pump($);
+    await $(BackButton).tap();
+    await $('Work').tap();
+
+    await $(const Key('quick-add-labels')).tap();
+    await $.pumpAndSettle();
+    await $(const Key('label-bug')).tap();
+    await $.tester.enterText(find.byKey(const Key('label-search')), 'ideas');
+    await $.pumpAndSettle();
+    await $(const Key('label-create')).tap();
+    await $.pumpAndSettle();
+    // Nothing is sent from the sheet: the names wait for the task.
+    registerFallbackValue(const TaskPatch());
+    verifyNever(() => harness.api.editTask(any(), any()));
+    await $.tester.tapAt(const Offset(10, 10));
+    await $.pumpAndSettle();
+
+    await $(field).enterText('Labelled');
+    await $(send).tap();
+
+    expect(sent(harness).labels, ['bug', 'ideas']);
+    clearInteractions(harness.api);
+
+    await $(field).enterText('Plain');
+    await $(send).tap();
+    expect(sent(harness).labels, isEmpty);
+  });
+
+  patrolWidgetTest('a failed add keeps the labels, and a retry sends them', ($) async {
+    final harness = makeHarness();
+    when(() => harness.api.labels(const ProjectId('work'))).thenAnswer((_) async => const []);
+    when(() => harness.api.addTask(any())).thenThrow(apiFailure(NudoApiExceptionKind.unreachable));
+    await harness.pump($);
+    await $(BackButton).tap();
+    await $('Work').tap();
+
+    await $(const Key('quick-add-labels')).tap();
+    await $.pumpAndSettle();
+    await $.tester.enterText(find.byKey(const Key('label-search')), 'bug');
+    await $.pumpAndSettle();
+    await $(const Key('label-create')).tap();
+    await $.pumpAndSettle();
+    await $.tester.tapAt(const Offset(10, 10));
+    await $.pumpAndSettle();
+    await $(field).enterText('Will fail');
+    await $(send).tap();
+
+    expect($.tester.widget<TextField>(find.byKey(field)).controller!.text, 'Will fail');
+    expect($(Badge), findsOneWidget);
+    clearInteractions(harness.api);
+    when(() => harness.api.addTask(any())).thenAnswer((_) async => aTask('new'));
+    await $(send).tap();
+
+    expect(sent(harness).labels, ['bug']);
+  });
+
+  patrolWidgetTest(
+    'a failed add keeps the labels chosen, as it keeps the date, while a new title is typed',
+    ($) async {
+      final harness = makeHarness();
+      when(() => harness.api.labels(const ProjectId('work'))).thenAnswer((_) async => const []);
+      final gate = Completer<void>();
+      when(() => harness.api.addTask(any())).thenAnswer((_) async {
+        await gate.future;
+        throw apiFailure(NudoApiExceptionKind.unreachable);
+      });
+      await harness.pump($);
+      await $(BackButton).tap();
+      await $('Work').tap();
+
+      await $(const Key('quick-add-labels')).tap();
+      await $.pumpAndSettle();
+      await $.tester.enterText(find.byKey(const Key('label-search')), 'bug');
+      await $.pumpAndSettle();
+      await $(const Key('label-create')).tap();
+      await $.pumpAndSettle();
+      await $.tester.tapAt(const Offset(10, 10));
+      await $.pumpAndSettle();
+      await $(field).enterText('First');
+      await $(send).tap();
+      await $.tester.enterText(find.byKey(field), 'Second');
+      await $.pump();
+      gate.complete();
+      await $.pumpAndSettle();
+
+      expect($.tester.widget<TextField>(find.byKey(field)).controller!.text, 'Second');
+      // Nothing was reset: the labels are still chosen.
+      expect($.tester.widget<Badge>(find.byType(Badge)).isLabelVisible, isTrue);
+      // The notice offers the first title back.
+      await $('Restore text').tap();
+      expect($.tester.widget<TextField>(find.byKey(field)).controller!.text, 'First');
+    },
+  );
 }

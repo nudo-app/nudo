@@ -2,6 +2,7 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nudo/i18n/strings.g.dart';
+import 'package:nudo/presentation/features/tasks/detail/labels_section.dart';
 import 'package:nudo/presentation/features/tasks/detail/notes_section.dart';
 import 'package:nudo/presentation/features/tasks/detail/task_detail_controller.dart';
 import 'package:nudo/presentation/features/tasks/detail/title_field.dart';
@@ -46,6 +47,7 @@ class TaskDetailPage extends ConsumerWidget {
           TitleField(task: value),
           DueSection(task: value),
           NotesSection(task: value),
+          LabelsSection(task: value),
         ],
       );
     } else if (task.hasError && !isTaskGone(task.error!)) {

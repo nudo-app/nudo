@@ -18,5 +18,10 @@
   "pickDate": "Pick a date",
   "setTime": "Set a time",
   "changeTime": "Change time",
-  "removeTime": "Remove time"
+  "removeTime": "Remove time",
+  "labels": "Labels",
+  "editLabels": "Edit labels",
+  "noLabels": "No labels",
+  "labelSearch": "Search or create a label",
+  "createLabel": "Create \"{name}\""
 }

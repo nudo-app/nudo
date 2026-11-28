@@ -159,6 +159,11 @@ class _Translations$tasks$es extends Translations$tasks$en {
 	@override String get setTime => 'Poner hora';
 	@override String get changeTime => 'Cambiar hora';
 	@override String get removeTime => 'Quitar hora';
+	@override String get labels => 'Etiquetas';
+	@override String get editLabels => 'Editar etiquetas';
+	@override String get noLabels => 'Sin etiquetas';
+	@override String get labelSearch => 'Buscar o crear una etiqueta';
+	@override String createLabel({required Object name}) => 'Crear «${name}»';
 }
 
 // Path: views
@@ -305,6 +310,11 @@ extension on TranslationsEs {
 			'tasks.setTime' => 'Poner hora',
 			'tasks.changeTime' => 'Cambiar hora',
 			'tasks.removeTime' => 'Quitar hora',
+			'tasks.labels' => 'Etiquetas',
+			'tasks.editLabels' => 'Editar etiquetas',
+			'tasks.noLabels' => 'Sin etiquetas',
+			'tasks.labelSearch' => 'Buscar o crear una etiqueta',
+			'tasks.createLabel' => ({required Object name}) => 'Crear «${name}»',
 			'views.lists' => 'Listas',
 			'views.all' => 'Todas',
 			'views.sectionOverdue' => 'Vencidas',

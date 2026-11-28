@@ -318,6 +318,21 @@ class Translations$tasks$en {
 
 	/// en: 'Remove time'
 	String get removeTime => 'Remove time';
+
+	/// en: 'Labels'
+	String get labels => 'Labels';
+
+	/// en: 'Edit labels'
+	String get editLabels => 'Edit labels';
+
+	/// en: 'No labels'
+	String get noLabels => 'No labels';
+
+	/// en: 'Search or create a label'
+	String get labelSearch => 'Search or create a label';
+
+	/// en: 'Create "{name}"'
+	String createLabel({required Object name}) => 'Create "${name}"';
 }
 
 // Path: views
@@ -520,6 +535,11 @@ extension on Translations {
 			'tasks.setTime' => 'Set a time',
 			'tasks.changeTime' => 'Change time',
 			'tasks.removeTime' => 'Remove time',
+			'tasks.labels' => 'Labels',
+			'tasks.editLabels' => 'Edit labels',
+			'tasks.noLabels' => 'No labels',
+			'tasks.labelSearch' => 'Search or create a label',
+			'tasks.createLabel' => ({required Object name}) => 'Create "${name}"',
 			'views.lists' => 'Lists',
 			'views.all' => 'All',
 			'views.sectionOverdue' => 'Overdue',
