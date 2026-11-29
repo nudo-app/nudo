@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:mocktail/mocktail.dart';
 import 'package:nudo/app.dart';
+import 'package:nudo/domain/last_view.dart';
 import 'package:nudo/domain/providers/today_provider.dart';
 import 'package:nudo/i18n/strings.g.dart';
 import 'package:nudo/infrastructure/nudo_client_factory.dart';
@@ -19,7 +20,12 @@ final testNow = DateTime(2026, 11, 28, 10);
 
 /// A paired app over a fake server: [projects] and [tasks] are what a reload brings.
 class AppHarness {
-  AppHarness({List<ProjectSummary>? projects, List<Task>? tasks, this.overrides = const []}) {
+  AppHarness({
+    List<ProjectSummary>? projects,
+    List<Task>? tasks,
+    this.overrides = const [],
+    LastView? lastView,
+  }) : storage = FakeStorage(aPairing, lastView) {
     registerFallbackValue(const TaskFilter());
     registerFallbackValue(const ProjectsQuery());
     when(() => api.projects(any())).thenAnswer((_) async => projects ?? _defaultProjects);
@@ -28,6 +34,9 @@ class AppHarness {
 
   /// More overrides for the app, such as a provider that reaches the platform.
   final List<Override> overrides;
+
+  /// The storage of the app: it holds the pairing and the last view.
+  final FakeStorage storage;
 
   final api = MockNudoApi();
   final events = StreamController<LiveEvent>.broadcast();
@@ -38,7 +47,7 @@ class AppHarness {
   Widget app() => TranslationProvider(
     child: ProviderScope(
       overrides: [
-        storageServiceProvider.overrideWithValue(FakeStorage(aPairing)),
+        storageServiceProvider.overrideWithValue(storage),
         nudoClientFactoryProvider.overrideWithValue((_) => client),
         clockProvider.overrideWithValue(() => testNow),
         ...overrides,

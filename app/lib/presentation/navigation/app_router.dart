@@ -1,5 +1,6 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/widgets.dart';
+import 'package:nudo/domain/last_view.dart';
 import 'package:nudo/domain/pairing.dart';
 import 'package:nudo/presentation/features/home/home_page.dart';
 import 'package:nudo/presentation/features/pairing/pair_page.dart';
@@ -30,6 +31,13 @@ class AppRouter extends RootStackRouter {
     AutoRoute(page: PairRoute.page, path: '/pair'), // i18n-ignore: a route path, not text
   ];
 }
+
+/// The route that shows [view]; Today when there is none.
+PageRouteInfo routeFor(LastView? view) => switch (view) {
+  AllView() => const AllRoute(),
+  ProjectView(:final project) => ProjectRoute(projectId: project.value),
+  TodayView() || null => const TodayRoute(),
+};
 
 @Riverpod(keepAlive: true)
 AppRouter appRouter(Ref ref) => AppRouter();

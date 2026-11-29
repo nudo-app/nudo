@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nudo/domain/last_view.dart';
 import 'package:nudo/domain/pairing.dart';
 import 'package:nudo/domain/providers/app_startup_provider.dart';
 import 'package:nudo/domain/providers/nudo_client_provider.dart';
@@ -99,6 +100,47 @@ void main() {
     expect(storage.pairing, newer);
     expect(storage.deletes, 0);
     expect(container.read(appStartupProvider).value?.pairing, newer);
+  });
+
+  test('the session carries the last view', () async {
+    final container = containerWith(FakeStorage(aPairing, const AllView()));
+
+    final session = await container.read(appStartupProvider.future);
+
+    expect(session.lastView, const AllView());
+  });
+
+  test('a preferences failure keeps the pairing and opens Today', () async {
+    final storage = FakeStorage(aPairing, const AllView())..failViewWith = StateError('prefs');
+    final container = containerWith(storage);
+
+    final session = await container.read(appStartupProvider.future);
+
+    expect(session.pairing, aPairing);
+    expect(session.lastView, isNull);
+  });
+
+  test('pairing clears the last view', () async {
+    final storage = FakeStorage(null, const AllView());
+    final container = containerWith(storage);
+    await container.read(appStartupProvider.future);
+
+    await container.read(appStartupProvider.notifier).pair(aPairing);
+
+    expect(storage.view, isNull);
+    expect(container.read(appStartupProvider).value?.lastView, isNull);
+  });
+
+  test('losing the session clears the last view', () async {
+    final storage = FakeStorage(aPairing, const AllView());
+    final container = containerWith(storage);
+    await container.read(appStartupProvider.future);
+
+    await container
+        .read(appStartupProvider.notifier)
+        .lose(SessionLoss.revoked, token: aPairing.token);
+
+    expect(storage.view, isNull);
   });
 
   group('the client of a paired device', () {

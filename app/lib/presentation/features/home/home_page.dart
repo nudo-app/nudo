@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nudo/domain/last_view.dart';
 import 'package:nudo/domain/providers/today_provider.dart';
 import 'package:nudo/domain/tasks_data.dart';
 import 'package:nudo/domain/views.dart';
@@ -9,6 +12,7 @@ import 'package:nudo/presentation/l10n/project_name.dart';
 import 'package:nudo/presentation/navigation/app_router.dart';
 import 'package:nudo/presentation/theme/app_theme.dart';
 import 'package:nudo/presentation/widgets/view_frame.dart';
+import 'package:nudo/services/storage.dart';
 import 'package:nudo_api/nudo_api.dart';
 
 /// The list of lists: Today, All and the projects in the server order (the inbox first),
@@ -24,6 +28,18 @@ class HomePage extends ConsumerWidget {
       builder: (context, data) {
         final t = context.t;
         final todayTotals = todayCounts(data, today);
+        // Remembers the list without waiting for the write: a failure only means the app
+        // opens on Today next time.
+        void open(LastView view) {
+          unawaited(
+            ref
+                .read(storageServiceProvider)
+                .setLastView(view)
+                .then<void>((_) {}, onError: (Object _) {}),
+          );
+          unawaited(context.router.push(routeFor(view)));
+        }
+
         return ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.only(bottom: 32),
@@ -38,14 +54,14 @@ class HomePage extends ConsumerWidget {
               title: t.common.today,
               open: todayTotals.open,
               overdue: todayTotals.overdue,
-              onTap: () => context.router.push(const TodayRoute()),
+              onTap: () => open(const TodayView()),
             ),
             _ListTile(
               key: const Key('list-all'),
               icon: Icons.all_inbox_outlined,
               title: t.views.all,
               open: _openTasks(data),
-              onTap: () => context.router.push(const AllRoute()),
+              onTap: () => open(const AllView()),
             ),
             const Divider(height: 24),
             for (final project in data.projects)
@@ -61,7 +77,7 @@ class HomePage extends ConsumerWidget {
                 ),
                 open: project.openTasks,
                 overdue: project.overdueTasks,
-                onTap: () => context.router.push(ProjectRoute(projectId: project.id.value)),
+                onTap: () => open(ProjectView(project.id)),
               ),
           ],
         );

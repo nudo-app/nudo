@@ -41,7 +41,7 @@ final class AppStartupProvider extends $AsyncNotifierProvider<AppStartup, AppSes
   AppStartup create() => AppStartup();
 }
 
-String _$appStartupHash() => r'db8b460c976f59a519d6f82b45a050f57f17decd';
+String _$appStartupHash() => r'be64a001944d7e75399beaebc9071b26fe45d820';
 
 /// Where the app stands with its server: it starts by reading the stored pairing, and the
 /// router goes to pairing or to the home page by it. The session changes in two places: the

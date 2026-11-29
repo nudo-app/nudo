@@ -12,7 +12,7 @@ import 'package:nudo/presentation/theme/app_theme.dart';
 /// It must sit under a [TranslationProvider].
 ///
 /// The app starts by reading the stored pairing (the first screen is blank for that moment):
-/// it opens the home page when there is one and the pairing page when there is none. Then
+/// it opens the last list shown (Today by default) over the home page when there is a pairing and the pairing page when there is none. Then
 /// the session leads: pairing enters the home page, and losing the session goes back to
 /// pairing with the reason.
 class NudoApp extends ConsumerStatefulWidget {
@@ -81,8 +81,9 @@ class _NudoAppState extends ConsumerState<NudoApp> {
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       routerConfig: router.config(
         // Built once, with the first session: later changes go through the listener above.
-        deepLinkBuilder: (_) =>
-            session.pairing == null ? DeepLink([PairRoute()]) : DeepLink(_signedIn),
+        deepLinkBuilder: (_) => session.pairing == null
+            ? DeepLink([PairRoute()])
+            : DeepLink([const HomeRoute(), routeFor(session.lastView)]),
       ),
     );
   }

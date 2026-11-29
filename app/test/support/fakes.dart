@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:dio/dio.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:nudo/domain/last_view.dart';
 import 'package:nudo/domain/pairing.dart';
 import 'package:nudo/services/storage.dart';
 import 'package:nudo_api/nudo_api.dart' hide Pairing;
@@ -12,30 +13,43 @@ class MockNudoApi extends Mock implements NudoApi {}
 
 /// A [StorageService] that keeps the pairing in memory.
 class FakeStorage extends Fake implements StorageService {
-  FakeStorage([this.pairing]);
+  FakeStorage([this.pairing, this.view]);
 
   Pairing? pairing;
+  LastView? view;
+  Object? failViewWith;
   int writes = 0;
   int deletes = 0;
   Object? failWith;
 
   @override
-  Future<Pairing?> read() async {
+  Future<Pairing?> readPairing() async {
     if (failWith != null) throw failWith!;
     return pairing;
   }
 
   @override
-  Future<void> write(Pairing pairing) async {
+  Future<void> writePairing(Pairing pairing) async {
     if (failWith != null) throw failWith!;
     writes++;
     this.pairing = pairing;
   }
 
   @override
-  Future<void> delete() async {
+  Future<void> deletePairing() async {
     deletes++;
     pairing = null;
+  }
+
+  @override
+  Future<LastView?> lastView() async {
+    if (failViewWith != null) throw failViewWith!;
+    return view;
+  }
+
+  @override
+  Future<void> setLastView(LastView? view) async {
+    this.view = view;
   }
 }
 

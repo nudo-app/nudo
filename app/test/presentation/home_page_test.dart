@@ -1,6 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:nudo/domain/last_view.dart';
 import 'package:nudo/presentation/features/home/home_page.dart';
+import 'package:nudo/presentation/features/tasks/all_page.dart';
+import 'package:nudo/presentation/features/tasks/project_page.dart';
 import 'package:nudo/presentation/features/tasks/today_page.dart';
 import 'package:nudo_api/nudo_api.dart' hide Pairing;
 import 'package:patrol_finders/patrol_finders.dart';
@@ -75,5 +79,58 @@ void main() {
 
     expect($('In zeta'), findsOneWidget);
     expect($('In inbox').exists, isFalse);
+  });
+
+  group('it opens where you left it', () {
+    final projects = [aProject('inbox', kind: ProjectKind.inbox), aProject('zeta', name: 'Zeta')];
+
+    patrolWidgetTest('tapping a list saves it', ($) async {
+      final harness = AppHarness(projects: projects);
+      await harness.pump($);
+      await $(BackButton).tap();
+
+      await $('Zeta').tap();
+      expect(harness.storage.view, ProjectView(ProjectId('zeta')));
+
+      await $(BackButton).tap();
+      expect(harness.storage.view, ProjectView(ProjectId('zeta')), reason: 'going back keeps it');
+
+      await $('All').tap();
+      expect(harness.storage.view, const AllView());
+    });
+
+    patrolWidgetTest('it starts on All, and back goes to the lists', ($) async {
+      await AppHarness(projects: projects, lastView: const AllView()).pump($);
+
+      expect($(AllPage), findsOneWidget);
+
+      await $(BackButton).tap();
+      expect($(HomePage), findsOneWidget);
+    });
+
+    patrolWidgetTest('it starts on a project', ($) async {
+      await AppHarness(projects: projects, lastView: ProjectView(ProjectId('zeta'))).pump($);
+
+      expect($(ProjectPage), findsOneWidget);
+    });
+
+    patrolWidgetTest('a project that is gone ends on Today and is forgotten', ($) async {
+      final harness = AppHarness(projects: projects, lastView: ProjectView(ProjectId('gone')));
+      await harness.pump($);
+
+      expect($(TodayPage), findsOneWidget);
+      expect($(ProjectPage).exists, isFalse);
+      expect(harness.storage.view, isNull);
+    });
+
+    patrolWidgetTest('with the snapshot failing it stays on the project', ($) async {
+      final harness = AppHarness(projects: projects, lastView: ProjectView(ProjectId('zeta')));
+      when(() => harness.api.projects(any()))
+          .thenThrow(apiFailure(NudoApiExceptionKind.unreachable));
+      await harness.pump($);
+
+      expect($(ProjectPage), findsOneWidget);
+      expect(harness.storage.view, ProjectView(ProjectId('zeta')));
+    });
   });
 }

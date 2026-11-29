@@ -1,3 +1,4 @@
+import 'package:nudo/domain/last_view.dart';
 import 'package:nudo/domain/pairing.dart';
 import 'package:nudo/services/storage.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -12,16 +13,26 @@ class AppStartup extends _$AppStartup {
   @override
   Future<AppSession> build() async {
     // A storage that cannot be read is a device without a pairing: it pairs again.
-    final pairing = await ref
-        .watch(storageServiceProvider)
-        .read()
-        .then<Pairing?>((p) => p, onError: (Object _) => null);
-    return AppSession(pairing: pairing);
+    final storage = ref.watch(storageServiceProvider);
+    final pairing = await storage.readPairing().then<Pairing?>(
+      (p) => p,
+      onError: (Object _) => null,
+    );
+    if (pairing == null) return const AppSession();
+    // A preferences failure only opens Today: it never touches the pairing.
+    final lastView = await storage.lastView().then<LastView?>(
+      (v) => v,
+      onError: (Object _) => null,
+    );
+    return AppSession(pairing: pairing, lastView: lastView);
   }
 
   /// Stores [pairing] in one write and enters.
   Future<void> pair(Pairing pairing) async {
-    await ref.read(storageServiceProvider).write(pairing);
+    final storage = ref.read(storageServiceProvider);
+    await storage.writePairing(pairing);
+    // A view of another server is useless: a new pairing starts on Today.
+    await storage.setLastView(null).then<void>((_) {}, onError: (Object _) {});
     state = AsyncData(AppSession(pairing: pairing));
   }
 
@@ -33,7 +44,9 @@ class AppStartup extends _$AppStartup {
     if (state.value?.pairing?.token != token) return;
     state = AsyncData(AppSession(loss: loss));
     try {
-      await ref.read(storageServiceProvider).delete();
+      final storage = ref.read(storageServiceProvider);
+      await storage.deletePairing();
+      await storage.setLastView(null);
     } on Object {
       // The token stays in the Keychain but is useless; it is replaced when pairing.
     }

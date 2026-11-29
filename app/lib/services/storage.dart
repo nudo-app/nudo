@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:nudo/domain/last_view.dart';
 import 'package:nudo/domain/pairing.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -17,10 +18,15 @@ const pairingKey = 'pairing';
 /// means a reinstall: that pairing is not this install's.
 const installedKey = 'installed';
 
+/// The list the app showed last, in the preferences: see [LastView.encode].
+const lastViewKey = 'last_view';
+
 const _attempts = 3;
 const _defaultRetryDelay = Duration(milliseconds: 150);
 
-/// What this device keeps between runs: the [Pairing], in the Keychain or the Keystore.
+/// What this device keeps between runs. The [Pairing] goes in the Keychain or the Keystore;
+/// the rest of the app's state, such as the last view, in the preferences (the classic
+/// `SharedPreferences` API, the one [installedKey] uses).
 class StorageService {
   const StorageService({
     this.secure = const FlutterSecureStorage(
@@ -37,7 +43,7 @@ class StorageService {
 
   /// The stored pairing, or `null` if there is none, it does not parse or it is left from a
   /// previous install (which is deleted).
-  Future<Pairing?> read() async {
+  Future<Pairing?> readPairing() async {
     final prefs = await preferences();
     if (!(prefs.getBool(installedKey) ?? false)) {
       await _retry(() => secure.delete(key: pairingKey));
@@ -49,7 +55,7 @@ class StorageService {
   }
 
   /// Stores [pairing] in one write.
-  Future<void> write(Pairing pairing) {
+  Future<void> writePairing(Pairing pairing) {
     final json = jsonEncode({
       'server': pairing.server,
       'token': pairing.token,
@@ -58,7 +64,23 @@ class StorageService {
     return _retry(() => secure.write(key: pairingKey, value: json));
   }
 
-  Future<void> delete() => _retry(() => secure.delete(key: pairingKey));
+  Future<void> deletePairing() => _retry(() => secure.delete(key: pairingKey));
+
+  /// The list shown last, or `null` if there is none or the stored value is not a view.
+  Future<LastView?> lastView() async {
+    final prefs = await preferences();
+    return LastView.decode(prefs.getString(lastViewKey));
+  }
+
+  /// Remembers [view]; `null` forgets it.
+  Future<void> setLastView(LastView? view) async {
+    final prefs = await preferences();
+    if (view == null) {
+      await prefs.remove(lastViewKey);
+    } else {
+      await prefs.setString(lastViewKey, view.encode());
+    }
+  }
 
   /// The Keychain answers an error now and then right after the device unlocks or the app
   /// starts: it is tried again a few times before giving up.
