@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nudo/domain/tasks/pending_writes_provider.dart';
 import 'package:nudo/domain/tasks/task_writer.dart';
 import 'package:nudo/i18n/strings.g.dart';
+import 'package:nudo/presentation/features/tasks/quick_add/quick_add_field.dart';
+import 'package:nudo/presentation/widgets/add_button.dart';
 import 'package:nudo/presentation/features/tasks/detail/delete_action.dart';
 import 'package:nudo/presentation/features/tasks/detail/labels_section.dart';
 import 'package:nudo/presentation/features/tasks/detail/notes_section.dart';
@@ -87,15 +89,18 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
     final value = task.value;
     if (value != null) {
       body = ListView(
-        padding: const EdgeInsets.only(bottom: 32),
-        // Dragging the list drops the keyboard, which saves the field that had the focus.
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        // Room for the add button, so that it never covers the last subtask.
+        padding: const EdgeInsets.only(bottom: 96),
+        // Dragging the list keeps the keyboard: a finger that moves a little while placing the
+        // cursor must not end the edit. The field is saved with its done button or on leaving.
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
         children: [
           TitleField(task: value),
+          LabelsSection(task: value),
           DueSection(task: value),
           NotesSection(task: value),
-          LabelsSection(task: value),
-          SubtasksSection(task: value),
+          // Only one level of subtasks: a subtask has none to show or add.
+          if (value.parentId == null) SubtasksSection(task: value),
         ],
       );
     } else if (task.hasError && !isTaskGone(task.error!)) {
@@ -130,6 +135,13 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
           ],
         ),
         body: SafeArea(child: body),
+        // Only one level of subtasks: a subtask has no add button.
+        floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+        floatingActionButton: value == null || value.parentId != null
+            ? null
+            : AddButton(
+                adder: QuickAddField(project: value.projectId, parent: value.id),
+              ),
       ),
     );
   }

@@ -6,7 +6,8 @@ import 'package:nudo/presentation/features/tasks/labels/label_chip.dart';
 import 'package:nudo/presentation/features/tasks/labels/label_sheet.dart';
 import 'package:nudo_api/nudo_api.dart';
 
-/// The labels of [task] as chips, and the pencil that opens the selection sheet. Checking or
+/// The labels of [task] as chips under its title; a tap on them, or on the empty chip when it
+/// has none, opens the selection sheet. Checking or
 /// unchecking a label there sends only that label (`add_labels` or `remove_labels`): the
 /// task's other labels are never touched, so a change another session made meanwhile stays.
 class LabelsSection extends ConsumerWidget {
@@ -31,52 +32,49 @@ class LabelsSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = context.t;
     final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 8, 12, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Text(
-                t.tasks.labels,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const Spacer(),
-              IconButton(
-                key: const Key('labels-edit'),
-                tooltip: t.tasks.editLabels,
-                icon: const Icon(Icons.edit_outlined),
-                onPressed: () => _open(context, ref),
-              ),
-            ],
-          ),
-          if (task.labels.isEmpty)
-            InkWell(
-              key: const Key('labels-empty'),
-              onTap: () => _open(context, ref),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Text(
-                  t.tasks.noLabels,
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Semantics(
+          button: true,
+          label: t.tasks.editLabels,
+          child: InkWell(
+            key: Key(task.labels.isEmpty ? 'labels-empty' : 'labels-edit'),
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => _open(context, ref),
+            child: task.labels.isEmpty
+                ? DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: Border.all(color: theme.colorScheme.outline),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.label_outline, size: 16, color: muted),
+                          const SizedBox(width: 6),
+                          Text(
+                            t.tasks.labels,
+                            style: theme.textTheme.labelMedium?.copyWith(color: muted),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final label in task.labels)
+                        LabelChip(name: label.name, color: label.color),
+                    ],
                   ),
-                ),
-              ),
-            )
-          else
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final label in task.labels) LabelChip(name: label.name, color: label.color),
-              ],
-            ),
-        ],
+          ),
+        ),
       ),
     );
   }

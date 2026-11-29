@@ -25,4 +25,22 @@ void main() {
     expect(filter.parentId, const TaskId('p'));
     expect(filter.status, StatusFilter.all);
   });
+
+  test('puts them in the TUI order: open first, then the latest completed', () async {
+    registerFallbackValue(const TaskFilter());
+    final api = MockNudoApi();
+    final old = aTask('old', parent: 'p', completedAt: DateTime.utc(2026, 11, 27));
+    final first = aTask('first', parent: 'p');
+    final recent = aTask('recent', parent: 'p', completedAt: DateTime.utc(2026, 11, 28));
+    final second = aTask('second', parent: 'p');
+    when(() => api.tasks(any())).thenAnswer((_) async => [old, first, recent, second]);
+    final container = ProviderContainer(
+      overrides: [nudoClientProvider.overrideWithValue(FakeClient(api))],
+    );
+    addTearDown(container.dispose);
+
+    final tasks = await container.read(subtasksProvider(const TaskId('p')).future);
+
+    expect(tasks, [first, second, recent, old]);
+  });
 }

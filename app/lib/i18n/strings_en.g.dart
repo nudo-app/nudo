@@ -325,9 +325,6 @@ class Translations$tasks$en {
 	/// en: 'Edit labels'
 	String get editLabels => 'Edit labels';
 
-	/// en: 'No labels'
-	String get noLabels => 'No labels';
-
 	/// en: 'Search or create a label'
 	String get labelSearch => 'Search or create a label';
 
@@ -339,9 +336,6 @@ class Translations$tasks$en {
 
 	/// en: 'Add a subtask'
 	String get addSubtask => 'Add a subtask';
-
-	/// en: 'Add another subtask to the same task'
-	String get addSibling => 'Add another subtask to the same task';
 
 	/// en: 'Delete'
 	String get delete => 'Delete';
@@ -390,9 +384,6 @@ class Translations$views$en {
 
 	/// en: 'No tasks yet'
 	String get emptyAll => 'No tasks yet';
-
-	/// en: 'Subtasks: {count}'
-	String subtasks({required Object count}) => 'Subtasks: ${count}';
 
 	/// en: 'Try again'
 	String get retry => 'Try again';
@@ -552,12 +543,10 @@ extension on Translations {
 			'tasks.removeTime' => 'Remove time',
 			'tasks.labels' => 'Labels',
 			'tasks.editLabels' => 'Edit labels',
-			'tasks.noLabels' => 'No labels',
 			'tasks.labelSearch' => 'Search or create a label',
 			'tasks.createLabel' => ({required Object name}) => 'Create "${name}"',
 			'tasks.subtasks' => 'Subtasks',
 			'tasks.addSubtask' => 'Add a subtask',
-			'tasks.addSibling' => 'Add another subtask to the same task',
 			'tasks.delete' => 'Delete',
 			'tasks.deleted' => 'Deleted',
 			'views.lists' => 'Lists',
@@ -571,7 +560,6 @@ extension on Translations {
 			'views.emptyToday' => 'Nothing for today',
 			'views.emptyProject' => 'No tasks here',
 			'views.emptyAll' => 'No tasks yet',
-			'views.subtasks' => ({required Object count}) => 'Subtasks: ${count}',
 			'views.retry' => 'Try again',
 			'views.offline' => 'Offline: showing the last data',
 			'views.completedTask' => 'Completed',

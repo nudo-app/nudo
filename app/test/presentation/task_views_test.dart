@@ -54,7 +54,7 @@ void main() {
     expect($.tester.widget<RoundCheckbox>(find.byType(RoundCheckbox)).checked, isFalse);
   });
 
-  patrolWidgetTest('a row says its project and its open subtasks', ($) async {
+  patrolWidgetTest('a row says its project and shows its subtasks under it', ($) async {
     await AppHarness(
       projects: [aProject('inbox', kind: ProjectKind.inbox)],
       tasks: [
@@ -63,8 +63,8 @@ void main() {
       ],
     ).pump($);
 
-    expect($('Child').exists, isFalse);
-    expect($('Inbox · Subtasks: 1'), findsOneWidget);
+    expect($('Inbox'), findsOneWidget);
+    expect($(const Key('task-b')).$('Child'), findsOneWidget);
   });
 
   patrolWidgetTest('an empty Today says so', ($) async {
@@ -170,8 +170,8 @@ void main() {
     expect($('One'), findsOneWidget);
     expect($('Two'), findsOneWidget);
     expect($('Zeta'), findsOneWidget);
-    // The row of the task with no date, and the chip under the quick add field.
-    expect($('No date'), findsNWidgets(2));
+    // The section of the task with no date; the quick add field is closed.
+    expect($('No date'), findsOneWidget);
     expect($('Today'), findsWidgets);
   });
 }

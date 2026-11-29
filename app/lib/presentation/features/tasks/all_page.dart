@@ -17,7 +17,7 @@ class AllPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final today = ref.watch(todayProvider);
     return ViewFrame(
-      bottom: const QuickAddField(),
+      adder: const QuickAddField(),
       builder: (context, data) => TaskSections(
         title: context.t.views.all,
         sections: allView(data, today),

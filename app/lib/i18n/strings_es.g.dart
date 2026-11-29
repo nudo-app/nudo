@@ -161,12 +161,10 @@ class _Translations$tasks$es extends Translations$tasks$en {
 	@override String get removeTime => 'Quitar hora';
 	@override String get labels => 'Etiquetas';
 	@override String get editLabels => 'Editar etiquetas';
-	@override String get noLabels => 'Sin etiquetas';
 	@override String get labelSearch => 'Buscar o crear una etiqueta';
 	@override String createLabel({required Object name}) => 'Crear «${name}»';
 	@override String get subtasks => 'Subtareas';
 	@override String get addSubtask => 'Añadir una subtarea';
-	@override String get addSibling => 'Añadir otra subtarea a la misma tarea';
 	@override String get delete => 'Eliminar';
 	@override String get deleted => 'Eliminada';
 }
@@ -189,7 +187,6 @@ class _Translations$views$es extends Translations$views$en {
 	@override String get emptyToday => 'Nada para hoy';
 	@override String get emptyProject => 'No hay tareas aquí';
 	@override String get emptyAll => 'Aún no hay tareas';
-	@override String subtasks({required Object count}) => 'Subtareas: ${count}';
 	@override String get retry => 'Reintentar';
 	@override String get offline => 'Sin conexión: se muestran los últimos datos';
 	@override String get completedTask => 'Completada';
@@ -317,12 +314,10 @@ extension on TranslationsEs {
 			'tasks.removeTime' => 'Quitar hora',
 			'tasks.labels' => 'Etiquetas',
 			'tasks.editLabels' => 'Editar etiquetas',
-			'tasks.noLabels' => 'Sin etiquetas',
 			'tasks.labelSearch' => 'Buscar o crear una etiqueta',
 			'tasks.createLabel' => ({required Object name}) => 'Crear «${name}»',
 			'tasks.subtasks' => 'Subtareas',
 			'tasks.addSubtask' => 'Añadir una subtarea',
-			'tasks.addSibling' => 'Añadir otra subtarea a la misma tarea',
 			'tasks.delete' => 'Eliminar',
 			'tasks.deleted' => 'Eliminada',
 			'views.lists' => 'Listas',
@@ -336,7 +331,6 @@ extension on TranslationsEs {
 			'views.emptyToday' => 'Nada para hoy',
 			'views.emptyProject' => 'No hay tareas aquí',
 			'views.emptyAll' => 'Aún no hay tareas',
-			'views.subtasks' => ({required Object count}) => 'Subtareas: ${count}',
 			'views.retry' => 'Reintentar',
 			'views.offline' => 'Sin conexión: se muestran los últimos datos',
 			'views.completedTask' => 'Completada',

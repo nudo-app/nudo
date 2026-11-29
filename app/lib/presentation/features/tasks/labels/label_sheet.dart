@@ -24,9 +24,10 @@ Future<void> showLabelSheet(
   );
 }
 
-/// The labels of a project as checkboxes, most used first and, on a tie, by name. Typing
-/// filters them; a name that no label has offers to create it, and the server picks its
-/// color. While a change is on its way every box is disabled.
+/// The labels of a project as chips that a tap checks or unchecks: the checked ones first,
+/// then the rest, most used first and, on a tie, by name, in the order they had when the
+/// sheet opened. Typing filters them; a name that no label has offers to create it, and the server picks its
+/// color. While a change is on its way every chip is disabled.
 class LabelSheet extends ConsumerStatefulWidget {
   const LabelSheet({
     super.key,
@@ -51,6 +52,10 @@ class _LabelSheetState extends ConsumerState<LabelSheet> {
   /// does the name has to stay in the list.
   final _created = <String>[];
   var _busy = false;
+
+  /// The order of the labels when the sheet first had them. A change reloads the list with
+  /// new counts, which would move the labels around; they keep this order instead.
+  List<String>? _order;
 
   /// Why the last change failed, shown in the sheet itself: a notice of the page would be
   /// drawn under the sheet.
@@ -148,6 +153,13 @@ class _LabelSheetState extends ConsumerState<LabelSheet> {
   }
 
   Widget _list(BuildContext context, List<LabelSummary> labels, String typed) {
+    final order = _order ??= [for (final label in labels) label.name];
+    int rank(String name) {
+      final i = order.indexOf(name);
+      return i < 0 ? order.length : i;
+    }
+
+    labels = [...labels]..sort((a, b) => rank(a.name).compareTo(rank(b.name)));
     final known = {for (final label in labels) asciiLower(label.name)};
     final rows = <({String name, String? color})>[
       for (final label in labels) (name: label.name, color: label.color),
@@ -155,33 +167,137 @@ class _LabelSheetState extends ConsumerState<LabelSheet> {
         if (!known.contains(asciiLower(name))) (name: name, color: null),
     ];
     final lower = asciiLower(typed);
-    final shown = [
+    final matching = [
       for (final row in rows)
         if (asciiLower(row.name).contains(lower)) row,
     ];
+    // The checked labels first; the rest keep the order of the list.
+    final shown = [
+      ...matching.where((row) => _checked.contains(row.name)),
+      ...matching.where((row) => !_checked.contains(row.name)),
+    ];
     final exists = rows.any((row) => asciiLower(row.name) == lower);
-    return ListView(
-      shrinkWrap: true,
-      children: [
-        if (typed.isNotEmpty && !exists)
-          ListTile(
-            key: const Key('label-create'),
-            leading: const Icon(Icons.add),
-            title: Text(context.t.tasks.createLabel(name: typed)),
-            enabled: !_busy,
-            onTap: () => _create(typed),
-          ),
-        for (final row in shown)
-          CheckboxListTile(
-            key: Key('label-${row.name}'),
-            value: _checked.contains(row.name),
-            onChanged: _busy ? null : (value) => _change(row.name, value ?? false),
-            title: Align(
-              alignment: Alignment.centerLeft,
-              child: LabelChip(name: row.name, color: row.color),
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            if (typed.isNotEmpty && !exists)
+              _CreateChip(
+                key: const Key('label-create'),
+                text: context.t.tasks.createLabel(name: typed),
+                onTap: _busy ? null : () => _create(typed),
+              ),
+            for (final row in shown)
+              _ToggleChip(
+                key: Key('label-${row.name}'),
+                name: row.name,
+                color: row.color,
+                checked: _checked.contains(row.name),
+                onTap: _busy ? null : () => _change(row.name, !_checked.contains(row.name)),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A label of the sheet that a tap checks or unchecks: filled with its colour and with a
+/// check when the task has it, only outlined in its colour when it does not.
+class _ToggleChip extends StatelessWidget {
+  const _ToggleChip({
+    super.key,
+    required this.name,
+    required this.color,
+    required this.checked,
+    required this.onTap,
+  });
+
+  final String name;
+  final String? color;
+  final bool checked;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final own = parseLabelColor(color);
+    final fill = own ?? scheme.surfaceContainerHighest;
+    final border = own ?? scheme.outline;
+    final text = checked
+        ? (own == null ? scheme.onSurface : labelTextColor(own))
+        : scheme.onSurfaceVariant;
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+      side: BorderSide(color: border, width: 1.5),
+    );
+    return Semantics(
+      checked: checked,
+      child: Material(
+        color: checked ? fill : Colors.transparent,
+        shape: shape,
+        child: InkWell(
+          customBorder: shape,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (checked) ...[
+                  Icon(Icons.check, size: 16, color: text),
+                  const SizedBox(width: 4),
+                ],
+                Text(name, style: theme.textTheme.labelLarge?.copyWith(color: text)),
+              ],
             ),
           ),
-      ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The chip that creates the label typed and checks it.
+class _CreateChip extends StatelessWidget {
+  const _CreateChip({super.key, required this.text, required this.onTap});
+
+  final String text;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+      side: BorderSide(color: theme.colorScheme.outline, width: 1.5),
+    );
+    return Material(
+      color: Colors.transparent,
+      shape: shape,
+      child: InkWell(
+        customBorder: shape,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.add, size: 16, color: theme.colorScheme.primary),
+              const SizedBox(width: 4),
+              Text(
+                text,
+                style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.primary),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

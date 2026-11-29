@@ -7,6 +7,9 @@ final ThemeData nudoDarkTheme = _build();
 /// The colour of what is overdue.
 const overdueColor = Color(0xFFFF6B6B);
 
+/// The colour of a completed task's title: a little darker than the muted text.
+const completedColor = Color(0xFF737684);
+
 ThemeData _build() {
   const scheme = ColorScheme.dark(
     primary: Color(0xFF8C9BFF),

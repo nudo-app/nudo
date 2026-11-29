@@ -74,6 +74,7 @@ class _TitleFieldState extends ConsumerState<TitleField> {
         key: const Key('task-title'),
         controller: _text,
         focusNode: _focus,
+        textCapitalization: TextCapitalization.sentences,
         minLines: 1,
         maxLines: null,
         textInputAction: TextInputAction.done,

@@ -8,6 +8,7 @@ import '../support/fakes.dart';
 void main() {
   const today = LocalDate(2026, 11, 28);
   const yesterday = LocalDate(2026, 11, 27);
+  const twoDaysAgo = LocalDate(2026, 11, 26);
   const tomorrow = LocalDate(2026, 11, 29);
 
   TasksData data(List<Task> tasks) => TasksData(projects: [aProject('p1')], tasks: tasks);
@@ -68,12 +69,12 @@ void main() {
       });
     });
 
-    test('leaves subtasks out of the rows and counts the open ones', () {
+    test('leaves subtasks out of the rows and gives each its own, the open ones first', () {
       final sections = todayView(
         data([
           aTask('parent', due: today),
-          aTask('open', parent: 'parent', due: today),
           aTask('done', parent: 'parent', completedAt: DateTime(2026, 11, 28, 9).toUtc()),
+          aTask('open', parent: 'parent', due: today),
         ]),
         today,
       );
@@ -81,24 +82,25 @@ void main() {
       expect(ids(sections), {
         SectionKind.today: ['parent'],
       });
-      expect(sections.single.rows.single.openSubtasks, 1);
+      expect(sections.single.rows.single.subtasks.map((task) => task.id.value), ['open', 'done']);
     });
 
-    test('orders by date, then time (none first), then the server order', () {
+    test('orders like the TUI: Overdue by date, Today in the server order', () {
       final sections = todayView(
         data([
           aTask('c', due: today, time: const LocalTime(9, 0)),
           aTask('d', due: today),
           aTask('b', due: today),
           aTask('a', due: yesterday, time: const LocalTime(18, 0)),
+          aTask('f', due: twoDaysAgo),
           aTask('e', due: yesterday, time: const LocalTime(8, 0)),
         ]),
         today,
       );
 
       expect(ids(sections), {
-        SectionKind.overdue: ['e', 'a'],
-        SectionKind.today: ['d', 'b', 'c'],
+        SectionKind.overdue: ['f', 'a', 'e'],
+        SectionKind.today: ['c', 'd', 'b'],
       });
     });
   });
@@ -133,7 +135,7 @@ void main() {
       final sections = allView(data([aTask('a'), aTask('b', project: 'p2')]), today);
 
       expect(ids(sections), {
-        SectionKind.noDate: ['a', 'b'],
+        SectionKind.noDate: ['b', 'a'],
       });
     });
   });

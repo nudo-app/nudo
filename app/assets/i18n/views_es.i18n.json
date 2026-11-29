@@ -10,7 +10,6 @@
   "emptyToday": "Nada para hoy",
   "emptyProject": "No hay tareas aquí",
   "emptyAll": "Aún no hay tareas",
-  "subtasks": "Subtareas: {count}",
   "retry": "Reintentar",
   "offline": "Sin conexión: se muestran los últimos datos",
   "completedTask": "Completada",

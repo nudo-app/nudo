@@ -5,19 +5,21 @@ import 'package:nudo/domain/providers/tasks_snapshot.dart';
 import 'package:nudo/domain/tasks_data.dart';
 import 'package:nudo/i18n/strings.g.dart';
 import 'package:nudo/presentation/l10n/error_message.dart';
+import 'package:nudo/presentation/widgets/add_button.dart';
 
 /// The frame every view shares: the states of the snapshot around [builder], which only
 /// ever sees data. The first load shows an indicator; a reload keeps the list; a failure
 /// without data shows its message with a retry; a failure with data, or no connection to
-/// the server, shows the data with an offline notice. Pulling down reloads.
+/// the server, shows the data with an offline notice. Pulling down reloads. With [adder],
+/// a button centred at the foot opens it in a sheet over the list.
 class ViewFrame extends ConsumerWidget {
-  const ViewFrame({super.key, required this.builder, this.bottom});
+  const ViewFrame({super.key, required this.builder, this.adder});
 
   /// The list for [data]. It must scroll (a `ListView`), so that pulling down works.
   final Widget Function(BuildContext context, TasksData data) builder;
 
-  /// What sits under the list once there is data, such as the field that adds a task.
-  final Widget? bottom;
+  /// What the add button opens once there is data: the field that adds a task.
+  final Widget? adder;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -38,13 +40,15 @@ class ViewFrame extends ConsumerWidget {
           Expanded(
             child: RefreshIndicator(onRefresh: reload, child: builder(context, data)),
           ),
-          ?bottom,
         ],
       );
     }
+    final adder = this.adder;
     return Scaffold(
       appBar: AppBar(),
       body: SafeArea(child: body),
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+      floatingActionButton: data == null || adder == null ? null : AddButton(adder: adder),
     );
   }
 }

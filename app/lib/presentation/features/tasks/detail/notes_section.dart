@@ -144,6 +144,7 @@ class _NotesSectionState extends ConsumerState<NotesSection> {
     controller: _text,
     focusNode: _focus,
     autofocus: true,
+    textCapitalization: TextCapitalization.sentences,
     minLines: 4,
     maxLines: null,
     keyboardType: TextInputType.multiline,
@@ -169,7 +170,77 @@ class _NotesSectionState extends ConsumerState<NotesSection> {
       key: const Key('notes-rendered'),
       data: notes,
       selectable: true,
+      styleSheet: _styleSheet(Theme.of(context)),
+      // The default menu is that of `package:flutter/material.dart`, which needs its own
+      // MaterialLocalizations; the app provides those of `material_ui`, as a TextField's.
+      contextMenuBuilder: (context, editableTextState) =>
+          AdaptiveTextSelectionToolbar.editableText(editableTextState: editableTextState),
       onTapLink: (text, href, title) => _open(context, href),
     );
   }
+}
+
+/// The Markdown styles of the notes, from the app theme. [MarkdownBody] reads the theme of
+/// `package:flutter/material.dart`, which the app does not set (it uses `material_ui`), so
+/// without this the notes would be drawn with the default light theme: dark text on the
+/// dark surface.
+MarkdownStyleSheet _styleSheet(ThemeData theme) {
+  final scheme = theme.colorScheme;
+  final text = theme.textTheme;
+  final body = text.bodyMedium!.copyWith(color: scheme.onSurface);
+  return MarkdownStyleSheet(
+    a: body.copyWith(color: scheme.primary),
+    p: body,
+    pPadding: EdgeInsets.zero,
+    code: body.copyWith(
+      color: scheme.onSurfaceVariant,
+      backgroundColor: scheme.surfaceContainerHighest,
+      fontFamily: 'monospace', // i18n-ignore: a font family, not text
+      fontSize: body.fontSize! * 0.85,
+    ),
+    h1: text.headlineSmall?.copyWith(color: scheme.onSurface),
+    h1Padding: EdgeInsets.zero,
+    h2: text.titleLarge?.copyWith(color: scheme.onSurface),
+    h2Padding: EdgeInsets.zero,
+    h3: text.titleMedium?.copyWith(color: scheme.onSurface),
+    h3Padding: EdgeInsets.zero,
+    h4: text.bodyLarge?.copyWith(color: scheme.onSurface),
+    h4Padding: EdgeInsets.zero,
+    h5: text.bodyLarge?.copyWith(color: scheme.onSurface),
+    h5Padding: EdgeInsets.zero,
+    h6: text.bodyLarge?.copyWith(color: scheme.onSurface),
+    h6Padding: EdgeInsets.zero,
+    em: const TextStyle(fontStyle: FontStyle.italic),
+    strong: const TextStyle(fontWeight: FontWeight.bold),
+    del: const TextStyle(decoration: TextDecoration.lineThrough),
+    blockquote: body.copyWith(color: scheme.onSurfaceVariant),
+    img: body,
+    checkbox: body.copyWith(color: scheme.primary),
+    blockSpacing: 8,
+    listIndent: 24,
+    listBullet: body,
+    listBulletPadding: const EdgeInsets.only(right: 4),
+    tableHead: body.copyWith(fontWeight: FontWeight.w600),
+    tableBody: body,
+    tableHeadAlign: TextAlign.center,
+    tablePadding: const EdgeInsets.only(bottom: 4),
+    tableBorder: TableBorder.all(color: scheme.outlineVariant),
+    tableColumnWidth: const FlexColumnWidth(),
+    tableCellsPadding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+    tableCellsDecoration: const BoxDecoration(),
+    blockquotePadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+    blockquoteDecoration: BoxDecoration(
+      color: scheme.surfaceContainerHighest,
+      borderRadius: BorderRadius.circular(3),
+      border: Border(left: BorderSide(color: scheme.primary, width: 3)),
+    ),
+    codeblockPadding: const EdgeInsets.all(8),
+    codeblockDecoration: BoxDecoration(
+      color: scheme.surfaceContainerHighest,
+      borderRadius: BorderRadius.circular(4),
+    ),
+    horizontalRuleDecoration: BoxDecoration(
+      border: Border(top: BorderSide(width: 1, color: scheme.outlineVariant)),
+    ),
+  );
 }

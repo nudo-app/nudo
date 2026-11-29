@@ -10,7 +10,6 @@
   "emptyToday": "Nothing for today",
   "emptyProject": "No tasks here",
   "emptyAll": "No tasks yet",
-  "subtasks": "Subtasks: {count}",
   "retry": "Try again",
   "offline": "Offline: showing the last data",
   "completedTask": "Completed",

@@ -46,17 +46,40 @@ void main() {
     await $.pumpAndSettle();
   }
 
+  /// Opens the sheet with a tap on the labels under the title, or on the empty chip.
   Future<void> openSheet(PatrolTester $, AppHarness harness) async {
     await openDetail($, harness);
-    await $(const Key('labels-edit')).tap();
+    final chips = find.byKey(const Key('labels-edit'));
+    await $.tester.tap(chips.evaluate().isEmpty ? find.byKey(const Key('labels-empty')) : chips);
     await $.pumpAndSettle();
   }
 
   TaskPatch sentPatch(AppHarness harness) =>
       verify(() => harness.api.editTask('t1', captureAny())).captured.single as TaskPatch;
 
-  bool checked(PatrolTester $, String name) =>
-      $.tester.widget<CheckboxListTile>(find.byKey(Key('label-$name'))).value!;
+  /// A checked chip shows a check before its name.
+  bool checked(PatrolTester $, String name) => find
+      .descendant(of: find.byKey(Key('label-$name')), matching: find.byIcon(Icons.check))
+      .evaluate()
+      .isNotEmpty;
+
+  /// The labels of the sheet, in the order shown.
+  List<String> shownNames(PatrolTester $) => [
+    for (final element
+        in find
+            .byWidgetPredicate(
+              (widget) =>
+                  widget.key is ValueKey<String> &&
+                  (widget.key! as ValueKey<String>).value.startsWith('label-') &&
+                  !const {
+                    'label-create',
+                    'label-search',
+                    'label-failure',
+                  }.contains((widget.key! as ValueKey<String>).value),
+            )
+            .evaluate())
+      (element.widget.key! as ValueKey<String>).value.substring('label-'.length),
+  ];
 
   patrolWidgetTest('the detail shows the task labels as chips', ($) async {
     final harness = setup(has: ['bug']);
@@ -66,7 +89,16 @@ void main() {
     expect($(const Key('labels-empty')), findsNothing);
   });
 
-  patrolWidgetTest('a task with no labels says so', ($) async {
+  patrolWidgetTest('a tap on a label chip opens the sheet', ($) async {
+    final harness = setup(has: ['bug']);
+    await openDetail($, harness);
+
+    await $('bug').tap();
+
+    expect(checked($, 'bug'), isTrue);
+  });
+
+  patrolWidgetTest('a task with no labels shows the empty chip', ($) async {
     final harness = setup();
     await openDetail($, harness);
 
@@ -77,12 +109,19 @@ void main() {
     final harness = setup();
     await openSheet($, harness);
 
-    final names = $.tester
-        .widgetList<CheckboxListTile>(find.byType(CheckboxListTile))
-        .map((tile) => (tile.key! as ValueKey<String>).value)
-        .toList();
-    expect(names, ['label-urgent', 'label-bug', 'label-docs']);
+    expect(shownNames($), ['urgent', 'bug', 'docs']);
     verify(() => harness.api.labels(const ProjectId('inbox'))).called(greaterThan(0));
+  });
+
+  patrolWidgetTest('a checked label goes first and back to its place when unchecked', ($) async {
+    final harness = setup();
+    await openSheet($, harness);
+
+    await $(const Key('label-docs')).tap();
+    expect(shownNames($), ['docs', 'urgent', 'bug']);
+
+    await $(const Key('label-docs')).tap();
+    expect(shownNames($), ['urgent', 'bug', 'docs']);
   });
 
   patrolWidgetTest('checking a label sends only add_labels', ($) async {
@@ -139,7 +178,7 @@ void main() {
     expect($(const Key('label-docs')), findsNothing);
   });
 
-  patrolWidgetTest('a failure leaves the box as it was', ($) async {
+  patrolWidgetTest('a failure leaves the chip as it was', ($) async {
     final harness = setup();
     when(() => harness.api.editTask(any(), any()))
         .thenThrow(apiFailure(NudoApiExceptionKind.unreachable));

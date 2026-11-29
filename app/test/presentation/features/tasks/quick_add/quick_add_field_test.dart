@@ -25,14 +25,28 @@ void main() {
     return harness;
   }
 
+  /// Opens the sheet with the field, as the view's add button does.
+  Future<void> openAdder(PatrolTester $) => $(const Key('add-task')).tap();
+
   NewTask sent(AppHarness harness) =>
       verify(() => harness.api.addTask(captureAny())).captured.single as NewTask;
+
+  patrolWidgetTest('the field stays hidden until the add button opens it', ($) async {
+    await makeHarness().pump($);
+    expect($(field), findsNothing);
+
+    await openAdder($);
+
+    expect($(field), findsOneWidget);
+    expect($.tester.widget<TextField>(find.byKey(field)).focusNode!.hasFocus, isTrue);
+  });
 
   patrolWidgetTest('Today adds to the inbox, due today, and keeps the field open', ($) async {
     final harness = makeHarness();
     await harness.pump($);
     clearInteractions(harness.api);
 
+    await openAdder($);
     await $(field).enterText('  Buy milk  ');
     await $(send).tap();
 
@@ -50,6 +64,7 @@ void main() {
     final harness = makeHarness();
     await harness.pump($);
 
+    await openAdder($);
     await $(field).enterText('From keyboard');
     await $.tester.showKeyboard(find.byKey(field));
     await $.tester.testTextInput.receiveAction(TextInputAction.done);
@@ -62,6 +77,7 @@ void main() {
     final harness = makeHarness();
     await harness.pump($);
 
+    await openAdder($);
     await $(field).enterText('   ');
     await $(send).tap();
 
@@ -75,6 +91,7 @@ void main() {
         .thenAnswer((_) async => throw apiFailure(NudoApiExceptionKind.unreachable));
     clearInteractions(harness.api);
 
+    await openAdder($);
     await $(field).enterText('Buy milk');
     await $(send).tap();
 
@@ -89,6 +106,7 @@ void main() {
     final answer = Completer<Task>();
     when(() => harness.api.addTask(any())).thenAnswer((_) => answer.future);
 
+    await openAdder($);
     await $(field).enterText('Slow one');
     await $(send).tap();
 
@@ -117,6 +135,7 @@ void main() {
     final answer = Completer<Task>();
     when(() => harness.api.addTask(any())).thenAnswer((_) => answer.future);
 
+    await openAdder($);
     await $(field).enterText('A');
     await $(send).tap();
     await $(field).enterText('B');
@@ -138,6 +157,7 @@ void main() {
     await $(BackButton).tap();
     await $(const Key('list-all')).tap();
 
+    await openAdder($);
     await $(field).enterText('Somewhere');
     await $(send).tap();
 
@@ -151,6 +171,7 @@ void main() {
     await harness.pump($);
 
     // Today is the default in the Today view.
+    await openAdder($);
     expect($.tester.widget<ChoiceChip>(find.byKey(const Key('due-today'))).selected, isTrue);
     await $(const Key('due-nextMonday')).tap();
     await $(field).enterText('Monday thing');
@@ -170,6 +191,7 @@ void main() {
     when(() => harness.api.addTask(any()))
         .thenAnswer((_) async => throw apiFailure(NudoApiExceptionKind.unreachable));
 
+    await openAdder($);
     await $(const Key('due-nextMonday')).tap();
     await $(field).enterText('Retry me');
     await $(send).tap();
@@ -188,6 +210,7 @@ void main() {
     final answer = Completer<Task>();
     when(() => harness.api.addTask(any())).thenAnswer((_) => answer.future);
 
+    await openAdder($);
     await $(field).enterText('Slow');
     await $(send).tap();
     await $(const Key('due-tomorrow')).tap();
@@ -201,6 +224,7 @@ void main() {
     final harness = makeHarness();
     await harness.pump($);
 
+    await openAdder($);
     await $(const Key('due-none')).tap();
     await $(field).enterText('Someday');
     await $(send).tap();
@@ -214,6 +238,7 @@ void main() {
     await $(BackButton).tap();
     await $('Work').tap();
 
+    await openAdder($);
     await $(field).enterText('For work');
     await $(send).tap();
 
@@ -239,6 +264,7 @@ void main() {
     await $(BackButton).tap();
     await $('Work').tap();
 
+    await openAdder($);
     await $(const Key('quick-add-labels')).tap();
     await $.pumpAndSettle();
     await $(const Key('label-bug')).tap();
@@ -271,6 +297,7 @@ void main() {
     await $(BackButton).tap();
     await $('Work').tap();
 
+    await openAdder($);
     await $(const Key('quick-add-labels')).tap();
     await $.pumpAndSettle();
     await $.tester.enterText(find.byKey(const Key('label-search')), 'bug');
@@ -305,6 +332,7 @@ void main() {
       await $(BackButton).tap();
       await $('Work').tap();
 
+      await openAdder($);
       await $(const Key('quick-add-labels')).tap();
       await $.pumpAndSettle();
       await $.tester.enterText(find.byKey(const Key('label-search')), 'bug');

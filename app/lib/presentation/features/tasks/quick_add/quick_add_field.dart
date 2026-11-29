@@ -9,23 +9,27 @@ import 'package:nudo/presentation/features/tasks/labels/label_sheet.dart';
 import 'package:nudo/presentation/l10n/error_message.dart';
 import 'package:nudo_api/nudo_api.dart';
 
-/// The field at the foot of a view that adds a task as you type its title. Where the task
+/// The field that adds a task as you type its title, in the sheet a view's add button opens. Where the task
 /// goes depends on the view, as in the TUI: in a project, to [project]; in Today
 /// ([dueToday]), to the inbox and due today on the device's calendar; in the global view
-/// (neither), to the inbox.
+/// (neither), to the inbox. With [parent], it adds subtasks of that task, in [project] and
+/// with no date unless a chip picks one.
 ///
 /// Confirming sends it and waits for the server: the field empties at once, stays editable and
 /// keeps the focus (so the keyboard never drops), and a second confirmation is ignored until
 /// the first answers. If the write fails the text comes back and the reason is
 /// shown. An empty title sends nothing and the title is trimmed. There is no date parsing.
 class QuickAddField extends ConsumerStatefulWidget {
-  const QuickAddField({super.key, this.project, this.dueToday = false});
+  const QuickAddField({super.key, this.project, this.dueToday = false, this.parent});
 
   /// The project the view shows, or null to use the inbox.
   final ProjectId? project;
 
   /// Whether the new task is due today.
   final bool dueToday;
+
+  /// The task the new ones go under, as its subtasks.
+  final TaskId? parent;
 
   @override
   ConsumerState<QuickAddField> createState() => _QuickAddFieldState();
@@ -46,6 +50,10 @@ class _QuickAddFieldState extends ConsumerState<QuickAddField> {
   /// date, they stay until a task is added with them.
   var _labels = <String>[];
 
+  /// Why the last add failed, shown under the field (the sheet covers the page's notices),
+  /// with the title it offers back when another was typed meanwhile.
+  ({String message, String? restore})? _failure;
+
   @override
   void dispose() {
     _controller.dispose();
@@ -60,16 +68,26 @@ class _QuickAddFieldState extends ConsumerState<QuickAddField> {
     final due = _due(ref.read(todayProvider));
     final sentHasPicked = _hasPicked;
     final sentPicked = _picked;
-    final messenger = ScaffoldMessenger.of(context);
     final t = context.t;
     final labels = _labels;
-    setState(() => _sending = true);
+    setState(() {
+      _sending = true;
+      _failure = null;
+    });
     _controller.clear();
     // Tapping the button takes the focus; give it back before waiting.
     _focus.requestFocus();
     try {
       final project = widget.project ?? await writer.inbox();
-      await writer.add(NewTask(projectId: project, title: title, dueDate: due, labels: labels));
+      await writer.add(
+        NewTask(
+          projectId: project,
+          title: title,
+          dueDate: due,
+          labels: labels,
+          parentId: widget.parent,
+        ),
+      );
       // The chips and labels applied to that task alone: the next one starts from the view's
       // default, unless another was chosen while this one was on its way.
       if (mounted && _hasPicked == sentHasPicked && _picked == sentPicked) {
@@ -79,18 +97,12 @@ class _QuickAddFieldState extends ConsumerState<QuickAddField> {
       if (mounted && listEquals(_labels, labels)) setState(() => _labels = []);
     } on Object catch (error) {
       // Text typed while it was on its way is never overwritten: the failed title is then
-      // offered back by the notice. The date and the labels were not reset, so they are still
+      // offered back under the field. The date and the labels were not reset, so they are still
       // chosen.
-      final empty = mounted && _controller.text.isEmpty;
+      if (!mounted) return;
+      final empty = _controller.text.isEmpty;
       if (empty) _controller.text = title;
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(errorMessage(t, error)),
-          action: mounted && !empty
-              ? SnackBarAction(label: t.tasks.restore, onPressed: () => _restore(title))
-              : null,
-        ),
-      );
+      setState(() => _failure = (message: errorMessage(t, error), restore: empty ? null : title));
     } finally {
       if (mounted) {
         setState(() => _sending = false);
@@ -131,7 +143,7 @@ class _QuickAddFieldState extends ConsumerState<QuickAddField> {
   }
 
   void _restore(String title) {
-    if (!mounted) return;
+    setState(() => _failure = null);
     _controller.text = title;
     _focus.requestFocus();
   }
@@ -146,6 +158,7 @@ class _QuickAddFieldState extends ConsumerState<QuickAddField> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _field(context),
+          if (_failure case final failure?) _failureLine(context, failure),
           const SizedBox(height: 4),
           DueChips(
             today: today,
@@ -160,16 +173,35 @@ class _QuickAddFieldState extends ConsumerState<QuickAddField> {
     );
   }
 
+  Widget _failureLine(BuildContext context, ({String message, String? restore}) failure) {
+    final restore = failure.restore;
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            failure.message,
+            key: const Key('quick-add-failure'),
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        ),
+        if (restore != null)
+          TextButton(onPressed: () => _restore(restore), child: Text(context.t.tasks.restore)),
+      ],
+    );
+  }
+
   Widget _field(BuildContext context) {
     return TextField(
       key: const Key('quick-add'),
       controller: _controller,
       focusNode: _focus,
+      autofocus: true,
+      textCapitalization: TextCapitalization.sentences,
       textInputAction: TextInputAction.done,
       // Overriding this keeps the field focused after the keyboard's action.
       onEditingComplete: _submit,
       decoration: InputDecoration(
-        hintText: context.t.tasks.placeholder,
+        hintText: widget.parent == null ? context.t.tasks.placeholder : context.t.tasks.addSubtask,
         suffixIcon: Row(
           mainAxisSize: MainAxisSize.min,
           children: [

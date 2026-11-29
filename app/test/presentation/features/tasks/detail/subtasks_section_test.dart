@@ -9,8 +9,9 @@ import '../../../../support/app_harness.dart';
 import '../../../../support/fakes.dart';
 
 void main() {
-  const send = Key('subtask-add-send');
-  const field = Key('subtask-add');
+  const send = Key('quick-add-send');
+  const field = Key('quick-add');
+  const addButton = Key('add-task');
 
   final parent = aTask(
     'parent',
@@ -76,9 +77,10 @@ void main() {
     expect(filter.status, StatusFilter.all);
   });
 
-  patrolWidgetTest('adding from a task creates a subtask of it', ($) async {
+  patrolWidgetTest('the add button of a task adds a subtask of it', ($) async {
     final harness = setup();
     await open($, harness, 'Plan trip');
+    await $(addButton).tap();
 
     await $.tester.enterText(find.byKey(field), '  Pack bags ');
     await $.tester.tap(find.byKey(send));
@@ -88,12 +90,11 @@ void main() {
     expect(sent.parentId, const TaskId('parent'));
     expect(sent.title, 'Pack bags');
     expect(sent.projectId, const ProjectId('inbox'));
+    expect(sent.dueDate, isNull);
     expect(fieldText($), isEmpty);
   });
 
-  patrolWidgetTest('tapping a subtask opens its detail, where adding goes to the parent', (
-    $,
-  ) async {
+  patrolWidgetTest('tapping a subtask opens its detail, which has no subtasks to add', ($) async {
     final harness = setup();
     await open($, harness, 'Plan trip');
 
@@ -101,12 +102,8 @@ void main() {
     await $.pumpAndSettle();
     verify(() => harness.api.task('s1')).called(1);
 
-    await $.tester.enterText(find.byKey(field), 'Pack bags');
-    await $.tester.tap(find.byKey(send));
-    await $.pumpAndSettle();
-
-    final sent = verify(() => harness.api.addTask(captureAny())).captured.single as NewTask;
-    expect(sent.parentId, const TaskId('parent'));
+    expect(find.byKey(addButton), findsNothing);
+    expect(find.byKey(const Key('subtask-s2')), findsNothing);
   });
 
   patrolWidgetTest('a refused subtask shows the reason and keeps the text', ($) async {
@@ -123,6 +120,7 @@ void main() {
       ),
     );
     await open($, harness, 'Plan trip');
+    await $(addButton).tap();
     clearInteractions(harness.api);
 
     await $.tester.enterText(find.byKey(field), 'Pack bags');

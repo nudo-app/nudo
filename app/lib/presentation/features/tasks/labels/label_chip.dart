@@ -1,14 +1,18 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:nudo_api/nudo_api.dart';
 
 /// A label as a chip: its own color as the background and white or black text, whichever
 /// contrasts more (WCAG 2, as `color.rs` does in the CLI). A color that cannot be read is
 /// shown as the theme's neutral chip.
 class LabelChip extends StatelessWidget {
-  const LabelChip({super.key, required this.name, required this.color});
+  const LabelChip({super.key, required this.name, required this.color, this.small = false});
 
   final String name;
+
+  /// The smaller chip of the task lists, under the title.
+  final bool small;
 
   /// `rrggbb` or `#rrggbb`, as the server sends it.
   final String? color;
@@ -20,15 +24,51 @@ class LabelChip extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: background ?? scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(small ? 8 : 12),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        padding: small
+            ? const EdgeInsets.symmetric(horizontal: 7, vertical: 1)
+            : const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         child: Text(
           name,
-          style: Theme.of(context).textTheme.labelMedium?.copyWith(
-            color: background == null ? scheme.onSurfaceVariant : labelTextColor(background),
-          ),
+          style:
+              (small
+                      ? Theme.of(context).textTheme.labelSmall
+                      : Theme.of(context).textTheme.labelMedium)
+                  ?.copyWith(
+                    color: background == null
+                        ? scheme.onSurfaceVariant
+                        : labelTextColor(background),
+                  ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The labels of a task in a list, as small chips under its title: dimmed when [dimmed],
+/// as on a completed task. Nothing when it has none.
+class TaskLabels extends StatelessWidget {
+  const TaskLabels({super.key, required this.task, this.dimmed = false});
+
+  final Task task;
+  final bool dimmed;
+
+  @override
+  Widget build(BuildContext context) {
+    if (task.labels.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Opacity(
+        opacity: dimmed ? 0.5 : 1,
+        child: Wrap(
+          spacing: 6,
+          runSpacing: 4,
+          children: [
+            for (final label in task.labels)
+              LabelChip(name: label.name, color: label.color, small: true),
+          ],
         ),
       ),
     );

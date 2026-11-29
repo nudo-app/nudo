@@ -21,12 +21,10 @@
   "removeTime": "Remove time",
   "labels": "Labels",
   "editLabels": "Edit labels",
-  "noLabels": "No labels",
   "labelSearch": "Search or create a label",
   "createLabel": "Create \"{name}\"",
   "subtasks": "Subtasks",
   "addSubtask": "Add a subtask",
-  "addSibling": "Add another subtask to the same task",
   "delete": "Delete",
   "deleted": "Deleted"
 }

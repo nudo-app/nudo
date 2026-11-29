@@ -20,7 +20,7 @@ class TodayPage extends ConsumerWidget {
     final locale = Localizations.localeOf(context).toString();
     final date = DateFormat.MMMMEEEEd(locale).format(DateTime(today.year, today.month, today.day));
     return ViewFrame(
-      bottom: const QuickAddField(dueToday: true),
+      adder: const QuickAddField(dueToday: true),
       builder: (context, data) => TaskSections(
         title: context.t.common.today,
         subtitle: date,

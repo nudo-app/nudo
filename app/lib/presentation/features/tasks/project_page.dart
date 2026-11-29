@@ -22,7 +22,7 @@ class ProjectPage extends ConsumerWidget {
     final today = ref.watch(todayProvider);
     final id = ProjectId(projectId);
     return ViewFrame(
-      bottom: QuickAddField(project: id),
+      adder: QuickAddField(project: id),
       builder: (context, data) {
         final project = data.project(id);
         return TaskSections(

@@ -15,14 +15,15 @@ enum SectionKind {
   bool get completed => this == completedToday || this == completedYesterday;
 }
 
-/// A task as a row of a list: only top-level tasks are rows, and a task with subtasks says
-/// how many of them are still open.
+/// A task as a row of a list: only top-level tasks are rows, each with its subtasks, which
+/// the list shows under it in the TUI's order: the open ones in the server order, then the
+/// completed ones, the most recent first.
 @immutable
 class TaskRow {
-  const TaskRow(this.task, this.openSubtasks);
+  const TaskRow(this.task, [this.subtasks = const []]);
 
   final Task task;
-  final int openSubtasks;
+  final List<Task> subtasks;
 }
 
 @immutable
@@ -72,13 +73,14 @@ List<TaskSection> _sections(
   bool Function(Task open) includeOpen,
 ) {
   final all = tasks.toList();
-  final openSubtasks = <TaskId, int>{};
-  for (final task in all) {
-    final parent = task.parentId;
-    if (parent != null && task.completedAt == null) {
-      openSubtasks.update(parent, (n) => n + 1, ifAbsent: () => 1);
-    }
+  final subtasks = <TaskId, List<(int, Task)>>{};
+  for (var i = 0; i < all.length; i++) {
+    final parent = all[i].parentId;
+    if (parent != null) (subtasks[parent] ??= []).add((i, all[i]));
   }
+  List<Task> subtasksOf(TaskId id) => [
+    for (final (_, task) in (subtasks[id] ?? <(int, Task)>[])..sort(_subtaskOrder)) task,
+  ];
 
   final yesterday = LocalDate.fromDateTime(DateTime(today.year, today.month, today.day - 1));
   final buckets = {for (final kind in SectionKind.values) kind: <(int, Task)>[]};
@@ -95,7 +97,7 @@ List<TaskSection> _sections(
     for (final MapEntry(:key, :value) in buckets.entries)
       if (value.isNotEmpty)
         TaskSection(key, [
-          for (final (_, task) in value..sort(_byDue)) TaskRow(task, openSubtasks[task.id] ?? 0),
+          for (final (_, task) in value..sort(_orderOf(key))) TaskRow(task, subtasksOf(task.id)),
         ]),
   ];
 }
@@ -117,23 +119,39 @@ SectionKind? _completedKind(Task task, LocalDate today, LocalDate yesterday) {
   return null;
 }
 
-/// The date, then the time (a task with no time first), then the server order (the index in
-/// the reload), as `List.sort` is not stable.
-int _byDue((int, Task) a, (int, Task) b) {
-  final x = a.$2;
-  final y = b.$2;
-  final byDate = switch ((x.dueDate, y.dueDate)) {
-    (null, null) => 0,
-    (null, _) => 1,
-    (_, null) => -1,
-    (final p?, final q?) => p.compareTo(q),
-  };
-  if (byDate != 0) return byDate;
-  final byTime = switch ((x.dueTime, y.dueTime)) {
+/// [subtasks] (in the server order) in the TUI's order: the open ones in the server order,
+/// then the completed ones, the most recent first.
+List<Task> inSubtaskOrder(List<Task> subtasks) => [
+  for (final (_, task) in subtasks.indexed.toList()..sort(_subtaskOrder)) task,
+];
+
+/// The open subtasks in the server order, then the completed ones, the most recent first.
+int _subtaskOrder((int, Task) a, (int, Task) b) {
+  final x = a.$2.completedAt;
+  final y = b.$2.completedAt;
+  final byCompletion = switch ((x, y)) {
     (null, null) => 0,
     (null, _) => -1,
     (_, null) => 1,
-    (final p?, final q?) => p.compareTo(q),
+    (final p?, final q?) => q.compareTo(p),
   };
-  return byTime != 0 ? byTime : a.$1.compareTo(b.$1);
+  return byCompletion != 0 ? byCompletion : a.$1.compareTo(b.$1);
 }
+
+/// The order of the tasks of a section, as the TUI has it. Open tasks keep the server order
+/// (the index in the reload, which the reorders set), except that Overdue and Upcoming go by
+/// due date, the earliest first, and No date reverses it: the newest task, which the server
+/// puts last, comes first. Completed tasks go the most recent first. `List.sort` is not
+/// stable, so the index breaks every tie.
+int Function((int, Task), (int, Task)) _orderOf(SectionKind kind) => switch (kind) {
+  SectionKind.overdue || SectionKind.upcoming => (a, b) {
+    final byDate = a.$2.dueDate!.compareTo(b.$2.dueDate!);
+    return byDate != 0 ? byDate : a.$1.compareTo(b.$1);
+  },
+  SectionKind.today => (a, b) => a.$1.compareTo(b.$1),
+  SectionKind.noDate => (a, b) => b.$1.compareTo(a.$1),
+  SectionKind.completedToday || SectionKind.completedYesterday => (a, b) {
+    final byCompletion = b.$2.completedAt!.compareTo(a.$2.completedAt!);
+    return byCompletion != 0 ? byCompletion : a.$1.compareTo(b.$1);
+  },
+};
