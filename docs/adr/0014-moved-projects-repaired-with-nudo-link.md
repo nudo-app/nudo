@@ -1,6 +1,6 @@
 # 0014. Moved projects are repaired with nudo link
 
-- Status: Accepted
+- Status: Accepted, amended by [0071](0071-a-project-follows-a-repo-whose-remote-changes.md)
 - Date: 2026-10-31
 
 ## Context

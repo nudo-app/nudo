@@ -3,11 +3,14 @@ use std::io::{self, BufRead, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Utc};
-use nudo_core::api::{LinkPathRequest, MoveProjectRequest, RenameProjectRequest};
+use nudo_core::api::{
+    API_VERSION_REKEY, LinkPathRequest, MoveProjectRequest, RekeyProjectRequest,
+    RenameProjectRequest, ResolveRequest,
+};
 use nudo_core::model::{
     Project, ProjectId, ProjectKind, ProjectPath, ProjectSummary, StatusFilter, Task, TaskFilter,
 };
-use nudo_core::project::ProjectIdentity;
+use nudo_core::project::{self, ProjectIdentity};
 use serde::Serialize;
 
 use super::{Ctx, keyed_by_path};
@@ -70,6 +73,7 @@ impl Ctx<'_> {
         let request = self.identity_request()?;
         let identity = &request.identity;
         if !args.new
+            && !self.finds_its_project(&request)?
             && let Some(hint) = self.moved_hint(identity)?
         {
             let message = fl!("cli-project-moved", path = shown_path(&identity.root));
@@ -107,9 +111,9 @@ impl Ctx<'_> {
     /// A project with no path on this machine (one made on another) is attached instead.
     pub(crate) fn link(&self, args: &LinkArgs) -> Result<()> {
         let identity = self.identity_request()?.identity;
-        if !keyed_by_path(&identity) {
-            let message = fl!("cli-project-has-remote", path = shown_path(&identity.root));
-            return Err(Error::Invalid(message));
+        let rekeys = !keyed_by_path(&identity);
+        if rekeys {
+            self.client.require_api_version(API_VERSION_REKEY)?;
         }
         let project = self.find_project(&args.project)?;
         if project.kind == ProjectKind::Inbox {
@@ -122,6 +126,9 @@ impl Ctx<'_> {
             .filter(|p| p.project_id == project.id)
             .map(|p| p.path)
             .collect();
+        if rekeys {
+            return self.rekey(&project, &identity, &own, args.from.as_deref());
+        }
         if own.is_empty() && args.from.is_none() {
             // No path here: another machine's project, attached to this directory.
             self.client.link_path(
@@ -154,6 +161,79 @@ impl Ctx<'_> {
             let parent = parent.as_deref();
             output::project_linked(&moved, &identity.root, parent, false, &self.style)
         })
+    }
+
+    /// `nudo link` from a repo with a remote that no project has: the project takes that
+    /// remote as its key, and this directory as one more path, in place of the one that is
+    /// gone. Where the repo is cloned decides nothing else about it (ADR 0071).
+    fn rekey(
+        &self,
+        project: &Project,
+        identity: &ProjectIdentity,
+        own: &[String],
+        from: Option<&Path>,
+    ) -> Result<()> {
+        // A path that still exists is a checkout that goes on being the project's.
+        let from = match (from, own.iter().any(|p| is_gone(p))) {
+            (None, false) => None,
+            _ => Some(PathBuf::from(pick_old_path(project, own, from)?)),
+        };
+        let request = RekeyProjectRequest {
+            identity: identity.clone(),
+            machine: nudo_core::machine_name(),
+            from,
+        };
+        let rekeyed = match self.client.rekey_project(project.id, &request) {
+            Ok(rekeyed) => rekeyed,
+            Err(err) if err.code() == "project_exists" => {
+                // The project that has the remote already, by its key or an alias, to name it.
+                // Resolving without creating finds it as any command here would.
+                let probe = ResolveRequest {
+                    identity: identity.clone(),
+                    machine: nudo_core::machine_name(),
+                    create: false,
+                };
+                let holder = self.client.resolve(&probe).ok().map(|p| p.name);
+                return Err(match holder {
+                    Some(name) => Error::Invalid(fl!(
+                        "cli-project-has-remote",
+                        path = shown_path(&identity.root),
+                        name = name
+                    )),
+                    None => err,
+                });
+            }
+            Err(err) => return Err(err),
+        };
+        let parent = self.enclosing_project(&identity.root, rekeyed.id);
+        self.emit(&rekeyed, || {
+            let parent = parent.as_deref();
+            let linked =
+                output::project_linked(&rekeyed, &identity.root, parent, true, &self.style);
+            fl!(
+                "cli-project-rekeyed",
+                linked = linked,
+                key = rekeyed.key.as_str()
+            )
+        })
+    }
+
+    /// Whether the project of `request` is already known, so that nothing has to be created.
+    /// Only a repo with a remote can say: one keyed by its path is checked by
+    /// [`Ctx::moved_hint`], which knows where it was.
+    fn finds_its_project(&self, request: &ResolveRequest) -> Result<bool> {
+        if keyed_by_path(&request.identity) {
+            return Ok(false);
+        }
+        let probe = ResolveRequest {
+            create: false,
+            ..request.clone()
+        };
+        match self.client.resolve(&probe) {
+            Ok(_) => Ok(true),
+            Err(err) if err.code() == "no_project" => Ok(false),
+            Err(err) => Err(err),
+        }
     }
 
     /// Renames the project given by name or id, or the current one.
@@ -233,9 +313,6 @@ impl Ctx<'_> {
     /// The error of the server is the caller's: while the answer is unknown, a project
     /// that may have moved is not created a second time.
     pub(super) fn moved_hint(&self, identity: &ProjectIdentity) -> Result<Option<String>> {
-        if !keyed_by_path(identity) {
-            return Ok(None);
-        }
         let paths = match self.project_paths() {
             Ok(paths) => paths,
             // A server older than this client has no paths to give: no hint.
@@ -246,10 +323,15 @@ impl Ctx<'_> {
             return Ok(None);
         }
         let names: HashMap<ProjectId, String> = self.project_names()?;
+        let same_dir_name =
+            |path: &str| Path::new(path).file_name() == identity.root.file_name() && is_gone(path);
+        // A repo with a remote: a known checkout whose repo has one of our keys now, which is
+        // a rename or a change of forge that the project has not followed yet.
+        let same_repo =
+            |path: &str| !keyed_by_path(identity) && !is_gone(path) && has_a_key_of(path, identity);
         let mut commands: Vec<String> = paths
             .iter()
-            .filter(|p| Path::new(&p.path).file_name() == identity.root.file_name())
-            .filter(|p| is_gone(&p.path))
+            .filter(|p| same_dir_name(&p.path) || same_repo(&p.path))
             .filter_map(|p| names.get(&p.project_id))
             .map(|name| format!("`nudo link {}`", shell_word(name)))
             .collect();
@@ -387,6 +469,18 @@ fn confirm(input: &mut impl BufRead, out: &mut impl Write, question: &str) -> Re
     let mut answer = String::new();
     input.read_line(&mut answer).map_err(io)?;
     Ok(matches!(answer.trim().to_lowercase().as_str(), "y" | "yes"))
+}
+
+/// Whether the repo at `path` has one of the keys of `identity`: its remotes today.
+fn has_a_key_of(path: &str, identity: &ProjectIdentity) -> bool {
+    let Ok(other) = project::resolve(Path::new(path)) else {
+        return false;
+    };
+    let ours = || std::iter::once(&identity.key).chain(&identity.aliases);
+    other.kind == ProjectKind::Git
+        && std::iter::once(&other.key)
+            .chain(&other.aliases)
+            .any(|key| ours().any(|ours| ours == key))
 }
 
 /// The path of `project` to replace: `from` if given, otherwise the only one that is gone.

@@ -56,7 +56,7 @@ What follows, good and bad, including what is not built yet.
 | [0011](0011-directory-projects-need-nudo-init.md) | Directories without git become projects with nudo init | 2026-10-19 | Accepted; nesting rule superseded by 0017 |
 | [0012](0012-multi-user-within-an-instance.md) | Multi-user within an instance | 2026-10-20 | Accepted (not implemented), amended by 0048; refined by 0049 |
 | [0013](0013-push-notifications-through-own-gateway.md) | Push notifications through our own gateway | 2026-10-20 | Accepted (not implemented) |
-| [0014](0014-moved-projects-repaired-with-nudo-link.md) | Moved projects are repaired with nudo link | 2026-10-31 | Accepted |
+| [0014](0014-moved-projects-repaired-with-nudo-link.md) | Moved projects are repaired with nudo link | 2026-10-31 | Accepted, amended by 0071 |
 | [0015](0015-second-machine-link-adds-a-path.md) | On another machine, nudo link adds a path | 2026-11-01 | Accepted |
 | [0016](0016-project-delete-is-permanent-and-tui-only.md) | Deleting a project is permanent and only in the TUI | 2026-11-01 | Accepted |
 | [0017](0017-nested-directory-projects.md) | Directory projects can be nested | 2026-11-01 | Accepted |
@@ -65,7 +65,7 @@ What follows, good and bad, including what is not built yet.
 | [0020](0020-flutter-for-desktop-and-mobile.md) | Flutter for desktop and mobile | 2026-11-02 | Accepted (not implemented); amended by 0067 |
 | [0021](0021-languages-fluent-slang-none-in-nudod.md) | Languages: Fluent in the terminal, slang in Flutter, none in nudod | 2026-11-02 | Accepted |
 | [0022](0022-tui-worker-thread-without-optimistic-updates.md) | The TUI does not block on the server: one worker thread, no optimistic updates | 2026-11-02 | Accepted, amended by 0026 |
-| [0023](0023-identify-a-repo-by-all-its-remotes.md) | Identify a repo by all its remotes | 2026-11-02 | Accepted; amends 0010 |
+| [0023](0023-identify-a-repo-by-all-its-remotes.md) | Identify a repo by all its remotes | 2026-11-02 | Accepted; amends 0010, amended by 0071 |
 | [0024](0024-projects-ordered-most-used-first.md) | Projects ordered most used first | 2026-11-03 | Accepted |
 | [0025](0025-purge-soft-deleted-tasks-after-90-days.md) | nudod purges soft-deleted tasks after 90 days | 2026-11-08 | Accepted |
 | [0026](0026-full-reloads-with-sse-notices.md) | Full reloads, with SSE events as notices and own writes known by a session id | 2026-11-09 | Accepted; amends 0022 |
@@ -113,3 +113,4 @@ What follows, good and bad, including what is not built yet.
 | [0068](0068-client-chosen-task-id.md) | The client may choose the id of a new task | 2026-11-28 | Accepted; amends 0001 |
 | [0069](0069-app-stack.md) | The stack of the Flutter app | 2026-11-28 | Accepted; builds on 0020 |
 | [0070](0070-layout-rows-are-not-copied.md) | Layout rows of the detail are not copied | 2026-11-28 | Accepted; amends 0061 |
+| [0071](0071-a-project-follows-a-repo-whose-remote-changes.md) | A project follows a repo whose remote changes | 2026-11-29 | Accepted; amends 0014 and 0023 |

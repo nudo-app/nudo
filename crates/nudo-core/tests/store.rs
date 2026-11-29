@@ -3561,3 +3561,192 @@ fn an_id_that_is_not_a_uuid_v7_is_invalid() {
     }
     assert_eq!(store.list_tasks(&TaskFilter::default()).unwrap().len(), 0);
 }
+
+#[test]
+fn a_remote_that_changes_at_the_same_path_leaves_the_old_key_as_an_alias() {
+    let mut store = Store::open_in_memory().unwrap();
+    let project = store
+        .resolve_project(&git_identity("forgejo/xleon/old", "/src/foo"), MACHINE)
+        .unwrap();
+
+    let renamed = store
+        .resolve_project(&git_identity("github.com/xleon/new", "/src/foo"), MACHINE)
+        .unwrap();
+    assert_eq!(renamed.id, project.id);
+    assert_eq!(renamed.key, "github.com/xleon/new");
+    // A clone that still has the old remote, on another machine, finds the same project.
+    let clone = store
+        .resolve_project(&git_identity("forgejo/xleon/old", "/home/x/old"), "server")
+        .unwrap();
+    assert_eq!(clone.id, project.id);
+    assert_eq!(store.list_projects(None).unwrap().len(), 1);
+}
+
+#[test]
+fn a_path_key_is_not_kept_when_the_repo_gains_a_remote() {
+    let mut store = Store::open_in_memory().unwrap();
+    let project = store
+        .resolve_project(&git_identity("/src/foo", "/src/foo"), MACHINE)
+        .unwrap();
+    store
+        .resolve_project(&git_identity("forgejo/x/foo", "/src/foo"), MACHINE)
+        .unwrap();
+    // The old path is free for another repo: nothing remembers it.
+    let other = store
+        .resolve_project(&git_identity("/src/foo", "/src/foo"), "server")
+        .unwrap();
+    assert_ne!(other.id, project.id);
+}
+
+fn rekeyed_setup() -> (Store, Project) {
+    let mut store = Store::open_in_memory().unwrap();
+    let project = store
+        .resolve_project(&git_identity("forgejo/xleon/old", "/src/old"), MACHINE)
+        .unwrap();
+    (store, project)
+}
+
+#[test]
+fn rekey_takes_the_new_key_keeps_the_old_one_and_follows_the_name() {
+    let (mut store, project) = rekeyed_setup();
+    assert_eq!(project.name, "old");
+    let new = git_identity("github.com/xleon/new", "/src/new");
+
+    let rekeyed = store
+        .rekey_project(project.id, &new, MACHINE, Some("/src/old"))
+        .unwrap();
+    assert_eq!(rekeyed.id, project.id);
+    assert_eq!(rekeyed.key, "github.com/xleon/new");
+    assert_eq!(rekeyed.name, "new");
+    let paths = store.project_paths(MACHINE).unwrap();
+    assert_eq!(
+        paths
+            .iter()
+            .map(|p| (p.project_id, p.path.as_str()))
+            .collect::<Vec<_>>(),
+        [(project.id, "/src/new")]
+    );
+    // The new directory, and a clone with the old remote, both find it.
+    assert_eq!(
+        store.resolve_project(&new, "server").unwrap().id,
+        project.id
+    );
+    let old = git_identity("forgejo/xleon/old", "/home/x/old");
+    assert_eq!(
+        store.resolve_project(&old, "server").unwrap().id,
+        project.id
+    );
+    assert_eq!(store.list_projects(None).unwrap().len(), 1);
+}
+
+#[test]
+fn rekey_without_from_keeps_every_path_and_a_name_not_derived_from_the_key() {
+    let (mut store, project) = rekeyed_setup();
+    store.rename_project(project.id, "Mine").unwrap();
+    let new = with_aliases(
+        git_identity("github.com/xleon/new", "/src/new"),
+        &["host/srv/new"],
+    );
+
+    let rekeyed = store
+        .rekey_project(project.id, &new, MACHINE, None)
+        .unwrap();
+    assert_eq!(rekeyed.name, "Mine");
+    let paths: Vec<String> = store
+        .project_paths(MACHINE)
+        .unwrap()
+        .into_iter()
+        .map(|p| p.path)
+        .collect();
+    assert_eq!(paths, ["/src/new", "/src/old"]);
+    let by_alias = git_identity("host/srv/new", "/elsewhere/new");
+    assert_eq!(
+        store.resolve_project(&by_alias, "server").unwrap().id,
+        project.id
+    );
+}
+
+#[test]
+fn rekey_is_refused_when_a_key_or_the_path_belongs_to_another_project() {
+    let (mut store, project) = rekeyed_setup();
+    let other = store
+        .resolve_project(&git_identity("github.com/xleon/new", "/src/other"), MACHINE)
+        .unwrap();
+    let before = store.list_projects(None).unwrap();
+
+    let taken = git_identity("github.com/xleon/new", "/src/new");
+    let result = store.rekey_project(project.id, &taken, MACHINE, None);
+    assert!(
+        matches!(&result, Err(Error::ProjectExists { name, .. }) if *name == other.name),
+        "{result:?}"
+    );
+
+    // An alias that another project has counts too.
+    let aliased = with_aliases(
+        git_identity("github.com/xleon/fresh", "/src/new"),
+        &["github.com/xleon/new"],
+    );
+    let result = store.rekey_project(project.id, &aliased, MACHINE, None);
+    assert!(
+        matches!(result, Err(Error::ProjectExists { .. })),
+        "{result:?}"
+    );
+
+    let there = git_identity("github.com/xleon/fresh", "/src/other");
+    let result = store.rekey_project(project.id, &there, MACHINE, None);
+    assert!(matches!(result, Err(Error::PathTaken { .. })), "{result:?}");
+    assert_eq!(store.project(project.id).unwrap().key, "forgejo/xleon/old");
+    assert_eq!(store.list_projects(None).unwrap().len(), before.len());
+}
+
+#[test]
+fn rekey_refuses_a_path_that_is_not_the_projects_and_changes_nothing() {
+    let (mut store, project) = rekeyed_setup();
+    let new = git_identity("github.com/xleon/new", "/src/new");
+
+    let result = store.rekey_project(project.id, &new, MACHINE, Some("/src/ghost"));
+    assert!(matches!(result, Err(Error::NotFound { .. })), "{result:?}");
+    assert_eq!(store.project(project.id).unwrap().key, "forgejo/xleon/old");
+    assert_eq!(store.project_paths(MACHINE).unwrap().len(), 1);
+}
+
+#[test]
+fn rekey_refuses_the_inbox_directory_projects_and_non_repos() {
+    let (mut store, project) = rekeyed_setup();
+    let new = git_identity("github.com/xleon/new", "/src/new");
+    let inbox = store.inbox().unwrap();
+    assert!(matches!(
+        store.rekey_project(inbox.id, &new, MACHINE, None),
+        Err(Error::Invalid(_))
+    ));
+    let docs = store
+        .init_project(&dir_identity("/docs/notes"), MACHINE)
+        .unwrap();
+    assert!(matches!(
+        store.rekey_project(docs.project.id, &new, MACHINE, None),
+        Err(Error::Invalid(_))
+    ));
+    let not_a_repo = dir_identity("/docs/other");
+    assert!(matches!(
+        store.rekey_project(project.id, &not_a_repo, MACHINE, None),
+        Err(Error::Invalid(_))
+    ));
+    let to_inbox = git_identity("inbox", "/src/new");
+    assert!(matches!(
+        store.rekey_project(project.id, &to_inbox, MACHINE, None),
+        Err(Error::Invalid(_))
+    ));
+}
+
+#[test]
+fn rekey_to_a_key_the_project_already_has_is_refused() {
+    let (mut store, project) = rekeyed_setup();
+    let same = git_identity("forgejo/xleon/old", "/other/old");
+
+    let result = store.rekey_project(project.id, &same, MACHINE, None);
+    assert!(
+        matches!(result, Err(Error::ProjectExists { .. })),
+        "{result:?}"
+    );
+    assert_eq!(store.project_paths(MACHINE).unwrap().len(), 1);
+}

@@ -298,7 +298,7 @@ fn server() -> Vec<(&'static str, Value)> {
     vec![
         (
             "health",
-            exact::<Health>(json!({ "status": "ok", "version": "0.1.0", "api_version": 3 })),
+            exact::<Health>(json!({ "status": "ok", "version": "0.1.0", "api_version": 4 })),
         ),
         (
             "error_body",

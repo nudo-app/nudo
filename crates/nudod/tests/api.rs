@@ -133,7 +133,7 @@ async fn health_is_open() {
     assert_eq!(body["status"], "ok");
     assert_eq!(body["version"], nudo_core::VERSION);
     assert_eq!(body["api_version"], nudo_core::api::API_VERSION);
-    assert_eq!(body["api_version"], 3);
+    assert_eq!(body["api_version"], 4);
 
     // Neither the token nor the checks of a server without one apply to it.
     let foreign = [
@@ -1518,6 +1518,58 @@ async fn link_path_adds_an_alias() {
 }
 
 #[tokio::test]
+async fn rekeying_a_project_follows_its_new_remote_and_keeps_the_old_one() {
+    let app = app(None);
+    let id = project(&app).await;
+    let rekey = |key: &str, root: &str| {
+        json!({
+            "key": key,
+            "name": "foo",
+            "kind": "git",
+            "root": root,
+            "machine": "laptop",
+        })
+    };
+    let uri = format!("/projects/{id}/rekey");
+
+    let mut body = rekey("github.com/xleon/bar", "/src/bar");
+    body["from"] = json!("/src/foo");
+    let (status, project) = call(&app, "POST", &uri, Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{project}");
+    assert_eq!(project["key"], "github.com/xleon/bar");
+    assert_eq!(project["name"], "bar");
+
+    for identity in [
+        rekey("github.com/xleon/bar", "/other/bar"),
+        rekey("forgejo/xleon/foo", "/other/foo"),
+    ] {
+        let (status, resolved) = call(&app, "POST", "/projects/resolve", Some(identity)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(resolved["id"], id.as_str());
+    }
+
+    // Another project has this key now.
+    let (status, other) = call(
+        &app,
+        "POST",
+        "/projects/resolve",
+        Some(rekey("github.com/xleon/third", "/src/third")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let taken = rekey("github.com/xleon/third", "/src/bar");
+    let (status, err) = call(&app, "POST", &uri, Some(taken)).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(err["code"], "project_exists");
+    let _ = other;
+
+    let unknown = format!("/projects/{}/rekey", uuid::Uuid::now_v7());
+    let (status, err) = call(&app, "POST", &unknown, Some(rekey("x/y/z", "/z"))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(err["code"], "not_found");
+}
+
+#[tokio::test]
 async fn moving_a_project_replaces_its_path_and_notifies() {
     let app = app(None);
     let (_, project) = call(
@@ -2562,6 +2614,7 @@ enum WriteRoute {
     InitProject,
     LinkPath,
     MoveProject,
+    RekeyProject,
     RenameProject,
     DeleteProject,
     AddTask,
@@ -2579,10 +2632,11 @@ enum WriteRoute {
 }
 
 impl WriteRoute {
-    const ALL: [Self; 17] = [
+    const ALL: [Self; 18] = [
         Self::InitProject,
         Self::LinkPath,
         Self::MoveProject,
+        Self::RekeyProject,
         Self::RenameProject,
         Self::DeleteProject,
         Self::AddTask,
@@ -2626,6 +2680,18 @@ impl WriteRoute {
                 project("/move"),
                 Some(json!({ "machine": "laptop", "from": "/src/foo", "to": "/src/bar" })),
             ),
+            RekeyProject => (
+                "POST",
+                project("/rekey"),
+                Some(json!({
+                    "key": "github.com/xleon/foo",
+                    "name": "foo",
+                    "kind": "git",
+                    "root": "/src/bar",
+                    "machine": "laptop",
+                    "from": "/src/foo",
+                })),
+            ),
             RenameProject => ("PATCH", project(""), Some(json!({ "name": "renamed" }))),
             DeleteProject => ("DELETE", project(""), None),
             AddTask => (
@@ -2665,7 +2731,9 @@ impl WriteRoute {
         assert!(status.is_success(), "{self:?}: {status} {response}");
         match self {
             InitProject => ("project_updated", response["project"]["id"].clone()),
-            LinkPath | MoveProject | RenameProject => ("project_updated", json!(setup.project)),
+            LinkPath | MoveProject | RekeyProject | RenameProject => {
+                ("project_updated", json!(setup.project))
+            }
             DeleteProject => ("project_deleted", json!(setup.project)),
             AddTask => ("task_created", response["id"].clone()),
             RestoreTask => ("task_created", json!(setup.deleted)),

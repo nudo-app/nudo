@@ -654,13 +654,199 @@ fn link_asks_which_path_when_several_are_gone() {
 }
 
 #[test]
-fn link_refuses_a_repo_with_a_remote() {
+fn link_refuses_a_repo_whose_remote_already_has_a_project() {
     let env = Env::new();
     let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    env.ok(&repo, &["add", "idea"]);
+    let other = env.repo("bar", "https://forgejo.example.com/xleon/bar.git");
+    env.ok(&other, &["add", "another"]);
 
-    let err = env.fails(&repo, &["link", "foo"]);
+    let err = env.fails(&repo, &["link", "bar"]);
 
-    assert!(err.contains("has a remote"), "{err}");
+    assert!(
+        err.contains("has a remote that belongs to project foo"),
+        "{err}"
+    );
+}
+
+#[test]
+fn link_names_the_project_that_has_the_remote_as_an_alias() {
+    let env = Env::new();
+    let both = env.path("both");
+    common::git(&both, &["init", "-q", "-b", "main"]);
+    common::git(
+        &both,
+        &[
+            "remote",
+            "add",
+            "one",
+            "https://forgejo.example.com/xleon/one.git",
+        ],
+    );
+    common::git(
+        &both,
+        &[
+            "remote",
+            "add",
+            "two",
+            "https://host.example.com/xleon/two.git",
+        ],
+    );
+    env.ok(&both, &["add", "idea"]);
+    let other = env.repo("other", "https://forgejo.example.com/xleon/other.git");
+    env.ok(&other, &["add", "another"]);
+
+    // One of the two remotes is the key and the other an alias: both name the project.
+    for (i, url) in [
+        "https://forgejo.example.com/xleon/one.git",
+        "https://host.example.com/xleon/two.git",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let clone = env.repo(&format!("clone{i}"), url);
+        let err = env.fails(&clone, &["link", "other"]);
+        assert!(
+            err.contains("has a remote that belongs to project both"),
+            "{err}"
+        );
+    }
+}
+
+/// The checkout at `dir` now has the remote `url`.
+fn set_remote(dir: &Path, url: &str) {
+    common::git(dir, &["remote", "set-url", "origin", url]);
+}
+
+#[test]
+fn a_renamed_repo_in_a_new_directory_asks_for_link_and_keeps_its_project() {
+    let env = Env::new();
+    let old = env.repo("old", "https://forgejo.example.com/xleon/old.git");
+    env.ok(&old, &["add", "idea"]);
+    // The repo is renamed on the forge: the old checkout is told, the new one is a clone.
+    set_remote(&old, "https://forgejo.example.com/xleon/new.git");
+    let new = env.repo("new", "https://forgejo.example.com/xleon/new.git");
+
+    let out = env.run(&new, &["ls", "--json"]);
+    assert!(!out.status.success());
+    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(err["code"], "no_project");
+    assert!(
+        err["hint"].as_str().unwrap().contains("`nudo link old`"),
+        "{err}"
+    );
+    let err = env.fails(&new, &["init"]);
+    assert!(err.contains("`nudo link old`"), "{err}");
+    assert_eq!(env.json(&new, &["projects"]).as_array().unwrap().len(), 1);
+
+    let linked = env.json(&new, &["link", "old"]);
+    assert_eq!(linked["key"], "forgejo.example.com/xleon/new");
+    assert_eq!(linked["name"], "new");
+    assert_eq!(titles(&env.json(&new, &["ls"])), ["idea"]);
+    assert_eq!(titles(&env.json(&old, &["ls"])), ["idea"]);
+    assert_eq!(env.json(&new, &["projects"]).as_array().unwrap().len(), 1);
+    // A clone still on the old remote finds the project too.
+    let stale = env.repo("stale", "https://forgejo.example.com/xleon/old.git");
+    assert_eq!(titles(&env.json(&stale, &["ls"])), ["idea"]);
+}
+
+#[test]
+fn link_replaces_a_vanished_path_with_the_new_checkout() {
+    let env = Env::new();
+    let old = env.repo("old", "https://forgejo.example.com/xleon/old.git");
+    env.ok(&old, &["add", "idea"]);
+    std::fs::remove_dir_all(&old).unwrap();
+    let new = env.repo("new", "git@github.com:xleon/new.git");
+
+    let said = env.ok(&new, &["link", "old"]);
+
+    assert!(said.contains("Project new is now also at"), "{said}");
+    assert!(
+        said.contains("It now follows github.com/xleon/new"),
+        "{said}"
+    );
+    assert_eq!(titles(&env.json(&new, &["ls"])), ["idea"]);
+    let projects = env.json(&new, &["projects"]);
+    assert_eq!(projects.as_array().unwrap().len(), 1);
+    assert_eq!(projects[0]["key"], "github.com/xleon/new");
+    assert_eq!(projects[0]["missing_path"], false);
+}
+
+#[test]
+fn init_new_creates_a_project_for_a_repo_that_looks_like_a_rename() {
+    let env = Env::new();
+    let old = env.repo("old", "https://forgejo.example.com/xleon/old.git");
+    env.ok(&old, &["add", "idea"]);
+    set_remote(&old, "https://forgejo.example.com/xleon/new.git");
+    let new = env.repo("new", "https://forgejo.example.com/xleon/new.git");
+
+    env.ok(&new, &["init", "--new"]);
+
+    assert_eq!(env.json(&new, &["projects"]).as_array().unwrap().len(), 2);
+    assert_eq!(titles(&env.json(&new, &["ls"])), Vec::<&str>::new());
+}
+
+#[test]
+fn a_new_repo_of_the_same_owner_is_not_taken_for_a_move() {
+    let env = Env::new();
+    let old = env.repo("old", "https://forgejo.example.com/xleon/old.git");
+    env.ok(&old, &["add", "idea"]);
+
+    let other = env.repo("other", "https://forgejo.example.com/xleon/other.git");
+    env.ok(&other, &["add", "mine"]);
+
+    assert_eq!(env.json(&other, &["projects"]).as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn a_clone_on_another_path_of_a_known_repo_is_not_a_move() {
+    let env = Env::new();
+    let first = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    env.ok(&first, &["add", "idea"]);
+
+    let clone = env.repo("elsewhere/foo", "https://forgejo.example.com/xleon/foo.git");
+    env.ok(&clone, &["init"]);
+
+    assert_eq!(titles(&env.json(&clone, &["ls"])), ["idea"]);
+    assert_eq!(env.json(&clone, &["projects"]).as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn link_from_a_repo_with_a_remote_needs_a_server_that_knows_rekey() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::sync::{Arc, Mutex};
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let server = format!("http://{}", listener.local_addr().unwrap());
+    let requests = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&requests);
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut first = String::new();
+            reader.read_line(&mut first).unwrap();
+            seen.lock().unwrap().push(first.trim().to_string());
+            let body = r#"{"status":"ok","version":"0.0.1","api_version":3}"#;
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    let env = Env::new();
+    let repo = env.repo("new", "https://forgejo.example.com/xleon/new.git");
+
+    let out = env
+        .cmd(&repo, &["--json", "link", "old"])
+        .env("NUDO_SERVER", &server)
+        .output()
+        .unwrap();
+
+    assert!(!out.status.success());
+    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(err["code"], "server_too_old");
+    assert_eq!(*requests.lock().unwrap(), ["GET /health HTTP/1.1"]);
 }
 
 /// Makes a plain-directory project as another machine would: it has a path there only.

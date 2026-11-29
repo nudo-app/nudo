@@ -110,11 +110,12 @@ impl Ctx<'_> {
         tui::run(self.client, config, find_home, args.all, follow)
     }
 
-    /// A repo keyed by its path gets a new project wherever it goes, so one that moved must
-    /// be caught before that happens: it is resolved without creating anything first.
+    /// A repo gets a new project wherever it goes when nothing knows it: a repo keyed by its
+    /// path that moved, or one whose remote changed (a rename, another forge). Those must be
+    /// caught before that happens, so it is resolved without creating anything first.
     fn current_project(&self) -> Result<Project> {
         let mut request = self.identity_request()?;
-        let guarded = request.identity.kind == ProjectKind::Git && keyed_by_path(&request.identity);
+        let guarded = request.identity.kind == ProjectKind::Git;
         request.create = !guarded;
         match self.client.resolve(&request) {
             Err(err) if err.code() == "no_project" => {

@@ -5,8 +5,8 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use nudo_core::Store;
 use nudo_core::api::{
-    LinkPathRequest, MoveProjectRequest, ProjectPathsQuery, ProjectsQuery, RenameProjectRequest,
-    ResolveRequest,
+    LinkPathRequest, MoveProjectRequest, ProjectPathsQuery, ProjectsQuery, RekeyProjectRequest,
+    RenameProjectRequest, ResolveRequest,
 };
 use nudo_core::model::{InitOutcome, Project, ProjectId, ProjectPath, ProjectSummary};
 
@@ -84,6 +84,23 @@ pub(crate) async fn move_project(
     let (from, to) = (req.from.to_string_lossy(), req.to.to_string_lossy());
     let project = writer
         .write_project(|store| store.move_project(id, &req.machine, &from, &to))
+        .await?;
+    Ok(Json(project))
+}
+
+/// Gives a repo project the keys of the clone that sends them (409 `project_exists` or
+/// `path_taken` if they or its path belong to another project, 404 if `from` isn't a path of
+/// the project, 400 for the inbox and directory projects).
+pub(crate) async fn rekey_project(
+    writer: Writer,
+    ApiPath(id): ApiPath<ProjectId>,
+    ApiJson(req): ApiJson<RekeyProjectRequest>,
+) -> ApiResult<Json<Project>> {
+    let from = req.from.as_ref().map(|p| p.to_string_lossy());
+    let project = writer
+        .write_project(|store| {
+            store.rekey_project(id, &req.identity, &req.machine, from.as_deref())
+        })
         .await?;
     Ok(Json(project))
 }

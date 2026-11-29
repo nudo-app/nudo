@@ -59,7 +59,9 @@ cli-project-inside = Es liegt im Projekt { $parent }, dessen Aufgaben dort bleib
 cli-project-took-over = Das Repository hat diese Projekte übernommen; ihre Aufgaben erscheinen nur in den globalen Ansichten:
 cli-project-keeps-nested = Diese darin enthaltenen Projekte behalten ihre eigenen Aufgaben:
 cli-project-moved = '{ $path }' sieht aus wie ein verschobenes Projekt
-cli-project-has-remote = '{ $path }' hat ein Remote: es findet sein Projekt von selbst
+cli-project-has-remote = '{ $path }' hat ein Remote, das zum Projekt { $name } gehört: es findet sein Projekt von selbst
+cli-project-rekeyed = { $linked }
+    Es folgt jetzt { $key }
 cli-project-link-inbox = Der Eingang hat kein Verzeichnis und kann nicht mit einem verknüpft werden
 cli-project-not-found = kein Projekt namens '{ $name }'
 cli-project-ambiguous = mehrere Projekte heißen '{ $name }'

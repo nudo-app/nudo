@@ -54,7 +54,7 @@ nudo config get <key> --json          # {"key","source","value"}; source: env, f
 nudo config set <key> <value> --json  # only when the user asks
 nudo config unset <key> --json        # back to the default; only when the user asks
 nudo init --json                      # make a plain directory a project
-nudo link <project> --json            # point a moved project to this directory, or attach one with no path on this machine
+nudo link <project> --json            # point a moved project to this directory, attach one with no path on this machine, or, from a repo whose remote no project has, make the project follow that remote (a renamed repo or another forge)
 nudo rename <name> --json [--project <name or id>]  # rename this project, or another one
 nudo projects rm <project> --yes --json  # delete a project with all its tasks and labels, for good; only when the user asks. Without --yes it fails with `confirm_required`; the inbox can't be deleted
 ```

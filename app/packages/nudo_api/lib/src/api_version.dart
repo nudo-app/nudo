@@ -7,3 +7,6 @@ const apiVersionDependencies = 2;
 
 /// A client-chosen id for a new task (ADR 0068).
 const apiVersionClientIds = 3;
+
+/// Changing the key of a project (ADR 0071).
+const apiVersionRekey = 4;

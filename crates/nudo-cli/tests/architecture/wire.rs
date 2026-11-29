@@ -6,8 +6,8 @@ use std::collections::BTreeSet;
 use nudo_core::api::{
     AddComment, AddDependency, AddLink, CreatePairing, Device, EditComment, ErrorBody, Event,
     EventEnvelope, Health, LabelsQuery, LinkPathRequest, LinkQuery, MoveProjectRequest,
-    PairRequest, Paired, Pairing, ProjectPathsQuery, ProjectsQuery, RenameProjectRequest,
-    ReorderRequest, ResolveRequest, SearchQuery,
+    PairRequest, Paired, Pairing, ProjectPathsQuery, ProjectsQuery, RekeyProjectRequest,
+    RenameProjectRequest, ReorderRequest, ResolveRequest, SearchQuery,
 };
 use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::model::{
@@ -111,6 +111,7 @@ fn minimal_payloads() -> Vec<Payload> {
         from_json::<ResolveRequest>(merged(&identity, &json!({ "machine": "m" }))),
         from_json::<LinkPathRequest>(json!({ "machine": "m", "path": "/p" })),
         from_json::<MoveProjectRequest>(json!({ "machine": "m", "from": "/a", "to": "/b" })),
+        from_json::<RekeyProjectRequest>(merged(&identity, &json!({ "machine": "m" }))),
         from_json::<RenameProjectRequest>(json!({ "name": "n" })),
         from_json::<ReorderRequest>(json!({})),
         from_query::<ProjectsQuery>(""),

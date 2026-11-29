@@ -76,7 +76,9 @@ impl Store {
             // The name stays: the directory is the same, and it may have been renamed.
             None => match here {
                 Some(id) => {
-                    refuse_inbox(&get_project_in(&tx, id)?, "become a repo")?;
+                    let old = get_project_in(&tx, id)?;
+                    refuse_inbox(&old, "become a repo")?;
+                    keep_old_key_as_alias(&tx, &old)?;
                     tx.execute(
                         "UPDATE projects SET key = ?2, kind = ?3, updated_at = ?4
                          WHERE id = ?1",
@@ -290,6 +292,87 @@ impl Store {
         Ok(project)
     }
 
+    /// Gives the repo project `id` the keys of `identity`, which is the repo at `machine`'s
+    /// path `identity.root`: its remote changed, or moved to another forge, and this is the
+    /// clone that has the new one. The old key becomes an alias, so clones that still have
+    /// the old remote keep finding the project; the new key becomes its own, and the
+    /// identity's other keys are added as aliases. The root becomes a path of the project,
+    /// `from` stops being one when it is given, and the name follows the key if it was the
+    /// last segment of the old one, as it does for [`Store::move_project`].
+    ///
+    /// Fails, changing nothing, with [`Error::ProjectExists`] if one of the keys already
+    /// belongs to a project, this one included (the repo finds its project on its own then),
+    /// with [`Error::PathTaken`] if the root belongs to another project, with not found if
+    /// `from` is not a path of the project, and for the inbox and for directory projects,
+    /// which have no remote to follow.
+    pub fn rekey_project(
+        &mut self,
+        id: ProjectId,
+        identity: &ProjectIdentity,
+        machine: &str,
+        from: Option<&str>,
+    ) -> Result<Project> {
+        refuse_unknown_kind(identity)?;
+        refuse_inbox_keys(identity)?;
+        if identity.kind != ProjectKind::Git {
+            return Err(Error::Invalid("only a git repo has a key to follow".into()));
+        }
+        let tx = self.conn.transaction()?;
+        let project = get_project_in(&tx, id)?;
+        refuse_inbox(&project, "change its key")?;
+        if project.kind != ProjectKind::Git {
+            return Err(Error::Invalid(
+                "a directory project has no remote to follow".into(),
+            ));
+        }
+        for key in identity_keys(identity) {
+            if let Some(owner) = project_by_any_key(&tx, key)? {
+                return Err(Error::ProjectExists {
+                    key: key.clone(),
+                    name: owner.name,
+                });
+            }
+        }
+        let root = identity.root.to_string_lossy();
+        if let Some(owner) = project_at_path(&tx, machine, &root)?
+            && owner != id
+        {
+            return Err(Error::PathTaken {
+                path: root.into_owned(),
+                name: get_project_in(&tx, owner)?.name,
+            });
+        }
+        if let Some(from) = from {
+            if project_at_path(&tx, machine, from)? != Some(id) {
+                return Err(Error::not_found(Entity::ProjectPath, from));
+            }
+            tx.execute(
+                "DELETE FROM project_paths WHERE machine = ?1 AND path = ?2",
+                params![machine, from],
+            )?;
+        }
+
+        keep_old_key_as_alias(&tx, &project)?;
+        let last_segment = |key: &str| key.rsplit('/').next().map(str::to_string);
+        let name = match last_segment(&project.key) {
+            Some(old) if truncate_name(&old) == project.name => {
+                let new = last_segment(&identity.key).unwrap_or_else(|| identity.name.clone());
+                let new = truncate_name(&new);
+                check_text(new, TextField::ProjectName, forbidden_in_line)?;
+                new.to_string()
+            }
+            _ => project.name,
+        };
+        tx.execute(
+            "UPDATE projects SET key = ?2, name = ?3, updated_at = ?4 WHERE id = ?1",
+            params![id, identity.key, name, Utc::now()],
+        )?;
+        record_path_and_aliases(&tx, machine, &identity.root.to_string_lossy(), id, identity)?;
+        let project = get_project_in(&tx, id)?;
+        tx.commit()?;
+        Ok(project)
+    }
+
     /// Every project path on `machine`.
     pub fn project_paths(&self, machine: &str) -> Result<Vec<ProjectPath>> {
         let mut stmt = self.conn.prepare(
@@ -476,6 +559,18 @@ fn record_path_and_aliases(
             "INSERT OR IGNORE INTO project_keys (key, project_id)
              SELECT ?1, ?2 WHERE NOT EXISTS (SELECT 1 FROM projects WHERE key = ?1)",
             params![key, project],
+        )?;
+    }
+    Ok(())
+}
+
+/// Before a repo project's key is replaced: a remote key stays as an alias, so clones that
+/// still have it find the project. A path key is only where the repo was, not what it is.
+fn keep_old_key_as_alias(conn: &Connection, project: &Project) -> Result<()> {
+    if project.kind == ProjectKind::Git && !Path::new(&project.key).is_absolute() {
+        conn.execute(
+            "INSERT OR IGNORE INTO project_keys (key, project_id) VALUES (?1, ?2)",
+            params![project.key, project.id],
         )?;
     }
     Ok(())

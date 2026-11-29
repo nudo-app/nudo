@@ -48,7 +48,8 @@ pub struct Health {
 /// - 1: has devices and pairing.
 /// - 2: has dependencies between tasks and the `unblocked` filter.
 /// - 3: `POST /tasks` honours a client-chosen id (ADR 0068).
-pub const API_VERSION: u32 = 3;
+/// - 4: `POST /projects/{id}/rekey` changes the key of a project (ADR 0071).
+pub const API_VERSION: u32 = 4;
 
 /// The API level that devices and pairing need: `nudo login` and `nudo device` refuse a
 /// server below it.
@@ -61,6 +62,10 @@ pub const API_VERSION_DEPENDENCIES: u32 = 2;
 /// The API level that a client-chosen task id needs: a server below it ignores the `id` of a
 /// new task silently, so a client that retries a creation requires it (ADR 0068).
 pub const API_VERSION_CLIENT_IDS: u32 = 3;
+
+/// The API level that changing the key of a project needs: a server below it has no
+/// `POST /projects/{id}/rekey`, so `nudo link` from a repo with a remote refuses it (ADR 0071).
+pub const API_VERSION_REKEY: u32 = 4;
 
 /// Body of every error response.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -193,6 +198,18 @@ pub struct MoveProjectRequest {
     pub machine: String,
     pub from: PathBuf,
     pub to: PathBuf,
+}
+
+/// Body of `POST /projects/{id}/rekey`: the project takes the keys of the repo at
+/// `identity.root` (ADR 0071).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RekeyProjectRequest {
+    #[serde(flatten)]
+    pub identity: ProjectIdentity,
+    pub machine: String,
+    /// A path of the project that stops being one, as in [`MoveProjectRequest`].
+    #[serde(default)]
+    pub from: Option<PathBuf>,
 }
 
 /// Body of `PATCH /projects/{id}`.

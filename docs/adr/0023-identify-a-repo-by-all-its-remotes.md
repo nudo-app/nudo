@@ -1,6 +1,6 @@
 # 0023. Identify a repo by all its remotes
 
-- Status: Accepted; amends [0010](0010-project-identity-from-repo-root-and-remote.md)
+- Status: Accepted; amends [0010](0010-project-identity-from-repo-root-and-remote.md), amended by [0071](0071-a-project-follows-a-repo-whose-remote-changes.md)
 - Date: 2026-11-02
 
 ## Context

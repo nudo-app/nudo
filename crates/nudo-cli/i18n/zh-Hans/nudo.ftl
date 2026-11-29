@@ -58,7 +58,9 @@ cli-project-inside = 它位于项目 { $parent } 之内，该项目的任务仍�
 cli-project-took-over = 该仓库接管了这些项目；它们的任务只显示在全局视图中：
 cli-project-keeps-nested = 其中包含的这些项目保留各自的任务：
 cli-project-moved = '{ $path }' 看起来是一个被移动过的项目
-cli-project-has-remote = '{ $path }' 有远程仓库：它能自行找到所属项目
+cli-project-has-remote = '{ $path }' 的远程仓库属于项目 { $name }：它能自行找到所属项目
+cli-project-rekeyed = { $linked }
+    现在它跟随 { $key }
 cli-project-link-inbox = 收件箱没有目录，无法链接到目录
 cli-project-not-found = 没有名为 '{ $name }' 的项目
 cli-project-ambiguous = 有多个项目名为 '{ $name }'

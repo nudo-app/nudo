@@ -60,7 +60,9 @@ cli-project-inside = Он находится внутри проекта { $pare
 cli-project-took-over = Репозиторий принял эти проекты; их задачи видны только в общих представлениях:
 cli-project-keeps-nested = Эти вложенные проекты сохраняют собственные задачи:
 cli-project-moved = '{ $path }' похож на перемещённый проект
-cli-project-has-remote = у '{ $path }' есть удалённый репозиторий: он находит свой проект сам
+cli-project-has-remote = у '{ $path }' есть удалённый репозиторий, принадлежащий проекту { $name }: он находит свой проект сам
+cli-project-rekeyed = { $linked }
+    Теперь он следует за { $key }
 cli-project-link-inbox = у входящих нет каталога, и их нельзя привязать к каталогу
 cli-project-not-found = нет проекта с именем '{ $name }'
 cli-project-ambiguous = несколько проектов называются '{ $name }'

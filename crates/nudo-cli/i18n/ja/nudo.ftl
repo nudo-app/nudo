@@ -58,7 +58,9 @@ cli-project-inside = プロジェクト { $parent } の内側にあります。�
 cli-project-took-over = このリポジトリがプロジェクトを引き継ぎました。そのタスクは全体ビューにのみ表示されます：
 cli-project-keeps-nested = 内側にある次のプロジェクトは、それぞれのタスクを保持します：
 cli-project-moved = '{ $path }' は移動されたプロジェクトのようです
-cli-project-has-remote = '{ $path }' にはリモートがあります。どのプロジェクトか自動で判別できます
+cli-project-has-remote = '{ $path }' のリモートはプロジェクト { $name } のものです。どのプロジェクトか自動で判別できます
+cli-project-rekeyed = { $linked }
+    { $key } を追跡するようになりました
 cli-project-link-inbox = 受信箱にはディレクトリがないため、ディレクトリにリンクできません
 cli-project-not-found = '{ $name }' というプロジェクトはありません
 cli-project-ambiguous = '{ $name }' というプロジェクトが複数あります

@@ -237,6 +237,7 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/projects/{id}/paths", post(projects::link_path))
         .route("/projects/{id}/move", post(projects::move_project))
+        .route("/projects/{id}/rekey", post(projects::rekey_project))
         .route("/tasks", get(tasks::list_tasks).post(tasks::add_task))
         .route("/tasks/count", get(tasks::count_tasks))
         .route(

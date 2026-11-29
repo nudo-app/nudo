@@ -61,7 +61,7 @@ void main() {
         );
       });
       final api = clientOver(adapter).api;
-      expect((await api.health()).apiVersion, 3);
+      expect((await api.health()).apiVersion, 4);
       final paired = await api.pair(const PairRequest(code: 'ABCD-1234'));
       expect(paired.token, 'nudo_x');
       expect((await api.inbox()).kind, ProjectKind.inbox);

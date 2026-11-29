@@ -10,8 +10,8 @@ use chrono::NaiveDate;
 use nudo_core::api::{
     AddComment, AddDependency, AddLink, CLIENT_HEADER, CreatePairing, Device, EditComment,
     ErrorBody, Health, LabelsQuery, LinkPathRequest, LinkQuery, MoveProjectRequest, PairRequest,
-    Paired, Pairing, ProjectPathsQuery, ProjectsQuery, RenameProjectRequest, ReorderRequest,
-    ResolveRequest, SESSION_HEADER, SearchQuery,
+    Paired, Pairing, ProjectPathsQuery, ProjectsQuery, RekeyProjectRequest, RenameProjectRequest,
+    ReorderRequest, ResolveRequest, SESSION_HEADER, SearchQuery,
 };
 use nudo_core::backup::{BackupStatus, Snapshot};
 use nudo_core::model::{
@@ -210,6 +210,11 @@ impl Client {
 
     pub fn move_project(&self, id: ProjectId, request: &MoveProjectRequest) -> Result<Project> {
         self.post(&format!("/projects/{id}/move"), request)
+    }
+
+    /// Gives a repo project the keys of the clone at `request.identity.root`.
+    pub fn rekey_project(&self, id: ProjectId, request: &RekeyProjectRequest) -> Result<Project> {
+        self.post(&format!("/projects/{id}/rekey"), request)
     }
 
     pub fn rename_project(&self, id: ProjectId, request: &RenameProjectRequest) -> Result<Project> {
