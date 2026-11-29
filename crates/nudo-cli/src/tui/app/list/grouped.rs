@@ -18,7 +18,7 @@ pub(super) struct Grouped<'a> {
 }
 
 impl Grouped<'_> {
-    /// Completed tasks after the open ones of their section (today's, under Today), the
+    /// Completed tasks after the open ones of their section, the
     /// most recent first; subtasks the same under their task. Open tasks keep the server
     /// order (the sort is stable), except that Overdue and Upcoming go by due date, the
     /// earliest first, and No date reverses it: the newest task, which the server puts
@@ -51,14 +51,5 @@ impl Grouped<'_> {
             .iter()
             .map(|t| 1 + self.children.get(&t.id).map_or(0, Vec::len))
             .sum()
-    }
-
-    /// How many of the rows [`Self::count`] counts are completed tasks.
-    pub(super) fn done(&self, tasks: &[&Task]) -> usize {
-        tasks
-            .iter()
-            .flat_map(|t| std::iter::once(*t).chain(self.subtasks(t.id)))
-            .filter(|t| t.is_completed())
-            .count()
     }
 }

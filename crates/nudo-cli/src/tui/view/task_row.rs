@@ -130,10 +130,9 @@ fn unmarked_row_text(
             key,
             title,
             count,
-            done,
             more,
             collapsed,
-        } => (*key, title, (*count, *done), *more, *collapsed),
+        } => (*key, title, *count, *more, *collapsed),
         Row::Task {
             id,
             depth,
@@ -157,7 +156,10 @@ fn unmarked_row_text(
     let color = match key {
         SectionKey::Overdue => theme.danger(),
         SectionKey::Today => theme.warning(),
-        SectionKey::Completed | SectionKey::CompletedResults | SectionKey::Yesterday => faded,
+        SectionKey::Completed
+        | SectionKey::CompletedResults
+        | SectionKey::CompletedToday
+        | SectionKey::Yesterday => faded,
         _ => theme.accent(),
     };
     let icon = match key {
@@ -170,7 +172,7 @@ fn unmarked_row_text(
         format!(" {arrow} {icon}{title}"),
         Style::new().bold().fg(color),
     )];
-    spans.extend(section_count(count, theme));
+    spans.push(section_count(count, theme));
     if more > 0 {
         spans.push(Span::styled(
             format!(" · {}", fl!("tui-section-more", count = more)),
@@ -180,22 +182,9 @@ fn unmarked_row_text(
     (Line::from(spans).into(), None)
 }
 
-/// The count of a section header, `(count, done)`, after two spaces: `open / done` when
-/// some of its tasks are done (only Today counts them), the open ones in the text color so
-/// they stand out and the rest in `dim`; just `count`, in `dim`, otherwise.
-fn section_count((count, done): (usize, usize), theme: Theme) -> Vec<Span<'static>> {
-    let dim = theme.dim();
-    if done == 0 {
-        return vec![Span::styled(format!("  {count}"), dim)];
-    }
-    vec![
-        Span::styled("  ", dim),
-        Span::styled(count.saturating_sub(done).to_string(), theme.text()),
-        Span::styled(
-            format!("{}{done}", fl!("tui-section-progress-separator")),
-            dim,
-        ),
-    ]
+/// The count of a section header, after two spaces, in `dim`.
+fn section_count(count: usize, theme: Theme) -> Span<'static> {
+    Span::styled(format!("  {count}"), theme.dim())
 }
 
 /// The row of a task at `depth` with its `subtasks`, in `section`. Its due date is left out
@@ -542,7 +531,6 @@ mod tests {
             key: SectionKey::Overdue,
             title: "Overdue".into(),
             count: 3,
-            done: 0,
             more: 0,
             collapsed: true,
         };
@@ -561,31 +549,6 @@ mod tests {
         let mut rows = ListRows::new(context, 30);
         let text = row_text(&mut rows, &header, section, false);
         assert_eq!(lines(&text), [format!(" ▸ {} Overdue  3", icons::OVERDUE)]);
-    }
-
-    #[test]
-    fn the_today_header_shows_its_open_tasks_brighter_than_its_done_ones() {
-        let tasks = Tasks::default();
-        let header = Row::Section {
-            key: SectionKey::Today,
-            title: "Today".into(),
-            count: 3,
-            done: 1,
-            more: 0,
-            collapsed: false,
-        };
-        let mut rows = ListRows::new(tasks.context(false), 30);
-        let text = row_text(&mut rows, &header, Some(SectionKey::Today), false);
-        assert_eq!(lines(&text), [" ▾ Today  2 / 1"]);
-        let spans = &text.lines[0].spans;
-        let open = spans.iter().find(|s| s.content == "2").expect("open count");
-        let done = spans
-            .iter()
-            .find(|s| s.content.ends_with('1'))
-            .expect("done");
-        assert_eq!(open.style, Theme::default().text());
-        assert_eq!(done.style, Theme::default().dim());
-        assert_ne!(open.style, done.style);
     }
 
     #[test]

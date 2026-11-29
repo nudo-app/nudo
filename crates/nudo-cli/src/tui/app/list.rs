@@ -40,6 +40,8 @@ pub enum SectionKey {
     Upcoming,
     Date(NaiveDate),
     NoDate,
+    /// Completed today.
+    CompletedToday,
     /// Completed yesterday.
     Yesterday,
     /// Completed before yesterday.
@@ -55,9 +57,6 @@ pub enum Row {
         key: SectionKey,
         title: String,
         count: usize,
-        /// Completed tasks among `count`; only Today counts them, and the header shows
-        /// `done / count` when there are any.
-        done: usize,
         /// Tasks of the section still on the server (older completed ones).
         more: u64,
         collapsed: bool,
@@ -526,7 +525,7 @@ impl ListView {
     pub(super) fn done_section(&self, task: &Task, done: CompletedFilter) -> Option<SectionKey> {
         let day = task.completed_at?.with_timezone(&Local).date_naive();
         if day >= self.today {
-            (done != CompletedFilter::Hidden).then_some(SectionKey::Today)
+            (done != CompletedFilter::Hidden).then_some(SectionKey::CompletedToday)
         } else if day == self.yesterday() {
             matches!(done, CompletedFilter::Recent | CompletedFilter::All)
                 .then_some(SectionKey::Yesterday)
@@ -657,6 +656,7 @@ impl ListView {
             SectionKey::Completed | SectionKey::CompletedResults => {
                 fl!("tui-section-completed")
             }
+            SectionKey::CompletedToday => fl!("tui-section-completed-today"),
             SectionKey::Yesterday => fl!("tui-section-yesterday"),
             SectionKey::Date(d) if Some(d) == self.today.checked_add_days(Days::new(1)) => {
                 fl!("tui-section-tomorrow")
@@ -703,7 +703,6 @@ impl ListView {
                 key,
                 title: self.section_title(key),
                 count: completed.len(),
-                done: 0,
                 more: 0,
                 collapsed,
             });
@@ -756,8 +755,8 @@ impl ListView {
         for key in keys {
             let tasks = &grouped.sections[&key];
             let collapsed = self.collapsed.contains(&(self.view, key));
-            let counts = (grouped.count(tasks), grouped.done(tasks));
-            rows.push(self.section_row(key, counts, collapsed, data));
+            let count = grouped.count(tasks);
+            rows.push(self.section_row(key, count, collapsed, data));
             if collapsed {
                 continue;
             }
@@ -785,19 +784,12 @@ impl ListView {
         rows
     }
 
-    /// The header of section `key`, with `(count, done)` of its rows.
-    fn section_row(
-        &self,
-        key: SectionKey,
-        (count, done): (usize, usize),
-        collapsed: bool,
-        data: &Data,
-    ) -> Row {
+    /// The header of section `key`, with the `count` of its rows.
+    fn section_row(&self, key: SectionKey, count: usize, collapsed: bool, data: &Data) -> Row {
         Row::Section {
             key,
             title: self.section_title(key),
             count,
-            done: if key == SectionKey::Today { done } else { 0 },
             more: match key {
                 SectionKey::Completed => self.older_not_loaded(data),
                 _ => 0,
@@ -1116,7 +1108,7 @@ mod tests {
     }
 
     #[test]
-    fn the_today_header_counts_its_completed_tasks_and_subtasks() {
+    fn completed_today_has_its_own_section_after_the_open_ones() {
         let s = setup();
         let (mut list, _) = s.list(View::Project(s.p));
         let mut tasks = s.tasks.clone();
@@ -1136,19 +1128,18 @@ mod tests {
             .rows()
             .iter()
             .filter_map(|row| match row {
-                Row::Section {
-                    key, count, done, ..
-                } => Some((*key, *count, *done)),
+                Row::Section { key, count, .. } => Some((*key, *count)),
                 Row::Task { .. } => None,
             })
             .collect();
         assert_eq!(
             headers,
             [
-                (SectionKey::Overdue, 2, 0),
-                (SectionKey::Today, 3, 2),
-                (SectionKey::Upcoming, 1, 0),
-                (SectionKey::NoDate, 1, 0),
+                (SectionKey::Overdue, 2),
+                (SectionKey::Today, 2),
+                (SectionKey::Upcoming, 1),
+                (SectionKey::NoDate, 1),
+                (SectionKey::CompletedToday, 1),
             ]
         );
     }

@@ -17,7 +17,7 @@ pub enum View {
 /// every subtask of the open task.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CompletedFilter {
-    /// Today's (at the end of the Today section) and yesterday's (in their own section).
+    /// Today's and yesterday's, each in their own section.
     Recent,
     /// Also the older ones, in a Completed section loaded a page at a time.
     All,

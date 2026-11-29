@@ -281,10 +281,12 @@ tui-section-today = 今日
 tui-section-upcoming = 今後
 tui-section-no-date = 日付なし
 tui-section-completed = 完了
-tui-section-yesterday = 昨日
+# Section header in the task list: tasks completed today.
+tui-section-completed-today = 今日完了
+# Section header in the task list: tasks completed yesterday.
+tui-section-yesterday = 昨日完了
 tui-section-tomorrow = 明日
 tui-section-more = ほか { $count } 件
-tui-section-progress-separator = { " / " }
 
 ## TUI: list
 

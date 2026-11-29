@@ -354,15 +354,14 @@ tui-section-upcoming = Upcoming
 tui-section-no-date = No date
 # Section header in the task list: tasks that are done.
 tui-section-completed = Completed
+# Section header in the task list: tasks completed today.
+tui-section-completed-today = Completed today
 # Section header in the task list: tasks completed yesterday.
-tui-section-yesterday = Yesterday
+tui-section-yesterday = Completed yesterday
 # Section header in the Upcoming view for the day after today.
 tui-section-tomorrow = Tomorrow
 # Section header: how many more tasks of the section exist than are shown.
 tui-section-more = { $count } more
-# Section header count of Today when some of its tasks are done: between the open count
-# and the done count (open / done). Quoted to keep its spaces.
-tui-section-progress-separator = { " / " }
 
 ## TUI: list
 

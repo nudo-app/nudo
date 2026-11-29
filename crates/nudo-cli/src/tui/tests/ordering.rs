@@ -119,6 +119,7 @@ fn other_sections_keep_their_place() {
             SectionKey::Today,
             SectionKey::Upcoming,
             SectionKey::NoDate,
+            SectionKey::CompletedToday,
             SectionKey::Yesterday,
             SectionKey::Completed,
         ]

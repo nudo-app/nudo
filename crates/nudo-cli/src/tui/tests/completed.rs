@@ -19,11 +19,9 @@ fn completed_tasks_show_on_request() {
 #[test]
 fn recent_work_shows_by_default() {
     let mut f = fixture_with_recent_work();
-    // The starting project: today's at the end of Today, yesterday's last.
-    assert_eq!(
-        titles(&f.app)[1..4],
-        ["due today", "  a subtask", "done here today"]
-    );
+    // The starting project: today's work in its own section, yesterday's last.
+    assert_eq!(titles(&f.app)[1..3], ["due today", "  a subtask"]);
+    assert!(titles(&f.app).contains(&"done here today".to_string()));
     assert_eq!(sections(&f.app).last(), Some(&(SectionKey::Yesterday, 1)));
     assert!(
         !sections(&f.app)
@@ -44,34 +42,39 @@ fn recent_work_shows_by_default() {
 
 #[test]
 fn c_cycles_through_completed_tasks() {
-    use SectionKey::{Completed, Today, Yesterday};
+    use SectionKey::{Completed, CompletedToday, Yesterday};
 
     let mut f = fixture_with_recent_work();
     let done_sections = |app: &App| {
-        let mut keys: Vec<SectionKey> = sections(app)
+        let keys: Vec<SectionKey> = sections(app)
             .into_iter()
             .map(|(k, _)| k)
-            .filter(|k| matches!(k, SectionKey::Yesterday | SectionKey::Completed))
+            .filter(|k| {
+                matches!(
+                    k,
+                    SectionKey::CompletedToday | SectionKey::Yesterday | SectionKey::Completed
+                )
+            })
             .collect();
-        if titles(app).iter().any(|t| t == "done here today") {
-            keys.insert(0, SectionKey::Today);
-        }
         keys
     };
-    assert_eq!(done_sections(&f.app), [Today, Yesterday]);
+    assert_eq!(done_sections(&f.app), [CompletedToday, Yesterday]);
     f.app.cycle_done();
     assert_eq!(f.app.list().done(), CompletedFilter::All);
-    assert_eq!(done_sections(&f.app), [Today, Yesterday, Completed]);
+    assert_eq!(
+        done_sections(&f.app),
+        [CompletedToday, Yesterday, Completed]
+    );
     assert!(render(&mut f.app, 60, 30).contains("done: all"));
     f.app.cycle_done();
     assert_eq!(f.app.list().done(), CompletedFilter::Hidden);
     assert_eq!(done_sections(&f.app), []);
     f.app.cycle_done();
     assert_eq!(f.app.list().done(), CompletedFilter::Today);
-    assert_eq!(done_sections(&f.app), [Today]);
+    assert_eq!(done_sections(&f.app), [CompletedToday]);
     f.app.cycle_done();
     assert_eq!(f.app.list().done(), CompletedFilter::Recent);
-    assert_eq!(done_sections(&f.app), [Today, Yesterday]);
+    assert_eq!(done_sections(&f.app), [CompletedToday, Yesterday]);
 }
 
 #[test]
@@ -234,46 +237,48 @@ fn reaching_the_end_loads_the_next_page() {
     assert_eq!(f.app.data().older_limit(), 200);
 }
 
-/// The `(count, done)` of the Today header.
-fn today_header(app: &App) -> Option<(usize, usize)> {
-    app.rows().iter().find_map(|row| match *row {
-        Row::Section {
-            key: SectionKey::Today,
-            count,
-            done,
-            ..
-        } => Some((count, done)),
-        _ => None,
-    })
+/// The count of the header of `key`.
+fn header_count(app: &App, key: SectionKey) -> Option<usize> {
+    sections(app)
+        .into_iter()
+        .find_map(|(k, count)| (k == key).then_some(count))
 }
 
 #[test]
-fn the_today_header_shows_how_many_of_its_tasks_are_done() {
+fn headers_show_one_count_and_completed_today_has_its_own() {
     let mut f = fixture_with_recent_work();
-    assert_eq!(today_header(&f.app), Some((3, 1)));
-    assert!(f.screen().contains("Today  2 / 1"));
-}
-
-#[test]
-fn the_today_header_shows_one_count_when_none_of_its_tasks_is_done() {
-    let mut f = fixture();
-    assert_eq!(today_header(&f.app), Some((2, 0)));
+    assert_eq!(header_count(&f.app, SectionKey::Today), Some(2));
+    assert_eq!(header_count(&f.app, SectionKey::CompletedToday), Some(1));
     let screen = f.screen();
     assert!(screen.contains("Today  2"));
-    assert!(!screen.contains("Today  2 /"));
-}
-
-#[test]
-fn the_today_header_shows_one_count_when_completed_tasks_are_hidden() {
-    let mut f = with_recent_work(
-        Fixture::standard()
-            .with_done(CompletedFilter::Hidden)
-            .build(),
-    );
-    assert_eq!(today_header(&f.app), Some((2, 0)));
-    let screen = f.screen();
-    assert!(screen.contains("Today  2"));
+    assert!(screen.contains("Completed today  1"));
     assert!(!screen.contains(" / "));
+}
+
+#[test]
+fn completed_today_goes_before_completed_yesterday_most_recent_first() {
+    let mut f = fixture_with_recent_work();
+    let mut tasks = f.app.data().tasks().to_vec();
+    let mut later = task("done later today", f.nudo, None, None);
+    later.completed_at = Some(local_noon(TODAY) + chrono::Duration::hours(3));
+    tasks.push(later);
+    set_tasks(&mut f.app, tasks);
+    let keys: Vec<SectionKey> = sections(&f.app).into_iter().map(|(k, _)| k).collect();
+    let at = |key| keys.iter().position(|k| *k == key).expect("section");
+    assert!(at(SectionKey::CompletedToday) > at(SectionKey::Today));
+    assert!(at(SectionKey::CompletedToday) < at(SectionKey::Yesterday));
+    let titles = titles(&f.app);
+    let first = titles.iter().position(|t| t == "done later today").unwrap();
+    let second = titles.iter().position(|t| t == "done here today").unwrap();
+    assert_eq!(second, first + 1);
+
+    // `c` down to today's work shows only that section.
+    while f.app.list().done() != CompletedFilter::Today {
+        f.app.cycle_done();
+    }
+    let keys: Vec<SectionKey> = sections(&f.app).into_iter().map(|(k, _)| k).collect();
+    assert!(keys.contains(&SectionKey::CompletedToday));
+    assert!(!keys.contains(&SectionKey::Yesterday));
 }
 
 /// Adds completed subtasks of `parent` from today, yesterday and long ago beside its open

@@ -8,25 +8,25 @@ description: "100x28: every completed task, done today, yesterday and before"
 |   ╵╵ ╰╯ └╯ ╰╯              ▐   ○ late one                                                         │|
 |   vx.y.z                   ▐      15 Oct                                                          │|
 | ─────────────────────────  │                                                                      │|
-|   Today                 3  │ ▾ Today  2 / 1                                                       │|
+|   Today                 3  │ ▾ Today  2                                                           │|
 |   Upcoming              2  │ ▾ ○ due today                                                        │|
 |   All                   7  │   ╰──○ a subtask                                                     │|
-| ─────────────────────────  │   ◉ done here today                                                  │|
-|   Inbox                    │                                                                      │|
-| ─────────────────────────  │ ▾ Upcoming  1                                                        │|
-| ▌ nudo                  5  │   ○ next week                                                        │|
-|   other                 2  │      Sat                                                             │|
-|                            │                                                                      │|
+| ─────────────────────────  │                                                                      │|
+|   Inbox                    │ ▾ Upcoming  1                                                        │|
+| ─────────────────────────  │   ○ next week                                                        │|
+| ▌ nudo                  5  │      Sat                                                             │|
+|   other                 2  │                                                                      │|
 |                            │ ▾ No date  1                                                         │|
 |                            │   ○ someday                                                          │|
 |                            │                                                                      │|
-|                            │ ▾ Yesterday  1                                                       │|
+|                            │ ▾ Completed today  1                                                 │|
+|                            │   ◉ done here today                                                  │|
+|                            │                                                                      │|
+|                            │ ▾ Completed yesterday  1                                             │|
 |                            │   ◉ done here yesterday                                              │|
 |                            │                                                                      │|
 |                            │ ▾ Completed  1                                                       │|
 |                            │   ◉ finished                                                         │|
-|                            │                                                                      │|
-|                            │                                                                      │|
 |                            ╰──────────────────────────────────────────────────────────────────────╯|
 | a add space done d due e edit n notes del delete → open tab view s search c completed              |
 | q quit                                                                                      ? help |
