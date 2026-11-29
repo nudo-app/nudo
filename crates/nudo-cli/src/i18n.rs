@@ -60,6 +60,28 @@ pub fn is_inbox_name(wanted: &str) -> bool {
     wanted == "inbox" || wanted == fl!("inbox-name").to_lowercase()
 }
 
+/// What goes with a project in a deletion question: `its 12 tasks (3 open, 9 completed)`.
+pub fn project_tasks(open: u64, completed: u64) -> String {
+    let total = open + completed;
+    fl!(
+        "tui-project-tasks",
+        total = total,
+        parts = count_parts(open, completed)
+    )
+}
+
+/// The counts that are not zero: `3 open, 9 completed`.
+pub fn count_parts(open: u64, completed: u64) -> String {
+    let mut parts = Vec::new();
+    if open > 0 {
+        parts.push(fl!("tui-count-open", count = open));
+    }
+    if completed > 0 {
+        parts.push(fl!("tui-count-completed", count = completed));
+    }
+    parts.join(", ")
+}
+
 /// Selects the language from `NUDO_LANG`, the `lang` setting and the locale
 /// variables. Never fails: a language that is not bundled means English.
 pub fn init(config_lang: Option<&str>) {

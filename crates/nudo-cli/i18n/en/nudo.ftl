@@ -74,6 +74,16 @@ cli-project-at = Project { $name } at { $path }
 cli-project-now-also-at = Project { $name } is now also at { $path }
 cli-project-now-at = Project { $name } is now at { $path }
 cli-project-renamed = Renamed { $old } to { $new }
+# `$name` is a project name.
+cli-project-deleted = Deleted project { $name }
+cli-project-delete-inbox = the inbox can't be deleted
+# Asked on the terminal before `nudo projects rm`; `$name` is the project and `$tasks` the `tui-project-tasks` message.
+cli-confirm-delete-project = Delete project { $name } and { $tasks }? [y/N]
+# Error of `nudo projects rm` without a terminal or with `--json`, when `--yes` is missing.
+cli-confirm-required = deleting project { $name } needs confirmation
+cli-hint-confirm-yes = add `--yes` to delete it without asking
+# The answer to a confirmation was no.
+cli-cancelled = Cancelled
 cli-project-inside = It is inside project { $parent }, whose tasks stay there.
 cli-project-took-over = The repo took over these projects; their tasks only show in global views:
 cli-project-keeps-nested = These projects inside it keep their own tasks:

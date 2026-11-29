@@ -659,6 +659,14 @@ pub fn project_renamed(old: &Project, new: &Project, style: &Style) -> String {
     )
 }
 
+/// `nudo projects rm`: `project` is gone.
+pub fn project_deleted(project: &Project, style: &Style) -> String {
+    fl!(
+        "cli-project-deleted",
+        name = style.bold(&project_name(project))
+    )
+}
+
 /// A project sits inside another, `parent`, whose tasks stay there.
 fn inside_notice(parent: &str, style: &Style) -> String {
     fl!("cli-project-inside", parent = style.bold(parent))

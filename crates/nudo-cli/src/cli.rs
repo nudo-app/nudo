@@ -55,7 +55,7 @@ pub(crate) enum Command {
     Rm(IdsArgs),
     /// Show yesterday's, today's and tomorrow's tasks, for a standup (on Mondays: Friday, the weekend and today).
     Standup(StandupArgs),
-    /// List projects with their open task count.
+    /// List projects with their open task count, or delete one (`nudo projects rm`).
     Projects(ProjectsArgs),
     /// List the current project's labels with their open task count.
     Labels(LabelsArgs),
@@ -209,10 +209,26 @@ pub(crate) struct StandupArgs {
 }
 
 #[derive(Args)]
+#[command(args_conflicts_with_subcommands = true)]
 pub(crate) struct ProjectsArgs {
     /// Also show each project's paths on this machine.
     #[arg(long)]
     pub(crate) paths: bool,
+
+    #[command(subcommand)]
+    pub(crate) action: Option<ProjectsAction>,
+}
+
+#[derive(Subcommand)]
+pub(crate) enum ProjectsAction {
+    /// Delete a project with all its tasks and labels, on every machine.
+    Rm {
+        /// The project: its name or id.
+        project: String,
+        /// Delete without asking (required without a terminal and with --json).
+        #[arg(short, long)]
+        yes: bool,
+    },
 }
 
 #[derive(Args)]

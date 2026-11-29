@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::io::{self, BufRead, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Utc};
@@ -10,8 +11,9 @@ use nudo_core::project::ProjectIdentity;
 use serde::Serialize;
 
 use super::{Ctx, keyed_by_path};
-use crate::cli::{InitArgs, LabelsArgs, LinkArgs, ProjectsArgs, RenameArgs};
+use crate::cli::{InitArgs, LabelsArgs, LinkArgs, ProjectsAction, ProjectsArgs, RenameArgs};
 use crate::error::{Error, Result};
+use crate::i18n::project_name;
 use crate::output::{self, JsonLayout, JsonOutput, shown_path};
 
 /// A project in `nudo projects`.
@@ -24,6 +26,18 @@ pub(crate) struct ProjectRow<'a> {
     /// It has paths on this machine, and none of them exists.
     pub(crate) missing_path: bool,
 }
+
+/// `nudo projects rm`.
+#[derive(Serialize)]
+pub(crate) struct DeletedProject {
+    pub(crate) project: Project,
+    /// The tasks that went with it, not done.
+    pub(crate) open_tasks: u64,
+    /// The tasks that went with it, done.
+    pub(crate) completed_tasks: u64,
+}
+
+impl JsonOutput for DeletedProject {}
 
 /// `nudo export`, the same with or without `--json`.
 #[derive(Serialize)]
@@ -250,6 +264,64 @@ impl Ctx<'_> {
     }
 
     pub(crate) fn projects(&self, args: &ProjectsArgs) -> Result<()> {
+        match &args.action {
+            Some(ProjectsAction::Rm { project, yes }) => self.delete_project(project, *yes),
+            None => self.list_projects(args.paths),
+        }
+    }
+
+    /// Deletes the project given by name or id with its tasks. In a terminal it asks first,
+    /// unless the project is empty; anywhere else `yes` must say it is meant.
+    fn delete_project(&self, wanted: &str, yes: bool) -> Result<()> {
+        let project = self.find_project(wanted)?;
+        if project.kind == ProjectKind::Inbox {
+            return Err(Error::Invalid(fl!("cli-project-delete-inbox")));
+        }
+        let count = |status| {
+            let filter = TaskFilter {
+                project_id: Some(project.id),
+                status,
+                ..Default::default()
+            };
+            self.client.count_tasks(&filter).map(|count| count.total)
+        };
+        let (open_tasks, completed_tasks) =
+            (count(StatusFilter::Open)?, count(StatusFilter::Completed)?);
+        if !yes {
+            let interactive = !self.json && io::stdin().is_terminal() && io::stdout().is_terminal();
+            if !interactive {
+                let message = fl!("cli-confirm-required", name = project_name(&project));
+                return Err(Error::Refused {
+                    code: "confirm_required",
+                    message,
+                }
+                .with_hint(fl!("cli-hint-confirm-yes")));
+            }
+            let question = fl!(
+                "cli-confirm-delete-project",
+                name = self.style.bold(&project_name(&project)),
+                tasks = crate::i18n::project_tasks(open_tasks, completed_tasks)
+            );
+            let empty = open_tasks + completed_tasks == 0;
+            if !empty && !confirm(&mut io::stdin().lock(), &mut io::stderr(), &question)? {
+                return Err(Error::Refused {
+                    code: "cancelled",
+                    message: fl!("cli-cancelled"),
+                });
+            }
+        }
+        self.client.delete_project(project.id)?;
+        let deleted = DeletedProject {
+            project,
+            open_tasks,
+            completed_tasks,
+        };
+        self.emit(&deleted, || {
+            output::project_deleted(&deleted.project, &self.style)
+        })
+    }
+
+    fn list_projects(&self, paths_too: bool) -> Result<()> {
         let projects = self.client.projects(None)?;
         // A nicety: a server older than this client has no paths to give.
         let paths = self.project_paths().unwrap_or_default();
@@ -271,7 +343,7 @@ impl Ctx<'_> {
             })
             .collect();
         self.emit(&rows, || {
-            output::project_table(&rows, args.paths, &self.style)
+            output::project_table(&rows, paths_too, &self.style)
         })
     }
 
@@ -305,6 +377,16 @@ impl Ctx<'_> {
         // A dump for programs: JSON for a person too.
         self.emit(&export, || output::render_json(&export))
     }
+}
+
+/// Asks `question` on `out` and reads one line of `input`: only `y` or `yes` is a yes.
+fn confirm(input: &mut impl BufRead, out: &mut impl Write, question: &str) -> Result<bool> {
+    let io = |e: io::Error| Error::Io(e.to_string());
+    write!(out, "{question} ").map_err(io)?;
+    out.flush().map_err(io)?;
+    let mut answer = String::new();
+    input.read_line(&mut answer).map_err(io)?;
+    Ok(matches!(answer.trim().to_lowercase().as_str(), "y" | "yes"))
 }
 
 /// The path of `project` to replace: `from` if given, otherwise the only one that is gone.
@@ -342,5 +424,27 @@ fn pick_old_path(project: &Project, own: &[String], from: Option<&Path>) -> Resu
             ))
             .with_hint(fl!("cli-hint-choose-from", paths = paths.join("\n  "))))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn answered(answer: &str) -> (bool, String) {
+        let mut out = Vec::new();
+        let yes = confirm(&mut answer.as_bytes(), &mut out, "Delete?").unwrap();
+        (yes, String::from_utf8(out).unwrap())
+    }
+
+    #[test]
+    fn only_yes_confirms() {
+        for yes in ["y\n", "Y\n", "yes\n", " yes \n"] {
+            assert!(answered(yes).0, "{yes:?}");
+        }
+        for no in ["n\n", "\n", "", "maybe\n", "yy\n"] {
+            assert!(!answered(no).0, "{no:?}");
+        }
+        assert_eq!(answered("y\n").1, "Delete? ");
     }
 }

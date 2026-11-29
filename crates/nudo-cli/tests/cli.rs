@@ -520,6 +520,95 @@ fn link_needs_one_project_and_one_missing_path() {
     env.ok(&here, &["link", &id]);
 }
 
+/// A project with an open and a completed task in a repo called `foo`.
+fn project_with_two_tasks(env: &Env) -> std::path::PathBuf {
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let open = env.json(&repo, &["add", "open one"]);
+    env.ok(&repo, &["add", "done one"]);
+    let done = env.json(&repo, &["ls"]);
+    let done = done
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["title"] == "done one")
+        .unwrap();
+    env.ok(&repo, &["done", &short(done)]);
+    assert_eq!(open["title"], "open one");
+    repo
+}
+
+#[test]
+fn projects_rm_deletes_by_name_or_id_with_its_tasks() {
+    let env = Env::new();
+    let repo = project_with_two_tasks(&env);
+    let elsewhere = env.path("elsewhere");
+
+    let out = env.json(&elsewhere, &["projects", "rm", "FOO", "--yes"]);
+
+    assert_eq!(out["project"]["name"], "foo");
+    assert_eq!(out["open_tasks"], 1);
+    assert_eq!(out["completed_tasks"], 1);
+    let names = env.json(&elsewhere, &["projects"]);
+    assert!(names.as_array().unwrap().iter().all(|p| p["name"] != "foo"));
+    assert_eq!(
+        env.json(&elsewhere, &["export"])["tasks"],
+        serde_json::json!([])
+    );
+
+    // By id, and in words; the next command in the repo makes the project again, empty.
+    env.ok(&repo, &["add", "again"]);
+    let id = env.json(&repo, &["projects"]).as_array().unwrap()[0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let line = env.ok(&elsewhere, &["projects", "rm", &id, "-y"]);
+    assert!(line.contains("Deleted project foo"), "{line}");
+}
+
+#[test]
+fn projects_rm_needs_yes_without_a_terminal() {
+    let env = Env::new();
+    let repo = project_with_two_tasks(&env);
+
+    let err = env.fails(&repo, &["projects", "rm", "foo"]);
+    assert!(err.contains("needs confirmation"), "{err}");
+    assert!(err.contains("hint: add `--yes`"), "{err}");
+    let out = env.run(&repo, &["projects", "rm", "foo", "--json"]);
+    assert!(!out.status.success());
+    let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(err["code"], "confirm_required");
+
+    // Nothing was deleted.
+    assert_eq!(env.json(&repo, &["ls"]).as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn projects_rm_refuses_the_inbox_and_unknown_projects() {
+    let env = Env::new();
+    let repo = project_with_two_tasks(&env);
+    env.ok(&repo, &["add", "--inbox", "idea"]);
+
+    let err = env.fails(&repo, &["projects", "rm", "inbox", "--yes"]);
+    assert!(err.contains("inbox can't be deleted"), "{err}");
+    let err = env.fails(&repo, &["projects", "rm", "nope", "--yes"]);
+    assert!(err.contains("no project named 'nope'"), "{err}");
+    let err = env.fails(&repo, &["projects", "rm"]);
+    assert!(err.contains("<PROJECT>"), "{err}");
+    assert_eq!(
+        env.json(&repo, &["ls", "--all"]).as_array().unwrap().len(),
+        2
+    );
+}
+
+#[test]
+fn projects_keeps_listing_without_a_subcommand() {
+    let env = Env::new();
+    let repo = project_with_two_tasks(&env);
+
+    assert!(env.ok(&repo, &["projects"]).contains("foo"));
+    assert!(env.ok(&repo, &["projects", "--paths"]).contains("foo"));
+}
+
 #[test]
 fn link_refuses_the_inbox() {
     let env = Env::new();
@@ -1937,6 +2026,14 @@ struct ProjectRow {
     missing_path: bool,
 }
 
+/// A project in `nudo projects rm --json`, as the CLI declares it.
+#[derive(Serialize, Deserialize)]
+struct DeletedProject {
+    project: Project,
+    open_tasks: u64,
+    completed_tasks: u64,
+}
+
 /// `out` is `T` printed pretty, its fields in the order `T` declares them.
 fn in_declaration_order<T: Serialize + DeserializeOwned>(out: &str) -> T {
     let value: T = serde_json::from_str(out).unwrap();
@@ -2007,6 +2104,8 @@ fn json_output_keeps_its_layout() {
     let new = env.path("areas").join("notes");
     std::fs::rename(&old, &new).unwrap();
     in_declaration_order::<Project>(&json(&new, &["link", "journal"]));
+    let gone = env.ok(&new, &["projects", "rm", "journal", "--yes", "--json"]);
+    in_declaration_order::<DeletedProject>(&gone);
 
     // Pretty, with the keys of every object sorted, tasks' fields too.
     pretty_and_sorted(&json(&repo, &["show", &id]));

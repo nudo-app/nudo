@@ -10,7 +10,7 @@ use crate::tui::shared::effect::Effect;
 
 /// Whether to delete the project `name` and its tasks, `open` and `completed` of them.
 pub fn project(id: ProjectId, name: String, open: u64, completed: u64) -> Confirm<Effect> {
-    let tasks = project_tasks(open, completed);
+    let tasks = crate::i18n::project_tasks(open, completed);
     let delete = Effect::DeleteProject {
         id,
         name: name.clone(),
@@ -72,36 +72,14 @@ pub fn dependency(task: TaskId, depends_on: TaskId, other: String, waits: bool) 
     )
 }
 
-/// What goes with a project: `its 12 tasks (3 open, 9 completed)`.
-fn project_tasks(open: u64, completed: u64) -> String {
-    let total = open + completed;
-    fl!(
-        "tui-project-tasks",
-        total = total,
-        parts = count_parts(open, completed)
-    )
-}
-
 /// What goes with a task: `its 3 subtasks (1 open, 2 completed)`.
 fn task_subtasks(open: u64, completed: u64) -> String {
     let total = open + completed;
     fl!(
         "tui-task-subtasks",
         total = total,
-        parts = count_parts(open, completed)
+        parts = crate::i18n::count_parts(open, completed)
     )
-}
-
-/// The counts that are not zero: `3 open, 9 completed`.
-fn count_parts(open: u64, completed: u64) -> String {
-    let mut parts = Vec::new();
-    if open > 0 {
-        parts.push(fl!("tui-count-open", count = open));
-    }
-    if completed > 0 {
-        parts.push(fl!("tui-count-completed", count = completed));
-    }
-    parts.join(", ")
 }
 
 #[cfg(test)]
@@ -109,6 +87,7 @@ mod tests {
     use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
     use super::*;
+    use crate::i18n::project_tasks;
     use crate::tui::components::Outcome;
     use crate::tui::shared::theme::Theme;
 
