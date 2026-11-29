@@ -5,7 +5,7 @@
 
 ## Context
 
-[0020](0020-flutter-for-desktop-and-mobile.md) left open how the `nudo_core::api` types reach the Dart app, preferring to generate them from Rust so they are not maintained by hand. Writing them by hand does not hold: in another app the hand-written DTOs piled up 31 documented divergences from the server.
+[0020](0020-flutter-for-desktop-and-mobile.md) left open how the `nudo_core::api` types reach the Dart app, preferring to generate them from Rust so they are not maintained by hand. Writing them by hand does not hold: in an earlier Flutter project of the maintainer, the hand-written DTOs piled up 31 documented divergences from the server.
 
 The wire types use these serde features (counted in `api.rs` and `model.rs`): `rename_all` (6), `tag = "type"` (1, `Event`), `flatten` (5), `transparent` (5, the ids). There is no `untagged`, no `deserialize_with` and no `try_from` in a wire type. Three facts make a plain `derive` insufficient:
 
@@ -57,4 +57,4 @@ The generator itself is a separate task from this record.
 - **flutter_rust_bridge.** It solves FFI, not the JSON contract, and ignores serde attributes.
 - **quicktype.** It generates from sample JSON, so it cannot see variants or fields the samples lack, nor the patch semantics.
 - **OpenAPI with utoipa.** A second description of the API to keep in step with serde, and a large dependency in `nudod`.
-- **Hand-written DTOs.** another app shows the cost: 31 divergences.
+- **Hand-written DTOs.** An earlier project shows the cost: 31 divergences.

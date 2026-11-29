@@ -5,7 +5,7 @@
 
 ## Context
 
-[0020](0020-flutter-for-desktop-and-mobile.md) chose Flutter for the apps, and phase 2 of the plan starts with a single-user mobile app for iOS and Android. Before any screen exists, the project needs its libraries, its layers, its layout in the repo and its CI. The stack follows another-app, which the maintainer already knows, minus what does not apply here (Firebase, tracking, envied, dio_smart_retry and flavors).
+[0020](0020-flutter-for-desktop-and-mobile.md) chose Flutter for the apps, and phase 2 of the plan starts with a single-user mobile app for iOS and Android. Before any screen exists, the project needs its libraries, its layers, its layout in the repo and its CI. The stack follows one the maintainer already knows from other Flutter work, minus what does not apply here (Firebase, tracking, envied, dio_smart_retry and flavors).
 
 ## Decision
 
