@@ -1,9 +1,9 @@
 use std::io::{self, Write};
 
 use chrono::Local;
-use nudo_core::api::API_VERSION_DEPENDENCIES;
+use nudo_core::api::{API_VERSION_DEPENDENCIES, API_VERSION_STAGES};
 use nudo_core::model::{
-    Completion, DueFilter, NewTask, StatusFilter, Task, TaskFilter, TaskId, TaskPatch,
+    Completion, DueFilter, NewTask, Stage, StatusFilter, Task, TaskFilter, TaskId, TaskPatch,
 };
 use serde::Serialize;
 
@@ -47,6 +47,10 @@ impl AsRef<[Task]> for Deleted {
 
 impl Ctx<'_> {
     pub(crate) fn add(&self, args: &AddArgs) -> Result<()> {
+        if args.stage.is_some() {
+            // An older server would ignore the stage and still answer with success.
+            self.client.require_api_version(API_VERSION_STAGES)?;
+        }
         let (due_date, due_time) = match args.due.as_deref() {
             Some(due) => {
                 let (day, time) = self.parse_due_at(due)?;
@@ -67,7 +71,7 @@ impl Ctx<'_> {
         };
 
         let task = self.client.add_task(&NewTask {
-            stage: None,
+            stage: args.stage.map(Into::into),
             id: None,
             project_id,
             parent_id,
@@ -99,8 +103,13 @@ impl Ctx<'_> {
             // An older server would ignore the filter and list blocked tasks.
             self.client.require_api_version(API_VERSION_DEPENDENCIES)?;
         }
+        if args.stage.is_some() {
+            // An older server would ignore the filter and list every stage.
+            self.client.require_api_version(API_VERSION_STAGES)?;
+        }
         let mut filter = TaskFilter {
             unblocked: args.unblocked,
+            stage: args.stage.map(Into::into),
             status: if args.done {
                 StatusFilter::Completed
             } else {
@@ -207,12 +216,14 @@ impl Ctx<'_> {
                 .map(|p| self.client.task(p).map(|t| Some(t.id)))
                 .transpose()?
         };
+        let stage = self.stage_change(args)?;
         if args.title.is_none()
             && args.notes.is_none()
             && due_date.is_none()
             && parent_id.is_none()
             && args.labels.is_empty()
             && args.unlabels.is_empty()
+            && stage.is_none()
         {
             return Err(Error::Invalid(fl!("cli-nothing-to-change")));
         }
@@ -224,6 +235,7 @@ impl Ctx<'_> {
             parent_id,
             add_labels: args.labels.clone(),
             remove_labels: args.unlabels.clone(),
+            stage,
             ..Default::default()
         };
         let task = self.client.edit_task(&args.id, &patch)?;
@@ -233,6 +245,21 @@ impl Ctx<'_> {
         self.emit(&task, || {
             output::task_line(&task, self.today, 0, &self.style)
         })
+    }
+
+    /// The stage `edit` writes: `Some(None)` clears it, `None` leaves it. Asking for either
+    /// needs a server that knows stages, which would otherwise ignore it and still succeed.
+    #[allow(clippy::option_option)]
+    fn stage_change(&self, args: &EditArgs) -> Result<Option<Option<Stage>>> {
+        let stage = if args.no_stage {
+            Some(None)
+        } else {
+            args.stage.map(|s| Some(s.into()))
+        };
+        if stage.is_some() {
+            self.client.require_api_version(API_VERSION_STAGES)?;
+        }
+        Ok(stage)
     }
 
     /// Fails when the server that answered `edit` with `task` did not apply all of it: first
@@ -484,6 +511,8 @@ mod tests {
             no_parent: false,
             labels: Vec::new(),
             unlabels: names.iter().map(|&n| n.into()).collect(),
+            stage: None,
+            no_stage: false,
         }
     }
 
@@ -582,6 +611,7 @@ mod tests {
             parent: Some(task.id.to_string()),
             inbox: false,
             labels: vec!["bug".into()],
+            stage: None,
         };
         match ctx(&client, true).add(&args) {
             Err(Error::Partial { error, applied }) => {

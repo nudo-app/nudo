@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
-use clap::{ArgGroup, Args, Parser, Subcommand};
+use clap::{ArgGroup, Args, Parser, Subcommand, ValueEnum};
+use nudo_core::model::Stage;
 
 /// Tasks anchored to each repo or directory.
 #[derive(Parser)]
@@ -114,6 +115,31 @@ pub(crate) struct RenameArgs {
     pub(crate) project: Option<String>,
 }
 
+/// The stages a person can set or filter by: [`Stage`] without its `Unknown`.
+#[derive(Clone, Copy, ValueEnum)]
+#[value(rename_all = "kebab-case")]
+pub(crate) enum StageArg {
+    Grooming,
+    Ready,
+    Wip,
+    OnReview,
+    Ci,
+    NeedsInput,
+}
+
+impl From<StageArg> for Stage {
+    fn from(arg: StageArg) -> Self {
+        match arg {
+            StageArg::Grooming => Self::Grooming,
+            StageArg::Ready => Self::Ready,
+            StageArg::Wip => Self::Wip,
+            StageArg::OnReview => Self::OnReview,
+            StageArg::Ci => Self::Ci,
+            StageArg::NeedsInput => Self::NeedsInput,
+        }
+    }
+}
+
 #[derive(Args)]
 pub(crate) struct AddArgs {
     /// Task title (several words are joined).
@@ -134,6 +160,9 @@ pub(crate) struct AddArgs {
     /// Add a label, created in the task's project if it has none by that name (repeatable).
     #[arg(short, long = "label", value_name = "NAME")]
     pub(crate) labels: Vec<String>,
+    /// Set its stage.
+    #[arg(long, value_enum)]
+    pub(crate) stage: Option<StageArg>,
 }
 
 #[derive(Args)]
@@ -196,6 +225,12 @@ pub(crate) struct EditArgs {
     /// Remove a label (repeatable).
     #[arg(long = "unlabel", value_name = "NAME")]
     pub(crate) unlabels: Vec<String>,
+    /// Set its stage.
+    #[arg(long, value_enum, conflicts_with = "no_stage")]
+    pub(crate) stage: Option<StageArg>,
+    /// Clear its stage.
+    #[arg(long)]
+    pub(crate) no_stage: bool,
 }
 
 #[derive(Args)]
@@ -471,6 +506,9 @@ pub(crate) struct LsArgs {
     /// Only open tasks that wait for no open task.
     #[arg(long, conflicts_with = "done")]
     pub(crate) unblocked: bool,
+    /// Only tasks in this stage.
+    #[arg(long, value_enum)]
+    pub(crate) stage: Option<StageArg>,
 }
 
 #[cfg(test)]

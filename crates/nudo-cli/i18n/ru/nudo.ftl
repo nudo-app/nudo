@@ -20,6 +20,7 @@ cli-detail-id = id
 cli-detail-project = проект
 cli-detail-due = срок
 cli-detail-done = готово
+cli-detail-stage = этап
 cli-deleted = Удалена { $id } { $title }
 cli-comments-heading = Комментарии
 cli-no-comments = Нет комментариев.

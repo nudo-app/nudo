@@ -27,6 +27,8 @@ cli-detail-project = project
 cli-detail-due = due
 # Label in the task detail: when the task was completed.
 cli-detail-done = done
+# Label in the task detail: the task's stage.
+cli-detail-stage = stage
 cli-deleted = Deleted { $id } { $title }
 # Heading of the comments at the end of `nudo show`.
 cli-comments-heading = Comments

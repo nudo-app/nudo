@@ -14,7 +14,7 @@ use std::sync::LazyLock;
 
 use i18n_embed::fluent::{FluentLanguageLoader, fluent_language_loader};
 use i18n_embed::{LanguageLoader, select};
-use nudo_core::model::{Project, ProjectKind};
+use nudo_core::model::{Project, ProjectKind, Stage};
 use rust_embed::RustEmbed;
 use unic_langid::LanguageIdentifier;
 
@@ -51,6 +51,20 @@ pub fn project_name(project: &Project) -> Cow<'_, str> {
         Cow::Owned(fl!("inbox-name"))
     } else {
         nudo_core::text::escape_line(&project.name)
+    }
+}
+
+/// The name to show for a stage, in the CLI and in the TUI. For display only: `--json` and
+/// the command line use [`Stage::as_str`].
+pub fn stage_name(stage: Stage) -> String {
+    match stage {
+        Stage::Grooming => fl!("stage-grooming"),
+        Stage::Ready => fl!("stage-ready"),
+        Stage::Wip => fl!("stage-wip"),
+        Stage::OnReview => fl!("stage-on-review"),
+        Stage::Ci => fl!("stage-ci"),
+        Stage::NeedsInput => fl!("stage-needs-input"),
+        Stage::Unknown => fl!("stage-unknown"),
     }
 }
 

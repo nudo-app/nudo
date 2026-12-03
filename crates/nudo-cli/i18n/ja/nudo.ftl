@@ -18,6 +18,7 @@ cli-detail-id = id
 cli-detail-project = プロジェクト
 cli-detail-due = 期限
 cli-detail-done = 完了日時
+cli-detail-stage = ステージ
 cli-deleted = 削除しました：{ $id } { $title }
 cli-comments-heading = コメント
 cli-no-comments = コメントはありません。

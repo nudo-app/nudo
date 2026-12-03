@@ -19,6 +19,7 @@ cli-detail-id = id
 cli-detail-project = Projekt
 cli-detail-due = fällig
 cli-detail-done = erledigt
+cli-detail-stage = Phase
 cli-deleted = Gelöscht { $id } { $title }
 cli-comments-heading = Kommentare
 cli-no-comments = Keine Kommentare.

@@ -18,6 +18,7 @@ cli-detail-id = id
 cli-detail-project = 项目
 cli-detail-due = 截止
 cli-detail-done = 完成于
+cli-detail-stage = 阶段
 cli-deleted = 已删除 { $id } { $title }
 cli-comments-heading = 评论
 cli-no-comments = 没有评论。

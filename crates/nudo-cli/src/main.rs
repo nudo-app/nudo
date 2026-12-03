@@ -17,6 +17,7 @@ mod output;
 mod output_comments;
 mod output_deps;
 mod output_links;
+mod output_stage;
 mod qr;
 mod report;
 mod theme;

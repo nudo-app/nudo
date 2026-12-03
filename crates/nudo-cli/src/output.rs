@@ -293,6 +293,7 @@ fn task_line_under(
         let parent = escape_line(parent);
         title = format!("{}{title}", style.dim(&format!("{parent} › ")));
     }
+    title.push_str(&crate::output_stage::mark(task, style));
     for label in &task.labels {
         title = format!("{title} {}", style.label(label));
     }
@@ -334,6 +335,7 @@ pub fn task_detail(
         fl!("cli-detail-project"),
         fl!("cli-detail-due"),
         fl!("cli-detail-done"),
+        fl!("cli-detail-stage"),
     ];
     let field = |label: &String, value: &dyn std::fmt::Display| {
         style.dim(&column(label, &labels, 2, &value.to_string()))
@@ -349,6 +351,7 @@ pub fn task_detail(
     if let Some(done) = task.completed_at {
         out.push(field(&labels[3], &done_label(done, &Local)));
     }
+    out.extend(crate::output_stage::name(task).map(|name| field(&labels[4], &name)));
     out.extend(crate::output_deps::detail_dependencies(task, style));
     out.extend(crate::output_links::detail_links(task, style));
     if !task.notes_md.trim().is_empty() {

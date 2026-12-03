@@ -3676,3 +3676,103 @@ fn reorder_needs_exactly_one_of_before_and_after() {
     let err = env.fails(&repo, &["reorder", &a, "--before", &b, "--after", &b]);
     assert!(err.contains("cannot be used with"), "{err}");
 }
+
+#[test]
+fn stages_are_set_changed_cleared_and_filtered() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+
+    let added = env.json(&repo, &["add", "first", "--stage", "on-review"]);
+    assert_eq!(added["stage"], "on-review");
+    env.ok(&repo, &["add", "second", "--stage", "needs-input"]);
+    env.ok(&repo, &["add", "third"]);
+    let id = short(&added);
+
+    let text = env.ok(&repo, &["ls"]);
+    assert!(text.contains("first (in review)"), "{text}");
+    assert!(text.contains("second (needs input)"), "{text}");
+    assert!(!text.contains("third ("), "{text}");
+    assert_eq!(
+        titles(&env.json(&repo, &["ls", "--stage", "on-review"])),
+        ["first"]
+    );
+    assert_eq!(
+        titles(&env.json(&repo, &["ls", "--all", "--stage", "needs-input"])),
+        ["second"]
+    );
+
+    let edited = env.json(&repo, &["edit", &id, "--stage", "wip"]);
+    assert_eq!(edited["stage"], "wip");
+    let shown = env.ok(&repo, &["show", &id]);
+    assert!(shown.contains("stage    in progress"), "{shown}");
+    assert_eq!(env.json(&repo, &["show", &id])["task"]["stage"], "wip");
+
+    let cleared = env.json(&repo, &["edit", &id, "--no-stage"]);
+    assert_eq!(cleared["stage"], Value::Null);
+    assert_eq!(env.json(&repo, &["ls", "--stage", "wip"]), json!([]));
+    assert!(!env.ok(&repo, &["show", &id]).contains("stage"));
+}
+
+#[test]
+fn stage_options_are_checked() {
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+    let id = short(&env.json(&repo, &["add", "task"]));
+
+    let err = env.fails(&repo, &["edit", &id, "--stage", "wip", "--no-stage"]);
+    assert!(err.contains("cannot be used with"), "{err}");
+    let err = env.fails(&repo, &["add", "x", "--stage", "unknown"]);
+    assert!(err.contains("invalid value"), "{err}");
+    let err = env.fails(&repo, &["ls", "--stage", "blocked"]);
+    assert!(err.contains("invalid value"), "{err}");
+}
+
+#[test]
+fn stages_need_a_server_that_knows_them() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::sync::{Arc, Mutex};
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let server = format!("http://{}", listener.local_addr().unwrap());
+    let requests = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&requests);
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut first = String::new();
+            reader.read_line(&mut first).unwrap();
+            seen.lock().unwrap().push(first.trim().to_string());
+            let body = r#"{"status":"ok","version":"0.0.1","api_version":4}"#;
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    let env = Env::new();
+    let repo = env.repo("foo", "https://forgejo.example.com/xleon/foo.git");
+
+    for args in [
+        ["--json", "add", "x", "--stage", "wip"].as_slice(),
+        &["--json", "edit", "abcdef", "--stage", "wip"],
+        &["--json", "edit", "abcdef", "--no-stage"],
+        &["--json", "ls", "--stage", "wip"],
+    ] {
+        let out = env
+            .cmd(&repo, args)
+            .env("NUDO_SERVER", &server)
+            .output()
+            .unwrap();
+        assert!(!out.status.success(), "{args:?}");
+        let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+        assert_eq!(err["code"], "server_too_old", "{args:?}");
+    }
+    assert!(
+        requests
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|r| r == "GET /health HTTP/1.1")
+    );
+}
