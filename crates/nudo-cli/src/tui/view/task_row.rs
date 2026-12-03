@@ -3,7 +3,7 @@
 
 use std::borrow::Cow;
 
-use nudo_core::model::{Blink, Stage, Task};
+use nudo_core::model::Task;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span, Text};
 use unicode_width::UnicodeWidthStr;
@@ -455,9 +455,9 @@ pub(super) fn title_spans(row: Vec<Span<'static>>, base: Style, plain: bool) -> 
 }
 
 /// The mark of a task (`○` open, in the colour of its stage; `◉` completed) and the style of
-/// its title, in the list or among the subtasks of the open task. A selected row only adds the
-/// selection's background and weight. In a stage that blinks, `blink` picks the look: `◉` and
-/// `○` for a swap, `○` and blank for a pulse.
+/// its title, in the list, among the subtasks of the open task, or in front of the open task's
+/// own title. A selected row only adds the selection's background and weight. In a stage the
+/// theme says blinks, the mark is `●` in the `On` phase and `○` otherwise, in the stage colour.
 pub(super) fn check_and_title(
     task: &Task,
     theme: Theme,
@@ -472,10 +472,11 @@ pub(super) fn check_and_title(
         let mark = task
             .stage
             .map_or_else(Style::new, |stage| theme.stage(stage));
-        let symbol = match (task.stage.and_then(Stage::blink), blink) {
-            (Some(Blink::Swap), BlinkPhase::On) => "◉ ",
-            (Some(Blink::Pulse), BlinkPhase::Off) => "  ",
-            _ => "○ ",
+        let blinks = task.stage.is_some_and(|stage| theme.stage_blinks(stage));
+        let symbol = if blinks && blink == BlinkPhase::On {
+            "● "
+        } else {
+            "○ "
         };
         (Span::styled(symbol, mark), Style::new())
     }
@@ -1115,7 +1116,7 @@ mod tests {
     }
 
     #[test]
-    fn the_mark_of_a_stage_that_blinks_swaps_or_pulses_and_the_rest_stay_steady() {
+    fn the_mark_of_a_stage_that_blinks_goes_from_empty_to_filled_and_the_rest_stay_steady() {
         use nudo_core::model::Stage;
         let theme = Theme::default();
         let symbol = |stage: Option<Stage>, phase| {
@@ -1125,14 +1126,29 @@ mod tests {
         };
         let looks =
             |stage| [BlinkPhase::On, BlinkPhase::Off, BlinkPhase::Steady].map(|p| symbol(stage, p));
-        for stage in [Stage::Wip, Stage::OnReview] {
-            assert_eq!(looks(Some(stage)), ["◉ ", "○ ", "○ "], "{stage:?}");
+        for stage in [Stage::Wip, Stage::OnReview, Stage::Ci] {
+            assert_eq!(looks(Some(stage)), ["● ", "○ ", "○ "], "{stage:?}");
         }
-        for stage in [Stage::Grooming, Stage::Ci] {
-            assert_eq!(looks(Some(stage)), ["○ ", "  ", "○ "], "{stage:?}");
-        }
-        for stage in [Some(Stage::Ready), Some(Stage::NeedsInput), None] {
+        for stage in [
+            Some(Stage::Grooming),
+            Some(Stage::Ready),
+            Some(Stage::NeedsInput),
+            Some(Stage::Unknown),
+            None,
+        ] {
             assert_eq!(looks(stage), ["○ "; 3], "{stage:?}");
         }
+    }
+
+    #[test]
+    fn a_blinking_mark_keeps_the_stage_colour_in_both_phases() {
+        use nudo_core::model::Stage;
+        let theme = Theme::default();
+        let mut open = task(1, "ship it", None);
+        open.stage = Some(Stage::Wip);
+        let [on, off] =
+            [BlinkPhase::On, BlinkPhase::Off].map(|p| check_and_title(&open, theme, p).0.style);
+        assert_eq!(on, theme.stage(Stage::Wip));
+        assert_eq!(on, off);
     }
 }

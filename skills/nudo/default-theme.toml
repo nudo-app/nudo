@@ -87,13 +87,16 @@ table_header = { bold = true }
 code = { fg = "magenta" }
 
 # The mark of a task (`○`) in each stage. A task with no stage keeps the mark it has.
+# `blink = true` makes the mark alternate between `○` and `●` in the stage colour; it sits
+# beside `dark` and `light`, and a theme that extends this one inherits it unless it sets it.
+# `tui.blink = false` stops every blinking.
 [stages]
-grooming = { dark = { fg = 214 }, light = { fg = 166 } }
+grooming = { dark = { fg = 226 }, light = { fg = 136 } }
 ready = { fg = "success" }
-wip = { dark = { fg = 75 }, light = { fg = 26 } }
-on_review = { dark = { fg = 214 }, light = { fg = 166 } }
-ci = { dark = { fg = 177 }, light = { fg = 91 } }
-needs_input = { fg = "warning" }
+wip = { dark = { fg = 75 }, light = { fg = 26 }, blink = true }
+on_review = { dark = { fg = 226 }, light = { fg = 136 }, blink = true }
+ci = { dark = { fg = 177 }, light = { fg = 91 }, blink = true }
+needs_input = { dark = { fg = 196 }, light = { fg = 160 } }
 
 # The tokens of a code block that names its language (```rust). A key left out is drawn as
 # `markdown.code`; a block with no language, or one that is not known, is all `markdown.code`.

@@ -241,7 +241,8 @@ fn detail_with_a_stage() {
     );
 }
 
-/// `late one` in `wip`, `due today` in `grooming` and `a subtask` in `ci`, drawn in `phase`.
+/// `late one` in `wip`, `due today` in `grooming` (which does not blink) and `a subtask` in
+/// `ci`, drawn in `phase`.
 fn blinking_stages(phase: anim::BlinkPhase) -> Fixture {
     use nudo_core::model::Stage;
     let mut f = standard(100, 22);
@@ -265,7 +266,7 @@ fn stage_marks_in_the_on_phase_of_the_blink() {
     let mut f = blinking_stages(anim::BlinkPhase::On);
     assert_screen(
         "stage_marks_blink_on",
-        "`wip` shows `◉`, `grooming` and `ci` show `○`, `ready` stays `○`",
+        "`wip` and the `ci` subtask show `●` in their colours, `grooming` and `ready` show `○`",
         &mut f,
     );
 }
@@ -275,7 +276,19 @@ fn stage_marks_in_the_off_phase_of_the_blink() {
     let mut f = blinking_stages(anim::BlinkPhase::Off);
     assert_screen(
         "stage_marks_blink_off",
-        "`wip` shows `○`, `grooming` and `ci` show a blank, `ready` stays `○`",
+        "all four show `○`; `wip` and `ci` in their colours",
+        &mut f,
+    );
+}
+
+#[test]
+fn the_mark_of_the_open_task_blinks_like_the_one_in_the_list() {
+    let mut f = blinking_stages(anim::BlinkPhase::On);
+    select(&mut f.app, f.late);
+    f.press(KeyCode::Right);
+    assert_screen(
+        "detail_title_blink_on",
+        "`late one` open in `wip`: `●` in the stage colour before its title",
         &mut f,
     );
 }
@@ -288,7 +301,7 @@ fn the_subtasks_of_the_detail_blink_with_the_list() {
     f.press(KeyCode::Right);
     assert_screen(
         "detail_subtask_blink_off",
-        "`due today` open, its `ci` subtask with a blank mark in the off phase",
+        "`due today` open, its `ci` subtask with an empty mark in the off phase",
         &mut f,
     );
 }

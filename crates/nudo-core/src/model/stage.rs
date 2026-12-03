@@ -21,15 +21,6 @@ pub enum Stage {
     Unknown,
 }
 
-/// How a stage blinks in a client that animates it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Blink {
-    /// Alternates between two looks.
-    Swap,
-    /// Fades in and out.
-    Pulse,
-}
-
 impl Stage {
     pub fn as_str(self) -> &'static str {
         match self {
@@ -53,15 +44,6 @@ impl Stage {
             "ci" => Some(Self::Ci),
             "needs-input" => Some(Self::NeedsInput),
             _ => None,
-        }
-    }
-
-    /// How the stage blinks, if it does.
-    pub fn blink(self) -> Option<Blink> {
-        match self {
-            Self::Wip | Self::OnReview => Some(Blink::Swap),
-            Self::Grooming | Self::Ci => Some(Blink::Pulse),
-            Self::Ready | Self::NeedsInput | Self::Unknown => None,
         }
     }
 }
@@ -96,16 +78,5 @@ mod tests {
     fn a_stage_this_build_does_not_know_reads_as_unknown() {
         let newer: Stage = serde_json::from_value(json!("blocked")).unwrap();
         assert_eq!(newer, Stage::Unknown);
-    }
-
-    #[test]
-    fn the_working_stages_blink_and_the_waiting_ones_do_not() {
-        assert_eq!(Stage::Wip.blink(), Some(Blink::Swap));
-        assert_eq!(Stage::OnReview.blink(), Some(Blink::Swap));
-        assert_eq!(Stage::Grooming.blink(), Some(Blink::Pulse));
-        assert_eq!(Stage::Ci.blink(), Some(Blink::Pulse));
-        assert_eq!(Stage::Ready.blink(), None);
-        assert_eq!(Stage::NeedsInput.blink(), None);
-        assert_eq!(Stage::Unknown.blink(), None);
     }
 }

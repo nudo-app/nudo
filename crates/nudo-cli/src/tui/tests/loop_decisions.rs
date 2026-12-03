@@ -122,6 +122,36 @@ fn the_blink_timer_needs_the_setting_and_an_open_blinking_task() {
 }
 
 #[test]
+fn the_open_task_arms_the_blink_even_when_the_list_does_not_show_it() {
+    let mut f = fixture();
+    let (worker, _requests, _responses) = fake_channels();
+    let now = Instant::now();
+    let blink = |app: &App| Timers::of(app, &worker, &Reloads::default(), now).blink;
+    f.app.set_blink(true);
+    let mut tasks = f.app.data().tasks().to_vec();
+    let open = tasks.iter_mut().find(|t| t.id == f.late).unwrap();
+    open.stage = Some(nudo_core::model::Stage::Wip);
+    set_tasks(&mut f.app, tasks);
+    select(&mut f.app, f.late);
+    f.app.open_detail();
+    // The selection goes to the section header, the detail stays on the task, and the
+    // folded section takes the task's row out of the list.
+    f.press(KeyCode::Up);
+    let Some(Row::Section { key, .. }) = f.app.rows().first().cloned() else {
+        panic!("the list starts with a section");
+    };
+    f.app.toggle_section(key);
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.late));
+    let listed = f
+        .app
+        .rows()
+        .iter()
+        .any(|row| matches!(row, Row::Task { id, .. } if *id == f.late));
+    assert!(!listed, "the row of the open task is folded away");
+    assert!(blink(&f.app).is_some(), "the open task is in `wip`");
+}
+
+#[test]
 fn the_first_timer_to_be_up_wins() {
     let timers = Timers {
         highlight: Some(ms(120)),

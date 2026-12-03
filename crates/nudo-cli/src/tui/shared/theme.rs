@@ -7,7 +7,9 @@ use nudo_core::color::text_color;
 use nudo_core::model::{Rgb, Stage};
 use ratatui::style::{Color, Modifier, Style};
 
-use crate::theme::{Loaded, Markdown, Styles, Surface, Syntax, default_styles, nearest_256};
+use crate::theme::{
+    Loaded, Markdown, StageLook, Styles, Surface, Syntax, default_styles, nearest_256,
+};
 
 pub use crate::theme::GLOW_LEN;
 
@@ -275,19 +277,30 @@ impl Theme {
         self.styles.syntax.map(|style| self.fit_style(style))
     }
 
-    /// The style of the mark and the name of a stage; `Unknown` has none.
-    pub fn stage(self, stage: Stage) -> Style {
+    /// The look of a stage in the theme; `Unknown` has none.
+    fn stage_look(self, stage: Stage) -> Option<StageLook> {
         let stages = self.styles.stages;
-        let style = match stage {
+        Some(match stage {
             Stage::Grooming => stages.grooming,
             Stage::Ready => stages.ready,
             Stage::Wip => stages.wip,
             Stage::OnReview => stages.on_review,
             Stage::Ci => stages.ci,
             Stage::NeedsInput => stages.needs_input,
-            Stage::Unknown => return Style::new(),
-        };
-        self.fit_style(style)
+            Stage::Unknown => return None,
+        })
+    }
+
+    /// The style of the mark and the name of a stage; `Unknown` has none.
+    pub fn stage(self, stage: Stage) -> Style {
+        self.stage_look(stage)
+            .map_or_else(Style::new, |look| self.fit_style(look.style))
+    }
+
+    /// Whether the mark of a task in this stage blinks, as the theme says (ADR 0073); `Unknown`
+    /// does not. `tui.blink` can still turn every blinking off.
+    pub fn stage_blinks(self, stage: Stage) -> bool {
+        self.stage_look(stage).is_some_and(|look| look.blink)
     }
 
     /// The glow of the logo's pen, brightest first.

@@ -1,6 +1,6 @@
 ---
 source: crates/nudo-cli/src/tui/tests/screens.rs
-description: "100x34: `due today` open, its `ci` subtask with a blank mark in the off phase"
+description: "100x34: `due today` open, its `ci` subtask with an empty mark in the off phase"
 ---
 | nudo [git] (/srv/code/nudo)                                                            ● host:7878 |
 |                            ╭──────────────────────────────────────────────────────────────────────╮|
@@ -22,7 +22,7 @@ description: "100x34: `due today` open, its `ci` subtask with a blank mark in th
 |                            │ ╭──────────────────────────────────────────────────────────────────╮ │|
 |                            │ │ SUBTASKS  0/1                                                    │ │|
 |                            │ ╰──────────────────────────────────────────────────────────────────╯ │|
-|                            │    a subtask                                                         │|
+|                            │  ○ a subtask                                                         │|
 |                            │                                                                      │|
 |                            │                                                                      │|
 |                            │ ╭──────────────────────────────────────────────────────────────────╮ │|

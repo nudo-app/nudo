@@ -116,7 +116,7 @@ pub const KEYS: &[Key] = &[
         owner: Owner::Client,
         env: "NUDO_TUI_BLINK",
         default: Some("true"),
-        help: "blink the symbol of the tasks in a stage that is working (wip, on-review, grooming, ci); false keeps it steady",
+        help: "blink the symbol of the tasks in a stage that is working (the ones the theme says blink); false keeps it steady",
     },
     Key {
         name: "tui.theme",

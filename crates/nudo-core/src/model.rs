@@ -14,7 +14,7 @@ mod stage;
 pub use dependencies::{DependencyAdded, TaskRef};
 pub use link_kind::{LinkKind, LinkState};
 pub use rgb::{InvalidColor, Rgb};
-pub use stage::{Blink, Stage};
+pub use stage::Stage;
 
 /// The id of a task: a `UUIDv7`, written as the hyphenated lowercase text of the UUID on the
 /// wire, in `--json` output and in the database. It is a different type from

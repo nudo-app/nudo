@@ -5,10 +5,10 @@
 use ratatui::style::{Color, Modifier, Style};
 
 use super::file::{
-    Colour, MarkdownFile, Modal, PaletteFile, PaletteKey, StagesFile, StyleSpec, SurfaceFile,
-    SurfacesFile, SyntaxFile, ThemeFile,
+    Colour, MarkdownFile, Modal, PaletteFile, PaletteKey, StageSpec, StagesFile, StyleSpec,
+    SurfaceFile, SurfacesFile, SyntaxFile, ThemeFile,
 };
-use super::{Markdown, Palette, Stages, Styles, Surface, Surfaces, Syntax};
+use super::{Markdown, Palette, StageLook, Stages, Styles, Surface, Surfaces, Syntax};
 
 pub(super) fn resolve(file: &ThemeFile, light: bool) -> Result<Styles, String> {
     let palette = palette(&file.palette, light)?;
@@ -157,11 +157,16 @@ fn syntax(file: &SyntaxFile, light: bool, palette: &Palette, code: Style) -> Syn
     }
 }
 
-/// The styles of the marks of the stages: every one must be set.
+/// The marks of the stages: every stage must have a style; `blink` is `false` unless set.
 fn stages(file: &StagesFile, light: bool, palette: &Palette) -> Result<Stages, String> {
-    let style = |value: &Option<Modal<StyleSpec>>, key: &str| {
-        let spec = need(value.as_ref(), &format!("stages.{key}"), light)?;
-        Ok::<_, String>(style(spec, palette))
+    let style = |value: &Option<StageSpec>, key: &str| {
+        let look = value.as_ref().and_then(|spec| spec.look.as_ref());
+        let spec = need(look, &format!("stages.{key}"), light)?;
+        let blink = value.as_ref().and_then(|spec| spec.blink).unwrap_or(false);
+        Ok::<_, String>(StageLook {
+            style: style(spec, palette),
+            blink,
+        })
     };
     Ok(Stages {
         grooming: style(&file.grooming, "grooming")?,

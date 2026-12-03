@@ -19,7 +19,7 @@ use super::detail_links::{self, links_in};
 use super::detail_section::{SECTION_LEAD, section_header};
 use super::hyperlink::{self, Hyperlink};
 use super::panel::{PanelProps, PanelScrollbar, button_on_top, panel};
-use super::task_row::title_spans;
+use super::task_row::{check_and_title, title_spans};
 use super::text_selection;
 use crate::tui::app::DetailItem;
 use crate::tui::app::frame_map::{DetailButton, Nav, PanelMap, PanelScroll, ScrollPanel};
@@ -62,7 +62,7 @@ pub(in crate::tui) struct DetailPane<'a> {
     pub today: NaiveDate,
     pub theme: Theme,
     pub icons: bool,
-    /// The look of a blinking subtask symbol in this frame.
+    /// The look of a blinking task symbol in this frame: the open task's and its subtasks'.
     pub blink: BlinkPhase,
     /// The comfortable one spaces the subtasks like the list's tasks.
     pub density: Density,
@@ -297,14 +297,10 @@ impl DetailPane<'_> {
     /// The title with its check, wrapped under itself.
     fn title_lines(&self, width: usize) -> Vec<DetailLine> {
         let task = self.task;
-        let (check, title_style) = if task.is_completed() {
-            (
-                Span::styled("◉ ", Style::new().fg(self.theme.success()).bold()),
-                Style::new().bold().fg(self.theme.dim_color()),
-            )
-        } else {
-            (Span::styled("○ ", Style::new().bold()), Style::new().bold())
-        };
+        // The mark is the list's, with the title's weight on top.
+        let (mut check, title_style) = check_and_title(task, self.theme, self.blink);
+        check.style = check.style.bold();
+        let title_style = Style::new().bold().patch(title_style);
         let title = markdown_inline::inline(&task.title, self.theme);
         wrap_spans_spaced(title, width.saturating_sub(2).max(1))
             .into_iter()
@@ -416,6 +412,42 @@ mod tests {
                 row.trim_end().to_string()
             })
             .collect()
+    }
+
+    #[test]
+    fn the_title_mark_of_the_open_task_is_the_lists_with_the_title_bold() {
+        use nudo_core::model::Stage;
+        let theme = Theme::default();
+        let mark = |stage: Option<Stage>, done: bool, phase: BlinkPhase| {
+            let mut open = task(0xab_c100, "parent", None);
+            open.stage = stage;
+            open.completed_at = done.then_some(open.created_at);
+            let mut detail = pane(&open, Vec::new());
+            detail.blink = phase;
+            let (line, _) = detail.title_lines(30).remove(0);
+            (line.spans[0].clone(), line.spans[1].style)
+        };
+        let wip = Some(Stage::Wip);
+        let on = mark(wip, false, BlinkPhase::On);
+        let off = mark(wip, false, BlinkPhase::Off);
+        let steady = mark(wip, false, BlinkPhase::Steady);
+        assert_eq!(on.0.content, "● ");
+        assert_eq!(off.0.content, "○ ");
+        assert_eq!(steady.0.content, "○ ");
+        let styled = theme.stage(Stage::Wip).bold();
+        for (look, _) in [&on, &off, &steady] {
+            assert_eq!(look.style, styled);
+        }
+        assert!(on.1.add_modifier.contains(ratatui::style::Modifier::BOLD));
+        // A stage that does not blink, and no stage at all, stay `○`.
+        let grooming = mark(Some(Stage::Grooming), false, BlinkPhase::On);
+        assert_eq!(grooming.0.content, "○ ");
+        assert_eq!(grooming.0.style, theme.stage(Stage::Grooming).bold());
+        assert_eq!(mark(None, false, BlinkPhase::On).0.content, "○ ");
+        // Completed: the green `◉`, whatever the stage and the phase.
+        let done = mark(wip, true, BlinkPhase::On);
+        assert_eq!(done.0.content, "◉ ");
+        assert_eq!(done.0.style.fg, Some(theme.success()));
     }
 
     #[test]

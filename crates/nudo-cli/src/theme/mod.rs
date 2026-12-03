@@ -115,16 +115,23 @@ pub struct Syntax {
     pub punctuation: Style,
 }
 
-/// The style of the mark of a task in each stage (ADR 0072). A task with no stage, or one
-/// this build does not know, keeps the mark it has.
+/// The mark of a task in one stage: its style, and whether it blinks (ADR 0073).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StageLook {
+    pub style: Style,
+    pub blink: bool,
+}
+
+/// The mark of a task in each stage (ADR 0072). A task with no stage, or one this build does
+/// not know, keeps the mark it has.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Stages {
-    pub grooming: Style,
-    pub ready: Style,
-    pub wip: Style,
-    pub on_review: Style,
-    pub ci: Style,
-    pub needs_input: Style,
+    pub grooming: StageLook,
+    pub ready: StageLook,
+    pub wip: StageLook,
+    pub on_review: StageLook,
+    pub ci: StageLook,
+    pub needs_input: StageLook,
 }
 
 impl Syntax {
@@ -230,6 +237,21 @@ mod tests {
         );
     }
 
+    /// The marks of the stages in the default theme: which ones blink, and their colours.
+    fn expected_stages(light: bool, success: Color) -> Stages {
+        let look = |style, blink| StageLook { style, blink };
+        let fg =
+            |dark, in_light| Style::new().fg(Color::Indexed(if light { in_light } else { dark }));
+        Stages {
+            grooming: look(fg(226, 136), false),
+            ready: look(Style::new().fg(success), false),
+            wip: look(fg(75, 26), true),
+            on_review: look(fg(226, 136), true),
+            ci: look(fg(177, 91), true),
+            needs_input: look(fg(196, 160), false),
+        }
+    }
+
     /// Today's values, written out, so a change to `default.toml` is a visible change.
     fn expected(light: bool) -> Styles {
         fn pick<T>(light: bool, dark: T, lt: T) -> T {
@@ -318,14 +340,7 @@ mod tests {
                 operator: Style::new().fg(Color::LightRed),
                 punctuation: Style::new().fg(Color::Magenta),
             },
-            stages: Stages {
-                grooming: Style::new().fg(Color::Indexed(pick(light, 214, 166))),
-                ready: Style::new().fg(success),
-                wip: Style::new().fg(Color::Indexed(pick(light, 75, 26))),
-                on_review: Style::new().fg(Color::Indexed(pick(light, 214, 166))),
-                ci: Style::new().fg(Color::Indexed(pick(light, 177, 91))),
-                needs_input: Style::new().fg(Color::Yellow),
-            },
+            stages: expected_stages(light, success),
         }
     }
 

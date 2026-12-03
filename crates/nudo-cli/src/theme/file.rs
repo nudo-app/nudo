@@ -251,16 +251,61 @@ pub(super) struct SyntaxFile {
     pub punctuation: Option<Modal<StyleSpec>>,
 }
 
-/// The style of the mark of a task in each stage.
+/// How the mark of a task in one stage is written: its style, as for any other key, and
+/// `blink`, which sits beside `dark` and `light` because it does not change with the mode.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct StageSpec {
+    pub look: Option<Modal<StyleSpec>>,
+    pub blink: Option<bool>,
+}
+
+impl StageSpec {
+    /// This entry with every field `child` sets laid over it: a theme that only changes the
+    /// colour keeps the parent's `blink`, and one that only sets `blink` keeps its colour.
+    fn under(self, child: Self) -> Self {
+        Self {
+            look: child.look.or(self.look),
+            blink: child.blink.or(self.blink),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for StageSpec {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let mut value = toml::Value::deserialize(deserializer)?;
+        let mut blink = None;
+        if let toml::Value::Table(table) = &mut value {
+            if let Some(flag) = table.remove("blink") {
+                let toml::Value::Boolean(flag) = flag else {
+                    return Err(de::Error::custom(format!(
+                        "`blink` must be true or false, found {}",
+                        flag.type_str()
+                    )));
+                };
+                blink = Some(flag);
+            }
+            if table.is_empty() {
+                return Ok(Self { look: None, blink });
+            }
+        }
+        let look = Modal::<StyleSpec>::deserialize(value).map_err(de::Error::custom)?;
+        Ok(Self {
+            look: Some(look),
+            blink,
+        })
+    }
+}
+
+/// The mark of a task in each stage.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct StagesFile {
-    pub grooming: Option<Modal<StyleSpec>>,
-    pub ready: Option<Modal<StyleSpec>>,
-    pub wip: Option<Modal<StyleSpec>>,
-    pub on_review: Option<Modal<StyleSpec>>,
-    pub ci: Option<Modal<StyleSpec>>,
-    pub needs_input: Option<Modal<StyleSpec>>,
+    pub grooming: Option<StageSpec>,
+    pub ready: Option<StageSpec>,
+    pub wip: Option<StageSpec>,
+    pub on_review: Option<StageSpec>,
+    pub ci: Option<StageSpec>,
+    pub needs_input: Option<StageSpec>,
 }
 
 /// `child`'s value for every key it sets, `parent`'s for the rest.
@@ -326,18 +371,18 @@ impl ThemeFile {
             }
         );
         let (p, c) = (self.stages, child.stages);
-        let stages = overlay!(
-            p,
-            c,
-            StagesFile {
-                grooming,
-                ready,
-                wip,
-                on_review,
-                ci,
-                needs_input
-            }
-        );
+        let under = |parent: Option<StageSpec>, child: Option<StageSpec>| match (parent, child) {
+            (Some(parent), Some(child)) => Some(parent.under(child)),
+            (parent, child) => child.or(parent),
+        };
+        let stages = StagesFile {
+            grooming: under(p.grooming, c.grooming),
+            ready: under(p.ready, c.ready),
+            wip: under(p.wip, c.wip),
+            on_review: under(p.on_review, c.on_review),
+            ci: under(p.ci, c.ci),
+            needs_input: under(p.needs_input, c.needs_input),
+        };
         let (p, c) = (self.surfaces, child.surfaces);
         let surfaces = SurfacesFile {
             selection: SurfaceFile::under(p.selection, c.selection),
@@ -426,5 +471,66 @@ mod tests {
                 "{text}: {error}"
             );
         }
+    }
+
+    fn stages(text: &str) -> Result<StagesFile, toml::de::Error> {
+        toml::from_str(text)
+    }
+
+    #[test]
+    fn a_stage_may_say_whether_it_blinks_beside_its_style() {
+        let file = stages(
+            "wip = { dark = { fg = 75 }, light = { fg = 26 }, blink = true }\n\
+             ci = { fg = 177, blink = false }\n\
+             ready = { fg = 2 }\n\
+             grooming = { blink = true }",
+        )
+        .unwrap();
+        let wip = file.wip.unwrap();
+        assert_eq!(wip.blink, Some(true));
+        assert!(matches!(wip.look, Some(Modal::Pair { .. })));
+        let ci = file.ci.unwrap();
+        assert_eq!(ci.blink, Some(false));
+        assert!(matches!(ci.look, Some(Modal::Both(_))));
+        assert_eq!(file.ready.unwrap().blink, None);
+        let grooming = file.grooming.unwrap();
+        assert_eq!((grooming.look, grooming.blink), (None, Some(true)));
+    }
+
+    #[test]
+    fn a_blink_that_is_not_a_boolean_or_sits_in_a_mode_is_refused() {
+        for text in [
+            "wip = { fg = 75, blink = 'yes' }",
+            "wip = { fg = 75, blink = 1 }",
+            "wip = { dark = { fg = 75, blink = true }, light = { fg = 26 } }",
+        ] {
+            assert!(stages(text).is_err(), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_child_stage_inherits_the_blink_and_the_colour_it_does_not_set() {
+        let parent = ThemeFile {
+            stages: stages("wip = { fg = 75, blink = true }\nci = { fg = 177, blink = true }")
+                .unwrap(),
+            ..ThemeFile::default()
+        };
+        let child = ThemeFile {
+            stages: stages("wip = { fg = 26 }\nci = { blink = false }").unwrap(),
+            ..ThemeFile::default()
+        };
+        let merged = parent.under(child).stages;
+        let wip = merged.wip.unwrap();
+        assert_eq!(wip.blink, Some(true), "a new colour keeps the blink");
+        assert_eq!(
+            wip.look,
+            stages("wip = { fg = 26 }").unwrap().wip.unwrap().look
+        );
+        let ci = merged.ci.unwrap();
+        assert_eq!(ci.blink, Some(false), "`blink = false` turns it off");
+        assert_eq!(
+            ci.look,
+            stages("ci = { fg = 177 }").unwrap().ci.unwrap().look
+        );
     }
 }

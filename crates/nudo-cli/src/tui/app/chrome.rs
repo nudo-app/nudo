@@ -400,10 +400,11 @@ impl App {
         self.chrome.tick_blink(now) && self.has_blinking_task()
     }
 
-    /// Whether an open task in the list's rows, or a subtask of the open task in the
-    /// detail, is in a stage whose symbol blinks.
+    /// Whether an open task in the list's rows, the open task or one of its subtasks in the
+    /// detail, is in a stage whose symbol blinks in the theme.
     fn has_blinking_task(&self) -> bool {
-        let blinks = |t: &Task| !t.is_completed() && t.stage.is_some_and(|s| s.blink().is_some());
+        let theme = self.chrome.theme();
+        let blinks = |t: &Task| !t.is_completed() && t.stage.is_some_and(|s| theme.stage_blinks(s));
         let listed = self.rows().iter().any(|row| match row {
             Row::Task { id, .. } => self.task(*id).is_some_and(blinks),
             Row::Section { .. } => false,
@@ -411,7 +412,7 @@ impl App {
         listed
             || self
                 .open_task()
-                .is_some_and(|open| self.subtasks(open.id).into_iter().any(blinks))
+                .is_some_and(|open| blinks(open) || self.subtasks(open.id).into_iter().any(blinks))
     }
 
     /// Until the next phase of the blink, when a task shown blinks.

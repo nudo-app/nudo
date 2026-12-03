@@ -24,9 +24,9 @@ pub const BLINK_HALF: Duration = Duration::from_millis(500);
 /// Which look of a blinking task symbol to draw, in the frame being drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum BlinkPhase {
-    /// The first look: `◉`, or `○` for a stage that pulses.
+    /// The first look: `●`.
     On,
-    /// The second look: `○`, or blank for a stage that pulses.
+    /// The second look: `○`.
     Off,
     /// No blinking: `tui.blink` is off, or the stage does not blink.
     #[default]

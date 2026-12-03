@@ -196,7 +196,7 @@ You can edit the file by hand or with `nudo config` (`nudo config set <key> <val
 nudo config set tui.icons false   # or NUDO_TUI_ICONS=false
 ```
 
-`tui.blink` is on by default: the symbol of a task in the `wip` and `on-review` stages alternates `◉` and `○`, and in `grooming` and `ci` it pulses between `○` and blank, every half second and all in sync. Set `tui.blink` to false (or `NUDO_TUI_BLINK=false`) for a steady `○` in the stage colour.
+`tui.blink` is on by default: the symbol of a task in a stage the theme marks `blink = true` (`wip`, `on-review` and `ci` in the default theme) alternates `○` and `●` in the stage colour, every half second and all in sync. Set `tui.blink` to false (or `NUDO_TUI_BLINK=false`) for a steady `○`.
 
 `tui.density` sets how much room the TUI's list leaves between rows: `compact` (the default) puts them one under the other, and `comfortable` leaves a blank line between rows, which carries a faint dashed rule between two tasks at the same level (not under a parent nor under its last subtask), whose colour is the theme's `surfaces.separator`. In `comfortable`, a task's pills (date, project and labels) also go after the marks of the last line of its title, when they all fit there; otherwise they stay below it, under the short id (or under the title, with the ids hidden), as in `compact`. The subtasks in the task detail are spaced the same way and put their labels on their line in the same way.
 
