@@ -581,7 +581,7 @@ mod tests {
             [Pill::auto(
                 "10:00".into(),
                 theme.warning(),
-                theme.on_alert()
+                theme.pill_text(theme.warning())
             )]
         );
         let in_date = rows.pills(&soon, 0, Some(SectionKey::Date(day("2026-10-30"))), column);

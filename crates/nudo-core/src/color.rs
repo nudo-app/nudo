@@ -1,5 +1,5 @@
 //! Label colors (ADR 0029): the palette a label created in nudo takes its color from, and
-//! the text color that reads on any [`Rgb`], by WCAG contrast. A label's color can be any
+//! the text color that reads on any [`Rgb`], by APCA contrast. A label's color can be any
 //! [`Rgb`] (one synced from a forge, say), so the text color is always computed, never
 //! stored.
 
@@ -22,31 +22,57 @@ pub const PALETTE: [Rgb; 12] = [
     Rgb::new(0xd4, 0xc5, 0xf9),
 ];
 
-/// The relative luminance of a color, from 0 (black) to 1 (white), as WCAG 2 defines it.
-pub fn relative_luminance(color: Rgb) -> f64 {
-    let linear = |channel: u8| {
-        let c = f64::from(channel) / 255.0;
-        if c <= 0.039_28 {
-            c / 12.92
-        } else {
-            ((c + 0.055) / 1.055).powf(2.4)
-        }
-    };
+/// The screen luminance of a color, from 0 (black) to 1 (white), as APCA 0.0.98G defines
+/// it: a plain 2.4 gamma, weighted by the sRGB primaries, with the soft clamp near black.
+fn luminance(color: Rgb) -> f64 {
+    const BLACK_THRESHOLD: f64 = 0.022;
+    const BLACK_CLAMP: f64 = 1.414;
     let [r, g, b] = color.channels();
-    0.0722f64.mul_add(linear(b), 0.2126f64.mul_add(linear(r), 0.7152 * linear(g)))
+    let linear = |channel: u8| (f64::from(channel) / 255.0).powf(2.4);
+    let y = 0.072_175f64.mul_add(
+        linear(b),
+        0.212_672_9f64.mul_add(linear(r), 0.715_152_2 * linear(g)),
+    );
+    if y < BLACK_THRESHOLD {
+        y + (BLACK_THRESHOLD - y).powf(BLACK_CLAMP)
+    } else {
+        y
+    }
 }
 
-/// The WCAG 2 contrast ratio between two colors, from 1 (the same) to 21 (black on white).
-/// The order does not matter.
-pub fn contrast_ratio(a: Rgb, b: Rgb) -> f64 {
-    let (a, b) = (relative_luminance(a), relative_luminance(b));
-    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+/// The APCA lightness contrast (Lc, 0.0.98G) of `text` on `background`: from about 0 (no
+/// contrast) to 106 for dark text on a light background, and down to about -108 for light
+/// text on a dark one. Unlike a ratio, it depends on which of the two is the text.
+pub fn apca_contrast(text: Rgb, background: Rgb) -> f64 {
+    const DELTA_Y_MIN: f64 = 0.0005;
+    const SCALE: f64 = 1.14;
+    const LOW_CLIP: f64 = 0.1;
+    const OFFSET: f64 = 0.027;
+    let (text, background) = (luminance(text), luminance(background));
+    if (background - text).abs() < DELTA_Y_MIN {
+        return 0.0;
+    }
+    if background > text {
+        let sapc = (background.powf(0.56) - text.powf(0.57)) * SCALE;
+        if sapc < LOW_CLIP {
+            0.0
+        } else {
+            (sapc - OFFSET) * 100.0
+        }
+    } else {
+        let sapc = (background.powf(0.65) - text.powf(0.62)) * SCALE;
+        if sapc > -LOW_CLIP {
+            0.0
+        } else {
+            (sapc + OFFSET) * 100.0
+        }
+    }
 }
 
-/// The text color for a label of color `background`: black or white, whichever contrasts
-/// more with it (black on a tie). Either one reaches at least 4.58:1 on any color.
+/// The text color for a label of color `background`: black or white, whichever has the
+/// larger APCA contrast with it (black on a tie). A synced color gets one too.
 pub fn text_color(background: Rgb) -> Rgb {
-    if contrast_ratio(background, Rgb::BLACK) >= contrast_ratio(background, Rgb::WHITE) {
+    if apca_contrast(Rgb::BLACK, background) >= -apca_contrast(Rgb::WHITE, background) {
         Rgb::BLACK
     } else {
         Rgb::WHITE
@@ -105,13 +131,15 @@ mod tests {
     }
 
     #[test]
-    fn contrast_follows_wcag() {
-        assert!((contrast_ratio(Rgb::BLACK, Rgb::WHITE) - 21.0).abs() < 1e-9);
-        assert!((contrast_ratio(Rgb::WHITE, Rgb::BLACK) - 21.0).abs() < 1e-9);
-        assert!((contrast_ratio(PALETTE[3], PALETTE[3]) - 1.0).abs() < 1e-9);
-        // A reference value: #777777 on white is 4.48:1.
+    fn contrast_follows_apca() {
+        // The reference values of APCA 0.0.98G for black on white and white on black.
+        assert!((apca_contrast(Rgb::BLACK, Rgb::WHITE) - 106.04).abs() < 0.05);
+        assert!((apca_contrast(Rgb::WHITE, Rgb::BLACK) + 107.88).abs() < 0.05);
+        assert_eq!(apca_contrast(PALETTE[3], PALETTE[3]), 0.0);
+        // It depends on which one is the text.
         let grey = Rgb::new(0x77, 0x77, 0x77);
-        assert!((contrast_ratio(grey, Rgb::WHITE) - 4.48).abs() < 0.01);
+        assert!(apca_contrast(grey, Rgb::WHITE) > 0.0);
+        assert!(apca_contrast(Rgb::WHITE, grey) < 0.0);
     }
 
     #[test]
@@ -119,19 +147,28 @@ mod tests {
         for color in PALETTE {
             let text = text_color(color);
             assert!(text == Rgb::BLACK || text == Rgb::WHITE);
-            let ratio = contrast_ratio(color, text);
-            assert!(ratio >= 4.5, "{text} on {color}: {ratio:.2}");
+            let lc = apca_contrast(text, color).abs();
+            assert!(lc >= 50.0, "{text} on {color}: {lc:.1}");
         }
         assert_eq!(text_color(Rgb::WHITE), Rgb::BLACK);
         assert_eq!(text_color(Rgb::BLACK), Rgb::WHITE);
-        assert_eq!(text_color(Rgb::new(0xfb, 0xca, 0x04)), Rgb::BLACK);
-        assert_eq!(text_color(Rgb::new(0x53, 0x19, 0xe7)), Rgb::WHITE);
+        // APCA, not WCAG 2: the orange and the strong green and blue take white.
+        for hex in ["d93f0b", "0e8a16", "1d76db", "5319e7"] {
+            assert_eq!(text_color(hex.parse().unwrap()), Rgb::WHITE, "{hex}");
+        }
+        // The yellow, the pink and the light colours take black.
+        for hex in ["fbca04", "e99695", "fef2c0", "c2e0c6", "c5def5", "d4c5f9"] {
+            assert_eq!(text_color(hex.parse().unwrap()), Rgb::BLACK, "{hex}");
+        }
         // Any color, not only the palette's: every 17th step of each channel.
         for r in (0..=255).step_by(17) {
             for g in (0..=255).step_by(17) {
                 for b in (0..=255).step_by(17) {
                     let color = Rgb::new(r, g, b);
-                    assert!(contrast_ratio(color, text_color(color)) >= 4.5, "{color}");
+                    assert!(
+                        apca_contrast(text_color(color), color).abs() >= 45.0,
+                        "{color}"
+                    );
                 }
             }
         }

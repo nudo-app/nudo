@@ -8,7 +8,7 @@ use nudo_core::model::{Rgb, Stage};
 use ratatui::style::{Color, Modifier, Style};
 
 use crate::theme::{
-    Loaded, Markdown, StageLook, Styles, Surface, Syntax, default_styles, nearest_256,
+    Loaded, Markdown, StageLook, Styles, Surface, Syntax, color_rgb, default_styles, nearest_256,
 };
 
 pub use crate::theme::GLOW_LEN;
@@ -142,11 +142,6 @@ impl Theme {
         self.fit(self.styles.palette.success)
     }
 
-    /// Text on the date pills.
-    pub fn on_alert(self) -> Color {
-        self.fit(self.styles.palette.on_alert)
-    }
-
     /// The styles of the markdown of notes and comments.
     pub fn markdown(self) -> Markdown {
         self.styles.markdown.map(|style| self.fit_style(style))
@@ -221,6 +216,23 @@ impl Theme {
         }
     }
 
+    /// The text of a pill over `bg`: black or white, whichever has the larger APCA contrast
+    /// with it (ADR 0075), never the terminal's own `black` and `white`, which it turns
+    /// into greys. Pure RGB in truecolor, else indices 16 and 231 of the 256-color palette.
+    /// A background that is the terminal's own (`Reset`) reads as black or white by mode.
+    pub fn pill_text(self, bg: Color) -> Color {
+        // Without a colour of its own, the background is the terminal's.
+        let terminal = if self.light { Rgb::WHITE } else { Rgb::BLACK };
+        let rgb = color_rgb(bg).unwrap_or(terminal);
+        let black = text_color(rgb) == Rgb::BLACK;
+        match (self.truecolor, black) {
+            (true, true) => Color::Rgb(0, 0, 0),
+            (true, false) => Color::Rgb(255, 255, 255),
+            (false, true) => Color::Indexed(16),
+            (false, false) => Color::Indexed(231),
+        }
+    }
+
     /// Background and text of a pill that marks nothing urgent, as a `(bg, fg)` pair;
     /// `faint` for one that matters even less.
     pub fn quiet_pill(self, faint: bool) -> (Color, Color) {
@@ -230,7 +242,8 @@ impl Theme {
         } else {
             &surfaces.pill
         };
-        self.pill_on(surface, self.styles.palette.text)
+        let bg = self.background_of(surface);
+        (bg, self.pill_text(bg))
     }
 
     /// Background and text of the project pill of a completed task, as a `(bg, fg)` pair:
@@ -265,11 +278,8 @@ impl Theme {
     /// the faint quiet pill, on any terminal.
     pub fn plain_label_pill(self) -> (Color, Color) {
         let faint = &self.styles.surfaces.pill_faint;
-        let fixed = |color: Option<Color>| self.fit(color.unwrap_or_default());
-        (
-            fixed(faint.fallback_256.or(faint.fallback)),
-            fixed(faint.fallback_fg),
-        )
+        let bg = self.fit(faint.fallback_256.or(faint.fallback).unwrap_or_default());
+        (bg, self.pill_text(bg))
     }
 
     /// The styles of the tokens of the code blocks that name a language.
@@ -558,8 +568,123 @@ mod tests {
             Theme::new(false, false),
             Theme::new(false, true).with_background(DARK),
         ] {
-            assert_eq!(theme.plain_label_pill(), (Color::DarkGray, Color::White));
+            let (bg, fg) = theme.plain_label_pill();
+            assert_eq!(bg, Color::DarkGray);
+            assert_eq!(fg, theme.pill_text(bg));
         }
+    }
+
+    #[test]
+    fn pill_text_is_pure_black_or_white_by_apca() {
+        let black = |truecolor| {
+            if truecolor {
+                Color::Rgb(0, 0, 0)
+            } else {
+                Color::Indexed(16)
+            }
+        };
+        let white = |truecolor| {
+            if truecolor {
+                Color::Rgb(255, 255, 255)
+            } else {
+                Color::Indexed(231)
+            }
+        };
+        for truecolor in [true, false] {
+            let theme = Theme::new(false, truecolor);
+            let cases = [
+                // Hex colours: the orange takes white (WCAG 2 would say black), the yellow black.
+                (Color::Rgb(0xd9, 0x3f, 0x0b), white(truecolor)),
+                (Color::Rgb(0xfb, 0xca, 0x04), black(truecolor)),
+                // Indices of the cube and the ramp.
+                (Color::Indexed(226), black(truecolor)),
+                (Color::Indexed(196), white(truecolor)),
+                (Color::Indexed(160), white(truecolor)),
+                (Color::Indexed(136), white(truecolor)),
+                (Color::Indexed(75), black(truecolor)),
+                (Color::Indexed(26), white(truecolor)),
+                (Color::Indexed(236), white(truecolor)),
+                (Color::Indexed(254), black(truecolor)),
+            ];
+            for (bg, expected) in cases {
+                assert_eq!(theme.pill_text(bg), expected, "{bg:?} {truecolor}");
+            }
+        }
+    }
+
+    #[test]
+    fn pill_text_knows_the_16_named_colours_and_their_indices() {
+        let theme = Theme::new(false, true);
+        let (black, white) = (Color::Rgb(0, 0, 0), Color::Rgb(255, 255, 255));
+        // The standard xterm table, as an estimate: name, index, text.
+        let table = [
+            (Color::Black, 0, white),
+            (Color::Red, 1, white),
+            (Color::Green, 2, black),
+            (Color::Yellow, 3, black),
+            (Color::Blue, 4, white),
+            (Color::Magenta, 5, white),
+            (Color::Cyan, 6, black),
+            (Color::Gray, 7, black),
+            (Color::DarkGray, 8, white),
+            (Color::LightRed, 9, white),
+            (Color::LightGreen, 10, black),
+            (Color::LightYellow, 11, black),
+            (Color::LightBlue, 12, white),
+            (Color::LightMagenta, 13, white),
+            (Color::LightCyan, 14, black),
+            (Color::White, 15, black),
+        ];
+        for (named, index, expected) in table {
+            assert_eq!(theme.pill_text(named), expected, "{named:?}");
+            assert_eq!(theme.pill_text(Color::Indexed(index)), expected, "{index}");
+        }
+    }
+
+    fn is_pure_black_or_white(color: Color) -> bool {
+        match color {
+            Color::Rgb(r, g, b) => r == g && g == b && (r == 0 || r == 255),
+            Color::Indexed(index) => index == 16 || index == 231,
+            _ => false,
+        }
+    }
+
+    #[test]
+    fn the_date_pills_of_every_theme_have_pure_black_or_white_text() {
+        use crate::theme::{Source, load};
+        for name in ["default", "mono"] {
+            let loaded = load(None, Source::Name(name)).unwrap();
+            for (light, truecolor) in [(false, true), (false, false), (true, true), (true, false)] {
+                let theme = Theme::new(light, truecolor).restyled(&loaded);
+                for bg in [theme.danger(), theme.warning()] {
+                    let text = theme.pill_text(bg);
+                    assert!(
+                        is_pure_black_or_white(text),
+                        "{name} {light} {bg:?}: {text:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn pill_text_on_the_terminals_own_background_follows_the_mode() {
+        assert_eq!(
+            Theme::new(false, true).pill_text(Color::Reset),
+            Color::Rgb(255, 255, 255)
+        );
+        assert_eq!(
+            Theme::new(true, true).pill_text(Color::Reset),
+            Color::Rgb(0, 0, 0)
+        );
+        assert_eq!(
+            Theme::new(false, false).pill_text(Color::Reset),
+            Color::Indexed(231)
+        );
+        assert_eq!(
+            Theme::new(true, false).pill_text(Color::Reset),
+            Color::Indexed(16)
+        );
     }
 
     #[test]

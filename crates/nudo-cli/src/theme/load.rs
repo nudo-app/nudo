@@ -327,7 +327,6 @@ mod tests {
                 ("danger", palette.danger),
                 ("warning", palette.warning),
                 ("success", palette.success),
-                ("on_alert", palette.on_alert),
             ];
             for glow in palette.glow {
                 colours.push(("glow", Color::Indexed(glow)));
@@ -395,9 +394,6 @@ mod tests {
             for (what, colour) in colours {
                 assert!(is_gray(colour), "{mode} {what}: {colour:?}");
             }
-            // The pills' text contrasts with both of their backgrounds.
-            assert_ne!(palette.on_alert, palette.danger, "{mode}");
-            assert_ne!(palette.on_alert, palette.warning, "{mode}");
         }
         // Selection and highlight differ, with and without 24-bit colour.
         let (sel, hi) = (mono.light.surfaces.selection, mono.light.surfaces.highlight);

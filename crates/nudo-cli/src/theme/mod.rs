@@ -46,8 +46,6 @@ pub struct Palette {
     pub danger: Color,
     pub warning: Color,
     pub success: Color,
-    /// Text on the date pills.
-    pub on_alert: Color,
     /// Glow of the logo's pen, brightest first, as indices of the 256-colour palette.
     pub glow: [u8; GLOW_LEN],
 }
@@ -191,6 +189,67 @@ pub fn default_styles(light: bool) -> &'static Styles {
 /// The levels of each channel in the 6×6×6 color cube of the 256-color palette (16–231).
 const CUBE_LEVELS: [u8; 6] = [0, 95, 135, 175, 215, 255];
 
+/// The color a terminal shows for `index` in the 256-color palette, as far as it is known:
+/// the standard xterm values for the first 16, which terminals do show their own way, and
+/// the exact ones of the color cube and the gray ramp.
+fn xterm_rgb(index: u8) -> Rgb {
+    const BASE: [[u8; 3]; 16] = [
+        [0, 0, 0],
+        [205, 0, 0],
+        [0, 205, 0],
+        [205, 205, 0],
+        [0, 0, 238],
+        [205, 0, 205],
+        [0, 205, 205],
+        [229, 229, 229],
+        [127, 127, 127],
+        [255, 0, 0],
+        [0, 255, 0],
+        [255, 255, 0],
+        [92, 92, 255],
+        [255, 0, 255],
+        [0, 255, 255],
+        [255, 255, 255],
+    ];
+    let [r, g, b] = match index {
+        0..=15 => BASE[usize::from(index)],
+        16..=231 => {
+            let cube = index - 16;
+            [cube / 36, cube / 6 % 6, cube % 6].map(|i| CUBE_LEVELS[usize::from(i)])
+        }
+        232..=255 => [8 + 10 * (index - 232); 3],
+    };
+    Rgb::new(r, g, b)
+}
+
+/// The RGB a color is shown as, as far as it is known: the exact one of `Rgb` and of the
+/// indices of the color cube and the gray ramp, the standard xterm one of the 16 named colors
+/// and of the first 16 indices. `None` for `Reset`, which is the terminal's own.
+pub fn color_rgb(color: Color) -> Option<Rgb> {
+    let index = match color {
+        Color::Reset => return None,
+        Color::Rgb(r, g, b) => return Some(Rgb::new(r, g, b)),
+        Color::Indexed(index) => index,
+        Color::Black => 0,
+        Color::Red => 1,
+        Color::Green => 2,
+        Color::Yellow => 3,
+        Color::Blue => 4,
+        Color::Magenta => 5,
+        Color::Cyan => 6,
+        Color::Gray => 7,
+        Color::DarkGray => 8,
+        Color::LightRed => 9,
+        Color::LightGreen => 10,
+        Color::LightYellow => 11,
+        Color::LightBlue => 12,
+        Color::LightMagenta => 13,
+        Color::LightCyan => 14,
+        Color::White => 15,
+    };
+    Some(xterm_rgb(index))
+}
+
 /// The color of the 256-color palette closest to `rgb`: the nearest of the color cube
 /// (16–231) or of the gray ramp (232–255), by squared distance. The first 16 are left
 /// out, since every terminal shows them its own way.
@@ -275,7 +334,6 @@ mod tests {
                 danger: Color::Red,
                 warning: Color::Yellow,
                 success,
-                on_alert: Color::Black,
                 glow: pick(light, [231, 195, 159, 123, 87], [17, 19, 21, 27, 33]),
             },
             surfaces: Surfaces {
@@ -299,8 +357,8 @@ mod tests {
                     idx(23, 229),
                     None,
                 ),
-                pill: surface(0.34, None, Some(Color::Gray), Some(Color::Black)),
-                pill_faint: surface(0.26, None, Some(Color::DarkGray), Some(Color::White)),
+                pill: surface(0.34, None, Some(Color::Gray), None),
+                pill_faint: surface(0.26, None, Some(Color::DarkGray), None),
                 pill_done: surface(0.08, None, idx(236, 254), idx(244, 245)),
                 separator: surface(0.18, None, idx(238, 252), None),
                 comment_header: surface(

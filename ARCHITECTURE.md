@@ -74,7 +74,7 @@ Each line comes from the module's own `//!` comment where it has one.
 
 - `lib.rs`: the crate root, the build `VERSION` and `machine_name()`.
 - `model.rs`: projects, tasks, labels, comments, remote links (`TaskLink`; `LinkKind` and `LinkState` live in `model/link_kind.rs`), dependencies between tasks (`TaskRef`, `Task::depends_on`, `Task::blocks`, `Task::is_blocked`; `model/dependencies.rs`, [0059](docs/adr/0059-tasks-depend-on-other-tasks-and-blocked-is-derived.md)), their ids (`TaskId`, `ProjectId`, `LabelId`, `CommentId`, `LinkId`), colors (`Rgb`, in `model/rgb.rs`) and their filters, patches, counts and search hits.
-- `color.rs`: label colors: the palette new labels take their color from, and the black or white text that reads on any color by WCAG contrast ([0029](docs/adr/0029-per-project-labels-with-rgb-colors.md)).
+- `color.rs`: label colors: the palette new labels take their color from, and the black or white text that reads on any color by APCA contrast ([0029](docs/adr/0029-per-project-labels-with-rgb-colors.md), [0075](docs/adr/0075-pill-text-is-black-or-white-by-apca.md)).
 - `api.rs`: types that exist only because of the HTTP API: requests, queries, `Event`, `ErrorBody`, `Health`.
 - `project.rs`: project identity, which project a directory belongs to. It runs on the client, the side that sees the file system.
 - `remote.rs`: which issue or pull request of which forge a URL names (`parse_item_url`, `item_reference`, `RemoteItem`, `source_of`), and the rule a link's URL follows (`validate_url`) ([0038](docs/adr/0038-remote-links-named-by-the-forge.md)). Pure, so the store, the CLI and a sync derive the same identity.

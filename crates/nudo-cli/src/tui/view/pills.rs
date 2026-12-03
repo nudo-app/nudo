@@ -68,7 +68,8 @@ pub(super) fn waiting_pill(icons: bool, theme: Theme) -> Pill {
     } else {
         text
     };
-    Pill::auto(text, theme.warning(), theme.on_alert())
+    let bg = theme.warning();
+    Pill::auto(text, bg, theme.pill_text(bg))
 }
 
 /// The pills of a task's labels, in the order the server sends them (by name), each in
@@ -93,13 +94,11 @@ pub(super) fn due_label(
     today: NaiveDate,
     theme: Theme,
 ) -> Pill {
+    let alert = |bg: Color| (bg, theme.pill_text(bg));
     let (label, (bg, fg)) = if due < today {
-        (
-            dates::short_in(due, today),
-            (theme.danger(), theme.on_alert()),
-        )
+        (dates::short_in(due, today), alert(theme.danger()))
     } else if due == today {
-        (fl!("tui-today"), (theme.warning(), theme.on_alert()))
+        (fl!("tui-today"), alert(theme.warning()))
     } else if Some(due) == today.checked_add_days(Days::new(1)) {
         (fl!("tui-tomorrow"), theme.quiet_pill(false))
     } else if due < today.checked_add_days(Days::new(7)).unwrap_or(due) {

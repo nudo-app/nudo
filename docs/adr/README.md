@@ -71,7 +71,7 @@ What follows, good and bad, including what is not built yet.
 | [0026](0026-full-reloads-with-sse-notices.md) | Full reloads, with SSE events as notices and own writes known by a session id | 2026-11-09 | Accepted; amends 0022 |
 | [0027](0027-tokenless-nudod-refuses-cross-site-requests.md) | A nudod without a token refuses cross-site and DNS-rebinding requests | 2026-11-09 | Accepted |
 | [0028](0028-control-characters-refused-in-text-and-escaped-on-output.md) | Control characters are refused in stored text and escaped on output | 2026-11-09 | Accepted, amended by 0032 |
-| [0029](0029-per-project-labels-with-rgb-colors.md) | Labels belong to a project and have an RGB color | 2026-11-10 | Accepted |
+| [0029](0029-per-project-labels-with-rgb-colors.md) | Labels belong to a project and have an RGB color | 2026-11-10 | Accepted; amended by 0075 |
 | [0030](0030-task-comments.md) | Comments travel inside their task and are deleted for good | 2026-11-13 | Accepted, amended by 0031, 0040 and 0041 |
 | [0031](0031-look-up-one-comment.md) | One comment can be looked up by a fragment of its ID | 2026-11-13 | Accepted, amended by 0065 |
 | [0032](0032-tui-links-as-osc-8-hyperlinks.md) | Links in the TUI are OSC 8 hyperlinks | 2026-11-13 | Accepted; amends 0028, amended by 0033 |
@@ -117,3 +117,4 @@ What follows, good and bad, including what is not built yet.
 | [0072](0072-a-task-has-a-stage.md) | A task has a stage | 2026-12-03 | Accepted; amends 0038; amended by 0073 and 0074 |
 | [0073](0073-the-theme-says-which-stages-blink.md) | The theme says which stages blink | 2026-12-03 | Accepted; amends 0072 |
 | [0074](0074-automatic-pills-are-square-and-a-task-shows-its-stage-as-one.md) | Automatic pills are square, and a task shows its stage as one | 2026-12-03 | Accepted; amends 0072 |
+| [0075](0075-pill-text-is-black-or-white-by-apca.md) | Pill text is black or white by APCA | 2026-12-03 | Accepted; amends 0029 |

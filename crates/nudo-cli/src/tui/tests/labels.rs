@@ -73,7 +73,7 @@ fn labels_follow_the_due_date_below_the_title_in_their_colors() {
         colors(bug),
         (
             Some(Color::Rgb(0xd9, 0x3f, 0x0b)),
-            Some(Color::Rgb(0, 0, 0))
+            Some(Color::Rgb(255, 255, 255))
         )
     );
     let ui = style_of(&mut f.app, "late one", "ui", 50);
@@ -95,7 +95,7 @@ fn without_truecolor_labels_take_the_nearest_of_256_colors() {
     let bug = style_of(&mut f.app, "late one", "bug", 50);
     assert_eq!(
         colors(bug),
-        (Some(Color::Indexed(166)), Some(Color::Indexed(16)))
+        (Some(Color::Indexed(166)), Some(Color::Indexed(231)))
     );
 }
 

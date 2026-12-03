@@ -21,7 +21,6 @@ pub(super) enum PaletteKey {
     Danger,
     Warning,
     Success,
-    OnAlert,
 }
 
 /// The kind of value a [`Modal`] holds, for the error that says what was expected.
@@ -128,7 +127,6 @@ fn parse_colour(name: &str) -> Result<Colour, String> {
         "danger" => Ok(Colour::Palette(PaletteKey::Danger)),
         "warning" => Ok(Colour::Palette(PaletteKey::Warning)),
         "success" => Ok(Colour::Palette(PaletteKey::Success)),
-        "on_alert" => Ok(Colour::Palette(PaletteKey::OnAlert)),
         hex => parse_hex(hex).ok_or_else(|| format!("unknown colour `{name}`")),
     }
 }
@@ -192,6 +190,8 @@ pub(super) struct PaletteFile {
     pub danger: Option<Modal<Colour>>,
     pub warning: Option<Modal<Colour>>,
     pub success: Option<Modal<Colour>>,
+    /// Accepted and ignored: the text of a pill is black or white by contrast (ADR 0075),
+    /// and themes written before that still set this.
     pub on_alert: Option<Modal<Colour>>,
     pub glow: Option<Modal<Glow>>,
 }

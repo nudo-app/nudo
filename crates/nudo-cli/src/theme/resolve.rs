@@ -42,7 +42,6 @@ fn palette(file: &PaletteFile, light: bool) -> Result<Palette, String> {
         danger: colour(&file.danger, "palette.danger")?,
         warning: colour(&file.warning, "palette.warning")?,
         success: colour(&file.success, "palette.success")?,
-        on_alert: colour(&file.on_alert, "palette.on_alert")?,
         glow: need(file.glow.as_ref(), "palette.glow", light)?.0,
     })
 }
@@ -60,15 +59,16 @@ fn surfaces(file: &SurfacesFile, light: bool) -> Result<Surfaces, String> {
     Ok(Surfaces {
         selection: get(&file.selection, "selection", false)?,
         highlight: get(&file.highlight, "highlight", false)?,
-        pill: get(&file.pill, "pill", true)?,
-        pill_faint: get(&file.pill_faint, "pill_faint", true)?,
+        pill: get(&file.pill, "pill", false)?,
+        pill_faint: get(&file.pill_faint, "pill_faint", false)?,
         pill_done: get(&file.pill_done, "pill_done", true)?,
         separator: get(&file.separator, "separator", false)?,
         comment_header: get(&file.comment_header, "comment_header", true)?,
     })
 }
 
-/// A surface; `text` for those of the pills, which also need `fallback_fg`.
+/// A surface; `text` for those with a text of their own (the done pill and the comment
+/// byline), which also need `fallback_fg`.
 fn resolve_surface(
     file: &SurfaceFile,
     path: &str,
@@ -206,6 +206,5 @@ fn named(palette: &Palette, key: PaletteKey) -> Color {
         PaletteKey::Danger => palette.danger,
         PaletteKey::Warning => palette.warning,
         PaletteKey::Success => palette.success,
-        PaletteKey::OnAlert => palette.on_alert,
     }
 }

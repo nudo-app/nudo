@@ -17,8 +17,6 @@ danger = "red"
 warning = "yellow"
 # Done: the mark of a completed task, connected, a message that went well.
 success = { dark = "#00d75f", light = "#00af00" }
-# Text on the date pills, over `danger` and `warning`.
-on_alert = "black"
 # Glow of the logo's pen and of the cells it just drew, brightest first, as indices of the
 # 256-colour palette (exactly five); past it they settle in the accent.
 glow = { dark = [231, 195, 159, 123, 87], light = [17, 19, 21, 27, 33] }
@@ -26,7 +24,8 @@ glow = { dark = [231, 195, 159, 123, 87], light = [17, 19, 21, 27, 33] }
 # How far each surface moves from the terminal's background toward white (dark backgrounds)
 # or black (light ones), as a fraction of the way, when the terminal told its background and
 # shows 24-bit colour. Without one: `fallback` with 24-bit colour, else `fallback_256`, else
-# `fallback` mapped to the 256-colour palette. `fallback_fg` is the text of a pill then.
+# `fallback` mapped to the 256-colour palette. `fallback_fg` is the text of a pill then, for
+# the pills that do not pick black or white by contrast (done, comment byline).
 # The surfaces of a row sit at least 0.06 apart: done pill, selection, highlight, faint
 # pill, quiet pill.
 
@@ -45,12 +44,10 @@ fallback_256 = { dark = 23, light = 229 }
 [surfaces.pill]
 amount = 0.34
 fallback_256 = "gray"
-fallback_fg = "black"
 
 [surfaces.pill_faint]
 amount = 0.26
 fallback_256 = "darkgray"
-fallback_fg = "white"
 
 # The pill of a completed task, the closest to the row background.
 [surfaces.pill_done]
