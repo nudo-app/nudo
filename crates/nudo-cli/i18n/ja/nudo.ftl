@@ -374,6 +374,7 @@ tui-field-remote = リモート
 tui-field-depends-on = 依存
 tui-field-blocks = ブロック
 tui-field-stage = 段階
+tui-field-waiting = 待機中
 tui-pill-blocked = 待機中
 tui-link-state-open = オープン
 tui-link-state-closed = クローズ

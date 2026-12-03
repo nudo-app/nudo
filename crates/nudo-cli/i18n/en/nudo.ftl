@@ -492,6 +492,7 @@ tui-field-depends-on = depends
 tui-field-blocks = blocks
 # Label of a field in the task detail: the stage of the task.
 tui-field-stage = stage
+tui-field-waiting = waiting
 # Pill of a task row that waits for another task.
 tui-pill-blocked = waiting
 # State of a remote link in the task detail, shown after its title.

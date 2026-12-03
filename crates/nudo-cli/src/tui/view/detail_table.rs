@@ -96,6 +96,8 @@ impl Entry {
 /// A field of the header: its label, with one entry or more.
 pub(super) struct FieldCell {
     pub label: String,
+    /// The style of the label; `None` is dimmed.
+    pub label_style: Option<Style>,
     pub entries: Vec<Entry>,
 }
 
@@ -174,23 +176,28 @@ fn field_rows(
     let mut starts = Vec::new();
     for (e, entry) in field.entries.iter().enumerate() {
         starts.push(table.lines.len());
-        let label = if e == 0 { field.label.as_str() } else { "" };
-        if boxed {
-            entry_rows(table, label, entry, width, theme);
+        let text = if e == 0 {
+            field.label.clone()
         } else {
-            loose_rows(table, label, entry, width, theme);
+            String::new()
+        };
+        let label = Span::styled(text, field.label_style.unwrap_or_else(|| theme.dim()));
+        if boxed {
+            entry_rows(table, &label, entry, width, theme);
+        } else {
+            loose_rows(table, &label, entry, width, theme);
         }
     }
     starts
 }
 
 /// The rows of `entry` inside the frame. `label` is empty past a field's first entry.
-fn entry_rows(table: &mut Table, label: &str, entry: &Entry, width: usize, theme: Theme) {
+fn entry_rows(table: &mut Table, label: &Span<'static>, entry: &Entry, width: usize, theme: Theme) {
     let border = theme.markdown().table_border;
     let room = value_room(width);
     let end = width - 1;
     for (i, row) in entry.rows(room).into_iter().enumerate() {
-        let join = match (label.is_empty(), i) {
+        let join = match (label.content.is_empty(), i) {
             (false, 0) => Join::Table {
                 indent: 2,
                 sep: Some(VALUE_COL - 2),
@@ -210,10 +217,10 @@ fn entry_rows(table: &mut Table, label: &str, entry: &Entry, width: usize, theme
                 wrap: row.wrap,
             },
         };
-        let label = if i == 0 && !label.is_empty() {
-            pad_to_width(label, LABEL_WIDTH)
+        let label = if i == 0 && !label.content.is_empty() {
+            Span::styled(pad_to_width(&label.content, LABEL_WIDTH), label.style)
         } else {
-            " ".repeat(LABEL_WIDTH)
+            Span::styled(" ".repeat(LABEL_WIDTH), label.style)
         };
         let used = row.hang + row.spans.iter().map(|s| s.content.width()).sum::<usize>();
         // The value cell: the selection bar in the column after the separator, then the
@@ -234,7 +241,7 @@ fn entry_rows(table: &mut Table, label: &str, entry: &Entry, width: usize, theme
         let mut spans = vec![
             Span::styled("│", border),
             Span::raw(" "),
-            Span::styled(label, theme.dim()),
+            label,
             Span::styled("│", border),
         ];
         spans.extend(cell);
@@ -244,9 +251,9 @@ fn entry_rows(table: &mut Table, label: &str, entry: &Entry, width: usize, theme
 }
 
 /// The rows of `entry` in a header without the frame, as the fields were laid out before it.
-fn loose_rows(table: &mut Table, label: &str, entry: &Entry, width: usize, theme: Theme) {
+fn loose_rows(table: &mut Table, label: &Span<'static>, entry: &Entry, width: usize, theme: Theme) {
     let Value::Rows(rows) = &entry.value else {
-        for (line, join) in field_lines(label, entry.flat(), width, theme) {
+        for (line, join) in field_lines(label, entry.flat(), width) {
             let line = if entry.selected {
                 selected_line(line, width, theme)
             } else {
@@ -257,18 +264,19 @@ fn loose_rows(table: &mut Table, label: &str, entry: &Entry, width: usize, theme
         return;
     };
     for (i, (row, space)) in rows.iter().enumerate() {
-        let (lead, join) = match (label.is_empty(), i) {
-            (false, 0) => (pad_to_width(label, LABEL_WIDTH), Join::Break),
-            (true, 0) => (" ".repeat(LABEL_WIDTH), Join::Break),
+        let pad = |text: &str| Span::styled(pad_to_width(text, LABEL_WIDTH), label.style);
+        let (lead, join) = match (label.content.is_empty(), i) {
+            (false, 0) => (pad(&label.content), Join::Break),
+            (true, 0) => (pad(""), Join::Break),
             _ => (
-                " ".repeat(LABEL_WIDTH),
+                pad(""),
                 Join::Wrap {
                     space: *space,
                     indent: LABEL_WIDTH,
                 },
             ),
         };
-        let mut line = vec![Span::styled(lead, theme.dim())];
+        let mut line = vec![lead];
         line.extend(row.iter().cloned());
         table.push(Line::from(line), join, entry.item);
     }
@@ -316,6 +324,7 @@ impl DetailPane<'_> {
         let theme = self.theme;
         let field = |label: String, value: Vec<Span<'static>>| FieldCell {
             label,
+            label_style: None,
             entries: vec![Entry::parts(value)],
         };
         let mut fields = vec![
@@ -340,6 +349,7 @@ impl DetailPane<'_> {
             ];
             fields.push(FieldCell {
                 label: fl!("tui-field-parent"),
+                label_style: None,
                 entries: vec![Entry {
                     value: Value::Linked {
                         lead,
@@ -400,6 +410,7 @@ mod tests {
     fn field(label: &str, values: &[&str]) -> FieldCell {
         FieldCell {
             label: label.into(),
+            label_style: None,
             entries: values
                 .iter()
                 .map(|v| Entry::parts(vec![Span::raw((*v).to_string())]))
@@ -433,6 +444,23 @@ mod tests {
             for line in &table.lines {
                 assert_eq!(line.0.width(), width, "{}", text(line));
             }
+        }
+    }
+
+    #[test]
+    fn a_label_style_paints_the_label() {
+        let style = Style::new().fg(ratatui::style::Color::Yellow);
+        let mut fields = fields();
+        fields[1].label_style = Some(style);
+        for boxed in [true, false] {
+            let table = draw(&fields, 40, boxed, Theme::default());
+            let line = table
+                .lines
+                .iter()
+                .find(|l| text(l).contains("depends"))
+                .unwrap();
+            let label = line.0.spans.iter().find(|s| s.content.contains("depends"));
+            assert_eq!(label.unwrap().style, style);
         }
     }
 

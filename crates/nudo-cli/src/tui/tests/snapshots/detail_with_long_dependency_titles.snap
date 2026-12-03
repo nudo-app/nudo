@@ -10,7 +10,7 @@ description: "120x36: `due today` open beside the list, one dependency with a ti
 | ─────────────────────────         15 Oct                                      │ ├──────────┼────────────────────────┤ ▐|
 |   Today                 3                                                     │ │ project  │ nudo                   │ ▐|
 |   Upcoming              2    ▾ Today  2                                       │ ├──────────┼────────────────────────┤ ▐|
-|   All                   7   ▌▾ ○ due today                                    │ │ depends  │ [abc100] A dependency  │ ▐|
+|   All                   7   ▌▾ ○ due today                                    │ │ waiting  │ [abc100] A dependency  │ ▐|
 | ─────────────────────────   ▌  │  waiting                                     │ │          │          whose title   │ ▐|
 |   Inbox                        ╰──○ a subtask                                 │ │          │          is long       │ ▐|
 | ─────────────────────────                                                     │ │          │          enough to     │ ▐|

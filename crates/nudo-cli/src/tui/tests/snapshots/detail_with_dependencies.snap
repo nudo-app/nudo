@@ -10,7 +10,7 @@ description: "120x36: `due today` open beside the list, depending on two tasks a
 | ─────────────────────────                                                     │ ├──────────┼────────────────────────┤ ▐|
 |   Today                 3    ▾ Today  2                                       │ │ project  │ nudo                   │ ▐|
 |   Upcoming              2   ▌▾ ○ due today                                    │ ├──────────┼────────────────────────┤ ▐|
-|   All                   7   ▌  │  waiting                                     │ │ depends  │ [abc100] late one      │ ▐|
+|   All                   7   ▌  │  waiting                                     │ │ waiting  │ [abc100] late one      │ ▐|
 | ─────────────────────────      ╰──○ a subtask                                 │ │          │ [abc103] next week     │ ▐|
 |   Inbox                                                                       │ ├──────────┼────────────────────────┤ ▐|
 | ─────────────────────────    ▾ Upcoming  1                                    │ │ blocks   │ [abc106] other today   │ ▐|

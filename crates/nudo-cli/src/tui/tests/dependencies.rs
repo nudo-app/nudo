@@ -8,6 +8,7 @@ use nudo_core::model::{TaskRef, short_id};
 use crate::tui::app::DetailItem;
 use crate::tui::app::select::LinkTo;
 use crate::tui::components::picker::{Destination, Purpose};
+use crate::tui::shared::theme::Theme;
 
 use super::undo::{run, server, session, status};
 use super::*;
@@ -75,7 +76,7 @@ fn the_detail_lists_what_the_task_depends_on_and_what_it_blocks() {
     let screen = render(&mut f.app, W, H);
     let id = |task| short_id(&task);
     assert!(
-        screen.contains(&format!("depends  │ [{}] late one", id(f.late))),
+        screen.contains(&format!("waiting  │ [{}] late one", id(f.late))),
         "{screen}"
     );
     assert!(
@@ -182,6 +183,38 @@ fn a_task_whose_dependencies_are_done_is_not_blocked() {
         !row_with_pills(&screen, "due today").contains("waiting"),
         "{screen}"
     );
+    f.press(KeyCode::Right);
+    let screen = render(&mut f.app, W, H);
+    assert!(screen.contains("depends  │"), "{screen}");
+    assert!(!screen.contains("waiting  │"), "{screen}");
+}
+
+#[test]
+fn a_completed_task_keeps_the_depends_label() {
+    let mut f = fixture();
+    open_with_dependencies(&mut f);
+    let mut tasks = f.app.data().tasks().to_vec();
+    let task = tasks.iter_mut().find(|t| t.id == f.today).unwrap();
+    task.completed_at = Some(local_noon(TODAY));
+    set_tasks(&mut f.app, tasks);
+    let screen = render(&mut f.app, W, H);
+    assert!(screen.contains("depends  │"), "{screen}");
+    assert!(!screen.contains("waiting  │"), "{screen}");
+}
+
+#[test]
+fn the_waiting_label_is_in_the_warning_colour() {
+    let mut f = fixture();
+    open_with_dependencies(&mut f);
+    let mut terminal = Terminal::new(TestBackend::new(W, H)).unwrap();
+    draw(&mut terminal, &mut f.app);
+    let buffer = terminal.backend().buffer().clone();
+    let screen = buffer_text(&buffer);
+    let (x, y) = spot(&screen, "waiting  │");
+    let warning = Theme::default().warning();
+    assert!((x..x + 7).all(|x| buffer[(x, y)].fg == warning), "{screen}");
+    let (x, y) = spot(&screen, "blocks   │");
+    assert_ne!(buffer[(x, y)].fg, warning);
 }
 
 #[test]

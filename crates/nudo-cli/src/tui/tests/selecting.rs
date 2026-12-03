@@ -138,6 +138,22 @@ fn the_title_and_the_fields_copy_without_their_layout() {
 }
 
 #[test]
+fn the_waiting_label_copies_like_the_depends_one() {
+    let mut f = fixture();
+    super::dependencies::open_with_dependencies(&mut f);
+    let s = render(&mut f.app, W, H);
+    let (col, row) = spot(&s, "waiting  │");
+    let tag = format!("[{}]", nudo_core::model::short_id(&f.late));
+    let right = f.app.frame_map().detail.unwrap().right() - 3;
+    drag(&mut f.app, (col, row), &[(right, row)]);
+    let copied = f.app.take_clipboard().unwrap();
+    assert!(
+        copied.contains(&format!("waiting  {tag} late one")),
+        "{copied:?}"
+    );
+}
+
+#[test]
 fn a_dependency_with_a_wrapped_title_copies_as_its_id_and_its_whole_title() {
     let mut f = fixture();
     let title = "A dependency whose title is long enough to wrap inside its own cell of the table";

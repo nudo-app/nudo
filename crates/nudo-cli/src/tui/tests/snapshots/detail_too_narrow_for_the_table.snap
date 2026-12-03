@@ -10,7 +10,7 @@ description: "28x34: `due today` alone in 25 columns: the fields under a rule, w
 | ───────────────────────── ▐|
 | id       abc101           ▐|
 | project  nudo             ▐|
-| depends  [abc100]         ▐|
+| waiting  [abc100]         ▐|
 |          late one         ▐|
 |          [abc103]         ▐|
 |          next week        ▐|

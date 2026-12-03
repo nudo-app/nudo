@@ -23,12 +23,11 @@ pub(super) const MIN_VALUE: usize = 12;
 /// can; when even that leaves too little room, the value goes below the label.
 /// Each line comes with how it follows the one above.
 pub(super) fn field_lines(
-    label: &str,
+    label: &Span<'static>,
     value: Vec<Span<'static>>,
     width: usize,
-    theme: Theme,
 ) -> Vec<DetailLine> {
-    let label = Span::styled(pad_to_width(label, LABEL_WIDTH), theme.dim());
+    let label = Span::styled(pad_to_width(&label.content, LABEL_WIDTH), label.style);
     let value_width: usize = value.iter().map(|s| s.content.width()).sum();
     if LABEL_WIDTH + value_width <= width {
         let mut spans = vec![label];
@@ -259,17 +258,21 @@ mod tests {
 
     /// The lines of a field, as text.
     fn lines_of(label: &str, value: Vec<Span<'static>>, width: usize) -> Vec<String> {
-        field_lines(label, value, width, Theme::default())
-            .into_iter()
-            .map(|(line, _)| {
-                line.spans
-                    .iter()
-                    .map(|s| s.content.as_ref())
-                    .collect::<String>()
-                    .trim_end()
-                    .to_string()
-            })
-            .collect()
+        field_lines(
+            &Span::styled(label.to_string(), Theme::default().dim()),
+            value,
+            width,
+        )
+        .into_iter()
+        .map(|(line, _)| {
+            line.spans
+                .iter()
+                .map(|s| s.content.as_ref())
+                .collect::<String>()
+                .trim_end()
+                .to_string()
+        })
+        .collect()
     }
 
     #[test]

@@ -400,6 +400,7 @@ tui-field-remote = внешняя
 tui-field-depends-on = зависит
 tui-field-blocks = держит
 tui-field-stage = этап
+tui-field-waiting = ожидает
 tui-pill-blocked = ожидает
 tui-link-state-open = открыта
 tui-link-state-closed = закрыта

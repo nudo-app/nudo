@@ -391,6 +391,7 @@ tui-field-remote = extern
 tui-field-depends-on = abhängig
 tui-field-blocks = blockt
 tui-field-stage = Phase
+tui-field-waiting = wartet
 tui-pill-blocked = wartet
 tui-link-state-open = offen
 tui-link-state-closed = geschlossen

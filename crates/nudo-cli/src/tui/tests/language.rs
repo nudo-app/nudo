@@ -276,6 +276,8 @@ pub(super) fn detail_labels_fit() {
     // A label as wide as the column would touch its value.
     for label in [
         fl!("tui-field-id"),
+        fl!("tui-field-depends-on"),
+        fl!("tui-field-waiting"),
         fl!("tui-field-project"),
         fl!("tui-field-parent"),
         fl!("tui-field-due"),
