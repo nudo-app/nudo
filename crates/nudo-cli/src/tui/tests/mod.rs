@@ -272,6 +272,7 @@ mod languages;
 mod large_lists;
 mod layout;
 mod links;
+mod list_clicks;
 mod loop_decisions;
 mod mouse;
 mod moving;

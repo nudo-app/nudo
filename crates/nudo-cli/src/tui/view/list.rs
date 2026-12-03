@@ -174,7 +174,8 @@ impl<'a> TaskList<'a> {
                 .style(style)
                 .scroll((to_u16(skip), 0))
                 .render(rect, buf);
-            lines.extend(std::iter::repeat_n(item.row, shown_rows as usize));
+            let owner = self.owner(&items, k, selected, padded);
+            lines.extend(std::iter::repeat_n(owner, shown_rows as usize));
             let visible = (skip, usize::from(shown_rows));
             if let Some(text) = self.title_text(item, title, rect, visible) {
                 if let Some(selection) = self.selection.filter(|s| s.task == text.text.task) {
@@ -184,7 +185,8 @@ impl<'a> TaskList<'a> {
                 texts.push(text);
             }
         }
-        self.half_line_below_last(&items, selected, (content_rows, top), area, buf);
+        let half = self.half_line_below_last(&items, selected, (content_rows, top), area, buf);
+        lines.extend(half.then(|| items.get(selected).and_then(|item| item.row)));
         let PanelProps {
             focused, framed, ..
         } = self.panel;
@@ -281,10 +283,31 @@ impl<'a> TaskList<'a> {
         }
     }
 
+    /// The row a click on item `k` selects: its own; for a gap, the selected task if it is
+    /// the half line below it (`padded` is `Some(false)`), else the task below, as `blocks`
+    /// joins them; none before a section header.
+    fn owner(
+        &self,
+        items: &[ListItem],
+        k: usize,
+        selected: usize,
+        padded: Option<bool>,
+    ) -> Option<usize> {
+        if items[k].row.is_some() {
+            return items[k].row;
+        }
+        if padded == Some(false) {
+            return items.get(selected).and_then(|item| item.row);
+        }
+        let below = items.get(k + 1)?.row?;
+        matches!(self.rows[below], Row::Task { .. }).then_some(below)
+    }
+
     /// The half line the last task takes of the line below it, which no item holds: the
     /// list keeps that line as the room below the last task. `(content_rows, top)` are the
-    /// lines the items take and the first line shown. Not in `lines`: it maps to no row,
-    /// like the other half lines. Drawn before the frame pass, which fits it to the frame.
+    /// lines the items take and the first line shown. Returns whether it drew it, so that
+    /// the caller maps it to the selected task. Drawn before the frame pass, which fits it
+    /// to the frame.
     fn half_line_below_last(
         &self,
         items: &[ListItem],
@@ -292,13 +315,13 @@ impl<'a> TaskList<'a> {
         (content_rows, top): (usize, usize),
         area: Rect,
         buf: &mut Buffer,
-    ) {
+    ) -> bool {
         let task = matches!(self.rows.get(self.selected), Some(Row::Task { .. }));
         let comfortable = self.context.density == Density::Comfortable;
         let on_screen = content_rows >= top && content_rows < top + area.height as usize;
         if !(comfortable && task && self.show_selection && on_screen) || selected + 1 != items.len()
         {
-            return;
+            return false;
         }
         // Never carries the trunk: the last row cannot be a fork or a trunk.
         let line = half_line(area.width as usize, false, self.context.theme);
@@ -308,6 +331,7 @@ impl<'a> TaskList<'a> {
             ..area
         };
         Paragraph::new(line).render(rect, buf);
+        true
     }
 
     /// The text of an item on screen and its style.
@@ -588,15 +612,15 @@ mod tests {
             map.rows.lines,
             [
                 Some(0),
-                None,
                 Some(1),
-                None,
+                Some(1),
                 Some(2),
-                None,
+                Some(2),
                 Some(3),
-                None,
+                Some(3),
                 Some(4),
-                None,
+                Some(4),
+                Some(5),
                 Some(5)
             ]
         );
@@ -697,7 +721,18 @@ mod tests {
         assert_eq!(buf[(5, 7)].bg, Color::Reset);
         assert_eq!(
             map.rows.lines,
-            [Some(0), None, Some(1), None, Some(2), None, Some(3)]
+            [
+                Some(0),
+                Some(1),
+                Some(1),
+                None,
+                Some(2),
+                Some(3),
+                Some(3),
+                Some(3)
+            ],
+            "a gap belongs to the task below, but the one before a header to none; the half \
+             lines around the selected task are its own"
         );
     }
 

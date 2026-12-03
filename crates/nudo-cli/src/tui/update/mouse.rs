@@ -32,7 +32,7 @@ use ratatui::layout::Position;
 
 use super::{modal, mouse_list};
 use crate::tui::app::frame_map::{FrameMap, HeaderButton, Nav, PanelMap, PanelScroll, ScrollPanel};
-use crate::tui::app::select::{DetailText, LinkTo, Point, Selection, TextPanel};
+use crate::tui::app::select::{DetailText, LinkTo, ListText, Point, Selection, TextPanel};
 use crate::tui::app::{App, ClickTarget, DetailItem, Focus, Row, Subtasks, View};
 use crate::tui::shared::effect::Effect;
 
@@ -148,7 +148,7 @@ fn press(app: &mut App, map: &FrameMap, at: Position, now: Instant) -> Option<Ef
     match under(map, at)? {
         Under::Sidebar(sidebar) => press_sidebar(app, sidebar, at),
         Under::List(list) => {
-            press_list(app, list, at, now, last_click, map.beside);
+            press_list(app, map, list, at, now, last_click);
             mouse_list::anchor_in_list(app, map, at);
             None
         }
@@ -242,19 +242,20 @@ fn press_sidebar(app: &mut App, sidebar: &PanelMap<View>, at: Position) -> Optio
 /// not remembered, so that a second one folds them back rather than opening the task.
 fn press_list(
     app: &mut App,
+    map: &FrameMap,
     list: &PanelMap<usize>,
     at: Position,
     now: Instant,
     last: Option<(Instant, ClickTarget)>,
-    beside: bool,
 ) {
+    let beside = map.beside;
     app.set_focus(Focus::List);
     let Some(i) = list.line_at(at).filter(|i| *i < app.rows().len()) else {
         return;
     };
     app.select_row(i);
     app.leave_list_scrolled();
-    if let Some(id) = marker_at(app, list, at, i) {
+    if let Some(id) = marker_at(app, map, at, i) {
         app.toggle_subtasks(id);
         return;
     }
@@ -287,16 +288,22 @@ const MARKER_COLUMNS: u16 = 3;
 /// list, clicked within [`MARKER_COLUMNS`] of the first line of its row.
 fn marker_at(
     app: &App,
-    list: &PanelMap<usize>,
+    map: &FrameMap,
     at: Position,
     i: usize,
 ) -> Option<nudo_core::model::TaskId> {
     let Row::Task { id, subtasks, .. } = app.rows()[i] else {
         return None;
     };
-    let line = usize::from(at.y - list.inner.y);
-    let first = line == 0 || list.lines.get(line - 1) != Some(&Some(i));
-    (subtasks != Subtasks::None && at.x - list.inner.x < MARKER_COLUMNS && first).then_some(id)
+    // The gap above a task belongs to it, so the first line is where its title starts.
+    let on_marker = |t: &&ListText| {
+        let inner = t.text.inner;
+        t.text.task == id
+            && t.top == 0
+            && inner.y == at.y
+            && at.x - inner.x.min(at.x) < MARKER_COLUMNS
+    };
+    (subtasks != Subtasks::None && map.list_text.iter().any(|t| on_marker(&t))).then_some(id)
 }
 
 /// A click on the open task at `now`, `last` being the click before it, moves the focus
