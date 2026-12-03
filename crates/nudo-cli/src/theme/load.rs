@@ -308,6 +308,13 @@ mod tests {
         }
     }
 
+    /// The foreground and the background of each style, the ones that are set.
+    fn stage_colours(styles: &[ratatui::style::Style]) -> Vec<(&'static str, Color)> {
+        let fg = styles.iter().filter_map(|s| s.fg).map(|c| ("stage fg", c));
+        let bg = styles.iter().filter_map(|s| s.bg).map(|c| ("stage bg", c));
+        fg.chain(bg).collect()
+    }
+
     #[test]
     fn every_colour_of_mono_is_a_gray_in_both_modes() {
         let mono = load(None, Source::Name("mono")).unwrap();
@@ -373,6 +380,15 @@ mod tests {
                 colours.extend(style.fg.map(|c| ("syntax fg", c)));
                 colours.extend(style.bg.map(|c| ("syntax bg", c)));
             }
+            let t = styles.stages;
+            colours.extend(stage_colours(&[
+                t.grooming,
+                t.ready,
+                t.wip,
+                t.on_review,
+                t.ci,
+                t.needs_input,
+            ]));
             for (what, colour) in colours {
                 assert!(is_gray(colour), "{mode} {what}: {colour:?}");
             }

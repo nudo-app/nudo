@@ -387,6 +387,7 @@ tui-field-done = hecha
 tui-field-remote = remoto
 tui-field-depends-on = depende
 tui-field-blocks = bloquea
+tui-field-stage = etapa
 tui-pill-blocked = en espera
 tui-link-state-open = abierto
 tui-link-state-closed = cerrado
@@ -655,3 +656,13 @@ cli-theme-embedded = { $name } (integrado)
 cli-theme-user = { $name } ({ $path })
 cli-theme-replaces = { $name } ({ $path }, sustituye al integrado)
 cli-theme-valid = { $path }: el tema es válido
+
+## Task stages
+
+stage-grooming = en grooming
+stage-ready = lista
+stage-wip = en curso
+stage-on-review = en revisión
+stage-ci = CI
+stage-needs-input = necesita respuesta
+stage-unknown = desconocida

@@ -372,6 +372,7 @@ tui-field-done = 完成
 tui-field-remote = 远程
 tui-field-depends-on = 依赖
 tui-field-blocks = 阻塞
+tui-field-stage = 阶段
 tui-pill-blocked = 等待中
 tui-link-state-open = 已打开
 tui-link-state-closed = 已关闭
@@ -616,3 +617,13 @@ cli-theme-embedded = { $name }（内置）
 cli-theme-user = { $name }（{ $path }）
 cli-theme-replaces = { $name }（{ $path }，替换内置主题）
 cli-theme-valid = { $path }：主题有效
+
+## Task stages
+
+stage-grooming = 梳理中
+stage-ready = 就绪
+stage-wip = 进行中
+stage-on-review = 评审中
+stage-ci = CI
+stage-needs-input = 需要回复
+stage-unknown = 未知

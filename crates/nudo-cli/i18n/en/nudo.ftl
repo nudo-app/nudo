@@ -488,6 +488,8 @@ tui-field-remote = remote
 tui-field-depends-on = depends
 # Label of a field in the task detail: the tasks that depend on this one.
 tui-field-blocks = blocks
+# Label of a field in the task detail: the stage of the task.
+tui-field-stage = stage
 # Pill of a task row that waits for another task.
 tui-pill-blocked = waiting
 # State of a remote link in the task detail, shown after its title.
@@ -868,3 +870,14 @@ cli-theme-user = { $name } ({ $path })
 cli-theme-replaces = { $name } ({ $path }, replaces the embedded one)
 # `nudo theme check` on a theme that loads; `$path` is the file.
 cli-theme-valid = { $path }: the theme is valid
+
+## Task stages
+
+# Name of a task stage, shown by the CLI and the TUI.
+stage-grooming = grooming
+stage-ready = ready
+stage-wip = in progress
+stage-on-review = in review
+stage-ci = CI
+stage-needs-input = needs input
+stage-unknown = unknown

@@ -19,6 +19,7 @@
 //! title's labels and each field as [`field_lines`] lays it out.
 
 use chrono::Local;
+use nudo_core::model::Stage;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
@@ -351,6 +352,12 @@ impl DetailPane<'_> {
             });
         }
         fields.extend(self.dependency_cells());
+        if let Some(stage) = task.stage {
+            fields.push(field(
+                fl!("tui-field-stage"),
+                vec![Span::styled(stage_name(stage), theme.stage(stage))],
+            ));
+        }
         if let Some(due) = task.due_date {
             let style = match (task.is_completed(), due.cmp(&today)) {
                 (true, _) => Style::new(),
@@ -377,6 +384,19 @@ impl DetailPane<'_> {
             ));
         }
         fields
+    }
+}
+
+/// The name of a stage, in the language of the interface.
+fn stage_name(stage: Stage) -> String {
+    match stage {
+        Stage::Grooming => fl!("stage-grooming"),
+        Stage::Ready => fl!("stage-ready"),
+        Stage::Wip => fl!("stage-wip"),
+        Stage::OnReview => fl!("stage-on-review"),
+        Stage::Ci => fl!("stage-ci"),
+        Stage::NeedsInput => fl!("stage-needs-input"),
+        Stage::Unknown => fl!("stage-unknown"),
     }
 }
 

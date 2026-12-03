@@ -226,6 +226,21 @@ fn detail_with_dependencies() {
 }
 
 #[test]
+fn detail_with_a_stage() {
+    let mut f = standard(120, 34);
+    let mut tasks = f.app.data().tasks().to_vec();
+    tasks.iter_mut().find(|t| t.id == f.today).unwrap().stage = Some(nudo_core::model::Stage::Wip);
+    set_tasks(&mut f.app, tasks);
+    select(&mut f.app, f.today);
+    f.press(KeyCode::Right);
+    assert_screen(
+        "detail_with_a_stage",
+        "`due today` open beside the list, in the `wip` stage, with its row in the header",
+        &mut f,
+    );
+}
+
+#[test]
 fn detail_with_long_dependency_titles() {
     let mut f = standard(120, 36);
     let mut tasks = f.app.data().tasks().to_vec();

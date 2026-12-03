@@ -372,6 +372,7 @@ tui-field-done = 完了
 tui-field-remote = リモート
 tui-field-depends-on = 依存
 tui-field-blocks = ブロック
+tui-field-stage = 段階
 tui-pill-blocked = 待機中
 tui-link-state-open = オープン
 tui-link-state-closed = クローズ
@@ -616,3 +617,13 @@ cli-theme-embedded = { $name }（組み込み）
 cli-theme-user = { $name }（{ $path }）
 cli-theme-replaces = { $name }（{ $path }、組み込みのテーマを置き換え）
 cli-theme-valid = { $path }：テーマは有効です
+
+## Task stages
+
+stage-grooming = グルーミング中
+stage-ready = 準備完了
+stage-wip = 作業中
+stage-on-review = レビュー中
+stage-ci = CI
+stage-needs-input = 返答待ち
+stage-unknown = 不明

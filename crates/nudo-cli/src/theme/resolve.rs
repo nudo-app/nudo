@@ -5,10 +5,10 @@
 use ratatui::style::{Color, Modifier, Style};
 
 use super::file::{
-    Colour, MarkdownFile, Modal, PaletteFile, PaletteKey, StyleSpec, SurfaceFile, SurfacesFile,
-    SyntaxFile, ThemeFile,
+    Colour, MarkdownFile, Modal, PaletteFile, PaletteKey, StagesFile, StyleSpec, SurfaceFile,
+    SurfacesFile, SyntaxFile, ThemeFile,
 };
-use super::{Markdown, Palette, Styles, Surface, Surfaces, Syntax};
+use super::{Markdown, Palette, Stages, Styles, Surface, Surfaces, Syntax};
 
 pub(super) fn resolve(file: &ThemeFile, light: bool) -> Result<Styles, String> {
     let palette = palette(&file.palette, light)?;
@@ -18,6 +18,7 @@ pub(super) fn resolve(file: &ThemeFile, light: bool) -> Result<Styles, String> {
         surfaces: surfaces(&file.surfaces, light)?,
         markdown,
         syntax: syntax(&file.syntax, light, &palette, markdown.code),
+        stages: stages(&file.stages, light, &palette)?,
     })
 }
 
@@ -154,6 +155,22 @@ fn syntax(file: &SyntaxFile, light: bool, palette: &Palette, code: Style) -> Syn
         operator: pick(&file.operator),
         punctuation: pick(&file.punctuation),
     }
+}
+
+/// The styles of the marks of the stages: every one must be set.
+fn stages(file: &StagesFile, light: bool, palette: &Palette) -> Result<Stages, String> {
+    let style = |value: &Option<Modal<StyleSpec>>, key: &str| {
+        let spec = need(value.as_ref(), &format!("stages.{key}"), light)?;
+        Ok::<_, String>(style(spec, palette))
+    };
+    Ok(Stages {
+        grooming: style(&file.grooming, "grooming")?,
+        ready: style(&file.ready, "ready")?,
+        wip: style(&file.wip, "wip")?,
+        on_review: style(&file.on_review, "on_review")?,
+        ci: style(&file.ci, "ci")?,
+        needs_input: style(&file.needs_input, "needs_input")?,
+    })
 }
 
 fn style(spec: &StyleSpec, palette: &Palette) -> Style {

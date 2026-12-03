@@ -33,6 +33,7 @@ pub struct Styles {
     pub surfaces: Surfaces,
     pub markdown: Markdown,
     pub syntax: Syntax,
+    pub stages: Stages,
 }
 
 /// The colours the TUI is drawn with.
@@ -112,6 +113,18 @@ pub struct Syntax {
     pub r#type: Style,
     pub operator: Style,
     pub punctuation: Style,
+}
+
+/// The style of the mark of a task in each stage (ADR 0072). A task with no stage, or one
+/// this build does not know, keeps the mark it has.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stages {
+    pub grooming: Style,
+    pub ready: Style,
+    pub wip: Style,
+    pub on_review: Style,
+    pub ci: Style,
+    pub needs_input: Style,
 }
 
 impl Syntax {
@@ -224,6 +237,7 @@ mod tests {
         }
         let dim = Color::DarkGray;
         let accent = Color::Cyan;
+        let success = pick(light, Color::Rgb(0, 0xd7, 0x5f), Color::Rgb(0, 0xaf, 0));
         let surface = |amount, fallback, fallback_256, fallback_fg| Surface {
             amount,
             fallback,
@@ -238,7 +252,7 @@ mod tests {
                 dim,
                 danger: Color::Red,
                 warning: Color::Yellow,
-                success: pick(light, Color::Rgb(0, 0xd7, 0x5f), Color::Rgb(0, 0xaf, 0)),
+                success,
                 on_alert: Color::Black,
                 glow: pick(light, [231, 195, 159, 123, 87], [17, 19, 21, 27, 33]),
             },
@@ -303,6 +317,14 @@ mod tests {
                 r#type: Style::new().fg(Color::LightMagenta),
                 operator: Style::new().fg(Color::LightRed),
                 punctuation: Style::new().fg(Color::Magenta),
+            },
+            stages: Stages {
+                grooming: Style::new().fg(Color::Indexed(pick(light, 214, 166))),
+                ready: Style::new().fg(success),
+                wip: Style::new().fg(Color::Indexed(pick(light, 75, 26))),
+                on_review: Style::new().fg(Color::Indexed(pick(light, 214, 166))),
+                ci: Style::new().fg(Color::Indexed(pick(light, 177, 91))),
+                needs_input: Style::new().fg(Color::Yellow),
             },
         }
     }

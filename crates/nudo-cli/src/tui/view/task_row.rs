@@ -454,9 +454,9 @@ pub(super) fn title_spans(row: Vec<Span<'static>>, base: Style, plain: bool) -> 
         .collect()
 }
 
-/// The mark of a task (`○` open, `◉` completed) and the style of its title, in the list or
-/// among the subtasks of the open task. A selected row only adds the selection's background
-/// and weight.
+/// The mark of a task (`○` open, in the colour of its stage; `◉` completed) and the style of
+/// its title, in the list or among the subtasks of the open task. A selected row only adds the
+/// selection's background and weight.
 pub(super) fn check_and_title(task: &Task, theme: Theme) -> (Span<'static>, Style) {
     if task.is_completed() {
         (
@@ -464,7 +464,10 @@ pub(super) fn check_and_title(task: &Task, theme: Theme) -> (Span<'static>, Styl
             theme.dim(),
         )
     } else {
-        (Span::styled("○ ", Style::new()), Style::new())
+        let mark = task
+            .stage
+            .map_or_else(Style::new, |stage| theme.stage(stage));
+        (Span::styled("○ ", mark), Style::new())
     }
 }
 
@@ -1073,5 +1076,37 @@ mod tests {
             let (text, _) = row_text_and_title(&mut rows, &row, None, (false, branch));
             assert_eq!(lines(&text), [format!("   {elbow}◉ bump version")]);
         }
+    }
+
+    #[test]
+    fn the_mark_of_an_open_task_takes_the_colour_of_its_stage() {
+        use nudo_core::model::Stage;
+        let theme = Theme::default();
+        let mark = |stage: Option<Stage>| {
+            let mut open = task(1, "ship it", None);
+            open.stage = stage;
+            check_and_title(&open, theme).0.style
+        };
+        for stage in [
+            Stage::Grooming,
+            Stage::Ready,
+            Stage::Wip,
+            Stage::OnReview,
+            Stage::Ci,
+            Stage::NeedsInput,
+        ] {
+            let style = mark(Some(stage));
+            assert!(style.fg.is_some(), "{stage:?}");
+            assert_eq!(style, theme.stage(stage), "{stage:?}");
+        }
+        assert_eq!(mark(None), Style::new());
+        assert_eq!(mark(Some(Stage::Unknown)), Style::new());
+        assert_ne!(mark(Some(Stage::Wip)), mark(Some(Stage::Ci)));
+        // A completed task keeps its tick, whatever its stage.
+        let mut done = task(1, "ship it", None);
+        done.stage = Some(Stage::Wip);
+        done.completed_at = Some(done.created_at);
+        let (check, _) = check_and_title(&done, theme);
+        assert_eq!(check.style.fg, Some(theme.success()));
     }
 }

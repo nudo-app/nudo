@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use nudo_core::color::text_color;
-use nudo_core::model::Rgb;
+use nudo_core::model::{Rgb, Stage};
 use ratatui::style::{Color, Modifier, Style};
 
 use crate::theme::{Loaded, Markdown, Styles, Surface, Syntax, default_styles, nearest_256};
@@ -273,6 +273,21 @@ impl Theme {
     /// The styles of the tokens of the code blocks that name a language.
     pub fn syntax(self) -> Syntax {
         self.styles.syntax.map(|style| self.fit_style(style))
+    }
+
+    /// The style of the mark and the name of a stage; `Unknown` has none.
+    pub fn stage(self, stage: Stage) -> Style {
+        let stages = self.styles.stages;
+        let style = match stage {
+            Stage::Grooming => stages.grooming,
+            Stage::Ready => stages.ready,
+            Stage::Wip => stages.wip,
+            Stage::OnReview => stages.on_review,
+            Stage::Ci => stages.ci,
+            Stage::NeedsInput => stages.needs_input,
+            Stage::Unknown => return Style::new(),
+        };
+        self.fit_style(style)
     }
 
     /// The glow of the logo's pen, brightest first.

@@ -86,6 +86,15 @@ table_header = { bold = true }
 # The code of the notes, inline or in a block: a colour of its own, with no background.
 code = { fg = "magenta" }
 
+# The mark of a task (`○`) in each stage. A task with no stage keeps the mark it has.
+[stages]
+grooming = { dark = { fg = 214 }, light = { fg = 166 } }
+ready = { fg = "success" }
+wip = { dark = { fg = 75 }, light = { fg = 26 } }
+on_review = { dark = { fg = 214 }, light = { fg = 166 } }
+ci = { dark = { fg = 177 }, light = { fg = 91 } }
+needs_input = { fg = "warning" }
+
 # The tokens of a code block that names its language (```rust). A key left out is drawn as
 # `markdown.code`; a block with no language, or one that is not known, is all `markdown.code`.
 [syntax]

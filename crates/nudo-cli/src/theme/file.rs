@@ -180,6 +180,7 @@ pub(super) struct ThemeFile {
     pub surfaces: SurfacesFile,
     pub markdown: MarkdownFile,
     pub syntax: SyntaxFile,
+    pub stages: StagesFile,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -250,6 +251,18 @@ pub(super) struct SyntaxFile {
     pub punctuation: Option<Modal<StyleSpec>>,
 }
 
+/// The style of the mark of a task in each stage.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct StagesFile {
+    pub grooming: Option<Modal<StyleSpec>>,
+    pub ready: Option<Modal<StyleSpec>>,
+    pub wip: Option<Modal<StyleSpec>>,
+    pub on_review: Option<Modal<StyleSpec>>,
+    pub ci: Option<Modal<StyleSpec>>,
+    pub needs_input: Option<Modal<StyleSpec>>,
+}
+
 /// `child`'s value for every key it sets, `parent`'s for the rest.
 macro_rules! overlay {
     ($parent:ident, $child:ident, $table:ident { $($key:ident),* $(,)? }) => {
@@ -312,6 +325,19 @@ impl ThemeFile {
                 punctuation
             }
         );
+        let (p, c) = (self.stages, child.stages);
+        let stages = overlay!(
+            p,
+            c,
+            StagesFile {
+                grooming,
+                ready,
+                wip,
+                on_review,
+                ci,
+                needs_input
+            }
+        );
         let (p, c) = (self.surfaces, child.surfaces);
         let surfaces = SurfacesFile {
             selection: SurfaceFile::under(p.selection, c.selection),
@@ -328,6 +354,7 @@ impl ThemeFile {
             surfaces,
             markdown,
             syntax,
+            stages,
         }
     }
 }
