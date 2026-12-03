@@ -563,6 +563,7 @@ tui-picker-move-title = Переместить «{ $title }»
 tui-picker-move-hint = enter переместить · esc отмена
 # Rows of the move picker: `$title` is a task to move under, `$name` a project.
 tui-picker-no-parent = Без родительской задачи
+tui-picker-has-subtasks = Есть подзадачи, поэтому её нельзя поместить в другую задачу
 tui-picker-parent = Под: { $title }
 tui-picker-project = Проект: { $name }
 tui-picker-goto-title = Перейти к проекту

@@ -13,6 +13,15 @@ fn targets(app: &App) -> Vec<String> {
     }
 }
 
+const HAS_SUBTASKS: &str = "Has subtasks, so it cannot go under another task";
+
+fn note(app: &App) -> Option<String> {
+    match app.modal() {
+        Modal::Pick(picker) => picker.note().map(str::to_string),
+        modal => panic!("not choosing a project: {modal:?}"),
+    }
+}
+
 #[test]
 fn m_offers_the_parents_and_then_the_other_projects_in_sidebar_order() {
     let mut f = fixture();
@@ -166,6 +175,31 @@ fn a_task_with_subtasks_offers_only_projects() {
     let mut f = fixture();
     open_move(&mut f.app, f.today);
     assert_eq!(targets(&f.app), ["Project: Inbox", "Project: other"]);
+    assert_eq!(note(&f.app), Some(HAS_SUBTASKS.to_string()));
+}
+
+#[test]
+fn a_task_without_subtasks_has_no_note() {
+    let mut f = fixture();
+    open_move(&mut f.app, f.late);
+    assert_eq!(note(&f.app), None);
+}
+
+#[test]
+fn a_completed_subtask_still_keeps_its_parent_from_going_under_a_task() {
+    let mut f = fixture();
+    let inbox = project("Inbox", ProjectKind::Inbox);
+    let other = project("other", ProjectKind::Dir);
+    let parent = task("parent", other.project.id, None, None);
+    let mut child = task("done child", other.project.id, None, Some(parent.id));
+    child.completed_at = Some(local_noon("2026-10-01"));
+    let sibling = task("sibling", other.project.id, None, None);
+    let id = parent.id;
+    Loaded::of(vec![inbox, other], vec![parent, child, sibling]).apply(&mut f.app);
+    f.app.open_view(View::All);
+    open_move(&mut f.app, id);
+    assert_eq!(targets(&f.app), ["Project: Inbox"]);
+    assert_eq!(note(&f.app), Some(HAS_SUBTASKS.to_string()));
 }
 
 #[test]

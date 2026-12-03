@@ -13,7 +13,7 @@ use ratatui::text::Line;
 use ratatui::widgets::{Block, Clear, List, ListItem, ListState, Paragraph};
 use unicode_width::UnicodeWidthStr;
 
-use super::{Outcome, popup_area, with_selection_bar};
+use super::{Outcome, POPUP_WIDTH, popup_area, with_selection_bar};
 use crate::tui::shared::keymap::PAGE_LINES;
 use crate::tui::shared::text::{to_u16, truncate};
 use crate::tui::shared::theme::Theme;
@@ -80,6 +80,9 @@ pub struct Picker {
     /// scroll until it reaches an edge. Each frame settles it, and [`Picker::drawn`]
     /// keeps that.
     scroll: usize,
+    /// A dimmed line under the list that explains something about it. It is no row: it is
+    /// never selected nor matched against the query.
+    note: Option<String>,
 }
 
 impl Entry {
@@ -121,9 +124,16 @@ impl Picker {
             matched: Vec::new(),
             selected: 0,
             scroll: 0,
+            note: None,
         };
         picker.rematch();
         picker
+    }
+
+    /// The picker with `note` under its list, outside the selection and the filter.
+    pub fn with_note(mut self, note: String) -> Self {
+        self.note = Some(note);
+        self
     }
 
     pub fn purpose(&self) -> &Purpose {
@@ -133,6 +143,11 @@ impl Picker {
     #[cfg(test)]
     pub fn query(&self) -> &str {
         &self.query
+    }
+
+    #[cfg(test)]
+    pub fn note(&self) -> Option<&str> {
+        self.note.as_deref()
     }
 
     /// The candidates that match the query, with the text shown for each: by group, and
@@ -224,8 +239,12 @@ impl Picker {
     pub fn render(&self, frame: &mut Frame, area: Rect, theme: Theme) -> usize {
         let matches = &self.matched;
         let selected = self.selected.min(matches.len().saturating_sub(1));
-        let popup = popup_area(area, matches.len().max(1) + 1);
-        let room = (popup.width as usize).saturating_sub(4);
+        let room = (POPUP_WIDTH.min(area.width) as usize).saturating_sub(4);
+        let note = self
+            .note
+            .as_deref()
+            .map_or_else(Vec::new, |n| wrap(n, room));
+        let popup = popup_area(area, matches.len().max(1) + 1 + note.len());
         let items: Vec<ListItem> = if matches.is_empty() {
             vec![ListItem::new(Line::styled(
                 format!(" {}", fl!("tui-picker-no-match")),
@@ -257,13 +276,21 @@ impl Picker {
             .with_selected((!matches.is_empty()).then_some(selected));
         frame.render_widget(Clear, popup);
         frame.render_widget(block, popup);
-        let [input, rows] =
-            Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(inner);
+        let [input, rows, note_area] = Layout::vertical([
+            Constraint::Length(1),
+            Constraint::Min(0),
+            Constraint::Length(to_u16(note.len())),
+        ])
+        .areas(inner);
         let typed = format!("> {}", self.query);
         let cursor = input.x.saturating_add(to_u16(typed.width()));
         frame.render_widget(Paragraph::new(typed), input);
         frame.set_cursor_position((cursor.min(input.right().saturating_sub(1)), input.y));
         frame.render_stateful_widget(list, rows, &mut state);
+        let lines: Vec<Line> = (note.into_iter())
+            .map(|row| Line::styled(format!(" {row}"), Style::new().dim()))
+            .collect();
+        frame.render_widget(Paragraph::new(lines), note_area);
         state.offset()
     }
 
@@ -304,6 +331,22 @@ impl Picker {
         self.selected = 0;
         self.scroll = 0;
     }
+}
+
+/// `text` broken at spaces into rows of at most `room` columns; a word wider than that is
+/// cut by [`truncate`].
+fn wrap(text: &str, room: usize) -> Vec<String> {
+    let mut rows: Vec<String> = Vec::new();
+    for word in text.split_whitespace() {
+        match rows.last_mut() {
+            Some(row) if row.width() + 1 + word.width() <= room => {
+                row.push(' ');
+                row.push_str(word);
+            }
+            _ => rows.push(truncate(word, room)),
+        }
+    }
+    rows
 }
 
 /// How well `query` matches `name`, ignoring case and accents: `None` unless the query
@@ -445,6 +488,23 @@ mod tests {
             .collect::<Vec<_>>()
             .join("\n");
         (screen, cursor)
+    }
+
+    #[test]
+    fn the_note_is_drawn_under_the_list_and_is_no_row() {
+        let (picker, targets) = numbered(2);
+        let mut picker = picker.with_note("because".into());
+        let (screen, _) = draw(&mut picker, 40, 10);
+        let rows: Vec<&str> = screen.lines().collect();
+        let last = rows.iter().position(|r| r.contains("project 01")).unwrap();
+        assert!(rows[last + 1].contains("because"), "{screen}");
+        // Neither selected nor filtered: Down stops at the last project, and a query that
+        // matches only the note leaves no match.
+        press(&mut picker, KeyCode::End);
+        assert_eq!(picker.selected(), Some(targets[1]));
+        type_text(&mut picker, "becau");
+        assert_eq!(names(&picker), Vec::<String>::new());
+        assert_eq!(picker.note(), Some("because"));
     }
 
     #[test]

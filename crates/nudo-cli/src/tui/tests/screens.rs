@@ -579,6 +579,19 @@ fn goto_picker() {
 }
 
 #[test]
+fn move_picker_with_subtasks() {
+    let mut f = standard(100, 20);
+    select(&mut f.app, f.today);
+    f.press(KeyCode::Char('m'));
+    assert!(matches!(f.app.modal(), Modal::Pick(picker) if picker.note().is_some()));
+    assert_screen(
+        "move_picker_with_subtasks",
+        "the move picker of a task with subtasks: only projects, and the note that says why",
+        &mut f,
+    );
+}
+
+#[test]
 fn confirm_delete_subtask() {
     let mut f = standard(100, 30);
     select(&mut f.app, f.today);

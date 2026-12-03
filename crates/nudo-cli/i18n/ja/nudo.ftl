@@ -513,6 +513,7 @@ tui-picker-move-title = 「{ $title }」を移動
 tui-picker-move-hint = enter で移動 · esc で取消
 # Rows of the move picker: `$title` is a task to move under, `$name` a project.
 tui-picker-no-parent = 親タスクなし
+tui-picker-has-subtasks = サブタスクがあるため、他のタスクの下には移動できません
 tui-picker-parent = 配下: { $title }
 tui-picker-project = プロジェクト: { $name }
 tui-picker-goto-title = プロジェクトへ移動

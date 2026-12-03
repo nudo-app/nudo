@@ -1,0 +1,24 @@
+---
+source: crates/nudo-cli/src/tui/tests/screens.rs
+description: "100x20: the move picker of a task with subtasks: only projects, and the note that says why"
+---
+| nudo [git] (/srv/code/nudo)  [labels]                                                  ● host:7878 |
+|                            ╭──────────────────────────────────────────────────────────────────────╮|
+|   ╭╮ ╷╷ ┌╮ ╭╮              │ ▾ Overdue  1                                                         │|
+|   ╵╵ ╰╯ └╯ ╰╯              │   ○ late one                                                         │|
+|   vx.y.z                   │      15 Oct                                                          │|
+| ─────────────────────────  │                                                                      │|
+|   Today                 ┌ Move “due today” ──────────────────────────────┐                        │|
+|   Upcoming              │>                                               │                        │|
+|   All                   │▌Project: Inbox                                 │                        │|
+| ────────────────────────│ Project: other                                 │                        │|
+|   Inbox                 │ Has subtasks, so it cannot go under another    │                        │|
+| ────────────────────────│ task                                           │                        │|
+| ▌ nudo                  └ enter move · esc cancel ───────────────────────┘                        │|
+|   other                 2  │                                                                      │|
+|                            │ ▾ No date  1                                                         │|
+|                            │   ○ someday                                                          │|
+|                            │                                                                      │|
+|                            ╰──────────────────────────────────────────────────────────────────────╯|
+| a add space done d due e edit n notes del delete → open tab view s search c completed              |
+| q quit                                                                                      ? help |

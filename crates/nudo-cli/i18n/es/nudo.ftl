@@ -552,6 +552,7 @@ tui-picker-move-title = Mover “{ $title }”
 tui-picker-move-hint = enter mover · esc cancelar
 # Rows of the move picker: `$title` is a task to move under, `$name` a project.
 tui-picker-no-parent = Sin tarea principal
+tui-picker-has-subtasks = Tiene subtareas: no puede ir dentro de otra tarea
 tui-picker-parent = Bajo: { $title }
 tui-picker-project = Proyecto: { $name }
 tui-picker-goto-title = Ir a un proyecto

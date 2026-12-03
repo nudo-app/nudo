@@ -279,7 +279,8 @@ fn start_move(app: &mut App, task: Task) {
     if task.parent_id.is_some() {
         targets.push((Destination::TopLevel, fl!("tui-picker-no-parent")));
     }
-    if app.subtasks(task.id).is_empty() {
+    let has_subtasks = !app.subtasks(task.id).is_empty();
+    if !has_subtasks {
         targets.extend(
             app.parent_candidates(&task)
                 .into_iter()
@@ -294,14 +295,23 @@ fn start_move(app: &mut App, task: Task) {
         );
     }
     if targets.is_empty() {
-        app.set_status(fl!("tui-error-no-move-target"), true);
+        let why = if has_subtasks {
+            fl!("tui-picker-has-subtasks")
+        } else {
+            fl!("tui-error-no-move-target")
+        };
+        app.set_status(why, true);
         return;
     }
     let purpose = Purpose::Move {
         id: task.id,
         title: task.title,
     };
-    app.open(Modal::Pick(Picker::new(purpose, targets)));
+    let mut picker = Picker::new(purpose, targets);
+    if has_subtasks {
+        picker = picker.with_note(fl!("tui-picker-has-subtasks"));
+    }
+    app.open(Modal::Pick(picker));
 }
 
 /// Opens the popup that chooses the task `task` depends on, among the open tasks loaded, or
