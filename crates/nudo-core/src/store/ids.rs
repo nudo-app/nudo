@@ -5,7 +5,9 @@
 
 use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ToSql, ToSqlOutput, ValueRef};
 
-use crate::model::{CommentId, LabelId, LinkId, LinkKind, LinkState, ProjectId, Rgb, TaskId};
+use crate::model::{
+    CommentId, LabelId, LinkId, LinkKind, LinkState, ProjectId, Rgb, Stage, TaskId,
+};
 
 /// `ToSql` and `FromSql` for an id type that is a UUID: its hyphenated text.
 macro_rules! uuid_text_sql {
@@ -39,6 +41,19 @@ impl FromSql for LinkKind {
     fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
         let text = value.as_str()?;
         Self::parse(text).ok_or_else(|| FromSqlError::Other(format!("link kind '{text}'").into()))
+    }
+}
+
+impl ToSql for Stage {
+    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
+        Ok(ToSqlOutput::from(self.as_str()))
+    }
+}
+
+/// A stage this build does not know reads as unknown, as on the wire.
+impl FromSql for Stage {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        Ok(Self::parse(value.as_str()?).unwrap_or(Self::Unknown))
     }
 }
 

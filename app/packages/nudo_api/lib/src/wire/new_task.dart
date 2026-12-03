@@ -6,6 +6,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 import '../local_date.dart';
 import '../local_time.dart';
 import 'ids.dart';
+import 'stage.dart';
 
 part 'new_task.freezed.dart';
 part 'new_task.g.dart';
@@ -28,6 +29,9 @@ abstract class NewTask with _$NewTask {
     @Default(<String>[]) List<String> labels,
     @JsonKey(name: 'notes_md') @Default('') String notesMd,
     @JsonKey(name: 'parent_id') @NullableTaskIdConverter() TaskId? parentId,
+
+    /// Its stage (ADR 0072); `unknown` is refused.
+    @JsonKey(includeIfNull: false, unknownEnumValue: Stage.unknown) Stage? stage,
   }) = _NewTask;
 
   factory NewTask.fromJson(Map<String, dynamic> json) => _$NewTaskFromJson(json);

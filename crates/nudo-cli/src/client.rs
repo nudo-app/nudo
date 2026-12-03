@@ -660,8 +660,8 @@ pub(crate) mod tests {
         ResolveRequest, SESSION_HEADER,
     };
     use nudo_core::model::{
-        Completion, DueFilter, NewTask, ProjectId, ProjectKind, StatusFilter, TaskFilter, TaskId,
-        TaskPatch,
+        Completion, DueFilter, NewTask, ProjectId, ProjectKind, Stage, StatusFilter, TaskFilter,
+        TaskId, TaskPatch,
     };
     use nudo_core::project::ProjectIdentity;
     use serde_json::{Value, json};
@@ -916,6 +916,7 @@ pub(crate) mod tests {
     fn every_filter_field_survives_the_query_string() {
         let now = Utc::now();
         let filter = TaskFilter {
+            stage: Some(Stage::OnReview),
             project_id: Some(ProjectId::now_v7()),
             parent_id: Some(TaskId::now_v7()),
             status: StatusFilter::Completed,
@@ -937,6 +938,7 @@ pub(crate) mod tests {
         assert_eq!(parsed.completed_before, filter.completed_before);
         assert_eq!(parsed.limit, filter.limit);
         assert_eq!(parsed.unblocked, filter.unblocked);
+        assert_eq!(parsed.stage, Some(Stage::OnReview));
     }
 
     #[test]

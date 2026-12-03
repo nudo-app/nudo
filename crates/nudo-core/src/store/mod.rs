@@ -92,7 +92,7 @@ type SqlArgs = Vec<Box<dyn rusqlite::ToSql>>;
 
 /// Qualified with `t.`, so queries select them `FROM tasks t`.
 const TASK_COLS: &str = "t.id, t.project_id, t.parent_id, t.title, t.notes_md, t.due_date, \
-                         t.completed_at, t.position, t.created_at, t.updated_at, t.deleted_at, t.due_time";
+                         t.completed_at, t.position, t.created_at, t.updated_at, t.deleted_at, t.due_time, t.stage";
 
 /// The database. Its connection starts every `Connection::transaction` as `IMMEDIATE`
 /// (see [`Store::init`]), so a transaction that reads and then writes takes the write lock
@@ -219,6 +219,7 @@ fn task_from_row(r: &Row) -> rusqlite::Result<Task> {
         updated_at: r.get(9)?,
         deleted_at: r.get(10)?,
         due_time: r.get(11)?,
+        stage: r.get(12)?,
         labels: Vec::new(),
         comments: Vec::new(),
         links: Vec::new(),
@@ -290,6 +291,10 @@ fn task_conditions(filter: &TaskFilter, args: &mut SqlArgs) -> Result<String> {
                 sql += &format!(" AND t.due_date {op} ?{}", args.len());
             }
         }
+    }
+    if let Some(stage) = filter.stage {
+        args.push(Box::new(stage));
+        sql += &format!(" AND t.stage = ?{}", args.len());
     }
     if filter.unblocked {
         sql += " AND t.completed_at IS NULL AND NOT EXISTS (

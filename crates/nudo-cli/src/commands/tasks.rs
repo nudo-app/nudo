@@ -67,6 +67,7 @@ impl Ctx<'_> {
         };
 
         let task = self.client.add_task(&NewTask {
+            stage: None,
             id: None,
             project_id,
             parent_id,
@@ -421,6 +422,7 @@ mod tests {
 
     fn task(title: &str) -> Task {
         Task {
+            stage: None,
             id: TaskId::now_v7(),
             project_id: nudo_core::model::ProjectId::now_v7(),
             parent_id: None,

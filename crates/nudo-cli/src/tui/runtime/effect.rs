@@ -264,6 +264,7 @@ fn add(
     // The inbox, if the app did not know it yet.
     let project_id = project.map_or_else(|| client.inbox().map(|p| p.id), Ok)?;
     let task = client.add_task(&NewTask {
+        stage: None,
         id: None,
         project_id,
         parent_id: parent,

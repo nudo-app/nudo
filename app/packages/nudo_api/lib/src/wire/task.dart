@@ -9,6 +9,7 @@ import '../wire_time.dart';
 import 'comment.dart';
 import 'ids.dart';
 import 'label.dart';
+import 'stage.dart';
 import 'task_link.dart';
 import 'task_ref.dart';
 
@@ -38,6 +39,7 @@ abstract class Task with _$Task {
     @JsonKey(name: 'due_date') LocalDate? dueDate,
     @JsonKey(name: 'due_time') LocalTime? dueTime,
     @JsonKey(name: 'parent_id') @NullableTaskIdConverter() TaskId? parentId,
+    @JsonKey(unknownEnumValue: Stage.unknown) Stage? stage,
   }) = _Task;
 
   factory Task.fromJson(Map<String, dynamic> json) => _$TaskFromJson(json);

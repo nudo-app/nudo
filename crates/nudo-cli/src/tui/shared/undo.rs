@@ -129,6 +129,7 @@ mod tests {
     fn task() -> Task {
         let created = Utc.with_ymd_and_hms(2026, 10, 1, 9, 0, 0).unwrap();
         Task {
+            stage: None,
             id: TaskId::from_uuid(Uuid::from_u128(1)),
             project_id: ProjectId::from_uuid(Uuid::from_u128(2)),
             parent_id: None,

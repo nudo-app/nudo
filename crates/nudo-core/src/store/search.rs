@@ -97,7 +97,7 @@ fn search_hit_from_row(r: &rusqlite::Row) -> rusqlite::Result<SearchHit> {
     Ok(SearchHit {
         task: task_from_row(r)?,
         snippet: r
-            .get::<_, Option<String>>(12)?
+            .get::<_, Option<String>>(13)?
             .as_deref()
             .map(notes_snippet),
     })

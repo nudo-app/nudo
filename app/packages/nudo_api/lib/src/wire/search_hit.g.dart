@@ -37,6 +37,7 @@ _SearchHit _$SearchHitFromJson(Map<String, dynamic> json) => _SearchHit(
   dueTime: json['due_time'] == null ? null : LocalTime.fromJson(json['due_time'] as String),
   parentId: const NullableTaskIdConverter().fromJson(json['parent_id'] as String?),
   snippet: json['snippet'] as String?,
+  stage: $enumDecodeNullable(_$StageEnumMap, json['stage'], unknownValue: Stage.unknown),
 );
 
 Map<String, dynamic> _$SearchHitToJson(_SearchHit instance) => <String, dynamic>{
@@ -60,4 +61,15 @@ Map<String, dynamic> _$SearchHitToJson(_SearchHit instance) => <String, dynamic>
   'due_time': instance.dueTime,
   'parent_id': const NullableTaskIdConverter().toJson(instance.parentId),
   'snippet': instance.snippet,
+  'stage': _$StageEnumMap[instance.stage],
+};
+
+const _$StageEnumMap = {
+  Stage.grooming: 'grooming',
+  Stage.ready: 'ready',
+  Stage.wip: 'wip',
+  Stage.onReview: 'on-review',
+  Stage.ci: 'ci',
+  Stage.needsInput: 'needs-input',
+  Stage.unknown: 'unknown',
 };

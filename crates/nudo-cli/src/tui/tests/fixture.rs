@@ -48,6 +48,7 @@ pub(in crate::tui) fn task(
     parent: Option<TaskId>,
 ) -> Task {
     Task {
+        stage: None,
         id: TaskId::now_v7(),
         project_id: project,
         parent_id: parent,

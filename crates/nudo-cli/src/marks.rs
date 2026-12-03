@@ -28,6 +28,7 @@ mod tests {
         let made: DateTime<Utc> = "2026-10-12T12:00:00Z".parse().unwrap();
         let id = TaskId::from_uuid(Uuid::from_u128(1));
         Task {
+            stage: None,
             id,
             project_id: ProjectId::from_uuid(Uuid::nil()),
             parent_id: None,

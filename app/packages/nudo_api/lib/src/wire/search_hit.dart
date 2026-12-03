@@ -9,6 +9,7 @@ import '../wire_time.dart';
 import 'comment.dart';
 import 'ids.dart';
 import 'label.dart';
+import 'stage.dart';
 import 'task_link.dart';
 import 'task_ref.dart';
 
@@ -43,6 +44,7 @@ abstract class SearchHit with _$SearchHit {
     /// Markdown. The notes' own emphasis is removed, so `**` only ever marks a match.
     /// `None` when the notes don't match.
     String? snippet,
+    @JsonKey(unknownEnumValue: Stage.unknown) Stage? stage,
   }) = _SearchHit;
 
   factory SearchHit.fromJson(Map<String, dynamic> json) => _$SearchHitFromJson(json);

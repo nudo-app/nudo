@@ -9,10 +9,12 @@ use uuid::Uuid;
 mod dependencies;
 mod link_kind;
 mod rgb;
+mod stage;
 
 pub use dependencies::{DependencyAdded, TaskRef};
 pub use link_kind::{LinkKind, LinkState};
 pub use rgb::{InvalidColor, Rgb};
+pub use stage::{Blink, Stage};
 
 /// The id of a task: a `UUIDv7`, written as the hyphenated lowercase text of the UUID on the
 /// wire, in `--json` output and in the database. It is a different type from
@@ -425,6 +427,10 @@ pub struct Task {
     /// without `due_date` (ADR 0054). Missing from an older server's tasks.
     #[serde(default)]
     pub due_time: Option<NaiveTime>,
+    /// Where it is in its working life, if anywhere; cleared when it is completed
+    /// (ADR 0072). Missing from an older server's tasks.
+    #[serde(default)]
+    pub stage: Option<Stage>,
     pub completed_at: Option<DateTime<Utc>>,
     pub position: f64,
     pub created_at: DateTime<Utc>,
@@ -482,6 +488,7 @@ struct TaskWire<'a> {
     notes_md: &'a str,
     due_date: &'a Option<NaiveDate>,
     due_time: &'a Option<NaiveTime>,
+    stage: &'a Option<Stage>,
     completed_at: &'a Option<DateTime<Utc>>,
     position: f64,
     created_at: &'a DateTime<Utc>,
@@ -506,6 +513,7 @@ impl Serialize for Task {
             notes_md: &self.notes_md,
             due_date: &self.due_date,
             due_time: &self.due_time,
+            stage: &self.stage,
             completed_at: &self.completed_at,
             position: self.position,
             created_at: &self.created_at,
@@ -667,6 +675,9 @@ pub struct NewTask {
     /// The time of the day it is due; needs `due_date` (ADR 0054).
     #[serde(default)]
     pub due_time: Option<NaiveTime>,
+    /// Its stage (ADR 0072); `unknown` is refused.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stage: Option<Stage>,
     /// Names of its labels in its project. A name with no label there creates one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub labels: Vec<String>,
@@ -715,6 +726,18 @@ pub struct TaskPatch {
         schemars(with = "Option<NaiveTime>", extend("x-nudo-patch" = true))
     )]
     pub due_time: Option<Option<NaiveTime>>,
+    /// Absent leaves the stage alone; `null` clears it (ADR 0072). Setting one on a
+    /// completed task, or `unknown`, is refused.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "double_option"
+    )]
+    #[cfg_attr(
+        feature = "json-schema",
+        schemars(with = "Option<Stage>", extend("x-nudo-patch" = true))
+    )]
+    pub stage: Option<Option<Stage>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_id: Option<ProjectId>,
     #[serde(
@@ -795,6 +818,9 @@ pub struct TaskFilter {
     /// Only open tasks with no open dependency (ADR 0059).
     #[serde(default)]
     pub unblocked: bool,
+    /// Only tasks in this stage (ADR 0072).
+    #[serde(default)]
+    pub stage: Option<Stage>,
 }
 
 /// How many tasks match a filter, in total and per project.
@@ -808,7 +834,7 @@ pub struct TaskCount {
 /// Serde for `Option<Option<T>>`: missing field → `None`, `null` → `Some(None)`.
 #[expect(
     clippy::option_option,
-    reason = "TaskPatch::due_date, TaskPatch::due_time and TaskPatch::parent_id tell an absent field from null with Option<Option<T>>"
+    reason = "TaskPatch::due_date, due_time, stage and parent_id tell an absent field from null with Option<Option<T>>"
 )]
 mod double_option {
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -905,6 +931,7 @@ mod tests {
     /// A task with fixed ids and times, as a client gets it.
     fn fixed_task() -> Task {
         Task {
+            stage: None,
             id: TaskId::from_uuid(Uuid::from_u128(1)),
             project_id: ProjectId::from_uuid(Uuid::from_u128(2)),
             parent_id: Some(TaskId::from_uuid(Uuid::from_u128(3))),
@@ -986,6 +1013,7 @@ mod tests {
                 "notes_md": "the *notes*",
                 "due_date": "2026-11-09",
                 "due_time": "10:00:00",
+                "stage": null,
                 "completed_at": "2026-11-09T07:15:00Z",
                 "position": 1.5,
                 "created_at": "2026-11-08T10:00:00Z",
@@ -1054,6 +1082,48 @@ mod tests {
         let json = serde_json::to_value(&top).unwrap();
         assert_eq!(json["parent_id"], json!(null));
         assert_eq!(serde_json::from_value::<Task>(json).unwrap(), top);
+    }
+
+    #[test]
+    fn a_task_stage_is_always_sent_and_may_be_missing_or_unknown_when_read() {
+        let staged = Task {
+            stage: Some(Stage::OnReview),
+            ..fixed_task()
+        };
+        let mut json = serde_json::to_value(&staged).unwrap();
+        assert_eq!(json["stage"], "on-review");
+        assert_eq!(
+            serde_json::from_value::<Task>(json.clone()).unwrap(),
+            staged
+        );
+        // A stage a newer server has reads as unknown.
+        json["stage"] = json!("blocked");
+        let read = serde_json::from_value::<Task>(json.clone()).unwrap();
+        assert_eq!(read.stage, Some(Stage::Unknown));
+        // An older server sends none.
+        json.as_object_mut().unwrap().remove("stage");
+        assert_eq!(serde_json::from_value::<Task>(json).unwrap().stage, None);
+        let unstaged = serde_json::to_value(fixed_task()).unwrap();
+        assert_eq!(unstaged["stage"], json!(null));
+    }
+
+    #[test]
+    fn task_patch_tells_a_missing_stage_from_a_cleared_one() {
+        let patch: TaskPatch = serde_json::from_value(json!({ "stage": "wip" })).unwrap();
+        assert_eq!(patch.stage, Some(Some(Stage::Wip)));
+        let patch: TaskPatch = serde_json::from_value(json!({ "stage": null })).unwrap();
+        assert_eq!(patch.stage, Some(None));
+        let patch: TaskPatch = serde_json::from_value(json!({})).unwrap();
+        assert_eq!(patch.stage, None);
+        assert_eq!(serde_json::to_value(&patch).unwrap(), json!({}));
+        let clear = TaskPatch {
+            stage: Some(None),
+            ..Default::default()
+        };
+        assert_eq!(
+            serde_json::to_value(&clear).unwrap(),
+            json!({ "stage": null })
+        );
     }
 
     #[test]
@@ -1146,6 +1216,7 @@ mod tests {
     fn tasks_serialize_with_their_short_id() {
         let now = Utc::now();
         let task = Task {
+            stage: None,
             id: TaskId::now_v7(),
             project_id: ProjectId::now_v7(),
             parent_id: None,

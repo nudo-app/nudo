@@ -107,7 +107,7 @@ fn bare_task() -> Value {
     json!({
         "id": id(10), "short_id": short(10), "project_id": id(1), "parent_id": null,
         "title": "Write it", "notes_md": "", "due_date": null, "due_time": null,
-        "completed_at": null, "position": 1.0, "created_at": T0, "updated_at": T0,
+        "stage": null, "completed_at": null, "position": 1.0, "created_at": T0, "updated_at": T0,
         "deleted_at": null, "labels": [], "comments": [], "links": [], "depends_on": [],
         "blocks": [], "blocked": false,
     })
@@ -117,7 +117,7 @@ fn full_task() -> Value {
     json!({
         "id": id(11), "short_id": short(11), "project_id": id(1), "parent_id": id(10),
         "title": "Ship it", "notes_md": "- one\n- two", "due_date": "2026-12-01",
-        "due_time": "09:30:00", "completed_at": T1, "position": 2.5, "created_at": T0,
+        "due_time": "09:30:00", "stage": "on-review", "completed_at": T1, "position": 2.5, "created_at": T0,
         "updated_at": T1, "deleted_at": T1, "labels": [label()], "comments": [comment()],
         "links": [link("pull_request", "merged")], "depends_on": [task_ref(12, &json!(null))],
         "blocks": [task_ref(13, &json!(T1))], "blocked": false,
@@ -216,7 +216,7 @@ fn requests() -> Vec<(&'static str, Value)> {
             exact::<NewTask>(json!({
                 "id": id(20), "project_id": id(1), "parent_id": id(10), "title": "t",
                 "notes_md": "n", "due_date": "2026-12-01", "due_time": "18:00:00",
-                "labels": ["bug", "ui"],
+                "stage": "grooming", "labels": ["bug", "ui"],
             })),
         ),
         ("completion_now", exact::<Completion>(json!({}))),
@@ -282,6 +282,14 @@ fn patches() -> Vec<(&'static str, Value)> {
         (
             "task_patch_due_time_set",
             exact::<TaskPatch>(json!({ "due_time": "09:30:00" })),
+        ),
+        (
+            "task_patch_stage_clear",
+            exact::<TaskPatch>(json!({ "stage": null })),
+        ),
+        (
+            "task_patch_stage_set",
+            exact::<TaskPatch>(json!({ "stage": "needs-input" })),
         ),
         (
             "task_patch_parent_clear",

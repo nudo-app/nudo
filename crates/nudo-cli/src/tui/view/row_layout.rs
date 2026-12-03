@@ -562,6 +562,7 @@ pub(super) mod testing {
     pub(in crate::tui::view) fn task(n: u128, title: &str, due: Option<&str>) -> Task {
         let made: DateTime<Utc> = "2026-10-12T12:00:00Z".parse().unwrap();
         Task {
+            stage: None,
             id: TaskId::from_uuid(Uuid::from_u128(n)),
             project_id: ProjectId::from_uuid(Uuid::from_u128(1000)),
             parent_id: None,

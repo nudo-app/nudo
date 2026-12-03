@@ -127,7 +127,7 @@ fn complete(
     }
     let when = at.max(created_at).min(now);
     let done = tx.execute(
-        "UPDATE tasks SET completed_at = ?2, updated_at = ?3
+        "UPDATE tasks SET completed_at = ?2, stage = NULL, updated_at = ?3
          WHERE id = ?1 AND completed_at IS NULL",
         params![task, when, now],
     )?;
@@ -180,7 +180,7 @@ mod tests {
 
     use super::super::testing::store_with_task;
     use super::Store;
-    use crate::model::{LinkState, NewTask, TaskId};
+    use crate::model::{LinkState, NewTask, Stage, TaskId, TaskPatch};
     use crate::remote::{RemoteItem, parse_item_url};
 
     fn url(n: u32) -> String {
@@ -238,6 +238,28 @@ mod tests {
         assert_eq!(apply(&mut store, 1, LinkState::Open, secs(50)), Some(false));
         assert_eq!(done(&store, task), None);
         assert_eq!(stored(&store, 1), None);
+    }
+
+    #[test]
+    fn completing_from_the_forge_clears_the_stage_and_reopening_does_not_restore_it() {
+        let (mut store, task) = store_with_task("t");
+        link(&mut store, task, 1);
+        store
+            .update_task(
+                task,
+                TaskPatch {
+                    stage: Some(Some(Stage::OnReview)),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            apply(&mut store, 1, LinkState::Merged, secs(100)),
+            Some(true)
+        );
+        assert_eq!(store.task(task).unwrap().stage, None);
+        assert_eq!(apply(&mut store, 1, LinkState::Open, secs(50)), Some(false));
+        assert_eq!(store.task(task).unwrap().stage, None);
     }
 
     #[test]

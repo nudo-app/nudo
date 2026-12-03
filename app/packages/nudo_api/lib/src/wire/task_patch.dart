@@ -7,6 +7,7 @@ import '../local_date.dart';
 import '../local_time.dart';
 import '../patch.dart';
 import 'ids.dart';
+import 'stage.dart';
 
 part 'task_patch.freezed.dart';
 part 'task_patch.g.dart';
@@ -41,6 +42,12 @@ abstract class TaskPatch with _$TaskPatch {
     @NullableProjectIdConverter()
     ProjectId? projectId,
     @JsonKey(name: 'remove_labels') @Default(<String>[]) List<String> removeLabels,
+
+    /// Absent leaves the stage alone; `null` clears it (ADR 0072). Setting one on a
+    /// completed task, or `unknown`, is refused.
+    @JsonKey(includeFromJson: false, includeToJson: false)
+    @Default(Patch<Stage>.keep())
+    Patch<Stage> stage,
     @JsonKey(includeIfNull: false) String? title,
   }) = _TaskPatch;
 
@@ -49,6 +56,11 @@ abstract class TaskPatch with _$TaskPatch {
     dueDate: Patch.read<LocalDate, String>(json, 'due_date', LocalDate.fromJson),
     dueTime: Patch.read<LocalTime, String>(json, 'due_time', LocalTime.fromJson),
     parentId: Patch.read<TaskId, String>(json, 'parent_id', TaskId.fromJson),
+    stage: Patch.read<Stage, String>(
+      json,
+      'stage',
+      (String v) => Stage.values.firstWhere((e) => e.value == v, orElse: () => Stage.unknown),
+    ),
   );
 
   /// A [Patch.keep] field is left out of the JSON.
@@ -57,6 +69,7 @@ abstract class TaskPatch with _$TaskPatch {
     dueDate.writeTo<String>(json, 'due_date', (v) => v.toJson());
     dueTime.writeTo<String>(json, 'due_time', (v) => v.toJson());
     parentId.writeTo<String>(json, 'parent_id', (v) => v.toJson());
+    stage.writeTo<String>(json, 'stage', (v) => v.value);
     return json;
   }
 }

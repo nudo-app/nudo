@@ -131,6 +131,7 @@ fn seeded_task(i: usize) -> Task {
         String::new()
     };
     Task {
+        stage: None,
         id: task_id(i),
         project_id: project,
         parent_id: (i % 10 == 9).then(|| task_id(i - 7)),

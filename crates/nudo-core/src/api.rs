@@ -49,7 +49,8 @@ pub struct Health {
 /// - 2: has dependencies between tasks and the `unblocked` filter.
 /// - 3: `POST /tasks` honours a client-chosen id (ADR 0068).
 /// - 4: `POST /projects/{id}/rekey` changes the key of a project (ADR 0071).
-pub const API_VERSION: u32 = 4;
+/// - 5: a task has a stage, and the `stage` filter (ADR 0072).
+pub const API_VERSION: u32 = 5;
 
 /// The API level that devices and pairing need: `nudo login` and `nudo device` refuse a
 /// server below it.
@@ -66,6 +67,10 @@ pub const API_VERSION_CLIENT_IDS: u32 = 3;
 /// The API level that changing the key of a project needs: a server below it has no
 /// `POST /projects/{id}/rekey`, so `nudo link` from a repo with a remote refuses it (ADR 0071).
 pub const API_VERSION_REKEY: u32 = 4;
+
+/// The API level that task stages need: a server below it ignores the `stage` of a task and
+/// of the filter, so a client that sets or filters by stage requires it (ADR 0072).
+pub const API_VERSION_STAGES: u32 = 5;
 
 /// Body of every error response.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -443,6 +448,7 @@ mod tests {
 
     fn task() -> Task {
         Task {
+            stage: None,
             id: TaskId::now_v7(),
             project_id: ProjectId::now_v7(),
             parent_id: None,

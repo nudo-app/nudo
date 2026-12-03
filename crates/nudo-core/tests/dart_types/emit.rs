@@ -18,10 +18,10 @@ pub struct Ctx<'a> {
     pub queries: &'a [&'a str],
 }
 
-/// `task_created` as `taskCreated`.
+/// `task_created` as `taskCreated`, and `on-review` as `onReview`.
 pub fn camel(text: &str) -> String {
     let mut out = String::new();
-    for (i, part) in text.split('_').enumerate() {
+    for (i, part) in text.split(['_', '-']).enumerate() {
         let mut chars = part.chars();
         match chars.next() {
             Some(first) if i > 0 => {
@@ -294,8 +294,17 @@ fn struct_class(ctx: &Ctx, item: &Item, fields: &[Field]) -> String {
 }
 
 /// How a patch field is read from and written to the JSON.
-fn patch_codec(field: &Field) -> (String, String) {
+fn patch_codec(ctx: &Ctx, field: &Field) -> (String, String) {
     let inner = patch_inner(field);
+    if let Some((_, _, unknown)) = enum_of(ctx, &inner) {
+        let name = dart_type(&inner);
+        let fallback = unknown.map_or_else(String::new, |text| {
+            format!(", orElse: () => {name}.{}", value_name(text))
+        });
+        let decode =
+            format!("(String v) => {name}.values.firstWhere((e) => e.value == v{fallback})");
+        return (decode, "(v) => v.value".to_string());
+    }
     let decode = match &inner.kind {
         Kind::Date | Kind::Time | Kind::Ref(_) => format!("{}.fromJson", dart_type(&inner)),
         Kind::Str => "(String v) => v".to_string(),
@@ -316,7 +325,7 @@ fn patch_class(ctx: &Ctx, item: &Item, fields: &[Field]) -> String {
     let reads: String = patches
         .iter()
         .map(|f| {
-            let (decode, _) = patch_codec(f);
+            let (decode, _) = patch_codec(ctx, f);
             let inner = dart_type(&patch_inner(f));
             format!(
                 "      {}: Patch.read<{inner}, String>(json, {}, {decode}),\n",
@@ -328,7 +337,7 @@ fn patch_class(ctx: &Ctx, item: &Item, fields: &[Field]) -> String {
     let writes: String = patches
         .iter()
         .map(|f| {
-            let (_, encode) = patch_codec(f);
+            let (_, encode) = patch_codec(ctx, f);
             format!(
                 "    {}.writeTo<String>(json, {}, {encode});\n",
                 camel(&f.json),

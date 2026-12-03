@@ -7,6 +7,7 @@ import '../local_date.dart';
 import '../wire_time.dart';
 import 'due_filter.dart';
 import 'ids.dart';
+import 'stage.dart';
 import 'status_filter.dart';
 
 part 'task_filter.freezed.dart';
@@ -34,6 +35,9 @@ abstract class TaskFilter with _$TaskFilter {
 
     /// `None` means every project (global view).
     ProjectId? projectId,
+
+    /// Only tasks in this stage (ADR 0072).
+    Stage? stage,
     @Default(StatusFilter.open) StatusFilter status,
     LocalDate? today,
 
@@ -49,6 +53,7 @@ abstract class TaskFilter with _$TaskFilter {
     if (limit case final value?) 'limit': value.toString(),
     if (parentId case final value?) 'parent_id': value.value,
     if (projectId case final value?) 'project_id': value.value,
+    if (stage case final value?) 'stage': value.value,
     'status': status.value,
     if (today case final value?) 'today': value.toString(),
     'unblocked': unblocked.toString(),

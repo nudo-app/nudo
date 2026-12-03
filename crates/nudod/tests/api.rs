@@ -133,7 +133,7 @@ async fn health_is_open() {
     assert_eq!(body["status"], "ok");
     assert_eq!(body["version"], nudo_core::VERSION);
     assert_eq!(body["api_version"], nudo_core::api::API_VERSION);
-    assert_eq!(body["api_version"], 4);
+    assert_eq!(body["api_version"], 5);
 
     // Neither the token nor the checks of a server without one apply to it.
     let foreign = [
@@ -903,6 +903,53 @@ async fn patch_rejects_an_empty_title() {
     }
     let (_, unchanged) = call(&app, "GET", &uri, None).await;
     assert_eq!(unchanged["title"], "keep me");
+}
+
+#[tokio::test]
+async fn a_task_has_a_stage_that_the_api_sets_filters_and_completing_clears() {
+    let app = app(None);
+    let project_id = project(&app).await;
+    let task = add(&app, &project_id, "staged", None).await;
+    let other = add(&app, &project_id, "plain", None).await;
+    assert_eq!(task["stage"], Value::Null);
+    let uri = format!("/tasks/{}", task["id"].as_str().unwrap());
+
+    let (status, staged) = call(&app, "PATCH", &uri, Some(json!({ "stage": "on-review" }))).await;
+    assert_eq!(status, StatusCode::OK, "{staged}");
+    assert_eq!(staged["stage"], "on-review");
+    let (_, listed) = call(&app, "GET", "/tasks?stage=on-review", None).await;
+    let ids: Vec<&Value> = listed
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| &t["id"])
+        .collect();
+    assert_eq!(ids, [&task["id"]]);
+    assert_ne!(task["id"], other["id"]);
+
+    // A stage this build does not know is refused, and the stored one stays.
+    let (status, err) = call(&app, "PATCH", &uri, Some(json!({ "stage": "bogus" }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(err["code"], "invalid");
+    let (_, read) = call(&app, "GET", &uri, None).await;
+    assert_eq!(read["stage"], "on-review");
+
+    let (_, done) = call(&app, "POST", &format!("{uri}/complete"), None).await;
+    assert_eq!(done["stage"], Value::Null);
+    let (status, err) = call(&app, "PATCH", &uri, Some(json!({ "stage": "wip" }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(err["code"], "invalid");
+    let (_, undone) = call(&app, "POST", &format!("{uri}/uncomplete"), None).await;
+    assert_eq!(undone["stage"], Value::Null);
+
+    // A new task may carry one, and a patch with `null` clears it.
+    let body = json!({ "project_id": project_id, "title": "born", "stage": "grooming" });
+    let (status, born) = call(&app, "POST", "/tasks", Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{born}");
+    assert_eq!(born["stage"], "grooming");
+    let uri = format!("/tasks/{}", born["id"].as_str().unwrap());
+    let (_, cleared) = call(&app, "PATCH", &uri, Some(json!({ "stage": null }))).await;
+    assert_eq!(cleared["stage"], Value::Null);
 }
 
 #[track_caller]

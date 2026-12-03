@@ -13,7 +13,7 @@ use super::{
 };
 use crate::api::Anchor;
 use crate::model::{
-    MAX_NOTES_CHARS, MAX_TITLE_CHARS, NewTask, ProjectId, StatusFilter, Task, TaskCount,
+    MAX_NOTES_CHARS, MAX_TITLE_CHARS, NewTask, ProjectId, Stage, StatusFilter, Task, TaskCount,
     TaskFilter, TaskId, TaskPatch,
 };
 use crate::text::{forbidden_in_line, forbidden_in_notes, normalize_line_breaks};
@@ -72,12 +72,13 @@ impl Store {
         let id = new.id.unwrap_or_else(TaskId::now_v7);
         let now = Utc::now();
         check_due_time(new.due_date, new.due_time)?;
+        check_stage(new.stage)?;
         let tx = self.conn.transaction()?;
         let position = next_position(&tx, new.project_id, new.parent_id)?;
         tx.execute(
             "INSERT INTO tasks (id, project_id, parent_id, title, notes_md, due_date, position,
-                                created_at, updated_at, due_time)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, ?9)",
+                                created_at, updated_at, due_time, stage)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, ?9, ?10)",
             params![
                 id,
                 new.project_id,
@@ -87,7 +88,8 @@ impl Store {
                 new.due_date,
                 position,
                 now,
-                new.due_time
+                new.due_time,
+                new.stage
             ],
         )?;
         let labels = label_ids(&tx, new.project_id, &labels, true, now)?;
@@ -234,6 +236,7 @@ impl Store {
             notes_md,
             due_date,
             due_time,
+            stage,
             project_id,
             parent_id,
             add_labels,
@@ -242,6 +245,7 @@ impl Store {
         let task = self.live_task(id)?;
         let (mut patched, mut changed) = patched_task(&task, title, notes_md)?;
         changed.due_date = patch_due(&task, &mut patched, due_date, due_time)?;
+        changed.stage = patch_stage(&task, &mut patched, stage)?;
         let add_labels = clean_label_names(&add_labels)?;
         let remove_labels = clean_label_names(&remove_labels)?;
         let target = self.project_moved_to(&task, project_id)?;
@@ -332,7 +336,8 @@ impl Store {
         self.live_task(id)?;
         let now = Utc::now();
         self.conn.execute(
-            "UPDATE tasks SET completed_at = coalesce(completed_at, ?2), updated_at = ?2 WHERE id = ?1",
+            "UPDATE tasks SET completed_at = coalesce(completed_at, ?2), stage = NULL, updated_at = ?2
+             WHERE id = ?1",
             params![id, now],
         )?;
         self.task(id)
@@ -345,7 +350,7 @@ impl Store {
         let now = Utc::now();
         let at = completion_time(at, now)?;
         self.conn.execute(
-            "UPDATE tasks SET completed_at = ?2, updated_at = ?3 WHERE id = ?1",
+            "UPDATE tasks SET completed_at = ?2, stage = NULL, updated_at = ?3 WHERE id = ?1",
             params![id, at, now],
         )?;
         self.task(id)
@@ -520,6 +525,33 @@ fn patch_due(
     Ok(patched.due_date != task.due_date || patched.due_time != task.due_time)
 }
 
+/// Applies the stage of a patch to `patched`, and says whether it changes. A stage this
+/// build does not know is refused, and so is a stage on a completed task, which has none
+/// (ADR 0072).
+#[expect(
+    clippy::option_option,
+    reason = "a patch tells an absent field from null with Option<Option<T>>"
+)]
+fn patch_stage(task: &Task, patched: &mut Task, stage: Option<Option<Stage>>) -> Result<bool> {
+    let Some(stage) = stage else {
+        return Ok(false);
+    };
+    check_stage(stage)?;
+    if stage.is_some() && task.is_completed() {
+        return Err(Error::Invalid("a completed task has no stage".into()));
+    }
+    patched.stage = stage;
+    Ok(stage != task.stage)
+}
+
+/// A stage this build does not know cannot be written (ADR 0072).
+fn check_stage(stage: Option<Stage>) -> Result<()> {
+    if stage == Some(Stage::Unknown) {
+        return Err(Error::Invalid("unknown stage".into()));
+    }
+    Ok(())
+}
+
 /// A time needs a day, and has minute precision (ADR 0054).
 fn check_due_time(date: Option<NaiveDate>, time: Option<NaiveTime>) -> Result<()> {
     let Some(time) = time else {
@@ -538,16 +570,21 @@ fn check_due_time(date: Option<NaiveDate>, time: Option<NaiveTime>) -> Result<()
 
 /// The fields of a task that a patch changes.
 #[derive(Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "one flag for each field a patch can change"
+)]
 struct Changed {
     title: bool,
     notes: bool,
     due_date: bool,
+    stage: bool,
 }
 
 impl Changed {
     /// Whether the patch changes none of the fields.
     fn none(&self) -> bool {
-        !self.title && !self.notes && !self.due_date
+        !self.title && !self.notes && !self.due_date && !self.stage
     }
 }
 
@@ -598,7 +635,10 @@ fn write_changed_fields(
         fields.push("due_date = ?4");
         fields.push("due_time = ?5");
     }
-    fields.push("updated_at = ?6");
+    if changed.stage {
+        fields.push("stage = ?6");
+    }
+    fields.push("updated_at = ?7");
     tx.execute(
         &format!("UPDATE tasks SET {} WHERE id = ?1", fields.join(", ")),
         params![
@@ -607,6 +647,7 @@ fn write_changed_fields(
             task.notes_md,
             task.due_date,
             task.due_time,
+            task.stage,
             now
         ],
     )?;
@@ -811,5 +852,151 @@ mod tests {
                 found: '\u{1b}'
             })
         ));
+    }
+
+    fn stage_patch(stage: Option<Stage>) -> TaskPatch {
+        TaskPatch {
+            stage: Some(stage),
+            ..Default::default()
+        }
+    }
+
+    fn in_stage(store: &Store, stage: Stage) -> Vec<TaskId> {
+        let filter = TaskFilter {
+            stage: Some(stage),
+            ..Default::default()
+        };
+        store
+            .list_tasks(&filter)
+            .unwrap()
+            .iter()
+            .map(|t| t.id)
+            .collect()
+    }
+
+    #[test]
+    fn a_stage_is_set_changed_and_cleared_by_a_patch() {
+        let (mut store, id) = store_with_task("t");
+        assert_eq!(store.task(id).unwrap().stage, None);
+        let task = store
+            .update_task(id, stage_patch(Some(Stage::OnReview)))
+            .unwrap();
+        assert_eq!(task.stage, Some(Stage::OnReview));
+        let task = store
+            .update_task(id, stage_patch(Some(Stage::Wip)))
+            .unwrap();
+        assert_eq!(task.stage, Some(Stage::Wip));
+        // A patch without the field leaves it alone.
+        let task = store.update_task(id, TaskPatch::default()).unwrap();
+        assert_eq!(task.stage, Some(Stage::Wip));
+        let task = store.update_task(id, stage_patch(None)).unwrap();
+        assert_eq!(task.stage, None);
+    }
+
+    #[test]
+    fn a_patch_that_sets_the_stage_it_has_writes_nothing() {
+        let (mut store, id) = store_with_task("t");
+        let first = store.update_task(id, stage_patch(Some(Stage::Ci))).unwrap();
+        let again = store.update_task(id, stage_patch(Some(Stage::Ci))).unwrap();
+        assert_eq!(again.updated_at, first.updated_at);
+    }
+
+    #[test]
+    fn a_new_task_can_start_in_a_stage() {
+        let (mut store, id) = store_with_task("t");
+        let project_id = store.task(id).unwrap().project_id;
+        let new = NewTask {
+            project_id,
+            title: "n".into(),
+            stage: Some(Stage::Grooming),
+            ..Default::default()
+        };
+        assert_eq!(store.add_task(&new).unwrap().stage, Some(Stage::Grooming));
+    }
+
+    #[test]
+    fn the_unknown_stage_is_refused_on_write() {
+        let (mut store, id) = store_with_task("t");
+        assert!(matches!(
+            store.update_task(id, stage_patch(Some(Stage::Unknown))),
+            Err(Error::Invalid(_))
+        ));
+        let project_id = store.task(id).unwrap().project_id;
+        let new = NewTask {
+            project_id,
+            title: "n".into(),
+            stage: Some(Stage::Unknown),
+            ..Default::default()
+        };
+        assert!(matches!(store.add_task(&new), Err(Error::Invalid(_))));
+        assert_eq!(store.task(id).unwrap().stage, None);
+    }
+
+    #[test]
+    fn a_stage_the_database_has_that_this_build_does_not_know_reads_as_unknown() {
+        let (store, id) = store_with_task("t");
+        store
+            .conn
+            .execute("UPDATE tasks SET stage = 'future-stage'", [])
+            .unwrap();
+        assert_eq!(store.task(id).unwrap().stage, Some(Stage::Unknown));
+    }
+
+    #[test]
+    fn completing_clears_the_stage_and_reopening_does_not_bring_it_back() {
+        let (mut store, id) = store_with_task("t");
+        store
+            .update_task(id, stage_patch(Some(Stage::Wip)))
+            .unwrap();
+        assert_eq!(store.complete_task(id).unwrap().stage, None);
+        assert_eq!(store.uncomplete_task(id).unwrap().stage, None);
+
+        store.update_task(id, stage_patch(Some(Stage::Ci))).unwrap();
+        let task = store.complete_task_at(id, Utc::now()).unwrap();
+        assert_eq!(task.stage, None);
+        assert_eq!(store.uncomplete_task(id).unwrap().stage, None);
+    }
+
+    #[test]
+    fn a_completed_task_cannot_be_given_a_stage() {
+        let (mut store, id) = store_with_task("t");
+        store.complete_task(id).unwrap();
+        assert!(matches!(
+            store.update_task(id, stage_patch(Some(Stage::Wip))),
+            Err(Error::Invalid(_))
+        ));
+        // Clearing the stage of a completed task is a patch that changes nothing.
+        assert_eq!(
+            store.update_task(id, stage_patch(None)).unwrap().stage,
+            None
+        );
+    }
+
+    #[test]
+    fn the_stage_filter_lists_the_tasks_in_that_stage() {
+        let (mut store, a) = store_with_task("a");
+        let project_id = store.task(a).unwrap().project_id;
+        let b = store
+            .add_task(&NewTask {
+                project_id,
+                title: "b".into(),
+                ..Default::default()
+            })
+            .unwrap()
+            .id;
+        store.update_task(a, stage_patch(Some(Stage::Wip))).unwrap();
+        store
+            .update_task(b, stage_patch(Some(Stage::Ready)))
+            .unwrap();
+        assert_eq!(in_stage(&store, Stage::Wip), [a]);
+        assert_eq!(in_stage(&store, Stage::Ready), [b]);
+        assert_eq!(in_stage(&store, Stage::Ci), []);
+        let count = store
+            .count_tasks(&TaskFilter {
+                stage: Some(Stage::Wip),
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(count.total, 1);
     }
 }

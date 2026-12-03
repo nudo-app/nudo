@@ -18,7 +18,9 @@ mixin _$TaskPatch {
 
 @JsonKey(name: 'add_labels') List<String> get addLabels;@JsonKey(name: 'due_date', includeFromJson: false, includeToJson: false) Patch<LocalDate> get dueDate;/// Absent leaves the time alone, even when `due_date` changes; `null` clears it
 /// (ADR 0054). Clearing the date clears the time.
-@JsonKey(name: 'due_time', includeFromJson: false, includeToJson: false) Patch<LocalTime> get dueTime;@JsonKey(name: 'notes_md', includeIfNull: false) String? get notesMd;@JsonKey(name: 'parent_id', includeFromJson: false, includeToJson: false) Patch<TaskId> get parentId;@JsonKey(name: 'project_id', includeIfNull: false)@NullableProjectIdConverter() ProjectId? get projectId;@JsonKey(name: 'remove_labels') List<String> get removeLabels;@JsonKey(includeIfNull: false) String? get title;
+@JsonKey(name: 'due_time', includeFromJson: false, includeToJson: false) Patch<LocalTime> get dueTime;@JsonKey(name: 'notes_md', includeIfNull: false) String? get notesMd;@JsonKey(name: 'parent_id', includeFromJson: false, includeToJson: false) Patch<TaskId> get parentId;@JsonKey(name: 'project_id', includeIfNull: false)@NullableProjectIdConverter() ProjectId? get projectId;@JsonKey(name: 'remove_labels') List<String> get removeLabels;/// Absent leaves the stage alone; `null` clears it (ADR 0072). Setting one on a
+/// completed task, or `unknown`, is refused.
+@JsonKey(includeFromJson: false, includeToJson: false) Patch<Stage> get stage;@JsonKey(includeIfNull: false) String? get title;
 /// Create a copy of TaskPatch
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -30,20 +32,20 @@ $TaskPatchCopyWith<TaskPatch> get copyWith => _$TaskPatchCopyWithImpl<TaskPatch>
 @override
 bool operator ==(Object other) {
   final _this = this as TaskPatch;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is TaskPatch&&const DeepCollectionEquality().equals(other.addLabels, _this.addLabels)&&(identical(other.dueDate, _this.dueDate) || other.dueDate == _this.dueDate)&&(identical(other.dueTime, _this.dueTime) || other.dueTime == _this.dueTime)&&(identical(other.notesMd, _this.notesMd) || other.notesMd == _this.notesMd)&&(identical(other.parentId, _this.parentId) || other.parentId == _this.parentId)&&(identical(other.projectId, _this.projectId) || other.projectId == _this.projectId)&&const DeepCollectionEquality().equals(other.removeLabels, _this.removeLabels)&&(identical(other.title, _this.title) || other.title == _this.title));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is TaskPatch&&const DeepCollectionEquality().equals(other.addLabels, _this.addLabels)&&(identical(other.dueDate, _this.dueDate) || other.dueDate == _this.dueDate)&&(identical(other.dueTime, _this.dueTime) || other.dueTime == _this.dueTime)&&(identical(other.notesMd, _this.notesMd) || other.notesMd == _this.notesMd)&&(identical(other.parentId, _this.parentId) || other.parentId == _this.parentId)&&(identical(other.projectId, _this.projectId) || other.projectId == _this.projectId)&&const DeepCollectionEquality().equals(other.removeLabels, _this.removeLabels)&&(identical(other.stage, _this.stage) || other.stage == _this.stage)&&(identical(other.title, _this.title) || other.title == _this.title));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as TaskPatch;
-  return Object.hash(runtimeType,const DeepCollectionEquality().hash(_this.addLabels),_this.dueDate,_this.dueTime,_this.notesMd,_this.parentId,_this.projectId,const DeepCollectionEquality().hash(_this.removeLabels),_this.title);
+  return Object.hash(runtimeType,const DeepCollectionEquality().hash(_this.addLabels),_this.dueDate,_this.dueTime,_this.notesMd,_this.parentId,_this.projectId,const DeepCollectionEquality().hash(_this.removeLabels),_this.stage,_this.title);
 }
 
 @override
 String toString() {
   final _this = this as TaskPatch;
-  return 'TaskPatch(addLabels: ${_this.addLabels}, dueDate: ${_this.dueDate}, dueTime: ${_this.dueTime}, notesMd: ${_this.notesMd}, parentId: ${_this.parentId}, projectId: ${_this.projectId}, removeLabels: ${_this.removeLabels}, title: ${_this.title})';
+  return 'TaskPatch(addLabels: ${_this.addLabels}, dueDate: ${_this.dueDate}, dueTime: ${_this.dueTime}, notesMd: ${_this.notesMd}, parentId: ${_this.parentId}, projectId: ${_this.projectId}, removeLabels: ${_this.removeLabels}, stage: ${_this.stage}, title: ${_this.title})';
 }
 
 
@@ -54,7 +56,7 @@ abstract mixin class $TaskPatchCopyWith<$Res>  {
   factory $TaskPatchCopyWith(TaskPatch value, $Res Function(TaskPatch) _then) = _$TaskPatchCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: 'add_labels') List<String> addLabels,@JsonKey(name: 'due_date', includeFromJson: false, includeToJson: false) Patch<LocalDate> dueDate,@JsonKey(name: 'due_time', includeFromJson: false, includeToJson: false) Patch<LocalTime> dueTime,@JsonKey(name: 'notes_md', includeIfNull: false) String? notesMd,@JsonKey(name: 'parent_id', includeFromJson: false, includeToJson: false) Patch<TaskId> parentId,@JsonKey(name: 'project_id', includeIfNull: false)@NullableProjectIdConverter() ProjectId? projectId,@JsonKey(name: 'remove_labels') List<String> removeLabels,@JsonKey(includeIfNull: false) String? title
+@JsonKey(name: 'add_labels') List<String> addLabels,@JsonKey(name: 'due_date', includeFromJson: false, includeToJson: false) Patch<LocalDate> dueDate,@JsonKey(name: 'due_time', includeFromJson: false, includeToJson: false) Patch<LocalTime> dueTime,@JsonKey(name: 'notes_md', includeIfNull: false) String? notesMd,@JsonKey(name: 'parent_id', includeFromJson: false, includeToJson: false) Patch<TaskId> parentId,@JsonKey(name: 'project_id', includeIfNull: false)@NullableProjectIdConverter() ProjectId? projectId,@JsonKey(name: 'remove_labels') List<String> removeLabels,@JsonKey(includeFromJson: false, includeToJson: false) Patch<Stage> stage,@JsonKey(includeIfNull: false) String? title
 });
 
 
@@ -71,7 +73,7 @@ class _$TaskPatchCopyWithImpl<$Res>
 
 /// Create a copy of TaskPatch
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? addLabels = null,Object? dueDate = null,Object? dueTime = null,Object? notesMd = freezed,Object? parentId = null,Object? projectId = freezed,Object? removeLabels = null,Object? title = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? addLabels = null,Object? dueDate = null,Object? dueTime = null,Object? notesMd = freezed,Object? parentId = null,Object? projectId = freezed,Object? removeLabels = null,Object? stage = null,Object? title = freezed,}) {
   return _then(TaskPatch(
 addLabels: null == addLabels ? _self.addLabels : addLabels // ignore: cast_nullable_to_non_nullable
 as List<String>,dueDate: null == dueDate ? _self.dueDate : dueDate // ignore: cast_nullable_to_non_nullable
@@ -80,7 +82,8 @@ as Patch<LocalTime>,notesMd: freezed == notesMd ? _self.notesMd : notesMd // ign
 as String?,parentId: null == parentId ? _self.parentId : parentId // ignore: cast_nullable_to_non_nullable
 as Patch<TaskId>,projectId: freezed == projectId ? _self.projectId : projectId // ignore: cast_nullable_to_non_nullable
 as ProjectId?,removeLabels: null == removeLabels ? _self.removeLabels : removeLabels // ignore: cast_nullable_to_non_nullable
-as List<String>,title: freezed == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
+as List<String>,stage: null == stage ? _self.stage : stage // ignore: cast_nullable_to_non_nullable
+as Patch<Stage>,title: freezed == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
 as String?,
   ));
 }
@@ -166,10 +169,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'add_labels')  List<String> addLabels, @JsonKey(name: 'due_date', includeFromJson: false, includeToJson: false)  Patch<LocalDate> dueDate, @JsonKey(name: 'due_time', includeFromJson: false, includeToJson: false)  Patch<LocalTime> dueTime, @JsonKey(name: 'notes_md', includeIfNull: false)  String? notesMd, @JsonKey(name: 'parent_id', includeFromJson: false, includeToJson: false)  Patch<TaskId> parentId, @JsonKey(name: 'project_id', includeIfNull: false)@NullableProjectIdConverter()  ProjectId? projectId, @JsonKey(name: 'remove_labels')  List<String> removeLabels, @JsonKey(includeIfNull: false)  String? title)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'add_labels')  List<String> addLabels, @JsonKey(name: 'due_date', includeFromJson: false, includeToJson: false)  Patch<LocalDate> dueDate, @JsonKey(name: 'due_time', includeFromJson: false, includeToJson: false)  Patch<LocalTime> dueTime, @JsonKey(name: 'notes_md', includeIfNull: false)  String? notesMd, @JsonKey(name: 'parent_id', includeFromJson: false, includeToJson: false)  Patch<TaskId> parentId, @JsonKey(name: 'project_id', includeIfNull: false)@NullableProjectIdConverter()  ProjectId? projectId, @JsonKey(name: 'remove_labels')  List<String> removeLabels, @JsonKey(includeFromJson: false, includeToJson: false)  Patch<Stage> stage, @JsonKey(includeIfNull: false)  String? title)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _TaskPatch() when $default != null:
-return $default(_that.addLabels,_that.dueDate,_that.dueTime,_that.notesMd,_that.parentId,_that.projectId,_that.removeLabels,_that.title);case _:
+return $default(_that.addLabels,_that.dueDate,_that.dueTime,_that.notesMd,_that.parentId,_that.projectId,_that.removeLabels,_that.stage,_that.title);case _:
   return orElse();
 
 }
@@ -187,10 +190,10 @@ return $default(_that.addLabels,_that.dueDate,_that.dueTime,_that.notesMd,_that.
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'add_labels')  List<String> addLabels, @JsonKey(name: 'due_date', includeFromJson: false, includeToJson: false)  Patch<LocalDate> dueDate, @JsonKey(name: 'due_time', includeFromJson: false, includeToJson: false)  Patch<LocalTime> dueTime, @JsonKey(name: 'notes_md', includeIfNull: false)  String? notesMd, @JsonKey(name: 'parent_id', includeFromJson: false, includeToJson: false)  Patch<TaskId> parentId, @JsonKey(name: 'project_id', includeIfNull: false)@NullableProjectIdConverter()  ProjectId? projectId, @JsonKey(name: 'remove_labels')  List<String> removeLabels, @JsonKey(includeIfNull: false)  String? title)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'add_labels')  List<String> addLabels, @JsonKey(name: 'due_date', includeFromJson: false, includeToJson: false)  Patch<LocalDate> dueDate, @JsonKey(name: 'due_time', includeFromJson: false, includeToJson: false)  Patch<LocalTime> dueTime, @JsonKey(name: 'notes_md', includeIfNull: false)  String? notesMd, @JsonKey(name: 'parent_id', includeFromJson: false, includeToJson: false)  Patch<TaskId> parentId, @JsonKey(name: 'project_id', includeIfNull: false)@NullableProjectIdConverter()  ProjectId? projectId, @JsonKey(name: 'remove_labels')  List<String> removeLabels, @JsonKey(includeFromJson: false, includeToJson: false)  Patch<Stage> stage, @JsonKey(includeIfNull: false)  String? title)  $default,) {final _that = this;
 switch (_that) {
 case _TaskPatch():
-return $default(_that.addLabels,_that.dueDate,_that.dueTime,_that.notesMd,_that.parentId,_that.projectId,_that.removeLabels,_that.title);case _:
+return $default(_that.addLabels,_that.dueDate,_that.dueTime,_that.notesMd,_that.parentId,_that.projectId,_that.removeLabels,_that.stage,_that.title);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -207,10 +210,10 @@ return $default(_that.addLabels,_that.dueDate,_that.dueTime,_that.notesMd,_that.
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'add_labels')  List<String> addLabels, @JsonKey(name: 'due_date', includeFromJson: false, includeToJson: false)  Patch<LocalDate> dueDate, @JsonKey(name: 'due_time', includeFromJson: false, includeToJson: false)  Patch<LocalTime> dueTime, @JsonKey(name: 'notes_md', includeIfNull: false)  String? notesMd, @JsonKey(name: 'parent_id', includeFromJson: false, includeToJson: false)  Patch<TaskId> parentId, @JsonKey(name: 'project_id', includeIfNull: false)@NullableProjectIdConverter()  ProjectId? projectId, @JsonKey(name: 'remove_labels')  List<String> removeLabels, @JsonKey(includeIfNull: false)  String? title)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'add_labels')  List<String> addLabels, @JsonKey(name: 'due_date', includeFromJson: false, includeToJson: false)  Patch<LocalDate> dueDate, @JsonKey(name: 'due_time', includeFromJson: false, includeToJson: false)  Patch<LocalTime> dueTime, @JsonKey(name: 'notes_md', includeIfNull: false)  String? notesMd, @JsonKey(name: 'parent_id', includeFromJson: false, includeToJson: false)  Patch<TaskId> parentId, @JsonKey(name: 'project_id', includeIfNull: false)@NullableProjectIdConverter()  ProjectId? projectId, @JsonKey(name: 'remove_labels')  List<String> removeLabels, @JsonKey(includeFromJson: false, includeToJson: false)  Patch<Stage> stage, @JsonKey(includeIfNull: false)  String? title)?  $default,) {final _that = this;
 switch (_that) {
 case _TaskPatch() when $default != null:
-return $default(_that.addLabels,_that.dueDate,_that.dueTime,_that.notesMd,_that.parentId,_that.projectId,_that.removeLabels,_that.title);case _:
+return $default(_that.addLabels,_that.dueDate,_that.dueTime,_that.notesMd,_that.parentId,_that.projectId,_that.removeLabels,_that.stage,_that.title);case _:
   return null;
 
 }
@@ -222,7 +225,7 @@ return $default(_that.addLabels,_that.dueDate,_that.dueTime,_that.notesMd,_that.
 
 @JsonSerializable(createToJson: true)
 class _TaskPatch extends TaskPatch {
-  const _TaskPatch({@JsonKey(name: 'add_labels')  List<String> addLabels = const <String>[], @JsonKey(name: 'due_date', includeFromJson: false, includeToJson: false) this.dueDate = const Patch<LocalDate>.keep(), @JsonKey(name: 'due_time', includeFromJson: false, includeToJson: false) this.dueTime = const Patch<LocalTime>.keep(), @JsonKey(name: 'notes_md', includeIfNull: false) this.notesMd, @JsonKey(name: 'parent_id', includeFromJson: false, includeToJson: false) this.parentId = const Patch<TaskId>.keep(), @JsonKey(name: 'project_id', includeIfNull: false)@NullableProjectIdConverter() this.projectId, @JsonKey(name: 'remove_labels')  List<String> removeLabels = const <String>[], @JsonKey(includeIfNull: false) this.title}): _addLabels = addLabels,_removeLabels = removeLabels,super._();
+  const _TaskPatch({@JsonKey(name: 'add_labels')  List<String> addLabels = const <String>[], @JsonKey(name: 'due_date', includeFromJson: false, includeToJson: false) this.dueDate = const Patch<LocalDate>.keep(), @JsonKey(name: 'due_time', includeFromJson: false, includeToJson: false) this.dueTime = const Patch<LocalTime>.keep(), @JsonKey(name: 'notes_md', includeIfNull: false) this.notesMd, @JsonKey(name: 'parent_id', includeFromJson: false, includeToJson: false) this.parentId = const Patch<TaskId>.keep(), @JsonKey(name: 'project_id', includeIfNull: false)@NullableProjectIdConverter() this.projectId, @JsonKey(name: 'remove_labels')  List<String> removeLabels = const <String>[], @JsonKey(includeFromJson: false, includeToJson: false) this.stage = const Patch<Stage>.keep(), @JsonKey(includeIfNull: false) this.title}): _addLabels = addLabels,_removeLabels = removeLabels,super._();
   factory _TaskPatch.fromJson(Map<String, dynamic> json) => _$TaskPatchFromJson(json);
 
  final  List<String> _addLabels;
@@ -246,6 +249,9 @@ class _TaskPatch extends TaskPatch {
   return EqualUnmodifiableListView(_removeLabels);
 }
 
+/// Absent leaves the stage alone; `null` clears it (ADR 0072). Setting one on a
+/// completed task, or `unknown`, is refused.
+@override@JsonKey(includeFromJson: false, includeToJson: false) final  Patch<Stage> stage;
 @override@JsonKey(includeIfNull: false) final  String? title;
 
 /// Create a copy of TaskPatch
@@ -258,18 +264,18 @@ _$TaskPatchCopyWith<_TaskPatch> get copyWith => __$TaskPatchCopyWithImpl<_TaskPa
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _TaskPatch&&const DeepCollectionEquality().equals(other.addLabels, _addLabels)&&(identical(other.dueDate, dueDate) || other.dueDate == dueDate)&&(identical(other.dueTime, dueTime) || other.dueTime == dueTime)&&(identical(other.notesMd, notesMd) || other.notesMd == notesMd)&&(identical(other.parentId, parentId) || other.parentId == parentId)&&(identical(other.projectId, projectId) || other.projectId == projectId)&&const DeepCollectionEquality().equals(other.removeLabels, _removeLabels)&&(identical(other.title, title) || other.title == title));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _TaskPatch&&const DeepCollectionEquality().equals(other.addLabels, _addLabels)&&(identical(other.dueDate, dueDate) || other.dueDate == dueDate)&&(identical(other.dueTime, dueTime) || other.dueTime == dueTime)&&(identical(other.notesMd, notesMd) || other.notesMd == notesMd)&&(identical(other.parentId, parentId) || other.parentId == parentId)&&(identical(other.projectId, projectId) || other.projectId == projectId)&&const DeepCollectionEquality().equals(other.removeLabels, _removeLabels)&&(identical(other.stage, stage) || other.stage == stage)&&(identical(other.title, title) || other.title == title));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,const DeepCollectionEquality().hash(_addLabels),dueDate,dueTime,notesMd,parentId,projectId,const DeepCollectionEquality().hash(_removeLabels),title);
+    return Object.hash(runtimeType,const DeepCollectionEquality().hash(_addLabels),dueDate,dueTime,notesMd,parentId,projectId,const DeepCollectionEquality().hash(_removeLabels),stage,title);
 }
 
 @override
 String toString() {
-    return 'TaskPatch(addLabels: $addLabels, dueDate: $dueDate, dueTime: $dueTime, notesMd: $notesMd, parentId: $parentId, projectId: $projectId, removeLabels: $removeLabels, title: $title)';
+    return 'TaskPatch(addLabels: $addLabels, dueDate: $dueDate, dueTime: $dueTime, notesMd: $notesMd, parentId: $parentId, projectId: $projectId, removeLabels: $removeLabels, stage: $stage, title: $title)';
 }
 
 
@@ -280,7 +286,7 @@ abstract mixin class _$TaskPatchCopyWith<$Res> implements $TaskPatchCopyWith<$Re
   factory _$TaskPatchCopyWith(_TaskPatch value, $Res Function(_TaskPatch) _then) = __$TaskPatchCopyWithImpl;
 @override @useResult
 $Res call({
-@JsonKey(name: 'add_labels') List<String> addLabels,@JsonKey(name: 'due_date', includeFromJson: false, includeToJson: false) Patch<LocalDate> dueDate,@JsonKey(name: 'due_time', includeFromJson: false, includeToJson: false) Patch<LocalTime> dueTime,@JsonKey(name: 'notes_md', includeIfNull: false) String? notesMd,@JsonKey(name: 'parent_id', includeFromJson: false, includeToJson: false) Patch<TaskId> parentId,@JsonKey(name: 'project_id', includeIfNull: false)@NullableProjectIdConverter() ProjectId? projectId,@JsonKey(name: 'remove_labels') List<String> removeLabels,@JsonKey(includeIfNull: false) String? title
+@JsonKey(name: 'add_labels') List<String> addLabels,@JsonKey(name: 'due_date', includeFromJson: false, includeToJson: false) Patch<LocalDate> dueDate,@JsonKey(name: 'due_time', includeFromJson: false, includeToJson: false) Patch<LocalTime> dueTime,@JsonKey(name: 'notes_md', includeIfNull: false) String? notesMd,@JsonKey(name: 'parent_id', includeFromJson: false, includeToJson: false) Patch<TaskId> parentId,@JsonKey(name: 'project_id', includeIfNull: false)@NullableProjectIdConverter() ProjectId? projectId,@JsonKey(name: 'remove_labels') List<String> removeLabels,@JsonKey(includeFromJson: false, includeToJson: false) Patch<Stage> stage,@JsonKey(includeIfNull: false) String? title
 });
 
 
@@ -297,7 +303,7 @@ class __$TaskPatchCopyWithImpl<$Res>
 
 /// Create a copy of TaskPatch
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? addLabels = null,Object? dueDate = null,Object? dueTime = null,Object? notesMd = freezed,Object? parentId = null,Object? projectId = freezed,Object? removeLabels = null,Object? title = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? addLabels = null,Object? dueDate = null,Object? dueTime = null,Object? notesMd = freezed,Object? parentId = null,Object? projectId = freezed,Object? removeLabels = null,Object? stage = null,Object? title = freezed,}) {
   return _then(_TaskPatch(
 addLabels: null == addLabels ? _self._addLabels : addLabels // ignore: cast_nullable_to_non_nullable
 as List<String>,dueDate: null == dueDate ? _self.dueDate : dueDate // ignore: cast_nullable_to_non_nullable
@@ -306,7 +312,8 @@ as Patch<LocalTime>,notesMd: freezed == notesMd ? _self.notesMd : notesMd // ign
 as String?,parentId: null == parentId ? _self.parentId : parentId // ignore: cast_nullable_to_non_nullable
 as Patch<TaskId>,projectId: freezed == projectId ? _self.projectId : projectId // ignore: cast_nullable_to_non_nullable
 as ProjectId?,removeLabels: null == removeLabels ? _self._removeLabels : removeLabels // ignore: cast_nullable_to_non_nullable
-as List<String>,title: freezed == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
+as List<String>,stage: null == stage ? _self.stage : stage // ignore: cast_nullable_to_non_nullable
+as Patch<Stage>,title: freezed == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
 as String?,
   ));
 }

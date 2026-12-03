@@ -296,6 +296,7 @@ fn over_a_server_the_labels_on_offer_are_the_project_s_and_the_task_gets_the_one
     for (title, labels) in [("one", vec!["docs"]), ("two", vec!["bug", "docs"])] {
         client
             .add_task(&NewTask {
+                stage: None,
                 id: None,
                 project_id: project,
                 parent_id: None,

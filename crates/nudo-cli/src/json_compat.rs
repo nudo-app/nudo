@@ -84,6 +84,7 @@ fn project(n: u128, name: &str, kind: ProjectKind) -> Project {
 
 fn task(n: u128, title: &str) -> Task {
     Task {
+        stage: None,
         id: TaskId::from_uuid(Uuid::from_u128(
             0x0191_0000_0000_7000_8000_0000_0000_0000 + n,
         )),
@@ -415,6 +416,7 @@ fn error_objects_keep_their_bytes() {
 
 /// Literal bytes, independent of how `serde_json` orders keys.
 #[test]
+#[expect(clippy::too_many_lines, reason = "the goldens are literal bytes")]
 fn outputs_match_their_goldens() {
     assert_eq!(
         render_json(&Stopped { stopped: false }),
@@ -466,6 +468,7 @@ fn outputs_match_their_goldens() {
   "notes_md": "",
   "due_date": "2026-11-09",
   "due_time": null,
+  "stage": null,
   "completed_at": null,
   "position": 1.5,
   "created_at": "2026-11-08T10:00:00Z",
@@ -500,6 +503,7 @@ fn outputs_match_their_goldens() {
       "position": 1.5,
       "project_id": "01900000-0000-7000-8000-000000000001",
       "short_id": "000001",
+      "stage": null,
       "title": "release",
       "updated_at": "2026-11-08T10:00:00.123456Z"
     }
