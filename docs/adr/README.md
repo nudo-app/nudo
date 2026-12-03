@@ -114,4 +114,5 @@ What follows, good and bad, including what is not built yet.
 | [0069](0069-app-stack.md) | The stack of the Flutter app | 2026-11-28 | Accepted; builds on 0020 |
 | [0070](0070-layout-rows-are-not-copied.md) | Layout rows of the detail are not copied | 2026-11-28 | Accepted; amends 0061 |
 | [0071](0071-a-project-follows-a-repo-whose-remote-changes.md) | A project follows a repo whose remote changes | 2026-11-29 | Accepted; amends 0014 and 0023 |
-| [0072](0072-a-task-has-a-stage.md) | A task has a stage | 2026-12-03 | Accepted; amends 0038 |
+| [0072](0072-a-task-has-a-stage.md) | A task has a stage | 2026-12-03 | Accepted; amends 0038; amended by 0074 |
+| [0074](0074-automatic-pills-are-square-and-a-task-shows-its-stage-as-one.md) | Automatic pills are square, and a task shows its stage as one | 2026-12-03 | Accepted; amends 0072 |

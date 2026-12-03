@@ -13,7 +13,6 @@ use crate::tui::app::select::TextRow;
 use crate::tui::app::{Row, SectionKey, Subtasks};
 use crate::tui::components::with_selection_bar;
 use crate::tui::shared::anim::BlinkPhase;
-use crate::tui::shared::pill;
 use crate::tui::shared::text::{Join, wrap_spans_spaced_hanging};
 use crate::tui::shared::theme::Theme;
 use crate::tui::view::icons;
@@ -239,7 +238,7 @@ fn task_text(
         pills: plan
             .pills
             .iter()
-            .map(|(label, bg, fg)| pill::pill(label, *bg, *fg, context.icons))
+            .map(|pill| pill.spans(context.icons))
             .collect(),
         columns: plan.columns,
         branch,
@@ -696,13 +695,7 @@ mod tests {
         let mut rows = ListRows::new(context, 40);
         let drawn = lines(&row_text(&mut rows, &row, None, false));
         // The marks end in a space of their own, and one more goes before the pill.
-        assert_eq!(
-            drawn,
-            [format!(
-                "   ○ milk{}\u{20}\u{e0b6}today\u{e0b4}",
-                icons::NOTES
-            )]
-        );
+        assert_eq!(drawn, [format!("   ○ milk{}\u{20} today ", icons::NOTES)]);
     }
 
     #[test]

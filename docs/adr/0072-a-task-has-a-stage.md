@@ -1,6 +1,6 @@
 # 0072. A task has a stage
 
-- Status: Accepted; amends [0038](0038-remote-links-named-by-the-forge.md)
+- Status: Accepted; amends [0038](0038-remote-links-named-by-the-forge.md); amended by [0074](0074-automatic-pills-are-square-and-a-task-shows-its-stage-as-one.md)
 - Date: 2026-12-03
 
 ## Context

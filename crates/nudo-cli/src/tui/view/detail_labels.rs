@@ -6,8 +6,8 @@ use nudo_core::model::Task;
 use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 
-use super::row_layout::{PillLine, label_pills, wrapped_pills};
-use crate::tui::shared::pill;
+use super::pills::label_pills;
+use super::row_layout::{PillLine, wrapped_pills};
 use crate::tui::shared::text::{Join, to_u16};
 use crate::tui::shared::theme::Theme;
 
@@ -79,7 +79,7 @@ pub(super) fn subtask_inline_pills(
     room: usize,
 ) -> Option<Vec<Span<'static>>> {
     let pills: Vec<Vec<Span<'static>>> = label_pills(task, theme)
-        .map(|(label, bg, fg)| pill::pill(&label, bg, fg, icons))
+        .map(|pill| pill.spans(icons))
         .collect();
     let used: usize = pills.len() + pills.iter().flatten().map(Span::width).sum::<usize>();
     if pills.is_empty() || used > room {

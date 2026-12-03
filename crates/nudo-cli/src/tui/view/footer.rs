@@ -11,6 +11,7 @@ use ratatui::widgets::{Paragraph, Widget};
 use unicode_width::UnicodeWidthStr;
 
 use super::hints::hints;
+use super::pills::Pill;
 use crate::tui::app::{AddDraft, Chip, HintContext, Input, InputKind, Modal, Status};
 use crate::tui::components::text_input::InputDrawn;
 use crate::tui::shared::pill;
@@ -448,7 +449,8 @@ fn text_footer(
     if let Some(target) = &target {
         let (bg, fg) = props.theme.quiet_pill(true);
         prompt.push(Span::raw(" "));
-        prompt.extend(pill::pill(target, bg, fg, props.icons));
+        // The target is the app's pill, never a label: a box even with icons.
+        prompt.extend(Pill::auto(target.clone(), bg, fg).spans(props.icons));
     }
     prompt.push(Span::styled(rest, prompt_style));
     let shown = input

@@ -55,6 +55,7 @@ mod markdown_code;
 pub(in crate::tui) mod markdown_inline;
 mod markdown_table;
 pub(in crate::tui) mod panel;
+mod pills;
 pub(in crate::tui) mod row_layout;
 mod sidebar;
 pub(in crate::tui) mod task_row;

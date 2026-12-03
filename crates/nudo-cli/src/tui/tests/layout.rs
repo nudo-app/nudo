@@ -588,17 +588,17 @@ fn the_date_pill_keeps_its_color_on_the_selected_row_too() {
 }
 
 #[test]
-fn with_icons_the_date_pill_has_round_caps() {
+fn with_icons_the_date_pill_is_a_rectangle() {
     let mut f = Fixture::standard().with_icons().build();
     let below = line_below(&mut f.app, "late one", 50);
+    assert!(below.trim_end().ends_with("     15 Oct"), "{below}");
     assert!(
-        below.trim_end().ends_with("    \u{e0b6}15 Oct\u{e0b4}"),
+        !below.contains('\u{e0b6}') && !below.contains('\u{e0b4}'),
         "{below}"
     );
-    // The caps are drawn in the pill's color on the row's own background.
-    let cap = style_below(&mut f.app, "late one", "\u{e0b6}");
-    assert_eq!(cap.fg, Some(Color::Red));
-    assert_eq!(cap.bg, style_below(&mut f.app, "late one", " ").bg);
+    // The padding is part of the box, in the pill's color.
+    let edge = style_below(&mut f.app, "late one", " 15 Oct");
+    assert_eq!(edge.bg, Some(Color::Red));
 }
 
 #[test]
@@ -879,13 +879,15 @@ fn a_completed_task_fades_its_project_pill() {
 }
 
 #[test]
-fn with_icons_the_project_pill_has_round_caps() {
+fn with_icons_the_project_pill_is_a_rectangle() {
     let mut f = Fixture::standard().with_icons().build();
     f.app.handle_key(key(KeyCode::Char('3')));
     assert_eq!(
         line_below(&mut f.app, "due today", 50).trim_end(),
-        "   │ \u{e0b6}nudo\u{e0b4}"
+        "   │  nudo"
     );
+    let (bg, _) = f.app.chrome().theme().quiet_pill(true);
+    assert_eq!(style_below(&mut f.app, "due today", " nudo").bg, Some(bg));
 }
 
 #[test]

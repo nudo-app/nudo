@@ -129,17 +129,14 @@ fn in_a_global_view_labels_follow_the_project() {
 }
 
 #[test]
-fn with_icons_a_label_pill_has_round_caps() {
+fn with_icons_a_label_pill_has_round_caps_and_the_date_has_none() {
     let mut f = Fixture::standard()
         .with_theme(truecolor())
         .with_icons()
         .build();
     give_labels(&mut f.app, f.late, &[("bug", "d93f0b")]);
     let rows = rows_from(&mut f.app, "late one", 50);
-    assert_eq!(
-        rows[1], "     \u{e0b6}15 Oct\u{e0b4} \u{e0b6}bug\u{e0b4}",
-        "{rows:#?}"
-    );
+    assert_eq!(rows[1], "      15 Oct  \u{e0b6}bug\u{e0b4}", "{rows:#?}");
     let cap = style_of(&mut f.app, "late one", "\u{e0b6}bug", 50);
     assert_eq!(cap.fg, Some(Color::Rgb(0xd9, 0x3f, 0x0b)));
     assert_ne!(cap.bg, Some(Color::Rgb(0xd9, 0x3f, 0x0b)));

@@ -6,24 +6,20 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 
-use chrono::{Days, NaiveDate, NaiveTime};
+use chrono::{NaiveDate, NaiveTime};
 use nudo_core::config::Density;
 use nudo_core::model::{ProjectId, SHORT_ID_LEN, Task, TaskId};
-use ratatui::style::Color;
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use crate::tui::app::{Row, SectionKey};
 use crate::tui::shared::anim::BlinkPhase;
-use crate::tui::shared::dates;
 use crate::tui::shared::pill;
 use crate::tui::shared::text::{truncate, wrap_count_hanging, wrap_spans_hanging};
 use crate::tui::shared::theme::Theme;
 use crate::tui::view::icons;
 use crate::tui::view::markdown_inline;
-
-/// A pill's label and its background and text colors.
-pub(super) type Pill = (String, Color, Color);
+use crate::tui::view::pills::{Pill, due_label, label_pills, waiting_pill};
 
 /// Where the rows of the list find what they show by id. The TUI's is `App`; a test can
 /// have its own.
@@ -111,8 +107,8 @@ impl<'a> ListRows<'a> {
             return Some(self.due(due, task.due_time));
         }
         let time = task.due_time?;
-        let (_, bg, fg) = self.due(due, None);
-        Some((time.format("%H:%M").to_string(), bg, fg))
+        let Pill { bg, fg, .. } = self.due(due, None);
+        Some(Pill::auto(time.format("%H:%M").to_string(), bg, fg))
     }
 
     fn project(&mut self, id: ProjectId) -> String {
@@ -209,10 +205,7 @@ impl<'a> ListRows<'a> {
         // The pills below the title start under the id, whatever the density.
         let column = columns.rest;
         let pills = self.pills(task, depth, section, column);
-        let widths: Vec<usize> = pills
-            .iter()
-            .map(|(label, _, _)| pill::width(label))
-            .collect();
+        let widths: Vec<usize> = pills.iter().map(|pill| pill::width(&pill.text)).collect();
         let inline = self.pills_inline(last_line_column(columns, rows), last, marks, &widths);
         TaskLayout {
             columns,
@@ -278,14 +271,14 @@ impl<'a> ListRows<'a> {
             } else {
                 theme.quiet_pill(true)
             };
-            pills.push((self.project(task.project_id), bg, fg));
+            pills.push(Pill::auto(self.project(task.project_id), bg, fg));
         }
         pills.extend(label_pills(task, theme));
         let room = pill_room(self.width, column);
         if room > pill::width("…") {
-            for (label, _, _) in &mut pills {
-                if label.width() > room - 2 {
-                    *label = truncate(label, room - 2);
+            for Pill { text, .. } in &mut pills {
+                if text.width() > room - 2 {
+                    *text = truncate(text, room - 2);
                 }
             }
         } else {
@@ -310,31 +303,6 @@ pub(super) struct TaskLayout {
     pub widths: Vec<usize>,
     /// Whether the pills go on the last line of the title, after the marks.
     pub inline: bool,
-}
-
-/// The pill of a task with an open dependency, led by a link icon when icons are on. Its
-/// text is not "blocked", so it never reads as the user's label of that name.
-fn waiting_pill(icons: bool, theme: Theme) -> Pill {
-    let text = fl!("tui-pill-blocked");
-    let text = if icons {
-        format!("{} {text}", icons::WAITING)
-    } else {
-        text
-    };
-    (text, theme.warning(), theme.on_alert())
-}
-
-/// The pills of a task's labels, in the order the server sends them (by name), each in
-/// its label's color, or faded like the project's on a completed task.
-pub(super) fn label_pills(task: &Task, theme: Theme) -> impl Iterator<Item = Pill> + '_ {
-    task.labels.iter().map(move |label| {
-        let (bg, fg) = if task.is_completed() {
-            theme.done_pill()
-        } else {
-            theme.label_pill(label.color)
-        };
-        (label.name.clone(), bg, fg)
-    })
 }
 
 /// Columns of a task row before its title: the indent of its depth and the check. The
@@ -452,11 +420,14 @@ pub(super) type PillSpot = (usize, usize, usize);
 /// `pills` on lines `room` columns wide, left to right and a space apart, as
 /// [`pill_lines`] lays them out, with where each one sits. A label too wide for a line is
 /// cut to fit it.
-pub(super) fn wrapped_pills(pills: &[Pill], room: usize, rounded: bool) -> Vec<PillLine> {
+pub(super) fn wrapped_pills(pills: &[Pill], room: usize, icons: bool) -> Vec<PillLine> {
     let label_room = room.saturating_sub(2).max(1);
     let spans: Vec<Vec<Span<'static>>> = pills
         .iter()
-        .map(|(label, bg, fg)| pill::pill(&truncate(label, label_room), *bg, *fg, rounded))
+        .map(|p| {
+            let text = truncate(&p.text, label_room);
+            Pill { text, ..p.clone() }.spans(icons)
+        })
         .collect();
     let widths: Vec<usize> = spans
         .iter()
@@ -502,31 +473,6 @@ pub(super) fn title_layout(
             .map_or(0, |row| row.iter().map(Span::width).sum());
         (rows.len(), last)
     }
-}
-
-/// The label of a due date and its pill's background and text colors: red when overdue,
-/// yellow today, a quiet one this week and a fainter one later on.
-/// With a time, the day's text is followed by it; the colors follow the day alone.
-fn due_label(due: NaiveDate, time: Option<NaiveTime>, today: NaiveDate, theme: Theme) -> Pill {
-    let (label, (bg, fg)) = if due < today {
-        (
-            dates::short_in(due, today),
-            (theme.danger(), theme.on_alert()),
-        )
-    } else if due == today {
-        (fl!("tui-today"), (theme.warning(), theme.on_alert()))
-    } else if Some(due) == today.checked_add_days(Days::new(1)) {
-        (fl!("tui-tomorrow"), theme.quiet_pill(false))
-    } else if due < today.checked_add_days(Days::new(7)).unwrap_or(due) {
-        (dates::weekday(due), theme.quiet_pill(false))
-    } else {
-        (dates::short_in(due, today), theme.quiet_pill(true))
-    };
-    let label = match time {
-        Some(time) => dates::with_time(&label, time),
-        None => label,
-    };
-    (label, bg, fg)
 }
 
 /// What the view's tests draw rows from instead of `App`.
@@ -611,40 +557,6 @@ mod tests {
     }
 
     #[test]
-    fn due_labels_keep_their_format() {
-        let today = day("2026-10-19");
-        assert_eq!(
-            due_label(day("2026-10-09"), None, today, Theme::default()).0,
-            "9 Oct"
-        );
-        assert_eq!(due_label(today, None, today, Theme::default()).0, "today");
-        assert_eq!(
-            due_label(day("2026-10-20"), None, today, Theme::default()).0,
-            "tomorrow"
-        );
-        assert_eq!(
-            due_label(day("2026-10-23"), None, today, Theme::default()).0,
-            "Fri"
-        );
-        assert_eq!(
-            due_label(day("2026-11-03"), None, today, Theme::default()).0,
-            "3 Nov"
-        );
-    }
-
-    #[test]
-    fn a_time_follows_the_day_in_the_pill_and_never_changes_its_colors() {
-        let today = day("2026-10-19");
-        let time = NaiveTime::from_hms_opt(9, 5, 0);
-        for due in ["2026-10-09", "2026-10-19", "2026-10-20", "2026-10-23"] {
-            let plain = due_label(day(due), None, today, Theme::default());
-            let timed = due_label(day(due), time, today, Theme::default());
-            assert_eq!(timed.0, format!("{} 09:05", plain.0), "{due}");
-            assert_eq!((timed.1, timed.2), (plain.1, plain.2), "{due}");
-        }
-    }
-
-    #[test]
     fn a_timed_task_shows_its_time_when_the_section_names_the_day() {
         use super::testing::{Tasks, task};
         let time = NaiveTime::from_hms_opt(10, 0, 0);
@@ -666,15 +578,19 @@ mod tests {
         let in_today = rows.pills(&today, 0, Some(SectionKey::Today), column);
         assert_eq!(
             in_today,
-            [("10:00".to_string(), theme.warning(), theme.on_alert())]
+            [Pill::auto(
+                "10:00".into(),
+                theme.warning(),
+                theme.on_alert()
+            )]
         );
         let in_date = rows.pills(&soon, 0, Some(SectionKey::Date(day("2026-10-30"))), column);
-        let (_, bg, fg) = due_label(day("2026-10-30"), None, day("2026-10-19"), theme);
-        assert_eq!(in_date, [("10:00".to_string(), bg, fg)]);
+        let Pill { bg, fg, .. } = due_label(day("2026-10-30"), None, day("2026-10-19"), theme);
+        assert_eq!(in_date, [Pill::auto("10:00".into(), bg, fg)]);
         // An all-day task has no pill there, and elsewhere the pill has day and time.
         assert_eq!(rows.pills(&all_day, 0, Some(SectionKey::Today), column), []);
         let elsewhere = rows.pills(&today, 0, None, column);
-        assert_eq!(elsewhere[0].0, "today 10:00");
+        assert_eq!(elsewhere[0].text, "today 10:00");
     }
 
     #[test]
@@ -705,7 +621,7 @@ mod tests {
         let texts: Vec<String> = rows
             .pills(&waiting, 0, None, column)
             .into_iter()
-            .map(|(text, _, _)| text)
+            .map(|pill| pill.text)
             .collect();
         assert_eq!(texts, ["waiting", "blocked"]);
 
@@ -713,24 +629,8 @@ mod tests {
         context.icons = true;
         let mut rows = ListRows::new(context, 40);
         let pills = rows.pills(&waiting, 0, None, column);
-        assert_eq!(pills[0].0, "\u{f0c1} waiting");
-        assert_eq!(pills[1].0, "blocked");
-    }
-
-    #[test]
-    fn a_due_label_of_another_year_has_its_year() {
-        let today = day("2026-12-30");
-        let label = |due: &str| due_label(day(due), None, today, Theme::default()).0;
-        assert_eq!(label("2027-11-30"), "30 Nov 2027");
-        assert_eq!(
-            label("2025-12-24"),
-            "24 Dec 2025",
-            "overdue since last year"
-        );
-        assert_eq!(label("2026-12-02"), "2 Dec", "overdue this year");
-        // Within the week, the weekday alone says it, even in the next year.
-        assert_eq!(label("2027-01-02"), "Sat");
-        assert_eq!(label("2026-12-31"), "tomorrow");
+        assert_eq!(pills[0].text, "\u{f0c1} waiting");
+        assert_eq!(pills[1].text, "blocked");
     }
 
     #[test]

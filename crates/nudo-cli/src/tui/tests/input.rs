@@ -1194,6 +1194,22 @@ fn a_project_view_adds_to_its_project() {
 }
 
 #[test]
+fn with_icons_the_add_input_shows_its_project_as_a_rectangle() {
+    let mut f = Fixture::standard().with_icons().build();
+    f.app.handle_key(key(KeyCode::Char('3')));
+    f.app.handle_key(key(KeyCode::Char('a')));
+    let screen = render(&mut f.app, 60, 12);
+    assert!(
+        screen.contains(&format!("New task  nudo  (0/{MAX_TITLE_CHARS}):")),
+        "{screen}"
+    );
+    assert!(
+        !screen.contains('\u{e0b6}') && !screen.contains('\u{e0b4}'),
+        "{screen}"
+    );
+}
+
+#[test]
 fn the_add_input_shows_the_project_it_adds_to() {
     let mut f = fixture();
     // A global view, on a task of another project: the home project.
