@@ -156,10 +156,8 @@ fn unmarked_row_text(
     let color = match key {
         SectionKey::Overdue => theme.danger(),
         SectionKey::Today => theme.warning(),
-        SectionKey::Completed
-        | SectionKey::CompletedResults
-        | SectionKey::CompletedToday
-        | SectionKey::Yesterday => faded,
+        SectionKey::CompletedToday => theme.success(),
+        SectionKey::Completed | SectionKey::CompletedResults | SectionKey::Yesterday => faded,
         _ => theme.accent(),
     };
     let icon = match key {
@@ -549,6 +547,32 @@ mod tests {
         let mut rows = ListRows::new(context, 30);
         let text = row_text(&mut rows, &header, section, false);
         assert_eq!(lines(&text), [format!(" ▸ {} Overdue  3", icons::OVERDUE)]);
+    }
+
+    #[test]
+    fn the_completed_today_header_is_green_and_older_completed_ones_stay_dimmed() {
+        let tasks = Tasks::default();
+        let theme = Theme::default();
+        let color = |key, title: &str| {
+            let header = Row::Section {
+                key,
+                title: title.into(),
+                count: 1,
+                more: 0,
+                collapsed: false,
+            };
+            let mut rows = ListRows::new(tasks.context(false), 30);
+            let text = row_text(&mut rows, &header, Some(key), false);
+            text.lines[0].spans[0].style.fg
+        };
+        assert_eq!(
+            color(SectionKey::CompletedToday, "Completed today"),
+            Some(theme.success())
+        );
+        assert_eq!(
+            color(SectionKey::Yesterday, "Completed yesterday"),
+            Some(theme.dim_color())
+        );
     }
 
     #[test]
