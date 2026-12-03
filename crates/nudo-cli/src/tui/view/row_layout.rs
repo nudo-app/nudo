@@ -267,7 +267,7 @@ impl<'a> ListRows<'a> {
         let mut pills = Vec::new();
         pills.extend(self.due_pill(task, section_date));
         if task.is_blocked() {
-            pills.push((fl!("tui-pill-blocked"), theme.warning(), theme.on_alert()));
+            pills.push(waiting_pill(self.context.icons, theme));
         }
         if global && depth == 0 {
             let (bg, fg) = if task.is_completed() {
@@ -307,6 +307,18 @@ pub(super) struct TaskLayout {
     pub widths: Vec<usize>,
     /// Whether the pills go on the last line of the title, after the marks.
     pub inline: bool,
+}
+
+/// The pill of a task with an open dependency, led by a link icon when icons are on. Its
+/// text is not "blocked", so it never reads as the user's label of that name.
+fn waiting_pill(icons: bool, theme: Theme) -> Pill {
+    let text = fl!("tui-pill-blocked");
+    let text = if icons {
+        format!("{} {text}", icons::WAITING)
+    } else {
+        text
+    };
+    (text, theme.warning(), theme.on_alert())
 }
 
 /// The pills of a task's labels, in the order the server sends them (by name), each in
@@ -659,6 +671,46 @@ mod tests {
         assert_eq!(rows.pills(&all_day, 0, Some(SectionKey::Today), column), []);
         let elsewhere = rows.pills(&today, 0, None, column);
         assert_eq!(elsewhere[0].0, "today 10:00");
+    }
+
+    #[test]
+    fn a_dependency_pill_differs_from_a_blocked_label() {
+        use super::testing::{Tasks, task};
+        use nudo_core::model::{Label, LabelId, Rgb, TaskRef};
+        let awaited = task(2, "awaited", None);
+        let mut waiting = task(1, "waiting", None);
+        waiting.depends_on = vec![TaskRef {
+            id: awaited.id,
+            project_id: awaited.project_id,
+            title: awaited.title.clone(),
+            completed_at: None,
+        }];
+        waiting.labels = vec![Label {
+            id: LabelId::now_v7(),
+            project_id: waiting.project_id,
+            name: "blocked".into(),
+            color: Rgb::new(1, 2, 3),
+            description: String::new(),
+        }];
+        let tasks = Tasks {
+            tasks: vec![waiting.clone(), awaited],
+            ..Tasks::default()
+        };
+        let column = TitleColumns::of(0, false).first;
+        let mut rows = ListRows::new(tasks.context(false), 40);
+        let texts: Vec<String> = rows
+            .pills(&waiting, 0, None, column)
+            .into_iter()
+            .map(|(text, _, _)| text)
+            .collect();
+        assert_eq!(texts, ["waiting", "blocked"]);
+
+        let mut context = tasks.context(false);
+        context.icons = true;
+        let mut rows = ListRows::new(context, 40);
+        let pills = rows.pills(&waiting, 0, None, column);
+        assert_eq!(pills[0].0, "\u{f0c1} waiting");
+        assert_eq!(pills[1].0, "blocked");
     }
 
     #[test]

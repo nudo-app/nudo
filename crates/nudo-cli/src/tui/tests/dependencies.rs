@@ -150,17 +150,17 @@ fn row_with_pills(screen: &str, title: &str) -> String {
 }
 
 #[test]
-fn a_blocked_task_has_a_pill_in_the_list() {
+fn a_task_with_an_open_dependency_has_a_waiting_pill_in_the_list() {
     let mut f = fixture();
     open_with_dependencies(&mut f);
     f.app.handle_key(key(KeyCode::Left));
     let screen = render(&mut f.app, 160, 20);
     assert!(
-        row_with_pills(&screen, "due today").contains("blocked"),
+        row_with_pills(&screen, "due today").contains("waiting"),
         "{screen}"
     );
     assert!(
-        !row_with_pills(&screen, "late one").contains("blocked"),
+        !row_with_pills(&screen, "late one").contains("waiting"),
         "{screen}"
     );
 }
@@ -179,7 +179,7 @@ fn a_task_whose_dependencies_are_done_is_not_blocked() {
     f.app.handle_key(key(KeyCode::Left));
     let screen = render(&mut f.app, 160, 20);
     assert!(
-        !row_with_pills(&screen, "due today").contains("blocked"),
+        !row_with_pills(&screen, "due today").contains("waiting"),
         "{screen}"
     );
 }

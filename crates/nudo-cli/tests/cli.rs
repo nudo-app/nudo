@@ -3509,7 +3509,7 @@ fn dependencies_are_added_shown_filtered_and_removed() {
         shown.contains(&format!("\n\nBlocks\n  ○ {second} second")),
         "{shown}"
     );
-    assert!(env.ok(&repo, &["ls"]).contains("second (blocked)"));
+    assert!(env.ok(&repo, &["ls"]).contains("second (waiting)"));
 
     let free = env.json(&repo, &["ls", "--unblocked"]);
     let ids: Vec<String> = free.as_array().unwrap().iter().map(short).collect();

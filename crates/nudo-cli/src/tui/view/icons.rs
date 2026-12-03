@@ -32,5 +32,7 @@ pub const NOTES: &str = " \u{f24a} ";
 pub const COMMENTS: &str = " \u{f0e5} ";
 /// [`NOTES`] then [`COMMENTS`], a task with both.
 pub const NOTES_AND_COMMENTS: &str = " \u{f24a} \u{f0e5} ";
+/// Link (`nf-fa-link`), a task waiting on an open dependency.
+pub const WAITING: &str = "\u{f0c1}";
 /// Warning sign (`nf-fa-warning`), overdue.
 pub const OVERDUE: &str = "\u{f071}";

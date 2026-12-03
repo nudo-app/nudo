@@ -98,7 +98,7 @@ error-ambiguous-link = 前缀 '{ $prefix }' 匹配多个链接
 cli-depends-on-heading = 依赖于
 cli-blocks-heading = 阻塞
 # After the title of a blocked task in `nudo ls`.
-cli-blocked-mark = (已阻塞)
+cli-blocked-mark = (等待中)
 # `nudo dep add` and `nudo dep rm`: `$task`/`$title` wait for `$on`/`$on_title`.
 cli-dep-added = { $task } { $title } 现在依赖于 { $on } { $on_title }
 cli-dep-exists = { $task } { $title } 已经依赖于 { $on } { $on_title }
@@ -372,7 +372,7 @@ tui-field-done = 完成
 tui-field-remote = 远程
 tui-field-depends-on = 依赖
 tui-field-blocks = 阻塞
-tui-pill-blocked = 已阻塞
+tui-pill-blocked = 等待中
 tui-link-state-open = 已打开
 tui-link-state-closed = 已关闭
 tui-link-state-merged = 已合并

@@ -11,7 +11,7 @@ description: "120x36: `due today` open beside the list, one dependency with a ti
 |   Today                 3                                                     │ │ project  │ nudo                   │ ▐|
 |   Upcoming              2    ▾ Today  2                                       │ ├──────────┼────────────────────────┤ ▐|
 |   All                   7   ▌▾ ○ due today                                    │ │ depends  │ [abc100] A dependency  │ ▐|
-| ─────────────────────────   ▌  │  blocked                                     │ │          │          whose title   │ ▐|
+| ─────────────────────────   ▌  │  waiting                                     │ │          │          whose title   │ ▐|
 |   Inbox                        ╰──○ a subtask                                 │ │          │          is long       │ ▐|
 | ─────────────────────────                                                     │ │          │          enough to     │ ▐|
 | ▌ nudo                  5    ▾ Upcoming  1                                    │ │          │          wrap inside   │ ▐|

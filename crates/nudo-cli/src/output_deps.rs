@@ -185,7 +185,7 @@ mod tests {
         let free = task(1, vec![task_ref(2, "b", true)], vec![]);
         assert_eq!(blocked_mark(&free, &style), "");
         let blocked = task(1, vec![task_ref(2, "b", false)], vec![]);
-        assert_eq!(blocked_mark(&blocked, &style), " (blocked)");
+        assert_eq!(blocked_mark(&blocked, &style), " (waiting)");
     }
 
     #[test]

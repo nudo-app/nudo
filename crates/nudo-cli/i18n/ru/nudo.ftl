@@ -100,7 +100,7 @@ error-ambiguous-link = префикс '{ $prefix }' подходит более 
 cli-depends-on-heading = Зависит от
 cli-blocks-heading = Блокирует
 # After the title of a blocked task in `nudo ls`.
-cli-blocked-mark = (заблокирована)
+cli-blocked-mark = (ожидает)
 # `nudo dep add` and `nudo dep rm`: `$task`/`$title` wait for `$on`/`$on_title`.
 cli-dep-added = { $task } { $title } теперь зависит от { $on } { $on_title }
 cli-dep-exists = { $task } { $title } уже зависит от { $on } { $on_title }
@@ -398,7 +398,7 @@ tui-field-done = готово
 tui-field-remote = внешняя
 tui-field-depends-on = зависит
 tui-field-blocks = держит
-tui-pill-blocked = заблокирована
+tui-pill-blocked = ожидает
 tui-link-state-open = открыта
 tui-link-state-closed = закрыта
 tui-link-state-merged = слита

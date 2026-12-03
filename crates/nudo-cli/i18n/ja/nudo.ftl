@@ -98,7 +98,7 @@ error-ambiguous-link = 接頭辞 '{ $prefix }' に複数のリンクが一致し
 cli-depends-on-heading = 依存先
 cli-blocks-heading = ブロック先
 # After the title of a blocked task in `nudo ls`.
-cli-blocked-mark = (ブロック中)
+cli-blocked-mark = (待機中)
 # `nudo dep add` and `nudo dep rm`: `$task`/`$title` wait for `$on`/`$on_title`.
 cli-dep-added = { $task } { $title } は { $on } { $on_title } に依存するようになりました
 cli-dep-exists = { $task } { $title } は既に { $on } { $on_title } に依存しています
@@ -372,7 +372,7 @@ tui-field-done = 完了
 tui-field-remote = リモート
 tui-field-depends-on = 依存
 tui-field-blocks = ブロック
-tui-pill-blocked = ブロック中
+tui-pill-blocked = 待機中
 tui-link-state-open = オープン
 tui-link-state-closed = クローズ
 tui-link-state-merged = マージ済み
