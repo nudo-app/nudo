@@ -25,8 +25,14 @@ pub(super) fn key(app: &mut App, action: Action, open: Task) -> Option<Effect> {
             open_comment_input(app, open.id);
         }
         Action::FollowLink => return app.follow_chosen_link(),
-        Action::MoveDown => down(app, line, &Items::of(app, &open)),
-        Action::MoveUp => up(app, line, &Items::of(app, &open)),
+        Action::MoveDown => {
+            let step = down(line, &Items::of(app, &open));
+            apply(app, step);
+        }
+        Action::MoveUp => {
+            let step = up(line, &Items::of(app, &open));
+            apply(app, step);
+        }
         Action::PageDown => app.set_detail_scroll(line.saturating_add(PAGE_LINES)),
         Action::PageUp => app.set_detail_scroll(line.saturating_sub(PAGE_LINES)),
         Action::Top => {
@@ -123,10 +129,30 @@ impl Items {
     }
 }
 
+/// What an arrow does in the open task.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Move {
+    /// Highlights the item, or nothing.
+    Highlight(Option<DetailItem>),
+    /// Scrolls the detail to this line.
+    ScrollTo(usize),
+    /// Does nothing: a stale highlight stays where it is.
+    Stay,
+}
+
+/// Does what an arrow decided.
+fn apply(app: &mut App, step: Move) {
+    match step {
+        Move::Highlight(item) => app.highlight_item(item),
+        Move::ScrollTo(line) => app.set_detail_scroll(line),
+        Move::Stay => {}
+    }
+}
+
 /// `↓`: the next dependency or subtask; past the last one, the first comment, if it is on
 /// screen; from a comment, the next one, if it is on screen. Otherwise it scrolls a line,
 /// so that long notes or a long comment are read before the highlight moves past them.
-fn down(app: &mut App, line: usize, items: &Items) {
+fn down(line: usize, items: &Items) -> Move {
     let leading_at = items
         .cursor
         .and_then(|cursor| items.leading.iter().position(|i| *i == cursor));
@@ -140,10 +166,10 @@ fn down(app: &mut App, line: usize, items: &Items) {
     };
     match next {
         Some(DetailItem::Comment(id)) if !items.shows(DetailItem::Comment(id)) => {
-            app.set_detail_scroll(line.saturating_add(1));
+            Move::ScrollTo(line.saturating_add(1))
         }
-        Some(item) => app.highlight_item(Some(item)),
-        None => app.set_detail_scroll(line.saturating_add(1)),
+        Some(item) => Move::Highlight(Some(item)),
+        None => Move::ScrollTo(line.saturating_add(1)),
     }
 }
 
@@ -169,43 +195,43 @@ fn first_from_the_top(items: &Items) -> Option<DetailItem> {
 /// scrolls first while the comment's top may be above the screen. From the button, the
 /// last dependency or subtask. From a dependency, a subtask or nothing, it scrolls up to
 /// the top, then goes back through them.
-fn up(app: &mut App, line: usize, items: &Items) {
+fn up(line: usize, items: &Items) -> Move {
     match items.cursor {
-        Some(DetailItem::Comment(id)) => up_from_comment(app, line, items, id),
-        Some(DetailItem::CommentButton) => up_from_button(app, line, items),
+        Some(DetailItem::Comment(id)) => up_from_comment(line, items, id),
+        Some(DetailItem::CommentButton) => up_from_button(line, items),
         cursor => {
             let at = cursor.and_then(|c| items.leading.iter().position(|i| *i == c));
             match at {
-                _ if line > 0 => app.set_detail_scroll(line - 1),
-                Some(0) => app.highlight_item(None),
-                Some(i) => app.highlight_item(Some(items.leading[i - 1])),
-                None => {}
+                _ if line > 0 => Move::ScrollTo(line - 1),
+                Some(0) => Move::Highlight(None),
+                Some(i) => Move::Highlight(Some(items.leading[i - 1])),
+                None => Move::Stay,
             }
         }
     }
 }
 
 /// `↑` from the comment `id`.
-fn up_from_comment(app: &mut App, line: usize, items: &Items, id: CommentId) {
+fn up_from_comment(line: usize, items: &Items, id: CommentId) -> Move {
     if items.top == Some(DetailItem::Comment(id)) && line > 0 {
-        app.set_detail_scroll(line - 1);
+        Move::ScrollTo(line - 1)
     } else if let Some(previous) = items.comment_from(id, -1) {
-        app.highlight_comment(Some(previous));
+        Move::Highlight(Some(DetailItem::Comment(previous)))
     } else if items.shows(DetailItem::CommentButton) {
-        app.highlight_item(Some(DetailItem::CommentButton));
+        Move::Highlight(Some(DetailItem::CommentButton))
     } else {
         let last = items.leading.last().copied();
-        app.highlight_item(last.filter(|i| items.shows(*i)));
+        Move::Highlight(last.filter(|i| items.shows(*i)))
     }
 }
 
 /// `↑` from the button that adds a comment: the last dependency or subtask if it is on
 /// screen, or else a line up, or else nothing.
-fn up_from_button(app: &mut App, line: usize, items: &Items) {
+fn up_from_button(line: usize, items: &Items) -> Move {
     match items.leading.last().copied() {
-        Some(last) if items.shows(last) => app.highlight_item(Some(last)),
-        _ if line > 0 => app.set_detail_scroll(line - 1),
-        _ => app.highlight_item(None),
+        Some(last) if items.shows(last) => Move::Highlight(Some(last)),
+        _ if line > 0 => Move::ScrollTo(line - 1),
+        _ => Move::Highlight(None),
     }
 }
 
@@ -317,5 +343,128 @@ pub(super) fn open_highlighted_subtask(app: &mut App) {
     } else {
         app.open_detail();
         app.set_opened_from(parent);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sub(n: u128) -> DetailItem {
+        DetailItem::Subtask(TaskId::from_uuid(uuid::Uuid::from_u128(n)))
+    }
+
+    fn cid(n: u128) -> CommentId {
+        CommentId::from_uuid(uuid::Uuid::from_u128(n))
+    }
+
+    fn comment(n: u128) -> DetailItem {
+        DetailItem::Comment(cid(n))
+    }
+
+    /// Items with subtasks 1 and 2 and comments 10 and 11.
+    fn items(on_screen: &[DetailItem], cursor: Option<DetailItem>) -> Items {
+        Items {
+            leading: vec![sub(1), sub(2)],
+            comments: vec![cid(10), cid(11)],
+            on_screen: on_screen.to_vec(),
+            top: on_screen.first().copied(),
+            cursor,
+        }
+    }
+
+    const BUTTON: DetailItem = DetailItem::CommentButton;
+
+    #[test]
+    fn down_from_the_last_subtask_goes_to_the_button_if_shown() {
+        let shown = items(&[sub(1), sub(2), BUTTON], Some(sub(2)));
+        assert_eq!(down(0, &shown), Move::Highlight(Some(BUTTON)));
+    }
+
+    #[test]
+    fn down_from_the_last_subtask_skips_a_hidden_button() {
+        let hidden = items(&[sub(1), sub(2), comment(10)], Some(sub(2)));
+        assert_eq!(down(0, &hidden), Move::Highlight(Some(comment(10))));
+    }
+
+    #[test]
+    fn down_to_a_comment_off_screen_scrolls() {
+        let off = items(&[sub(1), sub(2)], Some(sub(2)));
+        assert_eq!(down(3, &off), Move::ScrollTo(4));
+        let from_button = items(&[BUTTON], Some(BUTTON));
+        assert_eq!(down(0, &from_button), Move::ScrollTo(1));
+    }
+
+    #[test]
+    fn down_from_the_last_comment_or_in_an_empty_task_scrolls() {
+        let last = items(&[comment(10), comment(11)], Some(comment(11)));
+        assert_eq!(down(5, &last), Move::ScrollTo(6));
+        let empty = Items {
+            leading: vec![],
+            comments: vec![],
+            on_screen: vec![],
+            top: None,
+            cursor: None,
+        };
+        assert_eq!(down(0, &empty), Move::ScrollTo(1));
+    }
+
+    #[test]
+    fn down_between_comments_highlights_the_next_if_shown() {
+        let shown = items(&[comment(10), comment(11)], Some(comment(10)));
+        assert_eq!(down(2, &shown), Move::Highlight(Some(comment(11))));
+    }
+
+    #[test]
+    fn down_from_nothing_starts_at_the_top_or_at_the_comments() {
+        let top = items(&[sub(1), sub(2)], None);
+        assert_eq!(down(0, &top), Move::Highlight(Some(sub(1))));
+        let scrolled = items(&[comment(11)], None);
+        assert_eq!(down(9, &scrolled), Move::Highlight(Some(comment(11))));
+        let scrolled_to_none = items(&[BUTTON], None);
+        assert_eq!(down(9, &scrolled_to_none), Move::Highlight(Some(sub(1))));
+    }
+
+    #[test]
+    fn up_from_a_comment_at_the_top_scrolls_first() {
+        let top = items(&[comment(11)], Some(comment(11)));
+        assert_eq!(up(4, &top), Move::ScrollTo(3));
+        let at_zero = items(&[comment(11)], Some(comment(11)));
+        assert_eq!(up(0, &at_zero), Move::Highlight(Some(comment(10))));
+    }
+
+    #[test]
+    fn up_from_the_first_comment_goes_to_the_button_or_the_last_subtask() {
+        let button = items(&[sub(2), BUTTON, comment(10)], Some(comment(10)));
+        assert_eq!(up(0, &button), Move::Highlight(Some(BUTTON)));
+        let visible = items(&[sub(1), sub(2), comment(10)], Some(comment(10)));
+        assert_eq!(up(0, &visible), Move::Highlight(Some(sub(2))));
+        let hidden = items(&[sub(1), comment(10)], Some(comment(10)));
+        assert_eq!(up(0, &hidden), Move::Highlight(None));
+    }
+
+    #[test]
+    fn up_from_the_button_goes_to_the_last_subtask_or_scrolls() {
+        let shown = items(&[sub(2), BUTTON], Some(BUTTON));
+        assert_eq!(up(0, &shown), Move::Highlight(Some(sub(2))));
+        let hidden = items(&[BUTTON], Some(BUTTON));
+        assert_eq!(up(3, &hidden), Move::ScrollTo(2));
+        assert_eq!(up(0, &hidden), Move::Highlight(None));
+    }
+
+    #[test]
+    fn up_from_a_subtask_scrolls_then_walks_back() {
+        let at = items(&[sub(1), sub(2)], Some(sub(2)));
+        assert_eq!(up(2, &at), Move::ScrollTo(1));
+        assert_eq!(up(0, &at), Move::Highlight(Some(sub(1))));
+        let first = items(&[sub(1), sub(2)], Some(sub(1)));
+        assert_eq!(up(0, &first), Move::Highlight(None));
+    }
+
+    #[test]
+    fn up_with_a_stale_cursor_stays() {
+        let stale = items(&[sub(1), sub(2)], Some(sub(99)));
+        assert_eq!(up(0, &stale), Move::Stay);
+        assert_eq!(up(2, &stale), Move::ScrollTo(1));
     }
 }
