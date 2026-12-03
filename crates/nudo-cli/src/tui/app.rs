@@ -53,6 +53,7 @@ mod label_filter;
 mod links;
 mod list;
 mod modal;
+mod outbox;
 mod reorders;
 mod scrolling;
 mod search;
@@ -74,6 +75,7 @@ use frame_map::{FrameMap, Scroll};
 use list::RowsChanged;
 pub use list::{ClickTarget, ListView, Row, RowId, SectionKey, Subtasks};
 pub use modal::{AddDraft, Chip, Input, InputKind, Modal, is_interrupt};
+use outbox::Outbox;
 #[cfg(test)]
 pub use reorders::REORDER_DEBOUNCE;
 use reorders::Reorders;
@@ -96,8 +98,12 @@ pub struct App {
     reorders: Reorders,
     /// The panel the keys act on.
     focus: Focus,
-    /// The open task, the text selected in it, and the text copied from it.
+    /// The open task.
     detail: Detail,
+    /// The text selected with the mouse, in the detail or in the list: one at a time.
+    text_selection: Option<Selection>,
+    /// What the event loop is to do outside the screen: copy text, open an address.
+    outbox: Outbox,
     /// How far the list and the sidebar are scrolled, as the last frame left them.
     scroll: Scroll,
     /// Where the last frame drew each panel, for the mouse. Only [`App::drawn`] writes it.
@@ -126,6 +132,8 @@ impl App {
             reorders: Reorders::default(),
             focus: Focus::List,
             detail: Detail::default(),
+            text_selection: None,
+            outbox: Outbox::default(),
             scroll: Scroll::default(),
             frame_map: FrameMap::default(),
             scroll_drag: None,
@@ -152,7 +160,7 @@ impl App {
         &self.search
     }
 
-    /// The open task, the text selected in it, and the text copied from it.
+    /// The open task.
     pub fn detail(&self) -> &Detail {
         &self.detail
     }
@@ -475,21 +483,6 @@ impl App {
 
     pub fn detail_open(&self) -> bool {
         self.open_task().is_some()
-    }
-
-    /// Forgets the text selected in the detail with the mouse.
-    pub(super) fn clear_text_selection(&mut self) {
-        self.detail.set_selection(None);
-    }
-
-    /// Selects text in the detail with the mouse, in place of what was selected.
-    pub(super) fn select_text(&mut self, selection: Selection) {
-        self.detail.set_selection(Some(selection));
-    }
-
-    /// Leaves `text` for the event loop to put on the clipboard.
-    pub(super) fn copy_to_clipboard(&mut self, text: String) {
-        self.detail.copy(text);
     }
 
     /// First visible line of the open task.
@@ -844,16 +837,6 @@ impl App {
         self.modal = Modal::Confirm(question);
     }
 
-    /// The text dragged over in the detail, while it shows `task`. It means nothing at
-    /// another width than its own, which only drawing knows.
-    pub fn detail_selection(&self, task: TaskId) -> Option<&Selection> {
-        self.detail.selection_of(task)
-    }
-
-    /// Text waiting to be put on the clipboard.
-    pub fn take_clipboard(&mut self) -> Option<String> {
-        self.detail.take_clipboard()
-    }
     /// Asks for the next page of older completed tasks, unless one is on its way. Returns
     /// whether it did.
     pub(super) fn ask_older_page(&mut self) -> bool {

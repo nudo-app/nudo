@@ -140,11 +140,6 @@ impl App {
         self.chrome.set_over_ssh(over_ssh);
     }
 
-    /// A web, mail or file address waiting to be opened with the system's opener.
-    pub fn take_link_to_open(&mut self) -> Option<OpenUrl> {
-        self.detail.take_to_open()
-    }
-
     /// Leaves a web, mail or file address for the event loop to open with the system's
     /// opener. Over SSH, it copies the address instead and says why.
     pub(in crate::tui) fn open_link(&mut self, url: OpenUrl) {
@@ -152,7 +147,7 @@ impl App {
             self.copy_to_clipboard(url.as_str().to_owned());
             self.set_status(fl!("tui-link-copied-ssh"), false);
         } else {
-            self.detail.open_url(url);
+            self.outbox.open_url(url);
         }
     }
 

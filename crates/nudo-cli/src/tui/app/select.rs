@@ -1,5 +1,6 @@
-//! Selecting text in the task detail with the mouse: the rows the detail laid out, which
-//! of their cells a drag covers, and the text that copies.
+//! Selecting text in the task detail or the list with the mouse: the rows the detail laid
+//! out, which of their cells a drag covers, and the text that copies. `App` holds the one
+//! selection there is, and this module the `impl App` that reads and changes it.
 
 use std::ops::Range;
 
@@ -9,6 +10,7 @@ use ratatui::style::Style;
 use ratatui::text::Line;
 use unicode_width::UnicodeWidthStr;
 
+use super::App;
 use crate::tui::shared::links::OpenUrl;
 use crate::tui::shared::text::Join;
 
@@ -479,12 +481,41 @@ fn join_to(out: &mut String, join: Join) {
     }
 }
 
+impl App {
+    /// The text selected with the mouse, while the button is down or since it came up.
+    pub fn text_selection(&self) -> Option<Selection> {
+        self.text_selection
+    }
+
+    /// Forgets the text selected with the mouse.
+    pub(in crate::tui) fn clear_text_selection(&mut self) {
+        self.text_selection = None;
+    }
+
+    /// Selects text with the mouse, in place of what was selected.
+    pub(in crate::tui) fn select_text(&mut self, selection: Selection) {
+        self.text_selection = Some(selection);
+    }
+
+    /// The text dragged over in the detail, while it shows `task`. It means nothing at
+    /// another width than its own, which only drawing knows.
+    pub fn detail_selection(&self, task: TaskId) -> Option<&Selection> {
+        (self.text_selection.as_ref())
+            .filter(|s| s.panel == TextPanel::Detail && s.task == task && s.dragged)
+    }
+
+    /// The text dragged over in a task of the list, if that is the selection.
+    pub fn list_selection(&self) -> Option<&Selection> {
+        (self.text_selection.as_ref()).filter(|s| s.panel == TextPanel::List && s.dragged)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use ratatui::text::Line;
 
     use super::*;
-    use crate::tui::tests::fixture::open_url;
+    use crate::tui::tests::fixture::{local_noon, open_url};
 
     fn rows(rows: &[(&str, Join)]) -> DetailText {
         DetailText {
@@ -823,5 +854,41 @@ mod tests {
         assert_eq!(text.word_at(at(1, 5)), None);
         assert_eq!(text.word_at(at(1, 0)), None);
         assert_eq!(text.word_at(at(1, 9)), Some((at(1, 7), at(1, 12))));
+    }
+
+    #[test]
+    fn only_a_dragged_selection_of_the_task_shown_counts() {
+        let mut app = App::new(None, local_noon("2026-10-19").date_naive(), "test".into());
+        let task = TaskId::now_v7();
+        let point = Point { row: 0, col: 0 };
+        let pressed = Selection {
+            panel: TextPanel::Detail,
+            task,
+            width: 40,
+            anchor: point,
+            head: point,
+            dragged: false,
+            held: true,
+        };
+        app.select_text(pressed);
+        assert_eq!(app.detail_selection(task), None, "not dragged yet");
+        let dragged = Selection {
+            dragged: true,
+            ..pressed
+        };
+        app.select_text(dragged);
+        assert_eq!(app.detail_selection(task), Some(&dragged));
+        assert_eq!(app.detail_selection(TaskId::now_v7()), None);
+        assert_eq!(app.text_selection(), Some(dragged));
+        assert_eq!(app.list_selection(), None, "not the list's");
+        let listed = Selection {
+            panel: TextPanel::List,
+            ..dragged
+        };
+        app.select_text(listed);
+        assert_eq!(app.detail_selection(task), None, "not the detail's");
+        assert_eq!(app.list_selection(), Some(&listed));
+        app.clear_text_selection();
+        assert_eq!(app.text_selection(), None);
     }
 }

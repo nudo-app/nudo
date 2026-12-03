@@ -706,7 +706,7 @@ fn a_click_on_a_button_starts_no_text_selection() {
     f.app
         .handle_mouse(mouse(MouseEventKind::Up(MouseButton::Left), to), now);
     assert_eq!(f.app.take_clipboard(), None);
-    assert_eq!(f.app.detail().selection(), None);
+    assert_eq!(f.app.text_selection(), None);
 }
 
 #[test]

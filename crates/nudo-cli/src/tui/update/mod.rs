@@ -40,7 +40,7 @@ pub(super) fn update(app: &mut App, msg: Msg) -> Option<Effect> {
     }
 }
 
-/// A key ends the text selected in the detail, and the detail follows the selection after
+/// A key ends the text selected with the mouse, and the detail follows the selection after
 /// it.
 fn on_key(app: &mut App, key: KeyEvent) -> Option<Effect> {
     app.clear_text_selection();

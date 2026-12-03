@@ -249,7 +249,7 @@ fn draw_list(app: &App, map: &mut FrameMap, area: Rect, panel: PanelProps, buf: 
         show_selection: app.has_selection(),
         searching: app.search_active(),
         free: app.scroll().list_free,
-        selection: app.detail().list_selection(),
+        selection: app.list_selection(),
         panel,
     };
     let drawn = list.render(area, buf, &mut map.scroll.list);

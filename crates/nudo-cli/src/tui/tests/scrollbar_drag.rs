@@ -184,9 +184,9 @@ fn letting_go_of_the_scrollbar_neither_copies_nor_selects() {
     let detail = bar(&f.app, ScrollPanel::Detail);
     down(&mut f.app, on_track(detail, 0));
     drag(&mut f.app, on_track(detail, 3));
-    assert_eq!(f.app.detail().selection(), None);
+    assert_eq!(f.app.text_selection(), None);
     assert_eq!(up(&mut f.app, on_track(detail, 3)), None);
-    assert_eq!(f.app.detail().selection(), None);
+    assert_eq!(f.app.text_selection(), None);
     assert!(f.app.chrome().status().is_none(), "nothing copied");
     assert_eq!(f.app.dragging(), None);
 }
@@ -199,7 +199,7 @@ fn a_drag_that_starts_off_the_track_still_selects_text() {
     down(&mut f.app, (x, y));
     drag(&mut f.app, (x + 5, y));
     assert_eq!(f.app.dragging(), None);
-    assert!(f.app.detail().selection().is_some_and(|s| s.dragged));
+    assert!(f.app.text_selection().is_some_and(|s| s.dragged));
 }
 
 #[test]

@@ -424,7 +424,7 @@ fn press_track(app: &mut App, bar: PanelScroll, row: u16) -> Option<Effect> {
 /// press on the open task's text, it selects up to the pointer.
 fn drag(app: &mut App, map: &FrameMap, at: Position) -> Option<Effect> {
     let Some(held) = app.dragging() else {
-        match app.detail().selection().map(|s| s.panel) {
+        match app.text_selection().map(|s| s.panel) {
             Some(TextPanel::List) => mouse_list::select_in_list(app, map, at),
             _ => select_to(app, map.detail_text.as_deref(), at),
         }
@@ -454,7 +454,7 @@ fn select_to(app: &mut App, text: Option<&DetailText>, at: Position) {
     let Some(text) = text else {
         return;
     };
-    let selected = app.detail().selection();
+    let selected = app.text_selection();
     let Some(selection) =
         selected.filter(|s| s.held && s.panel == TextPanel::Detail && s.task == text.task)
     else {
@@ -476,7 +476,7 @@ fn select_to(app: &mut App, text: Option<&DetailText>, at: Position) {
 /// link itself. A subtask kept highlighted by a press on a task link is let go of unless
 /// the release follows that link.
 fn release(app: &mut App, map: &FrameMap, at: Position, modifiers: KeyModifiers) -> Option<Effect> {
-    let selection = app.detail().selection().filter(|s| s.held);
+    let selection = app.text_selection().filter(|s| s.held);
     app.clear_text_selection();
     let selection = selection?;
     if selection.panel == TextPanel::List {

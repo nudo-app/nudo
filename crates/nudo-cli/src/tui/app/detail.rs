@@ -1,12 +1,9 @@
 //! The detail panel: the open task, how far it is scrolled and which of its subtasks or
-//! comments is highlighted; the text selected in it with the mouse; and the text copied
-//! from it, until the event loop puts it on the terminal's clipboard.
+//! comments is highlighted.
 
 use nudo_core::model::{Comment, CommentId, Task, TaskId};
 
 use super::{App, focus::Focus};
-use crate::tui::app::select::{Selection, TextPanel};
-use crate::tui::shared::links::OpenUrl;
 
 /// What the highlight in the open task is on: a subtask, which the keys for a task act on
 /// instead of the open task, a comment or a dependency, which `del` deletes, or a link to
@@ -46,12 +43,6 @@ struct OpenTask {
 #[derive(Default)]
 pub struct Detail {
     open: Option<OpenTask>,
-    /// Text selected with the mouse in the detail.
-    selection: Option<Selection>,
-    /// Text to put on the terminal's clipboard, once the event loop gets to it.
-    clipboard: Option<String>,
-    /// A web or mail address for the system to open, once the event loop gets to it.
-    to_open: Option<OpenUrl>,
 }
 
 impl Detail {
@@ -146,50 +137,6 @@ impl Detail {
             open.item = item;
             open.reveal = item.is_some();
         }
-    }
-
-    /// The text selected with the mouse, while the button is down or since it came up.
-    pub fn selection(&self) -> Option<Selection> {
-        self.selection
-    }
-
-    pub(super) fn set_selection(&mut self, selection: Option<Selection>) {
-        self.selection = selection;
-    }
-
-    /// The text dragged over in the detail, while it shows `task`. It means nothing at
-    /// another width than its own, which only drawing knows.
-    pub(super) fn selection_of(&self, task: TaskId) -> Option<&Selection> {
-        self.selection
-            .as_ref()
-            .filter(|s| s.panel == TextPanel::Detail && s.task == task && s.dragged)
-    }
-
-    /// The text dragged over in a task of the list, if that is the selection.
-    pub fn list_selection(&self) -> Option<&Selection> {
-        self.selection
-            .as_ref()
-            .filter(|s| s.panel == TextPanel::List && s.dragged)
-    }
-
-    /// Leaves `text` for the event loop to put on the clipboard.
-    pub(super) fn copy(&mut self, text: String) {
-        self.clipboard = Some(text);
-    }
-
-    /// Text waiting to be put on the clipboard.
-    pub(super) fn take_clipboard(&mut self) -> Option<String> {
-        self.clipboard.take()
-    }
-
-    /// Leaves `url` for the event loop to open with the system's opener.
-    pub(super) fn open_url(&mut self, url: OpenUrl) {
-        self.to_open = Some(url);
-    }
-
-    /// The address waiting to be opened.
-    pub(super) fn take_to_open(&mut self) -> Option<OpenUrl> {
-        self.to_open.take()
     }
 }
 
@@ -295,8 +242,6 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tui::app::select::Point;
-    use crate::tui::tests::fixture::open_url;
 
     #[test]
     fn opening_a_task_starts_from_its_top_with_no_subtask() {
@@ -362,55 +307,5 @@ mod tests {
         assert_eq!((detail.subtask(), detail.comment()), (None, None));
         detail.highlight(Some(DetailItem::Comment(CommentId::now_v7())));
         assert_eq!(detail.link(), None);
-    }
-
-    #[test]
-    fn only_a_dragged_selection_of_the_task_shown_counts() {
-        let mut detail = Detail::default();
-        let task = TaskId::now_v7();
-        let point = Point { row: 0, col: 0 };
-        let pressed = Selection {
-            panel: TextPanel::Detail,
-            task,
-            width: 40,
-            anchor: point,
-            head: point,
-            dragged: false,
-            held: true,
-        };
-        detail.set_selection(Some(pressed));
-        assert_eq!(detail.selection_of(task), None, "not dragged yet");
-        let dragged = Selection {
-            dragged: true,
-            ..pressed
-        };
-        detail.set_selection(Some(dragged));
-        assert_eq!(detail.selection_of(task), Some(&dragged));
-        assert_eq!(detail.selection_of(TaskId::now_v7()), None);
-        assert_eq!(detail.selection(), Some(dragged));
-        assert_eq!(detail.list_selection(), None, "not the list's");
-        let listed = Selection {
-            panel: TextPanel::List,
-            ..dragged
-        };
-        detail.set_selection(Some(listed));
-        assert_eq!(detail.selection_of(task), None, "not the detail's");
-        assert_eq!(detail.list_selection(), Some(&listed));
-    }
-
-    #[test]
-    fn copied_text_waits_for_the_clipboard_once() {
-        let mut detail = Detail::default();
-        detail.copy("milk".into());
-        assert_eq!(detail.take_clipboard().as_deref(), Some("milk"));
-        assert_eq!(detail.take_clipboard(), None);
-    }
-
-    #[test]
-    fn an_address_waits_to_be_opened_once() {
-        let mut detail = Detail::default();
-        detail.open_url(open_url("https://example.com"));
-        assert_eq!(detail.take_to_open(), Some(open_url("https://example.com")));
-        assert_eq!(detail.take_to_open(), None);
     }
 }

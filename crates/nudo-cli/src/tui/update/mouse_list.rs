@@ -33,7 +33,7 @@ pub(super) fn anchor_in_list(app: &mut App, map: &FrameMap, at: Position) {
 /// Dragging with the button down after a press on a task of the list selects up to the
 /// pointer, kept inside that task.
 pub(super) fn select_in_list(app: &mut App, map: &FrameMap, at: Position) {
-    let selected = app.detail().selection();
+    let selected = app.text_selection();
     let Some(selection) = selected.filter(|s| s.held && s.panel == TextPanel::List) else {
         return;
     };
