@@ -78,7 +78,8 @@ struct Items {
     /// The dependencies and then the subtasks, which come before the comments.
     leading: Vec<DetailItem>,
     comments: Vec<CommentId>,
-    /// What the last frame drew a line of, top to bottom.
+    /// What the last frame drew a line of, top to bottom. A subtask counts for the
+    /// gap lines it owns around it as well as its own.
     on_screen: Vec<DetailItem>,
     /// What the top line of the last frame showed.
     top: Option<DetailItem>,

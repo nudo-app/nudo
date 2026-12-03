@@ -252,6 +252,7 @@ mod date_buttons;
 mod deleting;
 mod dependencies;
 mod detail;
+mod detail_clicks;
 mod effects;
 mod event_loop;
 mod fake_io;

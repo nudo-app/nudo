@@ -72,6 +72,21 @@ pub(super) fn half_line(width: usize, above: bool, theme: Theme) -> Line<'static
     Line::styled(line, Style::new().fg(theme.selection_bg()))
 }
 
+/// What a click on a gap line between two tasks selects, in the list and in the detail:
+/// the `selected` one when the line is the half below it (it is the one `above`), else the
+/// task `below`, which is none before a header or past the last.
+pub(super) fn gap_owner<T: Copy + PartialEq>(
+    above: Option<T>,
+    below: Option<T>,
+    selected: Option<T>,
+) -> Option<T> {
+    if above.is_some() && above == selected {
+        above
+    } else {
+        below
+    }
+}
+
 /// In a focused panel, puts the selection bar against the frame: it moves from the first
 /// column onto the cell of the frame's left line, from that line on. The right line is left
 /// alone; the background stops half a cell short of it. The half lines a comfortable list
@@ -309,5 +324,18 @@ mod tests {
         let column = |x| (1..4).map(|y| buf[(x, y)].symbol()).collect::<Vec<_>>();
         assert_eq!(column(1), ["▄", " ", "▀"]);
         assert_eq!(column(0), ["│", "▐", "│"]);
+    }
+
+    #[test]
+    fn a_gap_belongs_to_the_selected_task_above_it_else_to_the_one_below() {
+        // The half line below the selected one is its own.
+        assert_eq!(gap_owner(Some(1), Some(2), Some(1)), Some(1));
+        assert_eq!(gap_owner(Some(1), None, Some(1)), Some(1));
+        // Any other gap is the task below's, and nobody's before a header or past the last.
+        assert_eq!(gap_owner(Some(1), Some(2), Some(2)), Some(2));
+        assert_eq!(gap_owner(Some(1), Some(2), None), Some(2));
+        assert_eq!(gap_owner(None, Some(2), Some(2)), Some(2));
+        assert_eq!(gap_owner(Some(1), None, Some(3)), None);
+        assert_eq!(gap_owner(None::<u8>, None, None), None);
     }
 }

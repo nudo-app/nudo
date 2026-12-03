@@ -8,7 +8,9 @@ use ratatui::style::Style;
 use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{Paragraph, Widget, Wrap};
 
-use super::panel::{PanelProps, PanelScrollbar, bar_against_frame, button_on_top, panel};
+use super::panel::{
+    PanelProps, PanelScrollbar, bar_against_frame, button_on_top, gap_owner, panel,
+};
 use super::row_layout::{ListItem, ListRows, RowContext};
 use super::task_row::{Branch, row_text_and_title};
 use super::text_selection;
@@ -294,11 +296,11 @@ impl<'a> TaskList<'a> {
         if items[k].row.is_some() {
             return items[k].row;
         }
-        if padded == Some(false) {
-            return items.get(selected).and_then(|item| item.row);
-        }
-        let below = items.get(k + 1)?.row?;
-        matches!(self.rows[below], Row::Task { .. }).then_some(below)
+        let selected = items.get(selected).and_then(|item| item.row);
+        let above = (padded == Some(false)).then_some(selected).flatten();
+        let below = items.get(k + 1).and_then(|item| item.row);
+        let below = below.filter(|&row| matches!(self.rows[row], Row::Task { .. }));
+        gap_owner(above, below, selected)
     }
 
     /// The text of an item on screen and its style.

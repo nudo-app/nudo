@@ -8,7 +8,7 @@ use unicode_width::UnicodeWidthStr;
 
 use super::detail::{DetailLine, DetailPane, selected_line};
 use super::detail_section::{SECTION_LEAD, section_header};
-use super::panel::{dashed_rule, half_line};
+use super::panel::{dashed_rule, gap_owner, half_line};
 use super::row_layout::{ids_width, row_marks};
 use super::task_row::{check_and_title, marks_style, title_spans};
 use super::{detail_comments, detail_labels};
@@ -17,13 +17,18 @@ use crate::tui::shared::text::Join;
 use crate::tui::shared::text::wrap_spans_spaced_hanging;
 use crate::tui::view::markdown_inline;
 
+/// A line of the subtasks: what it shows, the subtask it shows if any, and the one a click on
+/// it selects. They differ on the gaps, which show none but belong to one.
+pub(super) type SubtaskLine = (DetailLine, Option<DetailItem>, Option<DetailItem>);
+
 impl DetailPane<'_> {
     /// The subtasks under a header that counts the done ones, the highlighted one marked
     /// like a selected row of the list. Each line comes with the subtask it shows, if any:
     /// every row of a wrapped title and of its labels has it. In the comfortable density
     /// they are spaced like the list's tasks: a blank line under the header and a faint
     /// rule between subtasks, and the highlighted one takes half of the lines around it.
-    pub(super) fn subtask_lines(&self, width: usize) -> Vec<(DetailLine, Option<DetailItem>)> {
+    /// A click on a gap selects what the list's would (`gap_owner`).
+    pub(super) fn subtask_lines(&self, width: usize) -> Vec<SubtaskLine> {
         let (done, total) = self.subtask_counts;
         let header = section_header(
             &fl!("tui-subtasks"),
@@ -32,13 +37,16 @@ impl DetailPane<'_> {
             width,
             self.theme,
         );
-        let mut lines: Vec<(DetailLine, Option<DetailItem>)> = (0..SECTION_LEAD)
-            .map(|_| ((Line::raw(""), Join::Layout), None))
-            .chain(header.lines.into_iter().map(|line| (line, None)))
+        let mut lines: Vec<SubtaskLine> = (0..SECTION_LEAD)
+            .map(|_| ((Line::raw(""), Join::Layout), None, None))
+            .chain(header.lines.into_iter().map(|line| (line, None, None)))
             .collect();
         let comfortable = self.density == Density::Comfortable;
-        let highlighted = |sub: Option<&&Task>| {
-            sub.is_some_and(|sub| self.highlighted == Some(DetailItem::Subtask(sub.id)))
+        let item = |sub: Option<&&Task>| sub.map(|sub| DetailItem::Subtask(sub.id));
+        let highlighted =
+            |sub: Option<&&Task>| item(sub).is_some() && item(sub) == self.highlighted;
+        let owner = |above: Option<&&Task>, below: Option<&&Task>| {
+            gap_owner(item(above), item(below), self.highlighted)
         };
         for (i, sub) in self.subtasks.iter().enumerate() {
             if comfortable {
@@ -49,60 +57,46 @@ impl DetailPane<'_> {
                     _ if i == 0 => Line::raw(""),
                     _ => dashed_rule(width, self.theme),
                 };
-                lines.push(((gap, Join::Break), None));
+                lines.push(((gap, Join::Break), None, owner(previous, Some(sub))));
             }
-            lines.extend(self.subtask_rows(sub, width));
+            let own = item(Some(sub));
+            lines.extend(
+                self.subtask_rows(sub, width)
+                    .into_iter()
+                    .map(|(line, shown)| (line, shown, own)),
+            );
         }
         // A line under the last one, always, so that highlighting it moves nothing below.
         if comfortable {
-            let below = if highlighted(self.subtasks.last()) {
+            let last = self.subtasks.last();
+            let below = if highlighted(last) {
                 half_line(width, false, self.theme)
             } else {
                 Line::raw("")
             };
-            lines.push(((below, Join::Break), None));
+            lines.push(((below, Join::Break), None, owner(last, None)));
         }
         lines
     }
 
-    /// The first line to show to bring `item` (a subtask or a comment, by the lines in
-    /// `ids`) into sight, scrolling as little as it takes. A comfortable subtask brings its
-    /// half lines too, when they fit; the subtask itself is kept whole first.
+    /// The first line to show to bring `item` (a subtask or a comment) into sight, scrolling
+    /// as little as it takes. `ids` are the items the lines show and `clicks` those they
+    /// belong to: a comfortable subtask brings its half lines too, when they fit, but is
+    /// kept whole first.
     pub(super) fn reveal(
         &self,
         ids: &[Option<DetailItem>],
+        clicks: &[Option<DetailItem>],
         item: DetailItem,
         height: usize,
     ) -> usize {
-        let wide = self.with_half_lines(ids, item);
-        let scroll = detail_comments::reveal(self.scroll, &wide, item, height);
+        let scroll = detail_comments::reveal(self.scroll, clicks, item, height);
         let mut lines = ids.iter().enumerate().filter(|(_, id)| **id == Some(item));
         let Some((top, _)) = lines.next() else {
             return scroll;
         };
         let bottom = lines.next_back().map_or(top, |(k, _)| k) + 1;
         scroll.max(bottom.saturating_sub(height)).min(top)
-    }
-
-    /// `ids` with the half lines around `item` marked as it, for scrolling it into sight
-    /// with them; only for a subtask in the comfortable density. The mouse's map keeps them
-    /// unmarked.
-    fn with_half_lines(
-        &self,
-        ids: &[Option<DetailItem>],
-        item: DetailItem,
-    ) -> Vec<Option<DetailItem>> {
-        let mut wide = ids.to_vec();
-        if self.density == Density::Compact || !matches!(item, DetailItem::Subtask(_)) {
-            return wide;
-        }
-        let is_item = |k: Option<usize>| k.and_then(|k| ids.get(k)) == Some(&Some(item));
-        for (k, id) in wide.iter_mut().enumerate() {
-            if id.is_none() && (is_item(k.checked_sub(1)) || is_item(Some(k + 1))) {
-                *id = Some(item);
-            }
-        }
-        wide
     }
 
     /// The labels of a subtask as pills after its title, in `room` columns: only in the

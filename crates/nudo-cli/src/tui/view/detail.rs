@@ -95,12 +95,14 @@ pub(in crate::tui) struct DetailMap {
 /// A line of the detail, with how it follows the one above, for copying a selection.
 pub(super) type DetailLine = (Line<'static>, Join);
 
-/// The detail laid out: its lines, the subtask or comment each one shows, if any, where the
-/// labels' pills are, where the buttons of the comments are and where the links the
+/// The detail laid out: its lines, the subtask or comment each one shows, if any, and the one
+/// a click on it selects (the same, but on the gaps between subtasks), where the labels'
+/// pills are, where the buttons of the comments are and where the links the
 /// terminal can open are.
 struct Laid {
     lines: Vec<DetailLine>,
     items: Vec<Option<DetailItem>>,
+    clicks: Vec<Option<DetailItem>>,
     labels: Vec<LabelSpot>,
     buttons: Vec<ButtonSpot>,
     hyperlinks: Vec<Hyperlink>,
@@ -134,6 +136,7 @@ impl DetailPane<'_> {
         let Laid {
             lines,
             items: ids,
+            clicks,
             labels,
             buttons,
             hyperlinks,
@@ -156,7 +159,7 @@ impl DetailPane<'_> {
         let scroll = match (self.highlighted, &chosen) {
             (_, Some(link)) if self.reveal => detail_links::reveal(self.scroll, link, height),
             // A link has no lines among the items: nothing moves.
-            (Some(item), None) if self.reveal => self.reveal(&ids, item, height),
+            (Some(item), None) if self.reveal => self.reveal(&ids, &clicks, item, height),
             _ => self.scroll,
         }
         .min(last);
@@ -173,7 +176,7 @@ impl DetailPane<'_> {
         let items = in_step.then(|| PanelMap {
             area,
             inner,
-            lines: ids.into_iter().skip(scroll).take(height).collect(),
+            lines: clicks.into_iter().skip(scroll).take(height).collect(),
         });
         let labels = if in_step {
             detail_labels::on_screen(labels, inner, scroll)
@@ -246,11 +249,14 @@ impl DetailPane<'_> {
         lines.extend(header);
         ids.extend(header_ids);
         ids.resize(lines.len(), None);
+        let mut gap_clicks = Vec::new();
+        let subtasks_at = lines.len();
         if self.subtask_counts.1 > 0 {
-            let (sub_lines, sub_ids): (Vec<_>, Vec<_>) =
-                self.subtask_lines(width).into_iter().unzip();
-            lines.extend(sub_lines);
-            ids.extend(sub_ids);
+            for (line, id, click) in self.subtask_lines(width) {
+                lines.push(line);
+                ids.push(id);
+                gap_clicks.push(click);
+            }
         }
         // The comfortable subtasks end on a line of their own, which stands for the
         // notes' blank line above their header.
@@ -285,9 +291,12 @@ impl DetailPane<'_> {
         ids.extend(comment_ids);
         let earlier_links = hyperlink::count(&hyperlinks);
         hyperlinks.extend(links.into_iter().map(|l| l.shifted(0, 0, earlier_links)));
+        let mut clicks = ids.clone();
+        clicks[subtasks_at..subtasks_at + gap_clicks.len()].copy_from_slice(&gap_clicks);
         Laid {
             lines,
             items: ids,
+            clicks,
             labels,
             buttons,
             hyperlinks,
@@ -475,19 +484,26 @@ mod tests {
         assert_eq!(lines, ["", "  ○ a", &rule, "  ○ b", &rule, "  ○ c", ""]);
         let items = map.items.unwrap().lines;
         let item = |i: usize| Some(DetailItem::Subtask(subs[i].id));
-        // The map starts inside the margin, a row below the screen's top.
+        // The map starts inside the margin, a row below the screen's top. A gap belongs to
+        // the subtask below it, and the line under the last one to nobody.
         assert_eq!(
-            items[header + 1..header + 7],
-            [None, item(0), None, item(1), None, item(2)]
+            items[header + 1..header + 8],
+            [item(0), item(0), item(1), item(1), item(2), item(2), None]
         );
         // The highlighted one takes half of the lines around it, as in the list.
-        let (lines, _, _) = draw(Some(1));
+        let (lines, map, header) = draw(Some(1));
+        // Highlighted, the half line below it is its own and the next gap is the next one's.
+        assert_eq!(
+            map.items.unwrap().lines[header + 1..header + 8],
+            [item(0), item(0), item(1), item(1), item(1), item(2), None]
+        );
         let half = |c: &str, h: &str| format!(" {c}{}", h.repeat(36));
         assert_eq!(lines[2], half("▗", "▄"));
         assert_eq!(lines[3], " ▌○ b");
         assert_eq!(lines[4], half("▝", "▀"));
-        let (lines, _, _) = draw(Some(2));
+        let (lines, map, header) = draw(Some(2));
         assert_eq!(lines[6], half("▝", "▀"), "below the last one too");
+        assert_eq!(map.items.unwrap().lines[header + 7], item(2));
     }
 
     #[test]
