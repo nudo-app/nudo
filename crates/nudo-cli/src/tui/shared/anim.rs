@@ -18,6 +18,36 @@ pub fn spinner_frame(waited: Duration) -> Option<usize> {
     Some(steps as usize % SPINNER.len())
 }
 
+/// How long the symbol of a blinking task stays in each of its two looks.
+pub const BLINK_HALF: Duration = Duration::from_millis(500);
+
+/// Which look of a blinking task symbol to draw, in the frame being drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum BlinkPhase {
+    /// The first look: `◉`, or `○` for a stage that pulses.
+    On,
+    /// The second look: `○`, or blank for a stage that pulses.
+    Off,
+    /// No blinking: `tui.blink` is off, or the stage does not blink.
+    #[default]
+    Steady,
+}
+
+/// Whether a blink started at `origin` is in its on half at `now`. Every row reads the same
+/// origin, so they all change together.
+pub fn blink_on(origin: Instant, now: Instant) -> bool {
+    let elapsed = now.saturating_duration_since(origin);
+    (elapsed.as_millis() / BLINK_HALF.as_millis()).is_multiple_of(2)
+}
+
+/// How long from `now` until a blink started at `origin` changes phase.
+pub fn blink_wait(origin: Instant, now: Instant) -> Duration {
+    let elapsed = now.saturating_duration_since(origin);
+    let into_half = elapsed.as_millis() % BLINK_HALF.as_millis();
+    let left = BLINK_HALF.as_millis() - into_half;
+    Duration::from_millis(u64::try_from(left).unwrap_or(0))
+}
+
 /// Pen path through each letter of the logo, as (row, column) of the view's glyphs in
 /// drawing order.
 #[rustfmt::skip]
@@ -77,6 +107,27 @@ mod tests {
         assert_eq!(spinner_frame(ms(250)), Some(1));
         assert_eq!(spinner_frame(ms(150 + 100 * 9)), Some(9));
         assert_eq!(spinner_frame(ms(150 + 100 * 10)), Some(0), "it wraps");
+    }
+
+    #[test]
+    fn the_blink_alternates_every_half_second_from_its_origin() {
+        let origin = Instant::now();
+        assert!(blink_on(origin, origin));
+        assert!(blink_on(origin, origin + ms(499)));
+        assert!(!blink_on(origin, origin + ms(500)));
+        assert!(!blink_on(origin, origin + ms(999)));
+        assert!(blink_on(origin, origin + ms(1000)));
+        // A clock that went back reads as the start.
+        assert!(blink_on(origin + ms(700), origin));
+    }
+
+    #[test]
+    fn the_blink_waits_for_the_next_change() {
+        let origin = Instant::now();
+        assert_eq!(blink_wait(origin, origin), ms(500));
+        assert_eq!(blink_wait(origin, origin + ms(120)), ms(380));
+        assert_eq!(blink_wait(origin, origin + ms(500)), ms(500));
+        assert_eq!(blink_wait(origin, origin + ms(999)), ms(1));
     }
 
     #[test]

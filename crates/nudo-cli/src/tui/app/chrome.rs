@@ -5,9 +5,10 @@
 use std::time::{Duration, Instant};
 
 use nudo_core::config::Density;
+use nudo_core::model::Task;
 
-use super::App;
-use crate::tui::shared::anim;
+use super::{App, Row};
+use crate::tui::shared::anim::{self, BlinkPhase};
 use crate::tui::shared::live::Offline;
 use crate::tui::shared::theme::Theme;
 
@@ -60,7 +61,6 @@ struct Sidebar {
 }
 
 /// What moves on its own, and since when.
-#[derive(Default)]
 struct Clocks {
     /// Since when something is on its way to the server.
     pending_since: Option<Instant>,
@@ -74,6 +74,28 @@ struct Clocks {
     logo_since: Option<Instant>,
     /// Whether the logo was still being drawn at the last tick.
     animating: bool,
+    /// When the blink started: every task symbol changes phase from it, in sync.
+    blink_origin: Instant,
+    /// The look of a blinking symbol at the last tick.
+    blink: BlinkPhase,
+    /// Blink the symbol of the tasks in a stage that works (the `tui.blink` setting).
+    blink_wanted: bool,
+}
+
+impl Default for Clocks {
+    fn default() -> Self {
+        Self {
+            pending_since: None,
+            writing_since: None,
+            spinner: None,
+            slow_write: false,
+            logo_since: None,
+            animating: false,
+            blink_origin: Instant::now(),
+            blink: BlinkPhase::Steady,
+            blink_wanted: false,
+        }
+    }
 }
 
 pub struct Chrome {
@@ -126,6 +148,21 @@ impl Chrome {
 
     pub fn icons(&self) -> bool {
         self.icons
+    }
+
+    /// The look of a blinking task symbol in this frame.
+    pub fn blink_phase(&self) -> BlinkPhase {
+        self.clocks.blink
+    }
+
+    /// Whether the `tui.blink` setting is on.
+    pub(super) fn blink(&self) -> bool {
+        self.clocks.blink_wanted
+    }
+
+    /// Until the blink changes phase, from `now`.
+    pub(super) fn blink_wait(&self, now: Instant) -> Duration {
+        anim::blink_wait(self.clocks.blink_origin, now)
     }
 
     pub fn density(&self) -> Density {
@@ -204,6 +241,36 @@ impl Chrome {
 
     pub(super) fn set_icons(&mut self, icons: bool) {
         self.icons = icons;
+    }
+
+    pub(super) fn set_blink(&mut self, blink: bool) {
+        self.clocks.blink_wanted = blink;
+        self.clocks.blink = if blink {
+            self.blink_phase_at(Instant::now())
+        } else {
+            BlinkPhase::Steady
+        };
+    }
+
+    fn blink_phase_at(&self, now: Instant) -> BlinkPhase {
+        if anim::blink_on(self.clocks.blink_origin, now) {
+            BlinkPhase::On
+        } else {
+            BlinkPhase::Off
+        }
+    }
+
+    /// The blink phase for the frame, from `now`: steady when `tui.blink` is off. Returns
+    /// whether it changed.
+    pub(super) fn tick_blink(&mut self, now: Instant) -> bool {
+        let phase = if self.clocks.blink_wanted {
+            self.blink_phase_at(now)
+        } else {
+            BlinkPhase::Steady
+        };
+        let changed = phase != self.clocks.blink;
+        self.clocks.blink = phase;
+        changed
     }
 
     pub(super) fn set_density(&mut self, density: Density) {
@@ -308,6 +375,12 @@ impl Chrome {
         self.server.api = api;
     }
 
+    /// The blink phase, without the clock that leads to it.
+    #[cfg(test)]
+    pub(super) fn set_blink_phase(&mut self, phase: BlinkPhase) {
+        self.clocks.blink = phase;
+    }
+
     /// The slow-write notice, without the clocks that lead to it.
     #[cfg(test)]
     pub(super) fn set_slow_write(&mut self, slow: bool) {
@@ -316,6 +389,36 @@ impl Chrome {
 }
 
 impl App {
+    /// The `tui.blink` setting.
+    pub fn set_blink(&mut self, blink: bool) {
+        self.chrome.set_blink(blink);
+    }
+
+    /// Moves the blink to `now`; whether the frame changes, which it does only if a task
+    /// that blinks is shown.
+    pub(super) fn blink_tick(&mut self, now: Instant) -> bool {
+        self.chrome.tick_blink(now) && self.has_blinking_task()
+    }
+
+    /// Whether an open task in the list's rows, or a subtask of the open task in the
+    /// detail, is in a stage whose symbol blinks.
+    fn has_blinking_task(&self) -> bool {
+        let blinks = |t: &Task| !t.is_completed() && t.stage.is_some_and(|s| s.blink().is_some());
+        let listed = self.rows().iter().any(|row| match row {
+            Row::Task { id, .. } => self.task(*id).is_some_and(blinks),
+            Row::Section { .. } => false,
+        });
+        listed
+            || self
+                .open_task()
+                .is_some_and(|open| self.subtasks(open.id).into_iter().any(blinks))
+    }
+
+    /// Until the next phase of the blink, when a task shown blinks.
+    pub fn blink_wait(&self, now: Instant) -> Option<Duration> {
+        (self.chrome.blink() && self.has_blinking_task()).then(|| self.chrome.blink_wait(now))
+    }
+
     /// What `i` does: shows or hides the short id of the tasks.
     pub(in crate::tui) fn toggle_ids(&mut self) {
         let ids = !self.chrome.ids();
@@ -345,6 +448,30 @@ mod tests {
         chrome.tick(later, false);
         chrome.tick(later, true);
         assert_eq!(chrome.logo_since(), Some(later), "back in view");
+    }
+
+    #[test]
+    fn the_blink_follows_its_setting_and_reports_each_phase_change() {
+        let mut chrome = chrome();
+        let origin = chrome.clocks.blink_origin;
+        let half = anim::BLINK_HALF;
+        assert_eq!(chrome.blink_phase(), BlinkPhase::Steady, "off until set");
+        assert!(!chrome.tick_blink(origin), "no change while it is off");
+        chrome.set_blink(true);
+        assert!(chrome.blink());
+        assert!(
+            !chrome.tick_blink(origin),
+            "set_blink already started it on"
+        );
+        assert_eq!(chrome.blink_phase(), BlinkPhase::On);
+        assert!(!chrome.tick_blink(origin + half / 2));
+        assert!(chrome.tick_blink(origin + half));
+        assert_eq!(chrome.blink_phase(), BlinkPhase::Off);
+        assert!(chrome.tick_blink(origin + half * 2));
+        assert_eq!(chrome.blink_phase(), BlinkPhase::On);
+        assert_eq!(chrome.blink_wait(origin + half * 2), half);
+        chrome.set_blink(false);
+        assert_eq!(chrome.blink_phase(), BlinkPhase::Steady);
     }
 
     #[test]

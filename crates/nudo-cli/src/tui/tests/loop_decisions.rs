@@ -37,6 +37,7 @@ fn idle() -> Timers {
         search: None,
         reorder: None,
         reload: None,
+        blink: None,
     }
 }
 
@@ -67,6 +68,57 @@ fn the_logo_wakes_the_loop_for_each_step() {
         ..animating
     };
     assert_eq!(sooner.wait(), anim::LOGO_STEP / 2);
+}
+
+#[test]
+fn a_blinking_task_wakes_the_loop_when_it_changes_phase() {
+    let blinking = Timers {
+        blink: Some(anim::BLINK_HALF),
+        ..idle()
+    };
+    assert_eq!(blinking.wait(), IDLE_WAIT.min(anim::BLINK_HALF));
+    let sooner = Timers {
+        blink: Some(ms(40)),
+        ..idle()
+    };
+    assert_eq!(sooner.wait(), ms(40));
+}
+
+#[test]
+fn the_blink_timer_needs_the_setting_and_an_open_blinking_task() {
+    let mut f = fixture();
+    let (worker, _requests, _responses) = fake_channels();
+    let now = Instant::now();
+    let blink = |app: &App| Timers::of(app, &worker, &Reloads::default(), now).blink;
+    f.app.set_blink(true);
+    assert_eq!(blink(&f.app), None, "no task is in a stage");
+    let mut tasks = f.app.data().tasks().to_vec();
+    let open = tasks.iter_mut().find(|t| t.id == f.late).unwrap();
+    open.stage = Some(nudo_core::model::Stage::Ready);
+    set_tasks(&mut f.app, tasks.clone());
+    assert_eq!(blink(&f.app), None, "`ready` does not blink");
+    let open = tasks.iter_mut().find(|t| t.id == f.late).unwrap();
+    open.stage = Some(nudo_core::model::Stage::Wip);
+    set_tasks(&mut f.app, tasks.clone());
+    assert!(blink(&f.app).is_some_and(|left| left <= anim::BLINK_HALF));
+    // The same stage on a task of another project, outside the view, arms nothing.
+    let mut elsewhere = tasks.clone();
+    elsewhere.iter_mut().find(|t| t.id == f.late).unwrap().stage = None;
+    let other = elsewhere
+        .iter_mut()
+        .find(|t| t.project_id != f.nudo)
+        .unwrap();
+    other.stage = Some(nudo_core::model::Stage::Wip);
+    set_tasks(&mut f.app, elsewhere);
+    assert_eq!(blink(&f.app), None, "a task outside the view");
+    set_tasks(&mut f.app, tasks.clone());
+    f.app.set_blink(false);
+    assert_eq!(blink(&f.app), None, "`tui.blink` is off");
+    f.app.set_blink(true);
+    let done = tasks.iter_mut().find(|t| t.id == f.late).unwrap();
+    done.completed_at = Some(done.created_at);
+    set_tasks(&mut f.app, tasks);
+    assert_eq!(blink(&f.app), None, "a completed task does not blink");
 }
 
 #[test]

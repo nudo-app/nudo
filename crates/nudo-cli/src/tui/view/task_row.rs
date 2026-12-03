@@ -3,7 +3,7 @@
 
 use std::borrow::Cow;
 
-use nudo_core::model::Task;
+use nudo_core::model::{Blink, Stage, Task};
 use ratatui::style::Style;
 use ratatui::text::{Line, Span, Text};
 use unicode_width::UnicodeWidthStr;
@@ -12,6 +12,7 @@ use super::row_layout::{ListRows, TitleColumns, pill_lines, pill_room, row_marks
 use crate::tui::app::select::TextRow;
 use crate::tui::app::{Row, SectionKey, Subtasks};
 use crate::tui::components::with_selection_bar;
+use crate::tui::shared::anim::BlinkPhase;
 use crate::tui::shared::pill;
 use crate::tui::shared::text::{Join, wrap_spans_spaced_hanging};
 use crate::tui::shared::theme::Theme;
@@ -196,7 +197,7 @@ fn task_text(
     (selected, branch): (bool, Branch),
 ) -> (Text<'static>, Vec<TextRow>) {
     let context = rows.context;
-    let (check, title_style) = check_and_title(task, context.theme);
+    let (check, title_style) = check_and_title(task, context.theme, context.blink);
     let marks = row_marks(task, context.icons);
     // The lines of a title that wraps start under the id, not under the title, and the
     // pills go on the last of them or below it.
@@ -456,8 +457,13 @@ pub(super) fn title_spans(row: Vec<Span<'static>>, base: Style, plain: bool) -> 
 
 /// The mark of a task (`○` open, in the colour of its stage; `◉` completed) and the style of
 /// its title, in the list or among the subtasks of the open task. A selected row only adds the
-/// selection's background and weight.
-pub(super) fn check_and_title(task: &Task, theme: Theme) -> (Span<'static>, Style) {
+/// selection's background and weight. In a stage that blinks, `blink` picks the look: `◉` and
+/// `○` for a swap, `○` and blank for a pulse.
+pub(super) fn check_and_title(
+    task: &Task,
+    theme: Theme,
+    blink: BlinkPhase,
+) -> (Span<'static>, Style) {
     if task.is_completed() {
         (
             Span::styled("◉ ", Style::new().fg(theme.success())),
@@ -467,7 +473,12 @@ pub(super) fn check_and_title(task: &Task, theme: Theme) -> (Span<'static>, Styl
         let mark = task
             .stage
             .map_or_else(Style::new, |stage| theme.stage(stage));
-        (Span::styled("○ ", mark), Style::new())
+        let symbol = match (task.stage.and_then(Stage::blink), blink) {
+            (Some(Blink::Swap), BlinkPhase::On) => "◉ ",
+            (Some(Blink::Pulse), BlinkPhase::Off) => "  ",
+            _ => "○ ",
+        };
+        (Span::styled(symbol, mark), Style::new())
     }
 }
 
@@ -1085,7 +1096,7 @@ mod tests {
         let mark = |stage: Option<Stage>| {
             let mut open = task(1, "ship it", None);
             open.stage = stage;
-            check_and_title(&open, theme).0.style
+            check_and_title(&open, theme, BlinkPhase::Steady).0.style
         };
         for stage in [
             Stage::Grooming,
@@ -1106,7 +1117,29 @@ mod tests {
         let mut done = task(1, "ship it", None);
         done.stage = Some(Stage::Wip);
         done.completed_at = Some(done.created_at);
-        let (check, _) = check_and_title(&done, theme);
+        let (check, _) = check_and_title(&done, theme, BlinkPhase::Off);
         assert_eq!(check.style.fg, Some(theme.success()));
+    }
+
+    #[test]
+    fn the_mark_of_a_stage_that_blinks_swaps_or_pulses_and_the_rest_stay_steady() {
+        use nudo_core::model::Stage;
+        let theme = Theme::default();
+        let symbol = |stage: Option<Stage>, phase| {
+            let mut open = task(1, "ship it", None);
+            open.stage = stage;
+            check_and_title(&open, theme, phase).0.content.to_string()
+        };
+        let looks =
+            |stage| [BlinkPhase::On, BlinkPhase::Off, BlinkPhase::Steady].map(|p| symbol(stage, p));
+        for stage in [Stage::Wip, Stage::OnReview] {
+            assert_eq!(looks(Some(stage)), ["◉ ", "○ ", "○ "], "{stage:?}");
+        }
+        for stage in [Stage::Grooming, Stage::Ci] {
+            assert_eq!(looks(Some(stage)), ["○ ", "  ", "○ "], "{stage:?}");
+        }
+        for stage in [Some(Stage::Ready), Some(Stage::NeedsInput), None] {
+            assert_eq!(looks(stage), ["○ "; 3], "{stage:?}");
+        }
     }
 }

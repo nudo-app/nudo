@@ -19,6 +19,8 @@ pub struct Config {
     lang: Setting<Option<String>>,
     /// Show Nerd Font icons in the TUI.
     tui_icons: Setting<bool>,
+    /// Blink the symbol of the tasks in a stage that is working.
+    tui_blink: Setting<bool>,
     /// Name of the TUI's theme (ADR 0045).
     tui_theme: Setting<String>,
     /// Room between the rows of the TUI's list, as written: an unknown word in
@@ -125,6 +127,11 @@ impl Config {
                 file.tui.icons,
                 config::DEFAULT_TUI_ICONS,
             ),
+            tui_blink: resolve(
+                flag("tui.blink")?,
+                file.tui.blink,
+                config::DEFAULT_TUI_BLINK,
+            ),
             tui_theme: resolve(
                 env("tui.theme"),
                 file.tui.theme,
@@ -157,6 +164,10 @@ impl Config {
 
     pub fn tui_icons(&self) -> bool {
         self.tui_icons.value
+    }
+
+    pub fn tui_blink(&self) -> bool {
+        self.tui_blink.value
     }
 
     /// The name of the theme the TUI is drawn with.
@@ -201,6 +212,10 @@ impl Config {
             "tui.icons" => (
                 Some(self.tui_icons.value.to_string()),
                 self.tui_icons.source,
+            ),
+            "tui.blink" => (
+                Some(self.tui_blink.value.to_string()),
+                self.tui_blink.source,
             ),
             "tui.theme" => (Some(self.tui_theme.value.clone()), self.tui_theme.source),
             "tui.density" => (
@@ -296,6 +311,7 @@ mod tests {
             autostart: resolve(None, None, config::DEFAULT_AUTOSTART),
             lang: resolve_opt(None, None),
             tui_icons: resolve(None, None, config::DEFAULT_TUI_ICONS),
+            tui_blink: resolve(None, None, config::DEFAULT_TUI_BLINK),
             tui_theme: resolve(None, None, config::DEFAULT_TUI_THEME.to_string()),
             tui_density: resolve(None, None, "compact".to_string()),
             author: resolve_opt(None, None),

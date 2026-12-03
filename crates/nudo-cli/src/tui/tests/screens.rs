@@ -36,6 +36,7 @@ use nudo_core::model::{Comment, CommentId, LinkState, ProjectPath};
 use unicode_width::UnicodeWidthStr;
 
 use super::*;
+use crate::tui::shared::anim;
 
 /// When every task was created and last changed: a week before [`TODAY`].
 const MADE: &str = "2026-10-12";
@@ -236,6 +237,58 @@ fn detail_with_a_stage() {
     assert_screen(
         "detail_with_a_stage",
         "`due today` open beside the list, in the `wip` stage, with its row in the header",
+        &mut f,
+    );
+}
+
+/// `late one` in `wip`, `due today` in `grooming` and `a subtask` in `ci`, drawn in `phase`.
+fn blinking_stages(phase: anim::BlinkPhase) -> Fixture {
+    use nudo_core::model::Stage;
+    let mut f = standard(100, 22);
+    let mut tasks = f.app.data().tasks().to_vec();
+    for (id, stage) in [
+        (f.late, Stage::Wip),
+        (f.today, Stage::Grooming),
+        (f.child, Stage::Ci),
+        (f.later, Stage::Ready),
+    ] {
+        tasks.iter_mut().find(|t| t.id == id).unwrap().stage = Some(stage);
+    }
+    set_tasks(&mut f.app, tasks);
+    f.app.set_blink(true);
+    f.app.set_blink_phase(phase);
+    f
+}
+
+#[test]
+fn stage_marks_in_the_on_phase_of_the_blink() {
+    let mut f = blinking_stages(anim::BlinkPhase::On);
+    assert_screen(
+        "stage_marks_blink_on",
+        "`wip` shows `◉`, `grooming` and `ci` show `○`, `ready` stays `○`",
+        &mut f,
+    );
+}
+
+#[test]
+fn stage_marks_in_the_off_phase_of_the_blink() {
+    let mut f = blinking_stages(anim::BlinkPhase::Off);
+    assert_screen(
+        "stage_marks_blink_off",
+        "`wip` shows `○`, `grooming` and `ci` show a blank, `ready` stays `○`",
+        &mut f,
+    );
+}
+
+#[test]
+fn the_subtasks_of_the_detail_blink_with_the_list() {
+    let mut f = blinking_stages(anim::BlinkPhase::Off);
+    f.resize(100, 34);
+    select(&mut f.app, f.today);
+    f.press(KeyCode::Right);
+    assert_screen(
+        "detail_subtask_blink_off",
+        "`due today` open, its `ci` subtask with a blank mark in the off phase",
         &mut f,
     );
 }

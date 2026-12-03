@@ -14,6 +14,7 @@ use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use crate::tui::app::{Row, SectionKey};
+use crate::tui::shared::anim::BlinkPhase;
 use crate::tui::shared::dates;
 use crate::tui::shared::pill;
 use crate::tui::shared::text::{truncate, wrap_count_hanging, wrap_spans_hanging};
@@ -43,6 +44,8 @@ pub(in crate::tui) struct RowContext<'a> {
     pub today: NaiveDate,
     pub theme: Theme,
     pub icons: bool,
+    /// The look of a blinking task symbol in this frame.
+    pub blink: BlinkPhase,
     pub density: Density,
     /// The view mixes projects, so each task that is not a subtask shows its project.
     pub global: bool,
@@ -563,6 +566,7 @@ pub(super) mod testing {
                 today: "2026-10-19".parse().unwrap(),
                 theme: Theme::default(),
                 icons: false,
+                blink: BlinkPhase::Steady,
                 density: Density::Compact,
                 global,
                 ids: false,

@@ -19,6 +19,8 @@ use crate::{Error, Result};
 pub const DEFAULT_SERVER: &str = "http://127.0.0.1:7878";
 pub const DEFAULT_AUTOSTART: bool = true;
 pub const DEFAULT_TUI_ICONS: bool = true;
+/// Whether the symbol of a task in a stage that works blinks when none is chosen.
+pub const DEFAULT_TUI_BLINK: bool = true;
 /// The embedded theme the TUI uses when none is chosen.
 pub const DEFAULT_TUI_THEME: &str = "default";
 /// How much room the TUI's list leaves between rows when none is chosen.
@@ -107,6 +109,14 @@ pub const KEYS: &[Key] = &[
         env: "NUDO_TUI_ICONS",
         default: Some("true"),
         help: "show Nerd Font icons in the TUI; set it to false if they show as boxes",
+    },
+    Key {
+        name: "tui.blink",
+        kind: Kind::Bool,
+        owner: Owner::Client,
+        env: "NUDO_TUI_BLINK",
+        default: Some("true"),
+        help: "blink the symbol of the tasks in a stage that is working (wip, on-review, grooming, ci); false keeps it steady",
     },
     Key {
         name: "tui.theme",
@@ -256,6 +266,8 @@ pub struct TuiSection {
     /// Show Nerd Font icons. On by default: a terminal cannot tell whether its font has them, so
     /// whoever sees boxes turns them off.
     pub icons: Option<bool>,
+    /// Blink the symbol of the tasks in a stage that is working. On by default.
+    pub blink: Option<bool>,
     /// Name of the theme: a file in the `themes` folder next to the config file, or an embedded one.
     pub theme: Option<String>,
     /// Room between the rows of the list.
@@ -526,6 +538,7 @@ mod tests {
             "lang" => file.lang.is_some(),
             "author" => file.author.is_some(),
             "tui.icons" => file.tui.icons.is_some(),
+            "tui.blink" => file.tui.blink.is_some(),
             "tui.theme" => file.tui.theme.is_some(),
             "tui.density" => file.tui.density.is_some(),
             "backup.enabled" => file.backup.enabled.is_some(),
@@ -578,6 +591,7 @@ mod tests {
             tui:
                 TuiSection {
                     icons: _,
+                    blink: _,
                     theme: _,
                     density: _,
                 },
@@ -590,7 +604,7 @@ mod tests {
                     delay: _,
                 },
         } = ConfigFile::default();
-        assert_eq!(KEYS.len(), 13);
+        assert_eq!(KEYS.len(), 14);
     }
 
     #[test]
@@ -606,6 +620,7 @@ mod tests {
         assert_eq!(default("lang"), None);
         assert_eq!(default("author"), None);
         assert_eq!(default("tui.icons"), Some("true".to_string()));
+        assert_eq!(default("tui.blink"), Some("true".to_string()));
         assert_eq!(default("tui.theme"), Some("default".to_string()));
         assert_eq!(default("tui.density"), Some("compact".to_string()));
         assert_eq!(default("autostart"), Some(DEFAULT_AUTOSTART.to_string()));

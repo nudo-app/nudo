@@ -28,6 +28,11 @@ impl App {
         self.chrome.set_slow_write(slow);
     }
 
+    /// The blink phase of the frame, without the clock that leads to it.
+    pub(in crate::tui) fn set_blink_phase(&mut self, phase: crate::tui::shared::anim::BlinkPhase) {
+        self.chrome.set_blink_phase(phase);
+    }
+
     /// Makes the search that waits for typing to stop due now: `Worker::send_due` reads the
     /// clock itself, so no later instant can be passed to it.
     pub(in crate::tui) fn make_search_due(&mut self) {

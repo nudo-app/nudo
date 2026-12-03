@@ -393,6 +393,7 @@ impl App {
             self.set_today(today);
             redraw = true;
         }
+        redraw |= self.blink_tick(now);
         redraw | self.changes.fade(now)
     }
 

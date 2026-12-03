@@ -129,7 +129,7 @@ impl DetailPane<'_> {
     fn subtask_rows(&self, sub: &Task, width: usize) -> Vec<(DetailLine, Option<DetailItem>)> {
         let item = Some(DetailItem::Subtask(sub.id));
         let selected = self.highlighted == item;
-        let (check, title_style) = check_and_title(sub, self.theme);
+        let (check, title_style) = check_and_title(sub, self.theme, self.blink);
         let title = markdown_inline::inline(&sub.title, self.theme);
         // The marks follow the title as in the list: on its first line if it fits in one,
         // else on its last.

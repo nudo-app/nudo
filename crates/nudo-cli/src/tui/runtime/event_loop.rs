@@ -84,6 +84,8 @@ pub(in crate::tui) struct Timers {
     pub reorder: Option<Duration>,
     /// Until the live notices that came are due to reload.
     pub reload: Option<Duration>,
+    /// Until the symbols of the blinking tasks change phase.
+    pub blink: Option<Duration>,
 }
 
 impl Timers {
@@ -95,6 +97,7 @@ impl Timers {
             search: worker.search_wait(app, now),
             reorder: worker.reorder_wait(app, now),
             reload: reloads.wait(now),
+            blink: app.blink_wait(now),
         }
     }
 
@@ -107,10 +110,17 @@ impl Timers {
             IDLE_WAIT
         };
         let busy = self.busy.then_some(BUSY_POLL);
-        [self.highlight, busy, self.search, self.reorder, self.reload]
-            .into_iter()
-            .flatten()
-            .fold(most, Duration::min)
+        [
+            self.highlight,
+            busy,
+            self.search,
+            self.reorder,
+            self.reload,
+            self.blink,
+        ]
+        .into_iter()
+        .flatten()
+        .fold(most, Duration::min)
     }
 }
 

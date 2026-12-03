@@ -25,6 +25,7 @@ use crate::tui::app::DetailItem;
 use crate::tui::app::frame_map::{DetailButton, Nav, PanelMap, PanelScroll, ScrollPanel};
 use crate::tui::app::select::{DetailText, Selection, TextRow};
 use crate::tui::components::with_selection_bar;
+use crate::tui::shared::anim::BlinkPhase;
 use crate::tui::shared::links::TaskRefs;
 use crate::tui::shared::text::{Join, to_u16, wrap_spans_spaced};
 use crate::tui::shared::theme::Theme;
@@ -61,6 +62,8 @@ pub(in crate::tui) struct DetailPane<'a> {
     pub today: NaiveDate,
     pub theme: Theme,
     pub icons: bool,
+    /// The look of a blinking subtask symbol in this frame.
+    pub blink: BlinkPhase,
     /// The comfortable one spaces the subtasks like the list's tasks.
     pub density: Density,
     /// The subtasks show their short id.
@@ -394,6 +397,7 @@ mod tests {
             today: day("2026-10-19"),
             theme: Theme::default(),
             icons: false,
+            blink: BlinkPhase::Steady,
             density: Density::Compact,
             ids: false,
             panel: PanelProps {
