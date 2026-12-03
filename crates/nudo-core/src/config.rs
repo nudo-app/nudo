@@ -21,6 +21,8 @@ pub const DEFAULT_AUTOSTART: bool = true;
 pub const DEFAULT_TUI_ICONS: bool = true;
 /// Whether the symbol of a task in a stage that works blinks when none is chosen.
 pub const DEFAULT_TUI_BLINK: bool = true;
+/// Whether a task shows its stage as a pill when none is chosen.
+pub const DEFAULT_TUI_STAGE_PILL: bool = true;
 /// The embedded theme the TUI uses when none is chosen.
 pub const DEFAULT_TUI_THEME: &str = "default";
 /// How much room the TUI's list leaves between rows when none is chosen.
@@ -117,6 +119,14 @@ pub const KEYS: &[Key] = &[
         env: "NUDO_TUI_BLINK",
         default: Some("true"),
         help: "blink the symbol of the tasks in a stage that is working (the ones the theme says blink); false keeps it steady",
+    },
+    Key {
+        name: "tui.stage_pill",
+        kind: Kind::Bool,
+        owner: Owner::Client,
+        env: "NUDO_TUI_STAGE_PILL",
+        default: Some("true"),
+        help: "show the stage of a task as a pill with its name, first among its pills; false leaves only the symbol",
     },
     Key {
         name: "tui.theme",
@@ -268,6 +278,8 @@ pub struct TuiSection {
     pub icons: Option<bool>,
     /// Blink the symbol of the tasks in a stage that is working. On by default.
     pub blink: Option<bool>,
+    /// Show the stage of a task as a pill. On by default.
+    pub stage_pill: Option<bool>,
     /// Name of the theme: a file in the `themes` folder next to the config file, or an embedded one.
     pub theme: Option<String>,
     /// Room between the rows of the list.
@@ -539,6 +551,7 @@ mod tests {
             "author" => file.author.is_some(),
             "tui.icons" => file.tui.icons.is_some(),
             "tui.blink" => file.tui.blink.is_some(),
+            "tui.stage_pill" => file.tui.stage_pill.is_some(),
             "tui.theme" => file.tui.theme.is_some(),
             "tui.density" => file.tui.density.is_some(),
             "backup.enabled" => file.backup.enabled.is_some(),
@@ -592,6 +605,7 @@ mod tests {
                 TuiSection {
                     icons: _,
                     blink: _,
+                    stage_pill: _,
                     theme: _,
                     density: _,
                 },
@@ -604,7 +618,7 @@ mod tests {
                     delay: _,
                 },
         } = ConfigFile::default();
-        assert_eq!(KEYS.len(), 14);
+        assert_eq!(KEYS.len(), 15);
     }
 
     #[test]
@@ -621,6 +635,7 @@ mod tests {
         assert_eq!(default("author"), None);
         assert_eq!(default("tui.icons"), Some("true".to_string()));
         assert_eq!(default("tui.blink"), Some("true".to_string()));
+        assert_eq!(default("tui.stage_pill"), Some("true".to_string()));
         assert_eq!(default("tui.theme"), Some("default".to_string()));
         assert_eq!(default("tui.density"), Some("compact".to_string()));
         assert_eq!(default("autostart"), Some(DEFAULT_AUTOSTART.to_string()));

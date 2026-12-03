@@ -8,7 +8,7 @@ use std::collections::HashMap;
 
 use chrono::{NaiveDate, NaiveTime};
 use nudo_core::config::Density;
-use nudo_core::model::{ProjectId, SHORT_ID_LEN, Task, TaskId};
+use nudo_core::model::{ProjectId, SHORT_ID_LEN, Stage, Task, TaskId};
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
@@ -19,7 +19,9 @@ use crate::tui::shared::text::{truncate, wrap_count_hanging, wrap_spans_hanging}
 use crate::tui::shared::theme::Theme;
 use crate::tui::view::icons;
 use crate::tui::view::markdown_inline;
-use crate::tui::view::pills::{Pill, due_label, label_pills, waiting_pill};
+use crate::tui::view::pills::{
+    Pill, due_label, label_pills, stage_pill_of, stage_to_show, waiting_pill,
+};
 
 /// Where the rows of the list find what they show by id. The TUI's is `App`; a test can
 /// have its own.
@@ -34,12 +36,18 @@ pub(in crate::tui) trait TaskSource {
 
 /// What the rows of the list are drawn from, besides the rows themselves.
 #[derive(Clone, Copy)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent display settings, not a state machine"
+)]
 pub(in crate::tui) struct RowContext<'a> {
     pub source: &'a dyn TaskSource,
     /// The client's today, which the due dates are relative to.
     pub today: NaiveDate,
     pub theme: Theme,
     pub icons: bool,
+    /// A task shows its stage as a pill (`tui.stage_pill`).
+    pub stage_pill: bool,
     /// The look of a blinking task symbol in this frame.
     pub blink: BlinkPhase,
     pub density: Density,
@@ -57,6 +65,7 @@ pub(in crate::tui) struct ListRows<'a> {
     pub(super) width: usize,
     due: HashMap<(NaiveDate, Option<NaiveTime>), Pill>,
     projects: HashMap<ProjectId, String>,
+    stages: HashMap<Stage, Pill>,
 }
 
 /// An item of the list as drawn: a row, or the blank line before a section or, in the
@@ -82,6 +91,7 @@ impl<'a> ListRows<'a> {
             width,
             due: HashMap::new(),
             projects: HashMap::new(),
+            stages: HashMap::new(),
         }
     }
 
@@ -109,6 +119,19 @@ impl<'a> ListRows<'a> {
         let time = task.due_time?;
         let Pill { bg, fg, .. } = self.due(due, None);
         Some(Pill::auto(time.format("%H:%M").to_string(), bg, fg))
+    }
+
+    /// The stage pill of a task, which goes first, when it shows one (see [`stage_to_show`]).
+    fn stage_pill(&mut self, task: &Task) -> Option<Pill> {
+        let RowContext {
+            theme, stage_pill, ..
+        } = self.context;
+        let stage = stage_to_show(task).filter(|_| stage_pill)?;
+        let pill = self
+            .stages
+            .entry(stage)
+            .or_insert_with(|| stage_pill_of(stage, theme));
+        Some(pill.clone())
     }
 
     fn project(&mut self, id: ProjectId) -> String {
@@ -237,7 +260,8 @@ impl<'a> ListRows<'a> {
     }
 
     /// The pills of a task, below its title or, in the comfortable density, on its line
-    /// when they all fit (see [`ListRows::pills_inline`]), in this order: the due pill
+    /// when they all fit (see [`ListRows::pills_inline`]), in this order: the stage pill (see
+    /// [`stage_to_show`]); the due pill
     /// (see [`ListRows::due_pill`]); the pill of a blocked task; then the project, in mixed views, unless the parent
     /// just above shows it; then its [labels](label_pills). The project is faded on a
     /// completed task. A pill always shows whole, except one wider than the whole row,
@@ -261,6 +285,7 @@ impl<'a> ListRows<'a> {
             _ => None,
         };
         let mut pills = Vec::new();
+        pills.extend(self.stage_pill(task));
         pills.extend(self.due_pill(task, section_date));
         if task.is_blocked() {
             pills.push(waiting_pill(self.context.icons, theme));
@@ -512,6 +537,7 @@ pub(super) mod testing {
                 today: "2026-10-19".parse().unwrap(),
                 theme: Theme::default(),
                 icons: false,
+                stage_pill: false,
                 blink: BlinkPhase::Steady,
                 density: Density::Compact,
                 global,

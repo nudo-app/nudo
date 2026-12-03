@@ -257,8 +257,98 @@ fn blinking_stages(phase: anim::BlinkPhase) -> Fixture {
     }
     set_tasks(&mut f.app, tasks);
     f.app.set_blink(true);
+    f.app.set_stage_pill(true);
     f.app.set_blink_phase(phase);
     f
+}
+
+/// The column of `needle` in the first line of `screen` that has it.
+fn column_of(screen: &str, needle: &str) -> usize {
+    let line = screen.lines().find(|l| l.contains(needle));
+    line.and_then(|l| l.find(needle))
+        .unwrap_or_else(|| panic!("no `{needle}` in\n{screen}"))
+}
+
+#[test]
+fn the_stage_pill_goes_before_the_date_and_the_labels() {
+    use nudo_core::model::Stage;
+    let mut f = blinking_stages(anim::BlinkPhase::On);
+    let mut tasks = f.app.data().tasks().to_vec();
+    let late = tasks.iter_mut().find(|t| t.id == f.late).unwrap();
+    late.labels = vec![label("bug", "d93f0b", late.project_id)];
+    late.stage = Some(Stage::OnReview);
+    set_tasks(&mut f.app, tasks);
+    let screen = f.screen();
+    let row = screen.lines().find(|l| l.contains("late one")).unwrap();
+    let pills = screen
+        .lines()
+        .skip_while(|l| !l.contains("late one"))
+        .take(3)
+        .collect::<Vec<_>>()
+        .join(" ");
+    let at = |needle: &str| {
+        pills
+            .find(needle)
+            .unwrap_or_else(|| panic!("{needle}: {row}"))
+    };
+    assert!(at("in review") < at("15 Oct"), "{pills}");
+    assert!(at("15 Oct") < at("bug"), "{pills}");
+}
+
+#[test]
+fn the_stage_pill_can_be_turned_off() {
+    let mut f = blinking_stages(anim::BlinkPhase::On);
+    assert!(f.screen().contains(" in progress "));
+    f.app.set_stage_pill(false);
+    let screen = f.screen();
+    assert!(!screen.contains(" in progress "), "{screen}");
+    assert!(!screen.contains(" grooming "), "{screen}");
+}
+
+#[test]
+fn a_task_in_an_unknown_stage_or_completed_has_no_stage_pill() {
+    use nudo_core::model::Stage;
+    let mut f = blinking_stages(anim::BlinkPhase::On);
+    let mut tasks = f.app.data().tasks().to_vec();
+    let late = tasks.iter_mut().find(|t| t.id == f.late).unwrap();
+    late.stage = Some(Stage::Unknown);
+    let later = tasks.iter_mut().find(|t| t.id == f.later).unwrap();
+    later.completed_at = Some(local_noon("2026-10-19"));
+    set_tasks(&mut f.app, tasks);
+    let screen = f.screen();
+    assert!(!screen.contains(" unknown "), "{screen}");
+    assert!(!screen.contains(" ready "), "{screen}");
+    assert!(screen.contains(" grooming "), "{screen}");
+}
+
+#[test]
+fn a_stage_pill_does_not_blink() {
+    let mut on = blinking_stages(anim::BlinkPhase::On);
+    let mut off = blinking_stages(anim::BlinkPhase::Off);
+    assert_eq!(
+        column_of(&on.screen(), " in progress "),
+        column_of(&off.screen(), " in progress ")
+    );
+}
+
+#[test]
+fn a_subtask_in_the_detail_has_its_stage_pill_before_its_labels() {
+    let mut f = blinking_stages(anim::BlinkPhase::Off);
+    f.resize(100, 34);
+    let mut tasks = f.app.data().tasks().to_vec();
+    let child = tasks.iter_mut().find(|t| t.id == f.child).unwrap();
+    child.labels = vec![label("bug", "d93f0b", child.project_id)];
+    set_tasks(&mut f.app, tasks);
+    select(&mut f.app, f.today);
+    f.press(KeyCode::Right);
+    let screen = f.screen();
+    let detail: String = screen
+        .lines()
+        .map(|l| l.chars().skip(28).collect::<String>())
+        .collect::<Vec<_>>()
+        .join("\n");
+    let (ci, bug) = (detail.find(" CI "), detail.find("bug"));
+    assert!(ci.is_some() && ci < bug, "{screen}");
 }
 
 #[test]
@@ -266,7 +356,7 @@ fn stage_marks_in_the_on_phase_of_the_blink() {
     let mut f = blinking_stages(anim::BlinkPhase::On);
     assert_screen(
         "stage_marks_blink_on",
-        "`wip` and the `ci` subtask show `●` in their colours, `grooming` and `ready` show `○`",
+        "`wip` and the `ci` subtask show `●` in their colours, `grooming` and `ready` show `○`; each stage also has its pill",
         &mut f,
     );
 }
@@ -276,7 +366,7 @@ fn stage_marks_in_the_off_phase_of_the_blink() {
     let mut f = blinking_stages(anim::BlinkPhase::Off);
     assert_screen(
         "stage_marks_blink_off",
-        "all four show `○`; `wip` and `ci` in their colours",
+        "all four show `○`; `wip` and `ci` in their colours; each stage also has its pill",
         &mut f,
     );
 }
@@ -301,7 +391,7 @@ fn the_subtasks_of_the_detail_blink_with_the_list() {
     f.press(KeyCode::Right);
     assert_screen(
         "detail_subtask_blink_off",
-        "`due today` open, its `ci` subtask with an empty mark in the off phase",
+        "`due today` open, its `ci` subtask with an empty mark in the off phase and its stage pill",
         &mut f,
     );
 }

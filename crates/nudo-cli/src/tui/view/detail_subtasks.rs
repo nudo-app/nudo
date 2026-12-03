@@ -105,7 +105,7 @@ impl DetailPane<'_> {
         if self.density != Density::Comfortable {
             return None;
         }
-        detail_labels::subtask_inline_pills(sub, self.theme, self.icons, room)
+        detail_labels::subtask_inline_pills(sub, self.theme, self.icons, self.stage_pill, room)
     }
 
     /// The lines of a subtask's labels under its title: none when they `follow` it.
@@ -113,7 +113,7 @@ impl DetailPane<'_> {
         if follow {
             return Vec::new();
         }
-        detail_labels::subtask_label_lines(sub, self.theme, self.icons, width)
+        detail_labels::subtask_label_lines(sub, self.theme, self.icons, self.stage_pill, width)
     }
 
     /// A subtask's title, wrapped after its check, the lines after the first under its id,

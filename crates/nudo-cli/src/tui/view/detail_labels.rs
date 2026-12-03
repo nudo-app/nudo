@@ -6,7 +6,7 @@ use nudo_core::model::Task;
 use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 
-use super::pills::label_pills;
+use super::pills::{Pill, label_pills, stage_pill_of, stage_to_show};
 use super::row_layout::{PillLine, wrapped_pills};
 use crate::tui::shared::text::{Join, to_u16};
 use crate::tui::shared::theme::Theme;
@@ -39,46 +39,70 @@ pub(super) fn label_lines(
     first: usize,
 ) -> (Vec<(Line<'static>, Join)>, Vec<LabelSpot>) {
     let mut spots = Vec::new();
-    let lines = pill_lines_at(task, theme, icons, width, INDENT)
-        .into_iter()
-        .enumerate()
-        .map(|(n, (line, placed))| {
-            spots.extend(placed.into_iter().map(|(column, width, i)| LabelSpot {
-                line: first + n,
-                column: INDENT + column,
-                width,
-                name: task.labels[i].name.clone(),
-            }));
-            (line, Join::Break)
-        })
-        .collect();
+    let lines = pill_lines_at(
+        &label_pills(task, theme).collect::<Vec<_>>(),
+        icons,
+        width,
+        INDENT,
+    )
+    .into_iter()
+    .enumerate()
+    .map(|(n, (line, placed))| {
+        spots.extend(placed.into_iter().map(|(column, width, i)| LabelSpot {
+            line: first + n,
+            column: INDENT + column,
+            width,
+            name: task.labels[i].name.clone(),
+        }));
+        (line, Join::Break)
+    })
+    .collect();
     (lines, spots)
 }
 
-/// A subtask's labels as pills, wrapped on lines `width` columns wide and lined up with
-/// its title: none when it has no labels. They cannot be clicked off.
+/// A subtask's pills: its stage first when `stage` says to show it, then its labels.
+fn subtask_pills(task: &Task, theme: Theme, stage: bool) -> Vec<Pill> {
+    let stage = stage_to_show(task).filter(|_| stage);
+    stage
+        .map(|stage| stage_pill_of(stage, theme))
+        .into_iter()
+        .chain(label_pills(task, theme))
+        .collect()
+}
+
+/// A subtask's pills (its stage when `stage` is set, and its labels), wrapped on lines
+/// `width` columns wide and lined up with its title: none when it has none. They cannot be
+/// clicked off.
 pub(super) fn subtask_label_lines(
     task: &Task,
     theme: Theme,
     icons: bool,
+    stage: bool,
     width: usize,
 ) -> Vec<(Line<'static>, Join)> {
-    pill_lines_at(task, theme, icons, width, SUBTASK_INDENT)
-        .into_iter()
-        .map(|(line, _)| (line, Join::Break))
-        .collect()
+    pill_lines_at(
+        &subtask_pills(task, theme, stage),
+        icons,
+        width,
+        SUBTASK_INDENT,
+    )
+    .into_iter()
+    .map(|(line, _)| (line, Join::Break))
+    .collect()
 }
 
-/// A subtask's labels as pills to follow its title on its last line, a space before each,
-/// when all of them fit in `room` columns; `None` when it has none or one does not fit,
-/// so that they all go below the title.
+/// A subtask's pills (its stage when `stage` is set, and its labels) to follow its title on
+/// its last line, a space before each, when all of them fit in `room` columns; `None` when
+/// it has none or one does not fit, so that they all go below the title.
 pub(super) fn subtask_inline_pills(
     task: &Task,
     theme: Theme,
     icons: bool,
+    stage: bool,
     room: usize,
 ) -> Option<Vec<Span<'static>>> {
-    let pills: Vec<Vec<Span<'static>>> = label_pills(task, theme)
+    let pills: Vec<Vec<Span<'static>>> = subtask_pills(task, theme, stage)
+        .iter()
         .map(|pill| pill.spans(icons))
         .collect();
     let used: usize = pills.len() + pills.iter().flatten().map(Span::width).sum::<usize>();
@@ -93,17 +117,10 @@ pub(super) fn subtask_inline_pills(
     Some(spans)
 }
 
-/// The task's labels as pills on lines `width` columns wide, each line starting with
-/// `indent` blank columns, with where each pill sits on its line after them.
-fn pill_lines_at(
-    task: &Task,
-    theme: Theme,
-    icons: bool,
-    width: usize,
-    indent: usize,
-) -> Vec<PillLine> {
-    let pills: Vec<_> = label_pills(task, theme).collect();
-    wrapped_pills(&pills, width.saturating_sub(indent), icons)
+/// The `pills` on lines `width` columns wide, each line starting with `indent` blank
+/// columns, with where each pill sits on its line after them.
+fn pill_lines_at(pills: &[Pill], icons: bool, width: usize, indent: usize) -> Vec<PillLine> {
+    wrapped_pills(pills, width.saturating_sub(indent), icons)
         .into_iter()
         .map(|(mut line, placed)| {
             line.spans.insert(0, Span::raw(" ".repeat(indent)));

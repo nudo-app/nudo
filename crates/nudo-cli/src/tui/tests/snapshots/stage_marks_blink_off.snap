@@ -1,25 +1,25 @@
 ---
 source: crates/nudo-cli/src/tui/tests/screens.rs
-description: "100x22: `wip` and `ci` show `○` in their colours, `grooming` and `ready` show `○`"
+description: "100x22: all four show `○`; `wip` and `ci` in their colours; each stage also has its pill"
 ---
 | nudo [git] (/srv/code/nudo)  [labels]                                                  ● host:7878 |
 |                            ╭──────────────────────────────────────────────────────────────────────╮|
 |   ╭╮ ╷╷ ┌╮ ╭╮              │ ▾ Overdue  1                                                         │|
 |   ╵╵ ╰╯ └╯ ╰╯              ▐   ○ late one                                                         │|
-|   vx.y.z                   ▐      15 Oct                                                          │|
+|   vx.y.z                   ▐      in progress   15 Oct                                            │|
 | ─────────────────────────  │                                                                      │|
 |   Today                 3  │ ▾ Today  2                                                           │|
 |   Upcoming              2  │ ▾ ○ due today                                                        │|
-|   All                   7  │   ╰──○ a subtask                                                     │|
+|   All                   7  │   │  grooming                                                        │|
+| ─────────────────────────  │   ╰──○ a subtask                                                     │|
+|   Inbox                    │         CI                                                           │|
 | ─────────────────────────  │                                                                      │|
-|   Inbox                    │ ▾ Upcoming  1                                                        │|
-| ─────────────────────────  │   ○ next week                                                        │|
-| ▌ nudo                  5  │      Sat                                                             │|
-|   other                 2  │                                                                      │|
+| ▌ nudo                  5  │ ▾ Upcoming  1                                                        │|
+|   other                 2  │   ○ next week                                                        │|
+|                            │      ready   Sat                                                     │|
+|                            │                                                                      │|
 |                            │ ▾ No date  1                                                         │|
 |                            │   ○ someday                                                          │|
-|                            │                                                                      │|
-|                            │                                                                      │|
 |                            │                                                                      │|
 |                            ╰──────────────────────────────────────────────────────────────────────╯|
 | a add space done d due e edit n notes del delete → open tab view s search c completed              |

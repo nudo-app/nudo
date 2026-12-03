@@ -73,6 +73,7 @@ pub fn run(
     app.set_theme(shared::theme::Theme::detect_terminal().restyled(&loaded));
     app.set_icons(config.tui_icons());
     app.set_blink(config.tui_blink());
+    app.set_stage_pill(config.tui_stage_pill());
     let density = config.tui_density()?;
     app.set_density(density);
     app.set_author(crate::author::resolve(None, config.author()));

@@ -98,11 +98,17 @@ impl Default for Clocks {
     }
 }
 
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent display settings, not a state machine"
+)]
 pub struct Chrome {
     /// Colors for the terminal's background and what it can show.
     theme: Theme,
     /// Show Nerd Font icons (the `tui.icons` setting).
     icons: bool,
+    /// Show the stage of a task as a pill (the `tui.stage_pill` setting).
+    stage_pill: bool,
     /// Room between the rows of the list (the `tui.density` setting).
     density: Density,
     /// The name new comments are written under, resolved by `tui::run` (ADR 0040).
@@ -122,6 +128,7 @@ impl Chrome {
         Self {
             theme: Theme::default(),
             icons: false,
+            stage_pill: false,
             density: Density::default(),
             author: String::new(),
             status: None,
@@ -148,6 +155,11 @@ impl Chrome {
 
     pub fn icons(&self) -> bool {
         self.icons
+    }
+
+    /// Whether a task shows its stage as a pill.
+    pub fn stage_pill(&self) -> bool {
+        self.stage_pill
     }
 
     /// The look of a blinking task symbol in this frame.
@@ -241,6 +253,10 @@ impl Chrome {
 
     pub(super) fn set_icons(&mut self, icons: bool) {
         self.icons = icons;
+    }
+
+    pub(super) fn set_stage_pill(&mut self, stage_pill: bool) {
+        self.stage_pill = stage_pill;
     }
 
     pub(super) fn set_blink(&mut self, blink: bool) {
@@ -389,6 +405,11 @@ impl Chrome {
 }
 
 impl App {
+    /// The `tui.stage_pill` setting.
+    pub fn set_stage_pill(&mut self, stage_pill: bool) {
+        self.chrome.set_stage_pill(stage_pill);
+    }
+
     /// The `tui.blink` setting.
     pub fn set_blink(&mut self, blink: bool) {
         self.chrome.set_blink(blink);

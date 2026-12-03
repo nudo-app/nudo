@@ -3,7 +3,7 @@
 //! with round caps when icons are on, or from the app, which is always a plain box.
 
 use chrono::{Days, NaiveDate, NaiveTime};
-use nudo_core::model::Task;
+use nudo_core::model::{Stage, Task};
 use ratatui::style::Color;
 use ratatui::text::Span;
 
@@ -70,6 +70,26 @@ pub(super) fn waiting_pill(icons: bool, theme: Theme) -> Pill {
     };
     let bg = theme.warning();
     Pill::auto(text, bg, theme.pill_text(bg))
+}
+
+/// The stage a task shows as a pill: none for a stage this build does not know, for a task
+/// with no stage, nor for a completed one, which has none anyway (ADR 0072).
+pub(super) fn stage_to_show(task: &Task) -> Option<Stage> {
+    task.stage
+        .filter(|stage| *stage != Stage::Unknown && !task.is_completed())
+}
+
+/// The pill of a stage: its translated name on the stage's colour, or on a quiet pill when
+/// the theme gives it none. It never blinks: the task's mark does (ADR 0074).
+pub(super) fn stage_pill_of(stage: Stage, theme: Theme) -> Pill {
+    let text = crate::i18n::stage_name(stage);
+    match theme.stage(stage).fg {
+        Some(bg) => Pill::auto(text, bg, theme.pill_text(bg)),
+        None => {
+            let (bg, fg) = theme.quiet_pill(false);
+            Pill::auto(text, bg, fg)
+        }
+    }
 }
 
 /// The pills of a task's labels, in the order the server sends them (by name), each in
@@ -172,6 +192,36 @@ mod tests {
         // Within the week, the weekday alone says it, even in the next year.
         assert_eq!(label("2027-01-02"), "Sat");
         assert_eq!(label("2026-12-31"), "tomorrow");
+    }
+
+    #[test]
+    fn a_stage_pill_is_automatic_on_the_stage_colour_with_the_stage_name() {
+        let theme = Theme::default();
+        let pill = stage_pill_of(Stage::Wip, theme);
+        assert_eq!(pill.kind, PillKind::Auto);
+        assert_eq!(pill.text, crate::i18n::stage_name(Stage::Wip));
+        let bg = theme.stage(Stage::Wip).fg.unwrap();
+        assert_eq!((pill.bg, pill.fg), (bg, theme.pill_text(bg)));
+    }
+
+    #[test]
+    fn a_stage_without_a_colour_in_the_theme_falls_back_to_the_quiet_pill() {
+        let pill = stage_pill_of(Stage::Unknown, Theme::default());
+        let (bg, fg) = Theme::default().quiet_pill(false);
+        assert_eq!((pill.bg, pill.fg), (bg, fg));
+    }
+
+    #[test]
+    fn only_an_open_task_in_a_known_stage_shows_one() {
+        let mut task = crate::tui::view::row_layout::testing::task(1, "task", None);
+        assert_eq!(stage_to_show(&task), None);
+        task.stage = Some(Stage::Ci);
+        assert_eq!(stage_to_show(&task), Some(Stage::Ci));
+        task.stage = Some(Stage::Unknown);
+        assert_eq!(stage_to_show(&task), None);
+        task.stage = Some(Stage::Ci);
+        task.completed_at = Some(chrono::Utc::now());
+        assert_eq!(stage_to_show(&task), None);
     }
 
     #[test]

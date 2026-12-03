@@ -35,6 +35,10 @@ use crate::tui::view::{markdown, markdown_inline};
 pub(in crate::tui) const LABEL_WIDTH: usize = 9;
 
 /// The open task and what the detail shows of it.
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent display settings, not a state machine"
+)]
 pub(in crate::tui) struct DetailPane<'a> {
     pub task: &'a Task,
     /// The name of its project.
@@ -62,6 +66,8 @@ pub(in crate::tui) struct DetailPane<'a> {
     pub today: NaiveDate,
     pub theme: Theme,
     pub icons: bool,
+    /// The subtasks show their stage as a pill (`tui.stage_pill`).
+    pub stage_pill: bool,
     /// The look of a blinking task symbol in this frame: the open task's and its subtasks'.
     pub blink: BlinkPhase,
     /// The comfortable one spaces the subtasks like the list's tasks.
@@ -402,6 +408,7 @@ mod tests {
             today: day("2026-10-19"),
             theme: Theme::default(),
             icons: false,
+            stage_pill: false,
             blink: BlinkPhase::Steady,
             density: Density::Compact,
             ids: false,
