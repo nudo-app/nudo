@@ -8,9 +8,7 @@ use ratatui::style::Style;
 use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{Paragraph, Widget, Wrap};
 
-use super::panel::{
-    PanelProps, PanelScrollbar, bar_against_frame, button_on_top, half_line, panel,
-};
+use super::panel::{PanelProps, PanelScrollbar, bar_against_frame, button_on_top, panel};
 use super::row_layout::{ListItem, ListRows, RowContext};
 use super::task_row::{Branch, row_text_and_title};
 use super::text_selection;
@@ -18,7 +16,6 @@ use crate::tui::app::frame_map::{Nav, PanelMap, PanelScroll, ScrollPanel};
 use crate::tui::app::select::{DetailText, ListText, Selection, TextRow};
 use crate::tui::app::{LoadState, Row};
 use crate::tui::shared::text::to_u16;
-use crate::tui::shared::theme::Theme;
 
 /// The rows of the view and how the list sits on screen.
 pub(in crate::tui) struct TaskList<'a> {
@@ -162,7 +159,7 @@ impl<'a> TaskList<'a> {
                 break;
             }
             let padded = self.padded(&items, k, selected);
-            let (text, style, title) = self.item_text(&mut rows, item, padded);
+            let (text, style, title) = self.item_text(&mut rows, &items, k);
             let skip = top.saturating_sub(start);
             let shown_rows = to_u16(end.min(top + height) - start - skip);
             let rect = Rect {
@@ -185,8 +182,9 @@ impl<'a> TaskList<'a> {
                 texts.push(text);
             }
         }
-        let half = self.half_line_below_last(&items, selected, (content_rows, top), area, buf);
-        lines.extend(half.then(|| items.get(selected).and_then(|item| item.row)));
+        let half = self.half_line_below_last(&items, (content_rows, top), area, buf);
+        let owned = half.is_some_and(|tint| tint.selected);
+        lines.extend(owned.then(|| items.get(selected).and_then(|item| item.row)));
         let PanelProps {
             focused, framed, ..
         } = self.panel;
@@ -303,55 +301,17 @@ impl<'a> TaskList<'a> {
         matches!(self.rows[below], Row::Task { .. }).then_some(below)
     }
 
-    /// The half line the last task takes of the line below it, which no item holds: the
-    /// list keeps that line as the room below the last task. `(content_rows, top)` are the
-    /// lines the items take and the first line shown. Returns whether it drew it, so that
-    /// the caller maps it to the selected task. Drawn before the frame pass, which fits it
-    /// to the frame.
-    fn half_line_below_last(
-        &self,
-        items: &[ListItem],
-        selected: usize,
-        (content_rows, top): (usize, usize),
-        area: Rect,
-        buf: &mut Buffer,
-    ) -> bool {
-        let task = matches!(self.rows.get(self.selected), Some(Row::Task { .. }));
-        let comfortable = self.context.density == Density::Comfortable;
-        let on_screen = content_rows >= top && content_rows < top + area.height as usize;
-        if !(comfortable && task && self.show_selection && on_screen) || selected + 1 != items.len()
-        {
-            return false;
-        }
-        // Never carries the trunk: the last row cannot be a fork or a trunk.
-        let line = half_line(area.width as usize, false, self.context.theme);
-        let rect = Rect {
-            y: area.y + to_u16(content_rows - top),
-            height: 1,
-            ..area
-        };
-        Paragraph::new(line).render(rect, buf);
-        true
-    }
-
     /// The text of an item on screen and its style.
-    /// `padded`: a line between rows whose half next to the selection it takes, without the
-    /// bar, which spans the selected row only (beside a frame, a quarter of the bar would
-    /// cut the frame's line). In the first column only the bar's right half, so the
-    /// background never reaches past the bar; `Some(true)` for the one above it.
+    /// A blank item between rows next to a coloured task takes half of it (`list_gaps`).
     fn item_text(
         &self,
         rows: &mut ListRows,
-        item: &ListItem,
-        padded: Option<bool>,
+        items: &[ListItem],
+        k: usize,
     ) -> (Text<'static>, Style, Option<Vec<TextRow>>) {
-        let theme = self.context.theme;
-        if let (None, Some(above)) = (item.row, padded) {
-            return (
-                Text::from(selection_half_line(rows.width, above, item.trunk, theme)),
-                Style::new(),
-                None,
-            );
+        let (item, theme) = (&items[k], self.context.theme);
+        if let Some(line) = self.gap_line(items, k, rows.width) {
+            return (Text::from(line), Style::new(), None);
         }
         let Some(i) = item.row else {
             // The line of the tree in the fourth column, when it goes through the gap.
@@ -387,34 +347,13 @@ impl<'a> TaskList<'a> {
         debug_assert_eq!(text.height(), item.height, "row {i} was measured wrong");
         // The selection has its own background, which wins. Both are the item's style,
         // under the spans, so a pill keeps its own.
-        let RowContext { source, theme, .. } = self.context;
-        let style = match row {
-            _ if selected => theme.selection(),
-            Row::Task { id, .. } if source.is_highlighted(*id) => theme.highlight(),
-            _ => Style::new(),
+        let style = match self.row_background(i) {
+            Some(tint) if tint.selected => self.context.theme.selection(),
+            Some(tint) => Style::new().bg(tint.color),
+            None => Style::new(),
         };
         (text, style, title)
     }
-}
-
-/// The half line the selection takes above or below its row. Where the gap carries the
-/// trunk of a subtask tree (`trunk`), the line goes through the fourth column in the dim
-/// colour over the normal background, so the selection band has a notch there.
-fn selection_half_line(width: usize, above: bool, trunk: bool, theme: Theme) -> Line<'static> {
-    if !(trunk && width > 4) {
-        return half_line(width, above, theme);
-    }
-    let (first, half) = if above {
-        ("▗", "▄")
-    } else {
-        ("▝", "▀")
-    };
-    let band = Style::new().fg(theme.selection_bg());
-    Line::from(vec![
-        Span::styled(format!("{first}{}", half.repeat(2)), band),
-        Span::styled("│", theme.dim()),
-        Span::styled(half.repeat(width - 4), band),
-    ])
 }
 
 /// First line of the list to show: the previous one, moved only as far as it takes to
