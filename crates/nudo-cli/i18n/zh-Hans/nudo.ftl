@@ -482,7 +482,6 @@ tui-error-no-depend-target = 没有其他可依赖的未完成任务
 tui-error-parent-unsupported = 此 nudod 不支持更改父任务；请更新它
 tui-error-has-subtasks = 该任务有子任务，因此不能成为子任务
 tui-error-title-empty = 标题为空
-tui-error-subtask-not-in-view = 该子任务不在此视图中
 tui-error-completed-no-order = 已完成的任务没有手动顺序
 tui-error-order-in-project = 顺序在项目内设置；请先打开一个项目
 tui-error-order-by-due = “已逾期”和“即将到来”按截止日期排序

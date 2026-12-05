@@ -161,10 +161,24 @@ impl App {
 
     /// Where the TUI is, if a task is open.
     fn place(&self) -> Option<Place> {
-        Some(Place {
-            view: self.list.view(),
-            task: self.detail.task()?,
-            subtask: self.detail.subtask(),
+        let task = self.detail.task()?;
+        // A task opened alone is only reached through its parent's detail.
+        let parent = self
+            .detail
+            .alone()
+            .then(|| self.task(task)?.parent_id)
+            .flatten();
+        Some(match parent {
+            Some(parent) => Place {
+                view: self.list.view(),
+                task: parent,
+                subtask: Some(task),
+            },
+            None => Place {
+                view: self.list.view(),
+                task,
+                subtask: self.detail.subtask(),
+            },
         })
     }
 

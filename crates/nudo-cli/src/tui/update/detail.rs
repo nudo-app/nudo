@@ -339,12 +339,14 @@ pub(super) fn open_highlighted_subtask(app: &mut App) {
     // Taken before selecting, which can rebuild the rows and reopen the detail.
     let parent = app.detail().task();
     app.select_task(id);
-    if app.selected_task().is_none_or(|t| t.id != id) {
-        app.set_status(fl!("tui-error-subtask-not-in-view"), true);
-    } else {
+    if app.selected_task().is_some_and(|t| t.id == id) {
         app.open_detail();
-        app.set_opened_from(parent);
+    } else {
+        // The list does not show it (completed, filtered out): opened in the detail alone,
+        // with the list left as it is.
+        app.open_unlisted(id);
     }
+    app.set_opened_from(parent);
 }
 
 #[cfg(test)]

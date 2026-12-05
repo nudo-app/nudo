@@ -173,7 +173,7 @@ fn left_in_an_open_subtask_without_its_parent_in_the_view_goes_to_the_list() {
 }
 
 #[test]
-fn right_on_a_subtask_outside_the_view_keeps_the_open_task() {
+fn right_on_a_subtask_outside_the_view_opens_it_alone_and_left_goes_back() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('1')));
     let mut tasks = f.app.data().tasks().to_vec();
@@ -185,11 +185,35 @@ fn right_on_a_subtask_outside_the_view_keeps_the_open_task() {
     assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
 
     f.app.handle_key(key(KeyCode::Right));
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
+    assert_eq!(f.app.focus(), Focus::Detail);
+    // The list stays where it was, and keeps the subtask open through a redraw.
+    assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.today));
+    render(&mut f.app, 140, 20);
+    f.app.handle_key(key(KeyCode::Down));
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
+
+    f.app.handle_key(key(KeyCode::Left));
     assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
-    assert_eq!(
-        f.app.chrome().status().map(|s| s.text.as_str()),
-        Some("That subtask is not in this view")
-    );
+    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
+}
+
+#[test]
+fn a_task_chosen_in_the_list_replaces_a_subtask_opened_alone() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('1')));
+    let mut tasks = f.app.data().tasks().to_vec();
+    tasks.iter_mut().find(|t| t.id == f.child).unwrap().due_date = Some(day("2026-10-24"));
+    set_tasks(&mut f.app, tasks);
+    select(&mut f.app, f.today);
+    f.app.handle_key(key(KeyCode::Right));
+    f.app.handle_key(key(KeyCode::Down));
+    f.app.handle_key(key(KeyCode::Right));
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
+
+    select(&mut f.app, f.late);
+    f.app.handle_key(key(KeyCode::Right));
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.late));
 }
 
 #[test]

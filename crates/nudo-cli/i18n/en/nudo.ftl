@@ -668,7 +668,6 @@ tui-error-no-depend-target = There is no other open task to depend on
 tui-error-parent-unsupported = This nudod does not support changing the parent; update it
 tui-error-has-subtasks = That task has subtasks, so it cannot become one
 tui-error-title-empty = the title is empty
-tui-error-subtask-not-in-view = That subtask is not in this view
 tui-error-completed-no-order = Completed tasks have no manual order
 tui-error-order-in-project = Order is set within a project; open one
 tui-error-order-by-due = Overdue and Upcoming are sorted by due date

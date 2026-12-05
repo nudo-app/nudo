@@ -196,6 +196,14 @@ impl App {
     /// The detail lists every subtask, so it asks for them. A subtask has none.
     pub fn subtasks_wanted(&self) -> Option<TaskId> {
         let task = self.open_task()?;
+        // A subtask opened alone that only its parent's subtasks brought: those are asked
+        // again after a reload, so that it shows what was written to it, or goes.
+        if self.detail.alone()
+            && self.data.loaded(task.id).is_none()
+            && let Some(parent) = task.parent_id
+        {
+            return (!self.data.subtasks_fresh(parent)).then_some(parent);
+        }
         // Fetched subtasks are asked again after a reload even when nothing old is left,
         // so one the server no longer has does not stay.
         let may_miss = self.data.results().is_some()
@@ -211,6 +219,11 @@ impl App {
             Ok(subtasks) => {
                 self.data.subtasks_came(id, Some(subtasks));
                 self.reorders.reapply_to_found(&mut self.data);
+                // The subtask opened alone is gone: back to the parent it came from.
+                if self.detail.alone() && self.open_task().is_none() {
+                    self.select_task(id);
+                    self.open_detail();
+                }
             }
             Err(e) => {
                 // Asked once per reload, whatever the answer.

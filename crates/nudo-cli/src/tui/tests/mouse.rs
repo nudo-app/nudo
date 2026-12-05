@@ -748,7 +748,7 @@ fn double_clicking_a_subtask_over_the_whole_width_opens_it() {
 }
 
 #[test]
-fn double_clicking_a_subtask_the_view_does_not_list_keeps_the_open_task() {
+fn double_clicking_a_subtask_the_view_does_not_list_opens_it_and_leaves_the_list() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('1')));
     let mut tasks = f.app.data().tasks().to_vec();
@@ -759,12 +759,10 @@ fn double_clicking_a_subtask_the_view_does_not_list_keeps_the_open_task() {
     let s = screen(&mut f.app, WIDE);
     let at = in_detail(&f.app, &s, "a subtask");
     double_click(&mut f.app, at);
-    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
-    assert_eq!(f.app.detail_subtask().map(|t| t.id), Some(f.child));
-    assert_eq!(
-        f.app.chrome().status().map(|s| s.text.as_str()),
-        Some("That subtask is not in this view")
-    );
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.child));
+    assert_eq!(f.app.focus(), Focus::Detail);
+    assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.today));
+    assert!(f.app.chrome().status().is_none());
 }
 
 #[test]

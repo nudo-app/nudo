@@ -550,8 +550,16 @@ impl App {
         let Some(open) = self.detail.task() else {
             return;
         };
+        // A task opened alone that the list now shows (reopened, all completed shown): the
+        // list selects it, rather than the detail going back to the selection.
+        if self.detail.alone() && self.list.shows(open) {
+            self.detail.listed();
+            self.select_task(open);
+        }
         match self.selected_task().map(|t| t.id) {
-            Some(id) if id != open => self.detail.open(Some(id)),
+            Some(id) if id != open && !self.unlisted_under(open, id) => {
+                self.detail.open(Some(id));
+            }
             None if self.task(open).is_none() => self.close_detail(),
             _ => {}
         }

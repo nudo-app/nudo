@@ -38,6 +38,9 @@ struct OpenTask {
     reveal: bool,
     /// The task this one was opened from, by going down to it from its detail.
     from_parent: Option<TaskId>,
+    /// Opened without the list selecting it, which stays on an ancestor
+    /// ([`App::open_unlisted`]).
+    alone: bool,
 }
 
 #[derive(Default)]
@@ -106,7 +109,20 @@ impl Detail {
             item: None,
             reveal: false,
             from_parent: None,
+            alone: false,
         });
+    }
+
+    /// The open task is in the list now: no longer alone.
+    pub(super) fn listed(&mut self) {
+        if let Some(open) = &mut self.open {
+            open.alone = false;
+        }
+    }
+
+    /// Whether the open task was opened without the list selecting it.
+    pub(super) fn alone(&self) -> bool {
+        self.open.as_ref().is_some_and(|open| open.alone)
     }
 
     /// Records the task the open one was reached from by going down to it.
@@ -141,6 +157,34 @@ impl Detail {
 }
 
 impl App {
+    /// Opens task `id` in the detail without the list selecting it: a subtask the list
+    /// does not show, such as an old completed one, which only its parent fetched.
+    pub(in crate::tui) fn open_unlisted(&mut self, id: TaskId) {
+        self.detail.open(Some(id));
+        if let Some(open) = &mut self.detail.open {
+            open.alone = true;
+        }
+        self.focus = Focus::Detail;
+    }
+
+    /// Whether the open task `open` was opened alone ([`Self::open_unlisted`]), the keys
+    /// are still on it, and it is below the selected task `selected`: the detail keeps it
+    /// while the list stays on an ancestor. Once the keys leave the detail, it follows the
+    /// selection again.
+    pub(super) fn unlisted_under(&self, open: TaskId, selected: TaskId) -> bool {
+        if !self.detail.alone() || self.focus != Focus::Detail {
+            return false;
+        }
+        let mut parent = self.task(open).and_then(|t| t.parent_id);
+        while let Some(id) = parent {
+            if id == selected {
+                return true;
+            }
+            parent = self.task(id).and_then(|t| t.parent_id);
+        }
+        false
+    }
+
     /// Records that the open task was reached by going down from `parent`'s detail.
     pub(in crate::tui) fn set_opened_from(&mut self, parent: Option<TaskId>) {
         self.detail.set_from_parent(parent);

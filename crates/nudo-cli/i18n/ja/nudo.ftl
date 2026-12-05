@@ -482,7 +482,6 @@ tui-error-no-depend-target = 依存できる未完了のタスクがありませ
 tui-error-parent-unsupported = この nudod は親タスクの変更に対応していません。更新してください
 tui-error-has-subtasks = このタスクにはサブタスクがあるため、サブタスクにはできません
 tui-error-title-empty = タイトルが空です
-tui-error-subtask-not-in-view = このサブタスクはこのビューにありません
 tui-error-completed-no-order = 完了したタスクに手動の並び順はありません
 tui-error-order-in-project = 並び順はプロジェクト内で設定します。先にプロジェクトを開いてください
 tui-error-order-by-due = 「期限切れ」と「今後」は期限順に並びます

@@ -523,7 +523,6 @@ tui-error-no-depend-target = Não há outra tarefa aberta da qual depender
 tui-error-parent-unsupported = Este nudod não permite mudar a tarefa principal; atualize-o
 tui-error-has-subtasks = Essa tarefa tem subtarefas, então não pode virar uma
 tui-error-title-empty = o título está vazio
-tui-error-subtask-not-in-view = Essa subtarefa não está nesta visão
 tui-error-completed-no-order = Tarefas concluídas não têm ordem manual
 tui-error-order-in-project = A ordem é definida dentro de um projeto; abra um
 tui-error-order-by-due = Atrasadas e Próximas são ordenadas por vencimento

@@ -515,7 +515,6 @@ tui-error-no-depend-target = Es gibt keine andere offene Aufgabe als Abhängigke
 tui-error-parent-unsupported = Dieses nudod unterstützt das Ändern der übergeordneten Aufgabe nicht; aktualisiere es
 tui-error-has-subtasks = Diese Aufgabe hat Teilaufgaben und kann keine werden
 tui-error-title-empty = der Titel ist leer
-tui-error-subtask-not-in-view = Diese Teilaufgabe ist nicht in dieser Ansicht
 tui-error-completed-no-order = Erledigte Aufgaben haben keine manuelle Reihenfolge
 tui-error-order-in-project = Die Reihenfolge gilt innerhalb eines Projekts; öffne eines
 tui-error-order-by-due = Überfällig und Bald sind nach Fälligkeit sortiert

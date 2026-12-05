@@ -532,7 +532,6 @@ tui-error-no-depend-target = Нет другой открытой задачи, 
 tui-error-parent-unsupported = Этот nudod не поддерживает смену родительской задачи; обновите его
 tui-error-has-subtasks = У этой задачи есть подзадачи, поэтому она не может стать подзадачей
 tui-error-title-empty = название пусто
-tui-error-subtask-not-in-view = Этой подзадачи нет в этом представлении
 tui-error-completed-no-order = У выполненных задач нет ручного порядка
 tui-error-order-in-project = Порядок задаётся внутри проекта; откройте один
 tui-error-order-by-due = «Просрочено» и «Скоро» отсортированы по сроку
