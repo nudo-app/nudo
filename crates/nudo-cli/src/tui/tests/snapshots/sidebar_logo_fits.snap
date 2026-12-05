@@ -6,7 +6,7 @@ description: "100x16: the least height that shows the logo above the views, with
 |                            ╭──────────────────────────────────────────────────────────────────────╮|
 |   ╭╮ ╷╷ ┌╮ ╭╮             ││ ▾ Overdue  1                                                         ▐|
 |   ╵╵ ╰╯ └╯ ╰╯             │▐   ○ late one                                                         ▐|
-|   vx.y.z                  │▐      15 Oct                                                          ▐|
+|   vx.y.z                  │▐     ◷ 15 Oct                                                         ▐|
 | ───────────────────────── ││                                                                      ▐|
 |   Today                 3 ││ ▾ Today  2                                                           ▐|
 |   Upcoming              2 ││ ▾ ○ due today                                                        ▐|
@@ -14,7 +14,7 @@ description: "100x16: the least height that shows the logo above the views, with
 | ───────────────────────── ││                                                                      ▐|
 |   Inbox                   ││ ▾ Upcoming  1                                                        │|
 | ───────────────────────── ││   ○ next week                                                        │|
-| ▌ nudo                  5  │      Sat                                                             │|
+| ▌ nudo                  5  │     ◷ Sat                                                            │|
 |                            ╰──────────────────────────────────────────────────────────────────────╯|
 | a add space done d due e edit n notes del delete → open tab view s search c completed              |
 | q quit                                                                                      ? help |

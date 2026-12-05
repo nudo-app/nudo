@@ -22,6 +22,7 @@ use super::msg::{Background, BgMsg};
 use super::state::State;
 use super::worker::{InputQueue, Worker};
 use crate::error::{Error, Result};
+use crate::theme::Loaded;
 use crate::tui::app::frame_map::FrameMap;
 use crate::tui::app::{App, Focus, Live, Modal};
 use crate::tui::shared::anim;
@@ -29,6 +30,7 @@ use crate::tui::shared::effect::InEditor;
 use crate::tui::shared::layout::SIDEBAR_MIN_WIDTH;
 use crate::tui::shared::links::OpenUrl;
 use crate::tui::shared::msg::{self, Read};
+use crate::tui::shared::theme::Theme;
 
 /// How long live notices have to stop before they reload, so that a burst reloads once.
 pub(in crate::tui) const RELOAD_DEBOUNCE: Duration = Duration::from_millis(300);
@@ -41,6 +43,15 @@ pub(in crate::tui) const FRAME_BUDGET: Duration = Duration::from_millis(50);
 pub(in crate::tui) const BUSY_POLL: Duration = Duration::from_millis(30);
 /// Longest wait for keys otherwise, for the new day, the spinner and the footer to expire.
 pub(in crate::tui) const IDLE_WAIT: Duration = Duration::from_millis(200);
+/// How often the terminal is asked for its colours again, for a switch between light and
+/// dark made while the TUI was not focused (a focus report alone misses one made from
+/// another pane of a multiplexer); only once no input has come for as long, since the loop
+/// waits for the answer, a round trip over SSH, and a key typed meanwhile could be lost.
+const COLOUR_CHECK: Duration = Duration::from_secs(2);
+/// How long input must have stopped after the focus came back before the terminal is asked
+/// for its colours: the click that focused it may still be sending mouse reports, which
+/// would come between the question and its answer.
+const FOCUS_SETTLE: Duration = Duration::from_millis(200);
 
 /// Everything the loop reads from or does to the world outside the app: the terminal, the
 /// clipboard, the editor, the system's opener for links, the file of what is remembered
@@ -67,6 +78,10 @@ pub(in crate::tui) trait Io {
     fn save_state(&mut self, state: &State);
     /// The local date.
     fn today(&self) -> NaiveDate;
+    /// How the terminal shows colours now (its mode and background), asked again; `None`
+    /// when it does not answer, or is not asked. `idle` for the periodic check, which is
+    /// skipped where a question is slow.
+    fn terminal_theme(&mut self, idle: bool) -> Option<Theme>;
 }
 
 /// What the loop wakes up for while it waits for keys.
@@ -231,6 +246,7 @@ pub(in crate::tui) fn event_loop(
     worker: &mut Worker,
     background: Background,
     start_live: impl FnOnce(Sender<BgMsg>),
+    theme: Loaded,
 ) -> Result<()> {
     // Sooner than the first wait for keys.
     worker.send_due(app);
@@ -241,6 +257,10 @@ pub(in crate::tui) fn event_loop(
         redraw: true,
         saved: remembered(app),
         queue: InputQueue::default(),
+        theme,
+        coloured: Instant::now(),
+        input: Instant::now(),
+        refocused: false,
     };
     while !app.session().quitting() {
         state.save_state(io, app);
@@ -291,6 +311,14 @@ struct LoopState<F> {
     /// What the UI remembers between runs, as last saved.
     saved: State,
     queue: InputQueue,
+    /// The theme file as last loaded, to restyle for the terminal's mode when it changes.
+    theme: Loaded,
+    /// When the terminal was last asked for its colours.
+    coloured: Instant,
+    /// When the last terminal event came.
+    input: Instant,
+    /// The focus came back and the terminal has not been asked for its colours since.
+    refocused: bool,
 }
 
 impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
@@ -338,9 +366,11 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
         {
             wait = Duration::ZERO;
             batch.get_or_insert_with(Instant::now);
+            self.input = Instant::now();
             match msg::read(io.read()?, Instant::now(), app.scroll_dragging()) {
                 Read::Ignore => {}
                 Read::Redraw => self.redraw = true,
+                Read::Focused => self.refocused = true,
                 Read::Msg(msg) => {
                     self.redraw = true;
                     self.queue.push(msg, worker, app);
@@ -349,6 +379,21 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
             }
         }
         Ok(())
+    }
+
+    /// Asks the terminal how it shows colours again, as it may have switched between light
+    /// and dark, and redraws if anything changed: once input settles after a focus report,
+    /// and every [`COLOUR_CHECK`] without input.
+    fn recolour(&mut self, io: &mut impl Io, app: &mut App, idle: bool) {
+        self.coloured = Instant::now();
+        self.refocused = false;
+        let Some(detected) = io.terminal_theme(idle) else {
+            return;
+        };
+        if !detected.same_terminal(app.chrome().theme()) {
+            app.set_theme(detected.restyled(&self.theme));
+            self.redraw = true;
+        }
     }
 
     /// Opens the live stream once the first request has had its chance to start a local
@@ -388,6 +433,7 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
                     Ok(settings) => {
                         app.set_density(settings.density);
                         app.set_theme(app.chrome().theme().restyled(&settings.theme));
+                        self.theme = *settings.theme;
                     }
                     Err(error) => {
                         app.set_status(fl!("tui-settings-reload-failed", error = error), true);
@@ -403,6 +449,13 @@ impl<F: FnOnce(Sender<BgMsg>)> LoopState<F> {
     fn after_background(&mut self, io: &mut impl Io, app: &mut App, worker: &mut Worker) {
         if self.reloads.due(Instant::now()) {
             worker.reload();
+        }
+        let quiet = self.input.elapsed();
+        let refocused = self.refocused && quiet >= FOCUS_SETTLE;
+        let idle = self.coloured.elapsed() >= COLOUR_CHECK && quiet >= COLOUR_CHECK;
+        // Never with input waiting: it would come before the answer.
+        if (refocused || idle) && !io.poll(Duration::ZERO).unwrap_or(true) {
+            self.recolour(io, app, !refocused);
         }
         self.redraw |= worker.send_due(app);
         let (changed, reload) = app.open_followed();

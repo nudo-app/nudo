@@ -227,6 +227,39 @@ fn a_place_followed_opens_its_project() {
 }
 
 #[test]
+fn a_terminal_that_turned_light_is_drawn_light_once_it_has_the_focus_back() {
+    use crate::tui::shared::theme::Theme;
+    let s = session(&["buy milk"]);
+    let light = Theme::new(true, true).selection_bg();
+    let ran = s.run(vec![
+        shows("buy milk"),
+        act(move |io| {
+            assert!(!io.has_background(light), "light before the switch");
+            io.terminal_theme = Some(Theme::new(true, true));
+            io.then(vec![Event::FocusGained]);
+        }),
+        until("the light selection", move |io| io.has_background(light)),
+        press('q'),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+}
+
+#[test]
+fn a_terminal_that_turned_light_is_drawn_light_after_a_while_without_input() {
+    use crate::tui::shared::theme::Theme;
+    let s = session(&["buy milk"]);
+    let light = Theme::new(true, true).selection_bg();
+    let ran = s.run(vec![
+        shows("buy milk"),
+        // No focus report: a multiplexer sends none to a pane in the background.
+        act(|io| io.terminal_theme = Some(Theme::new(true, true))),
+        until("the light selection", move |io| io.has_background(light)),
+        press('q'),
+    ]);
+    assert!(ran.result.is_ok(), "{:?}", ran.result);
+}
+
+#[test]
 fn the_sidebar_shown_or_hidden_is_saved() {
     let s = session(&["buy milk"]);
     let ran = s.run(vec![

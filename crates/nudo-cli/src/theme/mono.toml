@@ -23,6 +23,9 @@ fallback_256 = { dark = 240, light = 250 }
 # The code of the notes: a gray, in each mode.
 [markdown]
 code = { dark = { fg = "gray" }, light = { fg = 240 } }
+url = { fg = "accent", underlined = true }
+task_link = { fg = "accent", underlined = true }
+link_text = { fg = "accent" }
 
 # The tokens of the code: grays, told apart by weight and slant.
 [syntax]

@@ -6,7 +6,7 @@ description: "56x22: `due today` with four subtasks joined to it by tree lines, 
 | ☰                                                     |
 | ▾ Overdue  1                                          ▐|
 |▗▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▐|
-|▌  ○ late one  15 Oct                                  ▐|
+|▌  ○ late one ◷ 15 Oct                                 ▐|
 |▝▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▐|
 | ▾ Today  5                                            ▐|
 |                                                       ▐|
@@ -17,7 +17,7 @@ description: "56x22: `due today` with four subtasks joined to it by tree lines, 
 |   ├──○ Bump version                                   ▐|
 |   │  ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌▐|
 |   ├──○ Test the release on the host and check that the▐|
-|   │    update comes through  Thu                       |
+|   │    update comes through ◷ Thu                      |
 |   │  ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌ |
 |   ╰──○ Announce                                        |
 |                                                        |

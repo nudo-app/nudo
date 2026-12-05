@@ -6,7 +6,7 @@ description: "100x20: the list beside the sidebar with icons: the views, the sec
 |                            ╭──────────────────────────────────────────────────────────────────────╮|
 |   ╭╮ ╷╷ ┌╮ ╭╮              │ ▾  Overdue  1                                                       │|
 |   ╵╵ ╰╯ └╯ ╰╯              ▐   ○ late one                                                        │|
-|   vx.y.z                   ▐      15 Oct                                                          │|
+|   vx.y.z                   ▐     ⏰ 15 Oct                                                        │|
 | ─────────────────────────  │                                                                      │|
 |    Today               3  │ ▾  Today  2                                                         │|
 |    Upcoming            2  │ ▾ ○ due today                                                       │|
@@ -14,7 +14,7 @@ description: "100x20: the list beside the sidebar with icons: the views, the sec
 | ─────────────────────────  │                                                                      │|
 |    Inbox                  │ ▾  Upcoming  1                                                      │|
 | ─────────────────────────  │   ○ next week                                                        │|
-| ▌ nudo                  5  │      Sat                                                             │|
+| ▌ nudo                  5  │     ⏰ Sat                                                           │|
 |   other                 2  │                                                                      │|
 |                            │ ▾ No date  1                                                         │|
 |                            │   ○ someday                                                          │|

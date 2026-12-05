@@ -66,7 +66,7 @@ fn labels_follow_the_due_date_below_the_title_in_their_colors() {
     let mut f = Fixture::standard().with_theme(truecolor()).build();
     give_labels(&mut f.app, f.late, &[("bug", "d93f0b"), ("ui", "fbca04")]);
     let rows = rows_from(&mut f.app, "late one", 50);
-    assert_eq!(rows[1], "      15 Oct   bug   ui", "{rows:#?}");
+    assert_eq!(rows[1], "     ◷ 15 Oct  bug   ui", "{rows:#?}");
     assert_eq!(rows[2], "", "the row ends there: {rows:#?}");
     let bug = style_of(&mut f.app, "late one", "bug", 50);
     assert_eq!(
@@ -119,13 +119,14 @@ fn a_subtask_shows_its_labels_too() {
 }
 
 #[test]
-fn in_a_global_view_labels_follow_the_project() {
+fn in_a_global_view_the_project_leads_the_title_and_the_labels_go_below() {
     let mut f = fixture();
     give_labels(&mut f.app, f.today, &[("bug", "d93f0b")]);
     f.app.handle_key(key(KeyCode::Char('3')));
     assert_eq!(f.app.list().view(), View::All);
     let rows = rows_from(&mut f.app, "due today", 50);
-    assert_eq!(rows[1], "   │  nudo   bug", "{rows:#?}");
+    assert_eq!(rows[0], " ▾ ○ nudo › due today", "{rows:#?}");
+    assert_eq!(rows[1], "   │  bug", "{rows:#?}");
 }
 
 #[test]
@@ -136,7 +137,7 @@ fn with_icons_a_label_pill_has_round_caps_and_the_date_has_none() {
         .build();
     give_labels(&mut f.app, f.late, &[("bug", "d93f0b")]);
     let rows = rows_from(&mut f.app, "late one", 50);
-    assert_eq!(rows[1], "      15 Oct  \u{e0b6}bug\u{e0b4}", "{rows:#?}");
+    assert_eq!(rows[1], "     ⏰ 15 Oct \u{e0b6}bug\u{e0b4}", "{rows:#?}");
     let cap = style_of(&mut f.app, "late one", "\u{e0b6}bug", 50);
     assert_eq!(cap.fg, Some(Color::Rgb(0xd9, 0x3f, 0x0b)));
     assert_ne!(cap.bg, Some(Color::Rgb(0xd9, 0x3f, 0x0b)));
@@ -159,7 +160,7 @@ fn labels_that_do_not_fit_wrap_and_a_long_one_is_cut() {
     assert_eq!(
         below,
         [
-            "      15 Oct",
+            "     ◷ 15 Oct",
             "      priority: high",
             "      type/bug",
             "      a label far too long …",

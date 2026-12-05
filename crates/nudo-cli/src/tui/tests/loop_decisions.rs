@@ -484,7 +484,8 @@ fn pressed_keys_and_pastes_queue_and_the_rest_redraws() {
             "{kind:?}"
         );
     }
-    for event in [Event::Resize(80, 24), Event::FocusGained, Event::FocusLost] {
+    assert_eq!(msg::read(Event::FocusGained, now, false), Read::Focused);
+    for event in [Event::Resize(80, 24), Event::FocusLost] {
         assert_eq!(
             msg::read(event.clone(), now, false),
             Read::Redraw,

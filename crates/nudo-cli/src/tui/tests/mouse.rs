@@ -82,38 +82,31 @@ fn clicking_a_task_selects_it_and_opens_it_beside_the_list() {
 }
 
 #[test]
-fn clicking_the_project_pill_below_a_task_selects_that_task() {
+fn clicking_the_date_below_a_task_selects_that_task() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('3')));
+    select(&mut f.app, f.today);
     let s = screen(&mut f.app, NARROW);
-    let (_, row) = spot(&s, "due today");
+    let (_, row) = spot(&s, "late one");
     assert!(
-        s.lines().nth(row as usize + 1).unwrap().contains("nudo"),
+        s.lines().nth(row as usize + 1).unwrap().contains("15 Oct"),
         "{s}"
     );
     click(&mut f.app, (7, row + 1));
-    assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.today));
+    assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.late));
 }
 
 #[test]
-fn clicking_the_second_pill_line_below_a_task_selects_that_task() {
+fn clicking_the_project_before_a_title_selects_that_task() {
     let mut f = fixture();
-    let id = f.nudo;
-    edit_projects(&mut f.app, |projects| {
-        let nudo = projects.iter_mut().find(|p| p.project.id == id).unwrap();
-        nudo.project.name = "a project with a long name".into();
-    });
     f.app.handle_key(key(KeyCode::Char('3')));
-    let s = render(&mut f.app, 36, 30);
+    let s = screen(&mut f.app, NARROW);
     let (_, row) = spot(&s, "next week");
-    // The date pill on the first line below, the project on the second.
-    let line = |n: u16| s.lines().nth((row + n) as usize).unwrap();
-    assert!(
-        line(1).contains("Sat") && !line(1).contains("project"),
-        "{s}"
-    );
-    assert!(line(2).contains("a project with a long name"), "{s}");
-    click(&mut f.app, (8, row + 2));
+    let line = s.lines().nth(row as usize).unwrap();
+    let at = line[..line.find("nudo ›").unwrap_or_else(|| panic!("{s}"))]
+        .chars()
+        .count();
+    click(&mut f.app, (u16::try_from(at).unwrap(), row));
     assert_eq!(f.app.selected_task().map(|t| t.id), Some(f.later));
 }
 
@@ -142,17 +135,18 @@ fn double_clicking_a_task_without_room_beside_opens_it() {
 }
 
 #[test]
-fn double_clicking_the_project_pill_below_a_task_opens_that_task() {
+fn double_clicking_the_date_below_a_task_opens_that_task() {
     let mut f = narrow();
     f.app.handle_key(key(KeyCode::Char('3')));
+    select(&mut f.app, f.today);
     let s = screen(&mut f.app, NARROW);
-    let (_, row) = spot(&s, "due today");
+    let (_, row) = spot(&s, "late one");
     assert!(
-        s.lines().nth(row as usize + 1).unwrap().contains("nudo"),
+        s.lines().nth(row as usize + 1).unwrap().contains("15 Oct"),
         "{s}"
     );
     double_click(&mut f.app, (7, row + 1));
-    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.today));
+    assert_eq!(f.app.open_task().map(|t| t.id), Some(f.late));
     assert_eq!(f.app.focus(), Focus::Detail);
 }
 

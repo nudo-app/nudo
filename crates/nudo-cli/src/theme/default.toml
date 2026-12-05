@@ -69,9 +69,9 @@ fallback_fg = { dark = "white", light = "black" }
 
 [markdown]
 heading = { fg = "accent", bold = true }
-url = { fg = "accent", underlined = true }
-task_link = { fg = "accent", underlined = true }
-link_text = { fg = "accent" }
+url = { dark = { fg = 75, underlined = true }, light = { fg = 26, underlined = true } }
+task_link = { dark = { fg = 75, underlined = true }, light = { fg = 26, underlined = true } }
+link_text = { dark = { fg = 75 }, light = { fg = 26 } }
 link_url = { fg = "dim", underlined = true }
 rule = { fg = "dim" }
 quote = { fg = "dim" }
@@ -93,7 +93,7 @@ ready = { fg = "success" }
 wip = { dark = { fg = 75 }, light = { fg = 26 }, blink = true }
 on_review = { dark = { fg = 226 }, light = { fg = 136 }, blink = true }
 ci = { dark = { fg = 177 }, light = { fg = 91 }, blink = true }
-needs_input = { dark = { fg = 196 }, light = { fg = 160 } }
+needs_input = { dark = { fg = 210 }, light = { fg = 160 } }
 
 # The tokens of a code block that names its language (```rust). A key left out is drawn as
 # `markdown.code`; a block with no language, or one that is not known, is all `markdown.code`.

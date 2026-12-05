@@ -6,7 +6,7 @@ description: "100x17: room for the logo, the version, a separator and every view
 |                            ╭──────────────────────────────────────────────────────────────────────╮|
 |   ╭╮ ╷╷ ┌╮ ╭╮              │ ▾ Overdue  1                                                         ▐|
 |   ╵╵ ╰╯ └╯ ╰╯              ▐   ○ late one                                                         ▐|
-|   vx.y.z                   ▐      15 Oct                                                          ▐|
+|   vx.y.z                   ▐     ◷ 15 Oct                                                         ▐|
 | ─────────────────────────  │                                                                      ▐|
 |   Today                 3  │ ▾ Today  2                                                           ▐|
 |   Upcoming              2  │ ▾ ○ due today                                                        ▐|
@@ -14,7 +14,7 @@ description: "100x17: room for the logo, the version, a separator and every view
 | ─────────────────────────  │                                                                      ▐|
 |   Inbox                    │ ▾ Upcoming  1                                                        ▐|
 | ─────────────────────────  │   ○ next week                                                        ▐|
-| ▌ nudo                  5  │      Sat                                                             │|
+| ▌ nudo                  5  │     ◷ Sat                                                            │|
 |   other                 2  │                                                                      │|
 |                            ╰──────────────────────────────────────────────────────────────────────╯|
 | a add space done d due e edit n notes del delete → open tab view s search c completed              |

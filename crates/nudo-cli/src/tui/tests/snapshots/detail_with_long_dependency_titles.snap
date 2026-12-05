@@ -7,16 +7,16 @@ description: "120x36: `due today` open beside the list, one dependency with a ti
 |   ╭╮ ╷╷ ┌╮ ╭╮                ▾ Overdue  1                                     │ ○ due today                           ▐|
 |   ╵╵ ╰╯ └╯ ╰╯                  ○ A dependency whose title is long enough to   │ ╭──────────┬────────────────────────╮ ▐|
 |   vx.y.z                         wrap inside its own cell of the table        │ │ id       │ abc101                 │ ▐|
-| ─────────────────────────         15 Oct                                      │ ├──────────┼────────────────────────┤ ▐|
+| ─────────────────────────        ◷ 15 Oct                                     │ ├──────────┼────────────────────────┤ ▐|
 |   Today                 3                                                     │ │ project  │ nudo                   │ ▐|
 |   Upcoming              2    ▾ Today  2                                       │ ├──────────┼────────────────────────┤ ▐|
 |   All                   7   ▌▾ ○ due today                                    │ │ waiting  │ [abc100] A dependency  │ ▐|
-| ─────────────────────────   ▌  │  waiting                                     │ │          │          whose title   │ ▐|
+| ─────────────────────────   ▌  │ ⏸ waiting                                    │ │          │          whose title   │ ▐|
 |   Inbox                        ╰──○ a subtask                                 │ │          │          is long       │ ▐|
 | ─────────────────────────                                                     │ │          │          enough to     │ ▐|
 | ▌ nudo                  5    ▾ Upcoming  1                                    │ │          │          wrap inside   │ ▐|
 |   other                 2      ○ next week                                    │ │          │          its own cell  │ ▐|
-|                                   Sat                                         │ │          │          of the table  │ ▐|
+|                                  ◷ Sat                                        │ │          │          of the table  │ ▐|
 |                                                                               │ │          │ [abc103] next week     │ ▐|
 |                              ▾ No date  1                                     │ ├──────────┼────────────────────────┤ ▐|
 |                                ○ someday                                      │ │ blocks   │ [abc106] other today   │ ▐|

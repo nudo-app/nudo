@@ -307,7 +307,7 @@ mod tests {
             wip: look(fg(75, 26), true),
             on_review: look(fg(226, 136), true),
             ci: look(fg(177, 91), true),
-            needs_input: look(fg(196, 160), false),
+            needs_input: look(fg(210, 160), false),
         }
     }
 
@@ -318,6 +318,7 @@ mod tests {
         }
         let dim = Color::DarkGray;
         let accent = Color::Cyan;
+        let link = Color::Indexed(pick(light, 75, 26));
         let success = pick(light, Color::Rgb(0, 0xd7, 0x5f), Color::Rgb(0, 0xaf, 0));
         let surface = |amount, fallback, fallback_256, fallback_fg| Surface {
             amount,
@@ -370,9 +371,9 @@ mod tests {
             },
             markdown: Markdown {
                 heading: Style::new().fg(accent).add_modifier(Modifier::BOLD),
-                url: Style::new().fg(accent).add_modifier(Modifier::UNDERLINED),
-                task_link: Style::new().fg(accent).add_modifier(Modifier::UNDERLINED),
-                link_text: Style::new().fg(accent),
+                url: Style::new().fg(link).add_modifier(Modifier::UNDERLINED),
+                task_link: Style::new().fg(link).add_modifier(Modifier::UNDERLINED),
+                link_text: Style::new().fg(link),
                 link_url: Style::new().fg(dim).add_modifier(Modifier::UNDERLINED),
                 rule: Style::new().fg(dim),
                 quote: Style::new().fg(dim),

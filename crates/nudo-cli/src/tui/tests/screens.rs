@@ -298,11 +298,11 @@ fn the_stage_pill_goes_before_the_date_and_the_labels() {
 #[test]
 fn the_stage_pill_can_be_turned_off() {
     let mut f = blinking_stages(anim::BlinkPhase::On);
-    assert!(f.screen().contains(" in progress "));
+    assert!(f.screen().contains("⚙ in progress"));
     f.app.set_stage_pill(false);
     let screen = f.screen();
-    assert!(!screen.contains(" in progress "), "{screen}");
-    assert!(!screen.contains(" grooming "), "{screen}");
+    assert!(!screen.contains("⚙ in progress"), "{screen}");
+    assert!(!screen.contains("⚙ grooming"), "{screen}");
 }
 
 #[test]
@@ -316,9 +316,9 @@ fn a_task_in_an_unknown_stage_or_completed_has_no_stage_pill() {
     later.completed_at = Some(local_noon("2026-10-19"));
     set_tasks(&mut f.app, tasks);
     let screen = f.screen();
-    assert!(!screen.contains(" unknown "), "{screen}");
-    assert!(!screen.contains(" ready "), "{screen}");
-    assert!(screen.contains(" grooming "), "{screen}");
+    assert!(!screen.contains("⚙ unknown"), "{screen}");
+    assert!(!screen.contains("⚙ ready"), "{screen}");
+    assert!(screen.contains("⚙ grooming"), "{screen}");
 }
 
 #[test]
@@ -326,8 +326,8 @@ fn a_stage_pill_does_not_blink() {
     let mut on = blinking_stages(anim::BlinkPhase::On);
     let mut off = blinking_stages(anim::BlinkPhase::Off);
     assert_eq!(
-        column_of(&on.screen(), " in progress "),
-        column_of(&off.screen(), " in progress ")
+        column_of(&on.screen(), "⚙ in progress"),
+        column_of(&off.screen(), "⚙ in progress")
     );
 }
 
@@ -347,7 +347,7 @@ fn a_subtask_in_the_detail_has_its_stage_pill_before_its_labels() {
         .map(|l| l.chars().skip(28).collect::<String>())
         .collect::<Vec<_>>()
         .join("\n");
-    let (ci, bug) = (detail.find(" CI "), detail.find("bug"));
+    let (ci, bug) = (detail.find("⚙ CI"), detail.find("bug"));
     assert!(ci.is_some() && ci < bug, "{screen}");
 }
 

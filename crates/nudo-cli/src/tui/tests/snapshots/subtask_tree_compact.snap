@@ -6,7 +6,7 @@ description: "56x22: `due today` with four subtasks joined to it by tree lines, 
 | ☰                                                     |
 | ▾ Overdue  1                                          ▐|
 |▌  ○ late one                                          ▐|
-|▌     15 Oct                                           ▐|
+|▌    ◷ 15 Oct                                          ▐|
 |                                                       ▐|
 | ▾ Today  5                                            ▐|
 | ▾ ○ due today                                         ▐|
@@ -14,12 +14,12 @@ description: "56x22: `due today` with four subtasks joined to it by tree lines, 
 |   ├──○ Bump version                                   ▐|
 |   ├──○ Test the release on the host and check that the▐|
 |   │    update comes through                           ▐|
-|   │     Thu                                           ▐|
+|   │    ◷ Thu                                          ▐|
 |   ╰──○ Announce                                       ▐|
 |                                                       ▐|
 | ▾ Upcoming  1                                         ▐|
 |   ○ next week                                         ▐|
-|      Sat                                              ▐|
+|     ◷ Sat                                             ▐|
 |                                                        |
 | ▾ No date  1                                           |
 | a add space done d due e edit n notes del delete       |

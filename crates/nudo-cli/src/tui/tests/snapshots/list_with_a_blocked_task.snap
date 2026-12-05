@@ -5,20 +5,20 @@ description: "100x20: the All view with the pill of `due today`, which waits for
 | All  [labels]                                                                          ● host:7878 |
 |                            ╭──────────────────────────────────────────────────────────────────────╮|
 |   ╭╮ ╷╷ ┌╮ ╭╮              │ ▾ Overdue  1                                                         ▐|
-|   ╵╵ ╰╯ └╯ ╰╯              ▐   ○ late one                                                         ▐|
-|   vx.y.z                   ▐      15 Oct   nudo                                                   ▐|
+|   ╵╵ ╰╯ └╯ ╰╯              ▐   ○ nudo › late one                                                  ▐|
+|   vx.y.z                   ▐     ◷ 15 Oct                                                         ▐|
 | ─────────────────────────  │                                                                      ▐|
 |   Today                 3  │ ▾ Today  3                                                           ▐|
-|   Upcoming              2  │ ▾ ○ due today                                                        ▐|
-| ▌ All                   7  │   │  waiting   nudo                                                  ▐|
+|   Upcoming              2  │ ▾ ○ nudo › due today                                                 ▐|
+| ▌ All                   7  │   │ ⏸ waiting                                                        ▐|
 | ─────────────────────────  │   ╰──○ a subtask                                                     ▐|
-|   Inbox                    │   ○ other today                                                      ▐|
-| ─────────────────────────  │      waiting   other                                                 ▐|
+|   Inbox                    │   ○ other › other today                                              ▐|
+| ─────────────────────────  │     ⏸ waiting                                                        ▐|
 | ▸ nudo                  5  │                                                                      ▐|
 |   other                 2  │ ▾ Upcoming  2                                                        │|
-|                            │   ○ tomorrow thing                                                   │|
-|                            │      tomorrow   other                                                │|
-|                            │   ○ next week                                                        │|
+|                            │   ○ other › tomorrow thing                                           │|
+|                            │     ◷ tomorrow                                                       │|
+|                            │   ○ nudo › next week                                                 │|
 |                            ╰──────────────────────────────────────────────────────────────────────╯|
 | a add space done d due e edit n notes del delete → open tab view s search c completed              |
 | q quit                                                                                      ? help |

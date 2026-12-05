@@ -166,6 +166,8 @@ pub(super) struct FakeIo {
     mouse: bool,
     /// Every time mouse capture went on or off.
     pub(super) mouse_changes: Vec<bool>,
+    /// What the terminal answers when asked for its colours again.
+    pub(super) terminal_theme: Option<crate::tui::shared::theme::Theme>,
     /// Whether mouse capture was on each time the editor was opened.
     pub(super) mouse_in_the_editor: Vec<bool>,
     pub(super) copied: Vec<String>,
@@ -205,6 +207,7 @@ impl FakeIo {
             since: None,
             mouse: false,
             mouse_changes: Vec::new(),
+            terminal_theme: None,
             mouse_in_the_editor: Vec::new(),
             copied: Vec::new(),
             opened: Vec::new(),
@@ -223,6 +226,12 @@ impl FakeIo {
     }
 
     /// Puts events at the front of the script, for the loop to read next.
+    /// Whether a cell of the last frame has `bg` as its background.
+    pub(super) fn has_background(&self, bg: ratatui::style::Color) -> bool {
+        let buffer = self.terminal.backend().buffer();
+        buffer.content().iter().any(|cell| cell.bg == bg)
+    }
+
     pub(super) fn then(&mut self, events: Vec<Event>) {
         for event in events.into_iter().rev() {
             self.script.push_front(Step::Event(event));
@@ -326,6 +335,10 @@ impl Io for FakeIo {
     fn today(&self) -> NaiveDate {
         self.today
     }
+
+    fn terminal_theme(&mut self, _idle: bool) -> Option<crate::tui::shared::theme::Theme> {
+        self.terminal_theme
+    }
 }
 
 /// A server with tasks in its inbox, and a TUI about to start there as `tui::run` starts
@@ -427,7 +440,14 @@ impl Session {
                 }
             });
         };
-        let result = event_loop(&mut io, &mut app, &mut worker, background, start_live);
+        let result = event_loop(
+            &mut io,
+            &mut app,
+            &mut worker,
+            background,
+            start_live,
+            crate::theme::load(None, crate::theme::Source::Name("default")).unwrap(),
+        );
         assert_eq!(io.script.len(), 1, "the loop ended before its script");
         Ran { result, io, log }
     }

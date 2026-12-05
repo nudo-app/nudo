@@ -24,8 +24,9 @@ use nudo_core::model::Task;
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::cursor::MoveTo;
 use ratatui::crossterm::event::{
-    self, DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture,
-    Event, KeyboardEnhancementFlags, PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
+    self, DisableBracketedPaste, DisableFocusChange, DisableMouseCapture, EnableBracketedPaste,
+    EnableFocusChange, EnableMouseCapture, Event, KeyboardEnhancementFlags,
+    PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
 };
 use ratatui::crossterm::execute;
 use ratatui::crossterm::terminal::{
@@ -50,6 +51,7 @@ use runtime::{follow, live, opener, settings, state};
 use shared::effect::Effect;
 use shared::effect::InEditor;
 use shared::links::OpenUrl;
+use shared::theme::TerminalAnswer;
 
 /// `follow`: a file where another program writes the directory the user is at; see
 /// [`follow`].
@@ -70,7 +72,8 @@ pub fn run(
         app.open_view(View::All);
     }
     app.set_load_state(LoadState::Loading);
-    app.set_theme(shared::theme::Theme::detect_terminal().restyled(&loaded));
+    let (detected, answer) = shared::theme::Theme::detect_terminal();
+    app.set_theme(detected.restyled(&loaded));
     app.set_icons(config.tui_icons());
     app.set_blink(config.tui_blink());
     app.set_stage_pill(config.tui_stage_pill());
@@ -98,6 +101,7 @@ pub fn run(
         }
     };
     let _paste = BracketedPaste::enable();
+    let _focus = FocusReports::enable();
     let keyboard = KeyboardEnhancement::enable();
     restore_only_on_main(std::thread::current().id(), noted.clone());
     let background = Background::channel();
@@ -109,7 +113,7 @@ pub fn run(
     settings::spawn_for_config(
         settings::Settings {
             density,
-            theme: Box::new(loaded),
+            theme: Box::new(loaded.clone()),
         },
         background.sender(),
     );
@@ -126,8 +130,17 @@ pub fn run(
         let mut tty = Tty {
             terminal: &mut terminal,
             mouse: MouseCapture::default(),
+            answers: !matches!(answer, TerminalAnswer::Silent),
+            over_ssh: runtime::opener::over_ssh(|name| std::env::var_os(name)),
         };
-        event_loop(&mut tty, &mut app, &mut worker, background, start_live)
+        event_loop(
+            &mut tty,
+            &mut app,
+            &mut worker,
+            background,
+            start_live,
+            loaded,
+        )
     };
     // Still on the alternate screen, where the flags were pushed: the stack of the main
     // screen is another one.
@@ -270,6 +283,23 @@ impl Drop for BracketedPaste {
     }
 }
 
+/// The terminal tells when it gets the focus back, so the theme can follow a switch
+/// between light and dark made meanwhile. Off again when dropped.
+struct FocusReports;
+
+impl FocusReports {
+    fn enable() -> Self {
+        let _ = execute!(std::io::stdout(), EnableFocusChange);
+        Self
+    }
+}
+
+impl Drop for FocusReports {
+    fn drop(&mut self) {
+        let _ = execute!(std::io::stdout(), DisableFocusChange);
+    }
+}
+
 /// Mouse reporting, off again when dropped so that no exit leaves it on in the shell.
 #[derive(Default)]
 struct MouseCapture {
@@ -299,6 +329,11 @@ impl Drop for MouseCapture {
 struct Tty<'a> {
     terminal: &'a mut DefaultTerminal,
     mouse: MouseCapture,
+    /// Whether the terminal answers when asked for its colours: one that stayed silent is
+    /// not asked again.
+    answers: bool,
+    /// Over SSH, where each question waits for a round trip.
+    over_ssh: bool,
 }
 
 impl Io for Tty<'_> {
@@ -324,6 +359,21 @@ impl Io for Tty<'_> {
 
     fn read(&mut self) -> Result<Event> {
         event::read().map_err(|e| Error::Terminal(e.to_string()))
+    }
+
+    fn terminal_theme(&mut self, idle: bool) -> Option<shared::theme::Theme> {
+        // Over SSH the loop would stop for a round trip every few seconds: only on focus.
+        if !self.answers || (idle && self.over_ssh) {
+            return None;
+        }
+        match shared::theme::Theme::ask_terminal() {
+            TerminalAnswer::Colours(theme) => Some(theme),
+            TerminalAnswer::Silent => {
+                self.answers = false;
+                None
+            }
+            TerminalAnswer::Garbled => None,
+        }
     }
 
     fn set_mouse(&mut self, on: bool) {
@@ -536,6 +586,7 @@ fn edit_in_editor(
     let _ = execute!(
         std::io::stdout(),
         DisableBracketedPaste,
+        DisableFocusChange,
         LeaveAlternateScreen,
         Clear(ClearType::All),
         MoveTo(0, 0)
@@ -551,7 +602,8 @@ fn edit_in_editor(
     let _ = execute!(
         std::io::stdout(),
         EnterAlternateScreen,
-        EnableBracketedPaste
+        EnableBracketedPaste,
+        EnableFocusChange
     );
     if enhanced {
         push_keyboard();

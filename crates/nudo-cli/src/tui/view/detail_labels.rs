@@ -61,10 +61,10 @@ pub(super) fn label_lines(
 }
 
 /// A subtask's pills: its stage first when `stage` says to show it, then its labels.
-fn subtask_pills(task: &Task, theme: Theme, stage: bool) -> Vec<Pill> {
+fn subtask_pills(task: &Task, icons: bool, theme: Theme, stage: bool) -> Vec<Pill> {
     let stage = stage_to_show(task).filter(|_| stage);
     stage
-        .map(|stage| stage_pill_of(stage, theme))
+        .map(|stage| stage_pill_of(stage, icons, theme))
         .into_iter()
         .chain(label_pills(task, theme))
         .collect()
@@ -81,7 +81,7 @@ pub(super) fn subtask_label_lines(
     width: usize,
 ) -> Vec<(Line<'static>, Join)> {
     pill_lines_at(
-        &subtask_pills(task, theme, stage),
+        &subtask_pills(task, icons, theme, stage),
         icons,
         width,
         SUBTASK_INDENT,
@@ -101,7 +101,7 @@ pub(super) fn subtask_inline_pills(
     stage: bool,
     room: usize,
 ) -> Option<Vec<Span<'static>>> {
-    let pills: Vec<Vec<Span<'static>>> = subtask_pills(task, theme, stage)
+    let pills: Vec<Vec<Span<'static>>> = subtask_pills(task, icons, theme, stage)
         .iter()
         .map(|pill| pill.spans(icons))
         .collect();

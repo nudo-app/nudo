@@ -20,7 +20,7 @@ use crate::tui::shared::theme::Theme;
 use crate::tui::view::icons;
 use crate::tui::view::markdown_inline;
 use crate::tui::view::pills::{
-    Pill, due_label, label_pills, stage_pill_of, stage_to_show, waiting_pill,
+    Pill, due_label, due_text, label_pills, stage_pill_of, stage_to_show, waiting_pill,
 };
 
 /// Where the rows of the list find what they show by id. The TUI's is `App`; a test can
@@ -104,7 +104,8 @@ impl<'a> ListRows<'a> {
     fn due(&mut self, due: NaiveDate, time: Option<NaiveTime>) -> Pill {
         let RowContext { today, theme, .. } = self.context;
         let entry = self.due.entry((due, time));
-        let pill = entry.or_insert_with(|| due_label(due, time, today, theme));
+        let icons = self.context.icons;
+        let pill = entry.or_insert_with(|| due_label(due, time, today, icons, theme));
         pill.clone()
     }
 
@@ -117,21 +118,45 @@ impl<'a> ListRows<'a> {
             return Some(self.due(due, task.due_time));
         }
         let time = task.due_time?;
-        let Pill { bg, fg, .. } = self.due(due, None);
-        Some(Pill::auto(time.format("%H:%M").to_string(), bg, fg))
+        let Pill { fg, .. } = self.due(due, None);
+        let time = time.format("%H:%M").to_string();
+        Some(due_text(&time, fg, self.context.icons))
     }
 
     /// The stage pill of a task, which goes first, when it shows one (see [`stage_to_show`]).
     fn stage_pill(&mut self, task: &Task) -> Option<Pill> {
         let RowContext {
-            theme, stage_pill, ..
+            theme,
+            stage_pill,
+            icons,
+            ..
         } = self.context;
         let stage = stage_to_show(task).filter(|_| stage_pill)?;
         let pill = self
             .stages
             .entry(stage)
-            .or_insert_with(|| stage_pill_of(stage, theme));
+            .or_insert_with(|| stage_pill_of(stage, icons, theme));
         Some(pill.clone())
+    }
+
+    /// The project of a top-level task in mixed views, as bare text before its title,
+    /// with [`PROJECT_SEPARATOR`] between them, in the dim colour; a name wider than half
+    /// the row is cut.
+    fn project_pill(&mut self, task: &Task, depth: u8) -> Option<Pill> {
+        let RowContext { theme, global, .. } = self.context;
+        if !global || depth != 0 {
+            return None;
+        }
+        // A long name takes at most half the row, so the title keeps room beside it.
+        let half = pill_room(self.width, title_left(depth, self.context.ids)) / 2;
+        let name = truncate(
+            &self.project(task.project_id),
+            half.saturating_sub(2).max(1),
+        );
+        Some(Pill::text(
+            format!("{name} {PROJECT_SEPARATOR}"),
+            theme.dim_color(),
+        ))
     }
 
     fn project(&mut self, id: ProjectId) -> String {
@@ -215,7 +240,11 @@ impl<'a> ListRows<'a> {
         depth: u8,
         section: Option<SectionKey>,
     ) -> TaskLayout {
-        let columns = TitleColumns::of(depth, self.context.ids);
+        let mut columns = TitleColumns::of(depth, self.context.ids);
+        let project = self.project_pill(task, depth);
+        if let Some(pill) = &project {
+            columns.first += pill.width() + 1;
+        }
         let marks = row_marks(task, self.context.icons).width();
         // The title is laid out as if it had no pills: they go on its last line or below
         // it, never inside it.
@@ -227,8 +256,8 @@ impl<'a> ListRows<'a> {
         );
         // The pills below the title start under the id, whatever the density.
         let column = columns.rest;
-        let pills = self.pills(task, depth, section, column);
-        let widths: Vec<usize> = pills.iter().map(|pill| pill::width(&pill.text)).collect();
+        let pills = self.pills(task, section, column);
+        let widths: Vec<usize> = pills.iter().map(Pill::width).collect();
         let inline = self.pills_inline(last_line_column(columns, rows), last, marks, &widths);
         TaskLayout {
             columns,
@@ -237,6 +266,7 @@ impl<'a> ListRows<'a> {
             pills,
             widths,
             inline,
+            project,
         }
     }
 
@@ -261,24 +291,17 @@ impl<'a> ListRows<'a> {
 
     /// The pills of a task, below its title or, in the comfortable density, on its line
     /// when they all fit (see [`ListRows::pills_inline`]), in this order: the stage pill (see
-    /// [`stage_to_show`]); the due pill
-    /// (see [`ListRows::due_pill`]); the pill of a blocked task; then the project, in mixed views, unless the parent
-    /// just above shows it; then its [labels](label_pills). The project is faded on a
-    /// completed task. A pill always shows whole, except one wider than the whole row,
+    /// [`stage_to_show`]); the due pill (see [`ListRows::due_pill`]); the pill of a blocked
+    /// task; then its [labels](label_pills). The project goes before the title instead (see
+    /// [`ListRows::project_pill`]). A pill always shows whole, except one wider than the whole row,
     /// which is cut to fit it; a row without room for even an empty pill shows none.
     pub(super) fn pills(
         &mut self,
         task: &Task,
-        depth: u8,
         section: Option<SectionKey>,
         column: usize,
     ) -> Vec<Pill> {
-        let RowContext {
-            today,
-            theme,
-            global,
-            ..
-        } = self.context;
+        let RowContext { today, theme, .. } = self.context;
         let section_date = match section {
             Some(SectionKey::Today) => Some(today),
             Some(SectionKey::Date(d)) => Some(d),
@@ -288,15 +311,7 @@ impl<'a> ListRows<'a> {
         pills.extend(self.stage_pill(task));
         pills.extend(self.due_pill(task, section_date));
         if task.is_blocked() {
-            pills.push(waiting_pill(self.context.icons, theme));
-        }
-        if global && depth == 0 {
-            let (bg, fg) = if task.is_completed() {
-                theme.done_pill()
-            } else {
-                theme.quiet_pill(true)
-            };
-            pills.push(Pill::auto(self.project(task.project_id), bg, fg));
+            pills.push(waiting_pill(theme));
         }
         pills.extend(label_pills(task, theme));
         let room = pill_room(self.width, column);
@@ -313,6 +328,9 @@ impl<'a> ListRows<'a> {
     }
 }
 
+/// What separates a task's project from its title in mixed views.
+const PROJECT_SEPARATOR: &str = "›";
+
 /// How a task's row is laid out: the columns of its title, the lines it takes, its pills
 /// and where they go. The measurement of a row and its drawing both read it.
 pub(super) struct TaskLayout {
@@ -328,6 +346,9 @@ pub(super) struct TaskLayout {
     pub widths: Vec<usize>,
     /// Whether the pills go on the last line of the title, after the marks.
     pub inline: bool,
+    /// The project's pill before the title, in mixed views; its columns and a space after
+    /// it are part of [`TitleColumns::first`].
+    pub project: Option<Pill>,
 }
 
 /// Columns of a task row before its title: the indent of its depth and the check. The
@@ -601,22 +622,15 @@ mod tests {
         let column = TitleColumns::of(0, false).first;
 
         // In its own section the pill is the time alone, in the colors of the day.
-        let in_today = rows.pills(&today, 0, Some(SectionKey::Today), column);
-        assert_eq!(
-            in_today,
-            [Pill::auto(
-                "10:00".into(),
-                theme.warning(),
-                theme.pill_text(theme.warning())
-            )]
-        );
-        let in_date = rows.pills(&soon, 0, Some(SectionKey::Date(day("2026-10-30"))), column);
-        let Pill { bg, fg, .. } = due_label(day("2026-10-30"), None, day("2026-10-19"), theme);
-        assert_eq!(in_date, [Pill::auto("10:00".into(), bg, fg)]);
+        let in_today = rows.pills(&today, Some(SectionKey::Today), column);
+        assert_eq!(in_today, [due_text("10:00", theme.warning(), false)]);
+        let in_date = rows.pills(&soon, Some(SectionKey::Date(day("2026-10-30"))), column);
+        let Pill { fg, .. } = due_label(day("2026-10-30"), None, day("2026-10-19"), false, theme);
+        assert_eq!(in_date, [due_text("10:00", fg, false)]);
         // An all-day task has no pill there, and elsewhere the pill has day and time.
-        assert_eq!(rows.pills(&all_day, 0, Some(SectionKey::Today), column), []);
-        let elsewhere = rows.pills(&today, 0, None, column);
-        assert_eq!(elsewhere[0].text, "today 10:00");
+        assert_eq!(rows.pills(&all_day, Some(SectionKey::Today), column), []);
+        let elsewhere = rows.pills(&today, None, column);
+        assert_eq!(elsewhere[0].text, "◷ today 10:00");
     }
 
     #[test]
@@ -645,18 +659,11 @@ mod tests {
         let column = TitleColumns::of(0, false).first;
         let mut rows = ListRows::new(tasks.context(false), 40);
         let texts: Vec<String> = rows
-            .pills(&waiting, 0, None, column)
+            .pills(&waiting, None, column)
             .into_iter()
             .map(|pill| pill.text)
             .collect();
-        assert_eq!(texts, ["waiting", "blocked"]);
-
-        let mut context = tasks.context(false);
-        context.icons = true;
-        let mut rows = ListRows::new(context, 40);
-        let pills = rows.pills(&waiting, 0, None, column);
-        assert_eq!(pills[0].text, "\u{f0c1} waiting");
-        assert_eq!(pills[1].text, "blocked");
+        assert_eq!(texts, ["\u{23f8} waiting", "blocked"]);
     }
 
     #[test]
@@ -732,7 +739,7 @@ mod tests {
     #[test]
     fn the_remote_icon_follows_the_notes_and_comments_icons() {
         let task = marked(2, true, 1);
-        assert_eq!(row_marks(&task, true), " \u{f24a} \u{f0e5} \u{e725} ");
+        assert_eq!(row_marks(&task, true), " \u{f24a}  \u{f0e5} \u{e725} ");
     }
 
     #[test]
@@ -740,8 +747,8 @@ mod tests {
         for (notes, comments, links, marks) in [
             (true, 0, 0, " \u{f24a} "),
             (false, 1, 0, " \u{f0e5} "),
-            (true, 1, 0, " \u{f24a} \u{f0e5} "),
-            (true, 1, 1, " \u{f24a} \u{f0e5} \u{e725} "),
+            (true, 1, 0, " \u{f24a}  \u{f0e5} "),
+            (true, 1, 1, " \u{f24a}  \u{f0e5} \u{e725} "),
         ] {
             let task = marked(links, notes, comments);
             let got = row_marks(&task, true);

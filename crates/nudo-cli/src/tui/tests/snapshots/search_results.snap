@@ -4,12 +4,12 @@ description: "100x16: the results of searching all projects for `to`, with the s
 ---
 | All  /to  [labels]                                                                     ● host:7878 |
 |                            ╭──────────────────────────────────────────────────────────────────────╮|
-|   ╭╮ ╷╷ ┌╮ ╭╮              ▐   ○ due today                                                        │|
-|   ╵╵ ╰╯ └╯ ╰╯              ▐      today   nudo                                                    │|
-|   vx.y.z                   │   ○ other today                                                      │|
-| ─────────────────────────  │      today   other                                                   │|
-|   Today                 3  │   ○ tomorrow thing                                                   │|
-|   Upcoming              2  │      tomorrow   other                                                │|
+|   ╭╮ ╷╷ ┌╮ ╭╮              ▐   ○ nudo › due today                                                 │|
+|   ╵╵ ╰╯ └╯ ╰╯              ▐     ◷ today                                                          │|
+|   vx.y.z                   │   ○ other › other today                                              │|
+| ─────────────────────────  │     ◷ today                                                          │|
+|   Today                 3  │   ○ other › tomorrow thing                                           │|
+|   Upcoming              2  │     ◷ tomorrow                                                       │|
 | ▌ All                   7  │                                                                      │|
 | ─────────────────────────  │                                                                      │|
 |   Inbox                    │                                                                      │|

@@ -751,7 +751,7 @@ mod tests {
         let sub = marked_subtask("short");
         let subtasks = [&sub];
         let area = Rect::new(0, 0, 40, 30);
-        for (icons, marks) in [(false, " ≡ ❝"), (true, " \u{f24a} \u{f0e5} \u{e725} ")] {
+        for (icons, marks) in [(false, " ≡ ❝"), (true, " \u{f24a}  \u{f0e5} \u{e725} ")] {
             let mut buf = Buffer::empty(area);
             let mut pane = pane(&parent, subtasks.to_vec());
             pane.icons = icons;
@@ -783,7 +783,7 @@ mod tests {
     }
 
     #[test]
-    fn a_subtasks_marks_are_accent_when_open_and_dimmed_when_done() {
+    fn a_subtasks_marks_are_bright_when_open_and_dimmed_when_done() {
         let parent = task(0xab_c100, "due today", None);
         let theme = Theme::default();
         let area = Rect::new(0, 0, 40, 30);
@@ -791,7 +791,7 @@ mod tests {
         let mut done = open.clone();
         done.completed_at = Some(done.created_at);
         for (sub, style) in [
-            (&open, Style::new().fg(theme.accent())),
+            (&open, Style::new().fg(theme.bright_text())),
             (&done, theme.dim()),
         ] {
             let subtasks = [sub];

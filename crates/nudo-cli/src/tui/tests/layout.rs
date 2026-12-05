@@ -534,7 +534,7 @@ fn the_date_goes_as_a_pill_below_the_title() {
     // Every title line starts right after the check; the pill goes after the last one.
     assert_eq!(lines[first], "   ○ buy biscuits and", "{screen}");
     assert_eq!(lines[first + 1], "     doughnuts", "{screen}");
-    assert_eq!(lines[first + 2].trim_end(), "      14 Oct", "{screen}");
+    assert_eq!(lines[first + 2].trim_end(), "     ◷ 14 Oct", "{screen}");
     assert!(lines[first + 3].contains("late one"), "{screen}");
 }
 
@@ -568,37 +568,34 @@ fn label_bg(app: &mut App, title: &str, label: &str) -> Option<Color> {
 }
 
 #[test]
-fn the_date_pill_keeps_its_color_on_the_selected_row_too() {
+fn the_date_keeps_its_color_on_the_selected_row_too() {
     let mut f = fixture();
     select(&mut f.app, f.today);
     assert_eq!(
-        style_below(&mut f.app, "late one", "15 Oct").bg,
+        style_below(&mut f.app, "late one", "15 Oct").fg,
         Some(Color::Red)
     );
     select(&mut f.app, f.late);
-    assert_eq!(
-        style_below(&mut f.app, "late one", "15 Oct").bg,
-        Some(Color::Red)
-    );
-    // The rest of the row still has the selection's background.
-    assert_eq!(
-        label_bg(&mut f.app, "late one", "late one"),
-        Some(f.app.chrome().theme().selection_bg())
-    );
+    let date = style_below(&mut f.app, "late one", "15 Oct");
+    assert_eq!(date.fg, Some(Color::Red));
+    // It has no box: the selection's background shows under it, as under the rest.
+    let selection = Some(f.app.chrome().theme().selection_bg());
+    assert_eq!(date.bg, selection);
+    assert_eq!(label_bg(&mut f.app, "late one", "late one"), selection);
 }
 
 #[test]
-fn with_icons_the_date_pill_is_a_rectangle() {
+fn with_icons_the_date_has_an_alarm_clock_and_no_box() {
     let mut f = Fixture::standard().with_icons().build();
     let below = line_below(&mut f.app, "late one", 50);
-    assert!(below.trim_end().ends_with("     15 Oct"), "{below}");
+    assert!(below.trim_end().ends_with("    ⏰ 15 Oct"), "{below}");
     assert!(
         !below.contains('\u{e0b6}') && !below.contains('\u{e0b4}'),
         "{below}"
     );
-    // The padding is part of the box, in the pill's color.
-    let edge = style_below(&mut f.app, "late one", " 15 Oct");
-    assert_eq!(edge.bg, Some(Color::Red));
+    let date = style_below(&mut f.app, "late one", "15 Oct");
+    assert_eq!(date.fg, Some(Color::Red));
+    assert_ne!(date.bg, Some(Color::Red));
 }
 
 #[test]
@@ -662,20 +659,20 @@ fn due_dates_are_left_out_when_the_section_says_them() {
         lines.next().unwrap_or_default().trim_end().to_string()
     };
     assert!(line("late one").ends_with("○ late one"), "{screen}");
-    assert!(below("late one").ends_with("     15 Oct"), "{screen}");
+    assert!(below("late one").ends_with("    ◷ 15 Oct"), "{screen}");
     assert!(line("next week").ends_with("○ next week"), "{screen}");
-    assert!(below("next week").ends_with("     Sat"), "{screen}");
+    assert!(below("next week").ends_with("    ◷ Sat"), "{screen}");
 
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('2')));
     let screen = render(&mut f.app, 40, 20);
-    // Each day is a section: no date on the tasks, and the project goes below.
+    // Each day is a section: no date on the tasks, and the project goes before the title.
     let mut lines = screen.lines().skip_while(|l| !l.contains("tomorrow thing"));
     assert!(
-        lines.next().unwrap().ends_with("○ tomorrow thing"),
+        lines.next().unwrap().ends_with("○ other › tomorrow thing"),
         "{screen}"
     );
-    assert_eq!(lines.next().unwrap(), "▌     other", "{screen}");
+    assert_eq!(lines.next().unwrap().trim(), "", "{screen}");
 }
 
 #[test]
@@ -838,60 +835,69 @@ fn style_below(app: &mut App, title: &str, text: &str) -> Style {
     buffer[(u16::try_from(x).unwrap(), y)].style()
 }
 
+/// Foreground and background of the first cell of `text` on the row with `title`.
+fn style_on_row(app: &mut App, title: &str, text: &str) -> Style {
+    let mut terminal = Terminal::new(TestBackend::new(50, 30)).unwrap();
+    draw(&mut terminal, app);
+    let buffer = terminal.backend().buffer();
+    let line = |y: u16| -> String { (0..50).map(|x| buffer[(x, y)].symbol()).collect() };
+    let y = (0..30).find(|&y| line(y).contains(title)).unwrap();
+    let row = line(y);
+    let x = row[..row.find(text).unwrap()].chars().count();
+    buffer[(u16::try_from(x).unwrap(), y)].style()
+}
+
 #[test]
-fn a_global_view_shows_the_project_as_a_pill_below_the_title() {
+fn a_global_view_shows_the_project_before_the_title() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('3')));
     assert_eq!(f.app.list().view(), View::All);
 
-    assert!(!row_of(&mut f.app, "due today").contains("nudo"));
-    assert_eq!(
-        line_below(&mut f.app, "due today", 50).trim_end(),
-        "   │  nudo"
-    );
-    let (bg, fg) = f.app.chrome().theme().quiet_pill(true);
-    let style = style_below(&mut f.app, "due today", "nudo");
-    assert_eq!((style.bg, style.fg), (Some(bg), Some(fg)));
-    // The pill box starts right after the check's column.
-    assert_eq!(style_below(&mut f.app, "due today", " nudo").bg, Some(bg));
+    let row = row_of(&mut f.app, "due today");
+    assert!(row.contains("○ nudo › due today"), "{row}");
+    assert!(!line_below(&mut f.app, "due today", 50).contains("nudo"));
+    // Bare text in the dim colour, with no box.
+    let dim = f.app.chrome().theme().dim_color();
+    let style = style_on_row(&mut f.app, "due today", "nudo");
+    assert_eq!(style.fg, Some(dim));
+    assert_eq!(style_on_row(&mut f.app, "due today", "›").fg, Some(dim));
+    assert_ne!(style.bg, Some(f.app.chrome().theme().quiet_pill(true).0));
 }
 
 #[test]
-fn the_project_pill_keeps_its_color_on_the_selected_row() {
+fn the_project_keeps_its_color_on_the_selected_row() {
     let mut f = fixture();
     f.app.handle_key(key(KeyCode::Char('3')));
     select(&mut f.app, f.today);
-    assert!(line_below(&mut f.app, "due today", 50).starts_with("▌"));
-    let (bg, _) = f.app.chrome().theme().quiet_pill(true);
-    assert_eq!(style_below(&mut f.app, "due today", "nudo").bg, Some(bg));
+    assert!(row_of(&mut f.app, "due today").starts_with("▌"));
+    let dim = f.app.chrome().theme().dim_color();
+    assert_eq!(style_on_row(&mut f.app, "due today", "nudo").fg, Some(dim));
 }
 
 #[test]
-fn a_completed_task_fades_its_project_pill() {
+fn a_completed_task_shows_its_project_dim_too() {
     let mut f = fixture_with_recent_work();
     f.app.handle_key(key(KeyCode::Char('1')));
-    let (bg, fg) = f.app.chrome().theme().done_pill();
-    let style = style_below(&mut f.app, "done here today", "nudo");
-    assert_eq!((style.bg, style.fg), (Some(bg), Some(fg)));
-    let (bg, fg) = f.app.chrome().theme().quiet_pill(true);
-    let style = style_below(&mut f.app, "due today", "nudo");
-    assert_eq!((style.bg, style.fg), (Some(bg), Some(fg)));
+    let dim = f.app.chrome().theme().dim_color();
+    for title in ["done here today", "due today"] {
+        assert_eq!(
+            style_on_row(&mut f.app, title, "nudo").fg,
+            Some(dim),
+            "{title}"
+        );
+    }
 }
 
 #[test]
-fn with_icons_the_project_pill_is_a_rectangle() {
+fn with_icons_the_project_is_the_same_text() {
     let mut f = Fixture::standard().with_icons().build();
     f.app.handle_key(key(KeyCode::Char('3')));
-    assert_eq!(
-        line_below(&mut f.app, "due today", 50).trim_end(),
-        "   │  nudo"
-    );
-    let (bg, _) = f.app.chrome().theme().quiet_pill(true);
-    assert_eq!(style_below(&mut f.app, "due today", " nudo").bg, Some(bg));
+    let row = row_of(&mut f.app, "due today");
+    assert!(row.contains("nudo › due today"), "{row}");
 }
 
 #[test]
-fn a_long_title_wraps_and_the_project_pill_goes_after_its_last_line() {
+fn a_long_title_wraps_after_the_project_and_goes_on_under_it() {
     let mut f = fixture();
     let mut tasks = f.app.data().tasks().to_vec();
     tasks.push(task(
@@ -906,26 +912,22 @@ fn a_long_title_wraps_and_the_project_pill_goes_after_its_last_line() {
     let lines: Vec<&str> = screen.lines().collect();
     let first = lines
         .iter()
-        .position(|l| l.contains("a very long"))
+        .position(|l| l.contains("nudo › a very"))
         .unwrap_or_else(|| panic!("{screen}"));
-    let pill = lines[first..]
-        .iter()
-        .position(|l| l.trim() == "nudo")
-        .unwrap_or_else(|| panic!("{screen}"));
-    assert!(pill > 1, "{screen}");
-    assert!(lines[first + pill - 1].contains("one line"), "{screen}");
+    assert!(lines[first + 1].starts_with("     "), "{screen}");
+    assert!(!lines.iter().any(|l| l.trim() == "nudo"), "{screen}");
 }
 
 #[test]
-fn a_project_view_shows_no_project_pill() {
+fn a_project_view_shows_no_project() {
     let mut f = fixture();
     assert!(!f.app.is_global());
-    let below = line_below(&mut f.app, "late one", 50);
-    assert!(!below.contains("nudo"), "{below}");
+    let row = row_of(&mut f.app, "late one");
+    assert!(!row.contains("nudo"), "{row}");
 }
 
 #[test]
-fn a_narrow_list_cuts_the_project_name_in_its_pill() {
+fn a_long_project_name_is_cut_to_half_the_row() {
     let mut f = fixture();
     let id = f.nudo;
     edit_projects(&mut f.app, |projects| {
@@ -933,59 +935,22 @@ fn a_narrow_list_cuts_the_project_name_in_its_pill() {
         nudo.project.name = "a project with a really long name".into();
     });
     f.app.handle_key(key(KeyCode::Char('3')));
-    // Only a pill wider than the whole row is cut, here to its 24 columns.
-    let below = line_below(&mut f.app, "due today", 24);
-    assert!(below.contains('…'), "{below}");
-    assert!(below.contains(" a project"), "{below}");
-    assert!(
-        unicode_width::UnicodeWidthStr::width(below.as_str()) <= 24,
-        "{below}"
-    );
-}
-
-/// The fixture in the All view, with the project of its tasks renamed to `name`.
-fn all_with_project_named(name: &str) -> Fixture {
-    let mut f = fixture();
-    let id = f.nudo;
-    edit_projects(&mut f.app, |projects| {
-        let nudo = projects.iter_mut().find(|p| p.project.id == id).unwrap();
-        nudo.project.name = name.into();
-    });
-    f.app.handle_key(key(KeyCode::Char('3')));
-    f
+    let row = row_of(&mut f.app, "due today");
+    assert!(row.contains("a project with a re… › due today"), "{row}");
 }
 
 #[test]
-fn in_a_global_view_the_date_pill_comes_first_and_the_project_shares_its_line() {
-    let mut f = all_with_project_named("nudo");
+fn in_a_global_view_the_date_goes_below_a_title_led_by_its_project() {
+    let mut f = fixture();
+    f.app.handle_key(key(KeyCode::Char('3')));
     let screen = render_text(&mut f.app, 50, 30);
     let lines: Vec<&str> = screen
         .lines()
         .skip_while(|l| !l.contains("late one"))
         .collect();
     // The selected row: the bar takes the first column.
-    assert_eq!(lines[0], "▌  ○ late one", "{screen}");
-    assert_eq!(lines[1], "▌     15 Oct   nudo", "{screen}");
-}
-
-#[test]
-fn a_project_pill_that_does_not_fit_after_the_date_goes_whole_to_the_next_line() {
-    let name = "a project with a long name";
-    let mut f = all_with_project_named(name);
-    let screen = render_text(&mut f.app, 50, 30);
-    assert!(
-        screen.contains(&format!("▌     15 Oct   {name}")),
-        "{screen}"
-    );
-
-    let screen = render_text(&mut f.app, 36, 30);
-    let lines: Vec<&str> = screen
-        .lines()
-        .skip_while(|l| !l.contains("late one"))
-        .collect();
-    assert_eq!(lines[1], "▌     15 Oct", "{screen}");
-    assert_eq!(lines[2], format!("▌     {name}"), "{screen}");
-    assert!(!screen.contains('…'), "{screen}");
+    assert_eq!(lines[0], "▌  ○ nudo › late one", "{screen}");
+    assert_eq!(lines[1], "▌    ◷ 15 Oct", "{screen}");
 }
 
 #[test]
@@ -994,7 +959,7 @@ fn a_subtask_under_its_parent_does_not_repeat_the_project() {
     f.app.handle_key(key(KeyCode::Char('3')));
     assert_eq!(f.app.list().view(), View::All);
 
-    assert!(line_below(&mut f.app, "due today", 50).contains("nudo"));
+    assert!(row_of(&mut f.app, "due today").contains("nudo › due today"));
     assert!(!row_of(&mut f.app, "a subtask").contains("nudo"));
     assert!(!line_below(&mut f.app, "a subtask", 50).contains("nudo"));
 }
@@ -1010,9 +975,9 @@ fn a_subtask_without_its_parent_in_the_view_shows_the_project() {
     set_tasks(&mut f.app, tasks);
     f.app.handle_key(key(KeyCode::Char('1')));
 
-    assert!(line_below(&mut f.app, "a subtask", 50).contains("nudo"));
-    // Apart from its parent it hangs from nothing.
     let row = row_of(&mut f.app, "a subtask");
+    assert!(row.contains("nudo › a subtask"), "{row}");
+    // Apart from its parent it hangs from nothing.
     assert!(!row.contains(['├', '╰', '│']), "{row}");
 }
 

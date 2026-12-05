@@ -73,19 +73,38 @@ impl Theme {
         self.styles
     }
 
-    /// Asks the terminal for its colors, and the environment for how many it shows.
-    pub fn detect_terminal() -> Self {
-        let truecolor = std::env::var("COLORTERM").is_ok_and(|v| v == "truecolor" || v == "24bit");
+    /// Asks the terminal for its colors, and the environment for how many it shows, with
+    /// what it answered; a dark terminal when it did not tell.
+    pub fn detect_terminal() -> (Self, TerminalAnswer) {
+        let answer = Self::ask_terminal();
+        let theme = match answer {
+            TerminalAnswer::Colours(theme) => theme,
+            TerminalAnswer::Silent | TerminalAnswer::Garbled => Self::new(false, truecolor()),
+        };
+        (theme, answer)
+    }
+
+    /// What the terminal answers when asked for its colours.
+    pub fn ask_terminal() -> TerminalAnswer {
         let mut options = terminal_colorsaurus::QueryOptions::default();
         // Terminals that cannot answer are told apart at once; this only bounds a slow link.
         options.timeout = Duration::from_millis(300);
         match terminal_colorsaurus::color_palette(options) {
             Ok(palette) => {
                 let light = palette.theme_mode() == terminal_colorsaurus::ThemeMode::Light;
-                Self::new(light, truecolor).with_background(palette.background.scale_to_8bit())
+                let theme = Self::new(light, truecolor());
+                TerminalAnswer::Colours(theme.with_background(palette.background.scale_to_8bit()))
             }
-            Err(_) => Self::new(false, truecolor),
+            Err(terminal_colorsaurus::Error::Parse(_)) => TerminalAnswer::Garbled,
+            Err(_) => TerminalAnswer::Silent,
         }
+    }
+
+    /// Whether `other` sees the terminal the same way: its mode, its colours and its
+    /// background.
+    pub fn same_terminal(self, other: Self) -> bool {
+        (self.light, self.truecolor, self.background)
+            == (other.light, other.truecolor, other.background)
     }
 
     /// A color of the theme as this terminal shows it: a hex color of a theme becomes the
@@ -126,6 +145,19 @@ impl Theme {
     /// otherwise.
     pub fn text(self) -> Style {
         Style::new().fg(self.fit(self.styles.palette.text))
+    }
+
+    /// Text a little softer than [`Self::text`], such as a due date: most of the way from
+    /// the background to the foreground, or [`Self::dim_color`] when the background is not
+    /// known.
+    pub fn soft_text(self) -> Color {
+        self.surface(0.7).unwrap_or_else(|| self.dim_color())
+    }
+
+    /// Text that stands out more than the title: white on a dark terminal, black on a
+    /// light one, such as the marks of a task with notes or comments.
+    pub fn bright_text(self) -> Color {
+        self.text_on(self.terminal_background())
     }
 
     /// Overdue, errors, offline.
@@ -222,8 +254,16 @@ impl Theme {
     /// A background that is the terminal's own (`Reset`) reads as black or white by mode.
     pub fn pill_text(self, bg: Color) -> Color {
         // Without a colour of its own, the background is the terminal's.
-        let terminal = if self.light { Rgb::WHITE } else { Rgb::BLACK };
-        let rgb = color_rgb(bg).unwrap_or(terminal);
+        self.text_on(color_rgb(bg).unwrap_or(self.terminal_background()))
+    }
+
+    /// The terminal's own background, by mode.
+    fn terminal_background(self) -> Rgb {
+        if self.light { Rgb::WHITE } else { Rgb::BLACK }
+    }
+
+    /// Black or white over `rgb`, as [`Self::pill_text`] picks it.
+    fn text_on(self, rgb: Rgb) -> Color {
         let black = text_color(rgb) == Rgb::BLACK;
         match (self.truecolor, black) {
             (true, true) => Color::Rgb(0, 0, 0),
@@ -323,6 +363,22 @@ impl Theme {
     pub fn code_style(self) -> Style {
         self.fit_style(self.styles.markdown.code)
     }
+}
+
+/// What a terminal answers when asked for its colours (see [`Theme::ask_terminal`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum TerminalAnswer {
+    /// Its mode and background.
+    Colours(Theme),
+    /// Nothing in time, or that it cannot tell: asking again would only make the TUI wait.
+    Silent,
+    /// Something else came first, such as a key pressed just then.
+    Garbled,
+}
+
+/// Whether the environment says the terminal shows 24-bit colour.
+fn truecolor() -> bool {
+    std::env::var("COLORTERM").is_ok_and(|v| v == "truecolor" || v == "24bit")
 }
 
 #[cfg(test)]

@@ -6,7 +6,7 @@ description: "100x20: the move picker of a task with subtasks: only projects, an
 |                            ╭──────────────────────────────────────────────────────────────────────╮|
 |   ╭╮ ╷╷ ┌╮ ╭╮              │ ▾ Overdue  1                                                         │|
 |   ╵╵ ╰╯ └╯ ╰╯              │   ○ late one                                                         │|
-|   vx.y.z                   │      15 Oct                                                          │|
+|   vx.y.z                   │     ◷ 15 Oct                                                         │|
 | ─────────────────────────  │                                                                      │|
 |   Today                 ┌ Move “due today” ──────────────────────────────┐                        │|
 |   Upcoming              │>                                               │                        │|

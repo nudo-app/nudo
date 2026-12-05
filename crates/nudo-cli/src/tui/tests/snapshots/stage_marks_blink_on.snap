@@ -6,17 +6,17 @@ description: "100x22: `wip` and the `ci` subtask show `●` in their colours, `g
 |                            ╭──────────────────────────────────────────────────────────────────────╮|
 |   ╭╮ ╷╷ ┌╮ ╭╮              │ ▾ Overdue  1                                                         │|
 |   ╵╵ ╰╯ └╯ ╰╯              ▐   ● late one                                                         │|
-|   vx.y.z                   ▐      in progress   15 Oct                                            │|
+|   vx.y.z                   ▐     ⚙ in progress ◷ 15 Oct                                           │|
 | ─────────────────────────  │                                                                      │|
 |   Today                 3  │ ▾ Today  2                                                           │|
 |   Upcoming              2  │ ▾ ○ due today                                                        │|
-|   All                   7  │   │  grooming                                                        │|
+|   All                   7  │   │ ⚙ grooming                                                       │|
 | ─────────────────────────  │   ╰──● a subtask                                                     │|
-|   Inbox                    │         CI                                                           │|
+|   Inbox                    │        ⚙ CI                                                          │|
 | ─────────────────────────  │                                                                      │|
 | ▌ nudo                  5  │ ▾ Upcoming  1                                                        │|
 |   other                 2  │   ○ next week                                                        │|
-|                            │      ready   Sat                                                     │|
+|                            │     ⚙ ready ◷ Sat                                                    │|
 |                            │                                                                      │|
 |                            │ ▾ No date  1                                                         │|
 |                            │   ○ someday                                                          │|

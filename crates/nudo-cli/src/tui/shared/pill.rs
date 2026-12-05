@@ -1,7 +1,7 @@
-//! Pills: a short label in a colored box, such as a task's due date.
+//! Pills: a short label in a colored box, such as a label of a task.
 //!
 //! [`pill`] builds the spans and [`width`] says how many columns they take, which is the
-//! same in both styles, so a layout never depends on the icons setting.
+//! same in both styles, so the round caps never move a layout.
 
 use ratatui::style::{Color, Style};
 use ratatui::text::Span;

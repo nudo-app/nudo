@@ -345,6 +345,23 @@ fn dragging_over_a_list_title_that_starts_after_its_id_copies_a_space_between() 
 }
 
 #[test]
+fn dragging_over_a_list_task_in_a_global_view_leaves_its_project_out() {
+    let mut f = fixture();
+    f.app.set_ids(true);
+    f.app.handle_key(key(KeyCode::Char('3')));
+    let s = list_only(&render(&mut f.app, W, H));
+    let tag = tag(&f, f.late);
+    assert!(s.contains(&format!("nudo › {tag} late one")), "{s}");
+    drag(&mut f.app, spot(&s, &tag), &[end_of(&s, "late one")]);
+    assert_eq!(copied(&mut f), Some(format!("{tag} late one")));
+    // The project is layout: a drag that starts on it selects nothing.
+    let s = list_only(&render(&mut f.app, W, H));
+    let (x, y) = spot(&s, &tag);
+    drag(&mut f.app, (x - 4, y), &[end_of(&s, "late one")]);
+    assert_eq!(copied(&mut f), None);
+}
+
+#[test]
 fn dragging_past_a_list_task_stays_within_it() {
     let mut f = fixture();
     let s = render(&mut f.app, W, H);

@@ -6,7 +6,7 @@ description: "100x16: the list beside the sidebar in German, the longest languag
 |                            ╭──────────────────────────────────────────────────────────────────────╮|
 |   ╭╮ ╷╷ ┌╮ ╭╮             ││ ▾ Überfällig  1                                                      ▐|
 |   ╵╵ ╰╯ └╯ ╰╯             │▐   ○ late one                                                         ▐|
-|   vx.y.z                  │▐      15. Okt                                                         ▐|
+|   vx.y.z                  │▐     ◷ 15. Okt                                                        ▐|
 | ───────────────────────── ││                                                                      ▐|
 |   Heute                 3 ││ ▾ Heute  2                                                           ▐|
 |   Bald                  2 ││ ▾ ○ due today                                                        ▐|
@@ -14,7 +14,7 @@ description: "100x16: the list beside the sidebar in German, the longest languag
 | ───────────────────────── ││                                                                      ▐|
 |   Eingang                 ││ ▾ Bald  1                                                            │|
 | ───────────────────────── ││   ○ next week                                                        │|
-| ▌ nudo                  5  │      Sa                                                              │|
+| ▌ nudo                  5  │     ◷ Sa                                                             │|
 |                            ╰──────────────────────────────────────────────────────────────────────╯|
 | a neu space erledigt d fällig e ändern n Notizen del löschen → öffnen tab Ansicht s suchen         |
 | c erledigte q beenden                                                                      ? Hilfe |

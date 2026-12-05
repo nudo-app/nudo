@@ -175,7 +175,7 @@ mod tests {
         let task = TaskId::from_uuid(Uuid::from_u128(1));
         let mut refs = TaskRefs::default();
         refs.insert("abc123", task);
-        let link = Style::new().fg(Theme::default().accent()).underlined();
+        let link = link_style();
         let lines = vec![
             (Line::raw("no links here"), Join::Break),
             (
@@ -206,7 +206,7 @@ mod tests {
         let task = TaskId::from_uuid(Uuid::from_u128(1));
         let mut refs = TaskRefs::default();
         refs.insert("abc123", task);
-        let link = Style::new().fg(Theme::default().accent()).underlined();
+        let link = link_style();
         let line = Line::from(vec![
             Span::styled("abc123", link),
             Span::raw(" "),
@@ -234,7 +234,7 @@ mod tests {
         let task = TaskId::from_uuid(Uuid::from_u128(1));
         let mut refs = TaskRefs::default();
         refs.insert("abc123", task);
-        let link = Style::new().fg(Theme::default().accent()).underlined();
+        let link = link_style();
         let lines = vec![
             (
                 Line::from(vec![Span::raw("see "), Span::styled("abc123", link)]),

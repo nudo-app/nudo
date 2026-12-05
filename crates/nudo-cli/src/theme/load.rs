@@ -421,7 +421,8 @@ mod tests {
             loaded.dark.markdown.heading,
             Style::new().fg(Color::Red).add_modifier(Modifier::ITALIC)
         );
-        assert_eq!(loaded.dark.markdown.url.fg, Some(Color::Red));
+        // A style the child leaves out is the parent's.
+        assert_eq!(loaded.dark.markdown.url, base.markdown.url);
         // A surface keeps the keys the child leaves out.
         assert_eq!(loaded.dark.surfaces.pill.amount, 0.5);
         assert_eq!(

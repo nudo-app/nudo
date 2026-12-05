@@ -30,6 +30,8 @@ pub enum Read {
     Redraw,
     /// A new frame, and a message for the input queue.
     Msg(Msg),
+    /// The terminal got the focus back: its colours may have changed meanwhile.
+    Focused,
 }
 
 /// Reads a terminal event that came at `now`. While a scrollbar is held (`scroll_drag`), a
@@ -41,6 +43,7 @@ pub fn read(event: Event, now: Instant, scroll_drag: bool) -> Read {
         Event::Mouse(_) => Read::Ignore,
         Event::Paste(text) => Read::Msg(Msg::Paste(text)),
         Event::Key(key) if key.kind == KeyEventKind::Press => Read::Msg(Msg::Key(key)),
+        Event::FocusGained => Read::Focused,
         _ => Read::Redraw,
     }
 }

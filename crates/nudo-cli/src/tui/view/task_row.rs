@@ -18,13 +18,13 @@ use crate::tui::shared::theme::Theme;
 use crate::tui::view::icons;
 use crate::tui::view::markdown_inline;
 
-/// The style of a task's marks: easy to spot on open tasks, faded with the rest of a
-/// completed one.
+/// The style of a task's marks: bright on open tasks, faded with the rest of a completed
+/// one.
 pub(super) fn marks_style(task: &Task, theme: Theme) -> Style {
     if task.is_completed() {
         theme.dim()
     } else {
-        Style::new().fg(theme.accent())
+        Style::new().fg(theme.bright_text())
     }
 }
 
@@ -233,6 +233,11 @@ fn task_text(
         id: context
             .ids
             .then(|| Span::styled(format!("[{}] ", task.short_id()), context.theme.dim())),
+        project: plan.project.as_ref().map_or_else(Vec::new, |pill| {
+            let mut spans = pill.spans(context.icons);
+            spans.push(Span::raw(" "));
+            spans
+        }),
         marks,
         marks_style: marks_style(task, context.theme),
         pills: plan
@@ -313,6 +318,8 @@ struct TaskRowParts {
     check: Span<'static>,
     /// Its short id in brackets, when the ids show.
     id: Option<Span<'static>>,
+    /// Its project and a space, before the id and the title in mixed views.
+    project: Vec<Span<'static>>,
     /// The marks of a task with notes, comments or remotes, and their style.
     marks: Cow<'static, str>,
     marks_style: Style,
@@ -336,6 +343,7 @@ fn task_row_text(layout: TaskRowLayout, parts: TaskRowParts) -> (Text<'static>, 
         marker,
         check,
         id,
+        project,
         marks,
         marks_style,
         pills,
@@ -367,6 +375,9 @@ fn task_row_text(layout: TaskRowLayout, parts: TaskRowParts) -> (Text<'static>, 
     let mut spans = vec![Span::raw(" "), marker, Span::raw(after_marker.to_string())];
     spans.extend(elbow);
     spans.push(check);
+    // The project goes before the id, so that a drag, which selects the id and the title,
+    // leaves it out as layout.
+    spans.extend(project);
     let left: usize = spans.iter().map(Span::width).sum();
     let text_rows = selectable_rows(left, id.as_ref(), &first, &rest, &spaced, columns.rest);
     spans.extend(id);
@@ -404,7 +415,8 @@ fn task_row_text(layout: TaskRowLayout, parts: TaskRowParts) -> (Text<'static>, 
 }
 
 /// The id and the title of a task as the rows a drag selects: what comes before them (the
-/// `left` columns of the first row, the `rest_column` of the others) is layout. `spaced`
+/// `left` columns of the first row, the project included, and the `rest_column` of the
+/// others) is layout. `spaced`
 /// tells, for each title line, a break between words from a word cut in two.
 fn selectable_rows(
     left: usize,
@@ -527,7 +539,7 @@ mod tests {
         assert_eq!(lines(&bare), ["   ○ buy biscuits", "     and doughnuts"]);
         assert_eq!(rows.height(&row(2), None), 2);
         let mark = |text: &Text<'static>| text.lines[2].spans.last().unwrap().clone();
-        assert_eq!(mark(&text).style.fg, Some(Theme::default().accent()));
+        assert_eq!(mark(&text).style.fg, Some(Theme::default().bright_text()));
 
         tasks.tasks[0].completed_at = Some(tasks.tasks[0].created_at);
         let mut rows = ListRows::new(tasks.context(false), 20);
@@ -609,8 +621,8 @@ mod tests {
         let mut mixed = ListRows::new(tasks.context(true), 30);
         // Selected, every line of the row gets the bar.
         let text = row_text(&mut mixed, &row, None, true);
-        assert_eq!(lines(&text), ["▌  ○ milk", "▌     nudo "]);
-        assert_eq!(mixed.height(&row, None), 2);
+        assert_eq!(lines(&text), ["▌  ○ nudo › milk"]);
+        assert_eq!(mixed.height(&row, None), 1);
     }
 
     #[test]
@@ -625,28 +637,22 @@ mod tests {
             subtasks: Subtasks::None,
         };
         let drawn = |density, width| {
-            let mut context = tasks.context(true);
+            let mut context = tasks.context(false);
             context.density = density;
             let mut rows = ListRows::new(context, width);
             let text = row_text(&mut rows, &row, None, false);
             assert_eq!(rows.height(&row, None), text.height());
             lines(&text)
         };
-        // Today and the project: " today " and " nudo " after the title.
-        assert_eq!(
-            drawn(Density::Comfortable, 40),
-            ["   ○ milk  today   nudo "]
-        );
-        // Compact never moves them.
+        // Today: "◷ today" after the title.
+        assert_eq!(drawn(Density::Comfortable, 40), ["   ○ milk ◷ today"]);
+        // Compact never moves it.
         assert_eq!(drawn(Density::Compact, 40).len(), 2);
-        // The boundary: 25 columns fit title, pills and the free column; at 24 everything
-        // stays below, as in compact.
-        assert_eq!(
-            drawn(Density::Comfortable, 25),
-            ["   ○ milk  today   nudo "]
-        );
-        assert_eq!(drawn(Density::Comfortable, 24).len(), 2);
-        assert_eq!(drawn(Density::Comfortable, 24), drawn(Density::Compact, 24));
+        // The boundary: 18 columns fit title, pill and the free column; at 17 it stays
+        // below, as in compact.
+        assert_eq!(drawn(Density::Comfortable, 18), ["   ○ milk ◷ today"]);
+        assert_eq!(drawn(Density::Comfortable, 17).len(), 2);
+        assert_eq!(drawn(Density::Comfortable, 17), drawn(Density::Compact, 17));
     }
 
     #[test]
@@ -696,7 +702,7 @@ mod tests {
         let mut rows = ListRows::new(context, 40);
         let drawn = lines(&row_text(&mut rows, &row, None, false));
         // The marks end in a space of their own, and one more goes before the pill.
-        assert_eq!(drawn, [format!("   ○ milk{}\u{20} today ", icons::NOTES)]);
+        assert_eq!(drawn, [format!("   ○ milk{}\u{20}⏰ today", icons::NOTES)]);
     }
 
     #[test]
@@ -712,14 +718,14 @@ mod tests {
         };
         // Too narrow for the pills after the title, in both densities.
         for density in [Density::Comfortable, Density::Compact] {
-            let mut context = tasks.context(true);
+            let mut context = tasks.context(false);
             context.density = density;
             context.ids = true;
             let mut rows = ListRows::new(context, 20);
             let text = row_text(&mut rows, &row, None, false);
             assert_eq!(
                 lines(&text),
-                ["   ○ [000001] milk", "      today   nudo "],
+                ["   ○ [000001] milk", "     ◷ today"],
                 "{density:?}"
             );
         }
@@ -766,7 +772,7 @@ mod tests {
             subtasks: Subtasks::None,
         };
         let drawn = |ids: bool, width| {
-            let mut context = tasks.context(true);
+            let mut context = tasks.context(false);
             context.density = Density::Comfortable;
             context.ids = ids;
             let mut rows = ListRows::new(context, width);
@@ -778,18 +784,18 @@ mod tests {
             );
             lines(&text)
         };
-        // Without the ids the pills fit on the title line at 25 columns.
-        assert_eq!(drawn(false, 25), ["   ○ milk  today   nudo "]);
+        // Without the ids the pill fits on the title line at 18 columns.
+        assert_eq!(drawn(false, 18), ["   ○ milk ◷ today"]);
         assert_eq!(
-            drawn(false, 24).len(),
+            drawn(false, 17).len(),
             2,
             "one column short and they go below"
         );
-        // With them they take nine more columns, so they go under the title.
-        assert_eq!(drawn(true, 34), ["   ○ [000001] milk  today   nudo "]);
+        // With them it takes nine more columns, so it goes under the title.
+        assert_eq!(drawn(true, 27), ["   ○ [000001] milk ◷ today"]);
         assert_eq!(
-            drawn(true, 33),
-            ["   ○ [000001] milk", "      today   nudo "],
+            drawn(true, 26),
+            ["   ○ [000001] milk", "     ◷ today"],
             "the pills under the id"
         );
     }
@@ -839,7 +845,7 @@ mod tests {
             ),
             [
                 "   ○ [000001] buy milk and eggs for the",
-                "     breakfast  today "
+                "     breakfast ◷ today"
             ]
         );
     }
@@ -857,7 +863,7 @@ mod tests {
             [
                 "   ○ [000001] buy milk and",
                 "     eggs for the breakfast",
-                "      today "
+                "     ◷ today"
             ]
         );
     }
@@ -869,14 +875,14 @@ mod tests {
         let title = "milk and averyverylongword";
         assert_eq!(
             wrapped_row(title, Density::Comfortable, 31),
-            ["   ○ [000001] milk and", "     averyverylongword  today "]
+            ["   ○ [000001] milk and", "     averyverylongword ◷ today"]
         );
         assert_eq!(
             wrapped_row(title, Density::Comfortable, 30),
             [
                 "   ○ [000001] milk and",
                 "     averyverylongword",
-                "      today "
+                "     ◷ today"
             ]
         );
     }
@@ -905,7 +911,7 @@ mod tests {
             drawn_row(&tasks, &row, Density::Comfortable, 40),
             [
                 "   ○ [000001] buy milk and eggs for the",
-                "     breakfast  today   forgejo "
+                "     breakfast ◷ today  forgejo "
             ]
         );
     }
@@ -918,7 +924,7 @@ mod tests {
             [
                 "   ○ [000001] buy milk and eggs for the",
                 "     breakfast",
-                "      today "
+                "     ◷ today"
             ]
         );
     }
@@ -972,7 +978,7 @@ mod tests {
                 "   ├──○ buy milk and",
                 "   │    eggs for the",
                 "   │    breakfast",
-                "   │     today "
+                "   │    ◷ today"
             ]
         );
         assert_eq!(
@@ -981,7 +987,7 @@ mod tests {
                 "   ╰──○ buy milk and",
                 "        eggs for the",
                 "        breakfast",
-                "         today "
+                "        ◷ today"
             ]
         );
     }
@@ -991,15 +997,16 @@ mod tests {
         assert_eq!(
             branch_rows(0, Subtasks::Shown, Branch::Trunk, false),
             [
-                " ▾ ○ buy milk and eggs",
-                "   │ for the breakfast",
-                "   │  today   nudo "
+                " ▾ ○ nudo › buy milk",
+                "   │ and eggs for the",
+                "   │ breakfast",
+                "   │ ◷ today"
             ]
         );
         // Without subtasks right below it, nothing is drawn.
         assert_eq!(
             branch_rows(0, Subtasks::Shown, Branch::None, false)[1],
-            "     for the breakfast"
+            "     and eggs for the"
         );
     }
 

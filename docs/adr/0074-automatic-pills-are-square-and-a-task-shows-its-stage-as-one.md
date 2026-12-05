@@ -1,6 +1,6 @@
 # 0074. Automatic pills are square, and a task shows its stage as one
 
-- Status: Accepted; amends [0072](0072-a-task-has-a-stage.md)
+- Status: Accepted; amends [0072](0072-a-task-has-a-stage.md); amended by [0076](0076-automatic-marks-are-text-and-the-project-leads-the-title.md)
 - Date: 2026-12-03
 
 ## Context

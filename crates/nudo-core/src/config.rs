@@ -126,7 +126,7 @@ pub const KEYS: &[Key] = &[
         owner: Owner::Client,
         env: "NUDO_TUI_STAGE_PILL",
         default: Some("true"),
-        help: "show the stage of a task as a pill with its name, first among its pills; false leaves only the symbol",
+        help: "show the stage of a task as its name in the stage colour, first among its pills; false leaves only the symbol",
     },
     Key {
         name: "tui.theme",

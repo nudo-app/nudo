@@ -6,7 +6,7 @@ description: "120x30: `due today` open beside the list, scrolled down to the las
 |                                                                               ╭───────────────────────────────────────╮|
 |   ╭╮ ╷╷ ┌╮ ╭╮                ▾ Overdue  1                                     │ ╭───────────────────────────────────╮ │|
 |   ╵╵ ╰╯ └╯ ╰╯                  ○ late one                                     │ │ SUBTASKS  0/1                     │ │|
-|   vx.y.z                          15 Oct                                      │ ╰───────────────────────────────────╯ │|
+|   vx.y.z                         ◷ 15 Oct                                     │ ╰───────────────────────────────────╯ │|
 | ─────────────────────────                                                     │  ○ a subtask                          │|
 |   Today                 3    ▾ Today  2                                       │                                       │|
 |   Upcoming              2   ▌▾ ○ due today ≡                                  │                                       │|
@@ -14,7 +14,7 @@ description: "120x30: `due today` open beside the list, scrolled down to the las
 | ─────────────────────────                                                     │ │ NOTES                             │ │|
 |   Inbox                      ▾ Upcoming  1                                    │ ╰───────────────────────────────────╯ ▐|
 | ─────────────────────────      ○ next week                                    │ Line 1 of the notes.                  ▐|
-| ▌ nudo                  5         Sat                                         │                                       ▐|
+| ▌ nudo                  5        ◷ Sat                                        │                                       ▐|
 |   other                 2                                                     │ Line 2 of the notes.                  ▐|
 |                              ▾ No date  1                                     │                                       ▐|
 |                                ○ someday                                      │ Line 3 of the notes.                  ▐|
